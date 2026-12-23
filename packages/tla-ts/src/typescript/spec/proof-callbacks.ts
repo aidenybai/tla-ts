@@ -66,6 +66,15 @@ LEMMA JsSumInt == \A ns : \A n \in Nat : (\A k \in 1..n : ns[k] \in Int) => JsSu
   <1> HIDE DEF P
   <1>3. \A n \in Nat : P(n) BY <1>1, <1>2, NatInduction, Isa
   <1> QED BY <1>3 DEF P
+JsIsIterated(f, start, Step(_)) == f = CHOOSE g : g = [i \in Nat |-> IF i = 0 THEN start ELSE Step(g[i - 1])]
+JsIterates(f, start, Step(_)) == f = [i \in Nat |-> IF i = 0 THEN start ELSE Step(f[i - 1])]
+THEOREM JsIteratedNext == ASSUME NEW Step(_), NEW f, NEW start, JsIsIterated(f, start, Step) PROVE JsIterates(f, start, Step)
+  <1> DEFINE D(v, k) == Step(v)
+  <1>1. NatInductiveDefHypothesis(f, start, D) BY DEF NatInductiveDefHypothesis, JsIsIterated
+  <1>2. NatInductiveDefConclusion(f, start, D)
+    <2> HIDE DEF D
+    <2> QED BY <1>1, NatInductiveDef, Isa
+  <1> QED BY <1>2 DEF NatInductiveDefConclusion, JsIterates
 JsRun(next, start) == CHOOSE f : f = [i \in Nat |-> IF i = 0 THEN start ELSE next[<<i - 1, f[i - 1]>>]]
 LEMMA JsRunNext == \A next, start : JsRun(next, start)[0] = start /\ \A n \in Nat : JsRun(next, start)[n + 1] = next[<<n, JsRun(next, start)[n]>>]
   <1> TAKE next, start
@@ -212,7 +221,7 @@ const traceCallback = (
   sequence: SymbolicSequence,
   index: number,
 ): Callback => {
-  const element = sequence.getElement(ELEMENT);
+  const element = sequence.getElement(ELEMENT, { terms: [], offset: 1 });
   const callback: Callback = {
     index,
     text: getOperatorText([closure]) ?? "",
@@ -276,6 +285,7 @@ export const createCallbackSummaries = () => {
       symbols.reads.set(term, {
         value,
         facts: [`${term} \\in BOOLEAN`],
+        intervals: [],
         lemmas: [`JsKept${callback.index}`],
         definitions: [],
         closed: [],
@@ -297,6 +307,7 @@ export const createCallbackSummaries = () => {
     symbols.reads.set(`Len(${filtered})`, {
       value: createInteger(symbols, size),
       facts: [`${filtered} \\in Seq(${sequence.set})`, `${size} \\in 0..Len(${source})`],
+      intervals: [],
       lemmas: [`JsFiltering${callback.index}`],
       definitions: [],
       closed: [],
@@ -409,7 +420,7 @@ LEMMA ${sum.total}Previous == \A s \in Seq(${sum.set}) : Len(s) > 0 =>
 /** Lemmas of what callback keeps of each element, and of the total over a sequence that a step pushes to or pops. */
 export const writeCallbackLemmas = (
   callback: Callback,
-  options: Omit<StepOptions, "level" | "used">,
+  options: Omit<StepOptions, "level" | "used" | "unfolded">,
 ) => {
   const terms = options.terms;
   const index = callback.index;
@@ -423,6 +434,7 @@ export const writeCallbackLemmas = (
       ...options,
       level: 2,
       used: ["<1>0", label],
+      unfolded: [],
       guard: undefined,
     });
     return [
@@ -530,15 +542,33 @@ export const writeCollectedLemma = (part: OperatorDefinition, callback: Callback
   <1> QED BY SMT, <1>1, JsNormal${index}, ${library}Result DEF ${formula}${index}`;
 };
 
+/** The definitions that tell of each element what text, a condition on states, says of all of them. */
+export const getElementDefinitions = (text: string) => [
+  ...[...text.matchAll(/\bJs(?:All|Any)(\d+)\b/g)].flatMap((match) => [
+    match[0],
+    `JsKeeps${match[1]}`,
+  ]),
+  ...[...text.matchAll(/\bJsSearched(\d+)\b/g)].flatMap((match) => [
+    match[0],
+    `JsFound${match[1]}`,
+    `JsFinds${match[1]}`,
+  ]),
+];
+
 /** The lemmas and definitions that a step cites of the callbacks that text, a formula on states, mentions. */
 export const getCallbackCites = (text: string) => {
   const getIndices = (pattern: RegExp) =>
     new Set([...text.matchAll(pattern)].map((match) => match[1]));
   const indices = getIndices(/\bJs(?:All|Any|Total)(\d+)\b/g);
   const summed = getIndices(/\bJsSummed(\d+)\b/g);
+  const counted = [...getIndices(/\bJsLoopN(\d+)\b/g)];
+  const searched = getIndices(/\bJsSearched(\d+)\b/g);
   return {
+    isCounting: counted.length > 0,
     lemmas: [
-      ...(indices.size + summed.size === 0 ? [] : ["JsIsIntMember", "JsIsBoolMember"]),
+      ...(indices.size + summed.size + searched.size === 0
+        ? []
+        : ["JsIsIntMember", "JsIsBoolMember"]),
       ...[...indices].flatMap((index) => [
         `JsKeptNext${index}`,
         `JsKeptPrevious${index}`,
@@ -546,14 +576,19 @@ export const getCallbackCites = (text: string) => {
         `JsTotal${index}Previous`,
       ]),
       ...[...summed].flatMap((index) => [`JsSummed${index}Next`, `JsSummed${index}Previous`]),
+      ...[...searched].flatMap((index) => [`JsSearchedNext${index}`, `JsSearchedPrevious${index}`]),
       ...(/\bJsHas\(/.test(text)
         ? ["JsHasNone", "JsHasNext", "JsIsIntMember", "JsIsSignedMember"]
         : []),
+      ...counted.map((index) => `JsCounts${index}`),
       ...[...getIndices(/\bJsPartial(\d+)\b/g)].map((index) => `JsPartialNext${index}`),
     ],
     definitions: [
       ...[...indices].flatMap((index) => [`JsKeeps${index}`, `JsTerm${index}`]),
       ...[...summed].map((index) => `JsAddend${index}`),
+      ...[...searched].map((index) => `JsFinds${index}`),
+      ...counted.map((index) => `JsCounted${index}`),
+      ...(counted.length === 0 ? [] : ["JsLists"]),
     ],
   };
 };

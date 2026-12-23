@@ -1,5 +1,11 @@
 import { TlaTypeScriptError } from "../../errors";
-import { findSortedIndex, getSequenceElements, updateFunction, type Value } from "../../values";
+import {
+  applyFunction,
+  findSortedIndex,
+  getSequenceElements,
+  updateFunction,
+  type Value,
+} from "../../values";
 import {
   addLinear,
   addSymbol,
@@ -20,7 +26,8 @@ import {
 /** The key of the bucket that holds the properties of an object whose keys aren't array indices. */
 export const NAMED_BUCKET = -1;
 
-const getSequence = (symbols: Symbols, value: Value) => {
+/** The symbolic sequence that value stands for, where it is one. */
+export const getSequence = (symbols: Symbols, value: Value) => {
   const symbolic = getSymbolic(symbols, value);
   return symbolic?.kind === "Sequence" ? symbolic : undefined;
 };
@@ -64,6 +71,14 @@ export const applySequence = (symbols: Symbols, name: string, values: readonly V
   throw new TlaTypeScriptError(`tla-ts can't apply ${name} to a symbolic sequence`);
 };
 
+/** What is known of a page of a heap that a loop's iterations grow, or undefined where value isn't its pages. */
+export const readPage = (symbols: Symbols, value: Value, index: Value) => {
+  const symbolic = getSymbolic(symbols, value);
+  return symbolic?.kind === "Pages"
+    ? applyFunction(applyFunction(symbolic.front, "pages"), index)
+    : undefined;
+};
+
 /** The element of a symbolic sequence at index, or undefined where value isn't one. */
 export const readSequence = (symbols: Symbols, value: Value, index: Value) => {
   const sequence = getSequence(symbols, value);
@@ -80,7 +95,7 @@ export const readSequence = (symbols: Symbols, value: Value, index: Value) => {
       const term = `${sequence.source}[${getLinearText(linear)}]`;
       const known = symbols.reads.get(term);
       if (known !== undefined) return known.value;
-      const element = sequence.getElement(term);
+      const element = sequence.getElement(term, linear);
       const integers = element.intervals.map((entry) => entry[0]);
       const facts = [
         ...integers.map((variable) => `${variable} \\in JsIntRange`),
@@ -88,6 +103,7 @@ export const readSequence = (symbols: Symbols, value: Value, index: Value) => {
       ];
       symbols.reads.set(term, {
         value: element.value,
+        intervals: element.intervals,
         lemmas: [`${sequence.set}Element`],
         definitions: [],
         closed: [],

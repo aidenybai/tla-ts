@@ -24,7 +24,7 @@ import {
   LENGTHS,
   PROPERTY,
 } from "./proof-arrays";
-import { createJsInteger } from "./proof-family";
+import { createJsInteger } from "./proof-shapes";
 import { applySequence, NAMED_BUCKET } from "./proof-sequences";
 import {
   addLinear,

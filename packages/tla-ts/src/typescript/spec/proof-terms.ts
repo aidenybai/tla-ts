@@ -7,35 +7,88 @@ import {
   valuesEqual,
   type Value,
 } from "../../values";
-import { getSymbolic, hasSymbols, type Symbols } from "./proof-symbols";
+import { getHeapParts, readEntry } from "./proof-heap-runs";
+import { NAMED_BUCKET } from "./proof-sequences";
+import {
+  findLinear,
+  getLinearText,
+  getSymbolic,
+  getVariables,
+  hasSymbols,
+  isSameValue,
+  type Linear,
+  type Symbols,
+} from "./proof-symbols";
 
 type FunctionValue = Extract<Value, { kind: "Function" }>;
 
-interface HeapChange {
-  /** The index of the entry that the change writes, or undefined where it truncates. */
-  index: number | undefined;
-  /** The term of the entry, or the size that the change truncates to. */
+interface HeapEntry {
+  /** The term of the entry that the change writes. */
   entry: string;
   isClosed: boolean;
 }
 
-interface HeapWrite {
+interface EntrySet extends HeapEntry {
+  kind: "set";
+  index: Linear;
+}
+
+interface EntryAppend extends HeapEntry {
+  kind: "append";
+}
+
+interface Truncation {
+  kind: "truncate";
+  size: Linear;
+}
+
+type HeapChange = EntrySet | EntryAppend | Truncation;
+
+interface BaseHeap {
+  kind: "base";
+}
+
+export interface HeapWrite {
+  kind: "write";
   operator: string;
   body: string;
   before: NamedHeap;
   change: HeapChange;
 }
 
-/** A heap that the proof names: one that the base state holds, or one change to another named heap. */
+/** A heap that a loop's iterations or a conversion append entries to, of which grown states what it holds. */
+export interface HeapGrowth {
+  kind: "growth";
+  grown: string;
+  before: NamedHeap;
+  /** The indices of the entries of before that the iterations change. */
+  changed: readonly Linear[];
+  /** What grown states of a heap that a loop grows: its shape, what it keeps of before, and each entry of changed. */
+  facts: readonly string[];
+  /** The entries that follow those of before, where grown gives each of them. */
+  records: RecordEntries | undefined;
+}
+
+/** Entries that each hold the object of a record. */
+export interface RecordEntries {
+  /** The operator that gives a record's object. */
+  operator: string;
+  /** The object as the operator's definition gives it. */
+  entry: string;
+  /** The sequence of the records. */
+  source: string;
+}
+
+/** A heap that the proof names: one that the base state holds, one change to another named heap, or one that a loop grows. */
 export interface NamedHeap {
   /** The term that refers to the heap, such as JsHeapBase.objs or JsH3(jsC). */
   term: string;
   /** The field of the base state that holds the heap or the first one it changes. */
   field: string;
-  size: number;
+  size: Linear;
   /** Whether the heap mentions no symbol, so that check() can evaluate it. */
   isClosed: boolean;
-  write: HeapWrite | undefined;
+  origin: BaseHeap | HeapWrite | HeapGrowth;
 }
 
 /** A state that the proof names: its definition over the state before it, and what changed. */
@@ -54,6 +107,11 @@ export interface NamedState {
   heaps: ReadonlyMap<string, NamedHeap>;
 }
 
+interface GrowingPlan {
+  start: FunctionValue;
+  define: (start: NamedState) => void;
+}
+
 /** A family of states that a lemma states, which the terms name where they first write an instance of it. */
 export interface FamilyPlan {
   operator: string;
@@ -61,6 +119,8 @@ export interface FamilyPlan {
   family: FunctionValue;
   /** The term of the parameter at the instance that the plan is for. */
   argument: string;
+  /** What to do with the state that the family starts from, where the family takes its heaps from a recursion. */
+  growing: GrowingPlan | undefined;
   /** The other instances to write through the family once it is named. */
   instances: { value: Value; family: Value; argument: string }[];
 }
@@ -88,6 +148,8 @@ export interface Terms {
   facts: Set<string>;
   /** The term of each function that a term names, by its literal. */
   functions: Map<string, string>;
+  /** How many elements an array has whose properties are a named function, by the function's operator. */
+  arrays: Map<string, number>;
   /** The term of each value that is an instance of a family that a lemma states, by identity. */
   instances: Map<object, string>;
   /** The pattern of each variable that lemmas bind, which the states and functions that hold it take as a parameter. */
@@ -98,14 +160,20 @@ export interface Terms {
   plans: Map<object, FamilyPlan>;
   /** The index in states of the first state that the current theorem named. */
   scope: number;
+  /** The states of earlier theorems that this one mentions. */
+  earlier: Set<NamedState>;
   /** The families of states, which every theorem may name states over. */
   families: NamedState[];
 }
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
-const PLACE = /\bJs(?:At|Seen)\d/;
+export const PLACE = /\bJs(?:At|Seen)\d/;
 const LITERAL_LIMIT = 600;
 const TERM_LIMIT = 2_000;
+/** The state that a program starts in, where the spec's variable is JS.tla's whole state. */
+export const LOOP_PARAMETER = "jsLoop";
+
+export const HEAP_BASE = "JsHeapBase";
 export const HEAP_FIELDS = ["objs", "envs"];
 
 const getSelection = (term: string, key: Value) =>
@@ -138,9 +206,9 @@ export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Te
     heaps.set(heap, {
       term: `${baseTerm}.${field}`,
       field,
-      size: getHeapSize(heap),
+      size: { terms: [], offset: getHeapSize(heap) },
       isClosed: true,
-      write: undefined,
+      origin: { kind: "base" },
     });
   }
   return {
@@ -157,11 +225,13 @@ export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Te
     hiddenHeaps: new Set(),
     facts: new Set(),
     functions: new Map(),
+    arrays: new Map(),
     instances: new Map(),
     parameters: new Map(),
     definitions: [],
     plans: new Map(),
     scope: 0,
+    earlier: new Set(),
     families: [],
   };
 };
@@ -169,6 +239,7 @@ export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Te
 /** Starts a theorem, whose new states and heaps the terms name only over its own and those of the families. */
 export const startScope = (terms: Terms) => {
   terms.scope = terms.states.length;
+  terms.earlier = new Set();
   const shared = new Set(
     [terms.base, ...terms.families.map((family) => family.value)].flatMap((state) =>
       HEAP_FIELDS.map((field) => applyFunction(state, field)),
@@ -206,34 +277,101 @@ export const getHeapSize = (heap: Value) => {
   return size;
 };
 
-/** The entry at index i of a heap, as JS.tla's HeapGet reads it. */
-export const getHeapEntry = (heap: Value, index: number) =>
-  applyFunction(
-    applyFunction(applyFunction(heap, "pages"), Math.floor((index - 1) / 256) + 1),
-    ((index - 1) % 256) + 1,
-  );
-
-const getHeapChanges = (heap: Value, before: Value, terms: Terms): HeapChange[] => {
+const getKnownChanges = (heap: Value, before: Value, terms: Terms): HeapChange[] => {
   const size = getHeapSize(heap);
   const beforeSize = getHeapSize(before);
   const changes: HeapChange[] = [];
-  const addWrite = (index: number) => {
-    const entry = getHeapEntry(heap, index);
-    changes.push({
-      index,
-      entry: writeTerm(entry, terms, false),
-      isClosed: isClosedTerm(entry, terms),
-    });
-  };
   let kept = Math.min(size, beforeSize);
   if (size < beforeSize) {
-    while (kept > 0 && getHeapEntry(heap, kept) !== getHeapEntry(before, kept)) kept--;
-    changes.push({ index: undefined, entry: String(kept), isClosed: true });
+    while (kept > 0 && readEntry(heap, kept) !== readEntry(before, kept)) kept--;
+    changes.push({ kind: "truncate", size: { terms: [], offset: kept } });
   }
-  for (const index of getDifferingEntries(heap, before, kept)) addWrite(index);
-  for (let index = kept + 1; index <= size; index++) addWrite(index);
+  for (const offset of getDifferingEntries(heap, before, kept)) {
+    const entry = writeEntry(readEntry(heap, offset), terms);
+    changes.push({ kind: "set", index: { terms: [], offset }, ...entry });
+  }
+  for (let index = kept + 1; index <= size; index++) {
+    changes.push({ kind: "append", ...writeEntry(readEntry(heap, index), terms) });
+  }
   return changes;
 };
+
+const writeEntry = (entry: Value, terms: Terms): HeapEntry => ({
+  entry: writeTerm(entry, terms, false),
+  isClosed: isClosedTerm(entry, terms),
+});
+
+/** How a heap differs from another that has gaps at the same places, or undefined where another doesn't. */
+export const compareRuns = (heap: Value, other: Value, symbols: Symbols) => {
+  const parts = getHeapParts(symbols, heap);
+  const otherParts = getHeapParts(symbols, other);
+  const last = parts.runs.length - 1;
+  const size = getHeapSize(parts.front);
+  const isAligned =
+    otherParts.runs.length === parts.runs.length &&
+    getHeapSize(otherParts.front) === size &&
+    parts.runs.every((run, index) => {
+      const otherRun = otherParts.runs[index];
+      return (
+        run.gap === otherRun.gap &&
+        isSameValue(symbols, run.start, otherRun.start) &&
+        (index === last || run.entries.length === otherRun.entries.length)
+      );
+    });
+  if (!isAligned) return undefined;
+  const set = getDifferingEntries(parts.front, otherParts.front, size).map((offset) => ({
+    index: { terms: [], offset },
+    entry: readEntry(parts.front, offset),
+    before: readEntry(otherParts.front, offset),
+  }));
+  const inRuns = parts.runs.flatMap((run, index) => {
+    const start = findLinear(symbols, run.start);
+    const before = otherParts.runs[index].entries;
+    return run.entries.flatMap((entry, position) =>
+      start === undefined || position >= before.length || entry === before[position]
+        ? []
+        : [
+            {
+              index: { ...start, offset: start.offset + position + 1 },
+              entry,
+              before: before[position],
+            },
+          ],
+    );
+  });
+  const lastRun = parts.runs[last];
+  const otherCount = otherParts.runs[last].entries.length;
+  return {
+    set: [...set, ...inRuns],
+    appended: lastRun.entries.slice(otherCount),
+    isShorter: lastRun.entries.length < otherCount,
+  };
+};
+
+const getHeapChanges = (heap: Value, before: Value, terms: Terms): HeapChange[] => {
+  if (!isGrown(heap, terms)) return getKnownChanges(heap, before, terms);
+  const difference = compareRuns(heap, before, terms.symbols);
+  const size = findLinear(terms.symbols, applyFunction(heap, "size"));
+  if (difference === undefined || size === undefined) {
+    throw new TlaTypeScriptError("tla-ts can't name a heap that a loop's iterations grow");
+  }
+  return [
+    ...(difference.isShorter ? [{ kind: "truncate" as const, size }] : []),
+    ...difference.set.map((change) => ({
+      kind: "set" as const,
+      index: change.index,
+      ...writeEntry(change.entry, terms),
+    })),
+    ...difference.appended.map((entry) => ({
+      kind: "append" as const,
+      ...writeEntry(entry, terms),
+    })),
+  ];
+};
+
+/** Whether heap has entries that nothing tells. */
+export const isGrown = (heap: Value, terms: Terms) =>
+  getHeapParts(terms.symbols, heap).runs.length > 0;
 
 const getDifferingEntries = (heap: Value, other: Value, count: number) => {
   const pages = applyFunction(heap, "pages");
@@ -242,46 +380,77 @@ const getDifferingEntries = (heap: Value, other: Value, count: number) => {
   for (let page = 1; (page - 1) * 256 < count; page++) {
     if (applyFunction(pages, page) === applyFunction(otherPages, page)) continue;
     for (let index = (page - 1) * 256 + 1; index <= Math.min(count, page * 256); index++) {
-      if (getHeapEntry(heap, index) !== getHeapEntry(other, index)) differing.push(index);
+      if (readEntry(heap, index) !== readEntry(other, index)) differing.push(index);
     }
   }
   return differing;
 };
 
+const writeHeapChange = (before: NamedHeap, change: HeapChange) => {
+  if (change.kind === "truncate") {
+    return `HeapTruncate(${before.term}, ${getLinearText(change.size)})`;
+  }
+  return change.kind === "append"
+    ? `HeapAppend(${before.term}, ${change.entry})`
+    : `HeapSet(${before.term}, ${getLinearText(change.index)}, ${change.entry})`;
+};
+
+const getChangedSize = (before: NamedHeap, change: HeapChange): Linear => {
+  if (change.kind === "truncate") return change.size;
+  return change.kind === "append"
+    ? { ...before.size, offset: before.size.offset + 1 }
+    : before.size;
+};
+
 const changeHeap = (before: NamedHeap, change: HeapChange, terms: Terms): NamedHeap => {
-  const isAppend = change.index !== undefined && change.index > before.size;
-  const body =
-    change.index === undefined
-      ? `HeapTruncate(${before.term}, ${change.entry})`
-      : isAppend
-        ? `HeapAppend(${before.term}, ${change.entry})`
-        : `HeapSet(${before.term}, ${change.index}, ${change.entry})`;
+  const body = writeHeapChange(before, change);
   const known = terms.heapsByBody.get(body);
   if (known !== undefined) return known;
   const operator = `JsH${terms.heapsByBody.size + 1}`;
-  const heap = {
+  const heap: NamedHeap = {
     term: getApplication(operator, getParameters(body, terms)),
     field: before.field,
-    size: change.index === undefined ? Number(change.entry) : before.size + (isAppend ? 1 : 0),
-    isClosed: before.isClosed && change.isClosed,
-    write: { operator, body, before, change },
+    size: getChangedSize(before, change),
+    isClosed: before.isClosed && (change.kind === "truncate" || change.isClosed),
+    origin: { kind: "write", operator, body, before, change },
   };
   terms.heapsByBody.set(body, heap);
   terms.definitions.push(`${heap.term} == ${body}`);
   return heap;
 };
 
-const nameHeap = (heap: Value, terms: Terms): NamedHeap => {
+const countChanges = (heap: Value, candidate: Value, terms: Terms) => {
+  if (isGrown(heap, terms) || isGrown(candidate, terms)) {
+    const difference = compareRuns(heap, candidate, terms.symbols);
+    return difference === undefined
+      ? Infinity
+      : difference.set.length + difference.appended.length + (difference.isShorter ? 1 : 0);
+  }
+  const size = getHeapSize(heap);
+  const candidateSize = getHeapSize(candidate);
+  const kept = Math.min(size, candidateSize);
+  return getDifferingEntries(heap, candidate, kept).length + Math.abs(size - candidateSize);
+};
+
+const createScopeCheck = (value: Value, terms: Terms) => {
+  const held = getVariables(terms.symbols, [value]).join(" ");
+  const others = [...terms.parameters].flatMap((entry) =>
+    entry[0].startsWith(LOOP_PARAMETER) && !entry[1].test(held) ? [entry[1]] : [],
+  );
+  return (term: string) => !others.some((parameter) => parameter.test(term));
+};
+
+export const nameHeap = (heap: Value, terms: Terms): NamedHeap => {
   const known = terms.heaps.get(heap);
   if (known !== undefined) return known;
   const isClosed = !hasSymbols(terms.symbols, heap);
-  const size = getHeapSize(heap);
+  const isInScope = createScopeCheck(heap, terms);
   let best = applyFunction(terms.base, "objs");
   let bestCount = Infinity;
   for (const [candidate, named] of terms.heaps) {
     if (terms.hiddenHeaps.has(candidate) || (isClosed && !named.isClosed)) continue;
-    const kept = Math.min(size, named.size);
-    const count = getDifferingEntries(heap, candidate, kept).length + Math.abs(size - named.size);
+    if (!isInScope(named.term)) continue;
+    const count = countChanges(heap, candidate, terms);
     if (count > bestCount) continue;
     best = candidate;
     bestCount = count;
@@ -294,6 +463,17 @@ const nameHeap = (heap: Value, terms: Terms): NamedHeap => {
   return named;
 };
 
+const getWrittenChange = (operator: string, args: readonly Value[], terms: Terms): HeapChange => {
+  if (operator === "HeapAppend") return { kind: "append", ...writeEntry(args[1], terms) };
+  const linear = findLinear(terms.symbols, args[1]);
+  if (linear === undefined) {
+    throw new TlaTypeScriptError("tla-ts can't tell which entry of a heap is written");
+  }
+  return operator === "HeapTruncate"
+    ? { kind: "truncate", size: linear }
+    : { kind: "set", index: linear, ...writeEntry(args[2], terms) };
+};
+
 /** Names the heap that a call of a JS.tla heap operator makes as that change to its argument, and gives that name. */
 export const nameHeapWrite = (
   operator: string,
@@ -301,20 +481,9 @@ export const nameHeapWrite = (
   result: Value,
   terms: Terms,
 ): NamedHeap => {
-  const before = nameHeap(args[0], terms);
-  const entry = args[args.length - 1];
   const written = changeHeap(
-    before,
-    {
-      index:
-        operator === "HeapTruncate"
-          ? undefined
-          : operator === "HeapAppend"
-            ? before.size + 1
-            : Number(args[1]),
-      entry: writeTerm(entry, terms, false),
-      isClosed: isClosedTerm(entry, terms),
-    },
+    nameHeap(args[0], terms),
+    getWrittenChange(operator, args, terms),
     terms,
   );
   if (!terms.heaps.has(result)) terms.heaps.set(result, written);
@@ -365,18 +534,43 @@ const isOverClosed = (previous: NamedState | undefined) => previous?.isClosed ??
 
 const getPrevious = (value: FunctionValue, terms: Terms) => {
   const isClosed = !hasSymbols(terms.symbols, value);
-  return [...terms.families, ...terms.states.slice(terms.scope)]
-    .filter((state) => !isClosed || getParameters(state.term, terms).length === 0)
+  const isNamed = (state: NamedState) => !isClosed || getParameters(state.term, terms).length === 0;
+  const getShared = (state: NamedState | undefined) =>
+    getSharedCount(value, getStateValue(state, terms));
+  const isInScope = createScopeCheck(value, terms);
+  const family = terms.families
+    .filter((state) => isNamed(state) && isInScope(state.term))
     .reduce<NamedState | undefined>(
-      (best, state) =>
-        getSharedCount(value, state.value) >= getSharedCount(value, getStateValue(best, terms))
-          ? state
-          : best,
+      (best, state) => (getShared(state) > getShared(best) ? state : best),
       undefined,
     );
+  return [...terms.earlier, ...terms.states.slice(terms.scope)]
+    .filter(isNamed)
+    .reduce((best, state) => (getShared(state) >= getShared(best) ? state : best), family);
+};
+
+const renameHeap = (heap: Value, named: NamedHeap, terms: Terms) => {
+  const known = terms.heaps.get(heap);
+  if (known !== undefined && known.term !== named.term) terms.renamedHeaps.set(heap, known);
+  terms.heaps.set(heap, named);
+};
+
+const findSameFamily = (value: FunctionValue, terms: Terms) => {
+  const same = terms.families.find((family) => isSameValue(terms.symbols, family.value, value));
+  if (same === undefined) return undefined;
+  const state = { ...same, value };
+  terms.byValue.set(value, state);
+  terms.earlier.add(state);
+  for (const field of HEAP_FIELDS) {
+    const named = terms.heaps.get(applyFunction(same.value, field));
+    if (named !== undefined) renameHeap(applyFunction(value, field), named, terms);
+  }
+  return state;
 };
 
 const nameState = (value: FunctionValue, terms: Terms): NamedState => {
+  const same = findSameFamily(value, terms);
+  if (same !== undefined) return same;
   const previous = getPrevious(value, terms);
   const state: NamedState = {
     term: "",
@@ -389,11 +583,13 @@ const nameState = (value: FunctionValue, terms: Terms): NamedState => {
   };
   terms.byValue.set(value, state);
   state.body = writeStateBody(state, terms);
+  const parameters = getParameters(state.body, terms);
+  state.isClosed &&= parameters.length === 0;
   const taken = new Set(terms.states.slice(terms.scope).map((other) => other.operator));
   const operators = terms.statesByBody.get(state.body) ?? [];
   const known = operators.find((operator) => !taken.has(operator));
   state.operator = known ?? `JsS${terms.states.length + 1}`;
-  state.term = getApplication(state.operator, getParameters(state.body, terms));
+  state.term = getApplication(state.operator, parameters);
   if (known === undefined) {
     terms.definitions.push(`${state.term} == ${state.body}`);
     terms.statesByBody.set(state.body, [...operators, state.operator]);
@@ -406,20 +602,38 @@ const applyPlan = (value: FunctionValue, terms: Terms) => {
   const plan = terms.plans.get(value);
   if (plan === undefined) return terms.byValue.get(value);
   terms.plans.delete(value);
+  const growing = plan.growing;
   if (!terms.byValue.has(plan.family)) {
-    nameFamily(terms, plan.family, getPrevious(value, terms), plan.operator, plan.parameter);
+    const previous =
+      growing === undefined ? getPrevious(value, terms) : nameState(growing.start, terms);
+    if (growing !== undefined && previous !== undefined) {
+      terms.families.push(previous);
+      growing.define(previous);
+    }
+    nameFamily(terms, plan.family, previous, plan.operator, [plan.parameter]);
   }
-  addInstance(terms, value, plan.family, plan.parameter, plan.argument);
-  for (const instance of plan.instances) {
+  if (growing === undefined) {
+    addInstance(terms, value, plan.family, new Map([[plan.parameter, plan.argument]]));
+  } else if (value !== growing.start) {
+    addInstance(terms, value, growing.start, new Map([[plan.parameter, plan.argument]]));
+  }
+  for (const [index, instance] of plan.instances.entries()) {
     if (
       isFunction(instance.family) &&
       isState(instance.family, terms.base) &&
       !terms.byValue.has(instance.family)
     ) {
       const before = terms.byValue.get(plan.family)?.previous;
-      nameFamily(terms, instance.family, before, `${plan.operator}End`, plan.parameter);
+      nameFamily(terms, instance.family, before, `${plan.operator}End${index === 0 ? "" : index}`, [
+        plan.parameter,
+      ]);
     }
-    addInstance(terms, instance.value, instance.family, plan.parameter, instance.argument);
+    addInstance(
+      terms,
+      instance.value,
+      instance.family,
+      new Map([[plan.parameter, instance.argument]]),
+    );
   }
   return terms.byValue.get(value);
 };
@@ -438,15 +652,15 @@ export const preparePlan = (value: Value, terms: Terms) => {
   if (isFunction(state) && terms.plans.has(state)) applyPlan(state, terms);
 };
 
-/** Names value, whose symbols in parameter make it a family, as operator over previous. */
+/** Names value, whose symbols in parameters make it a family, as operator over previous. */
 export const nameFamily = (
   terms: Terms,
   value: FunctionValue,
   previous: NamedState | undefined,
   operator: string,
-  parameter: string,
+  parameters: readonly string[],
 ) => {
-  addParameter(terms, parameter);
+  for (const parameter of parameters) addParameter(terms, parameter);
   const state: NamedState = {
     term: operator,
     operator,
@@ -465,39 +679,65 @@ export const nameFamily = (
   return state;
 };
 
+const instantiateChange = (
+  change: HeapChange,
+  substitute: (text: string) => string,
+): HeapChange => {
+  if (change.kind === "truncate") {
+    return { ...change, size: renameVariables(change.size, substitute) };
+  }
+  const entry = substitute(change.entry);
+  return change.kind === "append"
+    ? { ...change, entry }
+    : { ...change, entry, index: renameVariables(change.index, substitute) };
+};
+
+const renameVariables = (linear: Linear, rename: (text: string) => string): Linear => ({
+  ...linear,
+  terms: linear.terms.map((term) => ({ ...term, variable: rename(term.variable) })),
+});
+
 const instantiateHeap = (
   heap: NamedHeap,
   substitute: (text: string) => string,
   terms: Terms,
 ): NamedHeap => {
   const term = substitute(heap.term);
-  if (heap.write === undefined || term === heap.term) return heap;
-  const change = { ...heap.write.change, entry: substitute(heap.write.change.entry) };
-  const before = instantiateHeap(heap.write.before, substitute, terms);
-  const body = substitute(heap.write.body);
-  const instance = { ...heap, term, write: { ...heap.write, body, before, change } };
+  const origin = heap.origin;
+  if (origin.kind === "base" || term === heap.term) return heap;
+  const size = renameVariables(heap.size, substitute);
+  if (origin.kind === "growth") {
+    return { ...heap, term, size, origin: { ...origin, grown: substitute(origin.grown) } };
+  }
+  const change = instantiateChange(origin.change, substitute);
+  const before = instantiateHeap(origin.before, substitute, terms);
+  const body = substitute(origin.body);
+  const instance: NamedHeap = { ...heap, term, size, origin: { ...origin, body, before, change } };
   if (!terms.heapsByBody.has(body)) terms.heapsByBody.set(body, instance);
   return instance;
 };
 
-/** Writes each part of instance that differs from family as the family's term where parameter is argument. */
+/** Writes each part of instance that differs from family as the family's term where each parameter is its argument. */
 export const addInstance = (
   terms: Terms,
   instance: Value,
   family: Value,
-  parameter: string,
-  argument: string,
+  args: ReadonlyMap<string, string>,
 ) => {
-  const pattern = new RegExp(`\\b${parameter}\\b`, "g");
-  const substitute = (text: string) => text.replace(pattern, `(${argument})`);
+  const pattern = new RegExp(`\\b(?:${[...args.keys()].join("|")})\\b`, "g");
+  const substitute = (text: string) =>
+    args.size === 0 ? text : text.replace(pattern, (parameter) => `(${args.get(parameter)})`);
+  const isMoved = [...args].some((entry) => entry[0] !== entry[1]);
   const visit = (inner: Value, familyInner: Value) => {
     if (inner === familyInner || typeof inner !== "object" || typeof familyInner !== "object") {
       return;
     }
     const familyState = terms.byValue.get(familyInner);
     if (familyState === undefined || !isFunction(inner)) {
-      const term = substitute(writeTerm(familyInner, terms, false));
-      if (!PLACE.test(term)) terms.instances.set(inner, term);
+      const written = writeTerm(familyInner, terms, false);
+      const term = substitute(written);
+      const isKept = hasSymbols(terms.symbols, inner) || !written.includes(LOOP_PARAMETER);
+      if (isKept && !PLACE.test(term)) terms.instances.set(inner, term);
     } else {
       const heaps = new Map<string, NamedHeap>();
       const state: NamedState = {
@@ -518,18 +758,24 @@ export const addInstance = (
         if (named === undefined) continue;
         const instantiated = instantiateHeap(named, substitute, terms);
         if (heap === familyHeap) {
-          if (instantiated.term !== named.term && substitute(parameter) !== `(${parameter})`) {
+          if (instantiated.term !== named.term && isMoved) {
             heaps.set(field, instantiated);
           }
           continue;
         }
-        const known = terms.heaps.get(heap);
-        if (known !== undefined && known.term !== instantiated.term) {
-          terms.renamedHeaps.set(heap, known);
+        renameHeap(heap, instantiated, terms);
+        const parts = getHeapParts(terms.symbols, heap);
+        const familyParts = getHeapParts(terms.symbols, familyHeap);
+        const [front, familyFront] = [parts.front, familyParts.front];
+        const count = Math.min(getHeapSize(front), getHeapSize(familyFront));
+        for (const index of getDifferingEntries(front, familyFront, count)) {
+          visit(readEntry(front, index), readEntry(familyFront, index));
         }
-        terms.heaps.set(heap, instantiated);
-        for (const index of getDifferingEntries(heap, familyHeap, named.size)) {
-          visit(getHeapEntry(heap, index), getHeapEntry(familyHeap, index));
+        for (const [index, run] of familyParts.runs.entries()) {
+          const entries = parts.runs[index]?.entries ?? [];
+          for (const [position, entry] of run.entries.entries()) {
+            if (position < entries.length) visit(entries[position], entry);
+          }
         }
       }
     }
@@ -574,7 +820,8 @@ export const isHeapPart = (value: Value, terms: Terms) =>
   typeof value === "object" &&
   [...terms.heaps.keys()].some((heap) => {
     const pages = applyFunction(heap, "pages");
-    return value === pages || (isFunction(pages) && pages.range.includes(value));
+    const known = applyFunction(getHeapParts(terms.symbols, heap).front, "pages");
+    return value === pages || (isFunction(known) && known.range.includes(value));
   });
 
 /** Whether value is or holds a whole state of the interpreter or one of its heaps, which the terms write by name. */
@@ -624,6 +871,9 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
     if (symbolic.kind === "Properties") {
       return `JsArrayProps(${writeTerm(symbolic.elements, terms, isLiteral)}, ${writeTerm(symbolic.named, terms, isLiteral)})`;
     }
+    if (symbolic.kind === "Pages") {
+      throw new TlaTypeScriptError("tla-ts can't write the pages of a heap that a loop grows");
+    }
     if (symbolic.kind === "Opaque") return symbolic.text;
     if (symbolic.kind !== "Sequence") return `(${symbolic.text})`;
     const source =
@@ -637,7 +887,10 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
   if (value.kind === "Function") {
     if (!isLiteral && isState(value, terms.base)) {
       const known = terms.byValue.get(value);
-      if (known !== undefined) return known.term;
+      if (known !== undefined) {
+        if (!terms.states.includes(known, terms.scope)) terms.earlier.add(known);
+        return known.term;
+      }
       return terms.plans.has(value)
         ? getStateTerm(applyPlan(value, terms), terms)
         : nameState(value, terms).term;
@@ -654,7 +907,12 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
     if ((isRecord || isSequence) && literal.length <= TERM_LIMIT) return literal;
     const known = terms.functions.get(literal);
     if (known !== undefined) return known;
-    const term = getApplication(`JsV${terms.functions.size + 1}`, getParameters(literal, terms));
+    const operator = `JsV${terms.functions.size + 1}`;
+    const term = getApplication(operator, getParameters(literal, terms));
+    if (value.domain[0] === NAMED_BUCKET && value.range.every(isFunction)) {
+      const size = value.range.slice(1).reduce((sum, bucket) => sum + bucket.domain.length, 0);
+      terms.arrays.set(operator, size);
+    }
     terms.functions.set(literal, term);
     terms.definitions.push(`${term} == ${literal}`);
     return term;

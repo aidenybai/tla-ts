@@ -3,6 +3,7 @@ import {
   applyFunction,
   createFunction,
   createRecord,
+  createTuple,
   formatValue,
   getSequenceElements,
   updateFunction,
@@ -27,7 +28,8 @@ import {
   type SymbolicProperties,
   type SymbolicSequence,
 } from "./proof-symbols";
-import { getRecordField } from "./proof-terms";
+import { createJsInteger } from "./proof-shapes";
+import { getRecordField, isFunction } from "./proof-terms";
 import {
   evaluateApart,
   evaluateName,
@@ -66,14 +68,16 @@ export const INDEX_FACTS = String.raw`JsDigits(i) == NumToString([e |-> 0, i |->
 JsKey(i) == [type |-> "string", value |-> JsDigits(i)]
 ASSUME JsIndexKeys == \A i \in 0..65535 : NumFromInt(i) = [e |-> 0, i |-> i, k |-> "int", m |-> <<>>, neg |-> (i < 0)] /\ PropBucket(JsKey(i)) = i \div 100 /\ UnitsValue(JsDigits(i)) = i`;
 
-/** Lemmas of an array object whose properties are the elements of a sequence and its named ones. */
-export const ARRAY_LEMMAS = String.raw`JsBucket(e, b) ==
+/** The properties of an array object over a sequence, by bucket. */
+export const ARRAY_OPERATORS = String.raw`JsBucket(e, b) ==
   [k \in {Str(NumToString(NumFromInt(j))) : j \in IntegerMax(b * 100, 0)..IntegerMin(b * 100 + 99, Len(e) - 1)} |->
      DataDesc(e[UnitsValue(k.value) + 1], TRUE, TRUE, TRUE)]
 JsBuckets(e) == IF Len(e) = 0 THEN {} ELSE 0..((Len(e) - 1) \div 100)
 JsArrayProps(e, n) == [b \in {-1} \cup JsBuckets(e) |-> IF b = -1 THEN n ELSE JsBucket(e, b)]
-JsLength(e) == Len(e) \in 0..65536
-LEMMA JsLengthDescriptor == \A v :
+JsLength(e) == Len(e) \in 0..65536`;
+
+/** Lemmas of an array object whose properties are the elements of a sequence and its named ones. */
+export const ARRAY_LEMMAS = String.raw`LEMMA JsLengthDescriptor == \A v :
     [jsKey \in {"value", "writable", "get", "set", "enumerable", "configurable"} |->
       IF jsKey = "value" THEN v
       ELSE IF jsKey = "writable" THEN [type |-> "boolean", value |-> TRUE]
@@ -255,6 +259,42 @@ export const findKnownIndex = (key: Value) => {
   return /^(?:0|[1-9]\d{0,4})$/.test(text) ? Number(text) : undefined;
 };
 
+/** The elements and the other properties of an array object whose properties are props, which may be symbolic. */
+export const readArrayProperties = (symbols: Symbols, props: Value) => {
+  const symbolic = getSymbolic(symbols, props);
+  if (symbolic?.kind === "Properties") {
+    return { elements: symbolic.elements, named: symbolic.named };
+  }
+  if (!isFunction(props) || props.domain[0] !== NAMED_BUCKET) return undefined;
+  const elements: { index: number; value: Value }[] = [];
+  for (const bucket of props.range.slice(1)) {
+    if (!isFunction(bucket)) return undefined;
+    for (const [position, key] of bucket.domain.entries()) {
+      const index = findKnownIndex(key);
+      const value = getRecordField(bucket.range[position], "value");
+      if (index === undefined || value === undefined) return undefined;
+      elements.push({ index, value });
+    }
+  }
+  return {
+    elements: createTuple(
+      elements.toSorted((left, right) => left.index - right.index).map((entry) => entry.value),
+    ),
+    named: props.range[0],
+  };
+};
+
+/** The named properties of an array whose elements are elements, and whose others are those of named. */
+export const setLength = (symbols: Symbols, named: Value, elements: Value) => {
+  const symbolic = getSymbolic(symbols, elements);
+  const length =
+    symbolic?.kind === "Sequence"
+      ? createLinear(symbols, getSequenceLength(symbolic))
+      : (getSequenceElements(elements)?.length ?? 0);
+  const key = isFunction(named) ? named.domain[0] : "length";
+  return updateFunction(named, [key, "value"], 0, () => createJsInteger(symbols, length));
+};
+
 const formatDigits = (index: number) =>
   `<<${[...String(index)].map((digit) => digit.charCodeAt(0)).join(", ")}>>`;
 
@@ -294,6 +334,7 @@ const readIndex = (symbols: Symbols, properties: SymbolicProperties, index: Valu
   if (linear !== undefined && elements?.kind === "Sequence" && isAtLeastZero(symbols, linear)) {
     const position = addLinear(linear, ONE, 1);
     const length = getSequenceLength(elements);
+    assumeRange(symbols, createLinear(symbols, length), LENGTHS, getIntervalTerm(LENGTHS));
     const text = getLinearText(linear);
     if (isAtLeastZero(symbols, addLinear(length, position, -1))) {
       const element = readSequence(symbols, properties.elements, createLinear(symbols, position));
@@ -344,6 +385,7 @@ export const createSummary = (
     application: undefined,
     facts: [],
     fact: undefined,
+    premise: undefined,
     ...lemma,
   },
 });
@@ -368,7 +410,7 @@ const summarizeDigits = (tracer: Tracer, number: Value) => {
 
 /** Whether no element of sequence is an object. */
 export const isPlainSequence = (sequence: SymbolicSequence) => {
-  const type = getRecordField(sequence.getElement(ELEMENT).value, "type");
+  const type = getRecordField(sequence.getElement(ELEMENT, ONE).value, "type");
   return typeof type === "string" && PLAIN_TYPES.includes(type);
 };
 

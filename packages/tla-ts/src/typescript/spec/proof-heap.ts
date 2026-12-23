@@ -75,7 +75,8 @@ JsHeap(h) ==
   /\ JsSeq(h.pages, JsPages(h.size))
   /\ \A p \in 1..JsPages(h.size) : JsSeq(h.pages[p], JsPageLen(h.size, p))
 JsPageOf(i) == (i - 1) \div 256 + 1
-JsSlotOf(i) == ((i - 1) % 256) + 1`;
+JsSlotOf(i) == ((i - 1) % 256) + 1
+JsRejected(object) == object.class = "promise" /\ object.slots.state = "rejected" /\ ~object.slots.isHandled`;
 
 export const HEAP_LEMMAS = String.raw`LEMMA JsSlots == \A n \in Nat, j \in Int : j \in 1..n =>
                    /\ JsPageOf(j) \in 1..JsPages(n)
@@ -464,3 +465,99 @@ export const REALM_LEMMA = String.raw`LEMMA JsRealmKept == \A s, initial, count 
     <2> HIDE DEF JsChanged
     <2> QED BY <1>2
   <1> QED BY <1>3, <1>4`;
+
+export const CHANGED_REALM_LEMMAS = String.raw`JsDiffering(g, h, q) == SelectSeq(q, LAMBDA i : HeapGet(g, i) # HeapGet(h, i))
+LEMMA JsDifferingSame == \A g, k, h, count : (\A i \in 1..count : HeapGet(g, i) = HeapGet(k, i)) =>
+    \A q \in Seq(1..count) : JsDiffering(g, h, q) = JsDiffering(k, h, q)
+  <1> SUFFICES ASSUME NEW g, NEW k, NEW h, NEW count, \A i \in 1..count : HeapGet(g, i) = HeapGet(k, i),
+                      NEW q \in Seq(1..count)
+               PROVE JsDiffering(g, h, q) = JsDiffering(k, h, q)
+    OBVIOUS
+  <1> DEFINE P(n) == n <= Len(q) => JsDiffering(g, h, SubSeq(q, 1, n)) = JsDiffering(k, h, SubSeq(q, 1, n))
+  <1>1. P(0)
+    <2>1. SubSeq(q, 1, 0) = <<>> OBVIOUS
+    <2> QED BY <2>1 DEF JsDiffering
+  <1>2. ASSUME NEW n \in Nat, P(n) PROVE P(n + 1)
+    <2> SUFFICES ASSUME n + 1 <= Len(q)
+                 PROVE JsDiffering(g, h, SubSeq(q, 1, n + 1)) = JsDiffering(k, h, SubSeq(q, 1, n + 1))
+      OBVIOUS
+    <2>1. SubSeq(q, 1, n + 1) = Append(SubSeq(q, 1, n), q[n + 1]) OBVIOUS
+    <2>2. q[n + 1] \in 1..count /\ n <= Len(q) /\ SubSeq(q, 1, n) \in Seq(1..count) OBVIOUS
+    <2>3. \A f : JsDiffering(f, h, Append(SubSeq(q, 1, n), q[n + 1])) =
+                 IF HeapGet(f, q[n + 1]) # HeapGet(h, q[n + 1])
+                 THEN Append(JsDiffering(f, h, SubSeq(q, 1, n)), q[n + 1])
+                 ELSE JsDiffering(f, h, SubSeq(q, 1, n))
+      BY <2>2 DEF JsDiffering
+    <2> QED BY <1>2, <2>1, <2>2, <2>3
+  <1> HIDE DEF P
+  <1>3. \A n \in Nat : P(n) BY <1>1, <1>2, NatInduction, Isa
+  <1>4. Len(q) \in Nat /\ SubSeq(q, 1, Len(q)) = q OBVIOUS
+  <1> QED BY <1>3, <1>4 DEF P
+LEMMA JsDifferingNone == \A g, h, S : \A q \in Seq(S) : (\A i \in S : HeapGet(g, i) = HeapGet(h, i)) => JsDiffering(g, h, q) = <<>>
+  <1> SUFFICES ASSUME NEW g, NEW h, NEW S, NEW q \in Seq(S), \A i \in S : HeapGet(g, i) = HeapGet(h, i)
+               PROVE JsDiffering(g, h, q) = <<>>
+    OBVIOUS
+  <1>1. JsDiffering(g, h, q) \in Seq(S) /\ \A i \in DOMAIN JsDiffering(g, h, q) :
+          HeapGet(g, JsDiffering(g, h, q)[i]) # HeapGet(h, JsDiffering(g, h, q)[i])
+    BY JsSMT DEF JsDiffering
+  <1>2. SUFFICES ASSUME JsDiffering(g, h, q) # <<>> PROVE FALSE OBVIOUS
+  <1>3. 1 \in DOMAIN JsDiffering(g, h, q) /\ JsDiffering(g, h, q)[1] \in S BY <1>1, <1>2
+  <1> QED BY <1>1, <1>3
+LEMMA JsRealmSame == \A s, t, initial, count :
+    /\ JsHeap(initial.objs) /\ initial.objs.size = count
+    /\ \A i \in 1..count : HeapGet(s.objs, i) = HeapGet(t.objs, i)
+    => ChangedRealmObjects(s, initial) = ChangedRealmObjects(t, initial)
+  <1> SUFFICES ASSUME NEW s, NEW t, NEW initial, NEW count,
+                      JsHeap(initial.objs), initial.objs.size = count,
+                      \A i \in 1..count : HeapGet(s.objs, i) = HeapGet(t.objs, i)
+               PROVE ChangedRealmObjects(s, initial) = ChangedRealmObjects(t, initial)
+    OBVIOUS
+  <1> DEFINE JsHigh(p) == IF p * HeapPageSize < count THEN p * HeapPageSize ELSE count
+             JsLow(p) == (p - 1) * HeapPageSize
+             JsIds(p) == [i \in 1..(JsHigh(p) - JsLow(p)) |-> JsLow(p) + i]
+             JsPageIds(p) == {i \in 1..count : JsPageOf(i) = p}
+             JsChanged(f, p) == IF f.objs.pages[p] = initial.objs.pages[p] THEN <<>>
+                                ELSE SelectSeq(JsIds(p), LAMBDA i : HeapGet(f.objs, i) # HeapGet(initial.objs, i))
+             JsAll == [p \in 1..JsPages(count) |-> p]
+  <1>1. count \in Nat /\ Len(initial.objs.pages) = JsPages(count) BY JsIsSeq DEF JsHeap
+  <1>2. ASSUME NEW p \in 1..JsPages(count) PROVE JsIds(p) \in Seq(JsPageIds(p)) /\ JsIds(p) \in Seq(1..count)
+    <2>1. JsLow(p) \in Nat /\ JsHigh(p) \in Nat /\ JsLow(p) <= JsHigh(p) /\ JsHigh(p) <= count
+      BY <1>1 DEF HeapPageSize, JsPages
+    <2>2. \A i \in 1..(JsHigh(p) - JsLow(p)) : JsLow(p) + i \in 1..count /\ JsPageOf(JsLow(p) + i) = p
+      <3> SUFFICES ASSUME NEW i \in 1..(JsHigh(p) - JsLow(p)) PROVE JsLow(p) + i \in 1..count /\ JsPageOf(JsLow(p) + i) = p
+        OBVIOUS
+      <3>1. p \in Nat /\ i \in Nat /\ 1 <= i /\ i <= 256 /\ JsLow(p) = (p - 1) * 256 /\ JsLow(p) + i <= count
+        BY <1>1, <2>1 DEF HeapPageSize, JsPages
+      <3>2. ((p - 1) * 256 + i - 1) \div 256 = p - 1 BY <3>1
+      <3> QED BY <2>1, <3>1, <3>2 DEF JsPageOf
+    <2> QED BY <2>1, <2>2, IsASeq
+  <1>3. ASSUME NEW f, NEW p \in 1..JsPages(count)
+        PROVE JsChanged(f, p) = JsDiffering(f.objs, initial.objs, JsIds(p))
+    <2>1. CASE f.objs.pages[p] = initial.objs.pages[p]
+      <3>1. \A i \in JsPageIds(p) : HeapGet(f.objs, i) = HeapGet(initial.objs, i) BY <2>1, JsHeapGet
+      <3>2. JsDiffering(f.objs, initial.objs, JsIds(p)) = <<>>
+        <4> HIDE DEF JsIds, JsPageIds
+        <4> QED BY <1>2, <3>1, JsDifferingNone
+      <3> QED BY <2>1, <3>2
+    <2>2. CASE f.objs.pages[p] # initial.objs.pages[p] BY <2>2 DEF JsDiffering
+    <2> QED BY <2>1, <2>2
+  <1>4. ASSUME NEW p \in 1..JsPages(count) PROVE JsChanged(s, p) = JsChanged(t, p)
+    <2> HIDE DEF JsIds, JsPageIds, JsChanged
+    <2> QED BY <1>2, <1>3, JsDifferingSame
+  <1>5. \A f : ChangedRealmObjects(f, initial) = FoldLeftSeq([i \in DOMAIN JsAll |-> JsChanged(f, JsAll[i])])
+    BY <1>1 DEF ChangedRealmObjects, ConcatMap
+  <1>6. [i \in DOMAIN JsAll |-> JsChanged(s, JsAll[i])] = [i \in DOMAIN JsAll |-> JsChanged(t, JsAll[i])]
+    <2> HIDE DEF JsChanged
+    <2> QED BY <1>4
+  <1> QED BY <1>5, <1>6`;
+
+export const REJECTION_LEMMA = String.raw`LEMMA JsUnrejected == \A s :
+    (\A jsEntry \in 1..s.objs.size : ~JsRejected(HeapGet(s.objs, jsEntry))) =>
+    UnhandledRejection(s) = [c |-> [target |-> Empty, type |-> "normal", value |-> Undefined], s |-> s]
+  <1> SUFFICES ASSUME NEW s, \A jsEntry \in 1..s.objs.size : ~JsRejected(HeapGet(s.objs, jsEntry))
+               PROVE UnhandledRejection(s) = [c |-> [target |-> Empty, type |-> "normal", value |-> Undefined], s |-> s]
+    OBVIOUS
+  <1>1. {i \in 1..s.objs.size : LET o == HeapGet(s.objs, i) IN o.class = "promise" /\ o.slots.state = "rejected" /\ ~o.slots.isHandled} = {}
+    BY DEF JsRejected
+  <1>2. UnhandledRejection(s) = Ok(s, Undefined) BY <1>1 DEF UnhandledRejection
+  <1> QED BY <1>2 DEF Ok, NormalCompletion, Completion`;

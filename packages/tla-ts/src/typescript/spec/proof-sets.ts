@@ -7,7 +7,7 @@ import {
   isPlainSequence,
   PROPERTY,
 } from "./proof-arrays";
-import { getInteger } from "./proof-family";
+import { getInteger } from "./proof-shapes";
 import {
   createBooleanSymbol,
   createInteger,
@@ -203,7 +203,10 @@ LEMMA ${LOWERED_SET}${set} == \A s, r, depth : \A e \in Seq(${set}) : ${given} =
 
 /** Whether the lemma called name needs that Empty is no other value. */
 export const usesEmpty = (name: string) =>
-  name === "JsKeyHeld" || name === "JsKeyFree" || name.startsWith(LOWERED_SET);
+  name === "JsKeyHeld" ||
+  name === "JsKeyFree" ||
+  name === "JsSetCanonical" ||
+  name.startsWith(LOWERED_SET);
 
 const summarizeKeyIndex = (tracer: Tracer, args: readonly Value[]) => {
   const symbols = tracer.symbols;
@@ -228,6 +231,7 @@ const summarizeKeyIndex = (tracer: Tracer, args: readonly Value[]) => {
     symbols.reads.set(position, {
       value: createInteger(symbols, position),
       facts: [`${position} \\in 1..${sequence.size}`],
+      intervals: [],
       lemmas: ["JsKeyHeld"],
       definitions: [],
       closed: [],

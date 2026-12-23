@@ -1,6 +1,6 @@
 import { applyFunction, type Value } from "../../values";
 import { createPremise, createSummary, PROPERTY } from "./proof-arrays";
-import { createSymbolicNumber } from "./proof-family";
+import { createSymbolicNumber } from "./proof-shapes";
 import {
   addLinear,
   createInteger,
@@ -71,6 +71,7 @@ export const summarizeNumber: Summarize = (tracer, operator, args) => {
   symbols.reads.set(absolute, {
     value: createInteger(symbols, absolute),
     facts: [`${absolute} \\in 0..${HIGHEST}`],
+    intervals: [],
     lemmas: ["JsAbsTyped"],
     definitions: ["JsIntRange", "IntLimit"],
     closed: [],

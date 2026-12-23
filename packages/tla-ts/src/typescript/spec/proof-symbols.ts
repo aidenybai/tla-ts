@@ -55,6 +55,8 @@ export interface SequenceElement {
 /** What a term that a path reads of a symbolic sequence equals, with the facts of its parts and the lemmas that give both. */
 export interface SequenceRead {
   value: Value;
+  /** The range of each integer that value is made of. */
+  intervals: readonly (readonly [string, Interval])[];
   facts: readonly string[];
   lemmas: readonly string[];
   /** The definitions that the proof of both unfolds. */
@@ -73,8 +75,8 @@ export interface SymbolicSequence {
   added: readonly Value[];
   /** The TLA+ set of the source's elements. */
   set: string;
-  /** The source's element that a term names. */
-  getElement: (term: string) => SequenceElement;
+  /** The source's element at position, which term names. */
+  getElement: (term: string, position: Linear) => SequenceElement;
 }
 
 /** The properties of an array object of JS.tla whose elements are a symbolic sequence. */
@@ -113,6 +115,32 @@ export interface SymbolicChoice {
   options: readonly ChoiceOption[];
 }
 
+/** Entries of a heap that follow others, or a gap whose entries nothing tells. */
+export interface HeapRun {
+  /** The number of entries before the first. */
+  start: Value;
+  entries: readonly Value[];
+  /** What is known of the entries just before the first, where anything is. */
+  gap: HeapGap | undefined;
+}
+
+/** Entries of a heap that each hold the object of one element of a sequence. */
+export interface HeapGap {
+  size: Linear;
+  sequence: Value;
+  /** What the proof states of the heap that holds the entries. */
+  facts: readonly string[];
+  /** The entry at a position from 1. */
+  read: (position: Linear) => Value;
+}
+
+/** The pages of a heap whose entries nothing tells between those of front and each run, in order. */
+export interface SymbolicPages {
+  kind: "Pages";
+  front: Value;
+  runs: readonly HeapRun[];
+}
+
 export type Symbolic =
   | SymbolicInteger
   | SymbolicBoolean
@@ -121,7 +149,8 @@ export type Symbolic =
   | SymbolicProperties
   | SymbolicDigits
   | SymbolicOpaque
-  | SymbolicChoice;
+  | SymbolicChoice
+  | SymbolicPages;
 
 export interface Interval {
   low: number;
@@ -337,6 +366,13 @@ export const getSymbolics = (symbols: Symbols, values: readonly Value[]) => {
       visit(symbolic.named);
     }
     if (symbolic?.kind === "Sequence") for (const inner of symbolic.added) visit(inner);
+    if (symbolic?.kind === "Pages") {
+      visit(symbolic.front);
+      for (const run of symbolic.runs) {
+        for (const inner of [run.start, ...run.entries]) visit(inner);
+        if (run.gap !== undefined) visit(run.gap.sequence);
+      }
+    }
     if (value.kind === "Set") for (const element of value.elements) visit(element);
     if (value.kind !== "Function") return;
     for (const key of value.domain) visit(key);
@@ -581,6 +617,7 @@ const separateDigits = (symbols: Symbols, index: Value) => {
     value: addSymbol(symbols, { kind: "Digits", index }),
     facts: [`${text} # <<${LENGTH_UNITS.join(", ")}>>`],
     lemmas: ["JsArrayKeyUnnamed"],
+    intervals: [],
     definitions: [],
     closed: [],
   });
@@ -637,6 +674,10 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
       throw new TlaTypeScriptError("tla-ts can't compare a choice with another symbolic value");
     }
     if (kind === "Text") throw new TlaTypeScriptError("tla-ts can't compare the text of a symbol");
+    if (kind === "Pages") {
+      if (isSameValue(symbols, left, right)) return true;
+      throw new TlaTypeScriptError("tla-ts can't compare a heap that a loop's iterations grow");
+    }
     if (leftSymbolic?.kind === "Opaque" || rightSymbolic?.kind === "Opaque") {
       if (isSameValue(symbols, left, right)) return true;
       const opaque = leftSymbolic?.kind === "Opaque" ? leftSymbolic : rightSymbolic;
@@ -812,14 +853,18 @@ const getBoundsText = (bounds: readonly Linear[]) => {
   return `${wrap(getLinearText(getSide(1)))} = ${wrap(getLinearText(getSide(-1)))}`;
 };
 
-/** The boolean that says each of bounds is at least 0. */
-export const createBound = (symbols: Symbols, bounds: readonly Linear[]) =>
+/** The boolean of a condition that a path decided, where bounds are the sums that it makes at least 0. */
+export const createCondition = (symbols: Symbols, text: string, bounds: readonly Linear[]) =>
   createBoolean(
     symbols,
-    getBoundsText(bounds),
+    text,
     bounds,
     bounds.flatMap((bound) => bound.terms.map((term) => term.variable)),
   );
+
+/** The boolean that says each of bounds is at least 0. */
+export const createBound = (symbols: Symbols, bounds: readonly Linear[]) =>
+  createCondition(symbols, getBoundsText(bounds), bounds);
 
 const getReplacedIntegers = (symbols: Symbols, replaced: ReadonlyMap<string, Value>) =>
   new Map(
@@ -876,7 +921,29 @@ export const substituteValue = (
       ? symbol
       : addSymbol(symbols, { ...symbolic, text, subject: rename(symbolic.subject) });
   };
+  const replacePages = (symbol: Value, symbolic: SymbolicPages) => {
+    const front = substitute(symbolic.front);
+    const runs = symbolic.runs.map((run) => {
+      if (run.gap !== undefined && substitute(run.gap.sequence) !== run.gap.sequence) {
+        throw new TlaTypeScriptError(
+          "tla-ts can't prove a loop that converts a sequence it changes",
+        );
+      }
+      return { ...run, start: substitute(run.start), entries: run.entries.map(substitute) };
+    });
+    const isKept = runs.every((run, index) => {
+      const before = symbolic.runs[index];
+      return (
+        run.start === before.start &&
+        run.entries.every((entry, position) => entry === before.entries[position])
+      );
+    });
+    return isKept && front === symbolic.front
+      ? symbol
+      : addSymbol(symbols, { kind: "Pages", front, runs });
+  };
   const replaceSymbol = (symbol: Value, symbolic: Symbolic): Value => {
+    if (symbolic.kind === "Pages") return replacePages(symbol, symbolic);
     if (symbolic.kind === "Text") {
       const inner = substitute(symbolic.value);
       return inner === symbolic.value ? symbol : addSymbol(symbols, { kind: "Text", value: inner });
@@ -971,6 +1038,23 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
       return (
         isSameValue(symbols, leftSymbolic.elements, rightSymbolic.elements) &&
         isSameValue(symbols, leftSymbolic.named, rightSymbolic.named)
+      );
+    }
+    if (leftSymbolic.kind === "Pages" && rightSymbolic.kind === "Pages") {
+      return (
+        isSameValue(symbols, leftSymbolic.front, rightSymbolic.front) &&
+        leftSymbolic.runs.length === rightSymbolic.runs.length &&
+        leftSymbolic.runs.every((run, index) => {
+          const other = rightSymbolic.runs[index];
+          return (
+            run.gap === other.gap &&
+            isSameValue(symbols, run.start, other.start) &&
+            run.entries.length === other.entries.length &&
+            run.entries.every((entry, position) =>
+              isSameValue(symbols, entry, other.entries[position]),
+            )
+          );
+        })
       );
     }
     if (leftSymbolic.kind === "Sequence" && rightSymbolic.kind === "Sequence") {

@@ -1,12 +1,6 @@
 import type { CompiledSource } from "../../compile";
 import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
-import {
-  applyFunction,
-  createRecord,
-  createTuple,
-  getSequenceElements,
-  type Value,
-} from "../../values";
+import { applyFunction, createTuple, type Value } from "../../values";
 import { summarizeArrayWrite } from "./proof-array-writes";
 import { summarizeArray } from "./proof-arrays";
 import {
@@ -21,10 +15,14 @@ import { getExpressionReferences } from "./proof-expressions";
 import {
   createLoopSummaries,
   defineLoop,
+  getCounterFact,
+  getExits,
   getExitState,
   writeLoopLemma,
   type LoopSummary,
+  getArrived,
 } from "./proof-loops";
+import { defineGrown, defineRuns } from "./proof-growth";
 import { getHeldLoop, type HeldLoop } from "./proof-held";
 import { createWalkSummaries, planWalk, writeWalkLemma, type WalkSummary } from "./proof-walks";
 import {
@@ -33,6 +31,14 @@ import {
   summarizeChoice,
   summarizeConverted,
 } from "./proof-parameters";
+import {
+  createConversionSummaries,
+  defineConverter,
+  planConversion,
+  writeConverterLemmas,
+  writeRecordsLemma,
+  type Conversion,
+} from "./proof-records";
 import type { Slice } from "./proof-slice";
 import type { Arm } from "./proof-arms";
 import { writeBranches, type Branch } from "./proof-branches";
@@ -45,35 +51,34 @@ import {
   getModelValueFact,
   type CollectedPart,
 } from "./proof-steps";
+import { summarizeHeap } from "./proof-heap-runs";
 import { summarizeNumber } from "./proof-numbers";
+import { summarizeCanonical } from "./proof-canonical";
 import { summarizeSet, usesEmpty } from "./proof-sets";
 import {
-  canBeFalse,
-  findHeapFamily,
-  getFamilyState,
-  getFamilyInteger,
-  getInstanceArgument,
-  type HeapFamily,
-} from "./proof-family";
-import {
-  createShapedValue,
-  getElementSet,
-  getShapedParts,
-  getShapeFacts,
-  type Shape,
-  type ShapedField,
-} from "./proof-shapes";
+  createModelState,
+  findModel,
+  getModelParts,
+  readModelState,
+  type Model,
+  type ProgramModule,
+} from "./proof-model";
+import { getVariableSet, type ShapedField } from "./proof-shapes";
+import { getSuccessor, mergeSuccessors, type Successor } from "./proof-successors";
 import { assumeRange, getIntervalTerm, startPath, type Interval } from "./proof-symbols";
 import {
   addInstance,
+  HEAP_BASE,
   addParameter,
   createTerms,
+  getApplication,
   isFunction,
   nameFamily,
   getRecordField,
   getTerm,
   startScope,
   type Terms,
+  type NamedState,
 } from "./proof-terms";
 import {
   createTracer,
@@ -95,47 +100,32 @@ export interface SpecOperator {
   parameters: readonly ShapedField[];
 }
 
-/** A name of the program and the shape of its values. */
-export interface Shaped {
-  name: string;
-  shape: Shape;
-}
-
 /** What a proof traces of a compiled spec. */
 export interface TraceOptions {
   actions: readonly SpecOperator[];
   checks: readonly SpecOperator[];
-  /** The variable that holds the spec's state. */
-  variable: string;
-  /** The shape of each binding of the program that has one. */
-  shapes: ReadonlyMap<string, Shape>;
+  /** The files of the program, the types of whose variables tell what the state holds. */
+  modules: readonly ProgramModule[];
+  /** The operators that the converter called name runs on each part of a value. */
+  getConverters: (name: string) => readonly string[];
 }
 
-interface SymbolicState {
-  value: Value;
-  /** The range of each integer that the state holds, by its term. */
-  intervals: ReadonlyMap<string, Interval>;
-  /** What the shapes of the state's other values say of them. */
-  facts: readonly string[];
-}
-
-/** The paths of each action and invariant, over a symbolic model or a family of whole states. */
+/** The paths of each action and invariant, over the states of a model. */
 export interface TracedActions {
   tracer: Tracer;
   summaries: LoopSummary[];
   callbacks: Callback[];
   walks: WalkSummary[];
-  /** The state that each action's step applies to. */
-  model: SymbolicState;
-  /** The state that each invariant applies to. */
-  checked: SymbolicState;
+  conversions: Conversion[];
+  model: Model;
+  /** The state that each action and invariant applies to, over the model's variables. */
+  state: Value;
   /** The states the spec starts in. */
   initial: readonly Value[];
-  /** The bindings that the model holds, where the state isn't JS.tla's own. */
-  fields: readonly Shaped[];
+  /** Whether the state is JS.tla's own, whose heap the steps name. */
+  isHeap: boolean;
   /** The range of the integers that JS.tla holds as such. */
   range: Interval;
-  family: HeapFamily | undefined;
   paths: { action: SpecOperator; paths: TracedPath[] }[];
   checks: { check: SpecOperator; paths: TracedPath[] }[];
   /** The definitions that the traces call, which a proof slice keeps. */
@@ -144,49 +134,31 @@ export interface TracedActions {
   cited: Set<string>;
 }
 
-/** A state that a path of an action goes to, and what holds where it does. */
-export interface Successor {
-  condition: string;
-  state: string;
-  /** What the shapes of the state's bindings ask of the terms in them. */
-  facts: string[];
-  /** The elements of each sequence in the state whose elements are all known, as terms. */
-  literals: LiteralSequence[];
-}
-
-/** A sequence whose elements are all known, as terms of members of set. */
-export interface LiteralSequence {
-  elements: string[];
-  set: string;
-}
-
 /** The text that proves which states an action can go to, and the facts and lemmas it cites. */
 export interface ActionProofs {
-  /** The model that the action's step applies to, as a term. */
-  model: string;
-  /** The states the spec starts in, as terms, where the model isn't JS.tla's whole state. */
+  /** The state of the model as a record of the program's variables, where it isn't JS.tla's own. */
+  literal: string | undefined;
+  /** The ranges and facts of the model's variables. */
+  stateFacts: readonly string[];
+  /** The set of the values of each variable of the model. */
+  sets: readonly string[];
+  /** The states the spec starts in. */
   initial: readonly Successor[];
   /** The proof of each lemma of tuples that a step cites, by name. */
   tuples: ReadonlyMap<string, string>;
-  /** What the shapes of the model's bindings say of their parts. */
-  modelFacts: readonly string[];
-  /** The state CHECKED as a term of its parts, then what their shapes say of them. */
-  checkedFacts: readonly string[];
   /** What each action's step knows of its parameters. */
   ranges: Map<string, string[]>;
   /** The states that each action goes to. */
   successors: Map<string, Successor[]>;
   /** The steps that prove each action's successors, at level 2, citing the model's step. */
   proofs: Map<string, string[]>;
-  /** The invariants that each action that leaves the family can break. */
-  broken: Map<string, Set<string>>;
   /** The loops whose iterations change several parts of a model. */
   loops: readonly HeldLoop[];
   /** The conjuncts of each action's guard: that each path's integers stay in JsIntRange. */
   guards: Map<string, string[]>;
-  /** The conjuncts of the bounds that the invariants' integers stay in, over the state CHECKED. */
+  /** The conjuncts of the bounds that the invariants' integers stay in. */
   bounds: string[];
-  /** The lemma of each invariant: that it holds of every state of the family, or of a model where its own formula holds. */
+  /** The lemma of each invariant: that it holds of a state of the model where its own formula holds. */
   checks: Map<string, string>;
   definitions: string[];
   facts: string[];
@@ -197,24 +169,36 @@ export interface ActionProofs {
 
 const PATH_LIMIT = 40;
 const LOOP_OPERATORS = ["LoopRun", "LoopRunNext", "LoopFrom", "LoopFromThen", "IsSuspended", "Val"];
-export const FAMILY_VARIABLE = "jsC";
 
-const HEAP_BASE = "JsHeapBase";
-export const INITIAL_FAMILY = "JsInitialFamily";
 const DEFINED_NAME = /\bJs\w+\b/g;
 export const FAMILY = "JsFamily";
-export const CHECKED = "jsM";
 export const INITIAL_VALUES = "JsInitialValues";
 
 /** The name of the lemma of the invariant name. */
 export const getCheckName = (name: string) => `JsCheck_${name}`;
 
-/** The operator that states of a model what the invariant name does, in the terms of its paths. */
+/** The operator that states of a model's variables what the invariant name does, in the terms of its paths. */
 export const getHoldsName = (name: string) => `JsHolds_${name}`;
 
 const getParameterIntervals = (step: SpecOperator, range: Interval) =>
   step.parameters.flatMap(
     (parameter) => getArgumentParts(parameter.shape, parameter.name, range).intervals,
+  );
+
+const getVariableBounds = (model: Model) =>
+  model.places.map((place) => `${place.variable} \\in ${getVariableSet(place.shape)}`);
+
+/** Formula of every or some values of the variables of model, as quantifier says. */
+export const quantifyModel = (quantifier: string, model: Model, formula: string) =>
+  model.places.length === 0
+    ? formula
+    : `${quantifier} ${getVariableBounds(model).join(", ")} : ${formula}`;
+
+/** The operator applied to the variables of model. */
+export const applyToModel = (operator: string, model: Model) =>
+  getApplication(
+    operator,
+    model.places.map((place) => place.variable),
   );
 
 const getSuccessors = (path: TracedPath) =>
@@ -234,14 +218,15 @@ const addOperators = (calls: readonly TracedCall[], operators: Set<string>, cite
 const findPaths = (
   tracer: Tracer,
   step: SpecOperator,
-  state: SymbolicState,
+  state: Value,
+  intervals: ReadonlyMap<string, Interval>,
   range: Interval,
 ): TracedPath[] | undefined => {
   const symbols = tracer.symbols;
   const run = () =>
     evaluateCall(tracer, step.operator, [
       createTuple([
-        state.value,
+        state,
         ...step.parameters.map((parameter) =>
           createArgument(symbols, parameter.shape, parameter.name, range),
         ),
@@ -252,7 +237,7 @@ const findPaths = (
       tracer,
       step.operator,
       run,
-      new Map([...state.intervals, ...getParameterIntervals(step, range)]),
+      new Map([...intervals, ...getParameterIntervals(step, range)]),
       PATH_LIMIT,
     );
   } catch (error) {
@@ -261,64 +246,38 @@ const findPaths = (
   }
 };
 
-const findFamily = (
+const canBeFalse = (
   tracer: Tracer,
-  actions: readonly SpecOperator[],
-  checks: readonly SpecOperator[],
+  check: SpecOperator,
+  state: Value,
+  intervals: ReadonlyMap<string, Interval>,
 ) => {
-  try {
-    return findHeapFamily(
-      tracer,
-      actions.map((action) => action.operator),
-      checks.map((check) => check.operator),
-    );
-  } catch (error) {
-    if (!(error instanceof TlaTypeScriptError)) throw error;
-    return undefined;
-  }
+  const paths = findPaths(tracer, check, state, intervals, tracer.symbols.range);
+  return paths === undefined || paths.some((path) => path.result !== true);
 };
 
-const createModel = (
-  tracer: Tracer,
-  fields: readonly Shaped[],
-  variable: string,
-  range: Interval,
-): SymbolicState => {
-  const parts = fields.map((field) =>
-    getShapedParts(field.shape, `${variable}.${field.name}`, range),
-  );
-  return {
-    value: createRecord(
-      fields.map((field) => [
-        field.name,
-        createShapedValue(tracer.symbols, field.shape, `${variable}.${field.name}`),
-      ]),
-    ),
-    intervals: new Map(parts.flatMap((part) => part.intervals)),
-    facts: parts.flatMap((part) => part.facts),
-  };
-};
-
-/** Traces each action's step and each invariant over a model of symbols, or over the family of whole states the spec reaches. */
+/** Traces each action's step and each invariant over the states of a model that its first state and types give. */
 export const traceActions = (
   spec: CompiledSource,
   options: TraceOptions,
 ): TracedActions | undefined => {
   const actions = options.actions;
-  const parameters = new Set(
-    actions.flatMap((action) => action.parameters.map((parameter) => parameter.name)),
-  );
-  const loops = createLoopSummaries([FAMILY_VARIABLE, CHECKED, ...parameters]);
+  const variables: string[] = [];
+  const loops = createLoopSummaries(variables);
   const callbacks = createCallbackSummaries();
-  const walks = createWalkSummaries([FAMILY_VARIABLE, CHECKED, ...parameters]);
+  const conversions = createConversionSummaries(options.getConverters, variables);
+  const walks = createWalkSummaries(variables);
   const tracer = createTracer(spec, (inner, operator, args, operators) => {
     if (operator === "NumFromInt") assumeRange(inner.symbols, args[0], range, "JsIntRange");
     return (
       summarizeChoice(inner, operator, args, operators) ??
+      summarizeHeap(inner, operator, args) ??
       summarizeNumber(inner, operator, args, operators) ??
+      conversions.summarize(inner, operator, args, operators) ??
       summarizeConverted(inner, operator, args, operators) ??
       summarizeArray(inner, operator, args, operators) ??
       summarizeSet(inner, operator, args, operators) ??
+      summarizeCanonical(inner, operator, args, operators) ??
       summarizeArrayWrite(inner, operator, args, operators) ??
       callbacks.summarize(inner, operator, args, operators) ??
       walks.summarize(inner, operator, args, operators) ??
@@ -333,37 +292,29 @@ export const traceActions = (
   if (typeof initial !== "object" || initial.kind !== "Set") {
     throw new TlaTypeScriptError("tla-ts can't read the states that a compiled spec starts in");
   }
-  const start = initial.elements[0];
-  const names = getRecordFields(start);
-  const isHeap = names.includes("objs") && names.includes("envs");
-  const fields = names.flatMap((name) => {
-    const shape = options.shapes.get(name);
-    return shape === undefined ? [] : [{ name, shape }];
-  });
-  if (!isHeap && (names.length === 0 || fields.length < names.length)) return undefined;
-  const family = isHeap ? findFamily(tracer, actions, options.checks) : undefined;
-  if (isHeap && family === undefined) return undefined;
-  const createState = (name: string): SymbolicState =>
-    family === undefined
-      ? createModel(tracer, fields, name, range)
-      : {
-          value: getFamilyState(tracer.symbols, family, FAMILY_VARIABLE),
-          intervals: new Map(familyRange),
-          facts: [],
-        };
-  const familyRange = family === undefined ? [] : [[FAMILY_VARIABLE, family.range] as const];
-  startPath(tracer.symbols, [], new Map(familyRange));
-  const state = createState(options.variable);
-  const checked = family === undefined ? createState(CHECKED) : state;
+  const model = findModel(initial.elements[0], options.modules);
+  if (model === undefined) return undefined;
+  const isHeap = getRecordField(model.base, "objs") !== undefined;
+  const isHeld = initial.elements.every(
+    (start) => readModelState(tracer.symbols, model, start) !== undefined,
+  );
+  if (!isHeld || (isHeap && initial.elements.length > 1)) return undefined;
+  variables.push(
+    ...model.places.map((place) => place.variable),
+    ...new Set(actions.flatMap((action) => action.parameters.map((parameter) => parameter.name))),
+  );
+  const intervals = new Map(getModelParts(model, range).intervals);
+  startPath(tracer.symbols, [], intervals);
+  const state = createModelState(tracer.symbols, model);
   const paths = actions.flatMap((action) => {
-    const found = findPaths(tracer, action, state, range);
+    const found = findPaths(tracer, action, state, intervals, range);
     return found === undefined ? [] : [{ action, paths: found }];
   });
   const checks = options.checks.flatMap((check) => {
-    const found = findPaths(tracer, check, checked, range);
+    const found = findPaths(tracer, check, state, intervals, range);
     return found === undefined ? [] : [{ check, paths: found }];
   });
-  const operators = new Set(loops.summaries.length === 0 ? [] : LOOP_OPERATORS);
+  const operators = new Set<string>();
   const cited = new Set<string>();
   for (const callback of callbacks.callbacks) {
     for (const path of callback.paths) addOperators(path.calls, operators, cited);
@@ -371,26 +322,42 @@ export const traceActions = (
   for (const entry of [...paths, ...checks]) {
     for (const path of entry.paths) addOperators(path.calls, operators, cited);
   }
-  for (const summary of walks.summaries) {
-    for (const entry of summary.paths) addOperators(entry.path.calls, operators, cited);
+  for (const conversion of conversions.conversions) {
+    addOperators(conversion.converter.path.calls, operators, cited);
   }
-  for (const summary of loops.summaries) {
-    for (const iteration of summary.iterations) {
-      addOperators(iteration.path.calls, operators, cited);
+  const inductions = [
+    ...walks.summaries.map((summary) => ({
+      name: `JsWalk${summary.index}`,
+      paths: summary.paths.map((entry) => entry.path),
+    })),
+    ...loops.summaries.map((summary) => ({
+      name: summary.name,
+      paths: [...summary.iterations.map((iteration) => iteration.path), ...getExits(summary)],
+    })),
+  ];
+  const pending = new Set(inductions);
+  for (let isAdding = true; isAdding;) {
+    isAdding = false;
+    for (const induction of pending) {
+      if (!cited.has(induction.name)) continue;
+      pending.delete(induction);
+      isAdding = true;
+      for (const path of induction.paths) addOperators(path.calls, operators, cited);
     }
-    for (const exit of summary.exits) addOperators(exit.calls, operators, cited);
   }
+  const summaries = loops.summaries.filter((summary) => cited.has(summary.name));
+  if (summaries.length > 0) for (const operator of LOOP_OPERATORS) operators.add(operator);
   return {
     tracer,
-    summaries: loops.summaries,
+    summaries,
     callbacks: callbacks.callbacks,
-    walks: walks.summaries,
-    model: state,
-    checked,
+    walks: walks.summaries.filter((summary) => cited.has(`JsWalk${summary.index}`)),
+    conversions: conversions.conversions,
+    model,
+    state,
     initial: initial.elements,
-    fields,
+    isHeap,
     range,
-    family,
     paths,
     checks,
     operators,
@@ -398,19 +365,43 @@ export const traceActions = (
   };
 };
 
-const getRecordFields = (value: Value | undefined) =>
-  value !== undefined && isFunction(value)
-    ? value.domain.filter((key) => typeof key === "string")
-    : [];
+const orderDefinitions = (
+  definitions: readonly string[],
+  named: ReadonlyMap<string, string>,
+  getNames: (text: string) => readonly string[],
+) => {
+  const ordered = new Set<string>();
+  const seen = new Set<string>();
+  const add = (definition: string) => {
+    if (seen.has(definition)) return;
+    seen.add(definition);
+    for (const name of getNames(definition)) add(named.get(name) ?? definition);
+    ordered.add(definition);
+  };
+  for (const definition of definitions) add(definition);
+  return [...ordered];
+};
 
 const planLoops = (summaries: readonly LoopSummary[], terms: Terms) => {
   for (const [index, summary] of summaries.entries()) {
     const parameter = summary.parameter;
     const family = summary.state;
-    const result = summary.result;
     for (const variable of [...summary.bound, parameter]) addParameter(terms, variable);
-    defineLoop(summary, terms);
-    const ending = getExitState(terms.symbols, summary);
+    if (summary.growth === undefined) defineLoop(summary, terms);
+    const growth = summary.growth;
+    const [start, context, loop, value] = summary.calls[0];
+    const growing =
+      growth === undefined || !isFunction(start)
+        ? undefined
+        : {
+            start,
+            define: (named: NamedState) => {
+              const arrived = getArrived(summary, start, value);
+              defineRuns(growth, { context, loop, arrived }, terms);
+              defineLoop(summary, terms);
+              defineGrown(growth, family, named, terms);
+            },
+          };
     for (const call of summary.calls) {
       const state = call[0];
       if (isFunction(state) && isFunction(family)) {
@@ -419,72 +410,41 @@ const planLoops = (summaries: readonly LoopSummary[], terms: Terms) => {
           parameter,
           family,
           argument: "0",
-          instances: [
-            { value: applyFunction(result, "s"), family: ending, argument: summary.counter },
+          growing,
+          instances: summary.endings.flatMap((ending) => [
             {
-              value: applyFunction(applyFunction(result, "c"), "value"),
-              family: summary.value,
+              value: applyFunction(ending.result, "s"),
+              family: getExitState(terms.symbols, summary, ending),
               argument: summary.counter,
             },
-          ],
+            {
+              value: applyFunction(applyFunction(ending.result, "c"), "value"),
+              family: applyFunction(applyFunction(ending.last, "c"), "value"),
+              argument: summary.counter,
+            },
+          ]),
         });
       }
-      addInstance(terms, call[3], summary.value, parameter, "0");
+      addInstance(terms, call[3], summary.value, new Map([[parameter, "0"]]));
     }
   }
 };
 
-const getAssumptions = (paths: readonly TracedPath[]) =>
-  paths.flatMap((path) =>
-    path.assumed.length === 0 ? [] : [`(${getCondition(path)}) => (${path.assumed.join(" /\\ ")})`],
+const getAssumptions = (paths: readonly TracedPath[]) => {
+  const shared = [...new Set(paths[0]?.assumed)].filter((text) =>
+    paths.every((path) => path.assumed.includes(text)),
   );
+  return [
+    ...shared.map((text) => `(${text})`),
+    ...paths.flatMap((path) => {
+      const assumed = path.assumed.filter((text) => !shared.includes(text));
+      return assumed.length === 0 ? [] : [`(${getCondition(path)}) => (${assumed.join(" /\\ ")})`];
+    }),
+  ];
+};
 
 const getRangeTexts = (intervals: ReadonlyMap<string, Interval>) =>
   [...intervals].map((entry) => `${entry[0]} \\in ${getIntervalTerm(entry[1])}`);
-
-/** The conjunction of conditions, which is TRUE where there are none. */
-export const joinConditions = (conditions: readonly string[]) =>
-  conditions.length === 0 ? "TRUE" : `(${conditions.join(" /\\ ")})`;
-
-const getSuccessor = (
-  state: Value,
-  condition: string,
-  fields: readonly Shaped[],
-  terms: Terms,
-): Successor => ({
-  condition,
-  state: getTerm(state, terms),
-  facts: fields.flatMap((field) => {
-    const value = getRecordField(state, field.name);
-    return value === undefined
-      ? []
-      : getShapeFacts(field.shape, value, (inner) => getTerm(inner, terms));
-  }),
-  literals: fields.flatMap((field) => {
-    if (field.shape.kind !== "array" && field.shape.kind !== "set") return [];
-    const list = getRecordField(state, field.name);
-    const sequence = list === undefined ? undefined : getRecordField(list, "elems");
-    const elements =
-      sequence !== undefined && isFunction(sequence) ? getSequenceElements(sequence) : undefined;
-    return elements === undefined || elements.length === 0
-      ? []
-      : [
-          {
-            elements: elements.map((element) => getTerm(element, terms)),
-            set: getElementSet(field.shape.element),
-          },
-        ];
-  }),
-});
-
-const mergeSuccessors = (reached: readonly Successor[]) =>
-  [...Map.groupBy(reached, (successor) => successor.state).values()].map((group) => ({
-    ...group[0],
-    condition:
-      group.length === 1
-        ? group[0].condition
-        : `(${group.map((successor) => successor.condition).join(" \\/ ")})`,
-  }));
 
 /** The disjunction of disjuncts, which is FALSE where there are none. */
 export const joinDisjuncts = (disjuncts: readonly string[]) =>
@@ -521,12 +481,15 @@ export const writeActionProofs = (
       if (!(error instanceof TlaEvaluationError)) throw error;
     }
   }
-  const family = traced.family;
-  const base = family?.base ?? evaluateName(tracer, "ModelBase");
+  const model = traced.model;
+  const isHeap = traced.isHeap;
+  const base = isHeap ? model.base : evaluateName(tracer, "ModelBase");
   if (base === undefined) throw new TlaTypeScriptError("tla-ts can't read the model's base state");
-  const terms = createTerms(tracer.symbols, base, family === undefined ? "ModelBase" : HEAP_BASE);
-  if (isFunction(traced.model.value) && family !== undefined) {
-    nameFamily(terms, traced.model.value, undefined, FAMILY, FAMILY_VARIABLE);
+  const terms = createTerms(tracer.symbols, base, isHeap ? HEAP_BASE : "ModelBase");
+  const variables = model.places.map((place) => place.variable);
+  for (const name of variables) addParameter(terms, name);
+  if (isHeap && isFunction(traced.state)) {
+    nameFamily(terms, traced.state, undefined, FAMILY, variables);
   }
   const facts = new Map<string, string>();
   const tuples = new Map<string, string>();
@@ -535,7 +498,9 @@ export const writeActionProofs = (
   for (const entry of traced.paths) {
     for (const parameter of entry.action.parameters) addParameter(terms, parameter.name);
   }
-  if (family === undefined) addParameter(terms, CHECKED);
+  const converters = new Set(traced.conversions.map((conversion) => conversion.converter));
+  for (const converter of converters) defineConverter(converter, terms);
+  for (const conversion of traced.conversions) planConversion(conversion, terms);
   planLoops(traced.summaries, terms);
   for (const summary of traced.walks) planWalk(summary, terms);
   for (const callback of traced.callbacks) defineCallback(callback, terms);
@@ -565,44 +530,56 @@ export const writeActionProofs = (
     collected,
     guard: undefined,
   };
-  const model = getTerm(traced.model.value, terms);
-  const broken = new Map<string, Set<string>>();
-  for (const entry of traced.paths) {
-    if (family === undefined) break;
-    const name = entry.action.name;
-    for (const path of entry.paths) {
-      for (const state of getSuccessors(path)) {
-        const argument = getInstanceArgument(
-          tracer.symbols,
-          family,
-          traced.model.value,
-          FAMILY_VARIABLE,
-          state,
-        );
-        if (argument !== undefined) {
-          addInstance(terms, state, traced.model.value, FAMILY_VARIABLE, argument);
-          continue;
-        }
-        const names = broken.get(name) ?? new Set();
-        broken.set(name, names);
-        for (const checked of traced.checks) {
-          if (canBeFalse(tracer, checked.check.operator, state, path.intervals)) {
-            names.add(checked.check.name);
-          }
-        }
-      }
+  const stateText = getTerm(traced.state, terms);
+  if (!isHeap) terms.definitions.push(`${applyToModel(FAMILY, model)} == ${stateText}`);
+  const readSuccessor = (
+    state: Value,
+    conditions: readonly string[],
+    intervals: ReadonlyMap<string, Interval>,
+  ) => {
+    const values = readModelState(tracer.symbols, model, state);
+    if (values !== undefined && isHeap) {
+      const moved = values.flatMap((held, index): [string, string][] => {
+        const text = getTerm(held.value, terms);
+        const name = variables[index];
+        return text === name || text === `(${name})` ? [] : [[name, text]];
+      });
+      addInstance(terms, state, traced.state, new Map(moved));
     }
-  }
+    return getSuccessor(
+      {
+        conditions,
+        state,
+        values,
+        broken: new Set(
+          values === undefined
+            ? traced.checks.flatMap((entry) =>
+                canBeFalse(tracer, entry.check, state, intervals) ? [entry.check.name] : [],
+              )
+            : [],
+        ),
+      },
+      model,
+      terms,
+    );
+  };
   const writeCases = (
     paths: readonly TracedPath[],
     guard: string,
-    getGoal: (path: TracedPath) => { statement: string; by: string },
+    getGoal: (path: TracedPath) => { statement: string; cited: string[]; definitions: string[] },
     concluding = "",
   ) => {
     const branches = paths.map((path): Branch => {
       startScope(terms);
-      const steps = getCallSteps(path, { ...options, level: 2, used: ["<1>0"], guard });
+      startPath(tracer.symbols, [], path.intervals, path.known);
       const goal = getGoal(path);
+      const steps = getCallSteps(path, {
+        ...options,
+        level: 2,
+        used: ["<1>0"],
+        unfolded: [],
+        guard,
+      });
       const reached = `<2>${steps.count + 1}`;
       const cases = path.decisions.map((_decision, index) => getDecisionLabel(index));
       return {
@@ -611,7 +588,7 @@ export const writeActionProofs = (
         lines: [
           ...steps.lines,
           `${reached}. ${goal.statement}`,
-          `  BY JsSMT, ${[...steps.roots, "<1>0"].join(", ")} ${goal.by}`,
+          `  BY JsSMT, ${[...steps.roots, "<1>0", ...goal.cited].join(", ")} DEF ${goal.definitions.join(", ")}`,
           `<2> QED BY JsSMT, ${[reached, ...cases].join(", ")} ${concluding}`.trimEnd(),
         ],
       };
@@ -624,15 +601,16 @@ export const writeActionProofs = (
   for (const entry of traced.paths) {
     const name = entry.action.name;
     const reached: Successor[] = [];
-    const lines = writeCases(entry.paths, `JsGuard_${name}`, (path) => {
-      const states = getSuccessors(path).map((state) => getTerm(state, terms));
-      const condition = [getCondition(path), ...path.assumed, ...path.facts].join(" /\\ ");
-      for (const state of getSuccessors(path)) {
-        reached.push(getSuccessor(state, `(${condition})`, traced.fields, terms));
-      }
+    const lines = writeCases(entry.paths, "<1>2", (path) => {
+      const conditions = [getCondition(path), ...path.assumed, ...path.facts];
+      const found = getSuccessors(path).map((state) =>
+        readSuccessor(state, conditions, path.intervals),
+      );
+      reached.push(...found);
       return {
-        statement: `${variable}' \\in {${states.join(", ")}}`,
-        by: `DEF ${name}, ApplyTo`,
+        statement: `${variable}' \\in {${found.map((successor) => successor.state).join(", ")}}`,
+        cited: isHeap ? ["<1>1"] : [],
+        definitions: [name, "ApplyTo"],
       };
     });
     successors.set(name, mergeSuccessors(reached));
@@ -640,94 +618,83 @@ export const writeActionProofs = (
     guards.set(name, getAssumptions(entry.paths));
   }
   const checks = new Map<string, string>();
-  const checkedFacts = [
-    `${CHECKED} = ${getTerm(traced.checked.value, terms)}`,
-    ...getRangeTexts(traced.checked.intervals),
-    ...traced.checked.facts,
-  ];
+  const parts = getModelParts(model, traced.range);
+  const stateFacts = [...getRangeTexts(new Map(parts.intervals)), ...parts.facts];
+  const bounds = traced.checks.flatMap((entry) => getAssumptions(entry.paths));
+  const family = applyToModel(FAMILY, model);
+  const counted = new Set(traced.summaries.map(getCounterFact));
   for (const entry of traced.checks) {
     const paths = entry.paths;
-    const name = getCheckName(entry.check.name);
-    if (family !== undefined) {
-      if (paths.some((path) => path.assumed.length > 0)) continue;
-      const range = getIntervalTerm(family.range);
-      const holds = `ApplyTo(${entry.check.operator}, <<${model}>>)`;
-      checks.set(
-        entry.check.name,
-        [
-          `LEMMA ${name} == \\A ${FAMILY_VARIABLE} \\in ${range} : ${holds}`,
-          `  <1> TAKE ${FAMILY_VARIABLE} \\in ${range}`,
-          `  <1>0. ${FAMILY_VARIABLE} \\in ${range} OBVIOUS`,
-          `  <1>1. ${holds}`,
-          ...writeCases(paths, "TRUE", () => ({ statement: holds, by: "DEF ApplyTo" })).map(
-            (line) => `    ${line}`,
-          ),
-          "  <1> QED BY <1>1",
-        ].join("\n"),
-      );
-      continue;
-    }
-    const bounds = getAssumptions(paths).length === 0 ? [] : ["JsBounds"];
-    const holdsName = getHoldsName(entry.check.name);
-    const checked = getTerm(traced.checked.value, terms);
+    const isBounded = bounds.length > 0;
+    const formula = applyToModel(getHoldsName(entry.check.name), model);
     const holding = paths.flatMap((path) =>
       path.result === false
         ? []
         : [
             [
               getCondition(path),
-              ...path.facts,
+              ...path.facts.filter((fact) => !counted.has(fact)),
               ...(path.result === true ? [] : [getTerm(path.result, terms)]),
             ].join(" /\\ "),
           ],
     );
-    const getStatement = (state: string) =>
-      `ApplyTo(${entry.check.operator}, <<${state}>>) <=> ${holdsName}(${CHECKED})`;
+    const applied = `ApplyTo(${entry.check.operator}, <<${stateText}>>)`;
+    const statement = `ApplyTo(${entry.check.operator}, <<${family}>>) <=> ${formula}`;
+    const given = isBounded ? `${applyToModel("JsBounds", model)} => ` : "";
+    const cases = writeCases(
+      paths,
+      "<1>2",
+      (path) => ({
+        statement: `${applied} = ${getTerm(path.result, terms)}`,
+        cited: [],
+        definitions: ["ApplyTo"],
+      }),
+      `DEF ${getHoldsName(entry.check.name)}`,
+    );
     checks.set(
       entry.check.name,
       [
-        `${holdsName}(${CHECKED}) == ${joinDisjuncts(holding)}`,
-        `LEMMA ${name} == \\A ${CHECKED} : ${["JsTyped", ...bounds].map((inner) => `${inner}(${CHECKED})`).join(" /\\ ")} => (${getStatement(CHECKED)})`,
-        `  <1> SUFFICES ASSUME NEW ${CHECKED}, ${["JsTyped", ...bounds].map((inner) => `${inner}(${CHECKED})`).join(", ")} PROVE ${getStatement(CHECKED)}`,
-        "    OBVIOUS",
-        `  <1>0. ${checkedFacts.join(" /\\ ")}`,
-        "    BY JsParts",
-        `  <1>1. ${getStatement(checked)}`,
-        ...writeCases(
-          paths,
-          "JsBounds",
-          (path) => ({
-            statement: `ApplyTo(${entry.check.operator}, <<${checked}>>) = ${getTerm(path.result, terms)}`,
-            by: "DEF ApplyTo",
-          }),
-          `DEF ${holdsName}`,
-        ).map((line) => `    ${line}`),
-        "  <1> QED BY <1>0, <1>1",
+        `${formula} == ${joinDisjuncts(holding)}`,
+        `LEMMA ${getCheckName(entry.check.name)} == ${quantifyModel("\\A", model, `${given}(${statement})`)}`,
+        ...(model.places.length === 0 ? [] : [`  <1> TAKE ${getVariableBounds(model).join(", ")}`]),
+        ...(isBounded ? [`  <1> HAVE ${applyToModel("JsBounds", model)}`] : []),
+        `  <1>0. ${parts.intervals.length + parts.facts.length === 0 ? "TRUE" : [...getRangeTexts(new Map(parts.intervals)), ...parts.facts].join(" /\\ ")}`,
+        "    BY DEF JsLists, JsIntRange, IntLimit",
+        ...(getAssumptions(paths).length === 0
+          ? []
+          : [`  <1>2. ${getAssumptions(paths).join(" /\\ ")}`, "    BY DEF JsBounds"]),
+        `  <1>1. ${applied} <=> ${formula}`,
+        ...cases.map((line) => `    ${line}`),
+        `  <1> QED BY <1>1${isHeap ? "" : ` DEF ${FAMILY}`}`,
       ].join("\n"),
     );
   }
+  const recordTexts = [
+    ...new Map(
+      traced.paths
+        .flatMap((entry) => entry.action.parameters)
+        .flatMap((parameter) =>
+          parameter.shape.kind === "list" ? [[parameter.shape.set, parameter.shape] as const] : [],
+        ),
+    ).values(),
+  ].map((shape) => writeRecordsLemma(tracer.symbols, shape, traced.range, terms));
+  const converterTexts = [...converters].map((converter) =>
+    writeConverterLemmas(converter, options),
+  );
   const lemmaTexts = traced.summaries.map((summary) => writeLoopLemma(summary, options));
   const walkTexts = traced.walks.map((summary) => writeWalkLemma(summary, options));
   const callbackTexts = traced.callbacks.map((callback) => writeCallbackLemmas(callback, options));
-  if (family !== undefined) {
-    facts.set(
-      INITIAL_FAMILY,
-      `InitialSet = {${FAMILY}(${getTerm(getFamilyInteger(family, family.base) ?? false, terms)})}`,
-    );
-  }
-  const initial =
-    family === undefined
-      ? traced.initial.map((state) => getSuccessor(state, "TRUE", traced.fields, terms))
-      : [];
-  if (family === undefined) {
-    facts.set(INITIAL_VALUES, `InitialSet = {${initial.map((start) => start.state).join(", ")}}`);
-  }
+  const initial = traced.initial.map((state) => {
+    const start = readSuccessor(state, [], new Map());
+    return isHeap ? { ...start, state: getApplication(FAMILY, start.args ?? []) } : start;
+  });
+  facts.set(INITIAL_VALUES, `InitialSet = {${initial.map((start) => start.state).join(", ")}}`);
   const liftedOperators = [...lifted.values()].filter((entry) => entry !== undefined);
   const armed = [...arms.values()].filter((entry) => entry !== undefined);
   const definitions = [
     ...liftedOperators.flatMap((entry) => entry.definitions),
     ...armed.flatMap((entry) => entry.definitions),
-    ...(family === undefined ? [] : [`${HEAP_BASE} == CHOOSE jsS \\in InitialSet : TRUE`]),
+    ...(!isHeap ? [] : [`${HEAP_BASE} == CHOOSE jsS \\in InitialSet : TRUE`]),
     ...terms.definitions,
   ];
   const named = new Map(
@@ -751,10 +718,10 @@ export const writeActionProofs = (
     pending.push(...getNames(named.get(name) ?? ""));
   }
   return {
-    model,
+    literal: isHeap ? undefined : stateText,
+    stateFacts,
+    sets: model.places.map((place) => getVariableSet(place.shape)),
     initial,
-    modelFacts: [...getRangeTexts(traced.model.intervals), ...traced.model.facts],
-    checkedFacts,
     ranges: new Map(
       traced.paths.map((entry) => [
         entry.action.name,
@@ -765,18 +732,18 @@ export const writeActionProofs = (
     ),
     successors,
     proofs,
-    broken,
     loops: traced.summaries.flatMap((summary) => getHeldLoop(summary, terms) ?? []),
     guards,
-    bounds:
-      family === undefined ? traced.checks.flatMap((entry) => getAssumptions(entry.paths)) : [],
+    bounds,
     checks,
-    definitions,
+    definitions: orderDefinitions(definitions, named, getNames),
     tuples,
     facts: [...facts].map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
     lemmas: [
       ...liftedOperators.map((entry) => entry.proof),
       ...armed.flatMap((entry) => entry.proofs),
+      ...recordTexts,
+      ...converterTexts,
       ...callbackTexts,
       ...[...collected.values()].map((entry) => writeCollectedLemma(entry.part, entry.callback)),
       ...lemmaTexts,

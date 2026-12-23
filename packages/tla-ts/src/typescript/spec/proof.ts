@@ -21,18 +21,16 @@ import {
 import {
   ARRAY_DEFINITIONS,
   ARRAY_LEMMAS,
+  ARRAY_OPERATORS,
   INDEX_FACTS,
   MATERIALIZED,
   writeMaterializedLemma,
 } from "./proof-arrays";
-import {
-  CALLBACK_DEFINITIONS,
-  CALLBACK_LEMMAS,
-  getCallbackCites,
-  SUMS_MODULE,
-} from "./proof-callbacks";
-import { writeHeldStep } from "./proof-held";
-import { ELEMENT_LEMMAS, PROOF_HELPERS, SHAPE_LEMMAS, SMT_METHOD } from "./proof-lemmas";
+import { CANONICAL_ARRAY_LEMMAS, CANONICAL_DEFINITIONS, CANONICAL_LEMMAS } from "./proof-canonical";
+import { CALLBACK_DEFINITIONS, CALLBACK_LEMMAS, SUMS_MODULE } from "./proof-callbacks";
+import { LOOP_LEMMAS } from "./proof-growth";
+import { usesNaturals } from "./proof-loops";
+import { PROOF_HELPERS, SHAPE_LEMMAS, SMT_METHOD } from "./proof-lemmas";
 import { getExpressionReferences } from "./proof-expressions";
 import {
   HEAP_DEFINITIONS,
@@ -40,34 +38,31 @@ import {
   HEAP_PREDICATES,
   HEAP_SEQUENCE_MODULE,
   HEAP_SEQUENCE_PREDICATE,
+  CHANGED_REALM_LEMMAS,
   REALM_LEMMA,
+  REJECTION_LEMMA,
   EMPTY_FUNCTION_LEMMAS,
   SAME_HEAP_LEMMA,
 } from "./proof-heap";
 import {
-  CHECKED,
-  FAMILY,
-  FAMILY_VARIABLE,
-  getCheckName,
-  getHoldsName,
-  INITIAL_FAMILY,
-  INITIAL_VALUES,
-  joinConditions,
-  joinDisjuncts,
+  applyToModel,
   traceActions,
   writeActionProofs,
   type SpecOperator,
-  type Successor,
 } from "./proof-interpreter";
-import { getFamilyInteger } from "./proof-family";
-import { getIntervalTerm } from "./proof-symbols";
+import type { ProgramModule } from "./proof-model";
 import {
-  ABSOLUTE,
-  ABSOLUTE_DEFINITIONS,
-  ABSOLUTE_LEMMAS,
-  getNumberDefinitions,
-  getNumberLemmas,
-} from "./proof-numbers";
+  BOUNDS,
+  getGuardConjuncts,
+  getTypeFormula,
+  joinConjuncts,
+  OMITTED,
+  writeInitialProof,
+  writeStepTheorem,
+  type TheoremContext,
+} from "./proof-theorems";
+import { ABSOLUTE, ABSOLUTE_DEFINITIONS, ABSOLUTE_LEMMAS } from "./proof-numbers";
+import { defineRecords, RECORD_DEFINITIONS, RECORD_LEMMAS } from "./proof-records";
 import { getConcatenation } from "./proof-tuples";
 import {
   CONVERTED,
@@ -76,14 +71,7 @@ import {
   PARAMETER_LEMMAS,
   writeConvertedLemma,
 } from "./proof-parameters";
-import { isRunning } from "./proof-places";
-import {
-  getShape,
-  getShapeFormula,
-  readDomain,
-  type Shape,
-  type ShapedDomain,
-} from "./proof-shapes";
+import { readDomain, type ShapedDomain } from "./proof-shapes";
 import {
   KEY_DEFINITIONS,
   KEY_LEMMAS,
@@ -129,16 +117,6 @@ const SLICED_MODULES = [
   "ProgramCode",
 ];
 const SPEC_OPERATOR = /^(?:Native)?(?:Step|Check)\d+$/;
-const OMITTED = "PROOF OMITTED";
-const VALUE_DEFINITIONS = [
-  "IsJsInt",
-  "JsInt",
-  "IsJsBool",
-  "IsJsArray",
-  "IsJsSet",
-  "JsIntRange",
-  "IntLimit",
-];
 const TLC_FUNCTIONS = String.raw`d :> e == [x \in {d} |-> e]
 f @@ g == [x \in (DOMAIN f) \cup (DOMAIN g) |-> IF x \in DOMAIN f THEN f[x] ELSE g[x]]`;
 
@@ -157,11 +135,12 @@ const getActions = (next: Expression): Action[] => {
     if (disjunct.kind === "Identifier") return { name: disjunct.name, parameters: [] };
     if (disjunct.kind === "Apply") return { name: disjunct.operator, parameters: [] };
     if (disjunct.kind === "Exists" && disjunct.body.kind === "Apply") {
+      const operator = disjunct.body.operator;
       return {
-        name: disjunct.body.operator,
+        name: operator,
         parameters: disjunct.bounds.flatMap((bound) =>
           (bound.pattern.kind === "Name" ? [bound.pattern.name] : bound.pattern.names).map(
-            (name) => ({ name, domain: readDomain(bound.set) }),
+            (name) => ({ name, domain: readDomain(bound.set, `${operator}_${name}`) }),
           ),
         ),
       };
@@ -192,7 +171,7 @@ const getModelValues = (config: string) =>
     ),
   );
 
-const getBindingShapes = (program: CompileOptions) => {
+const getProgramModules = (program: CompileOptions): ProgramModule[] => {
   const fileName = (program.fileName ?? "spec.ts").replaceAll("\\", "/");
   const created = createProgram(
     program.source,
@@ -200,20 +179,20 @@ const getBindingShapes = (program: CompileOptions) => {
     getProgramLibrary(program),
     getProgramSystem(program, fileName),
   );
-  return new Map(
-    created.sourceFile.statements.flatMap((statement) =>
-      ts.isVariableStatement(statement)
-        ? statement.declarationList.declarations.flatMap((declaration): [string, Shape][] => {
-            if (!ts.isIdentifier(declaration.name)) return [];
-            const shape = getShape(
-              created.checker.getTypeAtLocation(declaration.name),
-              created.checker,
-            );
-            return shape === undefined ? [] : [[declaration.name.text, shape]];
-          })
-        : [],
+  return created.sourceFiles.map((sourceFile) => ({
+    checker: created.checker,
+    variables: new Map(
+      sourceFile.statements.flatMap((statement) =>
+        ts.isVariableStatement(statement)
+          ? statement.declarationList.declarations.flatMap((declaration): [string, ts.Type][] =>
+              ts.isIdentifier(declaration.name)
+                ? [[declaration.name.text, created.checker.getTypeAtLocation(declaration.name)]]
+                : [],
+            )
+          : [],
+      ),
     ),
-  );
+  }));
 };
 
 const checkFacts = async (spec: CompiledSource, lines: readonly string[]) => {
@@ -239,39 +218,6 @@ const checkFacts = async (spec: CompiledSource, lines: readonly string[]) => {
     `tla-ts wrote a fact about the spec that check() doesn't find true: ${line === undefined ? result.failure?.message : text.split("\n")[Number(line) - 1]}`,
   );
 };
-
-const getStarts = (successor: Successor, cited: string) => {
-  const steps: { statement: string; reason: string }[] = [];
-  for (const literal of successor.literals) {
-    const first = steps.length + 1;
-    for (const [index, element] of literal.elements.entries()) {
-      const [before, after] = [index, index + 1].map(
-        (count) => `<<${literal.elements.slice(0, count).join(", ")}>>`,
-      );
-      const members = Array.from({ length: index }, (_value, step) => `<3>${first + 3 * step}`);
-      steps.push(
-        {
-          statement: `${element} \\in ${literal.set}`,
-          reason: `BY SMT, <1>0, ${cited}, ${[...ELEMENT_LEMMAS, ...getNumberLemmas(element)].join(", ")} DEF JsIntRange, IntLimit`,
-        },
-        {
-          statement: `${before} \\in Seq(${literal.set})`,
-          reason: `BY ${["SMT", ...members].join(", ")}`,
-        },
-        {
-          statement: `${after} = ${before} \\o <<${element}>>`,
-          reason: `BY SMT, ${getConcatenation(index, 1).name}`,
-        },
-      );
-    }
-  }
-  return steps;
-};
-
-const joinConjuncts = (conjuncts: readonly string[]) =>
-  conjuncts.length === 0
-    ? "TRUE"
-    : conjuncts.map((conjunct) => `(${conjunct})`).join("\n     /\\ ");
 
 /** Writes a TLAPS proof that a compiled spec's invariants hold, over the definitions that compile() gave TLC. */
 export const getSpecProof = async (
@@ -323,25 +269,29 @@ export const getSpecProof = async (
       ? []
       : [{ name, operator, parameters: shaped }];
   };
-  const shapes = getBindingShapes(program);
+  const getConverters = (name: string) =>
+    getElementConverters(code.definitions.find((definition) => definition.name === name));
   const traced = traceActions(spec, {
     actions: actions.flatMap((action) => getSpecOperator(action.name, action.parameters)),
     checks: invariants.flatMap((name) => getSpecOperator(name, [])),
-    variable,
-    shapes,
+    modules: getProgramModules(program),
+    getConverters,
   });
+  const conversions = traced?.conversions ?? [];
   const operators = traced?.operators ?? new Set<string>();
   const isHeapUsed = HEAP_DEFINITIONS.some((name) => operators.has(name));
   const isCalling = traced !== undefined && traced.callbacks.length > 0;
   const cited = [...(traced?.cited ?? [])];
-  const isIndexing = cited.some((name) => name === "JsDigits" || name.startsWith("JsArray"));
+  const isIndexing =
+    traced?.model.places.some((place) => place.shape.kind === "array") === true ||
+    cited.some((name) => name === "JsDigits" || name.startsWith("JsArray"));
+  const isCanonical = cited.some((name) => /^Js(?:Set|Array)(?:Refs|Renamed)$/u.test(name));
   const isWriting = cited.some(
     (name) => name.startsWith("JsArrayKey") || name === "JsArrayAppended",
   );
   const isSumming =
     isCalling ||
-    (traced !== undefined &&
-      (traced.walks.length > 0 || traced.summaries.some((summary) => isRunning(summary.places))));
+    (traced !== undefined && (traced.walks.length > 0 || traced.summaries.some(usesNaturals)));
   const materialized = cited.flatMap((name) =>
     name.startsWith(MATERIALIZED) ? [name.slice(MATERIALIZED.length)] : [],
   );
@@ -356,8 +306,6 @@ export const getSpecProof = async (
   const converted = cited.flatMap((name) =>
     name.startsWith(CONVERTED) ? [name.slice(CONVERTED.length)] : [],
   );
-  const getConverters = (name: string) =>
-    getElementConverters(code.definitions.find((definition) => definition.name === name));
   const kept = new Set([
     ...declaredActions.map((action) => action.name),
     ...invariants,
@@ -369,12 +317,19 @@ export const getSpecProof = async (
     ...(isHeapUsed ? HEAP_DEFINITIONS : []),
     ...(isCalling ? CALLBACK_DEFINITIONS : []),
     ...(isIndexing ? ARRAY_DEFINITIONS : []),
+    ...(isCanonical ? CANONICAL_DEFINITIONS : []),
     ...(isWriting ? ARRAY_WRITE_DEFINITIONS : []),
     ...(lowered.length === 0 ? [] : LOWERED_DEFINITIONS),
     ...(loweredSets.length === 0 ? [] : LOWERED_SET_DEFINITIONS),
     ...(isFinding ? KEY_DEFINITIONS : []),
     ...(isAbsolute ? ABSOLUTE_DEFINITIONS : []),
     ...(converted.length === 0 ? [] : CONVERTED_DEFINITIONS),
+    ...(conversions.length === 0 ? [] : RECORD_DEFINITIONS),
+    ...conversions.flatMap((conversion) => [
+      conversion.converter.list,
+      conversion.converter.operator,
+      ...getConverters(conversion.converter.operator),
+    ]),
     ...converted.flatMap((name) => [name, ...getConverters(name)]),
   ]);
   const slice = getSlice(modules, {
@@ -390,145 +345,40 @@ export const getSpecProof = async (
   if (actionProofs !== undefined) {
     await checkFacts(spec, [
       ...(isHeapUsed ? [HEAP_SEQUENCE_PREDICATE, HEAP_PREDICATES] : []),
-      ...(isIndexing ? [INDEX_FACTS] : []),
+      ...(isIndexing ? [INDEX_FACTS, ARRAY_OPERATORS] : []),
       ...(isWriting ? [WRITTEN_INDEX_FACTS] : []),
       ...(lowered.length === 0 ? [] : [LENGTH_FACTS]),
       ...actionProofs.closed,
     ]);
   }
-  const family = traced?.family;
-  const familyRange = family === undefined ? "" : getIntervalTerm(family.range);
-  const isField = family === undefined && traced !== undefined;
-  const fields = isField ? traced.fields : [];
-  const proved = invariants.filter((name) => actionProofs?.checks.has(name) === true);
-  const getRange = (first: number, count: number) =>
-    Array.from({ length: count }, (_value, index) => `<1>${first + index}`);
-  const typedParts = [
-    `${CHECKED} = [${fields.map((field) => `${field.name} |-> ${CHECKED}.${field.name}`).join(", ")}]`,
-    ...fields.map((field) => getShapeFormula(field.shape, `${CHECKED}.${field.name}`)),
-  ];
-  const getTracedGuard = (name: string) => {
-    const conjuncts = actionProofs?.guards.get(name) ?? [];
-    if (family === undefined) {
-      return actionProofs === undefined || actionProofs.bounds.length === 0
-        ? conjuncts
-        : [...conjuncts, `JsBounds(${variable}')`];
-    }
-    return conjuncts.length === 0
-      ? []
-      : [
-          `\\A ${FAMILY_VARIABLE} \\in ${familyRange} : ${variable} = ${FAMILY}(${FAMILY_VARIABLE}) => (${conjuncts.map((conjunct) => `(${conjunct})`).join(" /\\ ")})`,
-        ];
-  };
-  const getFamilySteps = (
-    first: number,
-    prime: string,
-    given: readonly string[],
-    defs: readonly string[],
-    broken: ReadonlySet<string> | undefined,
-  ) => [
-    `  <1>${first}. TypeOK${prime}`,
-    `    BY SMT, ${given.join(", ")} DEF ${["TypeOK", ...defs].join(", ")}`,
-    ...invariants.flatMap((name, index) => [
-      `  <1>${first + 1 + index}. ${name}${prime}`,
-      proved.includes(name)
-        ? `    BY SMT, ${[
-            ...given,
-            ...(broken === undefined || broken.has(name) ? [] : [`<1>${first}`]),
-            getCheckName(name),
-          ].join(", ")} DEF ${[name, "TypeOK", "ApplyTo", ...defs].join(", ")}`
-        : `    ${OMITTED}`,
-    ]),
-    `  <1>${first + 1 + invariants.length}. QED BY ${getRange(first, invariants.length + 1).join(", ")} DEF Inv`,
-  ];
-  const firstHeld = invariants.length + 5;
-  const getHoldsCites = (name: string) =>
-    getCallbackCites(actionProofs?.checks.get(name)?.split("\nLEMMA ")[0] ?? "");
-  const getFieldSteps = (
-    first: number,
-    prime: string,
-    successors: readonly Successor[],
-    reached: number,
-    facts: readonly string[],
-    guard: readonly string[],
-  ) => {
-    const state = `${variable}${prime}`;
-    const isBounded = actionProofs !== undefined && actionProofs.bounds.length > 0;
-    const hasArrays = fields.some(
-      (field) => field.shape.kind === "array" || field.shape.kind === "set",
-    );
-    const bounded = isBounded && guard.length === 0 ? successors : [];
-    const holdCites = invariants.map(getHoldsCites);
-    const boundCites = getCallbackCites(actionProofs?.bounds.join(" ") ?? "");
-    const cases = [
-      ...successors.flatMap((_successor, index) => [`<2>${2 * index + 1}`, `<2>${2 * index + 2}`]),
-      ...bounded.map((_successor, index) => `<2>${2 * successors.length + index + 1}`),
-    ];
-    return [
-      `  <1>${first}. TypeOK${prime}`,
-      ...successors.flatMap((successor, index) => [
-        `    <2>${2 * index + 1}. ${successor.condition} => ${joinConditions(successor.facts)}`,
-        `      BY ${["SMT", "<1>0", ...(hasArrays ? ELEMENT_LEMMAS : []), ...getNumberLemmas(successor.state)].join(", ")} DEF JsIntRange, IntLimit`,
-        `    <2>${2 * index + 2}. ${joinConditions(successor.facts)} => JsTyped(${successor.state})`,
-        "      BY Zenon, JsIsInt, JsIsBool, JsIsArray, JsIsSet DEF JsTyped",
-      ]),
-      ...bounded.flatMap((successor, index) => [
-        `    <2>${2 * successors.length + index + 1}. ${successor.condition} => JsBounds(${successor.state})`,
-        `      BY ${["SMT", "<1>0", ...boundCites.lemmas].join(", ")} DEF ${["JsBounds", ...boundCites.definitions, "JsIntRange", "IntLimit", ...getNumberDefinitions(successor.state)].join(", ")}`,
-      ]),
-      `    <2> QED BY SMT, ${[`<1>${reached}`, ...facts, ...cases].join(", ")} DEF ${["TypeOK", ...guard].join(", ")}`,
-      ...invariants.flatMap((name, index) => [
-        `  <1>${first + 1 + index}. ${name}${prime}`,
-        ...(proved.includes(name)
-          ? [
-              `    <2>1. ${name}${prime} <=> ${getHoldsName(name)}(${state})`,
-              `      BY Zenon, <1>${first}, ${getCheckName(name)} DEF TypeOK, ${name}`,
-              ...successors.flatMap((successor, position) => {
-                const definitions = [
-                  "JsIntRange",
-                  "IntLimit",
-                  ...getNumberDefinitions(successor.state),
-                ].join(", ");
-                const label = `<2>${position + 2}`;
-                const starts =
-                  holdCites[index].lemmas.length === 0 ? [] : getStarts(successor, label);
-                const cites = [
-                  "<2>1",
-                  label,
-                  ...facts,
-                  ...holdCites[index].lemmas,
-                  ...starts.map((_start, step) => `<3>${step + 1}`),
-                ];
-                const reason = `BY SMT, ${cites.join(", ")} DEF ${[...proved.map(getHoldsName), ...holdCites[index].definitions, definitions].join(", ")}`;
-                return [
-                  `    ${label}. CASE ${successor.condition} /\\ ${state} = ${successor.state}`,
-                  ...(starts.length === 0
-                    ? [`      ${reason}`]
-                    : [
-                        ...starts.flatMap((start, step) => [
-                          `      <3>${step + 1}. ${start.statement}`,
-                          `        ${start.reason}`,
-                        ]),
-                        `      <3> QED ${reason}`,
-                      ]),
-                ];
-              }),
-              `    <2> QED BY ${[`<1>${reached}`, ...successors.map((_successor, position) => `<2>${position + 2}`)].join(", ")}`,
-            ]
-          : [`    ${OMITTED}`]),
-      ]),
-      `  <1>${first + 1 + invariants.length}. QED BY ${getRange(first, invariants.length + 1).join(", ")} DEF Inv`,
-    ];
-  };
+  const context: TheoremContext | undefined =
+    traced === undefined || actionProofs === undefined
+      ? undefined
+      : {
+          proofs: actionProofs,
+          model: traced.model,
+          variable,
+          invariants,
+          parameterLemmas: converted.length === 0 ? [] : ["JsNumbersTyped"],
+        };
+  const isProved = (name: string) => actionProofs?.checks.has(name) === true;
   const guarded = actions.map((action) => {
     const parameters = action.parameters.map((parameter) => parameter.name);
     const call = parameters.length === 0 ? action.name : `${action.name}(${parameters.join(", ")})`;
     const guard = `JsGuard_${call}`;
+    const conjuncts =
+      context === undefined
+        ? []
+        : getGuardConjuncts(actionProofs?.guards.get(action.name) ?? [], context);
     return {
-      action,
+      name: action.name,
+      parameters: action.parameters,
+      declared: action.parameters.map(
+        (parameter) => `NEW ${parameter.name} \\in ${parameter.domain.text}`,
+      ),
       call,
       guard,
-      definition: `${guard} ==\n  ${joinConjuncts(getTracedGuard(action.name))}`,
+      definition: `${guard} ==\n  ${joinConjuncts(conjuncts)}`,
     };
   });
   const definitions = [
@@ -553,87 +403,9 @@ export const getSpecProof = async (
     "====",
     "",
   ].join("\n");
-  const stepTheorems = guarded.map((entry) => {
-    const name = entry.action.name;
-    const declared = entry.action.parameters.map(
-      (parameter) => `NEW ${parameter.name} \\in ${parameter.domain.text}`,
-    );
-    const head = [
-      `THEOREM JsStep_${name} ==`,
-      `  ASSUME ${[...declared, "Inv", entry.call, entry.guard].join(", ")}`,
-      "  PROVE Inv'",
-    ];
-    const proof = actionProofs?.proofs.get(name);
-    if (actionProofs === undefined || proof === undefined) {
-      return [...head, `  ${OMITTED}`].join("\n");
-    }
-    const successors = actionProofs.successors.get(name) ?? [];
-    const steps = [
-      `  <1>1. ${joinDisjuncts(successors.map((successor) => `${successor.condition} /\\ ${variable}' = ${successor.state}`))}`,
-      ...proof.map((line) => `    ${line}`),
-    ];
-    if (family !== undefined) {
-      return [
-        ...head,
-        `  <1>0. PICK ${FAMILY_VARIABLE} \\in ${familyRange} : ${variable} = ${FAMILY}(${FAMILY_VARIABLE})`,
-        "    BY DEF Inv, TypeOK",
-        ...steps,
-        ...getFamilySteps(
-          2,
-          "'",
-          ["<1>0", "<1>1"],
-          [`JsGuard_${name}`, "JsIntRange", "IntLimit"],
-          actionProofs.broken.get(name),
-        ),
-      ].join("\n");
-    }
-    const facts = [`${variable} = ${actionProofs.model}`, ...actionProofs.modelFacts];
-    const formulas = proved.map((inner) => ({
-      operator: getHoldsName(inner),
-      ...getHoldsCites(inner),
-    }));
-    const held = successors.flatMap((successor, index) => {
-      const loop = actionProofs.loops.find((other) => successor.state.includes(other.counter));
-      if (loop === undefined || formulas.length === 0) return [];
-      const label = `<1>${firstHeld + 2 * index}`;
-      const reached = `<1>${firstHeld + 2 * index + 1}`;
-      return [
-        {
-          label: reached,
-          lines: [
-            ...writeHeldStep(loop, label, successor.state, formulas),
-            `  ${reached}. ${successor.condition} => ${formulas.map((formula) => `${formula.operator}(${successor.state})`).join(" /\\ ")}`,
-            `    BY SMT, <1>0, ${label} DEF JsIntRange, IntLimit`,
-          ],
-        },
-      ];
-    });
-    return [
-      ...head,
-      `  <1>0. ${joinConjuncts([...facts, ...(actionProofs.ranges.get(name) ?? [])])}`,
-      `    <2>1. ${joinConjuncts(facts)}`,
-      "      BY JsParts DEF Inv, TypeOK",
-      `    <2> QED BY <2>1${converted.length === 0 ? "" : ", JsNumbersTyped"} DEF JsIntRange, IntLimit`,
-      ...steps,
-      `  <1>2. ${joinConjuncts(proved.map((inner) => `${getHoldsName(inner)}(${variable})`))}`,
-      ...proved.flatMap((inner, index) => [
-        `    <2>${index + 1}. ${getHoldsName(inner)}(${variable})`,
-        `      BY Zenon, ${getCheckName(inner)} DEF Inv, TypeOK, ${inner}`,
-      ]),
-      `    <2> QED ${proved.length === 0 ? "OBVIOUS" : `BY ${[...proved.keys()].map((index) => `<2>${index + 1}`).join(", ")}`}`,
-      ...held.flatMap((step) => step.lines),
-      ...getFieldSteps(
-        3,
-        "'",
-        successors,
-        1,
-        ["<1>0", "<1>2", ...held.map((step) => step.label)],
-        [`JsGuard_${name}`],
-      ),
-    ].join("\n");
-  });
+  const stepTheorems = guarded.map((action) => writeStepTheorem(action, context));
   const proofNext = guarded.map((entry) => {
-    const parameters = entry.action.parameters;
+    const parameters = entry.parameters;
     const quantified = parameters.map(
       (parameter) => `${parameter.name} \\in ${parameter.domain.text}`,
     );
@@ -641,30 +413,6 @@ export const getSpecProof = async (
       ? `\\/ ${entry.call} /\\ ${entry.guard}`
       : `\\/ \\E ${quantified.join(", ")} : ${entry.call} /\\ ${entry.guard}`;
   });
-  const typeFormula =
-    family === undefined
-      ? joinConjuncts([
-          `JsTyped(${variable})`,
-          ...(actionProofs?.bounds.length === 0 ? [] : [`JsBounds(${variable})`]),
-        ])
-      : `\\E ${FAMILY_VARIABLE} \\in ${familyRange} : ${variable} = ${FAMILY}(${FAMILY_VARIABLE})`;
-  const getInitialProof = () => {
-    if (actionProofs === undefined) return [`  ${OMITTED}`];
-    const start = "  <1> SUFFICES ASSUME Init PROVE Inv OBVIOUS";
-    return family === undefined
-      ? [
-          start,
-          `  <1>0. ${joinDisjuncts(actionProofs.initial.map((initial) => `${variable} = ${initial.state}`))}`,
-          `    BY ${INITIAL_VALUES} DEF Init`,
-          ...getFieldSteps(1, "", actionProofs.initial, 0, [], []),
-        ]
-      : [
-          start,
-          `  <1>0. ${variable} = ${FAMILY}(${String(getFamilyInteger(family, family.base))})`,
-          `    BY ${INITIAL_FAMILY} DEF Init`,
-          ...getFamilySteps(1, "", ["<1>0"], [], undefined),
-        ];
-  };
   const joined = [
     ...(actionProofs?.initial ?? []),
     ...[...(actionProofs?.successors.values() ?? [])].flat(),
@@ -682,60 +430,55 @@ export const getSpecProof = async (
     PROOF_HELPERS,
     SMT_METHOD,
     SHAPE_LEMMAS,
-    ...new Map([...(actionProofs?.tuples ?? []), ...joined]).values(),
     ...(isFinding ? [KEY_OPERATORS] : []),
     ...(isAbsolute ? [ABSOLUTE_LEMMAS] : []),
     ...(isCalling ? [CALLBACK_LEMMAS] : []),
+    ...(traced?.summaries.some((summary) => summary.growth !== undefined) === true
+      ? [LOOP_LEMMAS]
+      : []),
     ...(isHeapUsed ? [HEAP_PREDICATES, HEAP_LEMMAS, SAME_HEAP_LEMMA] : []),
     EMPTY_FUNCTION_LEMMAS,
-    ...(slice.defined.has("ChangedRealmObjects") ? [REALM_LEMMA] : []),
-    ...(isIndexing ? [INDEX_FACTS, ARRAY_LEMMAS] : []),
+    ...(slice.defined.has("ChangedRealmObjects") ? [REALM_LEMMA, CHANGED_REALM_LEMMAS] : []),
+    ...(isHeapUsed && slice.defined.has("UnhandledRejection") ? [REJECTION_LEMMA] : []),
+    ...(isIndexing ? [INDEX_FACTS, ARRAY_OPERATORS, ARRAY_LEMMAS] : []),
+    ...(isCanonical ? [CANONICAL_LEMMAS] : []),
+    ...(isCanonical && isIndexing ? [CANONICAL_ARRAY_LEMMAS] : []),
     ...(isWriting ? [WRITTEN_INDEX_FACTS, ARRAY_WRITE_LEMMAS] : []),
     ...materialized.map(writeMaterializedLemma),
     ...(lowered.length === 0 ? [] : [LENGTH_FACTS, LOWERED_ARRAY]),
     ...[...new Set([...lowered, ...loweredSets])].map(writeLoweredListLemma),
     ...lowered.map(writeLoweredLemma),
+    ...actions.flatMap((action) =>
+      action.parameters.flatMap((parameter) =>
+        parameter.domain.shape?.kind === "list" ? [defineRecords(parameter.domain.shape)] : [],
+      ),
+    ),
+    ...(conversions.length === 0 ? [] : [RECORD_LEMMAS]),
     ...(converted.length === 0 ? [] : [PARAMETER_LEMMAS]),
     ...converted.map((name) => writeConvertedLemma(name, getConverters(name))),
     ...(actionProofs === undefined ? [] : [...actionProofs.definitions, ...actionProofs.facts]),
+    ...new Map([...(actionProofs?.tuples ?? []), ...joined]).values(),
     ...(isFinding ? [KEY_LEMMAS] : []),
     ...(loweredSets.length === 0 ? [] : [LOWERED_SETS]),
     ...loweredSets.map(writeLoweredSetLemma),
-    ...(isField
-      ? [
-          `JsTyped(${CHECKED}) ==\n  ${joinConjuncts(typedParts)}`,
-          ...(actionProofs === undefined || actionProofs.bounds.length === 0
-            ? []
-            : [`JsBounds(${CHECKED}) ==\n  ${joinConjuncts(actionProofs.bounds)}`]),
-        ]
-      : []),
-    ...(traced === undefined ? [] : [`TypeOK == ${typeFormula}`]),
+    ...(traced === undefined || actionProofs === undefined || actionProofs.bounds.length === 0
+      ? []
+      : [`${applyToModel(BOUNDS, traced.model)} ==\n  ${joinConjuncts(actionProofs.bounds)}`]),
+    ...(context === undefined ? [] : [`TypeOK == ${getTypeFormula(context)}`]),
     `Inv == ${joinConjuncts([...(traced === undefined ? [] : ["TypeOK"]), ...invariants])}`,
     ...guarded.map((entry) => entry.definition),
     `JsNext ==\n  ${proofNext.join("\n  ")}`,
-    ...(isField && actionProofs !== undefined
-      ? [
-          `LEMMA JsParts == \\A ${CHECKED} : JsTyped(${CHECKED}) => ${[...actionProofs.checkedFacts].map((fact) => `(${fact})`).join(" /\\ ")}`,
-          `  <1> SUFFICES ASSUME NEW ${CHECKED}, JsTyped(${CHECKED}) PROVE ${joinConjuncts(actionProofs.checkedFacts)}`,
-          "    OBVIOUS",
-          ...actionProofs.checkedFacts.flatMap((fact, index) => [
-            `  <1>${index + 1}. ${fact}`,
-            `    BY ${index === 0 ? "Zenon" : "SMT"} DEF JsTyped, ${VALUE_DEFINITIONS.join(", ")}`,
-          ]),
-          `  <1> QED BY ${getRange(1, actionProofs.checkedFacts.length).join(", ")}`,
-        ]
-      : []),
     ...(actionProofs === undefined
       ? []
       : [...actionProofs.lemmas, ...actionProofs.checks.values()]),
     "THEOREM JsInitial == Init => Inv",
-    ...getInitialProof(),
+    ...(context === undefined ? [`  ${OMITTED}`] : writeInitialProof(context)),
     ...stepTheorems,
     "THEOREM JsInvariance == Init /\\ [][JsNext]_vars => []Inv",
     "  <1>1. Inv /\\ [JsNext]_vars => Inv'",
     "    <2> SUFFICES ASSUME Inv, [JsNext]_vars PROVE Inv' OBVIOUS",
     ...guarded.map((entry, index) => {
-      const parameters = entry.action.parameters;
+      const parameters = entry.parameters;
       const quantified = parameters.map(
         (parameter) => `${parameter.name} \\in ${parameter.domain.text}`,
       );
@@ -743,7 +486,7 @@ export const getSpecProof = async (
         parameters.length === 0
           ? `${entry.call} /\\ ${entry.guard}`
           : `\\E ${quantified.join(", ")} : ${entry.call} /\\ ${entry.guard}`;
-      return `    <2>${index + 1}. CASE ${condition}\n      BY <2>${index + 1}, JsStep_${entry.action.name}`;
+      return `    <2>${index + 1}. CASE ${condition}\n      BY <2>${index + 1}, JsStep_${entry.name}`;
     }),
     `    <2>${guarded.length + 1}. CASE UNCHANGED vars\n      BY <2>${guarded.length + 1} DEF ${["vars", "Inv", ...(traced === undefined ? [] : ["TypeOK"]), ...invariants, "ApplyTo"].join(", ")}`,
     `    <2>${guarded.length + 2}. QED BY ${guarded.map((_entry, index) => `<2>${index + 1}`).join(", ")}${guarded.length === 0 ? "" : ", "}<2>${guarded.length + 1} DEF JsNext`,
@@ -757,7 +500,7 @@ export const getSpecProof = async (
       .filter((action) => actionProofs?.proofs.has(action.name) !== true)
       .map((action) => ({ name: action.name, marker: `THEOREM JsStep_${action.name} ==` })),
     ...invariants
-      .filter((name) => !proved.includes(name))
+      .filter((name) => !isProved(name))
       .map((name) => ({
         name,
         marker: actionProofs === undefined ? "THEOREM JsInitial == Init => Inv" : `. ${name}`,

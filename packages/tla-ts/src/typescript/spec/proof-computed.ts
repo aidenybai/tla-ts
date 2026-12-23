@@ -6,14 +6,20 @@ import {
 } from "../../ast";
 import { TlaEvaluationError } from "../../errors";
 import { bindValue, evaluate, type Scope } from "../../evaluate";
-import { getSortedFiniteElements, type Value } from "../../values";
+import {
+  getSequenceElements,
+  applyFunction,
+  getSortedFiniteElements,
+  type Value,
+} from "../../values";
 import { getProperties } from "./proof-arrays";
 import { getPatternNames, mapChildren, mapExpression } from "./proof-expressions";
 import { expandParts, type LiftedOperator } from "./proof-lift";
 import { printExpression } from "./proof-slice";
-import { getTruth, startPath } from "./proof-symbols";
+import { getSymbolic, getTruth, hasSymbols, isSameValue, startPath } from "./proof-symbols";
 import {
   getTerm,
+  HEAP_FIELDS,
   hasStateOrHeap,
   isClosedTerm,
   isFunction,
@@ -32,10 +38,14 @@ export interface Computed {
   isClosed: boolean;
   /** The part of the lifted operator that text applies, where it applies one. */
   part: OperatorDefinition | undefined;
+  /** The calls that each element takes, where the part builds a sequence. */
+  taken: readonly (readonly TracedCall[])[];
   /** Whether text reads an entry of a function that a term names. */
   isRead: boolean;
   /** The named properties of a symbolic array before and after text, where text updates one of them. */
   named: NamedUpdate | undefined;
+  /** Whether text only builds or reads a function, at keys that hold no symbol. */
+  isPlain: boolean;
   /** The operator that text applies, where it applies one, and the values of its arguments. */
   operator: string | undefined;
   operands: readonly Value[];
@@ -52,6 +62,8 @@ export interface Replay {
   computed: Computed[];
   /** The functions that the body compares with others, by term. */
   compared: Set<string>;
+  /** Whether the body compares or counts with a symbol, so that a proof of its result needs the symbol's range. */
+  isComparing: boolean;
 }
 
 /** Where the values of a call's body come from. */
@@ -66,6 +78,7 @@ interface ComputedContext extends ComputedOptions {
   parts: LiftedOperator["parts"];
   computed: Map<string, Computed>;
   compared: Set<string>;
+  isComparing: boolean;
 }
 
 interface Frame {
@@ -91,9 +104,20 @@ const COMPUTING_OPERATORS = new Set([
   "..",
   "ToString",
 ]);
+const EQUALITY_OPERATORS = new Set(["=", "#", "\\in", "\\notin"]);
+const COUNTING_OPERATORS = new Set([
+  ..."~ < > <= >= + - * .. \\div % \\leq \\geq".split(" "),
+  "Len",
+  "Append",
+  "Tail",
+  "SubSeq",
+  "\\o",
+]);
 const ELEMENT_LIMIT = 12;
+const DOMAIN_LIMIT = 4;
 const EXCEPT_NAME = "jsPrevious";
 const NAMED_FUNCTION = /^Js/;
+const NAMED_RECORD = /^JsV\d+$/;
 
 const getValue = (
   expression: Expression,
@@ -132,18 +156,21 @@ const getDefinedValue = (
 const isUpdatingFunction = (expression: Extract<Expression, { kind: "Except" }>) =>
   expression.updates.some((update) => update.path.some((step) => step.kind === "Index"));
 
-const isKeepingState = (
+const getKeptState = (
   expression: Expression,
   scope: Scope | undefined,
   context: ComputedContext,
 ) => {
-  if (expression.kind !== "Except") return false;
-  const value = getValue(expression, scope, context);
-  return (
-    isFunction(value) &&
-    isState(value, context.terms.base) &&
-    value === getValue(expression.function, scope, context)
-  );
+  if (expression.kind !== "Except") return undefined;
+  const previous = getValue(expression.function, scope, context);
+  if (!isFunction(previous) || !isState(previous, context.terms.base)) return undefined;
+  const updated = getValue(expression, scope, context);
+  const getHeapTerm = (state: Value, field: string) =>
+    context.terms.heaps.get(applyFunction(state, field))?.term;
+  return isSameValue(context.tracer.symbols, updated, previous) &&
+    HEAP_FIELDS.every((field) => getHeapTerm(updated, field) === getHeapTerm(previous, field))
+    ? previous
+    : undefined;
 };
 
 const isOperatorArgument = (argument: Expression, definitions: ReadonlyMap<string, Definition>) => {
@@ -153,13 +180,38 @@ const isOperatorArgument = (argument: Expression, definitions: ReadonlyMap<strin
   return definition?.kind === "Operator" && definition.params.length > 0;
 };
 
+const getTaken = (
+  part: OperatorDefinition | undefined,
+  args: readonly Value[],
+  value: Value,
+  context: ComputedContext,
+) => {
+  const taken = context.tracer.taken;
+  const body = part?.body;
+  const elements = getSequenceElements(value);
+  if (part === undefined || body?.kind !== "FunctionConstruction" || elements === undefined) {
+    return [];
+  }
+  const scope = part.params.reduce<Scope | undefined>(
+    (inner, param, index) => bindValue(inner, param.name, args[index]),
+    undefined,
+  );
+  const names = getPatternNames(body.bounds[0].pattern);
+  return elements.map((_element, index) => {
+    taken.clear();
+    getValue(body.body, bindValue(scope, names[0], index + 1), context);
+    return [...taken];
+  });
+};
+
 const addComputed = (
   expression: Expression,
   scope: Scope | undefined,
   context: ComputedContext,
 ) => {
   const terms = context.terms;
-  const value = getValue(expression, scope, context);
+  const kept = getKeptState(expression, scope, context);
+  const value = kept ?? getValue(expression, scope, context);
   const part = context.parts.get(
     expression.kind === "Apply"
       ? expression.operator
@@ -169,7 +221,7 @@ const addComputed = (
   );
   const isWritten =
     part === undefined
-      ? isKeepingState(expression, scope, context) || !hasStateOrHeap(value, terms)
+      ? kept !== undefined || !hasStateOrHeap(value, terms)
       : !isHeap(value) && !(isFunction(value) && isState(value, terms.base));
   if (!isWritten || isHeapPart(value, terms)) return;
   const read: Value[] = [value];
@@ -213,11 +265,46 @@ const addComputed = (
     value,
     isClosed: read.every((inner) => isClosedTerm(inner, terms)),
     part,
+    taken: getTaken(part, read.slice(1), value, context),
     isRead: expression.kind === "FunctionApplication",
+    isPlain:
+      expression.kind === "Except" ||
+      expression.kind === "FunctionApplication" ||
+      (expression.kind === "Apply" && expression.operator === "DOMAIN"),
     named: expression.kind === "Except" ? getNamedUpdate(read[1], value, terms) : undefined,
     operator: expression.kind === "Apply" ? expression.operator : undefined,
     operands: read.slice(1),
   });
+};
+
+const addMembership = (
+  expression: Extract<Expression, { kind: "Apply" }>,
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
+  const [element, set] = expression.args;
+  if (expression.operator !== "\\in" || set.kind !== "Apply" || set.operator !== "DOMAIN") {
+    return false;
+  }
+  const term = getFunctionTerm(set.args[0], scope, context);
+  const [key, domain] = [element, set].map((operand) => getValue(operand, scope, context));
+  const isLarge =
+    typeof domain === "object" && domain.kind === "Set" && domain.elements.length > DOMAIN_LIMIT;
+  if (!NAMED_FUNCTION.test(term) || !isLarge || !isClosedTerm(key, context.terms)) return false;
+  const text = `(${getTerm(key, context.terms)} \\in DOMAIN ${term})`;
+  context.computed.set(text, {
+    text,
+    value: getValue(expression, scope, context),
+    isClosed: isClosedTerm(getValue(set.args[0], scope, context), context.terms),
+    part: undefined,
+    isRead: false,
+    isPlain: true,
+    taken: [],
+    named: undefined,
+    operator: expression.operator,
+    operands: [key, domain],
+  });
+  return true;
 };
 
 const getNamedUpdate = (before: Value, after: Value, terms: Terms) => {
@@ -253,10 +340,53 @@ const collectElements = (
   }
 };
 
+const bindDefinitions = (
+  definitions: Extract<Expression, { kind: "Let" }>["definitions"],
+  frame: Frame,
+  context: ComputedContext,
+) => {
+  let inner = frame;
+  for (const definition of definitions) {
+    if (definition.kind === "Function" || definition.params.length > 0) return undefined;
+    const outer = inner;
+    const value = getDefinedValue(definition.body, outer.scope, context);
+    if (value === undefined) continue;
+    inner = {
+      scope: bindValue(outer.scope, definition.name, value),
+      lets: new Map(outer.lets).set(definition.name, () =>
+        collect(definition.body, outer, context),
+      ),
+    };
+  }
+  return inner;
+};
+
+const collectPremise = (premise: Expression, frame: Frame, context: ComputedContext): void => {
+  if (premise.kind === "Let") {
+    const inner = bindDefinitions(premise.definitions, frame, context);
+    if (inner !== undefined) collectPremise(premise.body, inner, context);
+    return;
+  }
+  if (premise.kind === "And") {
+    for (const operand of premise.operands) collectPremise(operand, frame, context);
+    return;
+  }
+  if (premise.kind !== "Apply" || premise.operator !== "=>") return;
+  const [condition, consequent] = premise.args;
+  collect(condition, frame, context);
+  const isHeld = getValue(condition, frame.scope, context);
+  if (getTruth(context.tracer.symbols, isHeld, "a condition")) {
+    collectPremise(consequent, frame, context);
+  }
+};
+
 const collect = (expression: Expression, frame: Frame, context: ComputedContext): void => {
   const scope = frame.scope;
-  const isTrue = (condition: Expression) =>
-    getTruth(context.tracer.symbols, getValue(condition, scope, context), "a condition");
+  const isTrue = (condition: Expression) => {
+    const value = getValue(condition, scope, context);
+    context.isComparing ||= typeof value !== "boolean";
+    return getTruth(context.tracer.symbols, value, "a condition");
+  };
   const visit = (inner: Expression) => {
     collect(inner, frame, context);
     return inner;
@@ -285,20 +415,8 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
       }
       return;
     case "Let": {
-      let inner = frame;
-      for (const definition of expression.definitions) {
-        if (definition.kind === "Function" || definition.params.length > 0) return;
-        const outer = inner;
-        const value = getDefinedValue(definition.body, outer.scope, context);
-        if (value === undefined) continue;
-        inner = {
-          scope: bindValue(outer.scope, definition.name, value),
-          lets: new Map(outer.lets).set(definition.name, () =>
-            collect(definition.body, outer, context),
-          ),
-        };
-      }
-      collect(expression.body, inner, context);
+      const inner = bindDefinitions(expression.definitions, frame, context);
+      if (inner !== undefined) collect(expression.body, inner, context);
       return;
     }
     case "SetFilter":
@@ -353,7 +471,10 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
           context,
         );
       }
-      if (isUpdatingFunction(expression) || isKeepingState(expression, scope, context)) {
+      if (
+        isUpdatingFunction(expression) ||
+        getKeptState(expression, scope, context) !== undefined
+      ) {
         addComputed(expression, scope, context);
       }
       return;
@@ -363,6 +484,13 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
         addComputed(expression, scope, context);
       }
       return;
+    case "FieldAccess": {
+      visit(expression.record);
+      const record = getFunctionTerm(expression.record, scope, context);
+      const isNamed = NAMED_RECORD.test(record) || record.startsWith(`${context.terms.baseTerm}.`);
+      if (isNamed) addComputed(expression, scope, context);
+      return;
+    }
     case "Identifier":
     case "Apply": {
       const args = expression.kind === "Apply" ? expression.args : [];
@@ -393,9 +521,20 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
         addComputed(expression, scope, context);
         return;
       }
+      if (expression.kind === "Apply" && addMembership(expression, scope, context)) return;
       mapChildren(expression, visit);
       if (args.some((argument) => argument.kind === "Lambda")) return;
       if (operator === "=" || operator === "#") addCompared(args, scope, context);
+      context.isComparing ||=
+        (EQUALITY_OPERATORS.has(operator) &&
+          args.some((inner) =>
+            hasSymbols(context.tracer.symbols, getValue(inner, scope, context)),
+          )) ||
+        (COUNTING_OPERATORS.has(operator) &&
+          args.some(
+            (inner) =>
+              getSymbolic(context.tracer.symbols, getValue(inner, scope, context)) !== undefined,
+          ));
       if (operator === "DOMAIN" && getFunctionTerm(args[0], scope, context) === "") return;
       if (COMPUTING_OPERATORS.has(operator) && !isReadingHeap())
         addComputed(expression, scope, context);
@@ -426,36 +565,61 @@ const addCompared = (
   if (left !== right) for (const term of [left, right]) context.compared.add(term);
 };
 
+const replay = (
+  call: TracedCall,
+  calls: readonly TracedCall[],
+  parts: ReadonlyMap<string, OperatorDefinition>,
+  options: ComputedOptions,
+  collectAll: (frame: Frame, context: ComputedContext) => void,
+): Replay => {
+  const definition = options.definitions.get(call.operator);
+  if (definition?.kind !== "Operator") {
+    return { computed: [], compared: new Set(), isComparing: true };
+  }
+  const tracer = options.tracer;
+  const context: ComputedContext = {
+    ...options,
+    parts,
+    computed: new Map(),
+    compared: new Set(),
+    isComparing: false,
+  };
+  startPath(tracer.symbols, [], options.path.intervals, options.path.known);
+  tracer.symbols.taken = [...options.path.decisions];
+  tracer.replayed.length = 0;
+  tracer.replayed.push(...calls);
+  const scope = definition.params.reduce<Scope | undefined>(
+    (outer, param, index) => bindValue(outer, param.name, call.args[index]),
+    undefined,
+  );
+  collectAll({ scope, lets: new Map() }, context);
+  return {
+    computed: [...context.computed.values()],
+    compared: context.compared,
+    isComparing: context.isComparing,
+  };
+};
+
 /** What call's body, lifted where it builds something, builds and reads on the way to its result. */
 export const replayCall = (
   call: TracedCall,
   calls: readonly TracedCall[],
   lifted: LiftedOperator | undefined,
   options: ComputedOptions,
-): Replay => {
-  const definition = options.definitions.get(call.operator);
-  if (definition?.kind !== "Operator") return { computed: [], compared: new Set() };
-  const tracer = options.tracer;
-  const context: ComputedContext = {
-    ...options,
-    parts: lifted?.parts ?? new Map(),
-    computed: new Map(),
-    compared: new Set(),
-  };
-  startPath(tracer.symbols, [], options.path.intervals, options.path.known);
-  tracer.symbols.taken = [...options.path.decisions];
-  tracer.replayed.length = 0;
-  tracer.replayed.push(...calls);
-  collect(
-    lifted?.body ?? definition.body,
-    {
-      scope: definition.params.reduce<Scope | undefined>(
-        (scope, param, index) => bindValue(scope, param.name, call.args[index]),
-        undefined,
-      ),
-      lets: new Map(),
-    },
-    context,
+) =>
+  replay(call, calls, lifted?.parts ?? new Map(), options, (frame, context) => {
+    const definition = options.definitions.get(call.operator);
+    const body = lifted?.body ?? (definition?.kind === "Operator" ? definition.body : undefined);
+    if (body !== undefined) collect(body, frame, context);
+  });
+
+/** What the conditions of call's recursion build and read, where premise says when that recursion finishes. */
+export const replayPremise = (
+  call: TracedCall,
+  calls: readonly TracedCall[],
+  premise: Expression,
+  options: ComputedOptions,
+) =>
+  replay(call, calls, new Map(), options, (frame, context) =>
+    collectPremise(premise, frame, context),
   );
-  return { computed: [...context.computed.values()], compared: context.compared };
-};

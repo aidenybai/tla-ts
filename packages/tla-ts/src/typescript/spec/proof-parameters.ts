@@ -2,8 +2,8 @@ import type { Definition } from "../../ast";
 import { createRecord, createTuple, formatValue, type Value } from "../../values";
 import { createSummary } from "./proof-arrays";
 import { getExpressionReferences } from "./proof-expressions";
-import { createSymbolicNumber } from "./proof-family";
-import type { ArgumentShape, ShapedParts } from "./proof-shapes";
+import { createSymbolicNumber } from "./proof-shapes";
+import type { ArgumentShape, ListShape, ShapedParts } from "./proof-shapes";
 import {
   addSymbol,
   createBooleanSymbol,
@@ -79,6 +79,7 @@ export const createArgument = (
   if (shape.kind === "integer") return createInteger(symbols, name);
   if (shape.kind === "boolean") return createBooleanSymbol(symbols, name);
   if (shape.kind === "array") return createSequenceArgument(symbols, name, range);
+  if (shape.kind === "list") return createList(symbols, shape, name, range);
   if (shape.kind === "choice") {
     return addSymbol(symbols, {
       kind: "Choice",
@@ -127,6 +128,12 @@ export const getArgumentParts = (
       facts: [`${numbers} \\in Seq(JsInts)`, `Len(${numbers}) \\in Nat`],
     };
   }
+  if (shape.kind === "list") {
+    return {
+      intervals: [[`Len(${name})`, { low: 0, high: Number.POSITIVE_INFINITY }]],
+      facts: [`${name} \\in Seq(${shape.set})`, `Len(${name}) \\in Nat`],
+    };
+  }
   const parts =
     shape.kind === "record"
       ? shape.fields.map((field) => getArgumentParts(field.shape, `${name}.${field.name}`, range))
@@ -138,6 +145,22 @@ export const getArgumentParts = (
     facts: parts.flatMap((part) => part.facts),
   };
 };
+
+const createList = (symbols: Symbols, shape: ListShape, name: string, range: Interval) =>
+  createSequence(symbols, {
+    source: name,
+    size: `Len(${name})`,
+    set: shape.set,
+    getElement: (term) => ({
+      value: createArgument(symbols, shape.element, term, range),
+      intervals: getArgumentParts(shape.element, term, range).intervals,
+      facts: shape.element.fields.flatMap((field) =>
+        field.shape.kind === "integer"
+          ? []
+          : getArgumentParts(field.shape, `${term}.${field.name}`, range).facts,
+      ),
+    }),
+  });
 
 const createSequenceArgument = (symbols: Symbols, name: string, range: Interval) =>
   createSequence(symbols, {
@@ -171,6 +194,7 @@ export const summarizeChoice: Summarize = (tracer, operator, args) => {
   symbols.reads.set(units.text, {
     value: result,
     facts: [getChoiceText(units)],
+    intervals: [],
     lemmas: [],
     definitions: [],
     closed: options.map(

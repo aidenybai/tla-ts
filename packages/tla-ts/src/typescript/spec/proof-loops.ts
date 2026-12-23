@@ -17,16 +17,20 @@ import {
   getStartReads,
   isRunning,
   writePlaceLemmas,
+  type Given,
   type Iteration,
   type Places,
 } from "./proof-places";
 import {
   addLinear,
+  createBound,
+  createCondition,
   EVERY_INTEGER,
   findLinear,
   getBoundText,
   getLinearText,
   getSymbolics,
+  getTruth,
   getVariableLinear,
   getVariables,
   isAtLeastZero,
@@ -39,6 +43,7 @@ import {
   substituteValue,
   type Interval,
   type Linear,
+  type SequenceRead,
   type Symbols,
 } from "./proof-symbols";
 import {
@@ -49,11 +54,24 @@ import {
   type StepOptions,
 } from "./proof-steps";
 import {
+  findGrowth,
+  getGrowthFacts,
+  getGrowthRanges,
+  getRunsTerm,
+  growState,
+  holdsEnvironments,
+  isGrowing,
+  settleState,
+  type LoopGrowth,
+} from "./proof-growth";
+import { emitArrival, type Arrival } from "./proof-growth-steps";
+import { getHeapParts, readEntry } from "./proof-heap-runs";
+import {
   addInstance,
-  getHeapEntry,
   getHeapSize,
   getTerm,
   HEAP_FIELDS,
+  LOOP_PARAMETER,
   isFunction,
   nameApart,
   startScope,
@@ -69,6 +87,20 @@ import {
   type Tracer,
 } from "./proof-trace";
 
+interface StateFamily {
+  state: Value;
+  value: Value;
+}
+
+/** Iterations that end a loop in the same way. */
+export interface LoopEnding {
+  exits: TracedPath[];
+  /** What the iteration after parameter ones leaves where it is one of exits. */
+  last: Value;
+  /** The loop's result after as many iterations as it makes. */
+  result: Value;
+}
+
 /** A loop that goes through a family of states, which a lemma proves ends for every start. */
 export interface LoopSummary {
   /** The name of its lemma. */
@@ -81,6 +113,8 @@ export interface LoopSummary {
   bound: string[];
   /** The operator that gives the number of iterations after which the loop ends. */
   counter: string;
+  /** The values of the variables in bound that say nothing of counter, for which its facts hold too. */
+  witnesses: ReadonlyMap<string, string>;
   /** The loop's state and value after parameter iterations. */
   state: Value;
   value: Value;
@@ -88,21 +122,22 @@ export interface LoopSummary {
   ranges: ReadonlyMap<string, Interval>;
   /** What the loop's proof takes of the other values that it reads. */
   given: readonly string[];
+  /** What the loop's proof takes of the heaps that it reads. */
+  heapFacts: readonly string[];
   places: Places;
+  /** The heaps that the iterations append entries to, where they do. */
+  growth: LoopGrowth | undefined;
   /** The sums that every iteration before the parameter made at least 0. */
   reached: Linear[];
   /** The sum that each iteration makes at least 0 and lowers. */
   measure: Linear;
   /** The iterations that go on. */
   iterations: Iteration[];
-  /** The iterations that end the loop, which end it in the same state. */
-  exits: TracedPath[];
+  endings: LoopEnding[];
+  /** Whether the iterations that end the loop depend on more than how many came before. */
+  isVarying: boolean;
   /** The parts of the state that nothing reads, with when each is JS.tla's Empty. */
   emptiness: Emptiness[];
-  /** What the iteration after parameter ones leaves where it ends the loop. */
-  ending: Value;
-  /** The loop's result after as many iterations as it makes. */
-  result: Value;
 }
 
 const ITERATION_LIMIT = 8;
@@ -115,6 +150,8 @@ const getCompletion = (result: Value) => applyFunction(result, "c");
 const getCompletionType = (result: Value) => applyFunction(getCompletion(result), "type");
 
 const getCompletionValue = (result: Value) => applyFunction(getCompletion(result), "value");
+
+const EXIT_TYPES: ReadonlySet<string> = new Set(["break", "continue", "normal", "return", "throw"]);
 
 const traceIteration = (
   tracer: Tracer,
@@ -168,6 +205,33 @@ const findGiven = (symbols: Symbols, values: readonly Value[]) => [
   ),
 ];
 
+const findHeapFacts = (symbols: Symbols, values: readonly Value[]) => [
+  ...new Set(
+    getSymbolics(symbols, values).flatMap((symbolic) =>
+      symbolic.kind === "Pages"
+        ? symbolic.runs.flatMap((run) => (run.gap === undefined ? [] : run.gap.facts))
+        : [],
+    ),
+  ),
+];
+
+/** The names among parameters that the symbols in values read. */
+export const findBound = (
+  symbols: Symbols,
+  values: readonly Value[],
+  parameters: readonly string[],
+) => {
+  const read = [
+    ...findRanges(symbols, values).keys(),
+    ...findGiven(symbols, values),
+    ...findHeapFacts(symbols, values),
+    ...getSymbolics(symbols, values).flatMap((symbolic) =>
+      symbolic.kind === "Choice" ? [symbolic.subject] : [],
+    ),
+  ];
+  return parameters.filter((name) => read.some((text) => mentions(text, name)));
+};
+
 const getNextState = (result: Value) => [applyFunction(result, "s"), getCompletionValue(result)];
 
 const isStated = (path: TracedPath) => {
@@ -175,63 +239,97 @@ const isStated = (path: TracedPath) => {
   return path.facts.every((fact) => read.has(fact));
 };
 
+type LoopAttempt =
+  | { kind: "none" }
+  | { kind: "open"; start: Linear }
+  | { kind: "summary"; summary: LoopSummary };
+
 const summarizeLoop = (
   tracer: Tracer,
   args: readonly Value[],
   index: number,
   parameters: readonly string[],
-): LoopSummary | undefined => {
+): LoopAttempt => {
   const symbols = tracer.symbols;
   const [context, loop] = [args[1], args[2]];
   const start = [args[0], args[3]];
-  const parameter = `jsLoop${index}`;
+  const parameter = `${LOOP_PARAMETER}${index}`;
   const isGoing = (path: TracedPath) => getCompletionType(path.result) === "iterate";
   const first = traceIteration(tracer, args.slice(0, 4), symbols.intervals, symbols.known).filter(
     isGoing,
   );
-  if (first.length === 0) return undefined;
+  if (first.length === 0) return { kind: "none" };
   symbols.intervals.set(parameter, COUNTING);
   const ranges = findRanges(symbols, args.slice(0, 4));
-  const given = findGiven(symbols, args.slice(0, 4));
-  const read = [...ranges.keys(), ...given];
-  const bound = parameters.filter((name) => read.some((text) => mentions(text, name)));
+  const heapFacts = findHeapFacts(symbols, args.slice(0, 4));
+  const given = findGiven(symbols, args.slice(0, 4)).filter((fact) => !heapFacts.includes(fact));
+  const bound = findBound(symbols, args.slice(0, 4), parameters);
   const places = createPlaces(
     index,
     parameter,
     bound,
     first.map((path) => path.intervals),
   );
-  const [state, value] = start.map((inner, position) =>
+  const growth = findGrowth(
+    symbols,
+    index,
+    parameter,
+    bound,
+    args[0],
+    first.map((path) => applyFunction(path.result, "s")),
+  );
+  if (growth !== undefined && !holdsEnvironments(symbols, args[0])) return { kind: "none" };
+  const settle = (states: readonly Value[]) => {
+    const settled = settleState(tracer, growth, states[0], args[0]);
+    return settled === undefined ? [] : [[settled, states[1]]];
+  };
+  const [settledStart] = settle(start);
+  const firsts = first.flatMap((path) => settle(getNextState(path.result)));
+  if (settledStart === undefined || firsts.length < first.length) return { kind: "none" };
+  const family = settledStart.map((inner, position) =>
     generalize(
       symbols,
       places,
       inner,
-      first.map((path) => getNextState(path.result)[position]),
+      firsts.map((after) => after[position]),
     ),
   );
-  const intervals = new Map([...ranges, ...places.intervals, [parameter, COUNTING] as const]);
+  const state = growState(symbols, growth, family[0], args[0]);
+  const value = family[1];
+  const growing = growth === undefined ? undefined : getGrowthRanges(growth);
+  const known = growing?.known ?? [];
+  const intervals = new Map([
+    ...ranges,
+    ...places.intervals,
+    ...(growing?.intervals ?? []),
+    [parameter, COUNTING] as const,
+  ]);
   const stepped = [state, context, loop, value];
   const getBounds = (path: TracedPath) => path.decisions.flatMap((decision) => decision.bounds);
-  const going = traceIteration(tracer, stepped, intervals, []).filter(isGoing).map(getBounds);
+  const going = traceIteration(tracer, stepped, intervals, known).filter(isGoing).map(getBounds);
   const isVarying = (linear: Linear) =>
     linear.terms.some((term) => term.variable !== parameter && mentions(term.variable, parameter));
   const texts = going.map((bounds) => new Set(bounds.map(getLinearText)));
   const getPast = (linear: Linear) =>
     substituteLinear(linear, parameter, getVariableLinear(parameter, -1));
-  const bounds = (going[0] ?? []).filter(
-    (linear) =>
-      !isVarying(linear) &&
-      texts.every((others) => others.has(getLinearText(linear))) &&
-      isAtLeastZero(symbols, substituteLinear(getPast(linear), parameter, ZERO)),
+  const getFirstPast = (linear: Linear) => substituteLinear(getPast(linear), parameter, ZERO);
+  const shared = (going[0] ?? []).filter(
+    (linear) => !isVarying(linear) && texts.every((others) => others.has(getLinearText(linear))),
   );
+  const bounds = shared.filter((linear) => isAtLeastZero(symbols, getFirstPast(linear)));
   const getCoefficient = (linear: Linear) =>
     linear.terms.find((term) => term.variable === parameter)?.coefficient ?? 0;
   const falling = bounds.find((linear) => getCoefficient(linear) < 0);
-  if (falling === undefined || bounds.some((linear) => getCoefficient(linear) > 0)) {
-    return undefined;
+  if (falling === undefined) {
+    const open = shared.find((linear) => getCoefficient(linear) < 0);
+    return open === undefined ? { kind: "none" } : { kind: "open", start: getFirstPast(open) };
+  }
+  if (bounds.some((linear) => getCoefficient(linear) > 0)) {
+    return { kind: "none" };
   }
   const reached = bounds.map(getPast);
   const endings = new Map<Value, Value>();
+  const growths = new Set<Value>();
   const paths = traceApart(tracer, () =>
     tracePaths(
       tracer,
@@ -242,103 +340,217 @@ const summarizeLoop = (
           restoreConditions(symbols, after, state),
         );
         endings.set(result, ending);
+        const after = applyFunction(result, "s");
+        if (
+          growth === undefined ||
+          (isGrowing(symbols, growth, after, state) && holdsEnvironments(symbols, after))
+        ) {
+          growths.add(result);
+        }
         return result;
       },
       intervals,
       ITERATION_LIMIT,
-      reached,
+      [...reached, ...known],
     ),
   );
   const iterations = paths
     .filter(isGoing)
-    .flatMap(
-      (path) =>
-        findIteration(symbols, places, path, [state, value], getNextState(path.result)) ?? [],
+    .flatMap((path) =>
+      growths.has(path.result)
+        ? settle(getNextState(path.result)).flatMap(
+            (after) => findIteration(symbols, places, path, family, after) ?? [],
+          )
+        : [],
     );
-  const exits = paths.filter((path) => getCompletionType(path.result) === "normal");
-  const ended = exits.flatMap((path) => endings.get(path.result) ?? []);
+  const exits = paths.filter((path) => EXIT_TYPES.has(String(getCompletionType(path.result))));
   if (
     iterations.length === 0 ||
     exits.length === 0 ||
     exits.length + iterations.length < paths.length ||
-    ended.some((ending) => !isSameValue(symbols, ending, ended[0])) ||
-    exits.some((exit) => getBounds(exit).some(isVarying)) ||
     !paths.every(isStated)
   ) {
-    return undefined;
+    return { kind: "none" };
+  }
+  const groups: { exits: TracedPath[]; last: Value }[] = [];
+  for (const exit of exits) {
+    const last = endings.get(exit.result) ?? exit.result;
+    const group = groups.find((other) => isSameValue(symbols, other.last, last));
+    if (group === undefined) groups.push({ exits: [exit], last });
+    else group.exits.push(exit);
   }
   const emptiness = findEmptiness(places, iterations);
-  const counter = `JsLoopN${index}${bound.length === 0 ? "" : `(${bound.join(", ")})`}`;
-  return {
+  const stated = [
+    ...reached.map(getBoundText),
+    joinConditions([...exits, ...iterations.map((iteration) => iteration.path)]),
+  ];
+  const isAssuming = paths.some((path) => path.assumed.length > 0);
+  const witnesses = isAssuming
+    ? new Map<string, string>()
+    : findWitnesses(
+        bound.filter((name) => !stated.some((text) => mentions(text, name))),
+        ranges,
+        [...given, ...heapFacts],
+      );
+  const counted = bound.filter((name) => !witnesses.has(name));
+  const counter = `JsLoopN${index}${counted.length === 0 ? "" : `(${counted.join(", ")})`}`;
+  const summary: LoopSummary = {
     name: `JsLoop${index}`,
     calls: [],
     parameter,
     bound,
     counter,
+    witnesses,
     state,
     value,
     ranges,
     given,
+    heapFacts,
     places,
+    growth,
     reached,
     measure: addLinear(falling, ONE, 1),
     iterations,
-    exits,
+    endings: groups.map((group) => ({
+      ...group,
+      result: substituteValue(
+        symbols,
+        group.last,
+        parameter,
+        getVariableLinear(counter),
+        getOpaqueValues(symbols, places, emptiness, counter),
+      ),
+    })),
+    isVarying: groups.length > 1 || exits.some((exit) => getBounds(exit).some(isVarying)),
     emptiness,
-    ending: ended[0],
-    result: substituteValue(
-      symbols,
-      ended[0],
-      parameter,
-      getVariableLinear(counter),
-      getOpaqueValues(symbols, places, emptiness, counter),
-    ),
   };
+  return { kind: "summary", summary };
+};
+
+const findWitnesses = (
+  names: readonly string[],
+  ranges: ReadonlyMap<string, Interval>,
+  given: readonly string[],
+) => {
+  const facts = [...[...ranges].map((entry) => getRangeText(entry[0], entry[1])), ...given];
+  const witnesses = new Map<string, string>();
+  for (const name of names) {
+    const own = facts.filter((fact) => mentions(fact, name));
+    const range = ranges.get(name);
+    const length = ranges.get(`Len(${name})`);
+    const isSequence = given.some((fact) => fact.startsWith(`${name} \\in Seq(`));
+    if (own.length === 1 && range !== undefined && Number.isFinite(range.low)) {
+      witnesses.set(name, `(${range.low})`);
+    } else if (own.length === 1 && own[0] === `${name} \\in BOOLEAN`) {
+      witnesses.set(name, "TRUE");
+    } else if (isSequence && (own.length === 1 || (own.length === 2 && length?.low === 0))) {
+      witnesses.set(name, "<<>>");
+    }
+  }
+  return witnesses;
 };
 
 /** The formula that the sums that every iteration before the parameter made at least 0 still are. */
 export const getReachedText = (summary: LoopSummary) =>
   summary.reached.map(getBoundText).join(" /\\ ");
 
-const getStopText = (summary: LoopSummary) =>
-  summary.exits.map((exit) => `(${getCondition(exit)})`).join(" \\/ ");
+/** The iterations that end the loop. */
+export const getExits = (summary: LoopSummary) => summary.endings.flatMap((ending) => ending.exits);
 
-const getAssumed = (summary: LoopSummary) =>
-  [...summary.iterations.map((iteration) => iteration.path), ...summary.exits].flatMap((path) =>
+const joinConditions = (paths: readonly TracedPath[]) =>
+  paths.map((path) => `(${getCondition(path)})`).join(" \\/ ");
+
+const getStopText = (summary: LoopSummary) => joinConditions(getExits(summary));
+
+const PAST = "jsPast";
+
+const getPastText = (summary: LoopSummary, count: string) => {
+  const goes = joinConditions(summary.iterations.map((iteration) => iteration.path));
+  return `\\A ${PAST} \\in 0..(${count} - 1) : ${substituteText(goes, summary.parameter, PAST)}`;
+};
+
+const getAssumed = (paths: readonly TracedPath[]) =>
+  paths.flatMap((path) =>
     path.assumed.length === 0 ? [] : [`(${getCondition(path)} => (${path.assumed.join(" /\\ ")}))`],
   );
 
+const getPaths = (summary: LoopSummary) => [
+  ...summary.iterations.map((iteration) => iteration.path),
+  ...getExits(summary),
+];
+
 /** Whether an iteration of the loop asks that its integers are in range. */
-export const isSafe = (summary: LoopSummary) => getAssumed(summary).length > 0;
+export const isSafe = (summary: LoopSummary) => getAssumed(getPaths(summary)).length > 0;
+
+const isSplit = (summary: LoopSummary) => summary.endings.length > 1;
 
 /** The operator that states that the integers of each iteration that the loop makes are in range. */
 export const getSafeTerm = (summary: LoopSummary) =>
-  `JsSafe${summary.name.slice("JsLoop".length)}${summary.bound.length === 0 ? "" : `(${summary.bound.join(", ")})`}`;
+  `${getOperatorName("JsSafe", summary)}${getBoundArguments(summary)}`;
+
+const getOperatorName = (prefix: string, summary: LoopSummary) =>
+  `${prefix}${summary.name.slice("JsLoop".length)}`;
+
+const getBoundArguments = (summary: LoopSummary) =>
+  summary.bound.length === 0 ? "" : `(${summary.bound.join(", ")})`;
+
+const getCountedNames = (summary: LoopSummary) =>
+  summary.bound.filter((name) => !summary.witnesses.has(name));
+
+const getCountedTerm = (summary: LoopSummary) => {
+  const names = getCountedNames(summary);
+  return `${getOperatorName("JsCounted", summary)}${names.length === 0 ? "" : `(${names.join(", ")})`}`;
+};
+
+const getCountedFacts = (summary: LoopSummary, facts: readonly string[]) =>
+  facts.filter((fact) => ![...summary.witnesses.keys()].some((name) => mentions(fact, name)));
+
+const getAssumptions = (summary: LoopSummary) => [...getGivenFacts(summary), ...summary.heapFacts];
 
 const getLastAssumed = (summary: LoopSummary) => {
   const last = `(${summary.counter} - 1)`;
-  return getAssumed(summary).map(
-    (assumed) =>
-      `(${summary.counter} = 0 \\/ (${last} \\in Nat /\\ ${substituteText(assumed, summary.parameter, last)}))`,
-  );
+  return [
+    ...getAssumed(summary.iterations.map((iteration) => iteration.path)).map(
+      (assumed) =>
+        `(${summary.counter} = 0 \\/ (${last} \\in Nat /\\ ${substituteText(assumed, summary.parameter, last)}))`,
+    ),
+    ...getAssumed(getExits(summary)).map((assumed) =>
+      substituteText(assumed, summary.parameter, summary.counter),
+    ),
+  ];
 };
 
-/** What the lemma of summary states of the number of iterations that the loop makes. */
-export const getCounterFact = (summary: LoopSummary) =>
-  [
-    `${summary.counter} \\in Nat`,
-    `(${substituteText(`(${getReachedText(summary)}) /\\ (${getStopText(summary)})`, summary.parameter, summary.counter)})`,
-    ...getPlaceFacts(summary.places, summary.counter),
-    ...getEmptinessFacts(summary.places, summary.emptiness, summary.counter),
-    ...getLastAssumed(summary),
-  ].join(" /\\ ");
+const getCounterFacts = (summary: LoopSummary) => [
+  `${summary.counter} \\in Nat`,
+  `(${substituteText(`(${getReachedText(summary)}) /\\ (${getStopText(summary)})`, summary.parameter, summary.counter)})`,
+  ...(summary.isVarying ? [`(${getPastText(summary, summary.counter)})`] : []),
+  ...getPlaceFacts(summary.places, summary.counter),
+  ...getEmptinessFacts(summary.places, summary.emptiness, summary.counter),
+  ...(summary.growth === undefined ? [] : getGrowthFacts(summary.growth, summary.counter)),
+  ...getLastAssumed(summary),
+];
+
+/** What the lemma of summary says of the number of iterations that it makes. */
+export const getCounterFact = (summary: LoopSummary) => getCounterFacts(summary).join(" /\\ ");
 
 /** Defines the operators that give what the loop leaves in each place and the number of iterations that it makes. */
 export const defineLoop = (summary: LoopSummary, terms: Terms) => {
   definePlaces(summary.places, summary.iterations, terms);
-  const assumed = getAssumed(summary);
+  const assumed = getAssumed(getPaths(summary));
+  const assumptions = getAssumptions(summary);
+  const read = isRunning(summary.places) ? getGiven(summary) : undefined;
+  const counted = getCountedFacts(summary, assumptions);
   terms.definitions.push(
-    `${summary.counter} == CHOOSE ${summary.parameter} \\in Nat : (${getReachedText(summary)}) /\\ (${getStopText(summary)})`,
+    ...(read === undefined
+      ? []
+      : [`${read.term} == ${read.facts.map((fact) => `(${fact})`).join(" /\\ ")}`]),
+    ...(assumptions.length === 0
+      ? []
+      : [
+          `${getOperatorName("JsGiven", summary)}${getBoundArguments(summary)} == ${assumptions.map((fact) => `(${fact})`).join(" /\\ ")}`,
+        ]),
+    `${getCountedTerm(summary)} == ${counted.length === 0 ? "TRUE" : counted.map((fact) => `(${fact})`).join(" /\\ ")}`,
+    `${summary.counter} == CHOOSE ${summary.parameter} \\in Nat : (${getReachedText(summary)}) /\\ (${getStopText(summary)})${summary.isVarying ? ` /\\ (${getPastText(summary, summary.parameter)})` : ""}`,
     ...(assumed.length === 0
       ? []
       : [
@@ -347,21 +559,74 @@ export const defineLoop = (summary: LoopSummary, terms: Terms) => {
   );
 };
 
+const takeRead = (symbols: Symbols, summary: LoopSummary, term: string, read: SequenceRead) => {
+  const counter = getVariableLinear(summary.counter);
+  const substitute = (text: string) => substituteText(text, summary.parameter, summary.counter);
+  if (!mentions(term, summary.parameter) || symbols.reads.has(substitute(term))) return;
+  for (const [variable, interval] of read.intervals) {
+    symbols.intervals.set(substitute(variable), interval);
+  }
+  symbols.reads.set(substitute(term), {
+    ...read,
+    value: substituteValue(symbols, read.value, summary.parameter, counter),
+    intervals: read.intervals.map((entry) => [substitute(entry[0]), entry[1]] as const),
+    facts: read.facts.map(substitute),
+    lemmas: [...read.lemmas, getOperatorName("JsCounts", summary)],
+    definitions: [...read.definitions, getOperatorName("JsCounted", summary)],
+  });
+};
+
+const takeEnding = (symbols: Symbols, summary: LoopSummary): LoopEnding => {
+  const counter = getVariableLinear(summary.counter);
+  let open = summary.endings.flatMap((ending) => ending.exits.map((path) => ({ ending, path })));
+  for (let index = 0; ; index++) {
+    const first = open[0];
+    if (summary.isVarying) {
+      for (const [term, read] of first.path.reads) {
+        if (open.every((entry) => entry.path.reads.has(term)))
+          takeRead(symbols, summary, term, read);
+      }
+    }
+    if (open.length > 1 && open.every((entry) => entry.ending === first.ending))
+      return first.ending;
+    const decision = first.path.decisions.at(index);
+    if (decision === undefined) return first.ending;
+    const holding = open.filter((entry) => entry.path.decisions[index].value);
+    if (holding.length === 0 || holding.length === open.length) {
+      for (const bound of decision.bounds) {
+        narrow(symbols, substituteLinear(bound, summary.parameter, counter));
+      }
+      continue;
+    }
+    const taken = holding[0].path.decisions[index];
+    const condition = substituteValue(
+      symbols,
+      createCondition(symbols, taken.text, taken.bounds),
+      summary.parameter,
+      counter,
+    );
+    const isHeld = getTruth(symbols, condition, "how a loop ends");
+    open = open.filter((entry) => entry.path.decisions[index].value === isHeld);
+  }
+};
+
 const takeSummary = (symbols: Symbols, summary: LoopSummary) => {
   const counter = getVariableLinear(summary.counter);
   symbols.intervals.set(summary.counter, COUNTING);
   for (const [variable, interval] of getPlaceIntervals(summary.places, summary.counter)) {
     symbols.intervals.set(variable, interval);
   }
-  const exit = summary.exits.length === 1 ? summary.exits[0] : undefined;
-  const ending = exit?.decisions.flatMap((decision) => decision.bounds) ?? [];
-  for (const bound of [...summary.reached, ...ending]) {
+  const growing = summary.growth === undefined ? undefined : getGrowthRanges(summary.growth);
+  for (const [variable, interval] of growing?.intervals ?? []) {
+    symbols.intervals.set(substituteText(variable, summary.parameter, summary.counter), interval);
+  }
+  for (const bound of [...summary.reached, ...(growing?.known ?? [])]) {
     narrow(symbols, substituteLinear(bound, summary.parameter, counter));
   }
   for (const [term, read] of getStartReads(summary.places)) symbols.reads.set(term, read);
   if (isSafe(summary)) symbols.assumed.push(getSafeTerm(summary));
   symbols.facts.push(getCounterFact(summary));
-  return summary.result;
+  return takeEnding(symbols, summary).result;
 };
 
 const findLoop = (
@@ -369,20 +634,20 @@ const findLoop = (
   args: readonly Value[],
   index: number,
   parameters: readonly string[],
-) => {
+): LoopAttempt => {
   try {
     return summarizeLoop(tracer, args, index, parameters);
   } catch (error) {
     if (!(error instanceof TlaTypeScriptError || error instanceof TlaEvaluationError)) throw error;
-    return undefined;
+    return { kind: "none" };
   }
 };
 
 /** Summarizes each LoopFrom call that goes through a family of states, over the variables parameters that proofs bind. */
 export const createLoopSummaries = (parameters: readonly string[]) => {
   const summaries: LoopSummary[] = [];
-  const summarize: Summarize = (tracer, operator, args) => {
-    if (operator !== "LoopFrom") return undefined;
+  let attempts = 0;
+  const findSummary = (tracer: Tracer, args: readonly Value[]): LoopSummary | undefined => {
     const symbols = tracer.symbols;
     const ranges = findRanges(symbols, args);
     const known = summaries.find(
@@ -390,9 +655,23 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
         summary.calls[0].every((value, index) => isSameValue(symbols, value, args[index])) &&
         isWithinRanges(ranges, summary.ranges),
     );
-    const summary = known ?? findLoop(tracer, args, summaries.length + 1, parameters);
+    if (known !== undefined) return known;
+    attempts += 1;
+    const attempt = findLoop(tracer, args, attempts, parameters);
+    if (attempt.kind === "summary") {
+      summaries.push(attempt.summary);
+      return attempt.summary;
+    }
+    const isStarted =
+      attempt.kind === "open" &&
+      getTruth(symbols, createBound(symbols, [attempt.start]), "a loop's bound");
+    return isStarted ? findSummary(tracer, args) : undefined;
+  };
+  const summarize: Summarize = (tracer, operator, args) => {
+    if (operator !== "LoopFrom") return undefined;
+    const symbols = tracer.symbols;
+    const summary = findSummary(tracer, args);
     if (summary === undefined) return undefined;
-    if (known === undefined) summaries.push(summary);
     summary.calls.push(args);
     return {
       result: takeSummary(symbols, summary),
@@ -400,10 +679,15 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
       callback: undefined,
       lemma: {
         names: [summary.name],
-        definitions: symbols.assumed.length === 0 ? [] : ["JsIntRange", "IntLimit"],
+        definitions: [
+          ...(symbols.assumed.length === 0 ? [] : ["JsIntRange", "IntLimit"]),
+          ...(getAssumptions(summary).length === 0 ? [] : [getOperatorName("JsGiven", summary)]),
+          ...(isSplit(summary) ? [getOperatorName("JsEnding", summary)] : []),
+        ],
         application: undefined,
         facts: [],
         fact: getCounterFact(summary),
+        premise: undefined,
       },
     };
   };
@@ -457,10 +741,27 @@ const findSeparator = (symbols: Symbols, summary: LoopSummary): Separator | unde
     }
   }
   for (const field of HEAP_FIELDS) {
-    const heap = applyFunction(state, field);
-    for (let index = getHeapSize(heap); index > 0; index--) {
-      const found = findCounting(symbols, getHeapEntry(heap, index), summary.parameter);
-      if (found !== undefined) return { ...found, place: { state, field, index } };
+    const parts = getHeapParts(symbols, applyFunction(state, field));
+    for (let offset = getHeapSize(parts.front); offset > 0; offset--) {
+      const found = findCounting(symbols, readEntry(parts.front, offset), summary.parameter);
+      if (found !== undefined) {
+        return { ...found, place: { state, field, index: { terms: [], offset } } };
+      }
+    }
+    for (const run of parts.runs) {
+      const start = findLinear(symbols, run.start);
+      if (
+        start === undefined ||
+        start.terms.some((term) => mentions(term.variable, summary.parameter))
+      )
+        continue;
+      for (const [position, entry] of run.entries.entries()) {
+        const found = findCounting(symbols, entry, summary.parameter);
+        if (found !== undefined) {
+          const index = addLinear(start, { terms: [], offset: position + 1 }, 1);
+          return { ...found, place: { state, field, index } };
+        }
+      }
     }
   }
   return undefined;
@@ -468,22 +769,86 @@ const findSeparator = (symbols: Symbols, summary: LoopSummary): Separator | unde
 
 const indent = (lines: readonly string[]) => lines.map((line) => `  ${line}`);
 
-/** What the loop's lemmas take of the values that it reads. */
-export const getGiven = (summary: LoopSummary) => [
+const getGivenFacts = (summary: LoopSummary) => [
   ...[...summary.ranges].map((entry) => getRangeText(entry[0], entry[1])),
   ...summary.given,
 ];
 
-/** The family of the states in which the loop ends, which is its own where the last iteration changes nothing. */
-export const getExitState = (symbols: Symbols, summary: LoopSummary) => {
-  const state = applyFunction(summary.ending, "s");
+/** What the loop's lemmas take of the values that it reads, where they take anything. */
+export const getGiven = (summary: LoopSummary): Given | undefined => {
+  const facts = getGivenFacts(summary);
+  return facts.length === 0
+    ? undefined
+    : { term: `${getOperatorName("JsRead", summary)}${getBoundArguments(summary)}`, facts };
+};
+
+/** The family of the states in which ending leaves the loop, which is the loop's own where the last iteration changes nothing. */
+export const getExitState = (symbols: Symbols, summary: LoopSummary, ending: LoopEnding) => {
+  const state = applyFunction(ending.last, "s");
   return isSameValue(symbols, state, summary.state) ? summary.state : state;
+};
+
+/** What an iteration that goes on gives where it leaves state and value. */
+export const getArrived = (summary: LoopSummary, state: Value, value: Value) =>
+  updateFunction(
+    updateFunction(summary.iterations[0].path.result, ["s"], 0, () => state),
+    ["c", "value"],
+    0,
+    () => value,
+  );
+
+/** Whether the lemma of summary takes its induction from JsSums. */
+export const usesNaturals = (summary: LoopSummary) =>
+  isRunning(summary.places) || summary.growth !== undefined || summary.isVarying;
+
+const writeGrowthStart = (
+  summary: LoopSummary,
+  growth: LoopGrowth,
+  options: Omit<StepOptions, "level" | "used" | "unfolded">,
+) => {
+  const terms = options.terms;
+  const [state, context, loop, value] = summary.calls[0];
+  const getRuns = (count: string) => getRunsTerm(growth, count);
+  const parameter = growth.parameter;
+  const path: TracedPath = {
+    decisions: [],
+    assumed: [],
+    intervals: new Map(),
+    known: [],
+    facts: [],
+    reads: new Map(getStartReads(summary.places)),
+    result: getArrived(summary, state, value),
+    calls: [],
+  };
+  const family = getTerm(summary.state, terms).replace(/\(.*$/, "");
+  const steps = nameApart(terms, () =>
+    getCallSteps(path, { ...options, level: 2, used: [], unfolded: [] }, [], (inner) =>
+      emitArrival(
+        {
+          growth,
+          family: summary.state,
+          result: path.result,
+          count: "0",
+          cited: ["<1>21"],
+          definitions: [],
+        },
+        inner,
+      ),
+    ),
+  );
+  return [
+    `<1>21. ${getRuns("0")} = ${getTerm(path.result, terms)} /\\ \\A ${parameter} \\in Nat : ${getRuns(`${parameter} + 1`)} = ProgramLoopIteration(${getRuns(parameter)}.s, ${getTerm(context, terms)}, ${getTerm(loop, terms)}, ${getRuns(parameter)}.c.value)`,
+    `  BY JsLoopRunNext DEF JsRuns${growth.index}`,
+    `<1>20. ${substituteText(getTerm(summary.state, terms), parameter, "0")} = ${getTerm(state, terms)} /\\ Kept(0)`,
+    ...indent(steps.lines),
+    `  <2> QED BY JsSMT, ${steps.roots.join(", ")} DEF Kept, Runs, ${family}`,
+  ];
 };
 
 /** A theorem that the summary's LoopFrom call finishes with its result from every start, by induction. */
 export const writeLoopLemma = (
   summary: LoopSummary,
-  options: Omit<StepOptions, "level" | "used">,
+  options: Omit<StepOptions, "level" | "used" | "unfolded">,
 ) => {
   const terms = options.terms;
   if (summary.emptiness.length > 0) {
@@ -491,20 +856,27 @@ export const writeLoopLemma = (
   }
   const parameter = summary.parameter;
   const substitute = (text: string, argument: string) => substituteText(text, parameter, argument);
-  getTerm(summary.calls[0][0], terms);
+  const start = getTerm(summary.calls[0][0], terms);
   startScope(terms);
   const family = getTerm(summary.state, terms);
   const value = getTerm(summary.value, terms);
   const context = getTerm(summary.calls[0][1], terms);
   const loop = getTerm(summary.calls[0][2], terms);
-  const arrived = updateFunction(
-    updateFunction(summary.iterations[0].path.result, ["s"], 0, () => summary.state),
-    ["c", "value"],
-    0,
-    () => summary.value,
-  );
-  const next = getTerm(arrived, terms);
-  const exit = getTerm(summary.ending, terms);
+  const next = getTerm(getArrived(summary, summary.state, summary.value), terms);
+  const lasts = summary.endings.map((ending) => getTerm(ending.last, terms));
+  const ending = `${getOperatorName("JsEnding", summary)}(${[...summary.bound, parameter].join(", ")})`;
+  const exit = isSplit(summary) ? ending : lasts[0];
+  const endings = isSplit(summary) ? [getOperatorName("JsEnding", summary)] : [];
+  if (isSplit(summary)) {
+    const choice = summary.endings
+      .slice(0, -1)
+      .reduceRight(
+        (rest, other, index) =>
+          `IF ${joinConditions(other.exits)} THEN ${lasts[index]} ELSE ${rest}`,
+        lasts[lasts.length - 1],
+      );
+    terms.definitions.push(`${ending} == ${choice}`);
+  }
   const measure = getLinearText(summary.measure);
   const args = (argument: string, chunk: string) =>
     `${substitute(family, argument)}, ${context}, ${loop}, ${substitute(value, argument)}, ${chunk}`;
@@ -518,7 +890,7 @@ export const writeLoopLemma = (
   const separates =
     separator === undefined
       ? undefined
-      : `${separator.place.index === undefined ? `${family}.${separator.place.field}` : `HeapGet(${family}.${separator.place.field}, ${separator.place.index})`}${separator.fields} = ${getLinearText(separator.linear)}`;
+      : `${separator.place.index === undefined ? `${family}.${separator.place.field}` : `HeapGet(${family}.${separator.place.field}, ${getLinearText(separator.place.index)})`}${separator.fields} = ${getLinearText(separator.linear)}`;
   const finished = [
     ...(isFinite ? [finishes] : []),
     ...(separates === undefined ? [] : [separates]),
@@ -529,7 +901,46 @@ export const writeLoopLemma = (
   const ended = (argument: string) => substitute(exit, argument);
   const isAssuming = isSafe(summary);
   const placed = getPlaceFacts(summary.places, parameter).join(" /\\ ");
-  const writeCases = (paths: readonly TracedPath[], state: Value, argument: string) =>
+  const growth = summary.growth;
+  const isCompared =
+    isRunning(summary.places) &&
+    summary.iterations.some((iteration) =>
+      iteration.path.decisions.some((decision) =>
+        decision.bounds.some((bound) =>
+          bound.terms.some((term) => term.variable.startsWith(`JsAt${summary.places.index}(`)),
+        ),
+      ),
+    );
+  const reach = growth === undefined ? "Reached" : "Passed";
+  const keeping = growth === undefined ? "" : ` /\\ Kept(${parameter} + 1)`;
+  const concluding = growth === undefined ? "" : " DEF Kept, Runs";
+  const getArrival = (result: Value): Arrival[] =>
+    growth === undefined
+      ? []
+      : [
+          {
+            growth,
+            family: summary.state,
+            result,
+            count: `${parameter} + 1`,
+            cited: ["<1>21"],
+            definitions: ["Runs"],
+          },
+        ];
+  const given =
+    getAssumptions(summary).length === 0 ? undefined : getOperatorName("JsGiven", summary);
+  const unfolded = [
+    ...(given === undefined ? [] : [given]),
+    "Reached",
+    ...(growth === undefined ? [] : ["Kept"]),
+  ];
+  const writeCases = (
+    paths: readonly TracedPath[],
+    families: readonly StateFamily[],
+    argument: string,
+    arrivals: readonly Arrival[] = [],
+    unfoldings = "",
+  ) =>
     paths.flatMap((path, index) => {
       const label = `<2>${index + 1}`;
       const assumed = path.assumed.join(" /\\ ");
@@ -539,12 +950,29 @@ export const writeLoopLemma = (
         ...(assumed === "" ? [] : ["<3>0"]),
       ];
       const steps = nameApart(terms, () => {
-        addInstance(terms, applyFunction(path.result, "s"), state, parameter, argument);
-        addInstance(terms, getCompletionValue(path.result), summary.value, parameter, argument);
+        const arrival = arrivals.at(index);
+        if (arrival === undefined) {
+          addInstance(
+            terms,
+            applyFunction(path.result, "s"),
+            families[index].state,
+            new Map([[parameter, argument]]),
+          );
+        }
+        addInstance(
+          terms,
+          getCompletionValue(path.result),
+          families[index].value,
+          new Map([[parameter, argument]]),
+        );
         return getCallSteps(
           path,
-          { ...options, level: 3, used },
+          { ...options, level: 3, used, unfolded },
           separator === undefined ? [] : [separator.place],
+          arrival === undefined
+            ? undefined
+            : (inner) =>
+                emitArrival({ ...arrival, cited: [...arrival.cited, ...inner.steps.roots] }, inner),
         );
       });
       return [
@@ -553,10 +981,10 @@ export const writeLoopLemma = (
           ? []
           : [
               `    <3>0. ${assumed}`,
-              `      BY JsSMT, ${label} DEF ${getSafeTerm(summary).replace(/\(.*$/, "")}`,
+              `      BY JsSMT, ${label} DEF ${[getOperatorName("JsSafe", summary), ...unfolded].join(", ")}`,
             ]),
         ...indent(indent(steps.lines)),
-        `    <3> QED BY JsSMT, ${[...steps.roots, ...(isFinite ? steps.domains : [])].join(", ")}`,
+        `    <3> QED BY JsSMT, ${[...steps.roots, ...(isFinite ? steps.domains : [])].join(", ")}${arrivals.length === 0 ? unfoldings : concluding}`,
       ];
     });
   const going = summary.iterations.map((iteration, index) => ({
@@ -566,13 +994,38 @@ export const writeLoopLemma = (
       ...getNextReads(terms.symbols, summary.places, iteration, index),
     ]),
   }));
-  const goes = going.map((path) => `(${getCondition(path)})`).join(" \\/ ");
-  const iterationLines = writeCases(going, summary.state, `${parameter} + 1`);
-  const exitLines = writeCases(summary.exits, getExitState(terms.symbols, summary), parameter);
+  const goes = joinConditions(going);
+  const iterationLines = writeCases(
+    going,
+    going.map(() => summary),
+    `${parameter} + 1`,
+    going.flatMap((path) => getArrival(path.result)),
+  );
+  const exits = getExits(summary);
+  const exitLines = writeCases(
+    exits,
+    summary.endings.flatMap((other) =>
+      other.exits.map(() => ({
+        state: getExitState(terms.symbols, summary, other),
+        value: getCompletionValue(other.last),
+      })),
+    ),
+    parameter,
+    [],
+    endings.length === 0 ? "" : ` DEF ${endings.join(", ")}`,
+  );
   const getLabels = (paths: readonly unknown[]) =>
     paths.map((_path, index) => `<2>${index + 1}`).join(", ");
-  const placedLines = isRunning(summary.places) ? [`  <2>0. ${placed}`, "    BY <1>0"] : [];
-  const assumptions = [...summary.bound.map((variable) => `NEW ${variable}`), ...getGiven(summary)];
+  const read = getGiven(summary);
+  const reading = read === undefined ? "" : `${read.term} /\\ `;
+  const placedLines = isRunning(summary.places)
+    ? [`  <2>0. ${reading}${placed}`, `    BY <1>0${read === undefined ? "" : ", <1>30"}`]
+    : [];
+  const assumptions = [
+    ...summary.bound.map((variable) => `NEW ${variable}`),
+    ...(given === undefined ? [] : [`${given}${getBoundArguments(summary)}`]),
+  ];
+  const premises = [...assumptions, ...(isAssuming ? [getSafeTerm(summary)] : [])];
   const unfoldRun = (label: string, argument: string, chunk: string, cited: string) => [
     `${label}1. JsPremise_LoopRun(${args(argument, chunk)})`,
     `  BY JsSMT${cited} DEF JsPremise_LoopRun`,
@@ -581,70 +1034,123 @@ export const writeLoopLemma = (
     `${label}3. ${run(argument, chunk)} = JsBody_LoopRun(${args(argument, chunk)})`,
     `  BY JsSMT, ${label}2, JsUnfold_LoopRun`,
   ];
+  const getPast = (first: string, count: string) =>
+    summary.isVarying ? ` /\\ Past(${first}, ${count})` : "";
+  const citeEnding = (label: string) => (endings.length === 0 ? "" : `${label}, <1>29`);
+  const citePast = (label: string) => (summary.isVarying ? `, ${label}` : "");
   const endsAt = (call: string) =>
-    `\\E jsEnd \\in Nat : jsEnd >= ${parameter} /\\ Reached(jsEnd) /\\ Stops(jsEnd) /\\ ${call} = ${ended("jsEnd")}`;
+    `\\E jsEnd \\in Nat : jsEnd >= ${parameter} /\\ Reached(jsEnd) /\\ Stops(jsEnd)${getPast(parameter, "jsEnd")} /\\ ${call} = ${ended("jsEnd")}`;
   const goesTo = (chunk: string) =>
-    `\\E jsNext \\in Nat : jsNext > ${parameter} /\\ Reached(jsNext) /\\ ${run(parameter, chunk)} = ${step("jsNext")}`;
+    `\\E jsNext \\in Nat : jsNext > ${parameter} /\\ Reached(jsNext)${getPast(parameter, "jsNext")} /\\ ${run(parameter, chunk)} = ${step("jsNext")}`;
   const chunk = getTerm(summary.calls[0][4], terms);
-  const starts = args("0", chunk);
-  const induct = (level: string, predicate: string, premises: readonly string[]) =>
-    isRunning(summary.places)
+  const growthLines = growth === undefined ? [] : writeGrowthStart(summary, growth, options);
+  const starts =
+    growth === undefined
+      ? args("0", chunk)
+      : args("0", chunk).replace(substitute(family, "0"), start);
+  const induct = (level: string, predicate: string, cited: readonly string[]) =>
+    usesNaturals(summary)
       ? [
           `${level} DEFINE T == {jsCount \\in Nat : ${predicate}(jsCount)}`,
           `${level}8. 0 \\in T /\\ \\A jsCount \\in Nat : jsCount \\in T => jsCount + 1 \\in T`,
-          `  BY ${premises.join(", ")}`,
+          `  BY ${cited.join(", ")}`,
           `${level}9. \\A jsCount \\in Nat : jsCount \\in T`,
           `  ${level.replace("2", "3")} HIDE DEF T`,
           `  ${level.replace("2", "3")} QED BY ${level}8, JsNaturals`,
           `${level} QED BY ${level}9`,
         ]
-      : [`${level} QED BY ${premises.join(", ")}, NatInduction, Isa`];
+      : [`${level} QED BY ${cited.join(", ")}, NatInduction, Isa`];
   const pick = (text: string) => text.replace(/^\\E/, "PICK");
   return [
     ...writeEmptinessLemmas(summary.places, summary.emptiness, EMPTY_FACT),
-    ...writePlaceLemmas(summary.places, summary.iterations, assumptions, terms),
+    ...writePlaceLemmas(summary.places, summary.iterations, read, terms),
     `THEOREM ${summary.name} ==`,
-    `  ASSUME ${[...assumptions, ...(isAssuming ? [getSafeTerm(summary)] : [])].join(", ")}`,
+    ...(premises.length === 0 ? [] : [`  ASSUME ${premises.join(", ")}`]),
     `  PROVE (${substitute(getReachedText(summary), "0")}) =>`,
     `    /\\ JsDomain_LoopFrom(${starts})`,
     `    /\\ LoopFrom(${starts}) = ${ended(summary.counter)}`,
     `    /\\ ${getCounterFact(summary)}`,
-    `<1> DEFINE Reached(${parameter}) == ${getReachedText(summary)}`,
+    ...(growth === undefined
+      ? [`<1> DEFINE Reached(${parameter}) == ${getReachedText(summary)}`]
+      : [
+          `<1> DEFINE Runs(${parameter}) == ${getRunsTerm(growth, parameter)}.s = ${family} /\\ ${getRunsTerm(growth, parameter)}.c.value = ${value}`,
+          `<1> DEFINE Kept(${parameter}) == Runs(${parameter}) /\\ ${getGrowthFacts(growth, parameter).join(" /\\ ")}`,
+          `<1> DEFINE Passed(${parameter}) == ${getReachedText(summary)}`,
+          `<1> DEFINE Reached(${parameter}) == ${getReachedText(summary)} /\\ Kept(${parameter})`,
+        ]),
     `<1> DEFINE Goes(${parameter}) == ${goes}`,
     `<1> DEFINE Stops(${parameter}) == ${getStopText(summary)}`,
+    ...(summary.isVarying
+      ? [
+          `<1> DEFINE Past(jsFirst, jsCount) == \\A ${PAST} \\in jsFirst..(jsCount - 1) : Goes(${PAST})`,
+        ]
+      : []),
     `<1> DEFINE RunOk(${parameter}, jsK) == \\/ ${endsAt(run(parameter, "jsK"))}`,
     `                              \\/ ${goesTo("jsK")}`,
     `<1> DEFINE FromOk(${parameter}, jsK) == JsDomain_LoopFrom(${args(parameter, "jsK")}) /\\ ${endsAt(from(parameter, "jsK"))}`,
     `<1> DEFINE P(jsK) == \\A ${parameter} \\in Nat : Reached(${parameter}) => JsDomain_LoopRun(${args(parameter, "jsK")}) /\\ RunOk(${parameter}, jsK)`,
     `<1> DEFINE S(jsN) == \\A ${parameter} \\in Nat, jsK \\in Nat : Reached(${parameter}) /\\ ${measure} <= jsN => FromOk(${parameter}, jsK)`,
-    "<1> HIDE DEF Reached, Goes, Stops, RunOk, FromOk, P, S",
+    `<1> HIDE DEF ${growth === undefined ? "" : "Runs, Kept, Passed, "}Reached, Goes, Stops, ${summary.isVarying ? "Past, " : ""}RunOk, FromOk, P, S`,
+    ...(given === undefined ? [] : [`<1> USE DEF ${given}`]),
+    ...growthLines,
     ...(isRunning(summary.places)
       ? [
+          ...(read === undefined
+            ? []
+            : [`<1>30. ${read.term}`, `  BY DEF ${getOperatorName("JsRead", summary)}`]),
           `<1>0. \\A ${parameter} \\in Nat : ${placed}`,
-          `  BY JsAtTyped${summary.places.index} DEF JsPlaces${summary.places.index}, JsLists, IntLimit`,
+          `  BY ${read === undefined ? "" : "<1>30, "}JsAtTyped${summary.places.index} DEF JsPlaces${summary.places.index}, JsLists, IntLimit`,
         ]
       : []),
-    `<1>1. \\A ${parameter} \\in Nat : Reached(${parameter}) /\\ Goes(${parameter}) => ${iterate} = ${step(`${parameter} + 1`)}${finished}`,
-    `  <2> SUFFICES ASSUME NEW ${parameter} \\in Nat, Reached(${parameter}), Goes(${parameter}) PROVE ${iterate} = ${step(`${parameter} + 1`)}${finished}`,
+    `<1>1. \\A ${parameter} \\in Nat : Reached(${parameter}) /\\ Goes(${parameter}) => ${iterate} = ${step(`${parameter} + 1`)}${finished}${keeping}`,
+    `  <2> SUFFICES ASSUME NEW ${parameter} \\in Nat, Reached(${parameter}), Goes(${parameter}) PROVE ${iterate} = ${step(`${parameter} + 1`)}${finished}${keeping}`,
     "    OBVIOUS",
-    "  <2> USE DEF Reached",
     ...placedLines,
     ...iterationLines,
     `  <2> QED BY JsSMT, ${getLabels(going)} DEF Goes`,
     `<1>2. \\A ${parameter} \\in Nat : Reached(${parameter}) /\\ Stops(${parameter}) => ${iterate} = ${exit}${finished}`,
     `  <2> SUFFICES ASSUME NEW ${parameter} \\in Nat, Reached(${parameter}), Stops(${parameter}) PROVE ${iterate} = ${exit}${finished}`,
     "    OBVIOUS",
-    "  <2> USE DEF Reached",
     ...placedLines,
     ...exitLines,
-    `  <2> QED BY JsSMT, ${getLabels(summary.exits)} DEF Stops`,
+    `  <2> QED BY JsSMT, ${getLabels(exits)} DEF ${["Stops", ...endings].join(", ")}`,
     `<1>3. \\A ${parameter} \\in Nat : Reached(${parameter}) => (Goes(${parameter}) /\\ Reached(${parameter} + 1)) \\/ Stops(${parameter})`,
-    `  BY JsSMT${isRunning(summary.places) ? ", <1>0" : ""} DEF Reached, Goes, Stops`,
+    ...(growth === undefined
+      ? [`  BY JsSMT${isRunning(summary.places) ? ", <1>0" : ""} DEF Reached, Goes, Stops`]
+      : [
+          `  <2> SUFFICES ASSUME NEW ${parameter} \\in Nat, Reached(${parameter}) PROVE (Goes(${parameter}) /\\ Reached(${parameter} + 1)) \\/ Stops(${parameter})`,
+          "    OBVIOUS",
+          `  <2>1. (Goes(${parameter}) /\\ Passed(${parameter} + 1)) \\/ Stops(${parameter})`,
+          `    BY JsSMT${isCompared ? ", <1>0" : ""} DEF Reached, Goes, Stops, Passed`,
+          `  <2>2. Goes(${parameter}) => Kept(${parameter} + 1)`,
+          "    BY <1>1",
+          "  <2> QED BY <2>1, <2>2 DEF Reached, Passed",
+        ]),
     ...(separates === undefined
       ? []
       : [
           `<1>14. \\A ${parameter} \\in Nat : Reached(${parameter}) => ${separates}`,
           "  BY JsSMT, <1>1, <1>2, <1>3",
+        ]),
+    ...(summary.isVarying
+      ? [
+          `<1>17. \\A ${parameter} \\in Nat : Past(${parameter}, ${parameter}) /\\ (Goes(${parameter}) => Past(${parameter}, ${parameter} + 1))`,
+          `  <2> SUFFICES ASSUME NEW ${parameter} \\in Nat PROVE Past(${parameter}, ${parameter}) /\\ (Goes(${parameter}) => Past(${parameter}, ${parameter} + 1))`,
+          "    OBVIOUS",
+          `  <2>1. ${parameter}..(${parameter} - 1) = {} /\\ ${parameter}..((${parameter} + 1) - 1) = {${parameter}}`,
+          "    BY SMT",
+          "  <2> QED BY <2>1 DEF Past",
+          "<1>18. \\A jsFirst \\in Nat, jsNext \\in Nat, jsEnd \\in Nat : Past(jsFirst, jsNext) /\\ Past(jsNext, jsEnd) => Past(jsFirst, jsEnd)",
+          "  BY SMT DEF Past",
+          `<1>19. \\A ${parameter} \\in Nat : ~(Goes(${parameter}) /\\ Stops(${parameter}))`,
+          `  BY JsSMT${isRunning(summary.places) ? ", <1>0" : ""} DEF Goes, Stops`,
+        ]
+      : []),
+    ...(endings.length === 0
+      ? []
+      : [
+          `<1>29. \\A ${parameter} \\in Nat : ${exit}.c.type \\notin {"iterate", "suspend"}`,
+          `  BY JsSMT DEF ${endings.join(", ")}`,
         ]),
     "<1>4. P(0)",
     `  <2> SUFFICES ASSUME NEW ${parameter} \\in Nat, Reached(${parameter}) PROVE JsDomain_LoopRun(${args(parameter, "0")}) /\\ RunOk(${parameter}, 0)`,
@@ -665,9 +1171,9 @@ export const writeLoopLemma = (
     `  <2>5. CASE Goes(${parameter}) /\\ Reached(${parameter} + 1)`,
     `    <3>1. ${parameter} + 1 \\in Nat /\\ ${parameter} + 1 > ${parameter} /\\ ${run(parameter, "0")} = ${step(`${parameter} + 1`)}`,
     "      BY JsSMT, <2>3, <2>4, <2>5, <1>1",
-    "    <3> QED BY JsSMT, <2>2, <2>5, <3>1 DEF RunOk",
+    `    <3> QED BY JsSMT, <2>2, <2>5, <3>1${citePast("<1>17")} DEF RunOk`,
     `  <2>6. CASE Stops(${parameter})`,
-    "    BY JsSMT, <2>2, <2>3, <2>4, <2>6, <1>2 DEF RunOk",
+    `    BY JsSMT, <2>2, <2>3, <2>4, <2>6, <1>2${citePast("<1>17")} DEF RunOk`,
     "  <2> QED BY <2>5, <2>6, <1>3",
     "<1>5. \\A jsK \\in Nat : P(jsK) => P(jsK + 1)",
     `  <2> SUFFICES ASSUME NEW jsK \\in Nat, P(jsK), NEW ${parameter} \\in Nat, Reached(${parameter}) PROVE JsDomain_LoopRun(${args(parameter, "jsK + 1")}) /\\ RunOk(${parameter}, jsK + 1)`,
@@ -678,7 +1184,7 @@ export const writeLoopLemma = (
     `    <3>0. ${pick(endsAt(run(parameter, "jsK")))}`,
     "      BY <2>2",
     `    <3>1. JsPremise_LoopRunNext(${loop}, jsK + 1, ${ended("jsEnd")})`,
-    "      BY JsSMT DEF JsPremise_LoopRunNext",
+    `      BY JsSMT${citeEnding(", <3>0")} DEF JsPremise_LoopRunNext`,
     `    <3>2. JsDomain_LoopRunNext(${loop}, jsK + 1, ${ended("jsEnd")})`,
     "      BY JsSMT, <3>1, JsEnter_LoopRunNext",
     ...indent(indent(unfoldRun("<3>1", parameter, "jsK + 1", ", <2>1, <3>0, <3>2"))),
@@ -687,7 +1193,7 @@ export const writeLoopLemma = (
     `    <3>5. LoopRunNext(${loop}, jsK + 1, ${ended("jsEnd")}) = JsBody_LoopRunNext(${loop}, jsK + 1, ${ended("jsEnd")})`,
     "      BY JsSMT, <3>2, JsUnfold_LoopRunNext",
     `    <3>6. JsBody_LoopRunNext(${loop}, jsK + 1, ${ended("jsEnd")}) = ${ended("jsEnd")}`,
-    "      BY JsSMT DEF JsBody_LoopRunNext",
+    `      BY JsSMT${citeEnding(", <3>0")} DEF JsBody_LoopRunNext`,
     "    <3> QED BY JsSMT, <3>0, <3>12, <3>13, <3>4, <3>5, <3>6 DEF RunOk",
     `  <2>3. CASE ${goesTo("jsK")}`,
     `    <3>1. ${pick(goesTo("jsK"))}`,
@@ -705,7 +1211,7 @@ export const writeLoopLemma = (
     "      BY JsSMT, <3>4, JsUnfold_LoopRunNext",
     `    <3>8. JsBody_LoopRunNext(${loop}, jsK + 1, ${step("jsNext")}) = ${run("jsNext", "jsK")}`,
     "      BY JsSMT DEF JsBody_LoopRunNext, Val",
-    "    <3> QED BY JsSMT, <3>1, <3>2, <3>52, <3>53, <3>6, <3>7, <3>8 DEF RunOk",
+    `    <3> QED BY JsSMT, <3>1, <3>2, <3>52, <3>53, <3>6, <3>7, <3>8${citePast("<1>18")} DEF RunOk`,
     "  <2> QED BY <2>1, <2>2, <2>3 DEF RunOk",
     "<1>6. \\A jsK \\in Nat : P(jsK)",
     ...indent(induct("<2>", "P", ["<1>4", "<1>5"])),
@@ -718,21 +1224,21 @@ export const writeLoopLemma = (
     `    <3>0. ${pick(endsAt(run(parameter, "jsK")))}`,
     "      BY <2>2",
     `    <3>1. JsPremise_LoopFromThen(${loop}, jsK, ${ended("jsEnd")})`,
-    "      BY JsSMT DEF JsPremise_LoopFromThen, IsSuspended",
+    `      BY JsSMT${citeEnding(", <3>0")} DEF JsPremise_LoopFromThen, IsSuspended`,
     `    <3>2. JsDomain_LoopFromThen(${loop}, jsK, ${ended("jsEnd")})`,
     "      BY JsSMT, <3>1, JsEnter_LoopFromThen",
     `    <3>3. JsPremise_LoopFrom(${args(parameter, "jsK")})`,
-    "      BY JsSMT, <2>1, <3>0, <3>2 DEF JsPremise_LoopFrom, IsSuspended",
+    `      BY JsSMT, <2>1, <3>0, <3>2${citeEnding("")} DEF JsPremise_LoopFrom, IsSuspended`,
     `    <3>4. JsDomain_LoopFrom(${args(parameter, "jsK")})`,
     "      BY JsSMT, <3>3, JsEnter_LoopFrom",
     `    <3>5. ${from(parameter, "jsK")} = JsBody_LoopFrom(${args(parameter, "jsK")})`,
     "      BY JsSMT, <3>4, JsUnfold_LoopFrom",
     `    <3>6. JsBody_LoopFrom(${args(parameter, "jsK")}) = LoopFromThen(${loop}, jsK, ${ended("jsEnd")})`,
-    "      BY JsSMT, <3>0 DEF JsBody_LoopFrom, IsSuspended",
+    `      BY JsSMT, <3>0${citeEnding("")} DEF JsBody_LoopFrom, IsSuspended`,
     `    <3>7. LoopFromThen(${loop}, jsK, ${ended("jsEnd")}) = JsBody_LoopFromThen(${loop}, jsK, ${ended("jsEnd")})`,
     "      BY JsSMT, <3>2, JsUnfold_LoopFromThen",
     `    <3>8. JsBody_LoopFromThen(${loop}, jsK, ${ended("jsEnd")}) = ${ended("jsEnd")}`,
-    "      BY JsSMT DEF JsBody_LoopFromThen, IsSuspended",
+    `      BY JsSMT${citeEnding(", <3>0")} DEF JsBody_LoopFromThen, IsSuspended`,
     "    <3> QED BY JsSMT, <3>0, <3>4, <3>5, <3>6, <3>7, <3>8 DEF FromOk",
     `  <2>3. CASE ${goesTo("jsK")}`,
     `    <3>1. ${pick(goesTo("jsK"))}`,
@@ -760,7 +1266,7 @@ export const writeLoopLemma = (
     "      BY JsSMT, <3>5, JsUnfold_LoopFromThen",
     `    <3>11. JsBody_LoopFromThen(${loop}, jsK, ${step("jsNext")}) = ${from("jsNext", "jsK + 1")}`,
     "      BY JsSMT DEF JsBody_LoopFromThen, IsSuspended, Val",
-    "    <3> QED BY JsSMT, <3>1, <3>3, <3>7, <3>8, <3>9, <3>10, <3>11 DEF FromOk",
+    `    <3> QED BY JsSMT, <3>1, <3>3, <3>7, <3>8, <3>9, <3>10, <3>11${citePast("<1>18")} DEF FromOk`,
     "  <2> QED BY <2>1, <2>2, <2>3 DEF RunOk",
     "<1>8. \\A jsN \\in Nat : S(jsN)",
     "  <2>1. S(0)",
@@ -770,8 +1276,8 @@ export const writeLoopLemma = (
     "      OBVIOUS",
     "    <3> QED BY <1>7, <2>2, <3>1",
     ...indent(induct("<2>", "S", ["<2>1", "<2>2"])),
-    "<1>9. \\A jsEnd \\in Nat, jsNext \\in Nat : Reached(jsEnd) /\\ Stops(jsEnd) /\\ Reached(jsNext) /\\ Stops(jsNext) => jsEnd = jsNext",
-    "  BY JsSMT DEF Reached, Stops",
+    `<1>9. \\A jsEnd \\in Nat, jsNext \\in Nat : ${reach}(jsEnd) /\\ Stops(jsEnd)${getPast("0", "jsEnd")} /\\ ${reach}(jsNext) /\\ Stops(jsNext)${getPast("0", "jsNext")} => jsEnd = jsNext`,
+    summary.isVarying ? "  BY SMT, <1>19 DEF Past" : `  BY JsSMT DEF ${reach}, Stops`,
     `<1> SUFFICES ASSUME ${substitute(getReachedText(summary), "0")}`,
     `             PROVE /\\ JsDomain_LoopFrom(${starts})`,
     `                   /\\ LoopFrom(${starts}) = ${ended(summary.counter)}`,
@@ -779,7 +1285,7 @@ export const writeLoopLemma = (
     "  OBVIOUS",
     `<1>10. FromOk(0, ${chunk})`,
     "  <2>1. Reached(0)",
-    "    BY JsSMT DEF Reached",
+    `    BY JsSMT${growth === undefined ? "" : ", <1>20"} DEF Reached`,
     `  <2>2. CASE ${substitute(measure, "0")} <= 0`,
     "    <3>1. S(0)",
     "      BY <1>8",
@@ -791,24 +1297,37 @@ export const writeLoopLemma = (
     "  <2> QED BY JsSMT, <2>2, <2>3",
     `<1>11. ${pick(substitute(endsAt(from(parameter, chunk)), "0"))}`,
     "  BY <1>10 DEF FromOk",
-    `<1>12. ${summary.counter} \\in Nat /\\ Reached(${summary.counter}) /\\ Stops(${summary.counter})`,
-    `  BY <1>11 DEF ${summary.counter.replace(/\(.*$/, "")}, Reached, Stops`,
+    `<1>12. ${summary.counter} \\in Nat /\\ ${reach}(${summary.counter}) /\\ Stops(${summary.counter})${getPast("0", summary.counter)}`,
+    `  BY <1>11 DEF ${summary.counter.replace(/\(.*$/, "")}, Reached, ${growth === undefined ? "" : "Passed, "}Stops${summary.isVarying ? ", Goes, Past" : ""}`,
     `<1>13. jsEnd = ${summary.counter}`,
-    "  BY <1>9, <1>11, <1>12",
+    `  BY <1>9, <1>11, <1>12${growth === undefined ? "" : " DEF Reached, Passed"}`,
     ...(isAssuming
       ? [
           `<1>15. ${summary.counter} = 0 \\/ ${summary.counter} - 1 \\in Nat`,
           "  BY SMT, <1>12",
           `<1>16. ${getLastAssumed(summary).join(" /\\ ")}`,
-          `  BY JsSMT, <1>12, <1>15 DEF Reached, ${getSafeTerm(summary).replace(/\(.*$/, "")}`,
+          `  BY JsSMT, <1>12, <1>15 DEF ${reach}, ${getOperatorName("JsSafe", summary)}`,
         ]
       : []),
     `<1> QED BY JsSMT, <1>10, <1>11, <1>12, <1>13${[
+      ...(growth === undefined ? [] : ["<1>20"]),
       ...(isAssuming ? ["<1>16"] : []),
       ...(isRunning(summary.places) ? ["<1>0"] : []),
       ...summary.emptiness.map(getEmptinessLemma),
     ]
       .map((label) => `, ${label}`)
-      .join("")} DEF FromOk, Reached, Stops`,
+      .join(
+        "",
+      )} DEF FromOk, Reached, Stops${growth === undefined ? "" : ", Passed, Kept"}${summary.isVarying ? ", Goes, Past" : ""}`,
+    `LEMMA ${getOperatorName("JsCounts", summary)} ==`,
+    `  ASSUME ${[...getCountedNames(summary).map((name) => `NEW ${name}`), getCountedTerm(summary), ...(isAssuming ? [getSafeTerm(summary)] : [])].join(", ")}`,
+    `  PROVE (${substitute(getReachedText(summary), "0")}) => (${getCountedFacts(summary, getCounterFacts(summary)).join(" /\\ ")})`,
+    ...(given === undefined
+      ? [`  BY JsSMT, ${summary.name}`]
+      : [
+          `  <1>1. ${given}(${summary.bound.map((name) => summary.witnesses.get(name) ?? name).join(", ")})`,
+          `    BY DEF ${given}, ${getOperatorName("JsCounted", summary)}`,
+          `  <1> QED BY JsSMT, <1>1, ${summary.name}`,
+        ]),
   ].join("\n");
 };

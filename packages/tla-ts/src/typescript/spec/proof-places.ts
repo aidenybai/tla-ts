@@ -1,7 +1,9 @@
 import { TlaTypeScriptError } from "../../errors";
-import { createRecord, type Value } from "../../values";
-import { createJsInteger, getInteger } from "./proof-family";
+import { createRecord, getSequenceElements, type Value } from "../../values";
+import { createJsInteger, findElementShape, getElements, getInteger } from "./proof-shapes";
+import { readArrayProperties, setLength } from "./proof-arrays";
 import { ELEMENT_LEMMAS } from "./proof-lemmas";
+import { getSequence } from "./proof-sequences";
 import {
   addLinear,
   addSymbol,
@@ -24,7 +26,7 @@ import {
   type Interval,
   type Linear,
   type Symbols,
-  type SymbolicSequence,
+  type SequenceRead,
 } from "./proof-symbols";
 import { getTerm, isFunction, type Terms } from "./proof-terms";
 import { getCondition, type TracedPath } from "./proof-trace";
@@ -53,8 +55,6 @@ export interface Places {
   ranges: readonly ReadonlyMap<string, Interval>[];
   /** The range of each integer in the places' terms. */
   intervals: Map<string, Interval>;
-  /** The sequences among the places, by their terms. */
-  sequences: { place: SymbolicSequence; start: SymbolicSequence; after: SymbolicSequence[] }[];
 }
 
 /** An iteration that goes on, and what it leaves in each place. */
@@ -78,15 +78,12 @@ export const createPlaces = (
   found: [],
   ranges,
   intervals: new Map(),
-  sequences: [],
 });
 
 const getApplication = (places: Places, operator: string, last: readonly string[]) =>
   `${operator}${places.index}(${[...places.bound, ...last].join(", ")})`;
 
-/** The record of the places after count iterations. */
-export const getRunTerm = (places: Places, count: string) =>
-  getApplication(places, "JsAt", [count]);
+const getRunTerm = (places: Places, count: string) => getApplication(places, "JsAt", [count]);
 
 const addPlace = (
   places: Places,
@@ -133,23 +130,6 @@ const generalizeInteger = (
   const linear = findLinear(symbols, first);
   const others = after.flatMap((value) => findLinear(symbols, value) ?? []);
   if (linear === undefined || others.length < after.length) return undefined;
-  const followed = places.sequences.find((entry) => {
-    const offset = addLinear(linear, getSequenceLength(entry.start), -1);
-    return (
-      offset.terms.length === 0 &&
-      entry.after.every((sequence, index) =>
-        isSameWithin(
-          places.ranges[index],
-          others[index],
-          addLinear(getSequenceLength(sequence), offset, 1),
-        ),
-      )
-    );
-  });
-  if (followed !== undefined) {
-    const offset = addLinear(linear, getSequenceLength(followed.start), -1);
-    return createLinear(symbols, addLinear(getSequenceLength(followed.place), offset, 1));
-  }
   const change = getConstantChange(places, linear, others);
   if (change !== undefined) {
     return createLinear(symbols, addLinear(linear, getVariableLinear(places.parameter), change));
@@ -164,17 +144,31 @@ const generalizeSequence = (
   symbols: Symbols,
   places: Places,
   first: Value,
-  start: SymbolicSequence,
-  after: SymbolicSequence[],
-) =>
-  addPlace(places, first, `JsLists(${start.set})`, (source) => {
+  after: readonly Value[],
+): Value | undefined => {
+  const sequences = [first, ...after].flatMap((value) => {
+    const symbolic = getSymbolic(symbols, value);
+    if (symbolic?.kind === "Sequence") return { symbolic, known: symbolic.added };
+    const known = isFunction(value) ? getSequenceElements(value) : undefined;
+    return known === undefined ? [] : { symbolic: undefined, known };
+  });
+  if (sequences.length <= after.length) return undefined;
+  const symbolic = sequences.find((sequence) => sequence.symbolic !== undefined)?.symbolic;
+  const shape = findElementShape(sequences.flatMap((sequence) => sequence.known));
+  const elements = symbolic ?? (shape === undefined ? undefined : getElements(symbols, shape));
+  if (elements === undefined) return undefined;
+  return addPlace(places, first, `JsLists(${elements.set})`, (source) => {
     const size = `Len(${source})`;
     places.intervals.set(size, { low: 0, high: symbols.range.high });
     symbols.intervals.set(size, { low: 0, high: symbols.range.high });
-    const place: SymbolicSequence = { ...start, source, size, dropped: 0, added: [] };
-    places.sequences.push({ place, start, after });
-    return createSequence(symbols, place);
+    return createSequence(symbols, {
+      source,
+      size,
+      set: elements.set,
+      getElement: elements.getElement,
+    });
   });
+};
 
 const generalizeBoolean = (
   symbols: Symbols,
@@ -206,25 +200,35 @@ export const generalize = (
     const inner = generalizeInteger(symbols, places, integer, integers, true);
     if (inner !== undefined) return createJsInteger(symbols, inner);
   }
-  const symbolic = getSymbolic(symbols, first);
-  const others = after.map((value) => getSymbolic(symbols, value));
-  if (symbolic?.kind === "Properties") {
-    const properties = others.filter((other) => other?.kind === "Properties");
-    if (properties.length === after.length) {
-      const elements = properties.map((other) => other.elements);
-      const named = properties.map((other) => other.named);
-      return addSymbol(symbols, {
-        kind: "Properties",
-        elements: generalize(symbols, places, symbolic.elements, elements),
-        named: generalize(symbols, places, symbolic.named, named),
-      });
-    }
-  }
-  if (symbolic?.kind === "Sequence") {
-    const sequences = others.filter((other) => other?.kind === "Sequence");
-    if (sequences.length === after.length) {
-      return generalizeSequence(symbols, places, first, symbolic, sequences);
-    }
+  const array = readArrayProperties(symbols, first);
+  const arrays = after.flatMap((value) => readArrayProperties(symbols, value) ?? []);
+  const isGrowing =
+    array !== undefined &&
+    [array, ...arrays].some(
+      (other) =>
+        !isFunction(other.elements) ||
+        !isFunction(array.elements) ||
+        other.elements.domain.length !== array.elements.domain.length,
+    );
+  if (isGrowing && arrays.length === after.length) {
+    const elements = generalize(
+      symbols,
+      places,
+      array.elements,
+      arrays.map((other) => other.elements),
+    );
+    const isFollowed = [array, ...arrays].every((other) =>
+      isSameValue(symbols, other.named, setLength(symbols, array.named, other.elements)),
+    );
+    const named = isFollowed
+      ? setLength(symbols, array.named, elements)
+      : generalize(
+          symbols,
+          places,
+          array.named,
+          arrays.map((other) => other.named),
+        );
+    return addSymbol(symbols, { kind: "Properties", elements, named });
   }
   if (isFunction(first)) {
     const functions = after.filter(isFunction);
@@ -245,6 +249,8 @@ export const generalize = (
       return replaceEntries(first, first.domain, range);
     }
   }
+  const sequence = generalizeSequence(symbols, places, first, after);
+  if (sequence !== undefined) return sequence;
   const stepped = generalizeInteger(symbols, places, first, after, false);
   if (stepped !== undefined) return stepped;
   if ([first, ...after].every((value) => isBoolean(symbols, value))) {
@@ -259,7 +265,7 @@ export const generalize = (
 const findPlace = (symbols: Symbols, places: Places, family: Value) => {
   const symbolic = getSymbolic(symbols, family);
   if (symbolic === undefined || symbolic.kind === "Text" || symbolic.kind === "Digits") return;
-  if (symbolic.kind === "Properties") return;
+  if (symbolic.kind === "Properties" || symbolic.kind === "Pages") return;
   const text = symbolic.kind === "Sequence" ? symbolic.source : symbolic.text;
   return places.found.find((place) => place.term === text);
 };
@@ -392,6 +398,8 @@ export interface PlaceStep {
   condition: string;
   statement: string;
   read: ReadFacts;
+  /** That each element that the iteration appends to a place is in the set of its elements. */
+  typed: string[];
 }
 
 /** What the record of the places is at the loop's start and after each iteration that goes on. */
@@ -401,7 +409,7 @@ export interface PlaceSteps {
 }
 
 const getReadFacts = (iteration: Iteration): ReadFacts => {
-  const reads = [...iteration.path.reads.values()];
+  const reads = [...iteration.path.reads.values()].filter((read) => read.closed.length === 0);
   return {
     facts: reads.flatMap((read) => read.facts),
     lemmas: [...new Set(reads.flatMap((read) => read.lemmas))],
@@ -424,17 +432,24 @@ export const getPlaceSteps = (
       terms,
     )}`,
     read: getReadFacts(iteration),
+    typed: getFields(places).flatMap((place) => {
+      const sequence = getSequence(terms.symbols, getNext(iteration, place));
+      return (sequence?.added ?? []).map(
+        (element) => `${getTerm(element, terms)} \\in ${sequence?.set}`,
+      );
+    }),
   })),
 });
 
 /** What each place holds at the loop's start, and after the iteration that follows count ones, by its term. */
-export const getStartReads = (places: Places) => [
+export const getStartReads = (places: Places): (readonly [string, SequenceRead])[] => [
   ...(isRunning(places)
     ? [
         [
           getRunTerm(places, "(0)"),
           {
             value: createRun(places, (place) => place.start),
+            intervals: [],
             facts: [],
             lemmas: [`JsAtStart${places.index}`],
             definitions: [],
@@ -450,6 +465,7 @@ export const getStartReads = (places: Places) => [
             substituteText(place.term, places.parameter, "0"),
             {
               value: place.start,
+              intervals: [],
               facts: [],
               lemmas: [],
               definitions: [getOperator(place)],
@@ -460,6 +476,12 @@ export const getStartReads = (places: Places) => [
       : [],
   ),
 ];
+
+/** What the lemmas of the places take of the values that the loop reads, which the operator of term states. */
+export interface Given {
+  term: string;
+  facts: readonly string[];
+}
 
 /** What iteration leaves in each place, by the term that names it. */
 export const getNextReads = (
@@ -476,6 +498,7 @@ export const getNextReads = (
             getRunTerm(places, `(${count})`),
             {
               value: createRun(places, (place) => getNext(iteration, place)),
+              intervals: [],
               facts: [],
               lemmas: [`JsAtNext${places.index}_${index + 1}`],
               definitions: [],
@@ -492,6 +515,7 @@ export const getNextReads = (
               `Len(${substituteText(place.term, places.parameter, count)})`,
               {
                 value: createLinear(symbols, getSequenceLength(sequence)),
+                intervals: [],
                 facts: [],
                 lemmas: ELEMENT_LEMMAS,
                 definitions: [],
@@ -508,6 +532,7 @@ export const getNextReads = (
               substituteText(place.term, places.parameter, count),
               {
                 value: getNext(iteration, place),
+                intervals: [],
                 facts: [],
                 lemmas: [],
                 definitions: [getOperator(place)],
@@ -652,7 +677,7 @@ export const definePlaces = (places: Places, iterations: readonly Iteration[], t
 export const writePlaceLemmas = (
   places: Places,
   iterations: readonly Iteration[],
-  assumptions: readonly string[],
+  given: Given | undefined,
   terms: Terms,
 ) => {
   if (!isRunning(places)) return [];
@@ -668,13 +693,23 @@ export const writePlaceLemmas = (
   const apply = (operator: string, position: number, run: string) =>
     `${operator}${index}_${position + 1}(${[...places.bound, parameter, run].join(", ")})`;
   const run = getRunTerm(places, parameter);
-  const given = assumptions.length === 0 ? [] : [`  ASSUME ${assumptions.join(", ")}`, "  PROVE "];
-  const state = (goal: string) =>
-    given.length === 0 ? [`  ${goal}`] : [given[0], `${given[1]}${goal}`];
+  const bound = places.bound.map((variable) => `NEW ${variable}`);
+  const assumptions = [...bound, ...(given === undefined ? [] : [given.term])];
+  const state = (goal: string) => [
+    ...(assumptions.length === 0
+      ? [`  ${goal}`]
+      : [`  ASSUME ${assumptions.join(", ")}`, `  PROVE  ${goal}`]),
+    ...(given === undefined
+      ? []
+      : [
+          `<1>0. ${given.facts.join(" /\\ ")}`,
+          `  BY DEF ${given.term.replace(/\(.*$/, "")}`,
+          "<1> USE <1>0",
+        ]),
+  ];
   const taken = iterations.map((_iteration, position) => `JsTaken${index}_${position + 1}`);
   const reads = iterations.map(getReadFacts);
   const definitions = "JsIntRange, IntLimit, JsLists";
-  const bound = places.bound.map((variable) => `NEW ${variable}`);
   return [
     [
       `LEMMA JsAtStart${index} ==`,

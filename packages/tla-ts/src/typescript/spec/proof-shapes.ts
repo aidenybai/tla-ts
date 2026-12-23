@@ -1,11 +1,18 @@
 import ts from "@typescript/typescript6";
 import type { Expression } from "../../ast";
-import { createRecord, type Value } from "../../values";
+import { createRecord, createTuple, type Value } from "../../values";
 import { isTypeReference } from "../context";
-import { createSymbolicNumber } from "./proof-family";
 import { printExpression } from "./proof-slice";
 import { getRecordField } from "./proof-terms";
-import { createBooleanSymbol, createSequence, type Interval, type Symbols } from "./proof-symbols";
+import {
+  applySymbolic,
+  createBooleanSymbol,
+  createInteger,
+  createSequence,
+  type Interval,
+  type Symbols,
+  type SymbolicSequence,
+} from "./proof-symbols";
 
 interface IntegerShape {
   kind: "integer";
@@ -33,9 +40,19 @@ interface ChoiceShape {
   names: readonly string[];
 }
 
-interface RecordShape {
+export interface RecordShape {
   kind: "record";
   fields: readonly ShapedField[];
+}
+
+/** Sequences of records whose fields hold no other values that JS.tla allocates. */
+export interface ListShape {
+  kind: "list";
+  /** The name of the set of the elements in the proof. */
+  set: string;
+  element: RecordShape;
+  /** The set of the elements as a term. */
+  text: string;
 }
 
 /** A name and what a proof knows of the arguments that it has. */
@@ -50,7 +67,13 @@ interface TupleShape {
 }
 
 /** What a proof knows of every argument that an action takes from a set. */
-export type ArgumentShape = ScalarShape | ArrayShape | ChoiceShape | RecordShape | TupleShape;
+export type ArgumentShape =
+  | ScalarShape
+  | ArrayShape
+  | ChoiceShape
+  | RecordShape
+  | ListShape
+  | TupleShape;
 
 /** The values that an action's parameter ranges over, which a proof takes any integer for each bounded range of. */
 export interface ShapedDomain {
@@ -91,8 +114,24 @@ export const getShape = (type: ts.Type, checker: ts.TypeChecker): Shape | undefi
   return isScalar(first) && shapes.every((shape) => shape?.kind === first.kind) ? first : undefined;
 };
 
-/** What a proof knows of the elements of set, the domain of an action's parameter. */
-export const readDomain = (set: Expression): ShapedDomain => {
+/** What the name of the set of a parameter's records starts with. */
+export const RECORDS = "JsRecords_";
+
+const readList = (element: ShapedDomain, name: string): ShapedDomain => {
+  const shape = element.shape;
+  if (shape?.kind === "integer") {
+    return { text: `Seq(${element.text})`, shape: { kind: "array", element: shape } };
+  }
+  const isFlat =
+    shape?.kind === "record" &&
+    shape.fields.every((field) => field.shape.kind === "integer" || field.shape.kind === "choice");
+  if (!isFlat) return { text: `Seq(${element.text})`, shape: undefined };
+  const set = `${RECORDS}${name}`;
+  return { text: `Seq(${set})`, shape: { kind: "list", set, element: shape, text: element.text } };
+};
+
+/** What a proof knows of the elements of set, the domain of the action's parameter called name. */
+export const readDomain = (set: Expression, name: string): ShapedDomain => {
   if (set.kind === "Apply" && set.operator === "..") {
     return { text: "JsIntRange", shape: { kind: "integer" } };
   }
@@ -108,7 +147,7 @@ export const readDomain = (set: Expression): ShapedDomain => {
   if (set.kind === "RecordSet") {
     const fields = set.fields.map((field) => ({
       name: field.name,
-      domain: readDomain(field.value),
+      domain: readDomain(field.value, `${name}_${field.name}`),
     }));
     const shaped = fields.flatMap((field) =>
       field.domain.shape === undefined ? [] : [{ name: field.name, shape: field.domain.shape }],
@@ -119,7 +158,7 @@ export const readDomain = (set: Expression): ShapedDomain => {
     };
   }
   if (set.kind === "Product") {
-    const factors = set.factors.map(readDomain);
+    const factors = set.factors.map((factor, index) => readDomain(factor, `${name}_${index + 1}`));
     const elements = factors.flatMap((factor) => factor.shape ?? []);
     return {
       text: factors.map((factor) => factor.text).join(" \\X "),
@@ -128,91 +167,99 @@ export const readDomain = (set: Expression): ShapedDomain => {
   }
   const sequences = set.kind === "Apply" && set.operator === "UNION" ? set.args[0] : undefined;
   if (sequences?.kind === "SetMap" && sequences.expression.kind === "FunctionSet") {
-    const element = readDomain(sequences.expression.range);
-    return {
-      text: `Seq(${element.text})`,
-      shape:
-        element.shape?.kind === "integer" ? { kind: "array", element: element.shape } : undefined,
-    };
+    return readList(readDomain(sequences.expression.range, name), name);
   }
   return { text, shape: undefined };
+};
+
+/** The shape that every element of values has, where it is one. */
+export const findElementShape = (values: readonly Value[]): ScalarShape | undefined => {
+  if (values.length === 0) return undefined;
+  if (values.every((value) => getInteger(value) !== undefined)) return { kind: "integer" };
+  return values.every((value) => getRecordField(value, "type") === "boolean")
+    ? { kind: "boolean" }
+    : undefined;
 };
 
 /** The set of the JS.tla values of shape. */
 export const getElementSet = (shape: ScalarShape) =>
   shape.kind === "integer" ? "JsInts" : "JsBools";
 
-/** The TLA+ formula that value, a lowered binding, has shape. */
-export const getShapeFormula = (shape: Shape, value: string) => {
-  if (shape.kind === "array") return `IsJsArray(${value}, ${getElementSet(shape.element)})`;
-  if (shape.kind === "set") return `IsJsSet(${value}, ${getElementSet(shape.element)})`;
-  return shape.kind === "integer" ? `IsJsInt(${value})` : `IsJsBool(${value})`;
+/** The set of the values that the variable of a place of shape ranges over. */
+export const getVariableSet = (shape: Shape) => {
+  if (shape.kind === "array" || shape.kind === "set") {
+    return `JsLists(${getElementSet(shape.element)})`;
+  }
+  return shape.kind === "integer" ? "JsIntRange" : "BOOLEAN";
 };
 
-/** The JS.tla value of shape that term names, over the symbols of its parts. */
-export const createShapedValue = (symbols: Symbols, shape: Shape, term: string): Value => {
-  if (shape.kind === "integer") return createSymbolicNumber(symbols, `${term}.value.i`);
-  if (shape.kind === "boolean") {
-    return createRecord([
-      ["type", "boolean"],
-      ["value", createBooleanSymbol(symbols, `${term}.value`)],
-    ]);
-  }
-  const source = `${term}.elems`;
-  const element = shape.element;
-  return createRecord([
-    ["type", shape.kind === "set" ? "lset" : "larray"],
+/** The integer of value, where value is a JS.tla number that holds one. */
+export const getInteger = (value: Value) => {
+  if (getRecordField(value, "type") !== "number") return undefined;
+  const number = getRecordField(value, "value");
+  return number === undefined || getRecordField(number, "k") !== "int"
+    ? undefined
+    : getRecordField(number, "i");
+};
+
+/** A JS.tla number whose integer is integer. */
+export const createJsInteger = (symbols: Symbols, integer: Value) =>
+  createRecord([
+    ["type", "number"],
     [
-      "elems",
-      createSequence(symbols, {
-        source,
-        size: `Len(${source})`,
-        set: getElementSet(element),
-        getElement: (inner) => ({
-          value: createShapedValue(symbols, element, inner),
-          ...getShapedParts(element, inner, symbols.range),
-        }),
-      }),
+      "value",
+      createRecord([
+        ["k", "int"],
+        ["neg", applySymbolic(symbols, "<", [integer, 0]) ?? Number(integer) < 0],
+        ["i", integer],
+        ["m", createTuple([])],
+        ["e", 0],
+      ]),
     ],
   ]);
-};
 
-/** What the proof of a step takes of the parts of a value: the range of each integer and the facts of the others. */
-export const getShapedParts = (shape: Shape, term: string, range: Interval): ShapedParts => {
-  if (shape.kind === "integer") return { intervals: [[`${term}.value.i`, range]], facts: [] };
-  if (shape.kind === "boolean") return { intervals: [], facts: [`${term}.value \\in BOOLEAN`] };
-  return {
-    intervals: [[`Len(${term}.elems)`, { low: 0, high: range.high }]],
-    facts: [`${term}.elems \\in Seq(${getElementSet(shape.element)})`],
-  };
-};
+/** A JS.tla number whose integer is the symbol variable. */
+export const createSymbolicNumber = (symbols: Symbols, variable: string) =>
+  createJsInteger(symbols, createInteger(symbols, variable));
 
-/** What value's shape asks of the terms in it, beyond its form. */
-export const getShapeFacts = (
-  shape: Shape,
-  value: Value,
-  getTermText: (inner: Value) => string,
-): string[] => {
-  if (shape.kind === "boolean") {
-    const truth = getRecordField(value, "value");
-    return truth === undefined || typeof truth === "boolean"
-      ? []
-      : [`${getTermText(truth)} \\in BOOLEAN`];
-  }
-  if (shape.kind === "array" || shape.kind === "set") {
-    const elements = getRecordField(value, "elems");
-    if (elements === undefined) return [];
-    const sequence = getTermText(elements);
-    return [`${sequence} \\in Seq(${getElementSet(shape.element)})`, `Len(${sequence}) < IntLimit`];
-  }
-  const number = getRecordField(value, "value");
-  const integer = number === undefined ? undefined : getRecordField(number, "i");
-  const isNegative = number === undefined ? undefined : getRecordField(number, "neg");
-  if (integer === undefined || isNegative === undefined) return [];
-  const term = getTermText(integer);
-  const sign = getTermText(isNegative);
-  return [
-    `${term} \\in JsIntRange`,
-    ...(sign === `(${term} < 0)` ? [] : [`${sign} = (${term} < 0)`]),
-  ];
-};
+/** The JS.tla number or boolean of shape whose integer or truth term names. */
+export const createScalar = (symbols: Symbols, shape: ScalarShape, term: string) =>
+  shape.kind === "integer"
+    ? createSymbolicNumber(symbols, term)
+    : createRecord([
+        ["type", "boolean"],
+        ["value", createBooleanSymbol(symbols, term)],
+      ]);
+
+const getScalarParts = (shape: ScalarShape, term: string, range: Interval): ShapedParts =>
+  shape.kind === "integer"
+    ? { intervals: [[term, range]], facts: [] }
+    : { intervals: [], facts: [`${term} \\in BOOLEAN`] };
+
+/** What the elements of a sequence of numbers or booleans of shape are. */
+export const getElements = (
+  symbols: Symbols,
+  shape: ScalarShape,
+): Pick<SymbolicSequence, "set" | "getElement"> => ({
+  set: getElementSet(shape),
+  getElement: (element) => {
+    const term = shape.kind === "integer" ? `${element}.value.i` : `${element}.value`;
+    return {
+      value: createScalar(symbols, shape, term),
+      ...getScalarParts(shape, term, symbols.range),
+    };
+  },
+});
+
+/** The sequence of numbers or booleans of shape that source names. */
+export const createElements = (symbols: Symbols, shape: ScalarShape, source: string) =>
+  createSequence(symbols, { source, size: `Len(${source})`, ...getElements(symbols, shape) });
+
+/** What the proof of a step takes of the variable of a place of shape: the range of each integer and the facts of the others. */
+export const getVariableParts = (shape: Shape, variable: string, range: Interval): ShapedParts =>
+  shape.kind === "array" || shape.kind === "set"
+    ? {
+        intervals: [[`Len(${variable})`, { low: 0, high: range.high }]],
+        facts: [`${variable} \\in Seq(${getElementSet(shape.element)})`],
+      }
+    : getScalarParts(shape, variable, range);

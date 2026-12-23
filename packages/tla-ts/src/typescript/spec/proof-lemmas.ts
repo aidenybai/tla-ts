@@ -3,13 +3,9 @@ export const SMT_METHOD = `JsSMT == TRUE (*{ by (prover:"smt3"; timeout:"r5") }*
 
 export const PROOF_HELPERS = String.raw`JsIntRange == (1 - IntLimit) .. (IntLimit - 1)
 JsInt(i) == [type |-> "number", value |-> [k |-> "int", neg |-> i < 0, i |-> i, m |-> <<>>, e |-> 0]]
-IsJsInt(v) == v.value.i \in JsIntRange /\ v = JsInt(v.value.i)
-IsJsBool(v) == v.value \in BOOLEAN /\ v = [type |-> "boolean", value |-> v.value]
 JsInts == {JsInt(i) : i \in JsIntRange}
 JsBools == {[type |-> "boolean", value |-> b] : b \in BOOLEAN}
-JsLists(S) == {s \in Seq(S) : Len(s) < IntLimit}
-IsJsArray(v, S) == v.elems \in Seq(S) /\ Len(v.elems) < IntLimit /\ v = [type |-> "larray", elems |-> v.elems]
-IsJsSet(v, S) == v.elems \in Seq(S) /\ Len(v.elems) < IntLimit /\ v = [type |-> "lset", elems |-> v.elems]`;
+JsLists(S) == {s \in Seq(S) : Len(s) < IntLimit}`;
 
 /** Lemmas that the literals of the values that a trace names have their shapes. */
 export const ELEMENT_LEMMAS = [
@@ -19,16 +15,7 @@ export const ELEMENT_LEMMAS = [
   "JsAppendTyped",
   "JsDropTyped",
 ];
-export const SHAPE_LEMMAS = String.raw`LEMMA JsIsInt == \A i, n : i \in JsIntRange /\ n = (i < 0) =>
-    IsJsInt([type |-> "number", value |-> [e |-> 0, i |-> i, k |-> "int", m |-> <<>>, neg |-> n]])
-  BY Zenon DEF IsJsInt, JsInt
-LEMMA JsIsBool == \A b \in BOOLEAN : IsJsBool([type |-> "boolean", value |-> b])
-  BY Zenon DEF IsJsBool
-LEMMA JsIsArray == \A S, s : s \in Seq(S) /\ Len(s) < IntLimit => IsJsArray([elems |-> s, type |-> "larray"], S)
-  BY Zenon DEF IsJsArray
-LEMMA JsIsSet == \A S, s : s \in Seq(S) /\ Len(s) < IntLimit => IsJsSet([elems |-> s, type |-> "lset"], S)
-  BY Zenon DEF IsJsSet
-LEMMA JsIsIntMember == \A i, n : i \in JsIntRange /\ n = (i < 0) =>
+export const SHAPE_LEMMAS = String.raw`LEMMA JsIsIntMember == \A i, n : i \in JsIntRange /\ n = (i < 0) =>
     [type |-> "number", value |-> [e |-> 0, i |-> i, k |-> "int", m |-> <<>>, neg |-> n]] \in JsInts
   BY Zenon DEF JsInts, JsInt
 LEMMA JsIsSignedMember == \A i \in JsIntRange :

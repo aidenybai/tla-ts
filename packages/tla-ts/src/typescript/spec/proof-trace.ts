@@ -16,7 +16,13 @@ import {
 import { createCheckEnvironment } from "../../search";
 import type { Value } from "../../values";
 import { printExpression } from "./proof-slice";
-import { applySequence, readProperties, readSequence, updateProperties } from "./proof-sequences";
+import {
+  applySequence,
+  readPage,
+  readProperties,
+  readSequence,
+  updateProperties,
+} from "./proof-sequences";
 import {
   applySymbolic,
   createSymbols,
@@ -64,6 +70,16 @@ export interface CallLemma {
   facts: readonly string[];
   /** What the lemmas state of the terms in the value, beyond the value itself. */
   fact: string | undefined;
+  /** What the lemmas ask of the state that the call takes, where they ask anything. */
+  premise: StatePremise | undefined;
+}
+
+/** An operator that holds of a state, by what the state holds in fields. */
+export interface StatePremise {
+  operator: string;
+  fields: readonly string[];
+  /** What it takes that a field holds at a key. */
+  held: { field: string; key: string; value: Value };
 }
 
 /** Gives the term of a value in the proof that a step is in. */
@@ -110,7 +126,7 @@ export interface Callback {
   paths: TracedPath[];
 }
 
-interface Summary {
+export interface Summary {
   result: Value;
   /** The calls whose values the lemma's premises take. */
   calls: TracedCall[];
@@ -141,6 +157,8 @@ export interface Tracer {
   stack: TracedCall[][];
   /** The calls whose results an evaluation takes in place of evaluating them again. */
   replayed: TracedCall[];
+  /** The calls of replayed that evaluations took since it was cleared. */
+  taken: Set<TracedCall>;
 }
 
 /** The value of a call that the proof takes from a lemma instead of its body, where it does. */
@@ -243,6 +261,7 @@ export const createTracer = (
   const symbols = createSymbols();
   const stack: TracedCall[][] = [];
   const replayed: TracedCall[] = [];
+  const taken = new Set<TracedCall>();
   const symbolic: SymbolicEvaluation = {
     decide: (value) =>
       getSymbolic(symbols, value)?.kind === "Boolean"
@@ -257,7 +276,9 @@ export const createTracer = (
         : builtin;
     },
     apply: (value, argument) =>
-      readProperties(symbols, value, argument) ?? readSequence(symbols, value, argument),
+      readProperties(symbols, value, argument) ??
+      readSequence(symbols, value, argument) ??
+      readPage(symbols, value, argument),
     update: (value, keys, replace) => updateProperties(symbols, value, keys, replace),
     call: (operator, args, operators, evaluateBody) => {
       const calls = stack.at(-1);
@@ -269,7 +290,9 @@ export const createTracer = (
             call.callback?.text === getOperatorText(operators) &&
             call.args.every((value, index) => isSameValue(symbols, value, args[index])),
         );
-        return known === undefined ? evaluateBody() : known.result;
+        if (known === undefined) return evaluateBody();
+        taken.add(known);
+        return known.result;
       }
       const summary = summarize(tracer, operator, args, operators);
       if (summary === undefined) return traceCall(tracer, operator, args, evaluateBody);
@@ -288,7 +311,13 @@ export const createTracer = (
     () => {},
   ).specification;
   evaluateStartupDefinitions(specification.startupModules, specification.environment);
-  const tracer: Tracer = { symbols, environment: specification.environment, stack, replayed };
+  const tracer: Tracer = {
+    symbols,
+    environment: specification.environment,
+    stack,
+    replayed,
+    taken,
+  };
   return tracer;
 };
 
