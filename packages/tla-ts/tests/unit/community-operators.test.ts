@@ -872,6 +872,10 @@ describe("choose overridden in Java, as TLC does", () => {
   ])("covers %s", async (expression, expected) => {
     expect(await getNextCoverage(COMBINATORICS, expression)).toEqual(expected);
   });
+
+  it("chooses from 65536 elements, where TLC's table index overflows", async () => {
+    expect(await printOverridden(COMBINATORICS, "choose(65536, 2)")).toBe("2147450880");
+  });
 });
 
 describe("Reduce overridden in Java, as TLC does", () => {
