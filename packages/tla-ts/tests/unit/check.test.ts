@@ -12597,6 +12597,23 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "|line 4, col 74 to line 4, col 77 of module M: 1",
       ],
     ],
+    [
+      "PrintT([([{1} -> 1..2] \\ {<<1>>}) -> {1}] \\X {1})",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 66 of module M: 1",
+        "|line 4, col 25 to line 4, col 65 of module M: 1:3",
+        "||line 4, col 25 to line 4, col 58 of module M: 1:1",
+        "|||line 4, col 27 to line 4, col 49 of module M: 1",
+        "||||line 4, col 27 to line 4, col 39 of module M: 1:8",
+        "|||||line 4, col 28 to line 4, col 30 of module M: 1",
+        "|||||line 4, col 35 to line 4, col 38 of module M: 1",
+        "||||line 4, col 43 to line 4, col 49 of module M: 1",
+        "|||||line 4, col 44 to line 4, col 48 of module M: 1:8",
+        "|||line 4, col 55 to line 4, col 57 of module M: 1:2",
+        "||line 4, col 63 to line 4, col 65 of module M: 1:3",
+      ],
+    ],
   ])(
     "counts what TLC draws to see whether a set operation in %s is empty",
     async (predicate, expected) => {

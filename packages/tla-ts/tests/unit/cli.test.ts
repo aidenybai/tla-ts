@@ -1823,6 +1823,9 @@ describe("the CLI reports results like TLC", () => {
   it.each([
     ["[v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x] # [v \\in {1} |-> x]", "111211112"],
     ["<<x>> # [v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x]", "11211121121112"],
+    ["PrintT([{w \\in UNION {1..2} : PrintT(w)} -> {x}] \\X {x})", "11112"],
+    ["PrintT([a : [{w \\in UNION {1..2} : PrintT(w)} -> {x}]])", "11112"],
+    ["PrintT([{x} -> [{w \\in UNION {1..2} : PrintT(w)} -> {x}]])", "11112"],
   ])("prints the same with and without -coverage in %s, like TLC", (predicate, expected) => {
     const directory = mkdtempSync(join(tmpdir(), "cli-coverage-prints-"));
     onTestFinished(() => rmSync(directory, { recursive: true }));

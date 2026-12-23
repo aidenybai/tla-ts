@@ -268,7 +268,6 @@ export const getCoverageEnvironment = (
     convertCharged: (set, convert, isSortedRead) =>
       convertCharged(coverage, set, convert, isSortedRead),
     chargeSubsetElements: (set) => chargeSubsetElements(coverage, set),
-    chargePrintedSize: (set) => chargePrintedSize(coverage, set),
     chargeIsEmpty: (set) => chargeIsEmpty(coverage, set),
     isFinite: (set) => chargeIsFinite(coverage, set),
   };
@@ -2024,28 +2023,6 @@ const chargeSubsetElements = (coverage: ChargeTable, set: SubsetValue) => {
   if (chargeSize(coverage, set.base)) return;
   const base = getChargedSet(set.base);
   if (base !== undefined && getKnownSize(base) !== 0) chargeSetEnumeration(coverage, base);
-};
-
-const chargePrintedSize = (coverage: Coverage, set: Value) => {
-  if (typeof set !== "object") return;
-  switch (set.kind) {
-    case "RecordSet":
-    case "ProductSet": {
-      const components = set.kind === "RecordSet" ? set.sets : set.factors;
-      for (let index = 0; index < components.length; index++) {
-        chargeSize(coverage, components[index]);
-        if (getCardinality(components[index]) === 0) return;
-      }
-      return;
-    }
-    case "FunctionSet":
-      if (isChargedEmpty(coverage, set.domain)) return;
-      chargeSize(coverage, set.domain);
-      chargeSize(coverage, set.range);
-      return;
-    case "Subset":
-      chargeSize(coverage, set.base);
-  }
 };
 
 export const createChargedEnumerator = (
