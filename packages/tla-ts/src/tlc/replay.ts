@@ -25,6 +25,7 @@ import {
   enterFrames,
   exitFrames,
   getCoverageNode,
+  getCoverageSite,
   getEnteredFrames,
   getLetDefinition,
   getSubstitutionNode,
@@ -214,7 +215,7 @@ const evaluateOperatorAt = (
     return evaluateAt(replay, node, expression, context);
   } finally {
     const coverage = replay.coverage;
-    if (coverage?.covered.has(expression)) {
+    if (coverage && getCoverageSite(coverage, expression).isCovered) {
       for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
     }
   }
@@ -804,7 +805,7 @@ const visitDefined = (
             getLetDefinition(expression.name, scope) !== undefined) &&
           getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
-      const thunkNode = replay.coverage?.values.get(binding) ?? node;
+      const thunkNode = typeof binding.site === "number" ? binding.site : node;
       return visit(replay, binding.expression, items, binding.scope, partial, thunkNode);
     }
     if (binding?.kind === "Value" && binding.argument !== undefined) {
