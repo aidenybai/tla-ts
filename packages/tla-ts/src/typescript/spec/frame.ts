@@ -501,8 +501,6 @@ const NO_PARTS: ConstructedPart[] = [];
 
 const LISTED_PROPS: ListedProps = { kind: "listed" };
 
-const NO_NOTES: string[] = [];
-
 const NO_ROWS: readonly DomainRow[] = [];
 
 const NO_EFFECTS: readonly DomainEffect[] = [];
@@ -2130,36 +2128,42 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const wanted = getTypeArguments(type);
     if (given.length !== wanted.length) return undefined;
-    const declared = (getTarget(type)?.declarations ?? []).flatMap((declaration) =>
-      isInterfaceDeclaration(declaration) ||
-      isTypeAliasDeclaration(declaration) ||
-      isClassDeclaration(declaration)
-        ? [declaration.typeParameters ?? []]
-        : [],
-    )[0];
     const isIn = (position: number) => {
-      const parameter = declared?.[position];
+      const declared = getTarget(type)?.declarations?.find(
+        (declaration) =>
+          isInterfaceDeclaration(declaration) ||
+          isTypeAliasDeclaration(declaration) ||
+          isClassDeclaration(declaration),
+      );
+      const parameter = declared?.typeParameters?.[position];
       return parameter !== undefined && hasModifier(parameter, ts.SyntaxKind.InKeyword);
     };
-    return given.reduce<Map<ts.Type, ts.Type> | undefined>((instantiation, argument, position) => {
-      if (instantiation === undefined) return undefined;
+    const instantiation = new Map<ts.Type, ts.Type>();
+    for (let position = 0; position < given.length; position++) {
+      const argument = given[position];
       const target = wanted[position];
       if (!constructor.typeParameters.includes(argument)) {
         const end = getSubstitutionEnd(target);
         const targetListed = end.isOpen ? (getConstraint(end.type) ?? end.type) : target;
-        return checker.isTypeAssignableTo(argument, targetListed) &&
-          (!isIn(position) || checker.isTypeAssignableTo(targetListed, argument))
-          ? instantiation
-          : undefined;
+        if (
+          !checker.isTypeAssignableTo(argument, targetListed) ||
+          (isIn(position) && !checker.isTypeAssignableTo(targetListed, argument))
+        ) {
+          return undefined;
+        }
+        continue;
       }
       const known = instantiation.get(argument);
       const constraint = getConstraint(argument);
-      return (constraint === undefined ||
-        checker.isTypeAssignableTo(getListed(target), constraint)) &&
-        (known === undefined || known === target)
-        ? new Map([...instantiation, [argument, target]])
-        : undefined;
-    }, new Map());
+      if (
+        (constraint !== undefined && !checker.isTypeAssignableTo(getListed(target), constraint)) ||
+        (known !== undefined && known !== target)
+      ) {
+        return undefined;
+      }
+      instantiation.set(argument, target);
+    }
+    return instantiation;
   };
   const constructing: ts.Type[] = [];
   const constructingTargetIds: number[] = [];
@@ -2365,9 +2369,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           if (parameters.some((parameter) => parameter.type.flags & ts.TypeFlags.Never)) {
             return getShorter(calledMask);
           }
-          const taken = assumed.map((notes, index) =>
-            calledMask & (1 << index) ? [...notes] : NO_NOTES,
-          );
+          const takenCounts = assumed.map((notes) => notes.size);
           const effectStart = domainEffects.length;
           constructing.push(type);
           constructingTargetIds.push(getKeyId(getTarget(type)));
@@ -2391,9 +2393,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           const shorter = largeMask === 0 ? undefined : getShorter(largeMask);
           const failedMask = getRungMask(calledMask, (index) => !Array.isArray(domains[index]));
           for (let index = 0; index < RUNGS.length; index++) {
-            if ((failedMask & (1 << index)) === 0) continue;
-            assumed[index].clear();
-            for (const entry of taken[index]) assumed[index].add(entry);
+            const notes = assumed[index];
+            if ((failedMask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
+            for (const note of [...notes].slice(takenCounts[index])) notes.delete(note);
           }
           for (let index = effectStart; index < domainEffects.length; index++) {
             const effect = domainEffects[index];

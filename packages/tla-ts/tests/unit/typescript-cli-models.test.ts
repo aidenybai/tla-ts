@@ -635,6 +635,35 @@ registerHooks({
     });
   });
 
+  it("passes no constructed value that reads fewer names than its parameter's in type argument holds", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "reader.ts"),
+      `export interface Reader<in Name extends string> {
+  readonly read: (name: Name) => number;
+}
+const readA = (name: "a") => {
+  if (name !== "a") throw new TypeError("Only a can be read");
+  return 1;
+};
+export const newReaderOfA = (): Reader<"a"> => ({ read: readA });
+let total = 0;
+export const readB = (reader: Reader<"a" | "b">) => {
+  total = reader.read("b");
+};
+export const isSmall = () => total < 2;
+`,
+    );
+    writeFileSync(
+      join(directory, "run.mjs"),
+      'import { isSmall, readB } from "./reader.ts";\nreadB({ read: () => 2 });\nconsole.log(isSmall());\n',
+    );
+    expect(runNode(directory, "run.mjs").stdout).toBe("false\n");
+    const result = runCli(directory, ["reader.ts"]);
+    expect(result.stdout).toContain("Error: Invariant isSmall is violated.");
+    expect(result.status).toBe(12);
+  });
+
   describe("names the bound variables of a domain it found before as it named them the first time", () => {
     const getModel = (last: number) =>
       `export const pick = <E extends readonly (0 | 1)[]>(elements: E) => elements.length;\nexport const take = <F extends readonly (0 | 1)[]>(items: F) => {\n  if (items.length === ${last}) throw new Error("take");\n  return items.length;\n};\n`;
