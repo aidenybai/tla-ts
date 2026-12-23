@@ -161,6 +161,10 @@ WebRunTask(s, timer) ==
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebLoadLater(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
+    [] task.kind = "device" -> DeviceRunTask(s, task)
+    [] task.kind = "sensor" -> SensorRunTask(s, task)
+    [] task.kind = "place" -> GeoRunTask(s, task)
+    [] task.kind = "pressure" -> PressureRunTask(s, task)
     [] task.kind = "motion" -> MotionSend(s, task.event)
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
@@ -250,7 +254,8 @@ WebRunTask(s, timer) ==
               [] OTHER -> SetWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
 \* Runs the page's tasks until none are left.
 WebRunTasks(s) ==
-  LET rested == MotionAwaited(WebCheckpoint(s))
+  LET settled == MotionAwaited(WebCheckpoint(s))
+      rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
       s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
       tasks == WebState(s1).tasks
   IN IF tasks = <<>> THEN s1 ELSE

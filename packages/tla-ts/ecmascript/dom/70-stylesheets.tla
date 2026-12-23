@@ -369,7 +369,7 @@ CssMediaWords ==
   @@ (N("overflow-inline") :> <<{N("none"), N("scroll")}, {N("scroll")}>>) @@ (N("color-gamut") :> <<{N("srgb"), N("p3"), N("rec2020")}, {N("srgb")}>>)
   @@ (N("video-color-gamut") :> <<{N("srgb"), N("p3"), N("rec2020")}, {N("srgb")}>>) @@ (N("dynamic-range") :> <<{N("standard"), N("high")}, {N("standard")}>>)
   @@ (N("video-dynamic-range") :> <<{N("standard"), N("high")}, {N("standard")}>>) @@ (N("scan") :> <<{N("interlace"), N("progressive")}, {}>>)
-  @@ (N("display-mode") :> <<{N("fullscreen"), N("standalone"), N("minimal-ui"), N("browser"), N("picture-in-picture")}, {N("browser")}>>)
+  @@ (N("device-posture") :> <<{N("continuous"), N("folded")}, {N("continuous")}>>) @@ (N("display-mode") :> <<{N("fullscreen"), N("standalone"), N("minimal-ui"), N("browser"), N("picture-in-picture")}, {N("browser")}>>)
 CssMediaSizes == CssMediaSizesIn(CssViewport)
 CssSizesOf(view) == IF view = CssViewport THEN CssMediaSizes ELSE CssMediaSizesIn(view)
 CssMediaSizesIn(view) ==
@@ -399,6 +399,7 @@ CssMediaUnits(view) ==
      @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin")} |-> high]
 CssCompare(op, a, b) == CASE op = N("<") -> NumLess(a, b) [] op = N("<=") -> ~NumLess(b, a) [] op = N(">") -> NumLess(b, a) [] op = N(">=") -> ~NumLess(a, b) [] OTHER -> ~NumLess(a, b) /\ ~NumLess(b, a)
 \* A feature in parentheses as [text, value], or Absent where it isn't one.
+\* A view is the width, the height and, where the device is folded, its posture.
 CssMediaFeature(args, view) ==
   LET ts == CssNoSpace(args)
       IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
@@ -413,6 +414,7 @@ CssMediaFeature(args, view) ==
       word == IF Len(value) = 1 /\ value[1].t = "ident" THEN WebLower(value[1].v) ELSE <<>>
       Named(text, met) == [text |-> <<40>> \o text \o <<41>>, value |-> met]
       now == CssSizesOf(view)[name][2]
+      told == IF name = N("device-posture") /\ Len(view) = 3 THEN {view[3]} ELSE CssMediaWords[name][2]
   IN CASE ts = <<>> -> Absent
        [] marks # {} -> CssMediaRange(ts, marks, LAMBDA i : OpAt(i), view)
        [] ts[1].t # "ident" -> Absent
@@ -420,7 +422,7 @@ CssMediaFeature(args, view) ==
        [] ~CssIsChar(ts, 2, 58) -> Absent
        [] base \in DOMAIN CssSizesOf(view) ->
             IF size = Absent THEN Absent ELSE Named(name \o N(": ") \o size.text, CssCompare(IF isMin THEN N(">=") ELSE IF isMax THEN N("<=") ELSE N("="), CssSizesOf(view)[base][2], size.n))
-       [] name \in DOMAIN CssMediaWords -> IF word \in CssMediaWords[name][1] THEN Named(name \o N(": ") \o word, word \in CssMediaWords[name][2]) ELSE Absent
+       [] name \in DOMAIN CssMediaWords -> IF word \in CssMediaWords[name][1] THEN Named(name \o N(": ") \o word, word \in told) ELSE Absent
        [] OTHER -> Absent
 CssMediaRange(ts, marks, OpAt(_), view) ==
   LET first == CHOOSE i \in marks : \A j \in marks : i <= j

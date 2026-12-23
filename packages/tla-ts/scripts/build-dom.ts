@@ -141,7 +141,23 @@ interface SpecCoverage {
   members: number;
   implemented: number;
   missing: string[];
+  unreachable: string[];
 }
+
+const UNREACHABLE = new Map([
+  ["ContactAddress", "the host has no contacts"],
+  ["FontData", "the host tells of no local fonts"],
+  ["Gamepad", "the host has no gamepad"],
+  ["GamepadButton", "the host has no gamepad"],
+  ["GamepadHapticActuator", "the host has no gamepad"],
+  ["HIDDevice", "the host has no HID device"],
+  ["MIDIOutput", "the host has no MIDI port"],
+  ["MIDIPort", "the host has no MIDI port"],
+  ["PresentationConnection", "the host has no second display"],
+  ["PresentationConnectionList", "the host has no second display"],
+  ["PresentationReceiver", "the host has no second display"],
+  ["SerialPort", "the host has no serial port"],
+]);
 
 const missing = new Set(
   tables.members.filter((member) => !member.isImplemented).map((member) => member.key),
@@ -149,10 +165,17 @@ const missing = new Set(
 const known = new Set(tables.members.map((member) => member.key));
 const coverage = new Map<string, SpecCoverage>();
 for (const member of idl.declared) {
-  const spec = coverage.get(member.spec) ?? { members: 0, implemented: 0, missing: [] };
+  const spec = coverage.get(member.spec) ?? {
+    members: 0,
+    implemented: 0,
+    missing: [],
+    unreachable: [],
+  };
   coverage.set(member.spec, spec);
   spec.members += 1;
+  const reason = UNREACHABLE.get(member.key.slice(0, member.key.indexOf(".")));
   if (known.has(member.key) && !missing.has(member.key)) spec.implemented += 1;
+  else if (reason !== undefined) spec.unreachable.push(`${member.key}: ${reason}`);
   else if (!spec.missing.includes(member.key)) spec.missing.push(member.key);
 }
 writeFileSync(

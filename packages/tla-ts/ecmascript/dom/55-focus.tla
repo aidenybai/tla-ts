@@ -103,7 +103,10 @@ FocusBehind(s, gone) ==
       next == IF from # 0 /\ (IF from = 0 THEN FALSE ELSE ~WebPageAt(s, from).isClosed) THEN WebTopPage(s, from) ELSE IF opens = <<>> THEN 0 ELSE opens[Len(opens)]
   IN IF WebState(s).front # gone THEN s ELSE IF next = 0 THEN SetWebState(s, [front |-> 0]) ELSE FocusSoon(s, next)
 FocusSoon(s, top) == WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "front", top |-> top])).s
-HTMLOrSVGOrMathMLElement_focus(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a))
+\* The allow focus steps (HTML §6.6.6): whether a page may move the focus.
+FocusMay(s, id) == id = 0 \/ (IF id = 0 THEN TRUE ELSE UserIsActive(s, id) \/ PolicyAllows(s, id, N("focus-without-user-activation")))
+HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
+  IF FocusMay(s, WebPageOfNode(s, this)) THEN WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a)) ELSE Ok(s, Undefined)
 WebFocusOn(s, this, a) ==
   LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN WebFocusArea(s, this) ELSE Null
       now == WebPage(s).focused
@@ -132,7 +135,7 @@ Window_focus(s, this, a) ==
   LET id == WebPageOf(s, this)
       top == WebTopPage(s, id)
       moved == IF \E entry \in Range(FocusNow(s, top)) : entry.id = id THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s
-  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(s, id) ELSE moved, Undefined)
+  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF ~FocusMay(s, id) THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(s, id) ELSE moved, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
 Document_hasFocus(s, this, a) ==
   LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))

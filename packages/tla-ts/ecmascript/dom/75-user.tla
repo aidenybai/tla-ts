@@ -12,7 +12,7 @@ UserAsked(s, given) ==
       button == Of(SV("button"), zero)
       pointer == Units(SV("pointerType"), N("mouse"))
       act == [kind |-> Units(SV("kind"), <<>>), x |-> Of(SV("x"), zero).value, y |-> Of(SV("y"), zero).value, button |-> NumToInt(button.value), source |-> IF pointer = N("mouse") THEN pointer ELSE Units(SV("source"), pointer), pointer |-> pointer,
-              deltaX |-> Of(SV("deltaX"), zero), deltaY |-> Of(SV("deltaY"), zero), key |-> Units(SV("key"), <<>>), element |-> Of(SV("element"), Null), view |-> Of(SV("view"), Null),
+              deltaX |-> Of(SV("deltaX"), zero), deltaY |-> Of(SV("deltaY"), zero), key |-> Units(SV("key"), <<>>), name |-> Units(SV("name"), <<>>), state |-> Units(SV("state"), <<>>), data |-> Of(SV("data"), Null), element |-> Of(SV("element"), Null), view |-> Of(SV("view"), Null),
               shape |-> [width |-> Of(SV("width"), IntV(1)), height |-> Of(SV("height"), IntV(1)), pressure |-> Of(SV("pressure"), Absent), tangentialPressure |-> Of(SV("tangentialPressure"), zero), twist |-> Of(SV("twist"), zero)]
                         @@ Given("tiltX", SV("tiltX")) @@ Given("tiltY", SV("tiltY")) @@ Given("altitudeAngle", SV("altitudeAngle")) @@ Given("azimuthAngle", SV("azimuthAngle"))]
       promise == StreamNewPromise(s)
@@ -32,7 +32,9 @@ UserRunTask(s, task) ==
                  [] act.kind = N("focus") -> UserTakesFocus(s, act.element)
                  [] act.kind = N("quit") -> UserQuit(s)
                  [] OTHER -> WebStopWhere("what a user does by a kind that it doesn't know")
-  IN StreamResolve(IF id = 0 THEN s ELSE acted, task.promise, Undefined)
+      hosted == HostAct(s, id, act.key, act.name, act.state, act.data)
+  IN IF act.kind = N("host") THEN IF IsAbrupt(hosted) THEN StreamReject(hosted.s, task.promise, hosted.c.value) ELSE StreamResolve(hosted.s, task.promise, Val(hosted))
+     ELSE StreamResolve(IF id = 0 THEN s ELSE acted, task.promise, Undefined)
 \* Closes every window.
 UserQuit(s) ==
   LET Leave(acc, id) == LET page == WebPageAt(acc, id) IN IF page.isClosed \/ page.worker # Absent \/ page.container # Null THEN acc ELSE SetWebPageAt(NavLeave(acc, id), id, [opener |-> Null])

@@ -7,7 +7,10 @@ WebServed == [origin |-> <<>>, others |-> {}]
 WebAnswer(request, store) == [response |-> Absent, store |-> store]
 \* The host serves files, so a URL's query makes no difference.
 \* The page's file at a URL, or Absent for one that only the server can answer, as it may for a query.
-WebResourceAt(url) == IF url.scheme = N("data") \/ url.query \in {Empty, <<>>} THEN WebResourceOf(url) ELSE Absent
+WebResourceAt(url) ==
+  LET file == WebResourceOf(url)
+      isLong == IF file = Absent THEN FALSE ELSE file.text = Absent /\ file.bytes = Absent /\ FetchFind(url.query, N("pipe="), 1) = 0
+  IN IF url.scheme = N("data") \/ url.query \in {Empty, <<>>} \/ isLong THEN file ELSE Absent
 \* The page's file whose text the page has.
 WebTextAt(url) == LET file == WebResourceAt(url) IN IF file = Absent THEN Absent ELSE IF file.text = Absent THEN Absent ELSE file
 WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) 

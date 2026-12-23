@@ -14,7 +14,7 @@ ReportPost(s, url, type, bytes, mode) ==
                cache |-> N("default"), redirect |-> N("follow"), referrer |-> N("about:client"), policy |-> <<>>, destination |-> N("report"), integrity |-> <<>>, keepalive |-> TRUE, origin |-> WebOriginUrl(s),
                taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0]
   IN SetWebState(NetFetch(s, plan).s, [netDelay |-> WebState(s).netDelay])
-ReportSeen == {N("csp-violation"), N("deprecation"), N("intervention"), N("test")}
+ReportSeen == {N("permissions-policy-violation"), N("potential-permissions-policy-violation"), N("csp-violation"), N("deprecation"), N("intervention"), N("test")}
 \* Generates and queues a report (§3.4.1).
 ReportAdd(s, type, group, url, members) ==
   LET report == [type |-> type, group |-> group, url |-> url, members |-> members, at |-> WebState(s).time]

@@ -215,7 +215,7 @@ WebRunPage(s, url, markup) ==
       list == IF resource = Absent THEN <<>> ELSE resource.list
       csp == CspSent(list, address)
       flags == CspFlags(csp)
-      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
+      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
       s2 == WebRunTasks(WebParsePage(UserGiven(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1)), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

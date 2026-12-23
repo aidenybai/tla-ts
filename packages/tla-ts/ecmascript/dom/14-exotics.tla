@@ -59,12 +59,9 @@ WebExoticKeys(s, v) ==
 WebWindowGetOwn(s, v, k) == WebInPage(s, O(s, v).slots.page, LAMBDA t : WebWindowOwn(t, v, k))
 WebWindowOwn(s, v, k) ==
   LET global == Intrinsic(s, "GlobalObject")
-      frames == WebFrames(s, WebPage(s).document)
-      at == {i \in DOMAIN frames : Index(NumFromInt(i - 1)) = k}
       found == IF ~IsString(k) \/ HasProp(O(s, global), k) \/ WebIsOnChain(s, O(s, global).proto, k) THEN <<>> ELSE WebWindowNamed(s, k.value)
       made == IF Len(found) = 1 THEN Ok(s, found[1]) ELSE WebCollection(s, "HTMLCollection", WebPage(s).document, [kind |-> "window", name |-> k.value])
-  IN IF at # {} THEN Ok(s, DataDesc(WebWindowAt(s, frames[CHOOSE i \in at : TRUE]), FALSE, TRUE, TRUE))
-     ELSE IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
+  IN IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
 \* OrdinarySetPrototypeOf, but for the objects whose prototype never changes.
 WebExoticSetProto(s, v, proto) ==
   LET now == GetPrototypeOf(s, v)

@@ -45,6 +45,7 @@ WebRunAborts(s, signal, algorithms) ==
                        [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
                        [] algorithm.kind = "post" -> PostAborted(s, algorithm, O(s, signal).slots.reason)
                        [] algorithm.kind = "lock" -> LockAborted(s, algorithm, O(s, signal).slots.reason)
+                       [] algorithm.kind = "device" -> DeviceAborted(s, algorithm)
                        [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell)
                        [] OTHER -> ObsAborted(s, signal, algorithm), signal, Tail(algorithms))
 

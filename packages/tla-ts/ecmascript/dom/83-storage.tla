@@ -111,28 +111,9 @@ StorageManager_estimate(s, this, a) ==
       used == WebFold(LAMBDA acc, area : acc + 2 * areas[area].size, 0, StorageList({area \in DOMAIN areas : area.isLocal /\ area.origin = origin}))
   IN StorageAnswer(s, this, LAMBDA t : WebRecord(t, <<<<SV("usage"), IntV(used)>>, <<SV("quota"), Num(StrToNum(N("10737418240")))>>>>))
 
-\* Permissions, https://w3c.github.io/permissions. No user grants or denies one, so each stays at its default state.
+\* Permissions, https://w3c.github.io/permissions.
 PermissionExtras == (N("midi") :> SV("sysex")) @@ (N("push") :> SV("userVisibleOnly")) @@ (N("camera") :> SV("panTiltZoom"))
-PermissionNames ==
-  {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("camera"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
-   N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
-   N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("window-management"), N("xr-spatial-tracking")}
-PermissionState(s, name) == IF WebIsSecure(s) THEN SV("prompt") ELSE SV("denied")
 Navigator_get_permissions(s, this) == WebSame(s, this, "permissions", "Permissions", <<>>)
-Permissions_query(s, this, a) ==
-  LET id == WebHomeOf(s, this)
-      Named(state) == LET v == Get(state, a[1], SV("name")) IN IF IsAbrupt(v) THEN v ELSE IF Val(v) = Undefined THEN ThrowTypeError(v.s) ELSE ToStr(v.s, Val(v))
-      root == Named(s)
-      typed == Named(root.s)
-      extra == Get(typed.s, a[1], PermissionExtras[Val(root).value])
-      read == IF IsAbrupt(root) THEN root ELSE IF Val(root).value \notin PermissionNames THEN ThrowTypeError(root.s) ELSE IF IsAbrupt(typed) THEN typed
-              ELSE IF Val(root).value \in DOMAIN PermissionExtras THEN IF IsAbrupt(extra) THEN extra ELSE Ok(extra.s, Undefined) ELSE Ok(typed.s, Undefined)
-      promise == StreamNewPromise(read.s)
-      status == WebAlloc(promise.s, "PermissionStatus", [listeners |-> <<>>, handlers |-> <<>>, name |-> Val(root), state |-> PermissionState(s, Val(root).value)])
-  IN IF WebPageAt(s, id).isClosed THEN WebPromise(WebThrow(s, "InvalidStateError")) ELSE IF IsAbrupt(read) THEN WebPromise(read)
-     ELSE Ok(WebAddTimer(status.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> status.v]).s, promise.v)
-PermissionStatus_get_state(s, this) == Ok(s, O(s, this).slots.state)
-PermissionStatus_get_name(s, this) == Ok(s, O(s, this).slots.name)
 
 \* Beacon, https://w3c.github.io/beacon. A page's requests that outlive it share a quota.
 NetInFlight(s) ==

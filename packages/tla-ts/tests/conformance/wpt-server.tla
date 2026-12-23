@@ -197,11 +197,19 @@ ServerPipes(units, i, name, args, acc) ==
 ServerIsMarkup(path) == \E end \in {N(".html"), N(".htm"), N(".xht"), N(".xhtml"), N(".xml"), N(".svg")} : Len(path) >= Len(end) /\ SubSeq(path, Len(path) - Len(end) + 1, Len(path)) = end
 \* The value of what a file has between {{ and }}, or Absent.
 ServerValue(request, q, text) ==
-  LET parts == SelectSeq(WebSplitOn([i \in DOMAIN text |-> IF text[i] = 93 THEN 91 ELSE text[i]], 91), LAMBDA part : part # <<>>)
+  LET pieces == WebSplitOn([i \in DOMAIN text |-> IF text[i] = 93 THEN 91 ELSE text[i]], 91)
+      parts == SelectSeq(pieces, LAMBDA part : part # <<>>)
+      Named(domain, sub) == (IF sub = <<>> THEN <<>> ELSE sub \o <<46>>) \o (IF domain = N("alt") THEN N("not-") ELSE <<>>) \o N("web-platform.test")
+      Port(scheme, at) == CASE scheme = N("http") -> IF at = N("0") THEN N("8000") ELSE N("8001") [] scheme = N("https") -> IF at = N("0") THEN N("8443") ELSE N("8444")
+                            [] scheme = N("ws") -> N("8666") [] scheme = N("wss") -> N("8667") [] OTHER -> Absent
       Is(name) == parts[1] = name /\ Len(parts) = 2
       host == WebUrlPart(request.url.host)
       port == IF request.url.port = Empty THEN N("80") ELSE request.url.port
   IN CASE parts = <<>> -> Absent
+       [] pieces[1] = N("host") -> Named(<<>>, <<>>)
+       [] pieces[1] = N("ports") /\ Len(pieces) = 5 -> Port(pieces[2], pieces[4])
+       [] pieces[1] = N("domains") /\ Len(pieces) = 3 -> Named(<<>>, pieces[2])
+       [] pieces[1] = N("hosts") /\ Len(pieces) = 5 -> Named(pieces[2], pieces[4])
        [] Is(N("GET")) -> ServerFirst(q, parts[2], <<>>)
        [] Is(N("headers")) -> ServerHeader(request, WebLower(parts[2]), <<>>)
        [] Is(N("location")) ->

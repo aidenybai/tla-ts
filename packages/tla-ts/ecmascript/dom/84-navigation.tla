@@ -217,7 +217,7 @@ NavShow(s, task, url, source) ==
       t == EnterRealm(swapped.s, swapped.v)
       parent == IF page.container = Null THEN 0 ELSE WebPageOfNode(s, page.container)
       isSecure == (NetIsSafeOrigin(IF isAbout \/ url.scheme = N("blob") THEN how.from.origin ELSE url) \/ (isAbout /\ NavIsSecureOrigin(s, how))) /\ (parent = 0 \/ (IF parent = 0 THEN TRUE ELSE WebIsSecure(EnterRealm(s, parent))))
-      secured == IF isReused THEN t ELSE SetWebPage(IF isSecure THEN t ELSE WebHideSecure(t), [isSecure |-> isSecure])
+      secured == IF isReused THEN t ELSE SetWebPage(UserGiven(IF isSecure THEN t ELSE WebHideSecure(t)), [isSecure |-> isSecure])
       units == WebWriteUrl(url)
       doc == WebNewPageDocument(secured, units)
       hasReferrer == "referrer" \in DOMAIN task.r
@@ -233,7 +233,7 @@ NavShow(s, task, url, source) ==
       wasNear == ~page.isInitial /\ ~isFar /\ NavSameOrigin(WebOriginUrl(s), origin)
       steps == [respond |-> WebClockSince(s, task.began)] @@ (IF redirects > 0 THEN [redirect |-> PosZero] ELSE [unredirected |-> PosZero])
                @@ (IF wasNear THEN [unloadStart |-> WebClockSince(unloading, task.began), unloadEnd |-> WebClockSince(left, task.began)] ELSE [unredirected |-> PosZero])
-      s2 == SetWebPage(s1, [isInitial |-> FALSE, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container), csp |-> csp, status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
+      s2 == SetWebPage(s1, [isInitial |-> FALSE, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
       entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.tracker = 0, !.isFar = @ \/ isFar], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin]
       s3 == CASE how.at # 0 -> NavReturn(s2, how.at, doc.v) [] how.isReload -> NavReturn(s2, WebEntryAt(s), doc.v) [] OTHER -> NavPut(s2, entry, isReplacing)
@@ -252,14 +252,14 @@ NavLook(s) ==
   IN IF ~WebState(s).hasForeign /\ ~isMixed THEN s ELSE WebFold(Both, SetWebState(s, [hasForeign |-> TRUE]), SelectSeq([id \in 1..Len(s.realms) |-> id], LAMBDA id : WebPageAt(s, id).worker = Absent))
 
 \* Unloads a page and those in its frames (§7.5.8 and §7.5.10), whose Windows hear of it. The model keeps no document for later.
-NavLeave(s, id) == WebClosePage(NavTell(s, id), id)
+NavLeave(s, id) == WebClosePage(NavTell(IF WebPageAt(s, id).container = Null THEN TurnFree(s, id) ELSE s, id), id)
 NavTell(s, id) ==
   LET s1 == WebFold(LAMBDA t, child : NavTell(t, child), s, WebFrames(s, WebPageAt(s, id).document)) IN WebInPage(s1, id, LAMBDA t : [s |-> NavHide(t)]).s
 NavHide(s) ==
   LET doc == WebPage(s).document
       isShowing == WebPage(s).isShowing
       s1 == SetWebState(SetWebPage(s, [isUnloading |-> TRUE, isShowing |-> FALSE]), [leaving |-> WebState(s).leaving + 1])
-      hidden == SetSlots(NavPageEvent(s1, N("pagehide")), doc, [isHidden |-> TRUE])
+      hidden == WakeFreeAll(SetSlots(NavPageEvent(s1, N("pagehide")), doc, [isHidden |-> TRUE]), doc)
       s2 == IF isShowing THEN WebFireWith(hidden, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s ELSE s1
       event == WebCreateEvent(s2, "Event", N("unload"), <<>>)
       s3 == WebDispatch(event.s, event.v, Intrinsic(s, "GlobalObject"), TRUE).s
@@ -441,7 +441,7 @@ WebLeadingInt(units) ==
       isSigned == IF from > Len(units) THEN FALSE ELSE units[from] \in {43, 45}
       start == IF isSigned THEN from + 1 ELSE from
       digits == SubSeq(units, start, WebSkip(units, start, 48..57) - 1)
-  IN IF digits = <<>> THEN 0 ELSE (IF isSigned /\ units[from] = 45 THEN -1 ELSE 1) * WebDigitsOf(digits)
+  IN IF digits = <<>> THEN 0 ELSE IF isSigned /\ units[from] = 45 THEN 0 - WebDigitsOf(digits) ELSE WebDigitsOf(digits)
 WebHasFeature(features, name, default) ==
   LET value == WebFeature(features, name) IN IF value = Absent THEN default ELSE value \in {<<>>, N("yes"), N("true")} \/ WebLeadingInt(value) # 0
 WebIsPopup(features) ==
@@ -572,10 +572,9 @@ NavForeignOwn(s, this, k) ==
       set == IF k \in {SV("href"), SV("location")} THEN NavCopy(get.s, desc.set) ELSE [s |-> get.s, v |-> Undefined]
       made == IF isMethod THEN DataDesc(value.v, FALSE, FALSE, TRUE) ELSE AccessorDesc(get.v, set.v, FALSE, TRUE)
       s1 == IF isMethod THEN value.s ELSE set.s
-      frames == IF isWindow THEN WebFrames(s, WebPageAt(s, id).document) ELSE <<>>
-      named == IF IsString(k) THEN SelectSeq(frames, LAMBDA page : WebPageAt(s, page).name = k) ELSE <<>>
+      named == IF isWindow /\ IsString(k) THEN WebFrameNamed(s, id, k.value) ELSE <<>>
   IN CASE k \in Range(NavOpenNames(isWindow)) -> IF key \in DOMAIN kept THEN Ok(s, kept[key]) ELSE Ok(SetSlots(s1, this, [foreign |-> (key :> made) @@ kept]), made)
-       [] named # <<>> /\ k.value # <<>> -> Ok(s, DataDesc(WebProxy(s, named[1]), FALSE, FALSE, TRUE))
+       [] named # <<>> -> Ok(s, DataDesc(WebProxy(s, named[1]), FALSE, FALSE, TRUE))
        [] k \in Range(NavQuietNames) -> Ok(s, DataDesc(Undefined, FALSE, FALSE, TRUE))
        [] OTHER -> WebThrow(s, "SecurityError")
 \* Reads a property that has only a setter (CrossOriginGet, §7.2.3.5).

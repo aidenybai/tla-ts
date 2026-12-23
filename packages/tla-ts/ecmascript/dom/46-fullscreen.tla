@@ -1,25 +1,5 @@
 \* Fullscreen. An element's slot isFullscreen is its fullscreen flag, and a document's slot fullEvents its pending events. What requests and
 \* exits do beside the script is a task, and a frame then tells of it.
-\* The part of a new document's permissions policy that the element which embeds it sets (Permissions Policy §9), as that element is then.
-PolicyFrom(s, container) ==
-  LET parsed == WebEncodingParse(s, O(s, container).slots.doc, WebAttrOr(s, container, N("src"), <<>>))
-  IN IF container = Null THEN Absent ELSE [outer |-> WebPageOfNode(s, container), allow |-> WebAttrOr(s, container, N("allow"), <<>>), isFull |-> WebHasAttr(s, container, N("allowfullscreen")),
-                                           source |-> IF WebHasAttr(s, container, N("srcdoc")) \/ ~parsed.ok THEN Absent ELSE parsed.url]
-\* Whether a page may use a feature whose default is the page's own origin.
-PolicyAllows(s, id, feature) ==
-  LET policy == WebPageAt(s, id).policy
-      parts == WebSplitOn(policy.allow, 59)
-      asked == SelectSeq([i \in DOMAIN parts |-> WebSplit(parts[i], 1, 1, <<>>)] \o <<>>, LAMBDA words : IF words = <<>> THEN FALSE ELSE WebLower(words[1]) = feature)
-      origin == NavOriginAt(s, id)
-      own == NavOriginAt(s, policy.outer)
-      Matches(word) ==
-        LET parsed == WebParseUrl(word, Empty) IN
-        CASE word = N("*") -> TRUE [] WebLower(word) = N("'none'") -> FALSE [] WebLower(word) = N("'self'") -> NavSameOrigin(origin, own)
-          [] WebLower(word) = N("'src'") -> NavSameOrigin(origin, IF policy.source = Absent THEN own ELSE policy.source)
-          [] OTHER -> parsed.ok /\ (IF parsed.ok THEN NavSameOrigin(origin, parsed.url) ELSE FALSE)
-      list == IF asked = <<>> THEN <<>> ELSE IF Len(asked[1]) = 1 THEN <<N("'src'")>> ELSE Tail(asked[1])
-  IN IF policy = Absent THEN TRUE ELSE IF policy.outer = 0 THEN FALSE ELSE IF ~PolicyAllows(s, policy.outer, feature) THEN FALSE
-     ELSE IF asked # <<>> THEN \E i \in DOMAIN list : Matches(list[i]) ELSE (feature = N("fullscreen") /\ policy.isFull) \/ NavSameOrigin(origin, own)
 FullOf(s, doc) == LET list == SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebFlag(s, one, "isFullscreen")) IN IF list = <<>> THEN Null ELSE list[Len(list)]
 FullMay(s, doc) == LET id == WebPageOf(s, doc) IN id # 0 /\ (IF id = 0 THEN FALSE ELSE PolicyAllows(s, id, N("fullscreen")))
 FullIsFit(s, element) == WebIsConnected(s, element) /\ FullMay(s, O(s, element).slots.doc) /\ (IF WebIs(s, element, "HTMLElement") THEN ~WebIsShowing(s, element) ELSE TRUE)
@@ -65,7 +45,7 @@ FullExit(s, document) ==
       now == FullOf(s, doc)
       gone == IF WebIsConnected(s, now) THEN promise.s ELSE FullLeave(FullNote(promise.s, doc, N("fullscreenchange"), now), now)
       ask == [kind |-> "exit", doc |-> doc, isWhole |-> isWhole, promise |-> promise.v]
-  IN IF isOff THEN ThrowTypeError(s) ELSE Ok(FullAsk(gone, WebPageOf(s, document), ask), promise.v)
+  IN IF isOff THEN ThrowTypeError(s) ELSE Ok(FullAsk(TurnFree(gone, WebPageOf(s, document)), WebPageOf(s, document), ask), promise.v)
 Document_exitFullscreen(s, this, a) == FullExit(s, this)
 FullExitAll(s, doc) ==
   LET now == FullOf(s, doc)

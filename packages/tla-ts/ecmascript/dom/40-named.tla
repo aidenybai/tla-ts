@@ -18,14 +18,19 @@ Document_named(s, this, name) ==
   IF Len(found) = 1 THEN Ok(s, IF WebFrameOf(s, found[1]) # 0 THEN WebWindowAt(s, WebFrameOf(s, found[1])) ELSE found[1])
   ELSE WebCollection(s, "HTMLCollection", this, [kind |-> "named", name |-> name])
 \* The named properties of a Window (HTML §7.2.2.3).
+WebWindowNamers == {N("embed"), N("form"), N("img"), N("object")}
 WebIsWindowNamed(s, element, name) ==
   /\ WebIs(s, element, "Element")
   /\ \/ WebAttrOf(s, element, N("id")) = name
-     \/ WebAttrOf(s, element, N("name")) = name /\ WebIsHtml(s, element, WebNamers)
+     \/ WebAttrOf(s, element, N("name")) = name /\ WebIsHtml(s, element, WebWindowNamers)
+\* The page of the first frame of a page's document that has a name, if its origin is the page's own.
+WebFrameNamed(s, id, name) ==
+  LET pages == IF name = <<>> THEN <<>> ELSE SelectSeq(WebFrames(s, WebPageAt(s, id).document), LAMBDA page : WebPageAt(s, page).name = Str(name))
+  IN IF pages = <<>> THEN <<>> ELSE IF NavSameOrigin(NavOriginAt(s, pages[1]), NavOriginAt(s, id)) THEN <<pages[1]>> ELSE <<>>
 WebWindowNamed(s, name) ==
   LET found == SelectSeq(WebDescendants(s, WebPage(s).document), LAMBDA element : WebIsWindowNamed(s, element, name)) IN
   IF name = <<>> THEN <<>>
-  ELSE LET frames == SelectSeq(WebFrames(s, WebPage(s).document), LAMBDA page : WebPageAt(s, page).name = Str(name))
+  ELSE LET frames == WebFrameNamed(s, s.realmId, name)
        IN IF frames # <<>> THEN <<WebWindowAt(s, frames[1])>> ELSE found
 Document_getElementsByName(s, this, a) == WebCollection(s, "NodeList", this, [kind |-> "name", name |-> a[1].value])
 

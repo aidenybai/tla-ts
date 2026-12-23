@@ -6,32 +6,38 @@
       "ANGLE_instanced_arrays.drawArraysInstancedANGLE",
       "ANGLE_instanced_arrays.drawElementsInstancedANGLE",
       "ANGLE_instanced_arrays.vertexAttribDivisorANGLE"
-    ]
+    ],
+    "unreachable": []
   },
   "CSP": {
     "members": 13,
     "implemented": 13,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_blend_minmax": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_clip_control": {
     "members": 7,
     "implemented": 6,
-    "missing": ["EXT_clip_control.clipControlEXT"]
+    "missing": ["EXT_clip_control.clipControlEXT"],
+    "unreachable": []
   },
   "EXT_color_buffer_half_float": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_depth_clamp": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_disjoint_timer_query": {
     "members": 15,
@@ -45,62 +51,74 @@
       "EXT_disjoint_timer_query.queryCounterEXT",
       "EXT_disjoint_timer_query.getQueryEXT",
       "EXT_disjoint_timer_query.getQueryObjectEXT"
-    ]
+    ],
+    "unreachable": []
   },
   "EXT_disjoint_timer_query_webgl2": {
     "members": 5,
     "implemented": 4,
-    "missing": ["EXT_disjoint_timer_query_webgl2.queryCounterEXT"]
+    "missing": ["EXT_disjoint_timer_query_webgl2.queryCounterEXT"],
+    "unreachable": []
   },
   "EXT_polygon_offset_clamp": {
     "members": 2,
     "implemented": 1,
-    "missing": ["EXT_polygon_offset_clamp.polygonOffsetClampEXT"]
+    "missing": ["EXT_polygon_offset_clamp.polygonOffsetClampEXT"],
+    "unreachable": []
   },
   "EXT_sRGB": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_texture_compression_bptc": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_texture_compression_rgtc": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_texture_filter_anisotropic": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_texture_mirror_clamp_to_edge": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "EXT_texture_norm16": {
     "members": 8,
     "implemented": 8,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "FileAPI": {
     "members": 39,
     "implemented": 39,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "IndexedDB": {
     "members": 95,
     "implemented": 95,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "KHR_parallel_shader_compile": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "OES_draw_buffers_indexed": {
     "members": 7,
@@ -113,22 +131,26 @@
       "OES_draw_buffers_indexed.blendFunciOES",
       "OES_draw_buffers_indexed.blendFuncSeparateiOES",
       "OES_draw_buffers_indexed.colorMaskiOES"
-    ]
+    ],
+    "unreachable": []
   },
   "OES_shader_multisample_interpolation": {
     "members": 3,
     "implemented": 3,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "OES_standard_derivatives": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "OES_texture_half_float": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "OES_vertex_array_object": {
     "members": 5,
@@ -138,12 +160,14 @@
       "OES_vertex_array_object.deleteVertexArrayOES",
       "OES_vertex_array_object.isVertexArrayOES",
       "OES_vertex_array_object.bindVertexArrayOES"
-    ]
+    ],
+    "unreachable": []
   },
   "OVR_multiview2": {
     "members": 5,
     "implemented": 4,
-    "missing": ["OVR_multiview2.framebufferTextureMultiviewOVR"]
+    "missing": ["OVR_multiview2.framebufferTextureMultiviewOVR"],
+    "unreachable": []
   },
   "SVG": {
     "members": 306,
@@ -153,77 +177,92 @@
       "ShadowAnimation.sourceAnimation",
       "GetSVGDocument.getSVGDocument",
       "SVGStyleElement.disabled"
-    ]
+    ],
+    "unreachable": []
   },
   "WEBGL_blend_equation_advanced_coherent": {
     "members": 15,
     "implemented": 15,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_blend_func_extended": {
     "members": 5,
     "implemented": 5,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_clip_cull_distance": {
     "members": 11,
     "implemented": 11,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_color_buffer_float": {
     "members": 3,
     "implemented": 3,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_compressed_texture_astc": {
     "members": 29,
     "implemented": 28,
-    "missing": ["WEBGL_compressed_texture_astc.getSupportedProfiles"]
+    "missing": ["WEBGL_compressed_texture_astc.getSupportedProfiles"],
+    "unreachable": []
   },
   "WEBGL_compressed_texture_etc": {
     "members": 10,
     "implemented": 10,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_compressed_texture_etc1": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_compressed_texture_pvrtc": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_compressed_texture_s3tc": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_compressed_texture_s3tc_srgb": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_debug_renderer_info": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_debug_shaders": {
     "members": 1,
     "implemented": 0,
-    "missing": ["WEBGL_debug_shaders.getTranslatedShaderSource"]
+    "missing": ["WEBGL_debug_shaders.getTranslatedShaderSource"],
+    "unreachable": []
   },
   "WEBGL_depth_texture": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "WEBGL_draw_buffers": {
     "members": 35,
     "implemented": 34,
-    "missing": ["WEBGL_draw_buffers.drawBuffersWEBGL"]
+    "missing": ["WEBGL_draw_buffers.drawBuffersWEBGL"],
+    "unreachable": []
   },
   "WEBGL_draw_instanced_base_vertex_base_instance": {
     "members": 2,
@@ -231,12 +270,14 @@
     "missing": [
       "WEBGL_draw_instanced_base_vertex_base_instance.drawArraysInstancedBaseInstanceWEBGL",
       "WEBGL_draw_instanced_base_vertex_base_instance.drawElementsInstancedBaseVertexBaseInstanceWEBGL"
-    ]
+    ],
+    "unreachable": []
   },
   "WEBGL_lose_context": {
     "members": 2,
     "implemented": 0,
-    "missing": ["WEBGL_lose_context.loseContext", "WEBGL_lose_context.restoreContext"]
+    "missing": ["WEBGL_lose_context.loseContext", "WEBGL_lose_context.restoreContext"],
+    "unreachable": []
   },
   "WEBGL_multi_draw": {
     "members": 4,
@@ -246,7 +287,8 @@
       "WEBGL_multi_draw.multiDrawElementsWEBGL",
       "WEBGL_multi_draw.multiDrawArraysInstancedWEBGL",
       "WEBGL_multi_draw.multiDrawElementsInstancedWEBGL"
-    ]
+    ],
+    "unreachable": []
   },
   "WEBGL_multi_draw_instanced_base_vertex_base_instance": {
     "members": 2,
@@ -254,17 +296,20 @@
     "missing": [
       "WEBGL_multi_draw_instanced_base_vertex_base_instance.multiDrawArraysInstancedBaseInstanceWEBGL",
       "WEBGL_multi_draw_instanced_base_vertex_base_instance.multiDrawElementsInstancedBaseVertexBaseInstanceWEBGL"
-    ]
+    ],
+    "unreachable": []
   },
   "WEBGL_polygon_mode": {
     "members": 5,
     "implemented": 4,
-    "missing": ["WEBGL_polygon_mode.polygonModeWEBGL"]
+    "missing": ["WEBGL_polygon_mode.polygonModeWEBGL"],
+    "unreachable": []
   },
   "WEBGL_provoking_vertex": {
     "members": 4,
     "implemented": 3,
-    "missing": ["WEBGL_provoking_vertex.provokingVertexWEBGL"]
+    "missing": ["WEBGL_provoking_vertex.provokingVertexWEBGL"],
+    "unreachable": []
   },
   "WEBGL_shader_pixel_local_storage": {
     "members": 25,
@@ -279,29 +324,26 @@
       "WEBGL_shader_pixel_local_storage.endPixelLocalStorageWEBGL",
       "WEBGL_shader_pixel_local_storage.pixelLocalStorageBarrierWEBGL",
       "WEBGL_shader_pixel_local_storage.getFramebufferPixelLocalStorageParameterWEBGL"
-    ]
+    ],
+    "unreachable": []
   },
   "WEBGL_stencil_texturing": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "accelerometer": {
     "members": 6,
-    "implemented": 0,
-    "missing": [
-      "Accelerometer.constructor",
-      "Accelerometer.x",
-      "Accelerometer.y",
-      "Accelerometer.z",
-      "LinearAccelerationSensor.constructor",
-      "GravitySensor.constructor"
-    ]
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
   },
   "ambient-light": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["AmbientLightSensor.constructor", "AmbientLightSensor.illuminance"]
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
   },
   "anchors": {
     "members": 10,
@@ -316,7 +358,8 @@
       "XRSession.deletePersistentAnchor",
       "XRHitTestResult.createAnchor",
       "XRFrame.trackedAnchors"
-    ]
+    ],
+    "unreachable": []
   },
   "animation-triggers": {
     "members": 13,
@@ -335,12 +378,14 @@
       "TimelineTriggerRange.activationRangeEnd",
       "TimelineTriggerRange.activeRangeStart",
       "TimelineTriggerRange.activeRangeEnd"
-    ]
+    ],
+    "unreachable": []
   },
   "anonymous-iframe": {
     "members": 2,
     "implemented": 0,
-    "missing": ["HTMLIFrameElement.credentialless", "Window.credentialless"]
+    "missing": ["HTMLIFrameElement.credentialless", "Window.credentialless"],
+    "unreachable": []
   },
   "attribution": {
     "members": 5,
@@ -350,7 +395,8 @@
       "Attribution.aggregationServices",
       "Attribution.saveImpression",
       "Attribution.measureConversion"
-    ]
+    ],
+    "unreachable": []
   },
   "audio-output": {
     "members": 3,
@@ -359,22 +405,26 @@
       "HTMLMediaElement.sinkId",
       "HTMLMediaElement.setSinkId",
       "MediaDevices.selectAudioOutput"
-    ]
+    ],
+    "unreachable": []
   },
   "audio-session": {
     "members": 4,
     "implemented": 1,
-    "missing": ["AudioSession.type", "AudioSession.state", "Navigator.audioSession"]
+    "missing": ["AudioSession.type", "AudioSession.state", "Navigator.audioSession"],
+    "unreachable": []
   },
   "autofill-event": {
     "members": 3,
     "implemented": 1,
-    "missing": ["AutofillEvent.autofillValues", "AutofillEvent.refill"]
+    "missing": ["AutofillEvent.autofillValues", "AutofillEvent.refill"],
+    "unreachable": []
   },
   "autoplay-detection": {
     "members": 3,
     "implemented": 0,
-    "missing": ["Navigator.getAutoplayPolicy"]
+    "missing": ["Navigator.getAutoplayPolicy"],
+    "unreachable": []
   },
   "background-fetch": {
     "members": 26,
@@ -405,7 +455,8 @@
       "BackgroundFetchEvent.registration",
       "BackgroundFetchUpdateUIEvent.constructor",
       "BackgroundFetchUpdateUIEvent.updateUI"
-    ]
+    ],
+    "unreachable": []
   },
   "background-sync": {
     "members": 7,
@@ -418,62 +469,43 @@
       "SyncEvent.constructor",
       "SyncEvent.tag",
       "SyncEvent.lastChance"
-    ]
+    ],
+    "unreachable": []
   },
   "badging": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["NavigatorBadge.setAppBadge", "NavigatorBadge.clearAppBadge"]
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
   },
   "battery-status": {
     "members": 9,
-    "implemented": 4,
-    "missing": [
-      "Navigator.getBattery",
-      "BatteryManager.charging",
-      "BatteryManager.chargingTime",
-      "BatteryManager.dischargingTime",
-      "BatteryManager.level"
-    ]
+    "implemented": 9,
+    "missing": [],
+    "unreachable": []
   },
   "beacon": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "bluetooth-scanning": {
     "members": 20,
-    "implemented": 2,
+    "implemented": 15,
     "missing": [
-      "Bluetooth.requestLEScan",
-      "BluetoothDataFilter.constructor",
-      "BluetoothDataFilter.dataPrefix",
-      "BluetoothDataFilter.mask",
-      "BluetoothManufacturerDataFilter.constructor",
-      "BluetoothServiceDataFilter.constructor",
-      "BluetoothLEScanFilter.constructor",
-      "BluetoothLEScanFilter.name",
-      "BluetoothLEScanFilter.namePrefix",
-      "BluetoothLEScanFilter.services",
-      "BluetoothLEScanFilter.manufacturerData",
-      "BluetoothLEScanFilter.serviceData",
       "BluetoothLEScan.filters",
       "BluetoothLEScan.keepRepeatedDevices",
       "BluetoothLEScan.acceptAllAdvertisements",
       "BluetoothLEScan.active",
-      "BluetoothLEScan.stop",
-      "BluetoothLEScanPermissionResult.scans"
-    ]
+      "BluetoothLEScan.stop"
+    ],
+    "unreachable": []
   },
   "bluetooth": {
     "members": 75,
-    "implemented": 19,
+    "implemented": 29,
     "missing": [
-      "Bluetooth.getAvailability",
-      "Bluetooth.referringDevice",
-      "Bluetooth.getDevices",
-      "Bluetooth.requestDevice",
-      "BluetoothPermissionResult.devices",
       "BluetoothDevice.id",
       "BluetoothDevice.name",
       "BluetoothDevice.gatt",
@@ -519,13 +551,9 @@
       "BluetoothRemoteGATTDescriptor.uuid",
       "BluetoothRemoteGATTDescriptor.value",
       "BluetoothRemoteGATTDescriptor.readValue",
-      "BluetoothRemoteGATTDescriptor.writeValue",
-      "BluetoothUUID.getService",
-      "BluetoothUUID.getCharacteristic",
-      "BluetoothUUID.getDescriptor",
-      "BluetoothUUID.canonicalUUID",
-      "Navigator.bluetooth"
-    ]
+      "BluetoothRemoteGATTDescriptor.writeValue"
+    ],
+    "unreachable": []
   },
   "body-tracking": {
     "members": 5,
@@ -536,17 +564,20 @@
       "XRBody.size",
       "XRBody.get",
       "XRBodySpace.jointName"
-    ]
+    ],
+    "unreachable": []
   },
   "capture-handle-identity": {
     "members": 3,
     "implemented": 1,
-    "missing": ["MediaDevices.setCaptureHandleConfig", "MediaStreamTrack.getCaptureHandle"]
+    "missing": ["MediaDevices.setCaptureHandleConfig", "MediaStreamTrack.getCaptureHandle"],
+    "unreachable": []
   },
   "captured-mouse-events": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "clipboard-apis": {
     "members": 15,
@@ -563,60 +594,54 @@
       "Clipboard.readText",
       "Clipboard.write",
       "Clipboard.writeText"
-    ]
+    ],
+    "unreachable": []
   },
   "compat": {
     "members": 3,
     "implemented": 2,
-    "missing": ["Window.orientation"]
+    "missing": ["Window.orientation"],
+    "unreachable": []
   },
   "compression": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "compute-pressure": {
     "members": 10,
-    "implemented": 1,
-    "missing": [
-      "PressureObserver.constructor",
-      "PressureObserver.observe",
-      "PressureObserver.unobserve",
-      "PressureObserver.disconnect",
-      "PressureObserver.takeRecords",
-      "PressureObserver.knownSources",
-      "PressureRecord.source",
-      "PressureRecord.state",
-      "PressureRecord.time"
-    ]
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
   },
   "connection-allowlists": {
     "members": 1,
     "implemented": 0,
-    "missing": ["HTMLIFrameElement.connectionAllowlist"]
+    "missing": ["HTMLIFrameElement.connectionAllowlist"],
+    "unreachable": []
   },
   "console": {
     "members": 19,
     "implemented": 19,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "contact-picker": {
     "members": 14,
-    "implemented": 1,
-    "missing": [
-      "Navigator.contacts",
-      "ContactAddress.city",
-      "ContactAddress.country",
-      "ContactAddress.dependentLocality",
-      "ContactAddress.organization",
-      "ContactAddress.phone",
-      "ContactAddress.postalCode",
-      "ContactAddress.recipient",
-      "ContactAddress.region",
-      "ContactAddress.sortingCode",
-      "ContactAddress.addressLine",
-      "ContactsManager.getProperties",
-      "ContactsManager.select"
+    "implemented": 4,
+    "missing": [],
+    "unreachable": [
+      "ContactAddress.city: the host has no contacts",
+      "ContactAddress.country: the host has no contacts",
+      "ContactAddress.dependentLocality: the host has no contacts",
+      "ContactAddress.organization: the host has no contacts",
+      "ContactAddress.phone: the host has no contacts",
+      "ContactAddress.postalCode: the host has no contacts",
+      "ContactAddress.recipient: the host has no contacts",
+      "ContactAddress.region: the host has no contacts",
+      "ContactAddress.sortingCode: the host has no contacts",
+      "ContactAddress.addressLine: the host has no contacts"
     ]
   },
   "container-timing": {
@@ -637,7 +662,8 @@
       "ContentfulPaint.element",
       "ContentfulPaint.url",
       "Performance.getContainerTiming"
-    ]
+    ],
+    "unreachable": []
   },
   "content-index": {
     "members": 7,
@@ -650,7 +676,8 @@
       "ContentIndex.getAll",
       "ContentIndexEvent.constructor",
       "ContentIndexEvent.id"
-    ]
+    ],
+    "unreachable": []
   },
   "cookiestore": {
     "members": 22,
@@ -665,12 +692,14 @@
       "ExtendableCookieChangeEvent.deleted",
       "ServiceWorkerGlobalScope.cookieStore",
       "ServiceWorkerGlobalScope.oncookiechange"
-    ]
+    ],
+    "unreachable": []
   },
   "cpu-performance": {
     "members": 1,
     "implemented": 0,
-    "missing": ["Navigator.cpuPerformance"]
+    "missing": ["Navigator.cpuPerformance"],
+    "unreachable": []
   },
   "crash-reporting": {
     "members": 4,
@@ -680,7 +709,8 @@
       "CrashReportContext.initialize",
       "CrashReportContext.set",
       "CrashReportContext.delete"
-    ]
+    ],
+    "unreachable": []
   },
   "credential-management": {
     "members": 16,
@@ -701,7 +731,8 @@
       "FederatedCredential.constructor",
       "FederatedCredential.provider",
       "FederatedCredential.protocol"
-    ]
+    ],
+    "unreachable": []
   },
   "cross-origin-storage": {
     "members": 2,
@@ -709,17 +740,20 @@
     "missing": [
       "CrossOriginStorageManager.getFileHandle",
       "NavigatorCrossOriginStorage.crossOriginStorage"
-    ]
+    ],
+    "unreachable": []
   },
   "csp-embedded-enforcement": {
     "members": 1,
     "implemented": 0,
-    "missing": ["HTMLIFrameElement.csp"]
+    "missing": ["HTMLIFrameElement.csp"],
+    "unreachable": []
   },
   "css-anchor-position": {
     "members": 72,
     "implemented": 72,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-animation-worklet": {
     "members": 8,
@@ -733,27 +767,32 @@
       "WorkletAnimation.constructor",
       "WorkletAnimation.animatorName",
       "WorkletGroupEffect.getChildren"
-    ]
+    ],
+    "unreachable": []
   },
   "css-animations-2": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-animations": {
     "members": 19,
     "implemented": 19,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-cascade-6": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-cascade": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-color-5": {
     "members": 4,
@@ -763,7 +802,8 @@
       "CSSColorProfileRule.src",
       "CSSColorProfileRule.renderingIntent",
       "CSSColorProfileRule.components"
-    ]
+    ],
+    "unreachable": []
   },
   "css-conditional-5": {
     "members": 7,
@@ -773,37 +813,44 @@
       "ContainerQueryList.query",
       "ContainerQueryList.matches",
       "CSSSupportsConditionRule.name"
-    ]
+    ],
+    "unreachable": []
   },
   "css-conditional": {
     "members": 7,
     "implemented": 7,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-contain": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-counter-styles": {
     "members": 12,
     "implemented": 12,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-font-loading": {
     "members": 49,
     "implemented": 49,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-fonts-5": {
     "members": 42,
     "implemented": 42,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-fonts": {
     "members": 14,
     "implemented": 14,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-highlight-api": {
     "members": 7,
@@ -814,12 +861,14 @@
       "Highlight.type",
       "CSS.highlights",
       "HighlightRegistry.highlightsFromPoint"
-    ]
+    ],
+    "unreachable": []
   },
   "css-images-4": {
     "members": 1,
     "implemented": 0,
-    "missing": ["CSS.elementSources"]
+    "missing": ["CSS.elementSources"],
+    "unreachable": []
   },
   "css-layout-api": {
     "members": 35,
@@ -860,17 +909,20 @@
       "FragmentResult.constructor",
       "FragmentResult.inlineSize",
       "FragmentResult.blockSize"
-    ]
+    ],
+    "unreachable": []
   },
   "css-masking": {
     "members": 8,
     "implemented": 8,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-mixins": {
     "members": 12,
     "implemented": 12,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-nav": {
     "members": 7,
@@ -880,17 +932,20 @@
       "Element.getSpatialNavigationContainer",
       "Element.focusableAreas",
       "Element.spatialNavigationSearch"
-    ]
+    ],
+    "unreachable": []
   },
   "css-nesting": {
     "members": 1,
     "implemented": 1,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-overscroll": {
     "members": 9,
     "implemented": 9,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-paint-api": {
     "members": 5,
@@ -901,7 +956,8 @@
       "PaintWorkletGlobalScope.devicePixelRatio",
       "PaintSize.width",
       "PaintSize.height"
-    ]
+    ],
+    "unreachable": []
   },
   "css-parser-api": {
     "members": 29,
@@ -936,12 +992,14 @@
       "CSSParserFunction.name",
       "CSSParserFunction.args",
       "CSSParserFunction.stringifier"
-    ]
+    ],
+    "unreachable": []
   },
   "css-properties-values-api": {
     "members": 5,
     "implemented": 5,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-pseudo": {
     "members": 6,
@@ -953,7 +1011,8 @@
       "CSSPseudoElement.selectorText",
       "CSSPseudoElement.pseudo",
       "Element.pseudo"
-    ]
+    ],
+    "unreachable": []
   },
   "css-regions": {
     "members": 10,
@@ -968,37 +1027,44 @@
       "NamedFlow.getRegionsByContent",
       "Region.regionOverset",
       "Region.getRegionFlowRanges"
-    ]
+    ],
+    "unreachable": []
   },
   "css-scroll-snap-2": {
     "members": 5,
     "implemented": 5,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-shadow": {
     "members": 1,
     "implemented": 0,
-    "missing": ["Element.part"]
+    "missing": ["Element.part"],
+    "unreachable": []
   },
   "css-sizing-4": {
     "members": 1,
     "implemented": 0,
-    "missing": ["Window.requestResize"]
+    "missing": ["Window.requestResize"],
+    "unreachable": []
   },
   "css-transitions-2": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-transitions": {
     "members": 8,
     "implemented": 8,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-typed-om": {
     "members": 197,
     "implemented": 197,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "css-view-transitions": {
     "members": 14,
@@ -1017,48 +1083,50 @@
       "ViewTransition.waitUntil",
       "CSSViewTransitionRule.navigation",
       "CSSViewTransitionRule.types"
-    ]
+    ],
+    "unreachable": []
   },
   "css-viewport": {
     "members": 2,
     "implemented": 0,
-    "missing": ["Window.viewport", "Viewport.segments"]
+    "missing": ["Window.viewport", "Viewport.segments"],
+    "unreachable": []
   },
   "cssom-view": {
     "members": 96,
     "implemented": 96,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "cssom": {
     "members": 83,
     "implemented": 83,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "datacue": {
     "members": 3,
     "implemented": 0,
-    "missing": ["DataCue.constructor", "DataCue.value", "DataCue.type"]
+    "missing": ["DataCue.constructor", "DataCue.value", "DataCue.type"],
+    "unreachable": []
   },
   "device-attributes": {
     "members": 5,
-    "implemented": 0,
-    "missing": [
-      "NavigatorManagedData.getAnnotatedAssetId",
-      "NavigatorManagedData.getAnnotatedLocation",
-      "NavigatorManagedData.getDirectoryId",
-      "NavigatorManagedData.getHostname",
-      "NavigatorManagedData.getSerialNumber"
-    ]
+    "implemented": 5,
+    "missing": [],
+    "unreachable": []
   },
   "device-memory": {
     "members": 1,
     "implemented": 0,
-    "missing": ["NavigatorDeviceMemory.deviceMemory"]
+    "missing": ["NavigatorDeviceMemory.deviceMemory"],
+    "unreachable": []
   },
   "device-posture": {
     "members": 3,
-    "implemented": 1,
-    "missing": ["Navigator.devicePosture", "DevicePosture.type"]
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
   },
   "digital-credentials": {
     "members": 4,
@@ -1067,7 +1135,8 @@
       "DigitalCredential.protocol",
       "DigitalCredential.data",
       "DigitalCredential.userAgentAllowsProtocol"
-    ]
+    ],
+    "unreachable": []
   },
   "digital-goods": {
     "members": 5,
@@ -1078,7 +1147,8 @@
       "DigitalGoodsService.listPurchases",
       "DigitalGoodsService.listPurchaseHistory",
       "DigitalGoodsService.consume"
-    ]
+    ],
+    "unreachable": []
   },
   "document-picture-in-picture": {
     "members": 6,
@@ -1087,7 +1157,8 @@
       "Window.documentPictureInPicture",
       "DocumentPictureInPicture.requestWindow",
       "DocumentPictureInPicture.window"
-    ]
+    ],
+    "unreachable": []
   },
   "dom": {
     "members": 355,
@@ -1122,7 +1193,8 @@
       "XSLTProcessor.removeParameter",
       "XSLTProcessor.clearParameters",
       "XSLTProcessor.reset"
-    ]
+    ],
+    "unreachable": []
   },
   "edit-context": {
     "members": 34,
@@ -1147,12 +1219,14 @@
       "TextFormat.underlineStyle",
       "TextFormat.underlineThickness",
       "TextFormatUpdateEvent.getTextFormats"
-    ]
+    ],
+    "unreachable": []
   },
   "element-capture": {
     "members": 2,
     "implemented": 0,
-    "missing": ["RestrictionTarget.fromElement", "BrowserCaptureMediaStreamTrack.restrictTo"]
+    "missing": ["RestrictionTarget.fromElement", "BrowserCaptureMediaStreamTrack.restrictTo"],
+    "unreachable": []
   },
   "element-timing": {
     "members": 10,
@@ -1166,12 +1240,14 @@
       "PerformanceElementTiming.id",
       "PerformanceElementTiming.element",
       "PerformanceElementTiming.url"
-    ]
+    ],
+    "unreachable": []
   },
   "encoding": {
     "members": 11,
     "implemented": 11,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "encrypted-media": {
     "members": 32,
@@ -1199,7 +1275,8 @@
       "MediaKeyStatusMap.get",
       "HTMLMediaElement.mediaKeys",
       "HTMLMediaElement.setMediaKeys"
-    ]
+    ],
+    "unreachable": []
   },
   "entries-api": {
     "members": 17,
@@ -1222,7 +1299,8 @@
       "FileSystemFileEntry.file",
       "FileSystem.name",
       "FileSystem.root"
-    ]
+    ],
+    "unreachable": []
   },
   "event-timing": {
     "members": 10,
@@ -1234,12 +1312,14 @@
       "PerformanceEventTiming.target",
       "PerformanceEventTiming.targetSelector",
       "PerformanceEventTiming.interactionId"
-    ]
+    ],
+    "unreachable": []
   },
   "eyedropper-api": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["EyeDropper.constructor", "EyeDropper.open"]
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
   },
   "fedcm": {
     "members": 10,
@@ -1255,7 +1335,8 @@
       "IdentityProvider.close",
       "IdentityProvider.resolve",
       "IdentityProvider.getUserInfo"
-    ]
+    ],
+    "unreachable": []
   },
   "fenced-frame": {
     "members": 18,
@@ -1277,12 +1358,14 @@
       "Fence.disableUntrustedNetwork",
       "Fence.notifyEvent",
       "Window.fence"
-    ]
+    ],
+    "unreachable": []
   },
   "fetch": {
     "members": 50,
     "implemented": 50,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "file-system-access": {
     "members": 6,
@@ -1294,7 +1377,8 @@
       "Window.showSaveFilePicker",
       "Window.showDirectoryPicker",
       "DataTransferItem.getAsFileSystemHandle"
-    ]
+    ],
+    "unreachable": []
   },
   "filter-effects": {
     "members": 158,
@@ -1302,7 +1386,8 @@
     "missing": [
       "SVGFEDropShadowElement.setStdDeviation",
       "SVGFEGaussianBlurElement.setStdDeviation"
-    ]
+    ],
+    "unreachable": []
   },
   "font-metrics-api": {
     "members": 20,
@@ -1328,7 +1413,8 @@
       "Baseline.value",
       "Font.name",
       "Font.glyphsRendered"
-    ]
+    ],
+    "unreachable": []
   },
   "fs": {
     "members": 21,
@@ -1355,45 +1441,42 @@
       "FileSystemSyncAccessHandle.flush",
       "FileSystemSyncAccessHandle.close",
       "StorageManager.getDirectory"
-    ]
+    ],
+    "unreachable": []
   },
   "fullscreen": {
     "members": 9,
     "implemented": 9,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "gamepad": {
     "members": 20,
-    "implemented": 4,
-    "missing": [
-      "Gamepad.id",
-      "Gamepad.index",
-      "Gamepad.connected",
-      "Gamepad.timestamp",
-      "Gamepad.mapping",
-      "Gamepad.axes",
-      "Gamepad.buttons",
-      "Gamepad.touches",
-      "Gamepad.vibrationActuator",
-      "GamepadButton.pressed",
-      "GamepadButton.touched",
-      "GamepadButton.value",
-      "GamepadHapticActuator.effects",
-      "GamepadHapticActuator.playEffect",
-      "GamepadHapticActuator.reset",
-      "Navigator.getGamepads"
+    "implemented": 5,
+    "missing": [],
+    "unreachable": [
+      "Gamepad.id: the host has no gamepad",
+      "Gamepad.index: the host has no gamepad",
+      "Gamepad.connected: the host has no gamepad",
+      "Gamepad.timestamp: the host has no gamepad",
+      "Gamepad.mapping: the host has no gamepad",
+      "Gamepad.axes: the host has no gamepad",
+      "Gamepad.buttons: the host has no gamepad",
+      "Gamepad.touches: the host has no gamepad",
+      "Gamepad.vibrationActuator: the host has no gamepad",
+      "GamepadButton.pressed: the host has no gamepad",
+      "GamepadButton.touched: the host has no gamepad",
+      "GamepadButton.value: the host has no gamepad",
+      "GamepadHapticActuator.effects: the host has no gamepad",
+      "GamepadHapticActuator.playEffect: the host has no gamepad",
+      "GamepadHapticActuator.reset: the host has no gamepad"
     ]
   },
   "generic-sensor": {
     "members": 10,
-    "implemented": 5,
-    "missing": [
-      "Sensor.activated",
-      "Sensor.hasReading",
-      "Sensor.timestamp",
-      "Sensor.start",
-      "Sensor.stop"
-    ]
+    "implemented": 10,
+    "missing": [],
+    "unreachable": []
   },
   "geolocation-element": {
     "members": 13,
@@ -1405,48 +1488,38 @@
       "ActivationBlockersMixin.invalidReason",
       "PowerfulFeatureObserver.initialPermissionStatus",
       "PowerfulFeatureObserver.permissionStatus"
-    ]
+    ],
+    "unreachable": []
   },
   "geolocation": {
     "members": 20,
-    "implemented": 5,
-    "missing": [
-      "Navigator.geolocation",
-      "Geolocation.getCurrentPosition",
-      "Geolocation.watchPosition",
-      "Geolocation.clearWatch",
-      "GeolocationPosition.coords",
-      "GeolocationPosition.timestamp",
-      "GeolocationCoordinates.accuracy",
-      "GeolocationCoordinates.latitude",
-      "GeolocationCoordinates.longitude",
-      "GeolocationCoordinates.altitude",
-      "GeolocationCoordinates.altitudeAccuracy",
-      "GeolocationCoordinates.heading",
-      "GeolocationCoordinates.speed",
-      "GeolocationPositionError.code",
-      "GeolocationPositionError.message"
-    ]
+    "implemented": 20,
+    "missing": [],
+    "unreachable": []
   },
   "geometry": {
     "members": 126,
     "implemented": 126,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "get-installed-related-apps": {
     "members": 1,
     "implemented": 0,
-    "missing": ["Navigator.getInstalledRelatedApps"]
+    "missing": ["Navigator.getInstalledRelatedApps"],
+    "unreachable": []
   },
   "gpc": {
     "members": 1,
     "implemented": 0,
-    "missing": ["GlobalPrivacyControl.globalPrivacyControl"]
+    "missing": ["GlobalPrivacyControl.globalPrivacyControl"],
+    "unreachable": []
   },
   "gyroscope": {
     "members": 4,
-    "implemented": 0,
-    "missing": ["Gyroscope.constructor", "Gyroscope.x", "Gyroscope.y", "Gyroscope.z"]
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
   },
   "handwriting-recognition": {
     "members": 13,
@@ -1465,38 +1538,38 @@
       "HandwritingStroke.addPoint",
       "HandwritingStroke.getPoints",
       "HandwritingStroke.clear"
-    ]
+    ],
+    "unreachable": []
   },
   "hid": {
     "members": 24,
-    "implemented": 9,
-    "missing": [
-      "Navigator.hid",
-      "WorkerNavigator.hid",
-      "HID.getDevices",
-      "HID.requestDevice",
-      "HIDDevice.opened",
-      "HIDDevice.vendorId",
-      "HIDDevice.productId",
-      "HIDDevice.productName",
-      "HIDDevice.collections",
-      "HIDDevice.open",
-      "HIDDevice.close",
-      "HIDDevice.forget",
-      "HIDDevice.sendReport",
-      "HIDDevice.sendFeatureReport",
-      "HIDDevice.receiveFeatureReport"
+    "implemented": 13,
+    "missing": [],
+    "unreachable": [
+      "HIDDevice.opened: the host has no HID device",
+      "HIDDevice.vendorId: the host has no HID device",
+      "HIDDevice.productId: the host has no HID device",
+      "HIDDevice.productName: the host has no HID device",
+      "HIDDevice.collections: the host has no HID device",
+      "HIDDevice.open: the host has no HID device",
+      "HIDDevice.close: the host has no HID device",
+      "HIDDevice.forget: the host has no HID device",
+      "HIDDevice.sendReport: the host has no HID device",
+      "HIDDevice.sendFeatureReport: the host has no HID device",
+      "HIDDevice.receiveFeatureReport: the host has no HID device"
     ]
   },
   "hr-time": {
     "members": 6,
     "implemented": 4,
-    "missing": ["WorkletPerformance.now", "AudioWorkletGlobalScope.performance"]
+    "missing": ["WorkletPerformance.now", "AudioWorkletGlobalScope.performance"],
+    "unreachable": []
   },
   "html-media-capture": {
     "members": 1,
     "implemented": 0,
-    "missing": ["HTMLInputElement.capture"]
+    "missing": ["HTMLInputElement.capture"],
+    "unreachable": []
   },
   "html": {
     "members": 1476,
@@ -1731,18 +1804,14 @@
       "HTMLMarqueeElement.start",
       "HTMLMarqueeElement.stop",
       "Document.all"
-    ]
+    ],
+    "unreachable": []
   },
   "idle-detection": {
     "members": 6,
-    "implemented": 1,
-    "missing": [
-      "IdleDetector.constructor",
-      "IdleDetector.userState",
-      "IdleDetector.screenState",
-      "IdleDetector.requestPermission",
-      "IdleDetector.start"
-    ]
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
   },
   "image-capture": {
     "members": 6,
@@ -1754,7 +1823,8 @@
       "ImageCapture.getPhotoSettings",
       "ImageCapture.grabFrame",
       "ImageCapture.track"
-    ]
+    ],
+    "unreachable": []
   },
   "ink-enhancement": {
     "members": 4,
@@ -1764,7 +1834,8 @@
       "DelegatedInkTrailPresenter.presentationArea",
       "DelegatedInkTrailPresenter.updateInkTrailStartPoint",
       "Navigator.ink"
-    ]
+    ],
+    "unreachable": []
   },
   "input-device-capabilities": {
     "members": 4,
@@ -1773,12 +1844,14 @@
       "InputDeviceCapabilities.constructor",
       "InputDeviceCapabilities.firesTouchEvents",
       "InputDeviceCapabilities.pointerMovementScrolls"
-    ]
+    ],
+    "unreachable": []
   },
   "input-events": {
     "members": 2,
     "implemented": 2,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "install-element": {
     "members": 11,
@@ -1787,17 +1860,20 @@
       "Navigator.install",
       "HTMLInstallElement.isValid",
       "HTMLInstallElement.invalidReason"
-    ]
+    ],
+    "unreachable": []
   },
   "intersection-observer": {
     "members": 20,
     "implemented": 20,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "is-input-pending": {
     "members": 2,
     "implemented": 0,
-    "missing": ["Scheduling.isInputPending", "Navigator.scheduling"]
+    "missing": ["Scheduling.isInputPending", "Navigator.scheduling"],
+    "unreachable": []
   },
   "js-self-profiling": {
     "members": 4,
@@ -1807,17 +1883,20 @@
       "Profiler.stopped",
       "Profiler.constructor",
       "Profiler.stop"
-    ]
+    ],
+    "unreachable": []
   },
   "keyboard-lock": {
     "members": 3,
-    "implemented": 0,
-    "missing": ["Navigator.keyboard", "Keyboard.lock", "Keyboard.unlock"]
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
   },
   "keyboard-map": {
     "members": 3,
-    "implemented": 2,
-    "missing": ["Keyboard.getLayoutMap"]
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
   },
   "largest-contentful-paint": {
     "members": 6,
@@ -1828,7 +1907,8 @@
       "LargestContentfulPaint.id",
       "LargestContentfulPaint.url",
       "LargestContentfulPaint.element"
-    ]
+    ],
+    "unreachable": []
   },
   "layout-instability": {
     "members": 8,
@@ -1841,29 +1921,32 @@
       "LayoutShiftAttribution.node",
       "LayoutShiftAttribution.previousRect",
       "LayoutShiftAttribution.currentRect"
-    ]
+    ],
+    "unreachable": []
   },
   "local-font-access": {
     "members": 6,
-    "implemented": 0,
-    "missing": [
-      "Window.queryLocalFonts",
-      "FontData.blob",
-      "FontData.postscriptName",
-      "FontData.fullName",
-      "FontData.family",
-      "FontData.style"
+    "implemented": 1,
+    "missing": [],
+    "unreachable": [
+      "FontData.blob: the host tells of no local fonts",
+      "FontData.postscriptName: the host tells of no local fonts",
+      "FontData.fullName: the host tells of no local fonts",
+      "FontData.family: the host tells of no local fonts",
+      "FontData.style: the host tells of no local fonts"
     ]
   },
   "local-network-access": {
     "members": 1,
     "implemented": 0,
-    "missing": ["Request.targetAddressSpace"]
+    "missing": ["Request.targetAddressSpace"],
+    "unreachable": []
   },
   "login-status": {
     "members": 2,
     "implemented": 0,
-    "missing": ["NavigatorLogin.setStatus", "Navigator.login"]
+    "missing": ["NavigatorLogin.setStatus", "Navigator.login"],
+    "unreachable": []
   },
   "long-animation-frames": {
     "members": 31,
@@ -1898,44 +1981,38 @@
       "PerformanceScriptTiming.forcedLayoutDuration",
       "PerformanceScriptTiming.window",
       "PerformanceScriptTiming.windowAttribution"
-    ]
+    ],
+    "unreachable": []
   },
   "longtasks": {
     "members": 15,
     "implemented": 15,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "magnetometer": {
     "members": 11,
-    "implemented": 0,
-    "missing": [
-      "Magnetometer.constructor",
-      "Magnetometer.x",
-      "Magnetometer.y",
-      "Magnetometer.z",
-      "UncalibratedMagnetometer.constructor",
-      "UncalibratedMagnetometer.x",
-      "UncalibratedMagnetometer.y",
-      "UncalibratedMagnetometer.z",
-      "UncalibratedMagnetometer.xBias",
-      "UncalibratedMagnetometer.yBias",
-      "UncalibratedMagnetometer.zBias"
-    ]
+    "implemented": 11,
+    "missing": [],
+    "unreachable": []
   },
   "managed-configuration": {
     "members": 3,
-    "implemented": 1,
-    "missing": ["Navigator.managed", "NavigatorManagedData.getManagedConfiguration"]
+    "implemented": 3,
+    "missing": [],
+    "unreachable": []
   },
   "manifest-incubations": {
     "members": 4,
     "implemented": 3,
-    "missing": ["BeforeInstallPromptEvent.prompt"]
+    "missing": ["BeforeInstallPromptEvent.prompt"],
+    "unreachable": []
   },
   "mathml-core": {
     "members": 2,
     "implemented": 1,
-    "missing": ["MathMLAnchorElement.href"]
+    "missing": ["MathMLAnchorElement.href"],
+    "unreachable": []
   },
   "media-capabilities": {
     "members": 4,
@@ -1945,7 +2022,8 @@
       "WorkerNavigator.mediaCapabilities",
       "MediaCapabilities.decodingInfo",
       "MediaCapabilities.encodingInfo"
-    ]
+    ],
+    "unreachable": []
   },
   "media-playback-quality": {
     "members": 5,
@@ -1956,7 +2034,8 @@
       "VideoPlaybackQuality.droppedVideoFrames",
       "VideoPlaybackQuality.totalVideoFrames",
       "VideoPlaybackQuality.corruptedVideoFrames"
-    ]
+    ],
+    "unreachable": []
   },
   "media-source": {
     "members": 49,
@@ -1995,7 +2074,8 @@
       "AudioTrack.sourceBuffer",
       "VideoTrack.sourceBuffer",
       "TextTrack.sourceBuffer"
-    ]
+    ],
+    "unreachable": []
   },
   "mediacapture-extensions": {
     "members": 39,
@@ -2025,7 +2105,8 @@
       "HTMLUserMediaElement.stream",
       "HTMLUserMediaElement.error",
       "HTMLUserMediaElement.setConstraints"
-    ]
+    ],
+    "unreachable": []
   },
   "mediacapture-fromelement": {
     "members": 4,
@@ -2035,7 +2116,8 @@
       "HTMLCanvasElement.captureStream",
       "CanvasCaptureMediaStreamTrack.canvas",
       "CanvasCaptureMediaStreamTrack.requestFrame"
-    ]
+    ],
+    "unreachable": []
   },
   "mediacapture-handle-actions": {
     "members": 6,
@@ -2045,7 +2127,8 @@
       "CaptureActionEvent.action",
       "MediaStreamTrack.getSupportedCaptureActions",
       "MediaStreamTrack.sendCaptureAction"
-    ]
+    ],
+    "unreachable": []
   },
   "mediacapture-region": {
     "members": 3,
@@ -2054,7 +2137,8 @@
       "CropTarget.fromElement",
       "BrowserCaptureMediaStreamTrack.cropTo",
       "BrowserCaptureMediaStreamTrack.clone"
-    ]
+    ],
+    "unreachable": []
   },
   "mediacapture-streams": {
     "members": 47,
@@ -2095,7 +2179,8 @@
       "DeviceChangeEvent.userInsertedDevices",
       "MediaDevices.getSupportedConstraints",
       "MediaDevices.getUserMedia"
-    ]
+    ],
+    "unreachable": []
   },
   "mediacapture-surface-control": {
     "members": 8,
@@ -2108,7 +2193,8 @@
       "CaptureController.resetZoomLevel",
       "CaptureController.constructor",
       "CaptureController.forwardWheel"
-    ]
+    ],
+    "unreachable": []
   },
   "mediacapture-transform": {
     "members": 9,
@@ -2123,12 +2209,14 @@
       "VideoTrackGenerator.writable",
       "VideoTrackGenerator.muted",
       "VideoTrackGenerator.track"
-    ]
+    ],
+    "unreachable": []
   },
   "mediacapture-viewport": {
     "members": 1,
     "implemented": 0,
-    "missing": ["MediaDevices.getViewportMedia"]
+    "missing": ["MediaDevices.getViewportMedia"],
+    "unreachable": []
   },
   "mediaqueries-5": {
     "members": 14,
@@ -2147,7 +2235,8 @@
       "PreferenceObject.validValues",
       "PreferenceObject.clearOverride",
       "PreferenceObject.requestOverride"
-    ]
+    ],
+    "unreachable": []
   },
   "mediasession": {
     "members": 17,
@@ -2170,7 +2259,8 @@
       "ChapterInformation.title",
       "ChapterInformation.startTime",
       "ChapterInformation.artwork"
-    ]
+    ],
+    "unreachable": []
   },
   "mediastream-recording": {
     "members": 22,
@@ -2189,7 +2279,8 @@
       "MediaRecorder.resume",
       "MediaRecorder.requestData",
       "MediaRecorder.isTypeSupported"
-    ]
+    ],
+    "unreachable": []
   },
   "model-element": {
     "members": 15,
@@ -2203,29 +2294,26 @@
       "HTMLModelElement.environmentMap",
       "HTMLModelElement.environmentMapReady",
       "HTMLModelElement.environmentMapRotation"
-    ]
+    ],
+    "unreachable": []
   },
   "mst-content-hint": {
     "members": 1,
     "implemented": 0,
-    "missing": ["MediaStreamTrack.contentHint"]
+    "missing": ["MediaStreamTrack.contentHint"],
+    "unreachable": []
   },
   "navigation-timing": {
     "members": 48,
     "implemented": 48,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "netinfo": {
     "members": 7,
-    "implemented": 1,
-    "missing": [
-      "NavigatorNetworkInformation.connection",
-      "NetworkInformation.type",
-      "NetworkInformation.effectiveType",
-      "NetworkInformation.downlinkMax",
-      "NetworkInformation.downlink",
-      "NetworkInformation.rtt"
-    ]
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
   },
   "notifications": {
     "members": 31,
@@ -2258,49 +2346,38 @@
       "NotificationEvent.action",
       "ServiceWorkerGlobalScope.onnotificationclick",
       "ServiceWorkerGlobalScope.onnotificationclose"
-    ]
+    ],
+    "unreachable": []
   },
   "observable": {
     "members": 28,
     "implemented": 28,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "orientation-event": {
     "members": 21,
-    "implemented": 10,
-    "missing": [
-      "DeviceOrientationEvent.requestPermission",
-      "DeviceMotionEventAcceleration.x",
-      "DeviceMotionEventAcceleration.y",
-      "DeviceMotionEventAcceleration.z",
-      "DeviceMotionEventRotationRate.alpha",
-      "DeviceMotionEventRotationRate.beta",
-      "DeviceMotionEventRotationRate.gamma",
-      "DeviceMotionEvent.acceleration",
-      "DeviceMotionEvent.accelerationIncludingGravity",
-      "DeviceMotionEvent.rotationRate",
-      "DeviceMotionEvent.requestPermission"
-    ]
+    "implemented": 21,
+    "missing": [],
+    "unreachable": []
   },
   "orientation-sensor": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "OrientationSensor.quaternion",
-      "OrientationSensor.populateMatrix",
-      "AbsoluteOrientationSensor.constructor",
-      "RelativeOrientationSensor.constructor"
-    ]
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
   },
   "page-lifecycle": {
     "members": 4,
     "implemented": 2,
-    "missing": ["Document.wasDiscarded", "Client.lifecycleState"]
+    "missing": ["Document.wasDiscarded", "Client.lifecycleState"],
+    "unreachable": []
   },
   "paint-timing": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "payment-request": {
     "members": 28,
@@ -2325,17 +2402,20 @@
       "PaymentResponse.complete",
       "PaymentResponse.retry",
       "PaymentRequestUpdateEvent.updateWith"
-    ]
+    ],
+    "unreachable": []
   },
   "performance-measure-memory": {
     "members": 1,
     "implemented": 0,
-    "missing": ["Performance.measureUserAgentSpecificMemory"]
+    "missing": ["Performance.measureUserAgentSpecificMemory"],
+    "unreachable": []
   },
   "performance-timeline": {
     "members": 17,
     "implemented": 17,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "periodic-background-sync": {
     "members": 7,
@@ -2348,34 +2428,32 @@
       "PeriodicSyncManager.unregister",
       "PeriodicSyncEvent.constructor",
       "PeriodicSyncEvent.tag"
-    ]
+    ],
+    "unreachable": []
   },
   "permissions-policy": {
     "members": 6,
-    "implemented": 0,
-    "missing": [
-      "PermissionsPolicy.allowsFeature",
-      "PermissionsPolicy.features",
-      "PermissionsPolicy.allowedFeatures",
-      "PermissionsPolicy.getAllowlistForFeature",
-      "Document.permissionsPolicy",
-      "HTMLIFrameElement.permissionsPolicy"
-    ]
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
   },
   "permissions-request": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["Permissions.request"]
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
   },
   "permissions-revoke": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["Permissions.revoke"]
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
   },
   "permissions": {
     "members": 6,
     "implemented": 6,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "picture-in-picture": {
     "members": 12,
@@ -2388,22 +2466,26 @@
       "DocumentOrShadowRoot.pictureInPictureElement",
       "PictureInPictureWindow.width",
       "PictureInPictureWindow.height"
-    ]
+    ],
+    "unreachable": []
   },
   "pointer-animations": {
     "members": 3,
     "implemented": 0,
-    "missing": ["PointerTimeline.constructor", "PointerTimeline.source", "PointerTimeline.axis"]
+    "missing": ["PointerTimeline.constructor", "PointerTimeline.source", "PointerTimeline.axis"],
+    "unreachable": []
   },
   "pointerevents": {
     "members": 56,
     "implemented": 56,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "pointerlock": {
     "members": 7,
     "implemented": 7,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "portals": {
     "members": 15,
@@ -2416,40 +2498,39 @@
       "Window.portalHost",
       "PortalHost.postMessage",
       "PortalActivateEvent.adoptPredecessor"
-    ]
+    ],
+    "unreachable": []
   },
   "prerendering-revamped": {
     "members": 3,
     "implemented": 1,
-    "missing": ["Document.prerendering", "PerformanceNavigationTiming.activationStart"]
+    "missing": ["Document.prerendering", "PerformanceNavigationTiming.activationStart"],
+    "unreachable": []
   },
   "presentation-api": {
     "members": 33,
-    "implemented": 12,
-    "missing": [
-      "Navigator.presentation",
-      "Presentation.defaultRequest",
-      "Presentation.receiver",
-      "PresentationRequest.constructor",
-      "PresentationRequest.start",
-      "PresentationRequest.reconnect",
-      "PresentationRequest.getAvailability",
-      "PresentationAvailability.value",
-      "PresentationConnection.id",
-      "PresentationConnection.url",
-      "PresentationConnection.state",
-      "PresentationConnection.close",
-      "PresentationConnection.terminate",
-      "PresentationConnection.binaryType",
-      "PresentationConnection.send",
-      "PresentationReceiver.connectionList",
-      "PresentationConnectionList.connections"
+    "implemented": 21,
+    "missing": [],
+    "unreachable": [
+      "PresentationConnection.id: the host has no second display",
+      "PresentationConnection.url: the host has no second display",
+      "PresentationConnection.state: the host has no second display",
+      "PresentationConnection.close: the host has no second display",
+      "PresentationConnection.terminate: the host has no second display",
+      "PresentationConnection.binaryType: the host has no second display",
+      "PresentationConnection.send: the host has no second display",
+      "PresentationConnection.send: the host has no second display",
+      "PresentationConnection.send: the host has no second display",
+      "PresentationConnection.send: the host has no second display",
+      "PresentationReceiver.connectionList: the host has no second display",
+      "PresentationConnectionList.connections: the host has no second display"
     ]
   },
   "private-click-measurement": {
     "members": 1,
     "implemented": 0,
-    "missing": ["HTMLAnchorElement.attributionSourceId"]
+    "missing": ["HTMLAnchorElement.attributionSourceId"],
+    "unreachable": []
   },
   "prompt-api": {
     "members": 34,
@@ -2487,7 +2568,8 @@
       "LanguageModelToolError.callId",
       "LanguageModelToolError.name",
       "LanguageModelToolError.errorMessage"
-    ]
+    ],
+    "unreachable": []
   },
   "proofreader-api": {
     "members": 7,
@@ -2500,17 +2582,14 @@
       "Proofreader.includeCorrectionExplanations",
       "Proofreader.expectedInputLanguages",
       "Proofreader.correctionExplanationLanguage"
-    ]
+    ],
+    "unreachable": []
   },
   "proximity": {
     "members": 4,
-    "implemented": 0,
-    "missing": [
-      "ProximitySensor.constructor",
-      "ProximitySensor.distance",
-      "ProximitySensor.max",
-      "ProximitySensor.near"
-    ]
+    "implemented": 4,
+    "missing": [],
+    "unreachable": []
   },
   "push-api": {
     "members": 26,
@@ -2542,7 +2621,8 @@
       "PushSubscriptionChangeEvent.constructor",
       "PushSubscriptionChangeEvent.newSubscription",
       "PushSubscriptionChangeEvent.oldSubscription"
-    ]
+    ],
+    "unreachable": []
   },
   "raw-camera-access": {
     "members": 4,
@@ -2552,7 +2632,8 @@
       "XRCamera.width",
       "XRCamera.height",
       "XRWebGLBinding.getCameraImage"
-    ]
+    ],
+    "unreachable": []
   },
   "real-world-meshing": {
     "members": 7,
@@ -2564,7 +2645,8 @@
       "XRMesh.lastChangedTime",
       "XRMesh.semanticLabel",
       "XRFrame.detectedMeshes"
-    ]
+    ],
+    "unreachable": []
   },
   "remote-playback": {
     "members": 9,
@@ -2576,27 +2658,32 @@
       "RemotePlayback.prompt",
       "HTMLMediaElement.remote",
       "HTMLMediaElement.disableRemotePlayback"
-    ]
+    ],
+    "unreachable": []
   },
   "reporting": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "requestidlecallback": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "resize-observer": {
     "members": 11,
     "implemented": 11,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "resource-timing": {
     "members": 32,
     "implemented": 32,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "saa-non-cookie-storage": {
     "members": 12,
@@ -2614,17 +2701,20 @@
       "StorageAccessHandle.BroadcastChannel",
       "StorageAccessHandle.SharedWorker",
       "Document.hasUnpartitionedCookieAccess"
-    ]
+    ],
+    "unreachable": []
   },
   "savedata": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["NetworkInformationSaveData.saveData"]
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
   },
   "scheduling-apis": {
     "members": 10,
     "implemented": 10,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "screen-capture": {
     "members": 3,
@@ -2633,33 +2723,32 @@
       "MediaDevices.getDisplayMedia",
       "CaptureController.constructor",
       "CaptureController.setFocusBehavior"
-    ]
+    ],
+    "unreachable": []
   },
   "screen-orientation": {
     "members": 6,
-    "implemented": 4,
-    "missing": ["ScreenOrientation.lock", "ScreenOrientation.unlock"]
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
   },
   "screen-wake-lock": {
     "members": 6,
-    "implemented": 1,
-    "missing": [
-      "Navigator.wakeLock",
-      "WakeLock.request",
-      "WakeLockSentinel.released",
-      "WakeLockSentinel.type",
-      "WakeLockSentinel.release"
-    ]
+    "implemented": 6,
+    "missing": [],
+    "unreachable": []
   },
   "scroll-animations": {
     "members": 7,
     "implemented": 7,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "scroll-to-text-fragment": {
     "members": 1,
     "implemented": 0,
-    "missing": ["Document.fragmentDirective"]
+    "missing": ["Document.fragmentDirective"],
+    "unreachable": []
   },
   "secure-payment-confirmation": {
     "members": 2,
@@ -2667,36 +2756,36 @@
     "missing": [
       "PaymentRequest.securePaymentConfirmationAvailability",
       "PaymentRequest.getSecurePaymentConfirmationCapabilities"
-    ]
+    ],
+    "unreachable": []
   },
   "selection-api": {
     "members": 29,
     "implemented": 27,
-    "missing": ["Selection.getComposedRanges", "Selection.modify"]
+    "missing": ["Selection.getComposedRanges", "Selection.modify"],
+    "unreachable": []
   },
   "serial": {
     "members": 17,
-    "implemented": 4,
-    "missing": [
-      "Navigator.serial",
-      "WorkerNavigator.serial",
-      "Serial.getPorts",
-      "Serial.requestPort",
-      "SerialPort.connected",
-      "SerialPort.readable",
-      "SerialPort.writable",
-      "SerialPort.getInfo",
-      "SerialPort.open",
-      "SerialPort.setSignals",
-      "SerialPort.getSignals",
-      "SerialPort.close",
-      "SerialPort.forget"
+    "implemented": 8,
+    "missing": [],
+    "unreachable": [
+      "SerialPort.connected: the host has no serial port",
+      "SerialPort.readable: the host has no serial port",
+      "SerialPort.writable: the host has no serial port",
+      "SerialPort.getInfo: the host has no serial port",
+      "SerialPort.open: the host has no serial port",
+      "SerialPort.setSignals: the host has no serial port",
+      "SerialPort.getSignals: the host has no serial port",
+      "SerialPort.close: the host has no serial port",
+      "SerialPort.forget: the host has no serial port"
     ]
   },
   "server-timing": {
     "members": 5,
     "implemented": 5,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "service-workers": {
     "members": 84,
@@ -2779,7 +2868,8 @@
       "CacheStorage.open",
       "CacheStorage.delete",
       "CacheStorage.keys"
-    ]
+    ],
+    "unreachable": []
   },
   "shape-detection-api": {
     "members": 5,
@@ -2790,7 +2880,8 @@
       "BarcodeDetector.constructor",
       "BarcodeDetector.getSupportedFormats",
       "BarcodeDetector.detect"
-    ]
+    ],
+    "unreachable": []
   },
   "soft-navigations": {
     "members": 7,
@@ -2801,7 +2892,8 @@
       "PerformanceSoftNavigation.navigationType",
       "PerformanceSoftNavigation.interactionId",
       "PerformanceSoftNavigation.getLargestInteractionContentfulPaint"
-    ]
+    ],
+    "unreachable": []
   },
   "speech-api": {
     "members": 88,
@@ -2861,12 +2953,14 @@
       "SpeechSynthesisVoice.lang",
       "SpeechSynthesisVoice.localService",
       "SpeechSynthesisVoice.default"
-    ]
+    ],
+    "unreachable": []
   },
   "storage-access": {
     "members": 2,
     "implemented": 0,
-    "missing": ["Document.hasStorageAccess", "Document.requestStorageAccess"]
+    "missing": ["Document.hasStorageAccess", "Document.requestStorageAccess"],
+    "unreachable": []
   },
   "storage-buckets": {
     "members": 13,
@@ -2885,17 +2979,20 @@
       "StorageBucket.indexedDB",
       "StorageBucket.caches",
       "StorageBucket.getDirectory"
-    ]
+    ],
+    "unreachable": []
   },
   "storage": {
     "members": 4,
     "implemented": 4,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "streams": {
     "members": 59,
     "implemented": 59,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "svg-animations": {
     "members": 19,
@@ -2917,12 +3014,14 @@
       "SVGSVGElement.animationsPaused",
       "SVGSVGElement.getCurrentTime",
       "SVGSVGElement.setCurrentTime"
-    ]
+    ],
+    "unreachable": []
   },
   "svg-paths": {
     "members": 8,
     "implemented": 8,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "text-detection-api": {
     "members": 4,
@@ -2932,12 +3031,14 @@
       "TextDetector.availability",
       "TextDetector.create",
       "TextDetector.detect"
-    ]
+    ],
+    "unreachable": []
   },
   "touch-events": {
     "members": 31,
     "implemented": 31,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "translation-api": {
     "members": 14,
@@ -2957,7 +3058,8 @@
       "LanguageDetector.expectedInputLanguages",
       "LanguageDetector.measureInputUsage",
       "LanguageDetector.inputQuota"
-    ]
+    ],
+    "unreachable": []
   },
   "trust-token-api": {
     "members": 4,
@@ -2967,12 +3069,14 @@
       "XMLHttpRequest.setPrivateToken",
       "Document.hasPrivateToken",
       "Document.hasRedemptionRecord"
-    ]
+    ],
+    "unreachable": []
   },
   "trusted-types": {
     "members": 21,
     "implemented": 21,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "ua-client-hints": {
     "members": 6,
@@ -2984,48 +3088,31 @@
       "NavigatorUAData.getHighEntropyValues",
       "NavigatorUAData.toJSON",
       "NavigatorUA.userAgentData"
-    ]
+    ],
+    "unreachable": []
   },
   "uievents": {
     "members": 34,
     "implemented": 34,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "url": {
     "members": 27,
     "implemented": 27,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "urlpattern": {
     "members": 13,
     "implemented": 13,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "usb": {
     "members": 79,
-    "implemented": 4,
+    "implemented": 26,
     "missing": [
-      "USB.getDevices",
-      "USB.requestDevice",
-      "Navigator.usb",
-      "WorkerNavigator.usb",
-      "USBInTransferResult.constructor",
-      "USBInTransferResult.data",
-      "USBInTransferResult.status",
-      "USBOutTransferResult.constructor",
-      "USBOutTransferResult.bytesWritten",
-      "USBOutTransferResult.status",
-      "USBIsochronousInTransferPacket.constructor",
-      "USBIsochronousInTransferPacket.data",
-      "USBIsochronousInTransferPacket.status",
-      "USBIsochronousInTransferResult.constructor",
-      "USBIsochronousInTransferResult.data",
-      "USBIsochronousInTransferResult.packets",
-      "USBIsochronousOutTransferPacket.constructor",
-      "USBIsochronousOutTransferPacket.bytesWritten",
-      "USBIsochronousOutTransferPacket.status",
-      "USBIsochronousOutTransferResult.constructor",
-      "USBIsochronousOutTransferResult.packets",
       "USBDevice.usbVersionMajor",
       "USBDevice.usbVersionMinor",
       "USBDevice.usbVersionSubminor",
@@ -3078,19 +3165,21 @@
       "USBEndpoint.endpointNumber",
       "USBEndpoint.direction",
       "USBEndpoint.type",
-      "USBEndpoint.packetSize",
-      "USBPermissionResult.devices"
-    ]
+      "USBEndpoint.packetSize"
+    ],
+    "unreachable": []
   },
   "user-timing": {
     "members": 7,
     "implemented": 7,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "vibration": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["Navigator.vibrate"]
+    "implemented": 1,
+    "missing": [],
+    "unreachable": []
   },
   "video-rvfc": {
     "members": 2,
@@ -3098,24 +3187,20 @@
     "missing": [
       "HTMLVideoElement.requestVideoFrameCallback",
       "HTMLVideoElement.cancelVideoFrameCallback"
-    ]
+    ],
+    "unreachable": []
   },
   "virtual-keyboard": {
     "members": 7,
-    "implemented": 1,
-    "missing": [
-      "Navigator.virtualKeyboard",
-      "VirtualKeyboard.show",
-      "VirtualKeyboard.hide",
-      "VirtualKeyboard.boundingRect",
-      "VirtualKeyboard.overlaysContent",
-      "ElementContentEditable.virtualKeyboardPolicy"
-    ]
+    "implemented": 7,
+    "missing": [],
+    "unreachable": []
   },
   "wai-aria": {
     "members": 53,
     "implemented": 52,
-    "missing": ["ARIANotifyMixin.ariaNotify"]
+    "missing": ["ARIANotifyMixin.ariaNotify"],
+    "unreachable": []
   },
   "wasm-js-api": {
     "members": 29,
@@ -3149,12 +3234,14 @@
       "Exception.getArg",
       "Exception.is",
       "Exception.stack"
-    ]
+    ],
+    "unreachable": []
   },
   "wasm-web-api": {
     "members": 2,
     "implemented": 0,
-    "missing": ["WebAssembly.compileStreaming", "WebAssembly.instantiateStreaming"]
+    "missing": ["WebAssembly.compileStreaming", "WebAssembly.instantiateStreaming"],
+    "unreachable": []
   },
   "web-animations-2": {
     "members": 31,
@@ -3180,12 +3267,14 @@
       "AnimationNodeList.item",
       "SequenceEffect.constructor",
       "SequenceEffect.clone"
-    ]
+    ],
+    "unreachable": []
   },
   "web-animations": {
     "members": 36,
     "implemented": 36,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "web-app-launch": {
     "members": 4,
@@ -3195,7 +3284,8 @@
       "LaunchParams.files",
       "Window.launchQueue",
       "LaunchQueue.setConsumer"
-    ]
+    ],
+    "unreachable": []
   },
   "web-based-payment-handler": {
     "members": 21,
@@ -3222,43 +3312,32 @@
       "PaymentRequestEvent.changeShippingAddress",
       "PaymentRequestEvent.changeShippingOption",
       "PaymentRequestEvent.respondWith"
-    ]
+    ],
+    "unreachable": []
   },
   "web-locks": {
     "members": 6,
     "implemented": 6,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "web-nfc": {
     "members": 19,
-    "implemented": 4,
-    "missing": [
-      "NDEFMessage.constructor",
-      "NDEFMessage.records",
-      "NDEFRecord.constructor",
-      "NDEFRecord.recordType",
-      "NDEFRecord.mediaType",
-      "NDEFRecord.id",
-      "NDEFRecord.data",
-      "NDEFRecord.encoding",
-      "NDEFRecord.lang",
-      "NDEFRecord.toRecords",
-      "NDEFReader.constructor",
-      "NDEFReader.scan",
-      "NDEFReader.write",
-      "NDEFReader.makeReadOnly",
-      "NDEFReadingEvent.message"
-    ]
+    "implemented": 19,
+    "missing": [],
+    "unreachable": []
   },
   "web-otp": {
     "members": 1,
     "implemented": 0,
-    "missing": ["OTPCredential.code"]
+    "missing": ["OTPCredential.code"],
+    "unreachable": []
   },
   "web-share": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["Navigator.share", "Navigator.canShare"]
+    "implemented": 2,
+    "missing": [],
+    "unreachable": []
   },
   "webaudio": {
     "members": 213,
@@ -3454,7 +3533,8 @@
       "AudioPlaybackStats.minimumLatency",
       "AudioPlaybackStats.maximumLatency",
       "AudioPlaybackStats.resetLatency"
-    ]
+    ],
+    "unreachable": []
   },
   "webauthn": {
     "members": 22,
@@ -3482,7 +3562,8 @@
       "AuthenticatorAssertionResponse.authenticatorData",
       "AuthenticatorAssertionResponse.signature",
       "AuthenticatorAssertionResponse.userHandle"
-    ]
+    ],
+    "unreachable": []
   },
   "webcodecs": {
     "members": 106,
@@ -3588,22 +3669,26 @@
       "ImageTrack.frameCount",
       "ImageTrack.repetitionCount",
       "ImageTrack.selected"
-    ]
+    ],
+    "unreachable": []
   },
   "webcrypto-modern-algos": {
     "members": 7,
     "implemented": 7,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "webcrypto": {
     "members": 20,
     "implemented": 20,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "webdriver": {
     "members": 1,
     "implemented": 0,
-    "missing": ["NavigatorAutomationInformation.webdriver"]
+    "missing": ["NavigatorAutomationInformation.webdriver"],
+    "unreachable": []
   },
   "webgl1": {
     "members": 452,
@@ -3759,7 +3844,8 @@
       "WebGLRenderingContextOverloads.uniformMatrix2fv",
       "WebGLRenderingContextOverloads.uniformMatrix3fv",
       "WebGLRenderingContextOverloads.uniformMatrix4fv"
-    ]
+    ],
+    "unreachable": []
   },
   "webgl2": {
     "members": 390,
@@ -3871,7 +3957,8 @@
       "WebGL2RenderingContextOverloads.uniformMatrix3fv",
       "WebGL2RenderingContextOverloads.uniformMatrix4fv",
       "WebGL2RenderingContextOverloads.readPixels"
-    ]
+    ],
+    "unreachable": []
   },
   "webgpu": {
     "members": 190,
@@ -4034,12 +4121,14 @@
       "GPUInternalError.constructor",
       "GPUDevice.pushErrorScope",
       "GPUDevice.popErrorScope"
-    ]
+    ],
+    "unreachable": []
   },
   "webidl": {
     "members": 32,
     "implemented": 32,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "webmcp": {
     "members": 21,
@@ -4059,27 +4148,25 @@
       "Tool.source",
       "Tool.origin",
       "Tool.annotations"
-    ]
+    ],
+    "unreachable": []
   },
   "webmidi": {
     "members": 24,
-    "implemented": 9,
-    "missing": [
-      "Navigator.requestMIDIAccess",
-      "MIDIAccess.inputs",
-      "MIDIAccess.outputs",
-      "MIDIAccess.sysexEnabled",
-      "MIDIPort.id",
-      "MIDIPort.manufacturer",
-      "MIDIPort.name",
-      "MIDIPort.type",
-      "MIDIPort.version",
-      "MIDIPort.state",
-      "MIDIPort.connection",
-      "MIDIPort.open",
-      "MIDIPort.close",
-      "MIDIOutput.send",
-      "MIDIOutput.clear"
+    "implemented": 13,
+    "missing": [],
+    "unreachable": [
+      "MIDIPort.id: the host has no MIDI port",
+      "MIDIPort.manufacturer: the host has no MIDI port",
+      "MIDIPort.name: the host has no MIDI port",
+      "MIDIPort.type: the host has no MIDI port",
+      "MIDIPort.version: the host has no MIDI port",
+      "MIDIPort.state: the host has no MIDI port",
+      "MIDIPort.connection: the host has no MIDI port",
+      "MIDIPort.open: the host has no MIDI port",
+      "MIDIPort.close: the host has no MIDI port",
+      "MIDIOutput.send: the host has no MIDI port",
+      "MIDIOutput.clear: the host has no MIDI port"
     ]
   },
   "webnn": {
@@ -4207,7 +4294,8 @@
       "MLGraphBuilder.transpose",
       "MLGraphBuilder.triangular",
       "MLGraphBuilder.where"
-    ]
+    ],
+    "unreachable": []
   },
   "webrtc-encoded-transform": {
     "members": 32,
@@ -4239,7 +4327,8 @@
       "RTCRtpScriptTransformer.options",
       "RTCTransformEvent.transformer",
       "KeyFrameRequestEvent.rid"
-    ]
+    ],
+    "unreachable": []
   },
   "webrtc-extensions": {
     "members": 17,
@@ -4255,7 +4344,8 @@
       "RTCPeerConnection.startDiagnosticLogging",
       "RTCPeerConnection.stopDiagnosticLogging",
       "RTCPeerConnection.cancelDiagnosticLogging"
-    ]
+    ],
+    "unreachable": []
   },
   "webrtc-ice": {
     "members": 7,
@@ -4266,7 +4356,8 @@
       "RTCIceTransport.start",
       "RTCIceTransport.stop",
       "RTCIceTransport.addRemoteCandidate"
-    ]
+    ],
+    "unreachable": []
   },
   "webrtc-identity": {
     "members": 13,
@@ -4284,12 +4375,14 @@
       "RTCIdentityAssertion.name",
       "RTCError.httpRequestStatusCode",
       "MediaStreamTrack.isolated"
-    ]
+    ],
+    "unreachable": []
   },
   "webrtc-priority": {
     "members": 1,
     "implemented": 0,
-    "missing": ["RTCDataChannel.priority"]
+    "missing": ["RTCDataChannel.priority"],
+    "unreachable": []
   },
   "webrtc": {
     "members": 170,
@@ -4414,12 +4507,14 @@
       "RTCError.sctpCauseCode",
       "RTCError.receivedAlert",
       "RTCError.sentAlert"
-    ]
+    ],
+    "unreachable": []
   },
   "websockets": {
     "members": 21,
     "implemented": 21,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   },
   "webtransport": {
     "members": 42,
@@ -4467,7 +4562,8 @@
       "WebTransportError.constructor",
       "WebTransportError.source",
       "WebTransportError.streamErrorCode"
-    ]
+    ],
+    "unreachable": []
   },
   "webvtt": {
     "members": 21,
@@ -4494,7 +4590,8 @@
       "VTTRegion.viewportAnchorX",
       "VTTRegion.viewportAnchorY",
       "VTTRegion.scroll"
-    ]
+    ],
+    "unreachable": []
   },
   "webxr-ar-module": {
     "members": 3,
@@ -4503,7 +4600,8 @@
       "XRSession.environmentBlendMode",
       "XRSession.interactionMode",
       "XRView.isFirstPersonObserver"
-    ]
+    ],
+    "unreachable": []
   },
   "webxr-depth-sensing": {
     "members": 20,
@@ -4529,17 +4627,20 @@
       "XRGPUDepthInformation.texture",
       "XRGPUDepthInformation.getViewDescriptor",
       "XRGPUBinding.getDepthInformation"
-    ]
+    ],
+    "unreachable": []
   },
   "webxr-dom-overlays": {
     "members": 2,
     "implemented": 1,
-    "missing": ["XRSession.domOverlayState"]
+    "missing": ["XRSession.domOverlayState"],
+    "unreachable": []
   },
   "webxr-gamepads-module": {
     "members": 1,
     "implemented": 0,
-    "missing": ["XRInputSource.gamepad"]
+    "missing": ["XRInputSource.gamepad"],
+    "unreachable": []
   },
   "webxr-hand-input": {
     "members": 9,
@@ -4554,7 +4655,8 @@
       "XRFrame.fillJointRadii",
       "XRFrame.fillPoses",
       "XRJointPose.radius"
-    ]
+    ],
+    "unreachable": []
   },
   "webxr-hit-test": {
     "members": 14,
@@ -4573,7 +4675,8 @@
       "XRRay.origin",
       "XRRay.direction",
       "XRRay.matrix"
-    ]
+    ],
+    "unreachable": []
   },
   "webxr-lighting-estimation": {
     "members": 9,
@@ -4587,7 +4690,8 @@
       "XRSession.preferredReflectionFormat",
       "XRFrame.getLightEstimate",
       "XRWebGLBinding.getReflectionCubeMap"
-    ]
+    ],
+    "unreachable": []
   },
   "webxr-plane-detection": {
     "members": 8,
@@ -4600,7 +4704,8 @@
       "XRPlane.semanticLabel",
       "XRFrame.detectedPlanes",
       "XRSession.initiateRoomCapture"
-    ]
+    ],
+    "unreachable": []
   },
   "webxr-webgpu-binding": {
     "members": 15,
@@ -4621,7 +4726,8 @@
       "XRGPUBinding.getSubImage",
       "XRGPUBinding.getViewSubImage",
       "XRGPUBinding.getPreferredColorFormat"
-    ]
+    ],
+    "unreachable": []
   },
   "webxr": {
     "members": 98,
@@ -4696,7 +4802,8 @@
       "XRInputSourcesChangeEvent.added",
       "XRInputSourcesChangeEvent.removed",
       "XRPermissionStatus.granted"
-    ]
+    ],
+    "unreachable": []
   },
   "webxrlayers": {
     "members": 68,
@@ -4763,7 +4870,8 @@
       "XRMediaBinding.createFisheyeLayer",
       "XRRenderState.layers",
       "XRSession.maxRenderLayers"
-    ]
+    ],
+    "unreachable": []
   },
   "window-controls-overlay": {
     "members": 7,
@@ -4772,29 +4880,14 @@
       "Navigator.windowControlsOverlay",
       "WindowControlsOverlay.visible",
       "WindowControlsOverlay.getTitlebarAreaRect"
-    ]
+    ],
+    "unreachable": []
   },
   "window-management": {
     "members": 20,
-    "implemented": 4,
-    "missing": [
-      "Window.getScreenDetails",
-      "Window.minimize",
-      "Window.maximize",
-      "Window.restore",
-      "Window.setResizable",
-      "Window.alwaysOnTopPopup",
-      "ScreenDetails.screens",
-      "ScreenDetails.currentScreen",
-      "ScreenDetailed.availLeft",
-      "ScreenDetailed.availTop",
-      "ScreenDetailed.left",
-      "ScreenDetailed.top",
-      "ScreenDetailed.isPrimary",
-      "ScreenDetailed.isInternal",
-      "ScreenDetailed.devicePixelRatio",
-      "ScreenDetailed.label"
-    ]
+    "implemented": 20,
+    "missing": [],
+    "unreachable": []
   },
   "writing-assistance-apis": {
     "members": 42,
@@ -4841,11 +4934,13 @@
       "Rewriter.measureInputUsage",
       "Rewriter.inputQuota",
       "DestroyableModel.destroy"
-    ]
+    ],
+    "unreachable": []
   },
   "xhr": {
     "members": 47,
     "implemented": 47,
-    "missing": []
+    "missing": [],
+    "unreachable": []
   }
 }

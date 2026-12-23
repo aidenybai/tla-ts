@@ -47,7 +47,9 @@ UserHit(s, id, x, y) ==
       node == IF hits.nodes = <<>> THEN Null ELSE hits.nodes[1]
       frame == IF node = Null THEN 0 ELSE WebFrameOf(s, node)
       at == UserInFrame(UserFrameAt(hits.s, node), x, y)
-  IN IF frame = 0 THEN [s |-> hits.s, id |-> id, node |-> node, x |-> x, y |-> y] ELSE UserHit(at.s, frame, at.x, at.y)
+      size == CssViewOf(at.s, WebPageAt(at.s, frame).document)
+      isInside == ~NumLess(at.x, PosZero) /\ ~NumLess(at.y, PosZero) /\ NumLess(at.x, size[1]) /\ NumLess(at.y, size[2])
+  IN IF (IF frame = 0 THEN TRUE ELSE ~isInside) THEN [s |-> hits.s, id |-> id, node |-> node, x |-> x, y |-> y] ELSE UserHit(at.s, frame, at.x, at.y)
 \* What a pointer is over. While a mouse's or a pen's buttons are down, that is in the frame where they went down, whose document element stands for what is outside.
 UserFind(s, pointer) ==
   LET home == pointer.home

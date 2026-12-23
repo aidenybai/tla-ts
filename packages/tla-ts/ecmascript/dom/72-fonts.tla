@@ -364,7 +364,6 @@ FontEvent(s, task) ==
       s1 == FontTell(SetSlots(s, task.set, [loaded |-> <<>>, failed |-> <<>>]), task.set, task.type, slots.loaded)
   IN IF task.type = N("loading") THEN FontTell(s, task.set, task.type, <<>>) ELSE IF slots.failed = <<>> THEN s1 ELSE FontTell(s1, task.set, N("loadingerror"), slots.failed)
 WebLike_FontFaceSetLoadEvent == "Event"
-FontFaceSetLoadEvent_new(s, this, a) == WebEventNew(s, this, a)
 FontFaceSetLoadEvent_get_fontfaces(s, this) == WebKeptArray(s, this, "fontfaces", WebFieldOr(O(s, this).slots.init, "fontfaces", <<>>))
 
 \* Matching (CSS Fonts 4 §5). A wish is [families, weight, width, slope], whose slope is [kind, n] with an angle for an oblique one.

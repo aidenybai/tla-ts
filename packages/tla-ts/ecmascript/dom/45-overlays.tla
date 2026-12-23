@@ -119,7 +119,8 @@ WebShowPopover(s, element, throws, source) ==
 WebAutofocused(s, inside) ==
   LET found == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
   IN IF found = <<>> THEN Null ELSE WebFocusArea(s, found[1])
-WebPopoverFocus(s, element) ==
+WebPopoverFocus(s, element) == IF FocusMay(s, WebPageOfNode(s, element)) THEN WebPopoverFocused(s, element) ELSE s
+WebPopoverFocused(s, element) ==
   LET control == IF WebHasAttr(s, element, N("autofocus")) THEN element ELSE WebAutofocused(s, element) IN
   IF WebIsHtml(s, element, {N("dialog")}) THEN WebDialogFocus(s, element) ELSE IF control = Null THEN s ELSE WebFocusBack(s, control)
 WebSourceOf(options) == IF "source" \in DOMAIN options THEN options["source"] ELSE Null
@@ -152,7 +153,8 @@ WebDropPopover(s, element) ==
 
 \* Dialogs.
 WebTabIndex(s, element) == LET n == WebAttrOrAbsent(s, element, N("tabindex")) IN IF n = Absent THEN PosZero ELSE LET v == WebParseInteger(n) IN IF v = Absent THEN PosZero ELSE v
-WebDialogFocus(s, dialog) ==
+WebDialogFocus(s, dialog) == IF FocusMay(s, WebPageOfNode(s, dialog)) THEN WebDialogFocused(s, dialog) ELSE s
+WebDialogFocused(s, dialog) ==
   LET inside == IF WebShadowOf(s, dialog) = Null THEN dialog ELSE WebShadowOf(s, dialog)
       Area(x) == IF ~WebIs(s, x, "Element") THEN Null ELSE IF WebDelegates(s, x) THEN WebFocusArea(s, x) ELSE IF NumLess(WebTabIndex(s, x), PosZero) THEN Null ELSE WebFocusArea(s, x)
       areas == SelectSeq(WebDescendants(s, inside), LAMBDA x : Area(x) # Null)

@@ -3,6 +3,8 @@
 ViewGiven(got, target, v) ==
   LET units == LayoutUnits(v.value) IN IF v = Absent THEN Absent ELSE IF ~NumIsFinite(v.value) THEN 0 ELSE IF WebIs(got.s, target, "Document") THEN units ELSE ViewZoomed(got, target, units)
 ViewResult(s, isInterrupted) == WebRecord(s, <<<<SV("interrupted"), Bool(isInterrupted)>>>>)
+\* The promise that an operation gives of a result or the promise of one.
+ViewAnswer(r) == LET promise == StreamResolved(r.s, Val(r)) IN IF IsPromise(r.s, Val(r)) THEN r ELSE Ok(promise.s, promise.v)
 ViewScrolled(s) == LET made == ViewResult(s, FALSE) IN Ok(made.s, made.v)
 \* Ends a target's smooth scroll before another one.
 ViewHalt(s, target) ==
@@ -58,7 +60,7 @@ ViewScrollArgs(s, this, a, isBy) ==
       left == IF Len(a) = 1 THEN WebFieldOr(options, "left", Absent) ELSE a[1]
       top == IF Len(a) = 1 THEN WebFieldOr(options, "top", Absent) ELSE a[2]
       Side(v, now) == LET given == ViewGiven(now.got, this, v) IN IF given = Absent THEN Absent ELSE IF isBy THEN now.at + given ELSE given
-  IN ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto"))
+  IN ViewAnswer(ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto")))
 Element_scroll(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
 Element_scrollTo(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
 Element_scrollBy(s, this, a) == ViewScrollArgs(s, this, a, TRUE)
@@ -153,7 +155,7 @@ Element_scrollIntoView(s, this, a) ==
       how == IF isBoolean THEN [block |-> IF arg = True THEN "start" ELSE "end", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]
              ELSE [block |-> Mode(WebFieldOr(arg, "block", SV("start")).value), inline |-> Mode(WebFieldOr(arg, "inline", SV("nearest")).value), behavior |-> WebFieldOr(arg, "behavior", SV("auto")).value,
                    isNearest |-> WebFieldOr(arg, "container", SV("all")) = SV("nearest")]
-  IN ViewShow(s, this, how)
+  IN ViewAnswer(ViewShow(s, this, how))
 ViewShow(s, this, how) ==
   LET got == ViewOf(s, this)
       around == ViewBounds(ViewBoxes(got, got.own))

@@ -2228,6 +2228,7 @@ RECURSIVE WebNamedElements(_, _)
 RECURSIVE Document_names(_, _)
 RECURSIVE Document_named(_, _, _)
 RECURSIVE WebIsWindowNamed(_, _, _)
+RECURSIVE WebFrameNamed(_, _, _)
 RECURSIVE WebWindowNamed(_, _)
 RECURSIVE Document_getElementsByName(_, _, _)
 RECURSIVE WebIsLowerAlpha(_)
@@ -2703,6 +2704,7 @@ RECURSIVE WebFocusBack(_, _)
 RECURSIVE WebShowPopover(_, _, _, _)
 RECURSIVE WebAutofocused(_, _)
 RECURSIVE WebPopoverFocus(_, _)
+RECURSIVE WebPopoverFocused(_, _)
 RECURSIVE WebSourceOf(_)
 RECURSIVE HTMLElement_showPopover(_, _, _)
 RECURSIVE HTMLElement_hidePopover(_, _, _)
@@ -2712,6 +2714,7 @@ RECURSIVE WebPopoverChanged(_, _, _)
 RECURSIVE WebDropPopover(_, _)
 RECURSIVE WebTabIndex(_, _)
 RECURSIVE WebDialogFocus(_, _)
+RECURSIVE WebDialogFocused(_, _)
 RECURSIVE WebIsOpen(_, _)
 RECURSIVE WebOpenDialog(_, _, _, _)
 RECURSIVE HTMLDialogElement_show(_, _, _)
@@ -2884,8 +2887,6 @@ RECURSIVE WebFetchGot(_, _)
 RECURSIVE Window_fetchLater(_, _, _)
 RECURSIVE WebRunLater(_, _)
 RECURSIVE FetchLaterResult_get_activated(_, _)
-RECURSIVE PolicyFrom(_, _)
-RECURSIVE PolicyAllows(_, _, _)
 RECURSIVE FullOf(_, _)
 RECURSIVE FullMay(_, _)
 RECURSIVE FullIsFit(_, _)
@@ -2910,7 +2911,46 @@ RECURSIVE Document_get_fullscreenEnabled(_, _)
 RECURSIVE Document_get_fullscreen(_, _)
 RECURSIVE DocumentOrShadowRoot_get_fullscreenElement(_, _)
 RECURSIVE FullMatches(_, _)
+RECURSIVE PolicyFrom(_, _, _)
+RECURSIVE PolicyIsWord(_)
+RECURSIVE PolicyItems(_, _, _)
+RECURSIVE PolicyIsSource(_)
+RECURSIVE PolicyMember(_)
+RECURSIVE PolicyRead(_, _)
+RECURSIVE PolicyDeclared(_)
+RECURSIVE PolicyEntry(_, _, _, _)
+RECURSIVE PolicyIsAt(_, _)
+RECURSIVE PolicyMatches(_, _, _)
+RECURSIVE PolicyInherited(_, _, _, _, _)
+RECURSIVE PolicyInherits(_, _, _, _)
+RECURSIVE PolicyValue(_, _, _, _, _)
+RECURSIVE PolicyAllowsAt(_, _, _, _, _)
+RECURSIVE PolicyAllows(_, _, _)
+RECURSIVE PolicyUse(_, _, _)
+RECURSIVE Document_get_permissionsPolicy(_, _)
+RECURSIVE HTMLIFrameElement_get_permissionsPolicy(_, _)
+RECURSIVE PolicyHome(_, _)
+RECURSIVE PolicyShows(_, _, _, _)
+RECURSIVE PermissionsPolicy_allowsFeature(_, _, _)
+RECURSIVE PermissionsPolicy_features(_, _, _)
+RECURSIVE PermissionsPolicy_allowedFeatures(_, _, _)
+RECURSIVE PermissionsPolicy_getAllowlistForFeature(_, _, _)
 RECURSIVE HtmlTable(_, _, _)
+RECURSIVE PermissionKey(_, _)
+RECURSIVE PermissionAt(_, _, _)
+RECURSIVE PermissionState(_, _)
+RECURSIVE PermissionIsGiven(_, _, _)
+RECURSIVE PermissionSet(_, _, _, _)
+RECURSIVE PermissionNameOf(_, _)
+RECURSIVE PermissionInterface(_)
+RECURSIVE Permissions_query(_, _, _)
+RECURSIVE Permissions_request(_, _, _)
+RECURSIVE Permissions_revoke(_, _, _)
+RECURSIVE PermissionStatus_get_state(_, _)
+RECURSIVE PermissionStatus_get_name(_, _)
+RECURSIVE BluetoothPermissionResult_get_devices(_, _)
+RECURSIVE USBPermissionResult_get_devices(_, _)
+RECURSIVE BluetoothLEScanPermissionResult_get_scans(_, _)
 RECURSIVE WebTableRows(_, _)
 RECURSIVE WebChildrenNamed(_, _, _)
 RECURSIVE WebTableNodes(_, _, _)
@@ -3648,6 +3688,7 @@ RECURSIVE WebMoveFocus(_, _)
 RECURSIVE FocusFront(_, _)
 RECURSIVE FocusBehind(_, _)
 RECURSIVE FocusSoon(_, _)
+RECURSIVE FocusMay(_, _)
 RECURSIVE HTMLOrSVGOrMathMLElement_focus(_, _, _)
 RECURSIVE WebFocusOn(_, _, _)
 RECURSIVE WebFocusSelects(_, _)
@@ -4877,6 +4918,7 @@ RECURSIVE CssReady(_, _)
 RECURSIVE CssRegistry(_)
 RECURSIVE CssReadyFor(_, _, _)
 RECURSIVE CssViewOf(_, _)
+RECURSIVE CssViewSize(_, _)
 RECURSIVE CssPixels(_)
 RECURSIVE CssInlineOf(_, _)
 RECURSIVE CssNamesHost(_)
@@ -5297,7 +5339,6 @@ RECURSIVE FontIsPending(_, _)
 RECURSIVE FontSetRest(_, _)
 RECURSIVE FontTell(_, _, _, _)
 RECURSIVE FontEvent(_, _)
-RECURSIVE FontFaceSetLoadEvent_new(_, _, _)
 RECURSIVE FontFaceSetLoadEvent_get_fontfaces(_, _)
 RECURSIVE FontPercent(_)
 RECURSIVE FontWeightOf(_)
@@ -5845,8 +5886,6 @@ RECURSIVE Screen_get_colorDepth(_, _)
 RECURSIVE Screen_get_pixelDepth(_, _)
 RECURSIVE Screen_get_isExtended(_, _)
 RECURSIVE Screen_get_orientation(_, _)
-RECURSIVE ScreenOrientation_get_type(_, _)
-RECURSIVE ScreenOrientation_get_angle(_, _)
 RECURSIVE ShapeGot(_, _)
 RECURSIVE ShapeSpace(_, _)
 RECURSIVE ShapeIsSized(_, _)
@@ -6021,6 +6060,7 @@ RECURSIVE ViewLoad(_, _)
 RECURSIVE ViewObserved(_)
 RECURSIVE ViewGiven(_, _, _)
 RECURSIVE ViewResult(_, _)
+RECURSIVE ViewAnswer(_)
 RECURSIVE ViewScrolled(_)
 RECURSIVE ViewHalt(_, _)
 RECURSIVE ViewMove(_, _, _, _, _, _)
@@ -6950,6 +6990,209 @@ RECURSIVE XMLHttpRequest_get_responseText(_, _)
 RECURSIVE XhrDocument(_, _)
 RECURSIVE XMLHttpRequest_get_responseXML(_, _)
 RECURSIVE XMLHttpRequest_get_response(_, _)
+RECURSIVE BluetoothIsUuid(_)
+RECURSIVE BluetoothAlias(_)
+RECURSIVE BluetoothNumbered(_)
+RECURSIVE BluetoothResolve(_, _)
+RECURSIVE BluetoothService(_)
+RECURSIVE BluetoothAnswer(_, _)
+RECURSIVE BluetoothUUID_getService(_, _, _)
+RECURSIVE BluetoothUUID_getCharacteristic(_, _, _)
+RECURSIVE BluetoothUUID_getDescriptor(_, _, _)
+RECURSIVE BluetoothUUID_canonicalUUID(_, _, _)
+RECURSIVE BluetoothData(_, _)
+RECURSIVE BluetoothFault(_)
+RECURSIVE BluetoothMakers(_, _)
+RECURSIVE BluetoothServices(_, _)
+RECURSIVE BluetoothFilter(_, _)
+RECURSIVE BluetoothThrow(_, _)
+RECURSIVE Navigator_get_bluetooth(_, _)
+RECURSIVE Bluetooth_get_referringDevice(_, _)
+RECURSIVE Bluetooth_getAvailability(_, _, _)
+RECURSIVE Bluetooth_getDevices(_, _, _)
+RECURSIVE Bluetooth_requestDevice(_, _, _)
+RECURSIVE Bluetooth_requestLEScan(_, _, _)
+RECURSIVE BluetoothDataPut(_, _, _)
+RECURSIVE BluetoothDataFilter_new(_, _, _)
+RECURSIVE BluetoothMapPut(_, _, _)
+RECURSIVE BluetoothManufacturerDataFilter_new(_, _, _)
+RECURSIVE BluetoothServiceDataFilter_new(_, _, _)
+RECURSIVE BluetoothLEScanFilter_new(_, _, _)
+RECURSIVE DeviceIsLive(_, _)
+RECURSIVE DeviceIsHidden(_, _)
+RECURSIVE DeviceOwner(_, _)
+RECURSIVE DeviceHasFocus(_, _)
+RECURSIVE DeviceAfter(_, _, _)
+RECURSIVE DeviceAnswer(_, _)
+RECURSIVE DeviceRefusal(_, _, _)
+RECURSIVE DeviceRefused(_, _)
+RECURSIVE DeviceBad(_)
+RECURSIVE DeviceFireLater(_, _, _)
+RECURSIVE DeviceList(_, _)
+RECURSIVE DeviceRunTask(_, _)
+RECURSIVE Navigator_getBattery(_, _, _)
+RECURSIVE BatteryManager_get_charging(_, _)
+RECURSIVE BatteryManager_get_chargingTime(_, _)
+RECURSIVE BatteryManager_get_dischargingTime(_, _)
+RECURSIVE BatteryManager_get_level(_, _)
+RECURSIVE Navigator_get_wakeLock(_, _)
+RECURSIVE WakeLock_request(_, _, _)
+RECURSIVE WakeGot(_, _)
+RECURSIVE WakeFree(_, _)
+RECURSIVE WakeFreeAll(_, _)
+RECURSIVE WakeLockSentinel_get_released(_, _)
+RECURSIVE WakeLockSentinel_get_type(_, _)
+RECURSIVE WakeLockSentinel_release(_, _, _)
+RECURSIVE BadgeSet(_, _)
+RECURSIVE NavigatorBadge_setAppBadge(_, _, _)
+RECURSIVE NavigatorBadge_clearAppBadge(_, _, _)
+RECURSIVE ShareIsWell(_, _, _)
+RECURSIVE Navigator_canShare(_, _, _)
+RECURSIVE Navigator_share(_, _, _)
+RECURSIVE ShareGot(_, _)
+RECURSIVE IdleDetector_new(_, _, _)
+RECURSIVE IdleDetector_get_userState(_, _)
+RECURSIVE IdleDetector_get_screenState(_, _)
+RECURSIVE IdleDetector_requestPermission(_, _, _)
+RECURSIVE IdleDetector_start(_, _, _)
+RECURSIVE IdleGot(_, _)
+RECURSIVE DeviceAborted(_, _)
+RECURSIVE Navigator_get_devicePosture(_, _)
+RECURSIVE DevicePosture_get_type(_, _)
+RECURSIVE DevicePostureSet(_, _)
+RECURSIVE Navigator_get_keyboard(_, _)
+RECURSIVE Keyboard_lock(_, _, _)
+RECURSIVE KeyboardGot(_, _)
+RECURSIVE Keyboard_unlock(_, _, _)
+RECURSIVE Keyboard_getLayoutMap(_, _, _)
+RECURSIVE Navigator_get_virtualKeyboard(_, _)
+RECURSIVE VirtualKeyboard_show(_, _, _)
+RECURSIVE VirtualKeyboard_hide(_, _, _)
+RECURSIVE VirtualKeyboard_get_boundingRect(_, _)
+RECURSIVE VirtualKeyboard_get_overlaysContent(_, _)
+RECURSIVE VirtualKeyboard_set_overlaysContent(_, _, _)
+RECURSIVE ElementContentEditable_get_virtualKeyboardPolicy(_, _)
+RECURSIVE ElementContentEditable_set_virtualKeyboardPolicy(_, _, _)
+RECURSIVE Navigator_vibrate(_, _, _)
+RECURSIVE Navigator_get_contacts(_, _)
+RECURSIVE ContactsManager_getProperties(_, _, _)
+RECURSIVE ContactsManager_select(_, _, _)
+RECURSIVE NavigatorNetworkInformation_get_connection(_, _)
+RECURSIVE NetworkInformation_get_type(_, _)
+RECURSIVE NetworkInformation_get_effectiveType(_, _)
+RECURSIVE NetworkInformation_get_downlinkMax(_, _)
+RECURSIVE NetworkInformation_get_downlink(_, _)
+RECURSIVE NetworkInformation_get_rtt(_, _)
+RECURSIVE NetworkInformationSaveData_get_saveData(_, _)
+RECURSIVE Navigator_getGamepads(_, _, _)
+RECURSIVE EyeDropper_new(_, _, _)
+RECURSIVE EyeDropper_open(_, _, _)
+RECURSIVE DropperGot(_, _)
+RECURSIVE Window_queryLocalFonts(_, _, _)
+RECURSIVE Navigator_get_managed(_, _)
+RECURSIVE NavigatorManagedData_getManagedConfiguration(_, _, _)
+RECURSIVE NavigatorManagedData_getAnnotatedAssetId(_, _, _)
+RECURSIVE NavigatorManagedData_getAnnotatedLocation(_, _, _)
+RECURSIVE NavigatorManagedData_getDirectoryId(_, _, _)
+RECURSIVE NavigatorManagedData_getHostname(_, _, _)
+RECURSIVE NavigatorManagedData_getSerialNumber(_, _, _)
+RECURSIVE Window_getScreenDetails(_, _, _)
+RECURSIVE Window_minimize(_, _, _)
+RECURSIVE Window_maximize(_, _, _)
+RECURSIVE Window_restore(_, _, _)
+RECURSIVE Window_setResizable(_, _, _)
+RECURSIVE Window_get_alwaysOnTopPopup(_, _)
+RECURSIVE ScreenDetails_get_currentScreen(_, _)
+RECURSIVE ScreenDetails_get_screens(_, _)
+RECURSIVE ScreenDetailed_get_availLeft(_, _)
+RECURSIVE ScreenDetailed_get_availTop(_, _)
+RECURSIVE ScreenDetailed_get_left(_, _)
+RECURSIVE ScreenDetailed_get_top(_, _)
+RECURSIVE ScreenDetailed_get_isPrimary(_, _)
+RECURSIVE ScreenDetailed_get_isInternal(_, _)
+RECURSIVE ScreenDetailed_get_devicePixelRatio(_, _)
+RECURSIVE ScreenDetailed_get_label(_, _)
+RECURSIVE NfcExternal(_)
+RECURSIVE NfcIsLocal(_)
+RECURSIVE NfcLength(_)
+RECURSIVE NfcEncode(_)
+RECURSIVE NfcMessage(_, _, _, _)
+RECURSIVE NfcMessageFrom(_, _, _, _, _, _)
+RECURSIVE NfcRecord(_, _, _, _)
+RECURSIVE NfcLanguage(_, _)
+RECURSIVE NfcText(_, _, _, _, _)
+RECURSIVE NfcObject(_, _, _)
+RECURSIVE NfcPut(_, _, _, _)
+RECURSIVE NDEFRecord_new(_, _, _)
+RECURSIVE NDEFMessage_new(_, _, _)
+RECURSIVE NDEFReadingEvent_new(_, _, _)
+RECURSIVE NDEFReadingEvent_get_message(_, _)
+RECURSIVE NDEFReadingEvent_get_serialNumber(_, _)
+RECURSIVE NDEFRecord_toRecords(_, _, _)
+RECURSIVE NfcRead(_, _, _, _, _)
+RECURSIVE NfcReadOne(_, _, _)
+RECURSIVE NDEFReader_new(_, _, _)
+RECURSIVE NfcRefused(_, _, _)
+RECURSIVE NDEFReader_scan(_, _, _)
+RECURSIVE NDEFReader_write(_, _, _)
+RECURSIVE NDEFReader_makeReadOnly(_, _, _)
+RECURSIVE PortIsOpaque(_, _)
+RECURSIVE PortGiven(_, _)
+RECURSIVE PortNeeds(_, _, _)
+RECURSIVE Navigator_get_usb(_, _)
+RECURSIVE WorkerNavigator_get_usb(_, _)
+RECURSIVE UsbIsFilter(_)
+RECURSIVE USB_getDevices(_, _, _)
+RECURSIVE USB_requestDevice(_, _, _)
+RECURSIVE PortData(_)
+RECURSIVE PortPackets(_, _, _, _)
+RECURSIVE USBInTransferResult_new(_, _, _)
+RECURSIVE USBOutTransferResult_new(_, _, _)
+RECURSIVE USBIsochronousInTransferPacket_new(_, _, _)
+RECURSIVE USBIsochronousInTransferResult_new(_, _, _)
+RECURSIVE USBIsochronousOutTransferPacket_new(_, _, _)
+RECURSIVE USBIsochronousOutTransferResult_new(_, _, _)
+RECURSIVE Navigator_get_hid(_, _)
+RECURSIVE WorkerNavigator_get_hid(_, _)
+RECURSIVE HidIsFilter(_)
+RECURSIVE HID_getDevices(_, _, _)
+RECURSIVE HID_requestDevice(_, _, _)
+RECURSIVE Navigator_get_serial(_, _)
+RECURSIVE WorkerNavigator_get_serial(_, _)
+RECURSIVE SerialIsFilter(_)
+RECURSIVE Serial_getPorts(_, _, _)
+RECURSIVE Serial_requestPort(_, _, _)
+RECURSIVE Navigator_requestMIDIAccess(_, _, _)
+RECURSIVE Navigator_get_presentation(_, _)
+RECURSIVE Presentation_set_defaultRequest(_, _, _)
+RECURSIVE PresentationRequest_new(_, _, _)
+RECURSIVE PresentationRequest_start(_, _, _)
+RECURSIVE PresentationRequest_reconnect(_, _, _)
+RECURSIVE PresentationRequest_getAvailability(_, _, _)
+RECURSIVE TurnSide(_)
+RECURSIVE TurnType(_)
+RECURSIVE TurnAngle(_)
+RECURSIVE TurnNow(_)
+RECURSIVE TurnKnown(_, _)
+RECURSIVE TurnSize(_)
+RECURSIVE TurnTo(_, _)
+RECURSIVE TurnHasAttention(_, _)
+RECURSIVE TurnTell(_, _)
+RECURSIVE TurnTold(_, _)
+RECURSIVE TurnRefuse(_, _)
+RECURSIVE TurnApply(_, _, _)
+RECURSIVE TurnGot(_, _)
+RECURSIVE TurnFree(_, _)
+RECURSIVE TurnFault(_, _)
+RECURSIVE ScreenOrientation_get_type(_, _)
+RECURSIVE ScreenOrientation_get_angle(_, _)
+RECURSIVE ScreenOrientation_lock(_, _, _)
+RECURSIVE ScreenOrientation_unlock(_, _, _)
+RECURSIVE TurnHold(_, _, _, _)
+RECURSIVE ShowPage(_, _, _)
+RECURSIVE ShowWindow(_, _, _)
+RECURSIVE ShowRect(_, _)
+RECURSIVE ShowAt(_, _, _)
 RECURSIVE XmlIsChar(_)
 RECURSIVE XmlNewlines(_)
 RECURSIVE XmlStart(_, _)
@@ -7171,6 +7414,107 @@ RECURSIVE TaskAttributionTiming_get_startTime(_, _)
 RECURSIVE TaskAttributionTiming_get_duration(_, _)
 RECURSIVE Performance_get_interactionCount(_, _)
 RECURSIVE Performance_get_eventCounts(_, _)
+RECURSIVE SensorNew(_, _, _, _)
+RECURSIVE Accelerometer_new(_, _, _)
+RECURSIVE LinearAccelerationSensor_new(_, _, _)
+RECURSIVE GravitySensor_new(_, _, _)
+RECURSIVE Gyroscope_new(_, _, _)
+RECURSIVE Magnetometer_new(_, _, _)
+RECURSIVE UncalibratedMagnetometer_new(_, _, _)
+RECURSIVE AbsoluteOrientationSensor_new(_, _, _)
+RECURSIVE RelativeOrientationSensor_new(_, _, _)
+RECURSIVE AmbientLightSensor_new(_, _, _)
+RECURSIVE ProximitySensor_new(_, _, _)
+RECURSIVE SensorTypeOf(_, _)
+RECURSIVE SensorOfType(_, _)
+RECURSIVE SensorPut(_, _, _)
+RECURSIVE SensorTask(_, _, _)
+RECURSIVE Sensor_start(_, _, _)
+RECURSIVE Sensor_stop(_, _, _)
+RECURSIVE SensorFree(_, _)
+RECURSIVE SensorFail(_, _, _)
+RECURSIVE SensorRunTask(_, _)
+RECURSIVE SensorNearest(_, _)
+RECURSIVE SensorTenth(_)
+RECURSIVE SensorShown(_, _, _)
+RECURSIVE SensorSeen(_, _)
+RECURSIVE SensorReading(_, _)
+RECURSIVE SensorTurn(_, _)
+RECURSIVE SensorGet(_, _, _)
+RECURSIVE Sensor_get_activated(_, _)
+RECURSIVE Sensor_get_hasReading(_, _)
+RECURSIVE Sensor_get_timestamp(_, _)
+RECURSIVE Accelerometer_get_x(_, _)
+RECURSIVE Accelerometer_get_y(_, _)
+RECURSIVE Accelerometer_get_z(_, _)
+RECURSIVE Gyroscope_get_x(_, _)
+RECURSIVE Gyroscope_get_y(_, _)
+RECURSIVE Gyroscope_get_z(_, _)
+RECURSIVE Magnetometer_get_x(_, _)
+RECURSIVE Magnetometer_get_y(_, _)
+RECURSIVE Magnetometer_get_z(_, _)
+RECURSIVE UncalibratedMagnetometer_get_x(_, _)
+RECURSIVE UncalibratedMagnetometer_get_y(_, _)
+RECURSIVE UncalibratedMagnetometer_get_z(_, _)
+RECURSIVE UncalibratedMagnetometer_get_xBias(_, _)
+RECURSIVE UncalibratedMagnetometer_get_yBias(_, _)
+RECURSIVE UncalibratedMagnetometer_get_zBias(_, _)
+RECURSIVE AmbientLightSensor_get_illuminance(_, _)
+RECURSIVE ProximitySensor_get_distance(_, _)
+RECURSIVE ProximitySensor_get_max(_, _)
+RECURSIVE ProximitySensor_get_near(_, _)
+RECURSIVE SensorQuaternion(_)
+RECURSIVE SensorSpun(_, _)
+RECURSIVE SensorMatrix(_)
+RECURSIVE OrientationSensor_get_quaternion(_, _)
+RECURSIVE OrientationSensor_populateMatrix(_, _, _)
+RECURSIVE SensorIsReal(_)
+RECURSIVE SensorMake(_, _, _)
+RECURSIVE SensorDrop(_, _)
+RECURSIVE SensorTell(_, _)
+RECURSIVE SensorIsWithin(_, _, _)
+RECURSIVE SensorUpdate(_, _, _)
+RECURSIVE SensorExpose(_)
+RECURSIVE SensorReport(_, _)
+RECURSIVE DeviceOrientationEvent_requestPermission(_, _, _)
+RECURSIVE DeviceMotionEvent_requestPermission(_, _, _)
+RECURSIVE OrientAsk(_, _)
+RECURSIVE DeviceMotionEventAcceleration_get(_, _, _)
+RECURSIVE DeviceMotionEventRotationRate_get(_, _, _)
+RECURSIVE OrientPart(_, _, _, _, _)
+RECURSIVE DeviceMotionEvent_get_acceleration(_, _)
+RECURSIVE DeviceMotionEvent_get_accelerationIncludingGravity(_, _)
+RECURSIVE DeviceMotionEvent_get_rotationRate(_, _)
+RECURSIVE OrientOf(_, _)
+RECURSIVE OrientIsOn(_, _)
+RECURSIVE OrientSoon(_, _, _)
+RECURSIVE OrientRun(_, _)
+RECURSIVE OrientSense(_, _)
+RECURSIVE Navigator_get_geolocation(_, _)
+RECURSIVE GeoWatchHas(_, _)
+RECURSIVE GeoDrop(_, _, _)
+RECURSIVE GeoTell(_, _, _, _, _)
+RECURSIVE GeoFail(_, _, _)
+RECURSIVE GeoAsk(_, _)
+RECURSIVE GeoFind(_, _)
+RECURSIVE GeoRunTask(_, _)
+RECURSIVE GeoWatch(_, _, _)
+RECURSIVE Geolocation_getCurrentPosition(_, _, _)
+RECURSIVE Geolocation_watchPosition(_, _, _)
+RECURSIVE Geolocation_clearWatch(_, _, _)
+RECURSIVE GeoSet(_, _)
+RECURSIVE PressureNow(_)
+RECURSIVE PressureObserver_new(_, _, _)
+RECURSIVE PressureObserver_get_knownSources(_, _)
+RECURSIVE PressureObserver_observe(_, _, _)
+RECURSIVE PressureStop(_, _)
+RECURSIVE PressureObserver_unobserve(_, _, _)
+RECURSIVE PressureObserver_disconnect(_, _, _)
+RECURSIVE PressureObserver_takeRecords(_, _, _)
+RECURSIVE PressureTake(_, _)
+RECURSIVE PressureRunTask(_, _)
+RECURSIVE HostFields(_, _, _)
+RECURSIVE HostAct(_, _, _, _, _, _)
 RECURSIVE Window_requestIdleCallback(_, _, _)
 RECURSIVE Window_cancelIdleCallback(_, _, _)
 RECURSIVE IdleCall(_, _, _, _)
@@ -7369,11 +7713,7 @@ RECURSIVE NavigatorStorage_get_storage(_, _)
 RECURSIVE StorageManager_persisted(_, _, _)
 RECURSIVE StorageManager_persist(_, _, _)
 RECURSIVE StorageManager_estimate(_, _, _)
-RECURSIVE PermissionState(_, _)
 RECURSIVE Navigator_get_permissions(_, _)
-RECURSIVE Permissions_query(_, _, _)
-RECURSIVE PermissionStatus_get_state(_, _)
-RECURSIVE PermissionStatus_get_name(_, _)
 RECURSIVE NetInFlight(_)
 RECURSIVE Navigator_sendBeacon(_, _, _)
 RECURSIVE BeaconSend(_, _, _)
@@ -31142,12 +31482,12 @@ WebNumericKinds == {"integer", "float"}
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 WebPageStart ==
-  [usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
+  [declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
    worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    fontSets |-> <<>>, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
@@ -31623,6 +31963,7 @@ CssFoldedValues ==
    N("target"), N("text"), N("type"), N("valign"), N("valuetype"), N("vlink")}
 WebCanDisable == {N("button"), N("input"), N("select"), N("textarea"), N("optgroup"), N("option"), N("fieldset")}
 WebNamers == {N("embed"), N("form"), N("iframe"), N("img"), N("object")}
+WebWindowNamers == {N("embed"), N("form"), N("img"), N("object")}
 WebListed == {N("button"), N("fieldset"), N("input"), N("object"), N("output"), N("select"), N("textarea")}
 WebStateful == {N("input"), N("option"), N("select")}
 WebActivated == {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")}
@@ -31648,6 +31989,14 @@ FetchSafeNames == {N("accept"), N("accept-language"), N("content-language"), N("
 FetchRequestStart ==
   [method |-> N("GET"), referrer |-> N("about:client"), referrerPolicy |-> EmptyStr, mode |-> SV("no-cors"), credentials |-> SV("same-origin"), cache |-> SV("default"), redirect |-> SV("follow"),
    integrity |-> EmptyStr, keepalive |-> FALSE, destination |-> EmptyStr, body |-> Null]
+PolicyOpen == {N("attribution-reporting"), N("deferred-fetch-minimal"), N("gamepad"), N("picture-in-picture"), N("private-state-token-issuance"), N("private-state-token-redemption"), N("storage-access"), N("sync-xhr")}
+PolicyFeatures ==
+  <<N("accelerometer"), N("ambient-light-sensor"), N("attribution-reporting"), N("autoplay"), N("battery"), N("bluetooth"), N("camera"), N("clipboard-read"), N("clipboard-write"), N("compute-pressure"),
+    N("cross-origin-isolated"), N("deferred-fetch"), N("deferred-fetch-minimal"), N("display-capture"), N("encrypted-media"), N("focus-without-user-activation"), N("fullscreen"), N("gamepad"), N("geolocation"), N("gyroscope"), N("hid"),
+    N("identity-credentials-get"), N("idle-detection"), N("keyboard-map"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("otp-credentials"), N("payment"), N("picture-in-picture"),
+    N("private-state-token-issuance"), N("private-state-token-redemption"), N("publickey-credentials-create"), N("publickey-credentials-get"), N("screen-wake-lock"), N("serial"), N("speaker-selection"),
+    N("storage-access"), N("sync-xhr"), N("usb"), N("web-share"), N("window-management"), N("xr-spatial-tracking")>>
+PolicyWordUnits == WebAsciiAlpha \cup 48..57 \cup {33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 47, 58, 63, 94, 95, 96, 124, 126}
 HtmlEntityList ==
   <<
     <<<<65, 69, 108, 105, 103>>, <<198>>>>, <<<<65, 77, 80>>, <<38>>>>, <<<<65, 97, 99, 117, 116, 101>>, <<193>>>>,
@@ -32566,6 +32915,18 @@ HtmlLegacyList ==
 HtmlLongestLegacy == 6
 HtmlEntities == HtmlTable(HtmlEntityList, 1, Len(HtmlEntityList))
 HtmlLegacyEntities == HtmlTable(HtmlLegacyList, 1, Len(HtmlLegacyList))
+PermissionNames ==
+  {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("bluetooth-le-scan"), N("camera"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
+   N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
+   N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("usb"), N("window-management"), N("xr-spatial-tracking")}
+PermissionAnswer(s, this, given, Act(_, _)) ==
+  LET read == PermissionNameOf(s, given)
+      acted == Act(read.s, Val(read).value)
+      promise == StreamNewPromise(acted)
+      status == WebAlloc(promise.s, PermissionInterface(Val(read).value), [listeners |-> <<>>, handlers |-> <<>>, name |-> Val(read), state |-> PermissionState(acted, Val(read).value)])
+      kept == SetWebPage(status.s, [statuses |-> Append(WebPage(status.s).statuses, status.v)])
+  IN IF WebPageAt(s, WebHomeOf(s, this)).isClosed THEN WebPromise(WebThrow(s, "InvalidStateError")) ELSE IF IsAbrupt(read) THEN WebPromise(read)
+     ELSE Ok(DeviceAfter(kept, promise.v, status.v), promise.v)
 WebSections == {N("tbody"), N("tfoot"), N("thead")}
 HtmlSpaces == {9, 10, 12, 13, 32}
 HtmlWindows1252 ==
@@ -33140,7 +33501,7 @@ CssMediaWords ==
   @@ (N("overflow-inline") :> <<{N("none"), N("scroll")}, {N("scroll")}>>) @@ (N("color-gamut") :> <<{N("srgb"), N("p3"), N("rec2020")}, {N("srgb")}>>)
   @@ (N("video-color-gamut") :> <<{N("srgb"), N("p3"), N("rec2020")}, {N("srgb")}>>) @@ (N("dynamic-range") :> <<{N("standard"), N("high")}, {N("standard")}>>)
   @@ (N("video-dynamic-range") :> <<{N("standard"), N("high")}, {N("standard")}>>) @@ (N("scan") :> <<{N("interlace"), N("progressive")}, {}>>)
-  @@ (N("display-mode") :> <<{N("fullscreen"), N("standalone"), N("minimal-ui"), N("browser"), N("picture-in-picture")}, {N("browser")}>>)
+  @@ (N("device-posture") :> <<{N("continuous"), N("folded")}, {N("continuous")}>>) @@ (N("display-mode") :> <<{N("fullscreen"), N("standalone"), N("minimal-ui"), N("browser"), N("picture-in-picture")}, {N("browser")}>>)
 CssMediaSizes == CssMediaSizesIn(CssViewport)
 CssMediaRange(ts, marks, OpAt(_), view) ==
   LET first == CHOOSE i \in marks : \A j \in marks : i <= j
@@ -33570,6 +33931,84 @@ TweenHeld(way, a, b, isHeld(_)) ==
   IF way.k # "between" THEN Absent ELSE IF ~isHeld(a) /\ ~isHeld(b) THEN Absent ELSE IF ~NumLess(PosZero, way.p) THEN a ELSE IF ~NumLess(way.p, OneNum) THEN b ELSE IF isHeld(a) THEN a ELSE b
 XhrNoResponse == [kind |-> "error", status |-> 0, text |-> <<>>, list |-> <<>>, bytes |-> Absent, urls |-> <<>>, rest |-> Absent]
 XhrStates == [unsent |-> 0, opened |-> 1, headers |-> 2, loading |-> 3, done |-> 4]
+BluetoothNames_Services ==
+  N(" generic_access 1800 generic_attribute 1801 immediate_alert 1802 link_loss 1803 tx_power 1804 current_time 1805 reference_time_update 1806 next_dst_change 1807 ") \o
+  N("glucose 1808 health_thermometer 1809 device_information 180a heart_rate 180d phone_alert_status 180e battery_service 180f blood_pressure 1810 alert_notification 1811 ") \o
+  N("human_interface_device 1812 scan_parameters 1813 running_speed_and_cadence 1814 automation_io 1815 cycling_speed_and_cadence 1816 cycling_power 1818 ") \o
+  N("location_and_navigation 1819 environmental_sensing 181a body_composition 181b user_data 181c weight_scale 181d bond_management 181e continuous_glucose_monitoring 181f ") \o
+  N("internet_protocol_support 1820 indoor_positioning 1821 pulse_oximeter 1822 http_proxy 1823 transport_discovery 1824 object_transfer 1825 fitness_machine 1826 ") \o
+  N("mesh_provisioning 1827 mesh_proxy 1828 reconnection_configuration 1829 ")
+BluetoothNames_Characteristics ==
+  N(" gap.device_name 2a00 gap.appearance 2a01 gap.peripheral_privacy_flag 2a02 gap.reconnection_address 2a03 gap.peripheral_preferred_connection_parameters 2a04 ") \o
+  N("gatt.service_changed 2a05 alert_level 2a06 tx_power_level 2a07 date_time 2a08 day_of_week 2a09 day_date_time 2a0a exact_time_100 2a0b exact_time_256 2a0c dst_offset 2a0d ") \o
+  N("time_zone 2a0e local_time_information 2a0f secondary_time_zone 2a10 time_with_dst 2a11 time_accuracy 2a12 time_source 2a13 reference_time_information 2a14 ") \o
+  N("time_broadcast 2a15 time_update_control_point 2a16 time_update_state 2a17 glucose_measurement 2a18 battery_level 2a19 battery_power_state 2a1a battery_level_state 2a1b ") \o
+  N("temperature_measurement 2a1c temperature_type 2a1d intermediate_temperature 2a1e temperature_celsius 2a1f temperature_fahrenheit 2a20 measurement_interval 2a21 ") \o
+  N("boot_keyboard_input_report 2a22 system_id 2a23 model_number_string 2a24 serial_number_string 2a25 firmware_revision_string 2a26 hardware_revision_string 2a27 ") \o
+  N("software_revision_string 2a28 manufacturer_name_string 2a29 ieee_11073-20601_regulatory_certification_data_list 2a2a current_time 2a2b magnetic_declination 2a2c ") \o
+  N("position_2d 2a2f position_3d 2a30 scan_refresh 2a31 boot_keyboard_output_report 2a32 boot_mouse_input_report 2a33 glucose_measurement_context 2a34 ") \o
+  N("blood_pressure_measurement 2a35 intermediate_cuff_pressure 2a36 heart_rate_measurement 2a37 body_sensor_location 2a38 heart_rate_control_point 2a39 removable 2a3a ") \o
+  N("service_required 2a3b scientific_temperature_celsius 2a3c string 2a3d network_availability 2a3e alert_status 2a3f ringer_control_point 2a40 ringer_setting 2a41 ") \o
+  N("alert_category_id_bit_mask 2a42 alert_category_id 2a43 alert_notification_control_point 2a44 unread_alert_status 2a45 new_alert 2a46 supported_new_alert_category 2a47 ") \o
+  N("supported_unread_alert_category 2a48 blood_pressure_feature 2a49 hid_information 2a4a report_map 2a4b hid_control_point 2a4c report 2a4d protocol_mode 2a4e ") \o
+  N("scan_interval_window 2a4f pnp_id 2a50 glucose_feature 2a51 record_access_control_point 2a52 rsc_measurement 2a53 rsc_feature 2a54 sc_control_point 2a55 digital 2a56 ") \o
+  N("digital_output 2a57 analog 2a58 analog_output 2a59 aggregate 2a5a csc_measurement 2a5b csc_feature 2a5c sensor_location 2a5d plx_spot_check_measurement 2a5e ") \o
+  N("plx_continuous_measurement 2a5f plx_features 2a60 pulse_oximetry_control_point 2a62 cycling_power_measurement 2a63 cycling_power_vector 2a64 cycling_power_feature 2a65 ") \o
+  N("cycling_power_control_point 2a66 location_and_speed 2a67 navigation 2a68 position_quality 2a69 ln_feature 2a6a ln_control_point 2a6b elevation 2a6c pressure 2a6d ") \o
+  N("temperature 2a6e humidity 2a6f true_wind_speed 2a70 true_wind_direction 2a71 apparent_wind_speed 2a72 apparent_wind_direction 2a73 gust_factor 2a74 ") \o
+  N("pollen_concentration 2a75 uv_index 2a76 irradiance 2a77 rainfall 2a78 wind_chill 2a79 heat_index 2a7a dew_point 2a7b descriptor_value_changed 2a7d ") \o
+  N("aerobic_heart_rate_lower_limit 2a7e aerobic_threshold 2a7f age 2a80 anaerobic_heart_rate_lower_limit 2a81 anaerobic_heart_rate_upper_limit 2a82 anaerobic_threshold 2a83 ") \o
+  N("aerobic_heart_rate_upper_limit 2a84 date_of_birth 2a85 date_of_threshold_assessment 2a86 email_address 2a87 fat_burn_heart_rate_lower_limit 2a88 ") \o
+  N("fat_burn_heart_rate_upper_limit 2a89 first_name 2a8a five_zone_heart_rate_limits 2a8b gender 2a8c heart_rate_max 2a8d height 2a8e hip_circumference 2a8f last_name 2a90 ") \o
+  N("maximum_recommended_heart_rate 2a91 resting_heart_rate 2a92 sport_type_for_aerobic_and_anaerobic_thresholds 2a93 three_zone_heart_rate_limits 2a94 ") \o
+  N("two_zone_heart_rate_limit 2a95 vo2_max 2a96 waist_circumference 2a97 weight 2a98 database_change_increment 2a99 user_index 2a9a body_composition_feature 2a9b ") \o
+  N("body_composition_measurement 2a9c weight_measurement 2a9d weight_scale_feature 2a9e user_control_point 2a9f magnetic_flux_density_2D 2aa0 magnetic_flux_density_3D 2aa1 ") \o
+  N("language 2aa2 barometric_pressure_trend 2aa3 bond_management_control_point 2aa4 bond_management_feature 2aa5 gap.central_address_resolution_support 2aa6 ") \o
+  N("cgm_measurement 2aa7 cgm_feature 2aa8 cgm_status 2aa9 cgm_session_start_time 2aaa cgm_session_run_time 2aab cgm_specific_ops_control_point 2aac ") \o
+  N("indoor_positioning_configuration 2aad latitude 2aae longitude 2aaf local_north_coordinate 2ab0 local_east_coordinate.xml 2ab1 floor_number 2ab2 altitude 2ab3 ") \o
+  N("uncertainty 2ab4 location_name 2ab5 uri 2ab6 http_headers 2ab7 http_status_code 2ab8 http_entity_body 2ab9 http_control_point 2aba https_security 2abb ") \o
+  N("tds_control_point 2abc ots_feature 2abd object_name 2abe object_type 2abf object_size 2ac0 object_first_created 2ac1 object_last_modified 2ac2 object_id 2ac3 ") \o
+  N("object_properties 2ac4 object_action_control_point 2ac5 object_list_control_point 2ac6 object_list_filter 2ac7 object_changed 2ac8 resolvable_private_address_only 2ac9 ") \o
+  N("fitness_machine_feature 2acc treadmill_data 2acd cross_trainer_data 2ace step_climber_data 2acf stair_climber_data 2ad0 rower_data 2ad1 indoor_bike_data 2ad2 ") \o
+  N("training_status 2ad3 supported_speed_range 2ad4 supported_inclination_range 2ad5 supported_resistance_level_range 2ad6 supported_heart_rate_range 2ad7 ") \o
+  N("supported_power_range 2ad8 fitness_machine_control_point 2ad9 fitness_machine_status 2ada date_utc 2aed ")
+BluetoothNames_Descriptors ==
+  N(" gatt.characteristic_extended_properties 2900 gatt.characteristic_user_description 2901 gatt.client_characteristic_configuration 2902 ") \o
+  N("gatt.server_characteristic_configuration 2903 gatt.characteristic_presentation_format 2904 gatt.characteristic_aggregate_format 2905 valid_range 2906 ") \o
+  N("external_report_reference 2907 report_reference 2908 number_of_digitals 2909 value_trigger_setting 290a es_configuration 290b es_measurement 290c es_trigger_setting 290d ") \o
+  N("time_trigger_setting 290e ")
+BluetoothBlocked == {N("00001812-0000-1000-8000-00805f9b34fb"), N("00001530-1212-efde-1523-785feabcd123"), N("f000ffc0-0451-4000-b000-000000000000"), N("00060000-0000-1000-8000-00805f9b34fb"), N("0000fffd-0000-1000-8000-00805f9b34fb"), N("0000fff9-0000-1000-8000-00805f9b34fb"), N("0000fde2-0000-1000-8000-00805f9b34fb"), N("00002a03-0000-1000-8000-00805f9b34fb"), N("00002a25-0000-1000-8000-00805f9b34fb")}
+BluetoothMapNew(s, this, a, name, Canonical(_, _)) ==
+  LET keys == EnumerableOwnProperties(s, a[1], "key")
+      list == WebConvert(s, a[1], [k |-> "sequence", t |-> [k |-> "dictionary", name |-> name]])
+      got == Canonical(list.s, Val(list))
+  IN IF a[1] = Absent THEN Ok(s, this) ELSE IF IsAbrupt(keys) THEN keys ELSE IF Val(keys) = <<>> THEN Ok(s, this)
+     ELSE IF IsAbrupt(list) THEN list ELSE IF got.fault # "none" THEN BluetoothThrow(list.s, got.fault) ELSE Ok(BluetoothMapPut(list.s, this, got.items), this)
+DeviceTarget == [listeners |-> <<>>, handlers |-> <<>>]
+KeyboardPairs ==
+  LET Letter(i) == <<N("Key") \o <<64 + i>>, <<96 + i>>>>
+      Digit(i) == <<N("Digit") \o <<47 + i>>, <<47 + i>>>>
+  IN [i \in 1..26 |-> Letter(i)] \o [i \in 1..10 |-> Digit(i)]
+     \o <<<<N("Backquote"), <<96>>>>, <<N("Backslash"), <<92>>>>, <<N("BracketLeft"), <<91>>>>, <<N("BracketRight"), <<93>>>>, <<N("Comma"), <<44>>>>, <<N("Equal"), <<61>>>>,
+          <<N("IntlBackslash"), <<92>>>>, <<N("Minus"), <<45>>>>, <<N("Period"), <<46>>>>, <<N("Quote"), <<39>>>>, <<N("Semicolon"), <<59>>>>, <<N("Slash"), <<47>>>>>>
+KeyboardCodes ==
+  {KeyboardPairs[i][1] : i \in DOMAIN KeyboardPairs} \cup {N("F") \o IntUnits(i) : i \in 1..24} \cup {N("Numpad") \o IntUnits(i) : i \in 0..9} \cup {N("Lang") \o IntUnits(i) : i \in 1..5}
+  \cup {N("IntlRo"), N("IntlYen"), N("AltLeft"), N("AltRight"), N("Backspace"), N("CapsLock"), N("ContextMenu"), N("ControlLeft"), N("ControlRight"), N("Enter"), N("MetaLeft"), N("MetaRight"),
+        N("ShiftLeft"), N("ShiftRight"), N("Space"), N("Tab"), N("Convert"), N("KanaMode"), N("NonConvert"), N("Delete"), N("End"), N("Help"), N("Home"), N("Insert"), N("PageDown"), N("PageUp"),
+        N("ArrowDown"), N("ArrowLeft"), N("ArrowRight"), N("ArrowUp"), N("NumLock"), N("NumpadAdd"), N("NumpadBackspace"), N("NumpadClear"), N("NumpadClearEntry"), N("NumpadComma"),
+        N("NumpadDecimal"), N("NumpadDivide"), N("NumpadEnter"), N("NumpadEqual"), N("NumpadHash"), N("NumpadMemoryAdd"), N("NumpadMemoryClear"), N("NumpadMemoryRecall"), N("NumpadMemoryStore"),
+        N("NumpadMemorySubtract"), N("NumpadMultiply"), N("NumpadParenLeft"), N("NumpadParenRight"), N("NumpadStar"), N("NumpadSubtract"), N("Escape"), N("Fn"), N("FnLock"), N("PrintScreen"),
+        N("ScrollLock"), N("Pause"), N("BrowserBack"), N("BrowserFavorites"), N("BrowserForward"), N("BrowserHome"), N("BrowserRefresh"), N("BrowserSearch"), N("BrowserStop"), N("Eject"),
+        N("LaunchApp1"), N("LaunchApp2"), N("LaunchMail"), N("MediaPlayPause"), N("MediaSelect"), N("MediaStop"), N("MediaTrackNext"), N("MediaTrackPrevious"), N("Power"), N("Sleep"),
+        N("AudioVolumeDown"), N("AudioVolumeMute"), N("AudioVolumeUp"), N("WakeUp"), N("Hyper"), N("Super"), N("Turbo"), N("Abort"), N("Resume"), N("Suspend"), N("Again"), N("Copy"), N("Cut"),
+        N("Find"), N("Open"), N("Paste"), N("Props"), N("Select"), N("Undo"), N("Hiragana"), N("Katakana"), N("Unidentified")}
+NfcTexts == [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "NDEFMessageInit"]>>]
+NfcPrefixes ==
+  <<N("http://www."), N("https://www."), N("http://"), N("https://"), N("tel:"), N("mailto:"), N("ftp://anonymous:anonymous@"), N("ftp://ftp."), N("ftps://"), N("sftp://"), N("smb://"), N("nfs://"),
+    N("ftp://"), N("dav://"), N("news:"), N("telnet://"), N("imap:"), N("rtsp://"), N("urn:"), N("pop:"), N("sip:"), N("sips:"), N("tftp:"), N("btspp://"), N("btl2cap://"), N("btgoep://"),
+    N("tcpobex://"), N("irdaobex://"), N("file://"), N("urn:epc:id:"), N("urn:epc:tag:"), N("urn:epc:pat:"), N("urn:epc:raw:"), N("urn:epc:"), N("urn:nfc:")>>
+NfcObjects(s, records, Put(_, _, _)) ==
+  WebFold(LAMBDA acc, i : LET one == WebAlloc(acc.s, "NDEFRecord", [none |-> TRUE]) IN [s |-> Put(one.s, one.v, i), list |-> Append(acc.list, one.v)], [s |-> s, list |-> <<>>], [i \in DOMAIN records |-> i])
 XmlSpace == {9, 10, 13, 32}
 XmlKnownTypes ==
   {N("-//W3C//DTD XHTML 1.0 Transitional//EN"), N("-//W3C//DTD XHTML 1.1//EN"), N("-//W3C//DTD XHTML 1.0 Strict//EN"), N("-//W3C//DTD XHTML 1.0 Frameset//EN"), N("-//W3C//DTD XHTML Basic 1.0//EN"),
@@ -33590,6 +34029,25 @@ PerfEventTypes ==
     SV("pointerenter"), SV("pointerdown"), SV("pointerup"), SV("pointercancel"), SV("pointerout"), SV("pointerleave"), SV("gotpointercapture"), SV("lostpointercapture"), SV("touchstart"),
     SV("touchend"), SV("touchcancel"), SV("keydown"), SV("keypress"), SV("keyup"), SV("beforeinput"), SV("input"), SV("compositionstart"), SV("compositionupdate"), SV("compositionend"),
     SV("dragstart"), SV("dragend"), SV("dragenter"), SV("dragleave"), SV("dragover"), SV("drop")>>
+SensorTypes ==
+  [Accelerometer |-> [type |-> N("accelerometer"), names |-> <<N("accelerometer")>>], LinearAccelerationSensor |-> [type |-> N("linear-acceleration"), names |-> <<N("accelerometer")>>],
+   GravitySensor |-> [type |-> N("gravity"), names |-> <<N("accelerometer")>>], Gyroscope |-> [type |-> N("gyroscope"), names |-> <<N("gyroscope")>>],
+   Magnetometer |-> [type |-> N("magnetometer"), names |-> <<N("magnetometer")>>], UncalibratedMagnetometer |-> [type |-> N("uncalibrated-magnetometer"), names |-> <<N("magnetometer")>>],
+   AbsoluteOrientationSensor |-> [type |-> N("absolute-orientation"), names |-> <<N("accelerometer"), N("gyroscope"), N("magnetometer")>>],
+   RelativeOrientationSensor |-> [type |-> N("relative-orientation"), names |-> <<N("accelerometer"), N("gyroscope")>>],
+   AmbientLightSensor |-> [type |-> N("ambient-light"), names |-> <<N("ambient-light-sensor")>>], ProximitySensor |-> [type |-> N("proximity"), names |-> <<N("proximity-sensor")>>]]
+SensorKeys ==
+  (N("accelerometer") :> <<"x", "y", "z">>) @@ (N("linear-acceleration") :> <<"x", "y", "z">>) @@ (N("gravity") :> <<"x", "y", "z">>) @@ (N("gyroscope") :> <<"x", "y", "z">>) @@ (N("magnetometer") :> <<"x", "y", "z">>)
+  @@ (N("uncalibrated-magnetometer") :> <<"x", "y", "z", "xBias", "yBias", "zBias">>) @@ (N("absolute-orientation") :> <<"alpha", "beta", "gamma">>) @@ (N("relative-orientation") :> <<"alpha", "beta", "gamma">>)
+  @@ (N("ambient-light") :> <<"illuminance">>) @@ (N("proximity") :> <<"distance", "max">>)
+OrientNames == {N("deviceorientation"), N("deviceorientationabsolute"), N("devicemotion")}
+GeoMessages == <<SV("User denied Geolocation"), SV("Position unavailable"), SV("Timeout expired")>>
+HostSensorKeys ==
+  <<<<"connected", SV("connected")>>, <<"supported", SV("supported")>>, <<"minSamplingFrequency", SV("minSamplingFrequency")>>, <<"maxSamplingFrequency", SV("maxSamplingFrequency")>>, <<"x", SV("x")>>, <<"y", SV("y")>>, <<"z", SV("z")>>,
+    <<"xBias", SV("xBias")>>, <<"yBias", SV("yBias")>>, <<"zBias", SV("zBias")>>, <<"alpha", SV("alpha")>>, <<"beta", SV("beta")>>, <<"gamma", SV("gamma")>>, <<"illuminance", SV("illuminance")>>,
+    <<"distance", SV("distance")>>, <<"max", SV("max")>>, <<"width", SV("width")>>, <<"height", SV("height")>>>>
+HostPlaceKeys ==
+  <<<<"latitude", SV("latitude")>>, <<"longitude", SV("longitude")>>, <<"accuracy", SV("accuracy")>>, <<"altitude", SV("altitude")>>, <<"altitudeAccuracy", SV("altitudeAccuracy")>>, <<"heading", SV("heading")>>, <<"speed", SV("speed")>>>>
 PatternParts == <<"protocol", "username", "password", "hostname", "port", "pathname", "search", "hash">>
 PatternNothing == [protocol |-> Empty, username |-> Empty, password |-> Empty, hostname |-> Empty, port |-> Empty, pathname |-> Empty, search |-> Empty, hash |-> Empty]
 PatternBlank == [name \in DOMAIN PatternNothing |-> <<>>]
@@ -33612,10 +34070,6 @@ StorageAnswer(s, this, Make(_)) ==
   IN IF isOpaque THEN Ok(StreamReject(e.s, promise.v, e.v), promise.v)
      ELSE Ok(WebAddTimer(made.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> made.v]).s, promise.v)
 PermissionExtras == (N("midi") :> SV("sysex")) @@ (N("push") :> SV("userVisibleOnly")) @@ (N("camera") :> SV("panTiltZoom"))
-PermissionNames ==
-  {N("accelerometer"), N("ambient-light-sensor"), N("background-fetch"), N("background-sync"), N("bluetooth"), N("camera"), N("clipboard-read"), N("clipboard-write"), N("display-capture"),
-   N("geolocation"), N("gyroscope"), N("idle-detection"), N("local-fonts"), N("magnetometer"), N("microphone"), N("midi"), N("nfc"), N("notifications"), N("persistent-storage"),
-   N("periodic-background-sync"), N("push"), N("screen-wake-lock"), N("speaker-selection"), N("storage-access"), N("top-level-storage-access"), N("window-management"), N("xr-spatial-tracking")}
 NavPlain == [isForm |-> FALSE, isReplacing |-> FALSE, isReload |-> FALSE, markup |-> Absent, body |-> Absent, policy |-> <<>>, at |-> 0, from |-> Absent,
              isPushing |-> FALSE, saved |-> Absent, tracker |-> 0, element |-> Null, data |-> Absent, isFar |-> FALSE]
 NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "origin", "forms", "pointerLock", "scripts", "domain", "escape", "modals", "orientation", "presentation", "downloads", "custom"}
@@ -33652,7 +34106,7 @@ DigestRoots32 == DigestWords(DigestRoots, 2, 1, 4)
 DigestCounts32 == <<<<2, 13, 22>>, <<6, 11, 25>>, <<7, 18, 3>>, <<17, 19, 10>>>>
 DigestCounts64 == <<<<28, 34, 39>>, <<14, 18, 41>>, <<1, 8, 7>>, <<19, 61, 6>>>>
 IntegrityNames == <<"SHA-256", "SHA-384", "SHA-512">>
-ReportSeen == {N("csp-violation"), N("deprecation"), N("intervention"), N("test")}
+ReportSeen == {N("permissions-policy-violation"), N("potential-permissions-policy-violation"), N("csp-violation"), N("deprecation"), N("intervention"), N("test")}
 TrustThen(s, home, type, v, sink, Run(_, _)) == LET got == TrustString(s, home, type, v, sink) IN IF IsAbrupt(got) THEN got ELSE Run(got.s, Val(got))
 TrustMarkup(s, this, v, sink, Run(_, _)) ==
   LET got == TrustInput(s, WebHomeOf(s, this), v, <<>>, sink, FALSE, WebIsHtmlDocument(s, O(s, this).slots.doc)) IN IF IsAbrupt(got) THEN got ELSE Run(got.s, Val(got))
@@ -34148,18 +34602,26 @@ WebAbortSignalBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"AbortSignal", m>>)
 WebSensorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get activated" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE Sensor_get_activated(s, this)
+    [] m = "get hasReading" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE Sensor_get_hasReading(s, this)
+    [] m = "get timestamp" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE Sensor_get_timestamp(s, this)
     [] m = "get onreading" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("reading"))
     [] m = "set onreading" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("reading"), Val(r))
     [] m = "get onactivate" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("activate"))
     [] m = "set onactivate" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("activate"), Val(r))
     [] m = "get onerror" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "Sensor") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
+    [] m = "start" -> LET r == WebOperation(s, "Sensor", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Sensor_start(r.s, Val(r).this, Val(r).args)
+    [] m = "stop" -> LET r == WebOperation(s, "Sensor", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Sensor_stop(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Sensor", m>>)
 WebOrientationSensorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get quaternion" -> IF ~WebIs(s, this, "OrientationSensor") THEN ThrowTypeError(s) ELSE OrientationSensor_get_quaternion(s, this)
+    [] m = "populateMatrix" -> LET r == WebOperation(s, "OrientationSensor", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "interface", name |-> "DOMMatrix"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE OrientationSensor_populateMatrix(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"OrientationSensor", m>>)
 WebAbsoluteOrientationSensorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"AbsoluteOrientationSensor", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AbsoluteOrientationSensor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "OrientationSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE AbsoluteOrientationSensor_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"AbsoluteOrientationSensor", m>>)
 WebAbstractRangeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get startOffset" -> IF ~WebIs(s, this, "AbstractRange") THEN ThrowTypeError(s) ELSE AbstractRange_get_startOffset(s, this)
@@ -34167,9 +34629,15 @@ WebAbstractRangeBuiltin(s, f, m, this, args, nt) ==
     [] m = "get collapsed" -> IF ~WebIs(s, this, "AbstractRange") THEN ThrowTypeError(s) ELSE AbstractRange_get_collapsed(s, this)
     [] OTHER -> WebStop(<<"AbstractRange", m>>)
 WebAccelerometerBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Accelerometer", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Accelerometer", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AccelerometerSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Accelerometer_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get x" -> IF ~WebIs(s, this, "Accelerometer") THEN ThrowTypeError(s) ELSE Accelerometer_get_x(s, this)
+    [] m = "get y" -> IF ~WebIs(s, this, "Accelerometer") THEN ThrowTypeError(s) ELSE Accelerometer_get_y(s, this)
+    [] m = "get z" -> IF ~WebIs(s, this, "Accelerometer") THEN ThrowTypeError(s) ELSE Accelerometer_get_z(s, this)
+    [] OTHER -> WebStop(<<"Accelerometer", m>>)
 WebAmbientLightSensorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"AmbientLightSensor", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "AmbientLightSensor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "SensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE AmbientLightSensor_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get illuminance" -> IF ~WebIs(s, this, "AmbientLightSensor") THEN ThrowTypeError(s) ELSE AmbientLightSensor_get_illuminance(s, this)
+    [] OTHER -> WebStop(<<"AmbientLightSensor", m>>)
 WebAudioNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"AudioNode", m>>)
@@ -34431,6 +34899,10 @@ WebBaselineBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Baseline", m>>)
 WebBatteryManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get charging" -> IF ~WebIs(s, this, "BatteryManager") THEN ThrowTypeError(s) ELSE BatteryManager_get_charging(s, this)
+    [] m = "get chargingTime" -> IF ~WebIs(s, this, "BatteryManager") THEN ThrowTypeError(s) ELSE BatteryManager_get_chargingTime(s, this)
+    [] m = "get dischargingTime" -> IF ~WebIs(s, this, "BatteryManager") THEN ThrowTypeError(s) ELSE BatteryManager_get_dischargingTime(s, this)
+    [] m = "get level" -> IF ~WebIs(s, this, "BatteryManager") THEN ThrowTypeError(s) ELSE BatteryManager_get_level(s, this)
     [] m = "get onchargingchange" -> IF ~WebIs(s, this, "BatteryManager") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("chargingchange"))
     [] m = "set onchargingchange" -> IF ~WebIs(s, this, "BatteryManager") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("chargingchange"), Val(r))
     [] m = "get onchargingtimechange" -> IF ~WebIs(s, this, "BatteryManager") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("chargingtimechange"))
@@ -34470,6 +34942,7 @@ WebBluetoothBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onavailabilitychanged" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("availabilitychanged"))
     [] m = "set onavailabilitychanged" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("availabilitychanged"), Val(r))
+    [] m = "get referringDevice" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE Bluetooth_get_referringDevice(s, this)
     [] m = "get onadvertisementreceived" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("advertisementreceived"))
     [] m = "set onadvertisementreceived" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("advertisementreceived"), Val(r))
     [] m = "get ongattserverdisconnected" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gattserverdisconnected"))
@@ -34482,6 +34955,10 @@ WebBluetoothBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onservicechanged" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("servicechanged"), Val(r))
     [] m = "get onserviceremoved" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("serviceremoved"))
     [] m = "set onserviceremoved" -> IF ~WebIs(s, this, "Bluetooth") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("serviceremoved"), Val(r))
+    [] m = "getAvailability" -> WebPromise(LET r == WebOperation(s, "Bluetooth", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Bluetooth_getAvailability(r.s, Val(r).this, Val(r).args))
+    [] m = "getDevices" -> WebPromise(LET r == WebOperation(s, "Bluetooth", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Bluetooth_getDevices(r.s, Val(r).this, Val(r).args))
+    [] m = "requestDevice" -> WebPromise(LET r == WebOperation(s, "Bluetooth", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RequestDeviceOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Bluetooth_requestDevice(r.s, Val(r).this, Val(r).args))
+    [] m = "requestLEScan" -> WebPromise(LET r == WebOperation(s, "Bluetooth", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "BluetoothLEScanOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Bluetooth_requestLEScan(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Bluetooth", m>>)
 WebBluetoothAdvertisingEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "BluetoothAdvertisingEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BluetoothAdvertisingEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -34497,7 +34974,10 @@ WebBluetoothCharacteristicPropertiesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"BluetoothCharacteristicProperties", m>>)
 WebBluetoothDataFilterBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"BluetoothDataFilter", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "BluetoothDataFilter", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "BluetoothDataFilterInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BluetoothDataFilter_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get dataPrefix" -> IF ~WebIs(s, this, "BluetoothDataFilter") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).dataPrefix)
+    [] m = "get mask" -> IF ~WebIs(s, this, "BluetoothDataFilter") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).mask)
+    [] OTHER -> WebStop(<<"BluetoothDataFilter", m>>)
 WebBluetoothDeviceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onadvertisementreceived" -> IF ~WebIs(s, this, "BluetoothDevice") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("advertisementreceived"))
@@ -34517,7 +34997,13 @@ WebBluetoothLEScanBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"BluetoothLEScan", m>>)
 WebBluetoothLEScanFilterBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"BluetoothLEScanFilter", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "BluetoothLEScanFilter", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "BluetoothLEScanFilterInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE BluetoothLEScanFilter_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get name" -> IF ~WebIs(s, this, "BluetoothLEScanFilter") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).name)
+    [] m = "get namePrefix" -> IF ~WebIs(s, this, "BluetoothLEScanFilter") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).namePrefix)
+    [] m = "get services" -> IF ~WebIs(s, this, "BluetoothLEScanFilter") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).services)
+    [] m = "get manufacturerData" -> IF ~WebIs(s, this, "BluetoothLEScanFilter") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).manufacturerData)
+    [] m = "get serviceData" -> IF ~WebIs(s, this, "BluetoothLEScanFilter") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).serviceData)
+    [] OTHER -> WebStop(<<"BluetoothLEScanFilter", m>>)
 WebPermissionStatusBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get state" -> IF ~WebIs(s, this, "PermissionStatus") THEN ThrowTypeError(s) ELSE PermissionStatus_get_state(s, this)
@@ -34527,9 +35013,12 @@ WebPermissionStatusBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PermissionStatus", m>>)
 WebBluetoothLEScanPermissionResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get scans" -> IF ~WebIs(s, this, "BluetoothLEScanPermissionResult") THEN ThrowTypeError(s) ELSE BluetoothLEScanPermissionResult_get_scans(s, this)
+    [] m = "set scans" -> IF ~WebIs(s, this, "BluetoothLEScanPermissionResult") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "BluetoothLEScan"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [scans |-> Val(r)]), Undefined)
     [] OTHER -> WebStop(<<"BluetoothLEScanPermissionResult", m>>)
 WebBluetoothManufacturerDataFilterBuiltin(s, f, m, this, args, nt) ==
-  CASE m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothManufacturerDataFilter", "maplike", m, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], [k |-> "interface", name |-> "BluetoothDataFilter"])
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "BluetoothManufacturerDataFilter", args, nt, <<<<[t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BluetoothManufacturerDataFilter_new(r.s, Val(r).this, Val(r).args)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothManufacturerDataFilter", "maplike", m, args, [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], [k |-> "interface", name |-> "BluetoothDataFilter"])
     [] OTHER -> WebStop(<<"BluetoothManufacturerDataFilter", m>>)
 WebBluetoothManufacturerDataMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34537,6 +35026,8 @@ WebBluetoothManufacturerDataMapBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"BluetoothManufacturerDataMap", m>>)
 WebBluetoothPermissionResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get devices" -> IF ~WebIs(s, this, "BluetoothPermissionResult") THEN ThrowTypeError(s) ELSE BluetoothPermissionResult_get_devices(s, this)
+    [] m = "set devices" -> IF ~WebIs(s, this, "BluetoothPermissionResult") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "BluetoothDevice"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [devices |-> Val(r)]), Undefined)
     [] OTHER -> WebStop(<<"BluetoothPermissionResult", m>>)
 WebBluetoothRemoteGATTCharacteristicBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34561,7 +35052,8 @@ WebBluetoothRemoteGATTServiceBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onserviceremoved" -> IF ~WebIs(s, this, "BluetoothRemoteGATTService") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("serviceremoved"), Val(r))
     [] OTHER -> WebStop(<<"BluetoothRemoteGATTService", m>>)
 WebBluetoothServiceDataFilterBuiltin(s, f, m, this, args, nt) ==
-  CASE m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothServiceDataFilter", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "BluetoothDataFilter"])
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "BluetoothServiceDataFilter", args, nt, <<<<[t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BluetoothServiceDataFilter_new(r.s, Val(r).this, Val(r).args)
+    [] m \in {"size", "entries", "forEach", "has", "keys", "values", "get"} -> WebLikeOperation(s, this, "BluetoothServiceDataFilter", "maplike", m, args, [k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "interface", name |-> "BluetoothDataFilter"])
     [] OTHER -> WebStop(<<"BluetoothServiceDataFilter", m>>)
 WebBluetoothServiceDataMapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -34569,6 +35061,10 @@ WebBluetoothServiceDataMapBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"BluetoothServiceDataMap", m>>)
 WebBluetoothUUIDBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "static getService" -> LET r == WebOperation(s, "BluetoothUUID", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BluetoothUUID_getService(r.s, Val(r).this, Val(r).args)
+    [] m = "static getCharacteristic" -> LET r == WebOperation(s, "BluetoothUUID", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BluetoothUUID_getCharacteristic(r.s, Val(r).this, Val(r).args)
+    [] m = "static getDescriptor" -> LET r == WebOperation(s, "BluetoothUUID", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BluetoothUUID_getDescriptor(r.s, Val(r).this, Val(r).args)
+    [] m = "static canonicalUUID" -> LET r == WebOperation(s, "BluetoothUUID", TRUE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BluetoothUUID_canonicalUUID(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"BluetoothUUID", m>>)
 WebBroadcastChannelBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "BroadcastChannel", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE BroadcastChannel_new(r.s, Val(r).this, Val(r).args)
@@ -35633,6 +36129,8 @@ WebContactAddressBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ContactAddress", m>>)
 WebContactsManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "getProperties" -> WebPromise(LET r == WebOperation(s, "ContactsManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ContactsManager_getProperties(r.s, Val(r).this, Val(r).args))
+    [] m = "select" -> WebPromise(LET r == WebOperation(s, "ContactsManager", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "enum", name |-> "ContactProperty"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ContactsSelectOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ContactsManager_select(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"ContactsManager", m>>)
 WebContainerQueryListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -36000,13 +36498,23 @@ WebDeviceChangeEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DeviceChangeEvent", m>>)
 WebDeviceMotionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DeviceMotionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeviceMotionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
+    [] m = "get acceleration" -> IF ~WebIs(s, this, "DeviceMotionEvent") THEN ThrowTypeError(s) ELSE DeviceMotionEvent_get_acceleration(s, this)
+    [] m = "get accelerationIncludingGravity" -> IF ~WebIs(s, this, "DeviceMotionEvent") THEN ThrowTypeError(s) ELSE DeviceMotionEvent_get_accelerationIncludingGravity(s, this)
+    [] m = "get rotationRate" -> IF ~WebIs(s, this, "DeviceMotionEvent") THEN ThrowTypeError(s) ELSE DeviceMotionEvent_get_rotationRate(s, this)
     [] m = "get interval" -> IF ~WebIs(s, this, "DeviceMotionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "interval", Null)
+    [] m = "static requestPermission" -> WebPromise(LET r == WebOperation(s, "DeviceMotionEvent", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DeviceMotionEvent_requestPermission(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"DeviceMotionEvent", m>>)
 WebDeviceMotionEventAccelerationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get x" -> IF ~WebIs(s, this, "DeviceMotionEventAcceleration") THEN ThrowTypeError(s) ELSE DeviceMotionEventAcceleration_get(s, this, "x")
+    [] m = "get y" -> IF ~WebIs(s, this, "DeviceMotionEventAcceleration") THEN ThrowTypeError(s) ELSE DeviceMotionEventAcceleration_get(s, this, "y")
+    [] m = "get z" -> IF ~WebIs(s, this, "DeviceMotionEventAcceleration") THEN ThrowTypeError(s) ELSE DeviceMotionEventAcceleration_get(s, this, "z")
     [] OTHER -> WebStop(<<"DeviceMotionEventAcceleration", m>>)
 WebDeviceMotionEventRotationRateBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get alpha" -> IF ~WebIs(s, this, "DeviceMotionEventRotationRate") THEN ThrowTypeError(s) ELSE DeviceMotionEventRotationRate_get(s, this, "alpha")
+    [] m = "get beta" -> IF ~WebIs(s, this, "DeviceMotionEventRotationRate") THEN ThrowTypeError(s) ELSE DeviceMotionEventRotationRate_get(s, this, "beta")
+    [] m = "get gamma" -> IF ~WebIs(s, this, "DeviceMotionEventRotationRate") THEN ThrowTypeError(s) ELSE DeviceMotionEventRotationRate_get(s, this, "gamma")
     [] OTHER -> WebStop(<<"DeviceMotionEventRotationRate", m>>)
 WebDeviceOrientationEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DeviceOrientationEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeviceOrientationEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -36014,9 +36522,11 @@ WebDeviceOrientationEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get beta" -> IF ~WebIs(s, this, "DeviceOrientationEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "beta", Null)
     [] m = "get gamma" -> IF ~WebIs(s, this, "DeviceOrientationEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "gamma", Null)
     [] m = "get absolute" -> IF ~WebIs(s, this, "DeviceOrientationEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "absolute", Null)
+    [] m = "static requestPermission" -> WebPromise(LET r == WebOperation(s, "DeviceOrientationEvent", TRUE, this, args, <<<<[t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False]>>>>) IN IF IsAbrupt(r) THEN r ELSE DeviceOrientationEvent_requestPermission(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"DeviceOrientationEvent", m>>)
 WebDevicePostureBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "DevicePosture") THEN ThrowTypeError(s) ELSE DevicePosture_get_type(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "DevicePosture") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "DevicePosture") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
     [] OTHER -> WebStop(<<"DevicePosture", m>>)
@@ -36097,6 +36607,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onfreeze" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("freeze"), Val(r))
     [] m = "get onresume" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("resume"))
     [] m = "set onresume" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("resume"), Val(r))
+    [] m = "get permissionsPolicy" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_permissionsPolicy(s, this)
     [] m = "get onpointerlockchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerlockchange"))
     [] m = "set onpointerlockchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerlockchange"), Val(r))
     [] m = "get onpointerlockerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerlockerror"))
@@ -36908,7 +37419,9 @@ WebExternalBuiltin(s, f, m, this, args, nt) ==
     [] m = "IsSearchProviderInstalled" -> LET r == WebOperation(s, "External", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE External_IsSearchProviderInstalled(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"External", m>>)
 WebEyeDropperBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"EyeDropper", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "EyeDropper", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE EyeDropper_new(r.s, Val(r).this, Val(r).args)
+    [] m = "open" -> WebPromise(LET r == WebOperation(s, "EyeDropper", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ColorSelectionOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE EyeDropper_open(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"EyeDropper", m>>)
 WebFaceDetectorBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"FaceDetector", m>>)
 WebFederatedCredentialBuiltin(s, f, m, this, args, nt) ==
@@ -37234,32 +37747,53 @@ WebGamepadHapticActuatorBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"GamepadHapticActuator", m>>)
 WebGeolocationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "getCurrentPosition" -> LET r == WebOperation(s, "Geolocation", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "dictionary", name |-> "PositionOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Geolocation_getCurrentPosition(r.s, Val(r).this, Val(r).args)
+    [] m = "watchPosition" -> LET r == WebOperation(s, "Geolocation", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "dictionary", name |-> "PositionOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Geolocation_watchPosition(r.s, Val(r).this, Val(r).args)
+    [] m = "clearWatch" -> LET r == WebOperation(s, "Geolocation", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Geolocation_clearWatch(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Geolocation", m>>)
 WebGeolocationCoordinatesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get accuracy" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).accuracy)
+    [] m = "get latitude" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).latitude)
+    [] m = "get longitude" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).longitude)
+    [] m = "get altitude" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).altitude)
+    [] m = "get altitudeAccuracy" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).altitudeAccuracy)
+    [] m = "get heading" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).heading)
+    [] m = "get speed" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).speed)
     [] m = "toJSON" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("accuracy"), SV("latitude"), SV("longitude"), SV("altitude"), SV("altitudeAccuracy"), SV("heading"), SV("speed")>>)
     [] OTHER -> WebStop(<<"GeolocationCoordinates", m>>)
 WebGeolocationPositionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get coords" -> IF ~WebIs(s, this, "GeolocationPosition") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).coords)
+    [] m = "get timestamp" -> IF ~WebIs(s, this, "GeolocationPosition") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).timestamp)
     [] m = "toJSON" -> IF ~WebIs(s, this, "GeolocationPosition") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("coords"), SV("timestamp")>>)
     [] OTHER -> WebStop(<<"GeolocationPosition", m>>)
 WebGeolocationPositionErrorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get code" -> IF ~WebIs(s, this, "GeolocationPositionError") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).code)
+    [] m = "get message" -> IF ~WebIs(s, this, "GeolocationPositionError") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).message)
     [] OTHER -> WebStop(<<"GeolocationPositionError", m>>)
 WebGlobalBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"Global", m>>)
 WebGravitySensorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"GravitySensor", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "GravitySensor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AccelerometerSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GravitySensor_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"GravitySensor", m>>)
 WebGroupEffectBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"GroupEffect", m>>)
 WebGyroscopeBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Gyroscope", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Gyroscope", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "GyroscopeSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Gyroscope_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get x" -> IF ~WebIs(s, this, "Gyroscope") THEN ThrowTypeError(s) ELSE Gyroscope_get_x(s, this)
+    [] m = "get y" -> IF ~WebIs(s, this, "Gyroscope") THEN ThrowTypeError(s) ELSE Gyroscope_get_y(s, this)
+    [] m = "get z" -> IF ~WebIs(s, this, "Gyroscope") THEN ThrowTypeError(s) ELSE Gyroscope_get_z(s, this)
+    [] OTHER -> WebStop(<<"Gyroscope", m>>)
 WebHIDBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onconnect" -> IF ~WebIs(s, this, "HID") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("connect"))
     [] m = "set onconnect" -> IF ~WebIs(s, this, "HID") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("connect"), Val(r))
     [] m = "get ondisconnect" -> IF ~WebIs(s, this, "HID") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("disconnect"))
     [] m = "set ondisconnect" -> IF ~WebIs(s, this, "HID") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("disconnect"), Val(r))
+    [] m = "getDevices" -> WebPromise(LET r == WebOperation(s, "HID", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HID_getDevices(r.s, Val(r).this, Val(r).args))
+    [] m = "requestDevice" -> WebPromise(LET r == WebOperation(s, "HID", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "HIDDeviceRequestOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HID_requestDevice(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"HID", m>>)
 WebHIDConnectionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "HIDConnectionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "HIDConnectionEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -37562,6 +38096,8 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get isContentEditable" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_isContentEditable(s, this)
     [] m = "get inputMode" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_inputMode(s, this)
     [] m = "set inputMode" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(ElementContentEditable_set_inputMode(WebReactions(r.s), this, Val(r)))
+    [] m = "get virtualKeyboardPolicy" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_virtualKeyboardPolicy(s, this)
+    [] m = "set virtualKeyboardPolicy" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(ElementContentEditable_set_virtualKeyboardPolicy(WebReactions(r.s), this, Val(r)))
     [] m = "get dataset" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_dataset(s, this)
     [] m = "get nonce" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_nonce(s, this)
     [] m = "set nonce" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLOrSVGOrMathMLElement_set_nonce(r.s, this, Val(r))
@@ -38107,6 +38643,7 @@ WebHTMLIFrameElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set marginHeight" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("marginheight"), attribute |-> <<"HTMLIFrameElement", "marginHeight">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get marginWidth" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("marginwidth"), attribute |-> <<"HTMLIFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
     [] m = "set marginWidth" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("marginwidth"), attribute |-> <<"HTMLIFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r)))
+    [] m = "get permissionsPolicy" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE HTMLIFrameElement_get_permissionsPolicy(s, this)
     [] m = "getSVGDocument" -> LET r == WebOperation(s, "HTMLIFrameElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLIFrameElement_getSVGDocument(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLIFrameElement", m>>)
 WebHTMLImageElementBuiltin(s, f, m, this, args, nt) ==
@@ -39152,8 +39689,13 @@ WebIdleDeadlineBuiltin(s, f, m, this, args, nt) ==
     [] m = "timeRemaining" -> LET r == WebOperation(s, "IdleDeadline", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE IdleDeadline_timeRemaining(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"IdleDeadline", m>>)
 WebIdleDetectorBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onchange" -> IF ~WebIs(s, this, "IdleDetector") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "IdleDetector", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE IdleDetector_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get userState" -> IF ~WebIs(s, this, "IdleDetector") THEN ThrowTypeError(s) ELSE IdleDetector_get_userState(s, this)
+    [] m = "get screenState" -> IF ~WebIs(s, this, "IdleDetector") THEN ThrowTypeError(s) ELSE IdleDetector_get_screenState(s, this)
+    [] m = "get onchange" -> IF ~WebIs(s, this, "IdleDetector") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "IdleDetector") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
+    [] m = "start" -> WebPromise(LET r == WebOperation(s, "IdleDetector", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "IdleOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE IdleDetector_start(r.s, Val(r).this, Val(r).args))
+    [] m = "static requestPermission" -> WebPromise(LET r == WebOperation(s, "IdleDetector", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE IdleDetector_requestPermission(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"IdleDetector", m>>)
 WebImageBitmapBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -39237,6 +39779,9 @@ WebKeyboardBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onlayoutchange" -> IF ~WebIs(s, this, "Keyboard") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("layoutchange"))
     [] m = "set onlayoutchange" -> IF ~WebIs(s, this, "Keyboard") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("layoutchange"), Val(r))
+    [] m = "lock" -> WebPromise(LET r == WebOperation(s, "Keyboard", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>>>) IN IF IsAbrupt(r) THEN r ELSE Keyboard_lock(r.s, Val(r).this, Val(r).args))
+    [] m = "unlock" -> LET r == WebOperation(s, "Keyboard", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Keyboard_unlock(r.s, Val(r).this, Val(r).args)
+    [] m = "getLayoutMap" -> WebPromise(LET r == WebOperation(s, "Keyboard", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Keyboard_getLayoutMap(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Keyboard", m>>)
 WebKeyboardEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "KeyboardEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "KeyboardEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -39311,7 +39856,8 @@ WebLayoutShiftAttributionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"LayoutShiftAttribution", m>>)
 WebLinearAccelerationSensorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"LinearAccelerationSensor", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "LinearAccelerationSensor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AccelerometerSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE LinearAccelerationSensor_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"LinearAccelerationSensor", m>>)
 WebLocationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "toString" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_href(s, this)
@@ -39349,8 +39895,11 @@ WebLockManagerBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"LockManager", m>>)
 WebMIDIAccessBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get inputs" -> IF ~WebIs(s, this, "MIDIAccess") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).inputs)
+    [] m = "get outputs" -> IF ~WebIs(s, this, "MIDIAccess") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).outputs)
     [] m = "get onstatechange" -> IF ~WebIs(s, this, "MIDIAccess") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "MIDIAccess") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
+    [] m = "get sysexEnabled" -> IF ~WebIs(s, this, "MIDIAccess") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).sysexEnabled)
     [] OTHER -> WebStop(<<"MIDIAccess", m>>)
 WebMIDIConnectionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MIDIConnectionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MIDIConnectionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -39399,7 +39948,11 @@ WebMLTensorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"MLTensor", m>>)
 WebMagnetometerBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Magnetometer", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Magnetometer", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "MagnetometerSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Magnetometer_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get x" -> IF ~WebIs(s, this, "Magnetometer") THEN ThrowTypeError(s) ELSE Magnetometer_get_x(s, this)
+    [] m = "get y" -> IF ~WebIs(s, this, "Magnetometer") THEN ThrowTypeError(s) ELSE Magnetometer_get_y(s, this)
+    [] m = "get z" -> IF ~WebIs(s, this, "Magnetometer") THEN ThrowTypeError(s) ELSE Magnetometer_get_z(s, this)
+    [] OTHER -> WebStop(<<"Magnetometer", m>>)
 WebMediaSourceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onsourceopen" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("sourceopen"))
     [] m = "set onsourceopen" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("sourceopen"), Val(r))
@@ -39870,19 +40423,34 @@ WebMutationRecordBuiltin(s, f, m, this, args, nt) ==
     [] m = "get oldValue" -> IF ~WebIs(s, this, "MutationRecord") THEN ThrowTypeError(s) ELSE MutationRecord_get_oldValue(s, this)
     [] OTHER -> WebStop(<<"MutationRecord", m>>)
 WebNDEFMessageBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"NDEFMessage", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "NDEFMessage", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "NDEFMessageInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFMessage_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get records" -> IF ~WebIs(s, this, "NDEFMessage") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).records)
+    [] OTHER -> WebStop(<<"NDEFMessage", m>>)
 WebNDEFReaderBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onreading" -> IF ~WebIs(s, this, "NDEFReader") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("reading"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "NDEFReader", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReader_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get onreading" -> IF ~WebIs(s, this, "NDEFReader") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("reading"))
     [] m = "set onreading" -> IF ~WebIs(s, this, "NDEFReader") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("reading"), Val(r))
     [] m = "get onreadingerror" -> IF ~WebIs(s, this, "NDEFReader") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("readingerror"))
     [] m = "set onreadingerror" -> IF ~WebIs(s, this, "NDEFReader") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("readingerror"), Val(r))
+    [] m = "scan" -> WebPromise(LET r == WebOperation(s, "NDEFReader", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "NDEFScanOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReader_scan(r.s, Val(r).this, Val(r).args))
+    [] m = "write" -> WebPromise(LET r == WebOperation(s, "NDEFReader", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "dictionary", name |-> "NDEFMessageInit"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "NDEFWriteOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReader_write(r.s, Val(r).this, Val(r).args))
+    [] m = "makeReadOnly" -> WebPromise(LET r == WebOperation(s, "NDEFReader", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "NDEFMakeReadOnlyOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReader_makeReadOnly(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"NDEFReader", m>>)
 WebNDEFReadingEventBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "NDEFReadingEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "NDEFReadingEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
-    [] m = "get serialNumber" -> IF ~WebIs(s, this, "NDEFReadingEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "serialNumber", Null)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "NDEFReadingEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "NDEFReadingEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFReadingEvent_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get serialNumber" -> IF ~WebIs(s, this, "NDEFReadingEvent") THEN ThrowTypeError(s) ELSE NDEFReadingEvent_get_serialNumber(s, this)
+    [] m = "get message" -> IF ~WebIs(s, this, "NDEFReadingEvent") THEN ThrowTypeError(s) ELSE NDEFReadingEvent_get_message(s, this)
     [] OTHER -> WebStop(<<"NDEFReadingEvent", m>>)
 WebNDEFRecordBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"NDEFRecord", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "NDEFRecord", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "NDEFRecordInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFRecord_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get recordType" -> IF ~WebIs(s, this, "NDEFRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).recordType)
+    [] m = "get mediaType" -> IF ~WebIs(s, this, "NDEFRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).mediaType)
+    [] m = "get id" -> IF ~WebIs(s, this, "NDEFRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).id)
+    [] m = "get data" -> IF ~WebIs(s, this, "NDEFRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
+    [] m = "get encoding" -> IF ~WebIs(s, this, "NDEFRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).encoding)
+    [] m = "get lang" -> IF ~WebIs(s, this, "NDEFRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).lang)
+    [] m = "toRecords" -> LET r == WebOperation(s, "NDEFRecord", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NDEFRecord_toRecords(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"NDEFRecord", m>>)
 WebNV_shader_noperspective_interpolationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"NV_shader_noperspective_interpolation", m>>)
@@ -39997,9 +40565,21 @@ WebNavigationTransitionBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"NavigationTransition", m>>)
 WebNavigatorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get bluetooth" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_bluetooth(s, this)
+    [] m = "get contacts" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_contacts(s, this)
+    [] m = "get devicePosture" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_devicePosture(s, this)
+    [] m = "get geolocation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_geolocation(s, this)
+    [] m = "get hid" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_hid(s, this)
     [] m = "get userActivation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_userActivation(s, this)
+    [] m = "get keyboard" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_keyboard(s, this)
+    [] m = "get managed" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_managed(s, this)
     [] m = "get permissions" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_permissions(s, this)
     [] m = "get maxTouchPoints" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_maxTouchPoints(s, this)
+    [] m = "get presentation" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_presentation(s, this)
+    [] m = "get wakeLock" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_wakeLock(s, this)
+    [] m = "get serial" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_serial(s, this)
+    [] m = "get usb" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_usb(s, this)
+    [] m = "get virtualKeyboard" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE Navigator_get_virtualKeyboard(s, this)
     [] m = "get appCodeName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appCodeName(s, this)
     [] m = "get appName" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appName(s, this)
     [] m = "get appVersion" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorID_get_appVersion(s, this)
@@ -40018,9 +40598,18 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get mimeTypes" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_mimeTypes(s, this)
     [] m = "get pdfViewerEnabled" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_pdfViewerEnabled(s, this)
     [] m = "get hardwareConcurrency" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorConcurrentHardware_get_hardwareConcurrency(s, this)
+    [] m = "get connection" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorNetworkInformation_get_connection(s, this)
     [] m = "get storage" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorage_get_storage(s, this)
     [] m = "get locks" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLocks_get_locks(s, this)
+    [] m = "getBattery" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getBattery(r.s, Val(r).this, Val(r).args))
     [] m = "sendBeacon" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "ReadableStream"], [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Blob"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "FormData"], [k |-> "interface", name |-> "URLSearchParams"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_sendBeacon(r.s, Val(r).this, Val(r).args)
+    [] m = "getGamepads" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getGamepads(r.s, Val(r).this, Val(r).args)
+    [] m = "vibrate" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], [k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_vibrate(r.s, Val(r).this, Val(r).args)
+    [] m = "share" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ShareData"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_share(r.s, Val(r).this, Val(r).args))
+    [] m = "canShare" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "ShareData"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_canShare(r.s, Val(r).this, Val(r).args)
+    [] m = "requestMIDIAccess" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "MIDIOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_requestMIDIAccess(r.s, Val(r).this, Val(r).args))
+    [] m = "setAppBadge" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorBadge_setAppBadge(r.s, Val(r).this, Val(r).args))
+    [] m = "clearAppBadge" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorBadge_clearAppBadge(r.s, Val(r).this, Val(r).args))
     [] m = "taintEnabled" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorID_taintEnabled(r.s, Val(r).this, Val(r).args)
     [] m = "registerProtocolHandler" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorContentUtils_registerProtocolHandler(r.s, Val(r).this, Val(r).args)
     [] m = "unregisterProtocolHandler" -> LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorContentUtils_unregisterProtocolHandler(r.s, Val(r).this, Val(r).args)
@@ -40033,14 +40622,26 @@ WebNavigatorManagedDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onmanagedconfigurationchange" -> IF ~WebIs(s, this, "NavigatorManagedData") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("managedconfigurationchange"))
     [] m = "set onmanagedconfigurationchange" -> IF ~WebIs(s, this, "NavigatorManagedData") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("managedconfigurationchange"), Val(r))
+    [] m = "getManagedConfiguration" -> WebPromise(LET r == WebOperation(s, "NavigatorManagedData", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorManagedData_getManagedConfiguration(r.s, Val(r).this, Val(r).args))
+    [] m = "getAnnotatedAssetId" -> WebPromise(LET r == WebOperation(s, "NavigatorManagedData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorManagedData_getAnnotatedAssetId(r.s, Val(r).this, Val(r).args))
+    [] m = "getAnnotatedLocation" -> WebPromise(LET r == WebOperation(s, "NavigatorManagedData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorManagedData_getAnnotatedLocation(r.s, Val(r).this, Val(r).args))
+    [] m = "getDirectoryId" -> WebPromise(LET r == WebOperation(s, "NavigatorManagedData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorManagedData_getDirectoryId(r.s, Val(r).this, Val(r).args))
+    [] m = "getHostname" -> WebPromise(LET r == WebOperation(s, "NavigatorManagedData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorManagedData_getHostname(r.s, Val(r).this, Val(r).args))
+    [] m = "getSerialNumber" -> WebPromise(LET r == WebOperation(s, "NavigatorManagedData", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE NavigatorManagedData_getSerialNumber(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"NavigatorManagedData", m>>)
 WebNavigatorUADataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"NavigatorUAData", m>>)
 WebNetworkInformationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE NetworkInformation_get_type(s, this)
+    [] m = "get effectiveType" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE NetworkInformation_get_effectiveType(s, this)
+    [] m = "get downlinkMax" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE NetworkInformation_get_downlinkMax(s, this)
+    [] m = "get downlink" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE NetworkInformation_get_downlink(s, this)
+    [] m = "get rtt" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE NetworkInformation_get_rtt(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
+    [] m = "get saveData" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE NetworkInformationSaveData_get_saveData(s, this)
     [] OTHER -> WebStop(<<"NetworkInformation", m>>)
 WebNodeFilterBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"NodeFilter", m>>)
@@ -40418,9 +41019,15 @@ WebPeriodicWaveBuiltin(s, f, m, this, args, nt) ==
 WebPermissionsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "query" -> WebPromise(LET r == WebOperation(s, "Permissions", FALSE, this, args, <<<<[t |-> [k |-> "object"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Permissions_query(r.s, Val(r).this, Val(r).args))
+    [] m = "request" -> WebPromise(LET r == WebOperation(s, "Permissions", FALSE, this, args, <<<<[t |-> [k |-> "object"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Permissions_request(r.s, Val(r).this, Val(r).args))
+    [] m = "revoke" -> WebPromise(LET r == WebOperation(s, "Permissions", FALSE, this, args, <<<<[t |-> [k |-> "object"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Permissions_revoke(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Permissions", m>>)
 WebPermissionsPolicyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "allowsFeature" -> LET r == WebOperation(s, "PermissionsPolicy", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PermissionsPolicy_allowsFeature(r.s, Val(r).this, Val(r).args)
+    [] m = "features" -> LET r == WebOperation(s, "PermissionsPolicy", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PermissionsPolicy_features(r.s, Val(r).this, Val(r).args)
+    [] m = "allowedFeatures" -> LET r == WebOperation(s, "PermissionsPolicy", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PermissionsPolicy_allowedFeatures(r.s, Val(r).this, Val(r).args)
+    [] m = "getAllowlistForFeature" -> LET r == WebOperation(s, "PermissionsPolicy", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PermissionsPolicy_getAllowlistForFeature(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"PermissionsPolicy", m>>)
 WebPictureInPictureEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "PictureInPictureEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PictureInPictureEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -40487,9 +41094,13 @@ WebPreferenceObjectBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PreferenceObject", m>>)
 WebPresentationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get defaultRequest" -> IF ~WebIs(s, this, "Presentation") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).defaultRequest)
+    [] m = "set defaultRequest" -> IF ~WebIs(s, this, "Presentation") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "PresentationRequest"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Presentation_set_defaultRequest(r.s, this, Val(r))
+    [] m = "get receiver" -> IF ~WebIs(s, this, "Presentation") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).receiver)
     [] OTHER -> WebStop(<<"Presentation", m>>)
 WebPresentationAvailabilityBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get value" -> IF ~WebIs(s, this, "PresentationAvailability") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).value)
     [] m = "get onchange" -> IF ~WebIs(s, this, "PresentationAvailability") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "PresentationAvailability") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
     [] OTHER -> WebStop(<<"PresentationAvailability", m>>)
@@ -40522,13 +41133,26 @@ WebPresentationReceiverBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PresentationReceiver", m>>)
 WebPresentationRequestBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onconnectionavailable" -> IF ~WebIs(s, this, "PresentationRequest") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("connectionavailable"))
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "PresentationRequest", args, nt, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PresentationRequest_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get onconnectionavailable" -> IF ~WebIs(s, this, "PresentationRequest") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("connectionavailable"))
     [] m = "set onconnectionavailable" -> IF ~WebIs(s, this, "PresentationRequest") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("connectionavailable"), Val(r))
+    [] m = "start" -> WebPromise(LET r == WebOperation(s, "PresentationRequest", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PresentationRequest_start(r.s, Val(r).this, Val(r).args))
+    [] m = "reconnect" -> WebPromise(LET r == WebOperation(s, "PresentationRequest", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PresentationRequest_reconnect(r.s, Val(r).this, Val(r).args))
+    [] m = "getAvailability" -> WebPromise(LET r == WebOperation(s, "PresentationRequest", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PresentationRequest_getAvailability(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"PresentationRequest", m>>)
 WebPressureObserverBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"PressureObserver", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "PressureObserver", args, nt, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PressureObserver_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get knownSources" -> PressureObserver_get_knownSources(s, this)
+    [] m = "observe" -> WebPromise(LET r == WebOperation(s, "PressureObserver", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "PressureSource"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PressureObserverOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE PressureObserver_observe(r.s, Val(r).this, Val(r).args))
+    [] m = "unobserve" -> LET r == WebOperation(s, "PressureObserver", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "PressureSource"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE PressureObserver_unobserve(r.s, Val(r).this, Val(r).args)
+    [] m = "disconnect" -> LET r == WebOperation(s, "PressureObserver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PressureObserver_disconnect(r.s, Val(r).this, Val(r).args)
+    [] m = "takeRecords" -> LET r == WebOperation(s, "PressureObserver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE PressureObserver_takeRecords(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"PressureObserver", m>>)
 WebPressureRecordBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get source" -> IF ~WebIs(s, this, "PressureRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).source)
+    [] m = "get state" -> IF ~WebIs(s, this, "PressureRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).state)
+    [] m = "get time" -> IF ~WebIs(s, this, "PressureRecord") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).time)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PressureRecord") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("source"), SV("state"), SV("time")>>)
     [] OTHER -> WebStop(<<"PressureRecord", m>>)
 WebProcessingInstructionBuiltin(s, f, m, this, args, nt) ==
@@ -40560,7 +41184,11 @@ WebProofreaderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"Proofreader", m>>)
 WebProximitySensorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"ProximitySensor", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "ProximitySensor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "SensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE ProximitySensor_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get distance" -> IF ~WebIs(s, this, "ProximitySensor") THEN ThrowTypeError(s) ELSE ProximitySensor_get_distance(s, this)
+    [] m = "get max" -> IF ~WebIs(s, this, "ProximitySensor") THEN ThrowTypeError(s) ELSE ProximitySensor_get_max(s, this)
+    [] m = "get near" -> IF ~WebIs(s, this, "ProximitySensor") THEN ThrowTypeError(s) ELSE ProximitySensor_get_near(s, this)
+    [] OTHER -> WebStop(<<"ProximitySensor", m>>)
 WebPublicKeyCredentialBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PublicKeyCredential", m>>)
@@ -40807,7 +41435,8 @@ WebReadableStreamDefaultReaderBuiltin(s, f, m, this, args, nt) ==
     [] m = "cancel" -> WebPromise(LET r == WebOperation(s, "ReadableStreamDefaultReader", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ReadableStreamGenericReader_cancel(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"ReadableStreamDefaultReader", m>>)
 WebRelativeOrientationSensorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"RelativeOrientationSensor", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RelativeOrientationSensor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "OrientationSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE RelativeOrientationSensor_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"RelativeOrientationSensor", m>>)
 WebRemotePlaybackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onconnecting" -> IF ~WebIs(s, this, "RemotePlayback") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("connecting"))
@@ -42020,9 +42649,19 @@ WebScreenBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Screen", m>>)
 WebScreenDetailedBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get availLeft" -> IF ~WebIs(s, this, "ScreenDetailed") THEN ThrowTypeError(s) ELSE ScreenDetailed_get_availLeft(s, this)
+    [] m = "get availTop" -> IF ~WebIs(s, this, "ScreenDetailed") THEN ThrowTypeError(s) ELSE ScreenDetailed_get_availTop(s, this)
+    [] m = "get left" -> IF ~WebIs(s, this, "ScreenDetailed") THEN ThrowTypeError(s) ELSE ScreenDetailed_get_left(s, this)
+    [] m = "get top" -> IF ~WebIs(s, this, "ScreenDetailed") THEN ThrowTypeError(s) ELSE ScreenDetailed_get_top(s, this)
+    [] m = "get isPrimary" -> IF ~WebIs(s, this, "ScreenDetailed") THEN ThrowTypeError(s) ELSE ScreenDetailed_get_isPrimary(s, this)
+    [] m = "get isInternal" -> IF ~WebIs(s, this, "ScreenDetailed") THEN ThrowTypeError(s) ELSE ScreenDetailed_get_isInternal(s, this)
+    [] m = "get devicePixelRatio" -> IF ~WebIs(s, this, "ScreenDetailed") THEN ThrowTypeError(s) ELSE ScreenDetailed_get_devicePixelRatio(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "ScreenDetailed") THEN ThrowTypeError(s) ELSE ScreenDetailed_get_label(s, this)
     [] OTHER -> WebStop(<<"ScreenDetailed", m>>)
 WebScreenDetailsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get screens" -> IF ~WebIs(s, this, "ScreenDetails") THEN ThrowTypeError(s) ELSE ScreenDetails_get_screens(s, this)
+    [] m = "get currentScreen" -> IF ~WebIs(s, this, "ScreenDetails") THEN ThrowTypeError(s) ELSE ScreenDetails_get_currentScreen(s, this)
     [] m = "get onscreenschange" -> IF ~WebIs(s, this, "ScreenDetails") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("screenschange"))
     [] m = "set onscreenschange" -> IF ~WebIs(s, this, "ScreenDetails") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("screenschange"), Val(r))
     [] m = "get oncurrentscreenchange" -> IF ~WebIs(s, this, "ScreenDetails") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("currentscreenchange"))
@@ -42034,6 +42673,8 @@ WebScreenOrientationBuiltin(s, f, m, this, args, nt) ==
     [] m = "get angle" -> IF ~WebIs(s, this, "ScreenOrientation") THEN ThrowTypeError(s) ELSE ScreenOrientation_get_angle(s, this)
     [] m = "get onchange" -> IF ~WebIs(s, this, "ScreenOrientation") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
     [] m = "set onchange" -> IF ~WebIs(s, this, "ScreenOrientation") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("change"), Val(r))
+    [] m = "lock" -> WebPromise(LET r == WebOperation(s, "ScreenOrientation", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "OrientationLockType"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ScreenOrientation_lock(r.s, Val(r).this, Val(r).args))
+    [] m = "unlock" -> LET r == WebOperation(s, "ScreenOrientation", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE ScreenOrientation_unlock(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"ScreenOrientation", m>>)
 WebScriptProcessorNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -42098,6 +42739,8 @@ WebSerialBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onconnect" -> IF ~WebIs(s, this, "Serial") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("connect"), Val(r))
     [] m = "get ondisconnect" -> IF ~WebIs(s, this, "Serial") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("disconnect"))
     [] m = "set ondisconnect" -> IF ~WebIs(s, this, "Serial") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("disconnect"), Val(r))
+    [] m = "getPorts" -> WebPromise(LET r == WebOperation(s, "Serial", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Serial_getPorts(r.s, Val(r).this, Val(r).args))
+    [] m = "requestPort" -> WebPromise(LET r == WebOperation(s, "Serial", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "SerialPortRequestOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Serial_requestPort(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Serial", m>>)
 WebSerialPortBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -42666,6 +43309,8 @@ WebUSBBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onconnect" -> IF ~WebIs(s, this, "USB") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("connect"), Val(r))
     [] m = "get ondisconnect" -> IF ~WebIs(s, this, "USB") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("disconnect"))
     [] m = "set ondisconnect" -> IF ~WebIs(s, this, "USB") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("disconnect"), Val(r))
+    [] m = "getDevices" -> WebPromise(LET r == WebOperation(s, "USB", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE USB_getDevices(r.s, Val(r).this, Val(r).args))
+    [] m = "requestDevice" -> WebPromise(LET r == WebOperation(s, "USB", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "USBDeviceRequestOptions"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USB_requestDevice(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"USB", m>>)
 WebUSBAlternateInterfaceBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"USBAlternateInterface", m>>)
@@ -42681,24 +43326,50 @@ WebUSBDeviceBuiltin(s, f, m, this, args, nt) ==
 WebUSBEndpointBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"USBEndpoint", m>>)
 WebUSBInTransferResultBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"USBInTransferResult", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBInTransferResult", args, nt, <<<<[t |-> [k |-> "enum", name |-> "USBTransferStatus"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBInTransferResult_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get data" -> IF ~WebIs(s, this, "USBInTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
+    [] m = "get status" -> IF ~WebIs(s, this, "USBInTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).status)
+    [] OTHER -> WebStop(<<"USBInTransferResult", m>>)
 WebUSBInterfaceBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"USBInterface", m>>)
 WebUSBIsochronousInTransferPacketBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"USBIsochronousInTransferPacket", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBIsochronousInTransferPacket", args, nt, <<<<[t |-> [k |-> "enum", name |-> "USBTransferStatus"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBIsochronousInTransferPacket_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get data" -> IF ~WebIs(s, this, "USBIsochronousInTransferPacket") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
+    [] m = "get status" -> IF ~WebIs(s, this, "USBIsochronousInTransferPacket") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).status)
+    [] OTHER -> WebStop(<<"USBIsochronousInTransferPacket", m>>)
 WebUSBIsochronousInTransferResultBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"USBIsochronousInTransferResult", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBIsochronousInTransferResult", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "USBIsochronousInTransferPacket"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "buffer", name |-> "DataView"]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBIsochronousInTransferResult_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get data" -> IF ~WebIs(s, this, "USBIsochronousInTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).data)
+    [] m = "get packets" -> IF ~WebIs(s, this, "USBIsochronousInTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).packets)
+    [] OTHER -> WebStop(<<"USBIsochronousInTransferResult", m>>)
 WebUSBIsochronousOutTransferPacketBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"USBIsochronousOutTransferPacket", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBIsochronousOutTransferPacket", args, nt, <<<<[t |-> [k |-> "enum", name |-> "USBTransferStatus"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBIsochronousOutTransferPacket_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get bytesWritten" -> IF ~WebIs(s, this, "USBIsochronousOutTransferPacket") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).bytesWritten)
+    [] m = "get status" -> IF ~WebIs(s, this, "USBIsochronousOutTransferPacket") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).status)
+    [] OTHER -> WebStop(<<"USBIsochronousOutTransferPacket", m>>)
 WebUSBIsochronousOutTransferResultBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"USBIsochronousOutTransferResult", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBIsochronousOutTransferResult", args, nt, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "USBIsochronousOutTransferPacket"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBIsochronousOutTransferResult_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get packets" -> IF ~WebIs(s, this, "USBIsochronousOutTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).packets)
+    [] OTHER -> WebStop(<<"USBIsochronousOutTransferResult", m>>)
 WebUSBOutTransferResultBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"USBOutTransferResult", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "USBOutTransferResult", args, nt, <<<<[t |-> [k |-> "enum", name |-> "USBTransferStatus"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE USBOutTransferResult_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get bytesWritten" -> IF ~WebIs(s, this, "USBOutTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).bytesWritten)
+    [] m = "get status" -> IF ~WebIs(s, this, "USBOutTransferResult") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).status)
+    [] OTHER -> WebStop(<<"USBOutTransferResult", m>>)
 WebUSBPermissionResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get devices" -> IF ~WebIs(s, this, "USBPermissionResult") THEN ThrowTypeError(s) ELSE USBPermissionResult_get_devices(s, this)
+    [] m = "set devices" -> IF ~WebIs(s, this, "USBPermissionResult") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "USBDevice"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Ok(SetSlots(r.s, this, [devices |-> Val(r)]), Undefined)
     [] OTHER -> WebStop(<<"USBPermissionResult", m>>)
 WebUncalibratedMagnetometerBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"UncalibratedMagnetometer", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "UncalibratedMagnetometer", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "MagnetometerSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE UncalibratedMagnetometer_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get x" -> IF ~WebIs(s, this, "UncalibratedMagnetometer") THEN ThrowTypeError(s) ELSE UncalibratedMagnetometer_get_x(s, this)
+    [] m = "get y" -> IF ~WebIs(s, this, "UncalibratedMagnetometer") THEN ThrowTypeError(s) ELSE UncalibratedMagnetometer_get_y(s, this)
+    [] m = "get z" -> IF ~WebIs(s, this, "UncalibratedMagnetometer") THEN ThrowTypeError(s) ELSE UncalibratedMagnetometer_get_z(s, this)
+    [] m = "get xBias" -> IF ~WebIs(s, this, "UncalibratedMagnetometer") THEN ThrowTypeError(s) ELSE UncalibratedMagnetometer_get_xBias(s, this)
+    [] m = "get yBias" -> IF ~WebIs(s, this, "UncalibratedMagnetometer") THEN ThrowTypeError(s) ELSE UncalibratedMagnetometer_get_yBias(s, this)
+    [] m = "get zBias" -> IF ~WebIs(s, this, "UncalibratedMagnetometer") THEN ThrowTypeError(s) ELSE UncalibratedMagnetometer_get_zBias(s, this)
+    [] OTHER -> WebStop(<<"UncalibratedMagnetometer", m>>)
 WebUserActivationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get hasBeenActive" -> IF ~WebIs(s, this, "UserActivation") THEN ThrowTypeError(s) ELSE UserActivation_get_hasBeenActive(s, this)
@@ -42772,8 +43443,13 @@ WebViewportBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Viewport", m>>)
 WebVirtualKeyboardBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get boundingRect" -> IF ~WebIs(s, this, "VirtualKeyboard") THEN ThrowTypeError(s) ELSE VirtualKeyboard_get_boundingRect(s, this)
+    [] m = "get overlaysContent" -> IF ~WebIs(s, this, "VirtualKeyboard") THEN ThrowTypeError(s) ELSE VirtualKeyboard_get_overlaysContent(s, this)
+    [] m = "set overlaysContent" -> IF ~WebIs(s, this, "VirtualKeyboard") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VirtualKeyboard_set_overlaysContent(r.s, this, Val(r))
     [] m = "get ongeometrychange" -> IF ~WebIs(s, this, "VirtualKeyboard") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("geometrychange"))
     [] m = "set ongeometrychange" -> IF ~WebIs(s, this, "VirtualKeyboard") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("geometrychange"), Val(r))
+    [] m = "show" -> LET r == WebOperation(s, "VirtualKeyboard", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VirtualKeyboard_show(r.s, Val(r).this, Val(r).args)
+    [] m = "hide" -> LET r == WebOperation(s, "VirtualKeyboard", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE VirtualKeyboard_hide(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"VirtualKeyboard", m>>)
 WebVisibilityStateEntryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -42873,11 +43549,15 @@ WebWGSLLanguageFeaturesBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"WGSLLanguageFeatures", m>>)
 WebWakeLockBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "request" -> WebPromise(LET r == WebOperation(s, "WakeLock", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "WakeLockType"], opt |-> TRUE, rest |-> FALSE, default |-> Str(N("screen"))]>>>>) IN IF IsAbrupt(r) THEN r ELSE WakeLock_request(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"WakeLock", m>>)
 WebWakeLockSentinelBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get released" -> IF ~WebIs(s, this, "WakeLockSentinel") THEN ThrowTypeError(s) ELSE WakeLockSentinel_get_released(s, this)
+    [] m = "get type" -> IF ~WebIs(s, this, "WakeLockSentinel") THEN ThrowTypeError(s) ELSE WakeLockSentinel_get_type(s, this)
     [] m = "get onrelease" -> IF ~WebIs(s, this, "WakeLockSentinel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("release"))
     [] m = "set onrelease" -> IF ~WebIs(s, this, "WakeLockSentinel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("release"), Val(r))
+    [] m = "release" -> WebPromise(LET r == WebOperation(s, "WakeLockSentinel", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WakeLockSentinel_release(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"WakeLockSentinel", m>>)
 WebWaveShaperNodeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"WaveShaperNode", m>>)
@@ -43098,6 +43778,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "set ondeviceorientationabsolute" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("deviceorientationabsolute"), Val(r))
     [] m = "get ondevicemotion" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("devicemotion"))
     [] m = "set ondevicemotion" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("devicemotion"), Val(r))
+    [] m = "get alwaysOnTopPopup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_alwaysOnTopPopup(s, self)
     [] m = "get onanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationstart"))
     [] m = "set onanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationstart"), Val(r))
     [] m = "get onanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationiteration"))
@@ -43395,9 +44076,15 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "fetchLater" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeferredRequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetchLater(r.s, Val(r).this, Val(r).args)
     [] m = "captureEvents" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_captureEvents(r.s, Val(r).this, Val(r).args)
     [] m = "releaseEvents" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_releaseEvents(r.s, Val(r).this, Val(r).args)
+    [] m = "queryLocalFonts" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "QueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_queryLocalFonts(r.s, Val(r).this, Val(r).args))
     [] m = "requestIdleCallback" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "IdleRequestOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_requestIdleCallback(r.s, Val(r).this, Val(r).args)
     [] m = "cancelIdleCallback" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_cancelIdleCallback(r.s, Val(r).this, Val(r).args)
     [] m = "getSelection" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getSelection(r.s, Val(r).this, Val(r).args)
+    [] m = "getScreenDetails" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getScreenDetails(r.s, Val(r).this, Val(r).args))
+    [] m = "minimize" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_minimize(r.s, Val(r).this, Val(r).args))
+    [] m = "maximize" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_maximize(r.s, Val(r).this, Val(r).args))
+    [] m = "restore" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_restore(r.s, Val(r).this, Val(r).args))
+    [] m = "setResizable" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "boolean"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_setResizable(r.s, Val(r).this, Val(r).args))
     [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
     [] m = "reportError" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_reportError(r.s, Val(r).this, Val(r).args)
     [] m = "btoa" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_btoa(r.s, Val(r).this, Val(r).args)
@@ -44275,12 +44962,9 @@ WebExoticKeys(s, v) ==
 WebWindowGetOwn(s, v, k) == WebInPage(s, O(s, v).slots.page, LAMBDA t : WebWindowOwn(t, v, k))
 WebWindowOwn(s, v, k) ==
   LET global == Intrinsic(s, "GlobalObject")
-      frames == WebFrames(s, WebPage(s).document)
-      at == {i \in DOMAIN frames : Index(NumFromInt(i - 1)) = k}
       found == IF ~IsString(k) \/ HasProp(O(s, global), k) \/ WebIsOnChain(s, O(s, global).proto, k) THEN <<>> ELSE WebWindowNamed(s, k.value)
       made == IF Len(found) = 1 THEN Ok(s, found[1]) ELSE WebCollection(s, "HTMLCollection", WebPage(s).document, [kind |-> "window", name |-> k.value])
-  IN IF at # {} THEN Ok(s, DataDesc(WebWindowAt(s, frames[CHOOSE i \in at : TRUE]), FALSE, TRUE, TRUE))
-     ELSE IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
+  IN IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
 WebExoticSetProto(s, v, proto) ==
   LET now == GetPrototypeOf(s, v)
       isFixed == IF "isWindowProperties" \in DOMAIN O(s, v).slots THEN TRUE ELSE O(s, v).slots.iface \in {"Window", "Location"}
@@ -44987,7 +45671,7 @@ WebAddListener(s, target, listener) ==
       isKnown == \E i \in DOMAIN known : known[i].type = listener.type /\ known[i].callback = listener.callback
                                          /\ known[i].capture = listener.capture
       s1 == IF isKnown THEN id.s ELSE SetSlots(id.s, target, [listeners |-> Append(known, added)])
-      s2 == IF listener.type = N("resize") THEN ViewWatch(s1) ELSE s1
+      s2 == IF listener.type = N("resize") THEN ViewWatch(s1) ELSE IF listener.type \in OrientNames THEN OrientSoon(s1, WebHomeOf(s1, target), listener.type) ELSE s1
   IN [s |-> IF listener.signal = Null THEN s2 ELSE WebAddAbort(s2, listener.signal, [kind |-> "listener", target |-> target, id |-> id.v]),
       v |-> id.v]
 WebRemoveListener(s, target, id) ==
@@ -45225,6 +45909,7 @@ WebRunAborts(s, signal, algorithms) ==
                        [] algorithm.kind = "fetch" -> FetchAborted(s, algorithm.cell, O(s, signal).slots.reason)
                        [] algorithm.kind = "post" -> PostAborted(s, algorithm, O(s, signal).slots.reason)
                        [] algorithm.kind = "lock" -> LockAborted(s, algorithm, O(s, signal).slots.reason)
+                       [] algorithm.kind = "device" -> DeviceAborted(s, algorithm)
                        [] algorithm.kind = "pipe" -> PipeAbort(s, algorithm.cell)
                        [] OTHER -> ObsAborted(s, signal, algorithm), signal, Tail(algorithms))
 AbortSignal_any(s, this, a) == LET result == WebNewSignal(s) IN WebAnySignal(result.s, result.v, a[1])
@@ -45389,6 +46074,10 @@ WebRunTask(s, timer) ==
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebLoadLater(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
+    [] task.kind = "device" -> DeviceRunTask(s, task)
+    [] task.kind = "sensor" -> SensorRunTask(s, task)
+    [] task.kind = "place" -> GeoRunTask(s, task)
+    [] task.kind = "pressure" -> PressureRunTask(s, task)
     [] task.kind = "motion" -> MotionSend(s, task.event)
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
@@ -45477,7 +46166,8 @@ WebRunTask(s, timer) ==
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
               [] OTHER -> SetWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
 WebRunTasks(s) ==
-  LET rested == MotionAwaited(WebCheckpoint(s))
+  LET settled == MotionAwaited(WebCheckpoint(s))
+      rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
       s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
       tasks == WebState(s1).tasks
   IN IF tasks = <<>> THEN s1 ELSE
@@ -47939,11 +48629,14 @@ Document_named(s, this, name) ==
 WebIsWindowNamed(s, element, name) ==
   /\ WebIs(s, element, "Element")
   /\ \/ WebAttrOf(s, element, N("id")) = name
-     \/ WebAttrOf(s, element, N("name")) = name /\ WebIsHtml(s, element, WebNamers)
+     \/ WebAttrOf(s, element, N("name")) = name /\ WebIsHtml(s, element, WebWindowNamers)
+WebFrameNamed(s, id, name) ==
+  LET pages == IF name = <<>> THEN <<>> ELSE SelectSeq(WebFrames(s, WebPageAt(s, id).document), LAMBDA page : WebPageAt(s, page).name = Str(name))
+  IN IF pages = <<>> THEN <<>> ELSE IF NavSameOrigin(NavOriginAt(s, pages[1]), NavOriginAt(s, id)) THEN <<pages[1]>> ELSE <<>>
 WebWindowNamed(s, name) ==
   LET found == SelectSeq(WebDescendants(s, WebPage(s).document), LAMBDA element : WebIsWindowNamed(s, element, name)) IN
   IF name = <<>> THEN <<>>
-  ELSE LET frames == SelectSeq(WebFrames(s, WebPage(s).document), LAMBDA page : WebPageAt(s, page).name = Str(name))
+  ELSE LET frames == WebFrameNamed(s, s.realmId, name)
        IN IF frames # <<>> THEN <<WebWindowAt(s, frames[1])>> ELSE found
 Document_getElementsByName(s, this, a) == WebCollection(s, "NodeList", this, [kind |-> "name", name |-> a[1].value])
 WebIsLowerAlpha(c) == c >= 97 /\ c <= 122
@@ -49370,7 +50063,8 @@ WebShowPopover(s, element, throws, source) ==
 WebAutofocused(s, inside) ==
   LET found == SelectSeq(WebDescendants(s, inside), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrAt(s, x, Null, N("autofocus")) # 0 /\ WebFocusArea(s, x) # Null)
   IN IF found = <<>> THEN Null ELSE WebFocusArea(s, found[1])
-WebPopoverFocus(s, element) ==
+WebPopoverFocus(s, element) == IF FocusMay(s, WebPageOfNode(s, element)) THEN WebPopoverFocused(s, element) ELSE s
+WebPopoverFocused(s, element) ==
   LET control == IF WebHasAttr(s, element, N("autofocus")) THEN element ELSE WebAutofocused(s, element) IN
   IF WebIsHtml(s, element, {N("dialog")}) THEN WebDialogFocus(s, element) ELSE IF control = Null THEN s ELSE WebFocusBack(s, control)
 WebSourceOf(options) == IF "source" \in DOMAIN options THEN options["source"] ELSE Null
@@ -49400,7 +50094,8 @@ WebDropPopover(s, element) ==
       s2 == SetSlots(WebLeaveTop(CloseDrop(s1, WebPageOf(s1, doc), <<"popover", element>>), element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE, lastFocus |-> Null])
   IN WebQueueToggle(IF WebShowingList(s2, doc, "hint") = <<>> THEN SetSlots(s2, doc, [hintParent |-> Null]) ELSE s2, element, "popoverToggle", N("open"), N("closed"), Null)
 WebTabIndex(s, element) == LET n == WebAttrOrAbsent(s, element, N("tabindex")) IN IF n = Absent THEN PosZero ELSE LET v == WebParseInteger(n) IN IF v = Absent THEN PosZero ELSE v
-WebDialogFocus(s, dialog) ==
+WebDialogFocus(s, dialog) == IF FocusMay(s, WebPageOfNode(s, dialog)) THEN WebDialogFocused(s, dialog) ELSE s
+WebDialogFocused(s, dialog) ==
   LET inside == IF WebShadowOf(s, dialog) = Null THEN dialog ELSE WebShadowOf(s, dialog)
       Area(x) == IF ~WebIs(s, x, "Element") THEN Null ELSE IF WebDelegates(s, x) THEN WebFocusArea(s, x) ELSE IF NumLess(WebTabIndex(s, x), PosZero) THEN Null ELSE WebFocusArea(s, x)
       areas == SelectSeq(WebDescendants(s, inside), LAMBDA x : Area(x) # Null)
@@ -49625,7 +50320,10 @@ DismissByUser(s, target, isInside, isDown) ==
   LET doc == O(s, target).slots.doc IN DismissDialogs(DismissPopovers(s, doc, target, isDown), doc, target, isInside, isDown)
 WebResource(url) == Absent
 WebAnswer(request, store) == [response |-> Absent, store |-> store]
-WebResourceAt(url) == IF url.scheme = N("data") \/ url.query \in {Empty, <<>>} THEN WebResourceOf(url) ELSE Absent
+WebResourceAt(url) ==
+  LET file == WebResourceOf(url)
+      isLong == IF file = Absent THEN FALSE ELSE file.text = Absent /\ file.bytes = Absent /\ FetchFind(url.query, N("pipe="), 1) = 0
+  IN IF url.scheme = N("data") \/ url.query \in {Empty, <<>>} \/ isLong THEN file ELSE Absent
 WebTextAt(url) == LET file == WebResourceAt(url) IN IF file = Absent THEN Absent ELSE IF file.text = Absent THEN Absent ELSE file
 WebResourceOf(url) == IF url.scheme = N("data") THEN WebDataResource(WebWriteUrlWithout(url)) 
   ELSE LET own == WebResource(WebWriteUrlWithout([url EXCEPT !.query = Empty])) IN
@@ -50071,24 +50769,6 @@ Window_fetchLater(s, this, a) ==
        [] OTHER -> Ok(s1, made.v)
 WebRunLater(s, task) == IF WebIsAborted(s, task.signal) THEN s ELSE SetSlots(s, task.result, [isActivated |-> TRUE])
 FetchLaterResult_get_activated(s, this) == Ok(s, Bool(O(s, this).slots.isActivated))
-PolicyFrom(s, container) ==
-  LET parsed == WebEncodingParse(s, O(s, container).slots.doc, WebAttrOr(s, container, N("src"), <<>>))
-  IN IF container = Null THEN Absent ELSE [outer |-> WebPageOfNode(s, container), allow |-> WebAttrOr(s, container, N("allow"), <<>>), isFull |-> WebHasAttr(s, container, N("allowfullscreen")),
-                                           source |-> IF WebHasAttr(s, container, N("srcdoc")) \/ ~parsed.ok THEN Absent ELSE parsed.url]
-PolicyAllows(s, id, feature) ==
-  LET policy == WebPageAt(s, id).policy
-      parts == WebSplitOn(policy.allow, 59)
-      asked == SelectSeq([i \in DOMAIN parts |-> WebSplit(parts[i], 1, 1, <<>>)] \o <<>>, LAMBDA words : IF words = <<>> THEN FALSE ELSE WebLower(words[1]) = feature)
-      origin == NavOriginAt(s, id)
-      own == NavOriginAt(s, policy.outer)
-      Matches(word) ==
-        LET parsed == WebParseUrl(word, Empty) IN
-        CASE word = N("*") -> TRUE [] WebLower(word) = N("'none'") -> FALSE [] WebLower(word) = N("'self'") -> NavSameOrigin(origin, own)
-          [] WebLower(word) = N("'src'") -> NavSameOrigin(origin, IF policy.source = Absent THEN own ELSE policy.source)
-          [] OTHER -> parsed.ok /\ (IF parsed.ok THEN NavSameOrigin(origin, parsed.url) ELSE FALSE)
-      list == IF asked = <<>> THEN <<>> ELSE IF Len(asked[1]) = 1 THEN <<N("'src'")>> ELSE Tail(asked[1])
-  IN IF policy = Absent THEN TRUE ELSE IF policy.outer = 0 THEN FALSE ELSE IF ~PolicyAllows(s, policy.outer, feature) THEN FALSE
-     ELSE IF asked # <<>> THEN \E i \in DOMAIN list : Matches(list[i]) ELSE (feature = N("fullscreen") /\ policy.isFull) \/ NavSameOrigin(origin, own)
 FullOf(s, doc) == LET list == SelectSeq(WebTopLayer(s, doc), LAMBDA one : WebFlag(s, one, "isFullscreen")) IN IF list = <<>> THEN Null ELSE list[Len(list)]
 FullMay(s, doc) == LET id == WebPageOf(s, doc) IN id # 0 /\ (IF id = 0 THEN FALSE ELSE PolicyAllows(s, id, N("fullscreen")))
 FullIsFit(s, element) == WebIsConnected(s, element) /\ FullMay(s, O(s, element).slots.doc) /\ (IF WebIs(s, element, "HTMLElement") THEN ~WebIsShowing(s, element) ELSE TRUE)
@@ -50131,7 +50811,7 @@ FullExit(s, document) ==
       now == FullOf(s, doc)
       gone == IF WebIsConnected(s, now) THEN promise.s ELSE FullLeave(FullNote(promise.s, doc, N("fullscreenchange"), now), now)
       ask == [kind |-> "exit", doc |-> doc, isWhole |-> isWhole, promise |-> promise.v]
-  IN IF isOff THEN ThrowTypeError(s) ELSE Ok(FullAsk(gone, WebPageOf(s, document), ask), promise.v)
+  IN IF isOff THEN ThrowTypeError(s) ELSE Ok(FullAsk(TurnFree(gone, WebPageOf(s, document)), WebPageOf(s, document), ask), promise.v)
 Document_exitFullscreen(s, this, a) == FullExit(s, this)
 FullExitAll(s, doc) ==
   LET now == FullOf(s, doc)
@@ -50176,9 +50856,165 @@ DocumentOrShadowRoot_get_fullscreenElement(s, this) ==
       shown == IF found = Null THEN Null ELSE WebRetarget(s, found, this)
   IN Ok(s, IF WebIsShadowRoot(s, this) /\ ~WebIsConnected(s, this) THEN Null ELSE IF shown = Null THEN Null ELSE IF WebRoot(s, shown) = this THEN shown ELSE Null)
 FullMatches(s, node) == LET full == FullOf(s, O(s, node).slots.doc) IN WebFlag(s, node, "isFullscreen") \/ (full # Null /\ WebShadowOf(s, node) # Null /\ (IF full = Null THEN FALSE ELSE WebRetarget(s, full, node) = node))
+PolicyFrom(s, container, url) ==
+  LET doc == O(s, container).slots.doc
+      parsed == WebEncodingParse(s, doc, WebAttrOr(s, container, N("src"), <<>>))
+      isInner == WebHasAttr(s, container, N("srcdoc"))
+      boxed == WebAttrOrAbsent(s, container, N("sandbox"))
+      isBoxed == "origin" \in WebPageAt(s, WebPageOfNode(s, container)).flags \/ (IF boxed = Absent THEN FALSE ELSE N("allow-same-origin") \notin Range(WebSplit(WebLower(boxed), 1, 1, <<>>)))
+      isOwn == IF isInner THEN url.scheme = N("about") ELSE IF parsed.ok THEN WebWriteUrl(parsed.url) = WebWriteUrl(url) ELSE FALSE
+  IN IF container = Null THEN Absent
+     ELSE [outer |-> WebPageOfNode(s, container), allow |-> WebAttrOr(s, container, N("allow"), <<>>), isFull |-> WebHasAttr(s, container, N("allowfullscreen")), isOwn |-> isOwn,
+           source |-> IF isBoxed THEN NavOpaque(0) ELSE IF isInner \/ ~WebHasAttr(s, container, N("src")) \/ ~parsed.ok THEN Absent ELSE parsed.url]
+PolicyIsWord(word) == word # <<>> /\ (IF word = <<>> THEN FALSE ELSE word[1] \in WebAsciiAlpha \cup 48..57 \cup {42, 45, 63}) /\ Range(word) \subseteq PolicyWordUnits
+PolicyItems(units, i, acc) ==
+  LET at == WebSkip(units, i, {32})
+      quote == WebFirstOf(units, {34}, at + 1)
+      stop == WebFirstOf(units, {32, 41, 59}, at)
+      word == SubSeq(units, at, stop - 1)
+  IN IF at > Len(units) THEN Absent
+     ELSE CASE units[at] = 41 -> [i |-> at + 1, items |-> acc]
+            [] units[at] = 34 -> IF quote > Len(units) THEN Absent ELSE PolicyItems(units, quote + 1, Append(acc, [isText |-> TRUE, v |-> SubSeq(units, at + 1, quote - 1)]))
+            [] OTHER -> IF PolicyIsWord(word) THEN PolicyItems(units, stop, Append(acc, [isText |-> FALSE, v |-> word])) ELSE Absent
+PolicyIsSource(text) ==
+  LET size == Len(text) IN text # <<>> /\ (IF text = <<>> THEN FALSE ELSE (text[size] = 58 /\ CspIsScheme(SubSeq(text, 1, size - 1))) \/ CspHostSource(text) # Absent)
+PolicyMember(token) ==
+  LET equals == WebFirstOf(token, {59, 61}, 1)
+      name == SubSeq(token, 1, equals - 1)
+      isWell == name # <<>> /\ (IF name = <<>> THEN FALSE ELSE name[1] \in 97..122 \cup {42}) /\ Range(name) \subseteq 97..122 \cup 48..57 \cup {42, 45, 46, 95}
+      isGiven == equals < Len(token) /\ (IF equals < Len(token) THEN token[equals] = 61 ELSE FALSE)
+      start == equals + 1
+      quote == WebFirstOf(token, {34}, start + 1)
+      stop == WebFirstOf(token, {59}, start)
+      word == SubSeq(token, start, stop - 1)
+      read == CASE ~isGiven -> IF equals = Len(token) THEN Absent ELSE [i |-> equals, items |-> <<>>]
+                [] token[start] = 40 -> PolicyItems(token, start + 1, <<>>)
+                [] token[start] = 34 -> IF quote > Len(token) THEN Absent ELSE [i |-> quote + 1, items |-> <<>>]
+                [] OTHER -> IF PolicyIsWord(word) THEN [i |-> stop, items |-> <<[isText |-> FALSE, v |-> word]>>] ELSE Absent
+      Lists(word2) == \E i \in DOMAIN read.items : ~read.items[i].isText /\ read.items[i].v = word2
+      groups == ConcatMap(WebSplitOn(WebFrom(token, read.i), 59), LAMBDA one : LET own == WebStripSpaces(one) IN IF FetchStarts(own, N("report-to=")) THEN <<WebFrom(own, 11)>> ELSE <<>>)
+      texts == SelectSeq(read.items, LAMBDA one : one.isText /\ PolicyIsSource(one.v))
+  IN IF ~isWell \/ read = Absent THEN Absent
+     ELSE [feature |-> name, isAll |-> Lists(N("*")), isSelf |-> Lists(N("self")), items |-> [i \in DOMAIN texts |-> texts[i].v] \o <<>>, group |-> IF groups = <<>> THEN Absent ELSE groups[Len(groups)]]
+PolicyRead(list, name) ==
+  LET tokens == NetTokens(list, name)
+      members == IF tokens = Absent THEN <<>> ELSE [i \in DOMAIN tokens |-> PolicyMember(tokens[i])] \o <<>>
+  IN IF \E i \in DOMAIN members : members[i] = Absent THEN <<>> ELSE members
+PolicyDeclared(list) == [told |-> PolicyRead(list, N("permissions-policy")), noted |-> PolicyRead(list, N("permissions-policy-report-only"))]
+PolicyEntry(s, id, feature, isNote) ==
+  LET declared == WebPageAt(s, id).declared
+      own == SelectSeq(IF isNote THEN declared.noted ELSE declared.told, LAMBDA one : one.feature = feature)
+  IN IF own = <<>> THEN Absent ELSE own[Len(own)]
+PolicyIsAt(origin, expression) == LET at == WebParseUrl(WebWriteOrigin(origin), Empty) IN at.ok /\ (IF at.ok THEN CspMatchesOne(at.url, expression, at.url, 0) ELSE FALSE)
+PolicyMatches(entry, origin, self) ==
+  \/ entry.isAll \/ (entry.isSelf /\ NavSameOrigin(origin, self))
+  \/ (WebUrlOrigin(origin) # <<>> /\ \E i \in DOMAIN entry.items : IF entry.items[i] = <<>> THEN FALSE ELSE PolicyIsAt(origin, entry.items[i]))
+PolicyInherited(s, policy, feature, origin, isNote) ==
+  LET parts == WebSplitOn(policy.allow, 59)
+      asked == SelectSeq([i \in DOMAIN parts |-> WebSplit(parts[i], 1, 1, <<>>)] \o <<>>, LAMBDA words : IF words = <<>> THEN FALSE ELSE WebLower(words[1]) = feature)
+      own == NavOriginAt(s, policy.outer)
+      list == IF asked = <<>> THEN <<>> ELSE IF Len(asked[1]) = 1 THEN <<N("'src'")>> ELSE Tail(asked[1])
+      isSource == IF policy.source = Absent THEN NavSameOrigin(origin, own) ELSE IF WebUrlOrigin(policy.source) = <<>> THEN policy.isOwn /\ WebUrlOrigin(origin) = <<>> ELSE NavSameOrigin(origin, policy.source)
+      Matches(word) ==
+        CASE word = N("*") -> TRUE [] WebLower(word) = N("'none'") -> FALSE [] WebLower(word) = N("'self'") -> NavSameOrigin(origin, own) [] WebLower(word) = N("'src'") -> isSource
+          [] OTHER ->
+               LET parsed == WebParseUrl(word, Empty)
+                   isPlain == IF parsed.ok THEN parsed.url.scheme # N("blob") /\ parsed.url.username = <<>> /\ parsed.url.password = <<>> /\ WebUrlOrigin(parsed.url) # <<>> ELSE FALSE
+               IN isPlain /\ WebUrlOrigin(origin) # <<>> /\ (IF isPlain THEN NavSameOrigin(origin, parsed.url) ELSE FALSE)
+  IN /\ policy.outer # 0
+     /\ (IF policy.outer = 0 THEN FALSE ELSE PolicyValue(s, policy.outer, feature, own, isNote) /\ PolicyValue(s, policy.outer, feature, origin, isNote))
+     /\ (IF asked # <<>> THEN \E i \in DOMAIN list : Matches(list[i]) ELSE (feature = N("fullscreen") /\ policy.isFull) \/ feature \in PolicyOpen \/ NavSameOrigin(origin, own))
+PolicyInherits(s, id, feature, isNote) == LET policy == WebPageAt(s, id).policy IN IF policy = Absent THEN TRUE ELSE PolicyInherited(s, policy, feature, NavOriginAt(s, id), isNote)
+PolicyValue(s, id, feature, origin, isNote) ==
+  LET entry == PolicyEntry(s, id, feature, isNote) IN PolicyInherits(s, id, feature, isNote) /\ (IF entry = Absent THEN TRUE ELSE PolicyMatches(entry, origin, NavOriginAt(s, id)))
+PolicyAllowsAt(s, id, feature, origin, isNote) ==
+  LET entry == PolicyEntry(s, id, feature, isNote)
+      own == NavOriginAt(s, id)
+  IN PolicyInherits(s, id, feature, isNote) /\ (IF entry # Absent THEN PolicyMatches(entry, origin, own) ELSE feature \in PolicyOpen \/ NavSameOrigin(origin, own))
+PolicyAllows(s, id, feature) == PolicyAllowsAt(s, id, feature, NavOriginAt(s, id), FALSE)
+PolicyUse(s, id, feature) ==
+  LET isAllowed == PolicyAllows(s, id, feature)
+      isNoted == PolicyAllowsAt(s, id, feature, NavOriginAt(s, id), TRUE)
+      entry == PolicyEntry(s, id, feature, isAllowed)
+      script == WebState(s).script
+      isRunning == WebState(s).depth > 0
+      at == WebCalledAt(s)
+      members == <<<<SV("featureId"), Str(feature)>>, <<SV("sourceFile"), IF isRunning THEN Str(CspStrippedUnits(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url)) ELSE Null>>,
+                   <<SV("lineNumber"), IF ~isRunning THEN Null ELSE IntV(IF at = <<>> THEN 1 ELSE at[3])>>, <<SV("columnNumber"), IF ~isRunning THEN Null ELSE IntV(IF at = <<>> THEN 1 ELSE at[4])>>,
+                   <<SV("disposition"), IF isAllowed THEN SV("report") ELSE SV("enforce")>>>>
+      Note(t) == [s |-> ReportAdd(t, N("permissions-policy-violation"), IF entry = Absent THEN <<>> ELSE IF entry.group = Absent THEN <<>> ELSE entry.group, CspStripped(WebPageUrl(t)), members)]
+  IN [s |-> IF isAllowed /\ isNoted THEN s ELSE WebInPage(s, id, Note).s, v |-> isAllowed]
+Document_get_permissionsPolicy(s, this) == WebSame(s, this, "permissionsPolicy", "PermissionsPolicy", [node |-> this])
+HTMLIFrameElement_get_permissionsPolicy(s, this) == WebSame(s, this, "permissionsPolicy", "PermissionsPolicy", [node |-> this])
+PolicyHome(s, node) ==
+  LET policy == PolicyFrom(s, node, WebNoUrl)
+      own == NavOriginAt(s, WebPageOfNode(s, node))
+  IN IF WebIs(s, node, "Document") THEN own ELSE IF policy.source = Absent THEN own ELSE policy.source
+PolicyShows(s, node, feature, origin) ==
+  LET home == PolicyHome(s, node)
+      policy == [PolicyFrom(s, node, WebNoUrl) EXCEPT !.isOwn = TRUE]
+      id == WebPageOfNode(s, node)
+  IN IF id = 0 THEN FALSE ELSE IF WebIs(s, node, "Document") THEN PolicyAllowsAt(s, id, feature, origin, FALSE)
+     ELSE PolicyInherited(s, policy, feature, home, FALSE) /\ (feature \in PolicyOpen \/ NavSameOrigin(origin, home))
+PermissionsPolicy_allowsFeature(s, this, a) ==
+  LET node == O(s, this).slots.node
+      given == IF Len(a) < 2 THEN Absent ELSE a[2]
+      parsed == IF given = Absent THEN [ok |-> TRUE, url |-> PolicyHome(s, node)] ELSE WebParseUrl(given.value, Empty)
+      isKnown == a[1].value \in Range(PolicyFeatures)
+  IN Ok(s, Bool(isKnown /\ (IF isKnown /\ parsed.ok THEN PolicyShows(s, node, a[1].value, parsed.url) ELSE FALSE)))
+PermissionsPolicy_features(s, this, a) == CreateArrayFromList(s, [i \in DOMAIN PolicyFeatures |-> Str(PolicyFeatures[i])])
+PermissionsPolicy_allowedFeatures(s, this, a) ==
+  LET node == O(s, this).slots.node
+      home == PolicyHome(s, node)
+      shown == SelectSeq(PolicyFeatures, LAMBDA feature : PolicyShows(s, node, feature, home))
+  IN CreateArrayFromList(s, [i \in DOMAIN shown |-> Str(shown[i])] \o <<>>)
+PermissionsPolicy_getAllowlistForFeature(s, this, a) ==
+  LET node == O(s, this).slots.node
+      home == PolicyHome(s, node)
+      feature == a[1].value
+      isShown == IF feature \in Range(PolicyFeatures) THEN PolicyShows(s, node, feature, home) ELSE FALSE
+      entry == IF isShown /\ WebIs(s, node, "Document") THEN PolicyEntry(s, WebPageOfNode(s, node), feature, FALSE) ELSE Absent
+      own == <<Str(WebWriteOrigin(home))>>
+      list == IF entry = Absent THEN IF feature \in PolicyOpen THEN <<SV("*")>> ELSE own
+              ELSE IF entry.isAll THEN <<SV("*")>> ELSE (IF entry.isSelf THEN own ELSE <<>>) \o [i \in DOMAIN entry.items |-> Str(entry.items[i])]
+  IN CreateArrayFromList(s, IF isShown THEN list ELSE <<>>)
 HtmlTable(pairs, first, last) ==
   IF first = last THEN pairs[first][1] :> pairs[first][2]
   ELSE LET middle == (first + last) \div 2 IN HtmlTable(pairs, first, middle) @@ HtmlTable(pairs, middle + 1, last)
+PermissionKey(s, id) == WebWriteOrigin(NavOriginAt(s, WebTopPage(s, id)))
+PermissionAt(s, id, name) ==
+  LET kept == SelectSeq(WebState(s).grants, LAMBDA grant : grant[1] = PermissionKey(s, id) /\ grant[2] = name)
+      isBarred == ~WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebIsSecure(t)]).v \/ (IF name \in Range(PolicyFeatures) THEN ~PolicyAllows(s, id, name) ELSE FALSE)
+  IN IF isBarred THEN N("denied") ELSE IF kept = <<>> THEN IF name \in {N("accelerometer"), N("gyroscope"), N("magnetometer")} THEN N("granted") ELSE N("prompt") ELSE kept[1][3]
+PermissionState(s, name) == Str(PermissionAt(s, s.realmId, name))
+PermissionIsGiven(s, id, name) == PermissionAt(s, id, name) = N("granted")
+PermissionSet(s, id, name, state) ==
+  LET key == PermissionKey(s, id)
+      others == SelectSeq(WebState(s).grants, LAMBDA grant : grant[1] # key \/ grant[2] # name)
+      s1 == SetWebState(s, [grants |-> IF state = N("prompt") THEN others ELSE Append(others, <<key, name, state>>)])
+      Tell(t, status) ==
+        LET slots == O(t, status).slots
+            now == PermissionState(t, name)
+        IN IF slots.name.value # name \/ slots.state = now THEN t ELSE DeviceFireLater(SetSlots(t, status, [state |-> now]), status, N("change"))
+      In(t, one) == IF WebPageAt(t, one).isClosed THEN t ELSE WebInPage(t, one, LAMBDA u : [s |-> WebFold(Tell, u, WebPage(u).statuses)]).s
+  IN WebFold(In, s1, [i \in 1..Len(s.realms) |-> i] \o <<>>)
+PermissionNameOf(s, given) ==
+  LET Named(state) == LET v == Get(state, given, SV("name")) IN IF IsAbrupt(v) THEN v ELSE IF Val(v) = Undefined THEN ThrowTypeError(v.s) ELSE ToStr(v.s, Val(v))
+      root == Named(s)
+      typed == Named(root.s)
+      extra == Get(typed.s, given, PermissionExtras[Val(root).value])
+  IN IF IsAbrupt(root) THEN root ELSE IF Val(root).value \notin PermissionNames THEN ThrowTypeError(root.s) ELSE IF IsAbrupt(typed) THEN typed
+     ELSE IF Val(root).value \in DOMAIN PermissionExtras THEN IF IsAbrupt(extra) THEN extra ELSE Ok(extra.s, Val(root)) ELSE Ok(typed.s, Val(root))
+PermissionInterface(name) ==
+  CASE name = N("bluetooth") -> "BluetoothPermissionResult" [] name = N("bluetooth-le-scan") -> "BluetoothLEScanPermissionResult" [] name = N("usb") -> "USBPermissionResult" [] OTHER -> "PermissionStatus"
+Permissions_query(s, this, a) == PermissionAnswer(s, this, a[1], LAMBDA t, name : t)
+Permissions_request(s, this, a) == PermissionAnswer(s, this, a[1], LAMBDA t, name : t)
+Permissions_revoke(s, this, a) == PermissionAnswer(s, this, a[1], LAMBDA t, name : PermissionSet(t, t.realmId, name, N("prompt")))
+PermissionStatus_get_state(s, this) == Ok(s, O(s, this).slots.state)
+PermissionStatus_get_name(s, this) == Ok(s, O(s, this).slots.name)
+BluetoothPermissionResult_get_devices(s, this) == WebKeptArray(s, this, "devices", <<>>)
+USBPermissionResult_get_devices(s, this) == WebKeptArray(s, this, "devices", <<>>)
+BluetoothLEScanPermissionResult_get_scans(s, this) == WebKeptArray(s, this, "scans", <<>>)
 WebTableRows(s, table) ==
   LET children == WebChildren(s, table)
       Under(names) == ConcatMap(children, LAMBDA x : IF WebIsHtml(s, x, names) THEN WebChildrenNamed(s, x, {N("tr")}) ELSE <<>>)
@@ -52528,7 +53364,7 @@ WebRunPage(s, url, markup) ==
       list == IF resource = Absent THEN <<>> ELSE resource.list
       csp == CspSent(list, address)
       flags == CspFlags(csp)
-      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
+      s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
       s2 == WebRunTasks(WebParsePage(UserGiven(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1)), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
@@ -53920,9 +54756,8 @@ AutofocusNoted(s, element) ==
   LET id == WebPageOfNode(s, element)
       top == WebTopPage(s, id)
       page == WebPageAt(s, top)
-      isNear == \A above \in Range(UserPagesAbove(s, id)) : NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, above))
       next == Append(SelectSeq(page.autofocus, LAMBDA one : one # element), element)
-  IN IF id = 0 THEN s ELSE IF "scripts" \in WebPageAt(s, id).flags \/ ~(isNear \/ UserIsActive(s, id)) \/ page.isAutofocused THEN s ELSE WebInPage(SetWebPageAt(s, top, [autofocus |-> next]), top, LAMBDA t : [s |-> WebFrameLater(t)]).s
+  IN IF id = 0 THEN s ELSE IF "scripts" \in WebPageAt(s, id).flags \/ ~FocusMay(s, id) \/ page.isAutofocused THEN s ELSE WebInPage(SetWebPageAt(s, top, [autofocus |-> next]), top, LAMBDA t : [s |-> WebFrameLater(t)]).s
 AutofocusFlush(s, id) ==
   LET page == WebPageAt(s, id)
       element == page.autofocus[1]
@@ -54036,7 +54871,9 @@ FocusBehind(s, gone) ==
       next == IF from # 0 /\ (IF from = 0 THEN FALSE ELSE ~WebPageAt(s, from).isClosed) THEN WebTopPage(s, from) ELSE IF opens = <<>> THEN 0 ELSE opens[Len(opens)]
   IN IF WebState(s).front # gone THEN s ELSE IF next = 0 THEN SetWebState(s, [front |-> 0]) ELSE FocusSoon(s, next)
 FocusSoon(s, top) == WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "front", top |-> top])).s
-HTMLOrSVGOrMathMLElement_focus(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a))
+FocusMay(s, id) == id = 0 \/ (IF id = 0 THEN TRUE ELSE UserIsActive(s, id) \/ PolicyAllows(s, id, N("focus-without-user-activation")))
+HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
+  IF FocusMay(s, WebPageOfNode(s, this)) THEN WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a)) ELSE Ok(s, Undefined)
 WebFocusOn(s, this, a) ==
   LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN WebFocusArea(s, this) ELSE Null
       now == WebPage(s).focused
@@ -54064,7 +54901,7 @@ Window_focus(s, this, a) ==
   LET id == WebPageOf(s, this)
       top == WebTopPage(s, id)
       moved == IF \E entry \in Range(FocusNow(s, top)) : entry.id = id THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s
-  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(s, id) ELSE moved, Undefined)
+  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF ~FocusMay(s, id) THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(s, id) ELSE moved, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
 Document_hasFocus(s, this, a) ==
   LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))
@@ -54160,14 +54997,14 @@ WebOpenPage(s, container, opener, name) ==
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
       flags == NavContainerFlags(s, container)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, domain |-> IF "origin" \in flags THEN Absent ELSE WebPage(s).domain] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))
       body == WebUnder(head.s, doc.v, html.v, N("body"))
-  IN [s |-> NavLook(SetWebState(EnterRealm(UserGiven(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s)), s.realmId), [hasFrames |-> TRUE])), v |-> id]
+  IN [s |-> NavLook(SetWebState(EnterRealm(UserGiven(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s)), s.realmId), [hasFrames |-> TRUE, hasForeign |-> TRUE])), v |-> id]
 WebFrameOf(s, element) == LET slots == O(s, element).slots IN IF "frame" \in DOMAIN slots THEN slots.frame ELSE 0
 WebFrames(s, doc) ==
   IF ~WebState(s).hasFrames THEN <<>>
@@ -54248,8 +55085,8 @@ Window_get_top(s, this) == Ok(s, IF WebPage(s).isClosed THEN Null ELSE WebWindow
 Window_get_frameElement(s, this) ==
   LET container == WebPage(s).container IN Ok(s, IF container = Null THEN Null ELSE IF NavIsNear(s, WebCallingPage(s), WebPageOfNode(s, container)) THEN container ELSE Null)
 Window_get_length(s, this) == Ok(s, IntV(Len(WebFrames(s, WebPage(s).document))))
-Window_get_name(s, this) == Ok(s, WebPage(s).name)
-Window_set_name(s, this, v) == Ok(SetWebPage(s, [name |-> v]), Undefined)
+Window_get_name(s, this) == Ok(s, IF WebPage(s).isClosed THEN EmptyStr ELSE WebPage(s).name)
+Window_set_name(s, this, v) == Ok(IF WebPage(s).isClosed THEN s ELSE SetWebPage(s, [name |-> v]), Undefined)
 Window_get_opener(s, this) ==
   LET opener == WebPage(s).opener IN Ok(s, IF opener = Null THEN Null ELSE IF WebPageAt(s, WebPageOf(s, opener)).isClosed THEN Null ELSE opener)
 Window_set_opener(s, this, v) ==
@@ -57740,6 +58577,7 @@ CssMediaFeature(args, view) ==
       word == IF Len(value) = 1 /\ value[1].t = "ident" THEN WebLower(value[1].v) ELSE <<>>
       Named(text, met) == [text |-> <<40>> \o text \o <<41>>, value |-> met]
       now == CssSizesOf(view)[name][2]
+      told == IF name = N("device-posture") /\ Len(view) = 3 THEN {view[3]} ELSE CssMediaWords[name][2]
   IN CASE ts = <<>> -> Absent
        [] marks # {} -> CssMediaRange(ts, marks, LAMBDA i : OpAt(i), view)
        [] ts[1].t # "ident" -> Absent
@@ -57747,7 +58585,7 @@ CssMediaFeature(args, view) ==
        [] ~CssIsChar(ts, 2, 58) -> Absent
        [] base \in DOMAIN CssSizesOf(view) ->
             IF size = Absent THEN Absent ELSE Named(name \o N(": ") \o size.text, CssCompare(IF isMin THEN N(">=") ELSE IF isMax THEN N("<=") ELSE N("="), CssSizesOf(view)[base][2], size.n))
-       [] name \in DOMAIN CssMediaWords -> IF word \in CssMediaWords[name][1] THEN Named(name \o N(": ") \o word, word \in CssMediaWords[name][2]) ELSE Absent
+       [] name \in DOMAIN CssMediaWords -> IF word \in CssMediaWords[name][1] THEN Named(name \o N(": ") \o word, word \in told) ELSE Absent
        [] OTHER -> Absent
 CssMediaTest(token, view) ==
   LET feature == CssMediaFeature(token.args, view)
@@ -58362,7 +59200,8 @@ CssReadyFor(s, node, trees) ==
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
      ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
-CssViewOf(s, doc) ==
+CssViewOf(s, doc) == LET size == CssViewSize(s, doc) IN IF WebState(s).posture = N("continuous") THEN size ELSE Append(size, WebState(s).posture)
+CssViewSize(s, doc) ==
   LET container == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).container ELSE Null
       Side(name, default) ==
         LET text == WebStyleFind(CssInlineOf(s, container), name)
@@ -58375,7 +59214,7 @@ CssViewOf(s, doc) ==
       isPlain == CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
       laid == ViewOf(s, container)
       box == laid.own[1]
-  IN IF container = Null THEN IF bounds = Absent THEN CssViewport ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
+  IN IF container = Null THEN IF bounds = Absent THEN TurnSize(s) ELSE <<NumFromInt(bounds[3]), NumFromInt(bounds[4])>>
      ELSE IF isPlain THEN <<Side(N("width"), 300), Side(N("height"), 150)>> ELSE IF laid.own = <<>> THEN <<PosZero, PosZero>>
      ELSE <<LayoutNum(box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4]), LayoutNum(box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3])>>
 CssPixels(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "dimension" /\ WebLower(ts[1].v) = N("px") THEN StrToNum(ts[1].raw) ELSE Absent
@@ -60144,7 +60983,6 @@ FontEvent(s, task) ==
   LET slots == O(s, task.set).slots
       s1 == FontTell(SetSlots(s, task.set, [loaded |-> <<>>, failed |-> <<>>]), task.set, task.type, slots.loaded)
   IN IF task.type = N("loading") THEN FontTell(s, task.set, task.type, <<>>) ELSE IF slots.failed = <<>> THEN s1 ELSE FontTell(s1, task.set, N("loadingerror"), slots.failed)
-FontFaceSetLoadEvent_new(s, this, a) == WebEventNew(s, this, a)
 FontFaceSetLoadEvent_get_fontfaces(s, this) == WebKeptArray(s, this, "fontfaces", WebFieldOr(O(s, this).slots.init, "fontfaces", <<>>))
 FontPercent(text) == LET first == CssTokensOf(text)[1] IN IF first.t = "ident" THEN StrToNum(CssWidths[WebLower(first.v)]) ELSE StrToNum(first.raw)
 FontWeightOf(text) == LET first == CssTokensOf(text)[1] IN IF first.t = "ident" THEN NumFromInt(IF first.v \in {N("bold"), N("bolder")} THEN 700 ELSE IF first.v = N("lighter") THEN 100 ELSE 400) ELSE StrToNum(first.raw)
@@ -63336,7 +64174,7 @@ WebViewSide(s, i) == CssViewOf(s, WebPage(s).document)[i]
 WebViewNumber(n) == IntV(NumToInt(MathFloor(n)))
 Window_get_innerWidth(s, this) == Ok(s, WebViewNumber(WebViewSide(s, 1)))
 Window_get_innerHeight(s, this) == Ok(s, WebViewNumber(WebViewSide(s, 2)))
-WebBounds(s) == LET bounds == WebPageAt(s, WebTopPage(s, s.realmId)).bounds IN IF bounds = Absent THEN <<0, 0, NumToInt(CssViewport[1]), NumToInt(CssViewport[2])>> ELSE bounds
+WebBounds(s) == LET bounds == WebPageAt(s, WebTopPage(s, s.realmId)).bounds IN IF bounds = Absent THEN LET size == TurnSize(s) IN <<0, 0, NumToInt(size[1]), NumToInt(size[2])>> ELSE bounds
 Window_get_outerWidth(s, this) == Ok(s, IntV(WebBounds(s)[3]))
 Window_get_outerHeight(s, this) == Ok(s, IntV(WebBounds(s)[4]))
 Window_get_devicePixelRatio(s, this) == Ok(s, IntV(1))
@@ -63349,7 +64187,7 @@ Window_moveBy(s, this, a) == Ok(s, Undefined)
 Window_resizeTo(s, this, a) == Ok(s, Undefined)
 Window_resizeBy(s, this, a) == Ok(s, Undefined)
 Window_get_screen(s, this) == WebSame(s, WebPage(s).document, "screen", "Screen", <<>>)
-ScreenSide(s, this, i) == Ok(s, IF WebPageAt(s, WebHomeOf(s, this)).isClosed THEN IntV(0) ELSE WebViewNumber(CssViewport[i]))
+ScreenSide(s, this, i) == Ok(s, IF WebPageAt(s, WebHomeOf(s, this)).isClosed THEN IntV(0) ELSE WebViewNumber(TurnSize(s)[i]))
 Screen_get_width(s, this) == ScreenSide(s, this, 1)
 Screen_get_height(s, this) == ScreenSide(s, this, 2)
 Screen_get_availWidth(s, this) == Screen_get_width(s, this)
@@ -63357,9 +64195,7 @@ Screen_get_availHeight(s, this) == Screen_get_height(s, this)
 Screen_get_colorDepth(s, this) == Ok(s, IntV(24))
 Screen_get_pixelDepth(s, this) == Ok(s, IntV(24))
 Screen_get_isExtended(s, this) == Ok(s, False)
-Screen_get_orientation(s, this) == WebSame(s, this, "orientation", "ScreenOrientation", <<>>)
-ScreenOrientation_get_type(s, this) == Ok(s, SV("landscape-primary"))
-ScreenOrientation_get_angle(s, this) == Ok(s, IntV(0))
+Screen_get_orientation(s, this) == WebSame(s, this, "orientation", "ScreenOrientation", DeviceTarget @@ [realm |-> WebHomeOf(s, this)])
 ShapeGot(s, node) == ViewOf(s, node)
 ShapeSpace(g, node) ==
   LET up == ShapeSpace(g, WebFlatParent(g.s, node))
@@ -63855,7 +64691,7 @@ GeometryUtils_getBoxQuads(s, this, a) ==
   IN IF got.own = <<>> /\ frags = <<>> THEN CreateArrayFromList(got.s, <<>>) ELSE IF by.m = Absent THEN by.c ELSE CreateArrayFromList(made.s, made.list)
 ViewWatch(s) == WebFrameLater(SetWebState(ViewNote(s), [isWatching |-> TRUE]))
 ViewFramePages(s) == SelectSeq([i \in 1..Len(s.realms) |-> i] \o <<>>, LAMBDA id : ViewIsFrame(WebPageAt(s, id)))
-ViewIsFrame(page) == IF page.worker # Absent \/ page.isClosed THEN FALSE ELSE page.container # Null
+ViewIsFrame(page) == IF page.worker # Absent \/ page.isClosed THEN FALSE ELSE page.container # Null \/ page.viewed # Absent
 ViewSizeAt(s, id) == LET size == CssViewOf(s, WebPageAt(s, id).document) IN <<size[1], size[2]>>
 ViewNote(s) == WebFold(LAMBDA acc, id : IF WebPageAt(acc, id).viewed = Absent THEN SetWebPageAt(acc, id, [viewed |-> ViewSizeAt(acc, id)]) ELSE acc, s, ViewFramePages(s))
 ViewResized(s) ==
@@ -64114,6 +64950,7 @@ ViewObserved(s) ==
 ViewGiven(got, target, v) ==
   LET units == LayoutUnits(v.value) IN IF v = Absent THEN Absent ELSE IF ~NumIsFinite(v.value) THEN 0 ELSE IF WebIs(got.s, target, "Document") THEN units ELSE ViewZoomed(got, target, units)
 ViewResult(s, isInterrupted) == WebRecord(s, <<<<SV("interrupted"), Bool(isInterrupted)>>>>)
+ViewAnswer(r) == LET promise == StreamResolved(r.s, Val(r)) IN IF IsPromise(r.s, Val(r)) THEN r ELSE Ok(promise.s, promise.v)
 ViewScrolled(s) == LET made == ViewResult(s, FALSE) IN Ok(made.s, made.v)
 ViewHalt(s, target) ==
   LET glide == WebSlotOr(s, target, "glide", Absent)
@@ -64159,7 +64996,7 @@ ViewScrollArgs(s, this, a, isBy) ==
       left == IF Len(a) = 1 THEN WebFieldOr(options, "left", Absent) ELSE a[1]
       top == IF Len(a) = 1 THEN WebFieldOr(options, "top", Absent) ELSE a[2]
       Side(v, now) == LET given == ViewGiven(now.got, this, v) IN IF given = Absent THEN Absent ELSE IF isBy THEN now.at + given ELSE given
-  IN ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto"))
+  IN ViewAnswer(ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto")))
 Element_scroll(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
 Element_scrollTo(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
 Element_scrollBy(s, this, a) == ViewScrollArgs(s, this, a, TRUE)
@@ -64246,7 +65083,7 @@ Element_scrollIntoView(s, this, a) ==
       how == IF isBoolean THEN [block |-> IF arg = True THEN "start" ELSE "end", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]
              ELSE [block |-> Mode(WebFieldOr(arg, "block", SV("start")).value), inline |-> Mode(WebFieldOr(arg, "inline", SV("nearest")).value), behavior |-> WebFieldOr(arg, "behavior", SV("auto")).value,
                    isNearest |-> WebFieldOr(arg, "container", SV("all")) = SV("nearest")]
-  IN ViewShow(s, this, how)
+  IN ViewAnswer(ViewShow(s, this, how))
 ViewShow(s, this, how) ==
   LET got == ViewOf(s, this)
       around == ViewBounds(ViewBoxes(got, got.own))
@@ -65365,7 +66202,9 @@ UserHit(s, id, x, y) ==
       node == IF hits.nodes = <<>> THEN Null ELSE hits.nodes[1]
       frame == IF node = Null THEN 0 ELSE WebFrameOf(s, node)
       at == UserInFrame(UserFrameAt(hits.s, node), x, y)
-  IN IF frame = 0 THEN [s |-> hits.s, id |-> id, node |-> node, x |-> x, y |-> y] ELSE UserHit(at.s, frame, at.x, at.y)
+      size == CssViewOf(at.s, WebPageAt(at.s, frame).document)
+      isInside == ~NumLess(at.x, PosZero) /\ ~NumLess(at.y, PosZero) /\ NumLess(at.x, size[1]) /\ NumLess(at.y, size[2])
+  IN IF (IF frame = 0 THEN TRUE ELSE ~isInside) THEN [s |-> hits.s, id |-> id, node |-> node, x |-> x, y |-> y] ELSE UserHit(at.s, frame, at.x, at.y)
 UserFind(s, pointer) ==
   LET home == pointer.home
       isHeld == IF pointer.kind = N("touch") \/ home \in {0, pointer.top} THEN FALSE ELSE ~WebPageAt(s, home).isClosed /\ WebIsActive(s, WebPageAt(s, home).document) /\ WebTopPage(s, home) = pointer.top
@@ -68088,7 +68927,7 @@ UserAsked(s, given) ==
       button == Of(SV("button"), zero)
       pointer == Units(SV("pointerType"), N("mouse"))
       act == [kind |-> Units(SV("kind"), <<>>), x |-> Of(SV("x"), zero).value, y |-> Of(SV("y"), zero).value, button |-> NumToInt(button.value), source |-> IF pointer = N("mouse") THEN pointer ELSE Units(SV("source"), pointer), pointer |-> pointer,
-              deltaX |-> Of(SV("deltaX"), zero), deltaY |-> Of(SV("deltaY"), zero), key |-> Units(SV("key"), <<>>), element |-> Of(SV("element"), Null), view |-> Of(SV("view"), Null),
+              deltaX |-> Of(SV("deltaX"), zero), deltaY |-> Of(SV("deltaY"), zero), key |-> Units(SV("key"), <<>>), name |-> Units(SV("name"), <<>>), state |-> Units(SV("state"), <<>>), data |-> Of(SV("data"), Null), element |-> Of(SV("element"), Null), view |-> Of(SV("view"), Null),
               shape |-> [width |-> Of(SV("width"), IntV(1)), height |-> Of(SV("height"), IntV(1)), pressure |-> Of(SV("pressure"), Absent), tangentialPressure |-> Of(SV("tangentialPressure"), zero), twist |-> Of(SV("twist"), zero)]
                         @@ Given("tiltX", SV("tiltX")) @@ Given("tiltY", SV("tiltY")) @@ Given("altitudeAngle", SV("altitudeAngle")) @@ Given("azimuthAngle", SV("azimuthAngle"))]
       promise == StreamNewPromise(s)
@@ -68108,7 +68947,9 @@ UserRunTask(s, task) ==
                  [] act.kind = N("focus") -> UserTakesFocus(s, act.element)
                  [] act.kind = N("quit") -> UserQuit(s)
                  [] OTHER -> WebStopWhere("what a user does by a kind that it doesn't know")
-  IN StreamResolve(IF id = 0 THEN s ELSE acted, task.promise, Undefined)
+      hosted == HostAct(s, id, act.key, act.name, act.state, act.data)
+  IN IF act.kind = N("host") THEN IF IsAbrupt(hosted) THEN StreamReject(hosted.s, task.promise, hosted.c.value) ELSE StreamResolve(hosted.s, task.promise, Val(hosted))
+     ELSE StreamResolve(IF id = 0 THEN s ELSE acted, task.promise, Undefined)
 UserQuit(s) ==
   LET Leave(acc, id) == LET page == WebPageAt(acc, id) IN IF page.isClosed \/ page.worker # Absent \/ page.container # Null THEN acc ELSE SetWebPageAt(NavLeave(acc, id), id, [opener |-> Null])
   IN WebFold(Leave, s, [id \in DOMAIN s.realms |-> id] \o <<>>)
@@ -68323,6 +69164,678 @@ XMLHttpRequest_get_response(s, this) ==
        [] slots.type = SV("document") -> XhrDocument(s, this)
        [] slots.type = SV("json") /\ slots.response.bytes = Absent -> Ok(s, Null)
        [] OTHER -> Ok(SetSlots(made.s, this, [object |-> made.v]), made.v)
+BluetoothIsUuid(units) ==
+  Len(units) = 36 /\ (IF Len(units) = 36 THEN \A i \in 1..36 : IF i \in {9, 14, 19, 24} THEN units[i] = 45 ELSE units[i] \in 48..57 \cup 97..102 ELSE FALSE)
+BluetoothAlias(digits) == Repeat(48, 8 - Len(digits)) \o digits \o N("-0000-1000-8000-00805f9b34fb")
+BluetoothNumbered(number) ==
+  LET high == NumToInt(MathFloor(NumDivide(number, NumFromInt(65536))))
+      low == NumToInt(NumRem(number, NumFromInt(65536)))
+      digits == WebHexText(low)
+  IN BluetoothAlias(IF high = 0 THEN digits ELSE WebHexText(high) \o Repeat(48, 4 - Len(digits)) \o digits)
+BluetoothResolve(given, table) ==
+  LET name == given.value
+      isName == name # <<>> /\ \A i \in DOMAIN name : name[i] \in WebAsciiDigits \cup 97..122 \cup {95, 45, 46}
+      at == FetchFind(table, <<32>> \o name \o <<32>>, 1)
+  IN IF IsNumber(given) THEN BluetoothNumbered(name) ELSE IF BluetoothIsUuid(name) THEN name ELSE IF ~isName THEN Absent
+     ELSE IF at = 0 THEN Absent ELSE BluetoothAlias(FetchAt(table, at + Len(name) + 2, 4))
+BluetoothService(given) == BluetoothResolve(given, BluetoothNames_Services)
+BluetoothAnswer(s, uuid) == IF uuid = Absent THEN ThrowTypeError(s) ELSE Ok(s, Str(uuid))
+BluetoothUUID_getService(s, this, a) == BluetoothAnswer(s, BluetoothService(a[1]))
+BluetoothUUID_getCharacteristic(s, this, a) == BluetoothAnswer(s, BluetoothResolve(a[1], BluetoothNames_Characteristics))
+BluetoothUUID_getDescriptor(s, this, a) == BluetoothAnswer(s, BluetoothResolve(a[1], BluetoothNames_Descriptors))
+BluetoothUUID_canonicalUUID(s, this, a) == Ok(s, Str(BluetoothNumbered(a[1].value)))
+BluetoothData(s, init) ==
+  LET prefix == IF "dataPrefix" \in DOMAIN init THEN WebSourceBytes(s, init["dataPrefix"]) ELSE <<>>
+      mask == IF "mask" \in DOMAIN init THEN WebSourceBytes(s, init["mask"]) ELSE Repeat(255, Len(prefix))
+  IN [fault |-> IF ("dataPrefix" \in DOMAIN init /\ prefix = <<>>) \/ Len(mask) # Len(prefix) THEN "TypeError" ELSE "none", prefix |-> prefix, mask |-> mask]
+BluetoothFault(faults) == LET bad == SelectSeq(faults, LAMBDA one : one # "none") IN IF bad = <<>> THEN "none" ELSE bad[1]
+BluetoothMakers(s, list) ==
+  LET Of(i) == LET data == BluetoothData(s, list[i]) IN [key |-> list[i]["companyIdentifier"], data |-> data]
+      items == [i \in DOMAIN list |-> Of(i)] \o <<>>
+      IsBeacon(one) == one.key.value = NumFromInt(76) /\ one.data.prefix # <<>> /\ (IF one.data.prefix = <<>> \/ one.data.fault # "none" THEN FALSE ELSE one.data.prefix[1] = 2 /\ one.data.mask[1] = 255)
+      Fault(i) == IF IsBeacon(items[i]) THEN "SecurityError" ELSE IF \E k \in 1..(i - 1) : items[k].key.value = items[i].key.value THEN "TypeError" ELSE items[i].data.fault
+  IN [fault |-> IF list = <<>> THEN "TypeError" ELSE BluetoothFault([i \in DOMAIN list |-> Fault(i)]), items |-> items]
+BluetoothServices(s, list) ==
+  LET Of(i) == [key |-> BluetoothService(list[i]["service"]), data |-> BluetoothData(s, list[i])]
+      items == [i \in DOMAIN list |-> Of(i)] \o <<>>
+      Fault(one) == IF one.key = Absent THEN "TypeError" ELSE IF one.key \in BluetoothBlocked THEN "SecurityError" ELSE one.data.fault
+  IN [fault |-> IF list = <<>> THEN "TypeError" ELSE BluetoothFault([i \in DOMAIN items |-> Fault(items[i])]), items |-> [i \in DOMAIN items |-> [items[i] EXCEPT !.key = Str(@)]]]
+BluetoothFilter(s, init) ==
+  LET none == [fault |-> "none", items |-> <<>>]
+      given == WebFieldOr(init, "services", <<>>)
+      services == [i \in DOMAIN given |-> BluetoothService(given[i])] \o <<>>
+      isNamed == "name" \in DOMAIN init
+      isPrefixed == "namePrefix" \in DOMAIN init
+      IsLong(key) == Len(WebUtf8Encode(init[key].value)) > 248
+      makers == IF "manufacturerData" \in DOMAIN init THEN BluetoothMakers(s, init["manufacturerData"]) ELSE none
+      served == IF "serviceData" \in DOMAIN init THEN BluetoothServices(s, init["serviceData"]) ELSE none
+      fault == CASE DOMAIN init = {} \/ ("services" \in DOMAIN init /\ given = <<>>) \/ Absent \in Range(services) -> "TypeError"
+                 [] Range(services) \cap BluetoothBlocked # {} -> "SecurityError"
+                 [] (IF isNamed THEN IsLong("name") ELSE FALSE) \/ (IF isPrefixed THEN init["namePrefix"].value = <<>> \/ IsLong("namePrefix") ELSE FALSE) -> "TypeError"
+                 [] OTHER -> BluetoothFault(<<makers.fault, served.fault>>)
+  IN [fault |-> fault, services |-> services, makers |-> makers.items, served |-> served.items,
+      name |-> IF isNamed THEN init["name"] ELSE Null, namePrefix |-> IF isPrefixed THEN init["namePrefix"] ELSE Null]
+BluetoothThrow(s, fault) == IF fault = "TypeError" THEN ThrowTypeError(s) ELSE WebThrow(s, fault)
+Navigator_get_bluetooth(s, this) == WebSame(s, this, "bluetooth", "Bluetooth", DeviceTarget @@ [realm |-> WebHomeOf(s, this)])
+Bluetooth_get_referringDevice(s, this) == Ok(s, Null)
+Bluetooth_getAvailability(s, this, a) == DeviceAnswer(s, False)
+Bluetooth_getDevices(s, this, a) ==
+  LET use == PolicyUse(s, WebHomeOf(s, this), N("bluetooth")) IN IF use.v THEN DeviceList(use.s, <<>>) ELSE LockRefused(use.s, "SecurityError")
+Bluetooth_requestDevice(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("bluetooth"))
+      filters == WebFieldOr(a[1], "filters", Absent)
+      excluded == WebFieldOr(a[1], "exclusionFilters", Absent)
+      optional == a[1]["optionalServices"]
+      isAll == a[1]["acceptAllDevices"] = True
+      Fault(list) == IF list = Absent THEN "none" ELSE IF list = <<>> THEN "TypeError" ELSE BluetoothFault([i \in DOMAIN list |-> BluetoothFilter(s, list[i]).fault])
+      fault == BluetoothFault(<<Fault(filters), Fault(excluded), IF \E i \in DOMAIN optional : BluetoothService(optional[i]) = Absent THEN "TypeError" ELSE "none">>)
+  IN CASE (excluded # Absent /\ filters = Absent) \/ (filters # Absent) = isAll -> DeviceBad(s)
+       [] ~use.v \/ ~UserIsActive(s, id) -> DeviceRefused(use.s, "SecurityError")
+       [] fault = "TypeError" -> DeviceBad(use.s)
+       [] fault # "none" -> DeviceRefused(use.s, fault)
+       [] OTHER -> DeviceRefused(use.s, "NotFoundError")
+Bluetooth_requestLEScan(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("bluetooth"))
+      filters == WebFieldOr(a[1], "filters", Absent)
+      isAll == a[1]["acceptAllAdvertisements"] = True
+      fault == BluetoothFault([i \in DOMAIN filters |-> BluetoothFilter(s, filters[i]).fault])
+  IN CASE ~use.v -> LockRefused(use.s, "SecurityError")
+       [] (isAll /\ filters # Absent) \/ (~isAll /\ (filters = Absent \/ filters = <<>>)) -> DeviceBad(use.s)
+       [] ~isAll /\ (IF isAll THEN FALSE ELSE fault = "TypeError") -> DeviceBad(use.s)
+       [] ~isAll /\ (IF isAll THEN FALSE ELSE fault # "none") -> DeviceRefused(use.s, fault)
+       [] ~PermissionIsGiven(s, id, N("bluetooth-le-scan")) -> DeviceRefused(use.s, "NotAllowedError")
+       [] OTHER -> DeviceRefused(use.s, "NotSupportedError")
+BluetoothDataPut(s, this, data) ==
+  LET prefix == StreamBufferOf(s, data.prefix)
+      mask == StreamBufferOf(prefix.s, data.mask)
+  IN SetSlots(mask.s, this, [dataPrefix |-> prefix.v, mask |-> mask.v])
+BluetoothDataFilter_new(s, this, a) == LET data == BluetoothData(s, a[1]) IN IF data.fault = "none" THEN Ok(BluetoothDataPut(s, this, data), this) ELSE BluetoothThrow(s, data.fault)
+BluetoothMapPut(s, this, items) ==
+  LET Put(acc, one) == LET made == WebAlloc(acc, "BluetoothDataFilter", [dataPrefix |-> Null, mask |-> Null])
+                       IN WebLikeCall(BluetoothDataPut(made.s, made.v, one.data), this, TRUE, "set", <<one.key, made.v>>).s
+  IN WebFold(Put, s, items)
+BluetoothManufacturerDataFilter_new(s, this, a) == BluetoothMapNew(s, this, a, "BluetoothManufacturerDataFilterInit", BluetoothMakers)
+BluetoothServiceDataFilter_new(s, this, a) == BluetoothMapNew(s, this, a, "BluetoothServiceDataFilterInit", BluetoothServices)
+BluetoothLEScanFilter_new(s, this, a) ==
+  LET filter == BluetoothFilter(s, a[1])
+      makers == WebAlloc(s, "BluetoothManufacturerDataFilter", [none |-> TRUE])
+      served == WebAlloc(BluetoothMapPut(makers.s, makers.v, filter.makers), "BluetoothServiceDataFilter", [none |-> TRUE])
+      list == WebFrozenArray(BluetoothMapPut(served.s, served.v, filter.served), [i \in DOMAIN filter.services |-> Str(filter.services[i])])
+  IN IF filter.fault # "none" THEN BluetoothThrow(s, filter.fault) ELSE IF IsAbrupt(list) THEN list
+     ELSE Ok(SetSlots(list.s, this, [name |-> filter.name, namePrefix |-> filter.namePrefix, services |-> Val(list), manufacturerData |-> makers.v, serviceData |-> served.v]), this)
+DeviceIsLive(s, id) == IF id = 0 THEN FALSE ELSE ~WebPageAt(s, id).isClosed
+DeviceIsHidden(s, id) == LET doc == WebPageAt(s, id).document IN IF doc = Null THEN FALSE ELSE Val(Document_get_hidden(s, doc)) = True
+DeviceOwner(s, id) == LET worker == WebPageAt(s, id).worker IN IF worker = Absent THEN id ELSE IF worker.owners = {} THEN id ELSE DeviceOwner(s, CHOOSE owner \in worker.owners : TRUE)
+DeviceHasFocus(s, id) ==
+  LET owner == DeviceOwner(s, id)
+      top == WebTopPage(s, owner)
+      chain == FocusNow(s, top)
+  IN top = WebState(s).front /\ NavIsNear(s, owner, IF chain = <<>> THEN top ELSE chain[1].id)
+DeviceAfter(s, promise, value) == WebAddTimer(s, NumFromInt(0), [kind |-> "resolve", promise |-> promise, value |-> value]).s
+DeviceAnswer(s, value) == LET promise == StreamNewPromise(s) IN Ok(DeviceAfter(promise.s, promise.v, value), promise.v)
+DeviceRefusal(s, promise, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN WebAddTimer(e.s, NumFromInt(0), [kind |-> "settle", isDone |-> FALSE, promise |-> promise, value |-> e.v]).s
+DeviceRefused(s, name) == LET promise == StreamNewPromise(s) IN Ok(DeviceRefusal(promise.s, promise.v, name), promise.v)
+DeviceBad(s) == LET r == StreamRejectType(s) IN Ok(r.s, r.v)
+DeviceFireLater(s, target, type) == WebAddTimer(s, NumFromInt(0), [kind |-> "device", step |-> "fire", target |-> target, type |-> type]).s
+DeviceList(s, values) == LET list == CreateArrayFromList(s, values) IN DeviceAnswer(list.s, Val(list))
+DeviceRunTask(s, task) ==
+  CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
+    [] task.step = "wake" -> WebInPage(s, task.page, LAMBDA t : [s |-> WakeGot(t, task)]).s
+    [] task.step = "keys" -> KeyboardGot(s, task)
+    [] task.step = "turn" -> TurnGot(s, task)
+    [] task.step = "turned" -> TurnTold(s, task)
+    [] task.step = "orient" -> OrientRun(s, task)
+    [] task.step = "share" -> ShareGot(s, task)
+    [] task.step = "idle" -> IdleGot(s, task)
+    [] task.step = "dropper" -> DropperGot(s, task)
+Navigator_getBattery(s, this, a) ==
+  LET kept == WebSlotOr(s, this, "battery", Absent)
+      use == PolicyUse(s, WebHomeOf(s, this), N("battery"))
+      promise == StreamNewPromise(use.s)
+      s1 == SetSlots(promise.s, this, [battery |-> promise.v])
+      made == WebAlloc(s1, "BatteryManager", DeviceTarget)
+      e == WebException(s1, "NotAllowedError", WebExceptionNames["NotAllowedError"])
+  IN IF kept # Absent THEN Ok(s, kept) ELSE Ok(IF use.v THEN StreamResolve(made.s, promise.v, made.v) ELSE StreamReject(e.s, promise.v, e.v), promise.v)
+BatteryManager_get_charging(s, this) == Ok(s, True)
+BatteryManager_get_chargingTime(s, this) == Ok(s, IntV(0))
+BatteryManager_get_dischargingTime(s, this) == Ok(s, Num(PosInf))
+BatteryManager_get_level(s, this) == Ok(s, IntV(1))
+Navigator_get_wakeLock(s, this) == WebSame(s, this, "wakeLock", "WakeLock", [realm |-> WebHomeOf(s, this)])
+WakeLock_request(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("screen-wake-lock"))
+      promise == StreamNewPromise(use.s)
+  IN CASE ~DeviceIsLive(s, id) -> LockRefused(s, "InvalidStateError")
+       [] ~use.v -> LockRefused(use.s, "NotAllowedError")
+       [] DeviceIsHidden(s, id) -> LockRefused(use.s, "InvalidStateError")
+       [] PermissionAt(use.s, id, N("screen-wake-lock")) = N("denied") -> DeviceRefused(use.s, "NotAllowedError")
+       [] OTHER -> Ok(WebInPage(promise.s, WebTopPage(s, id), LAMBDA t : [s |-> WebAddTimer(t, NumFromInt(0), [kind |-> "device", step |-> "wake", promise |-> promise.v, type |-> a[1], page |-> id]).s]).s, promise.v)
+WakeGot(s, task) ==
+  LET doc == WebPageAt(s, task.page).document
+      made == WebAlloc(s, "WakeLockSentinel", DeviceTarget @@ [isReleased |-> FALSE, type |-> task.type, doc |-> doc])
+      Refused(name) == LET e == WebException(s, name, WebExceptionNames[name]) IN StreamReject(e.s, task.promise, e.v)
+  IN IF ~DeviceIsLive(s, task.page) THEN Refused("AbortError") ELSE IF DeviceIsHidden(s, task.page) THEN Refused("InvalidStateError")
+     ELSE StreamResolve(SetSlots(made.s, doc, [wakes |-> Append(WebSlotOr(s, doc, "wakes", <<>>), made.v)]), task.promise, made.v)
+WakeFree(s, sentinel) ==
+  LET doc == O(s, sentinel).slots.doc
+      s1 == SetSlots(SetSlots(s, doc, [wakes |-> SelectSeq(WebSlotOr(s, doc, "wakes", <<>>), LAMBDA one : one # sentinel)]), sentinel, [isReleased |-> TRUE])
+  IN WebFire(s1, sentinel, N("release")).s
+WakeFreeAll(s, doc) == WebFold(WakeFree, s, WebSlotOr(s, doc, "wakes", <<>>))
+WakeLockSentinel_get_released(s, this) == Ok(s, Bool(O(s, this).slots.isReleased))
+WakeLockSentinel_get_type(s, this) == Ok(s, O(s, this).slots.type)
+WakeLockSentinel_release(s, this, a) == LET promise == StreamResolved(IF O(s, this).slots.isReleased THEN s ELSE WakeFree(s, this), Undefined) IN Ok(promise.s, promise.v)
+BadgeSet(s, this) ==
+  LET id == WebHomeOf(s, this) IN
+  IF WebPageAt(s, id).worker # Absent THEN DeviceAnswer(s, Undefined)
+  ELSE IF ~DeviceIsLive(s, id) THEN LockRefused(s, "InvalidStateError") ELSE IF ~NavIsNear(s, id, WebTopPage(s, id)) THEN LockRefused(s, "SecurityError") ELSE DeviceAnswer(s, Undefined)
+NavigatorBadge_setAppBadge(s, this, a) == BadgeSet(s, this)
+NavigatorBadge_clearAppBadge(s, this, a) == BadgeSet(s, this)
+ShareIsWell(s, id, data) ==
+  LET files == IF "files" \in DOMAIN data THEN data["files"] ELSE <<>>
+      doc == WebPageAt(s, id).document
+      parsed == WebEncodingParse(s, doc, data["url"].value)
+      isShown == "title" \in DOMAIN data \/ "text" \in DOMAIN data \/ "url" \in DOMAIN data
+  IN /\ isShown \/ files # <<>>
+     /\ (IF "url" \in DOMAIN data THEN parsed.ok /\ (IF parsed.ok THEN parsed.url.scheme \in {N("http"), N("https")} ELSE FALSE) ELSE TRUE)
+Navigator_canShare(s, this, a) ==
+  LET id == WebHomeOf(s, this) IN Ok(s, Bool(IF ~DeviceIsLive(s, id) THEN FALSE ELSE PolicyAllows(s, id, N("web-share")) /\ ShareIsWell(s, id, a[1])))
+Navigator_share(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("web-share"))
+      spent == UserConsume(use.s, id)
+      promise == StreamNewPromise(spent)
+  IN CASE ~DeviceIsLive(s, id) -> LockRefused(s, "InvalidStateError")
+       [] ~use.v -> LockRefused(use.s, "NotAllowedError")
+       [] WebSlotOr(s, this, "isSharing", FALSE) -> LockRefused(use.s, "InvalidStateError")
+       [] ~UserIsActive(s, id) -> LockRefused(use.s, "NotAllowedError")
+       [] ~ShareIsWell(s, id, a[1]) -> DeviceBad(spent)
+       [] OTHER -> Ok(WebAddTimer(SetSlots(promise.s, this, [isSharing |-> TRUE]), NumFromInt(0), [kind |-> "device", step |-> "share", promise |-> promise.v, navigator |-> this]).s, promise.v)
+ShareGot(s, task) == LET e == WebException(s, "AbortError", N("There is nothing to share with")) IN StreamReject(SetSlots(e.s, task.navigator, [isSharing |-> FALSE]), task.promise, e.v)
+IdleDetector_new(s, this, a) == Ok(SetSlots(s, this, DeviceTarget @@ [idle |-> "stopped"]), this)
+IdleDetector_get_userState(s, this) == Ok(s, IF O(s, this).slots.idle = "started" THEN SV("active") ELSE Null)
+IdleDetector_get_screenState(s, this) == Ok(s, IF O(s, this).slots.idle = "started" THEN SV("unlocked") ELSE Null)
+IdleDetector_requestPermission(s, this, a) ==
+  CASE ~DeviceIsLive(s, s.realmId) -> LockRefused(s, "InvalidStateError")
+    [] ~UserIsActive(s, s.realmId) -> LockRefused(s, "NotAllowedError")
+    [] OTHER -> DeviceAnswer(s, IF PermissionIsGiven(s, s.realmId, N("idle-detection")) THEN SV("granted") ELSE SV("denied"))
+IdleDetector_start(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      isWorker == WebPageAt(s, id).worker # Absent
+      use == IF isWorker THEN [s |-> s, v |-> TRUE] ELSE PolicyUse(s, id, N("idle-detection"))
+      signal == IF "signal" \in DOMAIN a[1] THEN a[1]["signal"] ELSE Absent
+      promise == StreamNewPromise(use.s)
+      s1 == SetSlots(promise.s, this, [idle |-> "starting", starting |-> promise.v])
+      s2 == IF signal = Absent THEN s1 ELSE WebAddAbort(s1, signal, [kind |-> "device", step |-> "idle", detector |-> this, signal |-> signal])
+  IN CASE ~DeviceIsLive(s, id) -> LockRefused(s, "InvalidStateError")
+       [] ~use.v -> LockRefused(use.s, "NotAllowedError")
+       [] O(s, this).slots.idle # "stopped" -> LockRefused(use.s, "InvalidStateError")
+       [] (IF "threshold" \in DOMAIN a[1] THEN NumLess(a[1]["threshold"].value, NumFromInt(60000)) ELSE FALSE) -> DeviceBad(use.s)
+       [] (IF signal = Absent THEN FALSE ELSE WebIsAborted(s, signal)) -> LET refused == StreamRejected(use.s, O(s, signal).slots.reason) IN Ok(refused.s, refused.v)
+       [] OTHER -> Ok(WebAddTimer(s2, NumFromInt(0), [kind |-> "device", step |-> "idle", detector |-> this, page |-> id, promise |-> promise.v]).s, promise.v)
+IdleGot(s, task) ==
+  LET e == WebException(s, "NotAllowedError", WebExceptionNames["NotAllowedError"]) IN
+  IF O(s, task.detector).slots.idle # "starting" THEN s
+  ELSE IF PermissionAt(s, task.page, N("idle-detection")) # N("granted") THEN StreamReject(SetSlots(e.s, task.detector, [idle |-> "stopped"]), task.promise, e.v)
+  ELSE StreamResolve(SetSlots(s, task.detector, [idle |-> "started"]), task.promise, Undefined)
+DeviceAborted(s, algorithm) ==
+  LET slots == O(s, algorithm.detector).slots
+      reason == O(s, algorithm.signal).slots.reason
+  IN CASE algorithm.step = "idle" -> LET s1 == SetSlots(s, algorithm.detector, [idle |-> "stopped"]) IN IF StreamIsPending(s, slots.starting) THEN StreamReject(s1, slots.starting, reason) ELSE s1
+       [] algorithm.step = "dropper" -> IF StreamIsPending(s, algorithm.promise) THEN StreamReject(s, algorithm.promise, reason) ELSE s
+Navigator_get_devicePosture(s, this) == WebSame(s, this, "devicePosture", "DevicePosture", DeviceTarget @@ [realm |-> WebHomeOf(s, this)])
+DevicePosture_get_type(s, this) == Ok(s, Str(WebState(s).posture))
+DevicePostureSet(s, posture) ==
+  LET Tell(t, id) ==
+        LET navigator == WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
+            own == IF navigator = Absent THEN Absent ELSE WebSlotOr(t, navigator, "devicePosture", Absent)
+        IN IF own = Absent \/ WebPageAt(t, id).isClosed THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> DeviceFireLater(u, own, N("change"))]).s
+  IN IF posture = WebState(s).posture THEN s ELSE WebFold(Tell, SetWebState(s, [posture |-> posture]), [i \in 1..Len(s.realms) |-> i] \o <<>>)
+Navigator_get_keyboard(s, this) == WebSame(s, this, "keyboard", "Keyboard", DeviceTarget @@ [realm |-> WebHomeOf(s, this), lock |-> Null])
+Keyboard_lock(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      codes == IF Len(a) = 0 THEN <<>> ELSE a[1]
+      before == O(s, this).slots.lock
+      e == WebException(s, "AbortError", WebExceptionNames["AbortError"])
+      freed == IF before = Null THEN s ELSE IF StreamIsPending(s, before) THEN StreamReject(e.s, before, e.v) ELSE s
+      promise == StreamNewPromise(freed)
+  IN IF ~DeviceIsLive(s, id) THEN LockRefused(s, "InvalidStateError") ELSE IF WebTopPage(s, id) # id THEN LockRefused(s, "InvalidStateError")
+     ELSE IF \E i \in DOMAIN codes : codes[i].value \notin KeyboardCodes THEN LockRefused(freed, "InvalidAccessError")
+     ELSE Ok(WebAddTimer(SetSlots(promise.s, this, [lock |-> promise.v]), NumFromInt(0), [kind |-> "device", step |-> "keys", promise |-> promise.v]).s, promise.v)
+KeyboardGot(s, task) == IF StreamIsPending(s, task.promise) THEN StreamResolve(s, task.promise, Undefined) ELSE s
+Keyboard_unlock(s, this, a) == Ok(SetSlots(s, this, [lock |-> Null]), Undefined)
+Keyboard_getLayoutMap(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("keyboard-map"))
+      made == WebAlloc(use.s, "KeyboardLayoutMap", [none |-> TRUE])
+      Put(t, pair) == WebLikeCall(t, made.v, TRUE, "set", <<Str(pair[1]), Str(pair[2])>>).s
+  IN IF ~DeviceIsLive(s, id) THEN LockRefused(s, "InvalidStateError") ELSE IF ~use.v THEN LockRefused(use.s, "SecurityError") ELSE DeviceAnswer(WebFold(Put, made.s, KeyboardPairs), made.v)
+Navigator_get_virtualKeyboard(s, this) == WebSame(s, this, "virtualKeyboard", "VirtualKeyboard", DeviceTarget @@ [isOver |-> FALSE])
+VirtualKeyboard_show(s, this, a) == Ok(s, Undefined)
+VirtualKeyboard_hide(s, this, a) == Ok(s, Undefined)
+VirtualKeyboard_get_boundingRect(s, this) == WebSame(s, this, "boundingRect", "DOMRect", [x |-> IntV(0), y |-> IntV(0), width |-> IntV(0), height |-> IntV(0)])
+VirtualKeyboard_get_overlaysContent(s, this) == Ok(s, Bool(O(s, this).slots.isOver))
+VirtualKeyboard_set_overlaysContent(s, this, v) == Ok(SetSlots(s, this, [isOver |-> v = True]), Undefined)
+ElementContentEditable_get_virtualKeyboardPolicy(s, this) ==
+  LET given == WebLower(WebAttrOr(s, this, N("virtualkeyboardpolicy"), <<>>)) IN Ok(s, IF given = N("manual") THEN SV("manual") ELSE IF given \in {<<>>, N("auto")} THEN SV("auto") ELSE EmptyStr)
+ElementContentEditable_set_virtualKeyboardPolicy(s, this, v) == Ok(WebPutAttr(s, this, Null, Null, N("virtualkeyboardpolicy"), v.value), Undefined)
+Navigator_vibrate(s, this, a) == LET id == WebHomeOf(s, this) IN Ok(s, Bool(IF ~DeviceIsLive(s, id) THEN FALSE ELSE ~DeviceIsHidden(s, id) /\ UserHasActed(s, id)))
+Navigator_get_contacts(s, this) == WebSame(s, this, "contacts", "ContactsManager", [realm |-> WebHomeOf(s, this)])
+ContactsManager_getProperties(s, this, a) == DeviceList(s, <<SV("address"), SV("email"), SV("icon"), SV("name"), SV("tel")>>)
+ContactsManager_select(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      spent == UserConsume(s, id)
+  IN CASE ~DeviceIsLive(s, id) -> LockRefused(s, "InvalidStateError") [] WebTopPage(s, id) # id -> LockRefused(s, "InvalidStateError")
+       [] ~UserIsActive(s, id) -> LockRefused(s, "SecurityError")
+       [] a[1] = <<>> -> DeviceBad(spent)
+       [] OTHER -> DeviceList(spent, <<>>)
+NavigatorNetworkInformation_get_connection(s, this) == WebSame(s, this, "connection", "NetworkInformation", DeviceTarget)
+NetworkInformation_get_type(s, this) == Ok(s, SV("unknown"))
+NetworkInformation_get_effectiveType(s, this) == Ok(s, SV("4g"))
+NetworkInformation_get_downlinkMax(s, this) == Ok(s, Num(PosInf))
+NetworkInformation_get_downlink(s, this) == Ok(s, IntV(10))
+NetworkInformation_get_rtt(s, this) == Ok(s, IntV(0))
+NetworkInformationSaveData_get_saveData(s, this) == Ok(s, False)
+Navigator_getGamepads(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("gamepad"))
+  IN IF ~DeviceIsLive(s, id) THEN CreateArrayFromList(s, <<>>) ELSE IF ~use.v THEN WebThrow(use.s, "SecurityError") ELSE CreateArrayFromList(use.s, <<>>)
+EyeDropper_new(s, this, a) == Ok(SetSlots(s, this, [realm |-> s.realmId]), this)
+EyeDropper_open(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      signal == IF "signal" \in DOMAIN a[1] THEN a[1]["signal"] ELSE Absent
+      promise == StreamNewPromise(s)
+      s1 == IF signal = Absent THEN promise.s ELSE WebAddAbort(promise.s, signal, [kind |-> "device", step |-> "dropper", promise |-> promise.v, signal |-> signal, detector |-> this])
+  IN CASE ~UserIsActive(s, id) -> LockRefused(s, "NotAllowedError")
+       [] WebPageAt(s, id).isDropping -> LockRefused(s, "InvalidStateError")
+       [] (IF signal = Absent THEN FALSE ELSE WebIsAborted(s, signal)) -> LET refused == StreamRejected(s, O(s, signal).slots.reason) IN Ok(refused.s, refused.v)
+       [] OTHER -> Ok(WebAddTimer(SetWebPageAt(s1, id, [isDropping |-> TRUE]), NumFromInt(0), [kind |-> "device", step |-> "dropper", promise |-> promise.v, page |-> id]).s, promise.v)
+DropperGot(s, task) ==
+  LET s1 == SetWebPageAt(s, task.page, [isDropping |-> FALSE])
+      e == WebException(s1, "AbortError", N("The user canceled the selection."))
+  IN IF StreamIsPending(s, task.promise) THEN StreamReject(e.s, task.promise, e.v) ELSE s1
+Window_queryLocalFonts(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("local-fonts"))
+  IN IF WebUrlOrigin(NavOriginAt(s, id)) = <<>> THEN LockRefused(s, "SecurityError") ELSE IF ~use.v \/ ~UserIsActive(s, id) THEN LockRefused(use.s, "SecurityError")
+     ELSE IF PermissionIsGiven(s, id, N("local-fonts")) THEN DeviceList(use.s, <<>>) ELSE DeviceRefused(use.s, "NotAllowedError")
+Navigator_get_managed(s, this) == WebSame(s, this, "managed", "NavigatorManagedData", DeviceTarget)
+NavigatorManagedData_getManagedConfiguration(s, this, a) == DeviceRefused(s, "NotAllowedError")
+NavigatorManagedData_getAnnotatedAssetId(s, this, a) == DeviceRefused(s, "NotAllowedError")
+NavigatorManagedData_getAnnotatedLocation(s, this, a) == DeviceRefused(s, "NotAllowedError")
+NavigatorManagedData_getDirectoryId(s, this, a) == DeviceRefused(s, "NotAllowedError")
+NavigatorManagedData_getHostname(s, this, a) == DeviceRefused(s, "NotAllowedError")
+NavigatorManagedData_getSerialNumber(s, this, a) == DeviceRefused(s, "NotAllowedError")
+Window_getScreenDetails(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("window-management"))
+      same == WebSame(use.s, Intrinsic(EnterRealm(s, id), "GlobalObject"), "screenDetails", "ScreenDetails", DeviceTarget @@ [realm |-> id])
+  IN IF ~use.v THEN LockRefused(use.s, "NotAllowedError") ELSE IF PermissionIsGiven(s, id, N("window-management")) THEN DeviceAnswer(same.s, Val(same)) ELSE DeviceRefused(use.s, "NotAllowedError")
+Window_minimize(s, this, a) == LockRefused(s, "NotAllowedError")
+Window_maximize(s, this, a) == LockRefused(s, "NotAllowedError")
+Window_restore(s, this, a) == LockRefused(s, "NotAllowedError")
+Window_setResizable(s, this, a) == LockRefused(s, "NotAllowedError")
+Window_get_alwaysOnTopPopup(s, this) == Ok(s, False)
+ScreenDetails_get_currentScreen(s, this) == WebSame(s, this, "currentScreen", "ScreenDetailed", DeviceTarget @@ [realm |-> WebHomeOf(s, this)])
+ScreenDetails_get_screens(s, this) == LET own == ScreenDetails_get_currentScreen(s, this) IN WebKeptArray(own.s, this, "screens", <<Val(own)>>)
+ScreenDetailed_get_availLeft(s, this) == Ok(s, IntV(0))
+ScreenDetailed_get_availTop(s, this) == Ok(s, IntV(0))
+ScreenDetailed_get_left(s, this) == Ok(s, IntV(0))
+ScreenDetailed_get_top(s, this) == Ok(s, IntV(0))
+ScreenDetailed_get_isPrimary(s, this) == Ok(s, True)
+ScreenDetailed_get_isInternal(s, this) == Ok(s, False)
+ScreenDetailed_get_devicePixelRatio(s, this) == Ok(s, IntV(1))
+ScreenDetailed_get_label(s, this) == Ok(s, EmptyStr)
+NfcExternal(units) ==
+  LET colon == WebFirstOf(units, {58}, 1)
+      domain == WebDomainToAscii(SubSeq(units, 1, colon - 1))
+      labels == WebSplitOn(domain, 46)
+      type == WebFrom(units, colon + 1)
+      letters == WebAsciiAlpha \cup WebAsciiDigits
+      IsLabel(label) == label # <<>> /\ Len(label) <= 63 /\ label[1] # 45 /\ label[Len(label)] # 45 /\ \A i \in DOMAIN label : label[i] \in letters \cup {45}
+  IN CASE colon > Len(units) -> Absent [] colon = 1 \/ type = <<>> -> Absent
+       [] ~(\A i \in DOMAIN type : type[i] \in letters \cup Range(N("$'()*+,-.;=@_"))) -> Absent
+       [] domain = Absent -> Absent
+       [] Len(domain) > 253 \/ ~(\A i \in DOMAIN labels : IsLabel(labels[i])) -> Absent
+       [] OTHER -> [domain |-> domain, type |-> type]
+NfcIsLocal(name) == name # <<>> /\ (IF name = <<>> THEN FALSE ELSE name[1] \in 97..122 \cup WebAsciiDigits) /\ Len(WebUtf8Encode(name)) <= 255
+NfcLength(size) == <<size \div 16777216, (size \div 65536) % 256, (size \div 256) % 256, size % 256>>
+NfcEncode(records) ==
+  LET Octets(i) ==
+        LET one == records[i]
+            isShort == Len(one.payload) < 256
+            header == one.tnf + (IF i = 1 THEN 128 ELSE 0) + (IF i = Len(records) THEN 64 ELSE 0) + (IF isShort THEN 16 ELSE 0) + (IF one.id = Absent THEN 0 ELSE 8)
+        IN <<header, Len(one.type)>> \o (IF isShort THEN <<Len(one.payload)>> ELSE NfcLength(Len(one.payload))) \o (IF one.id = Absent THEN <<>> ELSE <<Len(one.id)>>)
+           \o one.type \o (IF one.id = Absent THEN <<>> ELSE one.id) \o one.payload
+  IN ConcatMap([i \in DOMAIN records |-> i], Octets)
+NfcMessage(s, inits, context, depth) == IF inits = <<>> \/ depth >= 32 THEN ThrowTypeError(s) ELSE NfcMessageFrom(s, inits, context, depth + 1, 1, <<>>)
+NfcMessageFrom(s, inits, context, depth, i, made) ==
+  LET record == NfcRecord(s, inits[i], context, depth)
+      Count(name) == Cardinality({k \in DOMAIN inits : inits[k]["recordType"].value = name})
+      isPoster == Count(N("url")) = 1 /\ Count(N(":t")) <= 1 /\ Count(N(":s")) <= 1 /\ Count(N(":act")) <= 1
+      first == CHOOSE k \in DOMAIN inits : inits[k]["recordType"].value = N("url")
+  IN IF i <= Len(inits) THEN IF IsAbrupt(record) THEN record ELSE NfcMessageFrom(record.s, inits, context, depth, i + 1, Append(made, Val(record)))
+     ELSE IF context # "smart-poster" THEN Ok(s, made) ELSE IF ~isPoster THEN ThrowTypeError(s)
+     ELSE Ok(s, <<made[first]>> \o SubSeq(made, 1, first - 1) \o WebFrom(made, first + 1))
+NfcRecord(s, init, context, depth) ==
+  LET name == init["recordType"].value
+      given == WebFieldOr(init, "data", Undefined)
+      converted == IF name = N("empty") THEN Ok(s, EmptyStr) ELSE IF WebIsSource(s, given) THEN Ok(s, given) ELSE WebConvert(s, given, NfcTexts)
+      data == Val(converted)
+      kind == IF "records" \in DOMAIN data THEN "message" ELSE IF IsString(data) THEN "string" ELSE "source"
+      bytes == IF kind = "string" THEN WebUtf8Encode(data.value) ELSE IF kind = "source" THEN WebSourceBytes(converted.s, data) ELSE <<>>
+      isTyped == "mediaType" \in DOMAIN init
+      id == IF "id" \in DOMAIN init THEN WebUtf8Encode(init["id"].value) ELSE Absent
+      Made(tnf, type, payload, shown) == Ok(converted.s, [tnf |-> tnf, type |-> type, id |-> id, payload |-> payload, shown |-> shown])
+      Nested(tnf, type, inner) ==
+        LET list == NfcMessage(converted.s, data["records"], inner, depth)
+            payload == NfcEncode(Val(list))
+        IN IF kind = "source" THEN Made(tnf, type, bytes, bytes) ELSE IF IsAbrupt(list) THEN list ELSE Ok(list.s, [tnf |-> tnf, type |-> type, id |-> id, payload |-> payload, shown |-> payload])
+      mime == IF isTyped THEN MimeParse(init["mediaType"].value) ELSE Absent
+      url == WebParseUrl(data.value, Empty)
+      written == WebWriteUrl(url.url)
+      matching == {i \in DOMAIN NfcPrefixes : FetchStarts(written, NfcPrefixes[i])}
+      prefix == IF matching = {} THEN 0 ELSE CHOOSE i \in matching : \A k \in matching : Len(NfcPrefixes[k]) <= Len(NfcPrefixes[i])
+      local == WebFrom(name, 2)
+      external == NfcExternal(name)
+      isPoster == context = "smart-poster"
+      fits == /\ (local = N("s") => kind = "source" /\ Len(bytes) <= 4)
+              /\ (local = N("act") => kind = "source" /\ Len(bytes) = 1)
+  IN CASE IsAbrupt(converted) -> converted
+       [] (IF id = Absent THEN FALSE ELSE Len(id) > 255) \/ (isTyped /\ name # N("mime")) -> ThrowTypeError(converted.s)
+       [] name = N("empty") -> IF id # Absent THEN ThrowTypeError(converted.s) ELSE Made(0, <<>>, <<>>, Absent)
+       [] name = N("text") -> IF kind = "message" THEN ThrowTypeError(converted.s) ELSE NfcText(converted.s, init, kind, bytes, id)
+       [] name = N("url") -> IF kind # "string" THEN ThrowTypeError(converted.s) ELSE IF ~url.ok THEN WebThrow(converted.s, "SyntaxError")
+                             ELSE Made(1, <<85>>, <<prefix>> \o WebUtf8Encode(WebFrom(written, IF prefix = 0 THEN 1 ELSE Len(NfcPrefixes[prefix]) + 1)), bytes)
+       [] name = N("mime") -> IF kind # "source" THEN ThrowTypeError(converted.s) ELSE Made(2, IF mime = Absent THEN N("application/octet-stream") ELSE MimeWrite(mime), bytes, bytes)
+       [] name = N("smart-poster") -> IF kind # "message" THEN ThrowTypeError(converted.s) ELSE Nested(1, <<83, 112>>, "smart-poster")
+       [] name = N("absolute-url") -> IF isPoster \/ kind # "string" THEN ThrowTypeError(converted.s) ELSE IF ~url.ok THEN WebThrow(converted.s, "SyntaxError") ELSE Made(3, bytes, <<>>, bytes)
+       [] FetchStarts(name, <<58>>) -> IF context = "" \/ ~NfcIsLocal(local) \/ kind = "string" \/ (isPoster /\ ~fits) THEN ThrowTypeError(converted.s) ELSE Nested(1, WebUtf8Encode(local), "local")
+       [] external # Absent -> IF Len(external.domain) + Len(external.type) >= 255 \/ kind = "string" THEN ThrowTypeError(converted.s) ELSE Nested(4, external.domain \o <<58>> \o external.type, "external")
+       [] OTHER -> ThrowTypeError(converted.s)
+NfcLanguage(s, init) ==
+  LET root == WebDocumentElement(s, WebPage(s).document)
+      lang == IF root = Null THEN <<>> ELSE WebAttrOr(s, root, N("lang"), <<>>)
+  IN IF "lang" \in DOMAIN init THEN init["lang"].value ELSE IF lang = <<>> THEN N("en") ELSE lang
+NfcText(s, init, kind, bytes, id) ==
+  LET label == IF "encoding" \in DOMAIN init THEN init["encoding"].value ELSE N("utf-8")
+      language == WebUtf8Encode(NfcLanguage(s, init))
+  IN IF label \notin (IF kind = "string" THEN {N("utf-8")} ELSE {N("utf-8"), N("utf-16"), N("utf-16le"), N("utf-16be")}) THEN ThrowTypeError(s)
+     ELSE IF Len(language) > 63 THEN WebThrow(s, "SyntaxError")
+     ELSE Ok(s, [tnf |-> 1, type |-> <<84>>, id |-> id, payload |-> <<(IF label = N("utf-8") THEN 0 ELSE 128) + Len(language)>> \o language \o bytes, shown |-> bytes])
+NfcObject(s, this, record) ==
+  LET buffer == StreamBufferOf(s, record.data)
+      view == StreamView(buffer.s, "DataView", buffer.v, 0, Len(record.data), 1)
+      Text(units) == IF units = Absent THEN Null ELSE Str(units)
+      s1 == IF record.data = Absent THEN s ELSE view.s
+  IN SetSlots(s1, this, [recordType |-> Str(record.recordType), mediaType |-> Text(record.mediaType), id |-> Text(record.id), data |-> IF record.data = Absent THEN Null ELSE view.v,
+                         encoding |-> Text(record.encoding), lang |-> Text(record.lang), octets |-> IF record.data = Absent THEN <<>> ELSE record.data])
+NfcPut(s, this, init, made) ==
+  LET name == init["recordType"].value
+      isText == name = N("text")
+  IN NfcObject(s, this, [recordType |-> name, mediaType |-> IF name = N("mime") THEN made.type ELSE Absent, id |-> IF "id" \in DOMAIN init THEN init["id"].value ELSE Absent, data |-> made.shown,
+                         encoding |-> IF ~isText THEN Absent ELSE IF "encoding" \in DOMAIN init THEN init["encoding"].value ELSE N("utf-8"), lang |-> IF isText THEN NfcLanguage(s, init) ELSE Absent])
+NDEFRecord_new(s, this, a) == LET made == NfcRecord(s, a[1], "", 0) IN IF IsAbrupt(made) THEN made ELSE Ok(NfcPut(made.s, this, a[1], Val(made)), this)
+NDEFMessage_new(s, this, a) ==
+  LET inits == a[1]["records"]
+      made == NfcMessage(s, inits, "", 0)
+      objects == NfcObjects(made.s, inits, LAMBDA t, record, i : NfcPut(t, record, inits[i], Val(made)[i]))
+      list == WebFrozenArray(objects.s, objects.list)
+  IN IF IsAbrupt(made) THEN made ELSE IF IsAbrupt(list) THEN list ELSE Ok(SetSlots(list.s, this, [records |-> Val(list)]), this)
+NDEFReadingEvent_new(s, this, a) ==
+  LET made == WebEventNew(s, this, a)
+      message == WebAlloc(made.s, "NDEFMessage", [none |-> TRUE])
+      filled == NDEFMessage_new(message.s, message.v, <<a[2]["message"]>>)
+      serial == WebFieldOr(a[2], "serialNumber", Null)
+  IN IF IsAbrupt(made) THEN made ELSE IF IsAbrupt(filled) THEN filled ELSE Ok(SetSlots(filled.s, this, [message |-> message.v, serialNumber |-> IF serial = Null THEN EmptyStr ELSE serial]), this)
+NDEFReadingEvent_get_message(s, this) == Ok(s, O(s, this).slots.message)
+NDEFReadingEvent_get_serialNumber(s, this) == Ok(s, O(s, this).slots.serialNumber)
+NDEFRecord_toRecords(s, this, a) ==
+  LET slots == O(s, this).slots
+      name == slots.recordType.value
+      read == NfcRead(s, slots.octets, 1, IF name = N("smart-poster") THEN "smart-poster" ELSE "external", <<>>)
+      objects == NfcObjects(s, Val(read), LAMBDA t, record, i : NfcObject(t, record, Val(read)[i]))
+  IN IF name # N("smart-poster") /\ (FetchStarts(name, <<58>>) \/ NfcExternal(name) = Absent) THEN WebThrow(s, "NotSupportedError")
+     ELSE IF IsAbrupt(read) THEN read ELSE IF Val(read) = Absent THEN Ok(s, Null) ELSE CreateArrayFromList(objects.s, objects.list)
+NfcRead(s, bytes, at, context, list) ==
+  LET header == bytes[at]
+      Bit(value) == (header \div value) % 2 = 1
+      sizeAt == at + 2
+      idAt == sizeAt + (IF Bit(16) THEN 1 ELSE 4)
+      typeAt == idAt + (IF Bit(8) THEN 1 ELSE 0)
+      size == IF Bit(16) THEN bytes[sizeAt] ELSE bytes[sizeAt + 1] * 65536 + bytes[sizeAt + 2] * 256 + bytes[sizeAt + 3]
+      idSize == IF Bit(8) THEN bytes[idAt] ELSE 0
+      start == typeAt + bytes[at + 1] + idSize
+      isHuge == ~Bit(16) /\ bytes[sizeAt] > 0
+      ndef == [tnf |-> header % 8, type |-> SubSeq(bytes, typeAt, typeAt + bytes[at + 1] - 1), id |-> SubSeq(bytes, start - idSize, start - 1), payload |-> SubSeq(bytes, start, start + size - 1)]
+      record == NfcReadOne(s, ndef, context)
+      next == IF IsAbrupt(record) THEN <<>> ELSE IF Val(record) = Absent THEN list ELSE Append(list, Val(record))
+      Count(name) == Cardinality({k \in DOMAIN next : next[k].recordType = name})
+      isPoster == Count(N("url")) = 1 /\ Count(N(":t")) <= 1 /\ Count(N(":s")) <= 1 /\ Count(N(":act")) <= 1
+      kept == IF Count(N("smart-poster")) = 0 THEN next ELSE SelectSeq(next, LAMBDA one : one.recordType \notin {N("url"), N("absolute-url")})
+  IN CASE at > Len(bytes) -> Ok(s, IF list = <<>> THEN Absent ELSE list)
+       [] Len(bytes) - at < 2 -> Ok(s, Absent)
+       [] at = 1 /\ ~Bit(128) -> Ok(s, Absent)
+       [] typeAt - 1 > Len(bytes) -> Ok(s, Absent)
+       [] isHuge -> Ok(s, Absent)
+       [] start + size - 1 > Len(bytes) -> Ok(s, Absent)
+       [] IsAbrupt(record) -> record
+       [] ~Bit(64) -> NfcRead(s, bytes, start + size, context, next)
+       [] context = "smart-poster" /\ ~isPoster -> ThrowTypeError(s)
+       [] OTHER -> Ok(s, kept)
+NfcReadOne(s, ndef, context) ==
+  LET type == WebUtf8Decode(ndef.type)
+      Made(name, data) == Ok(s, [recordType |-> name, mediaType |-> Absent, id |-> WebUtf8Decode(ndef.id), data |-> data, encoding |-> Absent, lang |-> Absent])
+      isPoster == context = "smart-poster"
+      payload == ndef.payload
+      length == payload[1] % 64
+      external == NfcExternal(type)
+      labels == WebSplitOn(external.domain, 46)
+      domain == ConcatMap([i \in DOMAIN labels |-> i], LAMBDA i : (IF i = 1 THEN <<>> ELSE <<46>>) \o CodePointsToUnits(WebIdnaDecoded(labels[i])))
+  IN CASE ndef.tnf = 0 -> Ok(s, [Made(N("empty"), Absent).c.value EXCEPT !.id = Absent])
+       [] ndef.tnf = 1 /\ type = N("T") ->
+            IF payload = <<>> THEN Made(N("text"), Absent)
+            ELSE Ok(s, [Made(N("text"), WebFrom(payload, length + 2)).c.value EXCEPT !.lang = FetchAt(payload, 2, length), !.encoding = IF payload[1] < 128 THEN N("utf-8") ELSE N("utf-16be")])
+       [] ndef.tnf = 1 /\ type = N("U") ->
+            IF payload = <<>> THEN Made(N("url"), Absent) ELSE Made(N("url"), IF payload[1] \in DOMAIN NfcPrefixes THEN NfcPrefixes[payload[1]] \o Tail(payload) ELSE IF payload[1] = 0 THEN Tail(payload) ELSE payload)
+       [] ndef.tnf = 1 /\ type = N("Sp") -> Made(N("smart-poster"), IF payload = <<>> THEN Absent ELSE payload)
+       [] ndef.tnf = 1 /\ isPoster /\ ((type = N("s") /\ Len(payload) # 4) \/ (type = N("act") /\ Len(payload) # 1)) -> ThrowTypeError(s)
+       [] ndef.tnf = 1 -> IF NfcIsLocal(type) /\ context \in {"external", "smart-poster"} THEN Made(<<58>> \o type, payload) ELSE ThrowTypeError(s)
+       [] ndef.tnf = 2 -> Ok(s, [Made(N("mime"), payload).c.value EXCEPT !.mediaType = type])
+       [] ndef.tnf = 3 -> Made(N("absolute-url"), ndef.type)
+       [] ndef.tnf = 4 -> IF external = Absent THEN Ok(s, Absent) ELSE Made(domain \o <<58>> \o external.type, payload)
+       [] ndef.tnf = 5 -> Made(N("unknown"), payload)
+       [] OTHER -> ThrowTypeError(s)
+NDEFReader_new(s, this, a) == Ok(SetSlots(s, this, [realm |-> s.realmId]), this)
+NfcRefused(s, this, options) ==
+  LET id == WebHomeOf(s, this)
+      signal == WebFieldOr(options, "signal", Null)
+      aborted == StreamRejected(s, O(s, signal).slots.reason)
+  IN CASE ~DeviceIsLive(s, id) \/ WebTopPage(s, id) # id -> LockRefused(s, "InvalidStateError")
+       [] (IF signal = Null THEN FALSE ELSE WebIsAborted(s, signal)) -> Ok(aborted.s, aborted.v)
+       [] ~PermissionIsGiven(s, id, N("nfc")) -> DeviceRefused(s, "NotAllowedError")
+       [] OTHER -> DeviceRefused(s, "NotSupportedError")
+NDEFReader_scan(s, this, a) == NfcRefused(s, this, a[1])
+NDEFReader_write(s, this, a) == NfcRefused(s, this, a[2])
+NDEFReader_makeReadOnly(s, this, a) == NfcRefused(s, this, a[1])
+PortIsOpaque(s, id) == WebUrlOrigin(NavOriginAt(s, WebTopPage(s, id))) = <<>>
+PortGiven(filter, name) == name \in DOMAIN filter
+PortNeeds(filter, name, needed) == PortGiven(filter, name) => PortGiven(filter, needed)
+Navigator_get_usb(s, this) == WebSame(s, this, "usb", "USB", DeviceTarget @@ [realm |-> WebHomeOf(s, this)])
+WorkerNavigator_get_usb(s, this) == Navigator_get_usb(s, this)
+UsbIsFilter(filter) == PortNeeds(filter, "productId", "vendorId") /\ PortNeeds(filter, "subclassCode", "classCode") /\ PortNeeds(filter, "protocolCode", "subclassCode")
+USB_getDevices(s, this, a) ==
+  LET id == DeviceOwner(s, WebHomeOf(s, this))
+      use == PolicyUse(s, id, N("usb"))
+  IN IF ~use.v \/ PortIsOpaque(s, id) THEN DeviceRefused(use.s, "SecurityError") ELSE DeviceList(use.s, <<>>)
+USB_requestDevice(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("usb"))
+      filters == a[1]["filters"] \o a[1]["exclusionFilters"]
+  IN CASE ~use.v \/ PortIsOpaque(s, id) -> DeviceRefused(use.s, "SecurityError")
+       [] \E i \in DOMAIN filters : ~UsbIsFilter(filters[i]) -> DeviceBad(use.s)
+       [] ~UserIsActive(s, id) -> LockRefused(use.s, "SecurityError")
+       [] OTHER -> DeviceRefused(use.s, "NotFoundError")
+PortData(a) == IF a[2] = Absent THEN Null ELSE a[2]
+PortPackets(s, this, data, packets) ==
+  LET list == WebFrozenArray(s, packets) IN IF IsAbrupt(list) THEN list ELSE Ok(SetSlots(list.s, this, [data |-> data, packets |-> Val(list)]), this)
+USBInTransferResult_new(s, this, a) == Ok(SetSlots(s, this, [status |-> a[1], data |-> PortData(a)]), this)
+USBOutTransferResult_new(s, this, a) == Ok(SetSlots(s, this, [status |-> a[1], bytesWritten |-> a[2]]), this)
+USBIsochronousInTransferPacket_new(s, this, a) == USBInTransferResult_new(s, this, a)
+USBIsochronousInTransferResult_new(s, this, a) == PortPackets(s, this, PortData(a), a[1])
+USBIsochronousOutTransferPacket_new(s, this, a) == USBOutTransferResult_new(s, this, a)
+USBIsochronousOutTransferResult_new(s, this, a) == PortPackets(s, this, Null, a[1])
+Navigator_get_hid(s, this) == WebSame(s, this, "hid", "HID", DeviceTarget @@ [realm |-> WebHomeOf(s, this)])
+WorkerNavigator_get_hid(s, this) == Navigator_get_hid(s, this)
+HidIsFilter(filter) == DOMAIN filter # {} /\ PortNeeds(filter, "productId", "vendorId") /\ PortNeeds(filter, "usage", "usagePage")
+HID_getDevices(s, this, a) ==
+  LET use == PolicyUse(s, DeviceOwner(s, WebHomeOf(s, this)), N("hid")) IN IF use.v THEN DeviceList(use.s, <<>>) ELSE LockRefused(use.s, "SecurityError")
+HID_requestDevice(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("hid"))
+      excluded == WebFieldOr(a[1], "exclusionFilters", Absent)
+      IsBad(filters) == \E i \in DOMAIN filters : ~HidIsFilter(filters[i])
+  IN CASE ~use.v \/ ~UserIsActive(s, id) -> LockRefused(use.s, "SecurityError")
+       [] IsBad(a[1]["filters"]) \/ excluded = <<>> \/ (IF excluded = Absent THEN FALSE ELSE IsBad(excluded)) -> DeviceBad(use.s)
+       [] OTHER -> DeviceList(use.s, <<>>)
+Navigator_get_serial(s, this) == WebSame(s, this, "serial", "Serial", DeviceTarget @@ [realm |-> WebHomeOf(s, this)])
+WorkerNavigator_get_serial(s, this) == Navigator_get_serial(s, this)
+SerialIsFilter(filter) == IF PortGiven(filter, "bluetoothServiceClassId") THEN ~PortGiven(filter, "usbVendorId") /\ ~PortGiven(filter, "usbProductId") ELSE PortGiven(filter, "usbVendorId")
+Serial_getPorts(s, this, a) ==
+  LET use == PolicyUse(s, DeviceOwner(s, WebHomeOf(s, this)), N("serial")) IN IF use.v THEN DeviceList(use.s, <<>>) ELSE LockRefused(use.s, "SecurityError")
+Serial_requestPort(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("serial"))
+      filters == WebFieldOr(a[1], "filters", <<>>)
+  IN CASE ~use.v \/ ~UserIsActive(s, id) -> LockRefused(use.s, "SecurityError")
+       [] \E i \in DOMAIN filters : ~SerialIsFilter(filters[i]) -> DeviceBad(use.s)
+       [] OTHER -> DeviceRefused(use.s, "NotFoundError")
+Navigator_requestMIDIAccess(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      use == PolicyUse(s, id, N("midi"))
+      sources == WebAlloc(use.s, "MIDIInputMap", [none |-> TRUE])
+      targets == WebAlloc(sources.s, "MIDIOutputMap", [none |-> TRUE])
+      access == WebAlloc(targets.s, "MIDIAccess", DeviceTarget @@ [inputs |-> sources.v, outputs |-> targets.v, sysexEnabled |-> WebFieldOr(a[1], "sysex", False)])
+  IN IF ~use.v \/ ~PermissionIsGiven(s, id, N("midi")) THEN DeviceRefused(use.s, "NotAllowedError") ELSE DeviceAnswer(access.s, access.v)
+Navigator_get_presentation(s, this) == WebSame(s, this, "presentation", "Presentation", [defaultRequest |-> Null, receiver |-> Null])
+Presentation_set_defaultRequest(s, this, v) == Ok(SetSlots(s, this, [defaultRequest |-> v]), Undefined)
+PresentationRequest_new(s, this, a) ==
+  LET given == IF "items" \in DOMAIN a[1] THEN a[1].items ELSE <<a[1]>>
+      urls == [i \in DOMAIN given |-> WebEncodingParse(s, WebPage(s).document, given[i].value)]
+      kept == SelectSeq(urls, LAMBDA one : NetIsHttp(one.url))
+  IN CASE "presentation" \in WebPage(s).flags -> WebThrow(s, "SecurityError")
+       [] given = <<>> -> WebThrow(s, "NotSupportedError")
+       [] \E i \in DOMAIN urls : ~urls[i].ok -> WebThrow(s, "SyntaxError")
+       [] kept = <<>> -> WebThrow(s, "NotSupportedError")
+       [] \E i \in DOMAIN kept : ~NetIsSafeOrigin(kept[i].url) -> WebThrow(s, "SecurityError")
+       [] OTHER -> Ok(SetSlots(s, this, [realm |-> s.realmId]), this)
+PresentationRequest_start(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      top == WebTopPage(s, id)
+      pending == WebPageAt(s, top).presenting
+      asked == DeviceRefused(s, "NotFoundError")
+  IN CASE ~UserIsActive(s, id) -> LockRefused(s, "InvalidAccessError")
+       [] (IF pending = Absent THEN FALSE ELSE StreamIsPending(s, pending)) -> LockRefused(s, "OperationError")
+       [] OTHER -> Ok(SetWebPageAt(asked.s, top, [presenting |-> Val(asked)]), Val(asked))
+PresentationRequest_reconnect(s, this, a) == DeviceRefused(s, "NotFoundError")
+PresentationRequest_getAvailability(s, this, a) ==
+  LET same == WebSame(s, this, "availability", "PresentationAvailability", DeviceTarget @@ [value |-> False]) IN DeviceAnswer(same.s, Val(same))
+TurnSide(type) == IF FetchStarts(type, N("portrait")) THEN N("portrait") ELSE N("landscape")
+TurnType(s) ==
+  LET screen == WebState(s).screen
+      lock == screen.lock
+  IN IF lock \in {Absent, N("any")} THEN screen.held ELSE IF lock = N("natural") THEN screen.natural \o N("-primary")
+     ELSE IF lock \notin {N("landscape"), N("portrait")} THEN lock ELSE IF TurnSide(screen.held) = lock THEN screen.held ELSE lock \o N("-primary")
+TurnAngle(s) ==
+  LET natural == WebState(s).screen.natural
+      type == TurnType(s)
+      isSecond == type \in {N("landscape-secondary"), N("portrait-secondary")}
+  IN (IF TurnSide(type) = natural THEN 0 ELSE 90) + (IF isSecond THEN 180 ELSE 0)
+TurnNow(s) == <<TurnType(s), TurnAngle(s)>>
+TurnKnown(s, id) == LET turned == WebPageAt(s, id).turned IN IF turned = Absent THEN TurnNow(s) ELSE turned
+TurnSize(s) == IF TurnSide(TurnType(s)) = N("portrait") THEN <<CssViewport[2], CssViewport[1]>> ELSE CssViewport
+TurnTo(s, screen) ==
+  LET now == TurnNow(s)
+      Keep(acc, id) ==
+        LET page == WebPageAt(acc, id)
+            isTop == page.container = Null /\ page.viewed = Absent
+        IN IF page.isClosed \/ page.worker # Absent THEN acc
+           ELSE SetWebPageAt(acc, id, [turned |-> TurnKnown(s, id), viewed |-> IF isTop THEN ViewSizeAt(acc, id) ELSE page.viewed])
+      kept == WebFold(Keep, s, [id \in 1..Len(s.realms) |-> id] \o <<>>)
+      changed == SetWebState(kept, [screen |-> screen])
+      isSame == LET bare == SetWebState(s, [screen |-> screen]) IN TurnNow(bare) = now
+  IN IF isSame THEN SetWebState(s, [screen |-> screen]) ELSE IF WebState(s).isWatching THEN WebFrameLater(changed) ELSE changed
+TurnHasAttention(s, id) == DeviceIsLive(s, id) /\ (IF DeviceIsLive(s, id) THEN WebTopPage(s, id) = WebState(s).front ELSE FALSE)
+TurnTell(s, ids) ==
+  LET now == TurnNow(s)
+      Tell(acc, id) ==
+        IF ~TurnHasAttention(acc, id) \/ DeviceIsHidden(acc, id) \/ TurnKnown(acc, id) = now THEN acc
+        ELSE WebInPage(acc, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "device", step |-> "turned", page |-> id, turned |-> now])).s
+  IN WebFold(Tell, s, ids)
+TurnTold(s, task) ==
+  LET s1 == SetWebPageAt(s, task.page, [turned |-> task.turned])
+      screen == Window_get_screen(s1, WebWindowAt(s1, task.page))
+      own == Screen_get_orientation(screen.s, Val(screen))
+  IN WebFire(own.s, Val(own), N("change")).s
+TurnRefuse(s, id) ==
+  LET promise == WebPageAt(s, id).locking
+      s1 == SetWebPageAt(s, id, [locking |-> Absent])
+  IN IF promise = Absent THEN s ELSE WebInPage(s1, id, LAMBDA t : [s |-> DeviceRefusal(t, promise, "AbortError")]).s
+TurnApply(s, id, lock) ==
+  LET top == WebTopPage(s, id)
+      others == SelectSeq(UserPagesIn(s, top), LAMBDA one : one # id)
+  IN WebInPage(WebFold(TurnRefuse, s, others), top, LAMBDA t : WebAddTimer(t, NumFromInt(100), [kind |-> "device", step |-> "turn", page |-> id, top |-> top, lock |-> lock, doc |-> WebPageAt(t, id).document, promise |-> WebPageAt(t, id).locking])).s
+TurnGot(s, task) ==
+  LET promise == IF WebPageAt(s, task.page).locking = task.promise THEN task.promise ELSE Absent
+      turned == TurnTo(IF promise = Absent THEN s ELSE SetWebPageAt(s, task.page, [locking |-> Absent]), [WebState(s).screen EXCEPT !.lock = task.lock])
+      Close(t) == LET e == WebException(t, "AbortError", WebExceptionNames["AbortError"]) IN [s |-> StreamReject(e.s, task.promise, e.v)]
+      isGone == IF DeviceIsLive(s, task.page) THEN WebPageAt(s, task.page).document # task.doc ELSE TRUE
+      told == TurnTell(turned, UserPagesIn(turned, task.top))
+  IN IF isGone THEN IF promise = Absent THEN s ELSE WebInPage(SetWebPageAt(s, task.page, [locking |-> Absent]), task.page, Close).s ELSE IF promise = Absent THEN told ELSE WebInPage(told, task.page, LAMBDA t : [s |-> DeviceAfter(t, promise, Undefined)]).s
+TurnFree(s, id) ==
+  LET ids == UserPagesIn(s, WebTopPage(s, id))
+      isFree == WebState(s).screen.lock = Absent /\ \A i \in DOMAIN ids : WebPageAt(s, ids[i]).locking = Absent
+  IN IF isFree THEN s ELSE TurnApply(TurnRefuse(s, id), WebTopPage(s, id), Absent)
+TurnFault(s, id) ==
+  IF ~TurnHasAttention(s, id) THEN "InvalidStateError" ELSE IF "orientation" \in WebPageAt(s, id).flags \/ DeviceIsHidden(s, id) THEN "SecurityError" ELSE ""
+ScreenOrientation_get_type(s, this) == Ok(s, Str(TurnKnown(s, WebHomeOf(s, this))[1]))
+ScreenOrientation_get_angle(s, this) == Ok(s, IntV(TurnKnown(s, WebHomeOf(s, this))[2]))
+ScreenOrientation_lock(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      fault == TurnFault(s, id)
+      promise == StreamNewPromise(TurnRefuse(s, id))
+  IN IF fault # "" THEN LockRefused(s, fault) ELSE Ok(TurnApply(SetWebPageAt(promise.s, id, [locking |-> promise.v]), id, a[1].value), promise.v)
+ScreenOrientation_unlock(s, this, a) ==
+  LET id == WebHomeOf(s, this)
+      fault == TurnFault(s, id)
+  IN IF fault # "" THEN WebThrow(s, fault) ELSE Ok(IF WebState(s).screen.lock = Absent THEN s ELSE TurnApply(TurnRefuse(s, id), id, Absent), Undefined)
+TurnHold(s, id, type, natural) ==
+  LET start == WebAgentStart.screen
+      held == IF type = N("none") THEN start ELSE [start EXCEPT !.held = type, !.natural = natural]
+      turned == TurnTo(s, [held EXCEPT !.lock = WebState(s).screen.lock])
+  IN TurnTell(turned, UserPagesIn(turned, WebTopPage(turned, id)))
+ShowPage(s, id, isHidden) ==
+  LET doc == WebPageAt(s, id).document
+      Change(t) ==
+        LET here == PerfHere(SetSlots(t, doc, [isHidden |-> isHidden]))
+            entry == PerfEntry(here.s, "VisibilityStateEntry", IF isHidden THEN N("hidden") ELSE N("visible"), N("visibility-state"), WebNowNumber(here.s), PosZero, <<>>)
+            told == TurnTell(PerfQueue(entry.s, here.v, entry.v), <<id>>)
+        IN [s |-> WebFireWith(IF isHidden THEN WakeFreeAll(told, doc) ELSE told, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s]
+  IN IF ~DeviceIsLive(s, id) THEN s ELSE IF DeviceIsHidden(s, id) = isHidden THEN s ELSE WebInPage(s, id, Change).s
+ShowWindow(s, id, isHidden) == WebFold(LAMBDA acc, one : ShowPage(acc, one, isHidden), s, UserPagesIn(s, WebTopPage(s, id)))
+ShowRect(s, id) ==
+  LET bounds == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebBounds(t)]).v
+      made == WebRecord(s, <<<<SV("x"), IntV(bounds[1])>>, <<SV("y"), IntV(bounds[2])>>, <<SV("width"), IntV(bounds[3])>>, <<SV("height"), IntV(bounds[4])>>>>)
+  IN Ok(made.s, made.v)
+ShowAt(s, id, given) ==
+  LET top == WebTopPage(s, id)
+      old == WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebBounds(t)]).v
+      Side(name, i) == IF name \in DOMAIN given THEN NumToInt(MathFloor(given[name].value)) ELSE old[i]
+      new == <<Side("x", 1), Side("y", 2), Side("width", 3), Side("height", 4)>>
+      noted == IF WebPageAt(s, top).viewed = Absent THEN SetWebPageAt(s, top, [viewed |-> ViewSizeAt(s, top)]) ELSE s
+      placed == SetWebPageAt(noted, top, [bounds |-> new])
+  IN ShowRect(IF new = old THEN ShowWindow(s, id, FALSE) ELSE ShowWindow(IF WebState(s).isWatching THEN WebFrameLater(placed) ELSE placed, id, FALSE), id)
 XmlIsChar(c) == c \in {9, 10, 13} \/ (c >= 32 /\ c # 65534 /\ c # 65535)
 XmlNewlines(units) ==
   IF \A i \in DOMAIN units : units[i] # 13 THEN units
@@ -69000,6 +70513,344 @@ Performance_get_eventCounts(s, this) ==
   LET made == WebSame(s, this, "eventCounts", "EventCounts", <<>>)
       Step(state, type) == WebLikeCall(state, Val(made), TRUE, "set", <<type, IntV(0)>>).s
   IN IF WebSlotOr(s, this, "eventCounts", Null) # Null THEN made ELSE Ok(WebFold(Step, made.s, PerfEventTypes), Val(made))
+SensorNew(s, this, kind, options) ==
+  LET names == SensorTypes[kind].names
+      Try(acc, name) == IF ~acc.v THEN acc ELSE PolicyUse(acc.s, s.realmId, name)
+      use == WebFold(Try, [s |-> s, v |-> TRUE], names)
+  IN IF ~use.v THEN WebThrow(use.s, "SecurityError")
+     ELSE Ok(SetSlots(use.s, this, DeviceTarget @@ [mode |-> "idle", kind |-> kind, isPending |-> FALSE, firedAt |-> Absent, realm |-> s.realmId, isUpright |-> IF "referenceFrame" \in DOMAIN options THEN options["referenceFrame"] = SV("screen") ELSE FALSE, frequency |-> IF "frequency" \in DOMAIN options THEN options["frequency"].value ELSE NumFromInt(60)]), this)
+Accelerometer_new(s, this, a) == SensorNew(s, this, "Accelerometer", a[1])
+LinearAccelerationSensor_new(s, this, a) == SensorNew(s, this, "LinearAccelerationSensor", a[1])
+GravitySensor_new(s, this, a) == SensorNew(s, this, "GravitySensor", a[1])
+Gyroscope_new(s, this, a) == SensorNew(s, this, "Gyroscope", a[1])
+Magnetometer_new(s, this, a) == SensorNew(s, this, "Magnetometer", a[1])
+UncalibratedMagnetometer_new(s, this, a) == SensorNew(s, this, "UncalibratedMagnetometer", a[1])
+AbsoluteOrientationSensor_new(s, this, a) == SensorNew(s, this, "AbsoluteOrientationSensor", a[1])
+RelativeOrientationSensor_new(s, this, a) == SensorNew(s, this, "RelativeOrientationSensor", a[1])
+AmbientLightSensor_new(s, this, a) == SensorNew(s, this, "AmbientLightSensor", a[1])
+ProximitySensor_new(s, this, a) == SensorNew(s, this, "ProximitySensor", a[1])
+SensorTypeOf(s, this) == SensorTypes[O(s, this).slots.kind].type
+SensorOfType(s, type) == IF type \in DOMAIN WebState(s).sensors THEN WebState(s).sensors[type] ELSE Absent
+SensorPut(s, type, sensor) == SetWebState(s, [sensors |-> (type :> sensor) @@ WebState(s).sensors])
+SensorTask(s, this, step) == WebInPage(s, O(s, this).slots.realm, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "sensor", step |-> step, sensor |-> this])).s
+Sensor_start(s, this, a) == Ok(IF O(s, this).slots.mode # "idle" THEN s ELSE SensorTask(SetSlots(s, this, [mode |-> "activating"]), this, "connect"), Undefined)
+Sensor_stop(s, this, a) == Ok(IF O(s, this).slots.mode = "idle" THEN s ELSE SensorFree(SetSlots(s, this, [mode |-> "idle", isPending |-> FALSE, firedAt |-> Absent]), this), Undefined)
+SensorFree(s, this) ==
+  LET type == SensorTypeOf(s, this)
+      others == SelectSeq(WebState(s).sensing, LAMBDA one : one # this)
+      virtual == SensorOfType(s, type)
+      s1 == SetWebState(s, [sensing |-> others])
+      id == O(s, this).slots.realm
+      IsLike(one) == SensorTypeOf(s, one) = type
+      sensed == WebPageAt(s, id).sensed
+      s2 == IF type \notin DOMAIN sensed \/ (\E i \in DOMAIN others : IsLike(others[i]) /\ O(s, others[i]).slots.realm = id) THEN s1 ELSE SetWebPageAt(s1, id, [sensed |-> [other \in DOMAIN sensed \ {type} |-> sensed[other]]])
+  IN IF virtual = Absent \/ (\E i \in DOMAIN others : IsLike(others[i])) THEN s2 ELSE SensorPut(s2, type, [virtual EXCEPT !.reading = Absent])
+SensorFail(s, this, name) ==
+  LET e == WebException(s, name, WebExceptionNames[name]) IN WebFireWith(SensorFree(SetSlots(e.s, this, [mode |-> "idle"]), this), this, "SensorErrorEvent", N("error"), [error |-> e.v]).s
+SensorRunTask(s, task) ==
+  LET this == task.sensor
+      ticked == WebClockTick(s)
+      slots == O(s, this).slots
+      type == SensorTypeOf(s, this)
+      names == SensorTypes[slots.kind].names
+      virtual == SensorOfType(s, type)
+      isOn == IF virtual = Absent THEN FALSE ELSE virtual.isOn
+      isDenied == \E i \in DOMAIN names : names[i] \in PermissionNames /\ (IF names[i] \in PermissionNames THEN ~PermissionIsGiven(s, slots.realm, names[i]) ELSE FALSE)
+      activated == WebFire(SetSlots(s, this, [mode |-> "activated"]), this, N("activate")).s
+  IN CASE task.step = "connect" ->
+            IF slots.mode # "activating" THEN s ELSE IF isDenied THEN SensorFail(s, this, "NotAllowedError") ELSE IF ~isOn THEN SensorFail(s, this, "NotReadableError")
+            ELSE SensorTask(SetWebState(s, [sensing |-> Append(WebState(s).sensing, this)]), this, "activate")
+       [] task.step = "activate" -> IF slots.mode # "activating" THEN s ELSE IF SensorSeen(activated, this) = Absent THEN activated ELSE SensorTask(activated, this, "read")
+       [] task.step = "read" -> IF slots.mode # "activated" \/ SensorSeen(s, this) = Absent THEN s
+                                ELSE WebFire(SetSlots(ticked, this, [isPending |-> FALSE, firedAt |-> SensorSeen(s, this).at]), this, N("reading")).s
+SensorNearest(num, step) == NumMul(MathRound(NumDiv(num, step)), step)
+SensorTenth(num) == NumDiv(MathRound(NumMul(num, NumFromInt(10))), NumFromInt(10))
+SensorShown(type, key, num) == IF type \in {N("accelerometer"), N("linear-acceleration"), N("gravity")} THEN SensorTenth(num) ELSE IF type = N("ambient-light") THEN SensorNearest(num, NumFromInt(50)) ELSE num
+SensorSeen(s, this) ==
+  LET type == SensorTypeOf(s, this)
+      sensed == WebPageAt(s, O(s, this).slots.realm).sensed
+  IN IF type \in DOMAIN sensed THEN sensed[type] ELSE Absent
+SensorReading(s, this) == LET seen == SensorSeen(s, this) IN IF O(s, this).slots.mode # "activated" \/ seen = Absent THEN Absent ELSE seen.reading
+SensorTurn(s, this) == LET slots == O(s, this).slots IN IF slots.isUpright THEN TurnKnown(s, slots.realm)[2] ELSE 0
+SensorGet(s, this, key) ==
+  LET reading == SensorReading(s, this)
+      turn == SensorTurn(s, this)
+      Across(one, other, sign) == CASE turn = 0 -> reading[one] [] turn = 180 -> NumNeg(reading[one]) [] OTHER -> IF (turn = 90) = (sign = 1) THEN NumNeg(reading[other]) ELSE reading[other]
+      value == CASE key = "x" -> Across("x", "y", 1) [] key = "y" -> Across("y", "x", -1) [] key = "xBias" -> Across("xBias", "yBias", 1) [] key = "yBias" -> Across("yBias", "xBias", -1) [] OTHER -> reading[key]
+  IN Ok(s, IF reading = Absent THEN Null ELSE Num(SensorShown(SensorTypeOf(s, this), key, value)))
+Sensor_get_activated(s, this) == Ok(s, Bool(O(s, this).slots.mode = "activated"))
+Sensor_get_hasReading(s, this) == Ok(s, Bool(SensorReading(s, this) # Absent))
+Sensor_get_timestamp(s, this) == Ok(s, IF SensorReading(s, this) = Absent THEN Null ELSE Num(NumSub(SensorSeen(s, this).at, NumFromInt(WebPageAt(s, O(s, this).slots.realm).born))))
+Accelerometer_get_x(s, this) == SensorGet(s, this, "x")
+Accelerometer_get_y(s, this) == SensorGet(s, this, "y")
+Accelerometer_get_z(s, this) == SensorGet(s, this, "z")
+Gyroscope_get_x(s, this) == SensorGet(s, this, "x")
+Gyroscope_get_y(s, this) == SensorGet(s, this, "y")
+Gyroscope_get_z(s, this) == SensorGet(s, this, "z")
+Magnetometer_get_x(s, this) == SensorGet(s, this, "x")
+Magnetometer_get_y(s, this) == SensorGet(s, this, "y")
+Magnetometer_get_z(s, this) == SensorGet(s, this, "z")
+UncalibratedMagnetometer_get_x(s, this) == SensorGet(s, this, "x")
+UncalibratedMagnetometer_get_y(s, this) == SensorGet(s, this, "y")
+UncalibratedMagnetometer_get_z(s, this) == SensorGet(s, this, "z")
+UncalibratedMagnetometer_get_xBias(s, this) == SensorGet(s, this, "xBias")
+UncalibratedMagnetometer_get_yBias(s, this) == SensorGet(s, this, "yBias")
+UncalibratedMagnetometer_get_zBias(s, this) == SensorGet(s, this, "zBias")
+AmbientLightSensor_get_illuminance(s, this) == SensorGet(s, this, "illuminance")
+ProximitySensor_get_distance(s, this) == SensorGet(s, this, "distance")
+ProximitySensor_get_max(s, this) == SensorGet(s, this, "max")
+ProximitySensor_get_near(s, this) == LET reading == SensorReading(s, this) IN Ok(s, IF reading = Absent THEN Null ELSE Bool(~NumLess(reading["max"], reading["distance"])))
+SensorQuaternion(reading) ==
+  LET Half(key) == NumDiv(MatrixRadians(reading[key]), NumFromInt(2))
+      cosZ == MathCos(Half("alpha"))
+      sinZ == MathSin(Half("alpha"))
+      cosX == MathCos(Half("beta"))
+      sinX == MathSin(Half("beta"))
+      cosY == MathCos(Half("gamma"))
+      sinY == MathSin(Half("gamma"))
+      Of3(one, two, three) == NumMul(NumMul(one, two), three)
+  IN <<NumSub(Of3(sinX, cosY, cosZ), Of3(cosX, sinY, sinZ)), NumAdd(Of3(cosX, sinY, cosZ), Of3(sinX, cosY, sinZ)), NumAdd(Of3(cosX, cosY, sinZ), Of3(sinX, sinY, cosZ)), NumSub(Of3(cosX, cosY, cosZ), Of3(sinX, sinY, sinZ))>>
+SensorSpun(s, this) ==
+  LET q == SensorQuaternion(SensorReading(s, this))
+      half == MatrixRadians(NumDiv(NumFromInt(-SensorTurn(s, this)), NumFromInt(2)))
+      Part(one, two, sign) == LET far == NumMul(q[two], MathSin(half)) IN NumAdd(NumMul(q[one], MathCos(half)), IF sign = 1 THEN far ELSE NumNeg(far))
+  IN IF SensorTurn(s, this) = 0 THEN q ELSE <<Part(1, 2, 1), Part(2, 1, -1), Part(3, 4, 1), Part(4, 3, -1)>>
+SensorMatrix(q) ==
+  LET Two(i, k) == NumMul(NumMul(NumFromInt(2), q[i]), q[k])
+      Less(one, two) == NumSub(NumSub(OneNum, one), two)
+      zero == PosZero
+  IN <<Less(Two(2, 2), Two(3, 3)), NumSub(Two(1, 2), Two(3, 4)), NumAdd(Two(1, 3), Two(2, 4)), zero, NumAdd(Two(1, 2), Two(3, 4)), Less(Two(1, 1), Two(3, 3)), NumSub(Two(2, 3), Two(1, 4)), zero,
+       NumSub(Two(1, 3), Two(2, 4)), NumAdd(Two(2, 3), Two(1, 4)), Less(Two(1, 1), Two(2, 2)), zero, zero, zero, zero, OneNum>>
+OrientationSensor_get_quaternion(s, this) ==
+  LET reading == SensorReading(s, this)
+      four == SensorSpun(s, this)
+  IN IF reading = Absent THEN Ok(s, Null) ELSE WebFrozenArray(s, [i \in 1..4 |-> Num(four[i])])
+OrientationSensor_populateMatrix(s, this, a) ==
+  LET target == a[1]
+      isArray == O(s, target).class = "typedArray"
+      reading == SensorReading(s, this)
+      matrix == SensorMatrix(SensorSpun(s, this))
+      Put(t, i) == TypedArraySetElement(t, target, NumFromInt(i - 1), Num(matrix[i])).s
+  IN IF (IF isArray THEN TypedArrayLength(s, target) < 16 ELSE FALSE) THEN ThrowTypeError(s) ELSE IF reading = Absent THEN WebThrow(s, "NotReadableError")
+     ELSE Ok(IF isArray THEN WebFold(Put, s, [i \in 1..16 |-> i]) ELSE SetSlots(s, target, [m |-> matrix, is2D |-> FALSE]), Undefined)
+SensorIsReal(v) == v.type = "number" /\ (IF v.type = "number" THEN NumIsFinite(v.value) ELSE FALSE)
+SensorMake(s, type, given) ==
+  LET least == IF "minSamplingFrequency" \in DOMAIN given THEN given["minSamplingFrequency"] ELSE IntV(1)
+      most == IF "maxSamplingFrequency" \in DOMAIN given THEN given["maxSamplingFrequency"] ELSE IntV(60)
+      isOn == IF "connected" \in DOMAIN given THEN given["connected"] = True ELSE TRUE
+  IN IF type \notin DOMAIN SensorKeys \/ SensorOfType(s, type) # Absent \/ ~SensorIsReal(least) \/ ~SensorIsReal(most) THEN ThrowTypeError(s) ELSE IF NumLess(most.value, least.value) THEN ThrowTypeError(s)
+     ELSE Ok(SensorPut(s, type, [isOn |-> isOn, least |-> least.value, most |-> most.value, reading |-> Absent, at |-> PosZero]), Undefined)
+SensorDrop(s, type) ==
+  IF type \notin DOMAIN SensorKeys THEN ThrowTypeError(s) ELSE LET sensors == WebState(s).sensors IN Ok(SetWebState(s, [sensors |-> [other \in DOMAIN sensors \ {type} |-> sensors[other]]]), Undefined)
+SensorTell(s, type) ==
+  LET virtual == SensorOfType(s, type)
+      own == SelectSeq(WebState(s).sensing, LAMBDA one : SensorTypeOf(s, one) = type)
+      asked == WebFold(LAMBDA most, one : MathMax2(most, O(s, one).slots.frequency), virtual.least, own)
+      told == WebRecord(s, <<<<SV("requestedSamplingFrequency"), Num(IF own = <<>> THEN PosZero ELSE MathMin2(asked, virtual.most))>>>>)
+  IN IF virtual = Absent THEN ThrowTypeError(s) ELSE Ok(told.s, told.v)
+SensorIsWithin(num, low, high) == ~NumLess(num, NumFromInt(low)) /\ NumLess(num, NumFromInt(high))
+SensorUpdate(s, type, given) ==
+  LET keys == SensorKeys[type]
+      virtual == SensorOfType(s, type)
+      isFull == \A i \in DOMAIN keys : keys[i] \in DOMAIN given /\ (IF keys[i] \in DOMAIN given THEN SensorIsReal(given[keys[i]]) ELSE FALSE)
+      reading == [key \in Range(keys) |-> given[key].value]
+      isAngle == type \in {N("absolute-orientation"), N("relative-orientation")}
+      isIn == ~isAngle \/ (IF isAngle THEN SensorIsWithin(reading["alpha"], 0, 360) /\ SensorIsWithin(reading["beta"], -180, 180) /\ SensorIsWithin(reading["gamma"], -90, 90) ELSE FALSE)
+      isNews == IF type # N("ambient-light") \/ virtual.reading = Absent THEN TRUE
+                ELSE LET old == virtual.reading["illuminance"]
+                         new == reading["illuminance"]
+                     IN ~NumLess(NumAbs(NumSub(old, new)), NumFromInt(25)) /\ SensorShown(type, "illuminance", old) # SensorShown(type, "illuminance", new)
+      ticked == WebClockTick(s)
+      s1 == SensorPut(ticked, type, [virtual EXCEPT !.reading = reading, !.at = WebClockNumber(ticked)])
+  IN IF type \notin DOMAIN SensorKeys \/ virtual = Absent THEN ThrowTypeError(s) ELSE IF ~isFull THEN ThrowTypeError(s) ELSE IF ~isIn THEN ThrowTypeError(s)
+     ELSE Ok(IF ~isNews \/ ~virtual.isOn THEN s ELSE OrientSense(SensorExpose(s1), type), Undefined)
+SensorExpose(s) ==
+  LET MaySee(t, id) == DeviceHasFocus(t, id) /\ ~DeviceIsHidden(t, id)
+      Look(t, this) ==
+        LET id == O(t, this).slots.realm
+            type == SensorTypeOf(t, this)
+            virtual == SensorOfType(t, type)
+            seen == SensorSeen(t, this)
+            isOld == IF seen = Absent THEN FALSE ELSE seen.at = virtual.at
+            given == SetWebPageAt(t, id, [sensed |-> (type :> [reading |-> virtual.reading, at |-> virtual.at]) @@ WebPageAt(t, id).sensed])
+            own == SelectSeq(WebState(t).sensing, LAMBDA one : SensorTypeOf(t, one) = type /\ O(t, one).slots.realm = id)
+        IN IF ~DeviceIsLive(t, id) \/ virtual = Absent THEN t ELSE IF virtual.reading = Absent \/ isOld THEN t ELSE IF ~MaySee(t, id) THEN t ELSE WebFold(SensorReport, given, own)
+  IN WebFold(Look, s, WebState(s).sensing)
+SensorReport(s, this) ==
+  LET slots == O(s, this).slots
+      virtual == SensorOfType(s, SensorTypeOf(s, this))
+      reach == NumDiv(NumFromInt(1000), MathMin2(MathMax2(slots.frequency, virtual.least), virtual.most))
+      past == NumSub(virtual.at, slots.firedAt)
+      wait == IF slots.firedAt = Absent THEN PosZero ELSE IF NumLess(past, reach) THEN MathCeil(NumSub(reach, past)) ELSE PosZero
+      Later(t) == WebAddTimer(t, wait, [kind |-> "sensor", step |-> "read", sensor |-> this])
+  IN IF slots.isPending \/ slots.mode # "activated" THEN s ELSE WebInPage(SetSlots(s, this, [isPending |-> TRUE]), slots.realm, Later).s
+DeviceOrientationEvent_requestPermission(s, this, a) == OrientAsk(s, <<N("accelerometer"), N("gyroscope")>> \o (IF Len(a) = 0 THEN <<>> ELSE IF a[1] = True THEN <<N("magnetometer")>> ELSE <<>>))
+DeviceMotionEvent_requestPermission(s, this, a) == OrientAsk(s, <<N("accelerometer"), N("gyroscope")>>)
+OrientAsk(s, names) ==
+  LET isBlocked == ~UserIsActive(s, s.realmId) /\ (\E i \in DOMAIN names : PermissionAt(s, s.realmId, names[i]) = N("prompt")) IN
+  IF ~DeviceIsLive(s, s.realmId) THEN LockRefused(s, "InvalidStateError") ELSE IF isBlocked THEN DeviceRefused(s, "NotAllowedError")
+  ELSE DeviceAnswer(s, IF \A i \in DOMAIN names : PermissionIsGiven(s, s.realmId, names[i]) THEN SV("granted") ELSE SV("denied"))
+DeviceMotionEventAcceleration_get(s, this, name) == Ok(s, O(s, this).slots[name])
+DeviceMotionEventRotationRate_get(s, this, name) == Ok(s, O(s, this).slots[name])
+OrientPart(s, this, name, slot, iface) ==
+  LET init == O(s, this).slots.init
+      given == IF name \in DOMAIN init THEN init[name] ELSE Absent
+      keys == IF iface = "DeviceMotionEventRotationRate" THEN {"alpha", "beta", "gamma"} ELSE {"x", "y", "z"}
+  IN IF given = Absent THEN Ok(s, Null) ELSE WebSame(s, this, slot, iface, [key \in keys |-> IF key \in DOMAIN given THEN given[key] ELSE Null])
+DeviceMotionEvent_get_acceleration(s, this) == OrientPart(s, this, "acceleration", "ownAcceleration", "DeviceMotionEventAcceleration")
+DeviceMotionEvent_get_accelerationIncludingGravity(s, this) == OrientPart(s, this, "accelerationIncludingGravity", "ownGravity", "DeviceMotionEventAcceleration")
+DeviceMotionEvent_get_rotationRate(s, this) == OrientPart(s, this, "rotationRate", "ownRotation", "DeviceMotionEventRotationRate")
+OrientOf(s, type) ==
+  LET virtual == SensorOfType(s, type) IN
+  IF virtual = Absent THEN Absent ELSE IF ~virtual.isOn \/ virtual.reading = Absent THEN Absent
+  ELSE [key \in DOMAIN virtual.reading |-> Num(SensorTenth(IF type = N("gyroscope") THEN NumDiv(NumMul(virtual.reading[key], NumFromInt(180)), MatrixPi) ELSE virtual.reading[key]))]
+OrientIsOn(s, type) == LET virtual == SensorOfType(s, type) IN IF virtual = Absent THEN FALSE ELSE virtual.isOn
+OrientSoon(s, id, name) ==
+  LET page == WebPageAt(s, id) IN
+  IF page.isClosed \/ page.worker # Absent \/ name \in page.orienting THEN s
+  ELSE WebInPage(SetWebPageAt(s, id, [orienting |-> page.orienting \cup {name}]), id, LAMBDA t : WebAddTimer(t, NumFromInt(16), [kind |-> "device", step |-> "orient", page |-> id, name |-> name])).s
+OrientRun(s, task) ==
+  LET id == task.page
+      s1 == SetWebPageAt(s, id, [orienting |-> WebPageAt(s, id).orienting \ {task.name}])
+      isMotion == task.name = N("devicemotion")
+      isAbsolute == task.name = N("deviceorientationabsolute") \/ (task.name = N("deviceorientation") /\ ~OrientIsOn(s, N("relative-orientation")) /\ OrientIsOn(s, N("absolute-orientation")))
+      types == IF isMotion THEN <<N("accelerometer"), N("linear-acceleration"), N("gyroscope")>> ELSE IF isAbsolute THEN <<N("absolute-orientation")>> ELSE <<N("relative-orientation")>>
+      on == SelectSeq(types, LAMBDA type : OrientIsOn(s, type))
+      isWaiting == \E i \in DOMAIN on : OrientOf(s, on[i]) = Absent
+      names == <<N("accelerometer"), N("gyroscope")>> \o (IF isAbsolute THEN <<N("magnetometer")>> ELSE <<>>)
+      mays == \A i \in DOMAIN names : PolicyAllows(s, id, names[i]) /\ (on = <<>> \/ PermissionIsGiven(s, id, names[i]))
+      Part(name, reading) == IF reading = Absent THEN [other \in {} |-> Absent] ELSE name :> reading
+      rate == OrientOf(s, N("gyroscope"))
+      moved == Part("acceleration", OrientOf(s, N("linear-acceleration"))) @@ Part("accelerationIncludingGravity", OrientOf(s, N("accelerometer"))) @@ [interval |-> IntV(16)]
+               @@ Part("rotationRate", IF rate = Absent THEN Absent ELSE [alpha |-> rate["x"], beta |-> rate["y"], gamma |-> rate["z"]])
+      turned == (IF on = <<>> THEN [alpha |-> Null, beta |-> Null, gamma |-> Null] ELSE OrientOf(s, types[1])) @@ [absolute |-> Bool(isAbsolute)]
+  IN IF isWaiting \/ DeviceIsHidden(s, id) \/ ~mays THEN s1
+     ELSE WebFireWith(s1, WebWindowAt(s1, id), IF isMotion THEN "DeviceMotionEvent" ELSE "DeviceOrientationEvent", task.name, IF isMotion THEN moved ELSE turned).s
+OrientSense(s, type) ==
+  LET names == CASE type \in {N("accelerometer"), N("linear-acceleration"), N("gyroscope")} -> <<N("devicemotion")>>
+                 [] type = N("relative-orientation") -> <<N("deviceorientation")>>
+                 [] type = N("absolute-orientation") -> <<N("deviceorientationabsolute")>> \o (IF OrientIsOn(s, N("relative-orientation")) THEN <<>> ELSE <<N("deviceorientation")>>)
+                 [] OTHER -> <<>>
+      Hears(t, id, name) == LET known == WebListeners(t, WebWindowAt(t, id)) IN \E i \in DOMAIN known : known[i].type = name
+      Tell(t, id) == IF ~DeviceIsLive(t, id) \/ WebPageAt(t, id).worker # Absent THEN t ELSE WebFold(LAMBDA acc, name : IF Hears(acc, id, name) THEN OrientSoon(acc, id, name) ELSE acc, t, names)
+  IN IF names = <<>> THEN s ELSE WebFold(Tell, s, [i \in 1..Len(s.realms) |-> i] \o <<>>)
+Navigator_get_geolocation(s, this) == WebSame(s, this, "geolocation", "Geolocation", [realm |-> WebHomeOf(s, this), nextWatch |-> 1])
+GeoWatchHas(s, watch) == watch.id = 0 \/ (\E i \in DOMAIN WebState(s).placing : WebState(s).placing[i].geo = watch.geo /\ WebState(s).placing[i].id = watch.id)
+GeoDrop(s, geo, id) == SetWebState(s, [placing |-> SelectSeq(WebState(s).placing, LAMBDA one : one.geo # geo \/ one.id # id)])
+GeoTell(s, callback, step, watch, value) ==
+  WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "place", step |-> step, watch |-> watch, callback |-> callback, value |-> value])).s
+GeoFail(s, watch, code) == IF watch.failure = Null THEN s ELSE GeoTell(s, watch.failure, "error", watch, code)
+GeoAsk(s, watch) ==
+  LET id == WebHomeOf(s, watch.geo)
+      use == PolicyUse(s, id, N("geolocation"))
+      isBarred == ~use.v \/ ~WebInPage(s, id, LAMBDA t : [s |-> t, v |-> WebIsSecure(t)]).v
+  IN IF isBarred THEN GeoFail(GeoDrop(use.s, watch.geo, watch.id), watch, 1) ELSE IF DeviceIsHidden(s, id) THEN use.s
+     ELSE WebInPage(use.s, id, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "place", step |-> "ask", watch |-> watch])).s
+GeoFind(s, watch) ==
+  LET id == WebHomeOf(s, watch.geo)
+      place == WebState(s).place
+  IN IF ~GeoWatchHas(s, watch) THEN s ELSE IF ~PermissionIsGiven(s, id, N("geolocation")) THEN GeoFail(GeoDrop(s, watch.geo, watch.id), watch, 1)
+     ELSE IF place.code = 2 /\ watch.isHurried THEN GeoFail(s, watch, 3) ELSE IF place.code # 0 THEN GeoFail(s, watch, place.code) ELSE GeoTell(s, watch.success, "found", watch, [at |-> SystemTime(s), data |-> place.data])
+GeoRunTask(s, task) ==
+  LET watch == task.watch
+      home == WebHomeOf(s, watch.geo)
+      Found(t) ==
+        LET coords == WebAlloc(t, "GeolocationCoordinates", task.value.data)
+            position == WebAlloc(coords.s, "GeolocationPosition", [coords |-> coords.v, timestamp |-> Num(task.value.at)])
+        IN position
+      Failed(t) == WebAlloc(t, "GeolocationPositionError", [code |-> IntV(task.value), message |-> GeoMessages[task.value]])
+      made == IF task.step = "found" THEN WebInPage(s, home, Found) ELSE WebInPage(s, home, Failed)
+      r == WebLeaveScript(Call(WebEnterScript(made.s), task.callback, Undefined, <<made.v>>))
+  IN IF task.step = "ask" THEN GeoFind(s, watch) ELSE IF r.c.type = "throw" THEN WebReportFor(r.s, task.callback, r.c.value) ELSE r.s
+GeoWatch(this, a, id) == [geo |-> this, success |-> a[1], failure |-> a[2], isHurried |-> NumIsZero(a[3]["timeout"].value), id |-> id]
+Geolocation_getCurrentPosition(s, this, a) ==
+  LET watch == GeoWatch(this, a, 0) IN Ok(IF DeviceIsLive(s, WebHomeOf(s, this)) THEN GeoAsk(s, watch) ELSE GeoFail(s, watch, 2), Undefined)
+Geolocation_watchPosition(s, this, a) ==
+  LET id == O(s, this).slots.nextWatch
+      watch == GeoWatch(this, a, id)
+      s1 == SetWebState(SetSlots(s, this, [nextWatch |-> id + 1]), [placing |-> Append(WebState(s).placing, watch)])
+  IN IF DeviceIsLive(s, WebHomeOf(s, this)) THEN Ok(GeoAsk(s1, watch), IntV(id)) ELSE Ok(GeoFail(s, watch, 2), IntV(0))
+Geolocation_clearWatch(s, this, a) == Ok(IF \E i \in DOMAIN WebState(s).placing : IntV(WebState(s).placing[i].id) = a[1] THEN GeoDrop(s, this, NumToInt(a[1].value)) ELSE s, Undefined)
+GeoSet(s, place) ==
+  LET Tell(t, watch) ==
+        LET id == WebHomeOf(t, watch.geo) IN
+        IF ~DeviceIsLive(t, id) THEN t ELSE IF DeviceIsHidden(t, id) THEN t ELSE WebInPage(t, id, LAMBDA u : WebAddTimer(u, NumFromInt(0), [kind |-> "place", step |-> "ask", watch |-> watch])).s
+      s1 == SetWebState(s, [place |-> place])
+  IN WebFold(Tell, s1, WebState(s1).placing)
+PressureNow(s) == IF WebState(s).pressure = Absent THEN [isOn |-> TRUE, state |-> N("nominal")] ELSE WebState(s).pressure
+PressureObserver_new(s, this, a) == Ok(SetSlots(s, this, [callback |-> a[1], realm |-> s.realmId, pending |-> Absent, interval |-> PosZero, list |-> <<>>, last |-> Absent, isLate |-> FALSE]), this)
+PressureObserver_get_knownSources(s, this) == WebKeptArray(s, Intrinsic(s, "GlobalObject"), "knownSources", <<SV("cpu")>>)
+PressureObserver_observe(s, this, a) ==
+  LET id == O(s, this).slots.realm
+      owner == DeviceOwner(s, id)
+      use == PolicyUse(s, owner, N("compute-pressure"))
+      promise == StreamNewPromise(use.s)
+      s1 == SetSlots(promise.s, this, [interval |-> a[2]["sampleInterval"].value, pending |-> promise.v])
+  IN IF ~DeviceIsLive(s, id) THEN LockRefused(s, "NotSupportedError") ELSE IF ~use.v THEN LockRefused(use.s, "NotAllowedError")
+     ELSE Ok(WebAddTimer(s1, NumFromInt(0), [kind |-> "pressure", step |-> "start", observer |-> this, promise |-> promise.v]).s, promise.v)
+PressureStop(s, this) ==
+  LET pending == O(s, this).slots.pending
+      e == WebException(s, "AbortError", WebExceptionNames["AbortError"])
+      s1 == IF pending = Absent THEN s ELSE IF StreamIsPending(s, pending) THEN StreamReject(e.s, pending, e.v) ELSE s
+  IN SetWebState(SetSlots(s1, this, [pending |-> Absent, list |-> <<>>, last |-> Absent]), [pressing |-> SelectSeq(WebState(s).pressing, LAMBDA one : one # this)])
+PressureObserver_unobserve(s, this, a) == Ok(PressureStop(s, this), Undefined)
+PressureObserver_disconnect(s, this, a) == Ok(PressureStop(s, this), Undefined)
+PressureObserver_takeRecords(s, this, a) == CreateArrayFromList(SetSlots(s, this, [list |-> <<>>]), O(s, this).slots.list)
+PressureTake(s, this) ==
+  LET slots == O(s, this).slots
+      source == PressureNow(s)
+      now == WebInPage(s, slots.realm, LAMBDA t : [s |-> t, v |-> WebNowNumber(t)]).v
+      wait == IF slots.last = Absent THEN PosZero ELSE NumSub(slots.interval, NumSub(now, slots.last.at))
+      isNews == IF slots.last = Absent THEN TRUE ELSE ~NumIsZero(slots.interval) \/ slots.last.state # source.state
+      Make(t) == WebAlloc(t, "PressureRecord", [source |-> SV("cpu"), state |-> Str(source.state), time |-> Num(now)])
+      made == WebInPage(s, slots.realm, Make)
+      s1 == SetSlots(made.s, this, [list |-> Append(slots.list, made.v), last |-> [state |-> source.state, at |-> now]])
+      Later(t, delay, step) == WebInPage(t, slots.realm, LAMBDA u : WebAddTimer(u, delay, [kind |-> "pressure", step |-> step, observer |-> this])).s
+  IN IF source.state = Absent \/ ~DeviceIsLive(s, slots.realm) THEN s ELSE IF ~DeviceHasFocus(s, slots.realm) THEN s
+     ELSE IF NumLess(PosZero, wait) THEN IF slots.isLate THEN s ELSE Later(SetSlots(s, this, [isLate |-> TRUE]), wait, "take")
+     ELSE IF ~isNews THEN s ELSE Later(s1, PosZero, "tell")
+PressureRunTask(s, task) ==
+  LET this == task.observer
+      slots == O(s, this).slots
+      e == WebException(s, "NotSupportedError", WebExceptionNames["NotSupportedError"])
+      others == SelectSeq(WebState(s).pressing, LAMBDA one : one # this)
+      s1 == SetSlots(s, this, [list |-> <<>>])
+      list == CreateArrayFromList(s1, slots.list)
+      r == WebLeaveScript(Call(WebEnterScript(list.s), slots.callback, this, <<Val(list), this>>))
+      isWatching == \E i \in DOMAIN WebState(s).pressing : WebState(s).pressing[i] = this
+  IN CASE task.step = "start" ->
+            IF ~StreamIsPending(s, task.promise) THEN s ELSE IF ~PressureNow(s).isOn THEN StreamReject(e.s, task.promise, e.v)
+            ELSE PressureTake(StreamResolve(SetWebState(s, [pressing |-> Append(others, this)]), task.promise, Undefined), this)
+       [] task.step = "take" -> IF isWatching THEN PressureTake(SetSlots(s, this, [isLate |-> FALSE]), this) ELSE SetSlots(s, this, [isLate |-> FALSE])
+       [] task.step = "tell" -> IF slots.list = <<>> THEN s ELSE IF r.c.type = "throw" THEN WebReportFor(r.s, slots.callback, r.c.value) ELSE r.s
+HostFields(s, v, keys) ==
+  LET Read(key) == LET got == Get(s, v, key) IN IF IsAbrupt(got) THEN Undefined ELSE Val(got)
+      shown == {i \in DOMAIN keys : IF v.type = "object" THEN Read(keys[i][2]) # Undefined ELSE FALSE}
+  IN [name \in {keys[i][1] : i \in shown} |-> Read(keys[CHOOSE i \in shown : keys[i][1] = name][2])]
+HostAct(s, id, key, name, state, data) ==
+  LET fields == HostFields(s, data, HostSensorKeys)
+      place == HostFields(s, data, HostPlaceKeys)
+      still == IF "speed" \in DOMAIN place THEN place["speed"] = IntV(0) ELSE FALSE
+      spot == (IF still THEN [heading |-> Null] ELSE [other \in {} |-> Null]) @@ place @@ [accuracy |-> IntV(1), altitude |-> Null, altitudeAccuracy |-> Null, heading |-> Null, speed |-> Null]
+      source == WebState(s).pressure
+      isPress == name = N("cpu")
+  IN CASE key = N("permission") -> IF state \notin {N("granted"), N("denied"), N("prompt")} THEN ThrowTypeError(s) ELSE Ok(PermissionSet(s, id, name, state), Undefined)
+       [] key = N("createSensor") -> SensorMake(s, name, fields)
+       [] key = N("updateSensor") -> SensorUpdate(s, name, fields)
+       [] key = N("removeSensor") -> SensorDrop(s, name)
+       [] key = N("tellSensor") -> SensorTell(s, name)
+       [] key = N("posture") -> IF name \notin {N("continuous"), N("folded")} THEN ThrowTypeError(s) ELSE Ok(DevicePostureSet(s, name), Undefined)
+       [] key = N("turn") -> Ok(TurnHold(s, id, name, state), Undefined)
+       [] key = N("minimize") -> LET rect == ShowRect(s, id) IN Ok(ShowWindow(rect.s, id, TRUE), Val(rect))
+       [] key = N("window") -> ShowAt(s, id, fields)
+       [] key = N("place") -> Ok(GeoSet(s, [code |-> CASE name = N("position") -> 0 [] name = N("denied") -> 1 [] name = N("timeout") -> 3 [] OTHER -> 2, data |-> spot]), Undefined)
+       [] key = N("createPressure") ->
+            IF ~isPress \/ source # Absent THEN ThrowTypeError(s) ELSE Ok(SetWebState(s, [pressure |-> [isOn |-> IF "supported" \in DOMAIN fields THEN fields["supported"] = True ELSE TRUE, state |-> Absent]]), Undefined)
+       [] key = N("updatePressure") ->
+            IF ~isPress \/ source = Absent \/ state \notin {N("nominal"), N("fair"), N("serious"), N("critical")} THEN ThrowTypeError(s)
+            ELSE LET s1 == SetWebState(s, [pressure |-> [source EXCEPT !.state = state]]) IN Ok(WebFold(PressureTake, s1, WebState(s1).pressing), Undefined)
+       [] key = N("removePressure") -> IF ~isPress \/ source = Absent THEN ThrowTypeError(s) ELSE Ok(SetWebState(s, [pressure |-> Absent]), Undefined)
+       [] OTHER -> WebStopWhere("a driver's command that it doesn't know")
 Window_requestIdleCallback(s, this, a) ==
   LET page == WebPage(s)
       handle == page.nextIdle
@@ -69996,22 +71847,7 @@ StorageManager_estimate(s, this, a) ==
       areas == WebState(s).areas
       used == WebFold(LAMBDA acc, area : acc + 2 * areas[area].size, 0, StorageList({area \in DOMAIN areas : area.isLocal /\ area.origin = origin}))
   IN StorageAnswer(s, this, LAMBDA t : WebRecord(t, <<<<SV("usage"), IntV(used)>>, <<SV("quota"), Num(StrToNum(N("10737418240")))>>>>))
-PermissionState(s, name) == IF WebIsSecure(s) THEN SV("prompt") ELSE SV("denied")
 Navigator_get_permissions(s, this) == WebSame(s, this, "permissions", "Permissions", <<>>)
-Permissions_query(s, this, a) ==
-  LET id == WebHomeOf(s, this)
-      Named(state) == LET v == Get(state, a[1], SV("name")) IN IF IsAbrupt(v) THEN v ELSE IF Val(v) = Undefined THEN ThrowTypeError(v.s) ELSE ToStr(v.s, Val(v))
-      root == Named(s)
-      typed == Named(root.s)
-      extra == Get(typed.s, a[1], PermissionExtras[Val(root).value])
-      read == IF IsAbrupt(root) THEN root ELSE IF Val(root).value \notin PermissionNames THEN ThrowTypeError(root.s) ELSE IF IsAbrupt(typed) THEN typed
-              ELSE IF Val(root).value \in DOMAIN PermissionExtras THEN IF IsAbrupt(extra) THEN extra ELSE Ok(extra.s, Undefined) ELSE Ok(typed.s, Undefined)
-      promise == StreamNewPromise(read.s)
-      status == WebAlloc(promise.s, "PermissionStatus", [listeners |-> <<>>, handlers |-> <<>>, name |-> Val(root), state |-> PermissionState(s, Val(root).value)])
-  IN IF WebPageAt(s, id).isClosed THEN WebPromise(WebThrow(s, "InvalidStateError")) ELSE IF IsAbrupt(read) THEN WebPromise(read)
-     ELSE Ok(WebAddTimer(status.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> status.v]).s, promise.v)
-PermissionStatus_get_state(s, this) == Ok(s, O(s, this).slots.state)
-PermissionStatus_get_name(s, this) == Ok(s, O(s, this).slots.name)
 NetInFlight(s) ==
   LET Size(task) == CASE task.kind = "fetchGot" -> task.size
                       [] task.kind \in {"beacon", "fetched"} -> IF task.plan.keepalive /\ task.plan.body # Absent THEN Len(task.plan.body) ELSE 0
@@ -70236,7 +72072,7 @@ NavShow(s, task, url, source) ==
       t == EnterRealm(swapped.s, swapped.v)
       parent == IF page.container = Null THEN 0 ELSE WebPageOfNode(s, page.container)
       isSecure == (NetIsSafeOrigin(IF isAbout \/ url.scheme = N("blob") THEN how.from.origin ELSE url) \/ (isAbout /\ NavIsSecureOrigin(s, how))) /\ (parent = 0 \/ (IF parent = 0 THEN TRUE ELSE WebIsSecure(EnterRealm(s, parent))))
-      secured == IF isReused THEN t ELSE SetWebPage(IF isSecure THEN t ELSE WebHideSecure(t), [isSecure |-> isSecure])
+      secured == IF isReused THEN t ELSE SetWebPage(UserGiven(IF isSecure THEN t ELSE WebHideSecure(t)), [isSecure |-> isSecure])
       units == WebWriteUrl(url)
       doc == WebNewPageDocument(secured, units)
       hasReferrer == "referrer" \in DOMAIN task.r
@@ -70252,7 +72088,7 @@ NavShow(s, task, url, source) ==
       wasNear == ~page.isInitial /\ ~isFar /\ NavSameOrigin(WebOriginUrl(s), origin)
       steps == [respond |-> WebClockSince(s, task.began)] @@ (IF redirects > 0 THEN [redirect |-> PosZero] ELSE [unredirected |-> PosZero])
                @@ (IF wasNear THEN [unloadStart |-> WebClockSince(unloading, task.began), unloadEnd |-> WebClockSince(left, task.began)] ELSE [unredirected |-> PosZero])
-      s2 == SetWebPage(s1, [isInitial |-> FALSE, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container), csp |-> csp, status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
+      s2 == SetWebPage(s1, [isInitial |-> FALSE, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
       entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.tracker = 0, !.isFar = @ \/ isFar], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin]
       s3 == CASE how.at # 0 -> NavReturn(s2, how.at, doc.v) [] how.isReload -> NavReturn(s2, WebEntryAt(s), doc.v) [] OTHER -> NavPut(s2, entry, isReplacing)
@@ -70268,14 +72104,14 @@ NavLook(s) ==
             location == WebSlotOr(marked, window, "location", Null)
         IN IF location = Null THEN marked ELSE IF O(marked, location).class = "exotic" THEN marked ELSE Mark(marked, location)
   IN IF ~WebState(s).hasForeign /\ ~isMixed THEN s ELSE WebFold(Both, SetWebState(s, [hasForeign |-> TRUE]), SelectSeq([id \in 1..Len(s.realms) |-> id], LAMBDA id : WebPageAt(s, id).worker = Absent))
-NavLeave(s, id) == WebClosePage(NavTell(s, id), id)
+NavLeave(s, id) == WebClosePage(NavTell(IF WebPageAt(s, id).container = Null THEN TurnFree(s, id) ELSE s, id), id)
 NavTell(s, id) ==
   LET s1 == WebFold(LAMBDA t, child : NavTell(t, child), s, WebFrames(s, WebPageAt(s, id).document)) IN WebInPage(s1, id, LAMBDA t : [s |-> NavHide(t)]).s
 NavHide(s) ==
   LET doc == WebPage(s).document
       isShowing == WebPage(s).isShowing
       s1 == SetWebState(SetWebPage(s, [isUnloading |-> TRUE, isShowing |-> FALSE]), [leaving |-> WebState(s).leaving + 1])
-      hidden == SetSlots(NavPageEvent(s1, N("pagehide")), doc, [isHidden |-> TRUE])
+      hidden == WakeFreeAll(SetSlots(NavPageEvent(s1, N("pagehide")), doc, [isHidden |-> TRUE]), doc)
       s2 == IF isShowing THEN WebFireWith(hidden, doc, "Event", N("visibilitychange"), [bubbles |-> True]).s ELSE s1
       event == WebCreateEvent(s2, "Event", N("unload"), <<>>)
       s3 == WebDispatch(event.s, event.v, Intrinsic(s, "GlobalObject"), TRUE).s
@@ -70438,7 +72274,7 @@ WebLeadingInt(units) ==
       isSigned == IF from > Len(units) THEN FALSE ELSE units[from] \in {43, 45}
       start == IF isSigned THEN from + 1 ELSE from
       digits == SubSeq(units, start, WebSkip(units, start, 48..57) - 1)
-  IN IF digits = <<>> THEN 0 ELSE (IF isSigned /\ units[from] = 45 THEN -1 ELSE 1) * WebDigitsOf(digits)
+  IN IF digits = <<>> THEN 0 ELSE IF isSigned /\ units[from] = 45 THEN 0 - WebDigitsOf(digits) ELSE WebDigitsOf(digits)
 WebHasFeature(features, name, default) ==
   LET value == WebFeature(features, name) IN IF value = Absent THEN default ELSE value \in {<<>>, N("yes"), N("true")} \/ WebLeadingInt(value) # 0
 WebIsPopup(features) ==
@@ -70561,10 +72397,9 @@ NavForeignOwn(s, this, k) ==
       set == IF k \in {SV("href"), SV("location")} THEN NavCopy(get.s, desc.set) ELSE [s |-> get.s, v |-> Undefined]
       made == IF isMethod THEN DataDesc(value.v, FALSE, FALSE, TRUE) ELSE AccessorDesc(get.v, set.v, FALSE, TRUE)
       s1 == IF isMethod THEN value.s ELSE set.s
-      frames == IF isWindow THEN WebFrames(s, WebPageAt(s, id).document) ELSE <<>>
-      named == IF IsString(k) THEN SelectSeq(frames, LAMBDA page : WebPageAt(s, page).name = k) ELSE <<>>
+      named == IF isWindow /\ IsString(k) THEN WebFrameNamed(s, id, k.value) ELSE <<>>
   IN CASE k \in Range(NavOpenNames(isWindow)) -> IF key \in DOMAIN kept THEN Ok(s, kept[key]) ELSE Ok(SetSlots(s1, this, [foreign |-> (key :> made) @@ kept]), made)
-       [] named # <<>> /\ k.value # <<>> -> Ok(s, DataDesc(WebProxy(s, named[1]), FALSE, FALSE, TRUE))
+       [] named # <<>> -> Ok(s, DataDesc(WebProxy(s, named[1]), FALSE, FALSE, TRUE))
        [] k \in Range(NavQuietNames) -> Ok(s, DataDesc(Undefined, FALSE, FALSE, TRUE))
        [] OTHER -> WebThrow(s, "SecurityError")
 NavUnreadable(s, this) == IF NavIsNear(s, s.realmId, NavPageOfForeign(s, this)) THEN Ok(s, Undefined) ELSE WebThrow(s, "SecurityError")

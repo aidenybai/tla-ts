@@ -30,14 +30,14 @@ WebOpenPage(s, container, opener, name) ==
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
       flags == NavContainerFlags(s, container)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, domain |-> IF "origin" \in flags THEN Absent ELSE WebPage(s).domain] @@ WebPageStart])
       doc == WebNewPageDocument(EnterRealm(s2, id), N("about:blank"))
       html == WebUnder(SetSlots(doc.s, doc.v, [mode |-> "quirks"]), doc.v, doc.v, N("html"))
       head == WebUnder(html.s, doc.v, html.v, N("head"))
       body == WebUnder(head.s, doc.v, html.v, N("body"))
-  IN [s |-> NavLook(SetWebState(EnterRealm(UserGiven(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s)), s.realmId), [hasFrames |-> TRUE])), v |-> id]
+  IN [s |-> NavLook(SetWebState(EnterRealm(UserGiven(IF WebIsSecure(s) THEN body.s ELSE WebHideSecure(body.s)), s.realmId), [hasFrames |-> TRUE, hasForeign |-> TRUE])), v |-> id]
 WebFrameOf(s, element) == LET slots == O(s, element).slots IN IF "frame" \in DOMAIN slots THEN slots.frame ELSE 0
 \* The pages of the frames in a document's tree, in tree order.
 WebFrames(s, doc) ==
@@ -127,8 +127,8 @@ Window_get_top(s, this) == Ok(s, IF WebPage(s).isClosed THEN Null ELSE WebWindow
 Window_get_frameElement(s, this) ==
   LET container == WebPage(s).container IN Ok(s, IF container = Null THEN Null ELSE IF NavIsNear(s, WebCallingPage(s), WebPageOfNode(s, container)) THEN container ELSE Null)
 Window_get_length(s, this) == Ok(s, IntV(Len(WebFrames(s, WebPage(s).document))))
-Window_get_name(s, this) == Ok(s, WebPage(s).name)
-Window_set_name(s, this, v) == Ok(SetWebPage(s, [name |-> v]), Undefined)
+Window_get_name(s, this) == Ok(s, IF WebPage(s).isClosed THEN EmptyStr ELSE WebPage(s).name)
+Window_set_name(s, this, v) == Ok(IF WebPage(s).isClosed THEN s ELSE SetWebPage(s, [name |-> v]), Undefined)
 Window_get_opener(s, this) ==
   LET opener == WebPage(s).opener IN Ok(s, IF opener = Null THEN Null ELSE IF WebPageAt(s, WebPageOf(s, opener)).isClosed THEN Null ELSE opener)
 Window_set_opener(s, this, v) ==

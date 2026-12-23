@@ -7033,5 +7033,420 @@
     "test": "css/cssom/getComputedStyle-insets-sticky.html",
     "subtest": "vertical-rl rtl inside vertical-rl rtl - calc() is absolutized into pixels",
     "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "badging/badge-error.https.any.js",
+    "subtest": "Test various invalid input cases for setAppBadge()",
+    "reason": "The test expects setAppBadge([]) to throw, but Web IDL converts [] to the number 0 (https://webidl.spec.whatwg.org/#js-unsigned-long-long)"
+  },
+  {
+    "test": "badging/badge-error.https.any.worker.html",
+    "subtest": "Test various invalid input cases for setAppBadge()",
+    "reason": "The test expects setAppBadge([]) to throw, but Web IDL converts [] to the number 0 (https://webidl.spec.whatwg.org/#js-unsigned-long-long)"
+  },
+  {
+    "test": "badging/setAppBadge_cross_origin.sub.https.html",
+    "subtest": "Test that calling setAppBadge in a cross-origin iframe throws a SecurityError",
+    "reason": "The test calls postMessage on the iframe element, which has no such method, instead of on its contentWindow"
+  },
+  {
+    "test": "badging/setAppBadge_cross_origin.sub.https.html",
+    "subtest": "Test that calling clearAppBadge in a cross-origin iframe throws a SecurityError",
+    "reason": "The test calls postMessage on the iframe element, which has no such method, instead of on its contentWindow"
+  },
+  {
+    "test": "badging/setAppBadge_cross_origin.sub.https.html",
+    "subtest": "Test that calling setAppBadge in a same-origin iframe succeeds",
+    "reason": "The test calls postMessage on the iframe element, which has no such method, instead of on its contentWindow"
+  },
+  {
+    "test": "badging/setAppBadge_cross_origin.sub.https.html",
+    "subtest": "Test that calling clearAppBadge in a same-origin iframe succeeds",
+    "reason": "The test calls postMessage on the iframe element, which has no such method, instead of on its contentWindow"
+  },
+  {
+    "test": "badging/setAppBadge_cross_origin.sub.https.html",
+    "subtest": "Test calling setAppBadge and clearAppBadge in a same-origin iframe after setting badge on the top level frame",
+    "reason": "The test calls postMessage on the iframe element, which has no such method, instead of on its contentWindow"
+  },
+  {
+    "test": "badging/setAppBadge_cross_origin.sub.https.html",
+    "subtest": "Test badge behavior in multiple same-origin iframes",
+    "reason": "The test calls postMessage on the iframe element, which has no such method, instead of on its contentWindow"
+  },
+  {
+    "test": "battery-status/battery-disallowed-in-cross-origin-iframe.https.sub.html",
+    "subtest": "throw a 'NotAllowedError' when invoking navigator.getBattery() within cross-origin iframe",
+    "reason": "The test reads navigator of a cross-origin window, which throws a SecurityError (https://html.spec.whatwg.org/multipage/nav-history-apis.html#crossoriginproperties-(-o-))"
+  },
+  {
+    "test": "battery-status/no-leak-on-detached-use.https.html",
+    "subtest": "navigator.getBattery() does not operate on a closed window",
+    "reason": "The test expects undefined where getBattery returns a promise (https://w3c.github.io/battery/#dom-navigator-getbattery)"
+  },
+  {
+    "test": "battery-status/no-leak-on-detached-use.https.html",
+    "subtest": "navigator.getBattery() on a detached frame does not leak or crash",
+    "reason": "The test expects undefined where getBattery returns a promise (https://w3c.github.io/battery/#dom-navigator-getbattery)"
+  },
+  {
+    "test": "compute-pressure/compute_pressure_detached_iframe.https.window.js?globalScope=window",
+    "subtest": "PressureObserver constructor does not exist in detached iframes",
+    "reason": "The test expects a Window to lose its interface objects as its iframe is removed, which no standard says"
+  },
+  {
+    "test": "gamepad/gamepad-default-permissions-policy.https.sub.html",
+    "subtest": "Permissions-Policy allow=\"gamepad\" allows same-origin by default.",
+    "reason": "The test waits for a message of the type availability-result, which the page that it frames never sends"
+  },
+  {
+    "test": "gamepad/gamepad-default-permissions-policy.https.sub.html",
+    "subtest": "Permissions-Policy allow=\"gamepad\" allows cross-origin with feature allowed.",
+    "reason": "The test waits for a message of the type availability-result, which the page that it frames never sends"
+  },
+  {
+    "test": "gamepad/gamepad-default-permissions-policy.https.sub.html",
+    "subtest": "Permissions-Policy allow=\"gamepad\" allows cross-origin by default.",
+    "reason": "The test waits for a message of the type availability-result, which the page that it frames never sends"
+  },
+  {
+    "test": "keyboard-map/navigator-keyboard-map-two-parallel-requests.https.html",
+    "subtest": "[Keyboard Map] getLayoutMap() twice in parallel",
+    "reason": "The test expects one promise for two calls, but getLayoutMap makes a new promise each time (https://wicg.github.io/keyboard-map/#h-keyboard-getlayoutmap)"
+  },
+  {
+    "test": "idle-detection/idle-detection-disabled-by-permissions-policy.https.sub.html",
+    "subtest": "Permissions-Policy idle-detection=() explicitly set by top-level frame disallows query in the top-level document.",
+    "reason": "The test expects a SecurityError where start() rejects with a NotAllowedError (https://wicg.github.io/idle-detection/#api-idledetector-start)"
+  },
+  {
+    "test": "idle-detection/idle-detection-disabled-by-permissions-policy.https.sub.html",
+    "subtest": "Inherited Permissions-Policy header idle-detection=() disallows dedicated workers.",
+    "reason": "The test expects a SecurityError where start() rejects with a NotAllowedError (https://wicg.github.io/idle-detection/#api-idledetector-start)"
+  },
+  {
+    "test": "geolocation/getCurrentPosition-accuracyMode.https.html",
+    "subtest": "getCurrentPosition with accuracyMode: \"approximate\"",
+    "reason": "The test uses accuracyMode, which the standard's PositionOptions doesn't have (https://w3c.github.io/geolocation/#position_options_interface)"
+  },
+  {
+    "test": "geolocation/watchPosition-accuracyMode.https.html",
+    "subtest": "watchPosition with accuracyMode: \"approximate\"",
+    "reason": "The test uses accuracyMode, which the standard's PositionOptions doesn't have (https://w3c.github.io/geolocation/#position_options_interface)"
+  },
+  {
+    "test": "geolocation/non-fully-active.https.html",
+    "subtest": "watchPosition calls errorCallback with POSITION_UNAVAILABLE for non-fully-active document",
+    "reason": "The test calls assert_false(undefined), which can't pass"
+  },
+  {
+    "test": "geolocation/non-fully-active.https.html",
+    "subtest": "getCurrentPosition calls errorCallback with POSITION_UNAVAILABLE for non-fully-active document",
+    "reason": "The test calls assert_false(undefined), which can't pass"
+  },
+  {
+    "test": "permissions/non-fully-active.https.html",
+    "subtest": "Permission change events shouldn't fire on non-fully active document",
+    "reason": "The test expects a listener not to run for an event that the test itself dispatches, but DOM runs it whatever the target's document is (https://dom.spec.whatwg.org/#concept-event-dispatch)"
+  },
+  {
+    "test": "permissions-policy/historical.html",
+    "subtest": "iframe allow attribute blocks features using Permissions Policy syntax",
+    "reason": "The test expects sync-xhr to be a policy-controlled feature, which the XMLHttpRequest standard doesn't define (https://xhr.spec.whatwg.org/#the-send()-method)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-default-permissions-policy.https.sub.html",
+    "subtest": "Default \"focus-without-user-activation\" permissions policy [*] allows cross-origin iframes.",
+    "reason": "The test expects the default allowlist *, but HTML gives this feature 'self' (https://html.spec.whatwg.org/multipage/infrastructure.html#focus-without-user-activation-feature)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-setter-policy.html",
+    "subtest": "Setter with policy denied cannot focus element in parent with policy allowed",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-setter-policy.html",
+    "subtest": "Setter with policy allowed can focus child element with policy denied via contentDocument",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-target-frame-state-ignored.html",
+    "subtest": "Target iframe activation does not authorize a focus call from a restricted initiator",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant.html",
+    "subtest": "Iframe with policy denied and focus can focus and move focus between its own elements",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant.html",
+    "subtest": "Iframe with policy denied and focus can delegate focus to child iframe via element.focus() and contentWindow.focus()",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant.html",
+    "subtest": "Iframe with policy denied can take focus back from child iframe that has focus",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant.html",
+    "subtest": "Iframe with policy denied and focus can focus child element via contentDocument.getElementById().focus()",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant-remote.https.sub.html",
+    "subtest": "Iframe with policy denied can take focus back from cross-origin child iframe (inclusive-descendant check)",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant-cross-origin.https.sub.html",
+    "subtest": "Cross-origin iframe with policy denied and focus can call element.focus() on its own elements",
+    "reason": "The test checks the policy and the focus of the document that asks, but HTML's allow focus steps check the target's document (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps)"
+  },
+  {
+    "test": "screen-wake-lock/wakelock-screen-type-on-worker.https.worker.html",
+    "subtest": "Screen wake lock should not be allowed in dedicated worker",
+    "reason": "The test expects WakeLock in a worker, but its interface is exposed on Window only (https://w3c.github.io/screen-wake-lock/#dom-wakelock)"
+  },
+  {
+    "test": "screen-orientation/fullscreen-interactions.html",
+    "subtest": "Iframe can't itself know if it's parent is fullscreen when changing orientation",
+    "reason": "The test expects a SecurityError where leaving fullscreen aborts the locks of other documents with an AbortError (https://w3c.github.io/screen-orientation/#dfn-apply-orientation-lock)"
+  },
+  {
+    "test": "screen-orientation/hidden_document.html",
+    "subtest": "Once maximized, a minimized window can lock or unlock the screen orientation again",
+    "reason": "The test's cleanup calls unlock while the window is still hidden, which throws a SecurityError (https://w3c.github.io/screen-orientation/#dfn-common-safety-checks)"
+  },
+  {
+    "test": "screen-orientation/nested-documents.html",
+    "subtest": "The orientation lock from one document affects lock requests from other documents",
+    "reason": "The test frames a page in itself, which HTML doesn't load (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#shared-attribute-processing-steps-for-iframe-and-frame-elements)"
+  },
+  {
+    "test": "orientation-event/motion/null-values.https.html",
+    "subtest": "Tests using null values for some or all of the event properties.",
+    "reason": "The test expects objects of null values for sensors that are missing, but the attributes themselves are null (https://w3c.github.io/deviceorientation/#devicemotion)"
+  },
+  {
+    "test": "orientation-event/motion/permission-denied.https.html",
+    "subtest": "DeviceMotion event fires once with null values when user permission is denied",
+    "reason": "The test expects an event of null values without permission, but the standard then fires none (https://w3c.github.io/deviceorientation/#security-and-privacy)"
+  },
+  {
+    "test": "orientation-event/orientation/permission-denied.https.html",
+    "subtest": "deviceorientation: fires once with null values when user permission is denied",
+    "reason": "The test expects an event of null values without permission, but the standard then fires none (https://w3c.github.io/deviceorientation/#security-and-privacy)"
+  },
+  {
+    "test": "orientation-event/orientation/permission-denied.https.html",
+    "subtest": "deviceorientationabsolute: fires once with null values when user permission is denied",
+    "reason": "The test expects an event of null values without permission, but the standard then fires none (https://w3c.github.io/deviceorientation/#security-and-privacy)"
+  },
+  {
+    "test": "gyroscope/Gyroscope.https.html",
+    "subtest": "Gyroscope: Test that 'onreading' is called and sensor reading is valid.",
+    "reason": "The test expects readings rounded to 0.1 degrees per second, but the standard has no quantization algorithm (https://w3c.github.io/gyroscope/#model)"
+  },
+  {
+    "test": "gyroscope/Gyroscope.https.html",
+    "subtest": "Gyroscope: sensor reading is correct.",
+    "reason": "The test expects readings rounded to 0.1 degrees per second, but the standard has no quantization algorithm (https://w3c.github.io/gyroscope/#model)"
+  },
+  {
+    "test": "gyroscope/Gyroscope.https.html",
+    "subtest": "Gyroscope: Test that readings are all mapped to expectedReadings correctly.",
+    "reason": "The test expects readings rounded to 0.1 degrees per second, but the standard has no quantization algorithm (https://w3c.github.io/gyroscope/#model)"
+  },
+  {
+    "test": "gyroscope/Gyroscope.https.html",
+    "subtest": "Gyroscope: Test that fresh reading is fetched on start().",
+    "reason": "The test expects readings rounded to 0.1 degrees per second, but the standard has no quantization algorithm (https://w3c.github.io/gyroscope/#model)"
+  },
+  {
+    "test": "gyroscope/Gyroscope.https.html",
+    "subtest": "Gyroscope: Readings are not delivered when the page has no visibility",
+    "reason": "The test expects readings rounded to 0.1 degrees per second, but the standard has no quantization algorithm (https://w3c.github.io/gyroscope/#model)"
+  },
+  {
+    "test": "gyroscope/Gyroscope.https.html",
+    "subtest": "Gyroscope: Readings delivered by shared platform sensor are immediately accessible to all sensors.",
+    "reason": "The test expects readings rounded to 0.1 degrees per second, but the standard has no quantization algorithm (https://w3c.github.io/gyroscope/#model)"
+  },
+  {
+    "test": "gyroscope/Gyroscope.https.html",
+    "subtest": "Gyroscope: sensor reading is correct when options.referenceFrame is 'screen'.",
+    "reason": "The test expects readings rounded to 0.1 degrees per second, but the standard has no quantization algorithm (https://w3c.github.io/gyroscope/#model)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Test that frequency is capped to allowed maximum.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Test that frequency is capped to the maximum supported frequency.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Test that frequency is limited to the minimum supported frequency.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Test that 'onreading' is called and sensor reading is valid.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: sensor reading is correct.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Test that readings are all mapped to expectedReadings correctly.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: sensor timestamp is updated when time passes.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Test that sensor can be successfully created and its states are correct.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: no exception is thrown when calling start() on already started sensor.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: no exception is thrown when calling stop() on already stopped sensor.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Test that fresh reading is fetched on start().",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Readings are not delivered when the page has no visibility",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: frequency hint works.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: Readings delivered by shared platform sensor are immediately accessible to all sensors.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: throw 'TypeError' if frequency is invalid.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer.https.html",
+    "subtest": "UncalibratedMagnetometer: sensor reading is correct when options.referenceFrame is 'screen'.",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer-iframe-access.https.html",
+    "subtest": "UncalibratedMagnetometer: unfocused sensors in cross-origin frames are not updated",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer-iframe-access.https.html",
+    "subtest": "UncalibratedMagnetometer: sensors in same-origin frames are updated if one of the frames is focused",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer-iframe-access.https.html",
+    "subtest": "UncalibratedMagnetometer: losing a document's frame with an active sensor does not crash",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "magnetometer/Magnetometer-iframe-access.https.html",
+    "subtest": "UncalibratedMagnetometer: calling start() in a non-fully active document does not crash",
+    "reason": "The test drives UncalibratedMagnetometer by the sensor type magnetometer, but its type is uncalibrated-magnetometer (https://w3c.github.io/magnetometer/#uncalibrated-magnetometer-sensor-type)"
+  },
+  {
+    "test": "html/browsers/the-window-object/named-access-on-the-window-object/prototype.html",
+    "subtest": "Property on window.",
+    "reason": "The test expects a property of the Window not to hide a named property, but Web IDL checks visibility on the global object (https://webidl.spec.whatwg.org/#named-properties-object-getownproperty)"
+  },
+  {
+    "test": "html/browsers/the-window-object/named-access-on-the-window-object/prototype.html",
+    "subtest": "Property on Window.prototype.",
+    "reason": "The test expects a property of the Window not to hide a named property, but Web IDL checks visibility on the global object (https://webidl.spec.whatwg.org/#named-properties-object-getownproperty)"
+  },
+  {
+    "test": "html/browsers/the-window-object/close-method.window.js",
+    "subtest": "window.close() queues a task to discard, but window.closed knows immediately",
+    "reason": "The test waits for pagehide on a new window's initial about:blank, whose page showing HTML leaves false (https://html.spec.whatwg.org/multipage/document-lifecycle.html#page-showing)"
+  },
+  {
+    "test": "html/browsers/the-window-object/close-method.window.js",
+    "subtest": "window.close() affects name targeting immediately",
+    "reason": "The test waits for pagehide on a new window's initial about:blank, whose page showing HTML leaves false (https://html.spec.whatwg.org/multipage/document-lifecycle.html#page-showing)"
+  },
+  {
+    "test": "html/browsers/the-window-object/self-et-al.window.js",
+    "subtest": "popupWindow.frames before, after closing, and after discarding",
+    "reason": "The test waits for pagehide on a new window's initial about:blank, whose page showing HTML leaves false (https://html.spec.whatwg.org/multipage/document-lifecycle.html#page-showing)"
+  },
+  {
+    "test": "html/browsers/the-window-object/self-et-al.window.js",
+    "subtest": "popupWindow.globalThis before, after closing, and after discarding",
+    "reason": "The test waits for pagehide on a new window's initial about:blank, whose page showing HTML leaves false (https://html.spec.whatwg.org/multipage/document-lifecycle.html#page-showing)"
+  },
+  {
+    "test": "html/browsers/the-window-object/self-et-al.window.js",
+    "subtest": "popupWindow.self before, after closing, and after discarding",
+    "reason": "The test waits for pagehide on a new window's initial about:blank, whose page showing HTML leaves false (https://html.spec.whatwg.org/multipage/document-lifecycle.html#page-showing)"
+  },
+  {
+    "test": "html/browsers/the-window-object/self-et-al.window.js",
+    "subtest": "popupWindow.window before, after closing, and after discarding",
+    "reason": "The test waits for pagehide on a new window's initial about:blank, whose page showing HTML leaves false (https://html.spec.whatwg.org/multipage/document-lifecycle.html#page-showing)"
+  },
+  {
+    "test": "fullscreen/api/document-fullscreen-enabled-setting-allowfullscreen.sub.html",
+    "subtest": "Document#fullscreenEnabled setting allowfullscreen after load and then navigating",
+    "reason": "The test expects no fullscreen in a same-origin iframe, but the feature's default allowlist is 'self' (https://fullscreen.spec.whatwg.org/#permissions-policy-integration)"
+  },
+  {
+    "test": "fullscreen/api/document-fullscreen-enabled-setting-allowfullscreen-timing.sub.html",
+    "subtest": "Document#fullscreenEnabled setting allowfullscreen after document creation, before response",
+    "reason": "The test expects no fullscreen in a same-origin iframe, but the feature's default allowlist is 'self' (https://fullscreen.spec.whatwg.org/#permissions-policy-integration)"
+  },
+  {
+    "test": "fullscreen/api/document-fullscreen-enabled-removing-allowfullscreen.sub.html",
+    "subtest": "\n    Document#fullscreenEnabled removing allowfullscreen after load and then\n    navigating\n",
+    "reason": "The test expects no fullscreen in a same-origin iframe, but the feature's default allowlist is 'self' (https://fullscreen.spec.whatwg.org/#permissions-policy-integration)"
+  },
+  {
+    "test": "fullscreen/api/navigate-iframe.sub.html",
+    "subtest": "cross_to_same",
+    "reason": "The test expects the origin of src to decide, but a feature without an allow attribute follows the origin of the document that the iframe holds (https://w3c.github.io/webappsec-permissions-policy/#algo-define-inherited-policy-in-container)"
+  },
+  {
+    "test": "fullscreen/api/element-ready-check-containing-iframe.html",
+    "subtest": "Element ready check for containing iframe",
+    "reason": "The test clicks in one iframe and asks for fullscreen in its sibling, which that click doesn't activate (https://html.spec.whatwg.org/multipage/interaction.html#activation-notification)"
+  },
+  {
+    "test": "permissions-policy/permissions-policy-header-policy-declined.https.sub.html",
+    "subtest": "Permissions-Policy: fullscreen=(self \"https://www.web-platform.test:8443\" \"https://www.example.com\" -- test allowlist is [cross_origin, https://www.example.com]",
+    "reason": "The test expects an allowlist for a feature that the iframe's document may not use (https://w3c.github.io/webappsec-permissions-policy/#dom-permissionspolicy-getallowlistforfeature)"
   }
 ]

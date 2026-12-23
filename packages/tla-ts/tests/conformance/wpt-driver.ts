@@ -1,8 +1,11 @@
 type UserOrigin = "viewport" | "pointer" | Element;
 
 interface UserInput {
-  kind: "move" | "down" | "up" | "wheel" | "keydown" | "keyup" | "focus";
+  kind: "move" | "down" | "up" | "wheel" | "keydown" | "keyup" | "focus" | "host";
   key?: string;
+  name?: string;
+  state?: string;
+  data?: object;
   x?: number;
   y?: number;
   source?: string;
@@ -34,7 +37,21 @@ interface UserPoint {
 }
 
 interface Window {
-  tlaUser: (input: UserInput) => Promise<void>;
+  tlaUser: (input: UserInput) => Promise<unknown>;
+}
+
+interface PermissionGiven {
+  descriptor: { name: string };
+  state: string;
+}
+
+interface PlaceGiven {
+  coordinates?: object | null;
+  error?: { type: string };
+}
+
+interface TurnGiven {
+  screenOrientation?: { natural: string; type: string } | null;
 }
 
 interface TestDriverInternal {
@@ -42,6 +59,35 @@ interface TestDriverInternal {
   click: (element: Element, point: UserPoint) => Promise<void>;
   send_keys: (element: Element, keys: string) => Promise<void>;
   action_sequence: (sources: UserSource[], context: Window | null) => Promise<void>;
+  set_permission: (given: PermissionGiven, context: Window | null) => Promise<unknown>;
+  create_virtual_sensor: (type: string, data: object, context: Window | null) => Promise<unknown>;
+  update_virtual_sensor: (type: string, data: object, context: Window | null) => Promise<unknown>;
+  remove_virtual_sensor: (type: string, context: Window | null) => Promise<unknown>;
+  get_virtual_sensor_information: (type: string, context: Window | null) => Promise<unknown>;
+  minimize_window: (context: Window | null) => Promise<unknown>;
+  set_window_rect: (rect: object, context: Window | null) => Promise<unknown>;
+  get_window_rect: (context: Window | null) => Promise<unknown>;
+  set_device_posture: (posture: string, context: Window | null) => Promise<unknown>;
+  clear_device_posture: (context: Window | null) => Promise<unknown>;
+  create_virtual_pressure_source: (
+    type: string,
+    data: object,
+    context: Window | null,
+  ) => Promise<unknown>;
+  update_virtual_pressure_source: (
+    type: string,
+    state: string,
+    share: number | undefined,
+    context: Window | null,
+  ) => Promise<unknown>;
+  remove_virtual_pressure_source: (type: string, context: Window | null) => Promise<unknown>;
+  bidi: {
+    permissions: { set_permission: (given: PermissionGiven) => Promise<unknown> };
+    emulation: {
+      set_geolocation_override: (given: PlaceGiven) => Promise<unknown>;
+      set_screen_orientation_override: (given: TurnGiven) => Promise<unknown>;
+    };
+  };
 }
 
 declare const test_driver_internal: TestDriverInternal;
@@ -158,4 +204,44 @@ declare const test_driver_internal: TestDriverInternal;
       await wait(Math.max(FRAME, ...pauses.map((step) => step.action.duration ?? 0)));
     }
   };
+
+  const setHost = (context: Window | null, key: string, name: string, more: Partial<UserInput>) =>
+    window.tlaUser({ ...more, kind: "host", view: context ?? window, key, name });
+
+  test_driver_internal.set_permission = (given, context) =>
+    setHost(context, "permission", given.descriptor.name, { state: given.state });
+  test_driver_internal.bidi.permissions.set_permission = (given) =>
+    test_driver_internal.set_permission(given, null);
+  test_driver_internal.bidi.emulation.set_geolocation_override = (given) =>
+    setHost(null, "place", given.error?.type ?? (given.coordinates ? "position" : "none"), {
+      data: given.coordinates ?? {},
+    });
+  test_driver_internal.bidi.emulation.set_screen_orientation_override = async (given) => {
+    await setHost(null, "turn", given.screenOrientation?.type ?? "none", {
+      state: given.screenOrientation?.natural ?? "",
+    });
+    await wait(FRAME);
+  };
+  test_driver_internal.minimize_window = (context) => setHost(context, "minimize", "", {});
+  test_driver_internal.set_window_rect = (rect, context) =>
+    setHost(context, "window", "", { data: rect });
+  test_driver_internal.get_window_rect = (context) => setHost(context, "window", "", {});
+  test_driver_internal.create_virtual_sensor = (type, data, context) =>
+    setHost(context, "createSensor", type, { data });
+  test_driver_internal.update_virtual_sensor = (type, data, context) =>
+    setHost(context, "updateSensor", type, { data });
+  test_driver_internal.remove_virtual_sensor = (type, context) =>
+    setHost(context, "removeSensor", type, {});
+  test_driver_internal.get_virtual_sensor_information = (type, context) =>
+    setHost(context, "tellSensor", type, {});
+  test_driver_internal.set_device_posture = (posture, context) =>
+    setHost(context, "posture", posture, {});
+  test_driver_internal.clear_device_posture = (context) =>
+    setHost(context, "posture", "continuous", {});
+  test_driver_internal.create_virtual_pressure_source = (type, data, context) =>
+    setHost(context, "createPressure", type, { data });
+  test_driver_internal.update_virtual_pressure_source = (type, state, _share, context) =>
+    setHost(context, "updatePressure", type, { state });
+  test_driver_internal.remove_virtual_pressure_source = (type, context) =>
+    setHost(context, "removePressure", type, {});
 }

@@ -1,9 +1,9 @@
 \* What a page's rendering tells scripts (HTML §8.1.7.3): new sizes of viewports, media queries, Resize Observer and Intersection Observer.
 \* Once a script watches one of these, each task may be followed by a frame, since it may have changed the page.
 ViewWatch(s) == WebFrameLater(SetWebState(ViewNote(s), [isWatching |-> TRUE]))
-\* The pages of the frames that are open, whose viewports can change.
+\* The pages that are open, whose viewports can change: those of frames, and those whose window did.
 ViewFramePages(s) == SelectSeq([i \in 1..Len(s.realms) |-> i] \o <<>>, LAMBDA id : ViewIsFrame(WebPageAt(s, id)))
-ViewIsFrame(page) == IF page.worker # Absent \/ page.isClosed THEN FALSE ELSE page.container # Null
+ViewIsFrame(page) == IF page.worker # Absent \/ page.isClosed THEN FALSE ELSE page.container # Null \/ page.viewed # Absent
 ViewSizeAt(s, id) == LET size == CssViewOf(s, WebPageAt(s, id).document) IN <<size[1], size[2]>>
 \* Notes the size of each viewport that has none yet.
 ViewNote(s) == WebFold(LAMBDA acc, id : IF WebPageAt(acc, id).viewed = Absent THEN SetWebPageAt(acc, id, [viewed |-> ViewSizeAt(acc, id)]) ELSE acc, s, ViewFramePages(s))

@@ -530,8 +530,6 @@ export const writeWebTables = (
   const exoticArms = new Map(
     EXOTIC_OPERATORS.map((operator): [string, ExoticArm[]] => [operator.kind, []]),
   );
-  const isDictionary = (argument: Argument | undefined) =>
-    typeof argument?.idlType.idlType === "string" && idl.dictionaries.has(argument.idlType.idlType);
   const writeOverloads = (overloads: readonly { arguments: readonly Argument[] }[]) =>
     getTuple(
       overloads.map((overload) =>
@@ -544,7 +542,9 @@ export const writeWebTables = (
             const type = writeType(argument.idlType, argument.extAttrs);
             const isTagged =
               argument.idlType.generic === "sequence" &&
-              overloads.some((other) => isDictionary(other.arguments[index]));
+              overloads.some(
+                (other) => (other.arguments[index]?.idlType.generic ?? "sequence") !== "sequence",
+              );
             return `[t |-> ${isTagged ? `[k |-> "union", ts |-> ${getTuple([type])}]` : type}, opt |-> ${getBoolean(argument.optional)}, rest |-> ${getBoolean(argument.variadic)}, default |-> ${missing}]`;
           }),
         ),
@@ -592,6 +592,7 @@ export const writeWebTables = (
     const isGlobal = getAttribute(definition.attributes, "Global") !== undefined;
     const isEvent = getInclusiveAncestors(idl, name).includes("Event");
     const constructors = definition.members.filter((member) => member.type === "constructor");
+    const creator = isEvent && !implemented.has(`${name}_new`) ? "WebEventNew" : `${name}_new`;
     const isHtml = constructors.some(
       (member) => getAttribute(member.extAttrs, "HTMLConstructor") !== undefined,
     );
@@ -612,14 +613,14 @@ export const writeWebTables = (
         arms.push(`m = "constructor" -> WebHtmlConstructor(s, f, ${getText(name)}, nt)`);
     } else if (
       constructors.length > 0 &&
-      record(constructors[0], `${name}()`, implemented.has(isEvent ? "WebEventNew" : `${name}_new`))
+      record(constructors[0], `${name}()`, implemented.has(creator))
     ) {
       const initializer = constructors[0].arguments[1]?.idlType.idlType;
       if (isEvent && typeof initializer === "string") {
         eventInits.push(`${name} |-> ${getText(initializer)}`);
       }
       arms.push(
-        `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${writeOverloads(constructors)}) IN IF IsAbrupt(r) THEN r ELSE ${isEvent ? "WebEventNew" : `${name}_new`}(r.s, Val(r).this, Val(r).args)`,
+        `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${writeOverloads(constructors)}) IN IF IsAbrupt(r) THEN r ELSE ${creator}(r.s, Val(r).this, Val(r).args)`,
       );
     } else if (constructors.length === 0 && definition.kind === "interface") {
       arms.push(`m = "constructor" -> ThrowTypeError(s)`);

@@ -152,7 +152,8 @@ const getSubstitution = (expression: string, url: URL | undefined, path: string)
       .digest("hex");
     return digest.replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-8$4-$5");
   }
-  const [name, ...keys] = expression.split(/[[\]]+/).filter((part) => part !== "");
+  const [name] = expression.split("[");
+  const keys = [...expression.matchAll(/\[([^\]]*)\]/g)].map((match) => match[1]);
   if (name === "location" && url !== undefined) {
     return new Map([
       ["scheme", url.protocol.slice(0, -1)],
@@ -174,15 +175,16 @@ const getSubstitution = (expression: string, url: URL | undefined, path: string)
 
 const readBytes = (path: string) => readFileSync(join(root, REWRITES.get(path) ?? path));
 
-const readSource = (path: string, charset = "utf-8", url?: URL) => {
-  const source = new TextDecoder(charset).decode(readBytes(path));
-  return /\.sub\./.test(path)
+const substitute = (source: string, path: string, url?: URL) =>
+  /\.sub\./.test(path)
     ? source.replaceAll(
         /\{\{([^}]+)\}\}/g,
         (text, expression: string) => getSubstitution(expression, url, path) ?? text,
       )
     : source;
-};
+
+const readSource = (path: string, charset = "utf-8", url?: URL) =>
+  substitute(new TextDecoder(charset).decode(readBytes(path)), path, url);
 
 const getMetadata = (text: string, key: string) =>
   [...text.matchAll(/^\/\/\s*META:\s*(\w+)=(.*)$/gm)]
@@ -330,7 +332,9 @@ const readResource = (path: string, origin: string): PageResource[] => {
     return [{ url, type, source: readBytes(path), headers }];
   const charset = isMarkup ? getCharset(path, headers ?? []) : "utf-8";
   const source = readSource(path, charset, isMarkup ? undefined : new URL(url));
-  return [{ url, type, source, charset, headers }];
+  return isMarkup && source.includes("{{location[")
+    ? [{ url, type, source: Buffer.from(source), headers }]
+    : [{ url, type, source, charset, headers }];
 };
 
 const SUBDOMAINS = ["", "www.", "www1.", "www2."];
@@ -393,14 +397,10 @@ const getResources = (id: string, markup: string): PageResource[] => {
     if (resources.has(path)) continue;
     for (const resource of readResource(path, origin)) {
       resources.set(path, resource);
-      if (
-        typeof resource.source === "string" &&
-        canNamePaths(resource) &&
-        !path.startsWith("resources/")
-      ) {
+      if (canNamePaths(resource) && !path.startsWith("resources/")) {
         waiting.push(
           ...getNamedPaths(
-            resource.source,
+            substitute(resource.source.toString(), path, new URL(resource.url)),
             resource.type === "text/javascript" ? base : resource.url,
           ),
         );

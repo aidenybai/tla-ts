@@ -54,9 +54,8 @@ AutofocusNoted(s, element) ==
   LET id == WebPageOfNode(s, element)
       top == WebTopPage(s, id)
       page == WebPageAt(s, top)
-      isNear == \A above \in Range(UserPagesAbove(s, id)) : NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, above))
       next == Append(SelectSeq(page.autofocus, LAMBDA one : one # element), element)
-  IN IF id = 0 THEN s ELSE IF "scripts" \in WebPageAt(s, id).flags \/ ~(isNear \/ UserIsActive(s, id)) \/ page.isAutofocused THEN s ELSE WebInPage(SetWebPageAt(s, top, [autofocus |-> next]), top, LAMBDA t : [s |-> WebFrameLater(t)]).s
+  IN IF id = 0 THEN s ELSE IF "scripts" \in WebPageAt(s, id).flags \/ ~FocusMay(s, id) \/ page.isAutofocused THEN s ELSE WebInPage(SetWebPageAt(s, top, [autofocus |-> next]), top, LAMBDA t : [s |-> WebFrameLater(t)]).s
 AutofocusFlush(s, id) ==
   LET page == WebPageAt(s, id)
       element == page.autofocus[1]
