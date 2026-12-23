@@ -1304,8 +1304,7 @@ const asyncResourceRefs = (data: Value, realm: Realm, refs: number[], path: Path
   fieldRefs(data, FIELDS.destroy, realm, refs, path, objectRef);
 };
 
-const getCodeArgKinds = (realm: Realm, id: Value) => {
-  const environment = realm.context?.environment;
+export const getCodeFrameKinds = (environment: Environment | undefined, id: Value) => {
   const definition = environment?.definitions.get("ProgramCodeArgs@ProgramCode");
   const table =
     environment === undefined || definition === undefined
@@ -1314,17 +1313,7 @@ const getCodeArgKinds = (realm: Realm, id: Value) => {
   if (table === undefined || typeof id !== "number") {
     throw new TlaEvaluationError("A suspended call has no types for its captures");
   }
-  return getList(getList(table)[id - 1]);
-};
-
-const getFrameKinds = (frame: Value, realm: Realm): readonly FrameArg[] => {
-  const step = getString(frame, FIELDS.step);
-  if (step !== "Code") {
-    const kinds = FRAME_ARGS.get(step);
-    if (kinds === undefined) throw createUnkeptError("a call that test262's agent suspended");
-    return kinds;
-  }
-  const captures = getCodeArgKinds(realm, getList(get(frame, FIELDS.args))[0]);
+  const captures = getList(getList(table)[id - 1]);
   const kinds: FrameArg[] = ["plain"];
   for (let index = 0; index < captures.length; index++) {
     const code = captures[index];
@@ -1332,6 +1321,16 @@ const getFrameKinds = (frame: Value, realm: Realm): readonly FrameArg[] => {
     kinds.push(FRAME_ARG_KINDS[code]);
   }
   return kinds;
+};
+
+const getFrameKinds = (frame: Value, environment: Environment | undefined): readonly FrameArg[] => {
+  const step = getString(frame, FIELDS.step);
+  if (step !== "Code") {
+    const kinds = FRAME_ARGS.get(step);
+    if (kinds === undefined) throw createUnkeptError("a call that test262's agent suspended");
+    return kinds;
+  }
+  return getCodeFrameKinds(environment, getList(get(frame, FIELDS.args))[0]);
 };
 
 const capabilityRefs = (capability: Value, realm: Realm, refs: number[], path: Path) => {
@@ -1419,7 +1418,7 @@ const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], pat
 };
 
 const frameArgsRefs = (frame: Value, realm: Realm, refs: number[], path: Path) => {
-  const kinds = getFrameKinds(frame, realm);
+  const kinds = getFrameKinds(frame, realm.context?.environment);
   const args = getList(get(frame, FIELDS.args));
   path.steps.push(getFieldIndex(toFiniteFunction(frame), FIELDS.args) * 2);
   for (let index = 0; index < args.length; index++) {
@@ -2610,6 +2609,41 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
+const CAPTURES_OF_STATE = new Set<FrameArg>(["result", "binding", "index", "list", "callee"]);
+
+export const emptyCapturedStates = (state: Value, environment: Environment) => {
+  const empty = createModelValue("Empty");
+  const captureChanges = { s: () => empty };
+  const framesChange = {
+    frames: (frames: Value) =>
+      mapTuple(frames, (frame) => {
+        const kinds = getFrameKinds(frame, environment);
+        return except(frame, {
+          args: (args) =>
+            mapTuple(args, (argument, index) =>
+              CAPTURES_OF_STATE.has(kinds[index]) ? except(argument, captureChanges) : argument,
+            ),
+        });
+      }),
+  };
+  const slotsChanges = {
+    ...framesChange,
+    data: (data: Value) => (isRecordValue(data) ? except(data, framesChange) : data),
+  };
+  const objectChanges = {
+    slots: (slots: Value) => (isRecordValue(slots) ? except(slots, slotsChanges) : slots),
+  };
+  const heapChanges = {
+    pages: (pages: Value) =>
+      mapTuple(pages, (page) =>
+        mapTuple(isCanonicalPage(page) ? createTuple(page.range) : page, (object) =>
+          except(object, objectChanges),
+        ),
+      ),
+  };
+  return except(state, { objs: (objects) => except(objects, heapChanges) });
+};
+
 interface SuspendedChanges {
   pendingPromise: Record<string, (inner: Value) => Value>;
   generator: Record<string, (inner: Value) => Value>;
@@ -2725,7 +2759,7 @@ const createSuspendedChanges = (
     }
   };
   const renameFrame = (frame: Value) => {
-    const kinds = getFrameKinds(frame, realm);
+    const kinds = getFrameKinds(frame, realm.context?.environment);
     return except(frame, {
       args: (args) => mapTuple(args, (argument, index) => renameArg(kinds[index], argument)),
     });

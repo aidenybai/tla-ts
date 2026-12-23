@@ -334,6 +334,13 @@ export class TlaStepEngineFallback extends TlaError {
   }
 }
 
+export class TlaStepEngineSuspensionError extends TlaError {
+  constructor(operator: string) {
+    super(`The step engine would run ${operator}, which can suspend, as if it can't`);
+    this.name = "TlaStepEngineSuspensionError";
+  }
+}
+
 export class TlaStepEngineDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);
