@@ -25,18 +25,18 @@ import { isEvalException } from "./tlc/messages";
 import { createTlcRecord } from "./tlc/tlcext-operators";
 import {
   applyFunction,
-  createRecord,
   createTuple,
   dropFingerprint,
   formatValue,
   getPrintedPairs,
   getSequenceElements,
-  isFunctionValue,
+  isSortedSequenceDomain,
   isTlcEnumerable,
   markTrace,
   rankString,
+  toChargedFiniteSet,
   toFiniteFunction,
-  toFiniteSet,
+  toTlcRecord,
   type FunctionValue,
   type TraceMark,
   type Value,
@@ -68,14 +68,8 @@ const UTF_8_NAMES = new Set(["utf-8", "utf8", "unicode-1-1-utf-8"]);
 
 const STANDARD_CHARSETS = new Set(["us-ascii", "iso-8859-1", "utf-16", "utf-16be", "utf-16le"]);
 
-export const toRecord = (value: Value) => {
-  if (!isFunctionValue(value)) return undefined;
-  const functionValue = toFiniteFunction(value);
-  const fields = functionValue.domain.flatMap((key, index): [string, Value][] =>
-    typeof key === "string" ? [[key, functionValue.range[index]]] : [],
-  );
-  return fields.length === functionValue.domain.length ? createRecord(fields) : undefined;
-};
+export const toRecord = (value: Value) =>
+  getJavaClassName(value) === "RecordValue" ? toFiniteFunction(value) : toTlcRecord(value);
 
 export const createValueCastError = (value: Value, javaClass: string) =>
   createClassCastError(
@@ -103,8 +97,9 @@ const toObjectJson = (functionValue: FunctionValue) =>
 
 const toFunctionJson = (value: Value) => {
   const functionValue = toFiniteFunction(value);
-  const elements = getSequenceElements(functionValue);
-  return elements ? toArrayJson(elements) : toObjectJson(functionValue);
+  return isSortedSequenceDomain(functionValue.domain)
+    ? toArrayJson(functionValue.range)
+    : toObjectJson(functionValue);
 };
 
 const isFunctionClass = (className: string) =>
@@ -123,7 +118,7 @@ const toJsonArray = (value: Value) => {
   const className = getJavaClassName(value);
   if (className === "TupleValue") return toArrayJson(toFiniteFunction(value).range);
   if (isFunctionClass(className)) return toFunctionJson(value);
-  if (isTlcEnumerable(value)) return toArrayJson(toFiniteSet(value).elements);
+  if (isTlcEnumerable(value)) return toArrayJson(toChargedFiniteSet(value).elements);
   throw createUnsupportedError(value);
 };
 
