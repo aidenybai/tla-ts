@@ -133,6 +133,8 @@ import {
   getStreamedElements,
   isEnumerable,
   isSameValue,
+  isOverriddenSet,
+  isReducibleSet,
   isSetValue,
   isSettledValue,
   isUnenumeratedSet,
@@ -794,12 +796,22 @@ const unifyElements = (elements: Type[], element: Type) => {
   for (const inner of elements) unify(element, inner);
 };
 
-// TLC rejects a value of another kind in a set that it keeps lazy, even if the set is empty.
-const isLazyEmptySet = (value: Value) =>
-  isSetValue(value) &&
-  value.kind !== "Set" &&
-  value.kind !== "Interval" &&
-  getElements(value).length === 0;
+const getSetParts = (value: Value): Value[] => {
+  if (typeof value !== "object") return [];
+  if (value.kind === "Set" || value.kind === "MixedSet") return value.elements;
+  if (value.kind === "SetOperation") return [value.left, value.right];
+  if (value.kind === "ProductSet") return value.factors;
+  if (value.kind === "RecordSet") return value.sets;
+  if (value.kind === "FunctionSet") return [value.range];
+  return "base" in value ? [value.base] : [];
+};
+
+// TLC tests a value against the sets that a lazy set is built from, which can reject kinds of values that its elements don't show.
+const isKindHidden = (value: Value): boolean => {
+  if (!isSetValue(value)) return false;
+  if (isOverriddenSet(value)) return value.kind === "SequenceSet";
+  return getSetParts(value).some(isKindHidden) || (!isReducibleSet(value) && getSize(value) === 0);
+};
 
 const getValueType = (value: Value, plains: Plains): Type => {
   if (typeof value === "number") return createInt();
@@ -813,7 +825,7 @@ const getValueType = (value: Value, plains: Plains): Type => {
   if (value.kind === "Interval") return { kind: "Set", element: createInt() };
   if (value.kind !== "Function") {
     const element: Type = createVar();
-    if (isLazyEmptySet(value)) throw UNSUPPORTED;
+    if (isKindHidden(value)) throw UNSUPPORTED;
     for (const inner of getElements(value)) unify(element, getValueType(inner, plains));
     return { kind: "Set", element };
   }
@@ -4863,6 +4875,25 @@ const isUnenumerableConstant = (
   return typeof value === "object" && !isEnumerable(value);
 };
 
+const rejectHiddenKind = (program: Program, expression: Expression, frame: Frame): void => {
+  if (expression.kind === "SetFilter") {
+    return rejectHiddenKind(program, expression.bound.set, frame);
+  }
+  if (isConstantExpression(program, expression, frame.scope)) {
+    if (isKindHidden(evaluateConstant(program, expression, frame.scope))) throw UNSUPPORTED;
+    return;
+  }
+  const parts =
+    expression.kind === "RecordSet"
+      ? expression.fields.map((field) => field.value)
+      : expression.kind === "FunctionSet"
+        ? [expression.range]
+        : expression.kind === "Product"
+          ? expression.factors
+          : [];
+  for (const part of parts) rejectHiddenKind(program, part, frame);
+};
+
 const isInfiniteConstant = (program: Program, expression: Expression, frame: Frame) => {
   if (!isConstantExpression(program, expression, frame.scope)) return false;
   const value = evaluateConstant(program, expression, frame.scope);
@@ -5494,7 +5525,7 @@ const compileMembership = (
         },
       };
     }
-    if (isLazyEmptySet(value)) throw UNSUPPORTED;
+    if (isKindHidden(value)) throw UNSUPPORTED;
     const elements = getConstantElements(value);
     // TLC evaluates the element before it finds that the empty set holds nothing.
     if (elements.length === 0) {
@@ -7242,6 +7273,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       };
     }
     case "SetFilter": {
+      rejectHiddenKind(program, expression, frame);
       const bounds = compileBounds(program, [expression.bound], frame);
       const loop = bounds.loops[0];
       const predicate = expectBool(compileValue(program, expression.predicate, bounds.frame));
@@ -7284,6 +7316,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       };
     }
     case "Product": {
+      rejectHiddenKind(program, expression, frame);
       const loops = expression.factors.map((factor) => ({
         name: getName(program, "q"),
         ...compileBound(program, factor, frame),
@@ -7596,8 +7629,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     // A set of functions or records is every element its enumeration gives, in TLC's order of sets.
     case "FunctionSet":
     case "RecordSet": {
+      rejectHiddenKind(program, expression, frame);
       const loop = compileBound(program, expression, frame);
-      if (loop.domain !== undefined && isLazyEmptySet(loop.domain)) throw UNSUPPORTED;
       const type: Type = { kind: "Set", element: loop.element };
       const result = getName(program, "r");
       const element = getName(program, "e");
