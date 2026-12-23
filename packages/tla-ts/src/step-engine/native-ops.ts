@@ -6909,7 +6909,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (done === ABRUPT) return ABRUPT;
     return toBoolean(done) ? get(inner, "value") : yieldStarYield(context, iterator, inner);
   };
-  const yieldStarYield = (context: NativeValue, iterator: Value, inner: NObj) => {
+  const yieldStarYield = (context: NativeValue, iterator: Value, inner: NObj): Result => {
     suspend("yieldDelegate", inner);
     return passFrame("YieldStarResumeThen", [toTla(context), "sync", iterator]);
   };
