@@ -44,7 +44,10 @@ export const FIXED_PACKAGES = new Set([
   "xml2js-old",
 ]);
 
-export const ARCHIVED_SLUGS = new Set(["primelocale-sorani-saturday-sunday"]);
+export const ARCHIVED_SLUGS = new Set([
+  "es-toolkit-xorby-nonadjacent-arrays",
+  "primelocale-sorani-saturday-sunday",
+]);
 
 export const FIXED_SLUGS = new Set([
   ...ARCHIVED_SLUGS,

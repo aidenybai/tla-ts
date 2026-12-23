@@ -73,6 +73,14 @@ it("keeps the Sorani release report readable outside the active catalog", () => 
   expect(ARCHIVED_NPM_BUGS.has("primelocale-bangla-literal-date")).toBe(false);
 });
 
+it("archives the xorBy report and keeps the other es-toolkit reports active", () => {
+  const report = ARCHIVED_NPM_BUGS.get("es-toolkit-xorby-nonadjacent-arrays");
+  expect(report?.isFixed).toBe(true);
+  expect(report?.body).toContain("https://github.com/toss/es-toolkit/pull/2290");
+  expect(NPM_BUGS.get("es-toolkit-camelcase-final-sigma")?.isFixed).toBe(false);
+  expect(NPM_BUGS.get("es-toolkit-past-start")?.isFixed).toBe(false);
+});
+
 it("keeps the release diff and offers the matching replay for a newer revision", () => {
   const report = NPM_BUGS.get("fabric-negative-half-turn");
   expect(report?.body).toContain("diff --git a/src/util/misc/sin.ts");
