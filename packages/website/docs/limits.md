@@ -94,7 +94,7 @@ Error: The first argument of Assert evaluated to FALSE; the second argument was:
 
 TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `@constraint` from [Temporal properties](/docs/temporal-properties).
 
-An exported class has a limit instead. If its methods change state and the check passes 1,000 states, TLA-ts stops and leaves the class out. It then checks the other exports and exits with code 75. To check more states, add a `@constraint` method to the class that returns `true` for each state you want.
+An exported class has a limit instead. If its methods can change state and the check passes 1,000 states, TLA-ts stops and leaves the class out. It then checks the other exports and exits with code 75. To check more states, add a `@constraint` method to the class that returns `true` for each state you want.
 
 ## Code TLA-ts doesn't call
 
