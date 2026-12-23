@@ -1,7 +1,7 @@
 import type { Expression } from "./ast";
 import { defineContextOperator, defineLazyOperator, getThunk, getValue } from "./builtins";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
-import { type Context, evaluate, getStartupValue, NULL_STATE } from "./evaluate";
+import { type Context, type Environment, evaluate, getStartupValue, NULL_STATE } from "./evaluate";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
