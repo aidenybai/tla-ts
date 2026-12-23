@@ -1300,8 +1300,9 @@ const getSize = (value: Value): number => {
       break;
     case "SetOperation":
       if (
-        value.operator === "\\cup" &&
-        Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+        value.operator === "\\cup"
+          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+          : isEnumerable(value.left) && getSize(value.left) > getMaximumSetSize()
       ) {
         throw UNSUPPORTED;
       }
