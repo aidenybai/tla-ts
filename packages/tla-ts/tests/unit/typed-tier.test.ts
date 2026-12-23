@@ -1768,6 +1768,38 @@ Next ==
     },
   );
 
+  it.each([
+    ["RM \\cup {<<1>>, <<2>>}", "\\E k \\in Keys : f[k] = 0 /\\ f' = [f EXCEPT ![k] = 1]", 33, 16],
+    ["RM", "f' = [f EXCEPT ![<<0, 1>>] = 1]", 2, 1],
+  ])(
+    "finds the states TLC finds for a function over %s with model values in RM and the step %s",
+    async (keys, step, generatedStates, distinctStates) => {
+      expect(
+        await check({
+          source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT RM\nVARIABLE f\nKeys == ${keys}\nInit == f = [k \\in Keys |-> 0]\nNext == ${step}\n====`,
+          config: "CONSTANT RM = {r1, r2}\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toMatchObject({ status: "success", generatedStates, distinctStates });
+    },
+  );
+
+  it.each([
+    ["RM", "<<0, 1>>"],
+    ["RM \\X {1, 2}", "<<<<1>>, 1>>"],
+  ])(
+    "fails as TLC does when a function over %s with model values in RM is applied to %s",
+    async (keys, key) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT RM\nVARIABLE f\nKeys == ${keys}\nInit == f = [k \\in Keys |-> 0]\nNext == f[${key}] = 0 /\\ f' = f\n====`,
+        config: "CONSTANT RM = {r1, r2}\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(
+        `to argument ${key}, which is not in the domain of the function.`,
+      );
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),
