@@ -1,4 +1,4 @@
-import { getCompiledSpec } from "../compile";
+import { getCompiledProgram } from "../compile";
 import {
   TlaMethodError,
   TlaMissingBackendError,
@@ -774,13 +774,11 @@ const checkBackends = (backends: readonly Backend[], solvers: SolverLookups) => 
 export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   if (options.workers !== undefined && !(Number.isInteger(options.workers) && options.workers > 0))
     throw new TlaProverError(`workers must be a positive integer, not ${options.workers}`);
-  const compiled = getCompiledSpec(options);
+  const program = getCompiledProgram(options);
   const proof =
-    compiled === undefined
+    program === undefined
       ? undefined
-      : await (
-          await import("../typescript/spec/proof")
-        ).getSpecProof(compiled.spec, compiled.program);
+      : await (await import("../typescript/program-proof")).getProgramProof(program);
   const source = proof?.source ?? options.source;
   const backends = options.backends;
   const defaultMethods =
@@ -795,20 +793,13 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
       const loaded = provided ?? TLAPM_LIBRARY.get(moduleName);
       return loaded === undefined ? undefined : { file: `${moduleName}.tla`, source: loaded };
     },
-    { isRecursionOpaque: proof !== undefined, isContextPruned: proof !== undefined },
+    { isRecursionOpaque: proof?.isCompiled, isContextPruned: proof?.isCompiled },
   );
   const obligations = results.flatMap((result) => result.obligations);
   const counts = {
     missingProofCount: results.reduce((total, result) => total + result.summary.absent.length, 0),
     omittedProofCount: results.reduce((total, result) => total + result.summary.omitted.length, 0),
   };
-  const interpreted = (proof?.interpreted ?? []).map((step, index): ProofObligation => ({
-    id: obligations.length + index + 1,
-    location: step.location,
-    text: step.text,
-    status: "unsupported",
-    reason: step.reason,
-  }));
   if (backends === "tlapm") {
     const tlapm = await import("./tlapm/delegate");
     const reports = await tlapm.proveWithTlapm({
@@ -818,8 +809,8 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
       workers: options.workers,
       signal: options.signal,
     });
-    for (const report of [...reports, ...interpreted]) options.onObligation?.(report);
-    return { obligations: [...reports, ...interpreted], ...counts };
+    for (const report of reports) options.onObligation?.(report);
+    return { obligations: reports, ...counts };
   }
   if (backends !== undefined) {
     const { findSolvers } = await import("./find-solvers");
@@ -835,9 +826,5 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
     cacheDirectory: options.cache === false ? undefined : (options.cache ?? ".tla-proofs"),
     onReport: (report) => options.onObligation?.(report.obligation),
   });
-  for (const obligation of interpreted) options.onObligation?.(obligation);
-  return {
-    obligations: [...reports.map((report) => report.obligation), ...interpreted],
-    ...counts,
-  };
+  return { obligations: reports.map((report) => report.obligation), ...counts };
 };

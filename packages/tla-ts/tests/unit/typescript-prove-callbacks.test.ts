@@ -33,7 +33,7 @@ export const isBalanced = () => entries.reduce((sum, entry) => sum + entry, 0) =
 
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "scores.ts" });
-  const result = await tlaTs.prove({ ...spec, workers: 4 });
+  const result = await tlaTs.prove({ ...spec, workers: 4, cache: false });
   expect(result.missingProofCount + result.omittedProofCount).toBe(0);
   return result.obligations.filter(
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",

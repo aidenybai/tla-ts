@@ -11,6 +11,7 @@ const RUN = `interface Effect {
 }
 let total = 0;
 export const run = (effect: Effect) => {
+  if (!effect.value) return;
   if (effect.status === "succeed" && effect.value > 0) total += effect.value;
 };
 export const isUnsigned = () => total >= 0;
@@ -24,7 +25,7 @@ let results: number[] = [];
 export const all = (effects: [Effect, Effect]) => {
   const values: number[] = [];
   for (const effect of effects) {
-    if (effect.status !== "succeed") return;
+    if (effect.status !== "succeed" || !effect.value) return;
     values.push(Math.abs(effect.value));
   }
   results = values;
@@ -34,7 +35,7 @@ export const isUnsigned = () => results.every((value) => value >= 0);
 
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "effects.ts" });
-  const result = await tlaTs.prove({ ...spec, workers: 4 });
+  const result = await tlaTs.prove({ ...spec, workers: 4, cache: false });
   expect(result.missingProofCount + result.omittedProofCount).toBe(0);
   return result.obligations.filter(
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",

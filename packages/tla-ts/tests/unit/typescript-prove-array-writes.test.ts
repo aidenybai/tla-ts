@@ -9,14 +9,14 @@ const GUARD = "  if (amount < 0) return;\n";
 
 const ENTRIES = `let entries: number[] = [];
 export const push = (amount: number) => {
-${GUARD}  for (let index = 0; index < 1; index += 1) entries.push(amount);
+${GUARD}  for (let index = 0; index < 1; index += 1) if (amount) entries.push(amount);
 };
 export const isPositive = () => entries.every((entry) => entry >= 0);
 `;
 
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "entries.ts" });
-  const result = await tlaTs.prove({ ...spec, workers: 4 });
+  const result = await tlaTs.prove({ ...spec, workers: 4, cache: false });
   expect(result.missingProofCount + result.omittedProofCount).toBe(0);
   return result.obligations.filter(
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",

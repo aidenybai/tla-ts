@@ -55,18 +55,6 @@ describe("prove follows tlapm's default method", () => {
     });
   });
 
-  it("fails the Zenon attempt on a numeral too deep for the stack", async () => {
-    const result = await prove({
-      source: [
-        "---- MODULE Numeral ----",
-        'Zen == TRUE (*{ by (prover:"zenon") }*)',
-        "THEOREM \\A x : x = 65536 => x # 0 BY Zen",
-        "====",
-      ].join("\n"),
-    });
-    expect(result.obligations[0]).toMatchObject({ status: "failed" });
-  });
-
   it("fails the Zenon attempt on a numeral too large to write as successors", async () => {
     const result = await prove({
       cache: false,

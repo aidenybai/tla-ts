@@ -42,29 +42,11 @@ export const markAcceptedCompiledSpec = (
 const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
   Array.isArray(value);
 
-export interface CompiledSource {
-  source: string;
-  config: string;
-  loadModule?: (name: string) => string | undefined;
-  preparedModules: readonly PreparedModule[];
-}
-
-/** The spec that compile() wrote and the TypeScript it compiled, for a spec that prove() is given. */
-export const getCompiledSpec = (
-  spec: ProveOptions,
-): { spec: CompiledSource; program: CompileOptions } | undefined => {
+/** The TypeScript that compile() compiled into a spec that prove() is given, by the spec's source and prepared modules. */
+export const getCompiledProgram = (spec: ProveOptions): CompileOptions | undefined => {
   if (!("preparedModules" in spec) || !isPreparedModules(spec.preparedModules)) return undefined;
   const accepted = acceptedCompiledSpecs.get(spec.preparedModules);
-  if (accepted?.program === undefined || accepted.source !== spec.source) return undefined;
-  return {
-    spec: {
-      source: accepted.source,
-      config: accepted.config,
-      loadModule: spec.loadModule,
-      preparedModules: spec.preparedModules,
-    },
-    program: accepted.program,
-  };
+  return accepted?.source === spec.source ? accepted.program : undefined;
 };
 
 export const isAcceptedCompiledSpec = (

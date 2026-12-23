@@ -31,7 +31,7 @@ export const isUnsigned = () => count >= 0;
 
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "fill.ts" });
-  const result = await tlaTs.prove({ ...spec, workers: 4 });
+  const result = await tlaTs.prove({ ...spec, workers: 4, cache: false });
   expect(result.missingProofCount + result.omittedProofCount).toBe(0);
   return result.obligations.filter(
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",

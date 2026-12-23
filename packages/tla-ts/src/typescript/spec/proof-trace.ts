@@ -1,5 +1,5 @@
 import type { Expression } from "../../ast";
-import type { CompiledSource } from "../../compile";
+import type { CompiledSpec } from "../../compile";
 import { parseConfig } from "../../config";
 import { TlaTypeScriptError } from "../../errors";
 import {
@@ -255,7 +255,7 @@ export const traceCall = (
 
 /** Builds the environment that check() gives a compiled spec, evaluating with symbols and recording calls. */
 export const createTracer = (
-  spec: CompiledSource,
+  spec: CompiledSpec,
   summarize: Summarize = () => undefined,
 ): Tracer => {
   const symbols = createSymbols();

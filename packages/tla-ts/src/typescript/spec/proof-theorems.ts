@@ -48,7 +48,7 @@ interface Phase {
   guard: string | undefined;
 }
 
-export const OMITTED = "PROOF OMITTED";
+const OMITTED = "PROOF OMITTED";
 export const BOUNDS = "JsBounds";
 const RANGES = ["JsIntRange", "IntLimit"];
 
@@ -183,9 +183,8 @@ const writeInvariantCase = (
   phase: Phase,
   context: TheoremContext,
 ) => {
-  const isHeld = context.proofs.checks.has(name);
   if (successor.args === undefined) {
-    return isHeld && successor.broken.has(name)
+    return successor.broken.has(name)
       ? [writeBy(["SMT", ...phase.given, caseLabel], [name, "ApplyTo"])]
       : [OMITTED];
   }
@@ -236,7 +235,6 @@ const writeInvariantSteps = (first: number, phase: Phase, context: TheoremContex
     `    <2> QED ${writeBy([phase.reached, ...successors.map((_successor, index) => `<2>${index + 1}`)])}`,
   ];
   const isOmitted = (name: string) =>
-    !context.proofs.checks.has(name) ||
     successors.some((successor) => successor.args === undefined && !successor.broken.has(name));
   return [
     ...successors.flatMap((successor, index) =>
@@ -283,14 +281,7 @@ export const writeInitialProof = (context: TheoremContext) => {
 };
 
 /** The theorem that a step of action keeps the invariant. */
-export const writeStepTheorem = (action: GuardedAction, context: TheoremContext | undefined) => {
-  const head = [
-    `THEOREM JsStep_${action.name} ==`,
-    `  ASSUME ${[...action.declared, "Inv", action.call, action.guard].join(", ")}`,
-    "  PROVE Inv'",
-  ];
-  const proof = context?.proofs.proofs.get(action.name);
-  if (context === undefined || proof === undefined) return [...head, `  ${OMITTED}`].join("\n");
+export const writeStepTheorem = (action: GuardedAction, context: TheoremContext) => {
   const proofs = context.proofs;
   const model = context.model;
   const guard = `JsGuard_${action.name}`;
@@ -328,7 +319,9 @@ export const writeStepTheorem = (action: GuardedAction, context: TheoremContext 
     ];
   });
   return [
-    ...head,
+    `THEOREM JsStep_${action.name} ==`,
+    `  ASSUME ${[...action.declared, "Inv", action.call, action.guard].join(", ")}`,
+    "  PROVE Inv'",
     model.places.length === 0
       ? `  <1>1. ${getStateFormula(context)}`
       : `  <1>1. ${quantifyModel("PICK", model, getStateFormula(context))}`,
@@ -350,7 +343,7 @@ export const writeStepTheorem = (action: GuardedAction, context: TheoremContext 
           `    <2> QED BY ${proved.map((_name, index) => `<2>${index + 1}`).join(", ")}`,
         ]),
     `  <1>4. ${joinDisjuncts(successors.map((successor) => `${joinPaths(successor.conditions)} /\\ ${context.variable}' = ${successor.state}`))}`,
-    ...indent(proof, 4),
+    ...indent(proofs.proofs.get(action.name) ?? [], 4),
     ...held.flatMap((step) => step.lines),
     ...writeInvariantSteps(
       5 + 2 * held.length,

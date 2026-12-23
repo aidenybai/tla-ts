@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import type { Expression } from "../../ast";
-import { getJsTlaRuntime, type CompiledSource, type CompileOptions } from "../../compile";
+import { getJsTlaRuntime, type CompiledSpec, type CompileOptions } from "../../compile";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { parse } from "../../parser";
@@ -57,7 +57,6 @@ import {
   getGuardConjuncts,
   getTypeFormula,
   joinConjuncts,
-  OMITTED,
   writeInitialProof,
   writeStepTheorem,
   type TheoremContext,
@@ -84,19 +83,10 @@ import {
 } from "./proof-sets";
 import { getSlice, printExpression, type SliceModule } from "./proof-slice";
 
-export interface InterpretedStep {
-  /** The step's place in the proof module, as line:column:line:column. */
-  location: string;
-  text: string;
-  reason: string;
-}
-
 export interface SpecProof {
   name: string;
   source: string;
   modules: ReadonlyMap<string, string>;
-  /** The steps whose proofs the module omits because tla-ts can't trace them yet. */
-  interpreted: InterpretedStep[];
 }
 
 interface Parameter {
@@ -224,7 +214,7 @@ const getProgramModules = (program: CompileOptions): ProgramModule[] => {
   }));
 };
 
-const checkFacts = async (spec: CompiledSource, lines: readonly string[]) => {
+const checkFacts = async (spec: CompiledSpec, lines: readonly string[]) => {
   const { check } = await import("../../parallel");
   const extendees = /^EXTENDS (.*)$/mu.exec(spec.source)?.[1];
   const text = `---- MODULE JsProof ----\nEXTENDS ${extendees}\n${lines.join("\n")}\nJsProofHalt == FALSE /\\ UNCHANGED vars\n====\n`;
@@ -248,11 +238,11 @@ const checkFacts = async (spec: CompiledSource, lines: readonly string[]) => {
   );
 };
 
-/** Writes a TLAPS proof that a compiled spec's invariants hold, over the definitions that compile() gave TLC. */
+/** Writes a TLAPS proof that a compiled spec's invariants hold, over the definitions that compile() gave TLC, or undefined where a step or an invariant can't be traced. */
 export const getSpecProof = async (
-  spec: CompiledSource,
+  spec: CompiledSpec,
   program: CompileOptions,
-): Promise<SpecProof> => {
+): Promise<SpecProof | undefined> => {
   const runtime = await getJsTlaRuntime();
   const proofModule = getModuleName(program.fileName ?? "spec.ts");
   const definitionsModule = `${proofModule}_definitions`;
@@ -316,21 +306,25 @@ export const getSpecProof = async (
     modules: getProgramModules(program),
     getConverters,
   });
-  const conversions = traced?.conversions ?? [];
-  const operators = traced?.operators ?? new Set<string>();
+  if (
+    traced === undefined ||
+    traced.paths.length < actions.length ||
+    traced.checks.length < invariants.length
+  )
+    return undefined;
+  const conversions = traced.conversions;
+  const operators = traced.operators;
   const isHeapUsed = HEAP_DEFINITIONS.some((name) => operators.has(name));
-  const isCalling = traced !== undefined && traced.callbacks.length > 0;
-  const cited = [...(traced?.cited ?? [])];
+  const isCalling = traced.callbacks.length > 0;
+  const cited = [...traced.cited];
   const isIndexing =
-    traced?.model.places.some((place) => place.shape.kind === "array") === true ||
+    traced.model.places.some((place) => place.shape.kind === "array") ||
     cited.some((name) => name === "JsDigits" || name.startsWith("JsArray"));
   const isCanonical = cited.some((name) => /^Js(?:Set|Array)(?:Refs|Renamed)$/u.test(name));
   const isWriting = cited.some(
     (name) => name.startsWith("JsArrayKey") || name === "JsArrayAppended",
   );
-  const isSumming =
-    isCalling ||
-    (traced !== undefined && (traced.walks.length > 0 || traced.summaries.some(usesNaturals)));
+  const isSumming = isCalling || traced.walks.length > 0 || traced.summaries.some(usesNaturals);
   const materialized = cited.flatMap((name) =>
     name.startsWith(MATERIALIZED) ? [name.slice(MATERIALIZED.length)] : [],
   );
@@ -377,39 +371,31 @@ export const getSpecProof = async (
     isCut: (name) => !kept.has(name) && name !== "Range",
     replaced: getReplacedConstants(spec.config),
   });
-  const actionProofs =
-    traced === undefined
-      ? undefined
-      : writeActionProofs(traced, slice, getModelValues(spec.config), variable);
-  if (actionProofs !== undefined) {
-    await checkFacts(spec, [
-      ...(isHeapUsed ? [HEAP_SEQUENCE_PREDICATE, HEAP_PREDICATES] : []),
-      ...(isIndexing ? [INDEX_FACTS, ARRAY_OPERATORS] : []),
-      ...(isWriting ? [WRITTEN_INDEX_FACTS] : []),
-      ...(lowered.length === 0 ? [] : [LENGTH_FACTS]),
-      ...actionProofs.closed,
-    ]);
-  }
-  const context: TheoremContext | undefined =
-    traced === undefined || actionProofs === undefined
-      ? undefined
-      : {
-          proofs: actionProofs,
-          model: traced.model,
-          variable,
-          invariants,
-          parameterLemmas: converted.length === 0 ? [] : ["JsNumbersTyped"],
-        };
-  const isProved = (name: string) => actionProofs?.checks.has(name) === true;
+  const actionProofs = writeActionProofs(traced, slice, getModelValues(spec.config), variable);
+  const isUnread = [...actionProofs.successors.values()].some((successors) =>
+    successors.some((successor) => successor.args === undefined && successor.broken.size === 0),
+  );
+  if (isUnread) return undefined;
+  await checkFacts(spec, [
+    ...(isHeapUsed ? [HEAP_SEQUENCE_PREDICATE, HEAP_PREDICATES] : []),
+    ...(isIndexing ? [INDEX_FACTS, ARRAY_OPERATORS] : []),
+    ...(isWriting ? [WRITTEN_INDEX_FACTS] : []),
+    ...(lowered.length === 0 ? [] : [LENGTH_FACTS]),
+    ...actionProofs.closed,
+  ]);
+  const context: TheoremContext = {
+    proofs: actionProofs,
+    model: traced.model,
+    variable,
+    invariants,
+    parameterLemmas: converted.length === 0 ? [] : ["JsNumbersTyped"],
+  };
   const guarded = actions.map((action) => {
     const bound = action.parameters.filter(isBound);
     const getNames = (parameters: readonly Parameter[]) =>
       parameters.map((parameter) => parameter.name);
     const guard = getApplication(`JsGuard_${action.name}`, getNames(bound));
-    const conjuncts =
-      context === undefined
-        ? []
-        : getGuardConjuncts(actionProofs?.guards.get(action.name) ?? [], context);
+    const conjuncts = getGuardConjuncts(actionProofs.guards.get(action.name) ?? [], context);
     return {
       name: action.name,
       parameters: bound,
@@ -451,16 +437,14 @@ export const getSpecProof = async (
       ? `\\/ ${entry.call} /\\ ${entry.guard}`
       : `\\/ \\E ${quantified.join(", ")} : ${entry.call} /\\ ${entry.guard}`;
   });
-  const joined = [
-    ...(actionProofs?.initial ?? []),
-    ...[...(actionProofs?.successors.values() ?? [])].flat(),
-  ].flatMap((successor) =>
-    successor.literals.flatMap((literal) =>
-      literal.elements.map((_element, index): [string, string] => {
-        const lemma = getConcatenation(index, 1);
-        return [lemma.name, lemma.proof];
-      }),
-    ),
+  const joined = [...actionProofs.initial, ...[...actionProofs.successors.values()].flat()].flatMap(
+    (successor) =>
+      successor.literals.flatMap((literal) =>
+        literal.elements.map((_element, index): [string, string] => {
+          const lemma = getConcatenation(index, 1);
+          return [lemma.name, lemma.proof];
+        }),
+      ),
   );
   const source = [
     `---- MODULE ${proofModule} ----`,
@@ -471,9 +455,7 @@ export const getSpecProof = async (
     ...(isFinding ? [KEY_OPERATORS] : []),
     ...(isAbsolute ? [ABSOLUTE_LEMMAS] : []),
     ...(isCalling ? [CALLBACK_LEMMAS] : []),
-    ...(traced?.summaries.some((summary) => summary.growth !== undefined) === true
-      ? [LOOP_LEMMAS]
-      : []),
+    ...(traced.summaries.some((summary) => summary.growth !== undefined) ? [LOOP_LEMMAS] : []),
     ...(isHeapUsed ? [HEAP_PREDICATES, HEAP_LEMMAS, SAME_HEAP_LEMMA] : []),
     EMPTY_FUNCTION_LEMMAS,
     ...(slice.defined.has("ChangedRealmObjects") ? [REALM_LEMMA, CHANGED_REALM_LEMMAS] : []),
@@ -494,23 +476,23 @@ export const getSpecProof = async (
     ...(conversions.length === 0 ? [] : [RECORD_LEMMAS]),
     ...(converted.length === 0 ? [] : [PARAMETER_LEMMAS]),
     ...converted.map((name) => writeConvertedLemma(name, getConverters(name))),
-    ...(actionProofs === undefined ? [] : [...actionProofs.definitions, ...actionProofs.facts]),
-    ...new Map([...(actionProofs?.tuples ?? []), ...joined]).values(),
+    ...actionProofs.definitions,
+    ...actionProofs.facts,
+    ...new Map([...actionProofs.tuples, ...joined]).values(),
     ...(isFinding ? [KEY_LEMMAS] : []),
     ...(loweredSets.length === 0 ? [] : [LOWERED_SETS]),
     ...loweredSets.map(writeLoweredSetLemma),
-    ...(traced === undefined || actionProofs === undefined || actionProofs.bounds.length === 0
+    ...(actionProofs.bounds.length === 0
       ? []
       : [`${applyToModel(BOUNDS, traced.model)} ==\n  ${joinConjuncts(actionProofs.bounds)}`]),
-    ...(context === undefined ? [] : [`TypeOK == ${getTypeFormula(context)}`]),
-    `Inv == ${joinConjuncts([...(traced === undefined ? [] : ["TypeOK"]), ...invariants])}`,
+    `TypeOK == ${getTypeFormula(context)}`,
+    `Inv == ${joinConjuncts(["TypeOK", ...invariants])}`,
     ...guarded.map((entry) => entry.definition),
     `JsNext ==\n  ${proofNext.join("\n  ")}`,
-    ...(actionProofs === undefined
-      ? []
-      : [...actionProofs.lemmas, ...actionProofs.checks.values()]),
+    ...actionProofs.lemmas,
+    ...actionProofs.checks.values(),
     "THEOREM JsInitial == Init => Inv",
-    ...(context === undefined ? [`  ${OMITTED}`] : writeInitialProof(context)),
+    ...writeInitialProof(context),
     ...stepTheorems,
     "THEOREM JsInvariance == Init /\\ [][JsNext]_vars => []Inv",
     "  <1>1. Inv /\\ [JsNext]_vars => Inv'",
@@ -526,36 +508,12 @@ export const getSpecProof = async (
           : `\\E ${quantified.join(", ")} : ${entry.call} /\\ ${entry.guard}`;
       return `    <2>${index + 1}. CASE ${condition}\n      BY <2>${index + 1}, JsStep_${entry.name}`;
     }),
-    `    <2>${guarded.length + 1}. CASE UNCHANGED vars\n      BY <2>${guarded.length + 1} DEF ${["vars", "Inv", ...(traced === undefined ? [] : ["TypeOK"]), ...invariants, "ApplyTo"].join(", ")}`,
+    `    <2>${guarded.length + 1}. CASE UNCHANGED vars\n      BY <2>${guarded.length + 1} DEF ${["vars", "Inv", "TypeOK", ...invariants, "ApplyTo"].join(", ")}`,
     `    <2>${guarded.length + 2}. QED BY ${guarded.map((_entry, index) => `<2>${index + 1}`).join(", ")}${guarded.length === 0 ? "" : ", "}<2>${guarded.length + 1} DEF JsNext`,
     "  <1>2. QED BY <1>1, JsInitial, PTL",
     "====",
     "",
   ].join("\n");
-  const lines = source.split("\n");
-  const interpreted = [
-    ...actions
-      .filter((action) => actionProofs?.proofs.has(action.name) !== true)
-      .map((action) => ({
-        operator: action.operator,
-        marker: `THEOREM JsStep_${action.name} ==`,
-      })),
-    ...invariants
-      .filter((name) => !isProved(name))
-      .map((name) => ({
-        operator: name,
-        marker: actionProofs === undefined ? "THEOREM JsInitial == Init => Inv" : `. ${name}`,
-      })),
-  ].map((entry): InterpretedStep => {
-    const line = lines.findIndex((text) => text.endsWith(entry.marker));
-    return {
-      location: `${line + 1}:1:${line + 1}:${lines[line]?.length ?? 1}`,
-      text: lines[line]?.trim() ?? entry.operator,
-      reason: isInterpreted(entry.operator)
-        ? `${entry.operator} runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet`
-        : `${entry.operator} computes values whose steps tla-ts doesn't prove yet`,
-    };
-  });
   return {
     name: proofModule,
     source,
@@ -564,6 +522,5 @@ export const getSpecProof = async (
       ["JsHeapSeq", HEAP_SEQUENCE_MODULE],
       ...(isSumming ? [["JsSums", SUMS_MODULE] as const] : []),
     ]),
-    interpreted,
   };
 };

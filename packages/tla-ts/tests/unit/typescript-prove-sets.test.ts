@@ -9,14 +9,14 @@ const GUARDED = "value < 0 ? -value : value";
 
 const SEEN = `let seen: Set<number> = new Set();
 export const record = (value: number) => {
-  seen.add(${GUARDED});
+  if (value) seen.add(${GUARDED});
 };
 export const isUnsigned = () => !seen.has(-1);
 `;
 
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "seen.ts" });
-  const result = await tlaTs.prove({ ...spec, workers: 4 });
+  const result = await tlaTs.prove({ ...spec, workers: 4, cache: false });
   expect(result.missingProofCount + result.omittedProofCount).toBe(0);
   return result.obligations.filter(
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",

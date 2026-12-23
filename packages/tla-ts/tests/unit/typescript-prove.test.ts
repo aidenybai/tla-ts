@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { compile, prove, type ProofObligation } from "../../src";
+import { compileProofSpec } from "../../src/typescript/proof";
 import { FIXTURES } from "./check-harness";
 import { runTlapmIn } from "./cli-harness";
 
@@ -25,128 +26,11 @@ const getUnproved = (obligations: readonly ProofObligation[]) =>
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",
   );
 
-describe("prove proves a compiled spec through the definitions that compile gives TLC", () => {
-  it("proves a counter stays non-negative through JS.tla's Numbers", async () => {
-    const result = await proveFixture(join(PROOFS, "counter.ts"));
-    expect(getUnproved(result.obligations)).toEqual([]);
-    expect(result.missingProofCount).toBe(0);
-  });
-
-  it("fails only the invariant of the action that breaks it", async () => {
-    const source = `let count = 0;
-export const increment = () => {
-  count -= 1;
-};
-export const reset = () => {
-  count = 0;
-};
-export const isNonNegative = () => count >= 0;
-`;
-    const result = await prove(await compile({ source, fileName: "down.ts" }));
-    const unproved = getUnproved(result.obligations);
-    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
-    expect(unproved[0].text).toContain("increment");
-    expect(unproved[0].text).toContain("isNonNegative'");
-  });
-
-  it("proves a loop that runs only through JS.tla's interpreter", async () => {
-    const source = `let count = 0;
-export const fill = () => {
-  while (count < 10) count += 1;
-};
-export const isBounded = () => count <= 10;
-`;
-    const result = await prove(await compile({ source, fileName: "fill.ts" }));
-    expect(getUnproved(result.obligations)).toEqual([]);
-    expect(result.missingProofCount + result.omittedProofCount).toBe(0);
-  });
-
-  it("fails the invariant of a loop that runs only through JS.tla's interpreter and breaks it", async () => {
-    const source = `let count = 0;
-export const fill = () => {
-  while (count < 11) count += 1;
-};
-export const isBounded = () => count <= 10;
-`;
-    const result = await prove(await compile({ source, fileName: "fill.ts" }));
-    const unproved = getUnproved(result.obligations);
-    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
-    expect(unproved[0].text).toContain("fill");
-    expect(unproved[0].text).toContain("isBounded'");
-  });
-
-  it("proves a stack of numbers of any length", async () => {
-    const source = `let items: number[] = [];
-export const push = (item: number) => {
-  if (items.length < 10) items.push(item);
-};
-export const pop = () => {
-  if (items.length > 0) items.pop();
-};
-export const isBounded = () => items.length <= 10;
-`;
-    const result = await prove(await compile({ source, fileName: "stack.ts" }));
-    expect(getUnproved(result.obligations)).toEqual([]);
-    expect(result.missingProofCount + result.omittedProofCount).toBe(0);
-  });
-
-  it("fails the push that overfills a stack", async () => {
-    const source = `let items: number[] = [];
-export const push = (item: number) => {
-  if (items.length <= 10) items.push(item);
-};
-export const pop = () => {
-  if (items.length > 0) items.pop();
-};
-export const isBounded = () => items.length <= 10;
-`;
-    const result = await prove(await compile({ source, fileName: "stack.ts" }));
-    const unproved = getUnproved(result.obligations);
-    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
-    expect(unproved[0].text).toContain("push");
-    expect(unproved[0].text).toContain("isBounded'");
-  });
-
-  it("proves an action that takes an array of any length", async () => {
-    const source = `let count = 0;
-export const setAll = (amounts: number[]) => {
-  count = amounts.length;
-};
-export const isCount = () => count >= 0;
-`;
-    const result = await prove(await compile({ source, fileName: "length.ts" }));
-    expect(getUnproved(result.obligations)).toEqual([]);
-    expect(result.missingProofCount + result.omittedProofCount).toBe(0);
-  });
-
-  it("proves every branch of an action that pushes and changes two counters", async () => {
-    const source = `let entries: number[] = [];
-let total = 0;
-let credits = 0;
-export const record = (amount: number) => {
-  entries.push(amount);
-  total += amount;
-  if (amount > 0) credits += 1;
-};
-export const undo = () => {
-  if (entries.length === 0) return;
-  const last = entries[entries.length - 1];
-  entries.pop();
-  total -= last;
-  if (last > 0 && credits > 0) credits -= 1;
-};
-export const isCounted = () => credits >= 0;
-`;
-    const result = await prove(await compile({ source, fileName: "ledger.ts" }));
-    expect(getUnproved(result.obligations)).toEqual([]);
-    expect(result.missingProofCount + result.omittedProofCount).toBe(0);
-  });
-});
-
 describe("prove proves the invariants of the TypeScript that compile compiled", () => {
   it("proves a counter stays non-negative over Int", async () => {
     const result = await proveFixture(join(PROOFS, "counter.ts"));
     expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.obligations).toHaveLength(19);
     expect(result.missingProofCount + result.omittedProofCount).toBe(0);
   });
 
@@ -161,7 +45,7 @@ describe("prove proves the invariants of the TypeScript that compile compiled", 
       onObligation: (obligation) => reported.push(obligation),
     });
     expect(getUnproved(result.obligations)).toEqual([]);
-    expect(reported).toHaveLength(result.obligations.length);
+    expect(reported).toHaveLength(19);
   });
 
   it("proves the TLA+ of a spec whose source isn't the one compile compiled", async () => {
@@ -177,6 +61,7 @@ describe("prove proves the invariants of the TypeScript that compile compiled", 
   it("proves the invariants of a continuation runtime", async () => {
     const result = await proveFixture(join(PROOFS, "continuations.ts"));
     expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.obligations).toHaveLength(31);
   });
 
   it("proves the hour clock from tlaplus/Examples", async () => {
@@ -202,8 +87,13 @@ export const isSmall = () => count < 10;
     });
     const unproved = getUnproved(result.obligations);
     expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
-    expect(unproved[0].text).toContain("increment");
-    expect(unproved[0].text).toContain("isSmall'");
+    expect(unproved[0].text).toContain("increment == count' = count + 1");
+    expect(unproved[0].text).toContain("<2>1 ");
+    expect(unproved[0].text).not.toContain("<2>2");
+    const line = Number(unproved[0].location.split(":")[0]);
+    expect(compileProofSpec({ source, fileName: "small.ts" }).source.split("\n")[line - 1]).toBe(
+      "    BY <2>1 DEF Inv, TypeOK, increment, vars, isSmall",
+    );
   });
 });
 
@@ -221,8 +111,7 @@ export const isOk = () => ok;
     });
     const unproved = getUnproved(result.obligations);
     expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
-    expect(unproved[0].text).toContain("flip(n)");
-    expect(unproved[0].text).toContain("isOk'");
+    expect(unproved[0].text).toContain("flip(n) == ok' = (n > 0 /\\ FALSE)");
   });
 
   it("proves a flag set to a disjunction of conjunctions", async () => {
@@ -248,16 +137,19 @@ describe("prove proves programs that import modules, call local functions and lo
   it("proves an Effect.all driver across three modules", async () => {
     const result = await proveFixture(join(DRIVER, "driver.ts"));
     expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.obligations).toHaveLength(31);
   });
 
   it("proves accounts that local functions change", async () => {
     const result = await proveFixture(join(PROOFS, "closures.ts"));
     expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.obligations).toHaveLength(22);
   });
 
   it("proves loops of each kind", async () => {
     const result = await proveFixture(join(PROOFS, "loops.ts"));
     expect(getUnproved(result.obligations)).toEqual([]);
+    expect(result.obligations).toHaveLength(31);
   });
 });
 
@@ -375,9 +267,11 @@ export const isGridSmall = () => {
     const result = await prove({ ...(await compile(program)), cache: false });
     const unproved = getUnproved(result.obligations);
     expect(unproved.length).toBeGreaterThan(0);
+    const lines = compileProofSpec(program).source.split("\n");
     for (const obligation of unproved) {
       expect(obligation.status).toBe("failed");
-      expect(actions.some((action) => obligation.text.includes(action))).toBe(true);
+      const line = lines[Number(obligation.location.split(":")[0]) - 1];
+      expect(actions.some((action) => line.includes(`TypeOK, ${action}, vars`))).toBe(true);
     }
   });
 });
@@ -389,8 +283,8 @@ describe("tla tlapm proves a TypeScript file", () => {
 
   it("reports every obligation of a counter proved", () => {
     const result = runTlapmIn(directory, ["counter.ts"]);
-    expect(result.stderr).toMatch(
-      /^File "counter\.tla", line 1, character 1 to line \d+, character 4:\n\[INFO\]: All \d+ obligations proved\.\n$/,
+    expect(result.stderr).toBe(
+      'File "counter.tla", line 1, character 1 to line 42, character 4:\n[INFO]: All 19 obligations proved.\n',
     );
     expect(result.stdout).toBe(
       '(* created new ".tlacache/counter.tlaps/counter.thy" *)\n(* fingerprints written in ".tlacache/counter.tlaps/fingerprints" *)\n',
@@ -400,7 +294,7 @@ describe("tla tlapm proves a TypeScript file", () => {
 
   it("reads the modules that a file imports from disk", () => {
     const result = runTlapmIn(join(directory, "effect-driver"), ["driver.ts"]);
-    expect(result.stderr).toMatch(/\[INFO\]: All \d+ obligations proved\.\n/);
+    expect(result.stderr).toContain("[INFO]: All 31 obligations proved.\n");
     expect(result.status).toBe(0);
   });
 
@@ -411,19 +305,21 @@ describe("tla tlapm proves a TypeScript file", () => {
     );
     const result = runTlapmIn(directory, ["small.ts"]);
     expect(result.status).toBe(3);
-    expect(result.stderr).toContain("[ERROR]: Could not prove or check:\n");
-    expect(result.stderr).toContain("isSmall'");
-    expect(result.stderr).toMatch(/\[ERROR\]: 1\/\d+ obligations failed\./);
+    expect(result.stderr).toContain(
+      "[ERROR]: Could not prove or check:\n           ASSUME NEW VARIABLE count,",
+    );
+    expect(result.stderr).toContain("increment == count' = count + 1,");
+    expect(result.stderr).toContain("[ERROR]: 1/16 obligations failed.");
   });
 
   it("tells what it can't prove before it proves", () => {
     writeFileSync(
       join(directory, "loop.ts"),
-      "let count = 1;\nexport const double = (limit: number) => {\n  while (count < limit) count *= 2;\n};\nexport const isPositive = () => count > 0;\n",
+      "let count = 0;\nexport const halve = () => {\n  count = count / 2;\n};\nexport const isSmall = () => count < 10;\n",
     );
     const result = runTlapmIn(directory, ["loop.ts"]);
     expect(result.stderr).toBe(
-      "TlaTypeScriptError: loop.ts: double runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet\n",
+      "TlaTypeScriptError: loop.ts:3:11 tla-ts can't prove / of numbers, which may not be an integer: write Math.floor(a / b)\n",
     );
     expect(result.stdout).toBe("");
     expect(result.status).not.toBe(0);

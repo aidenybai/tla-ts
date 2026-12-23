@@ -24,7 +24,11 @@ export const tracks = () => saved.value === count;
 `;
 
 const proveInParallel = async (source: string) =>
-  tlaTs.prove({ ...(await tlaTs.compile({ source, fileName: "cells.ts" })), workers: 4 });
+  tlaTs.prove({
+    ...(await tlaTs.compile({ source, fileName: "cells.ts" })),
+    workers: 4,
+    cache: false,
+  });
 
 const getUnproved = (obligations: readonly ProofObligation[]) =>
   obligations.filter(

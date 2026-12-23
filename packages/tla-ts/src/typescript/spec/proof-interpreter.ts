@@ -1,4 +1,4 @@
-import type { CompiledSource } from "../../compile";
+import type { CompiledSpec } from "../../compile";
 import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
 import { applyFunction, createTuple, type Value } from "../../values";
 import { summarizeArrayWrite } from "./proof-array-writes";
@@ -273,7 +273,7 @@ const findResizedArrays = (traced: TracedActions, options: TraceOptions) =>
         .flatMap((state) => findResized(traced.tracer.symbols, traced.model, state));
 
 /** Traces each action's step and each invariant over the states of a model that its first state and types give. */
-export const traceActions = (spec: CompiledSource, options: TraceOptions) => {
+export const traceActions = (spec: CompiledSpec, options: TraceOptions) => {
   const resized = new Set<string>();
   for (;;) {
     const traced = traceModel(spec, options, resized);
@@ -284,7 +284,7 @@ export const traceActions = (spec: CompiledSource, options: TraceOptions) => {
 };
 
 const traceModel = (
-  spec: CompiledSource,
+  spec: CompiledSpec,
   options: TraceOptions,
   resized: ReadonlySet<string>,
 ): TracedActions | undefined => {
