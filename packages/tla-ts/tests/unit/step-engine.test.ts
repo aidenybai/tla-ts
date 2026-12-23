@@ -583,6 +583,11 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
   it("stops before fill stores an array's elements, where Node throws after 11184812", () =>
     checkStop("new Array(2 ** 27 + 1).fill(0);"));
 
+  for (const length of ["2 ** 31 - 1", "2 ** 31", "2 ** 31 + 1", "2 ** 32 - 1"]) {
+    it(`stops before fill stores the elements of an array of length ${length}`, () =>
+      checkStop(`const items = []; items.length = ${length}; items.fill(0);`));
+  }
+
   for (const [name, statement] of [
     ["store", "items[2 ** 27] = 0;"],
     ["length", "items.length = 2 ** 27 + 1;"],

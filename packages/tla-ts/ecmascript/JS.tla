@@ -10990,8 +10990,9 @@ ArrayMethod(s, o, len, m, args) ==
     [] m = "fill" ->
          LET k == RelativeIndex(s, Arg(args, 2), len, PosZero) IN IF IsAbrupt(k) THEN k ELSE
          LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final
-         ELSE IF O(final.s, o).class = "array" /\ NumLess(ElementsMost, len) /\ NumLess(Val(k), Val(final))
-                 /\ MayPassElementsLimit(O(final.s, o), NumToInt(NumSub(Val(final), Val(k))))
+         ELSE LET count == NumSub(Val(final), Val(k)) IN
+         IF O(final.s, o).class = "array" /\ NumLess(ElementsMost, len) /\ NumLess(PosZero, count)
+            /\ (NumLess(NumFromInt(8388608), count) \/ MayPassElementsLimit(O(final.s, o), NumToInt(count)))
          THEN Assert(FALSE, ElementsLimitText)
          ELSE FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
     \* Array.prototype.filter (§23.1.3.8).
