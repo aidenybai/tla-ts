@@ -341,7 +341,7 @@ export interface TypedResult {
   initialStates: { generated: number; distinct: number };
   outDegrees: number[];
   deadlock: TypedPath | undefined;
-  violation: TypedPath | undefined;
+  violation: TypedViolation | undefined;
   lasso: TypedLasso | undefined;
   // TLC's fingerprints of the states, in runs each below the next.
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
@@ -350,6 +350,10 @@ export interface TypedResult {
 interface TypedPath {
   length: number;
   isPathState: (position: number, state: Value[]) => boolean;
+}
+
+interface TypedViolation extends TypedPath {
+  isStateSeen: boolean;
 }
 
 interface TypedLasso extends Lasso {
@@ -11588,6 +11592,7 @@ const search = (
   };
   const expansion = { successors: 0, newStates: 0 };
   const liveSuccessors: LiveSuccessor<Plain[]>[] = [];
+  let isSuccessorSeen = false;
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     if (isTakingSteps) {
       const takersOfStep = stepTakers[compiled.taken[0]];
@@ -11606,8 +11611,9 @@ const search = (
       expansion.newStates++;
       statistics.depth = Math.max(statistics.depth, level.depth + 1);
     }
+    isSuccessorSeen = !isNew && index !== -1;
     const isViolated =
-      ((isNew || index === -1) && !holdsInvariants(compiled, successor, expanding.state)) ||
+      (!isSuccessorSeen && !holdsInvariants(compiled, successor, expanding.state)) ||
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
     if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
     if (isViolated) stopOnViolation(successor, distinct);
@@ -12016,10 +12022,13 @@ const search = (
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
           deadlock: undefined,
-          violation: getTypedPath([
-            ...getPath(getPathIndexes(index, expanding.index)),
-            violations[0].state,
-          ]),
+          violation: {
+            ...getTypedPath([
+              ...getPath(getPathIndexes(index, expanding.index)),
+              violations[0].state,
+            ]),
+            isStateSeen: false,
+          },
           lasso: undefined,
         });
       }
@@ -12076,10 +12085,13 @@ const search = (
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
           deadlock: undefined,
-          violation: getTypedPath([
-            ...getPath(getPathIndexes(index, expanding.index)),
-            violations[0].state,
-          ]),
+          violation: {
+            ...getTypedPath([
+              ...getPath(getPathIndexes(index, expanding.index)),
+              violations[0].state,
+            ]),
+            isStateSeen: isSuccessorSeen,
+          },
           lasso: undefined,
         });
       }
