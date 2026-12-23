@@ -57,6 +57,8 @@ import {
   getSubsetBaseSize,
   isCartesianProduct,
   isChargedEmpty,
+  convertSubsetBase,
+  shareSubsetBase,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
   MAXIMUM_INTEGER,
@@ -82,7 +84,6 @@ import {
   type LazySubsets,
   type SetOperationValue,
   type SetValue,
-  type SubsetValue,
   type UnionValue,
   type Value,
 } from "./values";
@@ -267,7 +268,6 @@ export const getCoverageEnvironment = (
     isMember,
     convertCharged: (set, convert, isSortedRead) =>
       convertCharged(coverage, set, convert, isSortedRead),
-    chargeSubsetElements: (set) => chargeSubsetElements(coverage, set),
     chargeIsEmpty: (set) => chargeIsEmpty(coverage, set),
     isFinite: (set) => chargeIsFinite(coverage, set),
   };
@@ -1397,7 +1397,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     return createListEnumerator(coverage, filterNode, getCardinality(set));
   }
   if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
-    if (getKnownSize(set.base) !== undefined) chargeSubsetElements(coverage, set);
+    if (getKnownSize(set.base) !== undefined) convertSubsetBase(set, coverage);
     return undefined;
   }
   if (
@@ -1663,7 +1663,7 @@ const createEnumerator = (
     if (set.cost !== undefined && set.cost.charges === undefined) {
       return createListEnumerator(coverage, set.cost.node, size);
     }
-    chargeSubsetElements(coverage, set);
+    convertSubsetBase(set, coverage);
     return createListEnumerator(coverage, undefined, size);
   }
   if (typeof set === "object" && !isNormalized && set.kind === "FilteredSet") {
@@ -1708,8 +1708,9 @@ export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) 
 export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value) => {
   const result = isStreamedSubset(coverage, set, superset);
   if (result !== undefined) return result;
-  const draws = openEnumerator(coverage, set, getKnownSize(set));
-  const hasMissing = someStreamedElement(set, (element) => {
+  const drawn = shareSubsetBase(set, coverage);
+  const draws = drawn === set ? openEnumerator(coverage, drawn, getKnownSize(drawn)) : undefined;
+  const hasMissing = someStreamedElement(drawn, (element) => {
     draws?.next();
     return !coverage.isMember(element, superset);
   });
@@ -1799,9 +1800,8 @@ const convertCharged = (
 ) => {
   if (set.kind === "Subset") {
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
-    const isBaseEmpty = chargeSize(coverage, set.base);
-    if (isBaseEmpty || getSubsetBaseSize(set) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
-      chargeSubsetElements(coverage, set);
+    if (getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
+      set.enumerated = toFiniteSet(convertSubsetBase(set, coverage));
     }
     const converted = convert(set, isSortedRead);
     const node = set.cost?.node;
@@ -1875,8 +1875,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
       if (isRangeFinite && isChargedEmpty(coverage, set.range)) return true;
       if (isDomainFinite && isRangeFinite) return true;
       if (!isRangeFinite) return false;
-      chargeSize(coverage, set.range);
-      return getCardinality(set.range) === 1;
+      return chargeSize(coverage, set.range) === 1;
     }
     case "RecordSet":
     case "ProductSet": {
@@ -1921,8 +1920,7 @@ export const chargeRandomSubset = (
           for (const constituent of constituents) chargeSize(coverage, constituent);
         }
       } else if (!isChargedEmpty(coverage, set.domain) && !isChargedEmpty(coverage, set.range)) {
-        chargeSize(coverage, set.range);
-        if (getCardinality(set.range) !== 1) {
+        if (chargeSize(coverage, set.range) !== 1) {
           chargeSize(coverage, set.range);
           chargeSize(coverage, set.domain);
         }
@@ -1950,45 +1948,7 @@ export const chargeRandomSubset = (
   if (node !== undefined) coverage.values.set(subset, node);
 };
 
-const chargeSize = (coverage: ChargeTable, set: Value): boolean => {
-  if (typeof set !== "object") return false;
-  switch (set.kind) {
-    case "SetOperation":
-    case "Union": {
-      if (set.cost?.charges === undefined) return false;
-      const isKnown = chargeSetEnumeration(coverage, set);
-      set.cost.charges = undefined;
-      if (isKnown) getCardinality(set);
-      return false;
-    }
-    case "RecordSet":
-    case "ProductSet": {
-      const components = set.kind === "RecordSet" ? set.sets : set.factors;
-      if (isChargedEmpty(coverage, set)) return true;
-      for (let index = 0; index < components.length; index++) {
-        chargeSize(coverage, components[index]);
-      }
-      return false;
-    }
-    case "FunctionSet": {
-      if (isChargedEmpty(coverage, set.domain)) return false;
-      if (isChargedEmpty(coverage, set.range)) return true;
-      chargeSize(coverage, set.range);
-      if (getCardinality(set.range) === 1) return false;
-      chargeSize(coverage, set.domain);
-      chargeSize(coverage, set.range);
-      return false;
-    }
-    case "FilteredSet":
-      if (set.charges) getCardinality(set);
-      return false;
-    case "Subset":
-      chargeSize(coverage, set.base);
-      return false;
-    default:
-      return false;
-  }
-};
+const chargeSize = (coverage: ChargeTable, set: Value) => getCardinality(set, undefined, coverage);
 
 // TLC's Randomization#RandomSetOfSubsets asks isFinite of S and sizes it as it checks its arguments and again for the probability, then its CoinTossingSubsetEnumerator converts S.
 export const chargeRandomSetOfSubsets = (
@@ -2007,8 +1967,7 @@ export const chargeRandomSetOfSubsets = (
   ) {
     return;
   }
-  chargeSize(coverage, set);
-  const cardinality = getCardinality(set);
+  const cardinality = chargeSize(coverage, set);
   if (32 - Math.clz32(picks) > cardinality) {
     chargeSize(coverage, set);
     if (picks > 2 ** cardinality) return;
@@ -2017,12 +1976,6 @@ export const chargeRandomSetOfSubsets = (
   if (cardinality < size) return;
   chargeSize(coverage, set);
   toSetEnumLikeTlc(set);
-};
-
-const chargeSubsetElements = (coverage: ChargeTable, set: SubsetValue) => {
-  if (chargeSize(coverage, set.base)) return;
-  const base = getChargedSet(set.base);
-  if (base !== undefined && getKnownSize(base) !== 0) chargeSetEnumeration(coverage, base);
 };
 
 export const createChargedEnumerator = (
@@ -2104,12 +2057,16 @@ export const getChargedBound = (
   coverage: Coverage,
   value: Value,
   kind: ListedBound["kind"],
-  getElements: () => Value[] | IntervalValue | LazySubsets,
+  getElements: (value: Value) => Value[] | IntervalValue | LazySubsets,
 ): ChargedBound => {
   const drained = kind === "Normalized" ? drainChargedSet(coverage, value, false) : undefined;
-  return drained === undefined
-    ? { kind, value, elements: getChargedElements(coverage, value, getElements) }
-    : { kind: "Drained", value, elements: drained };
+  if (drained !== undefined) return { kind: "Drained", value, elements: drained };
+  const drawn = shareSubsetBase(value, coverage);
+  return {
+    kind,
+    value: drawn,
+    elements: getChargedElements(coverage, drawn, () => getElements(drawn)),
+  };
 };
 
 export const createBoundEnumerator = (coverage: Coverage, bound: ChargedBound) =>
