@@ -1742,22 +1742,23 @@ export const createNativePorts = (program: Program): NativePorts => {
   const mayPassElementsLimit = (id: number, added: number) =>
     100 * heap().getMostBuckets(id) + added > SPARSE_ELEMENTS_MOST;
   const canAppendDirectly = (id: number, length: number, added: number) => {
-    const h = heap();
+    const nativeHeap = heap();
     const total = length + added;
-    if (h.isRandomKeyed[id] || !h.isExtensible(id) || total > 0xfffffffe) return false;
+    if (nativeHeap.isRandomKeyed[id] || !nativeHeap.isExtensible(id) || total > 0xfffffffe)
+      return false;
     if (total > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(id, added)) return false;
-    const arrayPrototypeId = h.getArrayPrototypeId();
-    const objectPrototypeId = h.getObjectPrototypeId();
+    const arrayPrototypeId = nativeHeap.getArrayPrototypeId();
+    const objectPrototypeId = nativeHeap.getObjectPrototypeId();
     if (arrayPrototypeId < 0 || objectPrototypeId < 0) return false;
-    const proto = h.getProto(id);
+    const proto = nativeHeap.getProto(id);
     if (!(proto instanceof NObj) || proto.id !== arrayPrototypeId) return false;
-    const parent = h.getProto(arrayPrototypeId);
+    const parent = nativeHeap.getProto(arrayPrototypeId);
     if (!(parent instanceof NObj) || parent.id !== objectPrototypeId) return false;
     for (let index = length; index < total; index++) {
       const key = String(index);
       if (
-        h.getOwn(arrayPrototypeId, key) !== undefined ||
-        h.getOwn(objectPrototypeId, key) !== undefined
+        nativeHeap.getOwn(arrayPrototypeId, key) !== undefined ||
+        nativeHeap.getOwn(objectPrototypeId, key) !== undefined
       ) {
         return false;
       }
@@ -4559,12 +4560,12 @@ export const createNativePorts = (program: Program): NativePorts => {
                     if (isDirect) {
                       if (hasSinglePushItem) {
                         h.putOwn(targetId, String(len), dataDesc(singlePushItem, true, true, true));
-                      } else {
+                      } else if (argList !== undefined) {
                         for (let index = 0; index < itemCount; index++) {
                           h.putOwn(
                             targetId,
                             String(len + index),
-                            dataDesc(argList![index], true, true, true),
+                            dataDesc(argList[index], true, true, true),
                           );
                         }
                       }
