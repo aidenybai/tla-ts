@@ -793,6 +793,17 @@ const getNumber = (number: number) => (number < 0 ? `(${number})` : String(numbe
 export const getIntervalTerm = (interval: Interval) =>
   `${getNumber(interval.low)}..${getNumber(interval.high)}`;
 
+/** Whether a value that holds symbols equals no member of set, or undefined where neither holds any. */
+const getAbsence = (symbols: Symbols, value: Value, set: Value) =>
+  typeof set === "object" &&
+  set.kind === "Set" &&
+  (hasSymbols(symbols, value) || hasSymbols(symbols, set))
+    ? conjoin(
+        symbols,
+        set.elements.map((element) => negate(symbols, getEquality(symbols, value, element))),
+      )
+    : undefined;
+
 /** The value of a builtin operator on values that hold symbols, or undefined where its arguments hold none. */
 export const applySymbolic = (symbols: Symbols, name: string, values: readonly Value[]) => {
   if (name === "=" || name === "#") {
@@ -805,9 +816,12 @@ export const applySymbolic = (symbols: Symbols, name: string, values: readonly V
       : undefined;
   }
   const symbolic = values.map((value) => getSymbolic(symbols, value));
+  if ((name === "\\in" || name === "\\notin") && symbolic[0] === undefined) {
+    const isAbsent = getAbsence(symbols, values[0], values[1]);
+    return isAbsent === undefined || name === "\\notin" ? isAbsent : negate(symbols, isAbsent);
+  }
   if (symbolic.every((entry) => entry === undefined)) return undefined;
   if (name === "~") return negate(symbols, values[0]);
-  if ((name === "\\in" || name === "\\notin") && symbolic[0] === undefined) return undefined;
   if (name === "-.") {
     return createLinear(symbols, addLinear(getConstant(0), getLinear(symbols, values[0]), -1));
   }
