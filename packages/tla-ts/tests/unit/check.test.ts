@@ -21725,6 +21725,40 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "differs from",
+      "UNCHANGED x /\\ y' = {v \\in y : v # {}}",
+      [
+        "line 4, col 9 to line 4, col 19 of module M: 1",
+        "line 4, col 24 to line 4, col 46 of module M: 1",
+        "|line 4, col 29 to line 4, col 46 of module M: 1:3",
+        "||line 4, col 40 to line 4, col 45 of module M: 2",
+        "||line 4, col 36 to line 4, col 36 of module M: 1",
+      ],
+    ],
+    [
+      "equals",
+      "UNCHANGED x /\\ y' = {v \\in y : TRUE}",
+      [
+        "line 4, col 9 to line 4, col 19 of module M: 1",
+        "line 4, col 24 to line 4, col 44 of module M: 1",
+        "|line 4, col 29 to line 4, col 44 of module M: 1:4",
+        "||line 4, col 40 to line 4, col 43 of module M: 2",
+        "||line 4, col 36 to line 4, col 36 of module M: 1",
+      ],
+    ],
+  ])(
+    "compares a state once with a successor that %s it when a liveness check adds the stuttering step",
+    async (_title, next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nVARIABLES x, y\nInit == x = 1 /\\ y = SUBSET {1}\nNext == ${next}\nSpec == Init /\\ [][Next]_<<x, y>>\nProp == []<>(x = x)\nVw == x\n====`,
+        "SPECIFICATION Spec\nPROPERTY Prop\nVIEW Vw\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",
