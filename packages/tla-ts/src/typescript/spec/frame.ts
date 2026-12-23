@@ -4851,6 +4851,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
     endlessCount: endlessText,
+    steppedInstances: new Set(steps.flatMap((definition) => definition.method?.instance.name ?? [])),
     endlessGrowths: new Map(
       instances.flatMap((instance) => {
         const growths = called.flatMap((definition) => {

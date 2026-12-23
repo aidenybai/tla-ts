@@ -917,8 +917,7 @@ const planModel = (
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
   const builtInstances = instances.filter(
     (instance) =>
-      !unbuiltInstances.has(instance.name) &&
-      options.endlessInstances?.has(instance.name) !== true,
+      !unbuiltInstances.has(instance.name) && options.endlessInstances?.has(instance.name) !== true,
   );
   const source = `${written}${getInstanceText(builtInstances, /\.[cm]?tsx?$/.test(fileName))}`;
   const text =
@@ -3276,8 +3275,7 @@ const planModel = (
     today.endlessCount !== undefined ||
     config.constraints.length > 0 ||
     config.actionConstraints.length > 0 ||
-    config.view !== undefined ||
-    file.statements.some((statement) => getExitCondition(statement) !== undefined);
+    config.view !== undefined;
   const endlessClasses: EndlessClasses | undefined =
     today.endlessGrowths.size === 0 || isSearchBounded
       ? undefined
@@ -3286,11 +3284,17 @@ const planModel = (
           growths: today.endlessGrowths,
           isDroppable:
             config.properties.length === 0 &&
-            [...config.invariants, ...laterInvariants].every((name) => today.methods.has(bindings.get(name) ?? "")),
+            [...config.invariants, ...laterInvariants].every((name) =>
+              today.methods.has(bindings.get(name) ?? ""),
+            ),
         };
   if (endlessClasses !== undefined) {
+    // The check of an initial state calls each method that returns a value, and only the state's expansion calls one that returns nothing.
+    const isExpansionDue = [...today.endlessGrowths.keys()].some((name) =>
+      today.steppedInstances.has(name),
+    );
     steps.push(
-      `${endlessInstances} == TLCGet("level") <= 2 \\/ TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ Assert(FALSE, ${JSON.stringify(endlessClasses.stop)})`,
+      `${endlessInstances} == ${isExpansionDue ? 'TLCGet("level") <= 2 \\/ ' : ""}TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ Assert(FALSE, ${JSON.stringify(endlessClasses.stop)})`,
     );
   }
   const refinementConstants = [...new Set(preparedRefinements.flatMap((ref) => ref.constants))];

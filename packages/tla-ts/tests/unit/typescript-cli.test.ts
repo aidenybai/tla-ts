@@ -1751,7 +1751,7 @@ export const isValid = (at: Date) => {
 
     describe("stops a class whose method grows its instance at each call", () => {
       const HALF = `export const half = (value: 1 | 2): number => {
-  if (WRONG) throw new TypeError("odd");
+  if (WRONG) return (undefined as unknown as { odd: number }).odd;
   return value / 2;
 };
 `;
@@ -1808,8 +1808,19 @@ export const isValid = (at: Date) => {
 
       it("fails where the other export throws", () => {
         const result = check(`${COUNTER}${HALF.replace("WRONG", "value === 1")}`);
-        expect(result.status).not.toBe(0);
-        expect(result.stdout).toContain("TypeError: odd");
+        expect(result.status).toBe(10);
+        expect(result.stdout).toContain(
+          "half throws: TypeError: Cannot read properties of undefined (reading 'odd')",
+        );
+      });
+
+      it("stops the class where a top-level process.exit leaves out some initial states", () => {
+        const result = check(
+          `let start!: 0 | 1 | 2;\nif (start === 2) process.exit();\n${COUNTER}${HALF.replace("WRONG", "false")}`,
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(" states of Counter: Counter.increment makes count larger");
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
       });
 
       it("exits with an error where the module exports nothing else", () => {
@@ -1837,6 +1848,37 @@ export const isValid = (at: Date) => {
         expect(result.stdout).toContain("State 4: <Counter_increment line ");
       });
 
+      it.each([
+        ["returns a value", "number", "return this.names[this.start + step].length;"],
+        ["returns nothing", "void", "this.last = this.names[this.start + step].length;"],
+      ])(
+        "tries each first call of a method that %s, past the limit",
+        (_title, returned, body) => {
+          const starts = Array.from({ length: 40 }, (_value, index) => index).join(" | ");
+          const steps = Array.from({ length: 41 }, (_value, index) => index).join(" | ");
+          const result = check(`export class Reader {
+  private steps: number[] = [];
+  private last = 0;
+  private names = Array.from({ length: 79 }, () => "a");
+  private start: number;
+  constructor(start: ${starts}) {
+    this.start = start;
+  }
+  add(step: ${steps}): this {
+    this.steps.push(step);
+    return this;
+  }
+  read(step: ${steps}): ${returned} {
+    ${body}
+  }
+}
+`);
+          expect(result.status).toBe(14);
+          expect(result.stdout).toContain('arguments |-> <<40>>');
+          expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        },
+      );
+
       it("stops at the same state with one worker and with four", () => {
         const source = `export class Grid {
   private across = 0;
@@ -1859,10 +1901,10 @@ ${HALF.replace("WRONG", "false")}`;
         ["a cap inside the method", "if (this.count < 3) this.count += 1;", "", 4],
         ["a step back in the same call", "this.count += 1; this.count -= 1;", "", 1],
         [
-          "a guard on the module's state",
-          "this.count += 1; total += 1;",
-          "let total = 0;\nif (total === 3) process.exit(0);\n",
-          3,
+          "a cap on the module's state",
+          "if (total < 3) total += 1; this.count = total;",
+          "let total = 0;\n",
+          4,
         ],
       ])("checks every state where %s ends them", (_title, body, module, distinct) => {
         const result = check(

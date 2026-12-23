@@ -781,7 +781,11 @@ const checkSpec = async (
       }
       const stopMessage = result.failure?.message ?? result.violation?.message;
       if (dropLoweredRun(stopMessage)) return "heap";
-      if (endless !== undefined && stopMessage !== undefined && isEndlessStop?.(stopMessage, endless)) {
+      if (
+        endless !== undefined &&
+        stopMessage !== undefined &&
+        isEndlessStop?.(stopMessage, endless)
+      ) {
         if (held !== undefined) clearHeldOutput(held);
         return { growths: endless.growths, states: result.distinctStates };
       }
