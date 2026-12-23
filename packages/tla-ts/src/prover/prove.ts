@@ -672,7 +672,8 @@ const proveWithBackends = async (
       });
     } catch (error) {
       if (error instanceof TlaProverError) {
-        record({ kind: "error", method });
+        // Deviation from tlapm: it stores this as a failed proof, and skips the prover even once it can start.
+        attempts.push({ kind: "error", method });
         failures.push({ reason: `${method.prover} failed: ${error.message}`, isDecided: true });
         continue;
       }
