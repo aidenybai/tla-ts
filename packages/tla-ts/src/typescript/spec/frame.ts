@@ -3840,9 +3840,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const literals = values.flatMap((value) => (value === undefined ? [] : [value]));
     return literals.length === values.length ? [...new Set(literals)] : undefined;
   };
+  const picksParameter = (definition: Exported) =>
+    readStepGuards(
+      definition.body,
+      definition.node.parameters.map((parameter) => parameter.name.getText()),
+    ).length > 0 && readStateGuards(definition, getParameters(definition)).size > 0;
+  const hasState = variables.length > 0 || exported.some(picksParameter);
   const isStepExport = (definition: Exported) => {
     if (isStarted(definition)) return true;
-    if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
+    if (!hasState || components.has(definition) || hooks.has(definition)) return false;
     const returnType = getReturnType(definition);
     const written = findWrittenState(definition.body, new Set());
     if (
@@ -3858,10 +3864,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         written,
       );
     }
-    if (written !== undefined) return true;
     return (
+      written !== undefined ||
       returnType === undefined ||
-      (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
+      (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0 ||
+      picksParameter(definition)
     );
   };
   const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
@@ -4863,7 +4870,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? []
         : [entry[0], ...entry[1].map((name) => `  ${name}`)],
     ),
-    ...(exits.length > 0 ? ["CHECK_DEADLOCK FALSE"] : []),
+    ...(exits.length > 0 || (variables.length === 0 && hasState) ? ["CHECK_DEADLOCK FALSE"] : []),
   ].join("\n");
   const calledPaths = new Map<string, CalledPath>();
   for (const [field, constructor] of constructors) {
