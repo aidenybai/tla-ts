@@ -35,7 +35,7 @@ import { createProgram, getCompiledText, type Library, parseFile } from "../prog
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
-import type { ClassInstance } from "./instances";
+import { type ClassInstance, type EndlessInstance, getEndlessGrowth } from "./instances";
 
 const {
   isArrayBindingPattern,
@@ -132,7 +132,7 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
     isScript: true,
     notes: [],
     exportCounts: hasExports(sourceFile, commonJs)
-      ? { called: 0, functions: 0, calledOnLiterals: 0 }
+      ? { called: 0, functions: 0, calledOnLiterals: 0, partlyChecked: 0 }
       : undefined,
   };
 };
@@ -813,6 +813,7 @@ interface FrameOptions {
   isService?: boolean;
   instances?: readonly ClassInstance[];
   unbuiltInstances?: ReadonlyMap<string, string>;
+  endlessInstances?: ReadonlyMap<string, EndlessInstance>;
   // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
   isModule?: boolean;
 }
@@ -4098,6 +4099,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
+  const isPartlyChecked = (definition: Exported) =>
+    definition.method !== undefined &&
+    options.endlessInstances?.has(definition.method.instance.name) === true;
   const isExiting = !isProcessDeclared(sourceFile);
   const exits = exported.filter((definition) => {
     const body = definition.body;
@@ -4231,7 +4235,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
   }
-  const called = exported.filter((definition, exportIndex) => {
+  const callable = exported.filter((definition, exportIndex) => {
     boundIndexes.length = 0;
     if (exits.includes(definition)) return false;
     const isStep = isStepExport(definition);
@@ -4337,9 +4341,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (reason === undefined && propsPlan.kind === "narrowed") {
       notes.push(...getPropsNotes(shownName, propsPlan));
     }
-    if (reason === undefined && isStep) steps.push(definition);
+    if (reason === undefined && isStep && !isPartlyChecked(definition)) steps.push(definition);
     return reason === undefined;
   });
+  const called = callable.filter((definition) => !isPartlyChecked(definition));
+  for (const [name, endless] of options.endlessInstances ?? []) {
+    const shown = callable
+      .filter((definition) => definition.method?.instance.name === name)
+      .map(getShownName);
+    notes.push(
+      `tla-ts checked only the first ${endless.states.toLocaleString("en-US")} states of ${name}: ${endless.growth}, so its states never end. It called ${shown.join(", ")} only in those states`,
+    );
+  }
   for (const [type, trees] of domainRows) {
     let kept = 0;
     for (const tree of trees) {
@@ -4801,7 +4814,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? {
           called: called.length,
           functions: exported.length + unplainExported.length,
-          calledOnLiterals: callSites.size,
+          calledOnLiterals: called.filter((definition) => callSites.has(definition.name)).length,
+          partlyChecked: callable.length - called.length,
         }
       : undefined,
     text,
@@ -4837,6 +4851,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
     endlessCount: endlessText,
+    endlessGrowths: new Map(
+      instances.flatMap((instance) => {
+        const growths = called.flatMap((definition) => {
+          const method = instanceMethods.find(
+            (candidate) => candidate.instance === instance && candidate.node === definition.node,
+          );
+          const growth = method && getEndlessGrowth(method.node);
+          return growth === undefined ? [] : [`${getShownName(definition)} ${growth}`];
+        });
+        return growths.length === 0 ? [] : [[instance.name, growths[0]] as const];
+      }),
+    ),
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),
     ),

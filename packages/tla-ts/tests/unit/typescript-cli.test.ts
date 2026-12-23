@@ -1749,6 +1749,166 @@ export const isValid = (at: Date) => {
       },
     );
 
+    describe("stops a class whose method grows its instance at each call", () => {
+      const HALF = `export const half = (value: 1 | 2): number => {
+  if (WRONG) throw new TypeError("odd");
+  return value / 2;
+};
+`;
+      const COUNTER = `export class Counter {
+  private count = 0;
+  increment(): void {
+    this.count += 1;
+  }
+  reset(): void {
+    this.count = 0;
+  }
+}
+`;
+      const LOG = `export class Log {
+  readonly #lines: string[] = [];
+  add(line: "a"): this {
+    this.#lines.push(line);
+    return this;
+  }
+  getLength(): number {
+    return this.#lines.length;
+  }
+}
+`;
+      const check = (source: string, options: string[] = []) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "model.ts"), source);
+        return runCli(directory, ["-noGenerateSpecTE", ...options, "model.ts"]);
+      };
+      const cases: [string, string, string][] = [
+        [
+          "counts",
+          COUNTER,
+          "Counter: Counter.increment makes count larger at each call, so its states never end. It called Counter.increment, Counter.reset only in those states",
+        ],
+        [
+          "pushes",
+          LOG,
+          "Log: Log.add makes #lines longer at each call, so its states never end. It called Log.add, Log.getLength only in those states",
+        ],
+      ];
+
+      it.each(cases)("says so where it %s, and checks the other export", (_verb, source, note) => {
+        const result = check(`${source}${HALF.replace("WRONG", "false")}`);
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect(result.stdout).toMatch(/^tla-ts checked only the first 1,\d{3} states of /m);
+        expect(result.stdout).toContain(` states of ${note}\n`);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+        expect(result.stdout).toContain(
+          "tla-ts checks 1 of the 3 functions that model.ts exports: the lines above say which 2 it called only in the first states of their class\n",
+        );
+        expect(result.stdout.match(/^TLC2 Version /gm)).toHaveLength(1);
+      });
+
+      it("fails where the other export throws", () => {
+        const result = check(`${COUNTER}${HALF.replace("WRONG", "value === 1")}`);
+        expect(result.status).not.toBe(0);
+        expect(result.stdout).toContain("TypeError: odd");
+      });
+
+      it("exits with an error where the module exports nothing else", () => {
+        const result = check(COUNTER);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't check any export of model.ts in every state, for the reasons above\n",
+        );
+      });
+
+      it("finds a fault that a few calls reach", () => {
+        const result = check(`export class Counter {
+  private count = 0;
+  private names = ["a", "b", "c"];
+  increment(): void {
+    this.count += 1;
+  }
+  getName(): string {
+    return this.names[this.count].toUpperCase();
+  }
+}
+`);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain("State 4: <Counter_increment line ");
+      });
+
+      it("stops at the same state with one worker and with four", () => {
+        const source = `export class Grid {
+  private across = 0;
+  private up = 0;
+  move(step: 1 | 2): void {
+    this.across += 1;
+  }
+  climb(): void {
+    this.up += 1;
+  }
+}
+${HALF.replace("WRONG", "false")}`;
+        const getNote = (workers: string) =>
+          /^tla-ts checked only .*$/m.exec(check(source, ["-workers", workers]).stdout)?.[0];
+        expect(getNote("1")).toContain("states of Grid: Grid.move makes across larger");
+        expect(getNote("4")).toBe(getNote("1"));
+      });
+
+      it.each([
+        ["a cap inside the method", "if (this.count < 3) this.count += 1;", "", 4],
+        ["a step back in the same call", "this.count += 1; this.count -= 1;", "", 1],
+        [
+          "a guard on the module's state",
+          "this.count += 1; total += 1;",
+          "let total = 0;\nif (total === 3) process.exit(0);\n",
+          3,
+        ],
+      ])("checks every state where %s ends them", (_title, body, module, distinct) => {
+        const result = check(
+          `${module}export class Counter {\n  private count = 0;\n  increment(): void {\n    ${body}\n  }\n}\n`,
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(`, ${distinct} distinct state`);
+        expect(result.stdout).not.toContain("tla-ts checked only");
+      });
+
+      it("checks every state of a class with more states than the limit where they end", () => {
+        const result = check(`export class Grid {
+  private across = 0;
+  private up = 0;
+  move(): void {
+    if (this.across < 35) this.across += 1;
+  }
+  climb(): void {
+    if (this.up < 35) this.up += 1;
+  }
+}
+`);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+      });
+
+      it("exits with an error where an invariant reads what a method changes after the limit", () => {
+        const result = check(`let total = 0;
+export class Counter {
+  private count = 0;
+  increment(): void {
+    this.count += 1;
+  }
+  addToTotal(): void {
+    total += 1;
+  }
+}
+export const isSmall = () => total < 100;
+`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't check every state of Counter: Counter.increment makes count larger at each call, so the states never end, and the check stopped once it had more than 1,000 of them",
+        );
+      });
+    });
+
     it("checks a class whose constructor takes no chosen argument beside a function that takes an instance", () => {
       const directory = copyFixtures("passing");
       writeFileSync(

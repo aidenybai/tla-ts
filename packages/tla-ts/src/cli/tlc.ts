@@ -89,6 +89,7 @@ import {
 } from "./shared";
 import type { CompiledSpec } from "../compile";
 import type { CompiledInput } from "./typescript";
+import type { EndlessInstance } from "../typescript/spec/instances";
 import {
   clearHeldOutput,
   getHeldExports,
@@ -275,6 +276,12 @@ const createMetadir = (args: TlcArguments) => {
   return directory;
 };
 
+/** A check that stopped once the states of its endless classes passed their limit. */
+interface EndlessRun {
+  growths: ReadonlyMap<string, string>;
+  states: number;
+}
+
 const checkSpec = async (
   specPath: string,
   args: SeededArguments,
@@ -368,6 +375,16 @@ const checkSpec = async (
     compiled === undefined ? undefined : (await import("./typescript")).isLimitStop;
   const isLoweredStop =
     compiled?.isLowered === true ? (await import("./typescript")).isLoweredStop : undefined;
+  // A run that shows its states or goes on past a violation has output that a check without the class wouldn't repeat.
+  const endless =
+    compiled?.endlessClasses?.isDroppable === true &&
+    args.invariants.length === 0 &&
+    !args.isContinued &&
+    dump === undefined
+      ? compiled.endlessClasses
+      : undefined;
+  const isEndlessStop =
+    endless === undefined ? undefined : (await import("./typescript")).isEndlessStop;
   const dropLoweredRun = (message: string | undefined) =>
     message !== undefined &&
     held !== undefined &&
@@ -511,7 +528,9 @@ const checkSpec = async (
             onPrintError: (text) => process.stderr.write(text),
           },
         );
-  const checkParsedSpec = async (deferredSany: typeof sany): Promise<number | "heap"> => {
+  const checkParsedSpec = async (
+    deferredSany: typeof sany,
+  ): Promise<number | "heap" | EndlessRun> => {
     const report = deferredSany === undefined ? await sany?.analyze() : undefined;
     const specification = report?.specification;
     if (report !== undefined && (report.isFailed || specification === undefined)) {
@@ -620,7 +639,10 @@ const checkSpec = async (
           if (progress.kind === "one-worker" && !args.hasWorkersOption) return;
           if (
             held !== undefined &&
-            progress.kind === (compiled?.isLowered === true ? "progress" : "initial-states-started")
+            progress.kind ===
+              (compiled?.isLowered === true || endless !== undefined
+                ? "progress"
+                : "initial-states-started")
           ) {
             releaseHeldOutput(held);
           }
@@ -759,6 +781,10 @@ const checkSpec = async (
       }
       const stopMessage = result.failure?.message ?? result.violation?.message;
       if (dropLoweredRun(stopMessage)) return "heap";
+      if (endless !== undefined && stopMessage !== undefined && isEndlessStop?.(stopMessage, endless)) {
+        if (held !== undefined) clearHeldOutput(held);
+        return { growths: endless.growths, states: result.distinctStates };
+      }
       const nodeExit = result.failure && getScriptExit(result.failure.message);
       if (nodeExit !== undefined) return nodeExit;
       const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
@@ -971,7 +997,10 @@ export const checkSpecs = async (
               "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
             );
           }
-          const checkFile = async (isLowerable: boolean): Promise<number> => {
+          const checkFile = async (
+            isLowerable: boolean,
+            endlessInstances?: ReadonlyMap<string, EndlessInstance>,
+          ): Promise<number> => {
             const compiled = isTypeScript
               ? await (
                   await import("./typescript")
@@ -981,11 +1010,17 @@ export const checkSpecs = async (
                   calls: parsed.calls,
                   heldExports: getHeldExports(),
                   isLowerable,
+                  endlessInstances,
+                  isBounded:
+                    parsed.mode !== "model-check" ||
+                    parsed.dfidDepth !== undefined ||
+                    parsed.moduleOperators.length > 0,
                 })
               : undefined;
             if (
               held !== undefined &&
               compiled?.isLowered !== true &&
+              compiled?.endlessClasses === undefined &&
               (compiled?.exportTables?.size ?? 0) === 0
             ) {
               releaseHeldOutput(held);
@@ -1023,7 +1058,18 @@ export const checkSpecs = async (
               held,
               compiled,
             );
-            return status === "heap" ? checkFile(false) : status;
+            if (typeof status === "number") return status;
+            return status === "heap"
+              ? checkFile(false, endlessInstances)
+              : checkFile(
+                  isLowerable,
+                  new Map(
+                    [...status.growths].map(([name, growth]) => [
+                      name,
+                      { growth, states: status.states },
+                    ]),
+                  ),
+                );
           };
           try {
             return await checkFile(true);
