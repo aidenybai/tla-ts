@@ -699,14 +699,16 @@ describe("runs a script's typed array operations on the native heap", () => {
   });
 
   it("makes a typed array of up to 64 KB natively and leaves a longer one to JS.tla", async () => {
-    const getSource = (length: number) => `
+    const getLengthSource = (length: number) => `
       const values = new Float64Array(${length});
       values[${length - 1}] = 2;
       if (values.length !== ${length} || values.byteLength !== ${length * 8} || values[0] !== 0 ||
           values[${length - 1}] !== 2) throw new Error("made " + values.length);
     `;
-    expect(getCrossed(await checkScript(getSource(8192)), ["TypedArrayBuiltin@"])).toEqual([]);
-    expect(getCrossed(await checkScript(getSource(8193)), ["TypedArrayBuiltin@"])).toEqual([
+    expect(getCrossed(await checkScript(getLengthSource(8192)), ["TypedArrayBuiltin@"])).toEqual(
+      [],
+    );
+    expect(getCrossed(await checkScript(getLengthSource(8193)), ["TypedArrayBuiltin@"])).toEqual([
       ["TypedArrayBuiltin@ESRuntime", 1],
     ]);
   });
