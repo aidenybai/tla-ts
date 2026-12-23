@@ -43,9 +43,7 @@ import {
   chargeContexts,
   chargeFunctionConstruction,
   chargeIsFinite,
-  chargeRandomSubset,
   chargeSetOperation,
-  chargeRandomSetOfSubsets,
   costCoverage,
   countArgumentTuple,
   countSelectorTuple,
@@ -69,6 +67,7 @@ import {
 import { resolveSynonym } from "./tlc/jar-data";
 import { isEvalException, MESSAGE_CODE } from "./tlc/messages";
 import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } from "./levels";
+import { drawRandomSubset, getRandomSetOfSubsets } from "./randomization";
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
@@ -4438,10 +4437,9 @@ const compileCoveredBuiltin = (
     const set = getEvaluator(args[2], environment);
     return (context) => {
       const values = [picks(context), size(context), set(context)];
-      chargeJavaCall(builtin, () =>
-        chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]),
+      return chargeJavaCall(builtin, () =>
+        getRandomSetOfSubsets(values, environment.runtime, coverage),
       );
-      return builtin.evaluate(values, context);
     };
   }
   if (
@@ -4457,23 +4455,18 @@ const compileCoveredBuiltin = (
   }
   if (
     builtin.name === "RandomSubset" &&
-    builtin.evaluateBinary &&
     args.length === 2 &&
     isValueArgument(args[0], environment) &&
     isValueArgument(args[1], environment)
   ) {
     const count = getEvaluator(args[0], environment);
     const set = getEvaluator(args[1], environment);
-    const randomSubset = builtin.evaluateBinary;
-    const version = environment.runtime.version;
     return (context) => {
-      const countValue = count(context);
+      const picks = count(context);
       const value = set(context);
-      const subset = randomSubset(countValue, value);
-      if (typeof countValue === "number" && typeof subset === "object" && subset.kind === "Set") {
-        chargeRandomSubset(coverage, value, countValue, subset, version);
-      }
-      return subset;
+      return chargeJavaCall(builtin, () =>
+        drawRandomSubset(picks, value, environment.runtime, coverage),
+      );
     };
   }
   if (builtin.name === "SUBSET" && args.length === 1 && isValueArgument(args[0], environment)) {
