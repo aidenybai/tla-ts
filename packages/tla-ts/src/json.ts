@@ -167,6 +167,7 @@ const fromJson = (element: JsonElement): Value => {
       [...element].map((member): [string, Value] => [rankString(member[0]), fromJson(member[1])]),
     );
   }
+  // Deviation from TLC: CommunityModules' Json class reads 4294967297 and 1.5 as 1, where tla-ts reports the number as TLC's own class does.
   const value = Number(element.literal);
   if (!/^-?\d+$/.test(element.literal) || isOutOfRange(value)) {
     throw new TlaEvaluationError(
