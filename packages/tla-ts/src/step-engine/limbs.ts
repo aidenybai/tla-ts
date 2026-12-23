@@ -24,15 +24,16 @@ export const splitLimbs = (magnitude: bigint) => {
   return limbs;
 };
 
-const joinRange = (limbs: readonly Value[], from: number, to: number): bigint => {
-  if (to - from <= LIMBS_IN_NUMBER) {
+const joinRange = (limbs: readonly Value[], start: number, end: number): bigint => {
+  if (end - start <= LIMBS_IN_NUMBER) {
     let low = 0;
-    for (let index = to - 1; index >= from; index--) low = low * 32768 + getNumber(limbs[index]);
+    for (let index = end - 1; index >= start; index--) low = low * 32768 + getNumber(limbs[index]);
     return BigInt(low);
   }
-  const middle = from + ((to - from) >> 1);
+  const middle = start + ((end - start) >> 1);
   return (
-    (joinRange(limbs, middle, to) << BigInt((middle - from) * 15)) + joinRange(limbs, from, middle)
+    (joinRange(limbs, middle, end) << BigInt((middle - start) * 15)) +
+    joinRange(limbs, start, middle)
   );
 };
 
