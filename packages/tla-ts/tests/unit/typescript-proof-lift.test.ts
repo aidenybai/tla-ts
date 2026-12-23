@@ -32,7 +32,7 @@ const getStatuses = async (lines: readonly string[]) => {
     const text = TLAPM_LIBRARY.get(name);
     return text === undefined ? undefined : { file: `${name}.tla`, source: text };
   }).flatMap((result) => result.obligations);
-  const reports = await proveObligations(obligations, { isProofOmitted: true });
+  const reports = await proveObligations(obligations, {});
   return reports.map((report) => report.obligation.status);
 };
 

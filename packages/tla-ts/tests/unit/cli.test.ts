@@ -1820,6 +1820,26 @@ describe("the CLI reports results like TLC", () => {
     },
   );
 
+  it.each([
+    ["[v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x] # [v \\in {1} |-> x]", "111211112"],
+    ["<<x>> # [v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x]", "11211121121112"],
+  ])("prints the same with and without -coverage in %s, like TLC", (predicate, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-coverage-prints-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====\n`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const getPrints = (args: string[]) =>
+      cli
+        .runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...args])
+        .stdout.split("\n")
+        .filter((line) => line === "1" || line === "2")
+        .join("");
+    expect([getPrints([]), getPrints(["-coverage", "1"])]).toEqual([expected, expected]);
+  });
+
   it("writes the output of Print and PrintT to -userFile, also while it rebuilds the trace, like TLC", () => {
     const run = runCliWithUserFile("cli-output", ["UserFile.tla"]);
     expect(run.result.status).toBe(12);
@@ -3306,6 +3326,66 @@ it.each([
       "M.tla",
     ]).stdout;
     expect(output.match(/^(?:State \d+|\{1\}$)/gm)).toEqual(expected);
+  },
+);
+
+it.each([
+  [
+    "an invariant under -difftrace",
+    ["-difftrace"],
+    "INVARIANT Inv\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2", "{1}", "State 3"],
+  ],
+  [
+    "a temporal property under -difftrace",
+    ["-difftrace"],
+    "PROPERTY Live\n",
+    [
+      "Error: The following behavior",
+      "{1}",
+      "{1}",
+      "State 1",
+      "{1}",
+      "State 2",
+      "State 3",
+      "State 4",
+    ],
+  ],
+  [
+    "an invariant under -difftrace with an ALIAS",
+    ["-difftrace"],
+    "INVARIANT Inv\nALIAS Al\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2", "{1}", "State 3"],
+  ],
+  [
+    "a violation in the second state with an ALIAS",
+    [],
+    "INVARIANT Early\nALIAS Al\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2"],
+  ],
+])(
+  "prints a filter that the states of a trace share where TLC formats, compares and records each state, for %s",
+  (_name, flags, config, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "shared-trace-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x \\in {0, 5} /\\ y = {v \\in SUBSET {1} : PrintT(v)}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nInv == x # 2\nEarly == x # 1\nLive == <>(x > 4)\nView == x\nAl == [renamed |-> y, x |-> x]\n====\n`,
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      `SPECIFICATION Spec\nVIEW View\nCHECK_DEADLOCK FALSE\n${config}`,
+    );
+    const output = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-workers",
+      "1",
+      ...flags,
+      "M.tla",
+    ]).stdout;
+    expect(
+      output.match(/^(?:State \d+|\{1\}$|Error: (?:The behavior|The following behavior))/gm),
+    ).toEqual(expected);
   },
 );
 

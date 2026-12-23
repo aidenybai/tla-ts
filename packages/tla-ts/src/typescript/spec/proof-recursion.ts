@@ -236,9 +236,7 @@ const getDefinedness = (expression: Expression, scope: Scope, context: Context):
     case "SetMap":
       return getBoundDefinedness(expression.bounds, expression.expression, scope, context);
     case "FunctionConstruction":
-      return expression.isRecursive === true
-        ? FALSE_EXPRESSION
-        : getBoundDefinedness(expression.bounds, expression.body, scope, context);
+      return getBoundDefinedness(expression.bounds, expression.body, scope, context);
     case "SetEnumeration":
     case "Tuple":
       return conjoin(expression.elements.map(visit));

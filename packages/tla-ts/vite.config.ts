@@ -34,8 +34,9 @@ export default defineConfig({
     entry: {
       index: "./src/index.ts",
       cli: "./src/cli.ts",
+      // HACK: the bundler puts a shared module in cli.js, which runs the CLI where prove() imports it.
+      "file-system": "./src/file-system.ts",
       "parallel-worker": "./src/parallel-worker.ts",
-      "prove-worker": "./src/prover/prove-worker.ts",
       "successor-supervisor": "./src/successor-supervisor.ts",
       "successor-worker": "./src/successor-worker.ts",
       "typed-tier-worker": "./src/typed-tier-worker.ts",

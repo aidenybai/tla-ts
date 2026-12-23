@@ -1478,7 +1478,8 @@ const getLazyFunctionBuilder = (
       coverage && shouldChargeFunction(coverage, getParameterDomains(bounds, domain) ?? domain)
         ? { node, charges: coverage, chargeConstruction: chargeFunctionConstruction }
         : undefined;
-    const isApplicationObserved = isVaryingBody || coverage !== undefined;
+    const isApplicationObserved =
+      isVaryingBody || coverage !== undefined || hasObservedPass(domain);
     const self: LazyFunctionValue = {
       kind: "LazyFunction",
       domain,
@@ -5011,16 +5012,16 @@ const compileFunctionConstruction = (
     return (context) => {
       const domain = getBoundsDomain(bounds, context);
       const node = coverage.covered.has(expression) ? coverage.current : -1;
-      const charge = (drawn?: number) => {
+      const charge = (size: number | undefined, drawn?: number) => {
         const domains = getParameterDomains(bounds, domain);
         if (shouldChargeFunction(coverage, domains ?? domain)) {
-          chargeFunctionConstruction(coverage, node, domains ?? [domain], drawn);
+          chargeFunctionConstruction(coverage, node, domains ?? [domain], size, drawn);
         }
       };
-      const value = builder.buildCharged(domain, context, charge);
+      const value = builder.buildCharged(domain, context, (drawn) => charge(undefined, drawn));
       if (typeof value === "object" && value.kind === "Function") {
         if (node >= 0) value.costModel = coverage.costModels[node];
-        charge();
+        charge(value.domain.length);
       }
       return value;
     };

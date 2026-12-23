@@ -6194,9 +6194,9 @@ index 9bb8955..1bff509 100644
     summary:
       "After a chart moved the midpoint of a color scale from 25 to 50, Chroma.js still returned the middle shade for 25.",
     example:
-      "A chart maps 0 to black, 25 to gray and 100 to white. Call `scale.domain([0, 100])` to space the shades evenly. The scale still gives 25 the color `#808080`. A new scale gives it `#404040`.",
+      'Start with `chroma.scale(["black", "white"]).domain([0, 25, 100])`. Change the domain to `[0, 100]`. A call to `scale(25).hex()` still returns `#808080`. A fresh scale returns `#404040`. With three colors, `["black", "gray", "white"]`, call `scale(25)` before changing the domain to reproduce the stale color.',
     cause:
-      "Chroma.js kept the previous mapping for uneven intervals. When the chart supplied a color for each stop, the scale could also reuse a cached color from the old domain. The patch resets the mapping and clears the color cache when the domain changes.",
+      "With two colors, Chroma.js keeps the mapping that put the midpoint at 25. With three colors, it can reuse the color cached for 25. The patch resets the mapping and clears the cache on each domain change.",
     action: "redraw(false, false)",
     observation: "shade",
     actual: "#808080",
@@ -238155,23 +238155,82 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "Parse the same document twice. On the second result, `file.stringify()` throws and `file.language` is `undefined`. The [README](https://github.com/jonschlinkert/gray-matter/blob/e54a33b394e14a1808b88f939507f374552906e4/README.md?plain=1#L149-L151) lists `file.language`, `file.matter` and `file.stringify` as properties of the returned object. See [issue #174](https://github.com/jonschlinkert/gray-matter/issues/174) and [issue #124](https://github.com/jonschlinkert/gray-matter/issues/124). [Pull request #198](https://github.com/jonschlinkert/gray-matter/pull/198) also defines `matter` and `language` on the copy.",
     cause:
-      "On a cache hit, `matter` copies the cached file with `Object.assign`. That skips the non-enumerable properties `matter`, `language` and `stringify`. The patch defines `matter` and `language` on the copy and gives it a `stringify` method that serializes the copy itself.\n\nRestoring `language` alone can change the output of `matter.stringify`. For example, a cached file with `language` set to `yaml` can override a request for JSON. The patch gives the explicit option priority on both the first parse and a cache hit. It tries the exact engine name first, then lowercase. A second call still works after you request `JSON`.\n\nThe copy remains shallow. Editing a nested field in `file.data` can still change the cached data.",
+      "On a cache hit, `Object.assign` skips three properties that the parser defines as non-enumerable. The patch restores `matter` and `language` and binds `stringify` to the copy. It records the language at parse time so a later export cannot change the format of the next read.\n\nOn a cache hit, `file.stringify` uses the restored language. The separate `matter.stringify` function keeps its previous default of YAML for a cached copy unless you set its language or pass an output option. The copy remains shallow, so changing nested data can still affect the cache.",
     action: "checkSecondCall()",
     observation: "secondMatter",
     actual: "missing",
     expected: "\ntitle: Home",
     invariant: "keepsFileProperties",
     property:
-      "`checkSecondCall` parses one document twice and records `matter`, `language` and the type of `stringify` on the second result. `keepsFileProperties` requires the same `matter` value as the first result, `yaml` as the language and a function for `stringify`.",
+      "Parse one document twice. The second file must expose the same front matter, the language `yaml` and a callable `stringify` method. Export a second document as TOML once. Reading it again and saving it with the default settings must still produce the original YAML.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ firstMatter = ""\n/\\ secondMatter = ""\n/\\ secondLanguage = ""\n/\\ secondStringify = ""\n\nState 2: <checkSecondCall>\n/\\ tested = TRUE\n/\\ firstMatter = "\\ntitle: Home"\n/\\ secondMatter = "missing"\n/\\ secondLanguage = "missing"\n/\\ secondStringify = "undefined"',
-    states: 2,
-    model:
-      'import buffer from "./node_modules/buffer/index.js";\nimport matter from "./module.js";\n\nObject.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, configurable: true, writable: true });\n\nlet tested = false;\nlet firstMatter = "";\nlet secondMatter = "";\nlet secondLanguage = "";\nlet secondStringify = "";\n\nexport const checkSecondCall = () => {\n  if (tested) return;\n  const source = "---\\ntitle: Home\\n---\\nbody";\n  const first = matter(source);\n  const second = matter(source);\n  tested = true;\n  firstMatter = first.matter ?? "missing";\n  secondMatter = second.matter ?? "missing";\n  secondLanguage = second.language ?? "missing";\n  secondStringify = typeof second.stringify;\n};\n\nexport const keepsFileProperties = () =>\n  !tested || (secondMatter === firstMatter && secondLanguage === "yaml" && secondStringify === "function");',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ firstMatter = ""\n/\\ secondMatter = ""\n/\\ secondLanguage = ""\n/\\ secondStringify = ""\n/\\ conversionChecked = FALSE\n/\\ writesYaml = FALSE\n\nState 2: <checkSecondCall>\n/\\ tested = TRUE\n/\\ firstMatter = "\\ntitle: Home"\n/\\ secondMatter = "missing"\n/\\ secondLanguage = "missing"\n/\\ secondStringify = "undefined"\n/\\ conversionChecked = FALSE\n/\\ writesYaml = FALSE',
+    states: 5,
+    model: `import buffer from "./node_modules/buffer/index.js";
+import matter from "./module.js";
+
+Object.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, configurable: true, writable: true });
+
+let tested = false;
+let firstMatter = "";
+let secondMatter = "";
+let secondLanguage = "";
+let secondStringify = "";
+
+export const checkSecondCall = () => {
+  if (tested) return;
+  const source = "---\\ntitle: Home\\n---\\nbody";
+  const first = matter(source);
+  const second = matter(source);
+  tested = true;
+  firstMatter = first.matter ?? "missing";
+  secondMatter = second.matter ?? "missing";
+  secondLanguage = second.language ?? "missing";
+  secondStringify = typeof second.stringify;
+};
+
+let conversionChecked = false;
+let writesYaml = false;
+
+export const checkConversion = () => {
+  if (conversionChecked) return;
+  const source = "---\\ntitle: Book\\n---\\nIntro";
+  const first = matter(source);
+  conversionChecked = true;
+  try {
+    const toml = first.stringify({}, {
+      language: "toml",
+      engines: { toml: { stringify: data => 'title = "' + data.title + '"' } },
+    });
+    const next = matter(source);
+    const yaml = matter.stringify(next, {});
+    writesYaml = toml === '---\\ntitle = "Book"\\n---\\nIntro\\n' && yaml === source + "\\n";
+  } catch {
+    writesYaml = false;
+  }
+};
+
+export const keepsFileProperties = () =>
+  (!conversionChecked || writesYaml) &&
+  (!tested || (secondMatter === firstMatter && secondLanguage === "yaml" && secondStringify === "function"));
+`,
     patch: `diff --git a/index.js b/index.js
+index 7d49331..2be5b4b 100644
 --- a/index.js
 +++ b/index.js
-@@ -36,9 +36,17 @@ function matter(input, options) {
+@@ -9,6 +9,11 @@ const engines = require('./lib/engines');
+ const toFile = require('./lib/to-file');
+ const parse = require('./lib/parse');
+ const utils = require('./lib/utils');
++const parsedLanguages = new WeakMap();
++
++function cachedLanguage() {
++  return parsedLanguages.get(this);
++}
+\x20
+ /**
+  * Takes a string or object with \`content\` property, extracts
+@@ -36,15 +41,35 @@ function matter(input, options) {
 \x20
    if (!options) {
      if (cached) {
@@ -238180,7 +238239,15 @@ const STUDIES_12: NpmStudy[] = [
 -      return file;
 +      const copy = Object.assign({}, cached);
 +      copy.orig = cached.orig;
-+      utils.define(copy, 'language', cached.language);
++      parsedLanguages.set(copy, parsedLanguages.get(cached));
++      // An explicit assignment, even of the same language, selects a writer.
++      Object.defineProperty(copy, 'language', {
++        configurable: true,
++        get: cachedLanguage,
++        set(value) {
++          utils.define(this, 'language', value);
++        }
++      });
 +      utils.define(copy, 'matter', cached.matter);
 +      utils.define(copy, 'stringify', function(data, options) {
 +        if (options && options.language) {
@@ -238192,20 +238259,67 @@ const STUDIES_12: NpmStudy[] = [
      }
 \x20
      // only cache if there are no options passed. if we cache when options
+     // are passed, we would need to also cache options values, which would
+     // negate any performance benefits of caching
+     matter.cache[file.content] = file;
++    parseMatter(file, options);
++    // file.stringify can change the output language on the original file.
++    parsedLanguages.set(file, file.language);
++    return file;
+   }
+\x20
+   return parseMatter(file, options);
+@@ -159,7 +184,8 @@ matter.engines = engines;
+\x20
+ matter.stringify = function(file, data, options) {
+   if (typeof file === 'string') file = matter(file, options);
+-  return stringify(file, data, options);
++  const language = file && Object.getOwnPropertyDescriptor(file, 'language');
++  return stringify(file, data, options, language && language.get === cachedLanguage);
+ };
+\x20
+ /**
+diff --git a/lib/engine.js b/lib/engine.js
+index d8f6c41..717a1bf 100644
+--- a/lib/engine.js
++++ b/lib/engine.js
+@@ -1,7 +1,10 @@
+ 'use strict';
+\x20
+-module.exports = function(name, options) {
++module.exports = function(name, options, fallback) {
+   let engine = options.engines[name] || options.engines[aliase(name)];
++  if (typeof engine === 'undefined' && fallback) {
++    engine = options.engines[fallback];
++  }
+   if (typeof engine === 'undefined') {
+     throw new Error('gray-matter engine "' + name + '" is not registered');
+   }
 diff --git a/lib/stringify.js b/lib/stringify.js
+index b4c70a4..846418f 100644
 --- a/lib/stringify.js
 +++ b/lib/stringify.js
-@@ -26,7 +26,8 @@ module.exports = function(file, data, options) {
+@@ -4,7 +4,7 @@ const typeOf = require('kind-of');
+ const getEngine = require('./engine');
+ const defaults = require('./defaults');
+\x20
+-module.exports = function(file, data, options) {
++module.exports = function(file, data, options, cacheCopy) {
+   if (data == null && options == null) {
+     switch (typeOf(file)) {
+       case 'object':
+@@ -26,8 +26,9 @@ module.exports = function(file, data, options) {
      data = opts.data;
    }
 \x20
 -  const language = file.language || opts.language;
 -  const engine = getEngine(language, opts);
-+  const requested = options && (options.language || options.lang);
-+  const language = requested || file.language || opts.language;
-+  const engine = getEngine(opts.engines[language] ? language : language.toLowerCase(), opts);
++  // Preserve the static writer's default and explicit output language on cache hits.
++  const language = cacheCopy ? opts.language : file.language || opts.language;
++  const engine = getEngine(language, opts, language.toLowerCase());
    if (typeof engine.stringify !== 'function') {
      throw new TypeError('expected "' + language + '.stringify" to be a function');
+   }
 `,
   },
   {
@@ -240098,21 +240212,96 @@ index b2d5020..ff089ae 100644
     example:
       "A check for changes to a record misses edits to a timestamp within the same second. The [test for unequal dates](https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/test/collection-compare/index.cjs#L180-L184) expects `false` for two times at midnight and 4 p.m. on the same date.",
     cause:
-      "`compareNativeSubtypes` compared the strings returned by `toString()`, which omit milliseconds. The fix compares the time values of the two dates.",
+      "`compareNativeSubtypes` compares the strings from `toString()`, which omit milliseconds. The patch checks native timestamps before comparing the strings. A calendar class can use the `Date` tag without storing a native timestamp. In that case the patch keeps the original string comparison.",
     action: "check()",
     observation: "isEqual",
     actual: true,
     expected: false,
     invariant: "holds",
     property:
-      "`check` compares `new Date(1)` and `new Date(2)`. `checkSecondsApart` compares two dates one second apart as a control. `holds` requires `false` in both cases.",
+      "The model compares native dates one millisecond apart and one second apart. It also compares two different days from a calendar class with the `Date` tag. Each comparison must return `false`. The model counts an exception as a failed comparison.",
     trace:
       "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isEqual = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ isEqual = TRUE",
     states: 2,
-    model:
-      'import compare from "./package/packages/collection-compare/index.mjs";\n\nlet tested = false;\nlet isEqual = false;\n\nexport const check = () => {\n  tested = true;\n  isEqual = compare(new Date(1), new Date(2));\n};\n\nexport const checkSecondsApart = () => {\n  tested = true;\n  isEqual = compare(new Date(1000), new Date(2000));\n};\n\nexport const holds = () => !tested || !isEqual;',
-    patch:
-      "diff --git a/packages/collection-compare/index.cjs b/packages/collection-compare/index.cjs\nindex a829e78d..1b52e44b 100644\n--- a/packages/collection-compare/index.cjs\n+++ b/packages/collection-compare/index.cjs\n@@ -49,6 +49,10 @@ function compare(value1, value2) {\n     return compareArrays(Array.from(value1), Array.from(value2));\n   }\n \n+  if ({}.toString.call(value1) == '[object Date]') {\n+    return compare(value1.getTime(), value2.getTime());\n+  }\n+\n   if ({}.toString.call(value1) == '[object Object]') {\n     return compareObjects(value1, value2);\n   }\ndiff --git a/packages/collection-compare/index.mjs b/packages/collection-compare/index.mjs\nindex a23af9a7..9e1c900f 100644\n--- a/packages/collection-compare/index.mjs\n+++ b/packages/collection-compare/index.mjs\n@@ -49,6 +49,10 @@ function compare(value1, value2) {\n     return compareArrays(Array.from(value1), Array.from(value2));\n   }\n \n+  if ({}.toString.call(value1) == '[object Date]') {\n+    return compare(value1.getTime(), value2.getTime());\n+  }\n+\n   if ({}.toString.call(value1) == '[object Object]') {\n     return compareObjects(value1, value2);\n   }\n",
+    model: `import compare from "./package/packages/collection-compare/index.mjs";
+
+let tested = false;
+let isEqual = false;
+
+export const check = () => {
+  tested = true;
+  isEqual = compare(new Date(1), new Date(2));
+};
+
+export const checkSecondsApart = () => {
+  tested = true;
+  isEqual = compare(new Date(1000), new Date(2000));
+};
+
+export const checkCalendarDays = () => {
+  class CalendarDay {
+    iso: string;
+    constructor(iso: string) { this.iso = iso; }
+    get [Symbol.toStringTag]() { return "Date"; }
+    toString() { return this.iso; }
+  }
+
+  tested = true;
+  try {
+    isEqual = compare(new CalendarDay("2025-04-01"), new CalendarDay("2025-04-02"));
+  } catch {
+    // Throwing also fails to distinguish the two days.
+    isEqual = true;
+  }
+};
+
+export const holds = () => !tested || !isEqual;
+`,
+    patch: `diff --git a/packages/collection-compare/index.cjs b/packages/collection-compare/index.cjs
+--- a/packages/collection-compare/index.cjs
++++ b/packages/collection-compare/index.cjs
+@@ -57,7 +57,17 @@
+ }
+\x20
+ function compareNativeSubtypes(value1, value2) {
+-  // e.g. Function, RegExp, Date
++  if ({}.toString.call(value1) == '[object Date]') {
++    var getTime = Date.prototype.getTime;
++    try {
++      if (!compare(getTime.call(value1), getTime.call(value2))) {
++        return false;
++      }
++    } catch (e) {
++      // Custom calendars can use the Date tag without being native Dates.
++    }
++  }
++
+   return value1.toString() === value2.toString();
+ }
+\x20
+diff --git a/packages/collection-compare/index.mjs b/packages/collection-compare/index.mjs
+--- a/packages/collection-compare/index.mjs
++++ b/packages/collection-compare/index.mjs
+@@ -57,7 +57,17 @@
+ }
+\x20
+ function compareNativeSubtypes(value1, value2) {
+-  // e.g. Function, RegExp, Date
++  if ({}.toString.call(value1) == '[object Date]') {
++    var getTime = Date.prototype.getTime;
++    try {
++      if (!compare(getTime.call(value1), getTime.call(value2))) {
++        return false;
++      }
++    } catch (e) {
++      // Custom calendars can use the Date tag without being native Dates.
++    }
++  }
++
+   return value1.toString() === value2.toString();
+ }
+\x20
+`,
   },
   {
     name: "just-diff-apply",
@@ -245599,21 +245788,61 @@ index f370d1b..da299b0 100644
     example:
       "To turn off caching, you pass `assign(defaults, { cache: null })`, but the result still contains `cache: { ttl: 60 }`. The [documentation](https://github.com/rayepps/radash/blob/4cab1900d08e0997abc4f17aec3cbfe18958d766/docs/object/assign.mdx#L9) says `assign` applies values from right to left and recurses only on child objects. A number or `null` on the right should therefore replace the object on the left. [Issue #373](https://github.com/sodiray/radash/issues/373) reports the `null` case.",
     cause:
-      "`assign` recurses whenever the initial value is a plain object, regardless of the override. With `0` or `null`, the recursive call returns the initial object because the override is falsy. The patch recurses only when both values are plain objects. Otherwise it takes the override.",
+      "When the old value is an object, `assign` recurses even if the new value is `0` or `null`. The recursive call treats either value as missing. The patch uses primitive overrides directly and keeps the existing merge for objects, including records from `Object.groupBy`.",
     action: "overrideObjects()",
     observation: "retries",
     actual: '{"max":3}',
     expected: "0",
     invariant: "rightValueReplacesObject",
     property:
-      "`overrideObjects` merges `{ retries: 0, cache: null }` over `{ retries: { max: 3 }, cache: { ttl: 60 } }` and stores both merged values as JSON. `overrideNumber` merges `0` over `3` as a control. `rightValueReplacesObject` requires `0` and `null` from `overrideObjects` and `0` from the control.",
+      "The model replaces nested settings with `0` and `null`. It also replaces a number with `0`. When `Object.groupBy` supplies an east group on the right, the result must keep both the original west group and the new east group.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ retries = ""\n/\\ cache = ""\n/\\ plain = ""\n\nState 2: <overrideObjects>\n/\\ tested = TRUE\n/\\ retries = "{\\"max\\":3}"\n/\\ cache = "{\\"ttl\\":60}"\n/\\ plain = ""',
-    states: 4,
-    model:
-      'import { assign } from "./module.js";\n\nlet tested = false;\nlet retries = "";\nlet cache = "";\nlet plain = "";\n\nexport const overrideObjects = () => {\n  tested = true;\n  const merged = assign({ retries: { max: 3 }, cache: { ttl: 60 } }, { retries: 0, cache: null });\n  retries = JSON.stringify(merged.retries);\n  cache = JSON.stringify(merged.cache);\n};\n\nexport const overrideNumber = () => {\n  plain = JSON.stringify(assign({ retries: 3 }, { retries: 0 }).retries);\n};\n\nexport const rightValueReplacesObject = () =>\n  (!tested || (retries === "0" && cache === "null")) && (plain === "" || plain === "0");\n',
-    patch:
-      "diff --git a/src/object.ts b/src/object.ts\nindex 195808b..d95ecb0 100644\n--- a/src/object.ts\n+++ b/src/object.ts\n@@ -279,7 +279,8 @@ export const assign = <X extends Record<string | symbol | number, any>>(\n       return {\n         ...acc,\n         [key]: (() => {\n-          if (isObject(initial[key])) return assign(initial[key], value)\n+          if (isObject(initial[key]) && isObject(value))\n+            return assign(initial[key], value)\n           // if (isArray(value)) return value.map(x => assign)\n           return value\n         })()\n",
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ retries = ""\n/\\ cache = ""\n/\\ plain = ""\n/\\ groups = ""\n\nState 2: <overrideObjects>\n/\\ tested = TRUE\n/\\ retries = "{\\"max\\":3}"\n/\\ cache = "{\\"ttl\\":60}"\n/\\ plain = ""\n/\\ groups = ""',
+    states: 8,
+    model: `import { assign } from "./module.js";
+
+let tested = false;
+let retries = "";
+let cache = "";
+let plain = "";
+let groups = "";
+
+export const overrideObjects = () => {
+  tested = true;
+  const merged = assign({ retries: { max: 3 }, cache: { ttl: 60 } }, { retries: 0, cache: null });
+  retries = JSON.stringify(merged.retries);
+  cache = JSON.stringify(merged.cache);
+};
+
+export const overrideNumber = () => {
+  plain = JSON.stringify(assign({ retries: 3 }, { retries: 0 }).retries);
+};
+
+export const mergeGroups = () => {
+  const jobs = Object.groupBy(["x"], () => "east");
+  const merged = assign({ jobs: { west: ["y"] } }, { jobs });
+  groups = JSON.stringify([merged.jobs.west, merged.jobs.east]);
+};
+
+export const rightValueReplacesObject = () =>
+  (!tested || (retries === "0" && cache === "null")) &&
+  (plain === "" || plain === "0") &&
+  (groups === "" || groups === '[["y"],["x"]]');
+`,
+    patch: `diff --git a/src/object.ts b/src/object.ts
+--- a/src/object.ts
++++ b/src/object.ts
+@@ -279,7 +279,8 @@ export const assign = <X extends Record<string | symbol | number, any>>(
+       return {
+         ...acc,
+         [key]: (() => {
+-          if (isObject(initial[key])) return assign(initial[key], value)
++          if (isObject(initial[key]) && !isPrimitive(value))
++            return assign(initial[key], value)
+           // if (isArray(value)) return value.map(x => assign)
+           return value
+         })()
+`,
   },
   {
     name: "radash",
@@ -250555,21 +250784,113 @@ const STUDIES_22: NpmStudy[] = [
     example:
       "A gradient starts with dark red at 50% opacity and fades to white. Its first pixel has a red value of 128 even though the first stop specifies 64. The [interpolation API](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L433-L455) starts at the first color, whose [implicit position is zero](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L484-L489). [Premultiplied interpolation](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L1074-L1089) multiplies channels by alpha before interpolation and [divides afterward](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L1008-L1024). [Pull request 98](https://github.com/danburzo/culori/pull/98) introduced the two transforms.",
     cause:
-      "At or before the first stop and beyond the last, the interpolator returns the original color without multiplying by alpha. For nonzero alpha, it still divides each channel by alpha afterward. Dividing `64` by `0.5` gives `128`. The patch saves the premultiplied endpoint colors alongside the transformed channel arrays and returns those colors on both paths.",
+      "At or before the first stop and beyond the last, the interpolator returns the original color. Dividing its red channel by the opacity turns `64` into `128`. The patch skips that division for these samples in the built-in premultiplied mode. It keeps the original channel values so that rounding cannot change a byte. The exact last stop still uses the interpolation path.",
     action: "firstStop()",
     observation: "result",
     actual: "#80000080",
     expected: "#40000080",
     invariant: "matchesStop",
     property:
-      "`firstStop` and `lastStop` sample the same two-color gradient at zero and one. `matchesStop` requires each sample to encode the corresponding input color and opacity.",
+      "The model checks the first and last colors of a gradient from translucent red to white. It also samples a first stop with a red value of `1.5` at 88% opacity. That value must round to `2` and give `#020000e0`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstStop>\n/\\ tested = TRUE\n/\\ result = "#80000080"\n/\\ expected = "#40000080"',
-    states: 3,
-    model:
-      'import { formatHex8, interpolateWithPremultipliedAlpha } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstStop = () => {\n  tested = true;\n  result = formatHex8(interpolateWithPremultipliedAlpha(["rgba(64, 0, 0, 0.5)", "white"])(0));\n  expected = "#40000080";\n};\n\nexport const lastStop = () => {\n  tested = true;\n  result = formatHex8(interpolateWithPremultipliedAlpha(["rgba(64, 0, 0, 0.5)", "white"])(1));\n  expected = "#ffffffff";\n};\n\nexport const matchesStop = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js\nindex 51b8c15..130e2f4 100644\n--- a/src/interpolate/interpolate.js\n+++ b/src/interpolate/interpolate.js\n@@ -63,6 +63,14 @@ const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {\n \t\t\t});\n \t\t\treturn res;\n \t\t}, {});\n+\t\t// Endpoint samples also pass through postmap.\n+\t\tfor (let idx of [0, conv_colors.length - 1]) {\n+\t\t\tlet endpoint = { mode };\n+\t\t\tfor (let ch of def.channels) {\n+\t\t\t\tif (fixed[ch][idx] !== undefined) endpoint[ch] = fixed[ch][idx];\n+\t\t\t}\n+\t\t\tconv_colors[idx] = endpoint;\n+\t\t}\n \t}\n \n \tlet interpolators = def.channels.reduce((res, ch) => {\n",
+    states: 4,
+    model: `import { formatHex8, interpolateWithPremultipliedAlpha } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const firstStop = () => {
+  tested = true;
+  result = formatHex8(interpolateWithPremultipliedAlpha(["rgba(64, 0, 0, 0.5)", "white"])(0));
+  expected = "#40000080";
+};
+
+export const lastStop = () => {
+  tested = true;
+  result = formatHex8(interpolateWithPremultipliedAlpha(["rgba(64, 0, 0, 0.5)", "white"])(1));
+  expected = "#ffffffff";
+};
+
+export const fractionalStop = () => {
+  tested = true;
+  result = formatHex8(interpolateWithPremultipliedAlpha(["rgb(1.5 0 0 / 88%)", "white"])(0));
+  expected = "#020000e0";
+};
+
+export const matchesStop = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js
+--- a/src/interpolate/interpolate.js
++++ b/src/interpolate/interpolate.js
+@@ -8,9 +8,19 @@
+ const isobj = o => o && typeof o === 'object';
+ const isnum = o => typeof o === 'number';
+\x20
+-const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {
++const interpolate_fn = (colors, mode = 'rgb', overrides, premap, postmap) => {
+\x20	let def = getMode(mode);
+\x20	let conv = converter(mode);
++	let post = postmap ? mapper(postmap, mode) : color => color;
++	let endpoint = post;
++	if (premap === mapAlphaMultiply && postmap === mapAlphaDivide) {
++		// Clamped colors are already unassociated. Keep their exact channels
++		// and the usual missing-channel defaults without an alpha round trip.
++		endpoint = mapper(
++			(v, ch, c) => (ch !== 'alpha' && c.alpha !== 0 ? v || 0 : v),
++			mode
++		);
++	}
+\x20
+\x20	let conv_colors = [];
+\x20	let positions = [];
+@@ -94,11 +104,11 @@
+\x20		t = Math.min(Math.max(0, t), 1);
+\x20
+\x20		if (t <= positions[0]) {
+-			return conv_colors[0];
++			return endpoint(conv_colors[0]);
+\x20		}
+\x20
+\x20		if (t > positions[n]) {
+-			return conv_colors[n];
++			return endpoint(conv_colors[n]);
+\x20		}
+\x20
+\x20		// Convert \`t\` from [0, 1] to \`t0\` between the appropriate two colors.
+@@ -123,7 +133,7 @@
+\x20
+\x20		let t0 = (idx - 1 + P) / n;
+\x20
+-		return def.channels.reduce(
++		let color = def.channels.reduce(
+\x20			(res, channel) => {
+\x20				let val = interpolators[channel](t0);
+\x20				if (val !== undefined) {
+@@ -133,6 +143,7 @@
+\x20			},
+\x20			{ mode }
+\x20		);
++		return post(color);
+\x20	};
+ };
+\x20
+@@ -141,11 +152,8 @@
+\x20
+ const interpolateWith =
+\x20	(premap, postmap) =>
+-	(colors, mode = 'rgb', overrides) => {
+-		let post = postmap ? mapper(postmap, mode) : undefined;
+-		let it = interpolate_fn(colors, mode, overrides, premap);
+-		return post ? t => post(it(t)) : it;
+-	};
++	(colors, mode = 'rgb', overrides) =>
++		interpolate_fn(colors, mode, overrides, premap, postmap);
+\x20
+ const interpolateWithPremultipliedAlpha = interpolateWith(
+\x20	mapAlphaMultiply,
+`,
   },
   {
     name: "d3-array",
@@ -261048,21 +261369,81 @@ const STUDIES_36: NpmStudy[] = [
     example:
       "A timer displays a run of 60.9 seconds to the nearest second. The [duration documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/date/src/format.ts#L473-L501) shows rounding to the requested unit. The [upstream test](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/date/test/format.test.ts#L82-L87) rounds 98.765 seconds to one minute and 39 seconds. The timer dropped the 0.9 seconds after the first minute.",
     cause:
-      "The formatter skipped trailing zeros before rounding. With zero whole seconds, it rounded the minutes using the seconds field and ignored the 900 milliseconds. The patch rounds at the requested precision before suppressing trailing zeros. It keeps the less-than label for durations below the requested unit.",
+      "The formatter dropped the zero seconds before rounding. It then rounded the minutes and ignored the 900 milliseconds. The patch rounds a copy at the requested precision before trimming zeros. A later call can still read the original milliseconds.",
     action: "nearMinute()",
     observation: "result",
     actual: "1 min",
     expected: "1 min, 1 s",
     invariant: "roundedTime",
     property:
-      "`nearMinute` and `referenceTime` format 60,900 and 98,765 milliseconds at second precision. `roundedTime` checks both minute and second counts.",
+      "The model formats 60,900 and 98,765 milliseconds to the nearest second. It also formats the same duration twice, first in seconds and then in milliseconds. The detailed result must still read `1 min, 900 ms`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nearMinute>\n/\\ tested = TRUE\n/\\ result = "1 min"\n/\\ expected = "1 min, 1 s"',
-    states: 3,
-    model:
-      'import { formatDuration } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearMinute = () => {\n  tested = true;\n  result = formatDuration(60900, "s");\n  expected = "1 min, 1 s";\n};\n\nexport const referenceTime = () => {\n  tested = true;\n  result = formatDuration(98765, "s");\n  expected = "1 min, 39 s";\n};\n\nexport const roundedTime = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/packages/date/src/format.ts b/packages/date/src/format.ts\nindex 1f543bb..84de724 100644\n--- a/packages/date/src/format.ts\n+++ b/packages/date/src/format.ts\n@@ -510,15 +510,15 @@ export const formatDuration = (dur: number, prec: Precision = "s") =>\n export const formatDurationParts = (parts: number[], prec: Precision = "s") => {\n \tconst precID = __precisionToID(prec);\n \tlet maxID = precID;\n-\twhile (!parts[maxID] && maxID > 0) maxID--;\n \tlet minID = parts.findIndex((x) => x > 0);\n-\tminID < 0 && (minID = maxID);\n-\tmaxID = Math.min(Math.max(maxID, minID), precID);\n-\tif (minID <= precID && precID < 6) {\n+\tif (minID >= 0 && minID <= precID && precID < 6) {\n \t\tparts[maxID] = Math.round(\n \t\t\tparts[maxID] + parts[maxID + 1] / [12, 31, 24, 60, 60, 1000][maxID]\n \t\t);\n \t}\n+\twhile (!parts[maxID] && maxID > 0) maxID--;\n+\tminID < 0 && (minID = maxID);\n+\tmaxID = Math.min(Math.max(maxID, minID), precID);\n \treturn parts\n \t\t.slice(0, maxID + 1)\n \t\t.map((x, i) => {\n',
+    states: 4,
+    model: `import { formatDuration, formatDurationParts } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const nearMinute = () => {
+  tested = true;
+  result = formatDuration(60900, "s");
+  expected = "1 min, 1 s";
+};
+
+export const referenceTime = () => {
+  tested = true;
+  result = formatDuration(98765, "s");
+  expected = "1 min, 39 s";
+};
+
+export const detailAfterSummary = () => {
+  tested = true;
+  const parts = [0, 0, 0, 0, 1, 0, 900];
+  formatDurationParts(parts, "s");
+  result = formatDurationParts(parts, "t");
+  expected = "1 min, 900 ms";
+};
+
+export const roundedTime = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/date/src/format.ts b/packages/date/src/format.ts
+--- a/packages/date/src/format.ts
++++ b/packages/date/src/format.ts
+@@ -508,19 +508,19 @@
+  * @param prec
+  */
+ export const formatDurationParts = (parts: number[], prec: Precision = "s") => {
+-	const precID = __precisionToID(prec);
+-	let maxID = precID;
+-	while (!parts[maxID] && maxID > 0) maxID--;
+-	let minID = parts.findIndex((x) => x > 0);
+-	minID < 0 && (minID = maxID);
+-	maxID = Math.min(Math.max(maxID, minID), precID);
+-	if (minID <= precID && precID < 6) {
+-		parts[maxID] = Math.round(
+-			parts[maxID] + parts[maxID + 1] / [12, 31, 24, 60, 60, 1000][maxID]
+-		);
++	let maxID = __precisionToID(prec);
++	const minID = parts.findIndex((x) => x > 0);
++	const display = parts.slice(0, maxID + 1);
++	// Keep the requested unit for durations below that precision.
++	if (minID <= maxID) {
++		if (minID >= 0 && maxID < 6) {
++			display[maxID] = Math.round(
++				parts[maxID] + parts[maxID + 1] / [12, 31, 24, 60, 60, 1000][maxID]
++			);
++		}
++		while (maxID > 0 && !display[maxID]) maxID--;
+\x20	}
+-	return parts
+-		.slice(0, maxID + 1)
++	return display
+\x20		.map((x, i) => {
+\x20			let unit = LOCALE.units[__idToPrecision(i)];
+\x20			return x > 0
+`,
   },
   {
     name: "@thi.ng/date",
@@ -267673,21 +268054,86 @@ const STUDIES_47: NpmStudy[] = [
     example:
       "A circular map marker becomes solid when selected. The [circle API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/circle.ts#L8-L20) takes the same center and radius for filled and outline markers. At radius two, both ends of the horizontal diameter should stay two cells from the center when the marker fills in.",
     cause:
-      "For a horizontal offset of `d`, the fill loop draws `2 * d` cells and omits the right endpoint. The patch draws `2 * d + 1` cells. It draws the tips of a circle of radius 1 directly because `hline` uses the line style for a single cell.",
+      "The fill loop draws `2 * d` cells for a horizontal offset of `d`. That leaves out the right endpoint. The patch draws `2 * d + 1` cells and plots a lone cell directly. The character already contains its format, so the line drawing call adds no other format.",
     action: "solidMarker()",
     observation: "result",
     actual: "#### ",
     expected: "#####",
     invariant: "diameterMatchesRadius",
     property:
-      "`solidMarker` and `outlineMarker` draw markers with the same center and radius on separate canvases. `diameterMatchesRadius` checks the entire middle row for each fill mode.",
+      "The model checks the middle row of a filled circle and an outline with the same radius. It also redraws the right edge of a blue outline through a one-column clip. All three blue cells must keep format `5`. The patch leaves the initial check for a circle outside the clip unchanged.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <solidMarker>\n/\\ tested = TRUE\n/\\ result = "#### "\n/\\ expected = "#####"',
-    states: 3,
-    model:
-      'import { canvas, circle, formatCanvas } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const solidMarker = () => {\n  tested = true;\n  const c = canvas(5, 5);\n  circle(c, 2, 2, 2, "#", true);\n  result = formatCanvas(c).split("\\n")[2];\n  expected = "#####";\n};\n\nexport const outlineMarker = () => {\n  tested = true;\n  const c = canvas(5, 5);\n  circle(c, 2, 2, 2, "#", false);\n  result = formatCanvas(c).split("\\n")[2];\n  expected = "#   #";\n};\n\nexport const diameterMatchesRadius = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/packages/text-canvas/src/circle.ts b/packages/text-canvas/src/circle.ts\nindex b9886cc..14cee08 100644\n--- a/packages/text-canvas/src/circle.ts\n+++ b/packages/text-canvas/src/circle.ts\n@@ -57,8 +57,8 @@ export const circle = (\n \n \twhile (x <= y) {\n \t\tif (fill) {\n-\t\t\thline(canvas, cx - y, cy + x, y << 1, char, char, char);\n-\t\t\tx && hline(canvas, cx - y, cy - x, y << 1, char, char, char);\n+\t\t\thline(canvas, cx - y, cy + x, (y << 1) + 1, char, char, char);\n+\t\t\tx && hline(canvas, cx - y, cy - x, (y << 1) + 1, char, char, char);\n \t\t} else {\n \t\t\t$(cx - y, cy + x);\n \t\t\ty && $(cx + y, cy + x);\n@@ -77,9 +77,12 @@ export const circle = (\n \t\t}\n \t\tsum -= dx2;\n \t\tif (sum <= ymax) {\n-\t\t\tif (fill && x !== y) {\n-\t\t\t\thline(canvas, cx - x, cy - y, x << 1, char, char, char);\n-\t\t\t\ty && hline(canvas, cx - x, cy + y, x << 1, char, char, char);\n+\t\t\tif (fill && x === 0) {\n+\t\t\t\t$(cx, cy - y);\n+\t\t\t\t$(cx, cy + y);\n+\t\t\t} else if (fill && x !== y) {\n+\t\t\t\thline(canvas, cx - x, cy - y, (x << 1) + 1, char, char, char);\n+\t\t\t\ty && hline(canvas, cx - x, cy + y, (x << 1) + 1, char, char, char);\n \t\t\t}\n \t\t\ty--;\n \t\t\tymax -= dy2;\n",
+    states: 4,
+    model: `import { beginClip, canvas, circle, endClip, formatCanvas, getAt } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const solidMarker = () => {
+  tested = true;
+  const c = canvas(5, 5);
+  circle(c, 2, 2, 2, "#", true);
+  result = formatCanvas(c).split("\\n")[2];
+  expected = "#####";
+};
+
+export const outlineMarker = () => {
+  tested = true;
+  const c = canvas(5, 5);
+  circle(c, 2, 2, 2, "#", false);
+  result = formatCanvas(c).split("\\n")[2];
+  expected = "#   #";
+};
+
+export const repaintRightEdge = () => {
+  tested = true;
+  const c = canvas(5, 5, 2);
+  circle(c, 2, 2, 2, "#", false, 5);
+  beginClip(c, 4, 0, 1, 5);
+  circle(c, 2, 2, 2, "#", true, 5);
+  endClip(c);
+  result = [0, 1, 2, 3, 4].map((y) => getAt(c, 4, y) >>> 16).join(",");
+  expected = "2,5,5,5,2";
+};
+
+export const diameterMatchesRadius = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/text-canvas/src/circle.ts b/packages/text-canvas/src/circle.ts
+--- a/packages/text-canvas/src/circle.ts
++++ b/packages/text-canvas/src/circle.ts
+@@ -55,10 +55,16 @@
+\x20		oy < y2 &&
+\x20		(data[ox + oy * width] = <number>char!);
+\x20
++	// char already includes the format. A one-cell hline uses the line style.
++	const span = (d: number, oy: number) =>
++		d > 0
++			? hline(canvas, cx - d, oy, 2 * d + 1, char, char, char, 0)
++			: $(cx, oy);
++
+\x20	while (x <= y) {
+\x20		if (fill) {
+-			hline(canvas, cx - y, cy + x, y << 1, char, char, char);
+-			x && hline(canvas, cx - y, cy - x, y << 1, char, char, char);
++			span(y, cy + x);
++			x && span(y, cy - x);
+\x20		} else {
+\x20			$(cx - y, cy + x);
+\x20			y && $(cx + y, cy + x);
+@@ -78,8 +84,8 @@
+\x20		sum -= dx2;
+\x20		if (sum <= ymax) {
+\x20			if (fill && x !== y) {
+-				hline(canvas, cx - x, cy - y, x << 1, char, char, char);
+-				y && hline(canvas, cx - x, cy + y, x << 1, char, char, char);
++				span(x, cy - y);
++				y && span(x, cy + y);
+\x20			}
+\x20			y--;
+\x20			ymax -= dy2;
+`,
   },
   {
     name: "@thi.ng/text-canvas",
@@ -272664,13 +273110,13 @@ const STUDIES_54: NpmStudy[] = [
     file: "src/lv-LV.js",
     line: 72,
     project: "n2words",
-    title: "The Latvian formatter misspelled all three forms of sekstiljons",
+    title: "The Latvian formatter spelled 10²¹ as sikstiljons",
     summary:
       'In `n2words/lv-LV`, `toCardinal("1000000000000000000000")` returned `sikstiljons` for 10²¹. The Latvian name is `sekstiljons`.',
     example:
       "A storage chart spells out the byte count in a zettabyte. The [Dictionary of Contemporary Latvian](https://mlvv.tezaurs.lv/sekstiljons) explicitly defines `sekstiljons` as a one followed by 21 zeros. The [Latvian API](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/lv-LV.js#L361-L377) accepts exact decimal strings and the [supported range](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L155) extends to 10³⁰ − 1. The previous unit, an exabyte, already matches the [project's example](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/lv-LV.js#L74).",
     cause:
-      "The Latvian table uses `sikstiljon-` as the stem for all three forms of 10²¹. The patch changes it to `sekstiljon-` and preserves the endings and the rule that selects them.",
+      "The Latvian table starts all three forms of the word with `sikstiljon-`. The formatter picks the singular for one zettabyte. The patch changes the stem to `sekstiljon-` and leaves the endings and selection rule intact.",
     action: "zettabyte()",
     observation: "result",
     actual: "sikstiljons",

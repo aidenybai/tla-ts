@@ -14,7 +14,7 @@ describe("modules that the proofs of compiled specs extend", () => {
       const text = TLAPM_LIBRARY.get(library);
       return text === undefined ? undefined : { file: `${library}.tla`, source: text };
     }).flatMap((result) => result.obligations);
-    const reports = await proveObligations(obligations, { isProofOmitted: true });
+    const reports = await proveObligations(obligations, {});
     expect(reports.length).toBeGreaterThan(0);
     expect(
       reports.filter((report) => !["proved", "trivial"].includes(report.obligation.status ?? "")),

@@ -1,4 +1,9 @@
-import type { Definition, Expression, OperatorDefinition } from "../../ast";
+import {
+  isRecursiveConstruction,
+  type Definition,
+  type Expression,
+  type OperatorDefinition,
+} from "../../ast";
 import {
   addNames,
   applyOperators,
@@ -142,7 +147,7 @@ const writeFieldReads = (body: Expression): Expression => {
 };
 
 const isBuilding = (expression: Expression) =>
-  (expression.kind === "FunctionConstruction" && expression.isRecursive !== true) ||
+  (expression.kind === "FunctionConstruction" && !isRecursiveConstruction(expression)) ||
   expression.kind === "SetFilter" ||
   expression.kind === "SetMap" ||
   expression.kind === "Choose" ||
