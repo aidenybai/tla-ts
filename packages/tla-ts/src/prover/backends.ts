@@ -201,12 +201,12 @@ export const isBackend = (prover: string): prover is Backend =>
 const PROOF_MARKERS: Partial<Record<Backend, RegExp>> = {
   zenon: /^\(\* PROOF-FOUND \*\)/,
   isabelle: /^\(\(TLAPS SUCCESS\)\)/m,
-  ls4: /UNSAT/,
+  ls4: /^UNSAT\b/m,
 };
 
 // Deviation from tlapm: E and Zipperposition have their own status for axioms that contradict each other.
 const SMT_PROOF_MARKER =
-  /^unsat|SPASS beiseite: Proof found|SZS status (?:Theorem|ContradictoryAxioms)/m;
+  /^unsat\s*$|SPASS beiseite: Proof found|SZS status (?:Theorem|ContradictoryAxioms)/m;
 
 export const getVerdict = (backend: Backend, output: string): Verdict =>
   (PROOF_MARKERS[backend] ?? SMT_PROOF_MARKER).test(output)
