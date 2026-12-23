@@ -12497,6 +12497,85 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]);
   });
 
+  it.each([
+    [
+      "IsFiniteSet(((SUBSET {x}) \\cap (SUBSET {1, x})) \\X {1})",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 72 of module M: 1",
+        "|line 4, col 30 to line 4, col 71 of module M: 1",
+        "||line 4, col 31 to line 4, col 63 of module M: 1",
+        "|||line 4, col 32 to line 4, col 41 of module M: 1:1",
+        "||||line 4, col 39 to line 4, col 41 of module M: 1",
+        "|||line 4, col 50 to line 4, col 62 of module M: 1",
+        "||line 4, col 69 to line 4, col 71 of module M: 1",
+      ],
+    ],
+    [
+      "IsFiniteSet([((SUBSET {x}) \\cap (SUBSET {1, x})) -> {1, 2}])",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 77 of module M: 1",
+        "|line 4, col 30 to line 4, col 76 of module M: 1",
+        "||line 4, col 32 to line 4, col 64 of module M: 1",
+        "|||line 4, col 33 to line 4, col 42 of module M: 1:1",
+        "||||line 4, col 40 to line 4, col 42 of module M: 1",
+        "|||line 4, col 51 to line 4, col 63 of module M: 1",
+        "||line 4, col 70 to line 4, col 75 of module M: 1",
+      ],
+    ],
+    [
+      "IsFiniteSet([{1} -> ((SUBSET {x}) \\cap (SUBSET {1, x}))])",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 74 of module M: 1",
+        "|line 4, col 30 to line 4, col 73 of module M: 1",
+        "||line 4, col 31 to line 4, col 33 of module M: 1",
+        "||line 4, col 39 to line 4, col 71 of module M: 1",
+        "|||line 4, col 40 to line 4, col 49 of module M: 1:1",
+        "||||line 4, col 47 to line 4, col 49 of module M: 1",
+        "|||line 4, col 58 to line 4, col 70 of module M: 1",
+      ],
+    ],
+    [
+      "~IsFiniteSet(Seq(((SUBSET {x}) \\cap (SUBSET {1, x}))))",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 71 of module M: 1",
+        "|line 4, col 19 to line 4, col 71 of module M: 1",
+        "||line 4, col 31 to line 4, col 70 of module M: 1",
+        "|||line 4, col 36 to line 4, col 68 of module M: 1",
+        "||||line 4, col 37 to line 4, col 46 of module M: 1:1",
+        "|||||line 4, col 44 to line 4, col 46 of module M: 1",
+        "||||line 4, col 55 to line 4, col 67 of module M: 1",
+      ],
+    ],
+    [
+      "PrintT([([{1} -> 1..2] \\ {<<1>>}) -> {1, 2}])",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 62 of module M: 1",
+        "|line 4, col 25 to line 4, col 61 of module M: 1:4",
+        "||line 4, col 27 to line 4, col 49 of module M: 1",
+        "|||line 4, col 27 to line 4, col 39 of module M: 1:4",
+        "||||line 4, col 28 to line 4, col 30 of module M: 1",
+        "||||line 4, col 35 to line 4, col 38 of module M: 1",
+        "|||line 4, col 43 to line 4, col 49 of module M: 1",
+        "||||line 4, col 44 to line 4, col 48 of module M: 1:4",
+        "||line 4, col 55 to line 4, col 60 of module M: 1:3",
+      ],
+    ],
+  ])(
+    "counts what TLC draws to see whether a set operation in %s is empty",
+    async (predicate, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
   it("charges IsFiniteSet of Seq(S) the isFinite and isEmpty checks of S, as TLC's Sequences#isFinite does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS FiniteSets, Sequences\nVARIABLE x\nInit == x = FALSE\nNext == x' = IsFiniteSet(Seq(UNION {SUBSET {1}, {{2}}}))\n====",

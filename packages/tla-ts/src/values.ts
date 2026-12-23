@@ -6128,7 +6128,7 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
 };
 
 // TLC's isEmpty asks S \cup T, S \cap T, S \ T or { x \in S : p(x) } for its first element, which opens its enumerator.
-const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): boolean => {
+export const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): boolean => {
   if (!charges || typeof value !== "object") return isEmptySet(value);
   stopFirstAttempt();
   switch (value.kind) {
