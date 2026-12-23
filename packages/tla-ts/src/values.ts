@@ -5836,8 +5836,8 @@ interface ChargedLeafStream {
 
 interface ChargedProductStream {
   kind: "ChargedProduct";
-  node: number;
-  costModel: ValueCostModel;
+  node: number | undefined;
+  costModel: ValueCostModel | undefined;
   set: CartesianProduct;
   domain: Value[];
   parts: ChargedStream[];
@@ -5902,6 +5902,9 @@ export const getValueNode = (charges: ChargeTable, value: Value) => {
   }
 };
 
+const isCostedProduct = (charges: ChargeTable, value: CartesianProduct) =>
+  getValueNode(charges, value) !== undefined || value.cost?.charges !== undefined;
+
 const getChargedProduct = (charges: ChargeTable, value: Value) => {
   if (typeof value !== "object") return undefined;
   const product = getPredicatedProduct(value);
@@ -5961,9 +5964,7 @@ const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (value.kind !== "FunctionSet" && value.kind !== "RecordSet" && value.kind !== "ProductSet") {
     return true;
   }
-  return (
-    getValueNode(charges, value) === undefined || getChargedProduct(charges, value) !== undefined
-  );
+  return !isCostedProduct(charges, value) || getChargedProduct(charges, value) !== undefined;
 };
 
 const isChargedBase = (charges: ChargeTable, value: Value) =>
@@ -6059,9 +6060,8 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
     sets?.pop();
     return { kind: "ChargedUnioned", node, union: value, base, part };
   }
-  const product =
-    node === undefined || typeof value !== "object" ? undefined : getPredicatedProduct(value);
-  if (node !== undefined && product !== undefined) {
+  const product = typeof value === "object" ? getPredicatedProduct(value) : undefined;
+  if (product !== undefined && isCostedProduct(charges, product)) {
     sets?.push(product);
     const stream = openChargedProduct(charges, product, node);
     sets?.pop();
@@ -6130,13 +6130,13 @@ const hasChargedEmptySet = (charges: ChargeTable, sets: Value[]) => {
 const openChargedProduct = (
   charges: ChargeTable,
   value: CartesianProduct,
-  node: number,
+  node: number | undefined,
 ): ChargedStream => {
   if (shouldCheckProductEmptiness() && isChargedEmpty(charges, value)) return EMPTY_CHARGED_STREAM;
   const stream: ChargedProductStream = {
     kind: "ChargedProduct",
     node,
-    costModel: charges.costModels[node],
+    costModel: node === undefined ? undefined : charges.costModels[node],
     set: value,
     domain: [],
     parts: [],
@@ -6196,7 +6196,9 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
     case "ChargedProduct": {
       if (stream.isDone) return undefined;
       const elements = [...stream.current];
-      charges.secondary[stream.node] += Math.max(stream.parts.length, 1);
+      if (stream.node !== undefined) {
+        charges.secondary[stream.node] += Math.max(stream.parts.length, 1);
+      }
       stream.isDone = stream.parts.length === 0;
       for (let index = stream.parts.length - 1; index >= 0 && !stream.isDone; index--) {
         const element = getNextChargedElement(charges, stream.parts[index]);
@@ -6322,8 +6324,9 @@ const openChargedStream = (charges: ChargeTable, value: Value) => {
         ? isChargedOperation(charges, value)
         : value.kind === "Union"
           ? isChargedUnion(charges, value)
-          : getChargedProduct(charges, value) !== undefined &&
-            getValueNode(charges, value) !== undefined;
+          : isCartesianProduct(value) &&
+            isCostedProduct(charges, value) &&
+            getChargedProduct(charges, value) !== undefined;
   return hasStream ? openChargedPart(charges, value) : undefined;
 };
 
@@ -6405,9 +6408,9 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
         ? isChargedUnion(charges, value)
           ? value
           : undefined
-        : node === undefined
-          ? undefined
-          : getChargedProduct(charges, value);
+        : isCartesianProduct(value) && isCostedProduct(charges, value)
+          ? getChargedProduct(charges, value)
+          : undefined;
   if (drained === undefined) return undefined;
   const sets = setTrace.sets;
   sets?.push(value);
@@ -8334,6 +8337,20 @@ export const getDomain = (functionValue: Value): Value => {
 export const getDomainLikeTlc = (functionValue: FunctionValue | LazyFunctionValue) => {
   if (functionValue.kind === "Function" && functionValue.functionClass === undefined) {
     forgetWrittenOrder(functionValue);
+  }
+  if (
+    functionValue.kind === "LazyFunction" &&
+    functionValue.enumerated === undefined &&
+    isCountedLazyFunction(functionValue)
+  ) {
+    const domains = getLazyParameterDomains(functionValue);
+    // TLC's FcnLambdaValue#getDomain builds a product without a cost model, but its sets keep theirs.
+    if (domains) {
+      return createProductSet(domains, {
+        node: undefined,
+        charges: functionValue.costModel.charges,
+      });
+    }
   }
   return getDomain(functionValue);
 };
