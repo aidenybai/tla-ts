@@ -2146,6 +2146,25 @@ export const isSmall = (): boolean => total < ${most};
         );
       });
 
+      it("says so where an invariant reads what a method changes after the limit", () => {
+        const result = check(`let total = 0;
+export class Counter {
+  private count = 0;
+  increment(): void {
+    this.count += 1;
+  }
+  addToTotal(): void {
+    total += 1;
+  }
+}
+export const isSmall = () => total < 100;
+`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          " states of Counter: Counter.increment makes count larger at each call, so its states never end. It called Counter.addToTotal on every new instance but not in every later state, and Counter.increment in only some states, so it may have missed a fault\n",
+        );
+      });
+
       it("stops with an error where a temporal property needs the class's steps", () => {
         const result = check(
           getAdder(5000)
