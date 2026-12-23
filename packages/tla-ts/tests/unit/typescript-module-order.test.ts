@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -33,6 +34,8 @@ import {
   decodeParsedFileMeta,
   encodeCompiledFileUnit,
   encodeParsedFileMeta,
+  loadCachedDomTablesJson,
+  saveCachedDomTablesJson,
 } from "../../src/typescript/spec/module-unit";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem } from "../../src/typescript/system";
@@ -576,6 +579,93 @@ for (const size of [1, 2]) {
     }
   });
 
+  describe("keep the unit cache for its owner only", () => {
+    const withModel = (
+      run: (units: string, check: () => ReturnType<typeof spawnSync>, directory: string) => void,
+    ) => {
+      const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-owner-"));
+      const units = join(directory, "units");
+      try {
+        writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+        writeFileSync(join(directory, "main.mjs"), "export const value = 1;\n");
+        run(
+          units,
+          () =>
+            spawnSync(
+              "/bin/sh",
+              [
+                "-c",
+                'umask 0; exec "$@"',
+                "sh",
+                process.execPath,
+                join(PACKAGE, "dist/cli.js"),
+                "main.mjs",
+              ],
+              {
+                cwd: directory,
+                encoding: "utf8",
+                env: { ...process.env, TLA_TS_MODULE_UNITS: "1", TLA_TS_UNIT_DIR: units },
+              },
+            ),
+          directory,
+        );
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    };
+    const getMode = (path: string) => statSync(path).mode & 0o777;
+
+    it("creates directories and files that no other user can open", () => {
+      withModel((units, check) => {
+        const result = check();
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        const entries = readdirSync(units, { recursive: true, withFileTypes: true });
+        const getModes = (isFile: boolean) =>
+          entries
+            .filter((entry) => entry.isFile() === isFile)
+            .map((entry) => getMode(join(entry.parentPath, entry.name)));
+        expect(new Set([getMode(units), ...getModes(false)])).toEqual(new Set([0o700]));
+        expect(new Set(getModes(true))).toEqual(new Set([0o600]));
+      });
+    });
+
+    it.each([0o755, 0o770, 0o701])("writes nothing to a directory of mode %o", (mode) => {
+      withModel((units, check) => {
+        mkdirSync(units);
+        chmodSync(units, mode);
+        const result = check();
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect(readdirSync(units)).toEqual([]);
+        expect(getMode(units)).toBe(mode);
+      });
+    });
+
+    it("writes nothing through a symbolic link", () => {
+      withModel((units, check, directory) => {
+        const target = join(directory, "target");
+        mkdirSync(target, { mode: 0o700 });
+        symlinkSync(target, units);
+        const result = check();
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect(readdirSync(target)).toEqual([]);
+      });
+    });
+
+    it("reads nothing from a directory that other users can open", () =>
+      withIsolatedUnitDir((directory) => {
+        saveCachedDomTablesJson("key", '{"saved":true}');
+        const load = () => {
+          clearMemoryModuleUnits();
+          return loadCachedDomTablesJson("key");
+        };
+        expect(load()).toBe('{"saved":true}');
+        chmodSync(directory, 0o755);
+        expect(load()).toBeUndefined();
+        chmodSync(directory, 0o700);
+        expect(load()).toBe('{"saved":true}');
+      }));
+  });
+
   it("removes the two oldest builds beyond eight when a new build first writes its units", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-limit-"));
     const units = join(directory, "units");
@@ -591,6 +681,7 @@ for (const size of [1, 2]) {
     try {
       writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
       writeFileSync(join(directory, "main.mjs"), "export const value = 1;\n");
+      mkdirSync(units, { mode: 0o700 });
       const indices = Array.from({ length: 11 }, (_value, index) => index);
       for (const index of indices) {
         mkdirSync(getBuildDir(index), { recursive: true });
