@@ -1,10 +1,13 @@
 import { once } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect, it, onTestFinished } from "vite-plus/test";
 import { DIST_CLI, runTlapmIn } from "./cli-harness";
+
+const DIST_INDEX = join(DIST_CLI, "../index.js");
 
 const writeModule = (theorem: string) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-tlapm-backends-"));
@@ -59,20 +62,65 @@ it("runs the --solver command on the SMT input", () => {
   expect(readFileSync(join(directory, "input.smt"), "utf8")).toContain("(check-sat)");
 });
 
-it("stops the running prover when it is interrupted", async () => {
-  const directory = writeModule("THEOREM TRUE BY SMT");
-  const child = spawn(
-    process.execPath,
-    [DIST_CLI, "tlapm", "--solver", "echo $$ > pid; sleep 60; :", "M.tla"],
-    { cwd: directory, stdio: "ignore" },
+it("tries a prover that couldn't start again on the next run", () => {
+  const directory = writeModule("THEOREM TRUE BY Z3");
+  const environment = { PATH: `${directory}:/usr/bin:/bin` };
+  const args = ["--toolbox", "0", "0", "M.tla"];
+  const solver = join(directory, "z3");
+  writeFileSync(solver, "#!/missing/interpreter\n", { mode: 0o755 });
+  expect(getFields(runTlapmIn(directory, args, environment).stderr, "status")).toContain("failed");
+  writeFileSync(solver, "#!/bin/sh\necho unsat\n");
+  expect(getFields(runTlapmIn(directory, args, environment).stderr, "status")).toContain("proved");
+});
+
+it("lists the methods --method takes", () => {
+  const result = runTlapmIn(writeModule(""), ["--method", "help"]);
+  expect(result.status).toBe(0);
+  expect(result.stdout).toMatch(/^configured methods:\n\n {2}zenon {3}-- Zenon\n/);
+});
+
+it("moves a fingerprint file it can't read out of the way", () => {
+  const directory = writeModule("THEOREM TRUE OBVIOUS");
+  const path = ".tlacache/M.tlaps/fingerprints";
+  runTlapmIn(directory, ["M.tla"]);
+  const saved = readFileSync(join(directory, path));
+  writeFileSync(join(directory, path), saved.subarray(0, 40));
+  const result = runTlapmIn(directory, ["M.tla"]);
+  expect(result.status).toBe(0);
+  expect(result.stderr).toContain(
+    `Cannot load fingerprints file: corrupted fingerprint file, so moved fingerprints file by appending \`.corrupted\` (${path} -> ${path}.corrupted)`,
   );
+  expect(readFileSync(join(directory, path))).toHaveLength(saved.length);
+});
+
+const runUntilSolving = async (directory: string, args: string[]) => {
+  const child = spawn(process.execPath, args, {
+    cwd: directory,
+    env: { ...process.env, TMPDIR: directory, PATH: `${directory}:/usr/bin:/bin` },
+    stdio: "ignore",
+  });
   const readPid = () => Number(readFileSync(join(directory, "pid"), "utf8"));
   await expect.poll(readPid, { timeout: 10_000 }).toBeGreaterThan(0);
-  const solver = readPid();
+  return { child, solver: readPid() };
+};
+
+const PROVING_SCRIPT = `import { prove } from ${JSON.stringify(pathToFileURL(DIST_INDEX).href)};
+await prove({ source: "---- MODULE M ----\\nTHEOREM TRUE => FALSE OBVIOUS\\n====", backends: ["z3"] });`;
+
+it.each([
+  ["tla tlapm", [DIST_CLI, "tlapm", "--method", "z3", "M.tla"]],
+  ["a program that calls prove", ["--input-type=module", "--eval", PROVING_SCRIPT]],
+])("stops the running prover and removes its files when %s is interrupted", async (_name, args) => {
+  const directory = writeModule("THEOREM TRUE => FALSE OBVIOUS");
+  writeFileSync(join(directory, "z3"), `#!/bin/sh\necho $$ > ${directory}/pid\nsleep 60\n`, {
+    mode: 0o755,
+  });
+  const { child, solver } = await runUntilSolving(directory, args);
   child.kill("SIGTERM");
   await once(child, "exit");
   expect(child.signalCode).toBe("SIGTERM");
   await expect
     .poll(() => spawnSync("ps", ["-o", "stat=", "-p", String(solver)], { encoding: "utf8" }).stdout)
     .toMatch(/^(Z.*\n)?$/);
+  expect(readdirSync(directory).filter((name) => name.startsWith("tla-ts-"))).toEqual([]);
 });

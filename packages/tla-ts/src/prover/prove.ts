@@ -728,8 +728,7 @@ interface ObligationsOptions extends Partial<ProverSettings> {
   results?: Map<string, Map<string, ProofAttempt>>;
   isFingerprinted?: (obligation: PrintedObligation) => boolean;
   isProving?: boolean;
-  directory?: string;
-  isKeepingFiles?: boolean;
+  keptDirectory?: string;
 }
 
 export const proveObligations = async (
@@ -743,8 +742,7 @@ export const proveObligations = async (
     options.isProving === false
       ? undefined
       : (await import("./solve")).startSolving({
-          directory: options.directory,
-          isKeepingFiles: options.isKeepingFiles,
+          keptDirectory: options.keptDirectory,
           workers: options.workers,
           signal: options.signal,
         });
@@ -794,9 +792,8 @@ export const proveObligations = async (
     await Promise.all(run.running.values());
     await reportSettled();
   } finally {
-    solving?.stop();
+    solving?.close();
     await Promise.all(run.running.values());
-    solving?.dispose();
   }
   return reports;
 };

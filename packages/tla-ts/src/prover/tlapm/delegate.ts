@@ -1,12 +1,11 @@
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { TlaMissingBackendError, TlaProverError } from "../../errors";
-import { fileSystem } from "../../file-system";
 import { formatLocus, type PrintedObligation } from "../../obligations";
 import { TLAPS_WEBSITE } from "../backends";
 import { findTlapm } from "../find-solvers";
 import { makeProofObligation, type ProofObligation } from "../prove";
-import { runPipeline } from "../run-process";
+import { openWorkspace } from "../run-process";
 
 interface TlapmRequest {
   obligations: readonly PrintedObligation[];
@@ -39,6 +38,7 @@ const readMessages = (text: string): ToolboxMessage[] =>
 const getResult = (
   obligation: PrintedObligation,
   messages: readonly ToolboxMessage[],
+  failure: string | undefined,
 ): ProofObligation => {
   const proved = messages.find((message) => message.get("status") === "proved");
   if (proved !== undefined)
@@ -48,12 +48,15 @@ const getResult = (
     });
   if (messages.some((message) => message.get("status") === "trivial"))
     return makeProofObligation(obligation, { status: "trivial" as const });
+  const failed = messages.filter((message) => message.get("status") === "failed");
   return makeProofObligation(obligation, {
     status: "failed" as const,
-    reason: messages
-      .filter((message) => message.get("status") === "failed")
-      .map((message) => `${message.get("prover")} failed: ${message.get("reason")}`)
-      .join(", "),
+    reason:
+      failed.length === 0
+        ? `tlapm ${failure ?? "stopped"} before it finished this obligation`
+        : failed
+            .map((message) => `${message.get("prover")} failed: ${message.get("reason")}`)
+            .join(", "),
   });
 };
 
@@ -63,30 +66,26 @@ export const proveWithTlapm = async (request: TlapmRequest) => {
     throw new TlaMissingBackendError(
       `tlapm is not installed. Get TLAPS from ${TLAPS_WEBSITE} and put tlapm on the PATH.`,
     );
-  const directory = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-"));
+  const workspace = openWorkspace(request.signal);
   try {
-    for (const [name, source] of request.modules)
-      fileSystem.writeFileSync(join(directory, `${name}.tla`), source);
-    const result = await runPipeline(
-      [
-        {
-          path: tlapm,
-          args: [
-            "--toolbox",
-            "0",
-            "0",
-            "--threads",
-            String(request.workers ?? availableParallelism()),
-            "--cache-dir",
-            join(directory, ".tlacache"),
-            "-I",
-            directory,
-            join(directory, `${request.rootName}.tla`),
-          ],
-        },
-      ],
-      { isGroupKilled: true, signal: request.signal },
-    );
+    for (const [name, source] of request.modules) workspace.writeFile(`${name}.tla`, source);
+    const result = await workspace.run([
+      {
+        path: tlapm,
+        args: [
+          "--toolbox",
+          "0",
+          "0",
+          "--threads",
+          String(request.workers ?? availableParallelism()),
+          "--cache-dir",
+          join(workspace.directory, ".tlacache"),
+          "-I",
+          workspace.directory,
+          join(workspace.directory, `${request.rootName}.tla`),
+        ],
+      },
+    ]);
     const messages = Map.groupBy(readMessages(result.errorOutput), (message) =>
       [message.get("id"), message.get("loc")].join(" "),
     );
@@ -96,9 +95,9 @@ export const proveWithTlapm = async (request: TlapmRequest) => {
         throw new TlaProverError(
           `tlapm has no obligation ${obligation.id} at ${formatLocus(obligation.locus)}: ${result.errorOutput.trim() || result.output.trim()}`,
         );
-      return getResult(obligation, found);
+      return getResult(obligation, found, result.failure);
     });
   } finally {
-    fileSystem.rmSync(directory, { recursive: true, force: true });
+    workspace.close();
   }
 };

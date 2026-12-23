@@ -1,30 +1,49 @@
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { prove, type Backend, type ProveOptions } from "../../src";
-import { TlaMissingBackendError } from "../../src/errors";
+import { TlaMissingBackendError, TlaProverError } from "../../src/errors";
 import { findSolvers, findTlapsDirectories } from "../../src/prover/find-solvers";
 import { runPipeline } from "../../src/prover/run-process";
 
 const proveTheorem = async (
   theorem: string,
-  options: Pick<ProveOptions, "backends" | "signal"> = {},
+  options: Pick<ProveOptions, "backends" | "workers"> = {},
 ) => {
   const source = `---- MODULE M ----\nEXTENDS Naturals, TLAPS\nVARIABLE x\n${theorem}\n====\n`;
   const result = await prove({ source, ...options });
   return result.obligations.filter((obligation) => obligation.status !== "trivial");
 };
 
-const useTools = (tools: Record<string, string>) => {
+const useDirectory = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-backends-"));
   const originalPath = process.env.PATH;
   onTestFinished(() => {
     process.env.PATH = originalPath;
     rmSync(directory, { recursive: true });
   });
+  return directory;
+};
+
+const useTools = (tools: Record<string, string>) => {
+  const directory = useDirectory();
   for (const [name, path] of Object.entries(tools)) symlinkSync(path, join(directory, name));
   process.env.PATH = directory;
+};
+
+const useScripts = (scripts: Record<string, string>) => {
+  const directory = useDirectory();
+  for (const [name, script] of Object.entries(scripts))
+    writeFileSync(join(directory, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  process.env.PATH = [directory, "/usr/bin", "/bin"].join(delimiter);
+  return directory;
+};
+
+const isAlive = (pid: string) => {
+  const state = spawnSync("ps", ["-o", "stat=", "-p", pid.trim()], { encoding: "utf8" }).stdout;
+  return /^[^Z]/.test(state);
 };
 
 const getPath = (solver: "z3" | "cvc5") => {
@@ -139,6 +158,16 @@ describe("prove hands a module to tlapm", () => {
     ]);
   });
 
+  it("names the obligation tlapm was checking when it died", async () => {
+    useScripts({
+      tlapm:
+        "printf '@!!BEGIN\\n@!!type:obligation\\n@!!id:1\\n@!!loc:4:14:4:21\\n@!!status:to be proved\\n@!!END\\n' >&2; kill -9 $$",
+    });
+    expect(await proveTheorem("THEOREM TRUE OBVIOUS", { backends: "tlapm" })).toMatchObject([
+      { reason: "tlapm was killed by SIGKILL before it finished this obligation" },
+    ]);
+  });
+
   it("reports the obligations tlapm fails", async () => {
     expect(await proveTheorem("THEOREM x = 1 BY Zenon", { backends: "tlapm" })).toMatchObject([
       { status: "failed", reason: expect.stringContaining("zenon failed") },
@@ -162,6 +191,30 @@ describe("prove finds the installed backends", () => {
       new TlaMissingBackendError(
         "cvc5 is not installed. Get it from https://github.com/cvc5/cvc5/releases and put it on the PATH.",
       ),
+    );
+  });
+
+  it("skips a PATH directory it can't read", async () => {
+    const directory = useDirectory();
+    chmodSync(directory, 0o600);
+    process.env.PATH = [directory, process.env.PATH].join(delimiter);
+    expect(await proveTheorem("THEOREM x = x OBVIOUS")).toMatchObject([{ status: "proved" }]);
+  });
+
+  it.each([
+    [{ workers: Number.NaN }, "workers must be a positive integer, not NaN"],
+    [{ workers: 0 }, "workers must be a positive integer, not 0"],
+    [
+      { backends: [{ name: "z3" as const, timeLimitMs: Number.NaN }] },
+      "timeLimitMs must be a positive number, not NaN",
+    ],
+    [
+      { backends: [{ name: "z3" as const, timeLimitMs: 0 }] },
+      "timeLimitMs must be a positive number, not 0",
+    ],
+  ])("rejects the options %o", async (options, message) => {
+    await expect(proveTheorem("THEOREM TRUE OBVIOUS", options)).rejects.toThrow(
+      new TlaProverError(message),
     );
   });
 
@@ -208,6 +261,54 @@ describe("prove finds the installed backends", () => {
   });
 });
 
+describe("prove survives solvers that misbehave", () => {
+  it("doesn't take a message that starts with unsat for a proof", async () => {
+    useScripts({ z3: "echo 'unsatisfied dependency: libgmp'; exit 127" });
+    expect(await proveTheorem("THEOREM x = 1 OBVIOUS", { backends: ["z3"] })).toMatchObject([
+      {
+        status: "failed",
+        reason: "z3 exited with code 127: unsatisfied dependency: libgmp",
+      },
+    ]);
+  });
+
+  it("doesn't trust LS4 once ptl_to_trp has failed", async () => {
+    useScripts({ ptl_to_trp: "echo 'and(['; exit 1", ls4: "echo UNSAT" });
+    expect(await proveTheorem("THEOREM [](x = 1) BY PTL")).toMatchObject([
+      { status: "failed", reason: "ls4 exited with code 1: UNSAT" },
+    ]);
+  });
+
+  it("kills what a solver's wrapper script started", async () => {
+    const directory = useScripts({ z3: `sleep 60 & echo $! > "$(dirname "$0")/pid"; wait` });
+    expect(
+      await proveTheorem("THEOREM x = 1 OBVIOUS", { backends: [{ name: "z3", timeLimitMs: 300 }] }),
+    ).toMatchObject([{ reason: "z3 timed out after 0.3 s" }]);
+    expect(isAlive(readFileSync(join(directory, "pid"), "utf8"))).toBe(false);
+  });
+
+  it("runs many proofs at once without a listener warning", async () => {
+    useScripts({ z3: "echo unsat" });
+    const warnings: string[] = [];
+    const onWarning = (warning: Error) => warnings.push(warning.message);
+    process.on("warning", onWarning);
+    onTestFinished(() => {
+      process.removeListener("warning", onWarning);
+    });
+    const limit = process.getMaxListeners();
+    const proofs = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        proveTheorem("THEOREM x = 1 OBVIOUS", { backends: ["z3"], workers: 12 }),
+      ),
+    );
+    expect(proofs.flat().map((obligation) => obligation.status)).toEqual(
+      Array(12).fill("proved"),
+    );
+    expect(warnings).toEqual([]);
+    expect(process.getMaxListeners()).toBe(limit);
+  });
+});
+
 describe("runPipeline controls the processes it starts", () => {
   const run = (script: string) => ({ path: "/bin/sh", args: ["-c", script] });
 
@@ -217,14 +318,25 @@ describe("runPipeline controls the processes it starts", () => {
     expect(result.timeUsedMs).toBeLessThan(5000);
   });
 
-  it("kills what a shell command started", async () => {
-    const result = await runPipeline([run("sleep 60 & echo $!; wait")], {
-      timeLimitMs: 200,
-      isGroupKilled: true,
+  it("kills what a command leaves running", async () => {
+    const result = await runPipeline([run("sleep 60 & echo $!")], {});
+    expect(result.failure).toBeUndefined();
+    expect(isAlive(result.output)).toBe(false);
+  });
+
+  it("keeps an answer that Node hears of after the time limit", async () => {
+    const running = runPipeline([run("echo done")], { timeLimitMs: 300 });
+    const end = performance.now() + 500;
+    while (performance.now() < end);
+    expect(await running).toMatchObject({ isTimedOut: false, output: "done\n" });
+  });
+
+  it("stops a command that never stops writing", async () => {
+    const result = await runPipeline([run("yes")], {});
+    expect(result).toMatchObject({
+      isTruncated: true,
+      failure: "wrote more than 268435456 bytes",
     });
-    await expect
-      .poll(() => runPipeline([run(`ps -o stat= -p ${result.output.trim()} | grep -v Z`)], {}))
-      .toMatchObject({ output: "" });
   });
 
   it("kills a process when its signal aborts", async () => {
@@ -240,6 +352,7 @@ describe("runPipeline controls the processes it starts", () => {
       output: "input\n",
       errorOutput: "why\n",
       failure: "exited with code 3",
+      isTruncated: true,
     });
   });
 

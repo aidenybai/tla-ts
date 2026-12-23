@@ -1,10 +1,14 @@
-import { availableParallelism, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { TlaProverError } from "../errors";
+import { availableParallelism } from "node:os";
+import { join } from "node:path";
 import { fileSystem } from "../file-system";
 import { getVerdict, SOLVERS, type Backend, type Decision, type InstalledSolver } from "./backends";
 import { findSolvers } from "./find-solvers";
-import { quoteShellArgument, runPipeline, type Command, type ProcessResult } from "./run-process";
+import {
+  openWorkspace,
+  quoteShellArgument,
+  type Command,
+  type ProcessResult,
+} from "./run-process";
 
 export type SolverLaunch = InstalledSolver | { kind: "shell"; command: string };
 
@@ -17,8 +21,7 @@ interface SolveRequest {
 }
 
 interface SolvingOptions {
-  directory?: string;
-  isKeepingFiles?: boolean;
+  keptDirectory?: string;
   workers?: number;
   signal?: AbortSignal;
 }
@@ -32,7 +35,7 @@ const getCommands = (launch: SolverLaunch, path: string): Command[] =>
         environment: command.getEnvironment?.(launch.paths[index]),
       }));
 
-const getFirstLine = (text: string) => /\S.*/.exec(text)?.[0];
+const getFirstLine = (text: string) => /\S.{0,499}/.exec(text)?.[0];
 
 // Isabelle prints its errors after "***", below a banner and the theories it loads.
 const ISABELLE_ERROR = /^\*{3} (.*?)(?: \(line .*)?:?$/m;
@@ -46,30 +49,17 @@ const describeFailure = (result: ProcessResult) => {
 };
 
 export const startSolving = (options: SolvingOptions) => {
-  const stopping = new AbortController();
-  const signal = options.signal
-    ? AbortSignal.any([options.signal, stopping.signal])
-    : stopping.signal;
-  const stop = () => stopping.abort();
-  process.once("exit", stop);
-  const directory = resolve(options.directory ?? fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-")));
+  const workspace = openWorkspace(options.signal);
+  const keep = (file: string, text: string) => {
+    if (options.keptDirectory !== undefined)
+      fileSystem.writeFileSync(join(options.keptDirectory, file), text);
+  };
   const solve = async (request: SolveRequest): Promise<Decision> => {
-    const path = join(directory, request.file);
-    fileSystem.writeFileSync(path, request.text);
-    const result = await runPipeline(getCommands(request.launch, path), {
-      isGroupKilled: request.launch.kind === "shell",
-      timeLimitMs: request.timeLimitMs,
-      signal,
-    })
-      .catch((error: unknown) => {
-        if (signal.aborted || !(error instanceof Error)) throw error;
-        throw new TlaProverError(error.message, error);
-      })
-      .finally(() => {
-        if (!options.isKeepingFiles) fileSystem.rmSync(path);
-      });
-    if (options.isKeepingFiles) fileSystem.writeFileSync(`${path}.out`, result.output);
-    const verdict = result.isTimedOut ? "unknown" : getVerdict(request.backend, result.output);
+    const path = workspace.writeFile(request.file, request.text);
+    keep(request.file, request.text);
+    const result = await workspace.run(getCommands(request.launch, path), request.timeLimitMs);
+    keep(`${request.file}.out`, result.output);
+    const verdict = result.isTruncated ? "unknown" : getVerdict(request.backend, result.output);
     return {
       verdict,
       output: result.output,
@@ -84,16 +74,10 @@ export const startSolving = (options: SolvingOptions) => {
         : result.timeUsedMs,
     };
   };
-  const dispose = () => {
-    process.removeListener("exit", stop);
-    if (options.directory === undefined)
-      fileSystem.rmSync(directory, { recursive: true, force: true });
-  };
   return {
     solvers: findSolvers(process.env),
     workers: options.workers ?? availableParallelism(),
     solve,
-    stop,
-    dispose,
+    close: workspace.close,
   };
 };

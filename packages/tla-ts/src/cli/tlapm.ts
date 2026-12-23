@@ -472,7 +472,6 @@ interface ProvingSettings {
   printing: PrinterOptions;
   isKeepingFiles: boolean;
   smtCommand: string | undefined;
-  signal: AbortSignal;
 }
 
 const proveModule = async (
@@ -493,10 +492,8 @@ const proveModule = async (
       onInput: (file: string, text: string) =>
         fileSystem.writeFileSync(`${directory}/${file}`, text),
     }),
-    directory,
-    isKeepingFiles: settings.isKeepingFiles,
+    keptDirectory: settings.isKeepingFiles ? directory : undefined,
     smtCommand: settings.smtCommand,
-    signal: settings.signal,
     onReport: (report, obligation) => {
       for (const attempt of report.attempts) {
         if (attempt.kind === "decided") process.stdout.write(attempt.errorOutput);
@@ -560,7 +557,7 @@ const DEBUG_FLAGS = new Set([
   "smarter_types",
 ]);
 
-const runTlapmUntil = async (args: string[], signal: AbortSignal) => {
+export const runTlapm = async (args: string[]) => {
   const parsed = TLAPM_COMMAND.parse(args);
   const isProcessing = !parsed.has("-N") && !parsed.has("--summary");
   const debugFlags = new Set<string>();
@@ -723,7 +720,6 @@ const runTlapmUntil = async (args: string[], signal: AbortSignal) => {
     printing,
     isKeepingFiles: debugFlags.has("tempfiles"),
     smtCommand,
-    signal,
   };
   const statuses: number[] = [];
   for (const module of modules) {
@@ -795,18 +791,4 @@ const runTlapmUntil = async (args: string[], signal: AbortSignal) => {
     Object.values(STRICT_EXIT_STATUS).find((status) => statuses.includes(status)) ??
     EXIT_STATUS.success
   );
-};
-
-export const runTlapm = async (args: string[]) => {
-  const stopping = new AbortController();
-  const stop = (signal: NodeJS.Signals) => {
-    stopping.abort();
-    process.kill(process.pid, signal);
-  };
-  process.once("SIGINT", stop).once("SIGTERM", stop);
-  try {
-    return await runTlapmUntil(args, stopping.signal);
-  } finally {
-    process.removeListener("SIGINT", stop).removeListener("SIGTERM", stop);
-  }
 };
