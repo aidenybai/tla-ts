@@ -6345,7 +6345,7 @@ index 6e14711..0307909 100644
     example:
       "A reminder starts on January 1. Adding `dayjs.duration({ weeks: 1 })` should move it to January 8. It stayed on January 1. Passing seven days instead moved it to January 8.",
     cause:
-      "The duration plugin stores weeks separately from days. Its date arithmetic read the days and skipped the weeks. The patch adds seven days for each explicit week. It leaves durations already expressed in days alone.",
+      "The duration plugin stores weeks separately from days. Its date arithmetic read the days and skipped the weeks. The patch adds seven days for each explicit week. It leaves durations already expressed in days alone.\n\nThe patch uses the sign Day.js stores. Its parser already reads `-P1W` as positive and `P-1W` as negative. With the patch, adding the first moves a date forward seven days. Adding the second moves it back seven days.",
     action: "move(false, false)",
     observation: "days",
     actual: 0,
@@ -6535,7 +6535,7 @@ index 5aaacee..a55a3b2 100644
     example:
       'The first alternative allows no stable release. The second allows `2.0.0`, so `satisfies("2.0.0", ">1.0.0 <1.0.1 || 2.0.0")` returns `true`.',
     cause:
-      "`minVersion` chose the lowest candidate before checking whether the range allowed it. It picked `1.0.1`, rejected it and stopped. The patch checks each candidate before it can replace the current minimum.",
+      "`minVersion` chose the lowest candidate before checking whether the range allowed it. It picked `1.0.1`, rejected it and stopped. The patch checks each candidate before it can replace the current minimum.\n\nThe patch leaves the candidate list unchanged. For `>1.0.0 <1.0.1-beta || 2.0.0`, it returns `2.0.0` even though `1.0.1-0` satisfies the range. The model covers stable releases.",
     action: "choose(false, false)",
     observation: "minimum",
     actual: "none",
@@ -7283,7 +7283,7 @@ index 2e0d682..904cba9 100755
     example:
       "With linear interpolation, the 50th percentile lies halfway between `2` and `4`, at `3`. The 75th percentile lies three quarters of the way between them, at `3.5`.",
     cause:
-      "The code interpolated only if the next score was strictly before the end of the array. That skipped the final pair, which is the only pair for two scores. The patch checks the first and last ranks directly. For a rank between them it uses the scores on either side, including the last pair.",
+      "The code interpolates only when the upper score comes before the end of the array. That skips the last pair. With two scores, it skips the only pair.\n\nThe patch uses both scores when the requested percentile falls between them. It returns the score itself when the requested fraction matches a rank exactly. For example, multiplying `7 / 25` by `25` in JavaScript gives `7.000000000000001`. Checking the fraction before interpolation keeps a large gap after the eighth score from changing the result.\n\nFor scores with opposite signs, the patch weights the scores separately. Subtracting `-1e308` from `1e308` would otherwise overflow.\n\nIn exclusive mode, four scores cover ranks from `1 / 5` through `4 / 5`. For `[1, 2, 3, 4]`, the patch returns `NaN` at `0.9`, where the original returned `4`.",
     action: "score(50, false)",
     observation: "percentile",
     actual: 2,
@@ -7311,10 +7311,10 @@ export const score = (rank: 50 | 75, reverse: boolean) => {
 
 export const interpolatesLastPair = () => percentile === expected;`,
     patch: `diff --git a/src/vector.js b/src/vector.js
-index 9a1e812..89e1aa4 100644
 --- a/src/vector.js
 +++ b/src/vector.js
-@@ -330,12 +330,17 @@ jStat.quantiles = function quantiles(arr, quantilesArray, alphap, betap) {
+@@ -329,14 +329,25 @@
+ // Passing true for the exclusive parameter excludes both endpoints of the range.
  jStat.percentile = function percentile(arr, k, exclusive) {
    var _arr = arr.slice().sort(ascNum);
 -  var realIndex = k * (_arr.length + (exclusive ? 1 : -1)) + (exclusive ? 0 : 1);
@@ -7327,19 +7327,49 @@ index 9a1e812..89e1aa4 100644
 -  }
 +  var count = _arr.length;
 +  var intervals = exclusive ? count + 1 : count - 1;
-+  var first = exclusive ? 1 / intervals : 0;
-+  var last = exclusive ? count / intervals : 1;
-+  if (k < first || k > last) return NaN;
-+  if (k === first) return _arr[0];
-+  if (k === last) return _arr[count - 1];
++  var offset = exclusive ? 1 : 0;
++  if (exclusive && (k < 1 / intervals || k > count / intervals)) return NaN;
++  if (!count || !(k >= 0 && k <= 1)) return NaN;
++  if (count === 1) return _arr[0];
 +
-+  var position = k * intervals - (exclusive ? 1 : 0);
-+  var index = Math.floor(position);
-+  var frac = position - index;
-+  if (!frac) return _arr[index];
-+  return _arr[index] + frac * (_arr[index + 1] - _arr[index]);
++  // Multiplication can move an exact rank slightly into the next interval.
++  var rank = k * intervals;
++  var nearest = Math.round(rank);
++  if (k === nearest / intervals) return _arr[nearest - offset];
++
++  var lower = Math.floor(rank);
++  var frac = rank - lower;
++  var left = _arr[lower - offset];
++  var right = _arr[lower - offset + 1];
++  if (!frac) return left;
++  if (left < 0 && right > 0) return (1 - frac) * left + frac * right;
++  return left + frac * (right - left);
  }
 \x20
+ // The percentile rank of score in a given array. Returns the percentage
+diff --git a/test/vector/percentile-test.js b/test/vector/percentile-test.js
+--- a/test/vector/percentile-test.js
++++ b/test/vector/percentile-test.js
+@@ -9,6 +9,19 @@
+   'percentile': {
+     'topic': function() {
+       return jStat;
++    },
++    'interpolates the last pair of scores': function(jStat) {
++      assert.strictEqual(jStat.percentile([2, 4], 0.5), 3);
++      assert.strictEqual(jStat.percentile([4, 2], 0.75), 3.5);
++      assert.strictEqual(jStat.percentile([4, 2], 0.5, true), 3);
++    },
++    'keeps an exact rank next to a large gap': function(jStat) {
++      var scores = [];
++      for (var i = 0; i < 26; i++) scores.push(i < 8 ? 1 : 1e16);
++      assert.strictEqual(jStat.percentile(scores, 7 / 25), 1);
++    },
++    'interpolates opposite signs without overflowing': function(jStat) {
++      assert.strictEqual(jStat.percentile([-1e308, 1e308], 0.5), 0);
+     },
+     '30th percentile of the list in the range': function(jStat) {
+       assert.deepEqual(jStat.percentile([1, 2, 3, 4], 0.3), 1.9);
 `,
   },
   {
@@ -8039,7 +8069,7 @@ index 2ea7f1a..ec38837 100644
     example:
       "The first playlist has one track that links to itself. The second plays an intro, then repeats its second track. Comparing the second playlist with the first gave `true`. Swapping the arguments gave `false`.",
     cause:
-      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The proposed patch treats the playlists as different. It checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.\n\nThe patch below targets `4a4019e`. It scans both arrays. Comparing equal objects nested 128 levels deep took 30% longer with the patch in two Node 26.15.1 runs. The tests alternated the original and patched versions across 19 paired batches in one run and 11 in the other. Other processes ran during both tests.\n\nThe [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) uses a `Map` with an array fallback. I tested a second map for reverse lookups on that revision. In 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects, the median slowdown was 31%. The patch below does not apply to that revision.",
+      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The proposed patch treats the playlists as different. When the comparison reaches the cycle check, the patch looks for a repeat on both paths. It accepts a repeat only if it finds the same pair at the same position. Identical references still compare equal before the cycle check.\n\nThe patch below targets `4a4019e`. It scans both arrays. Comparing equal objects nested 128 levels deep took 30% longer with the patch in two Node 26.15.1 runs. The tests alternated the original and patched versions across 19 paired batches in one run and 11 in the other. Other processes ran during both tests.\n\nThe [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) uses a `Map` with an array fallback. I tested a second map for reverse lookups on that revision. In 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects, the median slowdown was 31%. The patch below does not apply to that revision.",
     action: "compare(true, false)",
     observation: "forward",
     actual: true,
@@ -238038,7 +238068,7 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "Parse the same document twice. On the second result, `file.stringify()` throws and `file.language` is `undefined`. The [README](https://github.com/jonschlinkert/gray-matter/blob/e54a33b394e14a1808b88f939507f374552906e4/README.md?plain=1#L149-L151) lists `file.language`, `file.matter` and `file.stringify` as properties of the returned object. See [issue #174](https://github.com/jonschlinkert/gray-matter/issues/174) and [issue #124](https://github.com/jonschlinkert/gray-matter/issues/124). [Pull request #198](https://github.com/jonschlinkert/gray-matter/pull/198) also defines `matter` and `language` on the copy.",
     cause:
-      "On a cache hit, `matter` copies the cached file with `Object.assign`. That skips the non-enumerable properties `matter`, `language` and `stringify`. The patch defines `matter` and `language` on the copy and gives it a `stringify` method that serializes the copy itself.",
+      "On a cache hit, `matter` copies the cached file with `Object.assign`. That skips the non-enumerable properties `matter`, `language` and `stringify`. The patch defines `matter` and `language` on the copy and gives it a `stringify` method that serializes the copy itself.\n\nRestoring `language` alone can change the output of `matter.stringify`. For example, a cached file with `language` set to `yaml` can override a request for JSON. The patch gives the explicit option priority on both the first parse and a cache hit. It tries the exact engine name first, then lowercase. A second call still works after you request `JSON`.\n\nThe copy remains shallow. Editing a nested field in `file.data` can still change the cached data.",
     action: "checkSecondCall()",
     observation: "secondMatter",
     actual: "missing",
@@ -238051,8 +238081,45 @@ const STUDIES_12: NpmStudy[] = [
     states: 2,
     model:
       'import buffer from "./node_modules/buffer/index.js";\nimport matter from "./module.js";\n\nObject.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, configurable: true, writable: true });\n\nlet tested = false;\nlet firstMatter = "";\nlet secondMatter = "";\nlet secondLanguage = "";\nlet secondStringify = "";\n\nexport const checkSecondCall = () => {\n  if (tested) return;\n  const source = "---\\ntitle: Home\\n---\\nbody";\n  const first = matter(source);\n  const second = matter(source);\n  tested = true;\n  firstMatter = first.matter ?? "missing";\n  secondMatter = second.matter ?? "missing";\n  secondLanguage = second.language ?? "missing";\n  secondStringify = typeof second.stringify;\n};\n\nexport const keepsFileProperties = () =>\n  !tested || (secondMatter === firstMatter && secondLanguage === "yaml" && secondStringify === "function");',
-    patch:
-      "diff --git a/index.js b/index.js\nindex 7d49331..5578fbd 100644\n--- a/index.js\n+++ b/index.js\n@@ -36,9 +36,17 @@ function matter(input, options) {\n \n   if (!options) {\n     if (cached) {\n-      file = Object.assign({}, cached);\n-      file.orig = cached.orig;\n-      return file;\n+      const copy = Object.assign({}, cached);\n+      copy.orig = cached.orig;\n+      utils.define(copy, 'language', cached.language);\n+      utils.define(copy, 'matter', cached.matter);\n+      utils.define(copy, 'stringify', function(data, options) {\n+        if (options && options.language) {\n+          copy.language = options.language;\n+        }\n+        return stringify(copy, data, options);\n+      });\n+      return copy;\n     }\n \n     // only cache if there are no options passed. if we cache when options\n",
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -36,9 +36,17 @@ function matter(input, options) {
+\x20
+   if (!options) {
+     if (cached) {
+-      file = Object.assign({}, cached);
+-      file.orig = cached.orig;
+-      return file;
++      const copy = Object.assign({}, cached);
++      copy.orig = cached.orig;
++      utils.define(copy, 'language', cached.language);
++      utils.define(copy, 'matter', cached.matter);
++      utils.define(copy, 'stringify', function(data, options) {
++        if (options && options.language) {
++          copy.language = options.language;
++        }
++        return stringify(copy, data, options);
++      });
++      return copy;
+     }
+\x20
+     // only cache if there are no options passed. if we cache when options
+diff --git a/lib/stringify.js b/lib/stringify.js
+--- a/lib/stringify.js
++++ b/lib/stringify.js
+@@ -26,7 +26,8 @@ module.exports = function(file, data, options) {
+     data = opts.data;
+   }
+\x20
+-  const language = file.language || opts.language;
+-  const engine = getEngine(language, opts);
++  const requested = options && (options.language || options.lang);
++  const language = requested || file.language || opts.language;
++  const engine = getEngine(opts.engines[language] ? language : language.toLowerCase(), opts);
+   if (typeof engine.stringify !== 'function') {
+     throw new TypeError('expected "' + language + '.stringify" to be a function');
+`,
   },
   {
     name: "gray-matter",
@@ -239767,7 +239834,7 @@ diff --git a/tests/tests.js b/tests/tests.js
     example:
       "An update replaces an object field with a `Date` or `RegExp`, but the merge keeps the old object. The [default merge rules](https://github.com/fastify/deepmerge/blob/df35b3343f71031f4766bd437f8242af1792175d/README.md#L148) exclude native `Date` and `RegExp` objects from merging. The [date replacement test](https://github.com/fastify/deepmerge/blob/df35b3343f71031f4766bd437f8242af1792175d/test/index.test.js#L398-L417) treats dates like primitives.",
     cause:
-      "`_deepmerge` checks whether the target is mergeable and assumes the source is too. It finds no enumerable keys on `new Date(5)` and keeps the target's `year` field. The patch returns the source when it isn't mergeable.\n\nIn two runs of 24 and 30 rounds, the patch used 30% and 22% less CPU time for the Date example. Merging flat objects used 2.9% and 2.8% more. These are median changes against two unmodified copies in Node 26.15.1.",
+      "`_deepmerge` checks whether the target is mergeable and assumes the source is too. It finds no enumerable keys on `new Date(5)` and keeps the target's `year` field. The patch returns the source when it isn't mergeable.\n\nThe example uses a date from the same JavaScript realm. The default check still treats a date from another realm as a mergeable object. If you supply a custom `isMergeableObject`, the merge and clone steps can each call it for the same source.\n\nIn two runs of 24 and 30 rounds, the patch used 30% and 22% less CPU time for the Date example. Merging flat objects used 2.9% and 2.8% more. These are median changes against two unmodified copies in Node 26.15.1.",
     action: "check()",
     observation: "kind",
     actual: "[object Object]",
@@ -242153,7 +242220,7 @@ index 991b7dd..269626a 100644
     expected: "U+20AC",
     invariant: "keepsSplitCharacter",
     property:
-      'The model uses the `buffer` package for the global `Buffer`. `checkSplitCharacter` writes `["€"]` with each byte of `€` in its own chunk and records the emitted string\'s code points and any error. `checkWholeCharacter` writes the three bytes in one chunk as a control. `keepsSplitCharacter` requires `U+20AC` from both.',
+      "The model uses the `buffer` package for the global `Buffer`. `checkSplitCharacter` writes `[\"€\"]` with each byte of `€` in its own chunk. It records the emitted string's code points and any error. `checkWholeCharacter` writes the three bytes together.\n\nAfter the split write, `keepsSplitCharacter` requires `U+20AC`. For the whole write, it accepts `U+20AC` or the initial empty string. The invariant doesn't check the error message. A separate Node replay returned `U+20AC` for both writes after the patch.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n/\\ error = ""\n/\\ wholeValue = ""\n\nState 2: <checkSplitCharacter>\n/\\ tested = TRUE\n/\\ value = ""\n/\\ error = "Invalid UTF-8 character at position 0 in state STRING1"\n/\\ wholeValue = ""',
     states: 4,
@@ -243009,7 +243076,7 @@ const STUDIES_14: NpmStudy[] = [
     example:
       'The move replaces the `name` object with `"Ada"`. Applying the inverse produces `{ user: { name: { user: { name: { first: "Ada" }, id: 7 } }, id: 7 } }`. The README says the returned operations "will revert the provided list with JSON Patch operations when applied". The upstream tests for replacing a parent with its child cover only moves to the root.',
     cause:
-      "When a child replaces its parent, `revertMove` restores the entire document at the target path. That works only at the root. The patch uses `getIn(document, path)` to restore the original parent. At an array index, the move inserts the child before its parent. The inverse removes that entry and adds the child back at its original path. A reverse move would target a descendant of its source, which [the JSON Patch move rule](https://www.rfc-editor.org/rfc/rfc6902.html#section-4.4) forbids.\n\nThe array case now needs two operations. In a 21-round run in Node 26.15.1, building that inverse took 24% more CPU time. The object example showed no consistent slowdown.",
+      'When a child replaces its parent, `revertMove` restores the entire document at the target path. That works only at the root. The patch uses `getIn(document, path)` to restore the original parent. At an array index, the move inserts the child before its parent. The inverse removes that entry and adds the child back at its original path. A reverse move would target a descendant of its source, which [the JSON Patch move rule](https://www.rfc-editor.org/rfc/rfc6902.html#section-4.4) forbids.\n\nThe array case now needs two operations. In a 21-round run in Node 26.15.1, building that inverse took 24% more CPU time. The object example showed no consistent slowdown.\n\nAn object key named `-` still breaks the round trip. For `[{"-":5}]`, moving `/0/-` to `/0` gives `[5,{}]`. The patch generates the inverse paths `/0` and `/0/-`, but the library interprets the final `-` as an array position. It restores `{"undefined":5}` inside the array.',
     action: "revertMoveToParent()",
     observation: "restored",
     actual: '{"user":{"name":{"user":{"name":{"first":"Ada"},"id":7}},"id":7}}',
@@ -243435,7 +243502,7 @@ const STUDIES_15: NpmStudy[] = [
     example:
       "The pattern for `-10` through `-01` rejected every two-digit value in the range and accepted three-digit forms such as `-005`. The [README](https://github.com/micromatch/to-regex-range/blob/1191a52afa82f52983e684ceeb8f8d3a150fa881/README.md#optionsrelaxzeros) says strict mode matches the padded width of the bounds. For `-0010` through `0010`, it accepts `-0010` and rejects `-010`. [PR #28](https://github.com/micromatch/to-regex-range/pull/28) reports the problem with negative bounds.",
     cause:
-      "The formatter counted the minus sign in the second bound as a digit when calculating the padding width. In strict mode, this required an extra zero. When both bounds are negative, the patch excludes the sign from the width in strict mode. It adds no zeros to values that already exceed that width and leaves relaxed mode unchanged.",
+      "The formatter counted the minus sign in the second bound as a digit. That added an extra zero in strict mode.\n\nFor two negative bounds in strict mode, the patch takes the width from the widest bound with leading zeros. It counts digits only. For `-09` through `-1`, it keeps two digits. For `-105` through `-08`, it leaves the three digits in `-105` alone.\n\nThe README doesn't specify which width wins when two padded bounds disagree. For `-009` through `-02`, the patch accepts `-002` and rejects `-02`. It leaves relaxed mode and the shortcut for consecutive numbers unchanged.",
     action: "checkPaddedNegatives()",
     observation: "source",
     actual: "(?:-00[1-9]|-010)",
@@ -243448,8 +243515,36 @@ const STUDIES_15: NpmStudy[] = [
     states: 2,
     model:
       'import toRegexRange from "./package/index.js";\n\nlet tested = false;\nlet source = "";\nlet matchesMin = false;\nlet matchesMax = false;\nlet matchesWider = false;\n\nexport const checkPaddedNegatives = () => {\n  if (tested) return;\n  tested = true;\n  source = toRegexRange("-10", "-01", { relaxZeros: false });\n  const regex = new RegExp("^" + source + "$");\n  matchesMin = regex.test("-10");\n  matchesMax = regex.test("-01");\n  matchesWider = regex.test("-010");\n};\n\nexport const strictPatternMatchesBounds = () => !tested || (matchesMin && matchesMax && !matchesWider);',
-    patch:
-      "diff --git a/index.js b/index.js\nindex 77fbace..e7374f9 100644\n--- a/index.js\n+++ b/index.js\n@@ -58,7 +58,7 @@ const toRegexRange = (min, max, options) => {\n \n   if (isPadded) {\n     state.isPadded = isPadded;\n-    state.maxLen = String(state.max).length;\n+    state.maxLen = String(state.max).length - (b < 0 && opts.relaxZeros === false ? 1 : 0);\n   }\n \n   if (a < 0) {\n@@ -258,8 +258,9 @@ function padZeros(value, tok, options) {\n     return value;\n   }\n \n-  let diff = Math.abs(tok.maxLen - String(value).length);\n   let relax = options.relaxZeros !== false;\n+  let diff = tok.maxLen - String(value).length;\n+  diff = tok.b < 0 && !relax ? Math.max(0, diff) : Math.abs(diff);\n \n   switch (diff) {\n     case 0:\n",
+    patch: `diff --git a/index.js b/index.js
+index 77fbace..5717c67 100644
+--- a/index.js
++++ b/index.js
+@@ -59,6 +59,13 @@ const toRegexRange = (min, max, options) => {
+   if (isPadded) {
+     state.isPadded = isPadded;
+     state.maxLen = String(state.max).length;
++    if (b < 0 && opts.relaxZeros === false) {
++      // Only a bound with leading zeros specifies a padding width.
++      state.maxLen = Math.max(
++        hasPadding(min) ? String(min).length - 1 : 0,
++        hasPadding(max) ? String(max).length - 1 : 0
++      );
++    }
+   }
+\x20
+   if (a < 0) {
+@@ -258,8 +265,9 @@ function padZeros(value, tok, options) {
+     return value;
+   }
+\x20
+-  let diff = Math.abs(tok.maxLen - String(value).length);
+   let relax = options.relaxZeros !== false;
++  let diff = tok.maxLen - String(value).length;
++  diff = tok.b < 0 && !relax ? Math.max(0, diff) : Math.abs(diff);
+\x20
+   switch (diff) {
+     case 0:
+`,
   },
 ];
 
@@ -244236,7 +244331,7 @@ diff --git a/test/latlon-spherical-tests.js b/test/latlon-spherical-tests.js
     example:
       'Add `"a"` with `addNode`, then add an edge from `"b"` to `"c"`. The [function documentation](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6) says the clone preserves node references. Since `graph.nodes` contains `"a"`, the clone should include it even though it has no edges.',
     cause:
-      '`cloneGraph` created nodes only when it copied an edge. No edge touches `"a"`, so the clone lost that node.\n\n[Graph.addNode](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/Graph.ts#L29-L42) creates a set of neighbors for each node. The patch copies each node and its neighbors, even when that set is empty. It keeps the original node references and gives the clone its own sets.\n\nFor graphs built through the Graph methods, the clone now follows the source\'s node order. This can change which path wins a tie between paths of equal weight. The patch leaves the checks for edge weights and properties unchanged.\n\nCopying a single isolated node took 18% and 19% more CPU time than returning an empty graph. For the three nodes in this example, the patch took 13% and 12% less CPU time. These are medians from two runs of 24 paired rounds each in Node 26.15.1.',
+      '`cloneGraph` created nodes only when it copied an edge. No edge touches `"a"`, so the clone lost that node.\n\n[Graph.addNode](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/Graph.ts#L29-L42) creates a set of neighbors for each node. The patch copies each node and its neighbors, even when that set is empty. It keeps the original node references and gives the clone its own sets.\n\nFor graphs built through the Graph methods, the clone now follows the source\'s node order. This can change which path wins a tie between paths of equal weight. If you compute a custom weight along the chosen path, that result can change too. The patch leaves the checks for edge weights and properties unchanged.\n\nCopying a single isolated node took 18% and 19% more CPU time than returning an empty graph. For the three nodes in this example, the patch took 13% and 12% less CPU time. These are medians from two runs of 24 paired rounds each in Node 26.15.1.',
     action: "cloneLoneNode()",
     observation: "nodeCount",
     actual: 2,
@@ -246200,7 +246295,7 @@ const STUDIES_17: NpmStudy[] = [
     example:
       "A payment form that reads `accountNumber` would display the first letter of the country code. The [`extractIBAN` example](https://github.com/Simplify/ibantools/blob/1307a672a86055227d6c693077373997a65cc50b/src/ibantools.ts#L280-L286) shows `accountNumber` as the account portion of an IBAN. When the registry provides no domestic account number example, as for Bulgaria or Lithuania, the result omits `accountNumber`.",
     cause:
-      "The registry's domestic account number example for Finland is empty. The builder finds the empty string at index `0` and generates `account_indentifier: '0-0'`. `extractIBAN` treats both endpoints as inclusive, so it takes the first character, `F`. The patch removes the Finnish range so the result omits `accountNumber`.",
+      "The registry's domestic account number example for Finland is empty. The builder finds the empty string at index `0` and generates `account_indentifier: '0-0'`. `extractIBAN` treats both endpoints as inclusive, so it takes the first character, `F`. The patch removes the Finnish range so the result omits `accountNumber`.\n\nThe patch changes the published table. The registry builder still suggests `0-0` for an empty example. Running it again can reintroduce that range if you copy the suggestion into the table.",
     action: "extractFinnishAccount()",
     observation: "account",
     actual: "F",
@@ -249199,7 +249294,7 @@ const STUDIES_20: NpmStudy[] = [
     expected: "U+1D538",
     invariant: "hoverNamesCodePoint",
     property:
-      "The model constructs the service as `getLanguageService` does, using the package's `HTMLDataManager` and `TextDocument`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. It uses `HTMLParser.parse(text, [])` because the void element lookup in `parseDocument` calls `localeCompare`, which TLA-ts doesn't model. `checkAstralEntity` and `checkBasicEntity` record the code point text from `doHover` inside `&Aopf;` and `&copy;`, and `hoverNamesCodePoint` requires `U+1D538` and `U+00A9`, respectively.",
+      "The model constructs the service as `getLanguageService` does, using the package's `HTMLDataManager` and `TextDocument`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. It uses `HTMLParser.parse(text, [])` because the void element lookup in `parseDocument` calls `localeCompare`, which TLA-ts doesn't model. `checkAstralEntity` and `checkBasicEntity` record the code point text from `doHover` inside `&Aopf;` and `&copy;`. For nonempty results, `hoverNamesCodePoint` requires `U+1D538` and `U+00A9`, respectively. It also accepts the initial empty string, so a missing result can pass. A separate Node replay returned both code points after the patch.",
     trace:
       'State 1: <Initial predicate>\n/\\ astral = ""\n/\\ basic = ""\n\nState 2: <checkAstralEntity>\n/\\ astral = "U+D835"\n/\\ basic = ""',
     states: 4,
@@ -249237,7 +249332,7 @@ const STUDIES_20: NpmStudy[] = [
     expected: "https://example.com/search?q=1&page=2",
     invariant: "linkTargetIsDecoded",
     property:
-      "The model uses the same `HTMLDataManager` and `TextDocument` as `getLanguageService`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. `checkEscapedAmpersand` records the target from `findDocumentLinks` for an `href` with `&amp;` between parameters, while `checkPlainLink` uses one parameter. `linkTargetIsDecoded` requires a plain `&` in the first target and an unchanged `href` in the second.",
+      "The model uses the same `HTMLDataManager` and `TextDocument` as `getLanguageService`. It loads the service separately because the formatter in `htmlLanguageService.ts` needs JavaScript from `src/beautify`. `checkEscapedAmpersand` records the target from `findDocumentLinks` for an `href` with `&amp;` between parameters, while `checkPlainLink` uses one parameter. For nonempty targets, `linkTargetIsDecoded` requires a plain `&` in the first target and an unchanged `href` in the second. It also accepts the initial empty string, so an empty target can pass. A separate Node replay returned both expected targets after the patch.",
     trace:
       'State 1: <Initial predicate>\n/\\ escaped = ""\n/\\ plain = ""\n\nState 2: <checkEscapedAmpersand>\n/\\ escaped = "https://example.com/search?q=1&amp;page=2"\n/\\ plain = ""',
     states: 4,
@@ -253997,7 +254092,7 @@ const STUDIES_26: NpmStudy[] = [
     example:
       "A receipt from Monday, December 27 is five days old on January 1. The [relative date table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) puts it in the past, but [the Egyptian Arabic example](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ar-EG/snapshot.md#L496-L507) says `اللي جاي`, meaning the coming one. [A university reference on Egyptian Arabic](https://acikerisim.erbakan.edu.tr/server/api/core/bitstreams/5b86aa20-e9d0-4859-978b-a93059da9df6/content#page=75) contrasts `اللي جاي` for upcoming periods with `اللي فات` for past periods. [The original locale PR](https://github.com/date-fns/date-fns/pull/2699/files) already contained this mismatch.",
     cause:
-      "The Egyptian Arabic `lastWeek` template describes a coming day. The patch uses `اللي فات` for a past Monday. [Friday takes a feminine form](https://dreamarabicacademy.com/days-of-the-week-in-egyptian-arabic/) when the calendar shows the weekday alone. The patch uses [`الجمعة اللي فاتت` for last Friday](https://cleolingo.com/past-tense-verbs-egyptian-arabic-1-10/) and leaves future dates and times unchanged.",
+      "The Egyptian Arabic `lastWeek` template describes a coming day. The patch uses `اللي فات` for a past Monday. [Friday takes a feminine form](https://dreamarabicacademy.com/days-of-the-week-in-egyptian-arabic/) when the calendar shows the weekday alone. The patch uses [`الجمعة اللي فاتت` for last Friday](https://cleolingo.com/past-tense-verbs-egyptian-arabic-1-10/) and leaves future dates and times unchanged.\n\nThe patch changes the formatter. The Egyptian Arabic snapshot still contains the previous wording and needs to be regenerated.",
     action: "previousMonday()",
     observation: "result",
     actual:
@@ -258686,7 +258781,7 @@ const STUDIES_32: NpmStudy[] = [
     example:
       "A stroke spanning two radians rises to height 2 before turning down. Its [bounding rectangle](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bounds.ts#L56-L67) must include that peak. The [arc implementation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-arc/src/bounds.ts#L32-L47) checks multiples of π/2 within the sweep but misses π/2 in this case. [Issue 101](https://github.com/thi-ng/umbrella/issues/101) concerned inconsistent direction flags, while this call takes the angle range directly.",
     cause:
-      "The loop rounds the end angle to the nearest multiple of π/2 and stops before checking it. For an end angle of 2 radians, that skips the peak at π/2. The patch checks every multiple of π/2 strictly between the endpoints, which the function already includes.\n\nThe extra samples cost time when the arc crosses a peak that the loop used to miss. In two runs of 24 rounds, a mix of elliptical arcs took 9.3% and 4.8% more CPU time. These are median changes against two unmodified copies in Node 26.15.1.",
+      "The loop rounds the end angle to the nearest multiple of π/2 and stops before checking it. For an end angle of 2 radians, that skips the peak at π/2.\n\nThe patch keeps both endpoints and checks where each coordinate reaches its maximum and minimum. For this circle, the y coordinate is `2 sin(t)`. Its maximum falls inside the sweep at π/2. For a rotated ellipse, the patch uses the rotation and both radii to find those angles. It checks at most four angles, even if the arc spans several turns.\n\nThe model checks the y coordinate on two unrotated arcs. In two separate runs of 32 rounds in Node 26.15.1, the patch used about 15% more CPU time for a mix of unrotated arcs. Each run compared the patch with two copies of the original.",
     action: "shortSweep()",
     observation: "result",
     actual: "1.8185948536513634",
@@ -258699,8 +258794,56 @@ const STUDIES_32: NpmStudy[] = [
     states: 2,
     model:
       'import { bounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortSweep = () => {\n  tested = true;\n  result = String(bounds([0,0], [2,2], 0, 0, 2)[1][1]);\n  expected = "2";\n};\n\nexport const halfCircle = () => {\n  tested = true;\n  result = String(bounds([0,0], [2,2], 0, 0, Math.PI)[1][1]);\n  expected = "2";\n};\n\nexport const topIncludesPeak = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/packages/geom-arc/src/bounds.ts b/packages/geom-arc/src/bounds.ts\nindex 5ede418..a2695c7 100644\n--- a/packages/geom-arc/src/bounds.ts\n+++ b/packages/geom-arc/src/bounds.ts\n@@ -1,7 +1,5 @@\n // SPDX-License-Identifier: Apache-2.0\n import { HALF_PI } from "@thi.ng/math/api";\n-import { inRange } from "@thi.ng/math/interval";\n-import { roundTo } from "@thi.ng/math/prec";\n import {\n \tMAX2,\n \tMIN2,\n@@ -38,11 +36,11 @@ export const bounds = (\n \t}\n \t// include multiples of π/2 within [start,end] interval\n \tfor (\n-\t\tlet i = roundTo(start, HALF_PI), j = roundTo(end, HALF_PI);\n-\t\ti < j;\n+\t\tlet i = (Math.floor(start / HALF_PI) + 1) * HALF_PI;\n+\t\ti < end;\n \t\ti += HALF_PI\n \t) {\n-\t\tinRange(i, start, end) && update(i);\n+\t\tupdate(i);\n \t}\n \treturn [min, max];\n };\n',
+    patch: `diff --git a/packages/geom-arc/src/bounds.ts b/packages/geom-arc/src/bounds.ts
+--- a/packages/geom-arc/src/bounds.ts
++++ b/packages/geom-arc/src/bounds.ts
+@@ -1,7 +1,5 @@
+ // SPDX-License-Identifier: Apache-2.0
+-import { HALF_PI } from "@thi.ng/math/api";
+-import { inRange } from "@thi.ng/math/interval";
+-import { roundTo } from "@thi.ng/math/prec";
++import { PI, TAU } from "@thi.ng/math/api";
+ import {
+\x20	MAX2,
+\x20	MIN2,
+@@ -36,13 +34,29 @@
+\x20		start = end;
+\x20		end = t;
+\x20	}
+-	// include multiples of π/2 within [start,end] interval
+-	for (
+-		let i = roundTo(start, HALF_PI), j = roundTo(end, HALF_PI);
+-		i < j;
+-		i += HALF_PI
+-	) {
+-		inRange(i, start, end) && update(i);
++	const sweep = end - start;
++	if (sweep > 0) {
++		// Reduce the offset without losing the phase of large angles.
++		if (Math.abs(start) > TAU) {
++			start = Math.atan2(Math.sin(start), Math.cos(start));
++		}
++		const contains = (theta: number) => {
++			const d = (theta - start) % TAU;
++			return (d < 0 ? d + TAU : d) <= sweep;
++		};
++		// Rounding in hypot can overflow even when both radii are finite.
++		const limit = Math.max(Math.abs(r[0]), Math.abs(r[1]));
++		// a cos(t) + b sin(t) peaks at atan2(b, a) and bottoms out π later.
++		const extrema = (i: number, a: number, b: number) => {
++			const theta = Math.atan2(b, a);
++			const radius = Math.min(limit, Math.hypot(a, b));
++			if (contains(theta)) max[i] = Math.max(max[i], pos[i] + radius);
++			if (contains(theta + PI)) min[i] = Math.min(min[i], pos[i] - radius);
++		};
++		const c = Math.cos(axis);
++		const s = Math.sin(axis);
++		extrema(0, r[0] * c, -r[1] * s);
++		extrema(1, r[0] * s, r[1] * c);
+\x20	}
+\x20	return [min, max];
+ };
+`,
   },
   {
     name: "@thi.ng/geom-arc",
@@ -264820,7 +264963,7 @@ const STUDIES_44: NpmStudy[] = [
     example:
       "A German receipt needs to show both zero cents and a custom currency code. The [display function](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/README.md#L260-L285) has tests for [keeping zero cents](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/src/components/utils/__tests__/formatValue.spec.ts#L405-L421) and [replacing the currency suffix](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/src/components/utils/__tests__/formatValue.spec.ts#L556-L574). [PR #126](https://github.com/cchanxzy/react-currency-input-field/pull/126) introduced custom suffixes. The maintainer's [draft PR #452](https://github.com/cchanxzy/react-currency-input-field/pull/452) includes a fix and a test for trailing zero decimals with a custom suffix.",
     cause:
-      "With a custom suffix, `formatValue` restored zero cents after the currency symbol. It also mistook the grouping dot in `1.234` for the suffix. The patch uses `formatToParts` to identify the currency, as the [currency formatting rules](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/docs/CURRENCY_BEHAVIOR.md#L45-L51) specify. In standard notation, it keeps the input's decimal places when you supply `decimalSeparator` without `decimalScale`. It adds the suffix after the full amount, including any exponent.",
+      "With a custom suffix, `formatValue` restored zero cents after the currency symbol. It also mistook the grouping dot in `1.234` for the suffix. The patch uses `formatToParts` to identify the currency, as the [currency formatting rules](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/docs/CURRENCY_BEHAVIOR.md#L45-L51) specify. In standard notation, it keeps the input's decimal places when you supply `decimalSeparator` without `decimalScale`. It adds the suffix after the full amount, including any exponent.\n\nThe package excludes percent, unit and compact styles from its currency rules. The patch can repeat a unit in those modes. For example, a custom ` kg` suffix with the kilogram unit produces `12 kg kg` in `en-US`.",
     action: "preserveCents()",
     observation: "result",
     actual: "12 EUR,00",
