@@ -87,7 +87,9 @@ TableCellMeasure(g, box, grid, cell, isFixed) ==
       least == LayoutOr(TableLeast(v, N("min-width"), extra), 0)
       size == TableLeast(v, N("width"), extra)
       most == TableLeast(v, N("max-width"), extra)
-      low == LayoutMax(least, IF isFixed THEN LayoutOr(size, 0) ELSE span[1])
+      \* In quirks mode, a cell that doesn't wrap is as wide as it asks to be (Quirks Mode §3.9).
+      isUnwrapped == g.quirks = "quirks" /\ size # Absent /\ (IF cell.box.node = Null THEN FALSE ELSE IF cell.box.node.type = "pseudo" THEN FALSE ELSE WebIsHtml(g.s, cell.box.node, {N("td"), N("th")}) /\ WebHasAttr(g.s, cell.box.node, N("nowrap")))
+      low == LayoutMax(least, IF isFixed THEN LayoutOr(size, 0) ELSE IF isUnwrapped THEN LayoutMax(size, span[1]) ELSE span[1])
       high == IF size # Absent THEN IF most = Absent THEN size ELSE LayoutMin(size, most) ELSE IF most = Absent THEN span[2] ELSE LayoutMin(span[2], most)
   IN [min |-> low + extra, max |-> LayoutMax(low, high) + extra, percent |-> IF v = Absent THEN 0 ELSE TablePercent(v), isFixed |-> size # Absent]
 TableShare(total, part, whole) == IF whole = 0 THEN 0 ELSE LayoutUnits(NumDiv(NumMul(LayoutNum(total), NumFromInt(part)), NumFromInt(whole)))
@@ -199,10 +201,10 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       Measured(cell) ==
         LET sides == TableCellEdges(box, grid, cell)
             wide == LayoutMax(Across(widths, cell.col, cell.cols, gaps[1]) - LayoutInset(sides, 2) - LayoutInset(sides, 4), 0)
-            filled == LayoutFill(g, cell.box, 0, 0, wide, Absent, <<>>, FALSE)
+            filled == LayoutFill([g EXCEPT !.tall = Absent], cell.box, 0, 0, wide, Absent, <<>>, FALSE)
             tall == WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats)
             extra == LayoutInset(sides, 1) + LayoutInset(sides, 3)
-            asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(cell.box.v, N("height"), Absent, extra)
+            asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(IF g.quirks = "quirks" THEN (N("box-sizing") :> N("border-box")) @@ cell.box.v ELSE cell.box.v, N("height"), Absent, extra)
         IN cell @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
       IsBased(cell) == cell.box.node = Null \/ (IF cell.box.node = Null THEN TRUE ELSE LayoutAlign(cell.box.v) \notin {N("top"), N("middle"), N("bottom")})
@@ -239,7 +241,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             spare == outer - extra - cell.content
             drop == CASE align = N("top") -> 0 [] align = N("middle") -> spare \div 2 [] align = N("bottom") -> spare [] OTHER -> RowBase(cell.row) - cell.base
             isDefinite == h # Absent \/ cell.isAsked
-            filled == LayoutFill(g, cell.box, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1) + drop, cell.w, IF isDefinite THEN outer - extra ELSE Absent, <<>>, FALSE)
+            filled == LayoutFill([g EXCEPT !.tall = Absent], cell.box, cx + LayoutInset(cell.edges, 4), cy + LayoutInset(cell.edges, 1) + drop, cell.w, IF isDefinite THEN outer - extra ELSE Absent, <<>>, FALSE)
             isHolder == cell.box.node # Null /\ (IF cell.box.node = Null THEN FALSE ELSE LayoutHolds(cell.box.v))
             wide == cell.w + LayoutInset(cell.edges, 2) + LayoutInset(cell.edges, 4)
             held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> filled.pending]

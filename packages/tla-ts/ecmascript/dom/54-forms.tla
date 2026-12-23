@@ -144,6 +144,7 @@ CssFunctionComputed(part, units) ==
   IN CASE part.t = "block" -> part
        [] name = N("light-dark") -> IF scheme \notin DOMAIN units THEN part ELSE IF sides[units[scheme]] = <<CssWord(N("none"))>> THEN [part EXCEPT !.v = N("image"), !.args = <<CssColorPart(CssNamedColors[N("transparent")])>>] ELSE sides[units[scheme]][1]
        [] name \in {N("xywh"), N("rect")} /\ (IF Len(args) > 1 THEN args[2] # CssChar(44) ELSE FALSE) -> [part EXCEPT !.v = N("inset"), !.args = box \o SubSeq(args, 5, Len(args))]
+       [] name \in {N("image"), N("image-set")} -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [t |-> "url", v |-> args[i].v] ELSE args[i]]]
        [] name = N("path") -> [part EXCEPT !.args = [i \in DOMAIN args |-> IF args[i].t = "string" THEN [args[i] EXCEPT !.v = PathText(PathAbsolute(PathParse(@)))] ELSE args[i]]]
        [] name \in CssFilterAmounts -> [part EXCEPT !.args = IF args = <<>> THEN <<CssNumberOf(OneNum, <<>>)>> ELSE [i \in DOMAIN args |-> CssAsNumber(args[i])]]
        [] name \in {N("blur"), N("hue-rotate")} /\ args = <<>> -> [part EXCEPT !.args = <<CssNumberOf(PosZero, IF name = N("blur") THEN N("px") ELSE N("deg"))>>]

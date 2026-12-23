@@ -61,7 +61,7 @@ CssTypeIn(entry) ==
       named == SelectSeq(simple, LAMBDA x : x.k = "type" /\ x.name # Absent)
   IN IF named = <<>> THEN <<>> ELSE named[1].lower
 CssIndexed(units) ==
-  LET entries == CssLaidEach(CssEmptyLaid, CssRulesOf(units), CssOuterContext).entries
+  LET entries == CssLaidEach(CssEmptyLaid, CssRulesOf(units, FALSE), CssOuterContext).entries
       types == [i \in DOMAIN entries |-> CssTypeIn(entries[i])]
   IN [type \in Range(types) \cup {<<>>} |-> ConcatMap([i \in DOMAIN entries |-> i], LAMBDA i : IF types[i] = type THEN <<entries[i]>> ELSE <<>>)]
 CssHtmlEntries == CssIndexed(CssHtmlSheet)
@@ -382,7 +382,7 @@ CssAttrValue(s, cx, target, lead, attr, fallback, hasFallback, seen, nth) ==
       Failed == IF hasFallback THEN fallback ELSE IF lead # <<>> /\ isPlain THEN CssFine(<<[t |-> "string", v |-> <<>>]>>) ELSE CssUnfit(Absent)
   IN CASE ~isWell \/ attr = Absent -> Failed
        [] isPlain \/ (IF isPlain THEN FALSE ELSE kind.t = "ident" /\ unit = N("raw-string")) -> CssFine(<<[t |-> "string", v |-> attr]>>)
-       [] isTyped -> IF syntax = Absent THEN Failed ELSE IF ~read.ok THEN IF mark \in seen \/ read.loop \notin {Absent, mark} THEN read ELSE Failed ELSE IF syntax = Empty \/ CssAll(syntax, CssNoSpace(read.ts)) # Absent THEN read ELSE Failed
+       [] isTyped -> IF syntax = Absent THEN Failed ELSE IF ~read.ok THEN IF mark \in seen \/ read.loop \notin {Absent, mark} THEN read ELSE Failed ELSE IF syntax = Empty \/ CssAll(syntax, CssNoSpace(read.ts)) # Absent THEN IF syntax = Empty THEN read ELSE [read EXCEPT !.ts = [i \in DOMAIN @ |-> IF @[i].t = "dimension" THEN [@[i] EXCEPT !.v = WebLower(@)] ELSE @[i]] \o <<>>] ELSE Failed
        [] unit = N("number") -> IF isNumber THEN CssFine(tokens) ELSE Failed
        [] OTHER -> IF isNumber /\ (unit = <<37>> \/ unit \in DOMAIN CssBases) THEN CssFine(CssTokensOf(tokens[1].raw \o unit)) ELSE Failed
 \* The branches of an if(): the first whose condition holds.
@@ -412,7 +412,7 @@ CssIfTest(s, cx, target, token, seen) ==
       isLoop == \E asked \in CssAskedNames(<<token>>, FALSE) : LET got == CssCustomOf(s, cx, target, CssNamedIn(cx.hidden, asked), seen) IN ~got.ok /\ got.loop # Absent
   IN CASE name = N("style") -> IF isLoop THEN FALSE ELSE CssStyleQuery(s, cx, target, inner)
        [] name = N("media") -> CssMediaMet(CssMediaQueriesIn(inner, cx.view)) \/ CssMediaMet(CssMediaQueriesIn(block, cx.view))
-       [] name = N("supports") -> CssSupports(block, CssContext)
+       [] name = N("supports") -> (CssSupports(block, [CssContext EXCEPT !.isQuirky = WebMode(s, cx.doc) = "quirks"]))
        [] token.t = "block" /\ token.v = 40 -> CssCondition(CssNoSpace(inner), LAMBDA one : CssIfTest(s, cx, target, one, seen))
        [] OTHER -> Empty
 \* The custom properties that the style() conditions of tokens read.
@@ -516,7 +516,7 @@ CssCustomOf(s, cx, target, name, seen) ==
           [] ties \cap seen # {} -> CssUnfit(CHOOSE one \in ties \cap seen : TRUE)
           [] name \in ties -> Unset
           [] ~typed.ok -> Unset
-          [] OTHER -> typed
+          [] OTHER -> IF node = Empty /\ "text" \in DOMAIN won THEN [text |-> won.text] @@ typed ELSE typed
       steady == IF CssIsCyclic(matches, name) THEN IF node = Empty THEN CssUnfit(Absent) ELSE Unset ELSE Result(CssCustomSettled(s, cx, target, candidates, seen \cup {name}))
       Of(got) == TweenOf(s, cx, target, name, node, IF got.ok THEN CssRawText(got.ts) ELSE Empty)
       KeyOf(key) == Result(CssCustomSettled(s, cx, target, <<MotionRival(key.d)>> \o candidates, seen \cup {name}))
@@ -533,15 +533,16 @@ CssCustomOf(s, cx, target, name, seen) ==
               shown == IF CssAreAnimated(steady.ts) \/ \E i \in DOMAIN moves : moves[i].isKeyed THEN CssAnimated(fine) ELSE fine
           IN IF isMarked THEN CssTainted(shown) ELSE shown
 CssCustomSettled(s, cx, target, candidates, seen) ==
-  LET read == CssSubstituted(s, CssAsker(cx, Head(candidates)), target, CssKeyedEarly(Head(candidates).d.name, CssTokensOf(Head(candidates).d.value), 0, FALSE), seen)
+  LET written == CssTokensOf(Head(candidates).d.value)
+      read == CssSubstituted(s, CssAsker(cx, Head(candidates)), target, CssKeyedEarly(Head(candidates).d.name, written, 0, FALSE), seen)
       got == IF "isTainted" \in DOMAIN Head(candidates).d THEN CssTainted(read) ELSE read
       bare == CssTrim(got.ts)
       word == IF got.ok /\ Len(bare) = 1 THEN IF CssIsWide(bare[1]) THEN WebLower(bare[1].v) ELSE <<>> ELSE <<>>
-  IN IF candidates = <<>> THEN Absent ELSE IF "param" \in DOMAIN Head(candidates).d THEN CssParameterSettled(s, cx, target, Head(candidates), seen) ELSE IF word \in CssRollbacks THEN CssCustomSettled(s, cx, target, CssRolledBack(candidates, word), seen) ELSE got @@ [word |-> word, base |-> Head(candidates).base]
+  IN IF candidates = <<>> THEN Absent ELSE IF "param" \in DOMAIN Head(candidates).d THEN CssParameterSettled(s, cx, target, Head(candidates), seen) ELSE IF word \in CssRollbacks THEN CssCustomSettled(s, cx, target, CssRolledBack(candidates, word), seen) ELSE got @@ [word |-> word, base |-> Head(candidates).base] @@ (IF CssHasSubstitution(written) THEN <<>> ELSE [text |-> Head(candidates).d.value])
 CssTyped(s, cx, target, node, ts, base) ==
   LET parts == CssAll(node, CssNoSpace(ts)) IN
   IF node = Empty THEN CssFine(CssTrim(ts)) ELSE IF parts = Absent THEN CssUnfit(Absent) ELSE CssFine(CssTokensOf(CssText(CssPartsComputed(s, cx, target, IF cx.env = Absent THEN <<>> ELSE cx.env.root, parts, IF base = Absent THEN WebBaseUrl(s, cx.doc) ELSE base))))
-CssCustomText(s, cx, target, name) == LET got == CssCustomOf(s, cx, target, name, {}) IN IF got.ok THEN CssRawText(got.ts) ELSE Absent
+CssCustomText(s, cx, target, name) == LET got == CssCustomOf(s, cx, target, name, {}) IN IF got.ok THEN IF "text" \in DOMAIN got THEN got.text ELSE CssRawText(got.ts) ELSE Absent
 \* What is left of the candidates after the first one gives way to them (CSS Cascade 5 §7.3).
 CssRolledBack(candidates, word) ==
   LET first == Head(candidates) IN
@@ -603,7 +604,9 @@ CssComputed(s, cx, target, given) ==
 CssValued(s, cx, target, name, won) ==
   LET parent == CssParentOf(s, target)
       base == WebBaseUrl(s, cx.doc)
-      Initial == CssComputedText(s, cx, target, name, CssInitialOf(name), base)
+      \* In quirks mode, the initial color of a table is that of the body (Quirks Mode §3.12).
+      isOfBody == name = N("color") /\ (IF name = N("color") /\ target.pseudo = <<>> THEN WebMode(s, cx.doc) = "quirks" /\ WebIsHtml(s, target.node, {N("table")}) /\ WebBody(s, cx.doc) # Null ELSE FALSE)
+      Initial == IF isOfBody THEN CssComputed(s, cx, [node |-> WebBody(s, cx.doc), pseudo |-> <<>>], name) ELSE CssComputedText(s, cx, target, name, CssInitialOf(name), base)
       Inherited == IF parent = Absent THEN Initial ELSE CssComputed(s, cx, parent, name)
       Unset == IF WebStyles[name].isInherited THEN Inherited ELSE Initial
   IN CASE won = Absent -> Unset
@@ -860,7 +863,9 @@ CssResolved(s, cx, target, given, got) ==
       Limit(side) == CssComputed(s, cx, target, side \o name)
       \* A length is a box's size where nothing limits it, stretches it or adds up to more.
       isKept == ~isItem /\ display \notin TableParts \cup {N("table"), N("inline-table")} /\ Limit(N("min-")) \in {N("auto"), N("0px")} /\ Limit(N("max-")) = N("none")
-      isPlain == (isFixed /\ (~isSize \/ isKept)) \/ (isInset /\ position = N("static")) \/ (isSize /\ display = N("inline"))
+      isImage == target.pseudo = <<>> /\ (IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, {N("img")}) ELSE FALSE)
+      isReplaced == target.pseudo = <<>> /\ (IF isImage THEN ImageNatural(s, target.node) # Absent ELSE IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, LayoutEmbedded) ELSE FALSE)
+      isPlain == (isFixed /\ (~isSize \/ isKept)) \/ (isInset /\ position = N("static")) \/ (isSize /\ display = N("inline") /\ ~isReplaced)
       isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ (isItem \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
       box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>
   IN CASE name = N("transform") /\ text # N("none") -> IF box = <<>> THEN MatrixText(MatrixFlattened(LayoutMatrix(text, 0, 0))) ELSE MatrixText(MatrixFlattened(LayoutMatrix(text, box[1].w, box[1].h)))

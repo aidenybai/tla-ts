@@ -5870,56 +5870,6 @@
     "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
   },
   {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 6",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 7",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 28",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 29",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 194",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 195",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 196",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 197",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 198",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
-    "test": "css/css-values/if-conditionals.html",
-    "subtest": "CSS Values and Units Test: CSS inline if() function 199",
-    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
-  },
-  {
     "test": "css/css-values/minmax-angle-serialize.html",
     "subtest": "'rotate(min(90deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
     "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
@@ -6048,26 +5998,6 @@
     "test": "css/css-values/tree-counting/tree-scoped-sibling-function.html",
     "subtest": "sibling-index() and sibling-count() evaluates to 1 from outer tree with ::part",
     "reason": "css-values-5 #tree-counting gives 0 to a ::part() of a shadow tree below the style sheet's"
-  },
-  {
-    "test": "css/css-values/attr-security-if.html",
-    "subtest": "'background-image: image-set(\n                if(style(--true): url(https://does-not-exist-2.test/404.png);\n                   else: attr(data-foo);))' with data-foo=\"https://does-not-exist-2.test/404.png\"",
-    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution isn't a part of its URL; css-images-4 #serialization leaves out a resolution of 1x that wasn't given"
-  },
-  {
-    "test": "css/css-values/attr-security-if.html",
-    "subtest": "'background-image: image-set(if(style(--true): url(https://does-not-exist.test/404.png);\n                            style(--condition-val): url(https://does-not-exist.test/404.png);\n                            else: url(https://does-not-exist.test/404.png);))' with data-foo=\"attr(data-foo type(*))\"",
-    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution isn't a part of its URL; css-images-4 #serialization leaves out a resolution of 1x that wasn't given"
-  },
-  {
-    "test": "css/css-values/attr-security-if.html",
-    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"3\"",
-    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution isn't a part of its URL; css-images-4 #serialization leaves out a resolution of 1x that wasn't given"
-  },
-  {
-    "test": "css/css-values/attr-security-if.html",
-    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"1\"",
-    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution isn't a part of its URL; css-images-4 #serialization leaves out a resolution of 1x that wasn't given"
   },
   {
     "test": "css/css-values/attr-security-image-set.html",
@@ -6563,5 +6493,545 @@
     "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
     "subtest": "vertical-rl rtl inside vertical-rl rtl - calc() is absolutized into pixels",
     "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: image-set(\n                if(style(--true): url(https://does-not-exist-2.test/404.png);\n                   else: attr(data-foo);))' with data-foo=\"https://does-not-exist-2.test/404.png\"",
+    "reason": "image-set() options without a resolution get 1dppx in the test. CSS Images 4 (#image-set-notation) treats them as 1x only when an option is chosen, so their text has none."
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: image-set(if(style(--true): url(https://does-not-exist.test/404.png);\n                            style(--condition-val): url(https://does-not-exist.test/404.png);\n                            else: url(https://does-not-exist.test/404.png);))' with data-foo=\"attr(data-foo type(*))\"",
+    "reason": "image-set() options without a resolution get 1dppx in the test. CSS Images 4 (#image-set-notation) treats them as 1x only when an option is chosen, so their text has none."
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"3\"",
+    "reason": "image-set() options without a resolution get 1dppx in the test. CSS Images 4 (#image-set-notation) treats them as 1x only when an option is chosen, so their text has none."
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"1\"",
+    "reason": "image-set() options without a resolution get 1dppx in the test. CSS Images 4 (#image-set-notation) treats them as 1x only when an option is chosen, so their text has none."
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"3\"",
+    "reason": "image-set() options without a resolution get 1dppx in the test. CSS Images 4 (#image-set-notation) treats them as 1x only when an option is chosen, so their text has none."
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"1\"",
+    "reason": "image-set() options without a resolution get 1dppx in the test. CSS Images 4 (#image-set-notation) treats them as 1x only when an option is chosen, so their text has none."
+  },
+  {
+    "test": "css/css-values/attr-security.html",
+    "subtest": "'background-image: image-set(\"https://does-not-exist.test/404.png\")' with data-foo=\"https://does-not-exist.test/404.png\"",
+    "reason": "image-set() options without a resolution get 1dppx in the test. CSS Images 4 (#image-set-notation) treats them as 1x only when an option is chosen, so their text has none."
+  },
+  {
+    "test": "css/css-values/inherit-function-basic.html",
+    "subtest": "inherit() of an attr()-tainted value stays tainted",
+    "reason": "image-set() options without a resolution get 1dppx in the test. CSS Images 4 (#image-set-notation) treats them as 1x only when an option is chosen, so their text has none."
+  },
+  {
+    "test": "css/css-values/ident-function-shorthand.html",
+    "subtest": "e.style['animation'] = \"ident(\\\"--pa\\\" \\\"ss\\\") 2s\" should not set unrelated longhands",
+    "reason": "The test expects animation to leave animation-composition alone, which is one of its longhands (CSS Animations 2)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 1",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 6",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 7",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 28",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 29",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 194",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 195",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 196",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 197",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 198",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 199",
+    "reason": "An unregistered custom property keeps the text of the branch that if() takes, with its spaces (CSS Variables 1 #serializing-custom-props)."
+  },
+  {
+    "test": "css/css-nesting/nested-declarations-cssom.html",
+    "subtest": "Inner rule starting with an ident",
+    "reason": "size is a shorthand of width and height (CSS Sizing 4), so the declarations are listed as its longhands."
+  },
+  {
+    "test": "css/css-nesting/nested-declarations-cssom.html",
+    "subtest": "Inserting a CSSNestedDeclaration rule into style rule",
+    "reason": "size is a shorthand of width and height (CSS Sizing 4), so the declarations are listed as its longhands."
+  },
+  {
+    "test": "css/css-nesting/nested-declarations-cssom.html",
+    "subtest": "Inserting a CSSNestedDeclaration rule into nested group rule",
+    "reason": "size is a shorthand of width and height (CSS Sizing 4), so the declarations are listed as its longhands."
+  },
+  {
+    "test": "css/css-values/getComputedStyle-calc-mixed-units-002.html",
+    "subtest": "testing width: calc(4em + 2.6458333cm)",
+    "reason": "CSSOM rounds the numbers of a serialized value to six decimals, and the sum of the rounded parts is 163.999999px."
+  },
+  {
+    "test": "css/css-values/getComputedStyle-calc-mixed-units-002.html",
+    "subtest": "testing height: calc(5em + 26.458333mm)",
+    "reason": "CSSOM rounds the numbers of a serialized value to six decimals, and the sum of the rounded parts is 163.999999px."
+  },
+  {
+    "test": "css/css-values/attr-parse-url.html",
+    "subtest": "CSS Values and Units Test: Parsing URLs in attr",
+    "reason": "url is a syntax type name that attr() takes (CSS Values 5 #typedef-syntax-type-name)."
+  },
+  {
+    "test": "quirks/line-height-calculation.html",
+    "subtest": "The line height calculation quirk, <div id=test><img src=\"{png}\"></div><img id=ref src=\"{png}\"><div id=s_ref>x</div>",
+    "reason": "Each document has its own list of available images (HTML #list-of-available-images), so an image that only the outer page has loaded isn't there yet in the frames."
+  },
+  {
+    "test": "quirks/line-height-calculation.html",
+    "subtest": "The line height calculation quirk, <table><tr><td id=test><img src=\"{png}\"><tr><td><img id=ref src=\"{png}\"><tr><td id=s_ref>x</table>",
+    "reason": "Each document has its own list of available images (HTML #list-of-available-images), so an image that only the outer page has loaded isn't there yet in the frames."
+  },
+  {
+    "test": "quirks/line-height-calculation.html",
+    "subtest": "The line height calculation quirk, <pre id=test><img src=\"{png}\"></pre><img id=ref src=\"{png}\"><pre id=s_ref>x</pre>",
+    "reason": "Each document has its own list of available images (HTML #list-of-available-images), so an image that only the outer page has loaded isn't there yet in the frames."
+  },
+  {
+    "test": "quirks/line-height-calculation.html",
+    "subtest": "The line height calculation quirk, <div id=test><img src=\"{png}\" border=1></div><img id=ref src=\"{png}\" height=3><div id=s_ref>x</div>",
+    "reason": "Each document has its own list of available images (HTML #list-of-available-images), so an image that only the outer page has loaded isn't there yet in the frames."
+  },
+  {
+    "test": "quirks/line-height-calculation.html",
+    "subtest": "The line height calculation quirk, #test img { padding:1px }<div id=test><img src=\"{png}\"></div><img id=ref src=\"{png}\" height=3><div id=s_ref>x</div>",
+    "reason": "Each document has its own list of available images (HTML #list-of-available-images), so an image that only the outer page has loaded isn't there yet in the frames."
+  },
+  {
+    "test": "quirks/percentage-height-calculation.html",
+    "subtest": "The percentage height calculation quirk, <html xmlns=\"{html}\"><head><style>#test { height:100% }</style></head><body><body><div id=\"test\"/></body></body></html>",
+    "reason": "The test expects a nested body element, or a body element in another root than html, to count for the height in a way that the Quirks Mode Standard doesn't describe (#the-percentage-height-calculation-quirk)."
+  },
+  {
+    "test": "quirks/percentage-height-calculation.html",
+    "subtest": "The percentage height calculation quirk, <html><head xmlns=\"{html}\"><style>#test { height:100% }</style></head><body xmlns=\"{html}\"><div id=\"test\"/></body></html>",
+    "reason": "The test expects a nested body element, or a body element in another root than html, to count for the height in a way that the Quirks Mode Standard doesn't describe (#the-percentage-height-calculation-quirk)."
+  },
+  {
+    "test": "quirks/percentage-height-calculation.html",
+    "subtest": "The percentage height calculation quirk, <div xmlns=\"{html}\"><head><style>#test { height:100% }</style></head><body><div id=\"test\"/></body></div>",
+    "reason": "The test expects a nested body element, or a body element in another root than html, to count for the height in a way that the Quirks Mode Standard doesn't describe (#the-percentage-height-calculation-quirk)."
+  },
+  {
+    "test": "quirks/percentage-height-calculation.html",
+    "subtest": "The percentage height calculation quirk, <HTML xmlns=\"{html}\"><head><style>#test { height:100% }</style></head><body><div id=\"test\"/></body></HTML>",
+    "reason": "The test expects a nested body element, or a body element in another root than html, to count for the height in a way that the Quirks Mode Standard doesn't describe (#the-percentage-height-calculation-quirk)."
+  },
+  {
+    "test": "quirks/unitless-length/excluded-properties-002.html",
+    "subtest": "Property column-span does not support quirky length",
+    "reason": "column-span takes an integer in CSS Multi-column Layout 2, so 1234 is valid without a quirk."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb ltr inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "horizontal-tb rtl inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr ltr inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-lr rtl inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl ltr inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky.html",
+    "subtest": "vertical-rl rtl inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport's size, which includes the padding (https://drafts.csswg.org/css-position-3/#insets, https://drafts.csswg.org/css-overflow-3/#scrollport); the test takes the content box."
   }
 ]

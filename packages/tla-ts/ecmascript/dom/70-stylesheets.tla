@@ -6,7 +6,7 @@ CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, <<>>).v
 \* The position after the block at i, and the last one in it.
 CssBlockAt(in, i, end) == LET after == CssToken(in, i).i IN [i |-> after, to |-> IF after - 1 > i /\ in[after - 1] = 125 THEN after - 2 ELSE after - 1]
 CssRuleOf(k, fields) == fields @@ [k |-> k, rules |-> <<>>, block |-> <<>>]
-CssContext == [names |-> <<>>, isTop |-> TRUE, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, isMixin |-> FALSE, at |-> <<>>]
+CssContext == [names |-> <<>>, isTop |-> TRUE, isBody |-> FALSE, isNested |-> FALSE, isMain |-> FALSE, isMixin |-> FALSE, isQuirky |-> FALSE, at |-> <<>>]
 CssFlushed(st) == IF st.run = <<>> THEN st ELSE [st EXCEPT !.rules = Append(@, CssRuleOf(st.k, [block |-> st.run])), !.run = <<>>]
 CssAdded(st, rule) == IF rule = Absent THEN st ELSE LET flushed == CssFlushed(st) IN [flushed EXCEPT !.rules = Append(@, rule)]
 CssContent(in, start, end, ctx, st) ==
@@ -14,7 +14,8 @@ CssContent(in, start, end, ctx, st) ==
       semi == CssScan(in, start, end, {59})
       stop == CssScan(in, start, end, {59, 123})
       brace == CssScan(in, start, end, IF ctx.isNested THEN {59, 123} ELSE {123})
-      tokens == CssPieces(in, start, semi - 1)
+      pieces == CssPieces(in, start, semi - 1)
+      tokens == IF ctx.isQuirky THEN CssQuirkRead(pieces) ELSE pieces
       text == SubSeq(in, start, semi - 1)
       Read(acc) == IF st.k = "locals" THEN CssLocalRead(tokens, text, acc) ELSE IF ctx.at = N("private") THEN CssPrivateRead(tokens, text, acc) ELSE WebStyleRead(tokens, text, acc)
       block == Read(<<>>)
@@ -26,6 +27,7 @@ CssContent(in, start, end, ctx, st) ==
       body == CssBlockAt(in, stop, end)
       rule == CssBlockAt(in, brace, end)
       atRule == CssAtRule(in, WebLower(token.v.v), CssTrim(CssPieces(in, token.i, stop - 1)), SubSeq(in, token.i, stop - 1), IF isBlock THEN <<stop + 1, body.to>> ELSE Absent, ctx)
+      isLikeCustom == token.v.t = "ident" /\ CssIsChar(tokens, CssPast(tokens, 2), 58) /\ (IF token.v.t = "ident" THEN WebIsCustomStyle(token.v.v) ELSE FALSE)
       isNamespace == IF atRule = Absent THEN FALSE ELSE atRule.k = "namespace"
       next == IF isNamespace THEN [ctx EXCEPT !.names = (atRule.prefix :> atRule.url) @@ @] ELSE ctx
   IN CASE start > end -> CssFlushed(st)
@@ -36,11 +38,12 @@ CssContent(in, start, end, ctx, st) ==
        [] brace > end -> CssFlushed(st)
        [] in[brace] = 59 -> CssContent(in, brace + 1, end, ctx, st)
        [] st.k = "locals" \/ ctx.at = N("private") -> CssContent(in, rule.i, end, ctx, st)
+       [] isLikeCustom -> CssContent(in, IF ctx.isNested THEN semi + 1 ELSE rule.i, end, ctx, st)
        [] OTHER -> CssContent(in, rule.i, end, ctx, CssAdded(st, CssStyleRuleOf(in, CssTrim(CssPieces(in, start, brace - 1)), brace + 1, rule.to, ctx)))
 \* What reading has so far, where k is the kind of the rules that runs of declarations become.
 CssEmptyState == [main |-> <<>>, run |-> <<>>, rules |-> <<>>, k |-> "nested"]
 CssStateFor(ctx) == IF ctx.at = N("function") THEN [CssEmptyState EXCEPT !.k = "locals"] ELSE CssEmptyState
-CssRulesOf(units) == LET in == CssPrepared(units) IN CssContent(in, 1, Len(in), CssContext, CssEmptyState).rules
+CssRulesOf(units, isQuirky) == LET in == CssPrepared(units) IN CssContent(in, 1, Len(in), [CssContext EXCEPT !.isQuirky = isQuirky], CssEmptyState).rules
 CssSelectorContext(ctx) == [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> ctx.isNested, names |-> ctx.names]
 CssStyleRuleOf(in, prelude, from, to, ctx) ==
   LET parsed == CssList(prelude, CssSelectorContext(ctx))
@@ -79,9 +82,15 @@ CssLayerName(ts) ==
   IN IF isWell THEN [i \in 1..((Len(ts) + 1) \div 2) |-> ts[2 * i - 1].v] ELSE Absent
 CssLayerText(name) == SvgJoin([i \in DOMAIN name |-> CssIdentText(name[i])], <<46>>)
 CssUrlOf(token) ==
-  CASE token.t \in {"string", "url"} -> token.v
-    [] token.t = "function" /\ WebLower(token.v) = N("url") /\ Len(CssNoSpace(token.args)) = 1 /\ CssIsType(CssNoSpace(token.args), 1, "string") -> CssNoSpace(token.args)[1].v
-    [] OTHER -> Absent
+  LET part == CssUrlPart(token) IN IF token.t = "string" THEN token.v ELSE IF part = Absent THEN Absent ELSE part.v
+CssModifiersOf(token) == LET part == CssUrlPart(token) IN IF part = Absent THEN <<>> ELSE WebFieldOr(part, "mods", <<>>)
+\* The options of a request as an address's modifiers change them.
+CssRequested(options, mods) ==
+  LET Step(acc, one) ==
+        CASE one[1] = N("cross-origin") -> [acc EXCEPT !.mode = N("cors"), !.credentials = IF one[2] = N("anonymous") THEN N("same-origin") ELSE N("include")]
+          [] one[1] = N("integrity") -> [acc EXCEPT !.integrity = one[2]]
+          [] OTHER -> [acc EXCEPT !.policy = one[2]]
+  IN WebFold(Step, options, mods)
 CssAtRule(in, name, prelude, text, body, ctx) ==
   LET isBlock == body # Absent
       ts == CssNoSpace(prelude)
@@ -122,7 +131,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
             ELSE CssRuleOf("scope", scope @@ [rules |-> Inner([ctx EXCEPT !.isBody = TRUE, !.isNested = TRUE, !.isMain = FALSE, !.at = name]).rules])
        [] name = N("starting-style") -> IF ~isBlock \/ prelude # <<>> THEN Absent ELSE CssRuleOf("starting", [rules |-> grouped.rules])
        [] ctx.isNested \/ (~ctx.isTop /\ name \in {N("import"), N("namespace")}) -> Absent
-       [] name = N("import") -> IF isBlock \/ ts = <<>> THEN Absent ELSE IF url = Absent THEN Absent ELSE CssImport(url, CssTrim(Tail(prelude)), ctx)
+       [] name = N("import") -> IF isBlock \/ ts = <<>> THEN Absent ELSE IF url = Absent THEN Absent ELSE CssImport(url, CssModifiersOf(ts[1]), CssTrim(Tail(prelude)), ctx)
        [] name = N("namespace") ->
             IF isBlock \/ Len(ts) \notin {1, 2} \/ (Len(ts) = 2 /\ ts[1].t # "ident") THEN Absent
             ELSE IF last = Absent THEN Absent ELSE CssRuleOf("namespace", [prefix |-> IF Len(ts) = 2 THEN ts[1].v ELSE <<>>, url |-> last])
@@ -159,9 +168,9 @@ CssImportParts(ts, ctx, acc) ==
        [] OTHER -> [acc EXCEPT !.media = ts]
 CssScopeText(scope) == (IF scope.from = <<>> THEN <<>> ELSE N(" (") \o CssSelectorText(scope.from) \o <<41>>) \o (IF scope.to = <<>> THEN <<>> ELSE N(" to (") \o CssSelectorText(scope.to) \o <<41>>)
 CssTrimUnits(units) == IF units # <<>> /\ units[1] = 32 THEN Tail(units) ELSE units
-CssImport(url, rest, ctx) ==
+CssImport(url, mods, rest, ctx) ==
   LET parts == CssImportParts(rest, ctx, [layer |-> Absent, scope |-> Absent, supports |-> Absent, isMet |-> TRUE, media |-> <<>>])
-  IN CssRuleOf("import", [parts EXCEPT !.media = CssMediaQueries(@)] @@ [url |-> url])
+  IN CssRuleOf("import", [parts EXCEPT !.media = CssMediaQueries(@)] @@ [url |-> url, mods |-> mods])
 CssScopeOf(ts, ctx) ==
   LET list(block, isRelative) == CssList(CssTrim(block.args), [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> isRelative, names |-> ctx.names])
       isStarted == ts # <<>> /\ ts[1].t = "block"
@@ -192,7 +201,7 @@ CssPageContent(in, i, end, block, rules) ==
       inner == CssContent(in, stop + 1, body.to, [CssContext EXCEPT !.isBody = TRUE, !.isMain = TRUE, !.at = N("page")], CssEmptyState).main
       tokens == CssPieces(in, i, semi - 1)
       described == CssDescriptorRead("@page", tokens, <<>>)
-      next == IF described # <<>> THEN WebStyleAddEach(block, <<[name |-> described[1].name, value |-> described[1].value]>>, described[1].important) ELSE IF CssHasElementCall(tokens) THEN block ELSE WebStyleRead(tokens, SubSeq(in, i, semi - 1), block)
+      next == IF described # <<>> THEN WebStyleAddEach(block, <<[name |-> described[1].name, value |-> described[1].value]>>, described[1].important) ELSE IF CssHasElementCall(tokens) \/ CssIsWord(tokens, 1, N("size")) THEN block ELSE WebStyleRead(tokens, SubSeq(in, i, semi - 1), block)
   IN CASE i > end -> <<block, rules>>
        [] in[i] \in {9, 10, 32, 59} \/ token.v = Absent -> CssPageContent(in, token.i, end, block, rules)
        [] isMargin -> CssPageContent(in, body.i, end, block, IF name \in CssMargins THEN Append(rules, CssRuleOf("margin", [name |-> name, block |-> inner])) ELSE rules)
@@ -208,7 +217,7 @@ CssDescriptorValue(kind, name, ts) ==
       bare == CssTrim(ts)
       \* A range of characters has no space within it (CSS Syntax §7.1).
       isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
-  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE parts)
+  IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE IF kind = "@page" /\ Len(parts) = 2 /\ parts[2] = CssWord(N("portrait")) THEN <<parts[1]>> ELSE parts)
 CssSourcesOf(grammar, sources) ==
   LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent) IN
   IF read = <<>> THEN Absent ELSE ConcatMap([i \in DOMAIN read |-> i], LAMBDA i : (IF i = 1 THEN <<>> ELSE <<CssChar(44)>>) \o read[i])
@@ -219,14 +228,22 @@ CssDescriptorRead(kind, tokens, acc) ==
       name == CssDescriptorName(kind, WebLower(one.name))
       value == CssDescriptorValue(kind, name, one.value)
   IN IF one = Absent THEN acc ELSE IF value = Absent \/ (one.isImportant /\ kind # "@page") THEN acc ELSE WebStyleAddEach(acc, <<[name |-> name, value |-> value]>>, one.isImportant)
+\* The position after an at-rule with a block at i, or i.
+CssPastAt(in, i, end) ==
+  LET at == CssSkipBlank(in, i)
+      stop == CssScan(in, at, end, {59, 123})
+  IN IF at > end THEN i ELSE IF in[at] = 64 /\ stop <= end /\ in[stop] = 123 THEN CssBlockAt(in, stop, end).i ELSE i
 CssDescriptors(kind, in, i, end, acc) ==
-  LET semi == CssScan(in, i, end, {59}) IN IF i > end THEN acc ELSE CssDescriptors(kind, in, semi + 1, end, CssDescriptorRead(kind, CssPieces(in, i, semi - 1), acc))
+  LET semi == CssScan(in, i, end, {59})
+      past == CssPastAt(in, i, end)
+  IN IF i > end THEN acc ELSE IF past # i THEN CssDescriptors(kind, in, past, end, acc) ELSE CssDescriptors(kind, in, semi + 1, end, CssDescriptorRead(kind, CssPieces(in, i, semi - 1), acc))
 \* An @property rule from the descriptors given as [name, ts] (CSS Properties and Values §3).
 CssPropertyRead(in, i, end, acc) ==
   LET semi == CssScan(in, i, end, {59})
       one == CssDeclaration(CssPieces(in, i, semi - 1), <<58>>)
       isKept == IF one = Absent THEN FALSE ELSE ~one.isImportant
-  IN IF i > end THEN acc ELSE CssPropertyRead(in, semi + 1, end, IF isKept THEN Append(acc, [name |-> WebLower(one.name), ts |-> one.value]) ELSE acc)
+      past == CssPastAt(in, i, end)
+  IN IF i > end THEN acc ELSE IF past # i THEN CssPropertyRead(in, past, end, acc) ELSE CssPropertyRead(in, semi + 1, end, IF isKept THEN Append(acc, [name |-> WebLower(one.name), ts |-> one.value]) ELSE acc)
 CssPropertyRule(names, given) ==
   LET Latest(name, IsFit(_)) ==
         LET fit == {i \in DOMAIN given : given[i].name = name /\ IsFit(CssNoSpace(given[i].ts))} IN
@@ -302,7 +319,7 @@ CssSupportsAt(ts, ctx) ==
   CssCondition(ts, LAMBDA token :
     LET args == CssTrim(token.args)
         name == WebLower(token.v)
-        one == CssDeclaration(args, CssRawText(args))
+        one == CssDeclaration(IF ctx.isQuirky THEN CssQuirkRead(args) ELSE args, CssRawText(args))
         nested == CssSupportsAt(CssNoSpace(args), ctx)
         list == CssList(args, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE, isStrict |-> TRUE, names |-> ctx.names])
         word == IF Len(args) = 1 /\ args[1].t \in {"ident", "at"} THEN WebLower(args[1].v) ELSE <<>>
@@ -318,7 +335,7 @@ CssSupportsAt(ts, ctx) ==
 CssAtRuleNames ==
   CssConditional \cup CssFeatureKinds \cup CssMargins \cup
   {N("import"), N("namespace"), N("font-face"), N("keyframes"), N("-webkit-keyframes"), N("page"), N("counter-style"), N("property"), N("position-try"), N("font-palette-values"),
-   N("font-feature-values"), N("view-transition"), N("color-profile")}
+   N("font-feature-values"), N("view-transition"), N("color-profile"), N("function"), N("mixin"), N("apply"), N("contents"), N("private")}
 \* An at-rule's name stands without the spaces around it.
 CssSupportsTokens(tokens) ==
   LET Of(token) ==
@@ -506,7 +523,7 @@ CssSpecific(x) ==
     [] x.k = "pseudo" /\ x.args # Absent /\ x.name \in {"host()", "host-context()"} -> CssAddSpecific(<<0, 1, 0>>, CssSpecificity(<<[comb |-> 32, simple |-> x.host]>>))
     [] OTHER -> <<0, 1, 0>>
 \* A nested rule's selectors with those of the rule around it in place of & (CSS Nesting §3).
-CssHasNest(list) == \E i \in DOMAIN list : \E k \in DOMAIN list[i] : \E j \in DOMAIN list[i][k].simple : LET x == list[i][k].simple[j] IN x.k = "nest" \/ (x.k \in {"is", "not", "has", "nth"} /\ CssHasNest(x.list))
+CssHasNest(list) == \E i \in DOMAIN list : \E k \in DOMAIN list[i] : \E j \in DOMAIN list[i][k].simple : LET x == list[i][k].simple[j] IN x.k = "nest" \/ "hasNest" \in DOMAIN x \/ (x.k \in {"is", "not", "has", "nth"} /\ CssHasNest(x.list))
 CssNested(list, outer, isRelative) ==
   LET Simple(x) == IF x.k = "nest" THEN [k |-> "is", word |-> N("is"), list |-> outer] ELSE IF x.k \in {"is", "not", "has", "nth"} THEN [x EXCEPT !.list = CssNested(@, outer, FALSE)] ELSE x
       Each(parts) ==
@@ -533,12 +550,12 @@ CssMakeAll(s, sheet, parent, rules, acc) ==
 CssBaseOf(s, sheet) == LET slots == O(s, sheet).slots IN slots.base
 CssImported(s, sheet, v, rule) ==
   LET url == WebParseUrl(rule.url, CssBaseOf(s, sheet))
-      found == IF url.ok THEN WebTextAt(url.url) ELSE Absent
+      found == IF url.ok /\ rule.mods = <<>> THEN WebTextAt(url.url) ELSE Absent
       isNeeded == url.ok /\ found = Absent /\ CssImportDepth(s, sheet) <= 8 /\ rule.isMet
-      got == SheetGet(s, url.url, [mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], "UTF-8", FALSE)
+      got == SheetGet(s, url.url, CssRequested([mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
       resource == IF isNeeded THEN IF got.text = Absent THEN Absent ELSE [text |-> got.text] ELSE IF found = Absent THEN Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
       isClean == IF isNeeded THEN got.isClean ELSE NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme = N("data")
-      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
+      made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, isQuirky |-> WebSlotOr(s, sheet, "isQuirky", FALSE), base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
   IN IF CssImportDepth(s, sheet) > 8 \/ ~rule.isMet THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
 CssImportDepth(s, sheet) == LET parent == O(s, sheet).slots.parentSheet IN IF parent = Null THEN 0 ELSE 1 + CssImportDepth(s, parent)
 \* Drops the rules that come too late: an @import after others, and an @namespace after others than those.
@@ -549,7 +566,7 @@ CssOrdered(rules) ==
   IN ConcatMap([i \in DOMAIN rules |-> i], LAMBDA i : IF Fits(i) THEN <<rules[i]>> ELSE <<>>)
 CssNewSheet(s, text, fields) ==
   LET made == WebAlloc(s, "CSSStyleSheet", fields @@ [rules |-> <<>>, owner |-> Null, ownerRule |-> Null, parentSheet |-> Null, href |-> Null, title |-> Null, queries |-> <<>>, isClean |-> TRUE, isDisabled |-> FALSE, isConstructed |-> FALSE, isLocked |-> FALSE])
-      rules == CssMakeAll(made.s, made.v, Null, CssOrdered(CssRulesOf(text)), <<>>)
+      rules == CssMakeAll(made.s, made.v, Null, CssOrdered(CssRulesOf(text, WebFieldOr(fields, "isQuirky", FALSE))), <<>>)
   IN [s |-> SetSlots(rules.s, made.v, [rules |-> rules.v]), v |-> made.v]
 
 \* Sheets of elements. An element's sheet is made when something first asks for it, and again after its text or
@@ -635,7 +652,7 @@ CssSheetOf(from, element) ==
       old == WebSlotOr(s, element, "sheetSource", Absent)
       title == SheetAttr(s, element, N("title"), <<>>)
       isEnabled == title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) \/ WebFlag(s, element, "isEnabled") \/ WebSlotOr(s, O(s, element).slots.doc, "preferred", <<>>) = title
-      made == CssNewSheet(s, source.text, [isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, queries |-> CssMediaQueries(CssTokensOf(source.media))])
+      made == CssNewSheet(s, source.text, [isQuirky |-> WebMode(s, O(s, element).slots.doc) = "quirks", isDisabled |-> ~isEnabled, owner |-> element, base |-> source.base, href |-> source.href, title |-> IF title = <<>> \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE Str(title), isClean |-> source.isClean, queries |-> CssMediaQueries(CssTokensOf(source.media))])
       dropped == IF old = Absent THEN s ELSE SetSlots(s, O(s, element).slots.sheet, [owner |-> Null])
   IN IF WebIs(s, element, "ProcessingInstruction") /\ source = Absent /\ old = Absent THEN [s |-> s, v |-> Null]
      ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
@@ -703,11 +720,13 @@ CssOneRule(units, ctx) ==
   IN IF isAlone /\ Len(content.rules) = 1 THEN content.rules[1] ELSE Absent
 CssNamesOf(s, sheet) ==
   WebFold(LAMBDA names, rule : LET slots == O(s, rule).slots IN IF slots.k = "namespace" THEN (slots.prefix :> slots.url) @@ names ELSE names, <<>>, O(s, sheet).slots.rules)
-CssInsert(s, this, sheet, parent, units, index, ctx) ==
-  LET rules == O(s, this).slots.rules
+CssInsert(s, this, sheet, parent, units, index, given) ==
+  LET isQuirky == sheet # Null /\ (IF sheet = Null THEN FALSE ELSE WebSlotOr(s, sheet, "isQuirky", FALSE))
+      ctx == [given EXCEPT !.isQuirky = isQuirky]
+      rules == O(s, this).slots.rules
       ruled == CssOneRule(units, ctx)
       kind == CssStateFor(ctx).k
-      block == IF kind = "locals" THEN CssLocalBlock(units) ELSE WebStyleBlock(units)
+      block == IF kind = "locals" THEN CssLocalBlock(units) ELSE WebStyleParse(CssPrepared(units), 1, isQuirky, <<>>)
       rule == IF ruled = Absent /\ ctx.isNested /\ block # <<>> THEN CssRuleOf(kind, [block |-> block]) ELSE ruled
       kinds == [i \in DOMAIN rules |-> O(s, rules[i]).slots.k]
       Before(set) == \A i \in 1..index.value.i : kinds[i] \in set
@@ -749,7 +768,7 @@ CSSStyleSheet_removeRule(s, this, a) == CSSStyleSheet_deleteRule(s, this, a)
 CssReplaced(s, this, text) ==
   LET old == O(s, this).slots.rules
       bare == WebFold(LAMBDA acc, rule : CssDetached(SetSlots(acc, rule, [parentRule |-> Null]), rule), s, old)
-      rules == CssMakeAll(bare, this, Null, SelectSeq(CssOrdered(CssRulesOf(text)), LAMBDA rule : rule.k # "import"), <<>>) IN SetSlots(rules.s, this, [rules |-> rules.v])
+      rules == CssMakeAll(bare, this, Null, SelectSeq(CssOrdered(CssRulesOf(text, FALSE)), LAMBDA rule : rule.k # "import"), <<>>) IN SetSlots(rules.s, this, [rules |-> rules.v])
 CssIsReplaceable(s, this) == LET slots == O(s, this).slots IN slots.isConstructed /\ ~slots.isLocked
 CSSStyleSheet_replaceSync(s, this, a) == IF CssIsReplaceable(s, this) THEN Ok(CssReplaced(s, this, a[1].value), Undefined) ELSE WebThrow(s, "NotAllowedError")
 CSSStyleSheet_replace(s, this, a) ==
@@ -814,7 +833,7 @@ CssRuleText(s, rule) ==
        [] slots.k = "layers" -> N("@layer ") \o SvgJoin([i \in DOMAIN slots.names |-> CssLayerText(slots.names[i])], N(", ")) \o <<59>>
        [] slots.k = "scope" -> CssBraced(N("@scope") \o CssScopeText(slots), texts)
        [] slots.k = "starting" -> CssBraced(N("@starting-style"), texts)
-       [] slots.k = "import" -> N("@import url(") \o CssStringText(slots.url) \o <<41>> \o layer \o (IF slots.scope = Absent THEN <<>> ELSE N(" scope(") \o CssTrimUnits(CssScopeText(slots.scope)) \o <<41>>) \o (IF slots.supports = Absent THEN <<>> ELSE N(" supports(") \o slots.supports \o <<41>>) \o (IF slots.media = <<>> THEN <<>> ELSE <<32>> \o CssMediaText(slots.media)) \o <<59>>
+       [] slots.k = "import" -> N("@import ") \o CssPartText([t |-> "url", v |-> slots.url, mods |-> slots.mods]) \o layer \o (IF slots.scope = Absent THEN <<>> ELSE N(" scope(") \o CssTrimUnits(CssScopeText(slots.scope)) \o <<41>>) \o (IF slots.supports = Absent THEN <<>> ELSE N(" supports(") \o slots.supports \o <<41>>) \o (IF slots.media = <<>> THEN <<>> ELSE <<32>> \o CssMediaText(slots.media)) \o <<59>>
        [] slots.k = "namespace" -> N("@namespace ") \o (IF slots.prefix = <<>> THEN <<>> ELSE CssIdentText(slots.prefix) \o <<32>>) \o N("url(") \o CssStringText(slots.url) \o N(");")
        [] slots.k = "keyframes" -> N("@keyframes ") \o frame \o N(" { ") \o ConcatMap(texts, LAMBDA text : <<10, 32, 32>> \o text) \o <<10, 125>>
        [] slots.k = "keyframe" -> Simple(CssKeysText(slots.keys))

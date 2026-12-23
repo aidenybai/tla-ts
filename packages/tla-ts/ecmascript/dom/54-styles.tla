@@ -80,7 +80,7 @@ CssRawText(tokens) == ConcatMap([i \in DOMAIN tokens |-> i], LAMBDA i : (IF i > 
 \* Whether two tokens would be read as others without a comment between them (CSS Syntax §9).
 CssIsFused(a, b) ==
   LET isNumeric == b.t \in {"number", "percentage", "dimension"}
-      isName == b.t \in {"ident", "function", "url"}
+      isName == b.t \in {"ident", "function", "url"} \/ (b.t = "comment" /\ (IF b.t = "comment" THEN b.v[1] = 45 ELSE FALSE))
       Is(token, code) == token.t = "char" /\ (IF token.t = "char" THEN token.v = code ELSE FALSE)
   IN CASE a.t = "ident" -> isName \/ isNumeric \/ Is(b, 45) \/ (b.t = "block" /\ (IF b.t = "block" THEN b.v = 40 ELSE FALSE))
        [] a.t \in {"at", "hash", "digits", "dimension"} -> isName \/ isNumeric \/ Is(b, 45)
@@ -89,11 +89,12 @@ CssIsFused(a, b) ==
        [] OTHER -> FALSE
 \* An unquoted URL's text, where what would end it or make it a bad one is escaped.
 CssUrlText(units) == ConcatMap(units, LAMBDA c : IF c <= 32 \/ c = 127 THEN <<92>> \o WebHexText(c) \o <<32>> ELSE IF c \in {34, 39, 40, 41, 92} THEN <<92, c>> ELSE <<c>>)
+CssSignedText(token) == IF token.isSigned /\ token.raw[1] # 45 THEN <<43>> \o token.raw ELSE token.raw
 CssTokenText(token) ==
   CASE token.t = "space" -> token.raw [] token.t = "ident" -> CssIdentText(token.v) [] token.t = "function" -> CssIdentText(token.v) \o <<40>> \o CssRawText(token.args) \o <<41>>
-    [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> CssStringText(token.v) [] token.t = "url" -> N("url(") \o CssUrlText(token.v) \o <<41>>
-    [] token.t \in {"hash", "digits"} -> <<35>> \o token.v [] token.t = "char" -> <<token.v>> [] token.t = "percentage" -> token.raw \o <<37>> [] token.t = "dimension" -> token.raw \o token.v
-    [] token.t = "number" -> token.raw [] token.t = "at" -> <<64>> \o CssIdentText(token.v) [] OTHER -> <<>>
+    [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> IF "raw" \in DOMAIN token THEN token.raw ELSE CssStringText(token.v) [] token.t = "url" -> N("url(") \o CssUrlText(token.v) \o <<41>>
+    [] token.t \in {"hash", "digits"} -> <<35>> \o token.v [] token.t = "char" -> <<token.v>> [] token.t = "percentage" -> CssSignedText(token) \o <<37>> [] token.t = "dimension" -> CssSignedText(token) \o token.v
+    [] token.t = "number" -> CssSignedText(token) [] token.t = "comment" -> token.v [] token.t = "at" -> <<64>> \o CssIdentText(token.v) [] OTHER -> <<>>
 \* Four sides without those that repeat their opposites.
 CssSidesOf(list) ==
   CASE Len(list) = 4 /\ list[4] = list[2] -> CssSidesOf(SubSeq(list, 1, 3)) [] Len(list) = 3 /\ list[3] = list[1] -> CssSidesOf(SubSeq(list, 1, 2)) [] Len(list) = 2 /\ list[2] = list[1] -> <<list[1]>> [] OTHER -> list
@@ -366,10 +367,13 @@ CssAreaRows(ts, i, isStart, acc) ==
 
 WebStyleName(name) == LET lower == WebLower(name) IN
   IF WebIsCustomStyle(name) THEN name ELSE IF lower \in DOMAIN WebStyles THEN IF WebStyles[lower].alias # <<>> THEN WebStyles[lower].alias ELSE lower ELSE lower
-WebStyleParsed(name, units) ==
-  IF WebIsCustomStyle(name) THEN CssCustomValue(name, CssTokensOf(units), units) ELSE WebStyleValue(name, CssTokensOf(units))
+WebStyleParsed(name, units, isQuirky) ==
+  IF WebIsCustomStyle(name) THEN CssCustomValue(name, CssTokensOf(units), units) ELSE WebStyleValue(name, IF isQuirky THEN CssQuirkValue(name, CssTokensOf(units)) ELSE CssTokensOf(units))
 CssCustomValue(name, tokens, units) ==
-  LET ts == CssTrim(tokens) IN IF CssIsBroken(ts) \/ ~CssAreWellVars(ts) THEN Absent ELSE <<[name |-> name, value |-> IF Len(ts) = 1 /\ CssIsWide(ts[1]) THEN WebLower(ts[1].v) ELSE WebStrip(units)]>>
+  LET ts == CssTrim(tokens) IN IF CssIsBroken(ts) \/ ~CssAreWellVars(ts) THEN Absent ELSE <<[name |-> name, value |-> IF Len(ts) = 1 /\ CssIsWide(ts[1]) THEN WebLower(ts[1].v) ELSE IF CssIsOpen(ts, units) THEN CssRawText(ts) ELSE WebStrip(units)]>>
+\* Whether a value's text ends within a token, which what follows would then belong to.
+CssIsOpen(ts, units) == IF ts = <<>> THEN FALSE ELSE "isOpen" \in DOMAIN ts[Len(ts)] \/ (units[Len(units)] = 92 /\ CssEndsOpen(units, Len(units) - 1))
+CssEndsOpen(units, i) == IF i = 0 THEN TRUE ELSE IF units[i] = 92 THEN ~CssEndsOpen(units, i - 1) ELSE TRUE
 CssIsTorn(ts) == \E i \in DOMAIN ts : ts[i].t = "other" \/ (ts[i].t = "char" /\ ts[i].v \in {41, 93, 125}) \/ (ts[i].t \in {"function", "block"} /\ CssIsTorn(ts[i].args))
 CssIsBroken(ts) == CssIsTorn(ts) \/ \E i \in DOMAIN ts : CssIsChar(ts, i, 33) \/ CssIsChar(ts, i, 59)
 
@@ -377,11 +381,36 @@ CssIsBroken(ts) == CssIsTorn(ts) \/ \E i \in DOMAIN ts : CssIsChar(ts, i, 33) \/
 WebStyleEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 59 THEN i ELSE WebStyleEnd(in, CssToken(in, i).i)
 \* Where an at-rule that a declaration block skips ends: at its block or a semicolon.
 WebAtEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 59 THEN i ELSE IF in[i] = 123 THEN CssToken(in, i).i - 1 ELSE WebAtEnd(in, CssToken(in, i).i)
-WebStyleBlock(units) == WebStyleParse(CssPrepared(units), 1, <<>>)
-WebStyleParse(in, i, acc) ==
+WebStyleBlock(units) == WebStyleParse(CssPrepared(units), 1, FALSE, <<>>)
+\* What quirks mode adds to a value: lengths without a unit (CSS Values 4 §C) and colors without a # (CSS Color 4 §B).
+CssQuirkColors == {N("background-color"), N("border-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("color")}
+CssQuirkLengths ==
+  {N("background-position"), N("border-spacing"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"), N("border-width"), N("bottom"), N("clip"), N("font-size"),
+   N("height"), N("left"), N("letter-spacing"), N("margin-right"), N("margin-left"), N("margin-top"), N("margin-bottom"), N("margin"), N("max-height"), N("max-width"), N("min-height"), N("min-width"),
+   N("padding-top"), N("padding-right"), N("padding-bottom"), N("padding-left"), N("padding"), N("right"), N("text-indent"), N("top"), N("vertical-align"), N("width"), N("word-spacing")}
+CssQuirkValue(name, ts) ==
+  LET Length(token) ==
+        CASE token.t = "number" -> [t |-> "dimension", raw |-> token.raw, v |-> N("px"), value |-> token.value, isSigned |-> token.isSigned]
+          [] token.t = "function" /\ name = N("clip") -> IF WebLower(token.v) = N("rect") THEN [token EXCEPT !.args = CssQuirkValue(N("width"), @)] ELSE token
+          [] OTHER -> token
+      Color(token) ==
+        LET isWhole == token.t \in {"number", "dimension"} /\ (IF token.t \in {"number", "dimension"} THEN token.value # Absent ELSE FALSE)
+            digits == WebFrom(token.raw, WebFirstOf(token.raw, 49..57, 1))
+            told == (IF token.raw[1] = 45 THEN <<45>> ELSE <<>>) \o (IF digits = <<>> THEN <<48>> ELSE digits) \o (IF token.t = "dimension" THEN token.v ELSE <<>>)
+        IN IF isWhole THEN IF Len(told) > 6 THEN token ELSE [t |-> "digits", v |-> Repeat(48, 6 - Len(told)) \o told] ELSE IF token.t = "ident" THEN IF Len(token.v) \in {3, 6} /\ \A i \in DOMAIN token.v : token.v[i] \in WebHexDigits THEN [t |-> "digits", v |-> token.v] ELSE token ELSE token
+  IN CASE name \in CssQuirkLengths -> [i \in DOMAIN ts |-> Length(ts[i])] \o <<>>
+       [] name \in CssQuirkColors -> [i \in DOMAIN ts |-> Color(ts[i])] \o <<>>
+       [] OTHER -> ts
+\* A declaration's tokens as quirks mode reads them.
+CssQuirkRead(tokens) ==
+  LET first == CssPast(tokens, 1)
+      colon == CssPast(tokens, first + 1)
+  IN IF ~CssIsType(tokens, first, "ident") \/ ~CssIsChar(tokens, colon, 58) THEN tokens ELSE SubSeq(tokens, 1, colon) \o CssQuirkValue(WebLower(tokens[first].v), SubSeq(tokens, colon + 1, Len(tokens)))
+WebStyleParse(in, i, isQuirky, acc) ==
   LET start == IF i > Len(in) THEN i ELSE CssSkipSpace(in, i)
       end == IF in[start] = 64 THEN WebAtEnd(in, start) ELSE WebStyleEnd(in, start)
-  IN IF start > Len(in) THEN acc ELSE WebStyleParse(in, end + 1, WebStyleRead(CssTokens(SubSeq(in, i, end - 1), 1, 0, <<>>).v, SubSeq(in, i, end - 1), acc))
+      read == CssTokens(SubSeq(in, i, end - 1), 1, 0, <<>>).v
+  IN IF start > Len(in) THEN acc ELSE WebStyleParse(in, end + 1, isQuirky, WebStyleRead(IF isQuirky THEN CssQuirkRead(read) ELSE read, SubSeq(in, i, end - 1), acc))
 WebStyleRead(tokens, text, acc) ==
   LET one == CssDeclaration(tokens, text)
       name == WebStyleName(one.name)
@@ -402,7 +431,8 @@ CssDeclaration(tokens, text) ==
       at == CHOOSE i \in DOMAIN text : text[i] = 58 /\ \A j \in 1..(i - 1) : text[j] # 58
       marks == {i \in DOMAIN text : text[i] = 33}
       mark == CHOOSE i \in marks : \A j \in marks : i >= j
-  IN IF ~CssIsType(tokens, first, "ident") \/ ~CssIsChar(tokens, colon, 58) THEN Absent
+      isMixed == Len(value) > 1 /\ (\E i \in DOMAIN value : value[i].t = "block" /\ value[i].v = 123) /\ ~WebIsCustomStyle(tokens[first].v)
+  IN IF ~CssIsType(tokens, first, "ident") \/ ~CssIsChar(tokens, colon, 58) THEN Absent ELSE IF isMixed THEN Absent
      ELSE [name |-> tokens[first].v, value |-> value, isImportant |-> isImportant, text |-> CssUncommented(SubSeq(text, at + 1, IF isImportant THEN mark - 1 ELSE Len(text)))]
 \* A text without the comments and spaces around it.
 CssUncommented(units) ==
@@ -505,7 +535,7 @@ CssAreaShorter(values, second) ==
       implied == IF Len(ts) = 1 /\ ts[1].t = "ident" THEN value ELSE N("auto")
   IN IF n = 1 THEN values ELSE IF values[n] = implied THEN CssAreaShorter(SubSeq(values, 1, n - 1), second) ELSE values
 CssRadiusText(list) ==
-  LET Corner(i) == LET words == WebSplitOn(list[i], 32) IN IF Len(words) = 2 THEN words ELSE <<list[i], list[i]>>
+  LET Corner(i) == LET words == CssNoSpace(CssTokensOf(list[i])) IN IF Len(words) = 2 THEN <<CssTokenText(words[1]), CssTokenText(words[2])>> ELSE <<list[i], list[i]>>
       x == WebStyleJoined([i \in DOMAIN list |-> Corner(i)[1]] \o <<>>)
       y == WebStyleJoined([i \in DOMAIN list |-> Corner(i)[2]] \o <<>>)
   IN IF x = y THEN x ELSE x \o N(" / ") \o y
@@ -601,7 +631,14 @@ WebStyleIsMixed(block, name) ==
 ElementCSSInlineStyle_get_style(s, this) == WebSame(s, this, "style", "CSSStyleProperties", [element |-> this])
 \* The declarations that a style attribute gave or that its declaration block wrote, whose text can tell less.
 CssInlineBlock(s, element, text) ==
-  LET kept == WebSlotOr(s, element, "styleKept", Absent) IN IF kept = Absent THEN WebStyleBlock(text) ELSE IF kept.text = text THEN kept.block ELSE WebStyleBlock(text)
+  LET kept == WebSlotOr(s, element, "styleKept", Absent)
+      isKept == IF kept = Absent THEN FALSE ELSE kept.text = text
+  IN IF isKept THEN kept.block ELSE WebStyleParse(CssPrepared(text), 1, WebMode(s, O(s, element).slots.doc) = "quirks", <<>>)
+\* Whether quirks mode has a part in what a declaration block reads.
+WebStyleIsQuirky(s, this) ==
+  LET slots == O(s, this).slots
+      sheet == O(s, slots.rule).slots.sheet
+  IN CASE "element" \in DOMAIN slots -> WebMode(s, O(s, slots.element).slots.doc) = "quirks" [] "rule" \in DOMAIN slots -> sheet # Null /\ (IF sheet = Null THEN FALSE ELSE WebSlotOr(s, sheet, "isQuirky", FALSE)) [] OTHER -> FALSE
 WebStyleOf(s, this) ==
   LET slots == O(s, this).slots
       text == WebAttrOrAbsent(s, slots.element, N("style"))
@@ -637,7 +674,7 @@ WebStylePutEach(block, found, isImportant) ==
   IF found = <<>> THEN block ELSE WebStylePutEach(WebStylePut(block, Head(found), isImportant), Tail(found), isImportant)
 
 CSSStyleDeclaration_get_cssText(s, this) == IF WebIsComputed(s, this) THEN Ok(s, EmptyStr) ELSE Ok(s, Str(WebStyleText(WebStyleOf(s, this))))
-CSSStyleDeclaration_set_cssText(s, this, v) == IF WebIsComputed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE WebStyleUpdate(s, this, IF CssStyledKind(s, this) = "locals" THEN CssLocalBlock(v.value) ELSE WebStyleBlock(v.value))
+CSSStyleDeclaration_set_cssText(s, this, v) == IF WebIsComputed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE WebStyleUpdate(s, this, IF CssStyledKind(s, this) = "locals" THEN CssLocalBlock(v.value) ELSE WebStyleParse(CssPrepared(v.value), 1, WebStyleIsQuirky(s, this), <<>>))
 \* The kind of the rule that a declaration block is of, or Absent.
 CssStyledKind(s, this) == IF WebIsComputed(s, this) \/ "rule" \notin DOMAIN O(s, this).slots THEN Absent ELSE O(s, O(s, this).slots.rule).slots.k
 CSSStyleDeclaration_count(s, this) == IF WebIsComputed(s, this) THEN Len(CssComputedList(s, this)) ELSE Len(WebStyleOf(s, this))
@@ -658,7 +695,7 @@ CSSStyleDeclaration_setProperty(s, this, a) ==
       name == WebStyleName(a[1].value)
       isDescriptor == kind = "font-face" \/ (kind = "page" /\ name \in DOMAIN CssDescriptorTables["@page"])
       isImportant == WebLower(a[3].value) = N("important")
-      parsed == IF kind = "locals" THEN CssLocalValue(name, CssTokensOf(a[2].value), a[2].value) ELSE WebStyleParsed(name, a[2].value)
+      parsed == IF kind = "locals" THEN CssLocalValue(name, CssTokensOf(a[2].value), a[2].value) ELSE WebStyleParsed(name, a[2].value, WebStyleIsQuirky(s, this))
       found == IF parsed # Absent /\ CssHasSubstitution(CssTokensOf(a[2].value)) THEN CssKept(parsed, WebStrip(a[2].value)) ELSE parsed
       block == WebStyleOf(s, this)
       next == WebStylePutEach(block, found, isImportant)

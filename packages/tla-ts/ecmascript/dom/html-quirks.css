@@ -15,6 +15,7 @@ li :is(dir, menu, ol, ul) {
 }
 
 table {
+  color: initial;
   font-weight: initial;
   font-style: initial;
   font-variant: initial;

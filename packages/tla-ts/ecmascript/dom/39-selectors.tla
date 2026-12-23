@@ -1,7 +1,8 @@
 \* CSS tokens (CSS Syntax §4). A token is a record whose t is its type: "space", "ident", "string",
 \* "hash", "digits" (a hash that is no name), "number", "percentage", "dimension", "char", "function",
 \* "block", "url", "at" (an at-keyword), "comment" (one of HTML's) or "other". v is
-\* its value, unit or name as code units, and a function's or a block's args are the tokens in it.
+\* its value, unit or name as code units, and a function's or a block's args are the tokens in it. A token that the
+\* text ends in isOpen, and a string that CssStringText would write otherwise keeps its text as raw.
 \* Each reader takes a position and returns the one after what it read, as i, and that, as v.
 CssAt(in, i) == IF i <= Len(in) THEN in[i] ELSE 0
 CssNonAscii ==
@@ -36,7 +37,7 @@ CssName(in, i, acc) ==
 CssString(in, i, quote, acc) ==
   LET c == CssAt(in, i)
       escape == CssEscape(in, i + 1)
-  IN CASE i > Len(in) -> [i |-> i, v |-> [t |-> "string", v |-> acc]]
+  IN CASE i > Len(in) -> [i |-> i, v |-> [t |-> "string", v |-> acc, isOpen |-> TRUE]]
        [] c = quote -> [i |-> i + 1, v |-> [t |-> "string", v |-> acc]]
        [] c = 10 -> [i |-> i, v |-> [t |-> "other"]]
        [] c = 92 /\ i = Len(in) -> CssString(in, i + 1, quote, acc)
@@ -66,9 +67,9 @@ CssUrl(in, i, acc) ==
       escape == CssEscape(in, i + 1)
       after == CssSkipSpace(in, i)
       Bad == [i |-> CssUrlEnd(in, i), v |-> [t |-> "other"]]
-  IN CASE i > Len(in) -> [i |-> i, v |-> [t |-> "url", v |-> acc]]
+  IN CASE i > Len(in) -> [i |-> i, v |-> [t |-> "url", v |-> acc, isOpen |-> TRUE]]
        [] c = 41 -> [i |-> i + 1, v |-> [t |-> "url", v |-> acc]]
-       [] c \in {9, 10, 32} -> IF after > Len(in) \/ CssAt(in, after) = 41 THEN [i |-> IF after > Len(in) THEN after ELSE after + 1, v |-> [t |-> "url", v |-> acc]] ELSE Bad
+       [] c \in {9, 10, 32} -> IF after > Len(in) THEN CssUrl(in, after, acc) ELSE IF in[after] = 41 THEN [i |-> after + 1, v |-> [t |-> "url", v |-> acc]] ELSE Bad
        [] c \in {34, 39, 40, 127} \/ c < 32 -> Bad
        [] c = 92 -> IF CssIsEscape(in, i) THEN CssUrl(in, escape.i, acc \o escape.v) ELSE Bad
        [] OTHER -> CssUrl(in, i + 1, Append(acc, c))
@@ -79,27 +80,30 @@ CssToken(in, i) ==
       isUrl == WebLower(name.v) = N("url") /\ CssAt(in, CssSkipSpace(in, name.i + 1)) \notin {34, 39}
       args == CssTokens(in, name.i + 1, 41, <<>>)
       block == CssTokens(in, i + 1, CssClosers[c], <<>>)
+      string == CssString(in, i + 1, c, <<>>)
+      written == SubSeq(in, i, string.i - 1)
+      Ended(read, token) == [i |-> read.i, v |-> IF "isOpen" \in DOMAIN read THEN [isOpen |-> TRUE] @@ token ELSE token]
       Char == [i |-> i + 1, v |-> [t |-> "char", v |-> c]]
   IN CASE c = 47 /\ CssAt(in, i + 1) = 42 -> [i |-> CssCommentEnd(in, i + 2), v |-> Absent]
        [] c \in {9, 10, 32} -> [i |-> CssSkipSpace(in, i), v |-> [t |-> "space", raw |-> SubSeq(in, i, CssSkipSpace(in, i) - 1)]]
-       [] c \in {34, 39} -> CssString(in, i + 1, c, <<>>)
+       [] c \in {34, 39} -> IF string.v.t # "string" \/ "isOpen" \in DOMAIN string.v \/ (c = 34 /\ WebHasNone(written, {92})) THEN string ELSE [string EXCEPT !.v = [raw |-> written] @@ @]
        [] c = 35 /\ (CssIsName(CssAt(in, i + 1)) \/ CssIsEscape(in, i + 1)) ->
             [i |-> name.i, v |-> IF CssStartsName(in, i + 1) THEN [t |-> "hash", v |-> name.v] ELSE [t |-> "digits", v |-> name.v]]
-       [] c \in {40, 91, 123} -> [i |-> block.i, v |-> [t |-> "block", v |-> c, args |-> block.v]]
+       [] c \in {40, 91, 123} -> Ended(block, [t |-> "block", v |-> c, args |-> block.v])
        [] CssStartsNumber(in, i) -> CssNumber(in, i)
-       [] c = 45 /\ CssAt(in, i + 1) = 45 /\ CssAt(in, i + 2) = 62 -> [i |-> i + 3, v |-> [t |-> "comment"]]
-       [] c = 60 /\ i + 3 <= Len(in) /\ SubSeq(in, i, i + 3) = N("<!--") -> [i |-> i + 4, v |-> [t |-> "comment"]]
+       [] c = 45 /\ CssAt(in, i + 1) = 45 /\ CssAt(in, i + 2) = 62 -> [i |-> i + 3, v |-> [t |-> "comment", v |-> N("-->")]]
+       [] c = 60 /\ i + 3 <= Len(in) /\ SubSeq(in, i, i + 3) = N("<!--") -> [i |-> i + 4, v |-> [t |-> "comment", v |-> N("<!--")]]
        [] c = 64 /\ CssStartsName(in, i + 1) -> [i |-> name.i, v |-> [t |-> "at", v |-> name.v]]
        [] ~CssStartsName(in, i) -> Char
        [] CssAt(in, name.i) # 40 -> [i |-> name.i, v |-> [t |-> "ident", v |-> name.v]]
        [] isUrl -> CssUrl(in, CssSkipSpace(in, name.i + 1), <<>>)
-       [] OTHER -> [i |-> args.i, v |-> [t |-> "function", v |-> name.v, args |-> args.v]]
+       [] OTHER -> Ended(args, [t |-> "function", v |-> name.v, args |-> args.v])
 \* Reads tokens up to a closing character, or 0 for the end.
 CssTokens(in, i, end, acc) ==
-  IF i > Len(in) THEN [i |-> i, v |-> acc] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> acc]
+  IF i > Len(in) THEN IF end = 0 THEN [i |-> i, v |-> acc] ELSE [i |-> i, v |-> acc, isOpen |-> TRUE] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> acc]
   ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE Append(acc, token.v))
 CssPrepared(units) ==
-  LET lines == WebReplaceCrLf(units, 1, <<>>) IN IF WebHasNone(units, {0, 12, 13}) THEN units ELSE lines
+  LET lines == WebReplaceCrLf(units, 1, <<>>) IN IF \A i \in DOMAIN units : units[i] < 55296 /\ units[i] \notin {0, 12, 13} THEN units ELSE WebScalars(lines)
 WebReplaceCrLf(units, i, acc) ==
   IF i > Len(units) THEN acc
   ELSE IF units[i] = 13 /\ i < Len(units) /\ units[i + 1] = 10 THEN WebReplaceCrLf(units, i + 1, acc)
@@ -134,7 +138,10 @@ CssForgivingList(ts, ctx) ==
       Of(item) == LET parts == CssComplex(item, ctx) IN IF IsFit(parts) THEN parts ELSE Absent
       each == [i \in DOMAIN items |-> Of(items[i])] \o <<>>
   \* What isn't valid keeps its text.
-  IN [list |-> IF "isStrict" \in DOMAIN ctx /\ \E i \in DOMAIN each : each[i] = Absent THEN Absent ELSE SelectSeq(each, LAMBDA parts : parts # Absent), told |-> [i \in DOMAIN each |-> IF each[i] = Absent THEN CssRawText(items[i]) ELSE Absent] \o <<>>]
+  IN [list |-> IF "isStrict" \in DOMAIN ctx /\ \E i \in DOMAIN each : each[i] = Absent THEN Absent ELSE SelectSeq(each, LAMBDA parts : parts # Absent), told |-> [i \in DOMAIN each |-> IF each[i] = Absent THEN CssRawText(items[i]) ELSE Absent] \o <<>>,
+      hasNest |-> \E i \in DOMAIN each : each[i] = Absent /\ CssNamesNest(items[i])]
+\* Whether tokens have an & somewhere, for a selector that isn't valid (CSS Nesting §4).
+CssNamesNest(ts) == \E i \in DOMAIN ts : CssIsChar(ts, i, 38) \/ (IF ts[i].t \in {"function", "block"} THEN CssNamesNest(ts[i].args) ELSE FALSE)
 CssCombinators == {43, 62, 126}
 CssIsCombinator(ts, i) == CssIsType(ts, i, "char") /\ ts[i].v \in CssCombinators
 CssComplex(ts, ctx) ==
@@ -143,7 +150,9 @@ CssComplex(ts, ctx) ==
 CssCompounds(ts, i, comb, acc, ctx) ==
   LET read == CssCompound(ts, i, <<>>, ctx)
       next == CssPast(ts, read.i)
-      parts == Append(acc, [comb |-> comb, simple |-> read.v])
+      \* In quirks mode, :active and :hover match only links in a compound selector that has nothing else (Quirks Mode §4.1).
+      isIdle == ~ctx.isReal /\ \A j \in DOMAIN read.v : (read.v[j].k = "type" /\ (IF read.v[j].k = "type" THEN read.v[j].name = Absent ELSE FALSE)) \/ (read.v[j].k = "pseudo" /\ (IF read.v[j].k = "pseudo" THEN read.v[j].name \in {"active", "hover"} ELSE FALSE))
+      parts == Append(acc, [comb |-> comb, simple |-> IF ~isIdle THEN read.v ELSE [j \in DOMAIN read.v |-> IF read.v[j].k = "pseudo" THEN read.v[j] @@ [isIdle |-> TRUE] ELSE read.v[j]] \o <<>>])
       isLast == \E j \in DOMAIN read.v : read.v[j].k = "element"
   IN CASE read.v = Absent -> Absent
        [] read.v = <<>> -> Absent
@@ -276,7 +285,7 @@ CssPseudoFunction(token, ctx) ==
       words == CssSplit(args, 1, 1, <<>>)
       host == CssCompound(args, 1, <<>>, [isCompound |-> TRUE] @@ real)
   IN CASE name = N("not") -> Listed("not", CssList(args, real))
-       [] name \in {N("is"), N("where"), N("-webkit-any")} -> LET got == CssForgivingList(args, real) IN IF got.list = Absent THEN Absent ELSE [told |-> got.told] @@ Listed("is", got.list)
+       [] name \in {N("is"), N("where"), N("-webkit-any")} -> LET got == CssForgivingList(args, real) IN IF got.list = Absent THEN Absent ELSE (IF got.hasNest THEN [told |-> got.told, hasNest |-> TRUE] ELSE [told |-> got.told]) @@ Listed("is", got.list)
        [] name = N("heading") ->
             IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t # "number" \/ words[i][1].value = Absent THEN Absent ELSE [k |-> "heading", levels |-> {words[i][1].value : i \in DOMAIN words}, args |-> args]
        [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE] @@ [field \in DOMAIN ctx \ {"isCompound", "after"} |-> ctx[field]]))
@@ -349,6 +358,7 @@ CssMatchesSimple(s, x, node, scope) ==
       isQuirks == WebMode(s, slots.doc) = "quirks"
       id == WebAttrOf(s, node, N("id"))
   IN CASE x.k = "node" -> node = x.node
+       [] x.k = "pseudo" /\ "isIdle" \in DOMAIN x /\ isQuirks -> WebIs(s, node, "Element") /\ CssMatchesPseudo(s, "any-link", node, scope) /\ CssMatchesPseudo(s, x.name, node, scope)
        [] WebIsShadowRoot(s, node) /\ x.k \in {"is", "not"} -> CssMatches(s, x.list, node, scope) = (x.k = "is")
        [] WebIsShadowRoot(s, node) /\ x.k = "pseudo" /\ x.name \in {"host", "host()", "host-context()"} -> CssMatchesHost(s, x, O(s, node).slots.host)
        [] ~WebIs(s, node, "Element") -> x.k \in {"pseudo", "nest"} /\ (x.k = "nest" \/ (IF x.k = "nest" THEN TRUE ELSE x.name = "scope")) /\ node = scope

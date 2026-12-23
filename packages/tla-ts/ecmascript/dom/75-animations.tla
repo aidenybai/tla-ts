@@ -535,7 +535,7 @@ MotionProperty(units) ==
 MotionCanMove(name) == LET style == WebStyles[WebStyleName(name)] IN IF style.longhands = <<>> THEN style.motion # "none" ELSE \E i \in DOMAIN style.longhands : WebStyles[style.longhands[i]].motion # "none"
 \* A property's declared value, or Absent where it isn't valid.
 MotionValue(name, units) ==
-  LET list == WebStyleParsed(name, units)
+  LET list == WebStyleParsed(name, units, FALSE)
       block == [i \in DOMAIN list |-> CssDeclared(list[i], FALSE)] \o <<>>
       text == IF WebIsCustomStyle(name) THEN list[1].value ELSE IF WebHasLonghands(name) THEN WebStyleShort(block, name) ELSE list[1].value
   IN IF list = Absent THEN Absent ELSE [name |-> name, text |-> text, list |-> block]

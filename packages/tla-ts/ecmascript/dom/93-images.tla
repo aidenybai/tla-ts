@@ -26,7 +26,7 @@ ImageKey(s, element, url) ==
   [url |-> url, mode |-> CASE shared = Absent -> "none" [] shared # Absent /\ WebLower(shared) = N("use-credentials") -> "include" [] OTHER -> "anonymous"]
 ImageKnown(s, element, url) ==
   LET key == ImageKey(s, element, url)
-      found == SelectSeq(WebSlotOr(s, O(s, element).slots.doc, "images", <<>>), LAMBDA entry : entry.key = key)
+      found == SelectSeq(WebSlotOr(s, O(s, element).slots.doc, "available", <<>>), LAMBDA entry : entry.key = key)
   IN IF found = <<>> THEN Absent ELSE found[1].data
 ImageStart(s, element, isQuiet) ==
   LET run == WebNextId(s)
@@ -90,7 +90,7 @@ ImageLoaded(s, task) ==
       timed == IF task.entry = Absent THEN s ELSE PerfResource(s, task.entry)
       state == IF task.data = Absent THEN "broken" ELSE "complete"
       s1 == ImagePut(timed, element, [current |-> [request EXCEPT !.state = state, !.data = task.data], pending |-> Absent])
-      s2 == IF task.data = Absent THEN s1 ELSE SetSlots(s1, doc, [images |-> Append(SelectSeq(WebSlotOr(s1, doc, "images", <<>>), LAMBDA entry : entry.key # task.key), [key |-> task.key, data |-> task.data])])
+      s2 == IF task.data = Absent THEN s1 ELSE SetSlots(s1, doc, [available |-> Append(SelectSeq(WebSlotOr(s1, doc, "available", <<>>), LAMBDA entry : entry.key # task.key), [key |-> task.key, data |-> task.data])])
       done == IF isCurrent \/ isPending THEN ImageFire(s2, element, IF task.data = Absent THEN N("error") ELSE N("load"), task.isWanted) ELSE s
   IN SetWebPage(done, [delays |-> WebPage(done).delays \ {task.delay}])
 ImageRunTask(s, task) ==

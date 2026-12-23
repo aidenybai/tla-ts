@@ -124,6 +124,30 @@ ServerUnembeddable(store, q) ==
   IN ServerReply(store, 200, ServerIf(frame # Absent, N("X-Frame-Options"), frame) \o <<<<name, policy>>>>, N("{}"))
 \* The headers of a request, as JSON.
 ServerHeadersJson(request) == <<123>> \o JoinUnits([i \in DOMAIN request.list |-> ServerQuote(WebLower(request.list[i][1])) \o N(": ") \o ServerQuote(request.list[i][2])], N(", ")) \o <<125>>
+\* The scripts of css/css-values/urls/support, which answer by the referrer or the cookie that a request has.
+ServerUrlSupport(request, store, q, path, name) ==
+  LET Given(field) == ServerFirst(q, field, <<>>)
+      kind == Given(N("expected_referrer"))
+      isRight == ServerHeader(request, N("referer"), <<>>) = (CASE kind = N("none") -> <<>> [] kind = N("origin") -> Given(N("origin")) [] OTHER -> Given(N("url"))) /\ kind \in {N("none"), N("origin"), N("url")}
+      cookie == Given(N("cookie")) \o N("=1")
+      isFit == (FetchFind(ServerHeader(request, N("cookie"), <<>>), cookie, 1) # 0) = (Given(N("expect")) = N("cookie"))
+      fresh == <<<<N("Cache-Control"), N("no-cache; must-revalidate")>>>>
+      open == <<<<N("Access-Control-Allow-Origin"), <<42>>>>>> \o fresh
+      allowed == IF Given(N("acao")) = N("origin") THEN <<<<N("Access-Control-Allow-Origin"), ServerHeader(request, N("origin"), <<>>)>>, <<N("Access-Control-Allow-Credentials"), N("true")>>>> ELSE <<<<N("Access-Control-Allow-Origin"), <<42>>>>>>
+      kept == <<<<N("Cache-Control"), N("no-store")>>>> \o allowed
+      Asked(field, header) == ServerIf(ServerFirst(q, field, Absent) # Absent, header, Given(field))
+      font == N("/fonts/Ahem.ttf")
+  IN CASE name = N("cross-origin-credentials.py") /\ Given(N("kind")) = N("font") -> IF isFit THEN ServerBeside(store, font, N("Ahem.ttf"), kept \o <<<<N("Content-Type"), N("font/ttf")>>>>) ELSE ServerReply(store, 404, kept, <<>>)
+       [] name = N("cross-origin-credentials.py") -> ServerBeside(store, N("/css/support/"), IF isFit THEN N("1x1-green.png") ELSE N("1x1-red.png"), kept \o ServerImage)
+       [] name = N("font-referrer-policy.py") -> IF isRight THEN ServerBeside(store, font, N("Ahem.ttf"), open \o <<<<N("Content-Type"), N("font/truetype")>>>>) ELSE ServerReply(store, 200, open \o ServerPlain, <<>>)
+       [] name = N("image-referrer-policy.py") ->
+            ServerBeside(store, path, IF kind \notin {N("none"), N("origin"), N("url")} THEN N("1x1-navy.png") ELSE IF isRight THEN N("1x1-green.png") ELSE N("1x1-red.png"),
+                         ServerImage \o Asked(N("corp"), N("Cross-Origin-Resource-Policy")) \o Asked(N("acao"), N("Access-Control-Allow-Origin")) \o fresh)
+       [] name = N("stylesheet-referrer-policy.py") -> ServerReply(store, 200, open \o <<<<N("Content-Type"), N("text/css")>>>>, N("#test { color: ") \o (IF isRight THEN N("green") ELSE N("red")) \o N("; }"))
+       [] name = N("svg-filter-referrer-policy.py") ->
+            ServerReply(store, 200, open \o <<<<N("Content-Type"), N("image/svg+xml")>>>>,
+                        IF isRight THEN N("<svg width=\"0\" height=\"0\" xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\"><defs><filter id=\"MyFilter\" color-interpolation-filters=\"sRGB\"><feColorMatrix type=\"hueRotate\" values=\"90\"/></filter></defs></svg>") ELSE <<>>)
+       [] OTHER -> [response |-> Absent, store |-> store]
 ServerPages(request, store, q, path) ==
   LET Is(end) == Len(path) >= Len(end) /\ SubSeq(path, Len(path) - Len(end) + 1, Len(path)) = end
       Given(name) == ServerFirst(q, name, <<>>)
@@ -139,7 +163,9 @@ ServerPages(request, store, q, path) ==
       origin == ServerHeader(request, N("origin"), Absent)
       header == ServerIf(ServerFirst(q, N("header"), Absent) # Absent, N("Origin-Agent-Cluster"), Given(N("header")))
       oac == N("/html/browsers/origin/origin-keyed-agent-clusters/resources/send-oac-header.py?") \o JoinUnits((IF header = <<>> THEN <<>> ELSE <<N("header=") \o Given(N("header"))>>) \o (IF ServerFirst(q, N("send-loaded-message"), Absent) = Absent THEN <<>> ELSE <<N("send-loaded-message")>>), <<38>>)
+      support == N("/css/css-values/urls/support/")
   IN CASE path = N("/common/dispatcher/dispatcher.py") -> ServerQueue(request, store, q)
+       [] FetchStarts(path, support) /\ Is(N(".py")) -> ServerUrlSupport(request, store, q, path, SubSeq(path, Len(support) + 1, Len(path)))
        [] path = N("/websockets/cookies/support/set-cookie.py") -> ServerReply(store, 200, <<<<N("Set-Cookie"), WebPercentDecode(IF request.url.query = Empty THEN <<>> ELSE request.url.query)>>>> \o ServerPlain, <<>>)
        [] Is(N("/opening-handshake/resources/redirect_response.py")) -> ServerSay(ServerReply(store, 301, <<<<N("Location"), N("/echo")>>>>, <<>>), N("moved"))
        [] Is(N("/404-response-with-actual-image-data.py")) -> ServerReply(store, 404, ServerImage, ServerSharedImage)

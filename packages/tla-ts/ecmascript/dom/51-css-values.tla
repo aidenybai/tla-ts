@@ -103,9 +103,7 @@ CssMatchType(g, ts, i) ==
        [] name = "zero" -> IF token.t = "number" /\ NumIsZero(StrToNum(token.raw)) THEN CssOnly(CssNumberOf(PosZero, <<>>), i) ELSE <<>>
        [] name = "string" -> IF token.t = "string" THEN CssOnly([t |-> "string", v |-> token.v], i) ELSE <<>>
        [] name \in {"url-token", "url()", "url"} ->
-            IF token.t = "url" THEN CssOnly([t |-> "url", v |-> token.v], i)
-            ELSE IF token.t = "function" /\ WebLower(token.v) = N("url") /\ Len(CssNoSpace(token.args)) = 1 /\ CssIsType(CssNoSpace(token.args), 1, "string")
-            THEN CssOnly([t |-> "url", v |-> CssNoSpace(token.args)[1].v], i) ELSE IF name = "url" THEN CssMatch(CssTypes["url"], ts, i) ELSE <<>>
+            LET part == CssUrlPart(token) IN IF part # Absent THEN CssOnly(part, i) ELSE IF name = "url" THEN CssMatch(CssTypes["url"], ts, i) ELSE <<>>
        [] name \in {"counter-name", "counter-style-name"} ->
             LET word == WebLower(token.v) IN
             IF token.t # "ident" THEN <<>> ELSE IF word \in WebStyleWide \cup {N("default"), N("none")} THEN <<>> ELSE IF name = "counter-style-name" /\ word \in CssCounterStyleNames THEN CssOnly([t |-> "name", v |-> word], i) ELSE Identifier
@@ -140,8 +138,7 @@ CssMatchTactics(ts, i, seen) ==
 CssMatchRange(ts, i) ==
   LET ends == {k \in i..Len(ts) : CssIsChar(ts, k, 44)}
       end == IF ends = {} THEN Len(ts) + 1 ELSE CHOOSE k \in ends : \A other \in ends : k <= other
-      Raw(token) == IF token.t \in {"number", "dimension"} /\ (IF token.t \in {"number", "dimension"} THEN token.isSigned /\ token.raw[1] # 45 ELSE FALSE) THEN <<43>> \o CssTokenText(token) ELSE CssTokenText(token)
-      text == WebUpper(ConcatMap(SubSeq(ts, i, end - 1), Raw))
+      text == WebUpper(ConcatMap(SubSeq(ts, i, end - 1), CssTokenText))
       body == SubSeq(text, 3, Len(text))
       sides == WebSplitOn(body, 45)
       IsHex(units) == units # <<>> /\ Len(units) <= 6 /\ Range(units) \subseteq WebHexDigits
@@ -314,6 +311,7 @@ CssTypeOf(node, hint) ==
       isSame == (\A i \in DOMAIN types : types[i] # Absent) /\ (\A i \in DOMAIN known : known[i] = known[1])
       inner == CssTypeOf(node.item, hint)
       Only(allowed, result) == IF isSame /\ known # <<>> THEN IF known[1] \in allowed THEN result ELSE Absent ELSE Absent
+      isPlain == isSame /\ (IF known = <<>> THEN TRUE ELSE known[1] = CssPure \/ \E d \in CssDimensions : known[1] = CssPower(d, 1))
       isAngular == node.name \in {N("sin"), N("cos"), N("tan")}
   IN CASE node.k = "num" -> IF node.unit = Absent THEN Empty ELSE CssPower(IF node.unit = <<37>> THEN hint ELSE CssBases[node.unit], 1)
        [] node.k = "channel" -> CssPure
@@ -323,12 +321,12 @@ CssTypeOf(node, hint) ==
        [] node.k = "sum" -> IF isSame THEN known[1] ELSE Absent
        [] isAngular -> Only({CssPure, CssPower("angle", 1)}, CssPure)
        [] node.name \in {N("asin"), N("acos"), N("atan")} -> Only({CssPure}, CssPower("angle", 1))
-       [] node.name = N("atan2") -> IF isSame THEN CssPower("angle", 1) ELSE Absent
+       [] node.name = N("atan2") -> IF isPlain THEN CssPower("angle", 1) ELSE Absent
        [] node.name \in {N("pow"), N("sqrt"), N("log"), N("exp")} -> Only({CssPure}, CssPure)
-       [] node.name \in {N("sign"), N("progress")} -> IF isSame THEN CssPure ELSE Absent
+       [] node.name \in {N("sign"), N("progress")} -> IF isPlain THEN CssPure ELSE Absent
        [] node.name = N("random") /\ FetchStarts(node.way, N("fixed")) -> IF types[1] = CssPure THEN CssTypeOf([node EXCEPT !.items = Tail(@), !.way = <<>>], hint) ELSE Absent
        [] node.name = N("round") /\ Len(types) = 1 -> Only({CssPure}, CssPure)
-       [] OTHER -> IF isSame THEN known[1] ELSE Absent
+       [] OTHER -> IF isPlain THEN known[1] ELSE Absent
 CssMathBase(tree, hint) ==
   LET type == CssTypeOf(tree, hint)
       bases == {d \in CssDimensions : type = CssPower(d, 1)}
@@ -499,11 +497,33 @@ CssIdentUnit(units, i) ==
 WebHexText(n) == (IF n < 16 THEN <<>> ELSE WebHexText(n \div 16)) \o <<IF n % 16 < 10 THEN 48 + (n % 16) ELSE 87 + (n % 16)>>
 CssStringText(units) ==
   <<34>> \o ConcatMap(units, LAMBDA c : CASE c = 0 -> <<65533>> [] c < 32 \/ c = 127 -> <<92>> \o WebHexText(c) \o <<32>> [] c \in {34, 92} -> <<92, c>> [] OTHER -> <<c>>) \o <<34>>
+\* A url() with what its string leads: modifiers of the request, each <<name, value>>, in the order that they print in
+\* (CSS Values 5 §3.1).
+CssUrlPolicies ==
+  {N("no-referrer"), N("no-referrer-when-downgrade"), N("same-origin"), N("origin"), N("strict-origin"), N("origin-when-cross-origin"), N("strict-origin-when-cross-origin"), N("unsafe-url")}
+CssModifier(token) ==
+  LET name == IF token.t = "function" THEN WebLower(token.v) ELSE <<>>
+      args == IF token.t = "function" THEN CssNoSpace(token.args) ELSE <<>>
+      isString == Len(args) = 1 /\ CssIsType(args, 1, "string")
+      word == IF Len(args) = 1 /\ CssIsType(args, 1, "ident") THEN WebLower(args[1].v) ELSE <<>>
+  IN CASE name = N("integrity") /\ isString -> <<name, args[1].v>>
+       [] (name = N("cross-origin") /\ word \in {N("anonymous"), N("use-credentials")}) \/ (name = N("referrer-policy") /\ word \in CssUrlPolicies) -> <<name, word>>
+       [] OTHER -> Absent
+CssUrlPart(token) ==
+  LET args == IF token.t = "function" THEN CssNoSpace(token.args) ELSE <<>>
+      given == [i \in 1..(Len(args) - 1) |-> CssModifier(args[i + 1])] \o <<>>
+      mods == ConcatMap(<<N("cross-origin"), N("integrity"), N("referrer-policy")>>, LAMBDA name : SelectSeq(given, LAMBDA one : one[1] = name))
+      isWell == (\A i \in DOMAIN given : given[i] # Absent) /\ Cardinality({given[i][1] : i \in DOMAIN given}) = Len(given)
+  IN CASE token.t = "url" -> [t |-> "url", v |-> token.v]
+       [] args = <<>> -> Absent
+       [] WebLower(token.v) \notin {N("url"), N("src")} \/ args[1].t # "string" \/ ~isWell -> Absent
+       [] OTHER -> IF given = <<>> THEN [t |-> "url", v |-> args[1].v] ELSE [t |-> "url", v |-> args[1].v, mods |-> mods]
+CssModifierText(one) == <<32>> \o one[1] \o <<40>> \o (IF one[1] = N("integrity") THEN CssStringText(one[2]) ELSE one[2]) \o <<41>>
 CssPartText(part) ==
   CASE part.t \in {"word", "raw"} -> part.v
     [] part.t = "name" -> IF part.v # <<>> /\ part.v[1] = 35 THEN part.v ELSE CssIdentText(part.v)
     [] part.t = "string" -> CssStringText(part.v)
-    [] part.t = "url" -> N("url(") \o CssStringText(part.v) \o N(")")
+    [] part.t = "url" -> N("url(") \o CssStringText(part.v) \o (IF "mods" \in DOMAIN part THEN ConcatMap(part.mods, CssModifierText) ELSE <<>>) \o N(")")
     [] part.t = "char" -> <<part.v>>
     [] part.t = "number" -> CssNumberText(part.n) \o part.unit
     [] part.t = "color" -> CssColorText(part.color)

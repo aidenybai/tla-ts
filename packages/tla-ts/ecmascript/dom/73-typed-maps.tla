@@ -68,7 +68,7 @@ TypedParse(s, a) ==
      ELSE Ok(s, [name |-> name, items |-> TypedItems(name, text)])
 \* What a property's text parses to, kept as it is where it has substitutions.
 TypedStored(name, text) ==
-  LET parsed == WebStyleParsed(name, text) IN IF parsed = Absent THEN Absent ELSE IF CssHasSubstitution(CssTokensOf(text)) THEN CssKept(parsed, WebStrip(text)) ELSE parsed
+  LET parsed == WebStyleParsed(name, text, FALSE) IN IF parsed = Absent THEN Absent ELSE IF CssHasSubstitution(CssTokensOf(text)) THEN CssKept(parsed, WebStrip(text)) ELSE parsed
 \* Keeps the string that a script gave.
 TypedGiven(made, text) == Ok(IF "text" \in DOMAIN O(made.s, made.v).slots THEN SetSlots(made.s, made.v, [text |-> text]) ELSE made.s, made.v)
 CSSStyleValue_parse(s, this, a) ==

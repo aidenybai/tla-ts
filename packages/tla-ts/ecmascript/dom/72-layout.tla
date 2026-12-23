@@ -165,7 +165,7 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made(_), Part(_))
        [] display \in {N("block"), N("flow-root"), N("list-item")} -> <<Made("block")>>
        [] display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")} -> <<[Made(IF display \in {N("flex"), N("grid")} THEN "block" ELSE "atom") EXCEPT !.kids = kids]>>
        [] display = N("inline-block") -> <<Made("atom")>>
-       [] isTable -> <<[Made(IF display = N("table") THEN "block" ELSE "atom") EXCEPT !.kids = TableRootKids(raw, v)]>>
+       [] isTable -> LET box == [Made(IF display = N("table") THEN "block" ELSE "atom") EXCEPT !.kids = TableRootKids(raw, v)] IN <<IF display = N("table") THEN QuirkTable(g, node, box) ELSE box>>
        [] display \in TableGroups -> Part(TableFixed(raw, {N("table-row")}, N("table-row"), v))
        [] display = N("table-row") -> Part(TableFixed(raw, {N("table-cell")}, N("table-cell"), v))
        [] display \in {N("table-cell"), N("table-caption")} -> <<Made("part")>>
@@ -301,6 +301,40 @@ LayoutFit(floats, y, w, h, left, right) ==
 LayoutCleared(floats, clear, y) ==
   WebFold(LAMBDA acc, one : IF clear \in {N("both"), IF one.side = "left" THEN N("left") ELSE N("right")} THEN LayoutMax(acc, one.y + one.h) ELSE acc, y, IF clear = N("none") THEN <<>> ELSE floats)
 
+\* What quirks mode changes (Quirks Mode §3.3 to §3.13). In a layout, quirks is the document's mode, body its body element, and tall the
+\* height that a percentage is of where the container has none, or Absent.
+\* The content height that the html and body elements have at least, or Absent.
+QuirkFill(g, box, edges) ==
+  LET isBody == box.k = "block" /\ box.v[N("position")] \notin {N("absolute"), N("fixed")} /\ box.v[N("float")] = N("none")
+      taken == LayoutOr(edges.margin[1], 0) + LayoutOr(edges.margin[3], 0) + LayoutInset(edges, 1) + LayoutInset(edges, 3)
+  IN IF g.tall = Absent \/ box.node = Null THEN Absent ELSE IF box.node \notin {g.root, g.body} THEN Absent
+     ELSE IF box.v[N("height")] # N("auto") \/ ~(box.node = g.root \/ isBody) THEN Absent ELSE LayoutMax(g.tall - taken, 0)
+\* What a box makes of the height that percentages are of.
+QuirkInside(g, box, h, fill) ==
+  LET ends == IF box.node = Null THEN FALSE ELSE box.v[N("height")] # N("auto") \/ box.v[N("position")] = N("absolute")
+      tall == IF h # Absent THEN h ELSE IF ends \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN Absent ELSE IF fill # Absent THEN fill ELSE g.tall
+  IN IF g.quirks # "quirks" \/ tall = g.tall THEN g ELSE [g EXCEPT !.tall = tall]
+\* The height that a box's own height is a percentage of.
+QuirkBase(g, v, base) ==
+  LET size == v[N("height")]
+      isPart == size[Len(size)] = 37 /\ WebHasNone(size, {40})
+  IN IF base # Absent \/ g.tall = Absent THEN base ELSE IF isPart /\ v[N("position")] \in {N("static"), N("relative"), N("sticky")} THEN g.tall ELSE base
+\* A table without rows, captions and columns collapses.
+QuirkTable(g, node, box) ==
+  LET isBare == ~\E i \in DOMAIN box.kids : TableIsNamed(box.kids[i], TableParts \ {N("table-column-group")}) \/ (TableIsNamed(box.kids[i], {N("table-column-group")}) /\ (IF TableIsNamed(box.kids[i], {N("table-column-group")}) THEN box.kids[i].kids # <<>> ELSE FALSE))
+      none == (N("height") :> N("0px")) @@ (N("border-top-width") :> N("0px")) @@ (N("border-right-width") :> N("0px")) @@ (N("border-bottom-width") :> N("0px")) @@ (N("border-left-width") :> N("0px"))
+  IN IF g.quirks = "quirks" /\ node.type # "pseudo" /\ isBare THEN IF WebIsHtml(g.s, node, {N("table")}) THEN [box EXCEPT !.v = none @@ @] ELSE box ELSE box
+\* Whether an image is in the lines of a table cell without a width, where it can't wrap when the cell is measured.
+QuirkIsHeld(g, node) ==
+  LET up == LayoutUp(g.s, node)
+      v == LayoutValues(g, up)
+  IN IF up = Null THEN FALSE ELSE IF v[N("display")] \in {N("inline"), N("contents")} THEN QuirkIsHeld(g, up) ELSE v[N("display")] = N("table-cell") /\ v[N("width")] = N("auto")
+QuirkUnwrapped(g, items) ==
+  LET isImage == [i \in DOMAIN items |-> IF items[i].k # "atom" THEN FALSE ELSE IF items[i].box.node = Null THEN FALSE ELSE IF items[i].box.node.type = "pseudo" THEN FALSE ELSE WebIsHtml(g.s, items[i].box.node, {N("img")}) /\ QuirkIsHeld(g, items[i].box.node)] \o <<>>
+      Near(i, step) == LET Next[k \in 0..(Len(items) + 1)] == IF k = 0 \/ k > Len(items) THEN FALSE ELSE IF LayoutIsMark(items[k]) \/ items[k].k = "space" THEN Next[k + step] ELSE isImage[k] IN Next[i + step]
+  IN IF g.quirks # "quirks" \/ ~\E i \in DOMAIN items : isImage[i] THEN items
+     ELSE [i \in DOMAIN items |-> IF items[i].isEnd /\ items[i].k # "break" /\ (isImage[i] \/ Near(i, 1) \/ (items[i].k = "space" /\ Near(i, -1))) THEN [items[i] EXCEPT !.isEnd = FALSE] ELSE items[i]] \o <<>>
+
 \* Lays a box out with its border box at a place of its block formatting context. A result is [frags, pending, floats, bottom, trail, first, last]:
 \* its fragments, the positioned boxes that wait for their containing block, the context's floats, the end of its border box, the margin
 \* that is left to collapse below it, and its first and last baselines, or Absent.
@@ -319,12 +353,13 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       sides == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       isRoot == ~LayoutIsOpenBox(g, box) \/ box.node = g.root
       isOpen == LayoutIsOpenTop(g, box, edges)
-      filled == LayoutFill(ModeKnown(g, box, h, sides), IF legend = 0 THEN box ELSE [box EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, h, IF isRoot THEN <<>> ELSE floats, isOpen)
+      fill == IF h # Absent THEN Absent ELSE QuirkFill(g, box, edges)
+      filled == LayoutFill(QuirkInside(ModeKnown(g, box, h, sides), box, h, fill), IF legend = 0 THEN box ELSE [box EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, h, IF isRoot THEN <<>> ELSE floats, isOpen)
       inner == IF legend = 0 THEN filled ELSE LayoutTitled(box, filled, titled, box.kids[legend], left, y + LayoutMax(plain.border[1] - titled.h, 0) \div 2, w)
       floor == IF isRoot THEN WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), inner.bottom + LayoutCollapsed(inner.trail), inner.floats) ELSE inner.bottom
       isShut == isRoot \/ h # Absent \/ LayoutInset(edges, 3) # 0
       natural == (IF isShut /\ ~isRoot THEN inner.bottom + LayoutCollapsed(inner.trail) ELSE floor) - top
-      height == IF h # Absent THEN h ELSE LayoutClampTall(box.v, LayoutCalced(box.v, N("height"), LayoutMax(natural, 0), Absent, sides), LayoutMax(natural, 0), Absent, sides)
+      height == IF h # Absent THEN h ELSE LayoutClampTall(box.v, LayoutCalced(box.v, N("height"), LayoutMax(natural, LayoutOr(fill, 0)), Absent, sides), LayoutMax(natural, 0), Absent, sides)
       grid == IF LayoutIsGrid(box) THEN inner.grid ELSE Absent
       px == x + edges.border[4]
       py == y + edges.border[1]
@@ -475,7 +510,7 @@ LayoutBlockWidth(g, box, kid, edges, room, h) ==
   IN IF kid.node = Null THEN [x |-> 0, w |-> IF LayoutIsTable(kid) THEN LayoutMin(LayoutMax(span[1], room), span[2]) ELSE room] ELSE [x |-> offset, w |-> size]
 LayoutBlockHeight(g, kid, edges, w, base) ==
   LET extra == LayoutInset(edges, 1) + LayoutInset(edges, 3)
-      asked == LayoutSize(kid.v, N("height"), base, extra)
+      asked == LayoutSize(kid.v, N("height"), QuirkBase(g, kid.v, base), extra)
       filled == base - extra - LayoutOr(edges.margin[1], 0) - LayoutOr(edges.margin[3], 0)
       free == [kid EXCEPT !.v = (N("height") :> N("auto")) @@ (N("min-height") :> N("0px")) @@ (N("max-height") :> N("none")) @@ LayoutUncalced(kid.v, {N("height"), N("min-height"), N("max-height")}) @@ @]
       natural == FlexTall(g, free, edges, w, <<w, base>>)
@@ -491,7 +526,7 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       own == LayoutNatural(g, kid)
       natural == IF LayoutHeldSize(kid, 1) = Absent THEN own ELSE [w |-> LayoutHeldSize(kid, 1), h |-> IF LayoutHeldSize(kid, 2) = Absent THEN own.h ELSE LayoutHeldSize(kid, 2), isScaled |-> FALSE]
       isScaled == natural.isScaled /\ natural.w > 0 /\ natural.h > 0
-      asked == LayoutSize(v, N("height"), base, tall)
+      asked == LayoutSize(v, N("height"), QuirkBase(g, v, base), tall)
       h == IF asked = Absent /\ w = Absent /\ N("height") \in DOMAIN v[N("-calcs")] THEN LayoutCalced(v, N("height"), natural.h, base, tall) ELSE asked
       Scaled(size, one, other) == LayoutUnits(NumDiv(NumMul(LayoutNum(size), LayoutNum(one)), LayoutNum(other)))
       margins == LayoutOr(edges.margin[2], 0) + LayoutOr(edges.margin[4], 0)
@@ -715,7 +750,7 @@ LayoutChunkTail(items, i) == IF i > Len(items) THEN Len(items) ELSE IF items[i].
 LayoutTight(items) ==
   WebFold(LAMBDA acc, item : IF item.k = "space" /\ ~item.isKept THEN [acc EXCEPT !.held = @ + item.w] ELSE IF item.w = 0 THEN acc ELSE [w |-> acc.w + acc.held + item.w, held |-> 0], [w |-> 0, held |-> 0], items).w
 LayoutLineSpan(g, box) ==
-  LET items == LayoutTidy(g, LayoutItems(g, box.kids, 0, box.v[N("text-wrap-mode")] = N("wrap"), Null), 0, Absent)
+  LET items == QuirkUnwrapped(g, LayoutTidy(g, LayoutItems(g, box.kids, 0, box.v[N("text-wrap-mode")] = N("wrap"), Null), 0, Absent))
       sized == [i \in DOMAIN items |-> IF items[i].k = "atom" THEN [items[i] EXCEPT !.w = LayoutOuterSpan(g, items[i].box)[1]] ELSE items[i]] \o <<>>
       whole == [i \in DOMAIN items |-> IF items[i].k = "atom" THEN [items[i] EXCEPT !.w = LayoutOuterSpan(g, items[i].box)[2]] ELSE items[i]] \o <<>>
       Floating(k) == WebFold(LAMBDA acc, item : IF item.k # "loose" THEN acc ELSE IF item.box.flow # "float" THEN acc ELSE LET w == LayoutOuterSpan(g, item.box)[k] IN IF k = 1 THEN LayoutMax(acc, w) ELSE acc + w, 0, items)
@@ -802,8 +837,11 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
              [] at = N("middle") -> up.shift - up.font.high \div 2 + (above - below) \div 2 [] at = N("text-top") -> up.shift - up.font.ascent + above [] at = N("text-bottom") -> up.shift + up.font.descent - below
              [] length # Absent -> up.shift - length [] OTHER -> up.shift
       top == [box |-> box, shift |-> 0, font |-> root, x |-> 0, isFirst |-> TRUE, by |-> <<0, 0>>]
-      begun == [x |-> band[1] + acc.indent + offset, stack |-> <<top>> \o [i \in DOMAIN acc.open |-> [acc.open[i] EXCEPT !.x = band[1] + acc.indent + offset, !.isFirst = FALSE]], parts |-> <<>>, above |-> Above(root), below |-> root.line - Above(root), tall |-> 0]
+      begun == [x |-> band[1] + acc.indent + offset, stack |-> <<top>> \o [i \in DOMAIN acc.open |-> [acc.open[i] EXCEPT !.x = band[1] + acc.indent + offset, !.isFirst = FALSE]], parts |-> <<>>, above |-> 0 - LayoutLimit, below |-> 0 - LayoutLimit, tall |-> 0]
       Grow(state, above, below) == [state EXCEPT !.above = LayoutMax(@, above), !.below = LayoutMax(@, below)]
+      Held(state, one) == Grow(state, Above(one.font) - one.shift, one.font.line - Above(one.font) + one.shift)
+      \* Outside standards mode, an inline box and the block itself take room in a line only for their own text and edges (Quirks Mode §3.3 and §3.4).
+      isLoose == g.quirks # "no-quirks"
       Drawn(one, right, isEnd) == [k |-> "inline", node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, font |-> one.font, by |-> one.by, edges |-> LayoutEdges(one.box.v, w)]
       Step(state, item) ==
         LET up == state.stack[Len(state.stack)]
@@ -815,13 +853,15 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
             low == Shift(up, item.box.v, above, laid.h - above)
             isEdged == LayoutAlign(item.box.v) \in {N("top"), N("bottom")}
         IN CASE item.k = "open" -> IF isEdged THEN WebStopWhere("a page that aligns an inline box with its line's edge") ELSE
-                  Grow([state EXCEPT !.x = after, !.stack = Append(@, [box |-> item.box, shift |-> place, font |-> font, x |-> IF item.box.isFirst THEN state.x + LayoutOr(item.edges.margin[4], 0) ELSE state.x, isFirst |-> TRUE, by |-> LET own == LayoutNudge(item.box.v, w, Absent) IN <<up.by[1] + own[1], up.by[2] + own[2]>>])], Above(font) - place, font.line - Above(font) + place)
+                  LET opened == [state EXCEPT !.x = after, !.stack = Append(@, [box |-> item.box, shift |-> place, font |-> font, x |-> IF item.box.isFirst THEN state.x + LayoutOr(item.edges.margin[4], 0) ELSE state.x, isFirst |-> TRUE, by |-> LET own == LayoutNudge(item.box.v, w, Absent) IN <<up.by[1] + own[1], up.by[2] + own[2]>>])] IN IF isLoose /\ LayoutInset(item.edges, 2) + LayoutInset(item.edges, 4) = 0 THEN opened ELSE Grow(opened, Above(font) - place, font.line - Above(font) + place)
              [] item.k = "close" -> [state EXCEPT !.x = after, !.stack = SubSeq(@, 1, Len(@) - 1), !.parts = Append(@, Drawn(up, IF item.box.isLast THEN after - LayoutOr(item.edges.margin[2], 0) ELSE after, TRUE))]
              [] item.k = "atom" -> IF isEdged THEN [state EXCEPT !.x = after, !.tall = LayoutMax(@, laid.h), !.parts = Append(@, [k |-> "edged", item |-> item, x |-> state.x, by |-> up.by])]
                                    ELSE Grow([state EXCEPT !.x = after, !.parts = Append(@, [k |-> "atom", item |-> item, x |-> state.x, by |-> up.by, up |-> above - low])], above - low, laid.h - above + low)
              [] item.k = "loose" -> state
-             [] OTHER -> [state EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", node |-> item.node, isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, from |-> item.from, to |-> item.to, shift |-> up.shift, by |-> up.by, font |-> LayoutFont(item.v)])]
-      done == WebFold(Step, begun, line)
+             [] OTHER -> LET isAlone == state.above = 0 - LayoutLimit /\ state.tall = 0 IN
+                  [IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", node |-> item.node, isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, from |-> item.from, to |-> item.to, shift |-> up.shift, by |-> up.by, font |-> LayoutFont(item.v)])]
+      full == WebFold(Step, IF isLoose THEN begun ELSE WebFold(Held, begun, begun.stack), line)
+      done == IF full.above = 0 - LayoutLimit THEN [full EXCEPT !.above = 0, !.below = 0] ELSE full
       height == LayoutMax(done.above + done.below, done.tall)
       base == acc.bottom + done.above
       own == acc.bottom + (IF isFlipped THEN height - done.above ELSE done.above)
@@ -885,11 +925,11 @@ LayoutSized(s, doc, sizes) ==
       spread == {root} \cup (IF ~isBodied THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
       IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
-      g == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), tops |-> Range(tops), mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2]]
+      g == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), tops |-> Range(tops), mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
       mode == top[N("writing-mode")]
       way == ModeOut(mode)
       port == ModeSize(way, view)
-      inner == [g EXCEPT !.mode = mode, !.view = port, !.port = port[2], !.across = port[2]]
+      inner == [g EXCEPT !.mode = mode, !.view = port, !.port = port[2], !.across = port[2], !.tall = IF @ = Absent THEN Absent ELSE port[2]]
       boxes == LayoutBoxes(inner, root, Absent)
       box == LayoutSettled(boxes[1], port[1], port[2])
       edges == LayoutEdges(box.v, port[1])

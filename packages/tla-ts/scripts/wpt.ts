@@ -576,7 +576,7 @@ const getMissingResource = (reason: string, id: string): PageResource | undefine
   const type = headers?.find((header) => header[0].toLowerCase() === "content-type")?.[1];
   return type === "text/javascript"
     ? { url, type, source: readSource(path) }
-    : { url, type: type ?? "application/octet-stream", source: readBytes(path) };
+    : { url, type: type ?? "application/octet-stream", source: readBytes(path), headers };
 };
 
 const getPrintedText = (printed: string) =>
