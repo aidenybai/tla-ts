@@ -131,6 +131,13 @@ describe("Zenon agrees with tlapm's Zenon", () => {
     },
   );
 
+  it("escapes the quotes of a string in the printed proof", () => {
+    const text = `$goal (-. (= "a''b" "ab"))`;
+    const proof = decideZenon(text, { timeLimitMs: TIME_LIMIT_MS }).output;
+    expect(proof).toContain(String.raw`''a\\'\\'b''`);
+    expect(proof).not.toContain("''a''b''");
+  });
+
   it("tells proofs apart beyond the names of variables", () => {
     const isar = isarFixtures[0].isar;
     expect(isEqualUpToRenaming(isar, isar.replace("z_Ha", "z_Hb"))).toBe(false);

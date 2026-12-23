@@ -1331,6 +1331,91 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("IsCallable", ["state", "n"], "raw", (_state: unknown, value: NativeValue) =>
     isCallable(value),
   );
+  const hasString = (set: Value, text: string | undefined) => {
+    if (typeof set !== "object" || set.kind !== "Set") {
+      throw new TlaStepEngineFallback("a type term's set that isn't listed");
+    }
+    for (let index = 0; index < set.elements.length; index++) {
+      if (getString(set.elements[index]) === text) return true;
+    }
+    return false;
+  };
+  const getChainValue = (start: NObj, key: NKey): NativeValue => {
+    for (let current = start; ;) {
+      if (heap().getClass(current.id) === "proxy") return EMPTY;
+      const descriptor = heap().getOwn(current.id, key);
+      if (descriptor !== undefined) return isData(descriptor) ? descriptor.value : EMPTY;
+      const proto = heap().getProto(current.id);
+      if (!(proto instanceof NObj)) return undefined;
+      current = proto;
+    }
+  };
+  const isAt = (value: NObj, key: NKey, term: Value) => {
+    const found = getChainValue(value, key);
+    return found === EMPTY || isOfType(found, term);
+  };
+  const getArrayLength = (value: NObj) => {
+    if (heap().getClass(value.id) !== "array") return -1;
+    const length = getChainValue(value, "length");
+    if (typeof length !== "number")
+      throw new TlaStepEngineFallback("an array length of another rep");
+    return length;
+  };
+  const isOfType = (value: NativeValue, term: Value): boolean => {
+    const kind = getString(getFieldOf(term, FIELDS.kind));
+    if (kind === "any") return true;
+    if (kind === "kind") {
+      return hasString(
+        getFieldOf(term, FIELDS.kinds),
+        value instanceof NObj ? (isCallable(value) ? "function" : "object") : getType(value),
+      );
+    }
+    if (kind === "literal") return isStrictlyEqual(value, fromTla(getFieldOf(term, FIELDS.value)));
+    if (kind === "union" || kind === "all") {
+      const types = getList(getFieldOf(term, FIELDS.types));
+      const isUnion = kind === "union";
+      for (let index = 0; index < types.length; index++) {
+        if (isOfType(value, types[index]) === isUnion) return isUnion;
+      }
+      return !isUnion;
+    }
+    if (!(value instanceof NObj)) {
+      return kind === "object" && hasString(getFieldOf(term, FIELDS.primitives), getType(value));
+    }
+    if (heap().getClass(value.id) === "proxy") return true;
+    if (kind === "array") {
+      const length = getArrayLength(value);
+      const element = getFieldOf(term, FIELDS.element);
+      if (length < 0) return false;
+      for (let index = 0; index < length; index++) {
+        if (!isAt(value, String(index), element)) return false;
+      }
+      return true;
+    }
+    if (kind === "tuple") {
+      const types = getList(getFieldOf(term, FIELDS.types));
+      if (getArrayLength(value) !== types.length) return false;
+      for (let index = 0; index < types.length; index++) {
+        if (!isAt(value, String(index), types[index])) return false;
+      }
+      return true;
+    }
+    const keys = getList(getFieldOf(term, FIELDS.keys));
+    const types = getList(getFieldOf(term, FIELDS.types));
+    for (let index = 0; index < keys.length; index++) {
+      const key = fromTla(keys[index]);
+      if (typeof key !== "string")
+        throw new TlaStepEngineFallback("a type term's key of another rep");
+      if (!isAt(value, key, types[index])) return false;
+    }
+    return true;
+  };
+  define(
+    "IsOfType",
+    ["state", "n", "raw"],
+    "raw",
+    (_state: unknown, value: NativeValue, term: Value) => isOfType(value, term),
+  );
   const isKey = (key: NativeValue): key is NKey => typeof key === "string" || key instanceof NSym;
   const toKey = (name: NativeValue): NKey | undefined =>
     isKey(name) ? name : typeof name === "number" ? String(name) : undefined;
@@ -11041,6 +11126,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return settled === ABRUPT ? ABRUPT : result;
   };
+  define("SettleModel", ["result"], "result", settleModel);
   define(
     "ModelCall",
     ["state", "raw", "n"],

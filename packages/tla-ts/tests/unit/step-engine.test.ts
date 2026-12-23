@@ -83,6 +83,87 @@ export const tick = (n: 0 | 1) => {
   });
 });
 
+describe("checks what a function returns against its declared return type natively", () => {
+  const getSource = (missed: (held: string, other: string) => string) => `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+  read(): number {
+    return this.value;
+  }
+}
+type Shape = { kind: "circle"; radius: number } | { kind: "square"; side: number };
+const counted = {
+  get size(): number {
+    return 1;
+  },
+};
+export const kindOf = (flag: boolean): number | string => (flag ? 1 : ${missed('"one"', "true")});
+export const literal = (flag: boolean): "on" | 0 => (flag ? "on" : ${missed("0", '"off"')});
+export const shape = (flag: boolean): Shape =>
+  flag ? { kind: "circle", radius: 1 } : ${missed('{ kind: "square", side: 2 }', '{ kind: "square", side: "2" }')};
+export const both = (flag: boolean): { a: number } & { b: string } =>
+  flag ? { a: 1, b: "b" } : ${missed('{ a: 2, b: "c" }', "{ a: 2 }")};
+export const lengthOf = (flag: boolean): { length: number } => (flag ? "abc" : ${missed("[1, 2]", "5")});
+export const list = (flag: boolean): number[] => (flag ? [1, 2] : ${missed("[]", '["1"]')});
+export const pair = (flag: boolean): [string, number] => (flag ? ["a", 1] : ${missed('["b", 2]', '["b", 2, 3]')});
+export const boxed = (flag: boolean): Box => (flag ? new Box(1) : ${missed("new Box(2)", "{ value: 2 }")});
+export const call = (flag: boolean): (() => number) => (flag ? () => 1 : ${missed("() => 2", "2")});
+export const sized = (flag: boolean): { size: number } => (flag ? counted : { size: 2 });
+export const proxied = (flag: boolean): { size: number } => new Proxy(flag ? counted : { size: 2 }, {});
+export const proxiedList = (flag: boolean): number[] => new Proxy(flag ? [1] : [], {});
+`;
+  const HELD = getSource((held) => held);
+  const MISSED = getSource((_held, other) => `(${other} as any)`);
+
+  it("agrees with JS.tla where every value is of its declared type, deciding each natively", async () => {
+    const native = await checkModel(HELD, "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getEntries(native, "ReturnedOf")).toBe(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(HELD, "off")));
+  });
+
+  it("agrees with JS.tla where a value of each kind of type is outside it", async () => {
+    const native = await checkModel(MISSED, "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getEntries(native, "ReturnedOf")).toBeGreaterThanOrEqual(9);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(MISSED, "off")));
+  });
+
+  it.each([
+    [
+      "function",
+      `export const held = async (flag: boolean): Promise<number> => (flag ? 1 : 2);
+export const missed = async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any));
+`,
+    ],
+    [
+      "arrow function in an object",
+      `const store = { load: async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any)) };
+export const load = store.load;
+`,
+    ],
+    [
+      "method",
+      `export class Loader {
+  async load(flag: boolean): Promise<number> {
+    return flag ? 1 : ("2" as any);
+  }
+}
+`,
+    ],
+  ])("leaves what an async %s's promise holds to JS.tla", async (_title, source) => {
+    const native = await checkModel(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(getEntries(native, "ReturnedOf")).toBe(0);
+    expect(getNativeFallbacks(native).map((entry) => entry[0])).toContain(
+      "native: a model call that returns a promise",
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("runs a TypeScript check's program code natively by default", () => {
   const source = `let count = 0;
 export const tick = (n: 0 | 1) => {
@@ -139,6 +220,24 @@ export const step = (n: 0 | 1) => {
     expect(getEntries(native, "ActionCall")).toBeGreaterThan(0);
     expect(native.message).toContain("step after sync0 job0 task0");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("job"), "off")));
+  });
+});
+
+describe("settles a call of a CommonJS module's export", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  it.each([
+    ["returns a promise that rejects", 'Promise.reject(new Error("offline"))'],
+    ["leaves a promise rejected", '[void Promise.reject(new Error("offline"))]'],
+    ["returns a number", "2"],
+  ])("agrees with JS.tla where it %s", async (_title, returned) => {
+    const path = join(directory, "load.cjs");
+    const source = `exports.load = (/** @type {boolean} */ flag) => (flag ? 1 : ${returned});\n`;
+    writeFileSync(path, source);
+    const native = await checkModel(source, "differential", path);
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off", path)));
   });
 });
 
@@ -4392,9 +4491,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 835, col 19 to line 835, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 866, col 19 to line 866, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 831, column 3 to line 834, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 862, column 3 to line 865, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });

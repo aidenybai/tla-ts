@@ -873,6 +873,48 @@ console.log(JSON.stringify({ seen, results, status: await read, holds }));`;
       }
     });
 
+    const getSharedRead = (shared: string, alone: string) => `import { request } from "tla-ts:io";
+let running = 0;
+export const read = async () => {
+  running += 1;
+  await request("read", () => {});
+  const isShared = running > 1;
+  running -= 1;
+  return isShared ? ${shared} : ${alone};
+};
+`;
+
+    it.each([
+      ['"1.5"', "1.5", '"1.5"'],
+      ["1.5", '"1.5"', "1.5"],
+      ['"NaN"', "NaN", '"NaN"'],
+      ["-0", "0", "-0"],
+      ['"1.6"', "1.5", '"1.6"'],
+    ])(
+      "reports overlapping calls that return %s where one alone returns %s",
+      async (shared, alone, shown) => {
+        const result = await checkRuns(getSharedRead(shared, alone));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(result.trace?.at(-1)?.returned).toBe(
+          `<<${JSON.stringify(`runs.read() returns ${shown}`)}>>`,
+        );
+        expect(
+          runScript(`const { read } = await import(${JSON.stringify(runsUrl)});
+const overlapping = [read(), read()];
+io.complete(0);
+io.complete(0);
+const [first, last] = await Promise.all(overlapping);
+const alone = read();
+io.complete(0);
+console.log(JSON.stringify([Object.is(first, ${shared}), Object.is(last, ${alone}), Object.is(await alone, ${alone})]));`),
+        ).toEqual([true, true, true]);
+      },
+    );
+
+    it.each(["1.5", "NaN", "2 ** 40"])("passes where every call returns %s", async (value) => {
+      expect((await checkRuns(getSharedRead(value, value))).status).toBe("success");
+    });
+
     it("reports a result that no order of the calls gives while a call still runs", async () => {
       const result = await checkRuns(`import { request } from "tla-ts:io";
 let isBusy = false;
@@ -949,7 +991,7 @@ console.log(JSON.stringify(holds));`);
         expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isUncalled"]);
         expect(result.trace?.map((state) => state.returned)).toEqual([
           "<<>>",
-          '<<"runs.fail() throws boom">>',
+          '<<"runs.fail() throws Error: boom">>',
         ]);
       });
     });
@@ -1020,6 +1062,172 @@ console.log(JSON.stringify(results));`),
         "a read alone returns 1",
       ]);
     });
+
+    const getBooking = (
+      sequential: string,
+      concurrent: string,
+    ) => `import { request } from "tla-ts:io";
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+let isTaken = false;
+export const book = async () => {
+  if (await request("is taken", () => isTaken)) throw ${sequential};
+  await request("take", () => {
+    if (isTaken) throw ${concurrent};
+    isTaken = true;
+  });
+  return "booked";
+};
+`;
+    const compareRejections = () =>
+      runScript(`const { isDeepStrictEqual } = await import("node:util");
+const runs = await import(${JSON.stringify(runsUrl)});
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const complete = async (label) => {
+  io.complete(io.getLabels().indexOf(label));
+  await settle();
+};
+const first = runs.book();
+const second = runs.book().catch((error) => error);
+await settle();
+await complete("is taken");
+await complete("is taken");
+await complete("take");
+await complete("take");
+const alone = runs.book().catch((error) => error);
+await settle();
+await complete("is taken");
+const concurrent = await second;
+const sequential = await alone;
+console.log(JSON.stringify([await first, concurrent.message === sequential.message, isDeepStrictEqual(concurrent, sequential)]));`);
+
+    it("compares the fields of an error that a call rejects with", async () => {
+      const result = await checkRuns(
+        getBooking('new HttpError(409, "seat taken")', 'new HttpError(500, "seat taken")'),
+      );
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      expect(compareRejections()).toEqual(["booked", true, false]);
+    });
+
+    it.each([
+      ["a number and its string", "1.5", "'1.5'"],
+      ["a zero's sign", "-0", "0"],
+    ])(
+      "tells apart the primitives that calls reject with by %s",
+      async (_what, sequential, concurrent) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(compareRejections()).toEqual(["booked", true, false]);
+      },
+    );
+
+    it.each([
+      [
+        "a message that reads like a field",
+        "new Error('full [code |-> 1]')",
+        "Object.assign(new Error('full'), { code: 1 })",
+        false,
+      ],
+      [
+        "a message that reads like fields before a message",
+        "new Error('[code |-> 1]: full')",
+        "Object.assign(new Error('full'), { code: 1 })",
+        false,
+      ],
+      [
+        "a property's name that reads like two fields",
+        "Object.assign(new Error('full'), { 'a |-> 1, b': 2 })",
+        "Object.assign(new Error('full'), { a: 1, b: 2 })",
+        true,
+      ],
+      [
+        "a string that reads like two fields",
+        "Object.assign(new Error('full'), { a: 'x\", b |-> \"y' })",
+        "Object.assign(new Error('full'), { a: 'x', b: 'y' })",
+        true,
+      ],
+      [
+        "a class name that reads like a message",
+        "new (class extends Error { static name = 'Error: full'; })('now')",
+        "new Error('full: now')",
+        false,
+      ],
+      [
+        "whether a loop lists the message",
+        "new Error('full')",
+        "Object.defineProperty(new Error('full'), 'message', { enumerable: true })",
+        true,
+      ],
+    ])(
+      "tells apart the errors that calls reject with by %s",
+      async (_what, sequential, concurrent, hasSameMessage) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(compareRejections()).toEqual(["booked", hasSameMessage, false]);
+      },
+    );
+
+    it("stops where an error that a call rejects with has a message that isn't a string", async () => {
+      const result = await checkRuns(
+        getBooking(
+          "Object.assign(new Error('full'), { message: 5 })",
+          "Object.assign(new Error('full'), { message: '5' })",
+        ),
+      );
+      expect(result.message).toContain(
+        "tla-ts can't compare what runs.book() throws: its Error has a message that isn't a string",
+      );
+      expect(compareRejections()).toEqual(["booked", false, false]);
+    });
+
+    it("passes where the errors that calls reject with are equal", async () => {
+      const result = await checkRuns(
+        getBooking('new HttpError(409, "seat taken")', 'new HttpError(409, "seat taken")'),
+      );
+      expect(result.status).toBe("success");
+      expect(compareRejections()).toEqual(["booked", true, true]);
+    });
+
+    it.each([
+      [
+        "a fraction",
+        "code",
+        "Object.assign(new Error('taken'), { code: 1.5 })",
+        "Object.assign(new Error('taken'), { code: '1.5' })",
+      ],
+      [
+        "a zero's sign",
+        "code",
+        "Object.assign(new Error('taken'), { code: -0 })",
+        "Object.assign(new Error('taken'), { code: 0 })",
+      ],
+      [
+        "an array",
+        "seats",
+        "Object.assign(new Error('taken'), { seats: [1] })",
+        "Object.assign(new Error('taken'), { seats: new Set([1]) })",
+      ],
+      [
+        "the cause",
+        "cause",
+        "new Error('taken', { cause: 'sold' })",
+        "new Error('taken', { cause: 'held' })",
+      ],
+    ])(
+      "stops where the errors that calls reject with differ in %s, which it doesn't compare",
+      async (_what, property, sequential, concurrent) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect(result.message).toContain(
+          `tla-ts can't compare what runs.book() throws: its Error has the property ${property}, and tla-ts compares only enumerable properties that hold a string, a boolean, an integer, null or undefined`,
+        );
+        expect(compareRejections()).toEqual(["booked", true, false]);
+      },
+    );
 
     const faulting = `const status = ((await select(id)) as unknown as { status: string }).status.length;
   if (status === 0) await update(id, "cancelling");`;
@@ -4878,6 +5086,160 @@ export const small = () => count < 2;
       expect(result.message).toContain(
         "tla-ts can't choose a parameter from a Set whose read changes the state",
       );
+    });
+  });
+
+  describe("chooses a parameter from a guard that follows other early returns", () => {
+    it.each([
+      [
+        "a return that reads the state",
+        `
+          const ids = new Set(["x7", "x8"]);
+          let isDone = false;
+          let picked = "";
+          export const pick = (id: string) => {
+            if (isDone) return;
+            if (!ids.has(id)) return;
+            picked = id;
+            isDone = true;
+          };
+          export const isNotX8 = () => picked !== "x8";
+        `,
+      ],
+      [
+        "a return that looks for the parameter in another Set",
+        `
+          const known = new Set(["x7", "x8"]);
+          const seen = new Set<string>();
+          let last = "";
+          export const take = (id: string) => {
+            if (seen.has(id)) return;
+            if (!known.has(id)) return;
+            seen.add(id);
+            last = id;
+          };
+          export const isNotX8 = () => last !== "x8";
+        `,
+      ],
+      [
+        "a return that leaves only a Set to read",
+        `
+          let items: Set<string> | undefined;
+          let last = "";
+          export const open = () => {
+            items = new Set(["x7"]);
+          };
+          export const take = (id: string) => {
+            if (items === undefined) return;
+            if (!items.has(id)) return;
+            last = id;
+          };
+          export const isNotX7 = () => last !== "x7";
+        `,
+      ],
+      [
+        "a return between two guards that reads the first one's parameter",
+        `
+          const left = new Set(["p", "q"]);
+          const right = new Set(["r"]);
+          const locked = "p";
+          let moved = "";
+          export const move = (from: string, to: string) => {
+            if (!left.has(from)) return;
+            if (from === locked) return;
+            if (!right.has(to)) return;
+            moved = from + to;
+          };
+          export const isNotQr = () => moved !== "qr";
+        `,
+      ],
+      [
+        "a return that reads a parameter without a guard",
+        `
+          const accounts = new Set(["k1"]);
+          let paid = 0;
+          export const pay = (amount: number, id: string) => {
+            if (amount === 0) return;
+            if (!accounts.has(id)) return;
+            paid = 1;
+          };
+          export const isUnpaid = () => paid === 0;
+        `,
+      ],
+      [
+        "a Set of objects that another function fills",
+        `
+          const items = new Set<{ count: number }>();
+          let isClosed = false;
+          export const add = () => {
+            if (items.size < 1) items.add({ count: 0 });
+          };
+          export const close = () => {
+            isClosed = true;
+          };
+          export const bump = (item: { count: number }) => {
+            if (isClosed) return;
+            if (!items.has(item)) return;
+            item.count = 1;
+          };
+          export const isUntouched = () => [...items].every((item) => item.count === 0);
+        `,
+      ],
+    ])("finds the violation after %s", async (_name, source) => {
+      expect((await checkModel(source)).status).toBe("invariant-violation");
+    });
+
+    it("never chooses a value that an earlier return leaves out", async () => {
+      const result = await checkModel(`
+        const left = new Set(["p", "q"]);
+        const right = new Set(["r"]);
+        const locked = "p";
+        let moved = "";
+        export const move = (from: string, to: string) => {
+          if (!left.has(from)) return;
+          if (from === locked) return;
+          if (!right.has(to)) return;
+          moved = from + to;
+        };
+        export const isNotPr = () => moved !== "pr";
+      `);
+      expectCounts(result).toEqual(["success", 2, 3]);
+    });
+
+    it("stops on an earlier return that throws where the Set is empty", async () => {
+      const result = await checkModel(`
+        let config: { limit: number } = { limit: 1 };
+        const items = new Set<string>();
+        let count = 0;
+        export const drop = () => {
+          config = JSON.parse("null");
+        };
+        export const take = (id: string) => {
+          if (config.limit === 0) return;
+          if (!items.has(id)) return;
+          count = 1;
+        };
+        export const isZero = () => count === 0;
+      `);
+      expect(result.message).toContain("Cannot read properties of null (reading 'limit')");
+    });
+
+    it("keeps the write of an earlier return where the Set is empty", async () => {
+      const result = await checkModel(`
+        let failed = false;
+        const items = new Set<string>();
+        const isBusy = () => {
+          failed = true;
+          return true;
+        };
+        export const take = (id: string) => {
+          if (isBusy()) return;
+          if (!items.has(id)) return;
+          failed = false;
+        };
+        export const isSafe = () => !failed;
+      `);
+      expect(result.status).toBe("invariant-violation");
     });
   });
 
