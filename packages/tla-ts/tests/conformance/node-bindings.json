@@ -604,8 +604,8 @@
   },
   "ipc_serdes": {
     "members": 2,
-    "implemented": 0,
-    "missing": ["serialize", "deserialize"]
+    "implemented": 2,
+    "missing": []
   },
   "js_stream": {
     "members": 24,
@@ -723,20 +723,8 @@
   },
   "process_wrap": {
     "members": 12,
-    "implemented": 1,
-    "missing": [
-      "Process",
-      "Process.spawn",
-      "Process.kill",
-      "Process.close",
-      "Process.hasRef",
-      "Process.ref",
-      "Process.unref",
-      "Process.getAsyncId",
-      "Process.asyncReset",
-      "Process.getAsyncContextFrameForDebuggingOnly",
-      "Process.getProviderType"
-    ]
+    "implemented": 12,
+    "missing": []
   },
   "profiler": {
     "members": 6,
@@ -772,8 +760,8 @@
   },
   "spawn_sync": {
     "members": 1,
-    "implemented": 0,
-    "missing": ["spawn"]
+    "implemented": 1,
+    "missing": []
   },
   "sqlite": {
     "members": 36,
@@ -982,8 +970,8 @@
   },
   "udp_wrap": {
     "members": 39,
-    "implemented": 38,
-    "missing": ["UDP.open"]
+    "implemented": 39,
+    "missing": []
   },
   "url": {
     "members": 8,

@@ -146,18 +146,23 @@ const STARTING_SCRIPTS = [
   "internal/crypto/webcrypto",
 ];
 
+const CHILD_SCRIPTS = [
+  "internal/main/eval_string",
+  "internal/main/eval_stdin",
+  "module",
+  "internal/vm/module",
+];
+
 const getHostPath = (path: string) => join(root, "test", path.slice(PROGRAM_ROOT.length));
 
+const USER_PARAMETERS = "exports, require, module, __filename, __dirname";
 const getUserScript = (url: string): PageResource | undefined => {
   const file = getHostPath(url.slice("code:".length));
   return existsSync(file)
     ? {
         url,
         type: "text/javascript",
-        source: wrapSource(
-          "exports, require, module, __filename, __dirname",
-          readFileSync(file, "utf8"),
-        ),
+        source: wrapSource(USER_PARAMETERS, readFileSync(file, "utf8")),
       }
     : undefined;
 };
@@ -208,6 +213,38 @@ const getScriptTexts = (source: string): LearnedSource[] => {
         isModule,
       })),
     );
+};
+
+const EVAL_WRAPPER = `
+      globalThis.module = module;
+      globalThis.exports = exports;
+      globalThis.__dirname = __dirname;
+      globalThis.require = require;
+      return (main) => main();
+    `;
+const EVAL_FLAG = /^(?:-e|-p|-pe|--eval|--print)$/;
+const getEvalTexts = (source: string): LearnedSource[] => {
+  if (!/\bchild_process\b/.test(source)) return [];
+  const texts = new Set<string>();
+  const visit = (node: ts.Node) => {
+    const items = ts.isArrayLiteralExpression(node) ? node.elements : [];
+    for (let index = 1; index < items.length; index++) {
+      const flag = items[index - 1];
+      const text = items[index];
+      if (ts.isStringLiteralLike(flag) && EVAL_FLAG.test(flag.text) && ts.isStringLiteralLike(text))
+        texts.add(text.text);
+    }
+    if (
+      ts.isPropertyAssignment(node) &&
+      node.name.getText() === "input" &&
+      ts.isStringLiteralLike(node.initializer)
+    )
+      texts.add(node.initializer.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("test.js", source, ts.ScriptTarget.Latest, true));
+  const wrappers = [EVAL_WRAPPER, ...texts].map((text) => wrapSource(USER_PARAMETERS, text));
+  return [...wrappers, ...texts].map((text) => ({ kind: "agent", source: text, isModule: false }));
 };
 
 const getProgramFile = (path: string): ProgramFile => {
@@ -381,7 +418,11 @@ const createRunner = () => {
       files.set(path, getProgramFile(path));
     }
     for (const url of required) learnScript(scripts, url);
-    const learned = getScriptTexts(readFileSync(getHostPath(`${PROGRAM_ROOT}/${id}`), "utf8"));
+    const source = readFileSync(getHostPath(`${PROGRAM_ROOT}/${id}`), "utf8");
+    const learned = [...getScriptTexts(source), ...getEvalTexts(source)];
+    if (/\bchild_process\b/.test(source)) {
+      for (const script of CHILD_SCRIPTS) learnScript(scripts, `node:${script}`);
+    }
     return runProgram(id, scripts, files, known, learned);
   };
 };

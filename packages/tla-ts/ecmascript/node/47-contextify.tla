@@ -108,7 +108,7 @@ Node_contextify_ContextifyScript_runInContext(s, this, a) ==
       entered == NodeNaming(EnterRealm(s, id), NodeHidden(s, this, "host_defined_option_symbol"), script.file, script.line, script.column, 0, script.script)
       ran == EvalScript(IF hasJobs THEN [entered EXCEPT !.jobs = <<>>] ELSE entered, Str(script.script))
       done == IF ~hasJobs THEN ran.s ELSE [(IF IsAbrupt(ran) THEN ran.s ELSE RunJobs(ran.s).s) EXCEPT !.jobs = s.jobs]
-  IN IF ~isScript THEN NodeThrow(s, "TypeError", N("ERR_INVALID_THIS"), N("Script methods can only be called on script instances.")) ELSE [ran EXCEPT !.s = EnterRealm(IF IsAbrupt(ran) /\ Arg(a, 3) = True THEN NodeDecorate(done, Val(ran)) ELSE done, s.realmId)]
+  IN IF ~isScript THEN NodeThrow(s, "TypeError", N("ERR_INVALID_THIS"), N("Script methods can only be called on script instances.")) ELSE [ran EXCEPT !.c = IF @.value = Empty THEN NormalCompletion(Undefined) ELSE @, !.s = EnterRealm(IF IsAbrupt(ran) /\ Arg(a, 3) = True THEN NodeDecorate(done, Val(ran)) ELSE done, s.realmId)]
 \* DecorateErrorStack (node_errors.cc), whose line goes before a stack when a program reads it.
 NodeDecorate(s, v) == IF ~NodeHasSlot(s, v, "trace") THEN s ELSE SetSlots(s, v, [trace |-> [arrow |-> TRUE] @@ Slots(s, v).trace])
 NodeArrow(s, error, t) ==

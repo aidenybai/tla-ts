@@ -75,6 +75,8 @@ NodeBases_udp_wrap_UDP == <<"Handle", "Async">>
 Node_udp_wrap_UDP_new(s, nt, a) ==
   NodeHandle(s, nt, N("UDPWRAP"), [transport |-> "udp", received |-> 786896, sent |-> 9216, groups |-> {}] @@ NodeStreamStart)
 Node_udp_wrap_UDP_fd_get(s, this) == Ok(s, IntV(IF Slots(s, this).socket = 0 \/ Slots(s, this).handle # "open" THEN 0 - 1 ELSE NodeSocketFds + Slots(s, this).socket))
+Node_udp_wrap_UDP_open(s, this, a) ==
+  LET n == NodeSocketOf(s, NodeInt(a[1])) IN IF Slots(s, this).handle # "open" \/ n = 0 THEN Ok(s, NodeErrno("EBADF")) ELSE Ok(NodeHoldSocket(s, n, this), IntV(0))
 Node_udp_wrap_UDP_close(s, this, a) == NodeHandle_close(IF Slots(s, this).handle = "open" THEN NodeReleaseSocket(s, this, FALSE) ELSE s, this, a)
 Node_udp_wrap_UDP_recvStart(s, this, a) ==
   LET slots == Slots(s, this)

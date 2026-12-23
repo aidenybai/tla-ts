@@ -1,9 +1,10 @@
 \* The process: its object (node_process_object.cc), start (node_realm.cc, node.cc), event loop (env.cc, libuv's uv_run) and end.
 NodeStart ==
   [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
-   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, shut |-> {}, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
+   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
    written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
    bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>]
+NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent]
 NodeRealmState ==
   LET s0 == InitialState
       agent == MakeObject(Null, "cell", [node |-> NodeStart] @@ WebAgentStart @@ WebPageStart)
@@ -31,14 +32,14 @@ NodeFixed(s, pairs) ==
 Node_process_methods_patchProcessObject(s, this, a) ==
   LET process == a[1]
       node == NodeState(s)
-      argv == NodeListOf(s, <<N("node")>> \o Tail(node.argv))
+      argv == NodeListOf(s, node.argv)
       execArgv == NodeListOf(argv.s, node.execArgv)
       s1 == NodeSet(NodeSet(execArgv.s, process, N("argv"), Val(argv)), process, N("execArgv"), Val(execArgv))
       s2 == NodeSet(s1, process, N("execPath"), Str(NodeExecPath))
       versions == NodeFixed(s2, NodeVersions)
       native == NodeNative(NodeNative(NodeNative(versions.s, process, "title", N("title")), process, "ppid", N("ppid")), process, "debugPort", N("debugPort"))
       o == O(native, process)
-  IN Ok(SetO(native, process, PutProp(PutProp(o, SV("pid"), DataDesc(IntV(NodePid), FALSE, TRUE, FALSE)), SV("versions"), DataDesc(versions.v, FALSE, TRUE, FALSE))), Undefined)
+  IN Ok(SetO(native, process, PutProp(PutProp(o, SV("pid"), DataDesc(IntV(NodePidOf(NodeSelf(s))), FALSE, TRUE, FALSE)), SV("versions"), DataDesc(versions.v, FALSE, TRUE, FALSE))), Undefined)
 NodeExecPath == N("/usr/local/bin/node")
 NodePid == 4242
 NodeNative(s, process, name, units) ==
@@ -48,7 +49,7 @@ NodeNative(s, process, name, units) ==
 WebNodeProcessBuiltin(s, f, m, this, a, nt) ==
   CASE m = "title" -> Ok(s, Str(NodeState(s).title))
     [] m = "title=" -> LET text == ToStr(s, a[1]) IN IF IsAbrupt(text) THEN text ELSE Ok(SetNode(text.s, [title |-> Val(text).value]), Undefined)
-    [] m = "ppid" -> Ok(s, IntV(NodePid - 1))
+    [] m = "ppid" -> Ok(s, IntV(NodeParentPid(s)))
     [] m = "debugPort" -> Ok(s, IntV(9229))
     [] OTHER -> Ok(s, Undefined)
 
@@ -77,7 +78,13 @@ NodeCollect(s, options) ==
 NodeRunPage(s, url, markup) ==
   LET main == markup.text
       given == NodeProgram
-      s0 == SetNode(s, [argv |-> <<NodeExecPath, main>> \o given.args, execArgv |-> given.flags, env |-> given.env, directory |-> given.directory, files |-> NodeTree(s, given)])
+      s0 == SetNode(s, [argv |-> <<N("node"), main>> \o given.args, execArgv |-> given.flags, flags |-> NodeReadArgs(given.flags).flags, env |-> given.env, directory |-> given.directory, files |-> NodeTree(s, given)])
+      booted == NodeBoot(s0)
+      ended == IF IsExiting(booted.s) THEN booted.s ELSE NodeSpin(booted.s)
+  IN IF IsAbrupt(booted) /\ ~IsExiting(booted.s) THEN booted ELSE Ok(ended, Undefined)
+\* Starts the process and runs its main script, up to its event loop.
+NodeBoot(s0) ==
+  LET answer == NodeState(s0).answer
       s1 == NodeProcessObject(IF NodeHasEngineFlag(s0, N("--expose-gc")) THEN NodeExposeGc(s0) ELSE s0)
       objects == NodeBare(s1, <<>>)
       exports == NodeBare(objects.s, <<>>)
@@ -99,11 +106,11 @@ NodeRunPage(s, url, markup) ==
       env == NodeEnvironment(booted.s)
       ready == SetNode(NodeSet(env.s, process, N("env"), env.v), [envObject |-> env.v])
       ran == NodeMain(ready, rest)
-      ended == IF IsExiting(ran) THEN ran ELSE NodeSpin(ran)
-  IN IF IsAbrupt(started) THEN started ELSE IF IsAbrupt(realm) THEN realm ELSE IF IsAbrupt(booted) THEN booted ELSE Ok(ended, Undefined)
+  IN IF answer # Absent THEN Ok(NodeExit(NodePrint(s0, answer.fd, WebUtf8Encode(answer.text)), answer.code), Undefined)
+     ELSE IF IsAbrupt(started) THEN started ELSE IF IsAbrupt(realm) THEN realm ELSE IF IsAbrupt(booted) THEN booted ELSE Ok(ran, Undefined)
 NodeMain(s, args) ==
   LET inside == NodePushAsync(NodeDeepen(s, 1), OneNum, PosZero, NodeState(s).process)
-      ran == NodeCaught(NodeRunFile(inside, N("internal/main/run_main_module"), args))
+      ran == NodeCaught(NodeRunFile(inside, NodeState(s).main, args))
   IN IF IsExiting(ran.s) THEN ran.s ELSE NodeAfterCall(NodeClearStack(ran.s))
 \* What the runner reads when the process has ended.
 NodeProgramEnd(r) == IF IsExiting(r.s) THEN Ok(r.s, Undefined) ELSE r
@@ -133,7 +140,7 @@ NodeReportFatal(s, v) ==
       isStacked == ~IsAbrupt(stack) /\ IsString(Val(stack))
       text == IF isStacked THEN stack ELSE NodeFatalText(stack.s, v)
       hint == IF isStacked THEN <<>> ELSE N("(Use `node --trace-uncaught ...` to show where the exception was thrown)") \o <<10>>
-  IN NodeWriteTo(text.s, 2, WebUtf8Encode(Val(text).value \o <<10>> \o hint \o <<10>> \o N("Node.js ") \o NodeVersionText \o <<10>>))
+  IN NodePrint(text.s, 2, WebUtf8Encode(Val(text).value \o <<10>> \o hint \o <<10>> \o N("Node.js ") \o NodeVersionText \o <<10>>))
 NodeFatalText(s, v) ==
   LET message == IF IsObject(v) THEN Get(s, v, SV("message")) ELSE Ok(s, Undefined)
       name == IF IsObject(v) THEN Get(message.s, v, SV("name")) ELSE Ok(s, Undefined)
@@ -152,7 +159,13 @@ NodePassTime(s, time) ==
   LET wait == NumSub(time, SystemTime(s)) IN IF NumLess(PosZero, wait) THEN SetWebState([s EXCEPT !.clock = @ + NumToSmallInt(MathCeil(wait))], [time |-> NodeAfter(s, NumToSmallInt(MathCeil(wait)))]) ELSE s
 \* The time after a wait, which stays at the last one that an integer holds.
 NodeAfter(s, wait) == IF wait > NodeLastTime - NodeNow(s) THEN NodeLastTime ELSE NodeNow(s) + wait
-NodeSpin(s) ==
+NodeSpin(s) == IF NodeHasFamily(s) THEN NodeSpinAll(s) ELSE NodeSpinAlone(s)
+NodeSpinAll(s) ==
+  LET visited == NodeVisit(s)
+      ran == NodeRunLoop(NodeAwake(visited))
+      ended == NodeMember(visited, NodeSelf(s))
+  IN IF IsExiting(s) THEN s ELSE IF ended.state = "ended" THEN NodeExit(visited, 128 + ended.signal) ELSE IF IsExiting(ran) THEN ran ELSE NodeSpin(NodeSettle(ran))
+NodeSpinAlone(s) ==
   LET turned == IF NodeIsAlive(s) THEN NodeTurn(s) ELSE s
       told == NodeEmit(turned, N("beforeExit"))
   IN IF IsExiting(s) THEN s ELSE IF IsExiting(turned) THEN turned ELSE IF NodeIsAlive(turned) THEN NodeSpin(turned)
@@ -221,6 +234,7 @@ NodePoll(s) ==
       next == (IF node.timer.at = Absent THEN {} ELSE {node.timer.at}) \cup (IF node.work = <<>> THEN {} ELSE {node.work[1].at})
   IN IF due > 0 THEN NodeRunWork(s, due)
      ELSE IF isBusy \/ ~NodeIsAlive(s) THEN s
+     ELSE IF NodeHasFamily(s) THEN NodeSetMember(s, node.self, [state |-> "idle", next |-> IF next = {} THEN Absent ELSE CHOOSE at \in next : \A other \in next : at <= other])
      ELSE IF next = {} THEN Assert(FALSE, "tla-ts can't end a program that waits for something from outside")
      ELSE IF next = {NodeLastTime} THEN Assert(FALSE, "tla-ts can't run a program for more than 24 days")
      ELSE SetWebState(s, [time |-> CHOOSE at \in next : \A other \in next : at <= other])
@@ -280,6 +294,7 @@ NodeRunTask(s, task) ==
     [] task.kind = "writeFile" -> NodeRunWriteFile(s, task)
     [] task.kind = "stream" -> NodeRunStream(s, task.handle)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
+    [] task.kind = "childExit" -> NodeRunChildExit(s, task)
     [] task.kind = "port" -> NodeRunPort(s, task.port)
     [] task.kind = "signal" -> NodeCall(s, task.handle, SV("onsignal"), <<IntV(task.signal)>>).s
 \* What a program gets from its host. A program without one has nothing.

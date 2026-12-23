@@ -66,8 +66,8 @@ LlhAfterHeaders(h, i) ==
   IN IF (h.isUpgrade /\ (h.method = 5 \/ "skipBody" \in h.flags \/ ~hasBody)) \/ (h.type = 2 /\ h.status = 101) THEN Finish("upgrade_pause")
      ELSE IF h.type = 2 /\ h.status = 100 THEN Finish("cleanup") ELSE IF "skipBody" \in h.flags \/ (h.type = 2 /\ h.status \in {102, 103, 204, 304}) THEN Finish("cleanup")
      ELSE IF "chunked" \in h.flags THEN LlhGo(h, i, "chunk_size_start")
-     ELSE IF "transferEncoding" \in h.flags THEN IF h.type = 1 /\ h.lenient \cap {"chunkedLength", "transferEncoding"} = {} THEN LlhFail(h, i, "HPE_INVALID_TRANSFER_ENCODING", N("Request has invalid `Transfer-Encoding`")) ELSE LlhGo(h, i, "body_identity_eof")
-     ELSE IF "contentLength" \notin h.flags THEN IF LlhNeedsEof(h) THEN LlhGo(h, i, "body_identity_eof") ELSE Finish("cleanup")
+     ELSE IF "transferEncoding" \in h.flags THEN IF h.type = 1 /\ h.lenient \cap {"chunkedLength", "transferEncoding"} = {} THEN LlhFail(h, i, "HPE_INVALID_TRANSFER_ENCODING", N("Request has invalid `Transfer-Encoding`")) ELSE LlhGo([h EXCEPT !.finish = "safeWithCallback"], i, "body_identity_eof")
+     ELSE IF "contentLength" \notin h.flags THEN IF LlhNeedsEof(h) THEN LlhGo([h EXCEPT !.finish = "safeWithCallback"], i, "body_identity_eof") ELSE Finish("cleanup")
      ELSE IF h.length = <<>> THEN Finish("cleanup") ELSE LlhGo(h, i, "body_identity")
 LlhMulAdd(h, base, digit) == [h EXCEPT !.length = BNAdd(BNMulSmall(@, base), BNFromInt(digit))]
 LlhHexValue(c) == IF c \in 48..57 THEN c - 48 ELSE IF c \in 65..70 THEN c - 55 ELSE IF c \in 97..102 THEN c - 87 ELSE 0 - 1
@@ -309,7 +309,7 @@ LlhBody(h, data, i) ==
         CASE data[end] = 59 -> LlhEnd(LlhGo(h, end + 1, "chunk_extensions"), end) [] data[end] = 13 -> LlhEnd(LlhGo(h, end + 1, "chunk_size_almost_done"), end)
           [] data[end] = 10 -> LlhEnd(Bare(end, "chunk_size_almost_done", bare), end) [] OTHER -> LlhEnd(Strict(end + 1, invalid), end)
   IN CASE h.node \in {"body_identity", "chunk_data"} -> LlhStart(h, i, "body", "body_length")
-       [] h.node = "body_identity_eof" -> LlhStart([h EXCEPT !.finish = "safeWithCallback"], i, "body", "eof")
+       [] h.node = "body_identity_eof" -> LlhStart(h, i, "body", "eof")
        [] h.node = "eof" -> LlhWait(h, Len(data) + 1)
        [] h.node \in {"chunk_size_digit", "chunk_size"} ->
             LET digit == LlhHexValue(c)
@@ -398,10 +398,10 @@ LlhTellSpan(s, v, span, units) ==
       nread == h.nread + Len(units)
       s1 == LlhPut(s, v, [nread |-> nread])
       isNew == Len(h.fields) = Len(h.values)
-      given == Get(s1, v, SV("maxHeaderPairs"))
+      given == IF span = "field" /\ isNew /\ h.type = 1 /\ h.pairLimit < 0 THEN Get(s1, v, SV("maxHeaderPairs")) ELSE Ok(s1, Undefined)
       asked == Val(given)
       pairLimit == IF h.pairLimit >= 0 THEN h.pairLimit ELSE IF asked.type = "number" THEN IF NumLess(PosZero, asked.value) THEN NumToSmallInt(asked.value) ELSE 0 ELSE 0
-      counted == IF isNew /\ h.type = 1 THEN LlhPut(s1, v, [pairs |-> h.pairs + 2, pairLimit |-> pairLimit]) ELSE s1
+      counted == IF isNew /\ h.type = 1 THEN LlhPut(given.s, v, [pairs |-> h.pairs + 2, pairLimit |-> pairLimit]) ELSE s1
       room == IF Len(h.fields) = 31 THEN LET flushed == LlhFlush(counted, v) IN IF IsExiting(flushed) THEN flushed ELSE LlhPut(flushed, v, [fields |-> <<>>, values |-> <<>>]) ELSE counted
       Append1(list) == [list EXCEPT ![Len(list)] = @ \o units]
       extended == h.extended + Len(units)
@@ -414,7 +414,7 @@ LlhTellSpan(s, v, span, units) ==
        [] span = "url" -> LlhTold(LlhPut(s1, v, [url |-> h.url \o units]), LlhNoFault)
        [] span = "status" -> LlhTold(LlhPut(s1, v, [message |-> h.message \o units]), LlhNoFault)
        [] span = "field" ->
-            IF ~isNew THEN LlhTold(LlhPut(s1, v, [fields |-> Append1(h.fields)]), LlhNoFault) ELSE IF h.type = 1 /\ pairLimit > 0 /\ h.pairs + 2 > pairLimit THEN LlhTold(counted, LlhOverflow)
+            IF ~isNew THEN LlhTold(LlhPut(s1, v, [fields |-> Append1(h.fields)]), LlhNoFault) ELSE IF IsAbrupt(given) THEN LlhTold(LlhPut(given.s, v, [thrown |-> <<given.c.value>>]), LlhAnyFault) ELSE IF h.type = 1 /\ pairLimit > 0 /\ h.pairs + 2 > pairLimit THEN LlhTold(counted, LlhOverflow)
             ELSE IF IsExiting(room) THEN LlhTold(room, LlhAnyFault) ELSE LlhTold(LlhPut(room, v, [fields |-> Append(LlhOf(room, v).fields, units)]), LlhNoFault)
        [] span = "value" -> LlhTold(LlhPut(s1, v, [values |-> IF isNew THEN Append1(h.values) ELSE Append(h.values, units)]), LlhNoFault)
 \* The binding's callbacks between the spans: [s, fault], and code, which on_headers_complete returns.

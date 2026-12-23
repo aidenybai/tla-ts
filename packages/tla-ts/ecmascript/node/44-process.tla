@@ -70,7 +70,7 @@ NodeOptionsOf(flags, i, known) ==
      ELSE NodeOptionsOf(flags, IF hasValue THEN i + 1 ELSE i + 2, IF implied = <<>> THEN put ELSE NodeOptionSet(put, implied[1][2], TRUE))
 Node_options_getCLIOptionsValues(s, this, a) ==
   LET shape == NodeShape_options_getCLIOptionsValues
-      given == NodeOptionsOf(NodeState(s).execArgv, 1, <<>>)
+      given == NodeOptionsOf(NodeState(s).flags, 1, <<>>)
       members == [i \in DOMAIN shape.members |-> LET name == shape.members[i][1].value IN IF name \in DOMAIN given THEN <<shape.members[i][1], given[name]>> ELSE shape.members[i]]
       made == NodeMake(s, "", "", EmptyStr, [shape EXCEPT !.members = members])
   IN Ok(made.s, made.v)
@@ -79,7 +79,7 @@ Node_options_getCLIOptionsInfo(s, this, a) == NodeGiveShape(s, NodeShape_options
 Node_options_getEmbedderOptions(s, this, a) == NodeGiveShape(s, NodeShape_options_getEmbedderOptions)
 Node_options_getEnvOptionsInputType(s, this, a) == NodeGiveShape(s, NodeShape_options_getEnvOptionsInputType)
 Node_options_getNamespaceOptionsInputType(s, this, a) == NodeGiveShape(s, NodeShape_options_getNamespaceOptionsInputType)
-Node_options_getOptionsAsFlags(s, this, a) == NodeListOf(s, NodeState(s).execArgv)
+Node_options_getOptionsAsFlags(s, this, a) == NodeListOf(s, NodeState(s).flags)
 Node_uv_getErrorMap(s, this, a) == NodeGiveShape(s, NodeShape_uv_getErrorMap)
 Node_uv_errname(s, this, a) ==
   LET entries == NodeShape_uv_getErrorMap.entries
@@ -139,18 +139,20 @@ Node_process_methods__getActiveRequests(s, this, a) == CreateArrayFromList(s, <<
 Node_process_methods__getActiveHandles(s, this, a) == CreateArrayFromList(s, SelectSeq(NodeHandleList(s), LAMBDA v : NodeIsHeld(s, v)))
 NodeHandleList(s) == LET ids == SetToSeqFrom(NodeState(s).handles, <<>>) IN [i \in DOMAIN ids |-> Obj(ids[i])]
 Node_process_methods_setEmitWarningSync(s, this, a) == NodeKeep(s, "warn", a[1])
-Node_process_methods__rawDebug(s, this, a) == Ok(NodeWriteTo(s, 2, NodeBytesOf(a[1].value, NodeUtf8) \o <<10>>), Undefined)
+Node_process_methods__rawDebug(s, this, a) == Ok(NodePrint(s, 2, NodeBytesOf(a[1].value, NodeUtf8) \o <<10>>), Undefined)
 Node_process_methods__debugEnd(s, this, a) == Ok(s, Undefined)
 Node_process_methods_abort(s, this, a) == Exited(NodeExit(s, 134))
 Node_process_methods__kill(s, this, a) ==
   LET pid == NodeInt(a[1])
       signal == NodeInt(a[2])
-  IN IF pid # NodePid THEN Ok(s, NodeErrno("ESRCH")) ELSE IF signal < 0 \/ signal > 31 THEN Ok(s, NodeErrno("EINVAL")) ELSE IF signal = 0 THEN Ok(s, IntV(0)) ELSE NodeRaise(s, signal)
+      n == IF pid = 0 THEN NodeSelf(s) ELSE pid - NodePid + 1
+      sent == NodeKill(s, n, signal)
+  IN IF pid = NodeParentPid(s) /\ NodeSelf(s) = 1 THEN Ok(s, IntV(0)) ELSE IF n # NodeSelf(s) THEN Ok(sent.s, IF sent.error = "" THEN IntV(0) ELSE NodeErrno(sent.error)) ELSE IF signal < 0 \/ signal > 31 THEN Ok(s, NodeErrno("EINVAL")) ELSE IF signal = 0 THEN Ok(s, IntV(0)) ELSE NodeRaise(s, signal)
 \* A signal ends the process where no handle waits for it.
 NodeRaise(s, signal) ==
-  LET waiting == SelectSeq(NodeHandleList(s), LAMBDA v : (IF "signal" \in DOMAIN Slots(s, v) THEN Slots(s, v).signal = signal /\ Slots(s, v).isActive ELSE FALSE))
+  LET waiting == NodeSignalHandles(s, signal)
       Step(state, v) == NodeLater(state, 0, [kind |-> "signal", handle |-> v, signal |-> signal])
-  IN IF waiting # <<>> THEN Ok(WebFold(Step, s, waiting), IntV(0)) ELSE IF signal \in {16, 19, 20, 23, 28, 29} THEN Ok(s, IntV(0)) ELSE Exited(NodeExit(s, 128 + signal))
+  IN IF waiting # <<>> THEN Ok(WebFold(Step, s, waiting), IntV(0)) ELSE IF signal \in NodeQuietSignals THEN Ok(s, IntV(0)) ELSE Exited(NodeExit(NodeFinish(s, 0, signal), 128 + signal))
 Node_process_methods_loadEnvFile(s, this, a) ==
   LET path == IF Len(a) = 0 THEN N(".env") ELSE NodePathOf(s, a[1])
       found == NodeFind(s, path, TRUE)

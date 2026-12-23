@@ -108,9 +108,11 @@ NodeFailed(s, error) == [s |-> s, error |-> error, value |-> Undefined, fields |
 NodeOpened(s, fd) == IF fd \in DOMAIN NodeState(s).opened THEN NodeState(s).opened[fd] ELSE Absent
 NodeIsOpen(s, fd) == NodeOpened(s, fd) # Absent
 \* The process's own descriptors that it hasn't closed, and those of sockets, which start where no file's do.
-NodeIsStd(s, fd) == fd \in 0 .. 2 /\ fd \notin NodeState(s).shut
+NodeIsStd(s, fd) == fd \in DOMAIN NodeState(s).std
 NodeSocketFds == 10000
-NodeIsSocketFd(s, fd) == fd - NodeSocketFds \in DOMAIN NodeState(s).sockets
+NodeSocketOf(s, fd) ==
+  LET links == NodeMember(s, NodeSelf(s)).links IN IF fd \in DOMAIN links THEN links[fd] ELSE IF fd - NodeSocketFds \in DOMAIN NodeState(s).sockets THEN fd - NodeSocketFds ELSE 0
+NodeIsSocketFd(s, fd) == NodeSocketOf(s, fd) # 0
 NodeSetOpened(s, fd, file) == SetNode(s, [opened |-> (fd :> file) @@ NodeState(s).opened])
 \* The descriptors below 20 are the process's own. The lowest that is free comes next.
 NodeFreeFd(s, fd) == IF NodeIsOpen(s, fd) THEN NodeFreeFd(s, fd + 1) ELSE fd
@@ -139,7 +141,7 @@ NodeOpenPath(s, path, flags, mode) ==
 NodeFill(s, id, bytes) == NodeTouch(NodeSetInode(s, id, [NodeInodeAt(s, id) EXCEPT !.bytes = bytes, !.isGiven = TRUE, !.isHost = FALSE]), id, TRUE)
 NodeCloseFd(s, fd) ==
   LET opened == NodeState(s).opened IN
-  IF NodeIsStd(s, fd) THEN NodeDid(SetNode(s, [shut |-> NodeState(s).shut \cup {fd}]), Undefined)
+  IF NodeIsStd(s, fd) THEN NodeDid(SetNode(s, [std |-> [other \in DOMAIN NodeState(s).std \ {fd} |-> NodeState(s).std[other]]]), Undefined)
   ELSE IF ~NodeIsOpen(s, fd) THEN NodeFailed(s, "EBADF") ELSE NodeDid(SetNode(s, [opened |-> [other \in DOMAIN opened \ {fd} |-> opened[other]]]), Undefined)
 NodeFileBytes(s, file) == LET inode == NodeInodeAt(s, file.at) IN IF inode.isGiven THEN inode.bytes ELSE NodeAskFile(file.names)
 \* Reads up to a count of octets from a position, or from the descriptor's own where it is below 0: the outcome's fields are the octets.
@@ -149,10 +151,18 @@ NodeReadFd(s, fd, count, position) ==
       bytes == NodeFileBytes(s, file)
       got == SubSeq(bytes, from + 1, IF from + count > Len(bytes) THEN Len(bytes) ELSE from + count)
       s1 == IF position < 0 THEN NodeSetOpened(s, fd, [file EXCEPT !.position = from + Len(got)]) ELSE s
-  IN IF file = Absent THEN NodeFailed(s, "EBADF")
+  IN IF file = Absent THEN IF NodeSocketOf(s, fd) # 0 THEN NodeReadSocket(s, NodeSocketOf(s, fd), count) ELSE IF NodeIsStd(s, fd) THEN NodeDid(s, IntV(0)) ELSE NodeFailed(s, "EBADF")
      ELSE IF file.access = 1 THEN NodeFailed(s, "EBADF")
      ELSE IF NodeInodeAt(s, file.at).kind = "directory" THEN NodeFailed(s, "EISDIR")
      ELSE [NodeDid(s1, IntV(Len(got))) EXCEPT !.fields = got]
+NodeReadSocket(s, m, count) ==
+  LET s1 == NodeAwaitInput(s, m)
+      inbox == NodeSocketAt(s1, m).inbox
+      got == IF Len(inbox) <= count THEN inbox ELSE SubSeq(inbox, 1, count)
+      taken == NodeSetSocket(s1, m, [inbox |-> SubSeq(inbox, Len(got) + 1, Len(inbox))])
+      other == NodeSocketAt(s1, m).other
+  IN [NodeDid(IF other = 0 THEN taken ELSE NodePollWriter(taken, other), IntV(Len(got))) EXCEPT !.fields = got]
+NodePrint(s, fd, bytes) == NodeWriteFd(s, fd, bytes, 0 - 1).s
 NodeWriteFd(s, fd, bytes, position) ==
   LET file == NodeOpened(s, fd)
       old == NodeFileBytes(s, file)
@@ -160,7 +170,8 @@ NodeWriteFd(s, fd, bytes, position) ==
       padded == IF from > Len(old) THEN old \o Repeat(0, from - Len(old)) ELSE SubSeq(old, 1, from)
       filled == NodeFill(s, file.at, padded \o bytes \o SubSeq(old, from + Len(bytes) + 1, Len(old)))
       s1 == IF NodeInodeAt(s, file.at).kind = "device" \/ bytes = <<>> THEN s ELSE filled
-  IN IF file = Absent THEN (IF fd # 0 /\ NodeIsStd(s, fd) THEN NodeDid(NodeWriteTo(s, fd, bytes), IntV(Len(bytes))) ELSE NodeFailed(s, "EBADF"))
+  IN IF file = Absent THEN (IF NodeIsStd(s, fd) THEN IF NodeState(s).std[fd] = 0 THEN NodeFailed(s, "EBADF") ELSE NodeDid(NodeWriteTo(s, NodeState(s).std[fd], bytes), IntV(Len(bytes)))
+                              ELSE IF NodeSocketOf(s, fd) = 0 THEN NodeFailed(s, "EBADF") ELSE LET sent == NodeSocketSend(s, NodeSocketOf(s, fd), bytes) IN IF sent.error # "" THEN NodeFailed(sent.s, sent.error) ELSE NodeDid(sent.s, IntV(Len(bytes) - Len(sent.left))))
      ELSE IF file.access = 0 THEN NodeFailed(s, "EBADF")
      ELSE NodeDid(IF position < 0 THEN NodeSetOpened(s1, fd, [file EXCEPT !.position = from + Len(bytes)]) ELSE s1, IntV(Len(bytes)))
 NodeWriteTo(s, fd, bytes) == LET written == NodeState(s).written IN SetNode(s, [written |-> IF fd = 1 THEN [written EXCEPT !.out = @ \o bytes] ELSE [written EXCEPT !.err = @ \o bytes]])

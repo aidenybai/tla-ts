@@ -1,6 +1,6 @@
 \* The handles of the event loop (handle_wrap.cc). Slot handle is open, closing or closed.
 NodeHandle(s, nt, provider, slots) ==
-  LET made == NodeWrap(s, nt, provider, [handle |-> "open"] @@ slots @@ [isActive |-> FALSE, isReferenced |-> TRUE])
+  LET made == NodeWrap(s, nt, provider, [handle |-> "open", process |-> NodeSelf(s)] @@ slots @@ [isActive |-> FALSE, isReferenced |-> TRUE])
   IN IF IsAbrupt(made) THEN made ELSE Ok(SetNode(made.s, [handles |-> NodeState(made.s).handles \cup {Val(made).id}]), Val(made))
 NodeHandle_ref(s, this, a) == Ok(SetSlots(s, this, [isReferenced |-> TRUE]), Undefined)
 NodeHandle_unref(s, this, a) == Ok(SetSlots(s, this, [isReferenced |-> FALSE]), Undefined)

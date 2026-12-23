@@ -1,20 +1,21 @@
 \* The streams of the event loop and the sockets below them (stream_base.cc, stream_wrap.cc, tcp_wrap.cc, pipe_wrap.cc and libuv's unix/stream.c).
 \* The host has the loopback interface only. The state's sockets has each socket by its number:
-\* [kind, local, remote, other, inbox, isEnded, isReset, isListening, isShared, isFree, backlog, owner], where other is the socket at the other end, or 0,
-\* inbox has the octets that came and nobody read, isEnded and isReset tell how the other end stopped, and owner is the handle, or Absent.
+\* [kind, local, remote, other, inbox, carried, isEnded, isReset, isListening, isShared, isRead, isFree, backlog, owner, sharers], where other is the socket at the other end, or 0,
+\* inbox has the octets that came and nobody read, isEnded and isReset tell how the other end stopped, owner is the handle, or Absent, and sharers are
+\* the other handles that have it. carried has the sockets that go with the octets of the inbox: [end, n], with the end of the message that brings each.
 \* A stream's handle has these slots: socket, its number or 0, fault, an error that waits for the next call, isReading, isReadable, isWritable, isShut,
-\* connecting and shutting, the requests or Absent, writes, a list of [request, bytes], and isPolled, which tells that the loop has a task for it.
+\* connecting and shutting, the requests or Absent, writes, a list of [request, bytes, carry], and isPolled, which tells that the loop has a task for it.
 NodeSocketRoom == 524288
 NodeStreamStart ==
-  [socket |-> 0, fault |-> "", isReading |-> FALSE, isReadable |-> FALSE, isWritable |-> FALSE, isShut |-> FALSE, connecting |-> Absent, shutting |-> Absent, writes |-> <<>>,
+  [socket |-> 0, fault |-> "", isReading |-> FALSE, isReadable |-> FALSE, isWritable |-> FALSE, isShut |-> FALSE, isAccepting |-> FALSE, isIpc |-> FALSE, connecting |-> Absent, shutting |-> Absent, writes |-> <<>>,
    isPolled |-> FALSE, bytesRead |-> 0, bytesWritten |-> 0, onread |-> Undefined, given |-> Absent, listener |-> Absent, service |-> 0]
 NodeSocketAt(s, n) == NodeState(s).sockets[n]
 NodeSetSocket(s, n, fields) == SetNode(s, [sockets |-> [NodeState(s).sockets EXCEPT ![n] = fields @@ @]])
 NodeAddSocket(s, fields) ==
   [s |-> SetNode(s, [sockets |-> Append(NodeState(s).sockets, fields @@ [kind |-> "tcp", local |-> Absent, remote |-> Absent, other |-> 0, inbox |-> <<>>, isEnded |-> FALSE, isReset |-> FALSE,
-                                                                          isListening |-> FALSE, isShared |-> FALSE, isFree |-> FALSE, backlog |-> <<>>, owner |-> Absent])]),
+                                                                          isListening |-> FALSE, isShared |-> FALSE, isRead |-> FALSE, isFree |-> FALSE, backlog |-> <<>>, owner |-> Absent, sharers |-> <<>>, carried |-> <<>>])]),
    n |-> Len(NodeState(s).sockets) + 1]
-NodePollStream(s, v) == IF v = Absent THEN s ELSE IF Slots(s, v).isPolled \/ Slots(s, v).handle # "open" THEN s ELSE NodeLater(SetSlots(s, v, [isPolled |-> TRUE]), 0, [kind |-> "stream", handle |-> v])
+NodePollStream(s, v) == IF v = Absent THEN s ELSE IF Slots(s, v).isPolled \/ Slots(s, v).handle # "open" THEN s ELSE NodeTellProcess(SetSlots(s, v, [isPolled |-> TRUE]), Slots(s, v).process, [kind |-> "stream", handle |-> v])
 \* What a stream does at the next turn before the loop looks for events (uv__io_feed).
 NodeFeed(s, v) == SetNode(s, [pending |-> Append(NodeState(s).pending, v)])
 NodeRunPending(s) ==
@@ -22,7 +23,7 @@ NodeRunPending(s) ==
       Step(state, v) == IF IsExiting(state) \/ Slots(state, v).handle # "open" THEN state ELSE IF Slots(state, v).connecting # Absent THEN NodeEndConnect(state, v) ELSE NodeFlush(state, v)
   IN IF pending = <<>> THEN s ELSE WebFold(Step, SetNode(s, [pending |-> <<>>]), pending)
 NodeSetActive(s, v) ==
-  LET slots == Slots(s, v) IN SetSlots(s, v, [isActive |-> slots.isReading \/ (IF slots.socket = 0 THEN FALSE ELSE NodeSocketAt(s, slots.socket).isListening)])
+  LET slots == Slots(s, v) IN SetSlots(s, v, [isActive |-> slots.isReading \/ slots.isAccepting])
 NodeRequestCount(s, n) == SetNode(s, [requests |-> NodeState(s).requests + n])
 
 \* A request starts as the call that takes it does.
@@ -69,11 +70,11 @@ NodeStream_shutdown(s, this, a) ==
   IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE IF ~slots.isWritable \/ slots.isShut \/ slots.shutting # Absent \/ slots.handle # "open" THEN Ok(s, NodeErrno("ENOTCONN"))
      ELSE Ok(IF slots.writes = <<>> THEN NodeFeed(started, this) ELSE started, IntV(0))
 NodeStream_useUserBuffer(s, this, a) == Ok(SetSlots(s, this, [given |-> a[1]]), IntV(0))
-NodeStream_writeBuffer(s, this, a) == NodeWriteAll(s, this, a[1], NodeBytesIn(s, a[2], 0, NodeLengthOf(s, a[2])))
-NodeStream_writeAsciiString(s, this, a) == NodeWriteAll(s, this, a[1], NodeBytesOf(a[2].value, NodeLatin1))
-NodeStream_writeLatin1String(s, this, a) == NodeWriteAll(s, this, a[1], NodeBytesOf(a[2].value, NodeLatin1))
-NodeStream_writeUtf8String(s, this, a) == NodeWriteAll(s, this, a[1], NodeBytesOf(a[2].value, NodeUtf8))
-NodeStream_writeUcs2String(s, this, a) == NodeWriteAll(s, this, a[1], NodeBytesOf(a[2].value, NodeUcs2))
+NodeStream_writeBuffer(s, this, a) == NodeWriteWith(s, this, a, NodeBytesIn(s, a[2], 0, NodeLengthOf(s, a[2])))
+NodeStream_writeAsciiString(s, this, a) == NodeWriteWith(s, this, a, NodeBytesOf(a[2].value, NodeLatin1))
+NodeStream_writeLatin1String(s, this, a) == NodeWriteWith(s, this, a, NodeBytesOf(a[2].value, NodeLatin1))
+NodeStream_writeUtf8String(s, this, a) == NodeWriteWith(s, this, a, NodeBytesOf(a[2].value, NodeUtf8))
+NodeStream_writeUcs2String(s, this, a) == NodeWriteWith(s, this, a, NodeBytesOf(a[2].value, NodeUcs2))
 NodeStream_writev(s, this, a) ==
   LET list == Val(CreateListFromArrayLike(s, a[2], "all"))
       Bytes(v, encoding) == IF IsString(v) THEN NodeBytesOf(v.value, NodeEncodingOf(encoding, NodeUtf8)) ELSE NodeBytesIn(s, v, 0, NodeLengthOf(s, v))
@@ -90,16 +91,23 @@ NodeStream_onread_get(s, this) == Ok(s, Slots(s, this).onread)
 NodeStream_onread_set(s, this, v) == Ok(IF IsCallable(s, v) THEN SetSlots(s, this, [onread |-> v]) ELSE s, Undefined)
 
 \* StreamBase::Write. What doesn't fit goes with a request, which is the one that the caller gave or a new one.
-NodeWriteAll(s, v, given, bytes) ==
+NodeWriteAll(s, v, given, bytes) == NodeWriteCarrying(s, v, given, bytes, 0)
+\* A pipe between processes takes a handle with what it writes.
+NodeWriteWith(s, v, a, bytes) ==
+  LET carry == IF ~Slots(s, v).isIpc \/ ~IsObject(Arg(a, 3)) THEN 0 ELSE Slots(s, a[3]).socket
+      s1 == IF carry # 0 /\ IsObject(a[1]) THEN NodeSet(s, a[1], N("handle"), a[3]) ELSE s
+  IN NodeWriteCarrying(s1, v, a[1], bytes, carry)
+NodeWriteCarrying(s, v, given, bytes, carry) ==
   LET slots == Slots(s, v)
-      sent == NodeStreamWrite(s, v, bytes)
+      sent == IF carry = 0 THEN NodeStreamWrite(s, v, bytes) ELSE [s |-> s, error |-> "", isDone |-> FALSE, left |-> bytes]
       counted == SetSlots(sent.s, v, [bytesWritten |-> slots.bytesWritten + Len(bytes)])
       Told(state, isAsync, error) == NodeStreamState(NodeStreamState(NodeStreamState(state, 2, Len(bytes)), 3, IF isAsync THEN 1 ELSE 0), 4, IF error = "" THEN 0 ELSE NumToInt(NodeErrno(error).value))
       made == IF IsObject(given) THEN Ok(counted, given) ELSE NodeStreamWrap(counted, NodeField(s, "stream_wrap", N("WriteWrap")), NodeWriteMembers)
       request == Val(made)
-      waiting == SetSlots(NodeStartRequest(made.s, request, N("WRITEWRAP"), v), v, [writes |-> Append(Slots(made.s, v).writes, [request |-> request, bytes |-> sent.left])])
+      waiting == SetSlots(NodeStartRequest(made.s, request, N("WRITEWRAP"), v), v, [writes |-> Append(Slots(made.s, v).writes, [request |-> request, bytes |-> sent.left, carry |-> carry])])
+      fed == IF carry = 0 THEN waiting ELSE NodeFeed(waiting, v)
   IN IF slots.transport = "js" THEN NodeWriteJs(s, v, given, <<bytes>>) ELSE IF slots.handle = "closed" THEN Ok(s, NodeErrno("EINVAL")) ELSE IF sent.error # "" THEN Ok(Told(counted, FALSE, sent.error), NodeErrno(sent.error))
-     ELSE IF sent.isDone THEN Ok(Told(counted, FALSE, ""), IntV(0)) ELSE Ok(Told(waiting, TRUE, ""), IF IsObject(given) THEN IntV(0) ELSE request)
+     ELSE IF sent.isDone THEN Ok(Told(counted, FALSE, ""), IntV(0)) ELSE Ok(Told(fed, TRUE, ""), IF IsObject(given) THEN IntV(0) ELSE request)
 \* What a socket takes at once: [s, error, isDone, left].
 NodeStreamWrite(s, v, bytes) ==
   LET slots == Slots(s, v) IN
@@ -111,12 +119,13 @@ NodeSocketSend(s, n, bytes) ==
   LET socket == NodeSocketAt(s, n)
       other == NodeSocketAt(s, socket.other)
       room == NodeSocketRoom - Len(other.inbox)
-      count == IF Len(bytes) <= room THEN Len(bytes) ELSE room
+      count == IF other.isRead \/ Len(bytes) <= room THEN Len(bytes) ELSE room
       s1 == NodePollReader(NodeSetSocket(s, socket.other, [inbox |-> other.inbox \o SubSeq(bytes, 1, count)]), socket.other)
   IN IF socket.isReset THEN [s |-> s, error |-> "EPIPE", isDone |-> FALSE, left |-> bytes]
      ELSE IF socket.other = 0 THEN [s |-> IF socket.kind = "pipe" THEN s ELSE NodePollReader(NodeSetSocket(s, n, [isReset |-> TRUE]), n), error |-> IF socket.kind = "pipe" THEN "EPIPE" ELSE "", isDone |-> TRUE, left |-> <<>>]
      ELSE [s |-> IF count = 0 THEN s ELSE s1, error |-> "", isDone |-> count = Len(bytes), left |-> SubSeq(bytes, count + 1, Len(bytes))]
-NodePollReader(s, n) == LET owner == NodeSocketAt(s, n).owner IN IF owner = Absent THEN s ELSE IF Slots(s, owner).isReading THEN NodePollStream(s, owner) ELSE s
+NodePollReader(s, n) == WebFold(LAMBDA state, v : IF Slots(s, v).isReading THEN NodePollStream(state, v) ELSE state, s, NodeHolders(s, n))
+NodePollWriter(s, n) == WebFold(LAMBDA state, v : IF Slots(s, v).writes # <<>> THEN NodePollStream(state, v) ELSE state, s, NodeHolders(s, n))
 
 \* What the loop does for a stream (uv__stream_io and uv__server_io).
 NodeRunStream(s, v) ==
@@ -131,9 +140,14 @@ NodeReadStream(s, v, count) ==
   LET slots == Slots(s, v)
       socket == NodeSocketAt(s, slots.socket)
       size == IF slots.given = Absent \/ slots.listener # Absent THEN 65536 ELSE NodeLengthOf(s, slots.given)
-      bytes == IF Len(socket.inbox) <= size THEN socket.inbox ELSE SubSeq(socket.inbox, 1, size)
-      taken == NodeSetSocket(s, slots.socket, [inbox |-> SubSeq(socket.inbox, Len(bytes) + 1, Len(socket.inbox))])
-      freed == IF socket.other = 0 THEN taken ELSE LET writer == NodeSocketAt(s, socket.other).owner IN IF writer = Absent THEN taken ELSE IF Slots(s, writer).writes # <<>> THEN NodePollStream(taken, writer) ELSE taken
+      carried == socket.carried
+      most == IF carried = <<>> THEN size ELSE IF carried[1].end < size THEN carried[1].end ELSE size
+      bytes == IF Len(socket.inbox) <= most THEN socket.inbox ELSE SubSeq(socket.inbox, 1, most)
+      isCarrying == IF carried = <<>> THEN FALSE ELSE carried[1].end = Len(bytes)
+      left == IF isCarrying THEN Tail(carried) ELSE carried
+      emptied == NodeSetSocket(s, slots.socket, [inbox |-> SubSeq(socket.inbox, Len(bytes) + 1, Len(socket.inbox)), carried |-> [i \in DOMAIN left |-> [left[i] EXCEPT !.end = @ - Len(bytes)]]])
+      taken == IF isCarrying THEN NodeTakeCarried(emptied, v, carried[1].n) ELSE emptied
+      freed == IF socket.other = 0 THEN taken ELSE NodePollWriter(taken, socket.other)
       counted == SetSlots(freed, v, [bytesRead |-> slots.bytesRead + Len(bytes)])
       told == NodeGiveRead(IF Len(bytes) < size /\ NodeHasNews(counted, v) THEN NodePollStream(counted, v) ELSE counted, v, bytes)
       stopped == NodeSetActive(SetSlots(s, v, [isReading |-> FALSE]), v)
@@ -143,6 +157,20 @@ NodeReadStream(s, v, count) ==
      ELSE IF size = 0 THEN NodeGiveError(s, v, "ENOBUFS")
      ELSE IF socket.inbox # <<>> THEN IF Len(bytes) < size THEN told ELSE NodeReadStream(told, v, count - 1)
      ELSE IF socket.isReset THEN NodeGiveError(failed, v, "ECONNRESET") ELSE IF socket.isEnded THEN NodeGiveError(stopped, v, "EOF") ELSE s
+\* The handle of a socket, which the handle v got (AcceptHandle).
+NodeHandleFor(s, v, n) ==
+  LET kind == NodeSocketAt(s, n).kind
+      class == IF kind = "tcp" THEN NodeField(s, "tcp_wrap", N("TCP")) ELSE IF kind = "udp" THEN NodeField(s, "udp_wrap", N("UDP")) ELSE NodeField(s, "pipe_wrap", N("Pipe"))
+      ids == NodeIds(s)
+      before == NodeRead(s, ids, 3)
+      made == Construct(NodeWrite(s, ids, 3, Slots(s, v).asyncId), class, <<IntV(0)>>, class)
+      s1 == NodeHoldSocket(NodeWrite(made.s, ids, 3, before), n, Val(made))
+  IN [s |-> IF kind = "udp" THEN s1 ELSE SetSlots(s1, Val(made), [isReadable |-> TRUE, isWritable |-> TRUE]), v |-> Val(made)]
+NodeHoldSocket(s, n, v) ==
+  LET socket == NodeSocketAt(s, n)
+  IN SetSlots(NodeSetSocket(s, n, [owner |-> v, sharers |-> IF socket.owner = Absent THEN socket.sharers ELSE Append(socket.sharers, socket.owner)]), v, [socket |-> n])
+NodeHolders(s, n) == LET socket == NodeSocketAt(s, n) IN IF socket.owner = Absent THEN <<>> ELSE <<socket.owner>> \o socket.sharers
+NodeTakeCarried(s, v, n) == LET made == NodeHandleFor(s, v, n) IN NodeSet(made.s, v, N("pendingHandle"), made.v)
 \* Gives what a stream read to its listener, which is the program's function but for a stream that something native took.
 NodeGiveRead(s, v, bytes) ==
   LET slots == Slots(s, v)
@@ -155,12 +183,15 @@ NodeGiveError(s, v, error) == IF Slots(s, v).listener # Absent THEN NodeListener
 NodeTellFault(s, v, error) == NodeCallWith(NodeStreamState(NodeStreamState(s, 0, NumToInt(NodeErrno(error).value)), 1, 0), v, Slots(s, v).onread, <<Undefined>>).s
 NodeFlush(s, v) ==
   LET slots == Slots(s, v)
+      socket == NodeSocketAt(s, slots.socket)
       first == slots.writes[1]
-      sent == NodeSocketSend(s, slots.socket, first.bytes)
+      went == NodeSocketSend(s, slots.socket, first.bytes)
+      end == Len(NodeSocketAt(went.s, socket.other).inbox)
+      sent == IF first.carry = 0 \/ went.error # "" \/ ~went.isDone \/ socket.other = 0 THEN went
+              ELSE [went EXCEPT !.s = NodeSetSocket(@, socket.other, [carried |-> Append(NodeSocketAt(@, socket.other).carried, [end |-> end, n |-> first.carry])])]
       rest == SetSlots(sent.s, v, [writes |-> Tail(slots.writes)])
       status == IF sent.error = "" THEN IntV(0) ELSE NodeErrno(sent.error)
       told == NodeFinishRequest(rest, first.request, <<status, v, Undefined>>)
-      socket == NodeSocketAt(s, slots.socket)
       ended == IF socket.other = 0 THEN s ELSE NodePollReader(NodeSetSocket(s, socket.other, [isEnded |-> TRUE]), socket.other)
       shut == NodeFinishRequest(SetSlots(ended, v, [shutting |-> Absent, isShut |-> TRUE]), slots.shutting, <<IF socket.isReset THEN NodeErrno("ENOTCONN") ELSE IntV(0), v, Undefined>>)
   IN IF IsExiting(s) \/ slots.handle # "open" THEN s
@@ -180,32 +211,34 @@ NodeAccept(s, v) ==
   LET n == Slots(s, v).socket
       socket == NodeSocketAt(s, n)
       s1 == NodeSetSocket(s, n, [backlog |-> Tail(socket.backlog)])
-      class == IF socket.kind = "tcp" THEN NodeField(s, "tcp_wrap", N("TCP")) ELSE NodeField(s, "pipe_wrap", N("Pipe"))
-      ids == NodeIds(s)
-      before == NodeRead(s, ids, 3)
-      made == Construct(NodeWrite(s1, ids, 3, Slots(s, v).asyncId), class, <<IntV(0)>>, class)
-      client == Val(made)
-      taken == NodeSetSocket(SetSlots(NodeWrite(made.s, ids, 3, before), client, [socket |-> socket.backlog[1], isReadable |-> TRUE, isWritable |-> TRUE]), socket.backlog[1], [owner |-> client])
-      told == NodeCall(taken, v, SV("onconnection"), <<IntV(0), client>>).s
+      made == NodeHandleFor(s1, v, socket.backlog[1])
+      told == NodeCall(made.s, v, SV("onconnection"), <<IntV(0), made.v>>).s
   IN IF socket.backlog = <<>> THEN s ELSE IF IsExiting(told) \/ Slots(told, v).handle # "open" THEN told ELSE IF NodeSocketAt(told, n).backlog = <<>> THEN told ELSE NodePollStream(told, v)
 
 \* A stream's socket closes at once, and its requests end as the loop closes the handle.
-\* Two handles have one socket after open, and the last that took it closes it.
+\* A connection wakes one of the handles that listen, and they take turns.
+NodeWakeListener(s, n) ==
+  LET waiting == SelectSeq(NodeHolders(s, n), LAMBDA v : Slots(s, v).isAccepting /\ Slots(s, v).handle = "open")
+  IN IF waiting = <<>> THEN s ELSE NodePollStream(s, waiting[(Len(NodeState(s).sockets) % Len(waiting)) + 1])
 NodeStream_open(s, this, a) ==
-  LET n == NodeInt(a[1]) - NodeSocketFds
-  IN IF ~NodeIsSocketFd(s, NodeInt(a[1])) THEN Ok(s, NodeErrno("EBADF"))
-     ELSE Ok(SetSlots(NodeSetSocket(s, n, [owner |-> this]), this, [socket |-> n, isReadable |-> TRUE, isWritable |-> TRUE]), IntV(0))
-NodeStream_close(s, this, a) == NodeHandle_close(IF Slots(s, this).handle = "open" /\ NodeOwnsSocket(s, this) THEN NodeReleaseSocket(s, this, FALSE) ELSE s, this, a)
-NodeOwnsSocket(s, v) == IF Slots(s, v).socket = 0 THEN TRUE ELSE NodeSocketAt(s, Slots(s, v).socket).owner \in {Absent, v}
+  LET n == NodeSocketOf(s, NodeInt(a[1]))
+  IN IF n = 0 THEN Ok(s, NodeErrno("EBADF"))
+     ELSE Ok(SetSlots(NodeHoldSocket(s, n, this), this, [isReadable |-> TRUE, isWritable |-> TRUE]), IntV(0))
+NodeStream_close(s, this, a) == NodeHandle_close(IF Slots(s, this).handle = "open" THEN NodeReleaseSocket(s, this, FALSE) ELSE s, this, a)
 NodeReleaseSocket(s, v, isAbrupt) ==
   LET slots == Slots(s, v)
       n == slots.socket
       socket == NodeSocketAt(s, n)
-      isReset == isAbrupt \/ socket.inbox # <<>>
-      s1 == NodeSetSocket(SetSlots(s, v, [isReading |-> FALSE]), n, [owner |-> Absent, isListening |-> FALSE, local |-> Absent, backlog |-> <<>>, inbox |-> <<>>, other |-> 0])
+      self == NodeSelf(s)
+      links == NodeMember(s, self).links
+      unlinked == NodeSetMember(s, self, [links |-> [fd \in {other \in DOMAIN links : links[other] # n} |-> links[fd]]])
+      isReset == isAbrupt \/ (socket.inbox # <<>> /\ socket.kind = "tcp")
+      others == SelectSeq(NodeHolders(s, n), LAMBDA other : other # v)
+      stopped == SetSlots(unlinked, v, [isReading |-> FALSE, isAccepting |-> FALSE])
+      s1 == NodeSetSocket(stopped, n, [owner |-> Absent, sharers |-> <<>>, isListening |-> FALSE, local |-> Absent, backlog |-> <<>>, inbox |-> <<>>, other |-> 0])
       s2 == IF socket.other = 0 THEN s1 ELSE NodeLoseSocket(s1, socket.other, isReset)
       s3 == WebFold(LAMBDA state, waiting : NodeLoseSocket(state, NodeSocketAt(state, waiting).other, TRUE), s2, SelectSeq(socket.backlog, LAMBDA waiting : NodeSocketAt(s, waiting).other # 0))
-  IN IF n = 0 THEN s ELSE IF socket.kind = "pipe" /\ socket.isListening /\ socket.local # Absent THEN NodeRemovePath(s3, socket.local).s ELSE s3
+  IN IF n = 0 THEN s ELSE IF others # <<>> THEN NodeSetSocket(stopped, n, [owner |-> others[1], sharers |-> Tail(others)]) ELSE IF NodeIsLinked(unlinked, n) THEN NodeSetSocket(stopped, n, [owner |-> Absent]) ELSE IF socket.kind = "pipe" /\ socket.isListening /\ socket.local # Absent THEN NodeRemovePath(s3, socket.local).s ELSE s3
 NodeLoseSocket(s, n, isReset) == NodePollReader(NodeSetSocket(s, n, IF isReset THEN [other |-> 0, isReset |-> TRUE, inbox |-> <<>>] ELSE [other |-> 0, isEnded |-> TRUE]), n)
 NodeStreamClosed(s, v) ==
   LET slots == Slots(s, v)
@@ -265,7 +298,10 @@ NodeBindTcp(s, v, address, port, flags) ==
      ELSE IF isTaken THEN Ok(SetSlots(opened, v, [fault |-> "EADDRINUSE"]), IntV(0)) ELSE Do(opened)
 Node_tcp_wrap_TCP_bind(s, this, a) == NodeBindTcp(s, this, NodeReadIp4(ToStr(s, a[1]).c.value.value), NodeInt(a[2]), IF IsNumber(Arg(a, 3)) THEN 2 * (NodeInt(a[3]) \div 2) ELSE 0)
 Node_tcp_wrap_TCP_bind6(s, this, a) == NodeBindTcp(s, this, NodeReadIp6(ToStr(s, a[1]).c.value.value), NodeInt(a[2]), IF IsNumber(Arg(a, 3)) THEN NodeInt(a[3]) ELSE 0)
-NodeListen(s, v) == NodeSetActive(NodeSetSocket(s, Slots(s, v).socket, [isListening |-> TRUE]), v)
+NodeListen(s, v) ==
+  LET n == Slots(s, v).socket
+      s1 == NodeSetActive(SetSlots(NodeSetSocket(s, n, [isListening |-> TRUE]), v, [isAccepting |-> TRUE]), v)
+  IN IF NodeSocketAt(s, n).backlog = <<>> THEN s1 ELSE NodePollStream(s1, v)
 Node_tcp_wrap_TCP_listen(s, this, a) ==
   LET slots == Slots(s, this)
       bound == IF slots.socket = 0 THEN NodeBindTcp(s, this, NodeAny4, 0, 0).s ELSE IF NodeSocketAt(s, slots.socket).local = Absent THEN NodeBindTcp(s, this, NodeAny4, 0, 0).s ELSE s
@@ -284,7 +320,7 @@ NodeJoin2(s, v, listener, remote, fields) ==
   LET n == Slots(s, v).socket
       made == NodeAddSocket(s, [other |-> n] @@ fields)
       s1 == NodeSetSocket(NodeSetSocket(made.s, n, [other |-> made.n, remote |-> remote]), listener, [backlog |-> Append(NodeSocketAt(s, listener).backlog, made.n)])
-  IN NodePollStream(NodePollStream(s1, NodeSocketAt(s, listener).owner), v)
+  IN NodePollStream(NodeWakeListener(s1, listener), v)
 NodeStartConnect(s, v, request, provider) == SetSlots(NodeStartRequest(s, request, provider, v), v, [connecting |-> request, isReadable |-> TRUE, isWritable |-> TRUE])
 NodeConnectTcp(s, v, request, given, port) ==
   LET slots == Slots(s, v)
@@ -325,8 +361,7 @@ Node_tcp_wrap_TCP_reset(s, this, a) ==
 \* Pipes, whose addresses are paths of the file system.
 NodeBases_pipe_wrap_Pipe == <<"Stream", "Handle", "Async">>
 Node_pipe_wrap_Pipe_new(s, nt, a) ==
-  IF NodeInt(a[1]) = 2 THEN Assert(FALSE, "tla-ts can't run Node's pipe between processes yet")
-  ELSE NodeHandle(s, nt, IF NodeInt(a[1]) = 1 THEN N("PIPESERVERWRAP") ELSE N("PIPEWRAP"), [transport |-> "pipe"] @@ NodeStreamStart)
+  NodeHandle(s, nt, IF NodeInt(a[1]) = 1 THEN N("PIPESERVERWRAP") ELSE N("PIPEWRAP"), [transport |-> "pipe", isIpc |-> NodeInt(a[1]) = 2] @@ NodeStreamStart)
 Node_pipe_wrap_Pipe_bind(s, this, a) ==
   LET path == ToStr(s, a[1]).c.value.value
       found == NodeFind(s, path, TRUE)

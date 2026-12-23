@@ -54992,7 +54992,7 @@ WebMoveObject(o, offset, id) ==
                  [] "stackGet" \in DOMAIN slots -> [stackGet |-> WebMoveValue(slots.stackGet, offset), stackSet |-> WebMoveValue(slots.stackSet, offset)]
                  [] OTHER -> slots
   IN [o EXCEPT !.proto = WebMoveValue(@, offset), !.slots = moved,
-               !.props = [bucket \in DOMAIN @ |-> [key \in DOMAIN @[bucket] |-> WebMoveDesc(@[bucket][key], offset)]]]
+               !.props = [bucket \in DOMAIN @ |-> [key \in DOMAIN @[bucket] |-> WebMoveDesc(@[bucket][key], offset)] @@ <<>>] @@ <<>>]
 WebMovePages(s, pages, offset, id) ==
   IF pages = <<>> THEN s
   ELSE WebMovePages([s EXCEPT !.objs = HeapAppendFrom(@, [i \in DOMAIN Head(pages) |-> WebMoveObject(Head(pages)[i], offset, id)], 1)], Tail(pages), offset, id)

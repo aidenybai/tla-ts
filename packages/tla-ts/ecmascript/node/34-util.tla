@@ -61,7 +61,7 @@ NodeEntriesOf(s, v) ==
 \* What a file descriptor is: TCP 0, TTY 1, UDP 2, FILE 3, PIPE 4, UNKNOWN 5 (uv_guess_handle).
 NodeGuess(s, fd) ==
   IF NodeIsStd(s, fd) \/ NodeIsOpen(s, fd) THEN 3 ELSE IF ~NodeIsSocketFd(s, fd) THEN 5
-  ELSE LET kind == NodeSocketAt(s, fd - NodeSocketFds).kind IN IF kind = "tcp" THEN 0 ELSE IF kind = "udp" THEN 2 ELSE 4
+  ELSE LET kind == NodeSocketAt(s, NodeSocketOf(s, fd)).kind IN IF kind = "tcp" THEN 0 ELSE IF kind = "udp" THEN 2 ELSE 4
 Node_util_getOwnNonIndexProperties(s, this, a) ==
   LET keys == OwnPropertyKeys(s, a[1])
       isEnumerable == NodeInt(a[2]) = 2

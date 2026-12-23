@@ -17,9 +17,10 @@ SerText(units, size) ==
 SerWriteText(s, this, units) == SerPut(s, this, SerText(units, Slots(s, this).size))
 \* ThrowDataCloneError, whose error comes from the serializer's own _getDataCloneError.
 SerRefuse(s, this, message) ==
-  LET maker == Get(s, this, SV("_getDataCloneError"))
+  LET plain == NodePlainError(s, "Error", message)
+      maker == Get(s, this, SV("_getDataCloneError"))
       made == Call(maker.s, Val(maker), this, <<Str(message)>>)
-  IN IF IsAbrupt(maker) THEN maker ELSE IF IsAbrupt(made) THEN made ELSE ThrowValue(made.s, Val(made))
+  IN IF "ipc" \in DOMAIN Slots(s, this) THEN ThrowValue(plain.s, plain.v) ELSE IF IsAbrupt(maker) THEN maker ELSE IF IsAbrupt(made) THEN made ELSE ThrowValue(made.s, Val(made))
 SerRefuseValue(s, this, v) == LET text == Node_errors_noSideEffectsToString(s, this, <<v>>) IN SerRefuse(text.s, this, Val(text).value \o N(" could not be cloned."))
 SerThen(r, Next(_)) == IF IsAbrupt(r) THEN r ELSE Next(r.s)
 SerIsHost(slots) == DOMAIN slots \cap {"provider", "keyHandle", "cryptoHandle", "isHosted"} # {}
@@ -47,7 +48,7 @@ SerWriteObject(s0, this, v) ==
      ELSE CASE SerIsHost(o.slots) \/ (isView /\ Slots(s, this).isHostViews) -> SerWriteHost(s, this, v)
             [] o.class \in {"ordinary", "immutableProto"} -> IF IsAbrupt(own) THEN own ELSE SerThen(SerPut(own.s, this, <<111>>), LAMBDA t : Pairs(t, <<123>>))
             [] o.class = "array" -> SerWriteArray(s, this, v)
-            [] o.class = "date" -> SerPut(s, this, <<68>> \o SerDouble(Num(o.slots.data)))
+            [] o.class = "date" -> SerPut(s, this, <<68>> \o SerDouble(o.slots.data))
             [] o.class = "boolean" -> SerPut(s, this, IF o.slots.data = True THEN <<121>> ELSE <<120>>)
             [] o.class = "number" -> SerPut(s, this, <<110>> \o SerDouble(o.slots.data))
             [] o.class = "bigint" -> SerPut(s, this, <<122>> \o SerBig(o.slots.data.value))
@@ -80,7 +81,7 @@ SerWriteOwn(s, this, v, keys, count, close) ==
 \* An array without holes is dense. One of numbers that aren't all small integers has them all as doubles.
 SerWriteArray(s, this, v) ==
   LET size == NumToInt(OrdinaryGetOwnProperty(O(s, v), SV("length")).value.value)
-      items == [i \in 1..size |-> OrdinaryGetOwnProperty(O(s, v), Index(i - 1))]
+      items == [i \in 1..size |-> OrdinaryGetOwnProperty(O(s, v), Index(NumFromInt(i - 1)))]
       isPlain == \A i \in 1..size : items[i] # Absent /\ (IF items[i] = Absent THEN FALSE ELSE items[i].value # Absent /\ items[i].enumerable = True)
       isDouble == isPlain /\ \A i \in 1..size : IsNumber(items[i].value)
       isSmall == isDouble /\ \A i \in 1..size : SerIsSmall(s, items[i].value)
@@ -93,8 +94,8 @@ SerWriteArray(s, this, v) ==
                                      LAMBDA u : LET keys == EnumerableOwnProperties(u, v, "key") IN
                                                 IF IsAbrupt(keys) THEN keys ELSE SerWriteOwn(keys.s, this, v, SelectSeq(Val(keys), LAMBDA key : ~IsArrayIndex(key)), 0, close(36))))
 SerWriteItems(s, this, v, i, size) ==
-  LET own == GetOwnProperty(s, v, Index(i))
-      value == Get(own.s, v, Index(i))
+  LET own == GetOwnProperty(s, v, Index(NumFromInt(i)))
+      value == Get(own.s, v, Index(NumFromInt(i)))
   IN IF i = size THEN Ok(s, True) ELSE IF IsAbrupt(own) THEN own ELSE IF IsAbrupt(value) THEN value
      ELSE SerThen(IF Val(own) = Absent THEN SerPut(own.s, this, <<45>>) ELSE SerWrite(value.s, this, Val(value)), LAMBDA t : SerWriteItems(t, this, v, i + 1, size))
 SerWriteBuffer(s, this, v, slots) ==
@@ -145,7 +146,7 @@ SerWriteHost(s, this, v) ==
       text == Node_errors_noSideEffectsToString(writer.s, this, <<v>>)
       made == NodePlainError(text.s, "Error", Val(text).value \o N(" could not be cloned."))
       ran == Call(writer.s, Val(writer), this, <<v>>)
-  IN IF IsAbrupt(writer) THEN writer ELSE IF ~IsCallable(writer.s, Val(writer)) THEN ThrowValue(made.s, made.v) ELSE IF IsAbrupt(ran) THEN ran ELSE Ok(ran.s, True)
+  IN IF "ipc" \in DOMAIN Slots(s, this) THEN SerWriteIpc(tagged, this, v) ELSE IF IsAbrupt(writer) THEN writer ELSE IF ~IsCallable(writer.s, Val(writer)) THEN ThrowValue(made.s, made.v) ELSE IF IsAbrupt(ran) THEN ran ELSE Ok(ran.s, True)
 NodePlainError(s, class, message) == LET made == Construct(s, Intrinsic(s, class), <<Str(message)>>, Intrinsic(s, class)) IN [s |-> made.s, v |-> Val(made)]
 
 SerDone(r) == IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
@@ -284,7 +285,7 @@ SerReadItems(s, this, v, i, size) ==
   LET item == SerRead(s, this)
       isHole == Slots(s, this).version < 11 /\ Val(item) = Undefined
   IN IF i = size THEN Ok(s, v) ELSE IF SerPeek(s, this).tag = 45 THEN SerReadItems(SerSkipTag(s, this), this, v, i + 1, size)
-     ELSE IF IsAbrupt(item) THEN item ELSE SerReadItems(IF isHole THEN item.s ELSE CreateDataProperty(item.s, v, Index(i), Val(item)).s, this, v, i + 1, size)
+     ELSE IF IsAbrupt(item) THEN item ELSE SerReadItems(IF isHole THEN item.s ELSE CreateDataProperty(item.s, v, Index(NumFromInt(i)), Val(item)).s, this, v, i + 1, size)
 SerReadMap(s, this, v, count) ==
   LET told == SerReadInt(SerSkipTag(s, this), this)
       key == SerRead(s, this)
@@ -350,7 +351,7 @@ SerReadHost(s, this, id) ==
   LET reader == Get(s, this, SV("_readHostObject"))
       made == Call(reader.s, Val(reader), this, <<>>)
       wrong == NodePlainError(made.s, "TypeError", N("readHostObject must return an object"))
-  IN IF IsAbrupt(reader) THEN reader ELSE IF ~IsCallable(reader.s, Val(reader)) THEN SerBad(reader.s)
+  IN IF "ipc" \in DOMAIN Slots(s, this) THEN SerKept(SerReadIpc(s, this), this, id) ELSE IF IsAbrupt(reader) THEN reader ELSE IF ~IsCallable(reader.s, Val(reader)) THEN SerBad(reader.s)
      ELSE IF IsAbrupt(made) THEN made ELSE IF ~IsObject(Val(made)) THEN ThrowValue(wrong.s, wrong.v) ELSE Ok(SerKeep(made.s, this, id, Val(made)), Val(made))
 
 SerFail(s, message) == LET made == NodePlainError(s, "Error", message) IN ThrowValue(made.s, made.v)
@@ -383,3 +384,48 @@ Node_serdes_Deserializer__readRawBytes(s, this, a) ==
       slots == Slots(s, this)
       isIn == ~NumLess(Val(count), NumFromInt(0)) /\ ~NumLess(NumFromInt(Len(slots.octets) - slots.at), Val(count))
   IN IF IsAbrupt(count) THEN count ELSE IF ~isIn THEN SerFail(count.s, N("ReadRawBytes() failed")) ELSE Ok(SetSlots(count.s, this, [at |-> slots.at + NumToInt(Val(count))]), IntV(slots.at))
+
+\* The ipc_serdes binding (node_ipc_serdes.cc), whose delegate has slot ipc: a writer's is the Buffer constructor, and a reader's the view that it reads.
+SerIpcViews == <<"Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "DataView", "Buffer", "BigInt64Array", "BigUint64Array", "Float16Array">>
+SerWriteIpc(s, this, v) ==
+  LET o == O(s, v)
+      class == Get(s, v, SV("constructor"))
+      name == IF o.class = "dataView" THEN "DataView" ELSE o.slots.name
+      index == IF Val(class) = Slots(s, this).ipc THEN 10 ELSE (CHOOSE i \in DOMAIN SerIpcViews : SerIpcViews[i] = name) - 1
+      bytes == WebSourceBytes(s, v)
+      keys == EnumerableOwnProperties(SerPut(s, this, <<1>>).s, v, "key")
+      Copy(r, key) == LET value == Get(r.s, v, key) IN IF IsAbrupt(r) THEN r ELSE IF IsAbrupt(value) THEN value ELSE LET made == CreateDataProperty(value.s, Val(r), key, Val(value)) IN Ok(made.s, Val(r))
+      copied == WebFold(Copy, NodeBare(keys.s, <<>>), Val(keys))
+      plain == [copied EXCEPT !.s = SetO(@, Val(copied), [O(@, Val(copied)) EXCEPT !.proto = Intrinsic(s, "ObjectPrototype")])]
+  IN IF SerIsView(s, v) THEN IF IsAbrupt(class) THEN class ELSE SerPut(class.s, this, <<0>> \o SerVarint(index) \o SerVarint(Len(bytes)) \o bytes)
+     ELSE IF IsAbrupt(keys) THEN keys ELSE IF IsAbrupt(copied) THEN copied ELSE SerWrite(plain.s, this, Val(copied))
+SerReadIpc(s, this) ==
+  LET tag == SerReadInt(s, this)
+      value == SerRead(tag.s, this)
+      index == SerReadInt(tag.s, this)
+      size == SerReadInt(index.s, this)
+      bytes == SerTake(size.s, this, Val(size))
+      name == IF Val(index) < Len(SerIpcViews) THEN SerIpcViews[Val(index) + 1] ELSE ""
+      class == IF name = "Buffer" THEN "Uint8Array" ELSE name
+      unit == IF name = "DataView" THEN 1 ELSE ElementSize(TypedArrayElementType(class))
+      source == StreamViewOf(s, Slots(s, this).ipc)
+      start == source.offset + Slots(size.s, this).at
+      copy == StreamBufferOf(bytes.s, Val(bytes))
+      whole == Val(size) - (Val(size) % unit)
+      view == IF start % unit = 0 THEN StreamView(bytes.s, class, source.buffer, start, whole, unit) ELSE StreamView(copy.s, class, copy.v, 0, whole, unit)
+      Wrong(state, message) == NodeThrow(state, "Error", N("ERR_INVALID_STATE"), message)
+  IN IF IsAbrupt(tag) THEN tag
+     ELSE IF Val(tag) = 1 THEN IF IsAbrupt(value) \/ IsObject(Val(value)) THEN value ELSE Wrong(value.s, N("Host object must be an object"))
+     ELSE IF Val(tag) # 0 THEN Wrong(tag.s, N("Invalid host object tag"))
+     ELSE IF IsAbrupt(index) THEN index ELSE IF IsAbrupt(size) THEN size ELSE IF IsAbrupt(bytes) THEN bytes ELSE IF name = "" THEN Wrong(bytes.s, N("Invalid host object type index"))
+     ELSE Ok(IF name = "Buffer" THEN SetO(view.s, view.v, [O(view.s, view.v) EXCEPT !.proto = NodeState(s).bufferPrototype]) ELSE view.s, view.v)
+Node_ipc_serdes_serialize(s, this, a) ==
+  LET made == Alloc(s, MakeObject(Null, "ordinary", [pieces |-> ChunkAppend(NoChunks, <<255, 15>>), size |-> 6, written |-> <<>>, transfers |-> <<>>, isHostViews |-> TRUE, ipc |-> a[2]]))
+      wrote == SerWrite(made.s, made.v, a[1])
+      octets == FoldLeftSeq(ChunkValues(Slots(wrote.s, made.v).pieces))
+      buffer == NodeBuffer(wrote.s, Reverse(BigNatBytes(BNFromInt(Len(octets)), 4)) \o octets)
+  IN IF IsAbrupt(wrote) THEN wrote ELSE Ok(buffer.s, buffer.v)
+Node_ipc_serdes_deserialize(s, this, a) ==
+  LET made == Alloc(s, MakeObject(Null, "ordinary", [octets |-> WebSourceBytes(s, a[1]), at |-> 0, version |-> 0, read |-> <<>>, transfers |-> <<>>, isBroken |-> FALSE, ipc |-> a[1]]))
+      headed == Node_serdes_Deserializer_readHeader(made.s, made.v, <<>>)
+  IN IF IsAbrupt(headed) THEN headed ELSE Node_serdes_Deserializer_readValue(headed.s, made.v, <<>>)
