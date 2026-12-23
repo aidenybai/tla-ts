@@ -16,6 +16,11 @@ import {
 } from "./format";
 import { axiom, TYPED_SYMBOLS, type AxiomArgument } from "./table";
 
+export interface RecordFields {
+  suffix: string;
+  fields: string[];
+}
+
 export const TYPED_OPERATORS: Record<string, [string, number]> = {
   IntPlus: ["+", 2],
   IntMinus: ["-", 2],
@@ -100,8 +105,13 @@ const getComponentExcepts = (
 export const getTupleExcepts = (count: number, isArithmetic: boolean) =>
   getComponentExcepts("Tup", [count], tla(`Tuple_${count}`), getIntegers(count, isArithmetic));
 
-export const getRecordExcepts = (fields: string[]) =>
-  getComponentExcepts("Rec", [fields], tla(`Record_${fields.join("_")}`), getFieldKeys(fields));
+export const getRecordExcepts = (record: RecordFields) =>
+  getComponentExcepts(
+    "Rec",
+    [record.fields],
+    tla(`Record_${record.suffix}`),
+    getFieldKeys(record.fields),
+  );
 
 const getComponentFunction = (
   prefix: string,
@@ -164,9 +174,14 @@ export const getTupleAxioms = (count: number, isExcept: boolean, isArithmetic: b
   ];
 };
 
-export const getRecordAxioms = (fields: string[], isExcept: boolean) => [
-  ...getComponentFunction("Rec", [fields], tla(`Record_${fields.join("_")}`), getFieldKeys(fields)),
-  ...(isExcept ? getRecordExcepts(fields) : []),
+export const getRecordAxioms = (record: RecordFields, isExcept: boolean) => [
+  ...getComponentFunction(
+    "Rec",
+    [record.fields],
+    tla(`Record_${record.suffix}`),
+    getFieldKeys(record.fields),
+  ),
+  ...(isExcept ? getRecordExcepts(record) : []),
 ];
 
 export const getComponentSet = (

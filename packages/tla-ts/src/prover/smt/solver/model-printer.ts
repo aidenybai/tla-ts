@@ -136,12 +136,8 @@ export const printModel = (
           }
         : formatExpr(manager, environment, interp.elseExpr, interp.arity, "x");
     const varNames = formatted.names.map((name) => mkText(name));
-    const domainSorts =
-      funcDecl.domain.length === interp.arity
-        ? funcDecl.domain
-        : Array.from({ length: interp.arity }, () => funcDecl.range);
     const domain = mkSeq5(
-      domainSorts.map((sort, index) =>
+      funcDecl.domain.map((sort, index) =>
         mkSeq5([varNames[index], formatSort(manager, environment, sort)]),
       ),
     );

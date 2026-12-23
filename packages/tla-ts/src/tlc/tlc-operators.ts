@@ -1,4 +1,4 @@
-import { TlaAssertionError, TlaModuleError, TlaOutOfMemoryError } from "../errors";
+import { TlaAssertionError, TlaModuleError } from "../errors";
 import type { Builtin, Context } from "../evaluate";
 import { prettyPrint, prettyPrintT } from "../pretty-print";
 import {
@@ -23,13 +23,12 @@ import {
   PERIODIC_STATE,
   type CheckerRuntime,
 } from "../runtime";
-import { advancePermutation } from "../permutation";
+import { createPermutationSet } from "../permutation-set";
 import { createActionRecord, createTlcRecord, setTlcValue } from "./tlcext-operators";
 import { getRandomElement } from "./random";
 import {
   ANY_SET,
   createFunction,
-  createNormalizedSet,
   createSortedFunction,
   createTuple,
   combineFunctions,
@@ -39,7 +38,6 @@ import {
   getFunctionClass,
   getSequenceElements,
   isFunctionValue,
-  MAXIMUM_ARRAY_LENGTH,
   normalizeDeeply,
   setCostModel,
   toFiniteFunction,
@@ -258,33 +256,12 @@ export const createTlcOperators = (
     }),
     isStateLevel: false,
   },
-  defineOperator("Permutations", 1, (args) => {
-    const elements = getSetArgumentElements(
-      getValue(args, 0, "Permutations"),
-      "Permutations",
-      "a finite set",
-    );
-    let count = 1;
-    for (let size = 2; size <= elements.length; size++) {
-      count *= size;
-      if (count > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
-    }
-    const domain = Array.from(elements);
-    const order = new Int32Array(domain.length);
-    for (let index = 0; index < order.length; index++) order[index] = index;
-    const functions: Value[] = [];
-    functions.length = count;
-    let position = 0;
-    do {
-      const range: Value[] = [];
-      range.length = domain.length;
-      for (let index = 0; index < order.length; index++) range[index] = domain[order[index]];
-      functions[position++] = createSortedFunction(domain, range);
-    } while (advancePermutation(order, 0, order.length));
-    return domain.length === 0
-      ? createNormalizedSet(functions)
-      : { kind: "MixedSet", elements: functions };
-  }),
+  defineOperator("Permutations", 1, (args) =>
+    createPermutationSet(
+      getSetArgumentElements(getValue(args, 0, "Permutations"), "Permutations", "a finite set"),
+      createSortedFunction,
+    ),
+  ),
   defineHigherOrderOperator("SortSeq", 2, (args) => {
     const sequence = getValue(args, 0, "SortSeq");
     const elements = getSequenceElements(sequence);

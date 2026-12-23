@@ -10,6 +10,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  truncateSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -602,6 +603,81 @@ for (const size of [1, 2]) {
       expect(existsSync(join(units, "v1", "notes"))).toBe(true);
       expect(run().stderr).toBe("");
       expect(indices.filter(isKept)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  const getSavedModel = (directory: string) => {
+    const units = join(directory, "units");
+    const run = (cli: string) =>
+      spawnSync(process.execPath, [cli, "-noTE", "-workers", "1", "model.ts"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_MODULE_UNITS: "1", TLA_TS_UNIT_DIR: units },
+      });
+    writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+    const steps = Array.from(
+      { length: 100 },
+      (_value, index) => `(value: number) => (value + ${index}) % 7`,
+    );
+    writeFileSync(
+      join(directory, "model.ts"),
+      `const steps = [${steps.join(", ")}];\nlet total = 1;\nexport const add = () => { total = steps[total](total); };\nexport const isSmall = () => total < 7;\n`,
+    );
+    const first = run(join(PACKAGE, "dist/cli.js"));
+    expect([first.status, first.stderr]).toEqual([0, ""]);
+    const images = readdirSync(units, { recursive: true, encoding: "utf8" }).filter(
+      (path) => extname(path) === ".tlp",
+    );
+    expect(images.length).toBe(1);
+    return { image: join(units, images[0]), run };
+  };
+
+  it("checks a program whose saved units are deleted once it has loaded them", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-deleted-units-"));
+    try {
+      const saved = getSavedModel(directory);
+      const removal = join(directory, "remove-units.mjs");
+      writeFileSync(
+        removal,
+        `import { rmSync } from "node:fs";
+const { log } = console;
+console.log = (...values) => {
+  log(...values);
+  if (String(values[0]).startsWith("Parsing file")) rmSync(process.env.TLA_TS_UNIT_DIR, { recursive: true, force: true });
+};
+`,
+      );
+      const build = join(directory, "build");
+      cpSync(join(PACKAGE, "dist"), join(build, "dist"), { recursive: true });
+      for (const name of ["package.json", "ecmascript", "node_modules"]) {
+        symlinkSync(join(PACKAGE, name), join(build, name));
+      }
+      writeFileSync(
+        join(build, "dist/cli.js"),
+        readFileSync(join(PACKAGE, "dist/cli.js"), "utf8").replace(
+          "\n",
+          `\nimport ${JSON.stringify(removal)};\n`,
+        ),
+      );
+      const second = saved.run(join(build, "dist/cli.js"));
+      expect(existsSync(saved.image)).toBe(false);
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("No error has been found.");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("compiles a program again when its saved image is cut short", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-cut-image-"));
+    try {
+      const saved = getSavedModel(directory);
+      truncateSync(saved.image, statSync(saved.image).size - 1);
+      const second = saved.run(join(PACKAGE, "dist/cli.js"));
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("No error has been found.");
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
