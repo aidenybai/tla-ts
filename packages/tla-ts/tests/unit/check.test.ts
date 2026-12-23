@@ -12216,6 +12216,56 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "[v \\in {a + b : a \\in {1, 2}, b \\in 0..2} |-> v * 2]",
+      "<<3, 1, 2>>",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 3",
+        "line 5, col 20 to line 5, col 76 of module M: 3",
+        "|line 5, col 25 to line 5, col 76 of module M: 3:36",
+        "||line 5, col 71 to line 5, col 75 of module M: 12",
+        "||line 5, col 32 to line 5, col 65 of module M: 3:15",
+        "|||line 5, col 33 to line 5, col 37 of module M: 18",
+        "|||line 5, col 47 to line 5, col 52 of module M: 3:30",
+        "|||line 5, col 61 to line 5, col 64 of module M: 3",
+        "line 5, col 81 to line 5, col 96 of module M: 3",
+      ],
+    ],
+    [
+      "SUBSET {1}",
+      "{3}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 3",
+        "line 5, col 20 to line 5, col 34 of module M: 3",
+        "|line 5, col 25 to line 5, col 34 of module M: 3:12",
+        "||line 5, col 32 to line 5, col 34 of module M: 3",
+        "line 5, col 39 to line 5, col 46 of module M: 3",
+      ],
+    ],
+    [
+      "{1, 2} \\X {3}",
+      "{3}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 3",
+        "line 5, col 20 to line 5, col 37 of module M: 3",
+        "|line 5, col 25 to line 5, col 37 of module M: 3:36",
+        "||line 5, col 25 to line 5, col 30 of module M: 3:18",
+        "||line 5, col 35 to line 5, col 37 of module M: 3:30",
+        "line 5, col 42 to line 5, col 49 of module M: 3",
+      ],
+    ],
+  ])(
+    "charges y' = %s for its comparison with %s where TLC's liveness checker finds both in one slot under -coverage",
+    async (value, other, expected) => {
+      const relations = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x \\in 0..2 /\\ y = <<>>\nNext == x' = x /\\ (y' = ${value} \\/ y' = ${other})\nSpec == Init /\\ [][Next]_<<x, y>>\nView == x\nProperty == <>(x = x)\n====`,
+        "SPECIFICATION Spec\nPROPERTY Property\nCHECK_DEADLOCK FALSE\nVIEW View",
+      );
+      expect(relations?.[1]).toEqual(expected);
+    },
+  );
+
   it("leaves the assignments inside a RECURSIVE operator unprimed under -coverage, as TLC's Spec#getPrimedLocs does", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Stay(_)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInit == x = 0\nNext == x' = (x + 1) % 4 \\/ Stay(2)\n====",
