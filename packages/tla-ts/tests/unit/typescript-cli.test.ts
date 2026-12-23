@@ -1828,6 +1828,20 @@ export const isValid = (at: Date) => {
           LOG,
           "states: Log.add makes #lines longer at each call, so its states never end. It called Log.getLength on every new instance but not in every later state, and Log.add in only some states, so it may have missed a fault",
         ],
+        [
+          "pushes a value of its type parameter",
+          `export class Queue<T> {
+  private items: T[] = [];
+  enqueue(item: T): void {
+    this.items.push(item);
+  }
+  dequeue(): T | undefined {
+    return this.items.shift();
+  }
+}
+`,
+          "states: Queue.enqueue makes items longer at each call, so its states never end. It called Queue.dequeue on every new instance but not in every later state, and Queue.enqueue in only some states, so it may have missed a fault",
+        ],
       ];
 
       it.each(cases)("says so where it %s, and checks the other export", (_verb, source, note) => {
@@ -2096,20 +2110,6 @@ export class Reader {
       it.each([
         ["a cart that checks its input", CART, "Cart.add, Cart.getTotal"],
         [
-          "a generic queue",
-          `export class Queue<T> {
-  private items: T[] = [];
-  enqueue(item: T): void {
-    this.items.push(item);
-  }
-  dequeue(): T | undefined {
-    return this.items.shift();
-  }
-}
-`,
-          "Queue.enqueue, Queue.dequeue",
-        ],
-        [
           "an emitter over a Map",
           `export class Emitter {
   private listeners = new Map<string, Array<(value: number) => void>>();
@@ -2280,6 +2280,7 @@ export const isSmall = () => total < 100;
       it("stops with an error where a temporal property needs the class's steps", () => {
         const result = check(
           getAdder(5000)
+            .replace('    if (item === "b") return;\n', "")
             .replace("export const", "/** @eventually */\nexport const")
             .replace("total < 5000", "total > 3"),
         );
