@@ -13,11 +13,7 @@ const loadObligations = (moduleId: string) => {
   }
 };
 
-const getOutcome = (
-  obligations: ReturnType<typeof loadObligations>,
-  id: number,
-  input: string,
-) => {
+const getOutcome = (obligations: ReturnType<typeof loadObligations>, id: number, input: string) => {
   if (obligations === undefined) return "module error";
   const obligation = obligations.get(id);
   if (obligation === undefined) return "missing";

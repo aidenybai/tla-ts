@@ -15,18 +15,21 @@ const loadModule = (name: string) => {
 const SOURCE = loadModule("HourClock_proof") ?? "";
 
 describe("prove runs several provers at once", () => {
-  it.each([2, 3])("proves HourClock with %i workers as with one, reporting in order", async (workers) => {
-    const sequential = await tlaTs.prove({ source: SOURCE, loadModule, workers: 1 });
-    const reported: number[] = [];
-    const result = await tlaTs.prove({
-      source: SOURCE,
-      loadModule,
-      workers,
-      onObligation: (obligation) => reported.push(obligation.id),
-    });
-    expect(result).toEqual(sequential);
-    expect(reported).toEqual(sequential.obligations.map((obligation) => obligation.id));
-  });
+  it.each([2, 3])(
+    "proves HourClock with %i workers as with one, reporting in order",
+    async (workers) => {
+      const sequential = await tlaTs.prove({ source: SOURCE, loadModule, workers: 1 });
+      const reported: number[] = [];
+      const result = await tlaTs.prove({
+        source: SOURCE,
+        loadModule,
+        workers,
+        onObligation: (obligation) => reported.push(obligation.id),
+      });
+      expect(result).toEqual(sequential);
+      expect(reported).toEqual(sequential.obligations.map((obligation) => obligation.id));
+    },
+  );
 
   it("reports queued proofs in order when workers take on more work", async () => {
     const source = [

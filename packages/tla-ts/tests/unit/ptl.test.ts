@@ -115,9 +115,9 @@ describe("PTL backend matches tlapm with LS4", () => {
   });
 
   it("keeps a constant assumption for every state but a variable one only for the first", async () => {
-    expect(await getVerdict(["THEOREM ASSUME NEW CONSTANT c, c = 1 PROVE [](c = 1)", "  BY PTL"])).toBe(
-      "unsat",
-    );
+    expect(
+      await getVerdict(["THEOREM ASSUME NEW CONSTANT c, c = 1 PROVE [](c = 1)", "  BY PTL"]),
+    ).toBe("unsat");
     expect(await getVerdict(["THEOREM ASSUME x = 1 PROVE [](x = 1)", "  BY PTL"])).toBe("sat");
   });
 
