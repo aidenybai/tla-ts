@@ -991,7 +991,7 @@ console.log(JSON.stringify(holds));`);
         expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isUncalled"]);
         expect(result.trace?.map((state) => state.returned)).toEqual([
           "<<>>",
-          '<<"runs.fail() throws boom">>',
+          '<<"runs.fail() throws Error: boom">>',
         ]);
       });
     });
@@ -1013,6 +1013,15 @@ console.log(JSON.stringify(holds));`);
         118,
         184,
       ]);
+    });
+
+    it("names the export in a stop on an invariant that writes state", async () => {
+      const result = await checkRuns(
+        'import { request } from "tla-ts:io";\nlet reads = 0;\nexport const read = () => request("read", () => reads);\nexport const isSmall = () => {\n  reads += 1;\n  return reads < 5;\n};\n',
+      );
+      expect(result.message).toContain(
+        "tla-ts can't check runs.isSmall as a function that changes nothing: its call changes the program's state",
+      );
     });
 
     it("tells apart concurrent calls with the same arguments", async () => {
@@ -1062,6 +1071,172 @@ console.log(JSON.stringify(results));`),
         "a read alone returns 1",
       ]);
     });
+
+    const getBooking = (
+      sequential: string,
+      concurrent: string,
+    ) => `import { request } from "tla-ts:io";
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+let isTaken = false;
+export const book = async () => {
+  if (await request("is taken", () => isTaken)) throw ${sequential};
+  await request("take", () => {
+    if (isTaken) throw ${concurrent};
+    isTaken = true;
+  });
+  return "booked";
+};
+`;
+    const compareRejections = () =>
+      runScript(`const { isDeepStrictEqual } = await import("node:util");
+const runs = await import(${JSON.stringify(runsUrl)});
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const complete = async (label) => {
+  io.complete(io.getLabels().indexOf(label));
+  await settle();
+};
+const first = runs.book();
+const second = runs.book().catch((error) => error);
+await settle();
+await complete("is taken");
+await complete("is taken");
+await complete("take");
+await complete("take");
+const alone = runs.book().catch((error) => error);
+await settle();
+await complete("is taken");
+const concurrent = await second;
+const sequential = await alone;
+console.log(JSON.stringify([await first, concurrent.message === sequential.message, isDeepStrictEqual(concurrent, sequential)]));`);
+
+    it("compares the fields of an error that a call rejects with", async () => {
+      const result = await checkRuns(
+        getBooking('new HttpError(409, "seat taken")', 'new HttpError(500, "seat taken")'),
+      );
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      expect(compareRejections()).toEqual(["booked", true, false]);
+    });
+
+    it.each([
+      ["a number and its string", "1.5", "'1.5'"],
+      ["a zero's sign", "-0", "0"],
+    ])(
+      "tells apart the primitives that calls reject with by %s",
+      async (_what, sequential, concurrent) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(compareRejections()).toEqual(["booked", true, false]);
+      },
+    );
+
+    it.each([
+      [
+        "a message that reads like a field",
+        "new Error('full [code |-> 1]')",
+        "Object.assign(new Error('full'), { code: 1 })",
+        false,
+      ],
+      [
+        "a message that reads like fields before a message",
+        "new Error('[code |-> 1]: full')",
+        "Object.assign(new Error('full'), { code: 1 })",
+        false,
+      ],
+      [
+        "a property's name that reads like two fields",
+        "Object.assign(new Error('full'), { 'a |-> 1, b': 2 })",
+        "Object.assign(new Error('full'), { a: 1, b: 2 })",
+        true,
+      ],
+      [
+        "a string that reads like two fields",
+        "Object.assign(new Error('full'), { a: 'x\", b |-> \"y' })",
+        "Object.assign(new Error('full'), { a: 'x', b: 'y' })",
+        true,
+      ],
+      [
+        "a class name that reads like a message",
+        "new (class extends Error { static name = 'Error: full'; })('now')",
+        "new Error('full: now')",
+        false,
+      ],
+      [
+        "whether a loop lists the message",
+        "new Error('full')",
+        "Object.defineProperty(new Error('full'), 'message', { enumerable: true })",
+        true,
+      ],
+    ])(
+      "tells apart the errors that calls reject with by %s",
+      async (_what, sequential, concurrent, hasSameMessage) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(compareRejections()).toEqual(["booked", hasSameMessage, false]);
+      },
+    );
+
+    it("stops where an error that a call rejects with has a message that isn't a string", async () => {
+      const result = await checkRuns(
+        getBooking(
+          "Object.assign(new Error('full'), { message: 5 })",
+          "Object.assign(new Error('full'), { message: '5' })",
+        ),
+      );
+      expect(result.message).toContain(
+        "tla-ts can't compare what runs.book() throws: its Error has a message that isn't a string",
+      );
+      expect(compareRejections()).toEqual(["booked", false, false]);
+    });
+
+    it("passes where the errors that calls reject with are equal", async () => {
+      const result = await checkRuns(
+        getBooking('new HttpError(409, "seat taken")', 'new HttpError(409, "seat taken")'),
+      );
+      expect(result.status).toBe("success");
+      expect(compareRejections()).toEqual(["booked", true, true]);
+    });
+
+    it.each([
+      [
+        "a fraction",
+        "code",
+        "Object.assign(new Error('taken'), { code: 1.5 })",
+        "Object.assign(new Error('taken'), { code: '1.5' })",
+      ],
+      [
+        "a zero's sign",
+        "code",
+        "Object.assign(new Error('taken'), { code: -0 })",
+        "Object.assign(new Error('taken'), { code: 0 })",
+      ],
+      [
+        "an array",
+        "seats",
+        "Object.assign(new Error('taken'), { seats: [1] })",
+        "Object.assign(new Error('taken'), { seats: new Set([1]) })",
+      ],
+      [
+        "the cause",
+        "cause",
+        "new Error('taken', { cause: 'sold' })",
+        "new Error('taken', { cause: 'held' })",
+      ],
+    ])(
+      "stops where the errors that calls reject with differ in %s, which it doesn't compare",
+      async (_what, property, sequential, concurrent) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect(result.message).toContain(
+          `tla-ts can't compare what runs.book() throws: its Error has the property ${property}, and tla-ts compares only enumerable properties that hold a string, a boolean, an integer, null or undefined`,
+        );
+        expect(compareRejections()).toEqual(["booked", true, false]);
+      },
+    );
 
     const faulting = `const status = ((await select(id)) as unknown as { status: string }).status.length;
   if (status === 0) await update(id, "cancelling");`;
@@ -1616,6 +1791,119 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect((await checkModel(source)).message).toContain(
         `tla-ts can't keep ${what} in a model's lowered state yet`,
       );
+    });
+
+    it.each([
+      ["a Set of a number and a string", "new Set<unknown>([1])", 'value.add("a")', false],
+      ["a Set of integers and NaN", "new Set<unknown>([1])", "value.add(NaN)", false],
+      ["a Set of a number and a boolean", "new Set<unknown>([1])", "value.add(true)", false],
+      [
+        "a Map with keys of two types",
+        'new Map<unknown, unknown>([[1, "one"]])',
+        'value.set("b", [2, null])',
+        false,
+      ],
+      ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)", false],
+      [
+        "a BigInt five levels deep",
+        "new Set<unknown>([1])",
+        "value.add({ a: { b: { c: { d: [1n] } } } })",
+        false,
+      ],
+      [
+        "an array of 120 BigInts",
+        "[] as unknown[]",
+        "for (let index = 0; index < 120; index++) value.push(BigInt(index))",
+        false,
+      ],
+      [
+        "a string of 200 characters beside a BigInt",
+        "[] as unknown[]",
+        'value.push("x".repeat(200), 1n)',
+        false,
+      ],
+      ["a negative zero beside a BigInt", "[] as unknown[]", "value.push(-0, 1n)", true],
+      [
+        "the holes of an array beside a BigInt",
+        "[] as unknown[]",
+        "value.length = 2; value.push(1n); value.length = 4; value.push(undefined)",
+        true,
+      ],
+      ["a symbol", "[] as unknown[]", 'value.push(Symbol("key"))', true],
+      [
+        "keys that aren't identifiers beside a BigInt",
+        "{} as Record<string, unknown>",
+        String.raw`value.a_1 = 1n; Object.assign(value, { "a-b": 1, "a: 1, b": 2, "": 3, "01": 4, 7: 5, "it's": 6, $a: 7, "a\nb": 8 })`,
+        false,
+      ],
+      [
+        "a key named __proto__ beside a BigInt",
+        "{} as Record<string, unknown>",
+        'value.first = 1n; Object.defineProperty(value, "__proto__", { value: 1, enumerable: true })',
+        true,
+      ],
+      [
+        "a symbol key and accessors beside a BigInt",
+        "{} as Record<string, unknown>",
+        String.raw`value.first = 1n; Object.assign(value, { [Symbol("it's\n")]: 1 }); Object.defineProperties(value, { read: { enumerable: true, get: () => 1 }, write: { enumerable: true, set: () => {} }, both: { enumerable: true, get: () => 1, set: () => {} } })`,
+        true,
+      ],
+      [
+        "strings with quotes beside a BigInt",
+        "[] as unknown[]",
+        `value.push(1n, "it's", 'say "a"', "it's \\"a\\"", "it's \\"a\\" \`b\`", "it's \\"a\\" $" + "{b}")`,
+        false,
+      ],
+      [
+        "a string with control characters beside a BigInt",
+        "[] as unknown[]",
+        String.raw`value.push(1n, "a\n\t\b\v\f\r\0\x1b\x7f\x9f\\")`,
+        false,
+      ],
+      [
+        "a symbol and a function with a quote and a backslash in their names",
+        "[] as unknown[]",
+        String.raw`value.push(Symbol("it's\\"), Object.defineProperty(() => {}, "name", { value: "it's\\" }))`,
+        true,
+      ],
+      [
+        "a function beside a BigInt",
+        "[] as unknown[]",
+        "value.push(1n, function named() {}, () => {})",
+        true,
+      ],
+    ])(
+      "shows %s in a trace as Node's util.inspect does",
+      async (_value, initial, change, isHeap) => {
+        const result = await checkModel(
+          `const value = ${initial};\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  ${change};\n};\nexport const isUnchanged = () => count === 0;\n`,
+          "spec.ts",
+          isHeap ? "compared" : "canonical",
+        );
+        expect([result.status, result.name]).toEqual(["invariant-violation", "isUnchanged"]);
+        const inspected = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module-typescript",
+            "--eval",
+            `import { inspect } from "node:util";\nconst value = ${initial};\n${change};\nprocess.stdout.write(inspect(value, { breakLength: Infinity, compact: true, depth: Infinity, maxArrayLength: Infinity, maxStringLength: Infinity }));`,
+          ],
+          { encoding: "utf8" },
+        ).stdout;
+        expect(result.trace?.at(-1)).toEqual({ value: JSON.stringify(inspected), count: "1" });
+      },
+    );
+
+    it("shows an object that holds itself in a trace, and the state's other variables as before", async () => {
+      const result = await checkModel(
+        "const node: { next?: unknown; size: number } = { size: 2 };\nlet sizes = new Set([3, 1]);\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  node.next = { node };\n};\nexport const isUnchanged = () => count === 0 || sizes.size === 0;\n",
+        "spec.ts",
+        "compared",
+      );
+      expect(result.trace).toEqual([
+        { node: "[size |-> 2]", sizes: "{1, 3}", count: "0" },
+        { node: '"{ size: 2, next: { node: [Circular] } }"', sizes: "{1, 3}", count: "1" },
+      ]);
     });
 
     it.each([
@@ -2531,6 +2819,15 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         expect(result.status).not.toBe("success");
         expect(result.message).toContain(STOP);
       }
+    });
+
+    it("names a default export in the stop", async () => {
+      const result = await checkModel(
+        "let reads = 0;\nexport const read = () => {\n  if (reads < 2) reads += 1;\n};\nexport default (): unknown => reads < 1;\n",
+      );
+      expect(result.message).toContain(
+        "tla-ts can't tell whether default is an invariant: it returns false",
+      );
     });
 
     it("checks the rest of the states where it never returns false, as Node finds", async () => {
@@ -4920,6 +5217,160 @@ export const small = () => count < 2;
       expect(result.message).toContain(
         "tla-ts can't choose a parameter from a Set whose read changes the state",
       );
+    });
+  });
+
+  describe("chooses a parameter from a guard that follows other early returns", () => {
+    it.each([
+      [
+        "a return that reads the state",
+        `
+          const ids = new Set(["x7", "x8"]);
+          let isDone = false;
+          let picked = "";
+          export const pick = (id: string) => {
+            if (isDone) return;
+            if (!ids.has(id)) return;
+            picked = id;
+            isDone = true;
+          };
+          export const isNotX8 = () => picked !== "x8";
+        `,
+      ],
+      [
+        "a return that looks for the parameter in another Set",
+        `
+          const known = new Set(["x7", "x8"]);
+          const seen = new Set<string>();
+          let last = "";
+          export const take = (id: string) => {
+            if (seen.has(id)) return;
+            if (!known.has(id)) return;
+            seen.add(id);
+            last = id;
+          };
+          export const isNotX8 = () => last !== "x8";
+        `,
+      ],
+      [
+        "a return that leaves only a Set to read",
+        `
+          let items: Set<string> | undefined;
+          let last = "";
+          export const open = () => {
+            items = new Set(["x7"]);
+          };
+          export const take = (id: string) => {
+            if (items === undefined) return;
+            if (!items.has(id)) return;
+            last = id;
+          };
+          export const isNotX7 = () => last !== "x7";
+        `,
+      ],
+      [
+        "a return between two guards that reads the first one's parameter",
+        `
+          const left = new Set(["p", "q"]);
+          const right = new Set(["r"]);
+          const locked = "p";
+          let moved = "";
+          export const move = (from: string, to: string) => {
+            if (!left.has(from)) return;
+            if (from === locked) return;
+            if (!right.has(to)) return;
+            moved = from + to;
+          };
+          export const isNotQr = () => moved !== "qr";
+        `,
+      ],
+      [
+        "a return that reads a parameter without a guard",
+        `
+          const accounts = new Set(["k1"]);
+          let paid = 0;
+          export const pay = (amount: number, id: string) => {
+            if (amount === 0) return;
+            if (!accounts.has(id)) return;
+            paid = 1;
+          };
+          export const isUnpaid = () => paid === 0;
+        `,
+      ],
+      [
+        "a Set of objects that another function fills",
+        `
+          const items = new Set<{ count: number }>();
+          let isClosed = false;
+          export const add = () => {
+            if (items.size < 1) items.add({ count: 0 });
+          };
+          export const close = () => {
+            isClosed = true;
+          };
+          export const bump = (item: { count: number }) => {
+            if (isClosed) return;
+            if (!items.has(item)) return;
+            item.count = 1;
+          };
+          export const isUntouched = () => [...items].every((item) => item.count === 0);
+        `,
+      ],
+    ])("finds the violation after %s", async (_name, source) => {
+      expect((await checkModel(source)).status).toBe("invariant-violation");
+    });
+
+    it("never chooses a value that an earlier return leaves out", async () => {
+      const result = await checkModel(`
+        const left = new Set(["p", "q"]);
+        const right = new Set(["r"]);
+        const locked = "p";
+        let moved = "";
+        export const move = (from: string, to: string) => {
+          if (!left.has(from)) return;
+          if (from === locked) return;
+          if (!right.has(to)) return;
+          moved = from + to;
+        };
+        export const isNotPr = () => moved !== "pr";
+      `);
+      expectCounts(result).toEqual(["success", 2, 3]);
+    });
+
+    it("stops on an earlier return that throws where the Set is empty", async () => {
+      const result = await checkModel(`
+        let config: { limit: number } = { limit: 1 };
+        const items = new Set<string>();
+        let count = 0;
+        export const drop = () => {
+          config = JSON.parse("null");
+        };
+        export const take = (id: string) => {
+          if (config.limit === 0) return;
+          if (!items.has(id)) return;
+          count = 1;
+        };
+        export const isZero = () => count === 0;
+      `);
+      expect(result.message).toContain("Cannot read properties of null (reading 'limit')");
+    });
+
+    it("keeps the write of an earlier return where the Set is empty", async () => {
+      const result = await checkModel(`
+        let failed = false;
+        const items = new Set<string>();
+        const isBusy = () => {
+          failed = true;
+          return true;
+        };
+        export const take = (id: string) => {
+          if (isBusy()) return;
+          if (!items.has(id)) return;
+          failed = false;
+        };
+        export const isSafe = () => !failed;
+      `);
+      expect(result.status).toBe("invariant-violation");
     });
   });
 

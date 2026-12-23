@@ -1,25 +1,29 @@
 import { getUnitsOf, joinInHalves } from "./units";
-import {
-  apply,
-  caseOf,
-  codeUnits,
-  defineOperator,
-  numeral,
-  onLine,
-  recordOf,
-  setOf,
-  string,
-  tuple,
-  withInnerLines,
-} from "./code-store";
 import type { HostRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
-import { REJECTED_TIME_ZONES, TIME_ZONE_DATA, TIME_ZONES } from "../time-zones";
+import {
+  REJECTED_TIME_ZONES,
+  TIME_ZONE_DATA,
+  TIME_ZONES,
+  type TimeZoneData,
+  type TimeZoneTable,
+} from "../time-zones";
 
 export interface TimeZoneTextInput {
   readonly cacheKey?: string;
   readonly getText: () => string;
+}
+
+export interface HostTimeZone {
+  readonly key: string;
+  readonly zone: TimeZoneTable;
+  readonly data: TimeZoneData;
+}
+
+export interface HostTimeZones {
+  readonly zones: readonly HostTimeZone[];
+  readonly rejected: readonly string[];
 }
 
 interface CachedZoneText {
@@ -107,10 +111,10 @@ const extractZoneText = (text: string): CachedZoneText => {
   };
 };
 
-export const getHostTimeZone = (
+export const getHostTimeZones = (
   text: string | readonly TimeZoneTextInput[],
   realm: HostRealm,
-): { code?: number; text?: string } => {
+): HostTimeZones => {
   const isRejectedZone = realm.isRejectedZone;
   const entrySet = new Set<string>();
   const rejectedPrefixSet = new Set<string>();
@@ -236,62 +240,13 @@ export const getHostTimeZone = (
       }
     }
   }
-  const getEntry = (key: string) => {
-    const zone = TIME_ZONES[key];
-    const data = TIME_ZONE_DATA[zone.data];
-    const times = data.times;
-    const tLen = times.length;
-    // eslint-disable-next-line unicorn/no-new-array
-    const dayNodes = new Array<number>(tLen);
-    // eslint-disable-next-line unicorn/no-new-array
-    const secondNodes = new Array<number>(tLen);
-    for (let i = 0; i < tLen; i++) {
-      const t = times[i];
-      const d = Math.floor(t / 86400);
-      dayNodes[i] = numeral(d);
-      secondNodes[i] = numeral(t - d * 86400);
-    }
-    const offsets = data.offsets;
-    const oLen = offsets.length;
-    // eslint-disable-next-line unicorn/no-new-array
-    const offsetNodes = new Array<number>(oLen);
-    for (let i = 0; i < oLen; i++) offsetNodes[i] = numeral(offsets[i]);
-    const rule = data.rule;
-    const rLen = rule.length;
-    // eslint-disable-next-line unicorn/no-new-array
-    const ruleNodes = new Array<number>(rLen);
-    for (let i = 0; i < rLen; i++) ruleNodes[i] = numeral(rule[i]);
-    return recordOf([
-      ["found", string("zone")],
-      ["id", codeUnits(zone.id)],
-      ["primary", codeUnits(zone.primary)],
-      ["offsets", tuple(offsetNodes)],
-      ["days", tuple(dayNodes)],
-      ["seconds", tuple(secondNodes)],
-      ["isFinal", data.isFinal ? "TRUE" : "FALSE"],
-      ["rule", tuple(ruleNodes)],
-    ]);
+  return {
+    zones: entries.map((key) => {
+      const zone = TIME_ZONES[key];
+      return { key, zone, data: TIME_ZONE_DATA[zone.data] };
+    }),
+    rejected,
   };
-  const arms = [
-    ...entries.map((key) => [apply("=", ["key", codeUnits(key)]), getEntry(key)] as const),
-    ...(rejected.length === 0
-      ? []
-      : [
-          [
-            apply("\\in", ["key", setOf(rejected.map(codeUnits))]),
-            recordOf([["found", string("rejected")]]),
-          ] as const,
-        ]),
-  ];
-  return arms.length === 0
-    ? { text: `HostTimeZone(key) == [found |-> "unknown"]` }
-    : {
-        code: defineOperator(
-          "HostTimeZone",
-          ["key"],
-          onLine(withInnerLines(caseOf(arms, recordOf([["found", string("unknown")]])), 4), 2),
-        ),
-      };
 };
 
 export const getHostDateFormat = (words: ReadonlySet<string>, realm: HostRealm) => {

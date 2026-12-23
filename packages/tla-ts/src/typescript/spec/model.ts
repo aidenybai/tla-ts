@@ -16,6 +16,7 @@ import { getCompiledText, getDomDeclarationText, parseFile, type Library } from 
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getClockRuns } from "./clock";
+import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
@@ -83,6 +84,7 @@ UnitsToString(units) ==
   IF units = <<>> THEN ""
   ELSE IF Head(units) \notin DOMAIN CharacterOf THEN Assert(FALSE, "tla-ts can't show a string of a character TLA+ strings lack")
   ELSE CharacterOf[Head(units)] \o UnitsToString(Tail(units))
+ShownName(name) == IF name \in DOMAIN ShownNames THEN ShownNames[name] ELSE UnitsToString(name)
 \* The value that the module binds to name.
 BindingValue(s, name) == GetValue(s, Val(ResolveBinding(s, ModelContext(s), name, TRUE)))
 \* The function that a call of name calls: the one that the module binds to name, or, where name
@@ -90,12 +92,12 @@ BindingValue(s, name) == GetValue(s, Val(ResolveBinding(s, ModelContext(s), name
 \* as a program that requires the module reads it there.
 CalledValue(s, name) ==
   IF Len(name) <= 15 \/ SubSeq(name, 1, 15) # N("module.exports.") THEN BindingValue(s, name) ELSE
-  IF HostEntryFile \notin DOMAIN s.required THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o " in a file that Node runs as no CommonJS module") ELSE
+  IF HostEntryFile \notin DOMAIN s.required THEN Assert(FALSE, "tla-ts can't call " \o ShownName(name) \o " in a file that Node runs as no CommonJS module") ELSE
   LET exports == Get(s, s.required[HostEntryFile].module, SV("exports")) IN
   IF IsAbrupt(exports) THEN exports ELSE
   LET f == Get(exports.s, Val(exports), Str(SubSeq(name, 16, Len(name)))) IN
   IF IsAbrupt(f) \/ IsCallable(f.s, Val(f)) THEN f
-  ELSE Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o ", which holds no function as the call reads it")
+  ELSE Assert(FALSE, "tla-ts can't call " \o ShownName(name) \o ", which holds no function as the call reads it")
 \* What a call reads at path from r's value, and the value it read that from: [r, this].
 RECURSIVE PathRead(_, _, _)
 PathRead(r, this, path) ==
@@ -234,7 +236,7 @@ CheckKept(s, t) ==
 \* show that nothing reads the change.
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
 ChangedStop(name) ==
-  Assert(FALSE, "tla-ts can't check " \o UnitsToString(name) \o " as a function that changes nothing: its call changes the program's state")
+  Assert(FALSE, "tla-ts can't check " \o ShownName(name) \o " as a function that changes nothing: its call changes the program's state")
 \* The kind of a value that a return type's term names: typeof's, but for null's own.
 ReturnedKind(s, v) == IF IsObject(v) THEN IF IsCallable(s, v) THEN "function" ELSE "object" ELSE v.type
 \* The value of property k on o's chain: <<v>>, Undefined where nothing on it has k, or <<>> where
@@ -271,9 +273,40 @@ ReturnedText(s, v) ==
     [] v.type = "bigint" -> "a BigInt"
     [] O(s, v).class = "array" -> "an array"
     [] OTHER -> IF IsCallable(s, v) THEN "a function" ELSE "an object"
-\* ReturnedText of what a call r returns outside the return type whose term is returns, or of what an async function's promise holds once fulfilled, or "".
+\* The path at to a part of a value, "" for the value itself, with the property k of that part.
+PathWith(at, k) ==
+  LET name == UnitsToString(k.value) IN
+  IF IsArrayIndex(k) THEN at \o "[" \o name \o "]"
+  ELSE IF k.value # <<>> /\ k.value[1] \notin 48..57 /\ \A i \in DOMAIN k.value : IsAsciiIdentifierUnit(k.value[i])
+  THEN IF at = "" THEN name ELSE at \o "." \o name
+  ELSE at \o "[\"" \o name \o "\"]"
+\* The first part inside v, itself at the path at of a returned value, that keeps v outside the type
+\* t, or "" where that is the whole value. A union leads to a part only where one of its types has
+\* the literals that v has.
+RECURSIVE StrayText(_, _, _, _)
+StrayText(s, v, t, at) ==
+  LET isStray(k, u) == LET c == ChainValue(s, v, k) IN c # <<>> /\ ~IsOfType(s, c[1], u)
+      Within(k, u) == StrayText(s, ChainValue(s, v, k)[1], u, PathWith(at, k))
+      key(i) == Str(NumToString(NumFromInt(i)))
+      isNear(u) ==
+        /\ u.kind \in {"all", "array", "tuple", "object"}
+        /\ u.kind = "object" => ~\E i \in DOMAIN u.keys : u.types[i].kind = "literal" /\ isStray(u.keys[i], u.types[i])
+      near == {i \in DOMAIN t.types : isNear(t.types[i])}
+      length == NumToInt(ChainValue(s, v, SV("length"))[1].value)
+      whole == IF at = "" THEN "" ELSE " whose " \o at \o " is " \o ReturnedText(s, v)
+  IN CASE t.kind = "all" -> StrayText(s, v, t.types[CHOOSE i \in DOMAIN t.types : ~IsOfType(s, v, t.types[i])], at)
+       [] ~IsObject(v) -> whole
+       [] t.kind = "union" -> IF Cardinality(near) = 1 THEN StrayText(s, v, t.types[CHOOSE i \in near : TRUE], at) ELSE whole
+       [] t.kind = "object" -> LET i == CHOOSE i \in DOMAIN t.keys : isStray(t.keys[i], t.types[i]) IN Within(t.keys[i], t.types[i])
+       [] O(s, v).class # "array" -> whole
+       [] t.kind = "array" -> Within(key(CHOOSE i \in 0..(length - 1) : isStray(key(i), t.element)), t.element)
+       [] t.kind = "tuple" /\ length = Len(t.types) -> LET i == CHOOSE i \in DOMAIN t.types : isStray(key(i - 1), t.types[i]) IN Within(key(i - 1), t.types[i])
+       [] OTHER -> whole
+\* ReturnedText and StrayText of what a call r returns outside the return type whose term is returns, or of what an async function's promise holds once fulfilled, or "".
 ReturnedOf(r, returns) ==
-  IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>> IN IF v = <<>> \/ IsOfType(r.s, v[1], IF returns.kind = "awaited" THEN returns.type ELSE returns) THEN "" ELSE ReturnedText(r.s, v[1])
+  IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>>
+      t == IF returns.kind = "awaited" THEN returns.type ELSE returns
+  IN IF v = <<>> \/ IsOfType(r.s, v[1], t) THEN "" ELSE ReturnedText(r.s, v[1]) \o StrayText(r.s, v[1], t, "")
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
 \* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
 \* returns and changes what existed, and ReturnedOf it.
@@ -301,13 +334,13 @@ FaultReturnsOf(s, name, args, documented) ==
   LET r == CheckCall(s, name, args) IN
   IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE TRUE
 UnsettledText(name) ==
-  "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it returns false, and its return type may be a boolean but needn't be. Give it the return type boolean to check that it holds, or another type to check that it returns"
+  "tla-ts can't tell whether " \o ShownName(name) \o " is an invariant: it returns false, and its return type may be a boolean but needn't be. Give it the return type boolean to check that it holds, or another type to check that it returns"
 \* Whether a call of name returns, for a check whose return type may be a boolean but needn't be,
 \* which stops where it returns false, as there it fails as an invariant and holds as a check.
 SettledOf(s, name, args) ==
   IF Val(Completed(CheckCall(s, name, args))) = False THEN Assert(FALSE, UnsettledText(name)) ELSE TRUE
 AwaitedText(name) ==
-  "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it resolves to false, and only a function that returns a boolean is one. Make it return a boolean to check that it holds, or resolve to another type to check that it resolves"
+  "tla-ts can't tell whether " \o ShownName(name) \o " is an invariant: it resolves to false, and only a function that returns a boolean is one. Make it return a boolean to check that it holds, or resolve to another type to check that it resolves"
 \* Whether the promise of an async function's call r is fulfilled with false.
 IsFulfilledFalse(r) == Slots(r.s, Val(r)).state = "fulfilled" /\ Slots(r.s, Val(r)).result = False
 \* SettledOf for an async function, which stops where its promise is fulfilled with false.
@@ -349,7 +382,7 @@ Shown(s, v, depth) ==
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
-ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE Shown(v.s, Val(v), 0)
+ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownOr(Shown(v.s, Val(v), 0), InspectedText(v.s, Val(v), {}))
 \* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
 \* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==
@@ -1760,54 +1793,36 @@ const planModel = (
     const definition = exported.get(action);
     const body =
       definition === undefined || !("body" in definition.node) ? undefined : definition.node.body;
-    const statement =
-      body !== undefined && ts.isBlock(body)
-        ? body.statements.find(
-            (candidate) =>
-              ts.isIfStatement(candidate) &&
-              ts.isPrefixUnaryExpression(candidate.expression) &&
-              candidate.expression.operator === ts.SyntaxKind.ExclamationToken &&
-              (() => {
-                const operand = ts.isParenthesizedExpression(candidate.expression.operand)
-                  ? candidate.expression.operand.expression
-                  : candidate.expression.operand;
-                return (
-                  ts.isCallExpression(operand) &&
-                  ts.isPropertyAccessExpression(operand.expression) &&
-                  operand.expression.name.text === "has" &&
-                  operand.arguments.length === 1 &&
-                  operand.arguments[0].getText() === parameter
-                );
-              })(),
-          )
-        : undefined;
-    if (statement === undefined || definition === undefined || !ts.isIfStatement(statement)) {
+    const guard =
+      body === undefined || definition === undefined
+        ? undefined
+        : readStepGuards(body, definition.parameters).find(
+            (candidate) => candidate.parameter.text === parameter,
+          );
+    if (guard === undefined || definition === undefined) {
       throw new TlaTypeScriptError(
         `tla-ts can't find the guard that chooses ${action}'s parameter ${parameter}`,
       );
     }
-    const condition = statement.expression;
-    const operand =
-      ts.isPrefixUnaryExpression(condition) && ts.isParenthesizedExpression(condition.operand)
-        ? condition.operand.expression
-        : ts.isPrefixUnaryExpression(condition)
-          ? condition.operand
-          : condition;
-    const set =
-      ts.isCallExpression(operand) && ts.isPropertyAccessExpression(operand.expression)
-        ? operand.expression.expression
-        : operand;
     const read = new Set<string>();
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node)) read.add(node.text);
       ts.forEachChild(node, visit);
     };
-    visit(set);
+    visit(guard.set);
+    for (const exit of guard.exits) visit(exit);
     const parameters = definition.parameters.filter((name) => read.has(name));
     const name = `$tlaTsGuard${appended.length}`;
-    appended.push(`const ${name} = (${parameters.join(", ")}) => ${getStrippedText(set)};`);
+    const isExited = guard.exits.map((exit) => `(${getStrippedText(exit)})`).join(" || ");
+    appended.push(
+      `const ${name} = (${parameters.join(", ")}) => ${isExited === "" ? "" : `${isExited} ? new Set() : `}${getStrippedText(guard.set)};`,
+    );
     entries.add(name);
-    return { name, parameters, native: native?.getExpressionOperator(set, parameters) };
+    return {
+      name,
+      parameters,
+      native: isExited === "" ? native?.getExpressionOperator(guard.set, parameters) : undefined,
+    };
   };
   const getNativeGuardCall = (
     action: string,
@@ -3234,6 +3249,10 @@ const planModel = (
     );
   }
   const refinementConstants = [...new Set(preparedRefinements.flatMap((ref) => ref.constants))];
+  const addedNames = [...bindings.keys()].filter((name) => {
+    const binding = bindings.get(name) ?? name;
+    return today.imported.has(binding) || today.methods.has(binding) || binding === "*default*";
+  });
   const getModelSteps = () => {
     const modelHeader = [
       `CONSTANTS ${["TsNull", "TsUndefined", ...refinementConstants].join(", ")}`,
@@ -3241,6 +3260,11 @@ const planModel = (
         ? [`VARIABLES ${variable}, ${calls}`, `vars == <<${variable}, ${calls}>>`]
         : [`VARIABLE ${variable}`, `vars == <<${variable}>>`]),
       "CanonicalState(s) == CanonicalStateOf(s, InitialState, HostFileIds)",
+      `ShownNames == ${
+        addedNames.length === 0
+          ? "<<>>"
+          : `[n \\in {${addedNames.map(getBinding).join(", ")}} |-> CASE ${addedNames.map((name) => `n = ${getBinding(name)} -> ${JSON.stringify(getShownName(name))}`).join(" [] ")}]`
+      }`,
       settle,
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`

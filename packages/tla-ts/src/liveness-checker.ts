@@ -103,7 +103,10 @@ interface TraceViolation extends TraceLasso {
 
 export interface LivenessChecks {
   solutions: Solution[];
-  findTraceViolation: (trace: Value[][], fingerprints: bigint[]) => TraceViolation | undefined;
+  findTraceViolation: (
+    trace: Value[][],
+    getFingerprint: (state: Value[]) => bigint,
+  ) => TraceViolation | undefined;
 }
 
 export interface PeriodicGraph {
@@ -126,6 +129,7 @@ interface LiveGraph<State> extends PeriodicGraph {
 interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
   getLevel: (index: number) => number;
+  chargeComparison?: (left: State, right: State) => void;
   forEachActionSuccessors: (
     source: LiveSource<State>,
     onSuccessors: (successors: LiveSuccessor<State>[]) => void,
@@ -561,8 +565,8 @@ export const createLivenessChecks = (
   const isShared = isSharingResults(formula, environment);
   return {
     solutions,
-    findTraceViolation: (trace, fingerprints) => {
-      const lasso = findTraceLasso(trace, fingerprints, solutions, atoms, isShared);
+    findTraceViolation: (trace, getFingerprint) => {
+      const lasso = findTraceLasso(trace, getFingerprint, solutions, atoms, isShared);
       if (!lasso) return undefined;
       const failures: TlaEvaluationError[] = [];
       const violated = getViolatedProperties(
@@ -685,6 +689,7 @@ export const createLivenessChecker = (
     {
       getFingerprint: search.getFingerprint,
       getLevel: search.getLevel,
+      chargeComparison: search.chargeComparison,
       forEachActionSuccessors: (source, onSuccessors) =>
         search.forEachActionSuccessors(source, onSuccessors, tracing.replay),
       getGraphState: search.getGraphState,
@@ -1161,6 +1166,7 @@ export const createLiveGraph = <State>(
         return true;
       }
       const stored = entry - 1 === successors.length ? self : successors[entry - 1];
+      search.chargeComparison?.(candidate.state, stored.state);
       if (stored.index === candidate.index && evaluation.isSame(stored.state, candidate.state))
         return false;
     }
