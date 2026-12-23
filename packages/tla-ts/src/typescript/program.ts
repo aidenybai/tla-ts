@@ -1133,8 +1133,7 @@ const tryCreateFastProgram = (
         (diagnostic) =>
           (isImportCandidate && UNRESOLVED_IMPORT_ERRORS.has(diagnostic.code)) ||
           (lacksNodeGlobals && UNRESOLVED_NODE_GLOBAL_ERRORS.has(diagnostic.code)),
-      ) &&
-    listsOnlyOwnKeys(rootFile, rootFile, program.getTypeChecker());
+      ) && listsOnlyOwnKeys(rootFile, rootFile, program.getTypeChecker());
   return isCovered ? program : undefined;
 };
 
