@@ -1909,7 +1909,9 @@ ${HALF.replace("WRONG", "false")}`);
 `);
         expect(result.status).toBe(14);
         expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
-        expect(result.stdout).toContain("State 2: <Reader_add line ");
+        expect(result.stdout).toContain(
+          'State 2: <Reader_add>\nReader$this = [names |-> <<"a">>, steps |-> <<0, 0>>]\n',
+        );
       });
 
       it("stops at the same state with one worker and with four", () => {

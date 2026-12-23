@@ -4352,9 +4352,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }),
   );
   for (const [name, endless] of options.endlessInstances ?? []) {
-    const methods = callable.filter((definition) => definition.method?.instance.name === name);
-    const growing = methods.filter((definition) => growths.has(definition.node));
-    const others = methods.filter((definition) => !growths.has(definition.node));
+    const classMethods = callable.filter((definition) => definition.method?.instance.name === name);
+    const growing = classMethods.filter((definition) => growths.has(definition.node));
+    const others = classMethods.filter((definition) => !growths.has(definition.node));
     notes.push(
       `tla-ts checked only the first ${endless.states.toLocaleString("en-US")} states of ${name}: ${endless.growth}, so its states never end. It called ${others.length === 0 ? "" : `${others.map(getShownName).join(", ")} on every new instance but not in every later state, and `}${growing.map(getShownName).join(", ")} in only some states, so it may have missed a fault`,
     );
