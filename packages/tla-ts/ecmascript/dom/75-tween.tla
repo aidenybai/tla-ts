@@ -416,7 +416,7 @@ TweenOf(s, cx, target, name, node, text) ==
   LET parts == CssAll(node, CssNoSpace(CssTokensOf(text)))
       ink == CssColorOfText(CssComputed(s, cx, target, N("color")), CssAbsolute)
   IN
-  [text |-> text, parts |-> IF node = Absent THEN TweenRead(s, cx, target, name, text) ELSE IF node = Empty \/ text = Empty THEN Absent ELSE IF parts = Absent THEN Absent ELSE TweenInked(parts, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute)]
+  [text |-> text, parts |-> IF node = Absent THEN LET read == TweenRead(s, cx, target, name, text) IN IF read = Absent THEN read ELSE TweenFreed(s, cx, target, name, read) ELSE IF node = Empty \/ text = Empty THEN Absent ELSE IF parts = Absent THEN Absent ELSE TweenInked(parts, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute)]
 \* The part of a syntax that a value has, by its place among the alternatives.
 TweenChosen(node, parts) ==
   LET ts == CssNoSpace(CssTokensOf(CssText(parts)))
@@ -433,7 +433,9 @@ TweenMerged(name, node, way, a, b) ==
       isMove == IF item.k = "type" THEN item.name = "transform-function" ELSE FALSE
       isComma == IF node.k = "repeat" THEN node.isComma ELSE FALSE
       isJump == WebStyles[name].motion = "discrete" /\ name \notin {N("visibility"), N("display"), N("content-visibility")}
+      sized == TweenCalcSizes(way, a, b)
   IN CASE a = Absent \/ b = Absent -> Absent
+       [] node = Absent /\ name \in CssSizeNames -> IF sized = Empty THEN TweenCombined(name, way, a, b) ELSE sized
        [] node = Absent -> IF isJump THEN Absent ELSE TweenCombined(name, way, TweenInset(name, a, b), TweenInset(name, b, a))
        [] node.k = "one" -> LET at == TweenChosen(node, a) IN IF at = 0 \/ at # TweenChosen(node, b) THEN TweenParts(way, a, b) ELSE TweenMerged(name, node.items[at], way, a, b)
        [] isComma -> TweenEach([way EXCEPT !.k = IF isMove /\ @ = "add" THEN "accumulate" ELSE @], a, b, isMove)
@@ -450,7 +452,7 @@ TweenIsTurning(name, given, other) ==
       b == other
       Count(parts) == LET items == TweenItems(parts) IN IF items = <<>> THEN 0 ELSE Len(CssPartLayers(items))
   IN
-  IF a = Absent \/ b = Absent THEN FALSE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(a, b)) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN Count(a) # Count(b)
+  IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(a, b)) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN Count(a) # Count(b)
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN Len(TweenItems(a)) # Len(TweenItems(b)) ELSE LET spaces == {part.color.space : part \in {part \in Range(a) \cup Range(b) : part.t = "color"}} IN spaces # {} /\ spaces # {N("rgb")}
 TweenGo(name, node, way, a, b) ==
   LET parts == TweenMerged(name, node, way, a.parts, b.parts) IN

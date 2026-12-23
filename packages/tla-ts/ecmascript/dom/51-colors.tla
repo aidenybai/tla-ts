@@ -140,7 +140,7 @@ CssTintColor(part, units) ==
 \* An argument's value: [n, unit], Absent for none, or Empty where it isn't known.
 CssArgValue(part, units) ==
   LET key == CssChannelKey(part.v)
-      tree == CssSimplified(part.tree, units)
+      tree == CssPercented(part.tree, units)
   IN CASE part.t = "word" -> Absent
        [] part.t = "channel" -> IF key \notin DOMAIN units THEN Empty ELSE IF units[key] = Absent THEN Absent ELSE CssNum(units[key], <<>>)
        [] part.t = "number" -> CssCanonical(units, part.n, part.unit)

@@ -14,6 +14,7 @@ CssIsMisfit(name, parts) ==
       IsOne(i) == (i = 1 \/ parts[i - 1] = CssChar(44)) /\ (i = Len(parts) \/ parts[i + 1] = CssChar(44))
   IN IF name = N("font-family") THEN \E i \in DOMAIN parts : IsGeneric(i) /\ (i = 1 \/ parts[i - 1] = CssChar(44)) /\ ~IsOne(i)
      ELSE IF name = N("grid-template-areas") THEN CssAreBadAreas(parts)
+     ELSE IF Len(parts) = 1 /\ (IF Len(parts) = 1 THEN CssIsSizeCall(parts[1]) ELSE FALSE) THEN CssIsWrongSize(name, parts[1])
      ELSE name \in CssGridLines \cup CssTagged \cup {N("font-language-override"), N("animation-name"), N("column-width")} /\ \E i \in DOMAIN parts : IsBad(parts[i])
 CssPartLayers(parts) ==
   LET commas == {i \in DOMAIN parts : parts[i] = CssChar(44)}

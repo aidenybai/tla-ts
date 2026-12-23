@@ -6118,5 +6118,450 @@
     "test": "css/css-values/attr-security-image-set.html",
     "subtest": "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) 1x, url(https://does-not-exist-2.test/404.png) type(attr(data-foo)))' with data-foo=\"text/plain\"",
     "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func(asdf,)\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func(,)\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func(, )\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func( ,)\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func( , )\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func(a,,b)\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func(a, ,b)\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func({})\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func(1, {})\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-parsing.html",
+    "subtest": "e.style['top'] = \"--func(1, { })\" should not set the property value",
+    "reason": "The arguments of a <dashed-function> may be empty and end in a comma (css-mixins-1 #using-custom-functions)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-eval.html",
+    "subtest": "Missing only argument",
+    "reason": "A parameter without a default whose argument is missing holds the guaranteed-invalid value; the call isn't invalid (css-mixins-1 #evaluate-a-custom-function)."
+  },
+  {
+    "test": "css/css-mixins/functions/dashed-function-eval.html",
+    "subtest": "Missing one argument of several",
+    "reason": "A parameter without a default whose argument is missing holds the guaranteed-invalid value; the call isn't invalid (css-mixins-1 #evaluate-a-custom-function)."
+  },
+  {
+    "test": "css/css-mixins/functions/local-if-substitution.html",
+    "subtest": "if() cycle in condition custom property through local",
+    "reason": "A style query in a cycle is false, and if() tries its next branch (css-values-5 #if-notation)."
+  },
+  {
+    "test": "css/css-mixins/functions/local-if-substitution.html",
+    "subtest": "if() cycle in condition specified value through local",
+    "reason": "A style query in a cycle is false, and if() tries its next branch (css-values-5 #if-notation)."
+  },
+  {
+    "test": "css/css-mixins/functions/local-if-substitution.html",
+    "subtest": "if() no cycle in overridden argument",
+    "reason": "The initial value of a parameter in the body is what the call passed (css-mixins-1 #evaluate-a-custom-function)."
+  },
+  {
+    "test": "css/css-values/calc-size/animation/calc-size-interpolation-expansion.html",
+    "subtest": "value at progress 0.75 in animation of \"height\" from \"0px\" to \"calc-size(calc-size(min-content, size + 20px), 2 * size)\"",
+    "reason": "Preparing a calc-size() for interpolation merges one that is its basis (css-sizing-4 #interpolate-calc-size)."
+  },
+  {
+    "test": "css/css-values/calc-size/calc-size-typed-om.html",
+    "subtest": "computedStyleMap serialization of max-width: calc-size(max-content, size / 2)",
+    "reason": "The outermost product of a calculation has no parentheses, as in the parsing tests of calc-size() (css-values-4 #calc-serialize)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb ltr inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "horizontal-tb rtl inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr ltr inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-lr rtl inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl ltr inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside horizontal-tb ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside horizontal-tb ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside horizontal-tb rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside horizontal-tb rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside vertical-lr ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside vertical-lr ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside vertical-lr rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside vertical-lr rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside vertical-rl ltr - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside vertical-rl ltr - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside vertical-rl rtl - Percentages are absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
+  },
+  {
+    "test": "css/cssom/getComputedStyle-insets-sticky-container-for-abspos.html",
+    "subtest": "vertical-rl rtl inside vertical-rl rtl - calc() is absolutized into pixels",
+    "reason": "Percentages of a sticky box's insets are of the scrollport, which is the padding box (css-position-3 #insets, css-overflow-3 #scrollport)."
   }
 ]

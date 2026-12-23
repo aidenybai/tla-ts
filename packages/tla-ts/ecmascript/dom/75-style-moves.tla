@@ -251,7 +251,7 @@ MotionRuleOf(s, cx, target, name) ==
       Rules(tree) == SelectSeq(IF tree = cx.doc THEN cx.facts ELSE CssFactsOf(cx.laid[tree]), LAMBDA fact : fact.k = "keyframes" /\ fact.name = name)
       found == SelectSeq(trees, LAMBDA tree : Rules(tree) # <<>>)
       rules == Rules(found[1])
-  IN IF found = <<>> THEN Absent ELSE rules[Len(rules)]
+  IN IF found = <<>> THEN Absent ELSE rules[Len(rules)] @@ [tree |-> found[1]]
 MotionKeyEasing(block, shown) ==
   LET own == SelectSeq(block, LAMBDA d : d.name = N("animation-timing-function"))
       typed == own[Len(own)].typed
@@ -260,7 +260,7 @@ MotionKeyEasing(block, shown) ==
 MotionRuleFrames(s, cx, target, rule, easing) ==
   LET Value(d) == CssValued(s, cx, target, d.name, CssSettled(s, cx, target, <<MotionRival(d)>>))
       Latest(block, name, default) == LET own == SelectSeq(block, LAMBDA d : d.name = name) IN IF own = <<>> THEN default ELSE Value(own[Len(own)])
-      Of(d) == LET name == IF WebIsCustomStyle(d.name) THEN d.name ELSE CssPhysicalName(s, cx, target, d.name) IN [name |-> name, text |-> d.value, list |-> <<IF d.from = Absent THEN [d EXCEPT !.name = name] ELSE d>>]
+      Of(d) == LET name == IF WebIsCustomStyle(d.name) THEN d.name ELSE CssPhysicalName(s, cx, target, d.name) IN [name |-> name, text |-> d.value, list |-> <<[tree |-> rule.tree] @@ (IF d.from = Absent THEN [d EXCEPT !.name = name] ELSE d)>>]
       Moves(d) == d.name \notin MotionProperties /\ (WebIsCustomStyle(d.name) \/ (IF WebIsCustomStyle(d.name) THEN TRUE ELSE d.name \in DOMAIN WebStyles /\ MotionCanMove(d.name)))
       Each(frame) ==
         LET block == SelectSeq(frame.block, Moves) IN

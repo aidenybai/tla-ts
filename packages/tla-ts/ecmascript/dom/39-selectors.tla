@@ -60,14 +60,15 @@ CssNumber(in, i) ==
 CssInteger(digits) == LET n == StrToNum(digits) IN IF n.k = "int" /\ n.i < 1000000000 THEN n.i ELSE 1000000000
 CssCommentEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 42 /\ CssAt(in, i + 1) = 47 THEN i + 2 ELSE CssCommentEnd(in, i + 1)
 \* Reads an unquoted URL, or what is left of a bad one.
-CssUrlEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 41 THEN i + 1 ELSE CssUrlEnd(in, IF CssIsEscape(in, i) THEN i + 2 ELSE i + 1)
+CssUrlEnd(in, i) == IF i > Len(in) THEN Len(in) + 1 ELSE IF in[i] = 41 THEN i + 1 ELSE CssUrlEnd(in, IF CssIsEscape(in, i) THEN i + 2 ELSE i + 1)
 CssUrl(in, i, acc) ==
   LET c == CssAt(in, i)
       escape == CssEscape(in, i + 1)
       after == CssSkipSpace(in, i)
       Bad == [i |-> CssUrlEnd(in, i), v |-> [t |-> "other"]]
-  IN CASE i > Len(in) \/ c = 41 -> [i |-> i + 1, v |-> [t |-> "url", v |-> acc]]
-       [] c \in {9, 10, 32} -> IF after > Len(in) \/ CssAt(in, after) = 41 THEN [i |-> after + 1, v |-> [t |-> "url", v |-> acc]] ELSE Bad
+  IN CASE i > Len(in) -> [i |-> i, v |-> [t |-> "url", v |-> acc]]
+       [] c = 41 -> [i |-> i + 1, v |-> [t |-> "url", v |-> acc]]
+       [] c \in {9, 10, 32} -> IF after > Len(in) \/ CssAt(in, after) = 41 THEN [i |-> IF after > Len(in) THEN after ELSE after + 1, v |-> [t |-> "url", v |-> acc]] ELSE Bad
        [] c \in {34, 39, 40, 127} \/ c < 32 -> Bad
        [] c = 92 -> IF CssIsEscape(in, i) THEN CssUrl(in, escape.i, acc \o escape.v) ELSE Bad
        [] OTHER -> CssUrl(in, i + 1, Append(acc, c))

@@ -62,13 +62,13 @@ CssJoinGot(got, k) == IF k > Len(got) THEN <<>> ELSE (IF got[k] = Absent THEN <<
 \* The types that prose defines.
 CssBases ==
   [unit \in WebLengthUnits |-> "length"] @@ [unit \in {N("deg"), N("grad"), N("rad"), N("turn")} |-> "angle"] @@ [unit \in {N("s"), N("ms")} |-> "time"]
-  @@ [unit \in {N("hz"), N("khz")} |-> "frequency"] @@ [unit \in {N("dpi"), N("dpcm"), N("dppx"), <<120>>} |-> "resolution"] @@ (N("fr") :> "flex") @@ (<<>> :> "number") @@ (<<37>> :> "percentage")
+  @@ [unit \in {N("hz"), N("khz")} |-> "frequency"] @@ [unit \in {N("dpi"), N("dpcm"), N("dppx"), <<120>>} |-> "resolution"] @@ (N("fr") :> "flex") @@ (CssSizeUnit :> "length") @@ (<<>> :> "number") @@ (<<37>> :> "percentage")
 CssNumericTypes ==
   [length |-> {"length"}, percentage |-> {"percentage"}, number |-> {"number"}, integer |-> {"number"}, angle |-> {"angle"}, time |-> {"time"}, frequency |-> {"frequency"},
    resolution |-> {"resolution"}, flex |-> {"flex"}] @@ ("length-percentage" :> {"length", "percentage"}) @@ ("angle-percentage" :> {"angle", "percentage"}) @@ ("number-token" :> {"number"})
 CssMathNames ==
   {N("calc"), N("min"), N("max"), N("clamp"), N("round"), N("mod"), N("rem"), N("sin"), N("cos"), N("tan"), N("asin"), N("acos"), N("atan"), N("atan2"), N("pow"), N("sqrt"),
-   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("progress"), N("-webkit-calc"), N("sibling-index"), N("sibling-count")}
+   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("progress"), N("random"), N("-webkit-calc"), N("sibling-index"), N("sibling-count")}
 CssInBounds(n, g) ==
   (g.name # "resolution" \/ ~NumLess(n, PosZero)) /\ (g.least = Absent \/ ~NumLess(n, CssBoundOf(g.least))) /\ (g.most = Absent \/ ~NumLess(CssBoundOf(g.most), n))
 CssBoundOf(text) == LET token == CssTokensOf(text)[1] IN IF "raw" \in DOMAIN token THEN StrToNum(token.raw) ELSE StrToNum(text)
@@ -99,6 +99,7 @@ CssMatchType(g, ts, i) ==
        [] i > Len(ts) -> IF name \in DOMAIN CssTypes THEN CssMatch(CssTypes[name], ts, i) ELSE <<>>
        [] name = "color" -> CssMatchColor(ts, i)
        [] name \in DOMAIN CssNumericTypes -> CssMatchNumber(g, ts, i)
+       [] name = "calc-size()" -> CssMatchSize(ts, i)
        [] name = "zero" -> IF token.t = "number" /\ NumIsZero(StrToNum(token.raw)) THEN CssOnly(CssNumberOf(PosZero, <<>>), i) ELSE <<>>
        [] name = "string" -> IF token.t = "string" THEN CssOnly([t |-> "string", v |-> token.v], i) ELSE <<>>
        [] name \in {"url-token", "url()", "url"} ->
@@ -166,19 +167,112 @@ CssRawPart(token) ==
 \* [k |-> "negate" | "invert", item] or [k |-> "call", name, items, way].
 CssNum(n, unit) == [k |-> "num", n |-> n, unit |-> unit]
 CssConstants == (<<101>> :> StrToNum(N("2.718281828459045"))) @@ (N("pi") :> MatrixPi) @@ (N("infinity") :> PosInf) @@ (N("-infinity") :> NumNeg(PosInf)) @@ (N("nan") :> NaN)
+\* Random functions (CSS Values 5 §8). A key is the text of what a value is shared by, and the number that comes
+\* instead of one, or Absent where the tokens aren't a key.
+CssKey(ts) ==
+  LET words == [i \in DOMAIN ts |-> IF ts[i].t = "ident" THEN IF CssIsWord(ts, i, N("element-scoped")) THEN 2 ELSE IF FetchStarts(ts[i].v, N("--")) THEN 1 ELSE IF FetchStarts(ts[i].v, N("ua-")) THEN 3 ELSE 0 ELSE 0]
+      kinds == SortNumbers(Range(words))
+      Of(kind) == LET token == ts[CHOOSE i \in DOMAIN words : words[i] = kind] IN IF kind = 2 THEN N("element-scoped") ELSE CssIdentText(token.v)
+      isShare == IF ts[2].t # "number" THEN FALSE ELSE LET share == StrToNum(ts[2].raw) IN ~NumLess(share, PosZero) /\ ~NumLess(OneNum, share)
+      isMath == ts[2].t = "function"
+  IN CASE Len(ts) = 2 /\ CssIsWord(ts, 1, N("fixed")) -> IF isShare \/ isMath THEN [way |-> IF isMath THEN N("fixed calc") ELSE N("fixed"), fixed |-> ts[2]] ELSE Absent
+       [] ts = <<>> \/ 0 \in Range(words) \/ Len(kinds) # Len(ts) -> Absent
+       [] OTHER -> [way |-> SvgJoin([i \in DOMAIN kinds |-> Of(kinds[i])], <<32>>), fixed |-> Absent]
+\* The arguments of the nth random function of a value, where the words for a property's scope are names (§8.3.1).
+CssKeyArgs(args, label, n, isItem) ==
+  LET commas == {i \in DOMAIN args : CssIsChar(args, i, 44)}
+      comma == IF commas = {} THEN Len(args) + 1 ELSE CHOOSE i \in commas : \A j \in commas : i <= j
+      head == CssNoSpace(IF isItem THEN CssUnbraced(CssTrim(SubSeq(args, 1, comma - 1))) ELSE SubSeq(args, 1, comma - 1))
+      Ident(units) == [t |-> "ident", v |-> units]
+      own == Ident(label \o <<45>> \o IntUnits(n))
+      auto == <<Ident(N("element-scoped")), own>>
+      isKey == isItem \/ (IF head = <<>> THEN FALSE ELSE head[1].t = "ident" /\ (WebLower(head[1].v) \in {N("auto"), N("fixed"), N("element-scoped"), N("property-scoped"), N("property-index-scoped")} \/ FetchStarts(head[1].v, N("--")) \/ FetchStarts(head[1].v, N("ua-"))))
+      named == [i \in DOMAIN head |-> IF CssIsWord(head, i, N("property-scoped")) THEN Ident(label) ELSE IF CssIsWord(head, i, N("property-index-scoped")) THEN own ELSE head[i]] \o <<>>
+      key == IF ~isKey \/ (Len(head) = 1 /\ CssIsWord(head, 1, N("auto"))) THEN auto ELSE named
+      Spaced == ConcatMap([i \in DOMAIN key |-> i], LAMBDA i : IF i = 1 THEN <<key[i]>> ELSE <<[t |-> "space", raw |-> <<32>>], key[i]>>)
+  IN IF isKey THEN Spaced \o SubSeq(args, comma, Len(args)) ELSE Spaced \o <<[t |-> "char", v |-> 44]>> \o args
+CssHasCall(ts, names) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((IF ts[i].t = "function" THEN WebLower(ts[i].v) \in names ELSE FALSE) \/ CssHasCall(ts[i].args, names))
+CssHasRandom(ts) == CssHasCall(ts, {N("random"), N("random-item")})
+\* Tokens whose random functions have their names. Those that a substitution draws are counted apart from the rest.
+\* Functions whose values are an element's, which nothing outside a style rule has.
+CssHasElementCall(ts) == CssHasCall(ts, {N("random"), N("random-item"), N("sibling-index"), N("sibling-count")})
+CssKeyed(name, ts) == IF CssHasRandom(ts) THEN CssKeyedAt(ts, N("ua-") \o name, 0, TRUE, <<>>).ts ELSE ts
+CssKeyedEarly(name, given, count, isAll) ==
+  LET ts == IF CssCallsIn(given) = 0 THEN given ELSE CssNumbered(given, 0) IN
+  IF CssHasCall(ts, {N("random"), N("random-item"), N("attr")}) THEN CssKeyedAt(ts, N("ua-early-") \o name, count, isAll, <<>>).ts ELSE ts
+\* The calls of custom functions, each with its place among them.
+CssCallsIn(ts) == WebFold(LAMBDA acc, token : acc + (IF token.t \in {"function", "block"} THEN (IF CssIsCall(token) THEN 1 ELSE 0) + CssCallsIn(token.args) ELSE 0), 0, ts)
+CssNumbered(ts, before) ==
+  LET Add(acc, token) ==
+        LET own == IF CssIsCall(token) THEN 1 ELSE 0 IN
+        IF token.t \notin {"function", "block"} THEN [acc EXCEPT !.ts = Append(@, token)]
+        ELSE [ts |-> Append(acc.ts, [token EXCEPT !.args = CssNumbered(@, acc.n + own)] @@ (IF own = 1 THEN [call |-> acc.n + 1] ELSE <<>>)), n |-> acc.n + own + CssCallsIn(token.args)]
+  IN WebFold(Add, [ts |-> <<>>, n |-> before], ts).ts
+CssKeyedAt(ts, label, count, isDue, within) ==
+  LET Add(acc, token) ==
+        LET name == IF token.t = "function" THEN WebLower(token.v) ELSE <<>>
+            isItem == name = N("random-item")
+            isDrawn == isItem \/ (name = N("random") /\ acc.isOn)
+            \* An attribute counts as one random function, since only its element knows how many it has.
+            nth == IF isDrawn \/ name = N("attr") THEN acc.n + 1 ELSE acc.n
+            inner == CssKeyedAt(IF isDrawn THEN CssKeyArgs(token.args, label, nth, isItem) ELSE token.args, label, nth, acc.isOn, name)
+            made == [token EXCEPT !.args = inner.ts]
+            isNow == IF token.t # "char" THEN acc.isOn ELSE CASE within = N("if") /\ token.v = 58 -> isDue [] within = N("if") /\ token.v = 59 -> TRUE [] within = N("random-item") /\ token.v = 44 -> isDue [] OTHER -> acc.isOn
+        IN IF token.t \notin {"function", "block"} THEN [ts |-> Append(acc.ts, token), n |-> acc.n, isOn |-> isNow]
+           ELSE [ts |-> Append(acc.ts, IF isItem \/ name = N("attr") THEN [nth |-> nth] @@ made ELSE made), n |-> inner.n, isOn |-> isNow]
+  IN WebFold(Add, [ts |-> <<>>, n |-> count, isOn |-> isDue \/ within \in {N("if"), N("ident"), N("random-item")}], ts)
+\* The base value for a key, which is always the same for the same key, document and, where it says so, element.
+CssDraw(way, seed) ==
+  LET bytes == DigestOf("SHA-1", WebUtf8Encode(seed.doc \o (IF N("element-scoped") \in Range(WebSplit(way, 1, 1, <<>>)) THEN seed.own ELSE <<>>) \o <<32>> \o way))
+      million == NumFromInt(1000000)
+  IN NumDiv(MathFloor(NumDiv(NumMul(NumFromInt((bytes[1] % 64) * 16777216 + bytes[2] * 65536 + bytes[3] * 256 + bytes[4]), million), NumFromInt(1073741824))), million)
+\* A base value from 0 up to, but not, 1.
+CssShare(n) == IF NumIsNaN(n) \/ NumLess(n, PosZero) THEN PosZero ELSE IF NumLess(n, OneNum) THEN n ELSE NumSub(OneNum, NumExp(NumFromInt(2), NumFromInt(-53)))
+CssRandomAt(share, from, upto, step) ==
+  LET to == GeometryMost(from, upto)
+      range == NumSub(to, from)
+      tiny == NumDiv(step, NumFromInt(1000))
+      steps == MathFloor(NumDiv(range, step))
+      At(k) == NumAdd(from, NumMul(k, step))
+      IsNear(n) == ~NumLess(tiny, NumAbs(NumSub(n, to)))
+      final == IF ~IsNear(At(steps)) /\ IsNear(At(NumAdd(steps, OneNum))) THEN NumAdd(steps, OneNum) ELSE steps
+      index == MathFloor(NumMul(share, NumAdd(final, OneNum)))
+      isStepped == IF step = Absent THEN FALSE ELSE NumLess(PosZero, step) /\ NumIsFinite(NumDiv(range, step))
+  IN CASE NumIsNaN(from) \/ NumIsNaN(upto) \/ (IF step = Absent THEN FALSE ELSE NumIsNaN(step)) -> NaN
+       [] ~NumIsFinite(from) -> from
+       [] ~NumIsFinite(range) -> NaN
+       [] ~isStepped -> NumAdd(from, NumMul(share, range))
+       [] ~NumIsFinite(step) -> from
+       [] OTHER -> IF index = final /\ IsNear(At(index)) THEN to ELSE At(index)
+\* A random() whose arguments are simplified. Its key gives way to its base value where the element is known.
+CssRandomOf(node, units) ==
+  LET key == CssChannelKey(N("random"))
+      isKnown == key \in DOMAIN units
+      isFixed == FetchStarts(node.way, N("fixed"))
+      drawn == IF isFixed \/ ~isKnown THEN node.items ELSE <<CssNum(CssDraw(node.way, units[key]), <<>>)>> \o node.items
+      isShare == (isFixed \/ isKnown) /\ CssIsPure(drawn[1])
+      made == IF isKnown /\ isShare THEN [node EXCEPT !.way = N("fixed"), !.items = <<CssNum(CssShare(drawn[1].n), <<>>)>> \o Tail(drawn)] ELSE node
+      args == Tail(drawn)
+      isSame == (\A i \in DOMAIN args : CssIsNum(args[i])) /\ Cardinality({args[i].unit : i \in DOMAIN args}) = 1
+      isResolved == isSame /\ args[1].unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx")}
+  IN IF isShare /\ isResolved THEN CssNum(CssRandomAt(CssShare(drawn[1].n), args[1].n, args[2].n, IF Len(args) = 3 THEN args[3].n ELSE Absent), args[1].unit) ELSE made
 CssMathOf(token, hint) ==
   LET name == WebLower(token.v)
       parts == CssSplit(token.args, 1, 1, <<>>)
       Tree(ts) == LET r == CssSumAt(ts, 1, hint) IN IF ts = <<>> \/ r.v = Absent \/ r.i # Len(ts) + 1 THEN Absent ELSE r.v
       hasWay == name = N("round") /\ CssIsType(parts[1], 1, "ident") /\ WebLower(parts[1][1].v) \in {N("nearest"), N("up"), N("down"), N("to-zero")}
       isFree == name = N("progress") /\ CssIsWord(parts[1], 1, N("no-clamp"))
-      operands == IF hasWay THEN Tail(parts) ELSE IF isFree THEN <<CssTrim(Tail(parts[1]))>> \o Tail(parts) ELSE parts
+      isRandom == name = N("random")
+      key == CssKey(CssNoSpace(parts[1]))
+      isFixed == isRandom /\ (IF ~isRandom \/ key = Absent THEN FALSE ELSE key.fixed # Absent)
+      operands == IF isFixed THEN <<<<key.fixed>>>> \o Tail(parts) ELSE IF isRandom \/ hasWay THEN Tail(parts) ELSE IF isFree THEN <<CssTrim(Tail(parts[1]))>> \o Tail(parts) ELSE parts
       isNone(i) == name = N("clamp") /\ i \in {1, 3} /\ Len(parts[i]) = 1 /\ CssIsWord(parts[i], 1, N("none"))
       items == [i \in DOMAIN operands |-> IF isNone(i) THEN CssNum(IF i = 1 THEN NumNeg(PosInf) ELSE PosInf, Absent) ELSE Tree(operands[i])]
       count == Len(items)
       most == CASE name \in {N("min"), N("max"), N("hypot")} -> 1000 [] name \in {N("clamp"), N("progress")} -> 3 [] name \in {N("round"), N("mod"), N("rem"), N("atan2"), N("pow"), N("log")} -> 2 [] OTHER -> 1
       least == IF name \in {N("clamp"), N("progress"), N("mod"), N("rem"), N("atan2"), N("pow")} THEN most ELSE 1
   IN IF name \in {N("sibling-index"), N("sibling-count")} THEN IF CssNoSpace(token.args) = <<>> THEN [k |-> "channel", v |-> name \o N("()")] ELSE Absent
+     ELSE IF isRandom THEN IF key = Absent THEN Absent ELSE IF Len(parts) \notin {3, 4} \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent ELSE [k |-> "call", name |-> name, items |-> items, way |-> key.way]
      ELSE IF count < least \/ count > most \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent
      ELSE IF name \in {N("calc"), N("-webkit-calc")} THEN items[1]
      ELSE [k |-> "call", name |-> name, items |-> items, way |-> IF hasWay THEN WebLower(parts[1][1].v) ELSE IF isFree THEN N("no-clamp") ELSE N("nearest")]
@@ -232,6 +326,7 @@ CssTypeOf(node, hint) ==
        [] node.name = N("atan2") -> IF isSame THEN CssPower("angle", 1) ELSE Absent
        [] node.name \in {N("pow"), N("sqrt"), N("log"), N("exp")} -> Only({CssPure}, CssPure)
        [] node.name \in {N("sign"), N("progress")} -> IF isSame THEN CssPure ELSE Absent
+       [] node.name = N("random") /\ FetchStarts(node.way, N("fixed")) -> IF types[1] = CssPure THEN CssTypeOf([node EXCEPT !.items = Tail(@), !.way = <<>>], hint) ELSE Absent
        [] node.name = N("round") /\ Len(types) = 1 -> Only({CssPure}, CssPure)
        [] OTHER -> IF isSame THEN known[1] ELSE Absent
 CssMathBase(tree, hint) ==
@@ -264,6 +359,7 @@ CssSimplified(node, units) ==
        [] node.k = "invert" -> IF CssIsPure(item) THEN CssNum(NumDiv(OneNum, item.n), <<>>) ELSE IF item.k = "invert" THEN item.item ELSE [node EXCEPT !.item = item]
        [] node.k = "sum" -> CssSummed(items)
        [] node.k = "product" -> CssMultiplied(items)
+       [] node.name = N("random") -> CssRandomOf([node EXCEPT !.items = items], units)
        [] OTHER -> CssCalled([node EXCEPT !.items = items])
 CssNegated(node) ==
   CASE node.k = "num" -> [node EXCEPT !.n = NumNeg(node.n)] [] node.k = "negate" -> node.item
@@ -273,7 +369,7 @@ CssSummed(items) ==
   LET Add(acc, node) ==
         LET same == {i \in DOMAIN acc : acc[i].k = "num" /\ node.k = "num" /\ acc[i].unit = node.unit}
             i == CHOOSE i \in same : TRUE
-        IN IF node.k # "num" THEN Append(acc, node) ELSE IF same = {} THEN Append(acc, node) ELSE [acc EXCEPT ![i].n = NumAdd(acc[i].n, node.n)]
+        IN IF node.k # "num" THEN Append(acc, node) ELSE IF same = {} \/ node.unit = CssSizeUnit THEN Append(acc, node) ELSE [acc EXCEPT ![i].n = NumAdd(acc[i].n, node.n)]
       merged == WebFold(Add, <<>>, CssFlat(items, "sum"))
   IN IF Len(merged) = 1 THEN merged[1] ELSE [k |-> "sum", items |-> merged]
 CssMultiplied(items) ==
@@ -290,7 +386,7 @@ CssMultiplied(items) ==
       left == {unit \in units : Powers(unit) # 0}
       value == WebFold(LAMBDA product, node : IF node.k = "invert" THEN NumDiv(product, node.item.n) ELSE NumMul(product, node.n), factor, others)
   IN CASE others = <<>> -> CssNum(factor, <<>>)
-       [] Len(others) = 1 /\ others[1].k = "sum" /\ pure # <<>> /\ (\A i \in DOMAIN sum : CssIsNum(sum[i])) ->
+       [] Len(others) = 1 /\ others[1].k = "sum" /\ pure # <<>> /\ (\A i \in DOMAIN sum : CssIsNum(sum[i]) /\ (IF CssIsNum(sum[i]) THEN sum[i].unit # CssSizeUnit ELSE FALSE)) ->
             [k |-> "sum", items |-> [i \in DOMAIN sum |-> CssNum(NumMul(sum[i].n, factor), sum[i].unit)]]
        [] isNumeric /\ left = {} -> CssNum(value, <<>>)
        [] isNumeric /\ Cardinality(left) = 1 /\ (\A unit \in left : Powers(unit) = 1) -> CssNum(value, CHOOSE unit \in left : TRUE)
@@ -346,6 +442,11 @@ CssWorkedOut(tree) ==
   LET got == IF tree.k \in {"sum", "product"} THEN CssQuantity(tree) ELSE Absent
       units == DOMAIN got.powers
   IN IF got = Absent THEN tree ELSE IF units = {} THEN CssNum(got.n, <<>>) ELSE IF Cardinality(units) = 1 /\ \A unit \in units : got.powers[unit] = 1 THEN CssNum(got.n, CHOOSE unit \in units : TRUE) ELSE tree
+\* A tree with these units, where percentages that are of nothing are numbers to every function (CSS Values 4 §10.12).
+CssPercented(tree, units) ==
+  LET first == CssWorkedOut(CssSimplified(tree, units))
+      free == CssSimplified(tree, (<<37>> :> <<OneNum, <<>>>>) @@ units)
+  IN IF first.k = "num" \/ free.k # "num" THEN first ELSE CssNum(free.n, IF CssMathBase(tree, "percentage") = "percentage" THEN <<37>> ELSE <<>>)
 CssTangent(n, unit) ==
   LET turn == CssModulo(n, NumFromInt(360), TRUE) IN
   IF unit = N("deg") /\ turn = NumFromInt(90) THEN PosInf ELSE IF unit = N("deg") /\ turn = NumFromInt(270) THEN NumNeg(PosInf) ELSE MathTan(IF unit = N("deg") THEN MatrixRadians(n) ELSE n)
@@ -417,9 +518,10 @@ CssUnitOf(base) ==
   CASE base = "length" -> N("px") [] base = "angle" -> N("deg") [] base = "time" -> <<115>> [] base = "frequency" -> N("hz") [] base = "resolution" -> N("dppx") [] base = "percentage" -> <<37>> [] OTHER -> <<>>
 CssNumText(node) ==
   LET word == IF NumIsNaN(node.n) THEN N("NaN") ELSE IF NumLess(node.n, PosZero) THEN N("-infinity") ELSE N("infinity") IN
-  IF NumIsFinite(node.n) THEN CssNumberText(node.n) \o node.unit ELSE IF node.unit = Absent THEN N("none") ELSE IF node.unit = <<>> THEN word ELSE word \o N(" * 1") \o node.unit
+  IF node.unit = CssSizeUnit THEN IF node.n = OneNum THEN N("size") ELSE <<40>> \o CssNumText(CssNum(node.n, <<>>)) \o N(" * size)")
+  ELSE IF NumIsFinite(node.n) THEN CssNumberText(node.n) \o node.unit ELSE IF node.unit = Absent THEN N("none") ELSE IF node.unit = <<>> THEN word ELSE word \o N(" * 1") \o node.unit
 CssIsUnitBefore(a, b) ==
-  LET rank == [node \in {a, b} |-> IF node.k # "num" THEN 3 ELSE IF node.unit = <<>> THEN 0 ELSE IF node.unit = <<37>> THEN 1 ELSE 2] IN
+  LET rank == [node \in {a, b} |-> IF node.k # "num" THEN 3 ELSE IF node.unit = CssSizeUnit THEN 3 ELSE IF node.unit = <<>> THEN 0 ELSE IF node.unit = <<37>> THEN 1 ELSE 2] IN
   rank[a] < rank[b] \/ (rank[a] = 2 /\ rank[b] = 2 /\ LexLess(a.unit, b.unit))
 CssSorted(items) ==
   WebFold(LAMBDA acc, node : LET after == {i \in DOMAIN acc : CssIsUnitBefore(node, acc[i])}
@@ -440,7 +542,9 @@ CssTreeText(node) ==
        [] OTHER -> CssCallText(node)
 CssBare(text) == IF text # <<>> /\ text[1] = 40 /\ text[Len(text)] = 41 THEN SubSeq(text, 2, Len(text) - 1) ELSE text
 CssCallText(node) ==
-  LET way == IF node.name = N("round") /\ node.way # N("nearest") THEN node.way \o N(", ") ELSE IF node.way = N("no-clamp") THEN node.way \o <<32>> ELSE <<>>
-      texts == [i \in DOMAIN node.items |-> CssBare(CssTreeText(node.items[i]))]
+  LET isFixed == node.name = N("random") /\ FetchStarts(node.way, N("fixed"))
+      way == IF isFixed THEN <<>> ELSE IF node.name = N("random") \/ (node.name = N("round") /\ node.way # N("nearest")) THEN node.way \o N(", ") ELSE IF node.way = N("no-clamp") THEN node.way \o <<32>> ELSE <<>>
+      Text(i) == IF i = 1 /\ isFixed THEN N("fixed ") \o (IF node.way = N("fixed") THEN CssNumText(node.items[1]) ELSE CssMathText(node.items[1], "number")) ELSE CssBare(CssTreeText(node.items[i]))
+      texts == [i \in DOMAIN node.items |-> Text(i)]
   IN node.name \o <<40>> \o way \o SvgJoin(texts, N(", ")) \o <<41>>
 CssMathText(tree, base) == IF tree.k = "call" THEN CssCallText(tree) ELSE IF tree.k = "channel" /\ tree.v[Len(tree.v)] = 41 THEN tree.v ELSE N("calc(") \o CssBare(CssTreeText(tree)) \o <<41>>

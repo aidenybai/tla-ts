@@ -37,7 +37,10 @@ ModeValues(way, v) ==
       Crossed(acc, pair) == (pair[1] :> v[pair[2]]) @@ (pair[2] :> v[pair[1]]) @@ acc
       Sided(acc, names) == (names[1] :> v[names[sides[1]]]) @@ (names[2] :> v[names[sides[2]]]) @@ (names[3] :> v[names[sides[3]]]) @@ (names[4] :> v[names[sides[4]]]) @@ acc
       turned == WebFold(Sided, <<>>, ModeSided)
-  IN IF way = ModeStraight THEN v ELSE (IF way.isCrossed THEN WebFold(Crossed, turned, ModePlaces) ELSE turned) @@ v
+      calcs == v[N("-calcs")]
+      Traded(name) == LET pairs == {i \in 1..3 : name \in Range(ModePlaces[i])} IN IF pairs = {} THEN name ELSE LET pair == ModePlaces[CHOOSE i \in pairs : TRUE] IN IF name = pair[1] THEN pair[2] ELSE pair[1]
+      sized == IF way.isCrossed /\ calcs # <<>> THEN N("-calcs") :> [name \in {Traded(other) : other \in DOMAIN calcs} |-> calcs[Traded(name)]] ELSE <<>>
+  IN IF way = ModeStraight THEN v ELSE sized @@ (IF way.isCrossed THEN WebFold(Crossed, turned, ModePlaces) ELSE turned) @@ v
 \* The values of a node's box in the space that a layout is in.
 ModeOwn(g, node) == IF g.mode = N("horizontal-tb") THEN LayoutValues(g, node) ELSE ModeValues(ModeWay(N("horizontal-tb"), g.mode), LayoutValues(g, node))
 ModePoint(way, at) == LET rect == ModeRect(way, at[1], at[2], 0, 0) IN <<rect[1], rect[2]>>
@@ -52,7 +55,8 @@ ModeFrags(way, frags) ==
             clip == IF frag.clip = <<>> THEN <<>> ELSE [i \in DOMAIN frag.clip |-> Clip(frag.clip[i])] \o <<>>
             moved == [frag EXCEPT !.x = rect[1], !.y = rect[2], !.w = rect[3], !.h = rect[4], !.clip = clip]
         IN IF frag.k # "box" THEN moved
-           ELSE [moved EXCEPT !.margin = margin, !.border = ModeAround(way, @), !.padding = ModeAround(way, @), !.after = <<margin[2], margin[3]>>, !.area = ModeSize(way, @), !.range = ModeBounds(way, @), !.scroll = ModePoint(way, @)]
+           ELSE (IF "away" \in DOMAIN frag THEN [away |-> ModeAround(way, frag.away)] ELSE [k |-> "box"])
+             @@ [moved EXCEPT !.margin = margin, !.border = ModeAround(way, @), !.padding = ModeAround(way, @), !.after = <<margin[2], margin[3]>>, !.area = ModeSize(way, @), !.range = ModeBounds(way, @), !.scroll = ModePoint(way, @)]
   IN IF way = ModeStraight THEN frags ELSE [i \in DOMAIN frags |-> One(frags[i])] \o <<>>
 \* A box as one of another space sees it, which has the way there from its own space, its mode, and itself as its inner box.
 ModeSeen(box, way) ==
@@ -86,7 +90,7 @@ ModeRoom(g, box, edges) ==
       word == box.v[N("height")]
       extra == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       free == LayoutMax(g.across - extra - LayoutOr(edges.margin[1], 0) - LayoutOr(edges.margin[3], 0), 0)
-  IN LayoutClamp(box.v, CASE word = N("min-content") -> span[1] [] word = N("max-content") -> span[2] [] OTHER -> LayoutMin(LayoutMax(span[1], free), span[2]), N("height"), Absent, extra)
+  IN LayoutClamp(box.v, LayoutCalced(box.v, N("height"), CASE word = N("min-content") -> span[1] [] word = N("max-content") -> span[2] [] OTHER -> LayoutMin(LayoutMax(span[1], free), span[2]), Absent, extra), N("height"), Absent, extra)
 \* Lays a box out in its own space at a size that its container gives, as [placed, w, h], whose size is that of its border box there.
 ModeLaid(g, box, w, h, room) ==
   LET edges == LayoutEdges(box.v, room)

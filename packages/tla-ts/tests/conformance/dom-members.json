@@ -802,16 +802,8 @@
   },
   "css-fonts": {
     "members": 14,
-    "implemented": 7,
-    "missing": [
-      "CSSFontFeatureValuesRule.annotation",
-      "CSSFontFeatureValuesRule.ornaments",
-      "CSSFontFeatureValuesRule.stylistic",
-      "CSSFontFeatureValuesRule.swash",
-      "CSSFontFeatureValuesRule.characterVariant",
-      "CSSFontFeatureValuesRule.styleset",
-      "CSSFontFeatureValuesMap.set"
-    ]
+    "implemented": 14,
+    "missing": []
   },
   "css-highlight-api": {
     "members": 7,
@@ -877,21 +869,8 @@
   },
   "css-mixins": {
     "members": 12,
-    "implemented": 0,
-    "missing": [
-      "CSSFunctionRule.name",
-      "CSSFunctionRule.getParameters",
-      "CSSFunctionRule.returnType",
-      "CSSFunctionDescriptors.result",
-      "CSSFunctionDeclarations.style",
-      "CSSMixinRule.name",
-      "CSSMixinRule.getParameters",
-      "CSSMixinRule.contents",
-      "CSSApplyBlockRule.name",
-      "CSSApplyBlockRule.getArguments",
-      "CSSApplyStatementRule.name",
-      "CSSApplyStatementRule.getArguments"
-    ]
+    "implemented": 12,
+    "missing": []
   },
   "css-nav": {
     "members": 7,

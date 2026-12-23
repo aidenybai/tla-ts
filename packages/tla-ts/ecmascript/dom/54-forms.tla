@@ -106,6 +106,7 @@ CssShortArgs(name, given) ==
       isNearest == \A i \in DOMAIN args : CssIsWordOf(args[i], {N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner")}) => args[i] = CssWord(N("closest-side"))
       sizes == CssPlaceEnd(args, 1) - 1
   IN CASE args = <<>> -> args
+       [] name = N("calc-size") -> CssSizeArgs(given)
        [] name = N("palette-mix") -> CssPaletteMix(args)
        [] name \in {N("counter"), N("counters")} /\ isLastPlain({N("decimal")}) -> SubSeq(args, 1, n - 2)
        [] name \in CssRadialGradients \cup CssConicGradients \cup CssLinearGradients -> CssGradientArgs(name, args)

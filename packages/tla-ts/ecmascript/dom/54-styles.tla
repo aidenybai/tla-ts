@@ -32,21 +32,27 @@ CssIsWellIf(args) ==
       list == IF Len(parts) > 1 /\ CssNoSpace(parts[Len(parts)]) = <<>> THEN SubSeq(parts, 1, Len(parts) - 1) ELSE parts
       IsWell(part) == LET colons == {i \in DOMAIN part : CssIsChar(part, i, 58)} IN IF colons = {} THEN FALSE ELSE CssNoSpace(SubSeq(part, 1, (CHOOSE i \in colons : \A j \in colons : i <= j) - 1)) # <<>>
   IN \A i \in DOMAIN list : ~CssIsBroken(list[i]) /\ IsWell(list[i])
+\* Whether a random-item() has a key and items, each of which may be in braces as a whole.
+CssIsWellItem(args) ==
+  LET parts == CssSplit(args, 1, 1, <<>>)
+      IsFree(ts) == (\E i \in DOMAIN ts : ts[i].t = "block" /\ ts[i].v = 123) => Len(ts) = 1
+  IN ~CssIsBroken(args) /\ Len(parts) > 1 /\ CssNoSpace(CssUnbraced(CssTrim(parts[1]))) # <<>> /\ \A i \in DOMAIN parts : IsFree(CssTrim(parts[i]))
 CssUnbraced(ts) == IF Len(ts) # 1 THEN ts ELSE IF ts[1].t = "block" /\ ts[1].v = 123 THEN CssTrim(ts[1].args) ELSE ts
 CssAreWellVars(ts) ==
   \A i \in DOMAIN ts : ts[i].t \in {"function", "block"} =>
-    (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ CssAreWellVars(ts[i].args)
-CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssHasSubstitution(ts[i].args))
+    (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ (CssIsCall(ts[i]) => CssIsWellCall(ts[i].args)) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("random-item") => CssIsWellItem(ts[i].args)) /\ CssAreWellVars(ts[i].args)
+CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssIsCall(ts[i]) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
 CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
 CssInitially(name) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> CssInitialOf(name)]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> CssInitialOf(style.longhands[i])]]
 CssInitialOf(name) == WebLower(WebStyles[name].initial)
 WebStyleValue(name, tokens) ==
   LET style == WebStyles[name]
-      ts == CssNoSpace(tokens)
+      isSubstituted == CssHasSubstitution(tokens)
+      given == IF isSubstituted THEN tokens ELSE CssKeyed(name, tokens)
+      ts == CssNoSpace(given)
       isWide == Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \in WebStyleWide
-      isSubstituted == CssHasSubstitution(ts)
-      text == CssRawText(CssTrim(tokens))
+      text == CssRawText(CssTrim(given))
       from == [name |-> name, value |-> text]
       parts == IF style.syntax = Absent THEN IF Len(ts) = 1 THEN <<CssRawPart(ts[1])>> ELSE Absent ELSE CssGivenParts(name, ts)
       sides == Len(style.subs)
@@ -81,9 +87,11 @@ CssIsFused(a, b) ==
        [] a.t = "number" -> isName \/ isNumeric \/ Is(b, 37)
        [] a.t = "char" -> CASE a.v \in {35, 45} -> isName \/ isNumeric \/ Is(b, 45) [] a.v = 64 -> isName \/ Is(b, 45) [] a.v \in {43, 46} -> isNumeric [] a.v = 47 -> Is(b, 42) [] OTHER -> FALSE
        [] OTHER -> FALSE
+\* An unquoted URL's text, where what would end it or make it a bad one is escaped.
+CssUrlText(units) == ConcatMap(units, LAMBDA c : IF c <= 32 \/ c = 127 THEN <<92>> \o WebHexText(c) \o <<32>> ELSE IF c \in {34, 39, 40, 41, 92} THEN <<92, c>> ELSE <<c>>)
 CssTokenText(token) ==
   CASE token.t = "space" -> token.raw [] token.t = "ident" -> CssIdentText(token.v) [] token.t = "function" -> CssIdentText(token.v) \o <<40>> \o CssRawText(token.args) \o <<41>>
-    [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> CssStringText(token.v) [] token.t = "url" -> N("url(") \o token.v \o <<41>>
+    [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> CssStringText(token.v) [] token.t = "url" -> N("url(") \o CssUrlText(token.v) \o <<41>>
     [] token.t \in {"hash", "digits"} -> <<35>> \o token.v [] token.t = "char" -> <<token.v>> [] token.t = "percentage" -> token.raw \o <<37>> [] token.t = "dimension" -> token.raw \o token.v
     [] token.t = "number" -> token.raw [] token.t = "at" -> <<64>> \o CssIdentText(token.v) [] OTHER -> <<>>
 \* Four sides without those that repeat their opposites.
@@ -629,7 +637,9 @@ WebStylePutEach(block, found, isImportant) ==
   IF found = <<>> THEN block ELSE WebStylePutEach(WebStylePut(block, Head(found), isImportant), Tail(found), isImportant)
 
 CSSStyleDeclaration_get_cssText(s, this) == IF WebIsComputed(s, this) THEN Ok(s, EmptyStr) ELSE Ok(s, Str(WebStyleText(WebStyleOf(s, this))))
-CSSStyleDeclaration_set_cssText(s, this, v) == IF WebIsComputed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE WebStyleUpdate(s, this, WebStyleBlock(v.value))
+CSSStyleDeclaration_set_cssText(s, this, v) == IF WebIsComputed(s, this) THEN WebThrow(s, "NoModificationAllowedError") ELSE WebStyleUpdate(s, this, IF CssStyledKind(s, this) = "locals" THEN CssLocalBlock(v.value) ELSE WebStyleBlock(v.value))
+\* The kind of the rule that a declaration block is of, or Absent.
+CssStyledKind(s, this) == IF WebIsComputed(s, this) \/ "rule" \notin DOMAIN O(s, this).slots THEN Absent ELSE O(s, O(s, this).slots.rule).slots.k
 CSSStyleDeclaration_count(s, this) == IF WebIsComputed(s, this) THEN Len(CssComputedList(s, this)) ELSE Len(WebStyleOf(s, this))
 CSSStyleDeclaration_at(s, this, i) == Ok(s, Str(IF WebIsComputed(s, this) THEN CssComputedList(s, this)[i + 1] ELSE WebStyleOf(s, this)[i + 1].name))
 CSSStyleDeclaration_get_length(s, this) == Ok(s, IntV(CSSStyleDeclaration_count(s, this)))
@@ -644,17 +654,18 @@ CSSStyleDeclaration_getPropertyPriority(s, this, a) ==
       HasBang(one) == one # Absent /\ one.important
   IN Ok(s, IF \A i \in DOMAIN names : HasBang(WebStyleFind(block, names[i])) THEN SV("important") ELSE EmptyStr)
 CSSStyleDeclaration_setProperty(s, this, a) ==
-  LET kind == IF WebIsComputed(s, this) \/ "rule" \notin DOMAIN O(s, this).slots THEN Absent ELSE O(s, O(s, this).slots.rule).slots.k
+  LET kind == CssStyledKind(s, this)
       name == WebStyleName(a[1].value)
       isDescriptor == kind = "font-face" \/ (kind = "page" /\ name \in DOMAIN CssDescriptorTables["@page"])
       isImportant == WebLower(a[3].value) = N("important")
-      parsed == WebStyleParsed(name, a[2].value)
+      parsed == IF kind = "locals" THEN CssLocalValue(name, CssTokensOf(a[2].value), a[2].value) ELSE WebStyleParsed(name, a[2].value)
       found == IF parsed # Absent /\ CssHasSubstitution(CssTokensOf(a[2].value)) THEN CssKept(parsed, WebStrip(a[2].value)) ELSE parsed
       block == WebStyleOf(s, this)
       next == WebStylePutEach(block, found, isImportant)
   IN CASE WebIsComputed(s, this) -> WebThrow(s, "NoModificationAllowedError")
        [] isDescriptor -> IF isImportant /\ kind = "font-face" THEN Ok(s, Undefined) ELSE CssWriteDescriptor(s, this, name, a[2])
-       [] name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) -> Ok(s, Undefined)
+       [] kind = "locals" /\ isImportant -> Ok(s, Undefined)
+       [] kind # "locals" /\ name \notin DOMAIN WebStyles /\ ~WebIsCustomStyle(name) -> Ok(s, Undefined)
        [] a[2].value = <<>> -> LET r == CSSStyleDeclaration_removeProperty(s, this, a) IN Ok(r.s, Undefined)
        [] a[3].value # <<>> /\ ~isImportant -> Ok(s, Undefined)
        [] found = Absent -> Ok(s, Undefined)

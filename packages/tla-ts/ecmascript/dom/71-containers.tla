@@ -93,8 +93,9 @@ CssContainer(prelude) ==
 CssConditionText(one) == (IF one.name = <<>> THEN <<>> ELSE CssIdentText(one.name)) \o (IF one.name = <<>> \/ one.text = <<>> THEN <<>> ELSE <<32>>) \o one.text
 CssContainerText(conditions) == SvgJoin([i \in DOMAIN conditions |-> CssConditionText(conditions[i])], N(", "))
 \* Whether a rule's queries ask for the size of a container.
+CssAsksSize(rules) == \E i \in DOMAIN rules : (rules[i].k = "container" /\ CssIsSized(rules[i])) \/ CssAsksSize(rules[i].rules)
 CssIsSized(rule) == \E i \in DOMAIN rule.conditions : rule.conditions[i].needs \cap CssSizeFeatures # {}
-CssHasSized(laid) == \E root \in DOMAIN laid : \E i \in DOMAIN laid[root].entries : \E k \in DOMAIN laid[root].entries[i].queries : CssIsSized(laid[root].entries[i].queries[k])
+CssHasSized(laid) == \E root \in DOMAIN laid : (\E i \in DOMAIN laid[root].facts : laid[root].facts[i].k = "function" /\ CssAsksSize(laid[root].facts[i].rules)) \/ \E i \in DOMAIN laid[root].entries : \E k \in DOMAIN laid[root].entries[i].queries : CssIsSized(laid[root].entries[i].queries[k])
 
 \* The sizes that queries can ask of an element: the content width and height, each Absent where its box has no containment on that axis.
 CssContainerAxes(s, cx, target) ==
@@ -147,7 +148,7 @@ CssSizeQuery(s, cx, target, args) ==
       way == IF NumLess(view[2], view[1]) THEN N("landscape") ELSE N("portrait")
       word == WebLower(named[3].v)
       got == CssMediaFeature(named, view)
-  IN IF held = Absent THEN Empty ELSE IF isMissing THEN Empty
+  IN IF held = Absent THEN Empty ELSE IF isMissing \/ CssHasRandom(held) THEN Empty
      ELSE IF named[1].t = "ident" /\ named[1].v = N("orientation") THEN IF Len(named) = 1 THEN TRUE ELSE IF Len(named) # 3 \/ word \notin {N("landscape"), N("portrait")} THEN Empty ELSE word = way
      ELSE IF got = Absent THEN Empty ELSE got.value
 
@@ -155,13 +156,16 @@ CssSizeQuery(s, cx, target, args) ==
 CssStyleValue(s, cx, target, list) ==
   LET ts == CssTrim(list)
       isCustom == Len(ts) = 1 /\ (IF Len(ts) = 1 THEN ts[1].t = "ident" /\ WebIsCustomStyle(ts[1].v) ELSE FALSE)
-      text == IF isCustom THEN CssCustomText(s, cx, target, ts[1].v) ELSE Absent
-      held == IF isCustom THEN IF text = Absent THEN Absent ELSE CssContainerTokens(s, cx, target, CssTokensOf(text)) ELSE CssContainerTokens(s, cx, target, ts)
+      text == IF isCustom THEN CssCustomText(s, cx, target, CssNamedIn(cx.hidden, ts[1].v)) ELSE Absent
+      read == IF isCustom THEN IF text = Absent THEN Absent ELSE CssContainerTokens(s, cx, target, CssTokensOf(text)) ELSE CssContainerTokens(s, cx, target, ts)
+      isRandom == IF read = Absent THEN FALSE ELSE CssHasRandom(read)
+      \* Random functions need an element's own property, which only if() has.
+      held == IF ~isRandom THEN read ELSE IF cx.naming = Absent THEN Absent ELSE CssKeyedEarly(cx.naming, read, 0, TRUE)
       found == {name \in {"number", "percentage", "length", "angle", "time", "frequency", "resolution"} :
                  CssMatchNumber([name |-> name, least |-> Absent, most |-> Absent], CssTrim(held), 1) # <<>>}
       Of(name) ==
         LET part == CssMatchNumber([name |-> name, least |-> Absent, most |-> Absent], CssTrim(held), 1)[1].v[1] IN
-        IF part.t = "math" THEN CssSimplified(part.tree, CssAbsolute).n ELSE CssCanonical(CssAbsolute, part.n, part.unit).n
+        IF part.t = "math" THEN CssSimplified(part.tree, IF isRandom THEN (CssChannelKey(N("random")) :> CssSeed(cx, target)) @@ CssAbsolute ELSE CssAbsolute).n ELSE CssCanonical(CssAbsolute, part.n, part.unit).n
   IN IF held = Absent THEN <<>> ELSE IF Len(CssTrim(held)) # 1 THEN <<>> ELSE [name \in found |-> Of(name)]
 CssStyleRange(s, cx, target, ts) ==
   LET IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
@@ -179,7 +183,8 @@ CssStyleRange(s, cx, target, ts) ==
   IN IF ~isWell \/ kinds = {} THEN FALSE ELSE CssCompare(OpAt(first), a[kind], b[kind]) /\ (first = final \/ CssCompare(OpAt(final), b[kind], c[kind]))
 CssStyleFeature(s, cx, target, one, name) ==
   LET isCustom == WebIsCustomStyle(name)
-      given == CssSubstituted(s, cx, target, one.value, {})
+      got == CssSubstituted(s, cx, target, one.value, {})
+      given == IF ~CssHasRandom(got.ts) THEN got ELSE IF cx.naming = Absent THEN CssUnfit(Absent) ELSE [got EXCEPT !.ts = CssKeyedEarly(cx.naming, @, 0, TRUE)]
       text == WebStrip(CssRawText(given.ts))
       known == WebStyleName(name)
       longhands == IF WebStyles[known].longhands = <<>> THEN <<known>> ELSE CssSortedNames({WebStyles[known].longhands[i] : i \in DOMAIN WebStyles[known].longhands})
@@ -194,11 +199,13 @@ CssStyleFeature(s, cx, target, one, name) ==
         IF found = Absent THEN Absent ELSE IF found.value \in WebStyleWide THEN Wide(sub, found.value) ELSE CssComputedText(s, cx, target, sub, found.value, base)
       isRolled == CssIsWord(CssNoSpace(given.ts), 1, N("revert")) \/ CssIsWord(CssNoSpace(given.ts), 1, N("revert-layer"))
       now == CssCustomText(s, cx, target, name)
-      registered == CssRegistration(cx, name)
+      registered == CssRegisteredAt(cx, name)
       syntax == IF registered = Absent THEN Empty ELSE registered.node
       Typed(ts) == LET typed == CssTyped(s, cx, target, syntax, ts, Absent) IN IF typed.ok THEN CssRawText(typed.ts) ELSE Absent
-      initial == IF registered = Absent THEN Absent ELSE IF registered.initial = Absent THEN Absent ELSE Typed(CssTokensOf(registered.initial))
-      above == IF parent = Absent THEN initial ELSE CssCustomText(s, cx, parent, name)
+      first == CssLocalFirst(s, cx, target, name, {})
+      initial == IF (IF cx.env = Absent THEN FALSE ELSE CssIsLocal(cx.env, name)) THEN IF first.ok THEN CssRawText(first.ts) ELSE Absent ELSE IF registered = Absent THEN Absent ELSE IF registered.initial = Absent THEN Absent ELSE Typed(CssTokensOf(registered.initial))
+      over == CssAbove(s, cx, target, name, {})
+      above == IF cx.env # Absent THEN IF over.ok THEN CssRawText(over.ts) ELSE Absent ELSE IF parent = Absent THEN initial ELSE CssCustomText(s, cx, parent, name)
       wide == WebLower(text)
       isInherited == registered = Absent \/ (IF registered = Absent THEN TRUE ELSE registered.inherits)
       asked == CASE wide = N("initial") -> initial [] wide = N("inherit") -> above [] wide = N("unset") -> IF isInherited THEN above ELSE initial [] OTHER -> Typed(given.ts)
@@ -213,8 +220,8 @@ CssStyleQuery(s, cx, target, tokens) ==
       name == IF one # Absent THEN one.name ELSE ts[1].v
   IN CASE ts = <<>> -> Absent
        [] (one # Absent \/ isName) /\ ~WebIsCustomStyle(name) /\ WebStyleName(name) \notin DOMAIN WebStyles -> Empty
-       [] one # Absent -> CssStyleFeature(s, cx, target, one, one.name)
-       [] isName -> CssStyleFeature(s, cx, target, Absent, ts[1].v)
+       [] one # Absent -> CssStyleFeature(s, cx, target, one, CssNamedIn(cx.hidden, one.name))
+       [] isName -> CssStyleFeature(s, cx, target, Absent, CssNamedIn(cx.hidden, ts[1].v))
        [] CssIsMarked(ts) -> CssStyleRange(s, cx, target, ts)
        [] OTHER -> CssCondition(ts, LAMBDA token : IF token.t = "block" THEN CssStyleQuery(s, cx, target, token.args) ELSE Empty)
 
@@ -225,7 +232,7 @@ CssContainerTest(s, cx, target, ts) ==
       [] CssIsCondition(inner) -> CssContainerTest(s, cx, target, inner)
       [] OTHER -> CssSizeQuery(s, cx, target, token.args))
 \* A rule's queries hold for a node where one of them does, each for the nearest container from the node up that supports all it asks for.
-CssContainerMet(s, cx, rule, node) == \E i \in DOMAIN rule.conditions : CssContainerHolds(s, cx, rule.conditions[i], node)
+CssContainerMet(s, cx, rule, node) == \E i \in DOMAIN rule.conditions : CssContainerHolds(s, IF cx.naming = Absent /\ cx.asker = Absent /\ cx.tree = Absent THEN cx ELSE [cx EXCEPT !.naming = Absent, !.asker = Absent, !.tree = Absent], rule.conditions[i], node)
 CssContainerHolds(s, cx, one, node) ==
   LET target == CssPlainTarget(node)
       names == Range(WebSplit(CssComputed(s, cx, target, N("container-name")), 1, 1, <<>>))

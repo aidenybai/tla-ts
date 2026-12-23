@@ -148,6 +148,7 @@ HTMLElement_get_scrollParent(s, this) ==
   LET got == ViewOf(s, this) IN Ok(got.s, IF got.own = <<>> \/ this = WebDocumentElement(s, got.doc) \/ this = WebBody(s, got.doc) THEN Null ELSE ViewScrollParent(got.s, got, this, this))
 
 \* The used value of a size, a margin, a padding or an inset (CSSOM §9), from its computed text.
+ViewSticksTo(got, node) == LET holder == ViewHolder(got.s, got, node) IN IF holder = Null THEN holder ELSE IF ViewIsScroller(got, holder) THEN holder ELSE ViewSticksTo(got, holder)
 ViewUsed(got, node, name, text) ==
   LET own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k # "marker")
       box == own[1]
@@ -156,11 +157,19 @@ ViewUsed(got, node, name, text) ==
       lines == IF holder = Null THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : one.node = holder /\ one.k = "inline")
       frame == ViewFrameOf(got, holder)
       isAway == v[N("position")] \in {N("absolute"), N("fixed")}
+      isHeld == IF box.k = "box" THEN "away" \in DOMAIN box ELSE FALSE
+      Lined == LET mode == LayoutValues(got, holder)[N("writing-mode")]
+                   there == ModeWay(N("horizontal-tb"), mode)
+               IN ModeBounds(ModeWay(mode, N("horizontal-tb")), LayoutInlinePort(ModeValues(there, LayoutValues(got, holder)), ModeFrags(there, lines)))
+      \* Percentages of a sticky box's insets are of the scrollport that it sticks to (CSS Positioned Layout 3 §3.1).
+      sticks == ViewSticksTo(got, node)
+      stuckIn == IF sticks = Null THEN <<got.view[1], got.view[2]>> ELSE LET outer == ViewFrameOf(got, sticks) IN <<outer.w - outer.border[2] - outer.border[4], outer.h - outer.border[1] - outer.border[3]>>
       pads == holder # Null /\ ~isAway
       Edge(i) == IF holder = Null THEN 0 ELSE frame.border[i] + (IF pads THEN frame.padding[i] ELSE 0)
       isView == holder = Null
-      port == IF isView THEN <<0 - got.scroll[1], 0 - got.scroll[2], got.view[1] - got.scroll[1], got.view[2] - got.scroll[2]>>
-              ELSE IF lines # <<>> THEN LayoutInlinePort(got, holder, lines)
+      port == IF isHeld THEN <<box.x - box.margin[4] - box.away[4], box.y - box.margin[1] - box.away[1], box.x + box.w + box.margin[2] + box.away[2], box.y + box.h + box.margin[3] + box.away[3]>>
+              ELSE IF isView THEN <<0 - got.scroll[1], 0 - got.scroll[2], got.view[1] - got.scroll[1], got.view[2] - got.scroll[2]>>
+              ELSE IF lines # <<>> THEN Lined
               ELSE <<frame.x + Edge(4) - frame.scroll[1], frame.y + Edge(1) - frame.scroll[2], frame.x + frame.w - Edge(2) - frame.scroll[1], frame.y + frame.h - Edge(3) - frame.scroll[2]>>
       base == port[3] - port[1]
       \* Percentages of margins and padding are of the line length around the box, which its fragment knows where it has one.
@@ -183,7 +192,7 @@ ViewUsed(got, node, name, text) ==
                  [] FetchStarts(name, N("padding-")) -> IF isRow THEN Absent ELSE IF isShare THEN box.padding[Side(N("padding-"))] ELSE edges.padding[Side(N("padding-"))]
                  [] isAway -> IF Inset(Side(<<>>)) # Absent THEN Inset(Side(<<>>)) ELSE Placed(Side(<<>>))
                  [] v[N("position")] = N("relative") -> Moved(Side(<<>>))
-                 [] OTHER -> Inset(Side(<<>>))
+                 [] OTHER -> LET side == Side(<<>>) IN LayoutOfSide(v, <<>>, LayoutSides[side], <<>>, IF side \in {1, 3} THEN stuckIn[2] ELSE stuckIn[1])
       zoom == v[N("-zoom")]
   IN IF own = <<>> THEN text ELSE IF units = Absent THEN text ELSE CssNumberText(IF zoom = OneNum THEN LayoutNum(units) ELSE NumDiv(LayoutNum(units), zoom)) \o N("px")
 

@@ -382,9 +382,9 @@ GridReady(g, box, item, plan, i, heights) ==
       edges == GridEdges(item, 0)
       settled == LayoutSettled(item, Absent, tall)
       room == [g EXCEPT !.across = tall]
-      filled == FlexClamp(g, settled, edges, 2, <<Absent, tall>>, LayoutMax(tall - FlexExtra(edges)[2] - FlexSpace(FlexMargins(edges, 2)), 0))
+      filled == FlexClamp(g, settled, edges, 2, <<Absent, tall>>, FlexCalced(settled, edges, 2, <<Absent, tall>>, LayoutMax(tall - FlexExtra(edges)[2] - FlexSpace(FlexMargins(edges, 2)), 0)))
   IN IF ~isKnown THEN [g |-> g, item |-> item] ELSE IF ~ModeIsCrossed(item) \/ item.display = N("embedded") THEN [g |-> g, item |-> settled] ELSE IF ~GridIsStretched(box, item, edges, 2) THEN [g |-> room, item |-> settled]
-     ELSE [g |-> room, item |-> [settled EXCEPT !.v = (N("height") :> CssNumberText(LayoutNum(filled)) \o N("px")) @@ (N("box-sizing") :> N("content-box")) @@ @]]
+     ELSE [g |-> room, item |-> [settled EXCEPT !.v = (N("height") :> CssNumberText(LayoutNum(filled)) \o N("px")) @@ (N("box-sizing") :> N("content-box")) @@ LayoutUncalced(settled.v, {N("height")}) @@ @]]
 \* Whether some of a grid's tracks can have more than one size.
 GridIsLoose(tracks) == \E i \in DOMAIN tracks : tracks[i].most.k # "fixed" \/ tracks[i].least.k # "fixed" \/ (IF tracks[i].most.k = tracks[i].least.k THEN tracks[i].least.n < tracks[i].most.n ELSE TRUE)
 GridAcross(g, box, given, plan, heights) ==
@@ -428,7 +428,7 @@ GridWide(g, box, item, edges, width) ==
       asked == FlexAsked(g, item, edges, 1, <<width, Absent>>)
       span == LayoutSpan(g, item)
       size == CASE item.display = N("embedded") -> LayoutEmbeddedSize(g, item, edges, width, Absent).w [] asked # Absent -> asked
-                [] GridIsStretched(box, item, edges, 1) -> free [] OTHER -> LayoutMin(LayoutMax(span[1], free), span[2])
+                [] OTHER -> FlexCalced(item, edges, 1, <<width, Absent>>, IF GridIsStretched(box, item, edges, 1) THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2]))
   IN IF item.display = N("embedded") THEN size ELSE FlexClamp(g, item, edges, 1, <<width, Absent>>, size)
 \* Lays a grid's content out in its content box. A height that depends on its rows settles the percentages in them afterwards (§7.2.1).
 LayoutGrid(g, box, x, y, w, given, floats) ==
@@ -493,11 +493,11 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
             free == LayoutMax(rows[2] - own[2] - FlexSpace(FlexMargins(edges, 2)), 0)
             \* An image stretches only when it's told to, and its other size follows (§6.2).
             Told(axis) == GridAlign(box, item, axis).word \in (IF "isFilling" \in DOMAIN item THEN {N("stretch"), N("normal")} ELSE {N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0 /\ item.v[FlexSideNames[axis]] = N("auto")
-            Fitted(axis) == IF ~Told(axis) THEN <<>> ELSE FlexSideNames[axis] :> CssNumberText(LayoutNum(LayoutMax(room[axis] - own[axis] - FlexSpace(FlexMargins(edges, axis)), 0))) \o N("px")
+            Fitted(axis) == IF ~Told(axis) THEN <<>> ELSE FlexSideNames[axis] :> CssNumberText(LayoutNum(FlexCalced(item, edges, axis, room, LayoutMax(room[axis] - own[axis] - FlexSpace(FlexMargins(edges, axis)), 0)))) \o N("px")
             fitted == Fitted(1) @@ Fitted(2)
-            told == IF fitted = <<>> THEN item ELSE [item EXCEPT !.v = fitted @@ (N("box-sizing") :> N("content-box")) @@ @]
+            told == IF fitted = <<>> THEN item ELSE [item EXCEPT !.v = fitted @@ (N("box-sizing") :> N("content-box")) @@ LayoutUncalced(item.v, DOMAIN fitted) @@ @]
             size == IF item.display = N("embedded") THEN LET used == LayoutEmbeddedSize(g, told, edges, room[1], room[2]) IN <<used.w, used.h>>
-                    ELSE <<one.w, IF isTall THEN FlexClamp(g, item, edges, 2, room, free) ELSE IF asked # Absent THEN FlexClamp(g, item, edges, 2, room, asked) ELSE one.h>>
+                    ELSE <<one.w, IF isTall THEN FlexClamp(g, item, edges, 2, room, FlexCalced(item, edges, 2, room, free)) ELSE IF asked # Absent THEN FlexClamp(g, item, edges, 2, room, asked) ELSE one.h>>
             Offset(axis) ==
               LET margins == FlexMargins(edges, axis)
                   spare == room[axis] - size[axis] - own[axis] - FlexSpace(margins)
@@ -521,7 +521,7 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
             sidesDown == Margins(2)
             spot == plan.placement.placed[i]
         IN [frags |-> acc.frags \o LayoutMargined(moved.frags, <<sidesDown[1], sidesAcross[2], sidesDown[2], sidesAcross[1]>>), pending |-> acc.pending \o moved.pending,
-            marks |-> Append(acc.marks, [group |-> CASE one.leans[2].side = "low" -> "first" [] one.leans[2].side = "high" -> "last" [] OTHER -> "none", first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom), from |-> spot[2][1], to |-> spot[2][2], col |-> spot[1][1]])]
+            marks |-> Append(acc.marks, [group |-> CASE one.leans[2].side = "low" -> "first" [] one.leans[2].side = "high" -> "last" [] OTHER -> "none", first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom), from |-> spot[2][1], to |-> spot[2][2] - 1, col |-> spot[1][1]])]
       put == WebFold(Settled, [frags |-> <<>>, pending |-> <<>>, marks |-> <<>>], GridUpTo(Len(items)))
       \* The baselines come from the items of the first and last rows that have any, by column (§10.6).
       Based(own) ==

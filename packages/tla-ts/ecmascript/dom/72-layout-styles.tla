@@ -33,7 +33,7 @@ LayoutKnown(s, cx, target) ==
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> (N("-zoom") :> zoom) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> (N("-zoom") :> zoom) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)

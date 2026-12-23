@@ -6,7 +6,7 @@ MotionMoveOf(s, anim, isInclusive) ==
       place == MotionPlaceOf(s, anim, isInclusive)
       frames == MotionReachedFrames(s, anim, effect.frames)
       names == UNION {UNION {{one.name : one \in Range(frames[i].values[k].list)} : k \in DOMAIN frames[i].values} : i \in DOMAIN frames}
-  IN [anim |-> anim, isOwn |-> slots.owner # Absent, easing |-> IF slots.class = "animation" /\ slots.effect = slots.made THEN slots.easing ELSE N("linear"), frames |-> frames, names |-> names, progress |-> place.progress, index |-> place.index, composite |-> effect.composite, isBuilt |-> effect.iterationComposite = N("accumulate"), isFirm |-> slots.class = "transition" /\ slots.owner # Absent]
+  IN [anim |-> anim, isOwn |-> slots.owner # Absent, isKeyed |-> slots.class = "animation", easing |-> IF slots.class = "animation" /\ slots.effect = slots.made THEN slots.easing ELSE N("linear"), frames |-> frames, names |-> names, progress |-> place.progress, index |-> place.index, composite |-> effect.composite, isBuilt |-> effect.iterationComposite = N("accumulate"), isFirm |-> slots.class = "transition" /\ slots.owner # Absent]
 MotionIsIn(s, doc, anim) ==
   LET slots == O(s, anim).slots IN
   IF slots.effect = Null \/ slots.replace = "removed" THEN FALSE ELSE LET target == O(s, slots.effect).slots.target IN IF target = Null THEN FALSE ELSE O(s, target).slots.doc = doc /\ MotionIsInEffect(s, anim)
@@ -39,7 +39,7 @@ MotionOn(cx, target, name) ==
 \* An important declaration beats every animation but a transition.
 MotionWinning(moves, candidates) == IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF Head(candidates).key[1] < 4 THEN moves ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
 \* A keyframe's declaration as a candidate above the ones of the cascade, for the keywords that roll back.
-MotionRival(d) == [d |-> d, base |-> Absent, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
+MotionRival(d) == [d |-> d, base |-> Absent, tree |-> IF "tree" \in DOMAIN d THEN d.tree ELSE Absent, names |-> <<>>, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
 \* The keys of a move for a property that any of the names set. Within a keyframe a longhand counts before
 \* a shorthand, one with fewer longhands before others, and a physical property before a logical one (§5.3.3).
 MotionPicked(move, names) ==
@@ -58,6 +58,7 @@ MotionComputed(s, cx, target, name, candidates, moves, steady) ==
       Step(under, move) == LET keys == MotionPicked(move, Names(move)) IN MotionBlend(name, Absent, move, [i \in DOMAIN keys |-> keys[i] @@ [value |-> Value(keys[i].d)]] \o <<>>, under)
   IN TweenShown(s, cx, target, name, Absent, WebFold(Step, Of(steady), MotionWinning(moves, candidates)))
 \* The value that a move gives a property over the one under it, from its keys, each with a value.
+MotionIsOpen(keys) == IF keys = <<>> THEN TRUE ELSE NumLess(PosZero, keys[1].offset) \/ NumLess(keys[Len(keys)].offset, OneNum) \/ \E i \in DOMAIN keys : keys[i].composite # N("replace")
 MotionBlend(name, node, move, given, under) ==
   LET Mix(way, a, b) == TweenGo(name, node, way, a, b)
       Edge(offset) == [offset |-> offset, easing |-> move.easing, composite |-> N("replace"), value |-> under]
