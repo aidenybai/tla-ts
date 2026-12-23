@@ -52,7 +52,8 @@ export const findTupleLemma = (operator: string | undefined, operands: readonly 
   const sizes = operands.map((operand) =>
     isFunction(operand) ? getSequenceElements(operand)?.length : undefined,
   );
-  const [first, second] = sizes;
+  const first = sizes.at(0);
+  const second = sizes.at(1);
   if (first === undefined) return undefined;
   if (operator === "\\o" && second !== undefined && first + second > 0) {
     return getConcatenation(first, second);
