@@ -242562,25 +242562,136 @@ index 991b7dd..269626a 100644
     project: "js-sdsl",
     title: "Vector skipped the next element after erasing by iterator",
     summary:
-      "On `new Vector([10, 20, 30, 40])`, `eraseElementByIterator(find(20))` returned an iterator pointing to `40` instead of `30`.",
+      "Removing `20` from `new Vector([10, 20, 30, 40])` with `eraseElementByIterator` returned an iterator pointing to `40`. The next element was `30`.",
     example:
-      "A loop that resumes at the [next iterator promised by the base class](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L208-L218) skips an element after each erasure. Erasing the last element of a `Vector` returns an iterator past `end()`. `Deque.eraseElementByIterator` also skips an element and throws a `RangeError` when erasing the last one. `LinkList` returns the correct iterator.",
+      "A loop that resumes at the [next iterator promised by the base class](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L208-L218) skips `30`. Removing the last element leaves the iterator past `end()` in `Vector` and throws a `RangeError` in [the Deque implementation](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/SequentialContainer/Deque.ts#L314-L319).\n\nThe same four values hide the error in `Deque`. A [separate shift bug](https://github.com/js-sdsl/js-sdsl/issues/213) leaves `[10, 30, 30]`. The iterator points to the second `30`, so checking the value alone misses the skip.",
     cause:
-      "`Vector` and `Deque` advanced the forward iterator even though erasing an element shifts its successor into the same index. `Vector` advanced before erasing and `Deque` advanced afterward. The fix advances only reverse iterators, whose next element sits at the lower index.",
+      "Removing an element shifts its successor into the same index. `Vector` advanced the iterator before removing the element. `Deque` advanced it afterward. The patch keeps the index for forward iterators and moves reverse iterators back one index. It also corrects the [shift in Deque](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/SequentialContainer/Deque.ts#L275-L295) so each remaining element moves one slot.",
     action: "eraseByIterator()",
     observation: "next",
     actual: 40,
     expected: 30,
     invariant: "returnsNextIterator",
     property:
-      "`eraseByIterator` removes `20` from the `Vector` `[10, 20, 30, 40]` with `eraseElementByIterator`. `returnsNextIterator` requires the returned iterator's `pointer` to be `30`.",
+      "Each action starts with `[10, 20, 30, 40]`. After removing `20`, `returnsNextIterator` checks that `Vector` points to `30` and `Deque` points to the second element of `[10, 30, 40]`. In reverse order, removing `30` should leave both iterators pointing to `20`.",
     trace:
-      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ next = 0\n\nState 2: <eraseByIterator>\n/\\ tested = TRUE\n/\\ next = 40",
-    states: 2,
-    model:
-      'import { Vector } from "./module.js";\n\nlet tested = false;\nlet next = 0;\n\nexport const eraseByIterator = () => {\n  tested = true;\n  const vector = new Vector([10, 20, 30, 40]);\n  next = vector.eraseElementByIterator(vector.find(20)).pointer;\n};\n\nexport const returnsNextIterator = () => !tested || next === 30;\n',
-    patch:
-      "diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts\nindex 991b7dd..b78864d 100644\n--- a/src/container/SequentialContainer/Deque.ts\n+++ b/src/container/SequentialContainer/Deque.ts\n@@ -314,7 +314,7 @@ class Deque<T> extends SequentialContainer<T> {\n   eraseElementByIterator(iter: DequeIterator<T>) {\n     const _node = iter._node;\n     this.eraseElementByPos(_node);\n-    iter = iter.next();\n+    if (iter.iteratorType === IteratorType.REVERSE) iter = iter.next();\n     return iter;\n   }\n   find(element: T) {\ndiff --git a/src/container/SequentialContainer/Vector.ts b/src/container/SequentialContainer/Vector.ts\nindex 8a44faa..77ceb96 100644\n--- a/src/container/SequentialContainer/Vector.ts\n+++ b/src/container/SequentialContainer/Vector.ts\n@@ -85,8 +85,8 @@ class Vector<T> extends SequentialContainer<T> {\n   }\n   eraseElementByIterator(iter: VectorIterator<T>) {\n     const _node = iter._node;\n-    iter = iter.next();\n     this.eraseElementByPos(_node);\n+    if (iter.iteratorType === IteratorType.REVERSE) iter = iter.next();\n     return iter;\n   }\n   pushBack(element: T) {\n",
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ next = 0\n/\\ dequeTested = FALSE\n/\\ keptPosition = FALSE\n/\\ items = ""\n/\\ reverse = ""\n\nState 2: <eraseByIterator>\n/\\ tested = TRUE\n/\\ next = 40\n/\\ dequeTested = FALSE\n/\\ keptPosition = FALSE\n/\\ items = ""\n/\\ reverse = ""',
+    states: 8,
+    model: `import { Deque, Vector } from "./module.js";
+
+let tested = false;
+let next = 0;
+let dequeTested = false;
+let keptPosition = false;
+let items = "";
+let reverse = "";
+
+export const eraseByIterator = () => {
+  tested = true;
+  const vector = new Vector([10, 20, 30, 40]);
+  next = vector.eraseElementByIterator(vector.find(20)).pointer;
+};
+
+export const eraseFromDeque = () => {
+  dequeTested = true;
+  const deque = new Deque([10, 20, 30, 40]);
+  const result = deque.eraseElementByIterator(deque.find(20));
+  keptPosition = result.equals(deque.begin().next());
+  items = [...deque].join(",");
+};
+
+export const eraseInReverse = () => {
+  const vector = new Vector([10, 20, 30, 40]);
+  const deque = new Deque([10, 20, 30, 40]);
+  const first = vector.eraseElementByIterator(vector.rBegin().next());
+  const second = deque.eraseElementByIterator(deque.rBegin().next());
+  reverse = first.pointer + "," + second.pointer;
+};
+
+export const returnsNextIterator = () =>
+  (!tested || next === 30) &&
+  (!dequeTested || (keptPosition && items === "10,30,40")) &&
+  (reverse === "" || reverse === "20,20");
+`,
+    patch: `diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts
+index 991b7dd..34cd4e9 100644
+--- a/src/container/SequentialContainer/Deque.ts
++++ b/src/container/SequentialContainer/Deque.ts
+@@ -277,19 +277,25 @@ class Deque<T> extends SequentialContainer<T> {
+     if (pos === 0) this.popFront();
+     else if (pos === this._length - 1) this.popBack();
+     else {
+-      const length = this._length - 1;
+       let {
+         curNodeBucketIndex: curBucket,
+         curNodePointerIndex: curPointer
+       } = this._getElementIndex(pos);
+-      for (let i = pos; i < length; ++i) {
+-        const {
+-          curNodeBucketIndex: nextBucket,
+-          curNodePointerIndex: nextPointer
+-        } = this._getElementIndex(pos + 1);
+-        this._map[curBucket][curPointer] = this._map[nextBucket][nextPointer];
+-        curBucket = nextBucket;
+-        curPointer = nextPointer;
++      let bucket = this._map[curBucket];
++      const end = this._bucketSize - 1;
++      // The tail can wrap around to an earlier slot in the same bucket.
++      while (curBucket !== this._last || curPointer > this._curLast) {
++        for (let i = curPointer; i < end; ++i) {
++          bucket[i] = bucket[i + 1];
++        }
++        if (++curBucket === this._bucketNum) curBucket = 0;
++        const nextBucket = this._map[curBucket];
++        bucket[end] = nextBucket[0];
++        bucket = nextBucket;
++        curPointer = 0;
++      }
++      for (let i = curPointer; i < this._curLast; ++i) {
++        bucket[i] = bucket[i + 1];
+       }
+       this.popBack();
+     }
+@@ -312,10 +318,8 @@ class Deque<T> extends SequentialContainer<T> {
+     return this._length;
+   }
+   eraseElementByIterator(iter: DequeIterator<T>) {
+-    const _node = iter._node;
+-    this.eraseElementByPos(_node);
+-    iter = iter.next();
+-    return iter;
++    this.eraseElementByPos(iter._node);
++    return iter.iteratorType === IteratorType.REVERSE ? iter.next() : iter;
+   }
+   find(element: T) {
+     for (let i = 0; i < this._length; ++i) {
+diff --git a/src/container/SequentialContainer/Vector.ts b/src/container/SequentialContainer/Vector.ts
+index 8a44faa..8f36b4d 100644
+--- a/src/container/SequentialContainer/Vector.ts
++++ b/src/container/SequentialContainer/Vector.ts
+@@ -2,6 +2,7 @@ import SequentialContainer from './Base';
+ import { initContainer, IteratorType } from '@/container/ContainerBase';
+ import { RandomIterator } from '@/container/SequentialContainer/Base/RandomIterator';
+ import $checkWithinAccessParams from '@/utils/checkParams.macro';
++import { throwIteratorAccessError } from '@/utils/throwError';
+\x20
+ class VectorIterator<T> extends RandomIterator<T> {
+   container: Vector<T>;
+@@ -84,10 +85,9 @@ class Vector<T> extends SequentialContainer<T> {
+     return this._length;
+   }
+   eraseElementByIterator(iter: VectorIterator<T>) {
+-    const _node = iter._node;
+-    iter = iter.next();
+-    this.eraseElementByPos(_node);
+-    return iter;
++    if (iter._node < 0 || iter._node >= this._length) throwIteratorAccessError();
++    this.eraseElementByPos(iter._node);
++    return iter.iteratorType === IteratorType.REVERSE ? iter.next() : iter;
+   }
+   pushBack(element: T) {
+     this._vector.push(element);
+`,
   },
   {
     name: "jsonparse",
@@ -244841,7 +244952,7 @@ diff --git a/test/latlon-spherical-tests.js b/test/latlon-spherical-tests.js
     example:
       'Add `"a"` with `addNode`, then add an edge from `"b"` to `"c"`. The [function documentation](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6) says the clone preserves node references. Since `graph.nodes` contains `"a"`, the clone should include it even though it has no edges.',
     cause:
-      '`cloneGraph` created nodes only when it copied an edge. No edge touches `"a"`, so the clone lost that node.\n\nThe patch copies edges in the same order as before. If the clone has fewer nodes than the source, it calls [Graph.addNode](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/Graph.ts#L29-L42) for each source node. That adds only the missing nodes. Each gets its own empty set of neighbors.\n\nThe clone lists `"b"`, `"c"`, then `"a"`. Keeping the old order for connected nodes preserves which path wins a tie in the graphs we tested. The patch leaves two other behaviors unchanged. The clone still drops zero weights and falsy edge properties.\n\nCopying one isolated node took 24% and 33% more CPU time than returning an empty graph. Copying the three nodes in this example took about 12% more in both runs. These are median changes over 20 paired rounds per run in Node 26.15.1.',
+      '`cloneGraph` created nodes only when it copied an edge. No edge touches `"a"`, so the clone lost that node.\n\nThe patch copies edges in the same order as before. If the clone has fewer nodes than the source, it calls [Graph.addNode](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/Graph.ts#L29-L42) for each source node. That adds only the missing nodes. Each gets its own empty set of neighbors.\n\nThe clone lists `"b"`, `"c"`, then `"a"`. In 5,760 tests with tied paths, the revised clone picked the same route as the original clone. The patch leaves two other behaviors unchanged. The clone still drops zero weights and falsy edge properties.\n\nCopying all three nodes took 6% to 13% more CPU time than copying only two. Copying a lone node took 18% to 25% more than returning an empty graph. In the six examples where the original clone already contained every node, CPU time fell by 4% to 17%. Each comparison uses the median of 24 paired rounds in each of two runs with Node 26.15.1.',
     action: "cloneLoneNode()",
     observation: "nodeCount",
     actual: 2,
@@ -246474,9 +246585,9 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`render(parse('.café a'))` returned `.caf\\e9 a`. CSS reads that string as one class named `caféa`, so the descendant `a` is gone. `render(parse('.cafe a'))` returns `.cafe a`.",
     example:
-      "A space that ends a [hex escape](https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point) cannot also separate a descendant selector. The [README](https://github.com/mdevils/css-selector-parser/blob/764df0c40a9df3d056ea1bde28ffbb3c163ffbdd/README.md#L18) promises two-way conversion, but reparsing `.caf\\e9 a` leaves one rule with no nested rule. The same loss occurs for `#日本 a` and `é b` and can affect any class, ID, tag or pseudo-element name ending in a hex escape. Explicit combinators such as `>`, `+` and `~` survive.",
+      "A space that ends a [hex escape](https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point) cannot also separate a descendant selector. The [project README](https://github.com/mdevils/css-selector-parser/blob/764df0c40a9df3d056ea1bde28ffbb3c163ffbdd/README.md#L18) promises two-way conversion. Reparsing `.caf\\e9 a` leaves just one rule. The same loss occurs for `#日本 a` and `é b`. In Chromium and Firefox, the rendered selector matched an unrelated element with class `caféa`. The corrected selector matched the link inside `.café`. Explicit combinators such as `>`, `+` and `~` still work.",
     cause:
-      "`escapeIdentifier` ends each hex escape with a space and trims the last one. `render` then joins a nested rule that has no combinator with a single space, which the escape consumes. The patch adds a second space in `render` when the text before a descendant rule ends in a hex escape.",
+      "`escapeIdentifier` trims the space after the last hex escape. When `render` adds one space before a descendant, the escape consumes it. The patch adds a second space only after a hex escape. It counts consecutive backslashes before the hex digits. An even count represents literal backslashes, so one space still separates the selectors.",
     action: "checkNonAsciiAncestor()",
     observation: "compounds",
     actual: 1,
@@ -246489,8 +246600,49 @@ const STUDIES_17: NpmStudy[] = [
     states: 2,
     model:
       'import { createParser, render } from "./module.js";\n\nlet tested = false;\nlet compounds = 0;\n\nconst countCompoundsAfterRoundTrip = (selector: string) => {\n  let rule = createParser()(render(createParser()(selector))).rules[0].nestedRule;\n  let count = 1;\n  while (rule) {\n    count++;\n    rule = rule.nestedRule;\n  }\n  return count;\n};\n\nexport const checkNonAsciiAncestor = () => {\n  tested = true;\n  compounds = countCompoundsAfterRoundTrip(".caf" + String.fromCodePoint(0xe9) + " a");\n};\n\nexport const checkAsciiAncestor = () => {\n  tested = true;\n  compounds = countCompoundsAfterRoundTrip(".cafe a");\n};\n\nexport const descendantSurvivesRoundTrip = () => !tested || compounds === 2;',
-    patch:
-      "diff --git a/src/render.ts b/src/render.ts\nindex aafc779..a30f0b5 100644\n--- a/src/render.ts\n+++ b/src/render.ts\n@@ -14,6 +14,19 @@ function renderNamespace(namespace: AstNamespaceName | AstWildcardNamespace | As\n     throw new Error(`${errorPrefix}Unknown namespace type: ${(namespace as {type: string}).type}.`);\n }\n \n+function endsWithHexEscape(s: string) {\n+    const last = s.length - 1;\n+    let i = last;\n+    while (i >= 0 && last - i < 6) {\n+        const code = s.charCodeAt(i);\n+        if (!((code >= 48 && code <= 57) || (code >= 97 && code <= 102))) {\n+            break;\n+        }\n+        i--;\n+    }\n+    return i < last && s.charCodeAt(i) === 92;\n+}\n+\n function renderSubstitution(sub: AstSubstitution) {\n     return `$${escapeIdentifier(sub.name)}`;\n }\n@@ -67,6 +80,9 @@ export function render(entity: AstEntity): string {\n             result += render(item);\n         }\n         if (nestedRule) {\n+            if (!nestedRule.combinator && endsWithHexEscape(result)) {\n+                result += ' ';\n+            }\n             result += ` ${render(nestedRule)}`;\n         }\n         return result;\n",
+    patch: `diff --git a/src/render.ts b/src/render.ts
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -1,5 +1,5 @@
+ import {AstEntity, AstNamespaceName, AstNoNamespace, AstSubstitution, AstWildcardNamespace} from './ast.js';
+-import {escapeIdentifier, escapeString} from './utils.js';
++import {escapeIdentifier, escapeString, isHex, maxHexLength} from './utils.js';
+\x20
+ const errorPrefix = \`css-selector-parser render error: \`;
+\x20
+@@ -12,6 +12,21 @@
+         return '|';
+     }
+     throw new Error(\`\${errorPrefix}Unknown namespace type: \${(namespace as {type: string}).type}.\`);
++}
++
++function endsWithHexEscape(value: string) {
++    let start = value.length;
++    while (value.length - start < maxHexLength && isHex(value.charAt(start - 1))) {
++        start--;
++    }
++    if (start === value.length) {
++        return false;
++    }
++    let backslashes = 0;
++    while (value.charAt(start - backslashes - 1) === '\\\\') {
++        backslashes++;
++    }
++    return backslashes % 2 === 1;
+ }
+\x20
+ function renderSubstitution(sub: AstSubstitution) {
+@@ -67,6 +82,9 @@
+             result += render(item);
+         }
+         if (nestedRule) {
++            if (!nestedRule.combinator && endsWithHexEscape(result)) {
++                result += ' ';
++            }
+             result += \` \${render(nestedRule)}\`;
+         }
+         return result;
+`,
   },
   {
     name: "css-selector-parser",
@@ -253502,9 +253654,9 @@ index e55b37e..8ef6785 100644
     summary:
       "In `n2words/hu-HU`, `toCardinal(1001001)` returned `egymillió-ezeregy` instead of `egymillió-ezer-egy`. The hyphen went missing when the remainder after the millions was 1,001 to 1,999.",
     example:
-      "Compare a report of 1,001 visits with one of 1,001,001 visits. Under [Rule 291(a) of the Hungarian spelling rules](https://www.helyesiras.mta.hu/helyesiras/default/akh), 1,001 is a single word. Above 2,000, hyphens separate nonzero groups of three digits, so 1,001,001 needs two hyphens. The [cardinal converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/hu-HU.js#L261-L267) has [examples for thousands and millions](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/hu-HU.js#L55-L72) that illustrate this convention.",
+      "Compare a report of 1,001 visits with one of 1,001,001 visits. Under [Rule 291(a) of the Hungarian spelling rules](https://www.helyesiras.mta.hu/helyesiras/default/akh#291a), 1,001 is a single word. Above 2,000, hyphens separate nonzero groups of three digits, so 1,001,001 needs two hyphens. The [Hungarian spelling service](https://www.helyesiras.mta.hu/helyesiras/default/numerals?q=1001001) gives `egymillió-ezer-egy`. The [cardinal converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/hu-HU.js#L261-L267) has [examples for thousands and millions](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/hu-HU.js#L55-L72) that illustrate this convention.",
     cause:
-      "`bigNumberToCardinal` passes the remainder to the same formatter used for a standalone number. The thousands formatter applies the 2,000 threshold to that remainder alone. The patch passes a flag when a larger scale precedes the remainder so that the formatter keeps the separator between thousands and units.",
+      "`bigNumberToCardinal` passes the remainder to the same formatter used for a standalone number. The thousands formatter applies the 2,000 threshold to that remainder alone. The patch passes a flag when a larger scale precedes the remainder so that the formatter keeps the separator between thousands and units. The [newer thousands formatter](https://github.com/forzagreen/n2words/blob/0e97db630fcf88a736341a0efe798f1e9a899cf2/src/hu-HU.js#L171-L182) uses a separate helper for the last group. The patch for that revision passes the flag through this helper.",
     action: "withMillion()",
     observation: "result",
     actual: "101,103,121,109,105,108,108,105,243,45,101,122,101,114,101,103,121",
@@ -255834,21 +255986,61 @@ const STUDIES_27: NpmStudy[] = [
     example:
       "An anniversary timeline shows how long ago each event occurred. The [Day.js relative time contract](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/customization/relative-time.md#L32-L55) lets a locale choose a plural label by count. [Unicode CLDR's Maltese year patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/mt.xml#L1563-L1576) give `sena ilu` for one year, `sentejn ilu` for two and `5 snin ilu` for five under the [Maltese plural rules](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/plurals.xml#L209-L215).",
     cause:
-      "The plural year template appends `sni` to every count. The patch uses `sentejn` for two years. For other plural counts, the last two digits determine the form. Endings 03 through 10 take `snin`, 11 through 19 take `-il sena`, and all others take `sena`.",
+      "The year template ends in `sni`. Adding the missing `n` gives `5 snin ilu`. The [locale type](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/locale/types.d.ts#L18-L32) lets callers read `yy` as a string. The patch keeps that string and its `%d` placeholder.\n\nThe same template also changes other counts and future dates. A single template still gives the wrong form for two years (`sentejn ilu`) and eleven years (`11-il sena ilu`).",
     action: "fiveYearsAgo()",
     observation: "result",
     actual: "5 sni ilu",
     expected: "5 snin ilu",
     invariant: "yearLabelMatchesCount",
     property:
-      "In UTC, `fiveYearsAgo` and `oneYearAgo` call `from` relative to January 1, 2024. `yearLabelMatchesCount` requires `5 snin ilu` and `sena ilu`, respectively.",
+      "In UTC, `fiveYearsAgo` and `oneYearAgo` call `from` relative to January 1, 2024. The model expects `5 snin ilu` and `sena ilu`. It also checks that `readTemplate` can find `%d` in the year template.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveYearsAgo>\n/\\ tested = TRUE\n/\\ result = "5 sni ilu"\n/\\ expected = "5 snin ilu"',
-    states: 3,
-    model:
-      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveYearsAgo = () => {\n  tested = true;\n  result = dayjs(1546300800000).locale(locale).from(dayjs(1704067200000));\n  expected = "5 snin ilu";\n};\n\nexport const oneYearAgo = () => {\n  tested = true;\n  result = dayjs(1672531200000).locale(locale).from(dayjs(1704067200000));\n  expected = "sena ilu";\n};\n\nexport const yearLabelMatchesCount = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/locale/mt.js b/src/locale/mt.js\nindex f946e08..2da52ec 100644\n--- a/src/locale/mt.js\n+++ b/src/locale/mt.js\n@@ -1,6 +1,14 @@\n // Maltese (Malta) [mt]\n import dayjs from 'dayjs'\n \n+function years(number) {\n+  if (number === 2) return 'sentejn'\n+  const lastTwo = number % 100\n+  if (lastTwo >= 3 && lastTwo <= 10) return `${number} snin`\n+  if (lastTwo >= 11 && lastTwo <= 19) return `${number}-il sena`\n+  return `${number} sena`\n+}\n+\n const locale = {\n   name: 'mt',\n   weekdays: 'Il-Ħadd_It-Tnejn_It-Tlieta_L-Erbgħa_Il-Ħamis_Il-Ġimgħa_Is-Sibt'.split('_'),\n@@ -31,7 +39,7 @@ const locale = {\n     M: 'xahar',\n     MM: '%d xhur',\n     y: 'sena',\n-    yy: '%d sni'\n+    yy: years\n   }\n }\n \n",
+    states: 5,
+    model: `import locale from "./module.js";
+import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime.js";
+
+dayjs.extend(relativeTime);
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const fiveYearsAgo = () => {
+  tested = true;
+  result = dayjs(1546300800000).locale(locale).from(dayjs(1704067200000));
+  expected = "5 snin ilu";
+};
+
+export const oneYearAgo = () => {
+  tested = true;
+  result = dayjs(1672531200000).locale(locale).from(dayjs(1704067200000));
+  expected = "sena ilu";
+};
+
+export const readTemplate = () => {
+  tested = true;
+  const years = locale.relativeTime.yy;
+  result = typeof years === "string" && years.includes("%d") ? "template" : "missing";
+  expected = "template";
+};
+
+export const yearLabelMatchesCount = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/locale/mt.js b/src/locale/mt.js
+--- a/src/locale/mt.js
++++ b/src/locale/mt.js
+@@ -31,7 +31,7 @@
+     M: 'xahar',
+     MM: '%d xhur',
+     y: 'sena',
+-    yy: '%d sni'
++    yy: '%d snin'
+   }
+ }
+\x20
+`,
   },
   {
     name: "dayjs",
@@ -274541,21 +274733,71 @@ const STUDIES_56: NpmStudy[] = [
     example:
       "A booking app sets English dates to show the day first at startup and loads the formatter when the calendar opens. A guest could read March 8 as August 3. The [customization guide](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/customization/customization.md#L15-L53) shows how to update English and define `L`. Day.js [tests this day-first setting](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/plugin/updateLocale.test.js#L72-L90) and [checks that each alias matches its configured pattern](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/plugin/localizedFormat.test.js#L51-L56). Applying the setting after the formatter loads works.",
     cause:
-      "When `localizedFormat` loaded, it replaced the English format table with the defaults. That discarded changes made with `updateLocale`. The patch copies the defaults first, then applies the existing English settings.",
+      "When `localizedFormat` loaded, it replaced the English format table with the defaults. That erased the day-first pattern. The patch starts with a copy of the defaults and copies each nonempty string from the existing settings. An undefined preference leaves the default in place.",
     action: "shortDate()",
     observation: "result",
     actual: "03/08/2024",
     expected: "08/03/2024",
-    invariant: "keepsDayFirst",
+    invariant: "keepsEnglishFormats",
     property:
-      "`shortDate` formats March 8 through the configured `L` alias. `explicitDate` uses its day-first pattern directly. `keepsDayFirst` requires both actions to return `08/03/2024`.",
+      '`keepsEnglishFormats` checks three ways to display March 8. Both the configured `L` alias in `shortDate` and the explicit pattern in `explicitDate` should return `08/03/2024`. The model also sets `LL` to `undefined`. As a compatibility check, `abbreviatedDate` calls `format("ll")` and expects the original `Mar 8, 2024`.',
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortDate>\n/\\ tested = TRUE\n/\\ result = "03/08/2024"\n/\\ expected = "08/03/2024"',
-    states: 2,
-    model:
-      'import dayjs from "dayjs";\nimport updateLocale from "dayjs/plugin/updateLocale.js";\nimport localizedFormat from "./module.js";\n\ndayjs.extend(updateLocale);\ndayjs.updateLocale("en", { formats: { L: "DD/MM/YYYY" } });\ndayjs.extend(localizedFormat);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortDate = () => {\n  tested = true;\n  result = dayjs("2024-03-08").format("L");\n  expected = "08/03/2024";\n};\n\nexport const explicitDate = () => {\n  tested = true;\n  result = dayjs("2024-03-08").format("DD/MM/YYYY");\n  expected = "08/03/2024";\n};\n\nexport const keepsDayFirst = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/plugin/localizedFormat/index.js b/src/plugin/localizedFormat/index.js\nindex a9b88b3..e5a86ac 100644\n--- a/src/plugin/localizedFormat/index.js\n+++ b/src/plugin/localizedFormat/index.js\n@@ -5,7 +5,7 @@ export default (o, c, d) => {\n   const proto = c.prototype\n   const oldFormat = proto.format\n \n-  d.en.formats = englishFormats\n+  d.en.formats = { ...englishFormats, ...d.en.formats }\n   proto.format = function (formatStr = FORMAT_DEFAULT) {\n     const { formats = {} } = this.$locale()\n     const result = u(formatStr, formats)\n",
+    states: 3,
+    model: `import dayjs from "dayjs";
+import updateLocale from "dayjs/plugin/updateLocale.js";
+import localizedFormat from "./module.js";
+
+dayjs.extend(updateLocale);
+dayjs.updateLocale("en", { formats: { L: "DD/MM/YYYY", LL: undefined } });
+dayjs.extend(localizedFormat);
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const shortDate = () => {
+  tested = true;
+  result = dayjs("2024-03-08").format("L");
+  expected = "08/03/2024";
+};
+
+export const explicitDate = () => {
+  tested = true;
+  result = dayjs("2024-03-08").format("DD/MM/YYYY");
+  expected = "08/03/2024";
+};
+
+export const abbreviatedDate = () => {
+  tested = true;
+  try {
+    result = dayjs("2024-03-08").format("ll");
+  } catch {
+    result = "threw";
+  }
+  expected = "Mar 8, 2024";
+};
+
+export const keepsEnglishFormats = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/plugin/localizedFormat/index.js b/src/plugin/localizedFormat/index.js
+--- a/src/plugin/localizedFormat/index.js
++++ b/src/plugin/localizedFormat/index.js
+@@ -5,7 +5,12 @@
+   const proto = c.prototype
+   const oldFormat = proto.format
+\x20
+-  d.en.formats = englishFormats
++  const enFormats = { ...englishFormats }
++  Object.keys(d.en.formats || {}).forEach((key) => {
++    const value = d.en.formats[key]
++    if (typeof value === 'string' && value) enFormats[key] = value
++  })
++  d.en.formats = enFormats
+   proto.format = function (formatStr = FORMAT_DEFAULT) {
+     const { formats = {} } = this.$locale()
+     const result = u(formatStr, formats)
+`,
   },
   {
     name: "echarts",
