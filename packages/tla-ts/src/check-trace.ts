@@ -101,6 +101,13 @@ const isEqualOnRebuild = (value: Value, other: Value) => {
   }
 };
 
+const copyLazyParts = (value: Value): Value => {
+  if (typeof value !== "object" || !hasLazyPart(value)) return value;
+  if (value.kind === "Set") return { ...value, elements: value.elements.map(copyLazyParts) };
+  if (value.kind === "Function") return { ...value, range: value.range.map(copyLazyParts) };
+  return "cost" in value && value.cost ? { ...value, cost: { ...value.cost } } : { ...value };
+};
+
 interface StepSearch {
   isHeld: boolean;
   stateObject?: object;
@@ -253,12 +260,15 @@ export const createTraceBuilder = (context: TraceContext) => {
     config.view === undefined
       ? []
       : captureAtState(state, level, () => getFingerprintState(state)).lines;
+  const formatState = (state: Value[]) => {
+    for (const index of search.getTlcOrder()) formatValue(state[index]);
+  };
   // TLC's ModelChecker#printTraceAndStop reports the error StatePrinter throws as it fingerprints the step it prints.
   const getStateFingerprint = (state: Value[], level: number, isFormatted: boolean) =>
     captureAtState(state, level, () => {
       try {
         // TLC's StatePrinter formats a state before it fingerprints it, so a lazy set in the state Tool#getState rebuilds for the last step charges its coverage twice.
-        if (isFormatted) for (const index of search.getTlcOrder()) formatValue(state[index]);
+        if (isFormatted) formatState(state);
         fingerprintModelState(getFingerprintState(state), search.getFingerprintOrder());
         return undefined;
       } catch (error) {
@@ -272,7 +282,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       const value = state[position];
       const isEqual = isEqualOnRebuild(value, successor[position]);
       const error = runUncounted(coverage, () =>
-        captureOutput(() => getFingerprintError(value)),
+        captureOutput(() => getFingerprintError(copyLazyParts(value))),
       ).result;
       // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
       if (error && isEvalException(error) && hasLazyPart(value)) throw error;
@@ -345,6 +355,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           ].flat()
         : [];
     const last = steps.length - 1;
+    const foundState = steps[last].state;
     const isPrintFingerprinted =
       known > 0 && !is174 && (last > 0 || traceOptions.incomplete !== undefined);
     const findPositionAction = (position: number, stepSearch: PositionSearch = {}) => {
@@ -355,7 +366,7 @@ export const createTraceBuilder = (context: TraceContext) => {
         ? { result: { action: undefined, state: undefined, isMissed: false }, lines: [] }
         : captureOutput(() => {
             const source = path[position - 1];
-            const held = isSuccessor ? steps[last].state : states[path[position]];
+            const held = isSuccessor ? foundState : states[path[position]];
             const findAction = (stateObject: object | undefined) =>
               findStepAction(
                 source,
@@ -483,10 +494,12 @@ export const createTraceBuilder = (context: TraceContext) => {
     const isAliasedInTurn = (known > 0 || isLasso) && alias !== undefined;
     // TLC's RandomEnumerableValues reseeds each generator TLCTrace#getTrace swaps for the state object TLC has current, unless it last drew for that object, and fingerprints the state, which evaluates the VIEW.
     const getReseedOutput = (position: number, stateObject: object) =>
-      runtime.runWithStateObject(
-        stateObject,
-        () => captureAtState(steps[position].state, position + 1, reseedRandom).lines,
-      );
+      runtime.runWithStateObject(stateObject, () => [
+        ...(config.view === undefined
+          ? getStateFingerprint(steps[position].state, position + 1, false).lines
+          : []),
+        ...captureAtState(steps[position].state, position + 1, reseedRandom).lines,
+      ]);
     const prefix = runtime.runWithNewRandom(() => ({
       actions: steps.slice(0, rebuiltFirst).map((_step, position) => findTraceAction(position)),
       seedOutput:
@@ -495,6 +508,17 @@ export const createTraceBuilder = (context: TraceContext) => {
           : [],
     }));
     const prefixActions = prefix.actions;
+    const isFormatted = path.length > 0 && !isRuntimePure && !is174 && !options.isViewPrinted;
+    const isRecorded = isFormatted && (config.view !== undefined || alias !== undefined);
+    const printLag = isAliasedInTurn ? aliasLag : 0;
+    const chargePrintedState = (position: number, aliased: Record<string, Value> | undefined) => {
+      if (!coverage || !isRecorded) return;
+      const state = steps[position].state;
+      captureAtState(state, position + 1, () => {
+        if (aliased === undefined) formatState(state);
+        else for (const name of Object.keys(aliased)) formatValue(aliased[name]);
+      });
+    };
     // TLC's StatePrinter fingerprints the state it prints. With an ALIAS, that state binds each variable to the alias's field of its name, and StatePrinter skips it unless the fields name every variable.
     const getPrintedFingerprint = (
       position: number,
@@ -507,25 +531,30 @@ export const createTraceBuilder = (context: TraceContext) => {
       if (aliased !== undefined) {
         for (const name of Object.keys(aliased)) aliased[name] = getPrintedCopy(aliased[name]);
       }
+      if (position >= printLag) chargePrintedState(position - printLag, aliased);
+      // TLC's MCState formats the state itself, also when StatePrinter prints its ALIAS.
+      const getRecorded = () =>
+        isRecorded ? captureAtState(state, position + 1, () => formatState(state)).lines : [];
       if (!isPrintFingerprinted || (position === 0 && rebuilt > 0)) {
-        return { error: undefined, lines: [] };
+        return { error: undefined, lines: getRecorded() };
       }
       if (
         aliased !== undefined &&
         !environment.variables.every((name) => Object.hasOwn(aliased, name))
       ) {
-        return { error: undefined, lines: [] };
+        return { error: undefined, lines: getRecorded() };
       }
       // TLC's RecordValue#toState builds the alias's state at the initial level.
       const fingerprinted = getStateFingerprint(
         printedState,
         aliased === undefined ? position + 1 : 1,
-        aliased === undefined && environment.coverage !== undefined && !options.isViewPrinted,
+        isFormatted && aliased === undefined,
       );
       return {
         // Deviation from TLC: a VIEW that fails on the alias's values stops TLC's trace, where tla-ts prints the rest.
         error: isSameState(printedState, state) ? fingerprinted.result : undefined,
-        lines: fingerprinted.lines,
+        lines:
+          aliased === undefined ? fingerprinted.lines : [...fingerprinted.lines, ...getRecorded()],
       };
     };
     const prefixPrinted = prefixActions.map((_step, position) => {
@@ -582,6 +611,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     });
     const lastAliases =
       isAliasedInTurn && isLasso ? [getAlias(alias, last, stateObjects[last])] : [];
+    for (const aliased of lastAliases) chargePrintedState(last, aliased.result);
     const inTurnAliases = isAliasedInTurn
       ? [...prefixPrinted, ...knownActions]
           .flatMap((step) => (step.aliased ? [step.aliased] : []))
@@ -758,8 +788,10 @@ export const createTraceBuilder = (context: TraceContext) => {
     return {
       trace: printed.map((step, position) => {
         const action = stepActions[position].result.action;
-        const aliasOutput =
-          known === 0 ? [] : [...getAliasOutput(position), ...viewOutputs[position].printed];
+        const aliasOutput = [
+          ...(known === 0 ? [] : getAliasOutput(position)),
+          ...viewOutputs[position].printed,
+        ];
         const traceStep: TraceStep = {
           action: step.action,
           // Deviation from TLC: when the next-state relation no longer yields a step, as it reads TLCGet("stats"), TLCTrace#printTrace fails with a TLC bug(2) or bug(4).
@@ -912,7 +944,16 @@ export const createTraceBuilder = (context: TraceContext) => {
     // TLC's StatePrinter fingerprints the search's own initial state, which TLCStateMut#fingerPrint sorted in place.
     const printedFingerprint =
       search.isFingerprintedFirst && !is174 ? getStateFingerprint(state, 1, false) : undefined;
-    const viewOutput = is174 ? [] : (printedFingerprint?.lines ?? getViewOutput(state, 1));
+    const isRecorded =
+      config.view !== undefined && !is174 && !options.isViewPrinted && !isTraceRuntimePure();
+    const format = () => captureAtState(state, 1, () => formatState(state)).lines;
+    if (isRecorded && coverage) format();
+    const printedOutput = is174
+      ? []
+      : [
+          ...(isRecorded ? format() : []),
+          ...(printedFingerprint?.lines ?? getViewOutput(state, 1)),
+        ];
     const traceOutput =
       is174 || traceOptions.isPrintedOnly
         ? []
@@ -931,7 +972,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       action: undefined,
       label: undefined,
       state: toRecord(state),
-      ...(viewOutput.length > 0 && { aliasOutput: viewOutput }),
+      ...(printedOutput.length > 0 && { aliasOutput: printedOutput }),
     };
     const alias = config.alias;
     if (alias === undefined || (traceOptions.isPrintedOnly && !isAliasDecoding)) {

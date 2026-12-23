@@ -24,7 +24,7 @@ const stampBuildId = (code: string) =>
     : null;
 
 const SLOW_TESTS =
-  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,step-engine-strings,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-proof-slice,typescript-proof-trace,typescript-prove,typescript-react,typescript-react-components,typescript-react-dom,typescript-react-events,typescript-react-hooks,typescript-react-props,typescript-react-trees}.test.ts";
+  "tests/unit/{compile,ecmascript-elements,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,step-engine-strings,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-proof-slice,typescript-proof-trace,typescript-prove,typescript-react,typescript-react-components,typescript-react-dom,typescript-react-events,typescript-react-hooks,typescript-react-props,typescript-react-trees}.test.ts";
 
 export default defineConfig({
   pack: {
@@ -106,6 +106,7 @@ export default defineConfig({
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
           exclude: [SLOW_TESTS],
+          env: { TZ: "UTC" },
           testTimeout: 30_000,
         },
       },
@@ -113,6 +114,7 @@ export default defineConfig({
         test: {
           name: "slow",
           include: [SLOW_TESTS],
+          env: { TZ: "UTC" },
           hookTimeout: 600_000,
           testTimeout: 900_000,
         },

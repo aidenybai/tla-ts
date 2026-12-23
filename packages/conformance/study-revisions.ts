@@ -154,14 +154,16 @@ export const STUDY_REVISIONS = new Map<string, StudyRevision>([
       commit: "7017a87449ad9a27f57943c8906a8b1c0ba25b45",
       changes: {
         patch: `diff --git a/src/utils.ts b/src/utils.ts
+index e175d50..4713c44 100644
 --- a/src/utils.ts
 +++ b/src/utils.ts
-@@ -78,6 +78,8 @@
+@@ -78,6 +78,9 @@ export function areStrictPropertiesEqual(
        || descriptorA.configurable !== descriptorB.configurable
        || descriptorA.enumerable !== descriptorB.enumerable
        || descriptorA.writable !== descriptorB.writable
-+      || (descriptorA.get === undefined) !== (descriptorB.get === undefined)
-+      || (descriptorA.set === undefined) !== (descriptorB.set === undefined)
++      || (descriptorA.writable === undefined
++        && ((descriptorA.get === undefined) !== (descriptorB.get === undefined)
++          || (descriptorA.set === undefined) !== (descriptorB.set === undefined)))
      ) {
        return false;
      }
