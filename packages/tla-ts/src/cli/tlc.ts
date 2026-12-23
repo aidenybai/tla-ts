@@ -24,7 +24,7 @@ import {
   TlaSanyFatalError,
 } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
-import { trimJava } from "../java-string";
+import { toJavaEncodable, trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
@@ -252,7 +252,10 @@ const readJavaFile = (path: string) => {
 
 const writeJavaFile = (path: string, content: string | Uint8Array) => {
   try {
-    fileSystem.writeFileSync(path, content);
+    fileSystem.writeFileSync(
+      path,
+      typeof content === "string" ? toJavaEncodable(content) : content,
+    );
   } catch (error) {
     throw toJavaFileError(path, error);
   }
@@ -982,7 +985,7 @@ export const checkSpecs = async (
           onOutput: (text) => {
             if (parsed.isGithub) printed.push(text);
             if (userFile === undefined) console.log(text);
-            else fileSystem.appendFileSync(userFile, `${text}\n`);
+            else fileSystem.appendFileSync(userFile, `${toJavaEncodable(text)}\n`);
           },
         });
         const exitCode = await reportErrors(async () => {

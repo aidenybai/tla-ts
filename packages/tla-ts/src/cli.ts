@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { version } from "../package.json";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
+import { toJavaEncodable } from "./java-string";
 import {
   createHeldOutput,
   createPipedOutput,
@@ -101,7 +102,7 @@ const runOnWorker = (heldExports: readonly number[]) => {
 const getWrite =
   (descriptor: number, held: HeldOutput | undefined) =>
   (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
-    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    const bytes = typeof chunk === "string" ? Buffer.from(toJavaEncodable(chunk)) : chunk;
     if (held === undefined || !holdWrite(held, descriptor, bytes)) writeAll(descriptor, bytes);
     const callback = rest.find((argument) => typeof argument === "function");
     if (typeof callback === "function") callback();
