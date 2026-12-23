@@ -1602,6 +1602,61 @@ registerHooks({
     });
   });
 
+  describe("formats a date in the time zone that the program names on a host in another one", () => {
+    const COMPUTED = "[1, 2, 4].reduce((total, value) => total * 60 + value, 0) * 1000";
+    const run = (source: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "date.ts"), source);
+      const options = {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TZ: "America/Los_Angeles" },
+      } as const;
+      return {
+        node: spawnSync(process.execPath, ["date.ts"], options),
+        cli: spawnSync(process.execPath, [DIST_CLI, "date.ts"], options),
+      };
+    };
+
+    it.each([
+      ['new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(4000)', "1.1.1970"],
+      [`new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(${COMPUTED})`, "1.1.1970"],
+      [
+        'new Intl.DateTimeFormat("de", { timeZone: "Asia/Tokyo", hour: "numeric" }).formatRange(0, 7200000)',
+        "09–11 Uhr",
+      ],
+      [
+        `new Intl.DateTimeFormat("de", { timeZone: "Asia/Tokyo", hour: "numeric" }).formatRange(0, ${COMPUTED})`,
+        "09–10 Uhr",
+      ],
+      ['new Date(4000).toLocaleDateString("de", { timeZone: "UTC" })', "1.1.1970"],
+      [`new Date(${COMPUTED}).toLocaleDateString("de", { timeZone: "UTC" })`, "1.1.1970"],
+    ])("agrees with Node on %s and on the throw of its text", (expression, expected) => {
+      const getSource = (operator: string) =>
+        `const text = ${expression};\nif (text ${operator} ${JSON.stringify(expected)}) throw new Error(text);\n`;
+      const passing = run(getSource("!=="));
+      expect(passing.node.status).toBe(0);
+      expect(getExit(passing.cli)).toEqual([0, ""]);
+      const failing = run(getSource("==="));
+      expect(failing.node.stderr).toContain(`Error: ${expected}`);
+      expect(failing.cli.stderr).toContain(`Error: ${expected}`);
+    });
+
+    it.each([
+      'new Intl.DateTimeFormat("de").format(4000)',
+      `new Intl.DateTimeFormat("de").format(${COMPUTED})`,
+      'new Date(4000).toLocaleDateString("de")',
+      "new Date(4000).getHours()",
+    ])("stops at %s, which reads the host's own time zone", (expression) => {
+      const result = run(`const text = String(${expression});\nif (text === "") throw text;\n`);
+      expect(result.node.status).toBe(0);
+      expect(result.cli.status).toBe(75);
+      expect(result.cli.stdout + result.cli.stderr).toContain(
+        "tla-ts can't tell the host's local time, whose time zone isn't UTC. Set TZ=UTC to check the program in UTC",
+      );
+    });
+  });
+
   describe("calls an AbortSignal parameter with a signal that never aborts and one that has", () => {
     it.each([
       [
