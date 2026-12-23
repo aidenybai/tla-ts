@@ -1761,6 +1761,29 @@ Next ==
     ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
   });
 
+  it.each([
+    ["[b : 1..7000, a : 1..7000]", "x.a + x.b = 7001", "x.a < 5000", "[b |-> 1, a |-> 7000]"],
+    ["(1..7000) \\X (1..7000)", "x[1] + x[2] = 7001", "x[2] < 5000", "<<1, 7000>>"],
+    [
+      "[b : 1..7000, a : 1..7000] \\cup {[c |-> 1]}",
+      "x \\in [b : 1..1, a : 1..7000]",
+      "x.a < 5000",
+      "[b |-> 1, a |-> 5000]",
+    ],
+  ])(
+    "streams the initial values of %s, which it can't hold at once",
+    async (set, predicate, invariant, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in ${set} /\\ ${predicate}\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => formatValue(step.state.x)),
+      ]).toEqual(["invariant-violation", [expected]]);
+    },
+  );
+
   it("streams the bound of an ASSUME that filters a power set too large to keep as a constant", async () => {
     const result = await check({
       source:
