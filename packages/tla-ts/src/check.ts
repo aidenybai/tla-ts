@@ -314,6 +314,7 @@ export type CheckProgress =
   | { kind: "liveness-finished" }
   | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
+  | { kind: "one-worker" }
   | EvaluationWarning
   | ViolationProgress
   | FailureProgress
@@ -2322,6 +2323,9 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
+  if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
+    options.onProgress?.({ kind: "one-worker" });
+  }
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
@@ -2862,8 +2866,11 @@ const searchStates = (
     const isRebuilt = steps.length === path.length - 1;
     const violating = typed.violation && isRebuilt ? steps.pop() : undefined;
     if (violating && isCanonicalizedFirst) canonicalizeState(violating.successor.state);
+    const isViolatingSeen = typed.violation?.isStateSeen;
     const violatedInvariant =
-      violating && search.findViolatedInvariant(violating.successor.state, getLastState());
+      violating &&
+      !isViolatingSeen &&
+      search.findViolatedInvariant(violating.successor.state, getLastState());
     const violatedProperty =
       violating &&
       !violatedInvariant &&
@@ -2891,7 +2898,7 @@ const searchStates = (
             ...getViolationTrace(
               parentIndex,
               violating.successor,
-              found.isInModel && !found.isSeen,
+              found.isInModel && !isViolatingSeen,
               violating.action,
             ),
           }),

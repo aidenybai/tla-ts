@@ -1317,6 +1317,19 @@ export const isBelowCorner = () => x + y < 2 * size;
     ]).toEqual([0, "1 states generated, 1 distinct states found, 0 states left on queue.", 1]);
   });
 
+  it.each([
+    ["starts several workers on a model without a note", "grid.ts", 2, false],
+    ["notes that a service has one worker", "service", 0, true],
+  ])("%s", (_title, file, threads, isNoted) => {
+    const stderr = checkWorkers(file, ["-workers", "4"], { NODE_DEBUG: "worker" }).stderr;
+    expect([
+      stderr.match(/created Worker/g)?.length ?? 0,
+      stderr.includes(
+        "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
+      ),
+    ]).toEqual([threads, isNoted]);
+  });
+
   it("all start when the check launches them, before a worker has paid for its states", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const count = 4;

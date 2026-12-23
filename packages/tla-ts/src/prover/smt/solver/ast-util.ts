@@ -256,7 +256,7 @@ export const getExtendedNumeral = (manager: AstManager, expr: number) => {
   return values[values.length - 1];
 };
 
-const isZeroNumeral = (manager: AstManager, expr: number) =>
+export const isZeroNumeral = (manager: AstManager, expr: number) =>
   manager.isNumeral(expr) && manager.getRationalValue(expr).isZero();
 
 const isConsideredUninterpreted = (manager: AstManager, expr: number) => {

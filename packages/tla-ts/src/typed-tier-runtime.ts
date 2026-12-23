@@ -101,7 +101,7 @@ export interface FastEmitContext {
   expansion: { successors: number; newStates: number };
   level: { depth: number; end: number };
   expanding: { state: Plain[]; index: number };
-  violations: { state: Plain[]; queued: number; composed: number }[];
+  stopOnViolation: (state: Plain[], distinct: number) => never;
   growTable: (table: StateTable) => void;
 }
 
@@ -114,7 +114,6 @@ export interface WorkerEmitContext {
   bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
   parent: Plain[];
   successors: number;
-  isFailed: boolean;
   growSent: (table: HashSetTable) => void;
   growRecords: (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => void;
   growBytes: (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => void;
@@ -1819,7 +1818,6 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     bytes,
     parent: [],
     successors: 0,
-    isFailed: false,
     growSent: growHashSetTable,
     growRecords: growSharedWords,
     growBytes: growSharedBytes,
@@ -1873,22 +1871,18 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     }
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
-    if (workerCtx.isFailed) return;
     workerCtx.successors++;
     if (
       hasActionProperties &&
       holdsActionProperties !== undefined &&
       !holdsActionProperties(successor)
     ) {
-      workerCtx.isFailed = true;
-      return;
+      throw DEOPT;
     }
     if (hasModelConstraints) {
       const isOutOfModel = !isInModel(compiled, successor, workerCtx.parent);
       if (isOutOfModel || isUnchanged) {
-        if (isOutOfModel && !holdsInvariants(compiled, successor, workerCtx.parent)) {
-          workerCtx.isFailed = true;
-        }
+        if (isOutOfModel && !holdsInvariants(compiled, successor, workerCtx.parent)) throw DEOPT;
         return;
       }
     } else if (isUnchanged) {
@@ -1902,10 +1896,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
         : firstInvariant !== undefined
           ? firstInvariant(successor, workerCtx.parent)
           : holdsInvariants(compiled, successor, workerCtx.parent);
-    if (!isOk) {
-      workerCtx.isFailed = true;
-      return;
-    }
+    if (!isOk) throw DEOPT;
     compiled.encode(successor, scratch);
     const length = scratch.size - scratch.start;
     while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
@@ -1934,10 +1925,10 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     bytes.size = 0;
     workerCtx.coordHashes = chunk.coordHashes;
     workerCtx.coordMask = chunk.coordMask ?? 0;
-    workerCtx.isFailed = false;
+    let isFailed = false;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
-      for (let offset = 0; offset < chunk.count && !workerCtx.isFailed; offset++) {
+      for (let offset = 0; offset < chunk.count; offset++) {
         const state = compiled.decode(cursor);
         if (fingerprint) fingerprint(worker.isImaged ? compiled.represent(state) : state);
         level.value = chunk.depth + 1;
@@ -1954,16 +1945,16 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
         records.size = head + 4;
         if (fastWorkerNext !== undefined) fastWorkerNext(state);
         else compiled.next(state, stepEmit);
-        if (workerCtx.successors === 0 && worker.isDeadlockChecked) workerCtx.isFailed = true;
+        if (workerCtx.successors === 0 && worker.isDeadlockChecked) throw DEOPT;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - 4) / 3;
       }
     } catch {
-      workerCtx.isFailed = true;
+      isFailed = true;
     }
     return {
       first: chunk.first,
-      isFailed: workerCtx.isFailed,
+      isFailed,
       records: records.data,
       bytes: bytes.data,
       inputBytes: chunk.bytes,

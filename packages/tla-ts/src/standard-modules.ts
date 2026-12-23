@@ -622,10 +622,8 @@ export const getJavaOverrides = (
   const community = overriddenModules?.has(name)
     ? getCommunityOverrides(name, files, evaluateReplaced, environmentVariables)
     : undefined;
-  if (name === "IOUtils") {
-    return [...createIoUtilsOperators(files, evaluateReplaced), ...(community ?? [])];
-  }
   if (community) return community;
+  if (name === "IOUtils") return createIoUtilsOperators(files, evaluateReplaced);
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
   const nativeOverrides = natives?.getOverrides(name, evaluateReplaced, definitionNames);
   if (nativeOverrides) return nativeOverrides;

@@ -1,12 +1,8 @@
-import { OP_DIV0, OP_IDIV0, OP_MOD0, OP_POWER0 } from "./ast";
 import { FuncInterp } from "./func-interp";
 import type { Definition, Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { ModelEvaluator } from "./model-evaluator";
 import type { ProtoModel } from "./proto-model";
-
-// The port's declarations of division by zero leave out their domain; Z3's have two arguments.
-const DIVISION_BY_ZERO_DECLS = new Set([OP_DIV0, OP_IDIV0, OP_MOD0, OP_POWER0]);
 
 export const applyDefinitions = (definitions: readonly Definition[], model: ProtoModel) => {
   const manager = model.manager;
@@ -21,9 +17,7 @@ export const applyDefinitions = (definitions: readonly Definition[], model: Prot
       continue;
     }
     const value = evaluator.rewrite(definition.def);
-    const arity = DIVISION_BY_ZERO_DECLS.has(definition.decl)
-      ? 2
-      : manager.funcDecls[definition.decl].domain.length;
+    const arity = manager.funcDecls[definition.decl].domain.length;
     if (arity > 0) {
       const oldInterp = model.funcInterps.get(definition.decl);
       const isChanged = oldInterp?.elseExpr !== value;

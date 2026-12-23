@@ -13281,6 +13281,167 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
 
   it.each([
     [
+      "a set of records that \\ filters",
+      "([a : {1}] \\ {}) \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 44 of module M: 1",
+        "|line 5, col 15 to line 5, col 43 of module M: 1",
+        "||line 5, col 16 to line 5, col 29 of module M: 1",
+        "|||line 5, col 16 to line 5, col 24 of module M: 1:1",
+        "||||line 5, col 17 to line 5, col 23 of module M: 1:2",
+        "|||line 5, col 28 to line 5, col 29 of module M: 1",
+        "||line 5, col 42 to line 5, col 43 of module M: 1",
+      ],
+    ],
+    [
+      "a product that \\ filters",
+      "(({0, 1} \\X {TRUE}) \\ {}) \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 53 of module M: 1",
+        "|line 5, col 15 to line 5, col 52 of module M: 1",
+        "||line 5, col 16 to line 5, col 38 of module M: 1",
+        "|||line 5, col 17 to line 5, col 32 of module M: 1:2",
+        "||||line 5, col 17 to line 5, col 22 of module M: 1:2",
+        "||||line 5, col 27 to line 5, col 32 of module M: 1:3",
+        "|||||line 5, col 28 to line 5, col 31 of module M: 1",
+        "|||line 5, col 37 to line 5, col 38 of module M: 1",
+        "||line 5, col 51 to line 5, col 52 of module M: 1",
+      ],
+    ],
+    [
+      "a set of records that \\cap stops in",
+      "([a : {1, 2}] \\cap [a : {1}]) \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 57 of module M: 1",
+        "|line 5, col 15 to line 5, col 56 of module M: 1",
+        "||line 5, col 16 to line 5, col 42 of module M: 1",
+        "|||line 5, col 16 to line 5, col 27 of module M: 1:1",
+        "||||line 5, col 17 to line 5, col 26 of module M: 1:2",
+        "|||line 5, col 34 to line 5, col 42 of module M: 1",
+        "||line 5, col 55 to line 5, col 56 of module M: 1",
+      ],
+    ],
+    [
+      "a set of records that \\ filters and that holds",
+      "([a : {1}] \\ {}) \\subseteq [a : {1}]",
+      [
+        "line 5, col 9 to line 5, col 51 of module M: 2",
+        "|line 5, col 15 to line 5, col 50 of module M: 2",
+        "||line 5, col 16 to line 5, col 29 of module M: 2",
+        "|||line 5, col 16 to line 5, col 24 of module M: 2:2",
+        "||||line 5, col 17 to line 5, col 23 of module M: 2:4",
+        "|||line 5, col 28 to line 5, col 29 of module M: 2",
+        "||line 5, col 42 to line 5, col 50 of module M: 2",
+      ],
+    ],
+    [
+      "a \\cup under \\",
+      "(([a : {1}] \\cup [a : {2}]) \\ {}) \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 61 of module M: 1",
+        "|line 5, col 15 to line 5, col 60 of module M: 1",
+        "||line 5, col 16 to line 5, col 46 of module M: 1",
+        "|||line 5, col 17 to line 5, col 40 of module M: 1:1",
+        "||||line 5, col 17 to line 5, col 25 of module M: 1:1",
+        "|||||line 5, col 18 to line 5, col 24 of module M: 1:2",
+        "||||line 5, col 32 to line 5, col 40 of module M: 1",
+        "|||||line 5, col 33 to line 5, col 39 of module M: 1:1",
+        "|||line 5, col 45 to line 5, col 46 of module M: 1",
+        "||line 5, col 59 to line 5, col 60 of module M: 1",
+      ],
+    ],
+    [
+      "a set of records that \\ empties",
+      "([a : {1, 2}] \\ [a : {1, 2}]) \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 57 of module M: 2",
+        "|line 5, col 15 to line 5, col 56 of module M: 2",
+        "||line 5, col 16 to line 5, col 42 of module M: 2",
+        "|||line 5, col 16 to line 5, col 27 of module M: 2:4",
+        "||||line 5, col 17 to line 5, col 26 of module M: 2:6",
+        "|||line 5, col 31 to line 5, col 42 of module M: 2",
+        "||line 5, col 55 to line 5, col 56 of module M: 2",
+      ],
+    ],
+    [
+      "a filter under \\",
+      "({q \\in [a : {1, 2}] : q.a = 2} \\ {}) \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 65 of module M: 1",
+        "|line 5, col 15 to line 5, col 64 of module M: 1",
+        "||line 5, col 16 to line 5, col 50 of module M: 1",
+        "|||line 5, col 16 to line 5, col 45 of module M: 1:2",
+        "||||line 5, col 38 to line 5, col 44 of module M: 2",
+        "||||line 5, col 23 to line 5, col 34 of module M: 1:2",
+        "|||||line 5, col 24 to line 5, col 33 of module M: 1:3",
+        "|||line 5, col 49 to line 5, col 50 of module M: 1",
+        "||line 5, col 63 to line 5, col 64 of module M: 1",
+      ],
+    ],
+    [
+      "records whose fields are in different orders",
+      "{[b |-> 1, a |-> 1], [a |-> 2, b |-> 1]} \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 68 of module M: 1",
+        "|line 5, col 15 to line 5, col 67 of module M: 1",
+        "||line 5, col 15 to line 5, col 54 of module M: 1:1",
+        "|||line 5, col 16 to line 5, col 33 of module M: 1",
+        "|||line 5, col 36 to line 5, col 53 of module M: 1",
+        "||line 5, col 66 to line 5, col 67 of module M: 1",
+      ],
+    ],
+    [
+      "records in different orders that hold",
+      "{[b |-> 1, a |-> 1], [a |-> 2, b |-> 1]} \\subseteq {[a |-> 1, b |-> 1], [a |-> 2, b |-> 1]}",
+      [
+        "line 5, col 9 to line 5, col 106 of module M: 2",
+        "|line 5, col 15 to line 5, col 105 of module M: 2",
+        "||line 5, col 15 to line 5, col 54 of module M: 2:6",
+        "|||line 5, col 16 to line 5, col 33 of module M: 2",
+        "|||line 5, col 36 to line 5, col 53 of module M: 2",
+        "||line 5, col 66 to line 5, col 105 of module M: 2",
+      ],
+    ],
+    [
+      "a function next to a tuple",
+      "{[n \\in {1, 2} |-> 0], <<0, 0>>} \\subseteq {}",
+      [
+        "line 5, col 9 to line 5, col 60 of module M: 1",
+        "|line 5, col 15 to line 5, col 59 of module M: 1",
+        "||line 5, col 15 to line 5, col 46 of module M: 1:1",
+        "|||line 5, col 16 to line 5, col 35 of module M: 1:4",
+        "||||line 5, col 23 to line 5, col 28 of module M: 1:3",
+        "|||line 5, col 38 to line 5, col 45 of module M: 1",
+        "||line 5, col 58 to line 5, col 59 of module M: 1",
+      ],
+    ],
+    [
+      "functions next to tuples that stop at a non-member",
+      "{<<0, 0>>, [n \\in {1, 2} |-> 0], <<0, 1>>} \\subseteq [1..2 -> {0}]",
+      [
+        "line 5, col 9 to line 5, col 81 of module M: 1",
+        "|line 5, col 15 to line 5, col 80 of module M: 1",
+        "||line 5, col 15 to line 5, col 56 of module M: 1:2",
+        "|||line 5, col 16 to line 5, col 23 of module M: 1:4",
+        "|||line 5, col 26 to line 5, col 45 of module M: 1:2",
+        "||||line 5, col 33 to line 5, col 38 of module M: 1:3",
+        "|||line 5, col 48 to line 5, col 55 of module M: 1:2",
+        "||line 5, col 68 to line 5, col 80 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the left side of \\subseteq for the elements it draws from %s, as TLC's enumerators do",
+    async (_site, subset, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = FALSE\nNext == x' = (${subset})\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "S \\cup T of a filter",
       "x' = [t \\in {u \\in (1..3) \\X {0} : u[1] > 1} \\cup {<<5, 0>>} |-> 0]",
       [

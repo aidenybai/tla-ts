@@ -1708,8 +1708,7 @@ export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) 
 export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value) => {
   const result = isStreamedSubset(coverage, set, superset);
   if (result !== undefined) return result;
-  const size = getKnownSize(set);
-  const draws = size === undefined ? undefined : createEnumerator(coverage, set, size, false);
+  const draws = openEnumerator(coverage, set, getKnownSize(set));
   const hasMissing = someStreamedElement(set, (element) => {
     draws?.next();
     return !coverage.isMember(element, superset);
