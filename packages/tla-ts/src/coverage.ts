@@ -29,7 +29,6 @@ import {
   untracedExpressions,
 } from "./resolve";
 import type { Environment, Scope } from "./evaluate";
-import { getEnumeratedFactors } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { getRootKey } from "./root-key";
 import { describeNode } from "./describe-expression";
@@ -61,7 +60,6 @@ import {
   shareSubsetBase,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
-  MAXIMUM_INTEGER,
   createInfiniteCheckError,
   createInfiniteFilterError,
   everyChargedElement,
@@ -76,7 +74,6 @@ import {
   shouldCheckProductEmptiness,
   someStreamedElement,
   toFiniteSet,
-  toSetEnumLikeTlc,
   type CartesianProduct,
   type ChargeTable,
   type CostedSetValue,
@@ -1892,91 +1889,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   }
 };
 
-// TLC's Randomization#RandomSubset asks isFinite first, and getRandomSubset keeps the cost model of the set it draws from, after SetOfFcnsOrRcdsValue charges its draws and the conversion of each constituent, or toSetEnum charges the conversion.
-export const chargeRandomSubset = (
-  coverage: Coverage,
-  set: Value,
-  count: number,
-  subset: SetValue,
-  version: TlcVersion,
-) => {
-  chargeIsFinite(coverage, set);
-  const node = getValueNode(coverage, set);
-  if (
-    typeof set === "object" &&
-    (set.kind === "FunctionSet" || set.kind === "RecordSet" || set.kind === "ProductSet") &&
-    getEnumeratedFactors(set, version) === undefined
-  ) {
-    if (!isChargedEmpty(coverage, set)) {
-      const constituents =
-        set.kind === "FunctionSet"
-          ? [set.domain, set.range]
-          : set.kind === "RecordSet"
-            ? set.sets
-            : set.factors;
-      // TLC's needBigInteger sizes the constituents, and size() the set unless it exceeds an int.
-      if (set.kind !== "FunctionSet") {
-        if (!isChargedEmpty(coverage, set)) {
-          for (const constituent of constituents) chargeSize(coverage, constituent);
-        }
-      } else if (!isChargedEmpty(coverage, set.domain) && !isChargedEmpty(coverage, set.range)) {
-        if (chargeSize(coverage, set.range) !== 1) {
-          chargeSize(coverage, set.range);
-          chargeSize(coverage, set.domain);
-        }
-      }
-      const size =
-        set.kind === "FunctionSet"
-          ? getCardinality(set.range) ** getCardinality(set.domain)
-          : constituents.reduce<number>(
-              (total, constituent) => total * getCardinality(constituent),
-              1,
-            );
-      if (size <= MAXIMUM_INTEGER) chargeSize(coverage, set);
-      for (const constituent of constituents) {
-        const charged = getChargedSet(constituent);
-        if (charged) convertCharged(coverage, charged, toFiniteSet, false);
-      }
-      if (node !== undefined) coverage.secondary[node] += count;
-    }
-  } else {
-    const charged = getChargedSet(set);
-    if (charged?.kind === "SetOperation" || charged?.kind === "Union")
-      chargeSize(coverage, charged);
-    else if (charged) convertCharged(coverage, charged, toFiniteSet, false);
-  }
-  if (node !== undefined) coverage.values.set(subset, node);
-};
-
 const chargeSize = (coverage: ChargeTable, set: Value) => getCardinality(set, undefined, coverage);
-
-// TLC's Randomization#RandomSetOfSubsets asks isFinite of S and sizes it as it checks its arguments and again for the probability, then its CoinTossingSubsetEnumerator converts S.
-export const chargeRandomSetOfSubsets = (
-  coverage: Coverage,
-  picks: Value,
-  size: Value,
-  set: Value,
-) => {
-  if (
-    typeof picks !== "number" ||
-    picks < 0 ||
-    typeof size !== "number" ||
-    size < 0 ||
-    !isTlcEnumerable(set) ||
-    !chargeIsFinite(coverage, set)
-  ) {
-    return;
-  }
-  const cardinality = chargeSize(coverage, set);
-  if (32 - Math.clz32(picks) > cardinality) {
-    chargeSize(coverage, set);
-    if (picks > 2 ** cardinality) return;
-  }
-  chargeSize(coverage, set);
-  if (cardinality < size) return;
-  chargeSize(coverage, set);
-  toSetEnumLikeTlc(set);
-};
 
 export const createChargedEnumerator = (
   coverage: Coverage,

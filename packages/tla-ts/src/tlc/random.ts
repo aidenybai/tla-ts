@@ -7,19 +7,23 @@ import {
   createRecord,
   createSortedFunction,
   createTuple,
+  type CartesianProduct,
+  type ChargeTable,
   formatValue,
+  getCardinality,
   getFunctionDomain,
   getIntervalSize,
+  getSortedFiniteElements,
   getStreamedElements,
   type IntervalValue,
   isCartesianProduct,
-  isEmptySet,
+  isChargedEmpty,
   isOverriddenSet,
   isTlcEnumerable,
   markSortedSet,
   MAXIMUM_INTEGER,
   normalizeShallowly,
-  toFiniteSet,
+  toSetEnumLikeTlc,
   type Value,
 } from "../values";
 
@@ -294,12 +298,6 @@ interface Product {
   create: (elements: Value[]) => Value;
 }
 
-// TLC's SetEnumValue#size and SetEnumValue#elements(k) sort the set in place before they read it.
-export const getNormalizedElements = (set: Value) => {
-  markSortedSet(set);
-  return toFiniteSet(set).elements;
-};
-
 // TLC's EnumerableValue#elements(Ordering.RANDOMIZED) asks for the size first, which converts these sets, so the enumeration after it repeats no element.
 export const getSizedElements = (set: Value) =>
   typeof set === "object" &&
@@ -307,35 +305,58 @@ export const getSizedElements = (set: Value) =>
     ? convertAndCacheSet(set).elements
     : getStreamedElements(set);
 
-const getProduct = (set: Value): Product | undefined => {
-  if (typeof set !== "object") return undefined;
+// TLC's needBigInteger asks for emptiness, except in 1.7.4, and sizes the constituents, which size() then does again.
+const isLargeProduct = (
+  set: CartesianProduct,
+  version: TlcVersion,
+  charges: ChargeTable | undefined,
+) => {
+  const isProbed = version !== "1.7.4";
   if (set.kind === "FunctionSet") {
-    // Deviation from TLC: SetOfFcnsValue#FcnProduct normalizes the null that toSetEnum gives for a domain such as Nat and throws a NullPointerException, where tla-ts enumerates [D -> R] and reports the domain as that enumeration does.
-    if (isOverriddenSet(set.domain)) return undefined;
-    const domain = getFunctionDomain(set.domain);
-    // TLC's FcnProduct sorts the domain, and SetOfFcnsValue#size sorts the range once the domain is nonempty.
-    markSortedSet(set.domain);
-    if (domain.length > 0) markSortedSet(set.range);
-    const range = isTlcEnumerable(set.range) ? toFiniteSet(set.range).elements : [];
-    return {
-      lists: domain.map(() => range),
-      create: (elements) => createSortedFunction(domain, elements),
-    };
+    if (
+      isProbed &&
+      (isChargedEmpty(charges, set.domain) ||
+        isChargedEmpty(charges, set.range) ||
+        getCardinality(set.range, version, charges) === 1)
+    ) {
+      return false;
+    }
+    const rangeSize = getCardinality(set.range, version, charges);
+    return rangeSize ** getCardinality(set.domain, version, charges) > MAXIMUM_INTEGER;
   }
-  if (set.kind === "RecordSet") {
-    return {
-      lists: set.sets.map(getNormalizedElements),
-      create: (elements) =>
-        createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
-    };
+  if (isProbed && isChargedEmpty(charges, set)) return false;
+  let size = 1;
+  for (const constituent of set.kind === "RecordSet" ? set.sets : set.factors) {
+    size *= getCardinality(constituent, version, charges);
+    if (size > MAXIMUM_INTEGER) return true;
   }
-  if (set.kind === "ProductSet") {
-    return {
-      lists: set.factors.map(getNormalizedElements),
-      create: createTuple,
-    };
+  return false;
+};
+
+const getProduct = (set: CartesianProduct): Product => {
+  switch (set.kind) {
+    case "FunctionSet": {
+      const domainSet = toSetEnumLikeTlc(set.domain);
+      markSortedSet(domainSet);
+      const domain = getFunctionDomain(domainSet);
+      const range = isTlcEnumerable(set.range) ? toSetEnumLikeTlc(set.range).elements : [];
+      return {
+        lists: domain.map(() => range),
+        create: (elements) => createSortedFunction(domain, elements),
+      };
+    }
+    case "RecordSet":
+      return {
+        lists: set.sets.map((constituent) => toSetEnumLikeTlc(constituent).elements),
+        create: (elements) =>
+          createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
+      };
+    case "ProductSet":
+      return {
+        lists: set.factors.map((constituent) => toSetEnumLikeTlc(constituent).elements),
+        create: createTuple,
+      };
   }
-  return undefined;
 };
 
 export const getEnumeratedFactors = (set: Value, version: TlcVersion) =>
@@ -348,22 +369,23 @@ export const getRandomSubset = (
   set: Value,
   random: JavaRandom,
   version: TlcVersion,
+  charges?: ChargeTable,
 ): Value[] => {
-  // TLC's SetOfFcnsOrRcdsValue#elements asks isEmpty first, so an empty set of functions, records or tuples skips a constituent it can't enumerate, while other sets convert without the probe.
-  if (
-    typeof set === "object" &&
-    (set.kind === "FunctionSet" || set.kind === "RecordSet" || set.kind === "ProductSet") &&
-    isEmptySet(set)
-  ) {
-    return [];
-  }
   if (typeof set === "object" && set.kind === "Interval") {
     return getSubsetIndices(
       createSubsetEnumerator(count, Math.max(0, set.high - set.low + 1), random, version),
     ).map((index) => set.low + Number(index));
   }
-  const product = getEnumeratedFactors(set, version) ? undefined : getProduct(set);
-  if (product) {
+  if (
+    typeof set === "object" &&
+    isCartesianProduct(set) &&
+    !getEnumeratedFactors(set, version) &&
+    // Deviation from TLC: SetOfFcnsValue#FcnProduct normalizes the null that toSetEnum gives for a domain such as Nat and throws a NullPointerException, where tla-ts enumerates [D -> R] and reports the domain as that enumeration does.
+    !(set.kind === "FunctionSet" && isOverriddenSet(set.domain))
+  ) {
+    if (version !== "1.7.4" && isChargedEmpty(charges, set)) return [];
+    if (!isLargeProduct(set, version, charges)) getCardinality(set, version, charges);
+    const product = getProduct(set);
     const size = product.lists.reduce((total, list) => total * BigInt(list.length), 1n);
     const indices =
       size > BigInt(MAXIMUM_INTEGER)
@@ -371,7 +393,7 @@ export const getRandomSubset = (
         : getSubsetIndices(createSubsetEnumerator(count, Number(size), random, version));
     return indices.map((index) => product.create(getProductElements(product.lists, index)));
   }
-  const elements = getNormalizedElements(set);
+  const elements = getSortedFiniteElements(charges ? toSetEnumLikeTlc(set) : set);
   return getSubsetIndices(createSubsetEnumerator(count, elements.length, random, version)).map(
     (index) => elements[Number(index)],
   );
