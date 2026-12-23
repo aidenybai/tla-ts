@@ -241708,23 +241708,73 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       "`new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(30, 'h')` gave `2000-01-01 06:00:00`. The correct date is `2000-01-02 06:00:00`. `setOffset(24, 'h')` did not move the date at all.",
     example:
-      "The [setOffset documentation](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/src/CalDate.js#L131-L133) lists days (`d`), hours (`h`) and minutes (`m`) without specifying an upper limit. An offset of 48 hours left the date unchanged. Expressing 30 hours in minutes with `setOffset(1800, 'm')` gave the expected `2000-01-02 06:00:00`.",
+      "The [setOffset documentation](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/src/CalDate.js#L131-L133) lists days (`d`), hours (`h`) and minutes (`m`) without specifying an upper limit. Expressing 30 hours in minutes with `setOffset(1800, 'm')` gave the expected `2000-01-02 06:00:00`. The [fractional hour test](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/test/CalDate.mocha.js#L189-L194) also checks the time down to the second.",
     cause:
-      "`setOffset` calculated the hour count as `(number % 24) | 0`. For an offset in days, the method had already counted whole days and converted only the remainder to hours. For an offset in hours, the same calculation discarded every complete day. The patch uses `number | 0`, preserving the behavior for offsets in days.",
+      "For hours, `setOffset` kept the remainder after division by 24 and discarded the whole days. The patch adds `Math.trunc(number / 24)` to the day count and leaves the clock calculation alone. Subtracting all 30 hours before converting the fraction in `30.2` loses a second to rounding. The existing calculation still truncates some fractional offsets.",
     action: "checkHourOffset()",
-    observation: "thirtyHours",
+    observation: "result",
     actual: "2000-01-01 06:00:00",
     expected: "2000-01-02 06:00:00",
     invariant: "keepsWholeDays",
     property:
-      "Both checks start at midnight on January 1, 2000, in local time. `checkHourOffset` adds 30 hours with `setOffset`, and `checkDayOffset` adds one day. `keepsWholeDays` requires `2000-01-02 06:00:00` for the hour offset and `2000-01-02 00:00:00` for the day offset.",
+      "Each check starts at midnight on January 1, 2000. Adding 30 hours should give 06:00 the next day. Adding 30.2 hours should give 06:12, just like adding 1,812 minutes. Subtracting 30.2 hours should give 17:48 on December 30. The controls preserve the one-day offset and the package’s existing result of 12:33:17 for 12.555 hours.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ thirtyHours = ""\n/\\ oneDay = ""\n\nState 2: <checkHourOffset>\n/\\ tested = TRUE\n/\\ thirtyHours = "2000-01-01 06:00:00"\n/\\ oneDay = ""',
-    states: 4,
-    model:
-      'import { CalDate } from "./package/src/CalDate.js";\n\nlet tested = false;\nlet thirtyHours = "";\nlet oneDay = "";\n\nexport const checkHourOffset = () => {\n  tested = true;\n  thirtyHours = new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(30, "h").toString();\n};\n\nexport const checkDayOffset = () => {\n  oneDay = new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(1, "d").toString();\n};\n\nexport const keepsWholeDays = () =>\n  (!tested || thirtyHours === "2000-01-02 06:00:00") &&\n  (oneDay === "" || oneDay === "2000-01-02 00:00:00");\n',
-    patch:
-      "diff --git a/src/CalDate.js b/src/CalDate.js\nindex 4ed36d0..28f60fa 100644\n--- a/src/CalDate.js\n+++ b/src/CalDate.js\n@@ -156,7 +156,7 @@ export class CalDate {\n         number -= o.hour * 60\n       }\n       if (unit === 'd' || unit === 'h') {\n-        o.hour = (number % 24) | 0\n+        o.hour = number | 0\n         number -= o.hour\n         number *= 60\n       }\n",
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkHourOffset>\n/\\ result = "2000-01-01 06:00:00"\n/\\ expected = "2000-01-02 06:00:00"',
+    states: 6,
+    model: `import { CalDate } from "./package/src/CalDate.js";
+
+const start = () => new CalDate({ year: 2000, month: 1, day: 1 });
+
+let result = "";
+let expected = "";
+
+export const checkHourOffset = () => {
+  result = start().setOffset(30, "h").toString();
+  expected = "2000-01-02 06:00:00";
+};
+
+export const checkDayOffset = () => {
+  result = start().setOffset(1, "d").toString();
+  expected = "2000-01-02 00:00:00";
+};
+
+export const fractionalHours = () => {
+  result = start().setOffset(30.2, "h").toString();
+  expected = "2000-01-02 06:12:00";
+};
+
+export const negativeHours = () => {
+  result = start().setOffset(-30.2, "h").toString();
+  expected = "1999-12-30 17:48:00";
+};
+
+export const wholeMinutes = () => {
+  result = start().setOffset(1812, "m").toString();
+  expected = "2000-01-02 06:12:00";
+};
+
+export const partialDay = () => {
+  result = start().setOffset(12.555, "h").toString();
+  expected = "2000-01-01 12:33:17";
+};
+
+export const keepsWholeDays = () => result === expected;
+`,
+    patch: `diff --git a/src/CalDate.js b/src/CalDate.js
+index 4ed36d0..65ac199 100644
+--- a/src/CalDate.js
++++ b/src/CalDate.js
+@@ -150,6 +150,9 @@ export class CalDate {
+         o.day = number | 0
+         number -= o.day
+         number *= 24
++      } else if (unit === 'h') {
++        // Subtracting whole days here can change how seconds truncate.
++        o.day = Math.trunc(number / 24)
+       }
+       if (unit === 'm') {
+         o.hour = (number / 60) | 0
+`,
   },
   {
     name: "cbor-js",
@@ -247053,23 +247103,81 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`wcmatch('**/**/*.js')('src/index.js')` returned `false`. It should return `true`, as `wcmatch('**/*.js')('src/index.js')` does.",
     example:
-      "The README says a whole `**` segment matches any number of segments, and the tests allow a leading `**` to match zero. Yet `**/**` and `**/**/*.js` require a leading separator for nonempty paths, so `/src/index.js` matches the second pattern. `wcmatch('**/**')('foo')` returns `false` while `wcmatch('**')('foo')` returns `true`. The pattern `**/**` also matches an empty string.",
+      "A file search for `**/**/*.js` skips `src/index.js` but finds `/src/index.js`. The [pattern syntax](https://github.com/axtgr/wildcard-match/blob/a33212e42b8d054c8322b15167c6a8dbadb04b51/README.md#L140) allows each whole `**` segment to match zero or more segments. The two leading globstars should work like one. A [trailing separator](https://github.com/axtgr/wildcard-match/blob/a33212e42b8d054c8322b15167c6a8dbadb04b51/README.md#L199-L209) still requires at least one separator at the end of the path.",
     cause:
-      "`transform` emits nothing for a `**` segment followed by another `**`. It sees the second `**` at index 1 and requires a separator before it in `**/**/*.js`. When the second `**` ends the pattern, the expression also allows the end of the input. The patch omits the separator when all preceding segments are `**`.",
+      "The matcher skips the first globstar and treats the second as a later segment. That adds a required slash before the filename. The patch combines consecutive leading globstars before it builds the pattern. If only separators follow them, the match must include a separator. The separate pattern `**/` still accepts an empty string, as it did before.",
     action: "checkDoubleGlobstar()",
-    observation: "matched",
+    observation: "result",
     actual: "false",
     expected: "true",
     invariant: "leadingGlobstarsMatch",
     property:
-      "`checkDoubleGlobstar` matches `src/index.js` against `**/**/*.js` and stores the result as text. `checkSingleGlobstar` does the same with `**/*.js`. `leadingGlobstarsMatch` requires `true` in both cases.",
+      "`checkDoubleGlobstar` and `checkSingleGlobstar` should both match `src/index.js`. For `**/**/` the matcher should accept `src/` and reject both `src` and the empty string. The last check keeps the existing match between `**/**` and an empty string.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ matched = ""\n\nState 2: <checkDoubleGlobstar>\n/\\ tested = TRUE\n/\\ matched = "false"',
-    states: 2,
-    model:
-      'import wcmatch from "./module.js";\n\nlet tested = false;\nlet matched = "";\n\nexport const checkDoubleGlobstar = () => {\n  tested = true;\n  matched = String(wcmatch("**/**/*.js")("src/index.js"));\n};\n\nexport const checkSingleGlobstar = () => {\n  tested = true;\n  matched = String(wcmatch("**/*.js")("src/index.js"));\n};\n\nexport const leadingGlobstarsMatch = () => !tested || matched === "true";',
-    patch:
-      "diff --git a/src/transform.ts b/src/transform.ts\nindex f30fc61..7680a3b 100644\n--- a/src/transform.ts\n+++ b/src/transform.ts\n@@ -91,6 +91,7 @@ function transform(\n \n   let segments = separator ? pattern.split(separatorSplitter) : [pattern]\n   let result = ''\n+  let isLeadingGlobstar = true\n \n   for (let s = 0; s < segments.length; s++) {\n     let segment = segments[s]\n@@ -114,7 +115,7 @@ function transform(\n     if (separator && segment === '**') {\n       if (currentSeparator) {\n         result +=\n-          s === 0\n+          isLeadingGlobstar\n             ? ''\n             : s === segments.length - 1\n             ? `(?:${requiredSeparator}|$)`\n@@ -124,6 +125,8 @@ function transform(\n       continue\n     }\n \n+    isLeadingGlobstar = false\n+\n     for (let c = 0; c < segment.length; c++) {\n       let char = segment[c]\n \n",
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkDoubleGlobstar>\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 8,
+    model: `import wcmatch from "./module.js";
+
+let result = "";
+let expected = "";
+
+export const checkDoubleGlobstar = () => {
+  result = String(wcmatch("**/**/*.js")("src/index.js"));
+  expected = "true";
+};
+
+export const checkSingleGlobstar = () => {
+  result = String(wcmatch("**/*.js")("src/index.js"));
+  expected = "true";
+};
+
+export const emptyDirectory = () => {
+  result = String(wcmatch("**/**/")(""));
+  expected = "false";
+};
+
+export const namedDirectory = () => {
+  result = String(wcmatch("**/**/")("src/"));
+  expected = "true";
+};
+
+export const missingSlash = () => {
+  result = String(wcmatch("**/**/")("src"));
+  expected = "false";
+};
+
+export const zeroSegments = () => {
+  result = String(wcmatch("**/**")(""));
+  expected = "true";
+};
+
+export const leadingGlobstarsMatch = () => result === expected;
+`,
+    patch: `diff --git a/src/transform.ts b/src/transform.ts
+index f30fc61..6b14e1d 100644
+--- a/src/transform.ts
++++ b/src/transform.ts
+@@ -90,6 +90,19 @@ function transform(
+   let optionalSeparator = separator ? \`\${separatorMatcher}*?\` : ''
+\x20
+   let segments = separator ? pattern.split(separatorSplitter) : [pattern]
++
++  // Collapse consecutive leading globstars before deciding where a separator is needed.
++  if (segments[0] === '**' && segments[1] === '**') {
++    let last = 1
++    while (segments[last + 1] === '**') last++
++    segments = segments.slice(last)
++
++    // A trailing separator still requires at least one separator in the sample.
++    if (segments.length > 1 && !segments.slice(1).some(Boolean)) {
++      return \`(?:\${wildcard}*?\${requiredSeparator})+?\`
++    }
++  }
++
+   let result = ''
+\x20
+   for (let s = 0; s < segments.length; s++) {
+`,
   },
 ];
 
