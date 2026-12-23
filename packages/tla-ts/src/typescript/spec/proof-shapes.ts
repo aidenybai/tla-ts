@@ -40,6 +40,11 @@ interface ChoiceShape {
   names: readonly string[];
 }
 
+interface LiteralShape {
+  kind: "literal";
+  value: number;
+}
+
 export interface RecordShape {
   kind: "record";
   fields: readonly ShapedField[];
@@ -71,6 +76,7 @@ export type ArgumentShape =
   | ScalarShape
   | ArrayShape
   | ChoiceShape
+  | LiteralShape
   | RecordShape
   | ListShape
   | TupleShape;
@@ -128,6 +134,17 @@ const readList = (element: ShapedDomain, name: string): ShapedDomain => {
   if (!isFlat) return { text: `Seq(${element.text})`, shape: undefined };
   const set = `${RECORDS}${name}`;
   return { text: `Seq(${set})`, shape: { kind: "list", set, element: shape, text: element.text } };
+};
+
+/** The numbers of set, where it lists numbers alone. */
+export const findNumbers = (set: Expression) => {
+  if (set.kind !== "SetEnumeration") return undefined;
+  const numbers = set.elements.flatMap((element) => {
+    const isNegative = element.kind === "Apply" && element.operator === "-.";
+    const digits = isNegative ? element.args[0] : element;
+    return digits.kind === "Number" ? [isNegative ? -digits.value : digits.value] : [];
+  });
+  return numbers.length === set.elements.length ? numbers : undefined;
 };
 
 /** What a proof knows of the elements of set, the domain of the action's parameter called name. */

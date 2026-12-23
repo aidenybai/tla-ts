@@ -58,6 +58,7 @@ import { summarizeSet, usesEmpty } from "./proof-sets";
 import {
   createModelState,
   findModel,
+  findResized,
   getModelParts,
   readModelState,
   type Model,
@@ -95,6 +96,8 @@ import {
 /** An action or invariant of the spec, with the JS.tla step that gives its successors or its truth. */
 export interface SpecOperator {
   name: string;
+  /** The spec's operator that states the step or the invariant. */
+  definition: string;
   operator: string;
   /** The parameters that the operator's tuple holds after the state. */
   parameters: readonly ShapedField[];
@@ -185,6 +188,11 @@ const getParameterIntervals = (step: SpecOperator, range: Interval) =>
     (parameter) => getArgumentParts(parameter.shape, parameter.name, range).intervals,
   );
 
+const getBoundNames = (step: SpecOperator) =>
+  step.parameters.flatMap((parameter) =>
+    parameter.shape.kind === "literal" ? [] : [parameter.name],
+  );
+
 const getVariableBounds = (model: Model) =>
   model.places.map((place) => `${place.variable} \\in ${getVariableSet(place.shape)}`);
 
@@ -256,10 +264,29 @@ const canBeFalse = (
   return paths === undefined || paths.some((path) => path.result !== true);
 };
 
+const findResizedArrays = (traced: TracedActions, options: TraceOptions) =>
+  traced.paths.length < options.actions.length || traced.checks.length < options.checks.length
+    ? traced.model.fixed.map((array) => array.name)
+    : traced.paths
+        .flatMap((entry) => entry.paths)
+        .flatMap(getSuccessors)
+        .flatMap((state) => findResized(traced.tracer.symbols, traced.model, state));
+
 /** Traces each action's step and each invariant over the states of a model that its first state and types give. */
-export const traceActions = (
+export const traceActions = (spec: CompiledSource, options: TraceOptions) => {
+  const resized = new Set<string>();
+  for (;;) {
+    const traced = traceModel(spec, options, resized);
+    const found = traced === undefined ? [] : findResizedArrays(traced, options);
+    if (found.length === 0) return traced;
+    for (const name of found) resized.add(name);
+  }
+};
+
+const traceModel = (
   spec: CompiledSource,
   options: TraceOptions,
+  resized: ReadonlySet<string>,
 ): TracedActions | undefined => {
   const actions = options.actions;
   const variables: string[] = [];
@@ -292,7 +319,7 @@ export const traceActions = (
   if (typeof initial !== "object" || initial.kind !== "Set") {
     throw new TlaTypeScriptError("tla-ts can't read the states that a compiled spec starts in");
   }
-  const model = findModel(initial.elements[0], options.modules);
+  const model = findModel(initial.elements[0], options.modules, resized);
   if (model === undefined) return undefined;
   const isHeap = getRecordField(model.base, "objs") !== undefined;
   const isHeld = initial.elements.every(
@@ -301,7 +328,7 @@ export const traceActions = (
   if (!isHeld || (isHeap && initial.elements.length > 1)) return undefined;
   variables.push(
     ...model.places.map((place) => place.variable),
-    ...new Set(actions.flatMap((action) => action.parameters.map((parameter) => parameter.name))),
+    ...new Set(actions.flatMap(getBoundNames)),
   );
   const intervals = new Map(getModelParts(model, range).intervals);
   startPath(tracer.symbols, [], intervals);
@@ -496,7 +523,7 @@ export const writeActionProofs = (
   const lifted = new Map<string, LiftedOperator | undefined>();
   const arms = new Map<string, Arm | undefined>();
   for (const entry of traced.paths) {
-    for (const parameter of entry.action.parameters) addParameter(terms, parameter.name);
+    for (const name of getBoundNames(entry.action)) addParameter(terms, name);
   }
   const converters = new Set(traced.conversions.map((conversion) => conversion.converter));
   for (const converter of converters) defineConverter(converter, terms);
@@ -610,7 +637,7 @@ export const writeActionProofs = (
       return {
         statement: `${variable}' \\in {${found.map((successor) => successor.state).join(", ")}}`,
         cited: isHeap ? ["<1>1"] : [],
-        definitions: [name, "ApplyTo"],
+        definitions: [entry.action.definition, "ApplyTo"],
       };
     });
     successors.set(name, mergeSuccessors(reached));

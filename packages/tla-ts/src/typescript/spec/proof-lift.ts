@@ -99,6 +99,10 @@ const inline = (
   return visit(expression);
 };
 
+/** Writes the applications of the operators that expression's LETs define with parameters as their bodies. */
+export const inlineLocals = (expression: Expression) =>
+  inline(expression, new Map(), new Set(), new Set());
+
 const isReadingAt = (expression: Expression): boolean => {
   if (expression.kind === "ExceptAt") return true;
   let isFound = false;

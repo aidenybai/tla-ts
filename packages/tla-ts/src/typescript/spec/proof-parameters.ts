@@ -78,6 +78,7 @@ export const createArgument = (
 ): Value => {
   if (shape.kind === "integer") return createInteger(symbols, name);
   if (shape.kind === "boolean") return createBooleanSymbol(symbols, name);
+  if (shape.kind === "literal") return shape.value;
   if (shape.kind === "array") return createSequenceArgument(symbols, name, range);
   if (shape.kind === "list") return createList(symbols, shape, name, range);
   if (shape.kind === "choice") {
@@ -108,7 +109,7 @@ export const getArgumentParts = (
   name: string,
   range: Interval,
 ): ShapedParts => {
-  if (shape.kind === "boolean") return { intervals: [], facts: [] };
+  if (shape.kind === "boolean" || shape.kind === "literal") return { intervals: [], facts: [] };
   if (shape.kind === "integer") {
     return {
       intervals: [[name, range]],

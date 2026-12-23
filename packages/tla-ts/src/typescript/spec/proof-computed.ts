@@ -5,6 +5,7 @@ import {
   type OperatorDefinition,
 } from "../../ast";
 import { TlaEvaluationError } from "../../errors";
+import { LOCAL_RESOLUTION } from "../../resolve";
 import { bindValue, evaluate, type Scope } from "../../evaluate";
 import {
   getSequenceElements,
@@ -13,8 +14,15 @@ import {
   type Value,
 } from "../../values";
 import { getProperties } from "./proof-arrays";
-import { getPatternNames, mapChildren, mapExpression } from "./proof-expressions";
-import { expandParts, type LiftedOperator } from "./proof-lift";
+import {
+  applyOperators,
+  getExpressionReferences,
+  getPatternNames,
+  mapChildren,
+  mapExpression,
+  mapScoped,
+} from "./proof-expressions";
+import { expandParts, inlineLocals, type LiftedOperator } from "./proof-lift";
 import { printExpression } from "./proof-slice";
 import { getSymbolic, getTruth, hasSymbols, isSameValue, startPath } from "./proof-symbols";
 import {
@@ -49,6 +57,16 @@ export interface Computed {
   /** The operator that text applies, where it applies one, and the values of its arguments. */
   operator: string | undefined;
   operands: readonly Value[];
+  /** What text says of each element, where text is a quantifier that no element decides. */
+  quantified: Quantified | undefined;
+  /** Whether text is a function construction outside the parts of a lifted operator. */
+  isConstruction: boolean;
+}
+
+interface Quantified {
+  set: string;
+  elements: readonly Value[];
+  bodies: readonly string[];
 }
 
 interface NamedUpdate {
@@ -103,6 +121,7 @@ const COMPUTING_OPERATORS = new Set([
   "DOMAIN",
   "..",
   "ToString",
+  "UNION",
 ]);
 const EQUALITY_OPERATORS = new Set(["=", "#", "\\in", "\\notin"]);
 const COUNTING_OPERATORS = new Set([
@@ -119,6 +138,29 @@ const EXCEPT_NAME = "jsPrevious";
 const NAMED_FUNCTION = /^Js/;
 const NAMED_RECORD = /^JsV\d+$/;
 
+const resolveNames = (
+  expression: Expression,
+  locals: ReadonlySet<string>,
+  rootKeys: Pick<ReadonlyMap<string, string>, "get">,
+): Expression => {
+  const inner = mapScoped(expression, (child, names) =>
+    resolveNames(child, names.length === 0 ? locals : new Set([...locals, ...names]), rootKeys),
+  );
+  if (inner.kind === "Identifier") {
+    return locals.has(inner.name)
+      ? { ...inner, resolution: LOCAL_RESOLUTION }
+      : { ...inner, name: rootKeys.get(inner.name) ?? inner.name };
+  }
+  if (inner.kind === "Apply") {
+    return locals.has(inner.operator)
+      ? { ...inner, resolution: LOCAL_RESOLUTION }
+      : { ...inner, operator: rootKeys.get(inner.operator) ?? inner.operator };
+  }
+  return inner.kind === "OperatorReference" && !locals.has(inner.operator)
+    ? { ...inner, operator: rootKeys.get(inner.operator) ?? inner.operator }
+    : inner;
+};
+
 const getValue = (
   expression: Expression,
   scope: Scope | undefined,
@@ -127,15 +169,8 @@ const getValue = (
   const environment = context.tracer.environment;
   const names = new Set<string>();
   for (let node = scope; node !== undefined; node = node.parent) names.add(node.name);
-  const getKey = (name: string) =>
-    names.has(name) ? name : (environment.rootKeys.get(name) ?? name);
   return evaluate(
-    mapExpression(expandParts(expression, context.parts), (inner) => {
-      if (inner.kind === "Identifier") return { ...inner, name: getKey(inner.name) };
-      return inner.kind === "Apply" || inner.kind === "OperatorReference"
-        ? { ...inner, operator: getKey(inner.operator) }
-        : inner;
-    }),
+    resolveNames(expandParts(expression, context.parts), names, environment.rootKeys),
     { environment, scope, state: undefined, next: undefined },
   );
 };
@@ -180,13 +215,25 @@ const isOperatorArgument = (argument: Expression, definitions: ReadonlyMap<strin
   return definition?.kind === "Operator" && definition.params.length > 0;
 };
 
+const getElementCalls = (
+  body: Expression,
+  name: string,
+  elements: readonly Value[],
+  scope: Scope | undefined,
+  context: ComputedContext,
+) =>
+  elements.map((element) => {
+    context.tracer.taken.clear();
+    getValue(body, bindValue(scope, name, element), context);
+    return [...context.tracer.taken];
+  });
+
 const getTaken = (
   part: OperatorDefinition | undefined,
   args: readonly Value[],
   value: Value,
   context: ComputedContext,
 ) => {
-  const taken = context.tracer.taken;
   const body = part?.body;
   const elements = getSequenceElements(value);
   if (part === undefined || body?.kind !== "FunctionConstruction" || elements === undefined) {
@@ -196,11 +243,107 @@ const getTaken = (
     (inner, param, index) => bindValue(inner, param.name, args[index]),
     undefined,
   );
-  const names = getPatternNames(body.bounds[0].pattern);
-  return elements.map((_element, index) => {
-    taken.clear();
-    getValue(body.body, bindValue(scope, names[0], index + 1), context);
-    return [...taken];
+  return getElementCalls(
+    body.body,
+    getPatternNames(body.bounds[0].pattern)[0],
+    elements.map((_element, index) => index + 1),
+    scope,
+    context,
+  );
+};
+
+const writeValues = (
+  expression: Expression,
+  bound: string,
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
+  const terms = new Map<string, Expression>();
+  const references = getExpressionReferences(expression);
+  let isClosed = true;
+  for (let node = scope; node !== undefined; node = node.parent) {
+    if (node.name === bound || terms.has(node.name) || !references.has(node.name)) continue;
+    const identifier: Expression = {
+      kind: "Identifier",
+      name: node.name,
+      location: expression.location,
+    };
+    const value = getValue(identifier, scope, context);
+    if (hasStateOrHeap(value, context.terms)) return undefined;
+    isClosed &&= isClosedTerm(value, context.terms);
+    terms.set(node.name, { ...identifier, name: getTerm(value, context.terms) });
+  }
+  return isClosed ? undefined : applyOperators(expression, terms);
+};
+
+const addQuantifier = (
+  expression: Extract<Expression, { kind: "Forall" | "Exists" }>,
+  name: string,
+  elements: readonly Value[],
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
+  const written = writeValues(expression, name, scope, context);
+  if (written?.kind !== expression.kind) return;
+  const text = `(${printExpression(written)})`;
+  context.computed.set(text, {
+    text,
+    value: expression.kind === "Forall",
+    isClosed: false,
+    part: undefined,
+    taken: getElementCalls(expression.body, name, elements, scope, context),
+    isRead: false,
+    isPlain: false,
+    named: undefined,
+    operator: undefined,
+    operands: [],
+    quantified: {
+      set: printExpression(written.bounds[0].set),
+      elements,
+      bodies: elements.map((element) =>
+        printExpression(
+          applyOperators(
+            written.body,
+            new Map([
+              [
+                name,
+                {
+                  kind: "Identifier",
+                  name: getTerm(element, context.terms),
+                  location: expression.location,
+                },
+              ],
+            ]),
+          ),
+        ),
+      ),
+    },
+    isConstruction: false,
+  });
+};
+
+const addConstruction = (
+  expression: Extract<Expression, { kind: "FunctionConstruction" }>,
+  name: string,
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
+  const written = writeValues(expression, name, scope, context);
+  if (written === undefined) return;
+  const text = printExpression(written);
+  context.computed.set(text, {
+    text,
+    value: getValue(expression, scope, context),
+    isClosed: false,
+    part: undefined,
+    taken: [],
+    isRead: false,
+    isPlain: true,
+    named: undefined,
+    operator: undefined,
+    operands: [],
+    quantified: undefined,
+    isConstruction: true,
   });
 };
 
@@ -274,6 +417,8 @@ const addComputed = (
     named: expression.kind === "Except" ? getNamedUpdate(read[1], value, terms) : undefined,
     operator: expression.kind === "Apply" ? expression.operator : undefined,
     operands: read.slice(1),
+    quantified: undefined,
+    isConstruction: false,
   });
 };
 
@@ -303,6 +448,8 @@ const addMembership = (
     named: undefined,
     operator: expression.operator,
     operands: [key, domain],
+    quantified: undefined,
+    isConstruction: false,
   });
   return true;
 };
@@ -330,14 +477,15 @@ const collectElements = (
   context: ComputedContext,
   isLast: (value: Value) => boolean,
 ) => {
-  if (names.length !== 1) return;
+  if (names.length !== 1) return undefined;
   const elements = getSortedFiniteElements(getValue(set, frame.scope, context));
-  if (elements.length > ELEMENT_LIMIT) return;
+  if (elements.length > ELEMENT_LIMIT) return undefined;
   for (const element of elements) {
     const scope = bindValue(frame.scope, names[0], element);
     collect(body, { ...frame, scope }, context);
-    if (isLast(getValue(body, scope, context))) return;
+    if (isLast(getValue(body, scope, context))) return undefined;
   }
+  return elements;
 };
 
 const bindDefinitions = (
@@ -435,6 +583,9 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
         getPatternNames(bound.pattern),
         expression.kind === "SetMap" ? expression.expression : expression.body,
       );
+      if (context.parts.size === 0 && expression.kind === "FunctionConstruction") {
+        addConstruction(expression, getPatternNames(bound.pattern)[0], scope, context);
+      }
       return;
     }
     case "Forall":
@@ -442,15 +593,19 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
       const bound = expression.bounds[0];
       visit(bound.set);
       if (expression.bounds.length > 1) return;
-      collectElements(
+      const names = getPatternNames(bound.pattern);
+      const elements = collectElements(
         bound.set,
-        getPatternNames(bound.pattern),
+        names,
         expression.body,
         frame,
         context,
         (value) =>
           getTruth(context.tracer.symbols, value, "a condition") === (expression.kind === "Exists"),
       );
+      if (elements !== undefined && elements.length > 1) {
+        addQuantifier(expression, names[0], elements, scope, context);
+      }
       return;
     }
     case "Choose":
@@ -621,5 +776,5 @@ export const replayPremise = (
   options: ComputedOptions,
 ) =>
   replay(call, calls, new Map(), options, (frame, context) =>
-    collectPremise(premise, frame, context),
+    collectPremise(inlineLocals(premise), frame, context),
   );

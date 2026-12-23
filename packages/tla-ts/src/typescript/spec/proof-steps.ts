@@ -38,7 +38,7 @@ import {
   type NamedState,
   type Terms,
 } from "./proof-terms";
-import { findArrayLemma, findTupleLemma } from "./proof-tuples";
+import { findArrayLemma, findTupleLemma, getBuiltLemma } from "./proof-tuples";
 import { createArm, type Arm } from "./proof-arms";
 import { replayCall, replayPremise, type Computed } from "./proof-computed";
 import { liftOperator, type LiftedOperator } from "./proof-lift";
@@ -1435,6 +1435,39 @@ const emitUpdateOfKeys = (
   ]);
 };
 
+const getTakenCites = (
+  calls: readonly TracedCall[],
+  cites: readonly string[],
+  context: StepContext,
+) => {
+  const heads = new Set(calls.map((call) => getHead(call, context.terms)));
+  return cites.filter((cite) => {
+    const call = context.calls.get(cite);
+    return call === undefined || heads.has(call.head);
+  });
+};
+
+const emitQuantifier = (
+  computed: Computed,
+  quantified: NonNullable<Computed["quantified"]>,
+  statement: string,
+  cites: readonly string[],
+  context: StepContext,
+) => {
+  const level = `<${context.level + 1}>`;
+  const elements = quantified.elements.map((element) => getTerm(element, context.terms));
+  const labels = quantified.bodies.map((_body, index) => `${level}${index + 2}`);
+  return pushStep(context, statement, "", [
+    `  ${level}1. \\A jsKey \\in ${quantified.set} : ${elements.map((element) => `jsKey = ${element}`).join(" \\/ ")}`,
+    `    ${getBy([], [])}`,
+    ...quantified.bodies.flatMap((body, index) => [
+      `  ${labels[index]}. ${computed.value === true ? body : `~(${body})`}`,
+      `    ${getBy(getTakenCites(computed.taken[index], cites, context), [])}`,
+    ]),
+    `  ${level} QED ${getBy([`${level}1`, ...labels], [])}`,
+  ]);
+};
+
 const emitComputed = (computed: Computed, cited: readonly string[], context: StepContext) => {
   const push = computed.isPlain ? pushApart : pushStep;
   const terms = context.terms;
@@ -1452,6 +1485,9 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
       statement,
       getBy([getCopyFact(kept, context), ...getStateFacts(kept, fields, context)], []),
     );
+  }
+  if (computed.quantified !== undefined) {
+    return emitQuantifier(computed, computed.quantified, statement, cites, context);
   }
   const part = computed.part;
   const operators = [
@@ -1509,6 +1545,8 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
   if (part?.body.kind === "FunctionConstruction" && elements !== undefined && elements.length > 1) {
     const label = `<${context.level + 1}>`;
     const last = elements.length + 2;
+    const builtLemma = getBuiltLemma(elements.length);
+    context.tuples.set(builtLemma.name, builtLemma.proof);
     const names = elements.map((_element, index) => `jsElement${index + 1}`);
     return push(context, statement, "", [
       ...elements.map(
@@ -1517,11 +1555,7 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
       `  ${label}1. DOMAIN ${computed.text} = 1..${elements.length}`,
       `    ${getBy([], operators)}`,
       ...elements.flatMap((_element, index) => {
-        const heads = new Set(computed.taken[index].map((call) => getHead(call, terms)));
-        const taken = cites.filter((cite) => {
-          const call = context.calls.get(cite);
-          return call === undefined || heads.has(call.head);
-        });
+        const taken = getTakenCites(computed.taken[index], cites, context);
         return [
           `  ${label}${index + 2}. ${computed.text}[${index + 1}] = ${names[index]}`,
           `    ${getBy(taken, [...operators, ...getFunctionNames(computed.text)])}`,
@@ -1533,7 +1567,10 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
       `    ${getBy([], value.startsWith("JsV") ? getFunctionNames(value) : [])}`,
       `  ${label} HIDE DEF ${names.join(", ")}`,
       `  ${label} QED ${getBy(
-        Array.from({ length: last + 1 }, (_value, index) => `${label}${index + 1}`),
+        [
+          builtLemma.name,
+          ...Array.from({ length: last + 1 }, (_value, index) => `${label}${index + 1}`),
+        ],
         [],
       )}`,
     ]);
@@ -2005,6 +2042,11 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
         ),
       ]
     : [];
+  const given = mentioned.filter(
+    (state) =>
+      ![...introduced, ...restored].some((other) => other.term === state.term) &&
+      (isIn(state, args.join(" ")) || isIn(state, childResults)),
+  );
   const lifted = getLifted(call.operator, context);
   const appliedHere = lifted === undefined ? undefined : getExpressionReferences(lifted.body);
   const cited = [
@@ -2015,12 +2057,15 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     ...facts,
     ...cardinalities,
     ...emitUpdates(
-      [...introduced.filter((state) => isIn(state, result)), ...restored],
-      mentioned.filter(
-        (state) =>
-          ![...introduced, ...restored].some((other) => other.term === state.term) &&
-          (isIn(state, args.join(" ")) || isIn(state, childResults)),
-      ),
+      [
+        ...introduced.filter(
+          (state) =>
+            isIn(state, result) ||
+            (state.previous !== undefined && !introduced.includes(state.previous)),
+        ),
+        ...restored,
+      ],
+      given,
       context,
     ),
   ];
@@ -2121,9 +2166,23 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     unfolding.condition === undefined || arm?.premise !== undefined
       ? []
       : replayPremise(call, calls, unfolding.condition, context)
-          .computed.map((entry) =>
-            emitComputed(entry, getComputedCites(entry, values, computed, facts, context), context),
-          )
+          .computed.map((entry) => {
+            const built = entry.isConstruction
+              ? replay.computed.findIndex(
+                  (other) =>
+                    other.part?.body.kind === "FunctionConstruction" &&
+                    isSameValue(terms.symbols, other.value, entry.value),
+                )
+              : -1;
+            const cites = getComputedCites(entry, values, computed, facts, context);
+            return built === -1
+              ? emitComputed(entry, cites, context)
+              : pushStep(
+                  context,
+                  `${entry.text} = ${getTerm(entry.value, terms)}`,
+                  getBy([computed[built].label], [computed[built].part ?? ""]),
+                );
+          })
           .filter((label) => !cited.includes(label));
   const premise =
     unfolding.premise === undefined

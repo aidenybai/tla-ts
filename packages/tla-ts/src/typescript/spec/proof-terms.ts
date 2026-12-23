@@ -167,6 +167,7 @@ export interface Terms {
 }
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
+const APPLICATION = /\bJs\w+\(/;
 export const PLACE = /\bJs(?:At|Seen)\d/;
 const LITERAL_LIMIT = 600;
 const TERM_LIMIT = 2_000;
@@ -728,6 +729,7 @@ export const addInstance = (
   const substitute = (text: string) =>
     args.size === 0 ? text : text.replace(pattern, (parameter) => `(${args.get(parameter)})`);
   const isMoved = [...args].some((entry) => entry[0] !== entry[1]);
+  const isStart = [...args.values()].every((argument) => argument === "0");
   const visit = (inner: Value, familyInner: Value) => {
     if (inner === familyInner || typeof inner !== "object" || typeof familyInner !== "object") {
       return;
@@ -736,7 +738,9 @@ export const addInstance = (
     if (familyState === undefined || !isFunction(inner)) {
       const written = writeTerm(familyInner, terms, false);
       const term = substitute(written);
-      const isKept = hasSymbols(terms.symbols, inner) || !written.includes(LOOP_PARAMETER);
+      const isPlain = isStart && !APPLICATION.test(term);
+      const isKept =
+        !isPlain && (hasSymbols(terms.symbols, inner) || !written.includes(LOOP_PARAMETER));
       if (isKept && !PLACE.test(term)) terms.instances.set(inner, term);
     } else {
       const heaps = new Map<string, NamedHeap>();

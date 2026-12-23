@@ -104,6 +104,17 @@ export const getConcatenation = (left: number, right: number) => {
   return createTupleLemma(`JsConcat${left}_${right}`, names, tuples, tuples.join(" \\o "), names);
 };
 
+/** The lemma that a function on 1..size is the tuple of what it gives. */
+export const getBuiltLemma = (size: number): TupleLemma => {
+  const names = getNames(size);
+  const given = names.map((element, index) => `jsBuilt[${index + 1}] = ${element}`);
+  const name = `JsBuilt${size}`;
+  return {
+    name,
+    proof: `LEMMA ${name} == \\A jsBuilt, ${names.join(", ")} : DOMAIN jsBuilt = 1..${size} /\\ jsBuilt = [jsKey \\in DOMAIN jsBuilt |-> jsBuilt[jsKey]] /\\ ${given.join(" /\\ ")} => jsBuilt = ${writeTuple(names)} OBVIOUS`,
+  };
+};
+
 /** The lemma of what operator gives for operands, where they are tuples of known lengths. */
 export const findTupleLemma = (operator: string | undefined, operands: readonly Value[]) => {
   const sizes = operands.map((operand) =>

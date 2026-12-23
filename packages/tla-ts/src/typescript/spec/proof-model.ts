@@ -32,10 +32,17 @@ export interface ModelPlace {
   path: Value[];
 }
 
+interface FixedArray {
+  name: string;
+  path: Value[];
+  size: number;
+}
+
 /** The states that a proof takes the spec to have: base with any values at places. */
 export interface Model {
   base: Value;
   places: readonly ModelPlace[];
+  fixed: readonly FixedArray[];
 }
 
 /** The top-level variables of one of the program's files, with their types. */
@@ -56,11 +63,14 @@ interface PlaceSearch {
   objects: Value;
   checker: ts.TypeChecker;
   seen: Uint8Array;
+  resized: ReadonlySet<string>;
   places: ModelPlace[];
+  fixed: FixedArray[];
 }
 
 const PAGE_SIZE = 256;
 const PLACE = "JsPlace";
+const FIXED_LIMIT = 8;
 
 const getEntryPath = (field: string, index: number): Value[] => [
   field,
@@ -92,6 +102,19 @@ const addPlace = (search: PlaceSearch, name: string, place: Omit<ModelPlace, "va
   });
 };
 
+const isFixedSize = (size: number) => size > 0 && size <= FIXED_LIMIT;
+
+const findFixedElements = (search: PlaceSearch, name: string, props: Value) => {
+  if (search.resized.has(name) || !isFunction(props)) return undefined;
+  const elements = props.domain.flatMap((bucket, index) => {
+    const keyed = props.range[index];
+    return bucket === NAMED_BUCKET || !isFunction(keyed)
+      ? []
+      : keyed.domain.map((key): Value[] => [bucket, key, "value"]);
+  });
+  return isFixedSize(elements.length) ? elements : undefined;
+};
+
 const visitObject = (search: PlaceSearch, name: string, type: ts.Type, id: number) => {
   if (search.seen[id] === 1) return;
   search.seen[id] = 1;
@@ -100,6 +123,19 @@ const visitObject = (search: PlaceSearch, name: string, type: ts.Type, id: numbe
   const shape = getShape(type, search.checker);
   const kind = getRecordField(object, "class");
   if (shape?.kind === "array" && kind === "array") {
+    const props = applyFunction(object, "props");
+    const elements = findFixedElements(search, name, props);
+    if (elements !== undefined) {
+      search.fixed.push({ name, path: [...path, "props"], size: elements.length });
+      for (const [index, element] of elements.entries()) {
+        addPlace(search, `${name}_${index + 1}`, {
+          shape: shape.element,
+          content: "scalar",
+          path: [...path, "props", ...element],
+        });
+      }
+      return;
+    }
     addPlace(search, name, { shape, content: "properties", path: [...path, "props"] });
   } else if (shape?.kind === "set" && kind === "set") {
     addPlace(search, name, { shape, content: "elements", path: [...path, "slots", "setData"] });
@@ -153,8 +189,10 @@ const findHeapPlaces = (
   base: Value,
   environments: Value,
   modules: readonly ProgramModule[],
-): ModelPlace[] => {
+  resized: ReadonlySet<string>,
+): Model => {
   const places: ModelPlace[] = [];
+  const fixed: FixedArray[] = [];
   const objects = applyFunction(base, "objs");
   const seen = new Uint8Array(Number(applyFunction(objects, "size")) + 1);
   const unread = modules.filter((module) => module.variables.size > 0);
@@ -173,7 +211,9 @@ const findHeapPlaces = (
       objects,
       checker: module.checker,
       seen,
+      resized,
       places,
+      fixed,
     };
     for (const key of keys) {
       const name = readUnits(key);
@@ -189,22 +229,41 @@ const findHeapPlaces = (
       });
     }
   }
-  return places;
+  return { base, places, fixed };
 };
 
 /** The states of a spec that starts in base, or undefined where a proof can't name each of its values. */
-export const findModel = (base: Value, modules: readonly ProgramModule[]): Model | undefined => {
+export const findModel = (
+  base: Value,
+  modules: readonly ProgramModule[],
+  resized: ReadonlySet<string>,
+): Model | undefined => {
   const environments = getRecordField(base, "envs");
   if (environments !== undefined && getRecordField(base, "objs") !== undefined) {
-    return { base, places: findHeapPlaces(base, environments, modules) };
+    return findHeapPlaces(base, environments, modules, resized);
   }
   const names = isFunction(base) ? base.domain.filter((key) => typeof key === "string") : [];
   const module = modules.find((inner) => names.every((name) => inner.variables.has(name)));
+  const fixed: FixedArray[] = [];
   const places = names.flatMap((name, index): ModelPlace[] => {
     const type = module?.variables.get(name);
     const shape =
       module === undefined || type === undefined ? undefined : getShape(type, module.checker);
     if (shape === undefined) return [];
+    if (shape.kind === "array" && !resized.has(name)) {
+      const path = [name, "elems"];
+      const elements = findAt(base, path);
+      const size = (elements === undefined ? undefined : getSequenceElements(elements))?.length;
+      if (size !== undefined && isFixedSize(size)) {
+        fixed.push({ name, path, size });
+        return Array.from({ length: size }, (_value, position) => ({
+          variable: `jsM${index + 1}_${name}_${position + 1}`,
+          shape: shape.element,
+          content: "scalar",
+          path: [...path, position + 1],
+        }));
+      }
+    }
     const isList = shape.kind === "array" || shape.kind === "set";
     return [
       {
@@ -215,7 +274,9 @@ export const findModel = (base: Value, modules: readonly ProgramModule[]): Model
       },
     ];
   });
-  return places.length === 0 || places.length < names.length ? undefined : { base, places };
+  return new Set(places.map((place) => place.path[0])).size < Math.max(names.length, 1)
+    ? undefined
+    : { base, places, fixed };
 };
 
 const createContent = (symbols: Symbols, place: ModelPlace, before: Value): Value => {
@@ -272,6 +333,17 @@ const readPlace = (symbols: Symbols, place: ModelPlace, state: Value): PlaceValu
     ? { value: elements, sign: undefined }
     : undefined;
 };
+
+/** The names of the arrays of model that keep their number of elements at the start but not in state. */
+export const findResized = (symbols: Symbols, model: Model, state: Value) =>
+  model.fixed.flatMap((array) => {
+    const content = findAt(state, array.path);
+    if (content === undefined) return [];
+    const elements =
+      array.path.at(-1) === "props" ? readArrayProperties(symbols, content)?.elements : content;
+    const size = elements === undefined ? undefined : getSequenceElements(elements)?.length;
+    return size === array.size ? [] : [array.name];
+  });
 
 /** What state holds at each place of model, where it holds what the model's base does at every other. */
 export const readModelState = (

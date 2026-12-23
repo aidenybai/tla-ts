@@ -50,6 +50,7 @@ import {
   EMPTY_FACT,
   getCallSteps,
   getModelValueFact,
+  getReachedFunctions,
   type StatePlace,
   type StepOptions,
 } from "./proof-steps";
@@ -65,7 +66,7 @@ import {
   type LoopGrowth,
 } from "./proof-growth";
 import { emitArrival, type Arrival } from "./proof-growth-steps";
-import { getHeapParts, readEntry } from "./proof-heap-runs";
+import { getEntryAt, getHeapParts, readEntry } from "./proof-heap-runs";
 import {
   addInstance,
   getHeapSize,
@@ -134,7 +135,7 @@ export interface LoopSummary {
   /** The iterations that go on. */
   iterations: Iteration[];
   endings: LoopEnding[];
-  /** Whether the iterations that end the loop depend on more than how many came before. */
+  /** Whether reached doesn't show that the loop ends after only one number of iterations. */
   isVarying: boolean;
   /** The parts of the state that nothing reads, with when each is JS.tla's Empty. */
   emptiness: Emptiness[];
@@ -421,7 +422,16 @@ const summarizeLoop = (
         getOpaqueValues(symbols, places, emptiness, counter),
       ),
     })),
-    isVarying: groups.length > 1 || exits.some((exit) => getBounds(exit).some(isVarying)),
+    isVarying:
+      groups.length > 1 ||
+      exits.some((exit) => getBounds(exit).some(isVarying)) ||
+      going.some((others) =>
+        others.some(
+          (linear) =>
+            getCoefficient(linear) !== 0 &&
+            !bounds.some((inner) => getLinearText(inner) === getLinearText(linear)),
+        ),
+      ),
     emptiness,
   };
   return { kind: "summary", summary };
@@ -653,7 +663,10 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
     const known = summaries.find(
       (summary) =>
         summary.calls[0].every((value, index) => isSameValue(symbols, value, args[index])) &&
-        isWithinRanges(ranges, summary.ranges),
+        isWithinRanges(ranges, summary.ranges) &&
+        summary.reached.every((linear) =>
+          isAtLeastZero(symbols, substituteLinear(linear, summary.parameter, ZERO)),
+        ),
     );
     if (known !== undefined) return known;
     attempts += 1;
@@ -913,7 +926,12 @@ export const writeLoopLemma = (
     );
   const reach = growth === undefined ? "Reached" : "Passed";
   const keeping = growth === undefined ? "" : ` /\\ Kept(${parameter} + 1)`;
-  const concluding = growth === undefined ? "" : " DEF Kept, Runs";
+  const getSeparatorFunctions = () => {
+    if (separator?.place.index === undefined) return [];
+    const heap = applyFunction(separator.place.state, separator.place.field);
+    const entry = getEntryAt(terms.symbols, heap, separator.place.index);
+    return getReachedFunctions(getTerm(entry, terms), terms);
+  };
   const getArrival = (result: Value): Arrival[] =>
     growth === undefined
       ? []
@@ -939,7 +957,7 @@ export const writeLoopLemma = (
     families: readonly StateFamily[],
     argument: string,
     arrivals: readonly Arrival[] = [],
-    unfoldings = "",
+    unfoldings: readonly string[] = growth === undefined ? [] : ["Kept", "Runs"],
   ) =>
     paths.flatMap((path, index) => {
       const label = `<2>${index + 1}`;
@@ -965,16 +983,21 @@ export const writeLoopLemma = (
           families[index].value,
           new Map([[parameter, argument]]),
         );
-        return getCallSteps(
+        const inner = getCallSteps(
           path,
           { ...options, level: 3, used, unfolded },
           separator === undefined ? [] : [separator.place],
           arrival === undefined
             ? undefined
-            : (inner) =>
-                emitArrival({ ...arrival, cited: [...arrival.cited, ...inner.steps.roots] }, inner),
+            : (stepContext) =>
+                emitArrival(
+                  { ...arrival, cited: [...arrival.cited, ...stepContext.steps.roots] },
+                  stepContext,
+                ),
         );
+        return { ...inner, read: getSeparatorFunctions() };
       });
+      const defined = [...unfoldings, ...steps.read];
       return [
         `  ${label}. CASE ${getCondition(path)}`,
         ...(assumed === ""
@@ -984,7 +1007,7 @@ export const writeLoopLemma = (
               `      BY JsSMT, ${label} DEF ${[getOperatorName("JsSafe", summary), ...unfolded].join(", ")}`,
             ]),
         ...indent(indent(steps.lines)),
-        `    <3> QED BY JsSMT, ${[...steps.roots, ...(isFinite ? steps.domains : [])].join(", ")}${arrivals.length === 0 ? unfoldings : concluding}`,
+        `    <3> QED BY JsSMT, ${[...steps.roots, ...(isFinite ? steps.domains : [])].join(", ")}${defined.length === 0 ? "" : ` DEF ${defined.join(", ")}`}`,
       ];
     });
   const going = summary.iterations.map((iteration, index) => ({
@@ -1012,7 +1035,7 @@ export const writeLoopLemma = (
     ),
     parameter,
     [],
-    endings.length === 0 ? "" : ` DEF ${endings.join(", ")}`,
+    endings,
   );
   const getLabels = (paths: readonly unknown[]) =>
     paths.map((_path, index) => `<2>${index + 1}`).join(", ");

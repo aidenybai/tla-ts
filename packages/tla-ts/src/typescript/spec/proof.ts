@@ -51,6 +51,7 @@ import {
   type SpecOperator,
 } from "./proof-interpreter";
 import type { ProgramModule } from "./proof-model";
+import { getApplication } from "./proof-terms";
 import {
   BOUNDS,
   getGuardConjuncts,
@@ -71,7 +72,7 @@ import {
   PARAMETER_LEMMAS,
   writeConvertedLemma,
 } from "./proof-parameters";
-import { readDomain, type ShapedDomain } from "./proof-shapes";
+import { findNumbers, readDomain, type ShapedDomain } from "./proof-shapes";
 import {
   KEY_DEFINITIONS,
   KEY_LEMMAS,
@@ -105,6 +106,8 @@ interface Parameter {
 
 interface Action {
   name: string;
+  /** The spec's operator that states the step. */
+  operator: string;
   parameters: Parameter[];
 }
 
@@ -129,21 +132,47 @@ const getModuleName = (fileName: string) =>
 const getDisjuncts = (expression: Expression): Expression[] =>
   expression.kind === "Or" ? expression.operands.flatMap(getDisjuncts) : [expression];
 
+const chooseEach = <Choice>(choices: readonly (readonly Choice[])[]) =>
+  choices.reduce<Choice[][]>(
+    (chosen, values) => chosen.flatMap((before) => values.map((value) => [...before, value])),
+    [[]],
+  );
+
+const readParameters = (name: string, set: Expression, operator: string): Parameter[] => {
+  const numbers = findNumbers(set) ?? [];
+  return numbers.length === 0
+    ? [{ name, domain: readDomain(set, `${operator}_${name}`) }]
+    : numbers.map((value) => ({
+        name: String(value),
+        domain: { text: `{${value}}`, shape: { kind: "literal", value } },
+      }));
+};
+
+const isBound = (parameter: Parameter) => parameter.domain.shape?.kind !== "literal";
+
 const getActions = (next: Expression): Action[] => {
   const disjuncts = getDisjuncts(next);
-  return disjuncts.map((disjunct) => {
-    if (disjunct.kind === "Identifier") return { name: disjunct.name, parameters: [] };
-    if (disjunct.kind === "Apply") return { name: disjunct.operator, parameters: [] };
+  return disjuncts.flatMap((disjunct): Action[] => {
+    if (disjunct.kind === "Identifier") {
+      return [{ name: disjunct.name, operator: disjunct.name, parameters: [] }];
+    }
+    if (disjunct.kind === "Apply") {
+      return [{ name: disjunct.operator, operator: disjunct.operator, parameters: [] }];
+    }
     if (disjunct.kind === "Exists" && disjunct.body.kind === "Apply") {
       const operator = disjunct.body.operator;
-      return {
-        name: operator,
-        parameters: disjunct.bounds.flatMap((bound) =>
-          (bound.pattern.kind === "Name" ? [bound.pattern.name] : bound.pattern.names).map(
-            (name) => ({ name, domain: readDomain(bound.set, `${operator}_${name}`) }),
+      const cases = chooseEach(
+        disjunct.bounds.flatMap((bound) =>
+          (bound.pattern.kind === "Name" ? [bound.pattern.name] : bound.pattern.names).map((name) =>
+            readParameters(name, bound.set, operator),
           ),
         ),
-      };
+      );
+      return cases.map((parameters, index) => ({
+        name: cases.length === 1 ? operator : `${operator}_JsCase${index + 1}`,
+        operator,
+        parameters,
+      }));
     }
     throw new TlaTypeScriptError(
       `tla-ts can't prove a step of the form ${printExpression(disjunct)}`,
@@ -254,26 +283,36 @@ export const getSpecProof = async (
   const isInterpreted = (name: string) => getOperator(name)?.startsWith("Native") !== true;
   const actions = declaredActions.map((action) => ({
     name: action.name,
+    operator: action.operator,
     parameters: action.parameters.map((parameter) => ({
-      name: isInterpreted(action.name) ? `js_${parameter.name}` : parameter.name,
+      name:
+        isInterpreted(action.operator) && isBound(parameter)
+          ? `js_${parameter.name}`
+          : parameter.name,
       domain: parameter.domain,
     })),
   }));
-  const getSpecOperator = (name: string, parameters: readonly Parameter[]): SpecOperator[] => {
-    const operator = getOperator(name);
+  const getSpecOperator = (
+    name: string,
+    definition: string,
+    parameters: readonly Parameter[],
+  ): SpecOperator[] => {
+    const operator = getOperator(definition);
     const shaped = parameters.flatMap((parameter) => {
       const shape = parameter.domain.shape;
       return shape === undefined ? [] : [{ name: parameter.name, shape }];
     });
     return operator === undefined || shaped.length < parameters.length
       ? []
-      : [{ name, operator, parameters: shaped }];
+      : [{ name, definition, operator, parameters: shaped }];
   };
   const getConverters = (name: string) =>
     getElementConverters(code.definitions.find((definition) => definition.name === name));
   const traced = traceActions(spec, {
-    actions: actions.flatMap((action) => getSpecOperator(action.name, action.parameters)),
-    checks: invariants.flatMap((name) => getSpecOperator(name, [])),
+    actions: actions.flatMap((action) =>
+      getSpecOperator(action.name, action.operator, action.parameters),
+    ),
+    checks: invariants.flatMap((name) => getSpecOperator(name, name, [])),
     modules: getProgramModules(program),
     getConverters,
   });
@@ -307,7 +346,7 @@ export const getSpecProof = async (
     name.startsWith(CONVERTED) ? [name.slice(CONVERTED.length)] : [],
   );
   const kept = new Set([
-    ...declaredActions.map((action) => action.name),
+    ...declaredActions.map((action) => action.operator),
     ...invariants,
     "Init",
     "vars",
@@ -363,20 +402,19 @@ export const getSpecProof = async (
         };
   const isProved = (name: string) => actionProofs?.checks.has(name) === true;
   const guarded = actions.map((action) => {
-    const parameters = action.parameters.map((parameter) => parameter.name);
-    const call = parameters.length === 0 ? action.name : `${action.name}(${parameters.join(", ")})`;
-    const guard = `JsGuard_${call}`;
+    const bound = action.parameters.filter(isBound);
+    const getNames = (parameters: readonly Parameter[]) =>
+      parameters.map((parameter) => parameter.name);
+    const guard = getApplication(`JsGuard_${action.name}`, getNames(bound));
     const conjuncts =
       context === undefined
         ? []
         : getGuardConjuncts(actionProofs?.guards.get(action.name) ?? [], context);
     return {
       name: action.name,
-      parameters: action.parameters,
-      declared: action.parameters.map(
-        (parameter) => `NEW ${parameter.name} \\in ${parameter.domain.text}`,
-      ),
-      call,
+      parameters: bound,
+      declared: bound.map((parameter) => `NEW ${parameter.name} \\in ${parameter.domain.text}`),
+      call: getApplication(action.operator, getNames(action.parameters)),
       guard,
       definition: `${guard} ==\n  ${joinConjuncts(conjuncts)}`,
     };
@@ -498,21 +536,24 @@ export const getSpecProof = async (
   const interpreted = [
     ...actions
       .filter((action) => actionProofs?.proofs.has(action.name) !== true)
-      .map((action) => ({ name: action.name, marker: `THEOREM JsStep_${action.name} ==` })),
+      .map((action) => ({
+        operator: action.operator,
+        marker: `THEOREM JsStep_${action.name} ==`,
+      })),
     ...invariants
       .filter((name) => !isProved(name))
       .map((name) => ({
-        name,
+        operator: name,
         marker: actionProofs === undefined ? "THEOREM JsInitial == Init => Inv" : `. ${name}`,
       })),
   ].map((entry): InterpretedStep => {
     const line = lines.findIndex((text) => text.endsWith(entry.marker));
     return {
       location: `${line + 1}:1:${line + 1}:${lines[line]?.length ?? 1}`,
-      text: lines[line]?.trim() ?? entry.name,
-      reason: isInterpreted(entry.name)
-        ? `${entry.name} runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet`
-        : `${entry.name} computes values whose steps tla-ts doesn't prove yet`,
+      text: lines[line]?.trim() ?? entry.operator,
+      reason: isInterpreted(entry.operator)
+        ? `${entry.operator} runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet`
+        : `${entry.operator} computes values whose steps tla-ts doesn't prove yet`,
     };
   });
   return {
