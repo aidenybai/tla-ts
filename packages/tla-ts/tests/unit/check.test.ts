@@ -22194,6 +22194,81 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "{f \\in [((SUBSET {x}) \\ {{}}) -> {x}] : TRUE} # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 67 of module M: 1",
+        "|line 4, col 18 to line 4, col 62 of module M: 1:2",
+        "||line 4, col 58 to line 4, col 61 of module M: 1",
+        "||line 4, col 25 to line 4, col 54 of module M: 1:1",
+        "|||line 4, col 27 to line 4, col 45 of module M: 1",
+        "|||line 4, col 51 to line 4, col 53 of module M: 1:2",
+        "||||line 4, col 52 to line 4, col 52 of module M: 1",
+        "|line 4, col 66 to line 4, col 67 of module M: 1",
+      ],
+    ],
+    [
+      "LET T == (SUBSET {x}) \\ {{}} IN {f \\in [T -> UNION T] : \\A t \\in T : f[t] \\in t} # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 27 to line 4, col 45 of module M: 1",
+        "|line 4, col 28 to line 4, col 37 of module M: 1:3",
+        "||line 4, col 35 to line 4, col 37 of module M: 1",
+        "|line 4, col 42 to line 4, col 45 of module M: 1",
+        "line 4, col 50 to line 4, col 102 of module M: 1",
+        "|line 4, col 50 to line 4, col 97 of module M: 1:2",
+        "||line 4, col 74 to line 4, col 96 of module M: 1",
+        "||line 4, col 57 to line 4, col 70 of module M: 1:1",
+        "|||line 4, col 58 to line 4, col 58 of module M: 1",
+        "|||line 4, col 63 to line 4, col 69 of module M: 1",
+        "|line 4, col 101 to line 4, col 102 of module M: 1",
+      ],
+    ],
+    [
+      "LET T == (SUBSET {}) \\cup (SUBSET {x}) IN [T -> UNION T] # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 27 to line 4, col 55 of module M: 1:34",
+        "|line 4, col 28 to line 4, col 36 of module M: 1:4",
+        "||line 4, col 35 to line 4, col 36 of module M: 1",
+        "|line 4, col 45 to line 4, col 54 of module M: 1:10",
+        "||line 4, col 52 to line 4, col 54 of module M: 1",
+        "line 4, col 60 to line 4, col 78 of module M: 1",
+        "|line 4, col 60 to line 4, col 73 of module M: 1:3",
+        "||line 4, col 61 to line 4, col 61 of module M: 1",
+        "||line 4, col 66 to line 4, col 72 of module M: 1",
+        "|line 4, col 77 to line 4, col 78 of module M: 1",
+      ],
+    ],
+    [
+      "{f \\in [(({x} \\X {1, 2}) \\ {<<0, 1>>}) -> {x}] : TRUE} # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 76 of module M: 1",
+        "|line 4, col 18 to line 4, col 71 of module M: 1:2",
+        "||line 4, col 67 to line 4, col 70 of module M: 1",
+        "||line 4, col 25 to line 4, col 63 of module M: 1:1",
+        "|||line 4, col 27 to line 4, col 54 of module M: 1",
+        "||||line 4, col 28 to line 4, col 40 of module M: 1:8",
+        "|||||line 4, col 28 to line 4, col 30 of module M: 1:4",
+        "||||||line 4, col 29 to line 4, col 29 of module M: 1",
+        "|||||line 4, col 35 to line 4, col 40 of module M: 1:8",
+        "||||line 4, col 45 to line 4, col 54 of module M: 1",
+        "|||line 4, col 60 to line 4, col 62 of module M: 1:2",
+        "||||line 4, col 61 to line 4, col 61 of module M: 1",
+        "|line 4, col 75 to line 4, col 76 of module M: 1",
+      ],
+    ],
+  ])("counts what TLC draws from a set over a set operation in %s", async (predicate, expected) => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual(expected);
+  });
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",
