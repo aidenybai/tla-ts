@@ -243725,16 +243725,43 @@ const STUDIES_14: NpmStudy[] = [
       "The comparator skips the space in `'a '`, then calls `charCodeAt` past the end of the string. The result is `NaN`, so neither comparison succeeds and the loop skips the other string's last character. The strings have equal lengths, so `'a '` ties with both `'ab'` and `'ac'`. The proposed patch sorts the string that runs out first ahead of the other and keeps length as the final tiebreaker.",
     action: "sortWithTrailingSpace()",
     observation: "[sorted, letters]",
-    actual: ["ac,a ,ab", "b, ,a"],
-    expected: ["a ,ab,ac", " ,a,b"],
+    actual: ['["ac","a ","ab"]', '["b"," ","a"]'],
+    expected: ['["a ","ab","ac"]', '[" ","a","b"]'],
     invariant: "resultIsSorted",
     property:
-      "`sortWithTrailingSpace` sorts both arrays and joins each result with commas. `resultIsSorted` requires `'ab'` before `'ac'` in the first result and `'a'` before `'b'` in the second.",
+      "`sortWithTrailingSpace` checks both complete arrays. The proposed comparator puts `'a '` before `'ab'` and `'ac'`, and the lone space before `'a'` and `'b'`. The [README example](https://github.com/TrySound/alphanum-sort/blob/6b3ce5e2c1cb07895ffb9b445281f314c5401af0/README.md#L7-L9) gives the control for `sortNumberedItems`. It requires `'item2'` before `'item10'`. Each call must return a new array and leave the input unchanged.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ sorted = ""\n/\\ letters = ""\n\nState 2: <sortWithTrailingSpace>\n/\\ tested = TRUE\n/\\ sorted = "ac,a ,ab"\n/\\ letters = "b, ,a"',
-    states: 2,
-    model:
-      'import sort from "./package/lib/index.js";\n\nlet tested = false;\nlet sorted = "";\nlet letters = "";\n\nexport const sortWithTrailingSpace = () => {\n  tested = true;\n  sorted = sort(["ac", "a ", "ab"]).join(",");\n  letters = sort(["b", " ", "a"]).join(",");\n};\n\nexport const resultIsSorted = () =>\n  !tested || (sorted.indexOf("ab") < sorted.indexOf("ac") && letters.indexOf("a") < letters.indexOf("b"));',
+      'State 1: <Initial predicate>\n/\\ didSortSpaces = FALSE\n/\\ sorted = ""\n/\\ letters = ""\n/\\ didSortNumbers = FALSE\n/\\ numbered = ""\n\nState 2: <sortWithTrailingSpace>\n/\\ didSortSpaces = TRUE\n/\\ sorted = "[\\"ac\\",\\"a \\",\\"ab\\"]"\n/\\ letters = "[\\"b\\",\\" \\",\\"a\\"]"\n/\\ didSortNumbers = FALSE\n/\\ numbered = ""',
+    states: 4,
+    model: `import sort from "./package/lib/index.js";
+
+let didSortSpaces = false;
+let sorted = "";
+let letters = "";
+let didSortNumbers = false;
+let numbered = "";
+
+const sortCopy = (items: string[]) => {
+  const original = JSON.stringify(items);
+  const result = sort(items);
+  if (result === items || JSON.stringify(items) !== original) return "input changed or reused";
+  return JSON.stringify(result);
+};
+
+export const sortWithTrailingSpace = () => {
+  didSortSpaces = true;
+  sorted = sortCopy(["ac", "a ", "ab"]);
+  letters = sortCopy(["b", " ", "a"]);
+};
+
+export const sortNumberedItems = () => {
+  didSortNumbers = true;
+  numbered = sortCopy(["item10", "item2"]);
+};
+
+export const resultIsSorted = () =>
+  (!didSortSpaces || (sorted === '["a ","ab","ac"]' && letters === '[" ","a","b"]')) &&
+  (!didSortNumbers || numbered === '["item2","item10"]');`,
     patch:
       "diff --git a/lib/compare.js b/lib/compare.js\nindex 9a291a8..bc75076 100644\n--- a/lib/compare.js\n+++ b/lib/compare.js\n@@ -45,6 +45,11 @@ module.exports = function (opts, a, b) {\n \t\t\tcb = b.charCodeAt(ib);\n \t\t}\n \n+\t\t// one string has nothing left after its spaces\n+\t\tif (ia >= ma || ib >= mb) {\n+\t\t\tbreak;\n+\t\t}\n+\n \t\t// skip and save sign\n \t\tif (checkSign) {\n \t\t\tta = a.charCodeAt(ia + 1);\n@@ -161,6 +166,11 @@ module.exports = function (opts, a, b) {\n \t\t\t}\n \t\t}\n \n+\t\t// one string ended with this number\n+\t\tif (ia >= ma || ib >= mb) {\n+\t\t\tbreak;\n+\t\t}\n+\n \t\t// compare ascii codes\n \t\tif (ca < cb) {\n \t\t\treturn -1;\n@@ -173,6 +183,14 @@ module.exports = function (opts, a, b) {\n \t\tib += 1;\n \t}\n \n+\t// the string that ran out first is the shorter one\n+\tif (ia >= ma && ib < mb) {\n+\t\treturn -1;\n+\t}\n+\tif (ia < ma && ib >= mb) {\n+\t\treturn 1;\n+\t}\n+\n \t// compare length\n \tif (ma < mb) {\n \t\treturn -1;\n",
   },
