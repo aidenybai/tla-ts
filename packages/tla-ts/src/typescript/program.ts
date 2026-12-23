@@ -1034,11 +1034,12 @@ const listsOnlyOwnKeys = (
 ): boolean => {
   if (isTypeOperatorNode(node) && node.operator === SK.KeyOfKeyword) {
     const symbol = checker.getApparentType(checker.getTypeFromTypeNode(node.type)).symbol;
-    const isOwn = symbol?.declarations?.every(
-      (declaration) =>
-        declaration.getSourceFile() === rootFile && !isTypeParameterDeclaration(declaration),
-    );
-    if (isOwn !== true) return false;
+    if (symbol?.declarations === undefined) return false;
+    for (const declaration of symbol.declarations) {
+      if (declaration.getSourceFile() !== rootFile || isTypeParameterDeclaration(declaration)) {
+        return false;
+      }
+    }
   }
   return forEachChild(node, (child) => !listsOnlyOwnKeys(child, rootFile, checker)) !== true;
 };
