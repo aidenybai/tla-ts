@@ -6,10 +6,13 @@ import type { Term, Terms } from "./terms";
 import {
   chooseObject,
   chooseValue,
+  getSource,
+  visitItems,
+  type Content,
   type Heap,
   type HeapObject,
   type Item,
-  type Part,
+  type Origin,
   type Value,
 } from "./values";
 
@@ -177,14 +180,34 @@ export const createMachine = (terms: Terms, subject: string) => {
     state = { ...state, heap: new Map(state.heap).set(id, object) };
   };
 
+  const getObject = (id: number) => getPresent(state.heap.get(id));
+
   const addObject = (object: HeapObject): Item => {
     const id = nextId++;
     setObject(id, object);
     return { kind: "reference", id };
   };
 
-  const createArray = (parts: readonly Part[]) =>
-    addObject({ kind: "array", parts, origin: undefined, loopPath });
+  const canBeOne = (left: number, right: number) =>
+    left !== right && getSource(left, getObject(left)) === getSource(right, getObject(right));
+
+  const getChangeRefusal = (id: number, added: Value) => {
+    const object = getObject(id);
+    if (object.origin !== undefined) {
+      return "it doesn't model a function that changes its arguments yet";
+    }
+    if (
+      object.standsFor !== undefined ||
+      (object.loopPath !== loopPath && object.loopPath !== undefined)
+    ) {
+      return "it doesn't model a change to an object that a loop made";
+    }
+    let isCyclic = false;
+    visitItems(added, state.heap, (inner) => {
+      if (inner.kind === "reference" && inner.id === id) isCyclic = true;
+    });
+    return isCyclic ? "it doesn't model an object that holds itself" : undefined;
+  };
 
   return {
     terms,
@@ -203,9 +226,14 @@ export const createMachine = (terms: Terms, subject: string) => {
     readCell,
     writeCell,
     addObject,
+    addMade: (content: Content) =>
+      addObject({ ...content, origin: undefined, loopPath, standsFor: undefined }),
+    addArgument: (content: Content, origin: Origin) =>
+      addObject({ ...content, origin, loopPath: undefined, standsFor: undefined }),
     setObject,
-    createArray,
-    getObject: (id: number) => getPresent(state.heap.get(id)),
+    getObject,
+    canBeOne,
+    getChangeRefusal,
     getState: () => state,
     setState: (next: State) => {
       state = next;

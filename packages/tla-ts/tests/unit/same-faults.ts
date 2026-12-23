@@ -4,6 +4,8 @@ interface Fault {
   reason: string | undefined;
 }
 
+const BOX = `interface Box { x: number } const make = (x: number): Box => ({ x });`;
+
 export const FAULTS: Fault[] = [
   {
     title: "a loop that returns or throws, whichever comes first",
@@ -65,5 +67,139 @@ export const FAULTS: Fault[] = [
       export const first = (value: { name: string } | null) => { const { ...rest } = value!; return rest; };
       export const second = (value: { name: string } | null) => ({ ...value });`,
     reason: "it doesn't model { ...rest }",
+  },
+  {
+    title: "which of a loop's objects a variable keeps",
+    source: `${BOX}
+      export const first = (values: number[]) => { const made = values.map(make); let last: Box | undefined; for (const box of made) last = box; let hits = 0; for (const box of made) if (box === last) hits++; return values.length > 5 && hits > 0; };
+      export const second = (_values: number[]) => false;`,
+    reason: "it found no proof for longer ones",
+  },
+  {
+    title: "a change to an object that find returns",
+    source: `${BOX}
+      export const first = (values: number[]) => { const made = values.map(make); const found = made.find((box) => box.x === 1); if (found !== undefined && values.length > 5) found.x = 2; return made; };
+      export const second = (values: number[]) => values.map(make);`,
+    reason: "it found no proof for longer ones",
+  },
+  {
+    title: "a result that holds an array and one of its objects",
+    source: `${BOX}
+      export const first = (values: number[]) => { if (values.length <= 5) return undefined; const made = values.map(make); const found = made.find((box) => box.x === 1); return { made, found }; };
+      export const second = (values: number[]) => { if (values.length <= 5) return undefined; const made = values.map(make); const found = made.find((box) => box.x === 1); return { made, found: found && { ...found } }; };`,
+    reason: "it found no proof for longer ones",
+  },
+  {
+    title: "an array that holds the object of the step before",
+    source: `${BOX}
+      export const first = (values: number[]) => { const out: Box[] = []; if (values.length <= 5) return out; const made = values.map(make); let last: Box | undefined; for (const box of made) { out.push(last ?? box); last = box; } return out; };
+      export const second = (values: number[]) => { const out: Box[] = []; if (values.length <= 5) return out; const made = values.map(make); let last: Box | undefined; for (const box of made) { out.push(last === undefined ? box : { x: last.x }); last = box; } return out; };`,
+    reason: "it found no proof for longer ones",
+  },
+  {
+    title: "a method that one of its arguments replaces",
+    source: `
+      export const first = (value: number) => { const holder = { run: (given: number) => given + 1 }; return holder.run((holder.run = (given) => given + 2, value)); };
+      export const second = (value: number) => value + 2;`,
+    reason: undefined,
+  },
+  {
+    title: "an array that a later element of the literal changes",
+    source: `
+      export const first = () => { const own = [1]; const grow = () => { own.push(2); return 3; }; return [...own, grow()]; };
+      export const second = () => [1, 2, 3];`,
+    reason: undefined,
+  },
+  {
+    title: "a call of a table's method by its name in brackets",
+    source: `
+      const TABLE = [1, 2]; export const grow = () => { TABLE["push"](3); };
+      export const first = () => TABLE.length;
+      export const second = () => 2;`,
+    reason: "it doesn't model TABLE, a top-level object that can change",
+  },
+  {
+    title: "a call of a table's method in parentheses",
+    source: `
+      const TABLE = [1, 2]; export const grow = () => { (TABLE.push)(3); };
+      export const first = () => TABLE.length;
+      export const second = () => 2;`,
+    reason: "it doesn't model TABLE, a top-level object that can change",
+  },
+  {
+    title: "a call of a table's method after a cast",
+    source: `
+      const TABLE = [1, 2]; export const grow = () => { TABLE.push!(3); };
+      export const first = () => TABLE.length;
+      export const second = () => 2;`,
+    reason: "it doesn't model TABLE, a top-level object that can change",
+  },
+  {
+    title: "a table's method as a template's tag",
+    source: `
+      const TABLE: unknown[] = [1, 2]; export const grow = () => { TABLE.push\`3\`; };
+      export const first = () => TABLE.length;
+      export const second = () => 2;`,
+    reason: "it doesn't model TABLE, a top-level object that can change",
+  },
+  {
+    title: "a function that a destructuring assignment replaces",
+    source: `
+      function help() { return 1; } export const change = () => { ({ help } = { help: () => 2 }); };
+      export const first = () => help();
+      export const second = () => 1;`,
+    reason: "it doesn't model help",
+  },
+  {
+    title: "a compared function that the file replaces",
+    source: `
+      export let first = () => 1; export const change = () => { first = () => 2; };
+      export const second = () => 1;`,
+    reason: "it doesn't model first, which can change after its declaration",
+  },
+  {
+    title: "a compared function that the file declares twice",
+    source: `
+      var first = () => 1; var first = () => 2;
+      export const second = () => 1; export { first };`,
+    reason: "it doesn't model first, which can change after its declaration",
+  },
+  {
+    title: "a function that another script can replace",
+    source: `
+      function help() { return 1; }
+      const first = () => help();
+      const second = () => 1;`,
+    reason: "it doesn't model help, which another script can change",
+  },
+  {
+    title: "a using declaration, which throws a TypeError",
+    source: `
+      export const first = (value: number) => { using held = { value }; return held.value; };
+      export const second = (value: number) => value;`,
+    reason: "it doesn't model using held = { value };",
+  },
+  {
+    title: "an enum's member after a comma",
+    source: `
+      enum Kind { One = 1 }
+      export const first = () => { let count = 0; const kind = (count++, Kind).One; return count + kind; };
+      export const second = () => 1;`,
+    reason: "it doesn't model Kind",
+  },
+  {
+    title: "an array that holds itself",
+    source: `
+      export const first = () => { const own: unknown[] = []; own.push(own); return own; };
+      export const second = () => { const own: unknown[] = []; own.push(own); return own; };`,
+    reason: "it doesn't model an object that holds itself",
+  },
+  {
+    title: "a this parameter, which takes no argument",
+    source: `
+      function help(this: unknown, value?: number) { return value; }
+      export const first = (value: number) => help(value);
+      export const second = (_value: number) => undefined;`,
+    reason: "it doesn't model this: unknown",
   },
 ];

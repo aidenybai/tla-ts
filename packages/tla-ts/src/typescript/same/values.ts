@@ -1,4 +1,5 @@
 import type ts from "@typescript/typescript6";
+import { getPresent } from "../../get-present";
 import type { FunctionNode } from "../context";
 import type { Term, Terms } from "./terms";
 
@@ -45,16 +46,48 @@ export interface Origin {
   index: Term | undefined;
 }
 
+export type Content =
+  | { kind: "record"; properties: readonly Property[] }
+  | { kind: "array"; parts: readonly Part[] }
+  | { kind: "error"; name: string; message: Value };
+
 export type HeapObject = {
   origin: Origin | undefined;
   loopPath: string | undefined;
-} & (
-  | { kind: "record"; properties: readonly Property[] }
-  | { kind: "array"; parts: readonly Part[] }
-  | { kind: "error"; name: string; message: Value }
-);
+  standsFor: number | undefined;
+} & Content;
 
 export type Heap = ReadonlyMap<number, HeapObject>;
+
+export const getSource = (id: number, object: HeapObject) => object.standsFor ?? id;
+
+export const visitItems = (
+  value: Value,
+  heap: Heap,
+  visit: (item: Item) => void,
+  seen = new Set<HeapObject>(),
+) => {
+  for (const entry of value) {
+    visit(entry.item);
+    if (entry.item.kind !== "reference") continue;
+    const object = getPresent(heap.get(entry.item.id));
+    if (seen.has(object)) continue;
+    seen.add(object);
+    const held =
+      object.kind === "record"
+        ? object.properties.map((property) => property.value)
+        : object.kind === "error"
+          ? [object.message]
+          : object.parts.flatMap((part) =>
+              part.kind === "element"
+                ? [part.value]
+                : part.kind === "stream"
+                  ? part.elements.map((element) => element.value)
+                  : [],
+            );
+    for (const inner of held) visitItems(inner, heap, visit, seen);
+  }
+};
 
 const isSameItem = (left: Item, right: Item) =>
   left.kind === "reference" && right.kind === "reference"

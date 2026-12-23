@@ -116,6 +116,11 @@ const STOPS: Stop[] = [
     source: `export const first = async (value: number) => 1; export const second = async (value: number) => 1;`,
     reason: "it doesn't model async functions and generators",
   },
+  {
+    title: "an argument with a symbol as a key",
+    source: `export const first = (value: { size: number; [Symbol.toStringTag]: string }) => ({ ...value }); export const second = (value: { size: number; [Symbol.toStringTag]: string }) => ({ size: value.size });`,
+    reason: "it doesn't model an argument of type",
+  },
   ...["any", "unknown", "object", "bigint", "() => void", "{ length: number }"].map((type) => ({
     title: `an argument of type ${type}`,
     source: `export const first = (value: ${type}) => 1; export const second = (value: ${type}) => 1;`,

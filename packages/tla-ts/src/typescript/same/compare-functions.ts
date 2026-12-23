@@ -12,6 +12,7 @@ import { createMachine, joinStates, type Assumption, type Gap, type Machine } fr
 import { replay, type Replay, type ReplayedFunction } from "./replay";
 import { findCounterexample } from "./sample";
 import { createSolver, DEFAULT_WORK_LIMIT, type Solve } from "./solve";
+import { isReassigned } from "./top-level";
 import { createTerms, evaluateTerms, getSubterms, type Assignment, type Term } from "./terms";
 import type { Value } from "./values";
 
@@ -47,19 +48,18 @@ export interface FunctionPair {
 
 const isSyntaxError = (code: number) => code < 1200 || code === 2300 || code === 2451;
 
-const findFunction = (file: ts.SourceFile, name: string): FunctionNode | undefined => {
+const findFunction = (file: ts.SourceFile, name: string) => {
   for (const statement of file.statements) {
     const declarations = ts.isVariableStatement(statement)
       ? statement.declarationList.declarations
       : [statement];
     for (const declaration of declarations) {
-      const isNamed =
-        (ts.isFunctionDeclaration(declaration) || ts.isVariableDeclaration(declaration)) &&
-        declaration.name !== undefined &&
-        ts.isIdentifier(declaration.name) &&
-        declaration.name.text === name;
-      const found = isNamed ? getAnyFunction(declaration) : undefined;
-      if (found?.body !== undefined) return found;
+      if (!ts.isFunctionDeclaration(declaration) && !ts.isVariableDeclaration(declaration))
+        continue;
+      const declared = declaration.name;
+      if (declared === undefined || !ts.isIdentifier(declared) || declared.text !== name) continue;
+      const node = getAnyFunction(declaration);
+      if (node?.body !== undefined) return { name: declared, node };
     }
   }
   return undefined;
@@ -93,8 +93,20 @@ const getPair = (left: FunctionReference, right: FunctionReference, subject: str
       );
     }
     const found = findFunction(file, reference.name);
-    if (found !== undefined) return found;
-    throw new TlaTypeScriptError(`${reference.path} has no top-level function ${reference.name}`);
+    if (found === undefined) {
+      throw new TlaTypeScriptError(`${reference.path} has no top-level function ${reference.name}`);
+    }
+    const symbol = getPresent(checker.getSymbolAtLocation(found.name));
+    const bodies = symbol.declarations?.filter(
+      (declaration) => !ts.isFunctionDeclaration(declaration) || declaration.body !== undefined,
+    );
+    if (bodies?.length !== 1 || isReassigned(checker, symbol, file)) {
+      throw new TlaComparisonError(
+        `${subject}: it doesn't model ${reference.name}, which can change after its declaration`,
+        found.name,
+      );
+    }
+    return found.node;
   });
   if (leftNode.parameters.length !== rightNode.parameters.length) {
     throw new TlaComparisonError(

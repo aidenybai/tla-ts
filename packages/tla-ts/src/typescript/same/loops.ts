@@ -1,7 +1,7 @@
 import type ts from "@typescript/typescript6";
 import { getPresent } from "../../get-present";
 import { joinStates, type Exit, type Machine } from "./machine";
-import { createShape, getEmptyTerms, visitItems, type Shape } from "./shapes";
+import { createShape, getEmptyTerms, type Shape } from "./shapes";
 import { getSubterms, type Term } from "./terms";
 import {
   chooseValue,
@@ -10,6 +10,7 @@ import {
   type HeapObject,
   type Part,
   type Value,
+  visitItems,
 } from "./values";
 
 export interface LoopVariable {
@@ -87,17 +88,24 @@ export const createLoops = (machine: Machine, stepSymbols: Set<Term>) => {
     const run = () => {
       const heap = new Map(before.heap);
       for (const id of arrays) {
-        heap.set(id, { kind: "array", parts: [HIDDEN], origin: undefined, loopPath: undefined });
+        heap.set(id, {
+          kind: "array",
+          parts: [HIDDEN],
+          origin: undefined,
+          loopPath: undefined,
+          standsFor: undefined,
+        });
       }
       machine.setState({ live: terms.TRUE, cells: before.cells, heap });
       const symbols = new Map<number, readonly Term[]>();
-      for (const [id, shape] of shapes) {
-        const created = createSymbols(shape);
-        symbols.set(id, created);
-        machine.writeCell(id, shape.build(machine, created));
-      }
-      const start = machine.getState();
+      let start = machine.getState();
       const left = machine.runStep(stream.path, () => {
+        for (const [id, shape] of shapes) {
+          const created = createSymbols(shape);
+          symbols.set(id, created);
+          machine.writeCell(id, shape.build(machine, created));
+        }
+        start = machine.getState();
         for (const element of stream.elements) {
           machine.when(element.guard, () => visit(element.value));
         }

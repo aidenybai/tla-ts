@@ -130,7 +130,7 @@ export const createInput = (
             symbols: [...symbols.keys()].filter((symbol) => !before.has(symbol)),
           });
         }
-        return machine.addObject({ kind: "array", parts, origin, loopPath: undefined });
+        return machine.addArgument({ kind: "array", parts }, origin);
       }
       let guard = terms.TRUE;
       for (let index = 0; index < lengths.most; index++) {
@@ -142,7 +142,7 @@ export const createInput = (
           value: create(element, { path, index: undefined }, node, inner),
         });
       }
-      return machine.addObject({ kind: "array", parts, origin, loopPath: undefined });
+      return machine.addArgument({ kind: "array", parts }, origin);
     };
 
     const createTuple = (tuple: ts.TypeReference, origin: Origin): Item => {
@@ -152,19 +152,15 @@ export const createInput = (
         Array.isArray(target.elementFlags) &&
         target.elementFlags.every((flag) => flag === ts.ElementFlags.Required);
       if (!isFixed) throw createRefusal(getTypeName(checker, tuple));
-      return machine.addObject({
-        kind: "array",
-        parts: checker.getTypeArguments(tuple).map((element, index) => ({
-          kind: "element",
-          guard: terms.TRUE,
-          value: create(element, { path: `${origin.path}[${index}]`, index: origin.index }, node, [
-            ...outer,
-            tuple,
-          ]),
-        })),
-        origin,
-        loopPath: undefined,
-      });
+      const parts = checker.getTypeArguments(tuple).map((element, index): Part => ({
+        kind: "element",
+        guard: terms.TRUE,
+        value: create(element, { path: `${origin.path}[${index}]`, index: origin.index }, node, [
+          ...outer,
+          tuple,
+        ]),
+      }));
+      return machine.addArgument({ kind: "array", parts }, origin);
     };
 
     const createRecord = (record: ts.Type, origin: Origin): Item => {
@@ -172,8 +168,10 @@ export const createInput = (
         const declared = checker.getTypeOfSymbolAtLocation(property, node);
         const isAccessor = (property.flags & ts.SymbolFlags.Accessor) !== 0;
         const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
-        if (isAccessor || !isPlainKey(property.name))
+        const isSymbolKey = property.name.startsWith("__@");
+        if (isAccessor || isSymbolKey || !isPlainKey(property.name)) {
           throw createRefusal(getTypeName(checker, record));
+        }
         return {
           key: property.name,
           present: isOptional ? createSymbol("Bool") : terms.TRUE,
@@ -186,7 +184,7 @@ export const createInput = (
           ),
         };
       });
-      return machine.addObject({ kind: "record", properties, origin, loopPath: undefined });
+      return machine.addArgument({ kind: "record", properties }, origin);
     };
 
     const createObject = (member: ts.Type): Item => {

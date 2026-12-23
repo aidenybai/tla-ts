@@ -177,10 +177,16 @@ export const createOperators = (machine: Machine) => {
     const isArgument =
       machine.getObject(left.id).origin !== undefined &&
       machine.getObject(right.id).origin !== undefined;
-    return isArgument
+    if (isArgument) {
+      return machine.stop(
+        node,
+        `it doesn't model whether two arguments are one object, as in ${node.getText()}`,
+      );
+    }
+    return machine.canBeOne(left.id, right.id)
       ? machine.stop(
           node,
-          `it doesn't model whether two arguments are one object, as in ${node.getText()}`,
+          `it doesn't model which of a loop's objects two values are, as in ${node.getText()}`,
         )
       : boolean(terms.FALSE);
   };

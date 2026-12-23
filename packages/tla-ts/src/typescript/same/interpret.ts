@@ -1,12 +1,18 @@
 import ts from "@typescript/typescript6";
 import { getPresent } from "../../get-present";
-import { isPlain, skipCasts, type FunctionNode } from "../context";
+import { isModuleFile, isPlain, skipCasts, type FunctionNode } from "../context";
 import { BUILTIN_FUNCTIONS, createBuiltins } from "./builtins";
 import type { Loops } from "./loops";
 import { joinStates, type Machine } from "./machine";
 import { createOperators } from "./operators";
 import type { Term } from "./terms";
-import { visitItems } from "./shapes";
+import {
+  getSymbol,
+  isAssignment,
+  isExported,
+  isOnlyRead,
+  isReassigned,
+} from "./top-level";
 import { chooseValue, type HeapObject, type Property, type Scope, type Value } from "./values";
 
 const Kind = ts.SyntaxKind;
@@ -39,78 +45,15 @@ const LOGICAL_ASSIGNMENTS = new Map<ts.SyntaxKind, ts.SyntaxKind>([
 
 const LOGICAL_OPERATORS = new Set(LOGICAL_ASSIGNMENTS.values());
 
-const isAssignment = (kind: ts.SyntaxKind) =>
-  kind >= Kind.FirstAssignment && kind <= Kind.LastAssignment;
-
 export const isPlainKey = (key: string) => !/^\d+$/.test(key) && key !== "__proto__";
 
 const isInherited = (key: string) => key in Object.prototype;
-
-const isPartOfTarget = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (ts.isBinaryExpression(parent)) {
-    return isAssignment(parent.operatorToken.kind) && parent.left === node;
-  }
-  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
-    return parent.operator === Kind.PlusPlusToken || parent.operator === Kind.MinusMinusToken;
-  }
-  if (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) {
-    return parent.initializer === node;
-  }
-  if (ts.isDeleteExpression(parent)) return true;
-  return (
-    (ts.isArrayLiteralExpression(parent) ||
-      ts.isObjectLiteralExpression(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isSpreadElement(parent) ||
-      ts.isSpreadAssignment(parent) ||
-      ts.isParenthesizedExpression(parent) ||
-      ts.isNonNullExpression(parent) ||
-      ts.isAsExpression(parent)) &&
-    isPartOfTarget(parent)
-  );
-};
-
-const READING_METHODS = new Set([
-  "concat",
-  "every",
-  "filter",
-  "find",
-  "forEach",
-  "includes",
-  "map",
-  "reduce",
-  "slice",
-  "some",
-]);
-
-const isEscapingCall = (method: ts.Node) =>
-  ts.isPropertyAccessExpression(method) &&
-  ts.isCallExpression(method.parent) &&
-  method.parent.expression === method &&
-  (!READING_METHODS.has(method.name.text) ||
-    (method.name.text !== "includes" &&
-      method.parent.arguments.some(
-        (argument) =>
-          !ts.isStringLiteral(argument) &&
-          !ts.isNumericLiteral(argument) &&
-          !(
-            ts.isArrowFunction(argument) &&
-            argument.parameters.length <= 2 &&
-            argument.parameters.every((parameter) => parameter.dotDotDotToken === undefined)
-          ),
-      )));
 
 export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.TypeChecker) => {
   const terms = machine.terms;
   const operators = createOperators(machine);
   const calls: FunctionNode[] = [];
   const globals: Scope = { cells: new Map(), parent: undefined };
-
-  const getSymbol = (node: ts.Identifier) =>
-    ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
-      ? checker.getShorthandAssignmentValueSymbol(node.parent)
-      : checker.getSymbolAtLocation(node);
 
   const findCell = (symbol: ts.Symbol, scope: Scope): number | undefined => {
     for (let inner: Scope | undefined = scope; inner !== undefined; inner = inner.parent) {
@@ -149,7 +92,8 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
     const scope: Scope = { cells: new Map(), parent };
     const value = machine.join("return", undefined, () => {
       for (const [index, parameter] of node.parameters.entries()) {
-        if (parameter.dotDotDotToken !== undefined) return refuse(parameter);
+        const isThis = ts.isIdentifier(parameter.name) && parameter.name.text === "this";
+        if (isThis || parameter.dotDotDotToken !== undefined) return refuse(parameter);
         bind(
           parameter.name,
           withDefault(given[index] ?? machine.UNDEFINED, parameter.initializer, scope),
@@ -300,14 +244,7 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
   };
 
   const createRecord = (properties: readonly Property[]) =>
-    machine.toValue(
-      machine.addObject({
-        kind: "record",
-        properties,
-        origin: undefined,
-        loopPath: machine.getLoopPath(),
-      }),
-    );
+    machine.toValue(machine.addMade({ kind: "record", properties }));
 
   const copyObject = (value: Value, leftOut: readonly string[], node: ts.Node) =>
     createRecord(listProperties(value, node).filter((property) => !leftOut.includes(property.key)));
@@ -318,17 +255,8 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
       if (item.kind !== "reference" || object?.kind !== "record" || !isPlainKey(key)) {
         return refuse(node);
       }
-      if (object.origin !== undefined) {
-        return machine.stop(node, "it doesn't model a function that changes its arguments yet");
-      }
-      if (object.loopPath !== machine.getLoopPath() && object.loopPath !== undefined) {
-        return machine.stop(node, "it doesn't model a change to an object that a loop made");
-      }
-      let isCyclic = false;
-      visitItems(value, machine.getState().heap, (inner) => {
-        if (inner.kind === "reference" && inner.id === item.id) isCyclic = true;
-      });
-      if (isCyclic) return machine.stop(node, "it doesn't model an object that holds itself");
+      const refusal = machine.getChangeRefusal(item.id, value);
+      if (refusal !== undefined) return machine.stop(node, refusal);
       machine.setObject(item.id, {
         ...object,
         properties: setProperty(object.properties, { key, present: terms.TRUE, value }),
@@ -340,20 +268,8 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
   const isPrimitiveValue = (value: Value) =>
     value.every((entry) => entry.item.kind !== "reference" && entry.item.kind !== "function");
 
-  const isUnchanged = (symbol: ts.Symbol, declaration: ts.VariableDeclaration, value: Value) => {
-    const file = declaration.getSourceFile();
-    const module = checker.getSymbolAtLocation(file);
-    const isExported =
-      module !== undefined &&
-      checker
-        .getExportsOfModule(module)
-        .some(
-          (exported) =>
-            exported === symbol ||
-            ((exported.flags & ts.SymbolFlags.Alias) !== 0 &&
-              checker.getAliasedSymbol(exported) === symbol),
-        );
-    const holdsPrimitives = value.every((entry) => {
+  const holdsPrimitives = (value: Value) =>
+    value.every((entry) => {
       if (entry.item.kind !== "reference") return false;
       const object = machine.getObject(entry.item.id);
       return object.kind === "record"
@@ -361,21 +277,6 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
         : object.kind === "array" &&
             object.parts.every((part) => part.kind === "element" && isPrimitiveValue(part.value));
     });
-    const isRead = (node: ts.Node): boolean => {
-      if (ts.isIdentifier(node) && node !== declaration.name && getSymbol(node) === symbol) {
-        const parent = node.parent;
-        const isAccess =
-          (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) &&
-          parent.expression === node &&
-          !isPartOfTarget(parent) &&
-          !isEscapingCall(parent);
-        const isLooped = ts.isForOfStatement(parent) && parent.expression === node;
-        if (!isAccess && !isLooped && !ts.isTypeQueryNode(parent)) return false;
-      }
-      return ts.forEachChild(node, (child) => (isRead(child) ? undefined : true)) !== true;
-    };
-    return holdsPrimitives && !isExported && isRead(file);
-  };
 
   const readTopLevel = (symbol: ts.Symbol, node: ts.Identifier): Value => {
     if ((symbol.flags & ts.SymbolFlags.Alias) !== 0) {
@@ -385,8 +286,15 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
     if (declaration === undefined || declaration.getSourceFile().isDeclarationFile) {
       return refuse(node);
     }
+    const file = declaration.getSourceFile();
+    const stopForScript = () =>
+      machine.stop(
+        node,
+        `it doesn't model ${node.text}, which another script can change, because its file has no import or export`,
+      );
     if (ts.isFunctionDeclaration(declaration)) {
-      return symbol.declarations?.length === 1 && !isReassigned(symbol, declaration)
+      if (!isModuleFile(file)) return stopForScript();
+      return symbol.declarations?.length === 1 && !isReassigned(checker, symbol, file)
         ? machine.toValue({ kind: "function", node: declaration, scope: globals })
         : refuse(node);
     }
@@ -408,16 +316,13 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
       return machine.toValue({ kind: "function", node: initializer, scope: globals });
     }
     const value = evaluate(initializer, globals);
-    return isPrimitiveValue(value) || isUnchanged(symbol, declaration, value)
+    if (isPrimitiveValue(value)) return value;
+    if (!isModuleFile(file)) return stopForScript();
+    return holdsPrimitives(value) &&
+      !isExported(checker, symbol, file) &&
+      isOnlyRead(checker, symbol, declaration)
       ? value
       : machine.stop(node, `it doesn't model ${node.text}, a top-level object that can change`);
-  };
-
-  const isReassigned = (symbol: ts.Symbol, declaration: ts.Node) => {
-    const visit = (node: ts.Node): boolean =>
-      (ts.isIdentifier(node) && isPartOfTarget(node) && getSymbol(node) === symbol) ||
-      ts.forEachChild(node, (child) => visit(child) || undefined) === true;
-    return visit(declaration.getSourceFile());
   };
 
   const readCell = (node: ts.Identifier, cell: number) =>
@@ -428,7 +333,7 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
     );
 
   const readIdentifier = (node: ts.Identifier, scope: Scope): Value => {
-    const symbol = getSymbol(node);
+    const symbol = getSymbol(checker, node);
     if (symbol === undefined) return refuse(node);
     const cell = findCell(symbol, scope);
     if (cell !== undefined) return readCell(node, cell);
@@ -445,7 +350,13 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
 
   const isConstant = (symbol: ts.Symbol | undefined) =>
     symbol?.valueDeclaration !== undefined &&
-    (ts.getCombinedNodeFlags(symbol.valueDeclaration) & ts.NodeFlags.Const) !== 0;
+    (ts.getCombinedNodeFlags(symbol.valueDeclaration) & ts.NodeFlags.BlockScoped) ===
+      ts.NodeFlags.Const;
+
+  const isModelled = (list: ts.VariableDeclarationList) => {
+    const kind = list.flags & ts.NodeFlags.BlockScoped;
+    return kind === ts.NodeFlags.Const || kind === ts.NodeFlags.Let;
+  };
 
   const isGlobal = (symbol: ts.Symbol) =>
     symbol.declarations !== undefined &&
@@ -520,24 +431,22 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
     if (callee.questionDotToken !== undefined) {
       machine.exit("break", machine.UNDEFINED, chain, operators.isNullish(receiver));
     }
-    return callMethod(receiver, callee.name.text, evaluateArguments(), node);
+    return callMethod(receiver, callee.name.text, evaluateArguments, node);
   };
 
   const callMethod = (
     receiver: Value,
     name: string,
-    given: readonly Value[],
+    getGiven: () => readonly Value[],
     node: ts.CallExpression,
   ) =>
     machine.split(receiver, (item) => {
       const object = item.kind === "reference" ? machine.getObject(item.id) : undefined;
-      return object?.kind === "record"
-        ? machine.split(readTableProperty(object, name, node), (method) =>
-            method.kind === "function"
-              ? callFunction(method.node, method.scope, given, node)
-              : refuse(node),
-          )
-        : builtins.callMethod(machine.toValue(item), name, given, node);
+      if (object?.kind !== "record") {
+        return builtins.callMethod(machine.toValue(item), name, getGiven(), node);
+      }
+      const method = readTableProperty(object, name, node);
+      return callValue(method, getGiven(), node);
     });
 
   const evaluateLogical = (kind: ts.SyntaxKind, left: Value, getRight: () => Value): Value => {
@@ -606,7 +515,7 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
   ): Value => {
     const node = skipCasts(target);
     if (ts.isIdentifier(node)) {
-      const symbol = getSymbol(node);
+      const symbol = getSymbol(checker, node);
       const cell = symbol === undefined ? undefined : findCell(symbol, scope);
       if (cell === undefined) {
         return machine.stop(
@@ -705,7 +614,8 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
       ? refuse(node)
       : builtins.spread(
           node.elements.map((element) => ({
-            value: evaluate(ts.isSpreadElement(element) ? element.expression : element, scope),
+            getValue: () =>
+              evaluate(ts.isSpreadElement(element) ? element.expression : element, scope),
             isSpread: ts.isSpreadElement(element),
           })),
           node,
@@ -764,7 +674,7 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
     }
     if (ts.isObjectLiteralExpression(node)) return evaluateObject(node, scope);
     if (ts.isArrayLiteralExpression(node)) return evaluateArray(node, scope);
-    if (ts.isPropertyAccessExpression(node)) {
+    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
       const member = checker.getSymbolAtLocation(node)?.valueDeclaration;
       const constant =
         member !== undefined && ts.isEnumMember(member)
@@ -840,7 +750,11 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
 
   const runLoop = (node: ts.ForOfStatement, scope: Scope) => {
     const list = node.initializer;
-    if (!ts.isVariableDeclarationList(list) || node.awaitModifier !== undefined) {
+    if (
+      !ts.isVariableDeclarationList(list) ||
+      !isModelled(list) ||
+      node.awaitModifier !== undefined
+    ) {
       refuse(node);
       return;
     }
@@ -888,8 +802,8 @@ export const createInterpreter = (machine: Machine, loops: Loops, checker: ts.Ty
       return;
     }
     if (ts.isVariableStatement(node)) {
-      if ((node.declarationList.flags & ts.NodeFlags.BlockScoped) === 0) refuse(node);
-      else runVariables(node.declarationList, scope);
+      if (isModelled(node.declarationList)) runVariables(node.declarationList, scope);
+      else refuse(node);
       return;
     }
     if (ts.isExpressionStatement(node)) {

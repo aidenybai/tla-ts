@@ -158,7 +158,10 @@ export const compareOutcomes = (machine: Machine, left: Outcome, right: Outcome)
       if (leftIndex === undefined || rightIndex === undefined) return terms.TRUE;
       return terms.apply("equal", leftIndex, rightIndex);
     }
-    if (leftObject.loopPath !== path || rightObject.loopPath !== path) {
+    const isStandIn =
+      path !== undefined &&
+      (leftObject.standsFor !== undefined || rightObject.standsFor !== undefined);
+    if (leftObject.loopPath !== path || rightObject.loopPath !== path || isStandIn) {
       return stop("it doesn't compare arrays that hold one object many times", guard, path);
     }
     const made = pairs.get(path) ?? [];
@@ -239,8 +242,19 @@ export const compareOutcomes = (machine: Machine, left: Outcome, right: Outcome)
   for (const [path, made] of pairs) {
     if (path !== undefined) steps.push({ path, guard: terms.TRUE, claim: isSharedAlike(made) });
   }
+  const found = pairs.get(undefined) ?? [];
+  const all = [...pairs.values()].flat();
+  for (const first of found) {
+    const isUnclear = all.some(
+      (second) =>
+        machine.canBeOne(first.left, second.left) || machine.canBeOne(first.right, second.right),
+    );
+    if (isUnclear) {
+      stop("it doesn't model which of a loop's objects a result holds", first.guard, undefined);
+    }
+  }
   return {
-    same: terms.and(isSameResult, isSharedAlike(pairs.get(undefined) ?? [])),
+    same: terms.and(isSameResult, isSharedAlike(found)),
     steps,
     gaps,
   };

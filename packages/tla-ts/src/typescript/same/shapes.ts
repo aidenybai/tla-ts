@@ -1,7 +1,7 @@
 import { getPresent } from "../../get-present";
 import type { Machine } from "./machine";
 import { EMPTY_CONSTANTS, type Sort, type Term, type Terms } from "./terms";
-import type { Heap, HeapObject, Item, Value } from "./values";
+import { getSource, type Heap, type HeapObject, type Item, type Value } from "./values";
 
 const PRIMITIVE_SORTS = { boolean: "Bool", number: "Num", string: "String" } as const;
 
@@ -32,34 +32,6 @@ const getKey = (item: Item, heap: Heap) => {
 
 export const getEmptyTerms = (terms: Terms, sorts: readonly Sort[]) =>
   sorts.map((sort) => terms.literal(sort, EMPTY_CONSTANTS[sort]));
-
-export const visitItems = (
-  value: Value,
-  heap: Heap,
-  visit: (item: Item) => void,
-  seen = new Set<HeapObject>(),
-) => {
-  for (const entry of value) {
-    visit(entry.item);
-    if (entry.item.kind !== "reference") continue;
-    const object = getPresent(heap.get(entry.item.id));
-    if (seen.has(object)) continue;
-    seen.add(object);
-    const held =
-      object.kind === "record"
-        ? object.properties.map((property) => property.value)
-        : object.kind === "error"
-          ? [object.message]
-          : object.parts.flatMap((part) =>
-              part.kind === "element"
-                ? [part.value]
-                : part.kind === "stream"
-                  ? part.elements.map((element) => element.value)
-                  : [],
-            );
-    for (const inner of held) visitItems(inner, heap, visit, seen);
-  }
-};
 
 export const createShape = (
   terms: Terms,
@@ -113,7 +85,8 @@ export const createShape = (
         const take = (count: number) => given.slice(position, (position += count));
         const base = {
           origin: origin === undefined ? undefined : { ...origin, index: take(1)[0] },
-          loopPath: undefined,
+          loopPath: machine.getLoopPath(),
+          standsFor: origin === undefined ? getSource(id, object) : undefined,
         };
         const built = shapes.map((shape) => ({
           present: take(1)[0],

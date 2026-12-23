@@ -73,7 +73,7 @@ export const createBuiltins = (
   };
 
   const collect = (add: (push: (value: Value) => void) => void): Value => {
-    const made = machine.createArray([]);
+    const made = machine.addMade({ kind: "array", parts: [] });
     if (made.kind === "reference") add((value) => push(made.id, value));
     return machine.toValue(made);
   };
@@ -145,17 +145,11 @@ export const createBuiltins = (
   ): Value => {
     const first = given[0];
     if (name === "push") {
-      const object = machine.getObject(id);
-      if (object.origin !== undefined) {
-        return machine.stop(node, "it doesn't model a function that changes its arguments yet");
-      }
-      if (object.loopPath !== machine.getLoopPath() && object.loopPath !== undefined) {
-        return machine.stop(node, "it doesn't model a change to an array that a loop made");
-      }
-      if (
-        object.kind !== "array" ||
-        !(ts.isExpressionStatement(node.parent) || dropped.has(node))
-      ) {
+      const refusal = given
+        .map((value) => machine.getChangeRefusal(id, value))
+        .find((reason) => reason !== undefined);
+      if (refusal !== undefined) return machine.stop(node, refusal);
+      if (!ts.isExpressionStatement(node.parent) && !dropped.has(node)) {
         return machine.stop(node, "it doesn't model the length that push returns");
       }
       for (const value of given) push(id, value);
@@ -327,25 +321,21 @@ export const createBuiltins = (
         ? operators.string("")
         : operators.toText(machine.toValue(item), node),
     );
-    return machine.toValue(
-      machine.addObject({
-        kind: "error",
-        name,
-        message,
-        origin: undefined,
-        loopPath: machine.getLoopPath(),
-      }),
-    );
+    return machine.toValue(machine.addMade({ kind: "error", name, message }));
   };
 
-  const spread = (elements: readonly { value: Value; isSpread: boolean }[], node: ts.Node) =>
+  const spread = (
+    elements: readonly { getValue: () => Value; isSpread: boolean }[],
+    node: ts.Node,
+  ) =>
     collect((add) => {
       for (const element of elements) {
+        const value = element.getValue();
         if (!element.isSpread) {
-          add(element.value);
+          add(value);
           continue;
         }
-        machine.split(element.value, (item) => {
+        machine.split(value, (item) => {
           if (item.kind !== "reference" || machine.getObject(item.id).kind !== "array") {
             return machine.stop(node, getUnsupported(node));
           }
