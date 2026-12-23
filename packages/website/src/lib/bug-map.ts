@@ -124,9 +124,9 @@ interface View {
 }
 
 export const projectBugs = (points: BugMarker[], view: View) => {
-  const fit = Math.min((view.width * 0.43) / reach.across, (view.height * 0.41) / reach.down);
+  const fit = Math.min((view.width * 0.43) / reach.across, (view.height * 0.46) / reach.down);
   const scale = fit * view.zoom;
-  const top = view.height * 0.47;
+  const top = view.height * 0.48;
   for (const [index, position] of positions.entries()) {
     const spot = project(position, view.rotation);
     const point = points[index];
