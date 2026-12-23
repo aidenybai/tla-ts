@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CONFORMANCE_DIRECTORY,
@@ -15,6 +16,7 @@ import { getModuleLoader, readProofRecords, type ModuleProofRecord } from "./pro
 interface ModuleTime {
   wall: number;
   cpu: number;
+  warm: number;
 }
 
 interface Timing extends ModuleTime {
@@ -29,20 +31,28 @@ const workers = Number(getOption("--workers") ?? 1);
 
 const timeModule = async (record: ModuleProofRecord): Promise<ModuleTime | undefined> => {
   const path = join(CORPORA_DIRECTORY, record.id);
-  const startedAt = performance.now();
-  const cpuBefore = process.cpuUsage();
-  return tlaTs
-    .prove({ source: readFileSync(path, "utf8"), loadModule: getModuleLoader(path), workers })
-    .then(
-      () => {
-        const cpu = process.cpuUsage(cpuBefore);
-        return { wall: performance.now() - startedAt, cpu: (cpu.user + cpu.system) / 1000 };
-      },
-      (error: unknown) => {
-        if (!(error instanceof tlaTs.TlaError)) throw error;
-        return undefined;
-      },
-    );
+  const cache = mkdtempSync(join(tmpdir(), "prove-benchmark-"));
+  const timeProofs = async () => {
+    const startedAt = performance.now();
+    const cpuBefore = process.cpuUsage();
+    await tlaTs.prove({
+      source: readFileSync(path, "utf8"),
+      loadModule: getModuleLoader(path),
+      workers,
+      cache,
+    });
+    const cpu = process.cpuUsage(cpuBefore);
+    return { wall: performance.now() - startedAt, cpu: (cpu.user + cpu.system) / 1000 };
+  };
+  try {
+    const cold = await timeProofs();
+    return { ...cold, warm: (await timeProofs()).wall };
+  } catch (error) {
+    if (!(error instanceof tlaTs.TlaError)) throw error;
+    return undefined;
+  } finally {
+    rmSync(cache, { recursive: true });
+  }
 };
 
 const records = readProofRecords();
@@ -62,11 +72,11 @@ const timings = records.flatMap((record, index): Timing[] => {
 writeResults(RESULTS_PATH, timings);
 
 const describe = (timing: Timing) =>
-  `  ${timing.module} (${timing.obligations} obligations): ${formatSeconds(timing.wall)}, CPU ${formatSeconds(timing.cpu)}, tlapm ${formatSeconds(timing.tlapm)}`;
+  `  ${timing.module} (${timing.obligations} obligations): ${formatSeconds(timing.wall)}, warm ${formatSeconds(timing.warm)}, CPU ${formatSeconds(timing.cpu)}, tlapm ${formatSeconds(timing.tlapm)}`;
 console.log(`modules: ${timings.length}`);
-const getTotal = (key: "wall" | "cpu" | "tlapm") =>
+const getTotal = (key: "wall" | "warm" | "cpu" | "tlapm") =>
   formatSeconds(timings.reduce((total, timing) => total + timing[key], 0));
-console.log(`total: ${getTotal("wall")}, CPU ${getTotal("cpu")}, tlapm ${getTotal("tlapm")}`);
+console.log(`total: ${getTotal("wall")}, warm ${getTotal("warm")}, CPU ${getTotal("cpu")}, tlapm ${getTotal("tlapm")}`);
 console.log(
   `median per module: ${formatSeconds(getMedian(timings.map((timing) => timing.wall)))}, CPU ${formatSeconds(getMedian(timings.map((timing) => timing.cpu)))}`,
 );
