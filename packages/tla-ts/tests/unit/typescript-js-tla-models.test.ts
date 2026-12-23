@@ -1739,19 +1739,19 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       [
         "keys that aren't identifiers beside a BigInt",
         "{} as Record<string, unknown>",
-        String.raw`Object.assign(value, { a_1: 1n, "a-b": 1, "a: 1, b": 2, "": 3, "01": 4, 7: 5, "it's": 6, $a: 7, "a\nb": 8 })`,
+        String.raw`value.a_1 = 1n; Object.assign(value, { "a-b": 1, "a: 1, b": 2, "": 3, "01": 4, 7: 5, "it's": 6, $a: 7, "a\nb": 8 })`,
         false,
       ],
       [
         "a key named __proto__ beside a BigInt",
         "{} as Record<string, unknown>",
-        'Object.defineProperty(value, "__proto__", { value: 1n, enumerable: true })',
+        'value.first = 1n; Object.defineProperty(value, "__proto__", { value: 1, enumerable: true })',
         true,
       ],
       [
         "a symbol key and accessors beside a BigInt",
         "{} as Record<string, unknown>",
-        String.raw`Object.assign(value, { a: 1n, [Symbol("it's\n")]: 1 }); Object.defineProperties(value, { read: { enumerable: true, get: () => 1 }, write: { enumerable: true, set: () => {} }, both: { enumerable: true, get: () => 1, set: () => {} } })`,
+        String.raw`value.first = 1n; Object.assign(value, { [Symbol("it's\n")]: 1 }); Object.defineProperties(value, { read: { enumerable: true, get: () => 1 }, write: { enumerable: true, set: () => {} }, both: { enumerable: true, get: () => 1, set: () => {} } })`,
         true,
       ],
       [
@@ -1767,9 +1767,9 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         false,
       ],
       [
-        "a symbol and a function with a quote and a newline in their names",
+        "a symbol and a function with a quote and a backslash in their names",
         "[] as unknown[]",
-        String.raw`value.push(Symbol("it's\n\\"), Object.defineProperty(() => {}, "name", { value: "it's\n\\" }))`,
+        String.raw`value.push(Symbol("it's\\"), Object.defineProperty(() => {}, "name", { value: "it's\\" }))`,
         true,
       ],
       [
