@@ -4930,6 +4930,16 @@ function* badOperand(): Generator<unknown, void, unknown> {
   const operand: any = 1;
   yield* operand;
 }
+const ready = { value: "ready", done: false };
+const fixed = { [Symbol.iterator]: () => fixed, next: () => ready };
+function* hold(first: number): Generator<unknown, number, unknown> {
+  if (first > 0) {
+    const kept = first + 1;
+    yield* fixed;
+    return kept;
+  }
+  return first;
+}
 const self: { iterator?: Iterator<unknown> } = {};
 function* reenter(): Generator<unknown, void, unknown> {
   yield fails(() => self.iterator?.next());
@@ -4991,6 +5001,19 @@ export const step = (n: 0 | 1) => {
     const native = await checkNative(
       'const iterator = chain("a"); return JSON.stringify([advance(iterator), advance(iterator, "b"), advance(iterator, "c"), advance(iterator)]);',
       '[["a",false],["ab",false],["bc",true],[null,true]]',
+    );
+    expect(getGeneratorCrossings(native)).toEqual([]);
+  });
+
+  it("keeps a block's variables where a delegate returns an object it already had", async () => {
+    const native = await checkNative(
+      `ready.done = false;
+const iterator = hold(4);
+const first = advance(iterator);
+const others = [1, 2].map((value) => advance(add(value))[0]);
+ready.done = true;
+return JSON.stringify([first, others, advance(iterator)]);`,
+      '[["ready",false],[1,2],[5,true]]',
     );
     expect(getGeneratorCrossings(native)).toEqual([]);
   });
