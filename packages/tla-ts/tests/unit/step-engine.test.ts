@@ -713,6 +713,50 @@ describe("runs a script's typed array operations on the native heap", () => {
     ]);
   });
 
+  it("leaves a new target whose prototype runs code to JS.tla before it allocates", async () => {
+    const source = `
+      const seen = [];
+      const make = (length, read) => {
+        let reads = 0;
+        const target = Object.defineProperty(function () {}.bind(), "prototype", {
+          get() {
+            reads++;
+            return read();
+          },
+        });
+        try {
+          const made = Reflect.construct(Uint8Array, [length], target);
+          seen.push([made.byteLength, Object.getPrototypeOf(made) === Int8Array.prototype, reads].join(" "));
+        } catch (error) {
+          seen.push([error.name, reads].join(" "));
+        }
+      };
+      const fail = () => {
+        throw new SyntaxError("prototype");
+      };
+      for (const length of [2, -1, 1.5, 70000, 2 ** 40, 2 ** 53]) make(length, fail);
+      for (const length of [2, -1, 1.5, 70000, 2 ** 53]) make(length, () => Int8Array.prototype);
+      if (seen.join() !== EXPECTED) throw new Error("seen " + seen.join());
+    `;
+    const expected = [
+      "SyntaxError 1",
+      "RangeError 0",
+      "SyntaxError 1",
+      "SyntaxError 1",
+      "SyntaxError 1",
+      "RangeError 0",
+      "2 true 1",
+      "RangeError 0",
+      "1 true 1",
+      "70000 true 1",
+      "RangeError 0",
+    ].join();
+    const native = await checkScript(source.replace("EXPECTED", JSON.stringify(expected)));
+    expect(getCrossed(native, ["TypedArrayBuiltin@"])).toEqual([
+      ["TypedArrayBuiltin@ESRuntime", 11],
+    ]);
+  });
+
   it("takes the prototype from the new target and slice's class from Symbol.species", async () => {
     const source = `
       class Plain extends Int16Array {
