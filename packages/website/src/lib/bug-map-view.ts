@@ -131,7 +131,7 @@ export const createBugMapView = (
     }
     let previous = performance.now();
     request = requestAnimationFrame(function step(now) {
-      const seconds = Math.min(0.05, (now - previous) / 1000);
+      const seconds = Math.min(0.05, Math.max(0, now - previous) / 1000);
       previous = now;
       const isTurning = state.isRotating && state.isInView && !state.hovered;
       const isIgniting = state.isInView && clock * IGNITION_SPEED < 2.4;

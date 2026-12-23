@@ -1,6 +1,7 @@
 import { IconFullscreen, IconMinus, IconPlus } from "@pierre/icons";
 import {
   type PointerEvent,
+  type ReactNode,
   useEffectEvent,
   useLayoutEffect,
   useMemo,
@@ -26,8 +27,10 @@ const DRAG_PX = 4;
 
 interface BugMapProps {
   matches?: BugPreview[];
+  spotlight?: BugPreview;
   isRotating: boolean;
   setIsRotating: (isRotating: boolean) => void;
+  children?: ReactNode;
 }
 
 interface Press {
@@ -55,7 +58,8 @@ export const BugMap = (props: BugMapProps) => {
   const plot = useMemo(() => createBugScene(props.matches), [props.matches]);
   const featured = useMemo(() => (isHydrated ? getFeaturedBugs(plot) : []), [plot, isHydrated]);
 
-  const focused = hovered && plot.markers.has(hovered) ? hovered : undefined;
+  const active = hovered ?? props.spotlight;
+  const focused = active && plot.markers.has(active) ? active : undefined;
   const markers = focused && !featured.includes(focused) ? [...featured, focused] : featured;
   const state = useMemo(
     () => ({
@@ -254,6 +258,7 @@ export const BugMap = (props: BugMapProps) => {
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex max-w-[644px] justify-end px-[24px] max-sm:justify-center">
         <ToolbarRoot label="Map controls" orientation="horizontal" className="pointer-events-auto">
+          {props.children}
           {!isReduced && (
             <ToolbarButton
               className="motion-reduce:hidden"
