@@ -126,8 +126,8 @@ export const createNames = (reserved: ReadonlySet<string>): Names => {
     const numbered = NUMBERED_NAME.exec(name);
     if (numbered !== null) numberedBases.add(numbered[1]);
   };
-  RESERVED.forEach(addNumberedBase);
-  reserved.forEach(addNumberedBase);
+  for (const name of RESERVED) addNumberedBase(name);
+  for (const name of reserved) addNumberedBase(name);
   const isUsed = (candidate: string, index: number) => {
     const numbered = index === 0 ? NUMBERED_NAME.exec(candidate) : null;
     return (
