@@ -17,6 +17,7 @@ import {
   FINITE_SETS_OPERATORS,
   FUNCTIONS_OPERATORS,
 } from "./community-sequences";
+import { createCsvOperators } from "./csv";
 import { TlaEvaluationError, TlaModuleError, TlaNullPointerError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
@@ -481,6 +482,7 @@ export const getCommunityOverrides = (
 ) => {
   if (name === "Bitwise") return BITWISE_OPERATORS;
   if (name === "CBOR") return createCborOperators(files);
+  if (name === "CSV") return createCsvOperators(files);
   if (name === "GraphViz") return GRAPH_VIZ_OPERATORS;
   if (name === "IOUtils") {
     return createIoUtilsOperators(files, evaluateReplaced, environmentVariables);
