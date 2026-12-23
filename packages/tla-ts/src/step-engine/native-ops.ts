@@ -428,6 +428,7 @@ const TEXT_ENCODER_GET = createTuple(["Module", "textEncoderGet"]);
 const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder")]]);
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
+const MOST_ZEROED_BYTES = 65_536;
 const DATA_BLOCK_PAGE_SIZE = 256;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
@@ -6159,7 +6160,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       const byteLen =
         first === undefined
           ? 0
-          : typeof first === "number" && Number.isInteger(first) && first >= 0 && first <= 65536
+          : typeof first === "number" &&
+              Number.isInteger(first) &&
+              first >= 0 &&
+              first <= MOST_ZEROED_BYTES
             ? first + 0
             : -1;
       if (byteLen < 0) return NONE;
@@ -7325,6 +7329,64 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (result === NONE || result === ABRUPT) return result;
     return result !== null;
   };
+  const createTypedArray = (
+    prototype: NObj,
+    bufferPrototype: NObj,
+    name: string,
+    length: number,
+    block: FunctionValue,
+  ) => {
+    const constants = registers.constants;
+    const typedArrayId = heap().allocObject(
+      prototype,
+      "typedArray",
+      constants.makeTypedArraySlots([constants.undefinedValue, name, 0, 0, 0]),
+    );
+    const bufferId = heap().allocObject(
+      bufferPrototype,
+      "arrayBuffer",
+      constants.makeArrayBufferSlots([block, false, false, false, constants.empty]),
+    );
+    heap().setSlots(
+      typedArrayId,
+      constants.makeTypedArraySlots([
+        toTla(heap().getRef(bufferId)),
+        name,
+        getNumber(getFieldOf(block, FIELDS.size)),
+        0,
+        length,
+      ]),
+    );
+    return heap().getRef(typedArrayId);
+  };
+  const constructTypedArray = (
+    name: string,
+    lengthValue: NativeValue,
+    newTarget: NativeValue,
+  ): Result | typeof NONE => {
+    const elementSize = typedArrays.getElementSize(name);
+    if (elementSize === undefined) return NONE;
+    const length =
+      lengthValue === undefined
+        ? 0
+        : typeof lengthValue === "number" &&
+            Number.isInteger(lengthValue) &&
+            lengthValue >= 0 &&
+            lengthValue * elementSize <= MOST_ZEROED_BYTES
+          ? lengthValue + 0
+          : -1;
+    const prototype = getConstructedPrototype(newTarget);
+    const bufferPrototype = getConstructedPrototype(intrinsic("ArrayBuffer"));
+    return length < 0 || prototype === undefined || bufferPrototype === undefined
+      ? NONE
+      : createTypedArray(
+          prototype,
+          bufferPrototype,
+          name,
+          length,
+          getZeroBlock(length * elementSize),
+        );
+  };
   const textEncode = (thisValue: NativeValue, input: NativeValue): Result | typeof NONE => {
     if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "proxy") return NONE;
     const target = fromTla(getFieldOf(heap().getSlots(thisValue.id), FIELDS.target));
@@ -7346,38 +7408,16 @@ export const createNativePorts = (program: Program): NativePorts => {
       for (let index = offset; index < end; index++) page[index - offset] = bytes[index];
       pages.push(createTuple(page));
     }
-    const constants = registers.constants;
-    const typedArrayId = heap().allocObject(
+    return createTypedArray(
       uint8ArrayPrototype,
-      "typedArray",
-      constants.makeTypedArraySlots([constants.undefinedValue, "Uint8Array", 0, 0, 0]),
-    );
-    const bufferId = heap().allocObject(
       arrayBufferPrototype,
-      "arrayBuffer",
-      constants.makeArrayBufferSlots([
-        constants.makeDataBlock([
-          bytes.length,
-          pages.length === 0 ? constants.emptyTuple : createTuple(pages),
-        ]),
-        false,
-        false,
-        false,
-        constants.empty,
+      "Uint8Array",
+      bytes.length,
+      registers.constants.makeDataBlock([
+        bytes.length,
+        pages.length === 0 ? registers.constants.emptyTuple : createTuple(pages),
       ]),
     );
-    const bufferRef = heap().getRef(bufferId);
-    heap().setSlots(
-      typedArrayId,
-      constants.makeTypedArraySlots([
-        toTla(bufferRef),
-        "Uint8Array",
-        bytes.length,
-        0,
-        bytes.length,
-      ]),
-    );
-    return heap().getRef(typedArrayId);
   };
   const joinArray = (target: NativeValue, separatorValue: NativeValue): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
@@ -9701,6 +9741,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           }
           return NONE;
         }
+        if (newTarget !== undefined) return constructTypedArray(method, first, newTarget);
         if (thisValue instanceof NObj && heap().getClass(thisValue.id) === "typedArray") {
           if (method === "length") return typedArrays.getLength(thisValue.id) ?? NONE;
           if (method === "sort" && first === undefined && typedArrays.sort(thisValue.id)) {
