@@ -638,8 +638,8 @@ export const runTlapm = async (args: string[]) => {
     if (option.name === "--line") return start === 0 ? WHOLE_MODULE : { start, end: start };
     return range;
   }, WHOLE_MODULE);
-  const { programs, isCompiled } = await compilePrograms(files);
-  const readModule = createModuleReader(files, parsed, programs);
+  const compiled = await compilePrograms(files);
+  const readModule = createModuleReader(files, parsed, compiled.programs);
   const inputPaths = new Map<string, string>();
   const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
@@ -667,8 +667,8 @@ export const runTlapm = async (args: string[]) => {
       {
         lines,
         printing,
-        isRecursionOpaque: isCompiled,
-        isContextPruned: isCompiled,
+        isRecursionOpaque: compiled.isCompiled,
+        isContextPruned: compiled.isCompiled,
         onWarning: (warning) => {
           if (warning.channel === "error") errorSettings.push(warning);
           else printWarning(warning, isToolbox);

@@ -793,7 +793,6 @@ const getNumber = (number: number) => (number < 0 ? `(${number})` : String(numbe
 export const getIntervalTerm = (interval: Interval) =>
   `${getNumber(interval.low)}..${getNumber(interval.high)}`;
 
-/** Whether a value that holds symbols equals no member of set, or undefined where neither holds any. */
 const getAbsence = (symbols: Symbols, value: Value, set: Value) =>
   typeof set === "object" &&
   set.kind === "Set" &&
