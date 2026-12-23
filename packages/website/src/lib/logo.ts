@@ -1,4 +1,4 @@
-const LOGO_ROWS = [
+export const LOGO_ROWS = [
   "....X....",
   "....X....",
   "....X..XX",

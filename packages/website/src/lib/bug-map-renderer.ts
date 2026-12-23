@@ -47,22 +47,26 @@ const SQUARE = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1];
 const CUBE_SIZE = 0.0135;
 const MIN_CUBE_PX = 3.6;
 
-const createProgram = (gl: WebGL2RenderingContext, vertex: string, fragment: string) => {
-  const program = gl.createProgram();
+export const createProgram = (
+  context: WebGL2RenderingContext,
+  vertex: string,
+  fragment: string,
+) => {
+  const program = context.createProgram();
   for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
+    [context.VERTEX_SHADER, vertex],
+    [context.FRAGMENT_SHADER, fragment],
   ] as const) {
-    const shader = gl.createShader(type);
+    const shader = context.createShader(type);
     if (!shader) continue;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
+    context.shaderSource(shader, source);
+    context.compileShader(shader);
+    context.attachShader(program, shader);
   }
-  gl.linkProgram(program);
+  context.linkProgram(program);
   const uniforms = new Map<string, WebGLUniformLocation | null>();
   const locate = (name: string) => {
-    if (!uniforms.has(name)) uniforms.set(name, gl.getUniformLocation(program, name));
+    if (!uniforms.has(name)) uniforms.set(name, context.getUniformLocation(program, name));
     return uniforms.get(name) ?? null;
   };
   return { program, locate };
@@ -100,7 +104,7 @@ const createArray = (gl: WebGL2RenderingContext, layouts: Layout[]) => {
   return array;
 };
 
-const getCube = () =>
+export const getCube = () =>
   CUBE_SIDES.flatMap((side) =>
     Array.from({ length: 6 }, (_corner, index) => {
       const across = SQUARE[index * 2];

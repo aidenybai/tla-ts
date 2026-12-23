@@ -2,6 +2,7 @@ import { IconDownload, IconStar } from "@pierre/icons";
 import type { ReactNode, Ref } from "react";
 import { cn } from "cn";
 import { featuredBugs, npmBugCount, npmHighlights } from "virtual:site-data";
+import { BugRunLink } from "@/components/bug-run-link";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
 import { type BugListing, type BugPreview, getDiffSummary } from "@/lib/site-data";
@@ -147,5 +148,6 @@ export const BugMapFrame = (props: BugMapFrameProps) => (
     className="relative ml-[calc(50%-min(50vw,430px))] flex h-[min(65vw+2rem,clamp(25rem,60svh,37rem))] w-[min(100vw,860px)] flex-col font-sans text-sm"
   >
     {props.children}
+    <BugRunLink />
   </figure>
 );
