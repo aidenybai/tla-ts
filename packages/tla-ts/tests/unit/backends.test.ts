@@ -111,6 +111,16 @@ describe("prove runs the backends it's given", () => {
     },
   );
 
+  it("doesn't trust Zenon's wrong rule for a subset of an intersection", async () => {
+    const subset = (theorem: string) => proveTheorem(theorem, { backends: ["zenon"] });
+    expect(await subset("THEOREM \\A A, B : A \\subseteq (B \\cap A) OBVIOUS")).toMatchObject([
+      { status: "failed" },
+    ]);
+    expect(await subset("THEOREM \\A A, B : (A \\cap B) \\subseteq A OBVIOUS")).toMatchObject([
+      { status: "proved" },
+    ]);
+  });
+
   it.each<Backend>(["spass", "tptp", "zipper"])(
     "doesn't prove with %s that a negative quotient is a natural number",
     async (backend) => {

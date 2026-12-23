@@ -195,7 +195,8 @@ export const isBackend = (prover: string): prover is Backend =>
   BACKENDS.some((backend) => backend === prover);
 
 const PROOF_MARKERS: Partial<Record<Backend, RegExp>> = {
-  zenon: /^\(\* PROOF-FOUND \*\)/,
+  // Deviation from Zenon: its rule not_subseteq_cap drops one of the two sets, which proves false theorems.
+  zenon: /^\(\* PROOF-FOUND \*\)(?![^]*zenon_not_subseteq_cap)[^]*^\(\* END-PROOF \*\)$/m,
   isabelle: /^\(\(TLAPS SUCCESS\)\)/m,
   ls4: /^UNSAT\b/m,
 };
