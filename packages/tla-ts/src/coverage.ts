@@ -1679,28 +1679,6 @@ const createEnumerator = (
   return createListEnumerator(coverage, node, operation ? size : count);
 };
 
-const RANDOMLY_INDEXED_KINDS = new Set<string>([
-  "Set",
-  "MixedSet",
-  "Interval",
-  "FunctionSet",
-  "RecordSet",
-  "ProductSet",
-]);
-
-// TLC's EnumerableValue#elements(Ordering.RANDOMIZED) draws indices, but a value class without its own k-out-of-n enumerator draws the whole set first, and SubsetValue converts itself to a SetEnumValue.
-export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) => {
-  if (typeof set !== "object" || RANDOMLY_INDEXED_KINDS.has(set.kind)) return;
-  chargeSize(coverage, set);
-  if (set.kind !== "Subset") {
-    const enumerator = createEnumerator(coverage, set, size, false);
-    for (let position = 0; position <= size; position++) enumerator.next();
-    return;
-  }
-  const node = set.cost?.node;
-  if (node !== undefined) coverage.secondary[node] += size;
-};
-
 // TLC's isSubsetEq draws elements until one isn't a member, or once past the end.
 export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value) => {
   const result = isStreamedSubset(coverage, set, superset);
