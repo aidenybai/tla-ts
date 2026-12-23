@@ -643,6 +643,39 @@ registerHooks({
     });
   });
 
+  describe.each([
+    ["a file", "./two", "two.ts"],
+    ["a directory's index", "./lib", "lib/index.ts"],
+  ])(
+    "loads a relative specifier without an extension that names %s in a project of Node10 resolution, as Node runs tsc's output",
+    (_title, specifier, file) => {
+      const getRun = (two: string) =>
+        runTscOutput(
+          writeBundlerProject({
+            "package.json": "{}\n",
+            "tsconfig.json":
+              '{ "compilerOptions": { "module": "commonjs", "moduleResolution": "node", "strict": true, "outDir": "out" } }\n',
+            [file]: "export const two: number = 2;\n",
+            "main.ts": `import { two } from "${specifier}";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
+          }),
+        );
+
+      it("agrees with Node", () => {
+        const [node, cli] = getRun("2");
+        expect(node).toEqual([0, ""]);
+        expect(cli[0]).toBe(0);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = getRun("3");
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: two");
+        expect(cli[0]).toBe(1);
+        expect(cli[1]).toContain("Error: two");
+      });
+    },
+  );
+
   describe.each<[string, Record<string, string>]>([
     [
       "references",
