@@ -66,7 +66,7 @@ interface DumpText {
 }
 
 const PIECE_LENGTH = 2 ** 20;
-// Node's writeSync refuses a longer buffer.
+// Deviation from TLC: it writes a dump of any length, but Node's writeSync refuses a longer buffer.
 const MAX_DUMP_BYTES = 2 ** 31 - 1;
 const ENCODER = new TextEncoder();
 

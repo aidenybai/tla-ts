@@ -87,6 +87,19 @@ describe("check dumps the state graph like TLC's -dump", () => {
     ).toBe(hash);
   });
 
+  it("keeps a surrogate pair whole where a long dump is cut into bytes", async () => {
+    const contents = new Map<string, string | Uint8Array>();
+    await dumpFixture(
+      "state-graph",
+      "Pairs",
+      { path: "Pairs.dump" },
+      { writeFile: (path, content) => contents.set(path, content) },
+    );
+    const content = contents.get("Pairs.dump") ?? "";
+    expect(Buffer.from(content).toString().codePointAt(2 ** 20 - 1)).toBe(0x1f600);
+    expect(createHash("sha256").update(content).digest("hex")).toBe("TLC_PAIRS");
+  });
+
   it("fingerprints the states with the polynomial that -fp picks", async () => {
     const dump = await dumpFixture(
       "counter",
