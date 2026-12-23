@@ -1,5 +1,6 @@
 import { TlaUnsupportedError } from "../../errors";
 import { CODE_KINDS } from "../../lazy-body";
+import { splitLimbs } from "../../limbs";
 import { INFIX_OPERATORS } from "../../parser";
 import { formatString } from "../../printer";
 import { shareNumbers } from "../../dependencies";
@@ -1059,9 +1060,7 @@ export const getBool = (isTrue: boolean) =>
 
 export const getLimbs = (value: bigint) => {
   if (value === 0n) return store.add0(CODE_KINDS.Tuple, INLINE_PLACEMENT, 0);
-  const limbs: number[] = [];
-  for (let rest = value; rest > 0n; rest >>= 15n) limbs.push(Number(rest & 32767n));
-  return tuple(limbs.map(numeral));
+  return tuple(splitLimbs(value).map(numeral));
 };
 
 const getNumberRecord = (
