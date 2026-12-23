@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, it, vi } from "vite-plus/test";
+import { afterAll, expect, it } from "vite-plus/test";
 import { createVitest } from "vite-plus/test/node";
 
 const PACKAGE = join(import.meta.dirname, "../..");
@@ -47,8 +47,8 @@ it("gives module-unit.ts a new build id when another source file changes", async
   mkdirSync(join(directory, "node_modules"));
   symlinkSync(join(PACKAGE, "node_modules/vite-plus"), join(directory, "node_modules/vite-plus"));
   const units = join(directory, "units");
-  vi.stubEnv("TLA_TS_MODULE_UNITS", "1");
-  vi.stubEnv("TLA_TS_UNIT_DIR", units);
+  process.env.TLA_TS_MODULE_UNITS = "1";
+  process.env.TLA_TS_UNIT_DIR = units;
 
   const firstId = await saveUnit();
   expect(await saveUnit()).toBe(firstId);
