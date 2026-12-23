@@ -198,7 +198,7 @@ export interface CheckOptions {
   isViewPrinted?: boolean;
   /** TLC's -maxSetSize: the most elements TLC enumerates into a set, or states into a list of them. */
   maxSetSize?: number;
-  /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile. */
+  /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile, which gets a long one as bytes. */
   dump?: StateDump;
   /** Receives the state graph, which the check of a service's calls reads after the search. */
   stateGraph?: StateGraph;
