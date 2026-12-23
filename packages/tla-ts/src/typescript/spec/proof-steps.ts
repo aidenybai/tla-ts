@@ -2039,18 +2039,17 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
             ),
             ...mentioned.flatMap((state) => getFieldFacts(state, "objs", context)),
           ];
-    const reason = getBy(
-      [
-        ...lemma.names,
-        ...premises,
-        ...facts,
-        ...lemma.facts.map((fact) => getFactName(fact, context)),
-      ],
-      [
-        ...lemma.definitions,
-        ...(lemma.premise === undefined ? [] : introduced.map((state) => state.operator)),
-      ],
-    );
+    const lemmaCites = [
+      ...lemma.names,
+      ...premises,
+      ...facts,
+      ...lemma.facts.map((fact) => getFactName(fact, context)),
+    ];
+    const lemmaDefinitions = [
+      ...lemma.definitions,
+      ...(lemma.premise === undefined ? [] : introduced.map((state) => state.operator)),
+    ];
+    const reason = getBy(lemmaCites, lemmaDefinitions);
     const application = lemma.application;
     const finishing = application?.finishing;
     const domain = (unfolding === undefined ? [] : [applied(unfolding.domain)]).map((finished) =>
@@ -2063,7 +2062,8 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
         ? pushStep(context, statement, reason)
         : emitApplication(statement, lemma, application, application, children, facts, context);
     if (lemma.fact !== undefined) {
-      useStep(context, pushStep(context, lemma.fact, reason));
+      const cites = [value, ...lemmaCites];
+      useStep(context, pushStep(context, lemma.fact, getBy(cites, lemmaDefinitions)));
     }
     context.calls.set(value, { head, result });
     return [...domain, value];
