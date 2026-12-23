@@ -1,4 +1,6 @@
+import { type ModelConfig, parseConfig } from "./config";
 import type { PreparedModule } from "./tlc/order";
+import type { TlcVersion } from "./tlc/version";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
 import type { ProveOptions } from "./prover/prove";
@@ -25,14 +27,14 @@ export interface CompiledSpec {
 
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
-  { readonly source: string; readonly config: string; readonly program: CompileOptions }
+  { readonly source: string; readonly config: string; readonly program?: CompileOptions }
 >();
 
 export const markAcceptedCompiledSpec = (
   preparedModules: readonly PreparedModule[],
   source: string,
   config: string,
-  program: CompileOptions,
+  program?: CompileOptions,
 ) => {
   acceptedCompiledSpecs.set(preparedModules, { source, config, program });
 };
@@ -72,6 +74,25 @@ export const isAcceptedCompiledSpec = (
 ): boolean => {
   const accepted = acceptedCompiledSpecs.get(preparedModules);
   return accepted !== undefined && accepted.source === source && accepted.config === config;
+};
+
+const getConstantLines = (config: string | ModelConfig, version: TlcVersion | undefined) => {
+  const parsed = typeof config === "string" ? parseConfig(config, version) : config;
+  return new Set(
+    [...parsed.constants, ...parsed.substitutions].map((constant) => JSON.stringify(constant)),
+  );
+};
+
+export const isProgramReplaced = (
+  preparedModules: readonly PreparedModule[],
+  config: string | ModelConfig,
+  version: TlcVersion | undefined,
+) => {
+  const generated = acceptedCompiledSpecs.get(preparedModules)?.config;
+  if (generated === undefined || generated === config) return false;
+  const generatedLines = getConstantLines(generated, version);
+  const lines = getConstantLines(config, version);
+  return lines.size !== generatedLines.size || [...lines].some((line) => !generatedLines.has(line));
 };
 
 let jsTlaRuntime: JsTlaRuntime | undefined;

@@ -5143,12 +5143,11 @@ export const getLazyFilter = (
     predicate: predicateNode,
   };
   const coverage = environment.coverage;
-  const isTestObserved =
-    isBodyVarying(
-      [expression.bound.set, expression.predicate],
-      expression.predicate,
-      environment,
-    ) || coverage !== undefined;
+  const isTestObserved = isBodyVarying(
+    [expression.bound.set, expression.predicate],
+    expression.predicate,
+    environment,
+  );
   const hasEffects = hasEffectfulDefinition(environment);
   const createFiltered = (
     base: Value,
@@ -5179,7 +5178,7 @@ export const getLazyFilter = (
       }
       return createFiltered(input, { ...context, environment: tracing }, traced, node);
     };
-    if (!coverage || node < 0) {
+    if (!coverage) {
       if (isTestObserved) {
         return {
           kind: "FilteredSet",
@@ -5213,14 +5212,14 @@ export const getLazyFilter = (
         return {
           test: (element) => {
             draws?.next();
-            coverage.secondary[node]++;
+            if (node >= 0) coverage.secondary[node]++;
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
           },
         };
       },
