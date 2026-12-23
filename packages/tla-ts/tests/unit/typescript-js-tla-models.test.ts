@@ -1015,6 +1015,15 @@ console.log(JSON.stringify(holds));`);
       ]);
     });
 
+    it("names the export in a stop on an invariant that writes state", async () => {
+      const result = await checkRuns(
+        'import { request } from "tla-ts:io";\nlet reads = 0;\nexport const read = () => request("read", () => reads);\nexport const isSmall = () => {\n  reads += 1;\n  return reads < 5;\n};\n',
+      );
+      expect(result.message).toContain(
+        "tla-ts can't check runs.isSmall as a function that changes nothing: its call changes the program's state",
+      );
+    });
+
     it("tells apart concurrent calls with the same arguments", async () => {
       const result = await checkRuns(`import { request } from "tla-ts:io";
 let stored = 0;
@@ -2810,6 +2819,15 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         expect(result.status).not.toBe("success");
         expect(result.message).toContain(STOP);
       }
+    });
+
+    it("names a default export in the stop", async () => {
+      const result = await checkModel(
+        "let reads = 0;\nexport const read = () => {\n  if (reads < 2) reads += 1;\n};\nexport default (): unknown => reads < 1;\n",
+      );
+      expect(result.message).toContain(
+        "tla-ts can't tell whether default is an invariant: it returns false",
+      );
     });
 
     it("checks the rest of the states where it never returns false, as Node finds", async () => {
