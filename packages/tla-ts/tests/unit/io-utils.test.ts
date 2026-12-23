@@ -175,6 +175,27 @@ describe("check runs CommunityModules' IOUtils file operators in Java when its j
     );
   });
 
+  it.each([
+    ["a liveness violation", "PROPERTY Live", "000011112222333344441234"],
+    ["a violation under a VIEW", "INVARIANT Inv\nVIEW View", "0123123123"],
+  ])("writes to a file as often as TLC while it rebuilds %s", async (_name, checked, expected) => {
+    const written = (
+      await runIo(
+        `VARIABLE x
+Init == x \\in 0..1
+Next == x < 5 /\\ x' = x + 1 /\\
+  Serialize(ToString(x), "o", [Text EXCEPT !.openOptions = <<"CREATE", "APPEND">>]).exitValue = 0
+Spec == Init /\\ [][Next]_x /\\ WF_x(Next)
+View == <<x>>
+Inv == x < 4
+Live == <>(x = 9)`,
+        `SPECIFICATION Spec\n${checked}\nCHECK_DEADLOCK FALSE`,
+        {},
+      )
+    ).written;
+    expect(new TextDecoder().decode(written.get("o"))).toBe(expected);
+  });
+
   it("reads a file again in each state", async () => {
     const result = (
       await runIo(
