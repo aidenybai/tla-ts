@@ -72,7 +72,7 @@ const toRecord = (value: Value) => {
   return fields.length === functionValue.domain.length ? createRecord(fields) : undefined;
 };
 
-const createValueCastError = (value: Value, javaClass: string) =>
+export const createValueCastError = (value: Value, javaClass: string) =>
   createClassCastError(
     `tlc2.value.impl.${getJavaClassName(value)}`,
     `tlc2.value.impl.${javaClass}`,
