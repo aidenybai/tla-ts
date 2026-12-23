@@ -1319,7 +1319,7 @@ export const isBelowCorner = () => x + y < 2 * size;
 
   it.each([
     ["starts several workers on a model without a note", "grid.ts", 2, false],
-    ["notes that a service has one worker", "service", 0, true],
+    ["notes that a service has one worker", "service", 1, true],
   ])("%s", (_title, file, threads, isNoted) => {
     const stderr = checkWorkers(file, ["-workers", "4"], { NODE_DEBUG: "worker" }).stderr;
     expect([
