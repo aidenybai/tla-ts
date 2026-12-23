@@ -1812,7 +1812,7 @@ const convertCharged = (
   }
   if (
     drainChargedSet(coverage, set, true) !== undefined ||
-    (set.kind === "RecordSet" || set.kind === "ProductSet"
+    (isCartesianProduct(set)
       ? computeOnFailure(chargeSetEnumeration, chargeFailedConversion, coverage, set)
       : chargeSetEnumeration(coverage, set))
   ) {
