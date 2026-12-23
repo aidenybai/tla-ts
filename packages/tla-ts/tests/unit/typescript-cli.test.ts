@@ -2185,18 +2185,15 @@ export class Reader {
         ],
         [
           "the class provably grows",
-          2,
+          3,
           `export class Reader {
   private steps: number[] = [];
   private names: string[] = [];
-  mark(): void {
-    this.steps.push(40, 40);
-  }
-  add(high: ${DIGITS}, low: ${DIGITS}): void {
-    this.steps.push(high, low);
+  add(step: ${DIGITS}): void {
+    this.steps.push(step);
   }
   read(): number {
-    return this.steps[0] === 40 ? this.names[7].length : this.steps.length;
+    return this.steps.length === 2 ? this.names[7].length : this.steps.length;
   }
 }
 `,
@@ -2204,9 +2201,9 @@ export class Reader {
       ])(
         "finds a fault in a state it found before the limit, where %s",
         (_title, depth, source) => {
-          for (const workers of ["1", "4"]) {
-            const result = check(source, ["-workers", workers]);
-            expect(result.status).toBe(14);
+          const results = ["1", "4"].map((workers) => check(source, ["-workers", workers]));
+          expect(results.map((result) => result.status)).toEqual([14, 14]);
+          for (const result of results) {
             expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
             expect(result.stdout).toContain(`State ${depth}: <`);
             expect(result.stdout).not.toContain(`State ${depth + 1}: <`);
