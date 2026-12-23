@@ -2,7 +2,6 @@ export interface ExportCounts {
   called: number;
   functions: number;
   calledOnLiterals: number;
-  /** Methods of a class that a check left out at its limit, which it called only in the first of them. */
   partlyChecked: number;
 }
 

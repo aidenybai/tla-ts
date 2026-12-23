@@ -225,7 +225,6 @@ const PRIMITIVE_OPERATORS = new Set([
   ts.SyntaxKind.PercentToken,
 ]);
 
-/** Whether the source proves that no call of a method can write state. */
 export const isReadOnly = (method: InstanceMethod, checker: ts.TypeChecker): boolean => {
   const isPrimitiveNode = (node: ts.Node) => isPrimitive(checker.getTypeAtLocation(node));
   const isOwnField = (node: ts.PropertyAccessExpression) =>

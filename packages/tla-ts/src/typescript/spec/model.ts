@@ -58,13 +58,10 @@ import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
 import { getDocumentedErrors } from "./tags";
 
-/** The classes that a check leaves out once it has too many states, and the stop that ends its search. */
 export interface LimitedClasses {
   stop: string;
   growths: ReadonlyMap<string, string | undefined>;
-  /** Whether a check without the classes loses no other result. */
   isDroppable: boolean;
-  /** The most distinct states a check can have without a stop. */
   mostStates: number;
 }
 
