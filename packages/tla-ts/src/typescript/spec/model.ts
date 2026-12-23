@@ -3225,7 +3225,7 @@ const planModel = (
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events`)})`,
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {
