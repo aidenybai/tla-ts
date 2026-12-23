@@ -42,7 +42,9 @@ const Page = (props: PageProps) => {
               <TitleText text={study.title} />
             </Docs.Title>
             <Docs.Summary>
-              <ContentBlocks blocks={[{ kind: "paragraph", text: study.summary }]} />
+              <div className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
+                <ContentBlocks blocks={[{ kind: "paragraph", text: study.summary }]} />
+              </div>
             </Docs.Summary>
             <Docs.Body>
               <Content sections={study.sections} />
