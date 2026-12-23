@@ -5,7 +5,7 @@ import { formatLocus, type PrintedObligation } from "../../obligations";
 import { TLAPS_WEBSITE } from "../backends";
 import { findTlapm } from "../find-solvers";
 import { makeProofObligation, type ProofObligation } from "../prove";
-import { openWorkspace } from "../run-process";
+import { openWorkspace, runPipeline } from "../run-process";
 
 interface TlapmRequest {
   obligations: readonly PrintedObligation[];
@@ -69,23 +69,26 @@ export const proveWithTlapm = async (request: TlapmRequest) => {
   const workspace = openWorkspace(request.signal);
   try {
     for (const [name, source] of request.modules) workspace.writeFile(`${name}.tla`, source);
-    const result = await workspace.run([
-      {
-        path: tlapm,
-        args: [
-          "--toolbox",
-          "0",
-          "0",
-          "--threads",
-          String(request.workers ?? availableParallelism()),
-          "--cache-dir",
-          join(workspace.directory, ".tlacache"),
-          "-I",
-          workspace.directory,
-          join(workspace.directory, `${request.rootName}.tla`),
-        ],
-      },
-    ]);
+    const result = await runPipeline(
+      [
+        {
+          path: tlapm,
+          args: [
+            "--toolbox",
+            "0",
+            "0",
+            "--threads",
+            String(request.workers ?? availableParallelism()),
+            "--cache-dir",
+            join(workspace.directory, ".tlacache"),
+            "-I",
+            workspace.directory,
+            join(workspace.directory, `${request.rootName}.tla`),
+          ],
+        },
+      ],
+      { signal: workspace.signal },
+    );
     const messages = Map.groupBy(readMessages(result.errorOutput), (message) =>
       [message.get("id"), message.get("loc")].join(" "),
     );

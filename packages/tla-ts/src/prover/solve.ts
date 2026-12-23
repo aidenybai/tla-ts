@@ -1,14 +1,14 @@
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
-import { fileSystem } from "../file-system";
 import { getVerdict, SOLVERS, type Backend, type Decision, type InstalledSolver } from "./backends";
 import { findSolvers } from "./find-solvers";
 import {
   openWorkspace,
   quoteShellArgument,
+  runPipeline,
   type Command,
   type ProcessResult,
 } from "./run-process";
+import { openSolverPool } from "./solver-pool";
 
 export type SolverLaunch = InstalledSolver | { kind: "shell"; command: string };
 
@@ -18,10 +18,11 @@ interface SolveRequest {
   file: string;
   text: string;
   timeLimitMs: number;
+  isIsolated: boolean;
+  signal: AbortSignal;
 }
 
 interface SolvingOptions {
-  keptDirectory?: string;
   workers?: number;
   signal?: AbortSignal;
 }
@@ -50,15 +51,29 @@ const describeFailure = (result: ProcessResult) => {
 
 export const startSolving = (options: SolvingOptions) => {
   const workspace = openWorkspace(options.signal);
-  const keep = (file: string, text: string) => {
-    if (options.keptDirectory !== undefined)
-      fileSystem.writeFileSync(join(options.keptDirectory, file), text);
+  const askPool = openSolverPool(workspace.signal);
+  const run = (request: SolveRequest) => {
+    const processOptions = {
+      timeLimitMs: request.timeLimitMs,
+      signal: AbortSignal.any([workspace.signal, request.signal]),
+    };
+    const args =
+      request.launch.kind === "shell" || request.isIsolated
+        ? undefined
+        : SOLVERS[request.launch.solver].sessionArguments;
+    return request.launch.kind === "shell" || args === undefined
+      ? runPipeline(
+          getCommands(request.launch, workspace.writeFile(request.file, request.text)),
+          processOptions,
+        )
+      : askPool(
+          { path: request.launch.paths[0], args },
+          request.text.replace(/\(exit\)\n$/, ""),
+          processOptions,
+        );
   };
   const solve = async (request: SolveRequest): Promise<Decision> => {
-    const path = workspace.writeFile(request.file, request.text);
-    keep(request.file, request.text);
-    const result = await workspace.run(getCommands(request.launch, path), request.timeLimitMs);
-    keep(`${request.file}.out`, result.output);
+    const result = await run(request);
     const verdict = result.isTruncated ? "unknown" : getVerdict(request.backend, result.output);
     return {
       verdict,

@@ -33,7 +33,12 @@ interface SolverSpec {
   title: string;
   website?: string;
   commands: readonly SolverCommand[];
+  sessionArguments?: readonly string[];
 }
+
+const Z3_ARGUMENTS = ["-smt2", "-v:0", "AUTO_CONFIG=false", "smt.MBQI=true"];
+
+const CVC5_ARGUMENTS = ["--lang", "smt2"];
 
 const ISABELLE_HEAPS = ["Pure", "TLA+", "Options"];
 
@@ -44,17 +49,14 @@ export const SOLVERS: Record<Solver, SolverSpec> = {
   z3: {
     title: "Z3",
     website: "https://github.com/Z3Prover/z3/releases",
-    commands: [
-      {
-        executable: "z3",
-        getArguments: (path) => ["-smt2", "-v:0", "AUTO_CONFIG=false", "smt.MBQI=true", path],
-      },
-    ],
+    commands: [{ executable: "z3", getArguments: (path) => [...Z3_ARGUMENTS, path] }],
+    sessionArguments: [...Z3_ARGUMENTS, "-in"],
   },
   cvc5: {
     title: "cvc5",
     website: "https://github.com/cvc5/cvc5/releases",
-    commands: [{ executable: "cvc5", getArguments: (path) => ["--lang", "smt2", path] }],
+    commands: [{ executable: "cvc5", getArguments: (path) => [...CVC5_ARGUMENTS, path] }],
+    sessionArguments: CVC5_ARGUMENTS,
   },
   verit: {
     title: "veriT",

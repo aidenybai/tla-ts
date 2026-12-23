@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
@@ -315,11 +323,82 @@ describe("prove survives solvers that misbehave", () => {
         proveTheorem("THEOREM x = 1 OBVIOUS", { backends: ["z3"], workers: 12 }),
       ),
     );
-    expect(proofs.flat().map((obligation) => obligation.status)).toEqual(
-      Array(12).fill("proved"),
-    );
+    expect(proofs.flat().map((obligation) => obligation.status)).toEqual(Array(12).fill("proved"));
     expect(warnings).toEqual([]);
     expect(process.getMaxListeners()).toBe(limit);
+  });
+});
+
+describe("prove keeps SMT solvers running", () => {
+  const EASY = "THEOREM x = x OBVIOUS\nTHEOREM 1 + 1 = 2 OBVIOUS";
+  const HARD = "THEOREM x = 1 OBVIOUS";
+  const Z3_ONLY = { backends: [{ name: "z3" as const, timeLimitMs: 300 }], workers: 1 };
+
+  const useCounted = (name: "z3" | "cvc5") => {
+    const directory = useScripts({
+      [name]: `echo $$ >> "$(dirname "$0")/pids"; exec ${getPath(name)} "$@"`,
+    });
+    return () => readFileSync(join(directory, "pids"), "utf8").trim().split("\n");
+  };
+
+  it.each(["z3", "cvc5"] as const)("asks one %s about every obligation", async (name) => {
+    const getPids = useCounted(name);
+    expect(await proveTheorem(EASY, { backends: [name], workers: 1 })).toMatchObject([
+      { status: "proved" },
+      { status: "proved" },
+    ]);
+    expect(getPids()).toHaveLength(1);
+    expect(getPids().filter(isAlive)).toEqual([]);
+  });
+
+  it.each(["z3", "cvc5"] as const)(
+    "doesn't let %s use what an earlier obligation assumed",
+    async (name) => {
+      expect(
+        await proveTheorem(`THEOREM ASSUME x = 1 PROVE x = 1 OBVIOUS\n${HARD}`, {
+          backends: [{ name, timeLimitMs: 300 }],
+          workers: 1,
+        }),
+      ).toMatchObject([{ status: "proved" }, { status: "failed" }]);
+    },
+  );
+
+  it("starts Z3 again after a time limit", async () => {
+    const getPids = useCounted("z3");
+    expect(await proveTheorem(`${HARD}\n${EASY}`, Z3_ONLY)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 0.3 s" },
+      { status: "proved" },
+      { status: "proved" },
+    ]);
+    expect(getPids()).toHaveLength(2);
+    expect(getPids().filter(isAlive)).toEqual([]);
+  });
+
+  it("asks a new Z3 when the one it kept dies", async () => {
+    const directory = useScripts({
+      z3: `cd "$(dirname "$0")"
+[ -e answered ] && exec ${getPath("z3")} "$@"
+while read -r line; do case "$line" in
+  '(check-sat)') if [ -e answered ]; then touch died; kill -9 $$; fi; echo unsat;;
+  '(echo '*) marker=\${line#*\\"}; touch answered; echo "\${marker%\\"*}";;
+esac; done`,
+    });
+    expect(await proveTheorem(EASY, { backends: ["z3"], workers: 1 })).toMatchObject([
+      { status: "proved" },
+      { status: "proved" },
+    ]);
+    expect(existsSync(join(directory, "died"))).toBe(true);
+  });
+
+  it("starts the next prover while a slow one is still running", async () => {
+    const directory = useScripts({
+      z3: `cd "$(dirname "$0")"; until [ -e started ]; do sleep 0.05; done; touch overlapped; echo unknown`,
+      zenon: `touch "$(dirname "$0")/started"; echo '(* PROOF-FOUND *)'`,
+    });
+    expect(await proveTheorem(HARD, { backends: ["z3", "zenon"], workers: 2 })).toMatchObject([
+      { status: "proved", prover: "zenon" },
+    ]);
+    expect(existsSync(join(directory, "overlapped"))).toBe(true);
   });
 });
 

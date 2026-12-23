@@ -482,17 +482,17 @@ const proveModule = async (
 ) => {
   const knownResults = getKnownResults(settings.fingerprints);
   const missing = new Set<string>();
+  const save = settings.isKeepingFiles
+    ? (file: string, text: string) => fileSystem.writeFileSync(`${directory}/${file}`, text)
+    : undefined;
   const reports = await proveObligations(module.obligations, {
     ...settings.backends,
     workers: settings.workers,
     results: knownResults.results,
     isFingerprinted: settings.isFingerprinted,
     isProving: settings.isProving,
-    ...(settings.isKeepingFiles && {
-      onInput: (file: string, text: string) =>
-        fileSystem.writeFileSync(`${directory}/${file}`, text),
-    }),
-    keptDirectory: settings.isKeepingFiles ? directory : undefined,
+    onInput: save,
+    onOutput: save,
     smtCommand: settings.smtCommand,
     onReport: (report, obligation) => {
       for (const attempt of report.attempts) {
@@ -741,11 +741,7 @@ export const runTlapm = async (args: string[]) => {
           ? `(* will not use fingerprints (because of option \`--nofp\`), but will now load fingerprints from the file \`${loadedPath}\`, in order to overwrite with the new fingerprints, and then save the results at the end. *)`
           : `(* loading fingerprints in ${JSON.stringify(loadedPath)} *)`,
       );
-      const problem = loadFingerprints(
-        settings.fingerprints,
-        loadedPath,
-        parsed.has("--safefp"),
-      );
+      const problem = loadFingerprints(settings.fingerprints, loadedPath, parsed.has("--safefp"));
       if (problem !== undefined) console.error(problem);
     }
     if (parsed.has("--summary")) console.log(formatSummary(module));
