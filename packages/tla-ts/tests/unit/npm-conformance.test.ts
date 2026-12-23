@@ -46,6 +46,25 @@ describe("npm source file checking", () => {
     expect(result.stdout).toContain("State 2: <checkPoint");
   });
 
+  it("rejects an incomplete sorted copy even when the remaining items are in order", async () => {
+    const study = NPM_STUDIES.find(
+      (entry) => entry.slug === "alphanum-sort-trailing-space-compares-equal",
+    );
+    assert.isDefined(study);
+    const source = join(directory, "package", "lib");
+    fileSystem.mkdirSync(source, { recursive: true });
+    fileSystem.writeFileSync(join(directory, "sort.ts"), study.model);
+    fileSystem.writeFileSync(
+      join(source, "index.js"),
+      "export default (items) => [items[1], items[0]];\n",
+    );
+
+    const result = await checkNpmFile(directory, "sort.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant resultIsSorted is violated");
+    expect(result.stdout).toContain("State 2: <sortWithTrailingSpace");
+  });
+
   it("does not pass a file whose exports the checker cannot call", async () => {
     fileSystem.writeFileSync(join(directory, "uncalled.ts"), "export default class Queue {}\n");
     const result = await checkNpmFile(directory, "uncalled.ts");
