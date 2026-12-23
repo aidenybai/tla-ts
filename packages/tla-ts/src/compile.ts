@@ -55,7 +55,7 @@ export const getCompiledSpec = (
 ): { spec: CompiledSource; program: CompileOptions } | undefined => {
   if (!("preparedModules" in spec) || !isPreparedModules(spec.preparedModules)) return undefined;
   const accepted = acceptedCompiledSpecs.get(spec.preparedModules);
-  if (accepted?.source !== spec.source) return undefined;
+  if (accepted?.program === undefined || accepted.source !== spec.source) return undefined;
   return {
     spec: {
       source: accepted.source,
