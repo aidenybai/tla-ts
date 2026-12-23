@@ -2956,7 +2956,8 @@ const hasSeveralForms = (type: Type): boolean => {
 const getIndexCode = (program: Program, type: FnType, code: string) => {
   const keys = getKeys(program, type);
   const isArithmetic = !hasSeveralForms(type.key);
-  if (isArithmetic && keys.every((key) => typeof key === "number")) {
+  const isMixed = resolveType(type.key).kind === "Mix";
+  if (isArithmetic && !isMixed && keys.every((key) => typeof key === "number")) {
     const least = Math.min(...keys);
     if (keys.every((key, index) => key === least + index)) return `(${code}) - ${least}`;
   }
