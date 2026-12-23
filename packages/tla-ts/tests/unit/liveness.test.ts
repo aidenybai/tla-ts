@@ -1030,7 +1030,11 @@ describe("liveness matches TLC", () => {
         "---- MODULE Spec ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = FALSE\nA == x' = 1 - x /\\ UNCHANGED y\nB == x' = 0 /\\ y' = TRUE\nSpec == Init /\\ [][A \\/ B]_<<x, y>> /\\ WF_<<x, y>>(A) /\\ WF_<<x, y>>(B)\nView == x\nProp == <>[]y\n====",
       config: "SPECIFICATION Spec\nPROPERTY Prop\nVIEW View",
     });
-    expect(result.failure?.exitCode).toBe(13);
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Prop", [0, 1, 0], 0]);
     expect(getPrintedResult(result).filter((text) => text.includes("Stuttering"))).toEqual([]);
   });
 
