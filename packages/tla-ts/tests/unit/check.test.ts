@@ -12550,6 +12550,19 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "||||line 4, col 55 to line 4, col 67 of module M: 1",
       ],
     ],
+    [
+      "PrintT([((SUBSET {x}) \\cap (SUBSET {1, x})) -> {1, 2}])",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 72 of module M: 1",
+        "|line 4, col 25 to line 4, col 71 of module M: 1:12",
+        "||line 4, col 27 to line 4, col 59 of module M: 1",
+        "|||line 4, col 28 to line 4, col 37 of module M: 1:4",
+        "||||line 4, col 35 to line 4, col 37 of module M: 1",
+        "|||line 4, col 46 to line 4, col 58 of module M: 1",
+        "||line 4, col 65 to line 4, col 70 of module M: 1:10",
+      ],
+    ],
   ])(
     "counts what TLC draws to see whether an intersection in %s is empty",
     async (predicate, expected) => {

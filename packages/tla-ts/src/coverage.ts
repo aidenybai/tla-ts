@@ -2090,7 +2090,7 @@ const chargePrintedSize = (coverage: Coverage, set: Value) => {
       return;
     }
     case "FunctionSet":
-      if (chargeIsEmpty(coverage, set.domain) !== false) return;
+      if (isChargedEmpty(coverage, set.domain)) return;
       chargeSize(coverage, set.domain);
       chargeSize(coverage, set.range);
       return;
