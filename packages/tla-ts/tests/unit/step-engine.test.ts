@@ -1159,6 +1159,61 @@ const runScript = (source: string, modes: string[], fileName = "spec.js") => {
   return results;
 };
 
+describe("keeps a loop and an assignment in separate statement blocks", () => {
+  const sameFrame = `let value = 0;
+export function step(enabled: boolean) {
+  if (enabled) {
+    for (let index = 0, end = 2; index < end; index++) value = index;
+  }
+  if (enabled) {
+    value = 3;
+  }
+}
+export const correct = () => value === 0 || value === 3;`;
+  const differentFrames = `let value = 0;
+function loop(enabled: boolean) {
+  if (enabled) {
+    for (let index = 0, end = 2; index < end; index++) value++;
+  }
+}
+function assign(enabled: boolean) {
+  if (enabled) {
+    value = 3;
+  }
+}
+export function step() {
+  loop(true);
+  assign(true);
+}
+export const correct = () => value === 0 || value === 3;`;
+
+  it.each([
+    { frames: "the same frame", source: sameFrame },
+    { frames: "different frames", source: differentFrames },
+  ])("runs the assignment after the loop in $frames", (example) => {
+    const [native, off] = runScript(example.source, ["on", "off"], "spec.ts");
+    expect(off.status).toBe(0);
+    expect(native).toEqual(off);
+  });
+});
+
+it("calls each side's own comparison from code that both sides of a condition share", () => {
+  const source = `let done = 0;
+let log = "";
+const pick = (first: boolean, second: boolean, count: number) =>
+  first ? (second && count > 1) || count > 1 : (second && count > 1) || count > 5;
+export const go = () => {
+  if (done === 0) {
+    done = 1;
+    log = \`\${pick(true, true, 3)} \${pick(false, true, 3)} \${pick(false, false, 3)}\`;
+  }
+};
+export const isRight = () => done === 0 || log === "true true false";`;
+  const [native, off] = runScript(source, ["on", "off"], "spec.ts");
+  expect(off.status).toBe(0);
+  expect(native).toEqual(off);
+});
+
 describe("updates a script's global bindings", () => {
   const checkScript = async (source: string) => {
     expect(() =>
@@ -4337,9 +4392,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 857, col 19 to line 857, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 866, col 19 to line 866, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 853, column 3 to line 856, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 862, column 3 to line 865, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });

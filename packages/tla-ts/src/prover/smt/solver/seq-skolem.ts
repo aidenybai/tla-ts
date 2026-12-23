@@ -41,7 +41,10 @@ export class SeqSkolem {
 
   mk(name: string, args: number[], range?: number, isRewriting = true) {
     const result = mkSkolem(this.manager, name, args, range ?? this.manager.sorts[args[0]]);
-    return isRewriting ? this.rewrite(result) : result;
+    if (!isRewriting) return this.manager.hold(result);
+    const rewritten = this.rewrite(result);
+    this.manager.releaseLater(rewritten);
+    return rewritten;
   }
 
   private mkInt(value: number | bigint) {
@@ -141,14 +144,16 @@ export class SeqSkolem {
   mkLast(seq: number) {
     const manager = this.manager;
     const chars = manager.getString(seq);
-    if (chars !== undefined && chars.length > 0) return manager.mkChar(chars[chars.length - 1]);
+    if (chars !== undefined && chars.length > 0)
+      return manager.hold(manager.mkChar(chars[chars.length - 1]));
     return this.mk(SEQ_LAST, [seq], manager.getSeqElementSort(manager.sorts[seq]));
   }
 
   mkFirst(seq: number) {
     const manager = this.manager;
     const chars = manager.getString(seq);
-    if (chars !== undefined && chars.length > 0) return manager.mkString(chars.slice(0, -1));
+    if (chars !== undefined && chars.length > 0)
+      return manager.hold(manager.mkString(chars.slice(0, -1)));
     return this.mk(SEQ_FIRST, [seq]);
   }
 
@@ -171,17 +176,21 @@ export class SeqSkolem {
   }
 
   mkMaxUnfoldingDepth(depth: number) {
-    return mkSkolem(this.manager, MAX_UNFOLDING, [], SORT_BOOL, [depth], [depth]);
+    return this.manager.hold(
+      mkSkolem(this.manager, MAX_UNFOLDING, [], SORT_BOOL, [depth], [depth]),
+    );
   }
 
   mkLengthLimit(seq: number, limit: number) {
-    return mkSkolem(
-      this.manager,
-      LENGTH_LIMIT,
-      [],
-      SORT_BOOL,
-      [limit, seq],
-      [limit, this.manager.hashes[seq]],
+    return this.manager.hold(
+      mkSkolem(
+        this.manager,
+        LENGTH_LIMIT,
+        [],
+        SORT_BOOL,
+        [limit, seq],
+        [limit, this.manager.hashes[seq]],
+      ),
     );
   }
 
@@ -243,21 +252,38 @@ export class SeqSkolem {
     return this.isNamed(expr, "seq.align.r");
   }
 
+  private own(head: number, tail: number): Decomposition {
+    this.manager.incRef(head);
+    this.manager.incRef(tail);
+    return { head, tail };
+  }
+
+  private rewriteHead(head: number, tail: number): Decomposition {
+    this.manager.incRef(tail);
+    return { head: this.rewrite(head), tail };
+  }
+
   decompose(input: number): Decomposition {
+    const scope = this.manager.beginScope();
+    return this.manager.closeScope(scope, this.decomposeOf(input));
+  }
+
+  private decomposeOf(input: number): Decomposition {
     const manager = this.manager;
     const mkNthUnit = (seq: number, index: number | bigint) =>
       mkSeqApp(manager, OP_SEQ_UNIT, [mkSeqApp(manager, OP_SEQ_NTH_I, [seq, this.mkInt(index)])]);
     let expr = input;
     for (;;) {
       const chars = manager.getString(expr);
-      if (isEmptySeq(manager, expr)) return { head: mkNthUnit(expr, 0), tail: expr };
+      if (isEmptySeq(manager, expr)) return this.own(mkNthUnit(expr, 0), expr);
       if (chars !== undefined)
-        return {
-          head: mkSeqApp(manager, OP_SEQ_UNIT, [manager.mkChar(chars[0])]),
-          tail: manager.mkString(chars.slice(1)),
-        };
+        return this.own(
+          mkSeqApp(manager, OP_SEQ_UNIT, [manager.mkChar(chars[0])]),
+          manager.mkString(chars.slice(1)),
+        );
       if (manager.getOp(expr) === OP_SEQ_UNIT) {
         const tail = mkConcatOf(manager, [], manager.sorts[expr]);
+        manager.incRef(tail);
         return { head: this.rewrite(expr), tail };
       }
       if (!isBinaryApp(manager, expr, OP_SEQ_CONCAT)) break;
@@ -269,10 +295,10 @@ export class SeqSkolem {
         continue;
       }
       if (firstChars !== undefined && firstChars.length > 0)
-        return {
-          head: mkSeqApp(manager, OP_SEQ_UNIT, [manager.mkChar(firstChars[0])]),
-          tail: mkSeqApp(manager, OP_SEQ_CONCAT, [manager.mkString(firstChars.slice(1)), second]),
-        };
+        return this.own(
+          mkSeqApp(manager, OP_SEQ_UNIT, [manager.mkChar(firstChars[0])]),
+          mkSeqApp(manager, OP_SEQ_CONCAT, [manager.mkString(firstChars.slice(1)), second]),
+        );
       if (manager.getOp(first) === OP_SEQ_UNIT) {
         const head = this.rewrite(first);
         return { head, tail: this.rewrite(second) };
@@ -284,11 +310,9 @@ export class SeqSkolem {
       const seq = manager.getArg(expr, 0);
       const next = this.mkInt(index + 1n);
       const head = mkNthUnit(seq, index + 1n);
-      const tail = this.mkTail(seq, next);
-      return { head: this.rewrite(head), tail };
+      return this.rewriteHead(head, this.mkTail(seq, next));
     }
     const head = mkNthUnit(expr, 0);
-    const tail = this.mkTail(expr, this.mkInt(0));
-    return { head: this.rewrite(head), tail };
+    return this.rewriteHead(head, this.mkTail(expr, this.mkInt(0)));
   }
 }

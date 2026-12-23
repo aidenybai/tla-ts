@@ -9,6 +9,7 @@ import { fileSystem } from "../../tla-ts/src/file-system";
 import { INPUTS, MEASURED_STUDIES, type MeasuredStudy } from "../measurements/model";
 import { verifyStudy } from "../measurements/proof";
 import { fetchNpmRepository, getNpmRepositories } from "./npm-corpus";
+import { getStudyRepository, getStudyRevision } from "./study-revision";
 
 interface Workload {
   run: (size: number) => unknown;
@@ -129,13 +130,16 @@ const checkStudy = async (directory: string, study: MeasuredStudy) => {
 };
 
 const category = process.argv[2];
-const slugs = new Set(process.argv.slice(3));
-const studies = MEASURED_STUDIES.filter(
+const args = process.argv.slice(3);
+const revision = args.includes("--revision") ? getStudyRevision(args) : undefined;
+const slugs = new Set(revision ? [revision.slug] : args);
+const selected = MEASURED_STUDIES.filter(
   (study) => study.kind === category && (slugs.size === 0 || slugs.has(study.slug)),
 );
-if (studies.length === 0 || (slugs.size > 0 && studies.length !== slugs.size))
+if (selected.length === 0 || (slugs.size > 0 && selected.length !== slugs.size))
   throw new TlaConfigError(`Usage: check:${category} [study-slug ...]`);
 
+const studies = revision ? selected.map((study) => ({ ...study, ...revision.changes })) : selected;
 process.env.TZ = "UTC";
 const repositories = [
   ...getNpmRepositories(),
@@ -190,8 +194,7 @@ const extraFiles = new Map([
   ["semver", ["classes", "internal", "functions"]],
 ]);
 for (const [name, group] of Map.groupBy(studies, (study) => study.name)) {
-  const pin = repositories.find((repository) => repository.packages.includes(name));
-  if (!pin) throw new TlaConfigError(`Unknown npm package: ${name}`);
+  const pin = getStudyRepository(repositories, name, revision);
   if (!fileSystem.existsSync(join(pin.directory, ".git"))) await fetchNpmRepository(pin);
   const directory = fileSystem.mkdtempSync(join(tmpdir(), "study-"));
   try {

@@ -546,6 +546,7 @@ const checkSpec = async (
               name: invariant.expression,
               module: undefined,
               source: undefined,
+              failure: undefined,
             }))
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
@@ -585,7 +586,9 @@ const checkSpec = async (
         answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
-        livenessCheck: args.livenessCheck,
+        // TLC 1.7.4 has no strategy named off, so it checks liveness as by default.
+        livenessCheck:
+          version === "1.7.4" && args.livenessCheck === "off" ? "default" : args.livenessCheck,
         seed: args.seed,
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
@@ -656,6 +659,7 @@ const checkSpec = async (
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,
+          failure: invariant.failure,
         })),
         loadModule: (name) => getRuntimeInvariantSource(name) ?? loadModule(name),
         overriddenModules: java.overriddenModules,
@@ -981,6 +985,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
+                  calls: parsed.calls,
                   heldExports: getHeldExports(),
                   isLowerable,
                 })
@@ -997,6 +1002,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 ? (await (await import("../compile")).getJsTlaRuntime()).note
                 : undefined;
             if (runtimeNote !== undefined) console.error(runtimeNote);
+            if (compiled?.callLimit !== undefined) {
+              console.error(
+                `tla-ts starts at most ${compiled.callLimit} ${compiled.callLimit === 1 ? "call" : "calls"} of each function at once`,
+              );
+            }
             for (const note of compiled?.notes ?? []) console.log(note);
             for (const warning of compiled?.warnings ?? []) {
               process.emitWarning(warning.message, { code: warning.code });

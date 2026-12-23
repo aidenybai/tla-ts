@@ -95,6 +95,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
+import { freeArray } from "./free-array";
 import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
 import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
@@ -312,8 +313,7 @@ interface TypedCheck {
   next: Expression;
   scope: Scope | undefined;
   isDeadlockChecked: boolean;
-  // Without the fingerprint distance, TLC's fingerprints of the states aren't taken.
-  isFingerprinted: boolean;
+  isFingerprintDistanceTaken: boolean;
   symmetry: Images[] | undefined;
   view: Expression | undefined;
   // The variables in the order TLC compares states in.
@@ -3155,6 +3155,7 @@ interface SetLoop {
   isBounded: boolean;
   domain?: Value;
   getSizeCode?: () => string;
+  getSetCode?: () => string | undefined;
 }
 
 interface StateFunctionBindings {
@@ -3832,7 +3833,12 @@ const getConstantBound = (program: Program, elements: Value[], isBounded = true)
       elements.map((inner) => toPlain(inner, element, program.plains)),
     ),
   );
-  return { element, header: (name) => getIndexedLoop(program, name, getCode()), isBounded };
+  return {
+    element,
+    header: (name) => getIndexedLoop(program, name, getCode()),
+    isBounded,
+    getSetCode: () => undefined,
+  };
 };
 
 // TLC's SubsetValue#elements enumerates the subsets in normalized order.
@@ -4081,6 +4087,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       : {
           ...loop,
           header: (name) => `${getDeclarationHeader(program, names)}${loop.header(name)}`,
+          getSetCode: undefined,
         };
   }
   // TLC enumerates a set of records with its fields in TLC's order of names, the last one varying fastest.
@@ -4133,6 +4140,8 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         return `for (let ${name} = ${low.emit()}, ${end} = ${name} + H.intervalSize(${name}, ${high.emit()}); ${name} < ${end}; ${name}++)`;
       },
       isBounded: false,
+      getSetCode: () =>
+        isInfallible(low) && isInfallible(high) ? undefined : `${low.emit()}, ${high.emit()}`,
     };
   }
   if (
@@ -4237,7 +4246,11 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   });
   const name = getName(program, "l");
   target.names.push({ name, value });
-  return getSetBound(program, { type: value.type, emit: () => getLazyCode(name) }, true);
+  return getSetBound(
+    program,
+    { type: value.type, emit: () => getLazyCode(name), isInfallible: () => isInfallible(value) },
+    true,
+  );
 };
 
 const isNameOrLiteral = (expression: Expression) =>
@@ -4422,7 +4435,22 @@ const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLo
   element: getSetElement(set),
   header: (name: string) => getSetHeader(program, set, name),
   isBounded,
+  getSetCode: () => (isInfallible(set) ? undefined : set.emit()),
 });
+
+// TLC evaluates every bound before it enumerates the first, so one after an empty set can still fail.
+const getInnerSetsHeader = (program: Program, inner: readonly SetLoop[]) => {
+  const codes = inner.flatMap((loop) => {
+    if (loop.domain !== undefined) return [];
+    const code = loop.getSetCode
+      ? loop.getSetCode()
+      : `(() => { ${loop.header(getName(program, "q"))} return; })()`;
+    return code === undefined ? [] : [code];
+  });
+  if (codes.length === 0) return "";
+  const pass = getName(program, "o");
+  return `for (let ${pass} = (${codes.join(", ")}, true); ${pass}; ${pass} = false) `;
+};
 
 const compileKeys = (target: Compiled): Compiled | undefined => {
   const map = expectMap(target.type);
@@ -4549,12 +4577,14 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
 // TLC enumerates the bounds of an action's \E with the first varying fastest.
 const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstFastest = false) => {
   const loops: (SetLoop & { name: string })[] = [];
+  const sets: SetLoop[] = [];
   const scope = bounds.reduce<TierScope>((current, bound) => {
     const loop = compileBound(
       program,
       bound.set,
       isFirstFastest ? frame : { ...frame, scope: current },
     );
+    sets.push(loop);
     const name = getName(program, "q");
     const pattern = bound.pattern;
     if (pattern.kind === "Name") {
@@ -4580,7 +4610,7 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     isAction: isFirstFastest,
   };
   const getHeaders = () =>
-    `${getDeclarationHeader(program, loop.names)}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
+    `${getDeclarationHeader(program, loop.names)}${getInnerSetsHeader(program, isFirstFastest ? sets.slice(0, -1) : sets.slice(1))}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
   return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
 };
 
@@ -5518,10 +5548,12 @@ const compileMembership = (
     isBuiltin(program, frame, setExpression.operator, "UNION")
   ) {
     const images = setExpression.args[0];
+    const item = getName(program, "e");
+    const named = { type: element.type, emit: () => item };
     // TLC builds each set of {e : v \in T} before it tests any, and enumerates each to normalize them.
     if (images.kind === "SetMap" && !hoisted) {
       const bounds = compileBounds(program, images.bounds, frame);
-      const test = compileMembership(program, element, images.expression, {
+      const test = compileMembership(program, named, images.expression, {
         ...frame,
         scope: bounds.scope,
         isEnumerated: true,
@@ -5530,7 +5562,7 @@ const compileMembership = (
       return {
         type: createBool(),
         emit: () =>
-          `(() => { let ${found} = false; ${bounds.getHeaders()} { if (${test.emit()}) ${found} = true; } return ${found}; })()`,
+          `((${item}) => { let ${found} = false; ${bounds.getHeaders()} { if (${test.emit()}) ${found} = true; } return ${found}; })(${element.emit()})`,
       };
     }
     const innerSets = hoistValue(
@@ -5541,13 +5573,14 @@ const compileMembership = (
       hoisted,
     );
     const name = getName(program, "u");
-    const test = compileSetMembership(program, element, {
+    const test = compileSetMembership(program, named, {
       type: getSetElement(innerSets),
       emit: () => name,
     });
     return {
       type: createBool(),
-      emit: () => `(${innerSets.emit()}).some((${name}) => ${test.emit()})`,
+      emit: () =>
+        `((${item}) => (${innerSets.emit()}).some((${name}) => ${test.emit()}))(${element.emit()})`,
     };
   }
   if (hoisted || frame.isCompiledTwice || !isFilter(program, setExpression, frame)) {
@@ -6565,10 +6598,16 @@ const compileBuiltin = (
           : `${getComparerHelperCode(program, type.keys.element, "combine")}(${left.emit()}, ${right.emit()})`,
     };
   }
-  // TLC fails when the condition of an Assert is false, and only then evaluates its message.
   if (operator === "Assert" && args.length === 2) {
     const condition = expectBool(compileValue(program, args[0], frame));
-    return { type: createBool(), emit: () => `((${condition.emit()}) || H.deopt())` };
+    const message = compileValue(program, args[1], frame);
+    return {
+      type: createBool(),
+      emit: () =>
+        isInfallible(message)
+          ? `((${condition.emit()}) || H.deopt())`
+          : `((${condition.emit()}) ? ((${message.emit()}), true) : H.deopt())`,
+    };
   }
   if (operator === "SelectSeq" && args.length === 2) {
     const sequence = compileValue(program, args[0], frame);
@@ -7243,7 +7282,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       return {
         type: { kind: "Set", element: tuple },
         emit: () => {
-          const headers = loops.map((loop) => loop.header(loop.name)).join(" ");
+          const headers = `${getInnerSetsHeader(program, loops.slice(1))}${loops.map((loop) => loop.header(loop.name)).join(" ")}`;
           const code = writeSequence(
             program,
             tuple,
@@ -8602,7 +8641,10 @@ const growBytes = (bytes: Bytes) => {
   bytes.data = grown;
 };
 
-const FINGERPRINT_PAGE_SIZE = 1 << 10;
+const FINGERPRINT_PAGE_SIZE = 1 << 18;
+const FINGERPRINT_RUNS = 256;
+const TABLE_LOAD = 7 / 8;
+const INITIAL_TABLE_MASK = (1 << 17) - 1;
 const EMPTY_PAGE = new Uint8Array(0);
 
 const writeScalar = (bytes: Bytes, scalar: number) => {
@@ -9877,7 +9919,6 @@ const compileSpec = (
   temporalAtoms: LiveAtom[],
   stepPositions: number[],
   actions: SpecAction[] | undefined,
-  hasTableIndices = true,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
   const init = program.plains.isInitCompiled ? compileInit(program, check, unprimed) : undefined;
@@ -10607,16 +10648,16 @@ const compileSpec = (
       const _grow = _ctx.growTable;
       let _hashes = _table.hashes;
       let _mask = _table.mask;
-      ${hasTableIndices ? "let _indices = _table.indices;" : "let _mask2 = (_mask << 1) | 1;"}
-      let _threshold = (_mask + 1) >>> 1;
+      let _mask2 = (_mask << 1) | 1;
+      let _capacity = _table.capacity;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
       const _onNew = (${isScalar ? scalarParams : "state"}, _distinct) => {
-        if (++_stats.distinct > _threshold) {
+        if (++_stats.distinct > _capacity) {
           _grow(_table);
           _hashes = _table.hashes;
           _mask = _table.mask;
-          ${hasTableIndices ? "_indices = _table.indices;" : "_mask2 = (_mask << 1) | 1;"}
-          _threshold = (_mask + 1) >>> 1;
+          _mask2 = (_mask << 1) | 1;
+          _capacity = _table.capacity;
         }
         _exp.newStates++;
         if (_lvl.depth >= _stats.depth) _stats.depth = _lvl.depth + 1;
@@ -10660,23 +10701,7 @@ const compileSpec = (
           _onNew(${isScalar ? scalarParams : "state"}, _distinct);
           return;
         }
-        ${
-          hasTableIndices
-            ? `for (let _slot = a & _mask; ; _slot = (_slot + 1) & _mask) {
-          const _base = _slot << 1;
-          const _storedLow = _hashes[_base];
-          const _storedHigh = _hashes[_base + 1];
-          if (_storedLow === a && _storedHigh === b) return;
-          if ((_storedLow | _storedHigh) === 0) {
-            const _distinct = _stats.distinct;
-            _hashes[_base] = a;
-            _hashes[_base + 1] = b;
-            _indices[_slot] = _distinct;
-            _onNew(${isScalar ? scalarParams : "state"}, _distinct);
-            return;
-          }
-        }`
-            : `for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
+        for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
           const _storedLow = _hashes[_base];
           const _storedHigh = _hashes[_base + 1];
           if (_storedLow === a && _storedHigh === b) return;
@@ -10687,7 +10712,6 @@ const compileSpec = (
             _onNew(${isScalar ? scalarParams : "state"}, _distinct);
             return;
           }
-        }`
         }
       };`;
   const preamble = `let d, n, i, t, W, Y, _ld, _lw, _wld, _wlw, E = new Array(${program.variableTypes.length}), e = 0;
@@ -10907,51 +10931,35 @@ const getCodeInputs = (
   };
 };
 
-// Bun frees a dropped array only at its next collection, which a search that allocates little may not reach for gigabytes.
-const freeArray = (array: ArrayBufferView) => {
-  if (array.buffer instanceof ArrayBuffer) array.buffer.transfer(0);
-};
+const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
 
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
-  const hasIndices = oldIndices.length > 0;
   const sharedHashes =
     table.sharedHashes !== undefined
       ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * 2))
       : undefined;
   const hashes = sharedHashes ?? new Int32Array(oldHashes.length * 2);
-  const indices = hasIndices ? new Int32Array(oldIndices.length * 2) : oldIndices;
+  const indices = oldIndices && new Int32Array(oldIndices.length * 2);
   const mask = table.mask * 2 + 1;
   const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
   table.sharedHashes = sharedHashes;
   table.indices = indices;
   table.mask = mask;
-  if (!hasIndices) {
-    for (let position = 0; position < oldHashes.length; position += 2) {
-      const low = oldHashes[position];
-      const high = oldHashes[position + 1];
-      if (low === 0 && high === 0) continue;
-      let base = (low & mask) << 1;
-      while (hashes[base] !== 0 || hashes[base + 1] !== 0) base = (base + 2) & mask2;
-      hashes[base] = low;
-      hashes[base + 1] = high;
-    }
-  } else {
-    for (let position = 0; position < oldHashes.length; position += 2) {
-      const low = oldHashes[position];
-      const high = oldHashes[position + 1];
-      if (low === 0 && high === 0) continue;
-      let slot = low & mask;
-      while (hashes[slot << 1] !== 0 || hashes[(slot << 1) + 1] !== 0) slot = (slot + 1) & mask;
-      const base = slot << 1;
-      hashes[base] = low;
-      hashes[base + 1] = high;
-      indices[slot] = oldIndices[position >> 1];
-    }
-    freeArray(oldIndices);
+  table.capacity = getTableCapacity(mask);
+  for (let position = 0; position < oldHashes.length; position += 2) {
+    const low = oldHashes[position];
+    const high = oldHashes[position + 1];
+    if (low === 0 && high === 0) continue;
+    let base = (low & mask) << 1;
+    while (hashes[base] !== 0 || hashes[base + 1] !== 0) base = (base + 2) & mask2;
+    hashes[base] = low;
+    hashes[base + 1] = high;
+    if (oldIndices && indices) indices[base >> 1] = oldIndices[position >> 1];
   }
+  if (oldIndices) freeArray(oldIndices);
   freeArray(oldHashes);
 };
 
@@ -11228,14 +11236,13 @@ const search = (
     check.invariants.length > 0 ||
     check.actionProperties.length > 0 ||
     (check.liveness !== undefined && check.livenessCheck !== "off");
-  const hasTableIndices = isPathKept || check.liveness !== undefined;
+  const isFingerprinted = check.isFingerprintDistanceTaken || isPathKept;
   const compiled = compileSpec(
     program,
     check,
     atoms,
     stepPositions,
     isTakingSteps ? actions : undefined,
-    hasTableIndices,
   );
   const stepTakers = actions.map((action) =>
     (enabledTakers.get(action) ?? []).map((taker) => ({
@@ -11265,24 +11272,20 @@ const search = (
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
-  const fingerprints = Array.from({ length: 256 }, () => ({
-    pages: new Array<Int32Array>(),
-    current: new Int32Array(0),
-    size: 0,
-  }));
+  const fingerprints = { pages: new Array<Int32Array>(), current: new Int32Array(0), size: 0 };
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
-  const isIndexReadOnAdd = check.liveness !== undefined;
   const isSharedHashes = workers !== undefined && typeof SharedArrayBuffer === "function";
   const initialSharedHashes = isSharedHashes
-    ? new Int32Array(new SharedArrayBuffer((2 << 17) * 4))
+    ? new Int32Array(new SharedArrayBuffer((INITIAL_TABLE_MASK + 1) * 8))
     : undefined;
   const table: StateTable = {
-    hashes: initialSharedHashes ?? new Int32Array(2 << 17),
+    hashes: initialSharedHashes ?? new Int32Array((INITIAL_TABLE_MASK + 1) * 2),
     sharedHashes: initialSharedHashes,
-    indices: new Int32Array(hasTableIndices ? 1 << 17 : 0),
-    mask: (1 << 17) - 1,
+    indices: check.liveness && new Int32Array(INITIAL_TABLE_MASK + 1),
+    mask: INITIAL_TABLE_MASK,
+    capacity: getTableCapacity(INITIAL_TABLE_MASK),
     zeroIndex: -1,
   };
   const keyHash = new Int32Array(2);
@@ -11297,7 +11300,7 @@ const search = (
       if (table.zeroIndex !== -1) return table.zeroIndex;
       if (!isAdded) return -1;
       table.zeroIndex = statistics.distinct;
-      if (++statistics.distinct * 2 > table.mask + 1) growTable(table);
+      if (++statistics.distinct > table.capacity) growTable(table);
       return -1;
     }
     const hashes = table.hashes;
@@ -11306,14 +11309,14 @@ const search = (
       const base = slot << 1;
       const storedLow = hashes[base];
       if (storedLow === low && hashes[base + 1] === high) {
-        return !isAdded || isIndexReadOnAdd ? table.indices[slot] : 0;
+        return table.indices ? table.indices[slot] : 0;
       }
       if (storedLow === 0 && hashes[base + 1] === 0) {
         if (!isAdded) return -1;
         hashes[base] = low;
         hashes[base + 1] = high;
-        if (hasTableIndices) table.indices[slot] = statistics.distinct;
-        if (++statistics.distinct * 2 > mask + 1) growTable(table);
+        if (table.indices) table.indices[slot] = statistics.distinct;
+        if (++statistics.distinct > table.capacity) growTable(table);
         return -1;
       }
     }
@@ -11325,17 +11328,14 @@ const search = (
     program.plains,
   );
   const addFingerprintWords = (low: number, high: number) => {
-    const bucket = fingerprints[(high >>> 24) ^ 128];
-    const offset = bucket.size & (FINGERPRINT_PAGE_SIZE - 1);
-    let page = bucket.current;
+    const offset = fingerprints.size & (FINGERPRINT_PAGE_SIZE - 1);
     if (offset === 0) {
-      page = new Int32Array(FINGERPRINT_PAGE_SIZE);
-      bucket.pages.push(page);
-      bucket.current = page;
+      fingerprints.current = new Int32Array(FINGERPRINT_PAGE_SIZE);
+      fingerprints.pages.push(fingerprints.current);
     }
-    page[offset] = low;
-    page[offset + 1] = high;
-    bucket.size += 2;
+    fingerprints.current[offset] = low;
+    fingerprints.current[offset + 1] = high;
+    fingerprints.size += 2;
   };
   const fingerprintState = (state: Plain[]) =>
     stateFingerprinter.fingerprint(isImaged ? compiled.represent(state) : state);
@@ -11343,8 +11343,8 @@ const search = (
     fingerprintState(state);
     addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
   };
-  const workerFingerprinter = check.isFingerprinted ? stateFingerprinter.code : undefined;
-  let pool = check.isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
+  const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
+  let pool = isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
   let isPoolLoaded = false;
   let isFingerprintedOnRead = false;
   const addFingerprints = (start: number, end: number) => {
@@ -11374,7 +11374,7 @@ const search = (
   };
   const readState = () => {
     if (reader.position === keys.ends[reader.page]) {
-      if (check.isFingerprinted && !isFingerprintedOnRead) addFingerprints(0, reader.position);
+      if (isFingerprinted && !isFingerprintedOnRead) addFingerprints(0, reader.position);
       keys.spares.push(keys.pages[reader.page]);
       keys.pages[reader.page] = EMPTY_PAGE;
       reader.page++;
@@ -11383,7 +11383,7 @@ const search = (
     }
     if (
       !isFingerprintedOnRead &&
-      check.isFingerprinted &&
+      isFingerprinted &&
       isActualProbabilityShown(statistics.distinct, statistics.generated)
     ) {
       addFingerprints(0, reader.position);
@@ -11409,7 +11409,18 @@ const search = (
     }
     return indexes.reverse();
   };
+  const isStateAt = (state: Plain[], index: number) => {
+    const page = fingerprints.pages[Math.floor((2 * index) / FINGERPRINT_PAGE_SIZE)];
+    const offset = (2 * index) & (FINGERPRINT_PAGE_SIZE - 1);
+    fingerprintState(state);
+    return (
+      page[offset] === stateFingerprinter.words[0] &&
+      page[offset + 1] === stateFingerprinter.words[1]
+    );
+  };
   const getPath = (indexes: number[], first?: Plain[]) => {
+    if (!isFingerprintedOnRead) addFingerprints(0, reader.position);
+    isFingerprintedOnRead = true;
     const depth = getDepth(indexes[0]);
     const findFirst = (
       states: (emit: (state: Plain[]) => void) => void,
@@ -11420,8 +11431,7 @@ const search = (
       const found: Plain[][] = [];
       states((state) => {
         if (found.length > 0 || !isInModel(compiled, state, parent)) return;
-        hashState(compiled, isEncoded, state, keys, keyHash);
-        if (findState(false) === target) found.push(state.slice());
+        if (isStateAt(state, target)) found.push(state.slice());
       });
       return found[0];
     };
@@ -11574,7 +11584,7 @@ const search = (
       if (table.zeroIndex !== -1) return;
       distinct = statistics.distinct;
       table.zeroIndex = distinct;
-      if (++statistics.distinct * 2 > table.mask + 1) growTable(table);
+      if (++statistics.distinct > table.capacity) growTable(table);
     } else {
       const hashes = table.hashes;
       const mask = table.mask;
@@ -11587,8 +11597,7 @@ const search = (
           distinct = statistics.distinct;
           hashes[base] = low;
           hashes[base + 1] = high;
-          if (hasTableIndices) table.indices[slot] = distinct;
-          if (++statistics.distinct * 2 > mask + 1) growTable(table);
+          if (++statistics.distinct > table.capacity) growTable(table);
           break;
         }
       }
@@ -11616,7 +11625,6 @@ const search = (
       ? {
           table,
           keys,
-          hasTableIndices,
           statistics,
           expansion,
           level,
@@ -11659,24 +11667,38 @@ const search = (
         reader.data = keys.pages[page];
         addFingerprints(start, keys.ends[page] ?? keys.size);
       }
-      for (const bucket of fingerprints) {
-        const run = new BigInt64Array(bucket.size >> 1);
-        const words = new Int32Array(run.buffer);
-        for (let index = 0; index < bucket.pages.length; index++) {
-          const start = index * FINGERPRINT_PAGE_SIZE;
-          words.set(
-            bucket.pages[index].subarray(0, Math.min(FINGERPRINT_PAGE_SIZE, bucket.size - start)),
-            start,
-          );
+      freeArray(table.hashes);
+      const sizes = new Int32Array(FINGERPRINT_RUNS);
+      for (let position = 0; position < fingerprints.size; position += 2) {
+        const page = fingerprints.pages[Math.floor(position / FINGERPRINT_PAGE_SIZE)];
+        sizes[(page[(position & (FINGERPRINT_PAGE_SIZE - 1)) + 1] >>> 24) ^ 128] += 2;
+      }
+      const runs = Array.from(sizes, (size) => new BigInt64Array(size >> 1));
+      const words = runs.map((run) => new Int32Array(run.buffer));
+      const ends = new Int32Array(FINGERPRINT_RUNS);
+      for (let index = 0; index < fingerprints.pages.length; index++) {
+        const page = fingerprints.pages[index];
+        const size = Math.min(
+          FINGERPRINT_PAGE_SIZE,
+          fingerprints.size - index * FINGERPRINT_PAGE_SIZE,
+        );
+        for (let offset = 0; offset < size; offset += 2) {
+          const run = (page[offset + 1] >>> 24) ^ 128;
+          const end = ends[run];
+          words[run][end] = page[offset];
+          words[run][end + 1] = page[offset + 1];
+          ends[run] = end + 2;
         }
-        bucket.pages = [];
+        freeArray(page);
+      }
+      for (const run of runs) {
         innerVisit(run);
         freeArray(run);
       }
     },
   });
   const searchInWorkers = (first: number, active: TypedWorkers) => {
-    if (check.isFingerprinted && !isFingerprintedOnRead) {
+    if (isFingerprinted && !isFingerprintedOnRead) {
       addFingerprints(0, reader.position);
       isFingerprintedOnRead = true;
     }
@@ -11798,7 +11820,7 @@ const search = (
           if ((low | high) === 0) {
             if (table.zeroIndex === -1) {
               table.zeroIndex = statistics.distinct;
-              if (++statistics.distinct * 2 > mask + 1) {
+              if (++statistics.distinct > table.capacity) {
                 growTable(table);
                 hashes = table.hashes;
                 mask = table.mask;
@@ -11806,7 +11828,7 @@ const search = (
               }
               isNew = true;
             }
-          } else if (!hasTableIndices) {
+          } else {
             for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
               const storedLow = hashes[slotBase];
               const storedHigh = hashes[slotBase + 1];
@@ -11814,26 +11836,7 @@ const search = (
               if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
                 hashes[slotBase + 1] = high;
-                if (++statistics.distinct * 2 > mask + 1) {
-                  growTable(table);
-                  hashes = table.hashes;
-                  mask = table.mask;
-                  mask2 = (mask << 1) | 1;
-                }
-                isNew = true;
-                break;
-              }
-            }
-          } else {
-            for (let slot = low & mask; ; slot = (slot + 1) & mask) {
-              const slotBase = slot << 1;
-              const storedLow = hashes[slotBase];
-              if (storedLow === low && hashes[slotBase + 1] === high) break;
-              if (storedLow === 0 && hashes[slotBase + 1] === 0) {
-                hashes[slotBase] = low;
-                hashes[slotBase + 1] = high;
-                table.indices[slot] = statistics.distinct;
-                if (++statistics.distinct * 2 > mask + 1) {
+                if (++statistics.distinct > table.capacity) {
                   growTable(table);
                   hashes = table.hashes;
                   mask = table.mask;
@@ -11927,7 +11930,6 @@ const search = (
     const nextState = compiled.next;
     const fpFn = stateFingerprinter.fingerprint;
     const fpWords = stateFingerprinter.words;
-    const isFingerprinted = check.isFingerprinted;
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
         depthEnds.push(level.end);

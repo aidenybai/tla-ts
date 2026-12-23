@@ -16,6 +16,8 @@ import {
 } from "../builtins";
 import {
   EMPTY_STATE,
+  isBeforeChecker,
+  UNROLL_STATE,
   getNamedRegisters,
   NAMED_REGISTER_PREFIX,
   PERIODIC_STATE,
@@ -100,14 +102,14 @@ const getRuntimeValue = (
   const isUndefined =
     runtime.version === "1.7.4"
       ? !TLC_174_KEYS.has(key) || (!runtime.isStarted && CHECKER_KEYS_174.has(key))
-      : (!runtime.isStarted || state === EMPTY_STATE) && CHECKER_KEYS.has(key);
+      : (!runtime.isStarted || isBeforeChecker(state)) && CHECKER_KEYS.has(key);
   if (isUndefined) throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
   const simulated = runtime.getSimulationValue?.(key, state);
   if (simulated !== undefined) return simulated;
   const duration = Math.floor((Date.now() - runtime.startedAt) / 1000);
   switch (key) {
     case "level":
-      return state === undefined
+      return state === undefined || state === UNROLL_STATE
         ? 0
         : state === EMPTY_STATE || state === PERIODIC_STATE
           ? 1
@@ -161,7 +163,7 @@ const getRuntimeValue = (
       return getRegisterFunction(getWorkers(runtime).map((worker) => getNamedRegisters(worker)));
   }
   if (key.startsWith(NAMED_REGISTER_PREFIX)) {
-    const value = state === EMPTY_STATE ? undefined : getNamedRegisters(runtime).get(key);
+    const value = isBeforeChecker(state) ? undefined : getNamedRegisters(runtime).get(key);
     if (value === undefined) throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
     return value;
   }
@@ -172,7 +174,7 @@ const getRuntimeValue = (
 const getTlcValue = (runtime: CheckerRuntime, key: Value, context: Context | undefined) => {
   // Deviation from TLC: under -dfid, a register read or set before the search, as in ASSUME or Init, reaches a DFIDWorker that DFIDModelChecker hasn't created and throws a NullPointerException.
   if (typeof key === "number" && key >= 0) {
-    const value = context?.state === EMPTY_STATE ? undefined : runtime.registers.get(key);
+    const value = isBeforeChecker(context?.state) ? undefined : runtime.registers.get(key);
     if (value === undefined) throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
     return value;
   }
@@ -319,18 +321,21 @@ export const createTlcOperators = (
         ),
         "public static tlc2.value.impl.Value tlc2.module.TLCGetSet.TLCGetEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel)",
       ),
-  {
-    ...defineStateOperator("TLCSet", 2, (args, context) => {
-      setTlcValue(
-        runtime,
-        getValue(args, 0, "TLCSet"),
-        getValue(args, 1, "TLCSet"),
-        context?.state,
-      );
-      return true;
-    }),
-    isStateLevel: false,
-  },
+  overrideWithJava(
+    {
+      ...defineStateOperator("TLCSet", 2, (args, context) => {
+        setTlcValue(
+          runtime,
+          getValue(args, 0, "TLCSet"),
+          getValue(args, 1, "TLCSet"),
+          context?.state,
+        );
+        return true;
+      }),
+      isStateLevel: false,
+    },
+    `public static tlc2.value.impl.Value tlc2.module.${runtime.version === "1.7.4" ? "TLC" : "TLCGetSet"}.TLCSet(tlc2.value.impl.Value,tlc2.value.impl.Value)`,
+  ),
   defineConstant("Any", ANY_SET),
   defineOperator("RandomElement", 1, (args) =>
     getRandomElement(getValue(args, 0, "RandomElement"), runtime.getRandom()),

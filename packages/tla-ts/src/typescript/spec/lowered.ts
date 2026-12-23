@@ -140,7 +140,20 @@ const TLA_WORDS = new Set(
   ),
 );
 
-const HEAP_CLASSES = new Set([
+const HEAP_NAMES = new Set([
+  "Error",
+  "AggregateError",
+  "EvalError",
+  "QuotaExceededError",
+  "RangeError",
+  "ReferenceError",
+  "SuppressedError",
+  "SyntaxError",
+  "TypeError",
+  "URIError",
+  "Promise",
+  "then",
+  "setTimeout",
   "WeakMap",
   "WeakSet",
   "WeakRef",
@@ -264,12 +277,13 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       }
     }
   }
-  const isErring = (node: ts.Node): boolean =>
+  const isUsingHeap = (node: ts.Node): boolean =>
+    node.kind === SK.AsyncKeyword ||
     ts.isCatchClause(node) ||
     ts.isRegularExpressionLiteral(node) ||
-    (ts.isIdentifier(node) && (node.text.endsWith("Error") || HEAP_CLASSES.has(node.text))) ||
-    (forEachChild(node, isErring) ?? false);
-  if (isErring(file)) return undefined;
+    (ts.isIdentifier(node) && HEAP_NAMES.has(node.text)) ||
+    (forEachChild(node, isUsingHeap) ?? false);
+  if (isUsingHeap(file)) return undefined;
   const isReading = (node: ts.Node): boolean =>
     (ts.isIdentifier(node) && (chosen.has(node.text) || functions.has(node.text))) ||
     ts.isClassLike(node) ||

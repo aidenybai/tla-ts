@@ -75,6 +75,11 @@ interface AnonContext {
   scope: Scope | undefined;
 }
 
+export interface AnonymizerOptions {
+  /** Treats a recursive operator as one that no proof expands, rather than rejecting it. */
+  isRecursionOpaque?: boolean;
+}
+
 export const createAnonymizer = (
   getStepLabel: () => string,
   expandInstance: (
@@ -82,6 +87,7 @@ export const createAnonymizer = (
     definition: Extract<Defn, { kind: "Instance" }>,
   ) => Defn[],
   onWarning: Warn,
+  options: AnonymizerOptions = {},
 ) => {
   let currentAt: { expression: Expr; size: number } | undefined;
 
@@ -155,6 +161,7 @@ export const createAnonymizer = (
           return createStandardForm(index, hyp.whereDefined, definition.body, args, from);
         }
         if (definition.kind === "Recursive") {
+          if (options.isRecursionOpaque) return createAnonApply(index, args, from);
           const message = "Recursive operators not supported by TLAPS";
           onWarning(getErrorSetting(hyp.location, message));
           throw new TlaProofError(message, { failure: "Expr.Anon: Recursive" });

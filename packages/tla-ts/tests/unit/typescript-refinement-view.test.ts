@@ -364,6 +364,131 @@ export const maxFive = () => counter.value <= 5;
   });
 });
 
+describe("a before-state with an imported class instance and two Sets", () => {
+  const files = new Map([
+    ["box.ts", "export class Box { n = 0; bump() { this.n = (this.n + 1) % 3; } }"],
+  ]);
+  const getModel = (property: string) => `
+import { Box } from "./box.ts";
+
+let box = new Box();
+let s = new Set<number>();
+let t = new Set<number>();
+
+export const step = () => {
+  box.bump();
+};
+
+${property}
+`;
+
+  it("checks an @always function", async () => {
+    const checked = await runModel(
+      getModel(`/** @always */
+export const grows = (prev: { box: typeof box; s: typeof s; t: typeof t }) => prev.box.n <= box.n;`),
+      files,
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
+  it("checks an @always function whose before-state type has 2^64 values", async () => {
+    const flags = Array.from({ length: 64 }, (_value, index) => `flag${index}: boolean`).join("; ");
+    const checked = await runModel(
+      getModel(`/** @always */
+export const grows = (prev: { box: typeof box; ${flags} }) => prev.box.n <= box.n;`),
+      files,
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
+  it("applies an @actionConstraint function", async () => {
+    const checked = await runModel(
+      getModel(`/** @actionConstraint */
+export const stopsAtOne = (prev: { box: typeof box; s: typeof s; t: typeof t }) =>
+  prev.box.n + box.n < 3;`),
+      files,
+    );
+    expect(checked.result.status).toBe("success");
+    expect(checked.result.distinctStates).toBe(2);
+  });
+});
+
+describe("a before-state that holds a top-level const", () => {
+  const getModel = (declaration: string, property: string) => `
+${declaration}
+let count = 0;
+
+export const step = () => {
+  count = (count + 1) % 3;
+};
+
+${property}
+`;
+  const limits = "const limits = { max: 1 };";
+
+  const files = new Map([["lib.ts", "export const limits = { max: 1 };"]]);
+  const parameter = "before: { limits: typeof limits }";
+
+  it.each([
+    ["an object", limits, `(${parameter}) => before.limits.max === limits.max`],
+    ["an array", "const limits = [1];", `(${parameter}) => before.limits[0] === limits[0]`],
+    ["an object of an untyped state", limits, "(before) => before.limits.max === limits.max"],
+    ["a number", "const max = 1;", "(before: { max: number }) => before.max === max"],
+    [
+      "an imported object",
+      'import { limits } from "./lib.ts";',
+      `(${parameter}) => before.limits.max === limits.max`,
+    ],
+    [
+      "a renamed import",
+      'import { limits as caps } from "./lib.ts";',
+      "(before: { caps: typeof caps }) => before.caps.max === caps.max",
+    ],
+    [
+      "a destructured object",
+      limits,
+      `(${parameter}) => { const { limits: old } = before; return old.max === limits.max; }`,
+    ],
+    [
+      "an object that a helper reads",
+      `${limits}\nconst getMax = (state: { limits: typeof limits }) => state.limits.max;`,
+      `(${parameter}) => getMax(before) === limits.max`,
+    ],
+  ])("reads %s", async (_kind, declaration, property) => {
+    const checked = await runModel(
+      getModel(declaration, `/** @always */\nexport const isSame = ${property};`),
+      files,
+    );
+    expect(checked.result.status).toBe("success");
+    expect(checked.result.distinctStates).toBe(3);
+  });
+
+  it("reports an @always function that a step makes false", async () => {
+    const checked = await runModel(
+      getModel(
+        limits,
+        `/** @always */
+export const staysBelow = (before: { limits: typeof limits; count: number }) =>
+  before.count < before.limits.max;`,
+      ),
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
+  it("applies an @actionConstraint function", async () => {
+    const checked = await runModel(
+      getModel(
+        limits,
+        `/** @actionConstraint */
+export const starts = (before: { limits: typeof limits; count: number }) =>
+  before.count < before.limits.max;`,
+      ),
+    );
+    expect(checked.result.status).toBe("success");
+    expect(checked.result.distinctStates).toBe(2);
+  });
+});
+
 describe("@refines abstract contract refinement checking", () => {
   const abstractBankTla = `---- MODULE AbstractBank ----
 EXTENDS Integers
