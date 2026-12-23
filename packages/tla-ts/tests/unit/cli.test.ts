@@ -1820,6 +1820,26 @@ describe("the CLI reports results like TLC", () => {
     },
   );
 
+  it.each([
+    ["[v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x] # [v \\in {1} |-> x]", "111211112"],
+    ["<<x>> # [v \\in [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x]", "11211121121112"],
+  ])("prints the same with and without -coverage in %s, like TLC", (predicate, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-coverage-prints-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====\n`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const getPrints = (args: string[]) =>
+      cli
+        .runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...args])
+        .stdout.split("\n")
+        .filter((line) => line === "1" || line === "2")
+        .join("");
+    expect([getPrints([]), getPrints(["-coverage", "1"])]).toEqual([expected, expected]);
+  });
+
   it("writes the output of Print and PrintT to -userFile, also while it rebuilds the trace, like TLC", () => {
     const run = runCliWithUserFile("cli-output", ["UserFile.tla"]);
     expect(run.result.status).toBe(12);

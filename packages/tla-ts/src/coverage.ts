@@ -2200,9 +2200,13 @@ export const chargeFunctionConstruction = (
   coverage: ChargeTable,
   node: number,
   sets: Value[],
+  knownSize: number | undefined,
   drawn?: number,
 ) => {
-  const sizes = sets.map((set) => getCardinality(set));
+  const sizes =
+    sets.length === 1 && knownSize !== undefined
+      ? [knownSize]
+      : sets.map((set) => getCardinality(set));
   const advance = chargeBindings(
     sets.map((set, index) =>
       typeof set === "object" &&

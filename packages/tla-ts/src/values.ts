@@ -170,7 +170,13 @@ export interface ValueCostModel {
 interface CostModel {
   charges: ChargeTable;
   node: number;
-  chargeConstruction: (charges: ChargeTable, node: number, sets: Value[], drawn?: number) => void;
+  chargeConstruction: (
+    charges: ChargeTable,
+    node: number,
+    sets: Value[],
+    knownSize: number | undefined,
+    drawn?: number,
+  ) => void;
 }
 
 export interface LazyFunctionValue {
@@ -6419,6 +6425,15 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
   return set.elements;
 };
 
+// TLC's FcnLambdaValue#toFcnRcd streams its domain once, so a filter inside runs only once more.
+const drainObservedDomain = (charges: ChargeTable, domain: Value) => {
+  if (!hasObservedPass(domain)) return undefined;
+  const product = getChargedProduct(charges, domain);
+  if (product === undefined) return undefined;
+  const elements = drainChargedStream(charges, openChargedPart(charges, product));
+  return isStreamedApart(product) ? sortLikeTlc(elements) : elements;
+};
+
 const getProductStream = (value: CartesianProduct, opened: OpenedStream | undefined) =>
   opened === undefined || opened.kind === "Cup" ? openProductStream(value) : opened;
 
@@ -7749,7 +7764,9 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     }
     const domains = getLazyParameterDomains(value);
     if (domains) checkParametersEnumerable(domains);
-    const domain = getFunctionDomain(value.domain, false);
+    const drained =
+      model && !domains ? drainObservedDomain(model.charges, value.domain) : undefined;
+    const domain = drained ?? getFunctionDomain(value.domain, false);
     const copy = isLazyFunctionCopy(value) ? value : undefined;
     const copies = copy && getLazyFunctionCopies(copy);
     let drawn = 0;
@@ -7761,11 +7778,26 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       value.enumerated = createConstructedFunction(value.domain, domain, range);
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
-      if (!(error instanceof TlaStoppedAttemptError))
-        model?.chargeConstruction(model.charges, model.node, domains ?? [value.domain], drawn);
+      if (!(error instanceof TlaStoppedAttemptError) && !drained)
+        model?.chargeConstruction(
+          model.charges,
+          model.node,
+          domains ?? [value.domain],
+          domain.length,
+          drawn,
+        );
       throw error;
     }
-    model?.chargeConstruction(model.charges, model.node, domains ?? [value.domain]);
+    if (!drained) {
+      model?.chargeConstruction(
+        model.charges,
+        model.node,
+        domains ?? [value.domain],
+        domain.length,
+      );
+    } else if (model && model.node >= 0) {
+      model.charges.secondary[model.node] += domain.length;
+    }
     setCostModel(value.enumerated, model?.charges.costModels[model.node]);
     return value.enumerated;
   }
