@@ -34,6 +34,8 @@ export type ListedValues = PrimitiveValues | SetValues | MapValues | FunctionVal
 
 type Overlap = "none" | "same" | "mixed";
 
+type ComparedPairs = Map<ListedValues, Map<ListedValues, Overlap>>;
+
 const PRIMITIVE_KINDS = { model: 0, string: 1, number: 2, boolean: 4 };
 
 export const getPrimitives = (texts: readonly string[]): PrimitiveValues => ({
@@ -108,58 +110,70 @@ const getKeys = (values: MapValues | FunctionValues): ListedValues =>
           : [values.owner === "array" ? "1" : '""'],
       );
 
-const isComparable = (left: ListedValues, right: ListedValues): boolean => {
-  if (left.kind === "union") return left.members.every((member) => isComparable(member, right));
-  if (right.kind === "union") return right.members.every((member) => isComparable(left, member));
-  if (left.kind === "primitive" && right.kind === "primitive") {
-    const kinds = getPrimitiveKinds(left) | getPrimitiveKinds(right);
-    return (kinds & (kinds - 1)) === 0;
+const getMembers = (values: ListedValues): readonly ListedValues[] =>
+  values.kind === "union" ? values.members.flatMap(getMembers) : [values];
+
+export const areComparable = (values: readonly ListedValues[]): boolean => {
+  const members = new Set(values.flatMap(getMembers));
+  if (members.size === 1) return true;
+  let kinds = 0;
+  const elements: ListedValues[] = [];
+  const maps: MapValues[] = [];
+  const functions: FunctionValues[] = [];
+  for (const member of members) {
+    if (member.kind === "primitive") kinds |= getPrimitiveKinds(member);
+    else if (member.kind === "set") elements.push(member.element);
+    else if (member.kind === "map") maps.push(member);
+    else if (member.kind === "function") functions.push(member);
   }
-  if (left.kind === "primitive") return getPrimitiveKinds(left) === PRIMITIVE_KINDS.model;
-  if (right.kind === "primitive") return getPrimitiveKinds(right) === PRIMITIVE_KINDS.model;
-  if (left === right) return true;
-  if (left.kind === "set" || right.kind === "set") {
-    return left.kind === "set" && right.kind === "set" && isComparable(left.element, right.element);
+  const hasFunctions = maps.length + functions.length > 0;
+  if ((kinds & (kinds - 1)) !== 0) return false;
+  if (kinds !== 0 && (elements.length > 0 || hasFunctions)) return false;
+  if (elements.length > 0) return !hasFunctions && areComparable(elements);
+  if (!hasFunctions) return true;
+  if (!areComparable([...maps, ...functions].map(getKeys))) return false;
+  if (maps.length > 0 && !areComparable(maps.map((map) => map.value))) return false;
+  const shared = new Map<string, ListedValues[]>();
+  for (const member of functions) {
+    for (const [key, entry] of member.entries) {
+      const others = shared.get(key);
+      if (others === undefined) shared.set(key, [entry.values]);
+      else others.push(entry.values);
+    }
   }
-  if (!isComparable(getKeys(left), getKeys(right))) return false;
-  if (left.kind === "map") {
-    return right.kind === "map" ? isComparable(left.value, right.value) : isComparable(right, left);
+  for (const map of maps) {
+    for (const key of getPrimitiveTexts(map.key)) shared.get(key)?.push(map.value);
   }
-  const mapKeys = right.kind === "map" ? getPrimitiveTexts(right.key) : [];
-  for (const [key, entry] of left.entries) {
-    const other =
-      right.kind === "function"
-        ? right.entries.get(key)?.values
-        : mapKeys.includes(key)
-          ? right.value
-          : undefined;
-    if (other !== undefined && !isComparable(entry.values, other)) return false;
-  }
-  return true;
+  return [...shared.values()].every(areComparable);
 };
 
-export const areComparable = (members: readonly ListedValues[]) =>
-  members.every((member, position) =>
-    members.slice(position).every((other) => isComparable(member, other)),
-  );
-
-const getMapOverlap = (map: MapValues, other: FunctionValues): Overlap => {
+const getMapOverlap = (
+  map: MapValues,
+  other: FunctionValues,
+  comparedPairs: ComparedPairs,
+): Overlap => {
   const keys = getPrimitiveTexts(map.key);
   for (const [key, entry] of other.entries) {
     if (entry.isOptional) continue;
-    if (!keys.includes(key) || getOverlap(map.value, entry.values) === "none") return "none";
+    if (!keys.includes(key) || getOverlap(map.value, entry.values, comparedPairs) === "none")
+      return "none";
   }
   return "mixed";
 };
 
-const getFunctionOverlap = (left: FunctionValues, right: FunctionValues): Overlap => {
+const getFunctionOverlap = (
+  left: FunctionValues,
+  right: FunctionValues,
+  comparedPairs: ComparedPairs,
+): Overlap => {
   let isMixed = left.owner !== right.owner;
   let count = 0;
   let last = 0;
   for (const [key, entry] of left.entries) {
     const other = right.entries.get(key);
     if (entry.isOptional && other?.isOptional !== false) continue;
-    const overlap = other === undefined ? "none" : getOverlap(entry.values, other.values);
+    const overlap =
+      other === undefined ? "none" : getOverlap(entry.values, other.values, comparedPairs);
     if (overlap === "none") return "none";
     if (overlap === "mixed") isMixed = true;
     count++;
@@ -174,22 +188,25 @@ const getFunctionOverlap = (left: FunctionValues, right: FunctionValues): Overla
   for (const [key, entry] of left.entries) {
     const other = right.entries.get(key);
     if (other === undefined || !entry.isOptional || !other.isOptional) continue;
-    const overlap = getOverlap(entry.values, other.values);
+    const overlap = getOverlap(entry.values, other.values, comparedPairs);
     if (overlap === "mixed") return "mixed";
     if (overlap === "none" && isSequence) break;
   }
   return "same";
 };
 
-const getOverlap = (left: ListedValues, right: ListedValues): Overlap => {
-  if (left === right) return "same";
+const findOverlap = (
+  left: ListedValues,
+  right: ListedValues,
+  comparedPairs: ComparedPairs,
+): Overlap => {
   if (left.kind === "union" || right.kind === "union") {
     const lefts = left.kind === "union" ? left.members : [left];
     const rights = right.kind === "union" ? right.members : [right];
     let overlap: Overlap = "none";
     for (const leftMember of lefts) {
       for (const rightMember of rights) {
-        const found = getOverlap(leftMember, rightMember);
+        const found = getOverlap(leftMember, rightMember, comparedPairs);
         if (found === "mixed") return "mixed";
         if (found === "same") overlap = "same";
       }
@@ -207,22 +224,46 @@ const getOverlap = (left: ListedValues, right: ListedValues): Overlap => {
     if (left.kind !== right.kind) return "none";
     return left.kind === "set" &&
       right.kind === "set" &&
-      getOverlap(left.element, right.element) === "mixed"
+      getOverlap(left.element, right.element, comparedPairs) === "mixed"
       ? "mixed"
       : "same";
   }
   if (left.kind === "map") {
-    if (right.kind === "function") return getMapOverlap(left, right);
-    const keys = getOverlap(left.key, right.key);
-    const values = getOverlap(left.value, right.value);
+    if (right.kind === "function") return getMapOverlap(left, right, comparedPairs);
+    const keys = getOverlap(left.key, right.key, comparedPairs);
+    const values = getOverlap(left.value, right.value, comparedPairs);
     return keys !== "none" && values !== "none" && (keys === "mixed" || values === "mixed")
       ? "mixed"
       : "same";
   }
-  return right.kind === "map" ? getMapOverlap(right, left) : getFunctionOverlap(left, right);
+  return right.kind === "map"
+    ? getMapOverlap(right, left, comparedPairs)
+    : getFunctionOverlap(left, right, comparedPairs);
 };
 
-export const areAmbiguous = (members: readonly ListedValues[]) =>
-  members.some((member, position) =>
-    members.slice(position + 1).some((other) => getOverlap(member, other) === "mixed"),
+const getOverlap = (
+  left: ListedValues,
+  right: ListedValues,
+  comparedPairs: ComparedPairs,
+): Overlap => {
+  if (left === right) return "same";
+  if (left.kind === "primitive" && right.kind === "primitive") {
+    return findOverlap(left, right, comparedPairs);
+  }
+  const known = comparedPairs.get(left)?.get(right);
+  if (known !== undefined) return known;
+  const overlap = findOverlap(left, right, comparedPairs);
+  const others = comparedPairs.get(left);
+  if (others === undefined) comparedPairs.set(left, new Map([[right, overlap]]));
+  else others.set(right, overlap);
+  return overlap;
+};
+
+export const areAmbiguous = (members: readonly ListedValues[]) => {
+  const comparedPairs: ComparedPairs = new Map();
+  return members.some((member, position) =>
+    members
+      .slice(position + 1)
+      .some((other) => findOverlap(member, other, comparedPairs) === "mixed"),
   );
+};

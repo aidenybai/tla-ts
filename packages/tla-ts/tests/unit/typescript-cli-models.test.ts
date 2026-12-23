@@ -2469,6 +2469,22 @@ export const read = (value) => { last = describe(value); };
       expect(stdout).toContain("TLC can't compare");
     });
 
+    it("calls no function on unions nested 12 levels deep whose members share types", () => {
+      const levels = Array.from(
+        { length: 12 },
+        (_value, level) =>
+          `type Left${level + 1} = { next: Left${level} } | { next: Right${level} };\ntype Right${level + 1} = { next: Left${level} } | { next: Right${level} };\n`,
+      );
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `type Left0 = { left: 1 } | { right: 1 };\ntype Right0 = { left: 1 } | { right: 1 };\n${levels.join("")}export const one = (): number => 1;\nexport const read = (value: Left12): boolean => value === undefined;\n`,
+      );
+      const stdout = runCli(directory, ["model.ts"]).stdout;
+      expect(stdout).toContain("tla-ts calls no read: its parameter value ");
+      expect(stdout).toContain("its type nests more than 24 types");
+    });
+
     it("passes each numeric key its own value", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
