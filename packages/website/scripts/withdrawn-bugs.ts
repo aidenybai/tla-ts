@@ -736,6 +736,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "tanstack-query-core-first-mutation",
   "tanstack-query-core-mutation-status",
   "tanstack-query-dates",
+  "tanstack-store",
   "tanstack-table-core-merged-expansion",
   "tanstack-table-core-missing-number-order",
   "tanstack-table-core-mixed-sort-chunks",

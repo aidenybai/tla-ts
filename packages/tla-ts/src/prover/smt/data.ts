@@ -10,6 +10,7 @@ import {
   getTupleExcepts,
   getTyping,
   TYPED_OPERATORS,
+  type RecordFields,
 } from "./axioms";
 import {
   APPEND,
@@ -60,7 +61,7 @@ export interface SymbolSpec {
 
 export interface CollectState {
   encoding: SmtEncoding;
-  recordFields: Map<string, string[]>;
+  recordFields: Map<string, RecordFields>;
   setTypes: Map<string, Type>;
   strings: string[];
   integers: string[];
@@ -68,7 +69,7 @@ export interface CollectState {
   isFunSet: boolean;
   isExcept: boolean;
   tuples: number[];
-  records: string[][];
+  records: RecordFields[];
   anonymous: Map<string, number>;
 }
 
@@ -568,9 +569,10 @@ export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => 
       "Bool",
     );
   }
-  const fields = state.recordFields.get(name);
-  if (fields && name.startsWith("Record_")) {
-    state.records.push(fields);
+  const record = state.recordFields.get(name.slice(name.indexOf("_") + 1));
+  if (record && name.startsWith("Record_")) {
+    const fields = record.fields;
+    state.records.push(record);
     return declareSpec(
       name,
       fields.length,
@@ -581,16 +583,17 @@ export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => 
         `SetEnum_${fields.length}`,
         ...fields.map((field) => `StrLit_${field}`),
       ],
-      getRecordAxioms(fields, state.isExcept),
+      getRecordAxioms(record, state.isExcept),
     );
   }
-  if (fields && name.startsWith("RecordSet_")) {
-    const record = `Record_${fields.join("_")}`;
+  if (record && name.startsWith("RecordSet_")) {
+    const fields = record.fields;
+    const constructor = `Record_${record.suffix}`;
     return declareSpec(
       name,
       fields.length,
-      ["Mem", record, "FunApp", ...fields.map((field) => `StrLit_${field}`)],
-      getComponentSet("RecSet", [fields], symbol, tla(record), getFieldKeys(fields), "r"),
+      ["Mem", constructor, "FunApp", ...fields.map((field) => `StrLit_${field}`)],
+      getComponentSet("RecSet", [fields], symbol, tla(constructor), getFieldKeys(fields), "r"),
     );
   }
   const anonymous = state.anonymous.get(name);

@@ -1,5 +1,5 @@
 import { fileSystem } from "../file-system";
-import { delimiter, isAbsolute, resolve } from "node:path";
+import { delimiter, isAbsolute, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   getErrorExitCode,
@@ -52,7 +52,13 @@ export const getInputPaths = (paths: string[]): InputPath[] =>
       : [{ path: argument, isGlobbed: false }],
   );
 
-export const getJavaPath = (path: string) => path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
+export const getJavaPath = (path: string) =>
+  sep === "/"
+    ? path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1")
+    : path
+        .replaceAll("/", "\\")
+        .replace(/(?!^)\\+/g, "\\")
+        .replace(/([^:\\])\\$/, "$1");
 
 export const resolveModulePath = (directory: string, fileName: string) =>
   getJavaPath(directory === "" ? fileName : `${directory}/${fileName}`);
@@ -115,7 +121,7 @@ export const printMissingFile174 = (path: string, libraries: string[], jar: stri
   );
 
 export const toLibraryPath = (directory: string) =>
-  directory.endsWith("/") ? directory : `${directory}/`;
+  directory.endsWith(sep) ? directory : `${directory}${sep}`;
 
 export const reportMissingModules174 =
   (loadModule: (name: string) => string | undefined, onMissing: (fileName: string) => void) =>

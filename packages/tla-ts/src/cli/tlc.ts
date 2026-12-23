@@ -1,5 +1,5 @@
 import { fileSystem } from "../file-system";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
 import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus, Violation } from "../check";
@@ -191,14 +191,8 @@ const getEmbeddedConfig = (contents: string, name: string) => {
   return `${trimJava(section?.lines.slice(1, section.isEnded ? -1 : undefined).join("\n") ?? "")}\n`;
 };
 
-const getJavaParent = (path: string) => {
-  const normalized = getJavaPath(path);
-  const separator = normalized.lastIndexOf("/");
-  return separator === -1 ? "." : normalized.slice(0, Math.max(separator, 1));
-};
-
 const resolveJavaPath = (directory: string, name: string) =>
-  directory.endsWith("/") ? `${directory}${name}` : `${directory}/${name}`;
+  directory.endsWith(sep) ? `${directory}${name}` : `${directory}${sep}${name}`;
 
 const getTraceSpecLocation = (
   args: TlcArguments,
@@ -218,9 +212,12 @@ const getTraceSpecLocation = (
   const module = `${basename(mainFile)}_TTrace_${Math.floor(startTime / 1000)}`;
   const location =
     output === undefined
-      ? { directory: getJavaParent(mainFile), module }
+      ? { directory: dirname(getJavaPath(mainFile)), module }
       : output.toLowerCase().endsWith(".tla")
-        ? { directory: getJavaParent(output), module: basename(output).replace(/\.tla$/, "") }
+        ? {
+            directory: dirname(getJavaPath(output)),
+            module: basename(output).replace(/\.tla$/, ""),
+          }
         : { directory: getJavaPath(output), module };
   return {
     ...location,
@@ -620,6 +617,7 @@ const checkSpec = async (
         errorCodes: args.errorCodes,
         version,
         onProgress: (progress) => {
+          if (progress.kind === "one-worker" && !args.hasWorkersOption) return;
           if (
             held !== undefined &&
             progress.kind === (compiled?.isLowered === true ? "progress" : "initial-states-started")
@@ -980,6 +978,7 @@ export const checkSpecs = async (
                 )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
+                  calls: parsed.calls,
                   heldExports: getHeldExports(),
                   isLowerable,
                 })
@@ -996,6 +995,11 @@ export const checkSpecs = async (
                 ? (await (await import("../compile")).getJsTlaRuntime()).note
                 : undefined;
             if (runtimeNote !== undefined) console.error(runtimeNote);
+            if (compiled?.callLimit !== undefined) {
+              console.error(
+                `tla-ts starts at most ${compiled.callLimit} ${compiled.callLimit === 1 ? "call" : "calls"} of each function at once`,
+              );
+            }
             for (const note of compiled?.notes ?? []) console.log(note);
             for (const warning of compiled?.warnings ?? []) {
               process.emitWarning(warning.message, { code: warning.code });
@@ -1050,7 +1054,7 @@ export const checkSpecs = async (
 
 const createMissingFilePrinter174 = (specPath: string, java: JavaProperties) => {
   const jar = getToolsJar(java);
-  const specDirectory = specPath.slice(0, specPath.lastIndexOf("/") + 1);
+  const specDirectory = specPath.slice(0, specPath.lastIndexOf(sep) + 1);
   const isRelativeToDirectory = !isAbsolute(specPath) && specDirectory !== "";
   const libraries = (isRelativeToDirectory ? [specDirectory] : java.libraries).map(toLibraryPath);
   const lastDirectory =

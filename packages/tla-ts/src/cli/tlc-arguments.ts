@@ -31,6 +31,8 @@ export interface TlcArguments {
   isViewPrinted: boolean;
   isFramePrinted: boolean;
   isStrictThrows: boolean;
+  /** The most calls of each function that a service runs at once, or undefined for the default. */
+  calls: number | undefined;
   /** Print a GitHub Actions annotation for each export whose check fails. */
   isGithub: boolean;
   isShared: boolean;
@@ -66,6 +68,7 @@ export interface SeededArguments extends TlcArguments {
   seed: bigint;
   fingerprintIndex: number;
   workers: number;
+  hasWorkersOption: boolean;
 }
 
 export interface RuntimeInvariantTemplate {
@@ -218,6 +221,7 @@ const createDefaults = (): TlcArguments => ({
   isViewPrinted: false,
   isFramePrinted: false,
   isStrictThrows: false,
+  calls: undefined,
   isGithub: false,
   isShared: false,
   metadir: undefined,
@@ -476,6 +480,22 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
             return `Error: Value in interval [0, ${MAXIMUM_INTEGER}] for maxSetSize required. But encountered ${text}`;
           }
           parsed.maxSetSize = bound;
+        },
+      ),
+    },
+  ],
+  [
+    "-calls",
+    {
+      missing: "Error: expect a positive integer for -calls option.",
+      apply: applyInteger(
+        parseJavaInt,
+        "Error: expect a positive integer for -calls option.",
+        (parsed, calls, text) => {
+          if (calls < 1) {
+            return `Error: expect a positive integer for -calls option. But encountered ${text}`;
+          }
+          parsed.calls = calls;
         },
       ),
     },
@@ -852,6 +872,7 @@ const drawUint32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
 export const drawSeeds = (args: TlcArguments, workers: number): SeededArguments => ({
   ...args,
   workers: args.workers ?? workers,
+  hasWorkersOption: args.workers !== undefined,
   fingerprintIndex:
     args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIAL_COUNT),
   seed: args.seed ?? BigInt.asIntN(64, (drawUint32() << 32n) | drawUint32()),

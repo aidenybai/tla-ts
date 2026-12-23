@@ -2661,6 +2661,65 @@ ${trace}
 184 states generated, 118 distinct states found, 72 states left on queue.`);
     });
 
+    describe("limits how many calls of each function run at once", () => {
+      const writePool = () => {
+        const directory = copyFixtures("service");
+        mkdirSync(join(directory, "pool"));
+        writeFileSync(
+          join(directory, "pool", "api.ts"),
+          `import { request } from "tla-ts:io";
+let inside = 0;
+export const job = async () => {
+  inside += 1;
+  await request("work", () => {});
+  inside -= 1;
+};
+export const atMostTwo = () => inside <= 2;
+`,
+        );
+        return directory;
+      };
+
+      it("passes at the default, and says that it is 2", () => {
+        const result = runCli(writePool(), ["pool"]);
+        expect(result.stderr).toBe("tla-ts starts at most 2 calls of each function at once\n");
+        expect(result.stdout).toContain("Model checking completed. No error has been found.\n");
+        expect(result.status).toBe(0);
+      });
+
+      it("finds the violation that three calls make with -calls 3, as Node does", () => {
+        const directory = writePool();
+        const result = runCli(directory, ["-calls", "3", "pool"]);
+        expect(result.stderr).toBe("tla-ts starts at most 3 calls of each function at once\n");
+        expect(result.stdout).toContain("Error: Invariant api.atMostTwo is violated.");
+        expect(result.status).toBe(12);
+        const hook = `import { registerHooks } from "node:module";
+registerHooks({ resolve: (specifier, context, next) => specifier === "tla-ts:io" ? { url: "data:text/javascript,export const request = async (label, run) => run();", shortCircuit: true } : next(specifier, context) });`;
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--import",
+            `data:text/javascript,${encodeURIComponent(hook)}`,
+            "--input-type=module",
+            "--eval",
+            `const { atMostTwo, job } = await import(${JSON.stringify(pathToFileURL(join(directory, "pool", "api.ts")).href)});
+const holds = [1, 2, 3].map(() => (job(), atMostTwo()));
+console.log(JSON.stringify(holds));`,
+          ],
+          { encoding: "utf8" },
+        );
+        expect(node.stdout).toBe("[true,true,false]\n");
+      });
+
+      it.each(["0", "-1", "1.5", "two"])("rejects -calls %s", (calls) => {
+        const result = runCli(writePool(), ["-calls", calls, "pool"]);
+        expect(result.stdout + result.stderr).toContain(
+          `Error: expect a positive integer for -calls option. But encountered ${calls}`,
+        );
+        expect(result.status).toBe(1);
+      });
+    });
+
     it.each([["-simulate"], ["-dfid", "3"]])(
       "stops where %j would check part of the state graph",
       (...flags) => {
