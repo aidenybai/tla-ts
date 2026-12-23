@@ -490,7 +490,9 @@ export const buildCoverage = (
 
   const getWalkedDefinition = (name: string): Resolved | undefined => {
     const definition =
-      environment.definitions.get(name) ?? environment.configuredDefinitions.get(name);
+      environment.definitions.get(name) ??
+      environment.configuredDefinitions.get(name) ??
+      environment.replacedDefinitions.get(name);
     const module = definition?.location.range?.module ?? definition?.body.location.range?.module;
     // Deviation from TLC: CostModelCreator expands every non-recursive operator per call path, which runs out of memory on JS.tla, so its operators stay unexpanded like a standard module's.
     return definition &&
@@ -1706,8 +1708,7 @@ export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) 
 export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value) => {
   const result = isStreamedSubset(coverage, set, superset);
   if (result !== undefined) return result;
-  const size = getKnownSize(set);
-  const draws = size === undefined ? undefined : createEnumerator(coverage, set, size, false);
+  const draws = openEnumerator(coverage, set, getKnownSize(set));
   const hasMissing = someStreamedElement(set, (element) => {
     draws?.next();
     return !coverage.isMember(element, superset);

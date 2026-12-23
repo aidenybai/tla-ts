@@ -12,11 +12,22 @@ import {
   overrideWithJava,
 } from "./builtins";
 import { createCborOperators } from "./cbor";
+import {
+  createSequencesOperators,
+  FINITE_SETS_OPERATORS,
+  FUNCTIONS_OPERATORS,
+} from "./community-sequences";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
 import { parseJavaInt } from "./java-string";
-import type { FileSystem } from "./json";
+import {
+  createSerializeOperator,
+  serializeNdJson,
+  serializeText,
+  type EvaluateReplaced,
+  type FileSystem,
+} from "./json";
 import { prettyPrint } from "./pretty-print";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import {
@@ -29,10 +40,12 @@ import {
   findSortedIndex,
   formatValue,
   getElementIndexLikeTlc,
+  getSequenceElements,
   getValueKey,
   isOverriddenSet,
   isSetValue,
   normalizeShallowly,
+  rankString,
   toFiniteFunction,
   toFiniteSet,
   toTlcRecord,
@@ -89,7 +102,18 @@ const BITWISE_OPERATORS: Builtin[] = [
 
 const VALUE = "tlc2.value.impl.Value";
 
-const createIoUtilsOperators = (environmentVariables: ReadonlyMap<string, string>) => [
+const createIoUtilsOperators = (
+  files: FileSystem,
+  evaluateReplaced: EvaluateReplaced,
+  environmentVariables: ReadonlyMap<string, string>,
+) => [
+  createSerializeOperator(
+    "tlc2.overrides.IOUtils",
+    (args, context) =>
+      serializeNdJson(files, args) ??
+      serializeText(files, args) ??
+      evaluateReplaced("Serialize", args, context),
+  ),
   overrideWithJava(
     defineOperator("atoi", 1, (args) => {
       const text = getValue(args, 0, "atoi");
@@ -117,6 +141,23 @@ const toSetEnumeration = (value: Value | undefined) =>
 const getField = (record: FunctionValue, name: string) => {
   const index = findSortedIndex(record.domain, name);
   return index < 0 ? undefined : record.range[index];
+};
+
+const getGraphElements = (graph: FunctionValue, name: string) => {
+  const field = getField(graph, name);
+  if (field === undefined) {
+    throw new TlaEvaluationError(
+      'Cannot invoke "tlc2.value.impl.Value.toSetEnum()" because the return value of "tlc2.value.impl.RecordValue.select(tlc2.value.impl.Value)" is null',
+    );
+  }
+  const set = toSetEnumeration(field);
+  if (set === undefined) {
+    throw new TlaEvaluationError(
+      'Cannot invoke "tlc2.value.impl.Value.normalize()" because the return value of "tlc2.value.impl.Value.toSetEnum()" is null',
+    );
+  }
+  normalizeShallowly(set);
+  return set.elements;
 };
 
 interface Graph {
@@ -395,14 +436,58 @@ const VECTOR_CLOCKS_OPERATORS: Builtin[] = [
   ),
 ];
 
+const getDotFingerprint = (value: Value) => BigInt.asIntN(64, getTlcFingerprint([value]));
+
+const GRAPH_VIZ_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineHigherOrderOperator("DotDiGraph", 3, (args) => {
+      const graph = getValue(args, 0, "DotDiGraph");
+      if (getJavaClassName(graph) !== "RecordValue") {
+        throw new TlaEvaluationError(
+          `An DiGraph must be a record. Value given is of type: tlc2.value.impl.${getJavaClassName(graph)}`,
+        );
+      }
+      const getNodeLabel = getOperator(args, 1, "DotDiGraph");
+      const getEdgeLabel = getOperator(args, 2, "DotDiGraph");
+      const record = toFiniteFunction(graph);
+      let text = "digraph MyGraph {";
+      for (const node of getGraphElements(record, "node")) {
+        text += `${getDotFingerprint(node)}[label=${formatValue(getNodeLabel.call([node]))}];`;
+      }
+      for (const edge of getGraphElements(record, "edge")) {
+        const ends = getSequenceElements(edge);
+        if (ends === undefined) {
+          throw new TlaEvaluationError('Cannot read field "elems" because "<local9>" is null');
+        }
+        if (ends.length < 2) {
+          throw new TlaEvaluationError(
+            `Index ${ends.length} out of bounds for length ${ends.length}`,
+          );
+        }
+        const label = formatValue(getEdgeLabel.call([createTuple(ends)]));
+        text += `${getDotFingerprint(ends[0])}->${getDotFingerprint(ends[1])}[label=${label}];`;
+      }
+      return rankString(`${text}}`);
+    }),
+    `public static ${VALUE} tlc2.overrides.GraphViz.dotDiGraph(${VALUE},tlc2.value.impl.OpValue,tlc2.value.impl.OpValue) throws java.lang.Exception`,
+  ),
+];
+
 export const getCommunityOverrides = (
   name: string,
   files: FileSystem,
+  evaluateReplaced: EvaluateReplaced,
   environmentVariables: ReadonlyMap<string, string>,
 ) => {
   if (name === "Bitwise") return BITWISE_OPERATORS;
   if (name === "CBOR") return createCborOperators(files);
-  if (name === "IOUtils") return createIoUtilsOperators(environmentVariables);
+  if (name === "GraphViz") return GRAPH_VIZ_OPERATORS;
+  if (name === "IOUtils") {
+    return createIoUtilsOperators(files, evaluateReplaced, environmentVariables);
+  }
+  if (name === "FiniteSetsExt") return FINITE_SETS_OPERATORS;
+  if (name === "Functions") return FUNCTIONS_OPERATORS;
+  if (name === "SequencesExt") return createSequencesOperators(evaluateReplaced);
   if (name === "VectorClocks") return VECTOR_CLOCKS_OPERATORS;
   return name === "UndirectedGraphs" ? UNDIRECTED_GRAPHS_OPERATORS : undefined;
 };
