@@ -776,6 +776,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "thi-ng-bfs-free-transfer-lost-origin",
   "thi-ng-bounding-circle-increasing-points",
   "thi-ng-color-xyz-luminance-changed-in-xyy",
+  "thi-ng-diagonal-ends-reversed-all",
   "thi-ng-dring-find-absent-returned-head",
   "thi-ng-fill-second-row-gap",
   "thi-ng-group-by-obj-lost-zero-minimum",

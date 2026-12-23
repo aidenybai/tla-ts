@@ -266976,7 +266976,7 @@ const STUDIES_45: NpmStudy[] = [
     example:
       "A weekly shift calendar has six columns headed `Kuw`. The [format guide](https://day.js.org/docs/en/display/format) specifies the short weekday name for `ddd`. The [Day.js formatter](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L305-L310) looks up `weekdaysShort`. [Unicode CLDR for Kinyarwanda](https://github.com/unicode-org/cldr/blob/release-48/common/main/rw.xml#L278-L288) lists `Mbe.` for Monday and `Kab.` for Tuesday.",
     cause:
-      "The Kinyarwanda locale omitted the abbreviated names. Day.js took three characters from each full name. Monday through Saturday all begin with `Kuwa`. The patch supplies the seven CLDR abbreviations in Sunday-first order for `ddd`.",
+      "The Kinyarwanda locale omitted the abbreviated names. Day.js took three characters from each full name. Monday through Saturday all begin with `Kuwa`. The patch supplies the seven CLDR abbreviations in Sunday-first order for `ddd`. A caller who customizes `weekdays` alone will still see the new abbreviations. To change both lists, set `weekdaysShort` as well. The [locale settings](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/locale/types.d.ts#L1-L22) define them separately.",
     action: "monday()",
     observation: "result",
     actual: "Kuw",
@@ -273990,16 +273990,34 @@ const STUDIES_54: NpmStudy[] = [
       "To initialize the sum, `dot` passes the full length of a dual number to [dual](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/src/ops.ts#L4-L15). That function expects the number of variables and reserves a separate entry for the value. Adding a missing component to the extra entry produces `NaN`. The patch subtracts one from the length to exclude the value.",
     action: "oneVariable()",
     observation: "result",
-    actual: "3",
-    expected: "2",
+    actual: "9,3,NaN",
+    expected: "9,3",
     invariant: "oneSlotPerVariable",
     property:
-      "`oneVariable` computes a dot product for 3x + 3 and `twoVariables` computes one for 3x + y. `oneSlotPerVariable` requires the result to contain the value and exactly one derivative per variable.",
+      "`oneVariable` evaluates `3x + 3` at `x = 2` and expects `[9, 3]`. The value comes first, followed by the derivative. `twoVariables` evaluates `3x + y` at `x = 2` and `y = 3` and expects `[9, 3, 1]`. After either call, `oneSlotPerVariable` checks the entire result as a comma-separated string.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneVariable>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneVariable>\n/\\ tested = TRUE\n/\\ result = "9,3,NaN"\n/\\ expected = "9,3"',
     states: 3,
-    model:
-      'import { dot } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneVariable = () => {\n  tested = true;\n  result = String(dot([[2, 1], [3, 0]], [[3, 0], [1, 0]]).length);\n  expected = "2";\n};\n\nexport const twoVariables = () => {\n  tested = true;\n  result = String(dot([[2, 1, 0], [3, 0, 1]], [[3, 0, 0], [1, 0, 0]]).length);\n  expected = "3";\n};\n\nexport const oneSlotPerVariable = () => !tested || result === expected;\n',
+    model: `import { dot } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const oneVariable = () => {
+  tested = true;
+  result = String(dot([[2, 1], [3, 0]], [[3, 0], [1, 0]]));
+  expected = "9,3";
+};
+
+export const twoVariables = () => {
+  tested = true;
+  result = String(dot([[2, 1, 0], [3, 0, 1]], [[3, 0, 0], [1, 0, 0]]));
+  expected = "9,3,1";
+};
+
+export const oneSlotPerVariable = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/packages/dual-algebra/src/vector.ts b/packages/dual-algebra/src/vector.ts\nindex 112ff4f..6fb481c 100644\n--- a/packages/dual-algebra/src/vector.ts\n+++ b/packages/dual-algebra/src/vector.ts\n@@ -52,4 +52,4 @@ export const vdiv = __defVecOp2(div);\n  * @param b -\n  */\n export const dot: FnU2<Dual[], Dual> = (a, b) =>\n-\ta.reduce((acc, a, i) => add(acc, mul(a, b[i])), dual(0, a[0].length));\n+\ta.reduce((acc, a, i) => add(acc, mul(a, b[i])), dual(0, a[0].length - 1));\n",
   },
@@ -274508,9 +274526,9 @@ const STUDIES_55: NpmStudy[] = [
     summary:
       "`GridResourceStringsRO.grid_pivot_aggregate_min` returned `Maxim` and `GridResourceStringsRO.grid_pivot_aggregate_max` returned `Minim`. The correct labels are `Minim` and `Maxim`, respectively.",
     example:
-      "For orders of 3 and 18 items, the [Romanian labels](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts#L167-L168) identify 3 as the maximum and 18 as the minimum. The [English pivot keys](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/grid-resources.ts#L160-L165) specify which operation each label names. In Romanian, [minim](https://dexonline.ro/definitie/minim) means the smallest value and [maxim](https://dexonline.ro/definitie/maxim) means the largest.",
+      "A report that uses the [Romanian labels](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts#L167-L168) for orders of 3 and 18 items would label 3 as the maximum and 18 as the minimum. The [English pivot keys](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/grid-resources.ts#L160-L165) specify which operation each label names. In Romanian, [minim](https://dexonline.ro/definitie/minim) means the smallest value and [maxim](https://dexonline.ro/definitie/maxim) means the largest.",
     cause:
-      "The Romanian resource file swaps the labels for minimum and maximum. The proposed patch swaps them back without changing the calculations or other labels.",
+      "The Romanian resource file swaps the labels for minimum and maximum. The proposed patch swaps them back without changing the calculations or other labels. The example checks the exported resource strings. A component that supplies its own labels can display different text.",
     action: "minimum()",
     observation: "result",
     actual: "Maxim",
