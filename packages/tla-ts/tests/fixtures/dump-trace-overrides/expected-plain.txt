@@ -1,0 +1,7 @@
+---- MODULE plain.txt ----
+LOCAL INSTANCE TLC
+
+Trace == 
+	<<[x |-> 0], [x |-> 1]>>
+
+====

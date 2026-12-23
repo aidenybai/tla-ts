@@ -12,7 +12,7 @@ const DIRECTORY = join(import.meta.dirname, "../fixtures/prove");
 const loadModule = getModuleLoader("prove");
 
 const proveFixture = (name: string, options: Partial<ProveOptions> = {}) =>
-  prove({ source: loadModule(name) ?? "", loadModule, ...options });
+  prove({ cache: false, source: loadModule(name) ?? "", loadModule, ...options });
 
 const getCommands = (script: string) =>
   script
@@ -40,6 +40,7 @@ const encodeFixture = (name: string, obligationId: number) => {
 describe("prove follows tlapm's default method", () => {
   it("reads prover pragmas and locations in a module with CR line endings", async () => {
     const result = await prove({
+      cache: false,
       source: [
         "---- MODULE Newlines ----",
         'Zen == TRUE (*{ by (prover:"zenon") }*)',
@@ -56,6 +57,7 @@ describe("prove follows tlapm's default method", () => {
 
   it("fails the Zenon attempt on a numeral too large to write as successors", async () => {
     const result = await prove({
+      cache: false,
       source: [
         "---- MODULE Numeral ----",
         'Zen == TRUE (*{ by (prover:"zenon") }*)',
@@ -68,6 +70,7 @@ describe("prove follows tlapm's default method", () => {
 
   it("rejects a false membership claim whose left operand is a nonfix equality", async () => {
     const result = await prove({
+      cache: false,
       source: String.raw`---- MODULE Nonfix ----
 THEOREM =(FALSE, FALSE) \in {} OBVIOUS
 ====`,
@@ -77,6 +80,7 @@ THEOREM =(FALSE, FALSE) \in {} OBVIOUS
 
   it("rejects a cited fact that changes the second CASE arm of an assumption", async () => {
     const result = await prove({
+      cache: false,
       source: `---- MODULE CaseArms ----
 THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] OTHER -> FALSE)
         PROVE  (CASE FALSE -> FALSE [] TRUE -> FALSE [] OTHER -> FALSE)
@@ -93,6 +97,7 @@ THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] OTHER -> FALSE)
     ["TRUE -> TRUE [] FALSE -> FALSE", "proved"],
   ])("checks all CASE arms in LevelComparison with %s", async (arms, status) => {
     const result = await prove({
+      cache: false,
       source: `---- MODULE CaseLevels ----
 EXTENDS TLAPS
 THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] FALSE -> FALSE)
@@ -176,6 +181,63 @@ THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
       [1, "failed"],
       [2, "trivial"],
     ]);
+  });
+});
+
+describe("Isabelle strings keep different values apart", () => {
+  const getStatus = async (theorem: string) =>
+    (
+      await prove({
+        cache: false,
+        source: `---- MODULE Strings ----\nEXTENDS TLAPS\nTHEOREM ${theorem} BY Isa\n====\n`,
+      })
+    ).obligations[0].status;
+
+  it.each([`"a" = "''))|((''''=''"`, String.raw`"\\n" = "\n"`])(
+    "does not prove %s",
+    async (theorem) => {
+      expect(await getStatus(theorem)).toBe("failed");
+    },
+  );
+
+  it.each([
+    `"a" # "''b"`,
+    String.raw`"\\n" # "\n"`,
+    String.raw`"\\" # "\\'"`,
+    `"a'b" # "ab"`,
+    `"a'" # "a"`,
+  ])("proves %s", async (theorem) => {
+    expect(await getStatus(theorem)).toBe("proved");
+  });
+});
+
+describe("SMT-LIB names keep different TLA+ values apart", () => {
+  const getStatus = async (theorem: string, method: string) => {
+    const result = await prove({
+      cache: false,
+      source: `---- MODULE Names ----\nEXTENDS TLAPS\nTHEOREM ${theorem} BY ${method}\n====\n`,
+    });
+    return result.obligations[0].status;
+  };
+
+  it.each([
+    '"-" = "hyphen_"',
+    "[a_b |-> 1, c |-> 2] = [a |-> 1, b_c |-> 2]",
+    "[a_b : {1}, c : {2}] = [a : {1}, b_c : {2}]",
+    '"x|)) (assert false) (set-info :k (|q" = "a"',
+  ])("doesn't prove %s", async (theorem) => {
+    expect(await getStatus(theorem, `SMTT("r0.01")`)).toBe("failed");
+  });
+
+  it.each([
+    '"-" # "hyphen_"',
+    '"|" # "verticalbar_"',
+    '"can\'t; [x]" # "can"',
+    String.raw`"|" # "\\"`,
+    '"b a" # "z" /\\ "a" # "z b"',
+    'ASSUME NEW r \\in [hyphen_ : BOOLEAN] PROVE [r EXCEPT !["-"] = 1].hyphen_ = r.hyphen_',
+  ])("proves %s", async (theorem) => {
+    expect(await getStatus(theorem, "SMT")).toBe("proved");
   });
 });
 

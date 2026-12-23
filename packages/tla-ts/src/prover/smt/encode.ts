@@ -14,7 +14,7 @@ import { simplifySets } from "./simplify";
 import { layOutCommand } from "./layout";
 import { getSymbolSpec, type CollectState, type SymbolSpec } from "./data";
 import type { Entry } from "./flatten";
-import { declare, getTlaName, NATIVE_OPERATORS, replaceTokens } from "./format";
+import { declare, getTlaName } from "./format";
 import { getSort } from "./types";
 import {
   createEncoder,
@@ -372,12 +372,19 @@ export const encodeSmt = (
   const declarations = [...collected.symbols]
     .toSorted((left, right) => compareNames(left[0], right[0]))
     .flatMap((symbol) => (symbol[1].declaration === undefined ? [] : [symbol[1].declaration]));
+  const labels = new Set<string>();
+  // Deviation from tlapm: it repeats a label, such as for "b a" # "z" and "a" # "z b", and Z3 stops.
+  const getUniqueLabel = (label: string): string => {
+    if (labels.has(label)) return getUniqueLabel(`${label}'`);
+    labels.add(label);
+    return label;
+  };
   const axioms = [...collected.axioms.values()]
     .toSorted(compareAxioms)
     .map((entry) =>
       entry.formula === undefined
         ? "; omitted fact (second-order)"
-        : `(assert (! ${entry.formula} :named |${entry.label}|))`,
+        : `(assert (! ${entry.formula} :named |${getUniqueLabel(entry.label)}|))`,
     );
   const keys = new Set(collected.axioms.keys());
   const getLines = (entries: Entry[]) =>
@@ -400,14 +407,14 @@ export const encodeSmt = (
     if (isIdvUsed) parts.push("(declare-sort Idv 0)\n");
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
-      if (!line.startsWith(";")) parts.push(`${replaceTokens(resolve(line), NATIVE_OPERATORS)}\n`);
+      if (!line.startsWith(";")) parts.push(`${resolve(line)}\n`);
     }
     parts.push("(check-sat)\n(exit)\n");
     return parts.join("");
   }
   const printCommand = (line: string) => {
     if (line.startsWith(";")) return line;
-    const command = layOutCommand(replaceTokens(resolve(line), NATIVE_OPERATORS));
+    const command = layOutCommand(resolve(line));
     const name = /:named \|([^|]*)\|\)\)$/.exec(line)?.[1];
     if (name === undefined) return command;
     return `;; ${name === "Goal" ? name : `Axiom: ${name}`}\n${command}`;

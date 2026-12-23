@@ -58,10 +58,15 @@ const getMetadata = (path: string) =>
     worker.postMessage({ kind: "metadata", path });
   });
 
-const writeModel = (count: number) => {
+const createDirectory = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-parses-"));
   directories.push(directory);
   writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+  return directory;
+};
+
+const writeModel = (count: number) => {
+  const directory = createDirectory();
   const numbers = Array.from({ length: count }, (_value, index) => index + 1);
   for (const number of numbers) {
     writeFileSync(
@@ -84,6 +89,35 @@ describe("a TypeScript file's compile", () => {
     expect((three - one) / 2).toBe(2);
   });
 
+  it("parses a JavaScript import no more often when it compiles the same files again", async () => {
+    const directory = createDirectory();
+    const main = join(directory, "main.mjs");
+    writeFileSync(join(directory, "negate.mjs"), "export const negate = (value) => !value;\n");
+    writeFileSync(
+      main,
+      'import { negate } from "./negate.mjs";\nexport const call = (value) => negate(value);\n',
+    );
+    await getParses(writeModel(1));
+    const first = await getParses(main);
+    expect(await getParses(main)).toBeLessThanOrEqual(first);
+  });
+
+  it("parses no TypeScript for a JSON import", async () => {
+    const directory = createDirectory();
+    const main = join(directory, "main.ts");
+    const withData = join(directory, "with-data.ts");
+    const text = "export const isOne = (value: number): boolean => value === 1;\n";
+    writeFileSync(join(directory, "data.json"), "1");
+    writeFileSync(main, text);
+    writeFileSync(
+      withData,
+      `import data from "./data.json" with { type: "json" };\n${text}export const isData = (): boolean => isOne(data);\n`,
+    );
+    await getParses(writeModel(1));
+    const without = await getParses(main);
+    expect(await getParses(withData)).toBe(without);
+  });
+
   it("shares parsed modules through a directory symlink", async () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-parse-links-"));
     directories.push(directory);
@@ -91,7 +125,7 @@ describe("a TypeScript file's compile", () => {
     const threePath = join(directory, "three");
     fileSystem.symlinkSync(dirname(writeModel(1)), onePath, "dir");
     fileSystem.symlinkSync(dirname(writeModel(3)), threePath, "dir");
-    await getParses(join(onePath, "main.ts"));
+    await getParses(writeModel(1));
     const one = await getParses(join(onePath, "main.ts"));
     const three = await getParses(join(threePath, "main.ts"));
     expect((three - one) / 2).toBe(2);
@@ -102,7 +136,7 @@ describe("a TypeScript file's compile", () => {
     expect(await getMetadata(path)).toEqual({
       path,
       isScript: false,
-      exportCounts: { called: 1, functions: 1, calledOnLiterals: 0 },
+      exportCounts: { called: 1, functions: 1, calledOnLiterals: 0, partlyChecked: 0 },
     });
   });
 
@@ -120,7 +154,7 @@ describe("a TypeScript file's compile", () => {
     expect(await getMetadata(entry)).toEqual({
       path,
       isScript: false,
-      exportCounts: { called: 1, functions: 1, calledOnLiterals: 0 },
+      exportCounts: { called: 1, functions: 1, calledOnLiterals: 0, partlyChecked: 0 },
     });
   });
 });

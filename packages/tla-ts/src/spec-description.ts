@@ -26,7 +26,13 @@ import {
   withSubstitutionFrames,
 } from "./instances";
 import type { InstanceAction } from "./environment";
-import { formatRange, TlaError, TlaEvaluationError, UNEXPECTED_EXCEPTION } from "./errors";
+import {
+  isStackOverflow,
+  formatRange,
+  TlaError,
+  TlaEvaluationError,
+  UNEXPECTED_EXCEPTION,
+} from "./errors";
 import {
   bindOperatorArguments,
   bindUncachedArguments,
@@ -39,7 +45,7 @@ import {
   getDefinition,
   getEnteredFunctionBody,
   hasLookupValue,
-  mapBoundSets,
+  mapBoundValues,
   hasStartupValue,
   lookupScope,
   resolveGlobalOperator,
@@ -164,8 +170,10 @@ const getSplitContext = (environment: Environment, scope: Scope | undefined) => 
 
 const getSplitElements = (bounds: Bound[], environment: Environment, scope: Scope | undefined) => {
   const context = getSplitContext(environment, scope);
-  return mapBoundSets(bounds, (set) =>
-    getContextElements(evaluate(set, context), set, environment.runtime.version),
+  return mapBoundValues(
+    bounds,
+    (set) => evaluate(set, context),
+    (value, set) => getContextElements(value, set, environment.runtime.version),
   );
 };
 
@@ -334,11 +342,31 @@ const bindSplitArguments = (
     };
   }, called.scope);
 
-const tryCollect = <Result>(collect: () => Result, fallback: () => Result) => {
+interface SplitClosure extends Closure {
+  caller?: SplitClosure;
+}
+
+const isSplitInItself = (closure: SplitClosure | undefined) => {
+  const bodies = new Set<Expression>();
+  for (let current = closure; current; current = current.caller) {
+    if (bodies.has(current.body)) return true;
+    bodies.add(current.body);
+  }
+  return false;
+};
+
+// Deviation from TLC: Tool#getActionsAppl catches a stack overflow at every level of a Next that calls itself, so one that calls itself twice hangs TLC.
+const tryCollect = <Result>(
+  collect: () => Result,
+  fallback: () => Result,
+  closure?: SplitClosure,
+) => {
   try {
     return collect();
   } catch (error) {
-    if (error instanceof TlaError) return fallback();
+    if (error instanceof TlaError || (isStackOverflow(error) && !isSplitInItself(closure))) {
+      return fallback();
+    }
     throw error;
   }
 };
@@ -399,7 +427,7 @@ const createRelationError = (expression: Expression) =>
 const getActions = (
   expression: Expression,
   scope: Scope | undefined,
-  closure: Closure | undefined,
+  closure: SplitClosure | undefined,
   environment: Environment,
   instanceActions: Map<string, InstanceAction>,
   context: [string, Value][],
@@ -410,10 +438,14 @@ const getActions = (
   // TLC keeps the actions it added before an exception and adds the call after them.
   const splitCall = (split: () => void, getAction: () => SpecAction) => {
     const count = actions.length;
-    tryCollect(split, () => {
-      if (actions.length > count) description.isNextOverlapping = true;
-      actions.push(getAction());
-    });
+    tryCollect(
+      split,
+      () => {
+        if (actions.length > count) description.isNextOverlapping = true;
+        actions.push(getAction());
+      },
+      closure,
+    );
   };
   const createSplitAction = (): SpecAction => ({
     name: closure?.name ?? UNNAMED_ACTION,
@@ -514,6 +546,7 @@ const getActions = (
           actions.length = count;
           actions.push(createSplitAction());
         },
+        closure,
       );
       return;
     }
@@ -579,6 +612,7 @@ const getActions = (
             body: thunk.expression,
             scope: thunk.scope,
             site: thunk.site,
+            caller: closure,
           },
           environment,
           instanceActions,
@@ -606,10 +640,10 @@ const getActions = (
       ? undefined
       : environment.builtins.get(getOperatorName(expression) ?? "");
     const standard = builtin && getStandardDefinition(builtin.name, environment);
-    const overridden =
-      builtin || isLocallyResolved(expression)
-        ? undefined
-        : environment.definitions.get(getOperatorName(expression) ?? "");
+    const overridden = isLocallyResolved(expression)
+      ? undefined
+      : (environment.configuredDefinitions.get(getOperatorName(expression) ?? "") ??
+        (builtin ? undefined : environment.definitions.get(getOperatorName(expression) ?? "")));
     actions.push(
       overridden?.kind === "Operator"
         ? {
@@ -673,7 +707,7 @@ const getActions = (
     getActions(
       called.body,
       boundScope,
-      { ...called, name: calledName },
+      { ...called, name: calledName, caller: closure },
       environment,
       instanceActions,
       [...context, ...getParameters(called, boundScope)],
