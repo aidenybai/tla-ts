@@ -113,8 +113,8 @@ export const withLivenessChecksExitCode = (
   return (
     checks && {
       solutions: checks.solutions,
-      findTraceViolation: (trace, fingerprints) =>
-        withErrorExitCode(() => checks.findTraceViolation(trace, fingerprints)),
+      findTraceViolation: (trace, getFingerprint) =>
+        withErrorExitCode(() => checks.findTraceViolation(trace, getFingerprint)),
     }
   );
 };
