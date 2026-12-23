@@ -106,6 +106,7 @@ describe("evaluation errors match TLC", () => {
     ],
     ["1 \\in [a |-> 1]", "Attempted to check if element:\n1\nis in the record:\n[a |-> 1]"],
     ["1 \\in <<1>>", "Attempted to check set membership in a tuple value."],
+    ['{1, "a"} \\in <<1>>', "Attempted to check set membership in a tuple value."],
   ])("words the function in %s like TLC", async (expression, message) => {
     const result = await check({
       source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (${expression}) = TRUE\n====`,
@@ -134,6 +135,30 @@ describe("evaluation errors match TLC", () => {
         config: "INIT Init\nNEXT Next\nINVARIANT Inv",
       });
       expect([result.status, result.distinctStates]).toEqual(["success", 1]);
+    },
+  );
+
+  it.each([
+    [undefined, "TLCGetSet"],
+    ["1.7.4" as const, "TLC"],
+  ])(
+    "reports a TLCSet key that fails to print as an error of its Java method, as TLC %s does",
+    async (version, module) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = TLCSet({1, "a"}, 2)\nNext == UNCHANGED x\n====',
+        config: "INIT Init\nNEXT Next",
+        version,
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result) ?? [],
+        result.failure?.exitCode,
+      ]).toEqual([
+        `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.${module}.TLCSet(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare string "a" with non-string:\n1`,
+        [],
+        75,
+      ]);
     },
   );
 
@@ -1669,6 +1694,29 @@ describe("evaluation errors match TLC", () => {
     expect(result.failure?.fingerprint?.reason).toBe(reason);
   });
 
+  it.each([
+    ['3 \\in UNION SUBSET {"a"}', '"a"'],
+    ['\\E s \\in SUBSET {"a"} : 3 \\in s', '"a"'],
+    ["\\E s \\in SUBSET {<<n>> : n \\in 1..25}, t \\in {1} : 3 \\in s", "<<1>>"],
+    ["\\E r \\in [a : {1}] : 3 \\in DOMAIN r", '"a"'],
+    ["3 \\in DOMAIN CHOOSE r \\in [a : {1}] : TRUE", '"a"'],
+    ["\\E r \\in UNION {[a : {1}]} : 3 \\in DOMAIN r", '"a"'],
+    ['\\E v \\in {{"b", "a"}, {"c"}} : 3 \\in v', '"c"'],
+    ['\\E v \\in {{"d", "c"}, {"b", "a"}} : 3 \\in v', '"b"'],
+    ['\\E v \\in {<<{"c"}>>, <<{"b", "a"}>>} : 3 \\in v[1]', '"c"'],
+    ["\\E v \\in {[b |-> 1, a |-> 2]} : v \\in [b : {1}, a : {2}] /\\ 3 \\in DOMAIN v", '"a"'],
+    ['\\E v \\in {[b |-> 1, a |-> 2]} : v # [i \\in {"b", "a"} |-> 1] /\\ 3 \\in DOMAIN v', '"a"'],
+    ['\\E v \\in {[b |-> 1, a |-> 2]} : [i \\in {"b", "a"} |-> 1] # v /\\ 3 \\in DOMAIN v', '"a"'],
+  ])("searches the sorted set in %s from the element, as TLC does", async (condition, member) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (${condition})\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(
+      `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 3 with non-integer:\n${member}`,
+    );
+  });
+
   it("applies the function CHOOSE binds to a tuple pattern as that function", async () => {
     const result = await check({
       source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ (CHOOSE <<a, b>> \\in {[i \\in {1, 2} |-> i]} : TRUE).z = 1\n====`,
@@ -1821,6 +1869,44 @@ describe("evaluation errors match TLC", () => {
         formatCallStackLines(result) ?? [],
         result.failure?.exitCode,
       ]).toEqual([reason, sources, callStack, 75]);
+    },
+  );
+
+  it("prints the frames of a filter that fails to fingerprint once in a spec with a string outside Latin-1, as TLC does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nV == x\nInit == x = {v \\in SUBSET {"日"} : 1 \\in v}\nNext == x\' = x\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([formatFingerprintLines(result) ?? [], formatCallStackLines(result)]).toEqual([
+      [],
+      ["Line 5, column 9 to line 5, column 42 in M", "Line 5, column 35 to line 5, column 41 in M"],
+    ]);
+  });
+
+  it.each([
+    [
+      '{v \\in SUBSET {"a"} : 1 \\in v}',
+      "x",
+      ["Line 5, column 9 to line 5, column 42 in M", "Line 5, column 35 to line 5, column 41 in M"],
+    ],
+    [
+      '{v \\in SUBSET {"a"} : 1 \\in v}',
+      "<<x>>",
+      ["Line 5, column 9 to line 5, column 42 in M", "Line 5, column 35 to line 5, column 41 in M"],
+    ],
+    ["0", '[i \\in {1, 2} |-> i = "a"]', ["Line 5, column 9 to line 5, column 13 in M"]],
+  ])(
+    "prints the frames of the state, not of the VIEW, where x = %s fails to fingerprint under the VIEW %s, as TLC does",
+    async (init, view, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nV == ${view}\nInit == x = ${init}\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next\nVIEW V",
+      });
+      expect([formatFingerprintLines(result) ?? [], formatCallStackLines(result)]).toEqual([
+        [],
+        callStack,
+      ]);
     },
   );
 
@@ -4569,6 +4655,18 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  it("sorts the left set of \\subseteq under coverage, as TLC does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x\' = x /\\ \\E v \\in {{"b", "a"}} : v \\subseteq {"a", "b"} /\\ 3 \\in v\n====',
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 3 with non-integer:\n"b"',
+    );
+  });
+
   it("adds a state to the behavior graph after a violation by a successor it never stored", async () => {
     const result = await check({
       source:
@@ -6051,6 +6149,31 @@ describe("evaluation errors match TLC", () => {
       "omitted",
     ]);
   });
+
+  it.each(["i", "x", "0", '"a"'])(
+    "runs out of memory without evaluating the body %s at each of 2147483647 elements, as TLC's FcnLambdaValue#toFcnRcd does",
+    async (body) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == [i \\in 1 .. 2147483647 |-> ${body}] # <<>>\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([result.failure?.code, result.failure?.message]).toEqual([
+        1002,
+        "Out Of Memory. There are probably too many initial states.",
+      ]);
+    },
+  );
+
+  it.each(["DOMAIN [i \\in 1 .. 2147483647 |-> y] # {}", "[i \\in 1 .. 2147483647 |-> y] # <<>>"])(
+    "reports the variable without a value in %s, where TLC runs out of memory",
+    async (conjunct) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ ${conjunct} /\\ y = 0\nNext == UNCHANGED <<x, y>>\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toContain("the identifier y is either undefined");
+    },
+  );
 
   it("reports a successor the next-state relation leaves incomplete like TLC", async () => {
     const getResult = (next: string) =>

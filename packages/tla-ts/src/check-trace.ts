@@ -1,7 +1,7 @@
 import type { CheckOptions, OutputLine, TraceFailure, TraceStep } from "./check";
 import { getTraceFailure } from "./check-failure";
 import type { ModelConfig } from "./config";
-import { getCounts, setCounts } from "./coverage";
+import { runUncounted } from "./coverage";
 import { TlaEvaluationError } from "./errors";
 import { isImpureDefinition } from "./dependencies";
 import { getDefinitionNameTable } from "./lazy-body";
@@ -259,10 +259,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       try {
         // TLC's StatePrinter formats a state before it fingerprints it, so a lazy set in the state Tool#getState rebuilds for the last step charges its coverage twice.
         if (isFormatted) for (const index of search.getTlcOrder()) formatValue(state[index]);
-        fingerprintModelState(
-          getFingerprintState(state),
-          search.isViewed ? [0] : search.getTlcOrder(),
-        );
+        fingerprintModelState(getFingerprintState(state), search.getFingerprintOrder());
         return undefined;
       } catch (error) {
         if (!(error instanceof TlaEvaluationError)) throw error;
@@ -273,12 +270,10 @@ export const createTraceBuilder = (context: TraceContext) => {
   const isEqualState = (state: Value[], successor: Value[]) =>
     search.getTlcOrder().every((position) => {
       const value = state[position];
-      const counts = coverage && getCounts(coverage);
-      const probe = captureOutput(() => getFingerprintError(value));
-      const error = probe.result;
-      if (error === undefined) printOutput(probe.lines);
-      else if (coverage && counts) setCounts(coverage, counts);
       const isEqual = isEqualOnRebuild(value, successor[position]);
+      const error = runUncounted(coverage, () =>
+        captureOutput(() => getFingerprintError(value)),
+      ).result;
       // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
       if (error && isEvalException(error) && hasLazyPart(value)) throw error;
       return isEqual;
@@ -353,17 +348,21 @@ export const createTraceBuilder = (context: TraceContext) => {
     const isPrintFingerprinted =
       known > 0 && !is174 && (last > 0 || traceOptions.incomplete !== undefined);
     const findPositionAction = (position: number, stepSearch: PositionSearch = {}) => {
-      const isHeld = stepSearch.isHeld ?? (known === 2 && position === last);
+      const isSuccessor = known === 2 && position === last;
+      const isHeld = stepSearch.isHeld ?? isSuccessor;
       const printedState = traceOptions.isSearchPath ? steps[position].state : undefined;
       return position === 0 || steps[position].action === "Stuttering"
         ? { result: { action: undefined, state: undefined, isMissed: false }, lines: [] }
         : captureOutput(() => {
+            const source = path[position - 1];
+            const held = isSuccessor ? steps[last].state : states[path[position]];
             const findAction = (stateObject: object | undefined) =>
               findStepAction(
-                path[position - 1],
-                steps[position - 1].state,
+                source,
+                // TLC's TLCTrace#printTrace rebuilds the violating step from the search's own state, not from the state it rebuilt and printed before it.
+                isSuccessor ? states[source] : steps[position - 1].state,
                 position,
-                isHeld ? steps[position].state : context.fingerprintStates[path[position]],
+                isHeld ? held : context.fingerprintStates[path[position]],
                 { isHeld, stateObject, printedState },
               );
             try {
@@ -376,7 +375,7 @@ export const createTraceBuilder = (context: TraceContext) => {
                 : found;
               return { action: step.action, state: step.state, isMissed };
             } catch (error) {
-              const isKept = traceOptions.isRebuildFailureKept && known === 2 && position === last;
+              const isKept = traceOptions.isRebuildFailureKept && isSuccessor;
               if (!isKept || !(error instanceof TlaEvaluationError)) throw error;
               return { error };
             }

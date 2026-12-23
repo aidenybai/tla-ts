@@ -1913,6 +1913,25 @@ Next == x' = x
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([2, 1, 1]);
   });
 
+  it.each([
+    ["one string", 'x = 0 /\\ y = "日本"', "x' = (x + 1) % 3 /\\ UNCHANGED y", [4, 3, 3]],
+    [
+      "strings TLC can't tell apart",
+      'x = 0 /\\ y \\in {"Ā", "Ȁ", "a"}',
+      "UNCHANGED <<x, y>>",
+      [5, 2, 1],
+    ],
+  ])(
+    "counts the states of two variables with %s outside Latin-1, as TLC does",
+    async (_title, init, next, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == ${init}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.generatedStates, result.distinctStates, result.depth]).toEqual(counts);
+    },
+  );
+
   it("filters a set by a predicate that ignores the element like TLC", async () => {
     const prints: string[] = [];
     await check({
@@ -12151,6 +12170,49 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         `||line 4, col 14 to line 4, col 16 of module M: ${factor}`,
         `||line 4, col 21 to line 4, col 25 of module M: ${product}`,
       ]);
+    },
+  );
+
+  it.each([
+    [
+      "SUBSET {1, 2}",
+      [
+        "line 5, col 9 to line 5, col 16 of module M: 2",
+        "line 5, col 21 to line 5, col 38 of module M: 2",
+        "|line 5, col 26 to line 5, col 38 of module M: 3:8",
+        "||line 5, col 33 to line 5, col 38 of module M: 3",
+      ],
+    ],
+    [
+      '{1} \\X {"a"}',
+      [
+        "line 5, col 9 to line 5, col 16 of module M: 2",
+        "line 5, col 21 to line 5, col 37 of module M: 2",
+        "|line 5, col 26 to line 5, col 37 of module M: 3:6",
+        "||line 5, col 26 to line 5, col 28 of module M: 3:4",
+        "||line 5, col 33 to line 5, col 37 of module M: 3:6",
+      ],
+    ],
+    [
+      "{e \\in SUBSET {1} : e # {}}",
+      [
+        "line 5, col 9 to line 5, col 16 of module M: 2",
+        "line 5, col 21 to line 5, col 52 of module M: 2",
+        "|line 5, col 26 to line 5, col 52 of module M: 3:12",
+        "||line 5, col 46 to line 5, col 51 of module M: 8",
+        "||line 5, col 33 to line 5, col 42 of module M: 3",
+      ],
+    ],
+  ])(
+    "charges s' = %s for what TLC converts as it compares the successor whose CONSTRAINT fails under -coverage",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, s\nInit == x = 0 /\\ s = {}\nNext == x' = "a" /\\ s' = ${value}\nCon == x = 0\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTRAINT Con",
+        coverage: 1,
+        isLazyValueExpanded: true,
+      });
+      expect(formatCoverage(result)?.[1]).toEqual(expected);
     },
   );
 
@@ -24381,7 +24443,7 @@ describe("DOMAIN matches TLC", () => {
     ["\\A i \\in DOMAIN <<1, 2, 3>> : i \\in DOMAIN <<4, 5, 6>>", "TRUE"],
     ["ToString(DOMAIN [i \\in 1..2000 |-> i])", '"1..2000"'],
     [
-      "LET f[n \\in 0..1100] == IF n = 0 THEN <<>> ELSE Append(f[n - 1], n) IN ToString(DOMAIN f[1100])",
+      "LET f[n \\in 0..100] == IF n = 0 THEN [i \\in 1..1000 |-> i] ELSE Append(f[n - 1], n) IN ToString(DOMAIN f[100])",
       '"1..1100"',
     ],
   ])("prints %s as %s", async (expression, text) => {

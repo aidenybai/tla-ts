@@ -119,7 +119,7 @@ const worker = new Worker(
             ? jsTla + "(a)"
             : line,
       // A native guard's domain is JS.tla's, and in the lowered mode the domain is JS.tla's alone.
-      ).replace(/^  IF n\\.type # "bail" (.*) THEN (\\{.*\\}) ELSE (\\w+)\\(a\\)$/gm, (line, test, native, jsTla) =>
+      ).replace(/^  IF n\\.type # "bail" (.*) THEN (GuardValues\\(.*\\)) ELSE (\\w+)\\(a\\)$/gm, (line, test, native, jsTla) =>
         spec.mode === "native"
           ? "  LET domain == " + jsTla + "(a) IN IF n.type # \\"bail\\" " + test + " THEN IF domain = " + native + " THEN domain ELSE Assert(FALSE, \\"the native call differs from JS.tla's\\") ELSE domain"
           : spec.mode === "lowered"
@@ -873,6 +873,48 @@ console.log(JSON.stringify({ seen, results, status: await read, holds }));`;
       }
     });
 
+    const getSharedRead = (shared: string, alone: string) => `import { request } from "tla-ts:io";
+let running = 0;
+export const read = async () => {
+  running += 1;
+  await request("read", () => {});
+  const isShared = running > 1;
+  running -= 1;
+  return isShared ? ${shared} : ${alone};
+};
+`;
+
+    it.each([
+      ['"1.5"', "1.5", '"1.5"'],
+      ["1.5", '"1.5"', "1.5"],
+      ['"NaN"', "NaN", '"NaN"'],
+      ["-0", "0", "-0"],
+      ['"1.6"', "1.5", '"1.6"'],
+    ])(
+      "reports overlapping calls that return %s where one alone returns %s",
+      async (shared, alone, shown) => {
+        const result = await checkRuns(getSharedRead(shared, alone));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(result.trace?.at(-1)?.returned).toBe(
+          `<<${JSON.stringify(`runs.read() returns ${shown}`)}>>`,
+        );
+        expect(
+          runScript(`const { read } = await import(${JSON.stringify(runsUrl)});
+const overlapping = [read(), read()];
+io.complete(0);
+io.complete(0);
+const [first, last] = await Promise.all(overlapping);
+const alone = read();
+io.complete(0);
+console.log(JSON.stringify([Object.is(first, ${shared}), Object.is(last, ${alone}), Object.is(await alone, ${alone})]));`),
+        ).toEqual([true, true, true]);
+      },
+    );
+
+    it.each(["1.5", "NaN", "2 ** 40"])("passes where every call returns %s", async (value) => {
+      expect((await checkRuns(getSharedRead(value, value))).status).toBe("success");
+    });
+
     it("reports a result that no order of the calls gives while a call still runs", async () => {
       const result = await checkRuns(`import { request } from "tla-ts:io";
 let isBusy = false;
@@ -1034,6 +1076,45 @@ console.log(JSON.stringify(results));`),
     it("stops on any rejection where it checks strictly", async () => {
       const result = await checkService(racing, { isStrict: true });
       expect(result.message).toContain("The run is already complete");
+    });
+
+    const getPoller = (isStopping: string) => `import { request } from "tla-ts:io";
+let isStarted = false;
+let phase = 0;
+const loop = (): void => {
+  if (${isStopping}) return;
+  void request("tick", () => {
+    phase = (phase + 1) % 3;
+  }).then(loop);
+};
+export const start = async () => {
+  if (isStarted) return "already";
+  isStarted = true;
+  loop();
+  return "started";
+};
+`;
+
+    it("stops where a call run alone leaves work running that never finishes", async () => {
+      const result = await checkRuns(getPoller("false"));
+      expect(result.message).toContain(
+        "tla-ts can't compare runs.start() with a run of it alone: run alone, it leaves work running that never finishes",
+      );
+      expect(
+        runScript<[string, string[][]]>(`const runs = await import(${JSON.stringify(runsUrl)});
+const value = await runs.start();
+const seen = [];
+for (let tick = 0; tick < 3; tick += 1) {
+  seen.push(io.getLabels());
+  io.complete(0);
+  await new Promise((resolve) => setImmediate(resolve));
+}
+console.log(JSON.stringify([value, seen]));`),
+      ).toEqual(["started", [["tick"], ["tick"], ["tick"]]]);
+    });
+
+    it("passes where a call's work goes on after it returns and then finishes", async () => {
+      expect((await checkRuns(getPoller("phase === 2"))).status).toBe("success");
     });
 
     it("names the module that throws as the service loads", async () => {
@@ -3771,6 +3852,13 @@ export const small = () => count < 2;
       "const doublers = [(value: number) => value * 2, (value: number) => value * 4];",
       "doublers[1](1)",
     ],
+    ["model", "// Only then does an async step use a Promise or setTimeout.", "4"],
+    ["model", 'const mode = "async";', "mode.length - 1"],
+    ["model", "const typedError = 4;", "typedError"],
+    ["heap", "const later = async () => 1;", "later.length + 4"],
+    ["heap", "const wait = () => setTimeout(() => {}, 0);", "wait.length + 4"],
+    ["heap", "const chain = (value: any) => value.then();", "chain.length + 3"],
+    ["heap", "const fail = () => new RangeError();", "fail.length + 4"],
   ])(
     "keeps the state in its %s variable where a binding is %s",
     async (variable, binding, value) => {
@@ -3781,6 +3869,32 @@ export const small = () => count < 2;
       expect(result.code).toMatch(new RegExp(`^VARIABLE ${variable}$`, "m"));
     },
   );
+
+  describe("lowers a model whose names end in Error and whose comments and strings say async", () => {
+    const getSource = (expected: string) => `
+      // The watcher fails, and only then is its mode async.
+      let mode: "sync" | "async" = "sync";
+      let typedError = false;
+      export const watcherError = () => {
+        if (typedError) return;
+        typedError = true;
+        mode = "async";
+      };
+      export const isKept = () => typedError === (mode === "${expected}");
+    `;
+
+    it("counts the states that JS.tla's heap does", async () => {
+      const counts = ["deadlock", 2, 2];
+      const lowered = await checkModel(getSource("async"), "spec.ts", "lowered");
+      expect(lowered.code).toMatch(/^VARIABLE model$/m);
+      expectCounts(lowered).toEqual(counts);
+      expectCounts(await checkModel(getSource("async"), "spec.ts", "compared")).toEqual(counts);
+    });
+
+    it("rejects another mode", async () => {
+      expect((await checkModel(getSource("sync"))).status).toBe("invariant-violation");
+    });
+  });
 
   describe("lowers the values an initial state chooses without making them on the heap", () => {
     const symmetric = `
@@ -4690,6 +4804,81 @@ export const small = () => count < 2;
     });
   });
 
+  describe("tries each element of a guard's Set, also where two show the same", () => {
+    const objects = `
+      interface Item { count: number }
+      const left: Item = { count: 0 };
+      const right: Item = { count: 0 };
+      const items = new Set<Item>([left, right]);
+      let isDone = false;
+      export const bump = (item: Item) => {
+        if (!items.has(item)) return;
+        if (isDone) return;
+        item.count += 1;
+        isDone = true;
+      };
+    `;
+    const mixed = `
+      const values = new Set<number | string>([0.5, "0.5"]);
+      let last = "";
+      export const pick = (value: number | string) => {
+        if (!values.has(value)) return;
+        last = typeof value;
+      };
+    `;
+    const stored = `
+      const keys = new Set<number | string>([1.5, "1.5"]);
+      let used: number | string = 0;
+      export const use = (key: number | string) => {
+        if (!keys.has(key)) return;
+        used = key;
+      };
+    `;
+    const nested = `
+      interface Group { members: Set<string>; count: number }
+      const first: Group = { members: new Set(["a", "b"]), count: 0 };
+      const second: Group = { members: new Set(["a", "b"]), count: 0 };
+      const groups = new Set<Group>([first, second]);
+      let last = "";
+      export const join = (group: Group, member: string) => {
+        if (!groups.has(group)) return;
+        if (!group.members.has(member)) return;
+        if (last !== "") return;
+        group.count += 1;
+        last = member;
+      };
+    `;
+
+    it.each([
+      ["the first of two equal objects", objects, "left.count === 0"],
+      ["the second of two equal objects", objects, "right.count === 0"],
+      ["a number whose text is also in the Set", mixed, 'last !== "number"'],
+      ["a string whose number is also in the Set", mixed, 'last !== "string"'],
+      ["a stored number whose text is also in the Set", stored, "used !== 1.5"],
+      ["a member of the first of two equal groups", nested, 'first.count === 0 || last !== "b"'],
+      ["a member of the second of two equal groups", nested, 'second.count === 0 || last !== "b"'],
+    ])("finds the violation of %s", async (_label, source, held) => {
+      const result = await checkModel(`${source}export const isHeld = () => ${held};\n`);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "isHeld"]);
+    });
+
+    it("gives natively what JS.tla gives", async () => {
+      const counts = ["success", 3, 7];
+      expectCounts(await checkModel(mixed, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(mixed, "spec.ts", "compared")).toEqual(counts);
+    });
+
+    it("shows the element in the error of a step that throws", async () => {
+      const result = await checkModel(
+        mixed.replace(
+          "last = typeof value;",
+          'if (typeof value === "string") throw new Error("no");',
+        ),
+      );
+      expect(result.message).toContain(String.raw`(arguments <<\"0.5\">>`);
+    });
+  });
+
   describe("chooses no parameter from a guard whose Set read changes the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-guard-writes-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -4731,6 +4920,160 @@ export const small = () => count < 2;
       expect(result.message).toContain(
         "tla-ts can't choose a parameter from a Set whose read changes the state",
       );
+    });
+  });
+
+  describe("chooses a parameter from a guard that follows other early returns", () => {
+    it.each([
+      [
+        "a return that reads the state",
+        `
+          const ids = new Set(["x7", "x8"]);
+          let isDone = false;
+          let picked = "";
+          export const pick = (id: string) => {
+            if (isDone) return;
+            if (!ids.has(id)) return;
+            picked = id;
+            isDone = true;
+          };
+          export const isNotX8 = () => picked !== "x8";
+        `,
+      ],
+      [
+        "a return that looks for the parameter in another Set",
+        `
+          const known = new Set(["x7", "x8"]);
+          const seen = new Set<string>();
+          let last = "";
+          export const take = (id: string) => {
+            if (seen.has(id)) return;
+            if (!known.has(id)) return;
+            seen.add(id);
+            last = id;
+          };
+          export const isNotX8 = () => last !== "x8";
+        `,
+      ],
+      [
+        "a return that leaves only a Set to read",
+        `
+          let items: Set<string> | undefined;
+          let last = "";
+          export const open = () => {
+            items = new Set(["x7"]);
+          };
+          export const take = (id: string) => {
+            if (items === undefined) return;
+            if (!items.has(id)) return;
+            last = id;
+          };
+          export const isNotX7 = () => last !== "x7";
+        `,
+      ],
+      [
+        "a return between two guards that reads the first one's parameter",
+        `
+          const left = new Set(["p", "q"]);
+          const right = new Set(["r"]);
+          const locked = "p";
+          let moved = "";
+          export const move = (from: string, to: string) => {
+            if (!left.has(from)) return;
+            if (from === locked) return;
+            if (!right.has(to)) return;
+            moved = from + to;
+          };
+          export const isNotQr = () => moved !== "qr";
+        `,
+      ],
+      [
+        "a return that reads a parameter without a guard",
+        `
+          const accounts = new Set(["k1"]);
+          let paid = 0;
+          export const pay = (amount: number, id: string) => {
+            if (amount === 0) return;
+            if (!accounts.has(id)) return;
+            paid = 1;
+          };
+          export const isUnpaid = () => paid === 0;
+        `,
+      ],
+      [
+        "a Set of objects that another function fills",
+        `
+          const items = new Set<{ count: number }>();
+          let isClosed = false;
+          export const add = () => {
+            if (items.size < 1) items.add({ count: 0 });
+          };
+          export const close = () => {
+            isClosed = true;
+          };
+          export const bump = (item: { count: number }) => {
+            if (isClosed) return;
+            if (!items.has(item)) return;
+            item.count = 1;
+          };
+          export const isUntouched = () => [...items].every((item) => item.count === 0);
+        `,
+      ],
+    ])("finds the violation after %s", async (_name, source) => {
+      expect((await checkModel(source)).status).toBe("invariant-violation");
+    });
+
+    it("never chooses a value that an earlier return leaves out", async () => {
+      const result = await checkModel(`
+        const left = new Set(["p", "q"]);
+        const right = new Set(["r"]);
+        const locked = "p";
+        let moved = "";
+        export const move = (from: string, to: string) => {
+          if (!left.has(from)) return;
+          if (from === locked) return;
+          if (!right.has(to)) return;
+          moved = from + to;
+        };
+        export const isNotPr = () => moved !== "pr";
+      `);
+      expectCounts(result).toEqual(["success", 2, 3]);
+    });
+
+    it("stops on an earlier return that throws where the Set is empty", async () => {
+      const result = await checkModel(`
+        let config: { limit: number } = { limit: 1 };
+        const items = new Set<string>();
+        let count = 0;
+        export const drop = () => {
+          config = JSON.parse("null");
+        };
+        export const take = (id: string) => {
+          if (config.limit === 0) return;
+          if (!items.has(id)) return;
+          count = 1;
+        };
+        export const isZero = () => count === 0;
+      `);
+      expect(result.message).toContain("Cannot read properties of null (reading 'limit')");
+    });
+
+    it("keeps the write of an earlier return where the Set is empty", async () => {
+      const result = await checkModel(`
+        let failed = false;
+        const items = new Set<string>();
+        const isBusy = () => {
+          failed = true;
+          return true;
+        };
+        export const take = (id: string) => {
+          if (isBusy()) return;
+          if (!items.has(id)) return;
+          failed = false;
+        };
+        export const isSafe = () => !failed;
+      `);
+      expect(result.status).toBe("invariant-violation");
     });
   });
 

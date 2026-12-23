@@ -1093,7 +1093,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
         "export interface Point { x: number; y: number }\nexport const point = (x: number): Point => ({ x }) as Point;\n",
         "point(-3)",
         '{"x":-3}',
-        '"point returns an object, outside its declared return type Point"',
+        '"point returns an object whose y is undefined, outside its declared return type Point"',
       ],
       [
         "pick.ts",
@@ -1138,7 +1138,7 @@ export const channel = (tag: "a" | "b"): Channel<string, number> =>
         "channel",
         '"_OutDone" in channel("a")["~channel"]',
         "false",
-        '"channel returns an object, outside its declared return type Channel<string, number>"',
+        '"channel returns an object whose [\\"~channel\\"]._OutDone is undefined, outside its declared return type Channel<string, number>"',
       ],
       [
         "logger.ts",
@@ -1158,7 +1158,7 @@ export const logger = (prefix: "a" | "b"): Logger => Object.assign(Object.create
         "logger",
         'typeof logger("a")["~logger"]',
         "object",
-        '"logger returns an object, outside its declared return type Logger"',
+        '"logger returns an object whose [\\"~logger\\"] is an object, outside its declared return type Logger"',
       ],
       [
         "bytes.ts",
@@ -1194,6 +1194,68 @@ export const bytes = (count: 1 | 2): Bytes => BigInt(count) as Bytes;
         expect(result.stdout).toContain(shown);
       },
     );
+
+    it("names the first part of a value that is outside its declared type", () => {
+      const directory = copyFixtures("passing");
+      const source = `const TypeId = "~channel";
+interface Channel {
+  readonly [TypeId]: { readonly _Out: () => void; readonly _Done: () => void };
+}
+interface Empty {
+  readonly tag: "Empty";
+}
+interface Streamed {
+  readonly tag: "Streamed";
+  readonly channel: Channel;
+}
+export interface Reply {
+  readonly status: number;
+  readonly body: Empty | Streamed;
+}
+const out = () => {};
+const getReply = (body: unknown) => ({ status: 200, body }) as Reply;
+export const lacking = (status: 1 | 2): Reply => ({
+  ...getReply({ tag: "Streamed", channel: { [TypeId]: { _Out: out } } }),
+  status,
+});
+export const mistyped = (status: 1 | 2): Reply => ({
+  ...getReply({ tag: "Streamed", channel: { [TypeId]: { _Out: out, _Done: 1 } } }),
+  status,
+});
+export const untagged = (status: 1 | 2): Reply => ({ ...getReply({ tag: "Other" }), status });
+export const listed = (size: 1 | 2): { sizes: number[] } => ({ sizes: [size, "2"] as number[] });
+export const paired = (size: 1 | 2): [string, { size: number }] => ["a", { size: String(size) }] as any;
+export const either = (size: 1 | 2): { a: number } | { b: number } => ({ c: size }) as any;
+export const streamed = (status: 1 | 2): Reply => ({
+  ...getReply({ tag: "Streamed", channel: { [TypeId]: { _Out: out, _Done: out } } }),
+  status,
+});
+export const empty = (status: 1 | 2): Reply => ({ ...getReply({ tag: "Empty" }), status });
+`;
+      writeFileSync(join(directory, "reply.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import * as reply from "./reply.ts";
+const getDone = (value) => typeof value.body.channel["~channel"]._Done;
+console.log(getDone(reply.lacking(1)), getDone(reply.mistyped(1)), getDone(reply.streamed(1)), reply.untagged(1).body.tag, typeof reply.listed(1).sizes[1], typeof reply.paired(1)[1].size);`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe("undefined number function Other string string");
+      const result = runCli(directory, ["reply.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout.split("\n").filter((line) => line.includes(" returns "))).toEqual([
+        '"lacking returns an object whose body.channel[\\"~channel\\"]._Done is undefined, outside its declared return type Reply"',
+        '"mistyped returns an object whose body.channel[\\"~channel\\"]._Done is 1, outside its declared return type Reply"',
+        '"untagged returns an object whose body is an object, outside its declared return type Reply"',
+        '"listed returns an object whose sizes[1] is \\"2\\", outside its declared return type { sizes: number[] }"',
+        '"paired returns an array whose [1].size is \\"1\\", outside its declared return type [string, { size: number }]"',
+        '"either returns an object, outside its declared return type { a: number } | { b: number }"',
+      ]);
+    });
 
     it("fails a function that reads a property its type declares but its value lacks", () => {
       const directory = copyFixtures("passing");
@@ -1314,7 +1376,7 @@ export const right = (size: 1 | 2): Right => ({ left: size, size }) as unknown a
       const result = runCli(directory, ["pair.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(
-        '"right returns an object, outside its declared return type Right"',
+        '"right returns an object whose left is 1, outside its declared return type Right"',
       );
       expect(result.stdout).not.toContain("left returns");
     });

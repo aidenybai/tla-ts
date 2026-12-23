@@ -312,7 +312,9 @@ export type CheckProgress =
       statistics: SearchStatistics;
     }
   | { kind: "liveness-finished" }
+  | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
+  | { kind: "one-worker" }
   | EvaluationWarning
   | ViolationProgress
   | FailureProgress
@@ -870,7 +872,7 @@ const searchStates = (
   };
   const spec = search.spec;
   const getFingerprintState = search.getFingerprintState;
-  const fingerprintOrder = search.isViewed ? [0] : search.getTlcOrder();
+  const fingerprintOrder = search.getFingerprintOrder();
   // Tool's constructor splits the next-state relation into actions before TLC checks anything.
   const nextActions = getDescription().actions;
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());
@@ -965,8 +967,9 @@ const searchStates = (
     const replayed = unstoredFingerprint ? [unstoredFingerprint] : [];
     const callStack = tracing.callStack;
     const viewTracing = createViewTracingEnvironment(tracing);
-    const getViewTracedState = (state: Value[]) => getFingerprintState(state, viewTracing);
-    const getReplayedFingerprintState = (state: Value[]) => {
+    const getViewTracedState = (state: Value[]) => search.getViewState(state, viewTracing);
+    const viewOrder = search.isViewed ? [0] : search.getTlcOrder();
+    const getReplayedViewState = (state: Value[]) => {
       try {
         return getViewTracedState(state);
       } catch (error) {
@@ -987,8 +990,9 @@ const searchStates = (
       }
     };
     return (state: Value[]) => {
-      const fingerprintState = getReplayedFingerprintState(state);
-      fingerprintReplayed(fingerprintState, fingerprintOrder, callStack);
+      const viewState = getReplayedViewState(state);
+      fingerprintReplayed(viewState, viewOrder, callStack);
+      const fingerprintState = search.toFingerprintState(viewState);
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
@@ -2119,7 +2123,9 @@ const searchStates = (
       depth: typed.generatedStates === 0 ? 0 : Math.max(typed.depth, 1),
       initialStates: typed.initialStates,
     };
-    if (liveness && options.livenessCheck !== "off") {
+    if (liveness && options.livenessCheck === "off") {
+      options.onProgress?.({ kind: "liveness-skipped", statistics });
+    } else if (liveness) {
       options.onProgress?.({
         kind: "liveness-started",
         branches: liveness.branches,
@@ -2317,6 +2323,9 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
+  if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
+    options.onProgress?.({ kind: "one-worker" });
+  }
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
@@ -2839,6 +2848,7 @@ const searchStates = (
     runtime.diameter = searched.depth;
     outDegrees.splice(0, outDegrees.length, ...searched.outDegrees);
     newStateCount = 0;
+    hasExcludedState = search.isConstrained;
   };
   const path = typed?.deadlock ?? typed?.violation;
   const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
@@ -2856,8 +2866,11 @@ const searchStates = (
     const isRebuilt = steps.length === path.length - 1;
     const violating = typed.violation && isRebuilt ? steps.pop() : undefined;
     if (violating && isCanonicalizedFirst) canonicalizeState(violating.successor.state);
+    const isViolatingSeen = typed.violation?.isStateSeen;
     const violatedInvariant =
-      violating && search.findViolatedInvariant(violating.successor.state, getLastState());
+      violating &&
+      !isViolatingSeen &&
+      search.findViolatedInvariant(violating.successor.state, getLastState());
     const violatedProperty =
       violating &&
       !violatedInvariant &&
@@ -2885,7 +2898,7 @@ const searchStates = (
             ...getViolationTrace(
               parentIndex,
               violating.successor,
-              found.isInModel && !found.isSeen,
+              found.isInModel && !isViolatingSeen,
               violating.action,
             ),
           }),
@@ -3038,6 +3051,8 @@ const searchStates = (
         : getGraphStates(finalLiveness),
       statistics: createResult("success"),
     });
+  } else if (liveness) {
+    options.onProgress?.({ kind: "liveness-skipped", statistics: createResult("success") });
   }
   const getLassoIndexes = (indexes: number[]) =>
     indexes.map((index) => lassoIndexes.get(index) ?? -1);

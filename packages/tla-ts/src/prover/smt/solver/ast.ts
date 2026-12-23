@@ -328,6 +328,22 @@ export const OP_NUM_ROUNDS = RECFUN_OP_BASE + 2;
 export const SORT_SIZE_INFINITE = -1n;
 export const SORT_SIZE_VERY_BIG = -2n;
 
+const CONSIDERED_UNINTERPRETED_OPS: ReadonlySet<number> = new Set([
+  OP_NEG_ROOT,
+  OP_U_ASIN,
+  OP_U_ACOS,
+  OP_DIV0,
+  OP_IDIV0,
+  OP_MOD0,
+  OP_POWER0,
+  OP_BSDIV0,
+  OP_BUDIV0,
+  OP_BSREM0,
+  OP_BUREM0,
+  OP_BSMOD0,
+  OP_SEQ_NTH_U,
+]);
+
 const UNCACHED_BV_OPS: ReadonlySet<number> = new Set([
   OP_CONCAT,
   OP_SIGN_EXT,
@@ -452,6 +468,7 @@ const SORTED_ARITH_DECLS: [string, number, number, number, number][] = [
   ["to_int", OP_TO_INT, SORT_INT, 46, SORT_INT],
   ["^", OP_POWER, SORT_REAL, 49, SORT_REAL],
   ["abs", OP_ABS, SORT_REAL, 51, SORT_REAL],
+  ["^0", OP_POWER0, SORT_REAL, -1, SORT_REAL],
 ];
 
 const INT_ARITH_DECLS = new Int32Array(BUILTIN_DECLS.length).fill(-1);
@@ -463,6 +480,17 @@ for (let index = 0; index < SORTED_ARITH_DECLS.length; index++) {
   INT_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? entry[1] : decl;
   REAL_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? decl : entry[1];
 }
+
+export const IPOWER0_DECL = INT_ARITH_DECLS[OP_POWER0];
+export const RPOWER0_DECL = REAL_ARITH_DECLS[OP_POWER0];
+
+const BY_ZERO_DECLS: [number, number][] = [
+  [OP_DIV0, SORT_REAL],
+  [OP_IDIV0, SORT_INT],
+  [OP_MOD0, SORT_INT],
+  [IPOWER0_DECL, SORT_INT],
+  [RPOWER0_DECL, SORT_REAL],
+];
 
 const hasRealArg = (sorts: Int32Array, args: number[], start: number) => {
   for (let index = start; index < args.length; index++)
@@ -805,12 +833,14 @@ export class AstManager {
       });
     // Each has one signature in Z3, and a model's tables hash its declaration as a user's.
     for (const entry of Z3_BUILTINS)
-      if (entry[0] === OP_DIV0 || entry[0] === OP_IDIV0 || entry[0] === OP_MOD0) {
-        const range = this.funcDecls[entry[0]].range;
-        this.declHashes[entry[0]] = this.getFuncDeclHash(
+      for (const [decl, sort] of BY_ZERO_DECLS) {
+        const funcDecl = this.funcDecls[decl];
+        if (funcDecl.op !== entry[0]) continue;
+        funcDecl.domain = [sort, sort];
+        this.declHashes[decl] = this.getFuncDeclHash(
           entry[1][0],
-          [range, range],
-          range,
+          funcDecl.domain,
+          funcDecl.range,
           getInfoHash(Z3_ARITH_FAMILY, entry[1][1], []),
         );
       }
@@ -949,8 +979,6 @@ export class AstManager {
     if (op === OP_DISTINCT) return 8 * decl + SIGNATURE_DISTINCT;
     const declSignature = this.getDeclSignature(decl);
     if (declSignature !== null) return declSignature;
-    if (decl === OP_POWER0)
-      return 8 * (decl + 64 * this.sorts[this.getArg(expr, 0)]) + SIGNATURE_DIV0;
     if (decl === OP_ALGEBRAIC_NUM) return 8 * this.getAlgebraicId(expr) + SIGNATURE_ALGEBRAIC;
     if (decl === OP_PATTERN)
       return `${decl}:${this.mapArgs(expr, (arg) => this.sorts[arg]).join(",")}`;
@@ -959,8 +987,11 @@ export class AstManager {
   }
 
   private getDeclSignature(decl: number) {
-    if (decl === OP_DIV0 || decl === OP_IDIV0 || decl === OP_MOD0) return 8 * decl + SIGNATURE_DIV0;
-    if (this.funcDecls[decl].family === FAMILY_MODEL_VALUE) return 8 * decl + SIGNATURE_MODEL_VALUE;
+    const funcDecl = this.funcDecls[decl];
+    const op = funcDecl.op;
+    if (op === OP_DIV0 || op === OP_IDIV0 || op === OP_MOD0 || op === OP_POWER0)
+      return 8 * decl + SIGNATURE_DIV0;
+    if (funcDecl.family === FAMILY_MODEL_VALUE) return 8 * decl + SIGNATURE_MODEL_VALUE;
     return null;
   }
 
@@ -1079,13 +1110,37 @@ export class AstManager {
     return outer;
   }
 
+  beginScope() {
+    const outer = this.temporariesMark;
+    this.temporariesMark = -2 - this.temporaries.length;
+    return outer;
+  }
+
   endTemporaries(outer: number) {
     const temporaries = this.temporaries;
-    const mark = this.temporariesMark;
+    const mark = this.temporariesMark < 0 ? -2 - this.temporariesMark : this.temporariesMark;
     this.temporariesMark = outer;
     for (let index = temporaries.length - 1; index >= mark; index--)
       this.decRef(temporaries[index]);
     shrink(temporaries, mark);
+  }
+
+  closeScope<T>(outer: number, result: T) {
+    this.endTemporaries(outer);
+    return result;
+  }
+
+  hold(expr: number) {
+    this.incRef(expr);
+    this.releaseLater(expr);
+    return expr;
+  }
+
+  leaveTemporaries(outer: number, result: number) {
+    this.incRef(result);
+    this.endTemporaries(outer);
+    this.releaseLater(result);
+    return result;
   }
 
   suspendTemporaries() {
@@ -1174,7 +1229,7 @@ export class AstManager {
       for (const noPattern of data.noPatterns) this.incRef(this.revive(noPattern));
     }
     if (this.kinds[expr] === KIND_APP) this.holdDecl(expr);
-    if (this.temporariesMark === -1) return;
+    if (this.temporariesMark < 0) return;
     this.incRef(expr);
     this.temporaries.push(expr);
   }
@@ -2822,6 +2877,11 @@ export class AstManager {
 
   isUninterpreted(expr: number) {
     return this.getFamily(expr) === FAMILY_USER;
+  }
+
+  isConsideredUninterpreted(decl: number) {
+    const info = this.funcDecls[decl];
+    return info.family === FAMILY_USER || CONSIDERED_UNINTERPRETED_OPS.has(info.op);
   }
 
   getTimesMinusOneArg(expr: number) {

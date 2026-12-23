@@ -1219,12 +1219,14 @@ export interface Search {
   evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
   getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
-  getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
-  getViewState: (state: Value[]) => Value[];
+  getFingerprintState: (state: Value[]) => Value[];
+  getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
+  toFingerprintState: (viewState: Value[]) => Value[];
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
+  getFingerprintOrder: () => number[];
   isSymmetric: boolean;
   isFingerprintedFirst: boolean;
   isViewed: boolean;
@@ -1949,8 +1951,7 @@ export const createSearch = (
     getTlcFingerprint(
       view === undefined ? getTlcOrder().map((index) => viewState[index]) : viewState,
     );
-  const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
-    getViewFingerprint(getViewState(state, viewEnvironment));
+  const getTlcStateFingerprint = (state: Value[]) => getViewFingerprint(getViewState(state));
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
     properties.initialPredicates.find(
       (predicate, index) =>
@@ -2001,6 +2002,8 @@ export const createSearch = (
     }
   };
   const isFingerprintedLikeTlc = hasWideString(config, environment);
+  const toFingerprintState = (viewState: Value[]) =>
+    isFingerprintedLikeTlc ? [String(getViewFingerprint(viewState))] : viewState;
   runtime.getFingerprint = getTlcStateFingerprint;
   const findUnwitnessedPossible = () => {
     const totals = getPossibleTotals(runtime);
@@ -2247,17 +2250,16 @@ export const createSearch = (
           };
     },
     getTlcOrder,
+    getFingerprintOrder: () => (view !== undefined || isFingerprintedLikeTlc ? [0] : getTlcOrder()),
     getStoredFingerprints: (states, fingerprintStates) => {
       if (view !== undefined || isFingerprintedLikeTlc) {
         return BigInt64Array.from(states, (state) => getTlcStateFingerprint(state));
       }
       return getTlcFingerprints(fingerprintStates, getTlcOrder());
     },
-    getFingerprintState: (state, viewEnvironment) =>
-      isFingerprintedLikeTlc
-        ? [String(getTlcStateFingerprint(state, viewEnvironment))]
-        : getViewState(state, viewEnvironment),
+    getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    toFingerprintState,
     getViewFingerprint,
     toTlcFingerprint: (fingerprintState) =>
       isFingerprintedLikeTlc

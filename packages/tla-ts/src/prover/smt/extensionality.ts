@@ -21,7 +21,7 @@ const isSetTerm = (text: string) => {
   const head = /^\(?([^\s()]+)/.exec(text)?.[1] ?? "";
   return (
     SET_HEADS.has(head) ||
-    /^smt__TLA____(SetEnum__\d+|SetSt__flatnd__\d+|SetOf__\d+__flatnd__\d+|Product__\d+|RecordSet__)/.test(
+    /^smt__TLA____(SetEnum__\d+|SetSt__flatnd__\d+|SetOf__\d+__flatnd__\d+|Product__\d+|!?RecordSet)/.test(
       head,
     )
   );

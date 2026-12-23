@@ -2023,23 +2023,3 @@ export const findIncompleteSuccessor = (
   );
   return incomplete;
 };
-
-export const getSuccessors = (
-  expression: Expression,
-  state: Value[],
-  environment: Environment,
-  scope?: Scope,
-): Successor[] => {
-  const successors: Successor[] = [];
-  forEachSuccessor(
-    expression,
-    state,
-    environment,
-    (successor) => {
-      successors.push(successor);
-      return false;
-    },
-    scope,
-  );
-  return successors;
-};

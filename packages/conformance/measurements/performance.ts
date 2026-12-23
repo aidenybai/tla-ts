@@ -5911,7 +5911,7 @@ export const run = (n: number) => {
       [1176, 0],
       [2080, 0],
     ],
-    fix: "Check the last action before appending. Sort only if the new action belongs earlier. Compare both time and index so actions on the same frame retain their order.",
+    fix: "Check the last action before appending. Sort only if the new action belongs earlier. Compare both time and index so actions on the same frame retain their order.\n\nThe patch also applies to the [RxJS 7.x scheduler at 584a108](https://github.com/reactivex/rxjs/blob/584a10897e7f8830aac270fbfd634ba2949617cc/src/internal/scheduler/VirtualTimeScheduler.ts#L94-L104). The [RxJS 9 entry point](https://github.com/ReactiveX/rxjs/blob/aa809af2ec0a51475253c9be17aeb42e1206215e/packages/rxjs/src/index.ts) no longer exports `VirtualTimeScheduler`. This performance result covers 7.x only.",
     patch: `diff --git a/src/internal/scheduler/VirtualTimeScheduler.ts b/src/internal/scheduler/VirtualTimeScheduler.ts
 --- a/src/internal/scheduler/VirtualTimeScheduler.ts
 +++ b/src/internal/scheduler/VirtualTimeScheduler.ts

@@ -40,4 +40,17 @@ describe("parse TypeScript's default library for the first program that types co
     expect(made.checker.typeToString(made.checker.getTypeAtLocation(name))).toBe("WeakSet<object>");
     expect(libraryReads.some((path) => path.endsWith("/lib.es2015.collection.d.ts"))).toBe(true);
   });
+
+  it("types a model that imports another file with the full library", async () => {
+    const program = await import("../../src/typescript/program");
+    const made = program.createProgram(
+      `import { limit } from "./limit";
+export const report = (value: number) => {
+  console.log(value < limit);
+};
+`,
+      "/model/report.ts",
+    );
+    expect(made.options.noLib).toBeUndefined();
+  });
 });
