@@ -1785,6 +1785,119 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
 
     it.each([
+      ["a Set of a number and a string", "new Set<unknown>([1])", 'value.add("a")', false],
+      ["a Set of integers and NaN", "new Set<unknown>([1])", "value.add(NaN)", false],
+      ["a Set of a number and a boolean", "new Set<unknown>([1])", "value.add(true)", false],
+      [
+        "a Map with keys of two types",
+        'new Map<unknown, unknown>([[1, "one"]])',
+        'value.set("b", [2, null])',
+        false,
+      ],
+      ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)", false],
+      [
+        "a BigInt five levels deep",
+        "new Set<unknown>([1])",
+        "value.add({ a: { b: { c: { d: [1n] } } } })",
+        false,
+      ],
+      [
+        "an array of 120 BigInts",
+        "[] as unknown[]",
+        "for (let index = 0; index < 120; index++) value.push(BigInt(index))",
+        false,
+      ],
+      [
+        "a string of 200 characters beside a BigInt",
+        "[] as unknown[]",
+        'value.push("x".repeat(200), 1n)',
+        false,
+      ],
+      ["a negative zero beside a BigInt", "[] as unknown[]", "value.push(-0, 1n)", true],
+      [
+        "the holes of an array beside a BigInt",
+        "[] as unknown[]",
+        "value.length = 2; value.push(1n); value.length = 4; value.push(undefined)",
+        true,
+      ],
+      ["a symbol", "[] as unknown[]", 'value.push(Symbol("key"))', true],
+      [
+        "keys that aren't identifiers beside a BigInt",
+        "{} as Record<string, unknown>",
+        String.raw`value.a_1 = 1n; Object.assign(value, { "a-b": 1, "a: 1, b": 2, "": 3, "01": 4, 7: 5, "it's": 6, $a: 7, "a\nb": 8 })`,
+        false,
+      ],
+      [
+        "a key named __proto__ beside a BigInt",
+        "{} as Record<string, unknown>",
+        'value.first = 1n; Object.defineProperty(value, "__proto__", { value: 1, enumerable: true })',
+        true,
+      ],
+      [
+        "a symbol key and accessors beside a BigInt",
+        "{} as Record<string, unknown>",
+        String.raw`value.first = 1n; Object.assign(value, { [Symbol("it's\n")]: 1 }); Object.defineProperties(value, { read: { enumerable: true, get: () => 1 }, write: { enumerable: true, set: () => {} }, both: { enumerable: true, get: () => 1, set: () => {} } })`,
+        true,
+      ],
+      [
+        "strings with quotes beside a BigInt",
+        "[] as unknown[]",
+        `value.push(1n, "it's", 'say "a"', "it's \\"a\\"", "it's \\"a\\" \`b\`", "it's \\"a\\" $" + "{b}")`,
+        false,
+      ],
+      [
+        "a string with control characters beside a BigInt",
+        "[] as unknown[]",
+        String.raw`value.push(1n, "a\n\t\b\v\f\r\0\x1b\x7f\x9f\\")`,
+        false,
+      ],
+      [
+        "a symbol and a function with a quote and a backslash in their names",
+        "[] as unknown[]",
+        String.raw`value.push(Symbol("it's\\"), Object.defineProperty(() => {}, "name", { value: "it's\\" }))`,
+        true,
+      ],
+      [
+        "a function beside a BigInt",
+        "[] as unknown[]",
+        "value.push(1n, function named() {}, () => {})",
+        true,
+      ],
+    ])(
+      "shows %s in a trace as Node's util.inspect does",
+      async (_value, initial, change, isHeap) => {
+        const result = await checkModel(
+          `const value = ${initial};\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  ${change};\n};\nexport const isUnchanged = () => count === 0;\n`,
+          "spec.ts",
+          isHeap ? "compared" : "canonical",
+        );
+        expect([result.status, result.name]).toEqual(["invariant-violation", "isUnchanged"]);
+        const inspected = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module-typescript",
+            "--eval",
+            `import { inspect } from "node:util";\nconst value = ${initial};\n${change};\nprocess.stdout.write(inspect(value, { breakLength: Infinity, compact: true, depth: Infinity, maxArrayLength: Infinity, maxStringLength: Infinity }));`,
+          ],
+          { encoding: "utf8" },
+        ).stdout;
+        expect(result.trace?.at(-1)).toEqual({ value: JSON.stringify(inspected), count: "1" });
+      },
+    );
+
+    it("shows an object that holds itself in a trace, and the state's other variables as before", async () => {
+      const result = await checkModel(
+        "const node: { next?: unknown; size: number } = { size: 2 };\nlet sizes = new Set([3, 1]);\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  node.next = { node };\n};\nexport const isUnchanged = () => count === 0 || sizes.size === 0;\n",
+        "spec.ts",
+        "compared",
+      );
+      expect(result.trace).toEqual([
+        { node: "[size |-> 2]", sizes: "{1, 3}", count: "0" },
+        { node: '"{ size: 2, next: { node: [Circular] } }"', sizes: "{1, 3}", count: "1" },
+      ]);
+    });
+
+    it.each([
       [
         "a value made from Math.random",
         "class Marker {}\nlet key: string | undefined = undefined;\nexport const draw = () => {\n  key = Math.random().toString(36).slice(2);\n};\nexport const isUnset = () => key === undefined && Marker !== undefined;\n",
