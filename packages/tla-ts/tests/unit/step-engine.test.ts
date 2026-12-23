@@ -718,14 +718,15 @@ describe("runs a script's typed array operations on the native heap", () => {
       const seen = [];
       const make = (length, read) => {
         let reads = 0;
-        const target = Object.defineProperty(function () {}.bind(), "prototype", {
-          get() {
+        const ArrayType = new Proxy(Uint8Array.bind(), {
+          get(target, key) {
+            if (key !== "prototype") return target[key];
             reads++;
             return read();
           },
         });
         try {
-          const made = Reflect.construct(Uint8Array, [length], target);
+          const made = new ArrayType(length);
           seen.push([made.byteLength, Object.getPrototypeOf(made) === Int8Array.prototype, reads].join(" "));
         } catch (error) {
           seen.push([error.name, reads].join(" "));
