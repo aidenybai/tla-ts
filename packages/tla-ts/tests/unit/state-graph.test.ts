@@ -67,24 +67,21 @@ describe("check dumps the state graph like TLC's -dump", () => {
   });
 
   it.each([
-    { path: "LongStates.dot", dot: true, hash: "TLC_DOT" },
-    { path: "LongStates_liveness.dot", dot: true, hash: "TLC_LIVENESS" },
-    { path: "LongStates.dump", dot: false, hash: "TLC_PLAIN" },
-  ])("passes a long $path as bytes, equal to TLC's", async ({ path, dot, hash }) => {
+    { file: "LongStates.dot", dump: { path: "LongStates.dot", dot: true }, hash: "TLC_DOT" },
+    {
+      file: "LongStates_liveness.dot",
+      dump: { path: "LongStates.dot", dot: true },
+      hash: "TLC_LIVENESS",
+    },
+    { file: "LongStates.dump", dump: { path: "LongStates.dump" }, hash: "TLC_PLAIN" },
+  ])("passes a long $file as bytes, equal to TLC's", async (long) => {
     const contents = new Map<string, string | Uint8Array>();
-    await dumpFixture(
-      "state-graph",
-      "LongStates",
-      { path: dot ? "LongStates.dot" : path, dot },
-      { writeFile: (innerPath, content) => contents.set(innerPath, content) },
-    );
-    const content = contents.get(path);
+    await dumpFixture("state-graph", "LongStates", long.dump, {
+      writeFile: (path, content) => contents.set(path, content),
+    });
+    const content = contents.get(long.file) ?? "";
     expect(content).toBeInstanceOf(Uint8Array);
-    expect(
-      createHash("sha256")
-        .update(content ?? "")
-        .digest("hex"),
-    ).toBe(hash);
+    expect(createHash("sha256").update(content).digest("hex")).toBe(long.hash);
   });
 
   it("keeps a surrogate pair whole where a long dump is cut into bytes", async () => {
