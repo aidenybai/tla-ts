@@ -7790,12 +7790,6 @@ export const specialize = (
       }
     }
   }
-  for (let pos = startOrderPos; pos < blitOrder.length; pos++) {
-    const idx = blitOrder[pos];
-    moduleDeclarations[idx] = compileOneFile(idx);
-  }
-  moduleNames = new Set();
-  currentFile = 0;
   if (entry.kind === "script" && files.length > 1) {
     addDefinition(
       defineOperator(
@@ -7809,8 +7803,15 @@ export const specialize = (
           ["failures", getFailures(entry)],
         ]),
       ),
+      0,
     );
   }
+  for (let pos = startOrderPos; pos < blitOrder.length; pos++) {
+    const idx = blitOrder[pos];
+    moduleDeclarations[idx] = compileOneFile(idx);
+  }
+  moduleNames = new Set();
+  currentFile = 0;
   setCurrentSourceFile(entry.sourceFile);
   const program =
     entry.kind === "module"
