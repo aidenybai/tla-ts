@@ -65,6 +65,37 @@ describe("npm source file checking", () => {
     expect(result.stdout).toContain("State 2: <sortWithTrailingSpace");
   });
 
+  it("rejects equal but incorrect byte counts", async () => {
+    const study = NPM_STUDIES.find((entry) => entry.slug === "filesize-parser-gigabit-constant");
+    assert.isDefined(study);
+    fileSystem.mkdirSync(join(directory, "package"), { recursive: true });
+    fileSystem.writeFileSync(join(directory, "filesize-parser.ts"), study.model);
+    fileSystem.writeFileSync(join(directory, "package", "index.js"), "export default () => 0;\n");
+
+    const result = await checkNpmFile(directory, "filesize-parser.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant eightBitsMakeOneByte is violated");
+    expect(result.stdout).toContain("State 2: <checkGigabit");
+  });
+
+  it("rejects a move that leaves the document unchanged", async () => {
+    const study = NPM_STUDIES.find(
+      (entry) => entry.slug === "immutable-json-patch-revert-move-child-to-parent-nests-document",
+    );
+    assert.isDefined(study);
+    fileSystem.mkdirSync(join(directory, "package"), { recursive: true });
+    fileSystem.writeFileSync(join(directory, "immutable-json-patch.ts"), study.model);
+    fileSystem.writeFileSync(
+      join(directory, "module.js"),
+      "export const immutableJSONPatch = (document) => document; export const revertJSONPatch = () => [];\n",
+    );
+
+    const result = await checkNpmFile(directory, "immutable-json-patch.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant revertRestoresDocument is violated");
+    expect(result.stdout).toContain("State 2: <revertMoveToParent");
+  });
+
   it("does not pass a file whose exports the checker cannot call", async () => {
     fileSystem.writeFileSync(join(directory, "uncalled.ts"), "export default class Queue {}\n");
     const result = await checkNpmFile(directory, "uncalled.ts");

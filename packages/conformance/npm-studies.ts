@@ -238817,7 +238817,7 @@ index dad907d..89dfa88 100644
     file: "index.js",
     line: 17,
     project: "filesize-parser",
-    title: "filesize-parser returned 134,200,000 bytes for one gigabit",
+    title: "filesize-parser returned 141,824 too few bytes for eight gigabits",
     summary:
       "With the default base of 2, `filesizeParser('8Gb')` returned `1073600000` bytes. It should match `filesizeParser('1GB')`, which returned `1073741824`.",
     example:
@@ -238830,12 +238830,36 @@ index dad907d..89dfa88 100644
     expected: 1073741824,
     invariant: "eightBitsMakeOneByte",
     property:
-      "`checkGigabit` parses `8Gb` and `1GB` with the package. `checkTerabit` parses `8Tb` and `1TB`. `eightBitsMakeOneByte` requires each pair to be equal.",
+      "Each action parses eight bit units and one byte unit at the default base of 2. Both `8Gb` and `1GB` must give `1024 ** 3` bytes. The same check requires `1024 ** 4` bytes for `8Tb` and `1TB`, and `1024` bytes for `8Kb` and `1KB`. This catches a parser that returns the same wrong number twice.",
     trace:
-      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ bits = 0\n/\\ bytes = 0\n\nState 2: <checkGigabit>\n/\\ tested = TRUE\n/\\ bits = 1073600000\n/\\ bytes = 1073741824",
-    states: 3,
-    model:
-      'import filesizeParser from "./package/index.js";\n\nlet tested = false;\nlet bits = 0;\nlet bytes = 0;\n\nexport const checkGigabit = () => {\n  tested = true;\n  bits = filesizeParser("8Gb");\n  bytes = filesizeParser("1GB");\n};\n\nexport const checkTerabit = () => {\n  tested = true;\n  bits = filesizeParser("8Tb");\n  bytes = filesizeParser("1TB");\n};\n\nexport const eightBitsMakeOneByte = () => !tested || bits === bytes;\n',
+      "State 1: <Initial predicate>\n/\\ bits = 0\n/\\ bytes = 0\n/\\ expected = 0\n\nState 2: <checkGigabit>\n/\\ bits = 1073600000\n/\\ bytes = 1073741824\n/\\ expected = 1073741824",
+    states: 4,
+    model: `import filesizeParser from "./package/index.js";
+
+let bits = 0;
+let bytes = 0;
+let expected = 0;
+
+export const checkGigabit = () => {
+  bits = filesizeParser("8Gb");
+  bytes = filesizeParser("1GB");
+  expected = 1024 ** 3;
+};
+
+export const checkTerabit = () => {
+  bits = filesizeParser("8Tb");
+  bytes = filesizeParser("1TB");
+  expected = 1024 ** 4;
+};
+
+export const checkKilobit = () => {
+  bits = filesizeParser("8Kb");
+  bytes = filesizeParser("1KB");
+  expected = 1024;
+};
+
+export const eightBitsMakeOneByte = () => bits === expected && bytes === expected;
+`,
     patch:
       'diff --git a/index.js b/index.js\nindex b8f8b38..5b3ffd5 100644\n--- a/index.js\n+++ b/index.js\n@@ -14,13 +14,13 @@ var incrementBases = {\n     [["k", "K", "kb", "kB", "KB", "KiB", "Ki", "ki"], 1024],\n     [["Mb"], 131072],\n     [["m", "M", "mb", "mB", "MB", "MiB", "Mi", "mi"], Math.pow(1024, 2)],\n-    [["Gb"], 1.342e+8],\n+    [["Gb"], Math.pow(1024, 3) / 8],\n     [["g", "G", "gb", "gB", "GB", "GiB", "Gi", "gi"], Math.pow(1024, 3)],\n-    [["Tb"], 1.374e+11],\n+    [["Tb"], Math.pow(1024, 4) / 8],\n     [["t", "T", "tb", "tB", "TB", "TiB", "Ti", "ti"], Math.pow(1024, 4)],\n-    [["Pb"], 1.407e+14],\n+    [["Pb"], Math.pow(1024, 5) / 8],\n     [["p", "P", "pb", "pB", "PB", "PiB", "Pi", "pi"], Math.pow(1024, 5)],\n-    [["Eb"], 1.441e+17],\n+    [["Eb"], Math.pow(1024, 6) / 8],\n     [["e", "E", "eb", "eB", "EB", "EiB", "Ei", "ei"], Math.pow(1024, 6)]\n   ],\n   10: [\n',
   },
@@ -243906,12 +243930,50 @@ export const resultIsSorted = () =>
     expected: ["a,b,c,d", "a,b,c,d"],
     invariant: "holds",
     property:
-      "`check` registers `a` and `b` on one emitter and `c` and `d` on another for `test`. It calls `unify`, then emits `test` on each emitter. It records the listener order for each call or the error name. `holds` requires `a,b,c,d` for both calls.",
+      "Each action registers listeners for `test`, calls `unify` and emits `test` once from each emitter. With two listeners on each emitter, `check` expects both calls to run `a,b,c,d` in order. With one on each, `checkOneEach` expects `a,c`. A thrown error fails the check.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ fromFirst = ""\n/\\ fromSecond = ""\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ fromFirst = "threw TypeError"\n/\\ fromSecond = ""',
-    states: 2,
-    model:
-      'import ee from "./package/index.js";\nimport unify from "./package/unify.js";\n\nlet tested = false;\nlet fromFirst = "";\nlet fromSecond = "";\n\nexport const check = () => {\n  tested = true;\n  const first = ee();\n  const second = ee();\n  let calls = [];\n  first.on("test", () => calls.push("a"));\n  first.on("test", () => calls.push("b"));\n  second.on("test", () => calls.push("c"));\n  second.on("test", () => calls.push("d"));\n  try {\n    unify(first, second);\n    first.emit("test");\n    fromFirst = calls.join(",");\n    calls = [];\n    second.emit("test");\n    fromSecond = calls.join(",");\n  } catch (error) {\n    fromFirst = "threw " + error.name;\n  }\n};\n\nexport const holds = () => !tested || (fromFirst === "a,b,c,d" && fromSecond === "a,b,c,d");',
+      'State 1: <Initial predicate>\n/\\ expected = ""\n/\\ fromFirst = ""\n/\\ fromSecond = ""\n\nState 2: <check>\n/\\ expected = "a,b,c,d"\n/\\ fromFirst = "threw TypeError"\n/\\ fromSecond = ""',
+    states: 3,
+    model: `import ee from "./package/index.js";
+import unify from "./package/unify.js";
+
+let expected = "";
+let fromFirst = "";
+let fromSecond = "";
+
+const emitFromBoth = (multiple: boolean) => {
+  const first = ee();
+  const second = ee();
+  let calls: string[] = [];
+  first.on("test", () => calls.push("a"));
+  if (multiple) first.on("test", () => calls.push("b"));
+  second.on("test", () => calls.push("c"));
+  if (multiple) second.on("test", () => calls.push("d"));
+  fromSecond = "";
+  try {
+    unify(first, second);
+    first.emit("test");
+    fromFirst = calls.join(",");
+    calls = [];
+    second.emit("test");
+    fromSecond = calls.join(",");
+  } catch (error) {
+    fromFirst = "threw " + error.name;
+  }
+};
+
+export const check = () => {
+  expected = "a,b,c,d";
+  emitFromBoth(true);
+};
+
+export const checkOneEach = () => {
+  expected = "a,c";
+  emitFromBoth(false);
+};
+
+export const holds = () => fromFirst === expected && fromSecond === expected;
+`,
     patch:
       'diff --git a/unify.js b/unify.js\nindex 84f16d0..14b10a4 100644\n--- a/unify.js\n+++ b/unify.js\n@@ -2,7 +2,7 @@\n \n var forEach           = require("es5-ext/object/for-each")\n   , validValue        = require("es5-ext/object/valid-object")\n-  , push              = Array.prototype.apply\n+  , push              = Array.prototype.push\n   , defineProperty    = Object.defineProperty\n   , create            = Object.create\n   , objHasOwnProperty = Object.prototype.hasOwnProperty\n',
   },
@@ -243988,35 +244050,46 @@ export const resultIsSorted = () =>
     summary:
       'For `{ user: { name: { first: "Ada" }, id: 7 } }` and `[{ op: "move", from: "/user/name/first", path: "/user/name" }]`, `revertJSONPatch` returned `[{ op: "replace", path: "/user/name", value: <the whole document> }]`. It should restore only `{ first: "Ada" }` at `/user/name`.',
     example:
-      'The move replaces the `name` object with `"Ada"`. Applying the inverse produces `{ user: { name: { user: { name: { first: "Ada" }, id: 7 } }, id: 7 } }`. The README says the returned operations "will revert the provided list with JSON Patch operations when applied". The upstream tests for replacing a parent with its child cover only moves to the root.',
+      'The move replaces the `name` object with `"Ada"`. Applying the inverse produces `{ user: { name: { user: { name: { first: "Ada" }, id: 7 } }, id: 7 } }`. The [revertJSONPatch documentation](https://github.com/josdejong/immutable-json-patch/blob/2bd39cfb9c6e8cec54e9af675f0780a6ab806985/README.md?plain=1#L119-L124) says the inverse should undo the operations. The [upstream test](https://github.com/josdejong/immutable-json-patch/blob/2bd39cfb9c6e8cec54e9af675f0780a6ab806985/src/patchAndRevert.test.ts#L402-L421) checks a move to the root.',
     cause:
-      "When a child replaces its parent, `revertMove` restores the entire document at the target path. That works only at the root. The patch reads the original parent with `getIn(document, path)` and restores it at `/user/name`.\n\nAt an array index, the move inserts the child before its parent. The inverse removes that entry and adds the child back at its original path. A reverse move would target a descendant of its source, which [the JSON Patch move rule](https://www.rfc-editor.org/rfc/rfc6902.html#section-4.4) forbids.\n\nRemoving an array element can also shift the destination's parent. The patch accounts for that shift when it finds the value to restore. It treats a final `-` as an append only in an array. For objects, `-` is a key.\n\n[The earlier append report](https://github.com/josdejong/immutable-json-patch/issues/7) and [the proposed append fix](https://github.com/josdejong/immutable-json-patch/pull/8) cover moves to the end of the same array. The model here checks a move to an object parent.\n\nAn earlier limitation remains for moves between object keys. For a missing key such as `toString`, the inverse can try to restore an inherited method. Serializing that inverse to JSON drops the method and leaves an incomplete `add` operation.",
+      "When a child replaces its parent, `revertMove` restores the entire document at the target path. That works only at the root. The patch reads the original parent with `getIn(document, path)` and restores it at `/user/name`.\n\nAt an array index, the move inserts the child before its parent. The inverse removes that entry and adds the child back at its original path. A reverse move would target a descendant of its source, which [the JSON Patch move rule](https://www.rfc-editor.org/rfc/rfc6902.html#section-4.4) forbids.\n\nRemoving an array element can also shift the destination's parent. The patch accounts for that shift when it finds the value to restore. It treats a final `-` as an append only in an array. For objects, `-` is a key.\n\n[The earlier append report](https://github.com/josdejong/immutable-json-patch/issues/7) and [the proposed append fix](https://github.com/josdejong/immutable-json-patch/pull/8) cover moves to the end of the same array. The model checks moves to an object parent and to the root.\n\nAn earlier limitation remains for moves between object keys. For a missing key such as `toString`, the inverse can try to restore an inherited method. Serializing that inverse to JSON drops the method and leaves an incomplete `add` operation.",
     action: "revertMoveToParent()",
     observation: "restored",
     actual: '{"user":{"name":{"user":{"name":{"first":"Ada"},"id":7}},"id":7}}',
     expected: '{"user":{"name":{"first":"Ada"},"id":7}}',
     invariant: "revertRestoresDocument",
     property:
-      "`revertMoveToParent` applies the move with `immutableJSONPatch`, builds the revert operations with `revertJSONPatch`, applies them to the updated document and stores the result as JSON. `revertRestoresDocument` requires it to equal the original document.",
+      'Both actions move `"Ada"` from `/user/name/first`. The first checks that `user.name` becomes `"Ada"` and `user.id` stays `7`. The second checks that moving to the root replaces the entire document with `"Ada"`. Each action then applies the inverse from `revertJSONPatch` and checks that it restores the original document.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ restored = ""\n\nState 2: <revertMoveToParent>\n/\\ tested = TRUE\n/\\ restored = "{\\"user\\":{\\"name\\":{\\"user\\":{\\"name\\":{\\"first\\":\\"Ada\\"},\\"id\\":7}},\\"id\\":7}}"',
-    states: 2,
+      'State 1: <Initial predicate>\n/\\ destination = ""\n/\\ moved = ""\n/\\ restored = ""\n\nState 2: <revertMoveToParent>\n/\\ destination = "/user/name"\n/\\ moved = "{\\"user\\":{\\"name\\":\\"Ada\\",\\"id\\":7}}"\n/\\ restored = "{\\"user\\":{\\"name\\":{\\"user\\":{\\"name\\":{\\"first\\":\\"Ada\\"},\\"id\\":7}},\\"id\\":7}}"',
+    states: 3,
     model: `import { immutableJSONPatch, revertJSONPatch } from "./module.js";
 
-let tested = false;
+let destination = "";
+let moved = "";
 let restored = "";
 
-export const revertMoveToParent = () => {
-  tested = true;
+const moveAndRevert = (path: string) => {
   const document = { user: { name: { first: "Ada" }, id: 7 } };
-  const operations: { op: "move"; from: string; path: string }[] = [{ op: "move", from: "/user/name/first", path: "/user/name" }];
+  const operations: { op: "move"; from: string; path: string }[] = [
+    { op: "move", from: "/user/name/first", path },
+  ];
+  destination = path;
   const updated = immutableJSONPatch(document, operations);
+  moved = JSON.stringify(updated);
   const revert = revertJSONPatch(document, operations);
   restored = JSON.stringify(immutableJSONPatch(updated, revert));
 };
 
+export const revertMoveToParent = () => moveAndRevert("/user/name");
+
+export const revertMoveToRoot = () => moveAndRevert("");
+
 export const revertRestoresDocument = () =>
-  !tested || restored === '{"user":{"name":{"first":"Ada"},"id":7}}';`,
+  (moved === "" && restored === "") ||
+  (moved === (destination === "" ? '"Ada"' : '{"user":{"name":"Ada","id":7}}') &&
+    restored === '{"user":{"name":{"first":"Ada"},"id":7}}');
+`,
     patch: `diff --git a/src/immutableJSONPatch.ts b/src/immutableJSONPatch.ts
 index 6551d23..933dd40 100644
 --- a/src/immutableJSONPatch.ts
@@ -244383,16 +244456,39 @@ index a1f9c0d..69e808d 100644
       "`sliceAnsi` stores each active style under its end code. Bold (`1`) and dim (`2`) share end code `22`, so dim replaced bold in the map. When the slice started, only the dim code remained. The patch gives dim its own key and lets `22` close both styles. If both styles remain active at the slice boundary, it appends a single `22` code.",
     action: "checkBoldDim()",
     observation: "slice",
-    actual: "ESC[2mboldESC[22m",
-    expected: "ESC[1mESC[2mboldESC[22m",
+    actual: '"\\u001b[2mbold\\u001b[22m"',
+    expected: '"\\u001b[1m\\u001b[2mbold\\u001b[22m"',
     invariant: "sliceKeepsBold",
     property:
-      "`checkBoldDim` calls `sliceAnsi` with start `0` and end `4` on a string marked bold and dim. It stores the result with each escape character written as `ESC`. `sliceKeepsBold` requires the exact result `ESC[1mESC[2mboldESC[22m`.",
+      "The three actions slice the first four columns of `bold dim`. Each checks the exact JSON string for the result, including the opening codes, the text `bold` and one closing code (`22`). The combined style needs both bold (`1`) and dim (`2`) in that order. The other two slices need only their own opening code.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ slice = ""\n\nState 2: <checkBoldDim>\n/\\ tested = TRUE\n/\\ slice = "ESC[2mboldESC[22m"',
-    states: 2,
-    model:
-      'import sliceAnsi from "./package/index.js";\n\nlet tested = false;\nlet slice = "";\n\nexport const checkBoldDim = () => {\n  tested = true;\n  const styled = "\\u001B[1m\\u001B[2mbold dim\\u001B[22m\\u001B[22m";\n  slice = sliceAnsi(styled, 0, 4).replaceAll("\\u001B", "ESC");\n};\n\nexport const sliceKeepsBold = () => !tested || slice === "ESC[1mESC[2mboldESC[22m";',
+      'State 1: <Initial predicate>\n/\\ slice = ""\n/\\ expected = ""\n\nState 2: <checkBoldDim>\n/\\ slice = "\\"\\\\u001b[2mbold\\\\u001b[22m\\""\n/\\ expected = "\\"\\\\u001b[1m\\\\u001b[2mbold\\\\u001b[22m\\""',
+    states: 4,
+    model: `import sliceAnsi from "./package/index.js";
+
+let slice = "";
+let expected = "";
+
+export const checkBoldDim = () => {
+  const styled = "\\u001B[1m\\u001B[2mbold dim\\u001B[22m\\u001B[22m";
+  slice = JSON.stringify(sliceAnsi(styled, 0, 4));
+  expected = JSON.stringify("\\u001B[1m\\u001B[2mbold\\u001B[22m");
+};
+
+export const checkBold = () => {
+  const styled = "\\u001B[1mbold dim\\u001B[22m";
+  slice = JSON.stringify(sliceAnsi(styled, 0, 4));
+  expected = JSON.stringify("\\u001B[1mbold\\u001B[22m");
+};
+
+export const checkDim = () => {
+  const styled = "\\u001B[2mbold dim\\u001B[22m";
+  slice = JSON.stringify(sliceAnsi(styled, 0, 4));
+  expected = JSON.stringify("\\u001B[2mbold\\u001B[22m");
+};
+
+export const sliceKeepsBold = () => slice === expected;
+`,
     patch:
       "diff --git a/index.js b/index.js\nindex 25b728a..1767ff0 100644\n--- a/index.js\n+++ b/index.js\n@@ -22,7 +22,7 @@ class SliceOutput {\n \t#writeSgr(token, isPastEnd) {\n \t\tconst hasStart = token.fragments.some(fragment => fragment.type === 'start');\n \t\tif (isPastEnd) {\n-\t\t\tconst hasClosingEffect = token.fragments.some(({type, endCode}) => (type === 'reset' && this.#styles.size > 0) || (type === 'end' && this.#styles.has(endCode)));\n+\t\t\tconst hasClosingEffect = token.fragments.some(({type, endCode}) => (type === 'reset' && this.#styles.size > 0) || (type === 'end' && this.#hasStyle(endCode)));\n \t\t\tif (hasStart || !hasClosingEffect) {\n \t\t\t\treturn;\n \t\t\t}\n@@ -38,6 +38,16 @@ class SliceOutput {\n \t\t}\n \t}\n \n+\t#hasStyle(endCode) {\n+\t\tfor (const style of this.#styles.values()) {\n+\t\t\tif (style.endCode === endCode) {\n+\t\t\t\treturn true;\n+\t\t\t}\n+\t\t}\n+\n+\t\treturn false;\n+\t}\n+\n \t#applySgrFragments(fragments) {\n \t\tfor (const fragment of fragments) {\n \t\t\t// Each `break` below ends one fragment's `switch`, not the loop.\n@@ -49,13 +59,19 @@ class SliceOutput {\n \t\t\t\t}\n \n \t\t\t\tcase 'end': {\n-\t\t\t\t\tthis.#styles.delete(fragment.endCode);\n+\t\t\t\t\t// Bold and dim share one end code, so it closes both.\n+\t\t\t\t\tfor (const [key, style] of this.#styles) {\n+\t\t\t\t\t\tif (style.endCode === fragment.endCode) {\n+\t\t\t\t\t\t\tthis.#styles.delete(key);\n+\t\t\t\t\t\t}\n+\t\t\t\t\t}\n+\n \t\t\t\t\tbreak;\n \t\t\t\t}\n \n \t\t\t\tcase 'start': {\n-\t\t\t\t\tthis.#styles.delete(fragment.endCode);\n-\t\t\t\t\tthis.#styles.set(fragment.endCode, fragment.code);\n+\t\t\t\t\tthis.#styles.delete(fragment.key);\n+\t\t\t\t\tthis.#styles.set(fragment.key, {code: fragment.code, endCode: fragment.endCode});\n \t\t\t\t\tbreak;\n \t\t\t\t}\n \n@@ -123,7 +139,10 @@ class SliceOutput {\n \n \t\tthis.#phase = 'emitting';\n \t\t// Spreading style values works on Node.js 22 without converting the iterator to an array.\n-\t\tthis.#output.push(...this.#styles.values());\n+\t\tfor (const style of this.#styles.values()) {\n+\t\t\tthis.#output.push(style.code);\n+\t\t}\n+\n \t\tif (this.#hyperlink) {\n \t\t\tthis.#openHyperlink(this.#hyperlink.token);\n \t\t}\n@@ -195,7 +214,7 @@ class SliceOutput {\n \t\tthis.#settleHyperlink();\n \t\t// Disable active codes at the end.\n \t\t// eslint-disable-next-line unicorn/prefer-iterator-to-array -- Same Node.js 22 floor as in `begin`.\n-\t\tthis.#output.push(...[...this.#styles.keys()].toReversed());\n+\t\tthis.#output.push(...new Set([...this.#styles.values()].map(style => style.endCode).toReversed()));\n \t\treturn this.#output.join('');\n \t}\n }\ndiff --git a/tokenize-ansi.js b/tokenize-ansi.js\nindex dfc469f..952e221 100644\n--- a/tokenize-ansi.js\n+++ b/tokenize-ansi.js\n@@ -43,6 +43,7 @@ const CODE_POINT_CSI_INTERMEDIATE_END = '/'.codePointAt(0);\n const CODE_POINT_CSI_FINAL_START = '@'.codePointAt(0);\n const CODE_POINT_CSI_FINAL_END = '~'.codePointAt(0);\n const SGR_RESET_CODE = 0;\n+const SGR_DIM_CODE = 2;\n const SGR_EXTENDED_COLOR_END_CODES = new Map([\n \t[38, 39],\n \t[48, 49],\n@@ -130,11 +131,14 @@ function getSgrFragments(code) {\n \t\t\t}\n \t\t}\n \n-\t\tconst endCode = extendedColorEndCode ?? ansiStyles.codes.get(codeNumber);\n+\t\tconst endCodeNumber = extendedColorEndCode ?? ansiStyles.codes.get(codeNumber);\n+\t\tconst endCode = endCodeNumber === undefined ? ansiStyles.reset.open : ansiStyles.color.ansi(endCodeNumber);\n \t\tfragments.push({\n \t\t\ttype: 'start',\n \t\t\tcode: createSgrCode(sgrPrefix, rawCodes.slice(index, index + fragmentLength)),\n-\t\t\tendCode: endCode === undefined ? ansiStyles.reset.open : ansiStyles.color.ansi(endCode),\n+\t\t\tendCode,\n+\t\t\t// Bold and dim share an end code but do not replace each other.\n+\t\t\tkey: codeNumber === SGR_DIM_CODE ? `${endCode}dim` : endCode,\n \t\t});\n \t\tindex += fragmentLength;\n \t}\n",
   },
