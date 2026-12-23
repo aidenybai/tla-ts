@@ -4418,7 +4418,7 @@ export const createEnvironment = (
         .map(([k, v]) => `o:${k}=${v}`),
       ...[...builtins.entries()]
         .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-        .map(([key, builtin]) => `b:${getBuiltinKey(key, builtin)}`),
+        .map((entry) => `b:${getBuiltinKey(entry[0], entry[1])}`),
     ];
     factsCacheKey = hashString(keyParts.join("\0"));
     loadedCachedFacts = loadCachedFactsImage(factsCacheKey);

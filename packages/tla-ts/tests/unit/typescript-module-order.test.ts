@@ -467,15 +467,15 @@ describe("reuse immutable per-module compilation units soundly", () => {
         isModule: true,
         system: createMemorySystem(modules, { fileName: "main.mjs", source }),
       });
-      const { facts } = createEnvironment(parseConfig(`${compiled.config}\n${override}`), {
+      const linked = createEnvironment(parseConfig(`${compiled.config}\n${override}`), {
         source: compiled.source,
         loadModule: compiled.loadModule,
         preparedModules: compiled.preparedModules,
         isSanyAccepted: true,
         print: () => {},
         files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
-      }).environment;
-      return Array.from(facts.rows);
+      });
+      return Array.from(linked.environment.facts.rows);
     };
     const first = "CONSTANT Undefined <- Print";
     const second = "CONSTANT NoAttributes <- Print";
