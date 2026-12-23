@@ -1,5 +1,10 @@
 import { getCompiledProgram } from "../compile";
-import { TlaMethodError, TlaProverError, TlaUnsupportedError } from "../errors";
+import {
+  TlaMethodError,
+  TlaMissingBackendError,
+  TlaProverError,
+  TlaUnsupportedError,
+} from "../errors";
 import {
   getChildren,
   getHypExpression,
@@ -14,9 +19,16 @@ import {
 import { formatLocus, getObligations, type PrintedObligation } from "../obligations";
 import { renderDoc } from "../obligations/format";
 import { formatObligation, printSequent, type PrinterOptions } from "../obligations/printer";
-import { isWorkerSupported } from "../worker";
-import { decide, decideZenonDirect } from "./deciders";
-import { createDecidePool, type DecidePool } from "./decide-pool";
+import {
+  findSmtSolver,
+  getMissingMessage,
+  isBackend,
+  type Backend,
+  type Decision,
+  type Solver,
+  type SolverLookups,
+  type Verdict,
+} from "./backends";
 import { encodeIsabelle, encodeIsabelleTheory } from "./isabelle/encode";
 import { processObligation } from "./prep/action";
 import { getFingerprint, getIsabelleFingerprint } from "./prep/fingerprint";
@@ -27,13 +39,20 @@ import {
   normalizeExpand,
   normalizeSequent,
 } from "./prep/normalize";
-import { FRONTENDS, findMethods, getBudget, type Method } from "./prep/methods";
+import {
+  FRONTENDS,
+  findMethods,
+  getBackendMethod,
+  getBudget,
+  type BackendLimit,
+  type Method,
+} from "./prep/methods";
 import { encodePtl } from "./ptl/encode";
 import { encodeSmt } from "./smt/encode";
+import { convertToTptp } from "./smt/tptp";
 import type { EncodingSession, SmtEncoding } from "./smt/rewrite";
 import { encodeZenon } from "./zenon/encode";
 import { TLAPM_LIBRARY } from "./tlapm-library";
-import { isBackend, type Backend, type Decision, type Verdict } from "./verdict";
 
 interface ObligationBase {
   id: number;
@@ -70,7 +89,10 @@ export interface ProveOptions {
   loadModule?: (name: string) => string | undefined;
   signal?: AbortSignal;
   onObligation?: (obligation: ProofObligation) => void;
+  /** How many provers run at once. The default is the number of CPUs. */
   workers?: number;
+  /** The provers to try in order on a step that names none, or "tlapm" to hand the whole module to an installed tlapm. The default is tlapm's: SMT, Zenon, then Isabelle. */
+  backends?: "tlapm" | readonly (Backend | BackendLimit)[];
 }
 
 export type ProofAttempt =
@@ -81,13 +103,14 @@ export type ProofAttempt =
       timeUsedMs: number;
       proof?: string;
       note?: string;
-      errorOutput?: string;
+      errorOutput: string;
     }
   | { kind: "error"; method: Method }
   | { kind: "refused" | "unencoded"; method: Method; reason: string }
   // Cooper's method, which tlapm warns it no longer has.
   | { kind: "unavailable"; method: Method; warning: string; shipped: string }
   | { kind: "skipped"; method: Method; reason: string }
+  | { kind: "missing"; method: Method; reason: string; hint: string }
   | { kind: "stored"; method: Method; isLegacy: boolean; isProved: boolean; reason?: string }
   | { kind: "reused"; method: Method; isProved: boolean; reason?: string; shipped?: string };
 
@@ -103,6 +126,9 @@ interface ProofReport extends ProofResult {
 // tlapm checks a backend's time limit only once its --wait period has passed.
 const BACKEND_WAIT_MS = 3000;
 
+const getEnforcedLimit = (method: Method) =>
+  method.isLimitExact ? method.timeLimitMs : Math.max(method.timeLimitMs, BACKEND_WAIT_MS);
+
 const FAILING_FRONTENDS: Method["prover"][] = [
   "expandenabled",
   "expandcdot",
@@ -116,16 +142,15 @@ interface MethodFailure {
   isDecided: boolean;
 }
 
+type Solving = ReturnType<typeof import("./solve").startSolving>;
+
 interface ProveRun {
   running: Map<number, Promise<void>>;
   session: EncodingSession;
   results: Map<string, Map<string, ProofAttempt>>;
   isFingerprinted: (obligation: PrintedObligation) => boolean;
-  isProving: boolean;
-  isInProcess: boolean;
-  isProofOmitted: boolean;
   lastByFingerprint: Map<string, number>;
-  decide: DecidePool["decide"];
+  solving: Solving | undefined;
   settings: ProverSettings;
   incompleteCaseHyps: WeakMap<Hyp, boolean>;
 }
@@ -187,18 +212,56 @@ const encodeSmtProblem = (input: BackendInput) => {
 };
 
 const getSmtNote = (decision: Decision) =>
-  decision.output !== undefined && /^(sat|unknown)/.test(decision.output)
+  /^(sat|unknown)/.test(decision.output)
     ? `\n(* SMT failed with status = ${decision.output} *)\n`
     : undefined;
 
-const ENCODERS: Record<Backend, Encoder> = {
-  smt: { encode: encodeSmtProblem, suffix: ".smt", isCaseNumbered: true, getNote: getSmtNote },
-  z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true, getNote: getSmtNote },
+const encodeUninterpreted = (input: BackendInput) =>
+  encodeSmtProblem({
+    ...input,
+    settings: {
+      ...input.settings,
+      smtLogic: "UF",
+      smtEncoding: { ...input.settings.smtEncoding, isArithmetic: false, isTyped: false },
+    },
+  });
+
+// Deviation from tlapm: it sends SPASS and E SMT-LIB, which they can't read, and Zipperposition THF.
+const encodeTptp = (input: BackendInput) => {
+  const chunks: string[] = [];
+  encodeUninterpreted({ ...input, write: (text) => chunks.push(text) });
+  input.write(convertToTptp(chunks.join("")));
+};
+
+const SMT_LIB = { encode: encodeSmtProblem, isCaseNumbered: true, getNote: getSmtNote };
+
+const TPTP = { encode: encodeTptp, isCaseNumbered: true };
+
+const ENCODERS: Record<Solver, Encoder> = {
+  z3: { ...SMT_LIB, suffix: ".smt2" },
+  cvc5: { ...SMT_LIB, suffix: ".smt" },
+  verit: {
+    ...SMT_LIB,
+    encode: (input) =>
+      encodeSmtProblem({
+        ...input,
+        settings: {
+          ...input.settings,
+          smtLogic: input.settings.smtEncoding.isArithmetic ? "UFLIA" : "UF",
+        },
+      }),
+    suffix: ".smt2",
+  },
+  // Deviation from tlapm: Yices rejects quantifiers next to arithmetic.
+  yices: { ...SMT_LIB, encode: encodeUninterpreted, suffix: ".ys" },
+  spass: { ...TPTP, suffix: ".tptp" },
+  tptp: { ...TPTP, suffix: ".tptp" },
+  zipper: { ...TPTP, suffix: ".p" },
   zenon: {
     encode: (input) => input.write(encodeZenon(input.obligation.id, input.getShipped())),
     suffix: ".znn",
     getProof: (_method, input, decision) =>
-      `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`,
+      `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output}`,
   },
   isabelle: {
     encode: (input) =>
@@ -217,6 +280,21 @@ const ENCODERS: Record<Backend, Encoder> = {
     getProof: (method) => `using assms by ${method.tactic ?? "auto"}\n`,
   },
   ls4: { encode: (input) => input.write(encodePtl(input.sequent)), suffix: ".ls4" },
+};
+
+const getEncoder = (backend: Backend, solver: Solver): Encoder =>
+  backend === "smt" ? { ...ENCODERS[solver], suffix: ".smt" } : ENCODERS[backend];
+
+const getLaunch = (
+  backend: Backend,
+  method: Method,
+  solvers: SolverLookups,
+  smtCommand: string | undefined,
+) => {
+  if (backend !== "smt") return solvers[backend];
+  if (smtCommand !== undefined) return { kind: "shell" as const, command: smtCommand };
+  // An rlimit counts Z3's own steps.
+  return method.rlimit === undefined ? findSmtSolver(solvers) : solvers.z3;
 };
 
 const getTemporaryName = () =>
@@ -239,7 +317,7 @@ const isIncompleteCaseHyp = (hyp: Hyp, incompleteCaseHyps: ProveRun["incompleteC
 
 const getModuleName = (source: string) => /-{4,}\s*MODULE\s+(\w+)/.exec(source)?.[1] ?? "Main";
 
-const makeProofObligation = <Extra extends object>(
+export const makeProofObligation = <Extra extends object>(
   obligation: PrintedObligation,
   extra: Extra,
 ): ObligationBase & Extra => ({
@@ -267,9 +345,7 @@ export const getFailureReason = (attempt: ProofAttempt) => {
   switch (attempt.kind) {
     case "decided":
       if (attempt.verdict === "unsat") return undefined;
-      return attempt.timeUsedMs >= Math.max(attempt.method.timeLimitMs, BACKEND_WAIT_MS)
-        ? "timeout"
-        : "false";
+      return attempt.timeUsedMs >= getEnforcedLimit(attempt.method) ? "timeout" : "false";
     case "error":
       return "false";
     case "unavailable":
@@ -326,7 +402,7 @@ export const encodeForBackend = (
   };
   const chunks: string[] = [];
   const sequent = normalizeExpand(obligation, methods);
-  ENCODERS[prover].encode({
+  getEncoder(prover, "z3").encode({
     obligation,
     sequent,
     getShipped: () => shipFirstOrder(sequent, DEFAULT_SETTINGS),
@@ -356,7 +432,6 @@ const proveWithBackends = async (
   obligation: PrintedObligation,
   index: number,
   run: ProveRun,
-  signal: AbortSignal | undefined,
   onWarning: Warn,
 ): Promise<ProofResult> => {
   if (obligation.kind.kind === "Error")
@@ -500,7 +575,8 @@ const proveWithBackends = async (
       });
       continue;
     }
-    if (!run.isProving) continue;
+    const solving = run.solving;
+    if (solving === undefined) continue;
     if (method.prover === "trivial")
       return getUnprovedReport(obligation, "failed", "the trivial method", attempts);
     if (method.prover === "fail") {
@@ -522,64 +598,62 @@ const proveWithBackends = async (
       skip(method, `tla-ts has no ${method.prover} backend`);
       continue;
     }
+    const launch = getLaunch(method.prover, method, solving.solvers, run.settings.smtCommand);
+    if (launch.kind === "missing") {
+      const hint = getMissingMessage(method.rlimit === undefined ? method.prover : "z3");
+      // Deviation from tlapm: it stores this as a failed proof, and skips the prover even once it is installed.
+      attempts.push({
+        kind: "missing",
+        method,
+        reason: `Executable ${JSON.stringify(launch.executable)} not found in this PATH:\n${launch.searchPath}\n`,
+        hint,
+      });
+      failures.push({ reason: hint, isDecided: false });
+      continue;
+    }
     try {
-      const encoder = ENCODERS[method.prover];
-      const timeLimitMs = Math.max(method.timeLimitMs, BACKEND_WAIT_MS);
-      let decision: Decision | undefined;
-      let text: string | undefined;
-      if (method.prover === "zenon" && run.isInProcess && run.settings.onInput === undefined) {
-        const directShipped = getShipped();
-        try {
-          decision = await decideZenonDirect(directShipped, { timeLimitMs, signal });
-        } catch (error) {
-          if (!(error instanceof TlaProverError)) throw error;
-          recordEncodingFailure(method, error);
-          continue;
-        }
-        if (decision?.verdict === "unsat" && !run.isProofOmitted) {
-          text = encodeZenon(obligation.id, directShipped);
-        }
+      const encoder = getEncoder(method.prover, launch.kind === "installed" ? launch.solver : "z3");
+      const timeLimitMs = getEnforcedLimit(method);
+      const isCaseNumbered =
+        encoder.isCaseNumbered &&
+        (sequent.context.some((hyp) => isIncompleteCaseHyp(hyp, run.incompleteCaseHyps)) ||
+          hasIncompleteCase(sequent.active));
+      const session = isCaseNumbered
+        ? await (numberedSession ??= getSession(run, index))
+        : { caseErrors: 0 };
+      const name = getTemporaryName();
+      const file = `${name}${encoder.suffix}`;
+      const chunks: string[] = [];
+      let encodingError: unknown;
+      try {
+        encoder.encode({
+          obligation,
+          sequent,
+          getShipped,
+          method,
+          session,
+          name,
+          settings: run.settings,
+          isHeaderOmitted: run.settings.onInput === undefined && launch.kind === "installed",
+          write: (text) => chunks.push(text),
+        });
+      } catch (error) {
+        encodingError = error;
       }
-      if (decision === undefined) {
-        const isCaseNumbered =
-          encoder.isCaseNumbered &&
-          (sequent.context.some((hyp) => isIncompleteCaseHyp(hyp, run.incompleteCaseHyps)) ||
-            hasIncompleteCase(sequent.active));
-        const session = isCaseNumbered
-          ? await (numberedSession ??= getSession(run, index))
-          : { caseErrors: 0 };
-        const name = getTemporaryName();
-        const file = `${name}${encoder.suffix}`;
-        const chunks: string[] = [];
-        let encodingError: unknown;
-        try {
-          encoder.encode({
-            obligation,
-            sequent,
-            getShipped,
-            method,
-            session,
-            name,
-            settings: run.settings,
-            isHeaderOmitted:
-              run.settings.onInput === undefined && run.settings.solveSmt === undefined,
-            write: (text) => chunks.push(text),
-          });
-        } catch (error) {
-          encodingError = error;
-        }
-        text = chunks.join("");
-        run.settings.onInput?.(file, text);
-        if (encodingError instanceof TlaProverError) {
-          recordEncodingFailure(method, encodingError);
-          continue;
-        }
-        if (encodingError !== undefined) throw encodingError;
-        decision =
-          method.prover === "smt" && run.settings.solveSmt
-            ? await run.settings.solveSmt(file, text, timeLimitMs)
-            : await run.decide(method.prover, text, { timeLimitMs, signal }, index);
+      const text = chunks.join("");
+      run.settings.onInput?.(file, text);
+      if (encodingError instanceof TlaProverError) {
+        recordEncodingFailure(method, encodingError);
+        continue;
       }
+      if (encodingError !== undefined) throw encodingError;
+      const decision = await solving.solve({
+        backend: method.prover,
+        launch,
+        file,
+        text,
+        timeLimitMs,
+      });
       const isProved = decision.verdict === "unsat";
       record({
         kind: "decided",
@@ -587,12 +661,15 @@ const proveWithBackends = async (
         verdict: decision.verdict,
         timeUsedMs: decision.timeUsedMs,
         ...(isProved
-          ? { proof: text === undefined ? "" : (encoder.getProof?.(method, text, decision) ?? "") }
+          ? { proof: encoder.getProof?.(method, text, decision) ?? "" }
           : decision.timeUsedMs < timeLimitMs && { note: encoder.getNote?.(decision) }),
-        ...(decision.errorOutput !== undefined && { errorOutput: decision.errorOutput }),
+        errorOutput: decision.errorOutput,
       });
       if (isProved) return getProvedReport(method.prover);
-      failures.push({ reason: `${method.prover} answered ${decision.verdict}`, isDecided: true });
+      failures.push({
+        reason: `${method.prover} ${decision.failure ?? `answered ${decision.verdict}`}`,
+        isDecided: true,
+      });
     } catch (error) {
       if (error instanceof TlaProverError) {
         record({ kind: "error", method });
@@ -633,7 +710,7 @@ export interface BackendSettings {
 
 interface ProverSettings extends BackendSettings {
   onInput?: (file: string, text: string) => void;
-  solveSmt?: (file: string, text: string, timeLimitMs: number) => Promise<Decision>;
+  smtCommand?: string;
 }
 
 const DEFAULT_SETTINGS: ProverSettings = {
@@ -650,7 +727,8 @@ interface ObligationsOptions extends Partial<ProverSettings> {
   results?: Map<string, Map<string, ProofAttempt>>;
   isFingerprinted?: (obligation: PrintedObligation) => boolean;
   isProving?: boolean;
-  isProofOmitted?: boolean;
+  directory?: string;
+  isKeepingFiles?: boolean;
 }
 
 export const proveObligations = async (
@@ -660,24 +738,23 @@ export const proveObligations = async (
   const reports: ProofReport[] = [];
   if (obligations.length === 0) return reports;
   options.signal?.throwIfAborted();
-  const workerCount = options.workers ?? 1;
-  const isParallel = workerCount > 1 && isWorkerSupported();
-  const isProving = options.isProving ?? true;
-  const pool = isParallel && isProving ? await createDecidePool(workerCount) : undefined;
-  const onAbort = () => pool?.terminate(options.signal?.reason);
-  if (pool) options.signal?.addEventListener("abort", onAbort);
+  const solving =
+    options.isProving === false
+      ? undefined
+      : (await import("./solve")).startSolving({
+          directory: options.directory,
+          isKeepingFiles: options.isKeepingFiles,
+          workers: options.workers,
+          signal: options.signal,
+        });
   const run: ProveRun = {
     running: new Map(),
     session: { caseErrors: 0 },
     results: options.results ?? new Map(),
     isFingerprinted: options.isFingerprinted ?? (() => true),
-    isProving,
-    isInProcess: !isParallel,
-    isProofOmitted: options.isProofOmitted ?? false,
+    solving,
     lastByFingerprint: new Map(),
     incompleteCaseHyps: new WeakMap(),
-    decide:
-      pool?.decide ?? (async (prover, text, decideOptions) => decide(prover, text, decideOptions)),
     settings: {
       defaultMethods: options.defaultMethods,
       stretch: options.stretch ?? DEFAULT_SETTINGS.stretch,
@@ -685,23 +762,16 @@ export const proveObligations = async (
       smtLogic: options.smtLogic ?? DEFAULT_SETTINGS.smtLogic,
       smtEncoding: options.smtEncoding ?? DEFAULT_SETTINGS.smtEncoding,
       onInput: options.onInput,
-      solveSmt: options.solveSmt,
+      smtCommand: options.smtCommand,
     },
   };
-  const limit = isParallel ? workerCount * 4 : 1;
   const tasks: Promise<ProofReport>[] = [];
-  let lastYield = Date.now();
   const reportSettled = async () => {
     while (reports.length < tasks.length && !run.running.has(reports.length)) {
       options.signal?.throwIfAborted();
       const report = await tasks[reports.length];
       reports.push(report);
       options.onReport?.(report, obligations[reports.length - 1]);
-      if (options.signal !== undefined && !isParallel && Date.now() - lastYield >= 16) {
-        // HACK: backends on this thread run synchronously, so yield to let an abort land.
-        await new Promise((resolve) => setTimeout(resolve));
-        lastYield = Date.now();
-      }
     }
   };
   try {
@@ -709,7 +779,7 @@ export const proveObligations = async (
       options.signal?.throwIfAborted();
       const warnings: ObligationWarning[] = [];
       const onWarning: Warn = (warning) => warnings.push(warning);
-      const report = proveWithBackends(obligation, index, run, options.signal, onWarning)
+      const report = proveWithBackends(obligation, index, run, onWarning)
         .catch((error: unknown) => getErrorReport(obligation, error, onWarning))
         .then((result): ProofReport => ({ ...result, warnings }));
       const settle = () => {
@@ -717,33 +787,42 @@ export const proveObligations = async (
       };
       tasks.push(report);
       run.running.set(index, report.then(settle, settle));
-      if (run.running.size >= limit) await Promise.race(run.running.values());
+      if (run.running.size >= (solving?.workers ?? 1)) await Promise.race(run.running.values());
       await reportSettled();
     }
     await Promise.all(run.running.values());
     await reportSettled();
   } finally {
-    if (pool) {
-      options.signal?.removeEventListener("abort", onAbort);
-      pool.terminate(new TlaProverError("prove stopped"));
-    }
+    solving?.stop();
+    await Promise.all(run.running.values());
+    solving?.dispose();
   }
   return reports;
 };
 
-/** Proves the theorems of a TLA+ module, or the invariants of the TypeScript program that compile() compiled into the spec it's given. */
+const checkBackends = (backends: readonly Backend[], solvers: SolverLookups) => {
+  if (backends.length === 0) throw new TlaMissingBackendError("The list of backends is empty.");
+  const missing = backends.find(
+    (backend) => (backend === "smt" ? findSmtSolver(solvers) : solvers[backend]).kind === "missing",
+  );
+  if (missing !== undefined) throw new TlaMissingBackendError(getMissingMessage(missing));
+};
+
+/** Proves the theorems of a TLA+ module, or the invariants of the TypeScript program that compile() compiled into the spec it's given, with the provers installed on this machine. */
 export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   const program = getCompiledProgram(options);
   const source =
     program === undefined
       ? options.source
       : (await import("../typescript/proof")).compileProofSpec(program).source;
+  const backends = options.backends;
+  const loadedModules = new Map<string, string>();
   const results = getObligations(
     [{ file: `${getModuleName(source)}.tla`, source }],
     (moduleName) => {
-      const loaded =
-        (program === undefined ? options.loadModule?.(moduleName) : undefined) ??
-        TLAPM_LIBRARY.get(moduleName);
+      const provided = program === undefined ? options.loadModule?.(moduleName) : undefined;
+      if (provided !== undefined) loadedModules.set(moduleName, provided);
+      const loaded = provided ?? TLAPM_LIBRARY.get(moduleName);
       return loaded === undefined ? undefined : { file: `${moduleName}.tla`, source: loaded };
     },
   );
@@ -752,10 +831,29 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
     missingProofCount: results.reduce((total, result) => total + result.summary.absent.length, 0),
     omittedProofCount: results.reduce((total, result) => total + result.summary.omitted.length, 0),
   };
+  if (backends === "tlapm") {
+    const tlapm = await import("./tlapm/delegate");
+    const reports = await tlapm.proveWithTlapm({
+      obligations,
+      modules: loadedModules.set(getModuleName(source), source),
+      rootName: getModuleName(source),
+      workers: options.workers,
+      signal: options.signal,
+    });
+    for (const report of reports) options.onObligation?.(report);
+    return { obligations: reports, ...counts };
+  }
+  if (backends !== undefined) {
+    const { findSolvers } = await import("./find-solvers");
+    checkBackends(
+      backends.map((backend) => (typeof backend === "string" ? backend : backend.name)),
+      findSolvers(process.env),
+    );
+  }
   const reports = await proveObligations(obligations, {
+    defaultMethods: backends?.map(getBackendMethod),
     workers: options.workers,
     signal: options.signal,
-    isProofOmitted: true,
     onReport: (report) => options.onObligation?.(report.obligation),
   });
   return { obligations: reports.map((report) => report.obligation), ...counts };

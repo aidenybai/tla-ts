@@ -11,7 +11,6 @@ import {
 } from "./ocaml-marshal";
 import { getBudget } from "../prep/methods";
 import { getFailureReason, isProvedAttempt, type ProofAttempt } from "../prove";
-import { BACKENDS } from "../verdict";
 
 export type FingerprintTable = Map<string, OcamlValue[]>;
 
@@ -20,7 +19,16 @@ const MAGIC_NUMBER = 20210223;
 const RECORD_SIZE = 23;
 
 const STORED_PROVERS = [
-  ...BACKENDS,
+  "zenon",
+  "isabelle",
+  "smt",
+  "z3",
+  "cvc5",
+  "yices",
+  "verit",
+  "spass",
+  "tptp",
+  "ls4",
   "cooper",
   "expandenabled",
   "expandcdot",
@@ -37,6 +45,11 @@ const PROVERS: Record<StoredProver, { field: number; tag: number; isConstant?: b
   cooper: { field: 4, tag: 3, isConstant: true },
   smt: { field: 10, tag: 8 },
   z3: { field: 11, tag: 9 },
+  cvc5: { field: 12, tag: 10 },
+  yices: { field: 13, tag: 11 },
+  verit: { field: 14, tag: 12 },
+  spass: { field: 15, tag: 14 },
+  tptp: { field: 16, tag: 15 },
   ls4: { field: 17, tag: 16 },
   expandenabled: { field: 18, tag: 6, isConstant: true },
   expandcdot: { field: 19, tag: 8, isConstant: true },

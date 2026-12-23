@@ -14,9 +14,9 @@ const loadModule = (name: string) => {
 
 const SOURCE = loadModule("HourClock_proof") ?? "";
 
-describe("prove with workers matches one thread", () => {
-  it.each([2, 3])("proves HourClock with %i workers, reporting in order", async (workers) => {
-    const sequential = await tlaTs.prove({ source: SOURCE, loadModule });
+describe("prove runs several provers at once", () => {
+  it.each([2, 3])("proves HourClock with %i workers as with one, reporting in order", async (workers) => {
+    const sequential = await tlaTs.prove({ source: SOURCE, loadModule, workers: 1 });
     const reported: number[] = [];
     const result = await tlaTs.prove({
       source: SOURCE,
@@ -58,4 +58,11 @@ describe("prove with workers matches one thread", () => {
     });
     await expect(proving).rejects.toThrow(controller.signal.reason);
   });
+});
+
+it("rejects an already cancelled proof", async () => {
+  const signal = AbortSignal.abort(new Error("cancelled"));
+  await expect(
+    tlaTs.prove({ source: "---- MODULE M ----\nTHEOREM TRUE OBVIOUS\n====", signal }),
+  ).rejects.toBe(signal.reason);
 });

@@ -1,6 +1,5 @@
-import { spawnSync } from "node:child_process";
 import { fileSystem } from "../file-system";
-import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { availableParallelism } from "node:os";
 import { TlaProofError, TlaProverError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
@@ -21,6 +20,8 @@ import {
 } from "../obligations";
 import { format, renderDoc } from "../obligations/format";
 import { printSequent, type PrinterOptions } from "../obligations/printer";
+import { findSolvers, findTlapsDirectories } from "../prover/find-solvers";
+import { quoteShellArgument } from "../prover/run-process";
 import { parseDefaultMethods, parseOcamlFloat, parseOcamlInt } from "../prover/prep/methods";
 import {
   encodeProofTheory,
@@ -33,7 +34,6 @@ import {
   type ProofAttempt,
 } from "../prover/prove";
 import { TLAPM_LIBRARY } from "../prover/tlapm-library";
-import type { Decision } from "../prover/verdict";
 import {
   getKnownResults,
   loadFingerprints,
@@ -43,6 +43,7 @@ import {
 import { formatTlcDate } from "../tlc/messages";
 import { TLAPM_COMMAND, USAGE, type ParsedArgs } from "./options";
 import { getInputPaths, isProgramPath } from "./shared";
+import { formatTlapmConfig } from "./tlapm-config";
 
 interface TlapmArgument {
   name: string;
@@ -222,12 +223,6 @@ const getArgumentError = (args: string[]) => {
   return undefined;
 };
 
-const getTlapmPaths = (environment: NodeJS.ProcessEnv) =>
-  (environment.PATH ?? "")
-    .split(delimiter)
-    .map((directory) => join(directory, "tlapm"))
-    .filter((tlapm) => fileSystem.existsSync(tlapm));
-
 const isImplicit = (path: string) =>
   !isAbsolute(path) && !path.startsWith("./") && !path.startsWith("../");
 
@@ -268,8 +263,8 @@ const createModuleReader = (
   const prefixes = [
     ".",
     ...parsed.options.flatMap((option) => (option.name === "-I" ? option.values : [])),
-    ...getTlapmPaths(process.env)
-      .map((path) => join(dirname(dirname(fileSystem.realpathSync(path))), "lib/tlapm/stdlib"))
+    ...findTlapsDirectories(process.env)
+      .map((directory) => join(directory, "stdlib"))
       .filter(fileSystem.existsSync)
       .slice(0, 1),
   ].map(getDirectoryPrefix);
@@ -308,9 +303,6 @@ const printObligationMessage = (obligation: PrintedObligation, status: string, f
     `status:${status}`,
     ...fields,
   ]);
-
-const quoteShellArgument = (argument: string) =>
-  /^[+,\-./0-9:=@A-Z_a-z]+$/.test(argument) ? argument : `'${argument.replaceAll("'", "'\\''")}'`;
 
 const STRICT_EXIT_STATUS = { failed: 10, incomplete: 11, emptyTarget: 12 };
 
@@ -460,42 +452,9 @@ interface ProvingSettings {
   backends: BackendSettings;
   printing: PrinterOptions;
   isKeepingFiles: boolean;
-  solver: string | undefined;
+  smtCommand: string | undefined;
+  signal: AbortSignal;
 }
-
-const SMT_PROOF_MARKERS = [/^unsat/m, /SPASS beiseite: Proof found/, /SZS status Theorem/];
-
-const solveWith = (
-  command: string,
-  path: string,
-  text: string,
-  timeLimitMs: number,
-  isKeepingFiles: boolean,
-): Decision => {
-  const outputPath = `${path}.out`;
-  fileSystem.writeFileSync(path, text);
-  const start = performance.now();
-  spawnSync(
-    "sh",
-    ["-c", `file=${quoteShellArgument(path)}; ${command} >${quoteShellArgument(outputPath)}`],
-    {
-      stdio: ["ignore", "inherit", "inherit"],
-      timeout: Number.isFinite(timeLimitMs) ? timeLimitMs : undefined,
-    },
-  );
-  const timeUsedMs = performance.now() - start;
-  const output = fileSystem.existsSync(outputPath)
-    ? fileSystem.readFileSync(outputPath, "utf8")
-    : "";
-  if (!isKeepingFiles)
-    for (const file of [path, outputPath]) fileSystem.rmSync(file, { force: true });
-  const isProved = SMT_PROOF_MARKERS.some((marker) => marker.test(output));
-  return {
-    verdict: isProved ? "unsat" : output.startsWith("sat") ? "sat" : "unknown",
-    output,
-    timeUsedMs,
-  };
-};
 
 const proveModule = async (
   module: ModuleObligations,
@@ -504,7 +463,7 @@ const proveModule = async (
   settings: ProvingSettings,
 ) => {
   const knownResults = getKnownResults(settings.fingerprints);
-  const solver = settings.solver;
+  const missing = new Set<string>();
   const reports = await proveObligations(module.obligations, {
     ...settings.backends,
     workers: settings.workers,
@@ -515,14 +474,17 @@ const proveModule = async (
       onInput: (file: string, text: string) =>
         fileSystem.writeFileSync(`${directory}/${file}`, text),
     }),
-    ...(solver !== undefined && {
-      solveSmt: async (file: string, text: string, timeLimitMs: number) =>
-        solveWith(solver, `${directory}/${file}`, text, timeLimitMs, settings.isKeepingFiles),
-    }),
+    directory,
+    isKeepingFiles: settings.isKeepingFiles,
+    smtCommand: settings.smtCommand,
+    signal: settings.signal,
     onReport: (report, obligation) => {
       for (const attempt of report.attempts) {
-        if (attempt.kind === "decided" && attempt.errorOutput !== undefined)
-          process.stdout.write(attempt.errorOutput);
+        if (attempt.kind === "decided") process.stdout.write(attempt.errorOutput);
+        if (attempt.kind === "missing" && !missing.has(attempt.hint)) {
+          missing.add(attempt.hint);
+          process.stderr.write(`${attempt.reason}${attempt.hint}\n`);
+        }
         if (attempt.kind === "unavailable") process.stderr.write(`${attempt.warning}\n`);
       }
       for (const warning of report.warnings) printWarning(warning, settings.isToolbox);
@@ -579,7 +541,7 @@ const DEBUG_FLAGS = new Set([
   "smarter_types",
 ]);
 
-export const runTlapm = async (args: string[]) => {
+const runTlapmUntil = async (args: string[], signal: AbortSignal) => {
   const parsed = TLAPM_COMMAND.parse(args);
   const isProcessing = !parsed.has("-N") && !parsed.has("--summary");
   const debugFlags = new Set<string>();
@@ -616,6 +578,24 @@ export const runTlapm = async (args: string[]) => {
   if (unsupported !== undefined) {
     console.error(`Error: tla tlapm does not support the tlapm option ${unsupported}.`);
     return 1;
+  }
+  const workers = Math.max(
+    1,
+    parseOcamlInt(parsed.get("--threads")?.[0] ?? "") ?? availableParallelism(),
+  );
+  const smtCommand = parsed.get("--solver")?.[0] ?? process.env.TLAPM_SMT_SOLVER;
+  const isFlattened =
+    !parsed.has("--noflatten") && ["yes", "true", undefined].includes(process.env.TLAPM_FLATTEN);
+  if (parsed.has("--config")) {
+    console.log(
+      formatTlapmConfig({
+        solvers: findSolvers(process.env),
+        smtCommand,
+        workers,
+        isFlattened,
+      }),
+    );
+    return EXIT_STATUS.success;
   }
   const files = getInputPaths(parsed.positionals)
     .map((input) => input.path)
@@ -694,10 +674,7 @@ export const runTlapm = async (args: string[]) => {
   const settings: ProvingSettings = {
     isToolbox,
     isProving: !parsed.has("--noproving"),
-    workers: Math.max(
-      1,
-      parseOcamlInt(parsed.get("--threads")?.[0] ?? "") ?? availableParallelism(),
-    ),
+    workers,
     isFingerprinted: (obligation) =>
       !parsed.has("--nofp") &&
       !(
@@ -709,9 +686,7 @@ export const runTlapm = async (args: string[]) => {
     backends: {
       defaultMethods: methods === undefined ? undefined : parseDefaultMethods(methods),
       stretch: parseOcamlFloat(parsed.get("--stretch")?.[0] ?? "1") ?? 1,
-      isFlattened:
-        !parsed.has("--noflatten") &&
-        ["yes", "true", undefined].includes(process.env.TLAPM_FLATTEN),
+      isFlattened,
       smtLogic: debugFlags.has("disable_arithmetic")
         ? "UF"
         : (parsed.get("--smt-logic")?.[0] ?? "UFNIA"),
@@ -724,7 +699,8 @@ export const runTlapm = async (args: string[]) => {
     },
     printing,
     isKeepingFiles: debugFlags.has("tempfiles"),
-    solver: parsed.get("--solver")?.[0] ?? process.env.TLAPM_SMT_SOLVER,
+    smtCommand,
+    signal,
   };
   const statuses: number[] = [];
   for (const module of modules) {
@@ -791,4 +767,18 @@ export const runTlapm = async (args: string[]) => {
     Object.values(STRICT_EXIT_STATUS).find((status) => statuses.includes(status)) ??
     EXIT_STATUS.success
   );
+};
+
+export const runTlapm = async (args: string[]) => {
+  const stopping = new AbortController();
+  const stop = (signal: NodeJS.Signals) => {
+    stopping.abort();
+    process.kill(process.pid, signal);
+  };
+  process.once("SIGINT", stop).once("SIGTERM", stop);
+  try {
+    return await runTlapmUntil(args, stopping.signal);
+  } finally {
+    process.removeListener("SIGINT", stop).removeListener("SIGTERM", stop);
+  }
 };

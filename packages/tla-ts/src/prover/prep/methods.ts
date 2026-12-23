@@ -7,18 +7,12 @@ import {
   type Sequent,
 } from "../../obligations/expression";
 import type { OldMethod, PragmaSetting } from "../../obligations/pragma";
-import type { Backend } from "../verdict";
+import type { Backend } from "../backends";
 
 type Prover =
   | Backend
-  | "yices"
-  | "cvc4"
   | "cooper"
   | "fail"
-  | "verit"
-  | "zipper"
-  | "spass"
-  | "tptp"
   | "trivial"
   | "expandenabled"
   | "expandcdot"
@@ -30,6 +24,7 @@ type Prover =
 export interface Method {
   prover: Prover;
   timeLimitMs: number;
+  isLimitExact?: boolean;
   rlimit?: number;
   tactic?: string;
 }
@@ -67,7 +62,8 @@ interface KnownProver {
 
 const SMT_PROVER: KnownProver = { prover: "smt", seconds: SMT_SECONDS, budget: "smt" };
 const Z3_PROVER: KnownProver = { prover: "z3", seconds: SMT_SECONDS, budget: "smt" };
-const CVC4_PROVER: KnownProver = { prover: "cvc4", seconds: SMT_SECONDS, budget: "time" };
+// Deviation from tlapm: it runs CVC4, which has no more releases. Its commit 451dd89 also moves these names to cvc5.
+const CVC5_PROVER: KnownProver = { prover: "cvc5", seconds: SMT_SECONDS, budget: "time" };
 const PROVERS = new Map<string, KnownProver>([
   ["zenon", { prover: "zenon", seconds: ZENON_SECONDS, budget: "time" }],
   ["isabelle", { prover: "isabelle", seconds: ISABELLE_SECONDS, budget: "time" }],
@@ -75,14 +71,15 @@ const PROVERS = new Map<string, KnownProver>([
   ["ls4", { prover: "ls4", seconds: LS4_SECONDS, budget: "time" }],
   ["z3", Z3_PROVER],
   ["smt", SMT_PROVER],
-  ["cvc3", CVC4_PROVER],
+  ["cvc3", CVC5_PROVER],
+  ["cvc5", CVC5_PROVER],
   ["cooper", { prover: "cooper", seconds: Infinity, budget: "fixed" }],
   ["fail", { prover: "fail", seconds: Infinity, budget: "fixed" }],
   ["smt2lib", SMT_PROVER],
   ["smt2z3", Z3_PROVER],
   ["smt3", SMT_PROVER],
   ["z33", Z3_PROVER],
-  ["cvc33", CVC4_PROVER],
+  ["cvc33", CVC5_PROVER],
   ["yices3", { prover: "yices", seconds: SMT_SECONDS, budget: "time" }],
   ["verit", { prover: "verit", seconds: SMT_SECONDS, budget: "time" }],
   ["zipper", { prover: "zipper", seconds: 30, budget: "time" }],
@@ -292,7 +289,8 @@ const DEFAULT_METHOD_NAMES = new Map([
   ["zenon", "zenon"],
   ["smt", "smt"],
   ["z3", "z3"],
-  ["cvc4", "cvc33"],
+  ["cvc4", "cvc5"],
+  ["cvc5", "cvc5"],
   ["yices", "yices3"],
   ["verit", "verit"],
   ["zipper", "zipper"],
@@ -316,3 +314,18 @@ export const parseDefaultMethods = (text: string) =>
       throw new TlaProverError(`--method: unknown method ${JSON.stringify(name)}`);
     return getNamedMethod({ name: known, timeout: seconds });
   });
+
+/** A backend with its own time limit instead of tlapm's default for it. */
+export interface BackendLimit {
+  name: Backend;
+  timeLimitMs: number;
+}
+
+export const getBackendMethod = (backend: Backend | BackendLimit): Method =>
+  typeof backend === "string"
+    ? getNamedMethod({ name: backend })
+    : {
+        ...getNamedMethod({ name: backend.name }),
+        timeLimitMs: backend.timeLimitMs,
+        isLimitExact: true,
+      };

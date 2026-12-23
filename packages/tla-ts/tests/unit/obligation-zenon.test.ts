@@ -29,19 +29,16 @@ describe("Zenon obligations match tlapm", () => {
     expect(() => encodeForBackend(obligations[23], "zenon", SESSION)).toThrow(TlaProverError);
   });
 
-  it("omits a direct proof but keeps the proof when saving Zenon's input", async () => {
-    const direct = await proveObligations([obligations[2]], { isProofOmitted: true });
+  it("keeps the input with the proof Zenon finds", async () => {
     const inputs: string[] = [];
-    const saved = await proveObligations([obligations[2]], {
-      isProofOmitted: true,
+    const reports = await proveObligations([obligations[2]], {
       onInput: (_file, text) => inputs.push(text),
     });
-    expect(direct[0].attempts).toMatchObject([{ kind: "decided", verdict: "unsat", proof: "" }]);
     expect(inputs).toHaveLength(1);
     expect(normalize(inputs[0])).toBe(
       normalize(readFileSync(join(FIXTURES, "Encoder-3.znn"), "utf8")),
     );
-    expect(saved[0].attempts).toMatchObject([
+    expect(reports[0].attempts).toMatchObject([
       { kind: "decided", verdict: "unsat", proof: expect.stringContaining(inputs[0]) },
     ]);
   });

@@ -2,12 +2,8 @@ import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { type ProofObligation, TlaError } from "../src";
-import type { PrintedObligation } from "../src/obligations";
 import { findMethods, type Method } from "../src/prover/prep/methods";
-import { encodeForBackend } from "../src/prover/prove";
-import { isBackend } from "../src/prover/verdict";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, writeResults } from "./corpora";
-import { createCpuLimitedRunner } from "./cpu-limit";
 import { tlaTs } from "./dist";
 import { runModuleWorkers } from "./module-workers";
 import {
@@ -37,12 +33,6 @@ type Verdict = (typeof VERDICTS)[number];
 const isDifference = (verdict: Verdict) =>
   verdict !== "agree" && verdict !== "deviation" && verdict !== "late";
 
-interface CpuProof {
-  prover: string;
-  wallMilliseconds: number;
-  cpuMilliseconds: number;
-}
-
 interface Result {
   module: string;
   id: number;
@@ -51,7 +41,6 @@ interface Result {
   actual?: string;
   reason?: string;
   backend?: string;
-  cpuProof?: CpuProof;
 }
 
 const RESULTS_PATH = join(CONFORMANCE_DIRECTORY, ".prove-results.json");
@@ -96,29 +85,6 @@ const getVerdict = (expected: ObligationRecord, actual: ProofObligation | undefi
   )
     return "prover";
   return "agree";
-};
-
-const runWithCpuLimit = createCpuLimitedRunner();
-
-const getCpuProof = async (
-  obligation: PrintedObligation,
-  method: Method,
-): Promise<CpuProof | undefined> => {
-  if (!isBackend(method.prover)) return undefined;
-  try {
-    const text = encodeForBackend(obligation, method.prover, { caseErrors: 0 });
-    const run = await runWithCpuLimit(method.timeLimitMs, method.prover, text);
-    return run.verdict === "unsat" && run.cpuMilliseconds <= method.timeLimitMs
-      ? {
-          prover: method.prover,
-          wallMilliseconds: run.wallMilliseconds,
-          cpuMilliseconds: run.cpuMilliseconds,
-        }
-      : undefined;
-  } catch (error) {
-    if (error instanceof TlaError) return undefined;
-    throw error;
-  }
 };
 
 const getBackend = (
@@ -185,15 +151,7 @@ const proveModule = async (record: ModuleProofRecord): Promise<Result[]> => {
     const actual = byId.get(result.id);
     const provers = findMethods(obligation).provers;
     const backend = getBackend(provers, expected, actual);
-    const method = provers.find((innerMethod) => innerMethod.prover === backend);
-    const cpuProof =
-      (result.verdict === "missed" || result.verdict === "prover") &&
-      expected.status === "proved" &&
-      expected.prover === backend &&
-      method
-        ? await getCpuProof(obligation, method)
-        : undefined;
-    withBackends.push({ ...result, backend, ...(cpuProof ? { cpuProof } : {}) });
+    withBackends.push({ ...result, backend });
   }
   return withBackends;
 };
@@ -212,20 +170,15 @@ const results = records.flatMap(
     })),
 );
 writeResults(RESULTS_PATH, results);
-console.log("by wall-clock time:");
 printResults(
   results,
   VERDICTS,
   ["deviation", "late", "unsound", "missed", "extra", "trivial", "absent", "prover"],
   (result) =>
-    `${result.verdict} ${result.module} #${result.id}: tlapm ${result.expected}, tla-ts ${result.actual ?? "none"}${result.reason ? ` (${result.reason})` : ""}${result.cpuProof ? ` (${result.cpuProof.prover} proves it in ${result.cpuProof.cpuMilliseconds} ms of CPU time)` : ""}`,
-);
-const byCpu = results.map((result) => (result.cpuProof ? "agree" : result.verdict));
-console.log(
-  `by CPU time: ${VERDICTS.map((verdict) => `${byCpu.filter((innerVerdict) => innerVerdict === verdict).length} ${verdict}`).join(", ")}`,
+    `${result.verdict} ${result.module} #${result.id}: tlapm ${result.expected}, tla-ts ${result.actual ?? "none"}${result.reason ? ` (${result.reason})` : ""}`,
 );
 const differences = Map.groupBy(
-  results.filter((result) => isDifference(result.verdict) && !result.cpuProof),
+  results.filter((result) => isDifference(result.verdict)),
   (result) => `${result.verdict} ${result.backend ?? "prep"}`,
 );
 for (const group of [...differences].toSorted((left, right) => right[1].length - left[1].length))
