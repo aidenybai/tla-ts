@@ -10073,4 +10073,19 @@ describe("evaluation errors match TLC", () => {
       [2, 1],
     ]);
   });
+
+  it.each([
+    ['{{"a"}, 1..2}', "3"],
+    ['{{"a"}, 2..1}', "1"],
+    ['{2..1, {"a"}}', "1"],
+    ['{1..2} \\cup {{"a"}}', "3"],
+  ])(
+    "sorts the set that TLC compares with an interval of another size as it sorts %s",
+    async (sets, element) => {
+      const result = await checkModule(`ASSUME {set \\in ${sets} : ${element} \\in set} = {}`);
+      expect(result.violation?.message ?? result.failure?.message).toContain(
+        `Attempted to compare integer ${element} with non-integer:\n"a"`,
+      );
+    },
+  );
 });
