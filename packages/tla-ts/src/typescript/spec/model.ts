@@ -3163,7 +3163,7 @@ const planModel = (
   const directory = fileName.slice(0, fileName.lastIndexOf("/") + 1);
   const shownIds = getModuleKeys(today.moduleVariables, system).map(getModuleId);
   const moduleFields = getModuleLabels(
-    today.moduleVariables.map((variables) => variables.path),
+    today.moduleVariables.map((entry) => entry.path),
     directory,
   ).flatMap((label, index) => {
     const id = shownIds[index];
