@@ -2,13 +2,15 @@ import { delimiter, dirname, join } from "node:path";
 import { fileSystem } from "../file-system";
 import { SOLVERS, type Solver, type SolverLookup, type SolverLookups } from "./backends";
 
-const IS_WINDOWS = process.platform === "win32";
-
-const EXECUTABLE_SUFFIX = IS_WINDOWS ? ".exe" : "";
+const EXECUTABLE_SUFFIX = process.platform === "win32" ? ".exe" : "";
 
 const isExecutable = (path: string) => {
-  const stats = fileSystem.statSync(path, { throwIfNoEntry: false });
-  return stats?.isFile() === true && (IS_WINDOWS || (stats.mode & 0o111) !== 0);
+  try {
+    fileSystem.accessSync(path, fileSystem.constants.X_OK);
+    return fileSystem.statSync(path).isFile();
+  } catch {
+    return false;
+  }
 };
 
 const getPathDirectories = (environment: NodeJS.ProcessEnv) =>
