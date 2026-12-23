@@ -1963,7 +1963,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       ["NaN alone", "new Map<unknown, number>([[NaN, 1]])", "[NaN |-> 1]"],
     ])("shows a Map with the keys %s as a TLA+ function", async (_keys, value, shown) => {
       const result = await checkModel(
-        `const value = ${value};\nexport const isEmpty = () => value.size === 0;\n`,
+        `const value = ${value};\nexport const clear = () => {\n  value.clear();\n};\nexport const isEmpty = () => value.size === 0;\n`,
       );
       expect(result.trace).toEqual([{ value: shown }]);
     });
