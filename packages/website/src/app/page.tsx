@@ -7,7 +7,7 @@ import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
 import {
   BlogLink,
-  BugsLink,
+  BugsButton,
   DocsLink,
   ExamplesLink,
   ProjectLinks,
@@ -24,8 +24,8 @@ import { Link } from "@/components/ui/link";
 import { bugsHead, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
-const BugMap = lazy(() =>
-  import("@/components/bug-map").then((loaded) => ({ default: loaded.BugMap })),
+const SearchableBugMap = lazy(() =>
+  import("@/components/bug-map-search").then((loaded) => ({ default: loaded.SearchableBugMap })),
 );
 
 const HomeBugMap = () => {
@@ -36,7 +36,7 @@ const HomeBugMap = () => {
     <BugMapFrame ref={frame}>
       {shouldLoad && (
         <Suspense fallback={<Spinner className="m-auto size-5 text-faint" />}>
-          <BugMap isRotating={isRotating} setIsRotating={setIsRotating} />
+          <SearchableBugMap isRotating={isRotating} setIsRotating={setIsRotating} />
         </Suspense>
       )}
     </BugMapFrame>
@@ -81,7 +81,7 @@ const Page = () => (
         <Section.Root>
           <Section.Title>{bugsHead.title}</Section.Title>
           <p className="text-pretty">{bugsHead.summary}</p>
-          <BugsLink />
+          <BugsButton />
           <HomeBugMap />
         </Section.Root>
         <Content sections={reference} />
