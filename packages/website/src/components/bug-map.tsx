@@ -22,7 +22,6 @@ const DRAG_PX = 4;
 
 interface BugMapProps {
   matches?: BugPreview[];
-  spotlight?: BugPreview;
 }
 
 interface Press {
@@ -49,8 +48,7 @@ export const BugMap = (props: BugMapProps) => {
   const plot = useMemo(() => createBugScene(props.matches), [props.matches]);
   const featured = useMemo(() => (isHydrated ? getFeaturedBugs(plot) : []), [plot, isHydrated]);
 
-  const active = hovered ?? props.spotlight;
-  const focused = active && plot.markers.has(active) ? active : undefined;
+  const focused = hovered && plot.markers.has(hovered) ? hovered : undefined;
   const markers = focused && !featured.includes(focused) ? [...featured, focused] : featured;
   const state = useMemo(
     () => ({

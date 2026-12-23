@@ -24,8 +24,8 @@ import { Link } from "@/components/ui/link";
 import { bugsHead, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
-const SearchableBugMap = lazy(() =>
-  import("@/components/bug-map-search").then((loaded) => ({ default: loaded.SearchableBugMap })),
+const BugMap = lazy(() =>
+  import("@/components/bug-map").then((loaded) => ({ default: loaded.BugMap })),
 );
 
 const HomeBugMap = () => {
@@ -35,7 +35,7 @@ const HomeBugMap = () => {
     <BugMapFrame ref={frame}>
       {shouldLoad && (
         <Suspense fallback={<Spinner className="m-auto size-5 text-faint" />}>
-          <SearchableBugMap />
+          <BugMap />
         </Suspense>
       )}
     </BugMapFrame>
