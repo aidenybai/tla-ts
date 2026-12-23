@@ -245682,12 +245682,48 @@ diff --git a/src/lexer.ts b/src/lexer.ts
     expected: "#ffffff80",
     invariant: "turnsBlackIntoAlpha",
     property:
-      "`checkGreyOverBlack` calls `toAlpha` on `#808080` with black and stores the `hexa()` text of the result. `turnsBlackIntoAlpha` requires `#ffffff80`.",
+      "`checkGreyOverBlack` removes black from midgray and expects `#ffffff80`. `checkBlueOverWhite` removes white from `#7f7fff` at half opacity. It expects `#0000ff40` and checks that the source stays `#7f7fff80`. As a control, `setGreyOpacity` sets midgray to half opacity and expects `#80808080` while the original stays `#808080ff`. `turnsBlackIntoAlpha` compares each `hexa()` result with its expected value.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkGreyOverBlack>\n/\\ tested = TRUE\n/\\ result = "TypeError"',
-    states: 2,
-    model:
-      'import color from "./package/index.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkGreyOverBlack = () => {\n  tested = true;\n  try {\n    result = color("#808080").toAlpha(color("#000000")).hexa();\n  } catch (error) {\n    if (!(error instanceof TypeError)) throw error;\n    result = "TypeError";\n  }\n};\n\nexport const turnsBlackIntoAlpha = () => !tested || result === "#ffffff80";',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkGreyOverBlack>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "#ffffff80"',
+    states: 4,
+    model: `import color from "./package/index.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const checkGreyOverBlack = () => {
+  tested = true;
+  try {
+    result = color("#808080").toAlpha(color("#000000")).hexa();
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    result = "TypeError";
+  }
+  expected = "#ffffff80";
+};
+
+export const checkBlueOverWhite = () => {
+  tested = true;
+  const blue = color("#7f7fff").alpha(0.5);
+  try {
+    result = blue.toAlpha(color("#ffffff")).hexa() + " / " + blue.hexa();
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    result = "TypeError";
+  }
+  expected = "#0000ff40 / #7f7fff80";
+};
+
+export const setGreyOpacity = () => {
+  tested = true;
+  const grey = color("#808080");
+  result = grey.alpha(0.5).hexa() + " / " + grey.hexa();
+  expected = "#80808080 / #808080ff";
+};
+
+export const turnsBlackIntoAlpha = () => !tested || result === expected;
+`,
     patch: `diff --git a/lib/plugins/toAlpha.js b/lib/plugins/toAlpha.js
 index f370d1b..da299b0 100644
 --- a/lib/plugins/toAlpha.js
@@ -258510,12 +258546,55 @@ const STUDIES_30: NpmStudy[] = [
     expected: "49 52 46 49 49 46 50 48 50 53",
     invariant: "switchShowsCalendarDate",
     property:
-      "`november` and `leapDay` format two local dates and times using the exported switch pattern. The dates differ in day, month and year. `switchShowsCalendarDate` checks all three fields. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+      "`november` and `leapDay` use the Bulgarian switch pattern to format November 14, 2025 and February 29, 2024. `yearBoundaryMonths` checks that the [month selector](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/yearAndMonth.tsx#L207-L215) still has the full names `декември` and `януари` for December and January. `monthHeading` follows the [month picker formatting code](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L337-L344) and expects `ноем. 2025`. `switchShowsCalendarDate` compares each label as decimal UTF-16 code units.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "1044 1044 46 1052 1052 46 1043 1043 1043 1043"\n/\\ expected = "49 52 46 49 49 46 50 48 50 53"',
-    states: 3,
-    model:
-      'import locale from "./module.js";\nimport format from "date-fns/format/index.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = units(format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE));\n  expected = units("14.11.2025");\n};\n\nexport const leapDay = () => {\n  tested = true;\n  result = units(format(new Date(2024, 1, 29, 12, 2), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE));\n  expected = units("29.02.2024");\n};\n\nexport const switchShowsCalendarDate = () => !tested || result === expected;\n',
+    states: 7,
+    model: `import locale from "./module.js";
+import format from "date-fns/format/index.js";
+
+function units(text: string) {
+  let encoded = "";
+  for (let i = 0; i < text.length; i++) {
+    if (i) encoded += " ";
+    encoded += String(text.charCodeAt(i));
+  }
+  return encoded;
+}
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const november = () => {
+  tested = true;
+  result = units(format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE));
+  expected = units("14.11.2025");
+};
+
+export const leapDay = () => {
+  tested = true;
+  result = units(format(new Date(2024, 1, 29, 12, 2), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE));
+  expected = units("29.02.2024");
+};
+
+export const yearBoundaryMonths = () => {
+  tested = true;
+  const months = locale.DatePicker.fullMonths;
+  result = units(months[12] + " / " + months[1]);
+  expected = units("декември / януари");
+};
+
+export const monthHeading = () => {
+  tested = true;
+  const date = new Date(2025, 10, 14);
+  const month = locale.DatePicker.months[format(date, "L")];
+  result = units(locale.DatePicker.monthText.replace("\${year}", format(date, "yyyy")).replace("\${month}", month));
+  expected = units("ноем. 2025");
+};
+
+export const switchShowsCalendarDate = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/packages/semi-ui/locale/source/bg.ts b/packages/semi-ui/locale/source/bg.ts\nindex 0e90f1e..e82dfed 100644\n--- a/packages/semi-ui/locale/source/bg.ts\n+++ b/packages/semi-ui/locale/source/bg.ts\n@@ -93,7 +93,7 @@ const local: Locale = {\n             Sun: 'нед.',\n         },\n         localeFormatToken: {\n-            FORMAT_SWITCH_DATE: 'ДД.ММ.ГГГГ',\n+            FORMAT_SWITCH_DATE: 'dd.MM.yyyy',\n         },\n     },\n     Popconfirm: {\n",
   },
@@ -260459,12 +260538,46 @@ const STUDIES_32: NpmStudy[] = [
     expected: "[[1,2],[5,9]]",
     invariant: "columnsMatch",
     property:
-      "`positiveQuantity` keeps two rows and `soldOut` keeps none. `columnsMatch` compares the full returned tuple with the two expected filtered columns.",
+      "`positiveQuantity` keeps two rows and `soldOut` keeps none. In both cases, `columnsMatch` checks the entire tuple, including its length. Like the [three-column example](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/filter-all.ts#L13-L31), `orderTotal` reads only the three columns it requested. It checks both retained rows and their total. Two units of A at 5 and three of C at 9 must still cost 37.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <positiveQuantity>\n/\\ tested = TRUE\n/\\ result = "[[1,2],[5,9],[]]"\n/\\ expected = "[[1,2],[5,9]]"',
-    states: 3,
-    model:
-      'import { filterAll } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const positiveQuantity = () => {\n  tested = true;\n  result = JSON.stringify(filterAll((x: number) => x > 0, [1, 0, 2], [5, 8, 9]));\n  expected = "[[1,2],[5,9]]";\n};\n\nexport const soldOut = () => {\n  tested = true;\n  result = JSON.stringify(filterAll((x: number) => x > 0, [0, 0], [5, 8]));\n  expected = "[[],[]]";\n};\n\nexport const columnsMatch = () => !tested || result === expected;\n',
+    states: 4,
+    model: `import { filterAll } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const positiveQuantity = () => {
+  tested = true;
+  result = JSON.stringify(filterAll((x: number) => x > 0, [1, 0, 2], [5, 8, 9]));
+  expected = "[[1,2],[5,9]]";
+};
+
+export const soldOut = () => {
+  tested = true;
+  result = JSON.stringify(filterAll((x: number) => x > 0, [0, 0], [5, 8]));
+  expected = "[[],[]]";
+};
+
+export const orderTotal = () => {
+  tested = true;
+  const [quantities, prices, items] = filterAll(
+    (x: number) => x > 0,
+    [2, 0, 3],
+    [5, 8, 9],
+    ["A", "B", "C"]
+  );
+  let total = 0;
+  for (let i = 0; i < quantities.length; i++) {
+    total += quantities[i] * prices[i];
+  }
+  result = JSON.stringify([quantities, prices, items, total]);
+  expected = '[[2,3],[5,9],["A","C"],37]';
+};
+
+export const columnsMatch = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/packages/arrays/src/filter-all.ts b/packages/arrays/src/filter-all.ts\nindex d68d3d3..e8d9f58 100644\n--- a/packages/arrays/src/filter-all.ts\n+++ b/packages/arrays/src/filter-all.ts\n@@ -38,7 +38,7 @@ export const filterAll = <A, Xs extends [A[], ...any[][]]>(\n \tpred: Predicate<A>,\n \t...xs: Xs\n ): Xs => {\n-\tconst res = <any>new Array(xs.length + 1).fill(0).map(() => []);\n+\tconst res = <any>new Array(xs.length).fill(0).map(() => []);\n \tconst a = xs[0];\n \tfor (let i = 0, n = a.length, m = xs.length; i < n; i++) {\n \t\tif (pred(a[i])) {\n",
   },
@@ -266983,12 +267096,45 @@ const STUDIES_45: NpmStudy[] = [
     expected: "Mbe.",
     invariant: "weekdayMatchesDate",
     property:
-      "`monday` and `tuesday` format consecutive January dates with `ddd`. `weekdayMatchesDate` checks each label against its Kinyarwanda abbreviation.",
+      "`monday` and `tuesday` format January 2 and 3, 2023 with `ddd`. `weekdayMatchesDate` expects `Mbe.` for Monday and `Kab.` for Tuesday. `fullMonday` and `fullTuesday` use `dddd` on those dates to check that `Kuwa Mbere` and `Kuwa Kabiri` stay intact.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monday>\n/\\ tested = TRUE\n/\\ result = "Kuw"\n/\\ expected = "Mbe."',
-    states: 3,
-    model:
-      'import dayjs from "dayjs";\nimport locale from "./module.js";\n\ndayjs.locale(locale);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monday = () => {\n  tested = true;\n  result = dayjs("2023-01-02").format("ddd");\n  expected = "Mbe.";\n};\n\nexport const tuesday = () => {\n  tested = true;\n  result = dayjs("2023-01-03").format("ddd");\n  expected = "Kab.";\n};\n\nexport const weekdayMatchesDate = () => !tested || result === expected;\n',
+    states: 5,
+    model: `import dayjs from "dayjs";
+import locale from "./module.js";
+
+dayjs.locale(locale);
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const monday = () => {
+  tested = true;
+  result = dayjs("2023-01-02").format("ddd");
+  expected = "Mbe.";
+};
+
+export const tuesday = () => {
+  tested = true;
+  result = dayjs("2023-01-03").format("ddd");
+  expected = "Kab.";
+};
+
+export const fullMonday = () => {
+  tested = true;
+  result = dayjs("2023-01-02").format("dddd");
+  expected = "Kuwa Mbere";
+};
+
+export const fullTuesday = () => {
+  tested = true;
+  result = dayjs("2023-01-03").format("dddd");
+  expected = "Kuwa Kabiri";
+};
+
+export const weekdayMatchesDate = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/src/locale/rw.js b/src/locale/rw.js\nindex 316037e..7869124 100644\n--- a/src/locale/rw.js\n+++ b/src/locale/rw.js\n@@ -4,6 +4,7 @@ import dayjs from 'dayjs'\n const locale = {\n   name: 'rw',\n   weekdays: 'Ku Cyumweru_Kuwa Mbere_Kuwa Kabiri_Kuwa Gatatu_Kuwa Kane_Kuwa Gatanu_Kuwa Gatandatu'.split('_'),\n+  weekdaysShort: 'Cyu._Mbe._Kab._Gtu._Kan._Gnu._Gnd.'.split('_'),\n   months: 'Mutarama_Gashyantare_Werurwe_Mata_Gicurasi_Kamena_Nyakanga_Kanama_Nzeri_Ukwakira_Ugushyingo_Ukuboza'.split('_'),\n   relativeTime: {\n     future: 'mu %s',\n",
   },
@@ -273994,10 +274140,10 @@ const STUDIES_54: NpmStudy[] = [
     expected: "9,3",
     invariant: "oneSlotPerVariable",
     property:
-      "`oneVariable` evaluates `3x + 3` at `x = 2` and expects `[9, 3]`. The value comes first, followed by the derivative. `twoVariables` evaluates `3x + y` at `x = 2` and `y = 3` and expects `[9, 3, 1]`. After either call, `oneSlotPerVariable` checks the entire result as a comma-separated string.",
+      "`oneVariable` evaluates `3x + 3` at `x = 2` and expects `[9, 3]`. `twoVariables` evaluates `3x + y` at `x = 2` and `y = 3` and expects `[9, 3, 1]`. For both, `oneSlotPerVariable` compares the entire result, including every derivative. `splineMidpoint` checks the four numbers the [spline example](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/examples/spline-tangent/src/index.ts#L20-L55) reads from two dot products. At `t = 0.5`, the position must stay `[50, 52.5]` and the tangent must stay `[-75, 120]`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneVariable>\n/\\ tested = TRUE\n/\\ result = "9,3,NaN"\n/\\ expected = "9,3"',
-    states: 3,
+    states: 4,
     model: `import { dot } from "./module.js";
 
 let tested = false;
@@ -274014,6 +274160,15 @@ export const twoVariables = () => {
   tested = true;
   result = String(dot([[2, 1, 0], [3, 0, 1]], [[3, 0, 0], [1, 0, 0]]));
   expected = "9,3,1";
+};
+
+export const splineMidpoint = () => {
+  tested = true;
+  const weights = [[0.125, -0.75], [0.375, -0.75], [0.375, 0.75], [0.125, 0.75]];
+  const [x, dx] = dot([[0, 0], [150, 0], [-50, 0], [100, 0]], weights);
+  const [y, dy] = dot([[10, 0], [10, 0], [100, 0], [80, 0]], weights);
+  result = String([x, y, dx, dy]);
+  expected = "50,52.5,-75,120";
 };
 
 export const oneSlotPerVariable = () => !tested || result === expected;
@@ -274535,12 +274690,42 @@ const STUDIES_55: NpmStudy[] = [
     expected: "Minim",
     invariant: "labelMatchesExtremum",
     property:
-      "`minimum` and `maximum` read the two public Romanian pivot labels. `labelMatchesExtremum` requires each one to name the operation requested.",
+      "`minimum` and `maximum` read the Romanian pivot labels. `summaryMinimum` and `summaryMaximum` read the grid summary labels from the same export. `labelMatchesExtremum` checks for `Minim` and `Maxim` in the pivot and `Min` and `Max` in the summary.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <minimum>\n/\\ tested = TRUE\n/\\ result = "Maxim"\n/\\ expected = "Minim"',
-    states: 3,
-    model:
-      'import { GridResourceStringsRO } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const minimum = () => {\n  tested = true;\n  result = GridResourceStringsRO.grid_pivot_aggregate_min;\n  expected = "Minim";\n};\n\nexport const maximum = () => {\n  tested = true;\n  result = GridResourceStringsRO.grid_pivot_aggregate_max;\n  expected = "Maxim";\n};\n\nexport const labelMatchesExtremum = () => !tested || result === expected;\n',
+    states: 5,
+    model: `import { GridResourceStringsRO } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const minimum = () => {
+  tested = true;
+  result = GridResourceStringsRO.grid_pivot_aggregate_min;
+  expected = "Minim";
+};
+
+export const maximum = () => {
+  tested = true;
+  result = GridResourceStringsRO.grid_pivot_aggregate_max;
+  expected = "Maxim";
+};
+
+export const summaryMinimum = () => {
+  tested = true;
+  result = GridResourceStringsRO.grid_summary_min;
+  expected = "Min";
+};
+
+export const summaryMaximum = () => {
+  tested = true;
+  result = GridResourceStringsRO.grid_summary_max;
+  expected = "Max";
+};
+
+export const labelMatchesExtremum = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts b/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\nindex 69a985a..1faa764 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\n@@ -164,8 +164,8 @@ export const GridResourceStringsRO: IGridResourceStrings = extendResources(\n     grid_actions_jumpDown_label: 'Sari jos',\n     grid_pivot_date_dimension_total: 'Toate Perioadele',\n     grid_pivot_aggregate_count: 'Numără',\n-    grid_pivot_aggregate_min: 'Maxim',\n-    grid_pivot_aggregate_max: 'Minim',\n+    grid_pivot_aggregate_min: 'Minim',\n+    grid_pivot_aggregate_max: 'Maxim',\n     grid_pivot_aggregate_sum: 'Sumă',\n     grid_pivot_aggregate_avg: 'Toate Perioadele',\n     grid_pivot_aggregate_date_latest: 'Ultima dată',\n",
   },
