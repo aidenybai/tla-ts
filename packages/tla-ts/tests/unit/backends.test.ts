@@ -408,7 +408,7 @@ describe("runPipeline controls the processes it starts", () => {
 
   it("kills a process at its time limit", async () => {
     const result = await runPipeline([run("echo started; exec sleep 60")], { timeLimitMs: 200 });
-    expect(result).toMatchObject({ isTimedOut: true, output: "started\n" });
+    expect(result).toMatchObject({ ending: "timed out", output: "started\n" });
     expect(result.timeUsedMs).toBeLessThan(5000);
   });
 
@@ -420,15 +420,14 @@ describe("runPipeline controls the processes it starts", () => {
 
   it("keeps an answer that Node hears of after the time limit", async () => {
     const running = runPipeline([run("echo done")], { timeLimitMs: 300 });
-    const end = performance.now() + 500;
-    while (performance.now() < end);
-    expect(await running).toMatchObject({ isTimedOut: false, output: "done\n" });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+    expect(await running).toMatchObject({ ending: "complete", output: "done\n" });
   });
 
   it("stops a command that never stops writing", async () => {
     const result = await runPipeline([run("yes")], {});
     expect(result).toMatchObject({
-      isTruncated: true,
+      ending: "cut off",
       failure: "wrote more than 268435456 bytes",
     });
   });
@@ -446,7 +445,7 @@ describe("runPipeline controls the processes it starts", () => {
       output: "input\n",
       errorOutput: "why\n",
       failure: "exited with code 3",
-      isTruncated: true,
+      ending: "cut off",
     });
   });
 

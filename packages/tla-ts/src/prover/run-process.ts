@@ -17,12 +17,13 @@ export interface ProcessOptions {
   signal?: AbortSignal;
 }
 
+export type ProcessEnding = "complete" | "timed out" | "cut off";
+
 export interface ProcessResult {
   output: string;
   errorOutput: string;
+  ending: ProcessEnding;
   failure: string | undefined;
-  isTimedOut: boolean;
-  isTruncated: boolean;
   timeUsedMs: number;
 }
 
@@ -64,7 +65,7 @@ const killGroup = (child: ChildProcess) => {
   try {
     process.kill(-child.pid, "SIGKILL");
   } catch (error) {
-    // macOS answers EPERM for a group whose processes have all exited.
+    // Node throws EPERM on macOS for a group whose processes have all exited.
     const code = getErrorCode(error);
     if (code !== "ESRCH" && code !== "EPERM") throw error;
   }
@@ -83,7 +84,7 @@ export const startCommand = (command: Command, stdin: "ignore" | "pipe") => {
     detached: !IS_WINDOWS,
     windowsHide: true,
   });
-  // What a finished command leaves running would hold its output open.
+  // Node emits close only once every process that holds the output has ended.
   child.once("exit", () => killGroup(child));
   // Node throws an EPIPE that has no listener, after a command stops before it reads all its input.
   child.stdin?.on("error", () => {});
@@ -120,8 +121,8 @@ export const supervise = async (
     stop();
   };
   // HACK: a solver can ignore its own time limit, and some take none. Node runs a due timer before it hears that a solver has answered, so stopLate waits for setImmediate.
-  const timer =
-    timeLimitMs <= MAX_TIMER_MS ? setTimeout(() => setImmediate(stopLate), timeLimitMs) : undefined;
+  const startTimer = () => setTimeout(() => setImmediate(stopLate), timeLimitMs);
+  const timer = timeLimitMs <= MAX_TIMER_MS ? startTimer() : undefined;
   options.signal?.addEventListener("abort", stop);
   try {
     options.signal?.throwIfAborted();
@@ -149,7 +150,7 @@ export const runPipeline = async (
   const children: ChildProcess[] = [];
   const output: Buffer[][] = [];
   const errorOutput: Buffer[][] = [];
-  const ending = await supervise(children, options, async (stopOverflow) => {
+  const supervision = await supervise(children, options, async (stopOverflow) => {
     for (const [index, command] of commands.entries()) {
       const child = startCommand(command, index === 0 ? "ignore" : "pipe");
       children.push(child);
@@ -165,17 +166,16 @@ export const runPipeline = async (
     });
   });
   const failures = children.map(getExitFailure);
+  const isCutOff =
+    supervision.overflow !== undefined ||
+    children.some((child) => child.signalCode !== null) ||
+    failures.slice(0, -1).some((failure) => failure !== undefined);
   return {
     output: Buffer.concat(output.flat()).toString(),
     errorOutput: Buffer.concat(errorOutput.flat()).toString(),
-    failure: ending.overflow ?? failures.find((failure) => failure !== undefined),
-    isTimedOut: ending.isTimedOut,
-    isTruncated:
-      ending.isTimedOut ||
-      ending.overflow !== undefined ||
-      children.some((child) => child.signalCode !== null) ||
-      failures.slice(0, -1).some((failure) => failure !== undefined),
-    timeUsedMs: ending.timeUsedMs,
+    ending: supervision.isTimedOut ? "timed out" : isCutOff ? "cut off" : "complete",
+    failure: supervision.overflow ?? failures.find((failure) => failure !== undefined),
+    timeUsedMs: supervision.timeUsedMs,
   };
 };
 

@@ -10,7 +10,7 @@ import {
 } from "./run-process";
 import { openSolverPool } from "./solver-pool";
 
-export type SolverLaunch = InstalledSolver | { kind: "shell"; command: string };
+type SolverLaunch = InstalledSolver | { kind: "shell"; command: string };
 
 interface SolveRequest {
   backend: Backend;
@@ -36,6 +36,12 @@ const getCommands = (launch: SolverLaunch, path: string): Command[] =>
         environment: command.getEnvironment?.(launch.paths[index]),
       }));
 
+const getSession = (request: SolveRequest): Command | undefined => {
+  if (request.launch.kind === "shell" || request.isIsolated) return undefined;
+  const args = SOLVERS[request.launch.solver].sessionArguments;
+  return args && { path: request.launch.paths[0], args };
+};
+
 const getFirstLine = (text: string) => /\S.{0,499}/.exec(text)?.[0];
 
 // Isabelle prints its errors after "***", below a banner and the theories it loads.
@@ -57,37 +63,30 @@ export const startSolving = (options: SolvingOptions) => {
       timeLimitMs: request.timeLimitMs,
       signal: AbortSignal.any([workspace.signal, request.signal]),
     };
-    const args =
-      request.launch.kind === "shell" || request.isIsolated
-        ? undefined
-        : SOLVERS[request.launch.solver].sessionArguments;
-    return request.launch.kind === "shell" || args === undefined
+    const session = getSession(request);
+    return session === undefined
       ? runPipeline(
           getCommands(request.launch, workspace.writeFile(request.file, request.text)),
           processOptions,
         )
-      : askPool(
-          { path: request.launch.paths[0], args },
-          request.text.replace(/\(exit\)\n$/, ""),
-          processOptions,
-        );
+      : askPool(session, request.text.replace(/\(exit\)\n$/, ""), processOptions);
   };
   const solve = async (request: SolveRequest): Promise<Decision> => {
     const result = await run(request);
-    const verdict = result.isTruncated ? "unknown" : getVerdict(request.backend, result.output);
+    const verdict =
+      result.ending === "complete" ? getVerdict(request.backend, result.output) : "unknown";
     return {
       verdict,
       output: result.output,
       errorOutput: result.errorOutput,
-      failure: result.isTimedOut
-        ? `timed out after ${request.timeLimitMs / 1000} s`
-        : verdict === "unknown" && result.failure !== undefined
-          ? describeFailure(result)
-          : undefined,
-      isRepeatable: result.isTimedOut || !result.isTruncated,
-      timeUsedMs: result.isTimedOut
-        ? Math.max(result.timeUsedMs, request.timeLimitMs)
-        : result.timeUsedMs,
+      ending: result.ending,
+      failure:
+        result.ending === "timed out"
+          ? `timed out after ${request.timeLimitMs / 1000} s`
+          : verdict === "unknown" && result.failure !== undefined
+            ? describeFailure(result)
+            : undefined,
+      timeUsedMs: result.timeUsedMs,
     };
   };
   return {

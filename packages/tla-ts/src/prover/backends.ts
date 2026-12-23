@@ -1,17 +1,22 @@
+import type { ProcessEnding } from "./run-process";
+
 /** The provers tla-ts can run, under the names tlapm gives them. "smt" is the first installed SMT solver, "spass" is SPASS, "tptp" is E and "zipper" is Zipperposition. */
 export type Backend = "smt" | Solver;
 
-export type Solver =
-  | "z3"
-  | "cvc5"
-  | "verit"
-  | "yices"
-  | "zenon"
-  | "isabelle"
-  | "ls4"
-  | "spass"
-  | "tptp"
-  | "zipper";
+const SOLVER_NAMES = [
+  "z3",
+  "cvc5",
+  "verit",
+  "yices",
+  "zenon",
+  "isabelle",
+  "ls4",
+  "spass",
+  "tptp",
+  "zipper",
+] as const;
+
+export type Solver = (typeof SOLVER_NAMES)[number];
 
 export type Verdict = "unsat" | "sat" | "unknown";
 
@@ -20,11 +25,11 @@ export interface Decision {
   output: string;
   errorOutput: string;
   failure?: string;
-  isRepeatable: boolean;
+  ending: ProcessEnding;
   timeUsedMs: number;
 }
 
-export interface SolverCommand {
+interface SolverCommand {
   executable: string;
   getArguments: (path: string, executablePath: string) => string[];
   getEnvironment?: (executablePath: string) => Record<string, string>;
@@ -184,19 +189,7 @@ export const findSmtSolver = (lookups: SolverLookups): SolverLookup =>
   SMT_SOLVERS.map((solver) => lookups[solver]).find((lookup) => lookup.kind === "installed") ??
   lookups.z3;
 
-export const BACKENDS: readonly Backend[] = [
-  "smt",
-  "z3",
-  "cvc5",
-  "verit",
-  "yices",
-  "zenon",
-  "isabelle",
-  "ls4",
-  "spass",
-  "tptp",
-  "zipper",
-];
+export const BACKENDS: readonly Backend[] = ["smt", ...SOLVER_NAMES];
 
 export const isBackend = (prover: string): prover is Backend =>
   BACKENDS.some((backend) => backend === prover);

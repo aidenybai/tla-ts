@@ -30,7 +30,7 @@ const askSession = async (
   child.once("close", answering.resolve);
   child.once("error", fail);
   const streams: ReturnType<typeof readStream>[] = [];
-  const ending = await supervise([child], options, (stopOverflow) => {
+  const supervision = await supervise([child], options, (stopOverflow) => {
     streams.push(
       readStream(child.stdout, stopOverflow, checkAnswer),
       readStream(child.stderr, stopOverflow),
@@ -45,16 +45,19 @@ const askSession = async (
   const end = output.indexOf(marker);
   const answer = end === -1 ? output : output.slice(0, end).replace(/"$/, "");
   const failure =
-    ending.overflow ??
+    supervision.overflow ??
     (end === -1 ? getExitFailure(child) : undefined) ??
     (/^\(error /m.test(answer) ? "reported an error" : undefined);
   return {
     output: answer,
     errorOutput,
+    ending: supervision.isTimedOut
+      ? "timed out"
+      : end === -1 && child.exitCode !== 0
+        ? "cut off"
+        : "complete",
     failure,
-    isTimedOut: ending.isTimedOut,
-    isTruncated: end === -1 && child.exitCode !== 0,
-    timeUsedMs: ending.timeUsedMs,
+    timeUsedMs: supervision.timeUsedMs,
   };
 };
 
@@ -69,12 +72,12 @@ export const openSolverPool = (signal: AbortSignal) => {
     const waitingChild = waiting.pop();
     const ask = async (child: ChildProcess) => {
       const result = await askSession(child, script, options);
-      if (result.isTruncated) stopChild(child);
+      if (result.ending !== "complete") stopChild(child);
       else if (isRunning(child)) idle.get(command.path)?.push(child);
       return result;
     };
     const result = waitingChild && (await ask(waitingChild));
-    return result === undefined || (result.isTruncated && !result.isTimedOut)
+    return result === undefined || result.ending === "cut off"
       ? ask(startCommand(command, "pipe"))
       : result;
   };

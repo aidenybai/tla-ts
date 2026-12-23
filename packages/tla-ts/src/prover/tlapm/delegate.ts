@@ -43,14 +43,14 @@ const getResult = (
   const proved = messages.find((message) => message.get("status") === "proved");
   if (proved !== undefined)
     return makeProofObligation(obligation, {
-      status: "proved" as const,
+      status: "proved",
       prover: proved.get("prover") ?? "tlapm",
     });
   if (messages.some((message) => message.get("status") === "trivial"))
-    return makeProofObligation(obligation, { status: "trivial" as const });
+    return makeProofObligation(obligation, { status: "trivial" });
   const failed = messages.filter((message) => message.get("status") === "failed");
   return makeProofObligation(obligation, {
-    status: "failed" as const,
+    status: "failed",
     reason:
       failed.length === 0
         ? `tlapm ${failure ?? "stopped"} before it finished this obligation`

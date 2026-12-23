@@ -10,7 +10,7 @@ import {
   type OcamlValue,
 } from "./ocaml-marshal";
 import { getBudget } from "../prep/methods";
-import { getFailureReason, isProvedAttempt, type ProofAttempt } from "../prove";
+import { getFailureReason, isProvedAttempt, type ProofAttempt } from "../results";
 
 export type FingerprintTable = Map<string, OcamlValue[]>;
 

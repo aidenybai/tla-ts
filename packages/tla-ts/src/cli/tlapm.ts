@@ -26,13 +26,11 @@ import { parseDefaultMethods, parseOcamlFloat, parseOcamlInt } from "../prover/p
 import {
   encodeProofTheory,
   formatNormalized,
-  getFailureReason,
-  isProvedAttempt,
   proveObligations,
   TLAPM_VERSION,
   type BackendSettings,
-  type ProofAttempt,
 } from "../prover/prove";
+import { getFailureReason, isProvedAttempt, type ProofAttempt } from "../prover/results";
 import { TLAPM_LIBRARY } from "../prover/tlapm-library";
 import {
   getKnownResults,

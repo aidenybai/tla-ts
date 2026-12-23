@@ -23,8 +23,8 @@ import {
   type Decision,
   type Solver,
   type SolverLookups,
-  type Verdict,
 } from "./backends";
+import { createSlots, openCascade, type Slots } from "./cascade";
 import { encodeIsabelle, encodeIsabelleTheory } from "./isabelle/encode";
 import { processObligation } from "./prep/action";
 import { getFingerprint, getIsabelleFingerprint } from "./prep/fingerprint";
@@ -44,7 +44,13 @@ import {
   type Method,
 } from "./prep/methods";
 import { encodePtl } from "./ptl/encode";
-import { createSlots } from "./slots";
+import {
+  getFailureReason,
+  isProvedAttempt,
+  openObligationResults,
+  type ProofAttempt,
+  type ResultTable,
+} from "./results";
 import { encodeSmt } from "./smt/encode";
 import { convertToTptp } from "./smt/tptp";
 import type { EncodingSession, SmtEncoding } from "./smt/rewrite";
@@ -94,26 +100,6 @@ export interface ProveOptions {
   cache?: string | false;
 }
 
-export type ProofAttempt =
-  | {
-      kind: "decided";
-      method: Method;
-      verdict: Verdict;
-      timeUsedMs: number;
-      proof?: string;
-      note?: string;
-      errorOutput: string;
-    }
-  | { kind: "error"; method: Method }
-  | { kind: "refused" | "unencoded"; method: Method; reason: string }
-  // Cooper's method, which tlapm warns it no longer has.
-  | { kind: "unavailable"; method: Method; warning: string; shipped: string }
-  | { kind: "skipped"; method: Method; reason: string }
-  | { kind: "missing"; method: Method; reason: string; hint: string }
-  | { kind: "cached"; method: Method; isProved: boolean; reason?: string }
-  | { kind: "stored"; method: Method; isLegacy: boolean; isProved: boolean; reason?: string }
-  | { kind: "reused"; method: Method; isProved: boolean; reason?: string; shipped?: string };
-
 interface ProofResult {
   obligation: ProofObligation;
   attempts: ProofAttempt[];
@@ -143,30 +129,20 @@ interface MethodFailure {
 }
 
 interface Attempted {
-  attempt?: ProofAttempt;
+  attempt: ProofAttempt;
   failure?: MethodFailure;
-  isRepeatable?: boolean;
 }
-
-interface Spare {
-  attempting: Promise<Attempted>;
-  isHoldingSlot: boolean;
-}
-
-const STORED_ATTEMPTS = new Set<ProofAttempt["kind"]>(["decided", "unencoded", "unavailable"]);
-
-const SPARE_DELAY_MS = 500;
 
 type Solving = ReturnType<typeof import("./solve").startSolving>;
 
 interface ProveRun {
   running: Map<number, Promise<void>>;
   session: EncodingSession;
-  results: Map<string, Map<string, ProofAttempt>>;
+  results: ResultTable;
   isFingerprinted: (obligation: PrintedObligation) => boolean;
   lastByFingerprint: Map<string, number>;
   solving: Solving | undefined;
-  slots: ReturnType<typeof createSlots>;
+  slots: Slots;
   cache: ReturnType<typeof import("./proof-cache").openProofCache> | undefined;
   settings: ProverSettings;
 }
@@ -317,43 +293,29 @@ const getTemporaryName = () =>
 
 const getModuleName = (source: string) => /-{4,}\s*MODULE\s+(\w+)/.exec(source)?.[1] ?? "Main";
 
-export const makeProofObligation = <Extra extends object>(
+type ProofOutcome =
+  | Pick<ProvedObligation, "status" | "prover">
+  | Pick<TrivialObligation, "status">
+  | Pick<UnprovedObligation, "status" | "reason">;
+
+export const makeProofObligation = (
   obligation: PrintedObligation,
-  extra: Extra,
-): ObligationBase & Extra => ({
+  outcome: ProofOutcome,
+): ProofObligation => ({
   id: obligation.id,
   location: formatLocus(obligation.locus),
   get text() {
     return obligation.text;
   },
-  ...extra,
+  ...outcome,
 });
 
 const getUnprovedReport = (
   obligation: PrintedObligation,
-  status: "failed" | "unsupported",
+  status: UnprovedObligation["status"],
   reason: string,
   attempts: ProofAttempt[] = [],
 ): ProofResult => ({ obligation: makeProofObligation(obligation, { status, reason }), attempts });
-
-export const isProvedAttempt = (attempt: ProofAttempt) =>
-  attempt.kind === "decided"
-    ? attempt.verdict === "unsat"
-    : "isProved" in attempt && attempt.isProved;
-
-export const getFailureReason = (attempt: ProofAttempt) => {
-  switch (attempt.kind) {
-    case "decided":
-      if (attempt.verdict === "unsat") return undefined;
-      return attempt.timeUsedMs >= getEnforcedLimit(attempt.method) ? "timeout" : "false";
-    case "error":
-      return "false";
-    case "unavailable":
-      return undefined;
-    default:
-      return attempt.reason;
-  }
-};
 
 export const formatNormalized = (
   obligation: PrintedObligation,
@@ -426,7 +388,6 @@ const attemptMethod = async (
     attempt: { kind: "skipped", method, reason },
     failure: { reason, isDecided: false },
   });
-  if (method.prover === "fail") return { failure: { reason: "the fail method", isDecided: true } };
   if (method.prover === "cooper") {
     const warning = "Cooper's method is not available any more.\n";
     return {
@@ -481,14 +442,13 @@ const attemptMethod = async (
     };
   }
   const text = saveInput();
-  const timeLimitMs = getEnforcedLimit(method);
   try {
     const decision = await solving.solve({
       backend: method.prover,
       launch,
       file,
       text,
-      timeLimitMs,
+      timeLimitMs: getEnforcedLimit(method),
       isIsolated: method.rlimit !== undefined,
       signal,
     });
@@ -499,13 +459,13 @@ const attemptMethod = async (
         kind: "decided",
         method,
         verdict: decision.verdict,
+        ending: decision.ending,
         timeUsedMs: decision.timeUsedMs,
         ...(isProved
           ? { proof: encoder.getProof?.(method, text, decision) ?? "" }
-          : decision.timeUsedMs < timeLimitMs && { note: encoder.getNote?.(decision) }),
+          : { note: encoder.getNote?.(decision) }),
         errorOutput: decision.errorOutput,
       },
-      isRepeatable: decision.isRepeatable,
       ...(!isProved && {
         failure: {
           reason: `${method.prover} ${decision.failure ?? `answered ${decision.verdict}`}`,
@@ -543,44 +503,18 @@ const proveWithBackends = async (
   const earlier = run.lastByFingerprint.get(fingerprint.key);
   run.lastByFingerprint.set(fingerprint.key, index);
   await (earlier === undefined ? undefined : run.running.get(earlier));
+  const results = openObligationResults({
+    fingerprint,
+    isFingerprinted: run.isFingerprinted(obligation),
+    table: run.results,
+    cache: run.cache,
+  });
   const attempts: ProofAttempt[] = [];
   const failures: MethodFailure[] = [];
   const getProvedReport = (prover: string): ProofResult => ({
-    obligation: makeProofObligation(obligation, { status: "proved" as const, prover }),
+    obligation: makeProofObligation(obligation, { status: "proved", prover }),
     attempts,
   });
-  const findCached = (method: Method): ProofAttempt | undefined => {
-    const found =
-      run.cache?.find(fingerprint.key, method) ??
-      (fingerprint.failureKey ? run.cache?.find(fingerprint.failureKey, method) : undefined);
-    return (
-      found && {
-        kind: "cached",
-        method,
-        isProved: found.failure === undefined,
-        reason: found.failure,
-      }
-    );
-  };
-  const getPrior = (method: Method) => {
-    if (!run.isFingerprinted(obligation)) {
-      run.results.delete(fingerprint.key);
-      if (fingerprint.failureKey) run.results.delete(fingerprint.failureKey);
-    }
-    const prior =
-      run.results.get(fingerprint.key)?.get(method.prover) ??
-      (fingerprint.failureKey
-        ? run.results.get(fingerprint.failureKey)?.get(method.prover)
-        : undefined);
-    if (
-      prior?.kind === "stored" &&
-      prior.isLegacy &&
-      (fingerprint.legacyResults === "none" ||
-        (fingerprint.legacyResults === "failures" && prior.isProved))
-    )
-      return undefined;
-    return prior && prior.method.tactic === method.tactic ? prior : findCached(method);
-  };
   const reuse = (prior: ProofAttempt, shipped = "shipped" in prior ? prior.shipped : undefined) =>
     attempts.push({
       kind: "reused",
@@ -589,14 +523,11 @@ const proveWithBackends = async (
       reason: getFailureReason(prior),
       shipped,
     });
-  const getResultKey = (attempt: ProofAttempt) =>
-    fingerprint.failureKey && !isProvedAttempt(attempt) ? fingerprint.failureKey : fingerprint.key;
-  const record = (attempt: ProofAttempt) => {
-    attempts.push(attempt);
-    const key = getResultKey(attempt);
-    run.results.set(key, (run.results.get(key) ?? new Map()).set(attempt.method.prover, attempt));
+  const record = (attempted: Attempted) => {
+    attempts.push(attempted.attempt);
+    results.add(attempted.attempt, attempted.failure?.reason);
   };
-  const firstPrior = getPrior(methods.provers[0]);
+  const firstPrior = results.find(methods.provers[0]);
   if (firstPrior && isProvedAttempt(firstPrior)) {
     reuse(firstPrior);
     return getProvedReport(firstPrior.method.prover);
@@ -613,9 +544,11 @@ const proveWithBackends = async (
     const prover = FAILING_FRONTENDS.find((name) => methods.frontends.has(name));
     if (prover === undefined) throw expanded;
     record({
-      kind: "refused",
-      method: { prover, timeLimitMs: Infinity },
-      reason: expanded.message,
+      attempt: {
+        kind: "refused",
+        method: { prover, timeLimitMs: Infinity },
+        reason: expanded.message,
+      },
     });
     // tlapm's Prep.ship goes on with the obligation normalize_expand left, whose goal is FALSE.
     const falsified: Sequent = {
@@ -624,11 +557,11 @@ const proveWithBackends = async (
     };
     if (obligation.kind.kind === "Support" && isTrivial(falsified))
       return {
-        obligation: makeProofObligation(obligation, { status: "trivial" as const }),
+        obligation: makeProofObligation(obligation, { status: "trivial" }),
         attempts,
       };
     for (const method of methods.provers) {
-      const prior = method === methods.provers[0] ? firstPrior : getPrior(method);
+      const prior = method === methods.provers[0] ? firstPrior : results.find(method);
       if (prior && isProvedAttempt(prior)) {
         reuse(prior);
         return getProvedReport(method.prover);
@@ -648,9 +581,9 @@ const proveWithBackends = async (
   }
   const sequent = expanded;
   if (obligation.kind.kind === "Support" && isTrivial(sequent)) {
-    run.results.set(fingerprint.key, run.results.get(fingerprint.key) ?? new Map());
+    results.addTrivial();
     return {
-      obligation: makeProofObligation(obligation, { status: "trivial" as const }),
+      obligation: makeProofObligation(obligation, { status: "trivial" }),
       attempts,
     };
   }
@@ -659,37 +592,23 @@ const proveWithBackends = async (
     if (shipped === undefined) shipped = shipFirstOrder(sequent, run.settings);
     return shipped;
   };
-  const finished = new AbortController();
-  const tried = new Set<Method>();
-  const spares = new Map<Method, Spare>();
-  const attempt = (method: Method, solving: Solving) =>
-    attemptMethod(
-      { obligation, sequent, getShipped, method, session: run.session, settings: run.settings },
-      solving,
-      finished.signal,
-    );
-  const freeSlot = (spare: Spare) => {
-    if (spare.isHoldingSlot) run.slots.release();
-    spare.isHoldingSlot = false;
-  };
-  const startSpares = async (solving: Solving) => {
-    for (const method of methods.provers.slice(1)) {
-      await run.slots.take("spare");
-      if (finished.signal.aborted || tried.has(method) || getPrior(method)) run.slots.release();
-      else {
-        const spare = { attempting: attempt(method, solving), isHoldingSlot: true };
-        spares.set(method, spare);
-        const free = () => freeSlot(spare);
-        spare.attempting.then(free, free);
-      }
-    }
-  };
   const solving = run.solving;
-  // HACK: most obligations end sooner, and starting another prover for each would slow the rest down.
-  const timer = solving && setTimeout(() => void startSpares(solving), SPARE_DELAY_MS);
+  const cascade =
+    solving &&
+    openCascade({
+      slots: run.slots,
+      steps: methods.provers,
+      shouldStart: (method) => results.find(method) === undefined,
+      start: (method, signal) =>
+        attemptMethod(
+          { obligation, sequent, getShipped, method, session: run.session, settings: run.settings },
+          solving,
+          signal,
+        ),
+    });
   try {
     for (const method of methods.provers) {
-      const prior = getPrior(method);
+      const prior = results.find(method);
       if (prior && isProvedAttempt(prior)) {
         reuse(prior);
         return getProvedReport(method.prover);
@@ -705,25 +624,20 @@ const proveWithBackends = async (
         });
         continue;
       }
-      if (solving === undefined) continue;
+      if (cascade === undefined) continue;
       if (method.prover === "trivial")
         return getUnprovedReport(obligation, "failed", "the trivial method", attempts);
-      tried.add(method);
-      const spare = spares.get(method);
-      if (spare) freeSlot(spare);
-      const attempted = await (spare?.attempting ?? attempt(method, solving));
-      if (attempted.attempt && attempted.isRepeatable)
-        run.cache?.add(getResultKey(attempted.attempt), method, attempted.failure?.reason);
-      if (attempted.attempt) {
-        if (STORED_ATTEMPTS.has(attempted.attempt.kind)) record(attempted.attempt);
-        else attempts.push(attempted.attempt);
+      if (method.prover === "fail") {
+        failures.push({ reason: "the fail method", isDecided: true });
+        continue;
       }
+      const attempted = await cascade.run(method);
+      record(attempted);
       if (attempted.failure === undefined) return getProvedReport(method.prover);
       failures.push(attempted.failure);
     }
   } finally {
-    clearTimeout(timer);
-    finished.abort();
+    cascade?.close();
   }
   return getUnprovedReport(
     obligation,
@@ -770,7 +684,7 @@ interface ObligationsOptions extends Partial<ProverSettings> {
   workers?: number;
   signal?: AbortSignal;
   onReport?: (report: ProofReport, obligation: PrintedObligation) => void;
-  results?: Map<string, Map<string, ProofAttempt>>;
+  results?: ResultTable;
   isFingerprinted?: (obligation: PrintedObligation) => boolean;
   isProving?: boolean;
   cacheDirectory?: string;

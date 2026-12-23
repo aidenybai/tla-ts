@@ -76,7 +76,9 @@ const describe = (timing: Timing) =>
 console.log(`modules: ${timings.length}`);
 const getTotal = (key: "wall" | "warm" | "cpu" | "tlapm") =>
   formatSeconds(timings.reduce((total, timing) => total + timing[key], 0));
-console.log(`total: ${getTotal("wall")}, warm ${getTotal("warm")}, CPU ${getTotal("cpu")}, tlapm ${getTotal("tlapm")}`);
+console.log(
+  `total: ${getTotal("wall")}, warm ${getTotal("warm")}, CPU ${getTotal("cpu")}, tlapm ${getTotal("tlapm")}`,
+);
 console.log(
   `median per module: ${formatSeconds(getMedian(timings.map((timing) => timing.wall)))}, CPU ${formatSeconds(getMedian(timings.map((timing) => timing.cpu)))}`,
 );

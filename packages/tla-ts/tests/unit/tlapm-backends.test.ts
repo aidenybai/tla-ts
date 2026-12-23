@@ -115,12 +115,14 @@ it.each([
   writeFileSync(join(directory, "z3"), `#!/bin/sh\necho $$ > ${directory}/pid\nsleep 60\n`, {
     mode: 0o755,
   });
-  const { child, solver } = await runUntilSolving(directory, args);
-  child.kill("SIGTERM");
-  await once(child, "exit");
-  expect(child.signalCode).toBe("SIGTERM");
+  const run = await runUntilSolving(directory, args);
+  run.child.kill("SIGTERM");
+  await once(run.child, "exit");
+  expect(run.child.signalCode).toBe("SIGTERM");
   await expect
-    .poll(() => spawnSync("ps", ["-o", "stat=", "-p", String(solver)], { encoding: "utf8" }).stdout)
+    .poll(
+      () => spawnSync("ps", ["-o", "stat=", "-p", String(run.solver)], { encoding: "utf8" }).stdout,
+    )
     .toMatch(/^(Z.*\n)?$/);
   expect(readdirSync(directory).filter((name) => name.startsWith("tla-ts-"))).toEqual([]);
 });

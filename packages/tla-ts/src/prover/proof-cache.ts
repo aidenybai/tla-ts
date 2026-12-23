@@ -86,7 +86,7 @@ export const openProofCache = (directory: string, solvers: SolverLookups) => {
       const result = failure === undefined ? "proved" : `failed ${getBudget(method)} ${failure}`;
       try {
         fileSystem.mkdirSync(directory, { recursive: true });
-        // A line that an interrupted run left unfinished ends at the first newline.
+        // Node can stop halfway through a line, so each result starts on a new one.
         fileSystem.appendFileSync(path, `\n${key} ${result}`);
       } catch (error) {
         if (getErrorCode(error) === undefined) throw error;
