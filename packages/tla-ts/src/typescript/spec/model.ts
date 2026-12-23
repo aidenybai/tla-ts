@@ -1795,7 +1795,7 @@ const planModel = (
   const notes = [...today.notes];
   const getTestedElements = (collections: readonly TestedCollection[]) => {
     const name = `$tlaTsGuard${appended.length}`;
-    const [first] = collections;
+    const first = collections[0];
     if (collections.length === 1 && !first.isArray && ts.isIdentifier(first.expression)) {
       appended.push(`const ${name} = () => ${first.expression.text};`);
       entries.add(name);
