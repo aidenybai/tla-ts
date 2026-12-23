@@ -34,8 +34,14 @@ const getCommands = (launch: SolverLaunch, path: string): Command[] =>
 
 const getFirstLine = (text: string) => /\S.*/.exec(text)?.[0];
 
+// Isabelle prints its errors after "***", below a banner and the theories it loads.
+const ISABELLE_ERROR = /^\*{3} (.*?)(?: \(line .*)?:?$/m;
+
 const describeFailure = (result: ProcessResult) => {
-  const detail = getFirstLine(result.errorOutput) ?? getFirstLine(result.output);
+  const detail =
+    getFirstLine(result.errorOutput) ??
+    ISABELLE_ERROR.exec(result.output)?.[1] ??
+    getFirstLine(result.output);
   return `${result.failure}${detail === undefined ? "" : `: ${detail}`}`;
 };
 
