@@ -740,6 +740,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
       if (type === "lobject") return getProperty(shapes, args[0], args[1]);
+      if (type === "string") return undefined;
       const length =
         type === "larray" && valuesEqual(args[1], lengthUnits)
           ? getList(getField(args[0], FIELDS.elems))?.length
@@ -782,6 +783,19 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       }
       return type === undefined || getType(args[1]) === undefined ? undefined : createBail(shapes);
     }),
+    defineValues("LRead", 3, (args) => {
+      const type = getType(args[0]);
+      if (type === "lobject" && getType(args[1]) === "string") {
+        const values = getField(args[0], FIELDS.vals);
+        const key = getField(args[1], FIELDS.value);
+        return key !== undefined && isFunctionValue(values) ? getEntry(values, key) : undefined;
+      }
+      if (type !== "larray") return undefined;
+      const elements = getList(getField(args[0], FIELDS.elems));
+      if (elements === undefined) return undefined;
+      const int = getInt(args[1]);
+      return int === undefined ? undefined : elements[int];
+    }),
     defineValues("LArith", 3, (args) => {
       const left = getInt(args[1]);
       const right = getInt(args[2]);
@@ -791,7 +805,10 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
       if (leftType === "number" && rightType === "number") return undefined;
-      return args[0] === "+" && leftType === "string" && rightType === "string"
+      return args[0] === "+" &&
+        (leftType === "string" || rightType === "string") &&
+        PRIMITIVES.has(leftType) &&
+        PRIMITIVES.has(rightType)
         ? undefined
         : createBail(shapes);
     }),
@@ -805,7 +822,9 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
-      return leftType === "number" && rightType === "number" ? undefined : createBail(shapes);
+      return leftType === rightType && (leftType === "number" || leftType === "string")
+        ? undefined
+        : createBail(shapes);
     }),
     defineValues("LStrict", 2, (args) => {
       const leftType = getType(args[0]);
