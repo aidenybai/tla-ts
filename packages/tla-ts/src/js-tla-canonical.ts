@@ -2611,37 +2611,79 @@ const areSameEdges = (refs: number[], edges: Int32Array) =>
 
 const CAPTURES_OF_STATE = new Set<FrameArg>(["result", "binding", "index", "list", "callee"]);
 
-export const emptyCapturedStates = (state: Value, environment: Environment) => {
-  const empty = createModelValue("Empty");
-  const captureChanges = { s: () => empty };
-  const framesChange = {
-    frames: (frames: Value) =>
-      mapTuple(frames, (frame) => {
-        const kinds = getFrameKinds(frame, environment);
-        return except(frame, {
-          args: (args) =>
-            mapTuple(args, (argument, index) =>
-              CAPTURES_OF_STATE.has(kinds[index]) ? except(argument, captureChanges) : argument,
-            ),
-        });
-      }),
-  };
-  const slotsChanges = {
-    ...framesChange,
-    data: (data: Value) => (isRecordValue(data) ? except(data, framesChange) : data),
-  };
-  const objectChanges = {
-    slots: (slots: Value) => (isRecordValue(slots) ? except(slots, slotsChanges) : slots),
-  };
-  const heapChanges = {
-    pages: (pages: Value) =>
-      mapTuple(pages, (page) =>
-        mapTuple(isCanonicalPage(page) ? createTuple(page.range) : page, (object) =>
-          except(object, objectChanges),
+const mapTuplePairs = (
+  native: Value,
+  tla: Value,
+  change: (native: Value, tla: Value, index: number) => Value,
+) => {
+  const elements = isCanonicalPage(native) ? native.range : getList(native);
+  const others = isCanonicalPage(tla) ? createTuple(tla.range) : tla;
+  return elements.length === getList(others).length
+    ? mapTuple(others, (inner, index) => change(elements[index], inner, index))
+    : tla;
+};
+
+export const alignCapturedStates = (
+  native: Value,
+  tla: Value,
+  environment: Environment,
+  onEmptied: () => void,
+): Value => {
+  const alignCapture = (nativeArg: Value, tlaArg: Value) =>
+    except(tlaArg, {
+      s: (state) => {
+        const captured = get(nativeArg, FIELDS.s);
+        if (isModelValue(state, "Empty")) return state;
+        if (!isModelValue(captured, "Empty")) {
+          return alignCapturedStates(captured, state, environment, onEmptied);
+        }
+        onEmptied();
+        return captured;
+      },
+    });
+  const alignFrame = (nativeFrame: Value, tlaFrame: Value) => {
+    const kinds = getFrameKinds(tlaFrame, environment);
+    return except(tlaFrame, {
+      args: (args) =>
+        mapTuplePairs(get(nativeFrame, FIELDS.args), args, (nativeArg, tlaArg, index) =>
+          CAPTURES_OF_STATE.has(kinds[index]) ? alignCapture(nativeArg, tlaArg) : tlaArg,
         ),
-      ),
+    });
   };
-  return except(state, { objs: (objects) => except(objects, heapChanges) });
+  const alignFrames = (nativeHolder: Value, tlaHolder: Value) =>
+    except(tlaHolder, {
+      frames: (frames) => mapTuplePairs(get(nativeHolder, FIELDS.frames), frames, alignFrame),
+    });
+  const alignObject = (nativeObject: Value, tlaObject: Value) => {
+    if (valuesEqual(nativeObject, tlaObject)) return tlaObject;
+    const nativeSlots = get(nativeObject, FIELDS.slots);
+    const objectClass = getString(tlaObject, FIELDS.class);
+    if (getString(nativeObject, FIELDS.class) !== objectClass) return tlaObject;
+    return except(tlaObject, {
+      slots: (slots) => {
+        if (objectClass === "generator" || objectClass === "asyncGenerator") {
+          return alignFrames(nativeSlots, slots);
+        }
+        return objectClass === "builtin"
+          ? except(slots, {
+              data: (data) =>
+                isRecordValue(data) && getFieldIndex(data, FIELDS.frames) !== -1
+                  ? alignFrames(get(nativeSlots, FIELDS.data), data)
+                  : data,
+            })
+          : slots;
+      },
+    });
+  };
+  return except(tla, {
+    objs: (objects) =>
+      except(objects, {
+        pages: (pages) =>
+          mapTuplePairs(get(get(native, FIELDS.objs), FIELDS.pages), pages, (nativePage, tlaPage) =>
+            mapTuplePairs(nativePage, tlaPage, alignObject),
+          ),
+      }),
+  });
 };
 
 interface SuspendedChanges {

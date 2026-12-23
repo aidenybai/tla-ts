@@ -22,6 +22,14 @@ export const FRAME_ARG_KINDS = [
 
 export type FrameArg = (typeof FRAME_ARG_KINDS)[number];
 
+export const SUSPENDING_STEPS = [
+  "YieldThen",
+  "YieldStarThen",
+  "AwaitThen",
+  "ReturnThen",
+  "DisposeThen",
+] as const;
+
 export const FRAME_ARGS = new Map<string, readonly FrameArg[]>([
   ["ArgumentSpreadThen", ["context", "node", "values"]],
   ["ArgumentThen", ["context", "node", "values"]],

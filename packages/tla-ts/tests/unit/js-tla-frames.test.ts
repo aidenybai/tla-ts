@@ -1,8 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../src/js-tla-frames";
+import type { Expression, OperatorDefinition } from "../../src/ast";
+import {
+  FRAME_ARG_KINDS,
+  FRAME_ARGS,
+  SUSPENDING_STEPS,
+  type FrameArg,
+} from "../../src/js-tla-frames";
+import { parseModule } from "../../src/parser";
 import { CANONICAL_MODULE } from "../../src/typescript/spec/canonical";
+import { INTERPRETER } from "../../src/typescript/spec/runtime";
 import { suspendDefinitions } from "../../src/typescript/spec/suspend";
 
 const JS_TLA = readFileSync(join(import.meta.dirname, "../../ecmascript/JS.tla"), "utf8");
@@ -132,5 +140,165 @@ describe("the types of a compiled call's captures", () => {
     expect(codeArgs).toBe(
       `ProgramCodeArgs == <<<<${FRAME_ARG_KINDS.indexOf("context")}>>, <<${FRAME_ARG_KINDS.indexOf("result")}>>, <<>>>>`,
     );
+  });
+});
+
+interface Suspensions {
+  returned: Set<string>;
+  passed: Map<string, Set<number>>;
+}
+
+type Binding = "suspended" | "settled";
+
+const canReturnSuspension = (
+  expression: Expression | undefined,
+  scope: ReadonlyMap<string, Binding>,
+  found: Suspensions,
+): boolean => {
+  const canReturn = (inner: Expression | undefined, innerScope = scope) =>
+    canReturnSuspension(inner, innerScope, found);
+  switch (expression?.kind) {
+    case "Let": {
+      const inner = new Map(scope);
+      for (const definition of expression.definitions) {
+        if (definition.kind !== "Operator") continue;
+        inner.set(
+          definition.name,
+          definition.params.length === 0 && canReturn(definition.body, inner)
+            ? "suspended"
+            : "settled",
+        );
+      }
+      return canReturn(expression.body, inner);
+    }
+    case "If": {
+      const condition = expression.condition;
+      const tested =
+        condition.kind === "Apply" &&
+        (condition.operator === "IsSuspended" || condition.operator === "IsAbrupt") &&
+        condition.args[0].kind === "Identifier"
+          ? condition.args[0].name
+          : undefined;
+      return (
+        canReturn(expression.consequent) ||
+        canReturn(
+          expression.alternative,
+          tested === undefined ? scope : new Map([...scope, [tested, "settled"]]),
+        )
+      );
+    }
+    case "Case":
+      return expression.arms.some((arm) => canReturn(arm.body)) || canReturn(expression.other);
+    case "Identifier":
+      return scope.has(expression.name)
+        ? scope.get(expression.name) === "suspended"
+        : found.returned.has(expression.name);
+    case "Except":
+      return canReturn(expression.function);
+    case "FieldAccess":
+      return expression.field === "c" && canReturn(expression.record);
+    case "Record":
+      return canReturn(expression.fields.find((field) => field.name === "c")?.value);
+    case "Apply":
+      return (
+        !scope.has(expression.operator) &&
+        (found.returned.has(expression.operator) ||
+          [...(found.passed.get(expression.operator) ?? [])].some((index) =>
+            canReturn(expression.args[index]),
+          ))
+      );
+    default:
+      return false;
+  }
+};
+
+const getSuspendingOperators = (settled: ReadonlySet<string>) => {
+  const operators = parseModule(JS_TLA).definitions.filter(
+    (definition): definition is OperatorDefinition =>
+      definition.kind === "Operator" && !settled.has(definition.name),
+  );
+  const getScope = (operator: OperatorDefinition, suspended: number) =>
+    new Map(
+      operator.params.map((param, index): [string, Binding] => [
+        param.name,
+        index === suspended ? "suspended" : "settled",
+      ]),
+    );
+  const passed = new Map<string, Set<number>>(
+    operators.map((operator) => [operator.name, new Set()]),
+  );
+  const returned = new Set(["Suspend"]);
+  const grow = (step: (operator: OperatorDefinition) => boolean) => {
+    while (operators.filter(step).length > 0);
+  };
+  grow((operator) => {
+    const indexes = passed.get(operator.name) ?? new Set();
+    const size = indexes.size;
+    operator.params.forEach((_param, index) => {
+      const scope = getScope(operator, index);
+      if (canReturnSuspension(operator.body, scope, { returned: new Set(), passed })) {
+        indexes.add(index);
+      }
+    });
+    return indexes.size > size;
+  });
+  grow((operator) => {
+    if (returned.has(operator.name)) return false;
+    const isFound = canReturnSuspension(operator.body, getScope(operator, -1), {
+      returned,
+      passed,
+    });
+    if (isFound) returned.add(operator.name);
+    return isFound;
+  });
+  return returned;
+};
+
+describe("the steps that suspend a compiled call", () => {
+  it("lists every operator of JS.tla that can return a suspension, but those that a loop or another step runs", () => {
+    const stackOfSyncResources = "StackMethod";
+    const runByLoops = [
+      "EvaluateFor",
+      "ForDeclarationThen",
+      "ForInOf",
+      "ForInOfBindThen",
+      "ForInOfBody",
+      "ForInOfClose",
+      "ForInOfHeadThen",
+      "ForInOfNextThen",
+      "ForInOfStatementThen",
+      "IterationEvaluation",
+      "LabelledEvaluation",
+      "LoopFrom",
+      "LoopFromThen",
+      "LoopIteration",
+      "LoopRun",
+      "LoopRunNext",
+    ];
+    const runBySteps = [
+      "AsyncGeneratorYield",
+      "AsyncIteratorClose",
+      "AsyncYieldThen",
+      "Await",
+      "AwaitIfAsync",
+      "DisposeAwaitedThen",
+      "DisposeFrom",
+      "DisposeResources",
+      "DisposeResultThen",
+      "EvaluateYield",
+      "ResumeFrame",
+      "ResumeFrames",
+      "Suspend",
+      "UnwrapYieldResumptionThen",
+      "Yield",
+      "YieldStarInnerThen",
+      "YieldStarLoop",
+      "YieldStarResumeThen",
+      "YieldStarReturnThen",
+      "YieldStarYield",
+    ];
+    expect(
+      [...getSuspendingOperators(new Set([...INTERPRETER, stackOfSyncResources]))].toSorted(),
+    ).toEqual([...SUSPENDING_STEPS, ...runByLoops, ...runBySteps].toSorted());
   });
 });

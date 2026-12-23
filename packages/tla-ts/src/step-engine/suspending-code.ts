@@ -1,7 +1,7 @@
 import { getChildren, type Expression } from "../ast";
 import { TlaStepEngineFallback } from "../errors";
 import { getCodeFrameKinds } from "../js-tla-canonical";
-import { FRAME_ARGS, type FrameArg } from "../js-tla-frames";
+import { FRAME_ARGS, SUSPENDING_STEPS, type FrameArg } from "../js-tla-frames";
 import { LOCAL_RESOLUTION } from "../resolve";
 import { createRecord, createTuple, type Value } from "../values";
 import { addCount, counts, registers, STATE } from "./engine";
@@ -43,14 +43,9 @@ import { getTlaDefinition } from "./program";
 
 type Result = NativeValue | typeof ABRUPT;
 
-const SUSPENDING = new Set([
-  "YieldThen@ESRuntime",
-  "YieldStarThen@ESRuntime",
-  "YieldStarResumeThen@ESRuntime",
-  "AwaitThen@ESRuntime",
-  "ReturnThen@ESRuntime",
-  "DisposeThen@ESRuntime",
-]);
+const SUSPENDING_KEYS = new Set(
+  [...SUSPENDING_STEPS, "YieldStarResumeThen"].map((step) => `${step}@ESRuntime`),
+);
 
 const ARG_REPS = new Map<FrameArg, Rep>([
   ["plain", "raw"],
@@ -124,7 +119,7 @@ export const createSuspendingCode = (
   const getCaptureKinds = (id: number) =>
     getCodeFrameKinds(natives.program.context.environment, id).slice(1);
   const isSuspendingKey = (key: string): boolean => {
-    if (SUSPENDING.has(key)) return true;
+    if (SUSPENDING_KEYS.has(key)) return true;
     if (!key.endsWith("@ProgramCode")) return false;
     const known = suspending.get(key);
     if (known !== undefined) return known;

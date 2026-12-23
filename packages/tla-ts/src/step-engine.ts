@@ -5,7 +5,7 @@ import {
   TlaStepEngineFallback,
   TlaWithheldValueError,
 } from "./errors";
-import { emptyCapturedStates, isCheckKept } from "./js-tla-canonical";
+import { alignCapturedStates, isCheckKept } from "./js-tla-canonical";
 import {
   applyFunction,
   createRecord,
@@ -469,17 +469,18 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
             : runFragment(fragment, args.slice(1).map(fromTla));
         });
 
-const isSameResult = (native: Value, tla: Value, environment: Environment) => {
-  if (valuesEqual(native, tla)) return true;
-  if (getField(native, FIELDS.s) === undefined || getField(tla, FIELDS.s) === undefined) {
-    return false;
-  }
-  const change = (state: Value) => emptyCapturedStates(state, environment);
-  return valuesEqual(
-    updateFunction(native, ["s"], 0, change),
-    updateFunction(tla, ["s"], 0, change),
-  );
-};
+const isSameResult = (native: Value, tla: Value, environment: Environment) =>
+  valuesEqual(native, tla) ||
+  (getField(native, FIELDS.s) !== undefined &&
+    getField(tla, FIELDS.s) !== undefined &&
+    valuesEqual(
+      native,
+      updateFunction(tla, ["s"], 0, (state) =>
+        alignCapturedStates(getFieldOf(native, FIELDS.s), state, environment, () =>
+          addCount(counts.entries, "Emptied capture accepted"),
+        ),
+      ),
+    ));
 
 const describeDifference = (native: Value, tla: Value): string => {
   if (getField(native, FIELDS.s) === undefined || getField(native, FIELDS.c) === undefined) {
