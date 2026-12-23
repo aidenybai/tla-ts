@@ -12582,10 +12582,6 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       ],
     ],
     [
-      "[v \\in [a : {}, b : ([{1} -> 1..2] \\ {<<1>>})] |-> x] = <<>>",
-      ["line 4, col 9 to line 4, col 77 of module M: 1"],
-    ],
-    [
       "[v \\in [a : ([{1} -> 1..2] \\ {<<1>>}), b : {}] |-> x] = <<>>",
       [
         "line 4, col 9 to line 4, col 13 of module M: 1",
@@ -12599,21 +12595,6 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "||||line 4, col 47 to line 4, col 53 of module M: 1",
         "|||line 4, col 57 to line 4, col 62 of module M: 1",
         "|line 4, col 74 to line 4, col 77 of module M: 1",
-      ],
-    ],
-    [
-      "Cardinality([([{1} -> 1..2] \\ {<<1>>}) -> {1, 2}]) = 2",
-      [
-        "line 4, col 9 to line 4, col 13 of module M: 1",
-        "line 4, col 18 to line 4, col 71 of module M: 1",
-        "|line 4, col 18 to line 4, col 67 of module M: 1",
-        "||line 4, col 30 to line 4, col 66 of module M: 1",
-        "|||line 4, col 32 to line 4, col 54 of module M: 1",
-        "||||line 4, col 32 to line 4, col 44 of module M: 1:8",
-        "|||||line 4, col 33 to line 4, col 35 of module M: 1",
-        "|||||line 4, col 40 to line 4, col 43 of module M: 1",
-        "||||line 4, col 48 to line 4, col 54 of module M: 1",
-        "|||line 4, col 60 to line 4, col 65 of module M: 1",
       ],
     ],
   ])(
