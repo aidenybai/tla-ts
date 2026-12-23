@@ -4919,6 +4919,11 @@ function* chain(value: string): Generator<unknown, string, never> {
   const right: string = yield* single(value + left);
   return left + right;
 }
+function* join(): Generator<string, string, string> {
+  const left = yield "first";
+  const right = yield "second";
+  return left + right;
+}
 function* fail(): Generator<string, void, unknown> {
   yield "before";
   throw new Error("broken");
@@ -5012,6 +5017,15 @@ export const step = (n: 0 | 1) => {
     const native = await checkNative(
       "const { iterator, first } = make(); return JSON.stringify([first, advance(iterator, 2), advance(iterator, 3), advance(iterator), advance(add(1), 0)]);",
       "[[1,false],[20,false],[6,true],[null,true],[1,false]]",
+    );
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getGeneratorCrossings(native)).toEqual([]);
+  });
+
+  it("resumes two declarations whose steps share one operator", async () => {
+    const native = await checkNative(
+      'const iterator = join(); return JSON.stringify([advance(iterator), advance(iterator, "a"), advance(iterator, "b"), advance(iterator)]);',
+      '[["first",false],["second",false],["ab",true],[null,true]]',
     );
     expect(getNativeFallbacks(native)).toEqual([]);
     expect(getGeneratorCrossings(native)).toEqual([]);
