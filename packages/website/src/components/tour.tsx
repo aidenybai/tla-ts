@@ -28,6 +28,7 @@ const WRITE_DELAY_MS = 150;
 const INK_POINTS = 48;
 const DRAW_MS = 560;
 const GENIE_MS = 520;
+const PANEL_FADE_MS = 200;
 const GENIE_STRIPS = 40;
 const GENIE_FRAMES = 24;
 const GENIE_MOUTH_PX = 36;
@@ -404,7 +405,7 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
 const smooth = (value: number) => value * value * (3 - 2 * value);
 
-const playGenie = (stage: HTMLElement, panel: HTMLElement, isOpening: boolean) => {
+const playGenie = (stage: HTMLElement, panel: HTMLElement) => {
   const stageBox = stage.getBoundingClientRect();
   const box = panel.getBoundingClientRect();
   const left = box.left - stageBox.left;
@@ -435,7 +436,7 @@ const playGenie = (stage: HTMLElement, panel: HTMLElement, isOpening: boolean) =
     return strip.animate(
       Array.from({ length: GENIE_FRAMES }, (_frame, frame) => {
         const time = frame / (GENIE_FRAMES - 1);
-        const progress = isOpening ? 1 - smooth(time) : smooth(time);
+        const progress = 1 - smooth(time);
         const slide = smooth(clamp((progress - 0.2) / 0.8)) * travel;
         const depth = clamp(((index + 0.5) * stripHeight + slide) / travel);
         const pinch = smooth(clamp(progress / 0.45)) * smooth(depth);
@@ -483,14 +484,25 @@ const TourPanel = (props: PanelProps) => {
     const stage = stageRef.current;
     const panel = panelRef.current;
     if (!stage || !panel || isReduced) return;
-    const genie = playGenie(stage, panel, isOpen);
+    if (!isOpen) {
+      const fade = panel.animate(
+        { opacity: [1, 0] },
+        { duration: PANEL_FADE_MS, fill: "forwards" },
+      );
+      fade.onfinish = () => {
+        panel.style.visibility = "hidden";
+        setIsSettled(false);
+      };
+      return () => fade.cancel();
+    }
+    const genie = playGenie(stage, panel);
     panel.style.visibility = "hidden";
     let isLive = true;
     void genie.finished.then(() => {
       if (!isLive) return;
       genie.ghost.remove();
-      if (isOpen) panel.style.visibility = "visible";
-      setIsSettled(isOpen);
+      panel.style.visibility = "visible";
+      setIsSettled(true);
     });
     return () => {
       isLive = false;

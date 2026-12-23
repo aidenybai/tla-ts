@@ -87,6 +87,7 @@ const addTest = (source: Source, test: Source, keys: string[]): Source => {
 const KEY_MS = 420;
 const FIRST_RESULT_STEP = 2;
 const BUG_STEP = 3;
+const AGENT_STEP = 5;
 const GROW_MS = 115;
 
 const getMoveLines = (code: string) => {
@@ -633,6 +634,7 @@ const ExamplePreview = () => {
               isBugHeld={state.isBugHeld}
               isIntroHidden={state.isFull}
               isZoomed={state.tourStep === 0 || state.tourStep === BUG_STEP}
+              isCovered={(state.tourStep ?? 0) >= AGENT_STEP}
               onCall={state.setCall}
               onBugFound={state.findBug}
             />
