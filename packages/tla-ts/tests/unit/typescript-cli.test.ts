@@ -32,6 +32,42 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each([
+    [
+      "an instance that a fault stops",
+      14,
+      "TypeError: Cannot read properties of undefined (reading 'length')",
+      `  read(): number {
+    return this.names[this.count === 3 ? 1 : 0].length;
+  }
+`,
+    ],
+    [
+      "an instance that grows without end",
+      75,
+      "tla-ts checked only the first 1,001 states of Counter: Counter.increment",
+      "",
+    ],
+  ])("writes no trace spec for %s", (_label, status, message, method) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "counter.ts"),
+      `export class Counter {
+  private count = 0;
+  private names = ["a"];
+  increment(): void {
+    this.count += 1;
+  }
+${method}}
+`,
+    );
+    const files = readdirSync(directory);
+    const result = runCli(directory, ["counter.ts"]);
+    expect(result.stdout).toContain(message);
+    expect(result.status).toBe(status);
+    expect(readdirSync(directory)).toEqual(files);
+  });
+
   it("lists globalThis's names in the order of Node's main thread, not of the CLI's worker", () => {
     const directory = copyFixtures("passing");
     writeFileSync(

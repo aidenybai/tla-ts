@@ -17,7 +17,6 @@ export interface BugMarker {
 }
 
 const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
-const ROLL = Math.PI / 6;
 const MAX_FEATURED = 7;
 const MIN_SPACING = 0.35;
 const MAX_LINK = 0.28;
@@ -25,17 +24,26 @@ const LABEL_GAP_PX = 10;
 const ACTIVE_GAP_PX = 18;
 export const DRIFT_RADIANS = 0.38;
 
-const offCenter = bugPoints.map((point) => {
-  const horizontal = (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / RADIUS;
-  const vertical = (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / RADIUS;
-  return {
-    horizontal,
-    vertical,
-    depth: -point[0] / RADIUS,
-  };
-});
-
+const getSpan = (values: number[]) => Math.max(...values) - Math.min(...values);
 const getMiddle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+
+const turnPoints = (roll: number) =>
+  bugPoints.map((point) => ({
+    horizontal: (point[2] * Math.cos(roll) - point[1] * Math.sin(roll)) / RADIUS,
+    vertical: (point[1] * Math.cos(roll) + point[2] * Math.sin(roll)) / RADIUS,
+    depth: -point[0] / RADIUS,
+  }));
+
+// The points move whenever bugs are added, so this finds the turn that lays the map widest.
+const offCenter = Array.from({ length: 36 }, (_turn, index) => turnPoints((index * Math.PI) / 36))
+  .map((points) => ({
+    points,
+    shape:
+      getSpan(points.map((point) => point.horizontal)) /
+      getSpan(points.map((point) => point.vertical)),
+  }))
+  .reduce((widest, turned) => (turned.shape > widest.shape ? turned : widest)).points;
+
 const middle = {
   horizontal: getMiddle(offCenter.map((position) => position.horizontal)),
   vertical: getMiddle(offCenter.map((position) => position.vertical)),
@@ -120,21 +128,22 @@ interface View {
   width: number;
   height: number;
   rotation: Rotation;
-  zoom: number;
 }
 
 export const projectBugs = (points: BugMarker[], view: View) => {
-  const fit = Math.min((view.width * 0.43) / reach.across, (view.height * 0.46) / reach.down);
-  const scale = fit * view.zoom;
-  const top = view.height * 0.48;
-  for (const [index, position] of positions.entries()) {
-    const spot = project(position, view.rotation);
+  const scale = Math.min((view.width * 0.43) / reach.across, (view.height * 0.48) / reach.down);
+  const top = view.height * 0.5;
+  const spots = positions.map((position) => project(position, view.rotation));
+  const across = spots.map((spot) => spot.across);
+  // The map is lopsided, so the middle of what shows moves as it turns.
+  const left = view.width / 2 - ((Math.min(...across) + Math.max(...across)) / 2) * scale;
+  for (const [index, spot] of spots.entries()) {
     const point = points[index];
-    point.left = view.width / 2 + spot.across * scale;
+    point.left = left + spot.across * scale;
     point.top = top + spot.down * scale;
     point.depth = spot.depth;
   }
-  return { scale, top };
+  return { scale, top, left };
 };
 
 interface Labels {

@@ -60,11 +60,10 @@ const BugIndexSearch = () => {
 
 const BugIndexMap = () => {
   const index = bugIndexContext.useParts();
-  const [isRotating, setIsRotating] = useState(true);
   return (
     <BugMapFrame>
       {index.matches.length ? (
-        <BugMap matches={index.matches} isRotating={isRotating} setIsRotating={setIsRotating} />
+        <BugMap matches={index.matches} />
       ) : (
         <p role="status" className="m-auto max-h-full overflow-auto p-4 text-center wrap-anywhere">
           No bugs match “{index.query.trim()}”.

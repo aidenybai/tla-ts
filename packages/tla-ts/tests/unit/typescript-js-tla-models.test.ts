@@ -5220,6 +5220,184 @@ export const small = () => count < 2;
     });
   });
 
+  describe("steps through a function whose parameter a constant Set holds", () => {
+    const items = `interface Item { count: number }
+      const items = new Set<Item>([{ count: 0 }]);
+    `;
+    const bump = "bump([...items][0]);";
+    const countsBelow = (limit: number) => `[...items].every((entry) => entry.count < ${limit})`;
+
+    it.each([
+      {
+        shape: "the Set itself",
+        source: `${items}export const bump = (item: Item) => { if (!items.has(item)) return; item.count = 1; };`,
+        call: bump,
+        broken: countsBelow(1),
+        held: countsBelow(2),
+        counts: [2, 3],
+      },
+      {
+        shape: "an object that holds the Set",
+        source: `${items}const store = { items };
+          export const bump = (item: Item) => { if (!store.items.has(item)) return; item.count = 1; };`,
+        call: bump,
+        broken: countsBelow(1),
+        held: countsBelow(2),
+        counts: [2, 3],
+      },
+      {
+        shape: "a Map that holds the Set",
+        source: `${items}const stores = new Map([["a", items]]);
+          export const bump = (item: Item) => { if (!stores.get("a")!.has(item)) return; item.count = 1; };`,
+        call: bump,
+        broken: countsBelow(1),
+        held: countsBelow(2),
+        counts: [2, 3],
+      },
+      {
+        shape: "a step that returns a value",
+        source: `${items}export const bump = (item: Item) => { if (!items.has(item)) return; item.count = 1; return item.count; };`,
+        call: bump,
+        broken: countsBelow(1),
+        held: countsBelow(2),
+        counts: [2, 3],
+      },
+      {
+        shape: "a step that returns what a helper writes",
+        source: `${items}const increment = (entry: Item) => { entry.count = 1; return entry.count; };
+          export const bump = (item: Item) => { if (!items.has(item)) return; return increment(item); };`,
+        call: bump,
+        broken: countsBelow(1),
+        held: countsBelow(2),
+        counts: [2, 3],
+      },
+      {
+        shape: "an id that finds the object in a Map",
+        source: `const ids = new Set(["x7"]);
+          const byId = new Map([["x7", { count: 0 }]]);
+          export const bump = (id: string) => {
+            if (!ids.has(id)) return;
+            const item = byId.get(id);
+            if (item !== undefined) item.count = 1;
+          };`,
+        call: 'bump("x7");',
+        broken: "[...byId.values()].every((entry) => entry.count < 1)",
+        held: "[...byId.values()].every((entry) => entry.count < 2)",
+        counts: [2, 3],
+      },
+      {
+        shape: "a step that returns a value beside a state variable",
+        source: `${items}let ticks = 0;
+          export const tick = () => { ticks = 1 - ticks; };
+          export const bump = (item: Item) => { if (!items.has(item)) return; item.count = 1; return item.count; };`,
+        call: bump,
+        broken: countsBelow(1),
+        held: countsBelow(2),
+        counts: [4, 9],
+      },
+      {
+        shape: "a step that adds to a Set in the Set",
+        source: `const groups = new Set<Set<number>>([new Set([1])]);
+          export const grow = (group: Set<number>) => { if (!groups.has(group)) return; group.add(2); return group.size; };`,
+        call: "grow([...groups][0]);",
+        broken: "[...groups].every((group) => group.size < 2)",
+        held: "[...groups].every((group) => group.size < 3)",
+        counts: [2, 3],
+      },
+    ])("agrees with Node on $shape", async (example) => {
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module-typescript",
+          "-e",
+          `${example.source}\n${example.call}\nconsole.log(${example.broken}, ${example.held});`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect([node.stdout, node.status]).toEqual(["false true\n", 0]);
+      const violated = await checkModel(
+        `${example.source}\nexport const isHeld = () => ${example.broken};\n`,
+      );
+      expect([violated.status, violated.name]).toEqual(["invariant-violation", "isHeld"]);
+      expectCounts(
+        await checkModel(`${example.source}\nexport const isHeld = () => ${example.held};\n`),
+      ).toEqual(["success", ...example.counts]);
+    });
+
+    it("stays in one state where the function only reads the object", async () => {
+      const result = await checkModel(
+        `${items}export const read = (item: Item) => { if (!items.has(item)) return; return item.count; };
+        export const isHeld = () => ${countsBelow(1)};\n`,
+      );
+      expectCounts(result).toEqual(["success", 1, 1]);
+    });
+
+    const reading = `const ids = new Set(["x7", "x8"]);
+      export const getLength = (id: string) => { if (!ids.has(id)) return; return id.length; };
+      let count = 0;
+      export const step = () => { if (count < 2) count += 1; };
+    `;
+
+    it("reports a deadlock beside a function that only reads", async () => {
+      expectCounts(await checkModel(reading)).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("reports an unmet liveness property beside a function that only reads", async () => {
+      const result = await checkModel(`${reading}
+        let ticks = 0;
+        export const tick = () => { ticks = 1 - ticks; };
+        /** @eventually */
+        export const isDone = () => count === 2;
+      `);
+      expectCounts(result).toEqual(["liveness-violation", 6, 11]);
+    });
+
+    it.each([
+      {
+        title: "skips a call that throws an error on purpose",
+        missing: 'throw new Error("no name")',
+        isStrict: false,
+        status: "success",
+        message: "",
+      },
+      {
+        title: "reports a call that throws an error on purpose in strict mode",
+        missing: 'throw new Error("no name")',
+        isStrict: true,
+        status: "error",
+        message: "getName throws: no name",
+      },
+      {
+        title: "reports a call that reads a field of undefined",
+        missing: "return name.length",
+        isStrict: false,
+        status: "error",
+        message:
+          "getName throws: TypeError: Cannot read properties of undefined (reading 'length')",
+      },
+    ])("$title", async (example) => {
+      const result = await checkModel(
+        `
+          const ids = new Set(["x7"]);
+          const names = new Map<string, string>();
+          export const getName = (id: string) => {
+            if (!ids.has(id)) return;
+            const name = names.get(id)!;
+            if (name === undefined) ${example.missing};
+            return name;
+          };
+        `,
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        example.isStrict,
+      );
+      expect(result.status).toBe(example.status);
+      expect(result.message ?? "").toContain(example.message);
+    });
+  });
+
   describe("chooses a parameter from a guard that follows other early returns", () => {
     it.each([
       [
