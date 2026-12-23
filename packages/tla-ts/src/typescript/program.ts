@@ -1046,7 +1046,8 @@ const listsOnlyOwnKeys = (
 
 const UNRESOLVED_IMPORT_ERRORS = new Set([2307, 2792, 7006, 7026, 7031]);
 
-const COMPUTED_ASSIGNMENT = /\](?:\s|\/\*[\s\S]*?\*\/|\/\/.*)*=(?![=>])/;
+const COMPUTED_ASSIGNMENT =
+  /\](?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/.*[\n\r\u2028\u2029])*=(?![=>])/;
 
 // HACK: TypeScript 6.0.3's checker throws on a function that a JavaScript script assigns to a computed member.
 const canReadDiagnostics = (file: ts.SourceFile) =>

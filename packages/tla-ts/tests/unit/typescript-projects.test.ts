@@ -111,6 +111,26 @@ exports.getFirst = (isLong) => [...list][0].toFixed(isLong ? 1 : 0);
     },
   );
 
+  it("checks a CommonJS file that has a line of slashes after an array", () => {
+    const directory = copyFixtures("passing");
+    fileSystem.writeFileSync(join(directory, "package.json"), '{"type":"commonjs"}');
+    fileSystem.writeFileSync(
+      join(directory, "tsconfig.json"),
+      '{"compilerOptions":{"strict":true,"allowJs":true,"checkJs":true},"include":["digits.js"]}',
+    );
+    fileSystem.writeFileSync(
+      join(directory, "digits.js"),
+      `const digits = [1, 2]
+${"/".repeat(46)}
+/** @param {boolean} isLong */
+exports.getFirst = (isLong) => digits[0].toFixed(isLong ? 1 : 0);
+`,
+    );
+    const result = runCli(directory, ["digits.js"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("No error has been found");
+  });
+
   it("lists the project's files once for all of the program's files", () => {
     const names = ["one", "two", "three"];
     const source = `${names.map((name) => `import { ${name} } from "./${name}.ts";`).join("\n")}\nexport const total = ${names.join(" + ")};\n`;
