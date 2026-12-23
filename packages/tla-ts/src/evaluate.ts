@@ -698,6 +698,8 @@ const getCoveredSubset = (
       leftValue.kind !== "FunctionSet" &&
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
+      leftValue.kind !== "Subset" &&
+      leftValue.kind !== "KSubset" &&
       leftValue.kind !== "FilteredSet")
   ) {
     return subset(leftValue, rightValue);
@@ -1095,7 +1097,9 @@ type BoundElements = ReturnType<typeof getQuantifierElements> | RandomInterval;
 const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
   if (elements.kind === "RandomInterval") return elements.some(visit);
-  if (elements.kind === "LazySubsets") return someSubset(elements.base, visit, elements.costNode);
+  if (elements.kind === "LazySubsets") {
+    return someSubset(elements.base, elements.smallest, elements.largest, visit, elements.costNode);
+  }
   for (let element = elements.low; element <= elements.high; element++) {
     if (visit(element)) return true;
   }

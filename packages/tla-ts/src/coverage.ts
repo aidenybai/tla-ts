@@ -79,6 +79,7 @@ import {
   type ChargeTable,
   type CostedSetValue,
   type IntervalValue,
+  type KSubsetValue,
   type LazySubsets,
   type SetOperationValue,
   type SetValue,
@@ -217,6 +218,14 @@ export const getCoverageEnvironment = (
     if (typeof set !== "object") return isElementOf(element, set);
     if (set.kind === "Set" && isCostedSet(coverage, element))
       return isElementOfSetLikeTlc(element, set);
+    if (set.kind === "KSubset") {
+      if (chargeIsEmpty(coverage, set)) return false;
+      chargeSize(coverage, element);
+      return (
+        getCardinality(element) === set.size &&
+        isMember(element, { kind: "Subset", base: set.base, cost: set.cost })
+      );
+    }
     if (set.kind !== "Subset" && set.kind !== "Union")
       return isElementOfWith(element, set, isMember);
     const isDrawnMember = isChargedMember(coverage, element, set);
@@ -1405,6 +1414,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     (set.kind === "SetOperation" ||
       set.kind === "Union" ||
       set.kind === "Subset" ||
+      set.kind === "KSubset" ||
       set.kind === "FilteredSet")
   ) {
     return getSetEnumerator(coverage, set);
@@ -1434,6 +1444,7 @@ const getKnownSize = (set: Value): number | undefined => {
     case "Interval":
       return getCardinality(set);
     case "Subset":
+    case "KSubset":
       return getKnownSize(set.base) === undefined ? undefined : getCardinality(set);
     case "FilteredSet":
       return set.isCached ? getCardinality(set) : undefined;
@@ -1492,6 +1503,7 @@ const hasKnownSize = (set: Value): boolean => {
     case "Interval":
       return true;
     case "Subset":
+    case "KSubset":
       return hasKnownSize(set.base);
     case "FilteredSet":
       return set.isCached === true;
@@ -1666,6 +1678,10 @@ const createEnumerator = (
     chargeSubsetElements(coverage, set);
     return createListEnumerator(coverage, undefined, size);
   }
+  if (typeof set === "object" && set.kind === "KSubset") {
+    chargeSubsetElements(coverage, set);
+    return createListEnumerator(coverage, undefined, size);
+  }
   if (typeof set === "object" && !isNormalized && set.kind === "FilteredSet") {
     return createListEnumerator(coverage, set.isCached ? node : undefined, size);
   }
@@ -1736,7 +1752,7 @@ const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
       ? getSetEnumerator(coverage, set)
       : createProductSetEnumerator(coverage, set, productSize);
   if (!enumerator) return false;
-  const limit = set.kind === "Subset" ? Infinity : getMaximumSetSize();
+  const limit = set.kind === "Subset" || set.kind === "KSubset" ? Infinity : getMaximumSetSize();
   let size = 0;
   while (enumerator.next()) {
     if (size === limit) return true;
@@ -1808,6 +1824,14 @@ const convertCharged = (
     if (node !== undefined) coverage.secondary[node] += converted.elements.length;
     return converted;
   }
+  if (set.kind === "KSubset") {
+    chargeSize(coverage, set);
+    chargeSubsetElements(coverage, set);
+    const converted = convert(set, isSortedRead);
+    const node = set.cost?.node;
+    if (node !== undefined) coverage.secondary[node] += converted.elements.length;
+    return converted;
+  }
   if (
     drainChargedSet(coverage, set, true) !== undefined ||
     (set.kind === "RecordSet" || set.kind === "ProductSet"
@@ -1840,6 +1864,11 @@ const chargeIsEmpty = (coverage: ChargeTable, set: Value): boolean | undefined =
       return set.low > set.high;
     case "Subset":
       return false;
+    case "KSubset":
+      if (set.size < 0) return true;
+      if (!chargeIsFinite(coverage, set.base)) return false;
+      chargeSize(coverage, set.base);
+      return getCardinality(set.base) < set.size;
     case "FilteredSet": {
       if (!set.isCached) return undefined;
       const size = getCardinality(set);
@@ -1874,7 +1903,7 @@ const chargeIsEmpty = (coverage: ChargeTable, set: Value): boolean | undefined =
 };
 
 // TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
-export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
+export const chargeIsFinite = (coverage: ChargeTable, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
     case "Union": {
@@ -1901,6 +1930,8 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
       return set.operator === "\\cap";
     case "Subset":
       return chargeIsFinite(coverage, set.base);
+    case "KSubset":
+      return set.size <= 0 || chargeIsFinite(coverage, set.base);
     case "FilteredSet":
       if (!chargeIsFinite(coverage, set.base)) throw createInfiniteFilterError(set);
       return true;
@@ -1931,7 +1962,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   }
 };
 
-const isChargedEmpty = (coverage: Coverage, set: Value) =>
+const isChargedEmpty = (coverage: ChargeTable, set: Value) =>
   chargeIsEmpty(coverage, set) ?? isEmptySet(set);
 
 // TLC's Randomization#RandomSubset asks isFinite first, and getRandomSubset keeps the cost model of the set it draws from, after SetOfFcnsOrRcdsValue charges its draws and the conversion of each constituent, or toSetEnum charges the conversion.
@@ -2038,6 +2069,9 @@ const chargeSize = (coverage: ChargeTable, set: Value): boolean => {
     case "Subset":
       chargeSize(coverage, set.base);
       return false;
+    case "KSubset":
+      if (set.size > 0) chargeSize(coverage, set.base);
+      return false;
     default:
       return false;
   }
@@ -2072,7 +2106,12 @@ export const chargeRandomSetOfSubsets = (
   toSetEnumLikeTlc(set);
 };
 
-const chargeSubsetElements = (coverage: ChargeTable, set: SubsetValue) => {
+const chargeSubsetElements = (coverage: ChargeTable, set: SubsetValue | KSubsetValue) => {
+  if (set.kind === "KSubset") {
+    if (chargeIsEmpty(coverage, set) !== false || set.size === 0) return;
+    // TLC's SubsetValue#kElements sizes the base, and so does its KElementEnumerator.
+    chargeSize(coverage, set.base);
+  }
   if (chargeSize(coverage, set.base)) return;
   const base = getChargedSet(set.base);
   if (base !== undefined && getKnownSize(base) !== 0) chargeSetEnumeration(coverage, base);
@@ -2096,7 +2135,8 @@ const chargePrintedSize = (coverage: Coverage, set: Value) => {
       chargeSize(coverage, set.range);
       return;
     case "Subset":
-      chargeSize(coverage, set.base);
+    case "KSubset":
+      chargeSize(coverage, set);
   }
 };
 
@@ -2128,10 +2168,12 @@ const chargeBindings = (enumerators: ChargedEnumerator[]) => {
   };
 };
 
-interface ListedBound {
+type ListedElements = Value[] | IntervalValue | LazySubsets;
+
+interface ListedBound<Elements extends ListedElements = ListedElements> {
   kind: "Normalized" | "Streamed";
   value: Value;
-  elements: Value[] | IntervalValue | LazySubsets;
+  elements: Elements;
 }
 
 interface DrainedBound {
@@ -2175,12 +2217,12 @@ export const getChargedElements = <Elements>(
   }
 };
 
-export const getChargedBound = (
+export const getChargedBound = <Elements extends ListedElements>(
   coverage: Coverage,
   value: Value,
   kind: ListedBound["kind"],
-  getElements: () => Value[] | IntervalValue | LazySubsets,
-): ChargedBound => {
+  getElements: () => Elements,
+): ListedBound<Elements> | DrainedBound => {
   const drained = kind === "Normalized" ? drainChargedSet(coverage, value, false) : undefined;
   return drained === undefined
     ? { kind, value, elements: getChargedElements(coverage, value, getElements) }

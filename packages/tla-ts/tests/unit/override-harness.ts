@@ -1,0 +1,65 @@
+import { check } from "../../src/parallel";
+import { getModuleLoader } from "./check-harness";
+
+const OVERRIDDEN_MODULES = [
+  "BagsExt",
+  "Combinatorics",
+  "DyadicRationals",
+  "FiniteSetsExt",
+  "Functions",
+  "Graphs",
+  "SequencesExt",
+  "UndirectedGraphs",
+];
+
+const loadSequenceModule = getModuleLoader("sequence-overrides");
+const loadCommunityModule = getModuleLoader("community-overrides");
+
+export const createJavaError = (signature: string, message: string) =>
+  `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.${signature},\nbut it produced the following error:\n${message}`;
+
+const checkOverridden = async (
+  modules: string,
+  definitions: string,
+  config: string,
+  overriddenModules: string[],
+) => {
+  const prints: string[] = [];
+  const result = await check({
+    source: `---- MODULE M ----\nEXTENDS ${modules}\nIsB(e) == e = 2\nNotBool(e) == e\n${definitions}\n====`,
+    config,
+    loadModule: (name) => loadSequenceModule(name) ?? loadCommunityModule(name),
+    overriddenModules: new Set(overriddenModules),
+    onPrint: (text) => prints.push(text),
+    coverage: 1,
+  });
+  return { ...result, prints };
+};
+
+export const printOverridden = async (
+  modules: string,
+  expression: string,
+  overriddenModules = OVERRIDDEN_MODULES,
+) => {
+  const result = await checkOverridden(
+    modules,
+    `ASSUME PrintT(${expression})`,
+    "",
+    overriddenModules,
+  );
+  return [...result.prints, ...(result.violation ? [result.violation.message] : [])].join("\n");
+};
+
+export const getNextCoverage = async (modules: string, expression: string) => {
+  const result = await checkOverridden(
+    modules,
+    `VARIABLE x\nInit == x = 0\nNext == ${expression} /\\ x' = x`,
+    "INIT Init\nNEXT Next",
+    OVERRIDDEN_MODULES,
+  );
+  return result.coverage?.relations
+    .at(-1)
+    ?.expressions.map(
+      (covered) => `${covered.depth} ${covered.location}: ${covered.count}:${covered.cost}`,
+    );
+};
