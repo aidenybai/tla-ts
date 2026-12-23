@@ -239,6 +239,9 @@ const IMPURE_MODULE_GLOBALS = new Set([
   "Reflect",
   "Proxy",
   "eval",
+  "Date",
+  "performance",
+  "Function",
 ]);
 
 const isUsingHeapAst = (node: ts.Node): boolean =>
@@ -250,8 +253,26 @@ const isUsingHeapAst = (node: ts.Node): boolean =>
 
 const isReadingImpureModuleGlobal = (node: ts.Node): boolean =>
   (ts.isIdentifier(node) && IMPURE_MODULE_GLOBALS.has(node.text)) ||
+  (ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "Math" &&
+    ts.isIdentifier(node.name) &&
+    node.name.text === "random") ||
   (ts.isMetaProperty(node) && node.keywordToken === SK.ImportKeyword) ||
   (forEachChild(node, isReadingImpureModuleGlobal) ?? false);
+
+const isMutatingPrototypeAtInit = (node: ts.Node): boolean =>
+  (ts.isIdentifier(node) &&
+    (node.text === "prototype" || node.text === "__proto__" || node.text === "Reflect")) ||
+  (ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "Object" &&
+    ts.isIdentifier(node.name) &&
+    (node.name.text === "assign" ||
+      node.name.text === "setPrototypeOf" ||
+      node.name.text === "defineProperty" ||
+      node.name.text === "defineProperties")) ||
+  (forEachChild(node, isMutatingPrototypeAtInit) ?? false);
 
 const evalPureConstant = (
   node: ts.Expression,
@@ -363,7 +384,6 @@ export const resolvePureImportedModules = (
         const elements = statement.importClause.namedBindings.elements.filter(
           (el) => !el.isTypeOnly,
         );
-        if (elements.length === 0) continue;
         let targetPath: string | undefined;
         try {
           targetPath = resolveTypedModule(
@@ -511,7 +531,6 @@ export const resolvePureImportedModules = (
       return undefined;
     }
     const elements = statement.importClause.namedBindings.elements.filter((el) => !el.isTypeOnly);
-    if (elements.length === 0) continue;
     let targetPath: string | undefined;
     try {
       targetPath = resolveTypedModule(
@@ -713,7 +732,8 @@ export const getLoweredBindings = (
       binding.initializer !== undefined &&
       (isReading(binding.initializer) ||
         isReadingObject(binding.initializer) ||
-        isHeldOnHeap(binding.initializer)),
+        isHeldOnHeap(binding.initializer) ||
+        isMutatingPrototypeAtInit(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
     : bindings.map((binding) => binding.name);

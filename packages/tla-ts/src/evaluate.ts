@@ -4338,6 +4338,8 @@ const compileClosureCall = (
     args.length === 2 &&
     args[0].kind === "Identifier" &&
     !isLocallyResolved(args[0]) &&
+    !environment.boundSubstitutions.references.has(args[0]) &&
+    !environment.bodyValues.has(closure.body) &&
     closure.body.kind === "Apply" &&
     closure.body.operator === closure.params[0].name &&
     closure.body.args.length === 1 &&

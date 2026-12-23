@@ -6306,13 +6306,13 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         `,
         );
         const pureModel = `
-          import { failStreak, atLimit, type Entry } from "./pure-helper.ts";
+          import { failStreak as streak, atLimit as hitLimit, type Entry } from "./pure-helper.ts";
           let entries: Entry[] = [];
           let alerted = false;
           export const add = (status: "ok" | "fail") => {
             if (entries.length >= 3) return;
             entries = [...entries, { status, at: entries.length }];
-            alerted = atLimit(failStreak(entries));
+            alerted = hitLimit(streak(entries));
           };
           export const ok = () => entries.length <= 3 && (alerted === false || entries.length >= 2);
         `;
@@ -6349,9 +6349,126 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         expect(statefulResult.message).toBeUndefined();
         expectCounts(statefulResult).toEqual(["deadlock", 3, 3]);
         expect(statefulResult.code).not.toContain("ModelRawEnv");
+
+        writeFileSync(
+          join(dir, "side-effect-type.ts"),
+          `
+          export type Tag = "a" | "b";
+          let booted = 0;
+          booted += 1;
+        `,
+        );
+        const inlineTypeImportModel = `
+          import { type Tag } from "./side-effect-type.ts";
+          let tag: Tag = "a";
+          export const flip = () => {
+            if (tag === "b") return;
+            tag = "b";
+          };
+          export const ok = () => tag === "a" || tag === "b";
+        `;
+        const inlineTypeResult = await checkModel(
+          inlineTypeImportModel,
+          join(dir, "inline-type.ts"),
+          "canonical",
+        );
+        expect(inlineTypeResult.message).toBeUndefined();
+        expectCounts(inlineTypeResult).toEqual(["deadlock", 2, 2]);
+        expect(inlineTypeResult.code).not.toContain("ModelRawEnv");
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
+    });
+
+    it("preserves lexical shadowing, callback outer-let mutation, nested loops, and top-level Object.prototype mutation", async () => {
+      const shadowed = await checkModel(
+        `
+        let result = 0;
+        export const run = () => {
+          if (result !== 0) return;
+          let x = 1;
+          {
+            let x = 10;
+            x++;
+          }
+          let y = 0;
+          const mapped = [1, 2, 3].map((v) => {
+            y++;
+            return v + y;
+          });
+          result = x * 100 + y * 10 + mapped[2];
+        };
+        export const ok = () => result === 0 || result === 136;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(shadowed.message).toBeUndefined();
+      expectCounts(shadowed).toEqual(["deadlock", 2, 2]);
+
+      const nestedLoop = await checkModel(
+        `
+        let total = 0;
+        export const run = () => {
+          if (total !== 0) return;
+          let sum = 0;
+          let outerCount = 0;
+          for (const row of [[1, 2, 3], [4, 5, 6]]) {
+            outerCount++;
+            for (const cell of row) {
+              if (cell === 2) break;
+              if (cell === 4) continue;
+              sum += cell;
+            }
+          }
+          total = outerCount * 100 + sum;
+        };
+        export const ok = () => total === 0 || total === 212;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(nestedLoop.message).toBeUndefined();
+      expectCounts(nestedLoop).toEqual(["deadlock", 2, 2]);
+      expect(nestedLoop.code).toContain("nvLoop");
+
+      const protoTemp = await checkModel(
+        `
+        let obj: { extra?: number } = {};
+        let seen = 0;
+        export const read = () => {
+          if (seen !== 0) return;
+          const proto = Object.prototype as unknown as { extra?: number };
+          proto.extra = 42;
+          seen = obj.extra ?? 0;
+          delete proto.extra;
+        };
+        export const ok = () => seen === 0 || seen === 42;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(protoTemp.message).toBeUndefined();
+      expectCounts(protoTemp).toEqual(["deadlock", 2, 2]);
+
+      const impureShallowForOf = await checkModel(
+        `
+        let runs: { x: number }[] = [{ x: 1 }, { x: 2 }];
+        let seen = 0;
+        export const mutate = () => {
+          if (seen !== 0) return;
+          for (const r of runs.slice()) {
+            runs[0].x = 9;
+            seen += r.x;
+          }
+        };
+        export const ok = () => seen === 0 || seen === 11;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(impureShallowForOf.message).toBeUndefined();
+      expectCounts(impureShallowForOf).toEqual(["deadlock", 2, 2]);
     });
   });
 });

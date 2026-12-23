@@ -599,16 +599,14 @@ export const getNativeFunctions = (
     }
     const params = [fresh("p"), fresh("p")];
     const locals = new Map(scope.locals);
-    const mutableLocals = new Set(scope.mutableLocals);
     for (const [index, parameter] of node.parameters.entries()) {
       const name = getIdentifierText(parameter.name);
       locals.set(name, params[index]);
-      mutableLocals.delete(name);
     }
     const inner: Scope = {
       ...scope,
       locals,
-      mutableLocals,
+      mutableLocals: new Set(),
       loop: undefined,
     };
     const state = { isPure: true, isFresh: true };
@@ -1442,6 +1440,16 @@ export const getNativeFunctions = (
     return innerCount === 1;
   };
 
+  const EXTRA_MUTATOR_METHODS = new Set([
+    "sort",
+    "reverse",
+    "splice",
+    "fill",
+    "unshift",
+    "clear",
+    "copyWithin",
+  ]);
+
   const hasStateMutationAfter = (
     body: ts.Node,
     position: number,
@@ -1470,6 +1478,18 @@ export const getNativeFunctions = (
             (mod.isEntry &&
               bindings.has(node.operand.text) &&
               !mutableLocals.has(node.operand.text))
+          ) {
+            return true;
+          }
+        }
+        if (isCallExpression(node)) {
+          if (isIdentifier(node.expression)) {
+            const resolved = resolveFunctionInMod(mod, node.expression.text);
+            if (resolved === undefined) return true;
+          } else if (
+            isPropertyAccessExpression(node.expression) &&
+            isIdentifier(node.expression.name) &&
+            EXTRA_MUTATOR_METHODS.has(node.expression.name.text)
           ) {
             return true;
           }
@@ -1610,6 +1630,7 @@ export const getNativeFunctions = (
       );
       for (const declaration of declarations) {
         const text = getIdentifierText(declaration.name);
+        if (scope.mutableLocals.has(text)) return undefined;
         const name = fresh("l");
         if (declaration.initializer === undefined) {
           lines.push(`${name} == Undefined`);
@@ -1695,6 +1716,7 @@ export const getNativeFunctions = (
         bindingProps = props;
       }
       if (bindingProps === undefined) return undefined;
+      if (bindingProps.some((prop) => scope.mutableLocals.has(prop.local))) return undefined;
       const iterable = compileExpression(statement.expression, scope);
       if (iterable === undefined) return undefined;
       const boundNames = new Set(bindingProps.map((prop) => prop.local));
@@ -1753,7 +1775,7 @@ export const getNativeFunctions = (
       if (bodyText === undefined) return undefined;
       if (!loopPurity.isPure) {
         state.isPure = false;
-        if (!iterable.isFresh && iterable.isUnaliased !== true) {
+        if (!iterable.isFresh) {
           const path = getPath(statement.expression, scope);
           if (
             path === undefined ||
@@ -2040,6 +2062,7 @@ export const getNativeFunctions = (
       const constant = resolveConstantInMod(mod, node.text);
       if (
         constant?.kind === "number" &&
+        !Object.is(constant.value, -0) &&
         Number.isInteger(constant.value) &&
         Math.abs(constant.value) < PLAIN_LIMIT
       ) {
