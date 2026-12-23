@@ -1528,11 +1528,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const kind = shapes.length === 0 ? "model" : shapes[0].kind;
       if (shapes.some((shape) => shape.kind !== kind)) return undefined;
       commonKind ??= kind;
-      const names = new Set(shapes.flatMap((shape) => [...(shape.values?.keys() ?? [])]));
+      const memberNames = new Set(shapes.flatMap((shape) => [...(shape.values?.keys() ?? [])]));
       const inner = [
         shapes.flatMap((shape) => shape.keys ?? []),
         shapes.flatMap((shape) => shape.rest ?? []),
-        ...[...names].map((name) =>
+        ...[...memberNames].map((name) =>
           shapes.flatMap((shape) => shape.values?.get(name) ?? shape.rest ?? []),
         ),
       ];
