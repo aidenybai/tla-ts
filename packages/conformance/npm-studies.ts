@@ -1491,17 +1491,15 @@ index d5f7975..d5c8816 100644
     expected: true,
     invariant: "ordersSeconds",
     property:
-      "The model uses the `formatMinimum` comparator to check consecutive seconds across midnight UTC on January 1, 1970. Each timestamp must sort before the next one.",
-    trace: String.raw`State 1: <Initial predicate>
-isEarlier = TRUE
-
-State 2: <compare(1)>
-isEarlier = FALSE`,
-    states: 1,
+      "`compare` calls the `date-time` comparator used by `formatMinimum` on four pairs of consecutive seconds around midnight UTC on January 1, 1970. Each comparison must return a negative number. Two pairs include the Unix epoch. The other two lie entirely before or after it.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isEarlier = FALSE\n\nState 2: <compare(1)>\n/\\ tested = TRUE\n/\\ isEarlier = FALSE",
+    states: 2,
     bundle: "browser",
     model: `import { fullFormats } from "./module.js";
 
-let isEarlier = true;
+let tested = false;
+let isEarlier = false;
 
 export const compare = (index: 0 | 1 | 2 | 3) => {
   const times = [
@@ -1512,9 +1510,10 @@ export const compare = (index: 0 | 1 | 2 | 3) => {
     "1970-01-01T00:00:02Z",
   ];
   isEarlier = fullFormats["date-time"].compare(times[index], times[index + 1]) < 0;
+  tested = true;
 };
 
-export const ordersSeconds = () => isEarlier;`,
+export const ordersSeconds = () => !tested || isEarlier;`,
     patch: `diff --git a/src/formats.ts b/src/formats.ts
 index d3cde9b..41ca768 100644
 --- a/src/formats.ts
@@ -1646,32 +1645,30 @@ index ae07eae..e7d03b1 100755
     expected: 1,
     invariant: "keepsOneChoice",
     property:
-      'The model checks sets containing `1`, `"1"` or both. Each conversion must produce a set containing only the number `1`.',
-    trace: String.raw`State 1: <Initial predicate>
-/\ size = 1
-/\ hasNumber = TRUE
-
-State 2: <convert(TRUE,FALSE)>
-/\ size = 2
-/\ hasNumber = TRUE`,
-    states: 1,
+      '`convert` asks Superstruct to convert the elements of a set to numbers. It starts with `1`, `"1"` or both in either order. After each conversion, `keepsOneChoice` checks that the set has exactly one element and contains the number `1`. This also checks that a set containing only the number stays unchanged.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ size = 0\n/\\ hasNumber = FALSE\n\nState 2: <convert(TRUE,FALSE)>\n/\\ tested = TRUE\n/\\ size = 2\n/\\ hasNumber = TRUE",
+    states: 2,
     bundle: "browser",
     entry: "src/index.ts",
     model: `import { coerce, create, number, set, string } from "./module.js";
 
-let size = 1;
-let hasNumber = true;
+let tested = false;
+let size = 0;
+let hasNumber = false;
 
 export const convert = (hasString: boolean, hasBoth: boolean) => {
   const input = new Set([hasString ? "1" : 1]);
   if (hasBoth) input.add(hasString ? 1 : "1");
   const choice = coerce(number(), string(), Number);
   const result = create(input, set(choice));
+  tested = true;
   size = result.size;
   hasNumber = result.has(1);
 };
 
-export const keepsOneChoice = () => size === 1 && hasNumber;`,
+export const keepsOneChoice = () => !tested || (size === 1 && hasNumber);
+`,
     patch: `diff --git a/src/utils.ts b/src/utils.ts
 index 5c05d1e..63473ba 100644
 --- a/src/utils.ts
@@ -1839,12 +1836,29 @@ index 32d3fe4..135447c 100644
     expected: "double-quoted-scalar",
     invariant: "keepsText",
     property:
-      "`save` calls `createScalarToken` for `name` with or without a leading `U+FEFF`, as a value or an implicit mapping key. For text starting with `U+FEFF`, `keepsText` requires a token type other than `scalar` (plain text). The model checks the token type because the parser consumes `U+FEFF` as a byte order mark at the start of the stream.",
+      "`save` asks `createScalarToken` to write `name` as a value or an implicit mapping key. With no byte order mark, `keepsText` requires a plain `scalar` containing exactly `name`. With a leading `U+FEFF`, it checks the proposed fix's `double-quoted-scalar` token and requires the opening quote, `U+FEFF`, `name` and the closing quote in that order. The opening quote keeps the parser from consuming the mark at the start of the stream.",
     trace:
-      'State 1: <Initial predicate>\n/\\ style = "scalar"\n/\\ hasByteOrderMark = FALSE\n\nState 2: <save(TRUE,FALSE)>\n/\\ style = "scalar"\n/\\ hasByteOrderMark = TRUE',
-    states: 2,
-    model:
-      'import { createScalarToken } from "./module.js";\n\nlet style = "scalar";\nlet hasByteOrderMark = false;\n\nexport const save = (hasMark: boolean, isKey: boolean) => {\n  const text = hasMark ? "\\uFEFFname" : "name";\n  style = createScalarToken(text, { implicitKey: isKey, indent: 0, type: "PLAIN" }).type;\n  hasByteOrderMark = hasMark;\n};\n\nexport const keepsText = () => !hasByteOrderMark || style !== "scalar";\n',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ style = ""\n/\\ hasByteOrderMark = FALSE\n/\\ matchesSource = FALSE\n\nState 2: <save(TRUE,FALSE)>\n/\\ tested = TRUE\n/\\ style = "scalar"\n/\\ hasByteOrderMark = TRUE\n/\\ matchesSource = FALSE',
+    states: 3,
+    model: `import { createScalarToken } from "./module.js";
+
+let tested = false;
+let style = "";
+let hasByteOrderMark = false;
+let matchesSource = false;
+
+export const save = (hasMark: boolean, isKey: boolean) => {
+  const text = hasMark ? "\\uFEFFname" : "name";
+  const token = createScalarToken(text, { implicitKey: isKey, indent: 0, type: "PLAIN" });
+  tested = true;
+  style = token.type;
+  hasByteOrderMark = hasMark;
+  matchesSource = token.source === (hasMark ? '"\\uFEFFname"' : "name");
+};
+
+export const keepsText = () =>
+  !tested || (matchesSource && style === (hasByteOrderMark ? "double-quoted-scalar" : "scalar"));
+`,
     patch:
       "diff --git a/src/stringify/stringifyString.ts b/src/stringify/stringifyString.ts\nindex dbbc023..0c90c42 100644\n--- a/src/stringify/stringifyString.ts\n+++ b/src/stringify/stringifyString.ts\n@@ -289,4 +289,5 @@ function plainString(\n   const { actualString, implicitKey, indent, indentStep, inFlow } = ctx\n   if (\n+    value.startsWith('\\uFEFF') ||\n     (implicitKey && value.includes('\\n')) ||\n     (inFlow && /[[\\]{},]/.test(value))\n",
   },
@@ -5570,29 +5584,26 @@ index 0f54003..cf4a9c4 100644
     expected: 50,
     invariant: "keepsOpacity",
     property:
-      "The model converts a blue layer to gray at three opacity levels. The opacity must stay the same.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ opacity = 100
-/\ expected = 100
-
-State 2: <convert(50)>
-/\ opacity = 100
-/\ expected = 50`,
-    states: 3,
+      "`convert` calls `grayscale` on a blue layer at 50%, 75% or 100% opacity. It reads the result with `alpha()` and multiplies by 100. The percentage must match the input, including 100% for the opaque layer.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ opacity = -1\n/\\ expected = 100\n\nState 2: <convert(50)>\n/\\ tested = TRUE\n/\\ opacity = 100\n/\\ expected = 50",
+    states: 4,
     bundle: "browser",
     dependencies: ["color-convert@3.1.3", "color-string@2.1.4"],
     model: `import Color from "./module.js";
 
-let opacity = 100;
+let tested = false;
+let opacity = -1;
 let expected = 100;
 
 export const convert = (percent: 50 | 75 | 100) => {
   const blue = Color.rgb(20, 80, 140, percent / 100);
   opacity = blue.grayscale().alpha() * 100;
   expected = percent;
+  tested = true;
 };
 
-export const keepsOpacity = () => opacity === expected;`,
+export const keepsOpacity = () => !tested || opacity === expected;`,
     patch: `diff --git a/index.js b/index.js
 index 5a3e268..4564036 100644
 --- a/index.js
@@ -6293,12 +6304,35 @@ index bd00d42..79eaeb1 100644
     expected: false,
     invariant: "respectsKeys",
     property:
-      "`compare` calls `isEqual` on a map and a copy. The copy may swap a key with its value, reverse the insertion order or do both. `respectsKeys` requires `false` exactly when the key and value were swapped.",
+      "`compare` calls `isEqual` on two maps. It expects `true` when both maps contain the same entries, even in reverse insertion order. Swapping the key `red` and its value `blue` in one map must give `false` in either order.",
     trace:
-      'State 1: <Initial predicate>\n/\\ isEqual = [function |-> "isEqual"]\n/\\ isEqualMap = TRUE\n/\\ swapped = FALSE\n\nState 2: <compare(TRUE,FALSE)>\n/\\ isEqual = [function |-> "isEqual"]\n/\\ isEqualMap = TRUE\n/\\ swapped = TRUE',
-    states: 2,
-    model:
-      'import {} from "node:path";\n\nObject.defineProperty(globalThis, "Buffer", { value: undefined, configurable: true, writable: true });\nObject.defineProperty(globalThis, "process", { value: undefined, configurable: true, writable: true });\n\nconst { default: isEqual } = await import("./module.js");\n\nlet isEqualMap = true;\nlet swapped = false;\n\nexport const compare = (swap: boolean, reverse: boolean) => {\n  const original = new Map([\n    ["red", "blue"],\n    ["gold", "green"],\n  ]);\n  const pair: [string, string] = swap ? ["blue", "red"] : ["red", "blue"];\n  const entries: [string, string][] = [pair, ["gold", "green"]];\n  swapped = swap;\n  isEqualMap = isEqual(original, new Map(reverse ? entries.reverse() : entries));\n};\n\nexport const respectsKeys = () => isEqualMap === !swapped;\n',
+      'State 1: <Initial predicate>\n/\\ isEqual = [function |-> "isEqual"]\n/\\ tested = FALSE\n/\\ isEqualMap = FALSE\n/\\ swapped = FALSE\n\nState 2: <compare(TRUE,FALSE)>\n/\\ isEqual = [function |-> "isEqual"]\n/\\ tested = TRUE\n/\\ isEqualMap = TRUE\n/\\ swapped = TRUE',
+    states: 3,
+    model: `import {} from "node:path";
+
+Object.defineProperty(globalThis, "Buffer", { value: undefined, configurable: true, writable: true });
+Object.defineProperty(globalThis, "process", { value: undefined, configurable: true, writable: true });
+
+const { default: isEqual } = await import("./module.js");
+
+let tested = false;
+let isEqualMap = false;
+let swapped = false;
+
+export const compare = (swap: boolean, reverse: boolean) => {
+  const original = new Map([
+    ["red", "blue"],
+    ["gold", "green"],
+  ]);
+  const pair: [string, string] = swap ? ["blue", "red"] : ["red", "blue"];
+  const entries: [string, string][] = [pair, ["gold", "green"]];
+  swapped = swap;
+  isEqualMap = isEqual(original, new Map(reverse ? entries.reverse() : entries));
+  tested = true;
+};
+
+export const respectsKeys = () => !tested || isEqualMap === !swapped;
+`,
     patch:
       "diff --git a/_equalByTag.js b/_equalByTag.js\nindex 71919e8..d440e26 100644\n--- a/_equalByTag.js\n+++ b/_equalByTag.js\n@@ -94,9 +94,10 @@ function equalByTag(object, other, tag, bitmask, customizer, equalFunc, stack) {\n         return stacked == other;\n       }\n-      bitmask |= COMPARE_UNORDERED_FLAG;\n-\n       // Recursively compare objects (susceptible to call stack limits).\n       stack.set(object, other);\n-      var result = equalArrays(convert(object), convert(other), bitmask, customizer, equalFunc, stack);\n+      var result = equalArrays(convert(object), convert(other),\n+        bitmask | COMPARE_UNORDERED_FLAG, customizer, function(value, otherValue) {\n+          return equalFunc(value, otherValue, bitmask, customizer, stack);\n+        }, stack);\n       stack['delete'](object);\n       return result;\ndiff --git a/lodash.js b/lodash.js\nindex 8634cab..555c404 100644\n--- a/lodash.js\n+++ b/lodash.js\n@@ -5832,9 +5832,10 @@\n             return stacked == other;\n           }\n-          bitmask |= COMPARE_UNORDERED_FLAG;\n-\n           // Recursively compare objects (susceptible to call stack limits).\n           stack.set(object, other);\n-          var result = equalArrays(convert(object), convert(other), bitmask, customizer, equalFunc, stack);\n+          var result = equalArrays(convert(object), convert(other),\n+            bitmask | COMPARE_UNORDERED_FLAG, customizer, function(value, otherValue) {\n+              return equalFunc(value, otherValue, bitmask, customizer, stack);\n+            }, stack);\n           stack['delete'](object);\n           return result;\n",
   },
