@@ -22065,6 +22065,26 @@ Next == /\\ x = 0
   );
 
   it.each([
+    ["LET v == {2, 1, 2} IN ((v \\cup v) \\cap {w \\in Nat : PrintT(w)}) # {}", "212"],
+    ["LET v == {2, 1, 2} IN ((v \\cup v) \\ {w \\in Nat : PrintT(w)}) = {}", "212"],
+    ["LET v == {2, 1} IN ((v \\cup v) \\cap {w \\in Nat : PrintT(w)}) # {}", "21"],
+    ["LET v == {2, 1} IN ((v \\cup v) \\ {w \\in Nat : PrintT(w)}) = {}", "21"],
+    ["LET v == {1, 1} IN ((v \\cup v) \\cap {w \\in Nat : PrintT(w)}) # {}", "11"],
+    ["LET v == {1, 1} IN ((v \\cup v) \\ {w \\in Nat : PrintT(w)}) = {}", "11"],
+  ])(
+    "tests the members of %s in the order TLC's SetEnumValue#cup reads them",
+    async (predicate, expected) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints.join("")).toBe(expected);
+    },
+  );
+
+  it.each([
     ["Append([v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x], 1) # <<>>", "1212"],
     ["<<0, 0>> = [v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x]", "1212"],
     ["[v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x] = <<0, 0>>", "12"],
@@ -22406,6 +22426,17 @@ Next == /\\ x = 0
         "|||line 4, col 52 to line 4, col 61 of module M: 1:2",
         "||||line 4, col 52 to line 4, col 54 of module M: 1:2",
         "||||line 4, col 59 to line 4, col 61 of module M: 1:3",
+      ],
+    ],
+    [
+      "LET v == {{x}, {0}} IN ((SUBSET {0}) \\cap (v \\cup v)) # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 27 to line 4, col 36 of module M: 1:2",
+        "|line 4, col 28 to line 4, col 30 of module M: 1:2",
+        "||line 4, col 29 to line 4, col 29 of module M: 1",
+        "|line 4, col 33 to line 4, col 35 of module M: 1:2",
+        "line 4, col 41 to line 4, col 75 of module M: 1",
       ],
     ],
     [
