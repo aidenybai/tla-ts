@@ -121,6 +121,7 @@ import {
   createEnumeratedSet,
   createFunctionSet,
   createParametersOverflowError,
+  convertAndCacheSet,
   createProductSet,
   createRecordSet,
   createUnion,
@@ -1069,6 +1070,18 @@ const getKeptInterval = (set: Value) => {
 
 export const getQuantifierElements = (set: Value, expression: Expression, version: TlcVersion) =>
   getKeptInterval(set) ?? getContextElements(set, expression, version);
+
+// TLC's EnumerableValue#elements(Ordering.RANDOMIZED) asks for the size first, which converts and keeps these sets.
+export const getRandomizedElements = (set: Value, expression: Expression, version: TlcVersion) => {
+  if (
+    typeof set !== "object" ||
+    (set.kind !== "Union" && set.kind !== "SetOperation" && set.kind !== "FilteredSet")
+  ) {
+    return getQuantifierElements(set, expression, version);
+  }
+  checkEnumerable(set, expression, version);
+  return convertAndCacheSet(set).elements;
+};
 
 const getNormalizedElements = (
   set: Value,
