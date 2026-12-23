@@ -120,7 +120,7 @@ import {
   createEnumeratedSet,
   createFunctionSet,
   createParametersOverflowError,
-  convertAndCacheSet,
+  type ChargeTable,
   createProductSet,
   createRecordSet,
   createUnion,
@@ -197,7 +197,7 @@ import {
   stopFirstAttempt,
 } from "./values";
 import type { TlcOrder } from "./tlc/order";
-import type { RandomInterval } from "./tlc/random";
+import { createRandomOrder, type RandomOrder } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
 import { withRangeEnd } from "./source-location";
@@ -1077,16 +1077,14 @@ const getKeptInterval = (set: Value) => {
 export const getQuantifierElements = (set: Value, expression: Expression, version: TlcVersion) =>
   getKeptInterval(set) ?? getContextElements(set, expression, version);
 
-// TLC's EnumerableValue#elements(Ordering.RANDOMIZED) asks for the size first, which converts and keeps these sets.
-export const getRandomizedElements = (set: Value, expression: Expression, version: TlcVersion) => {
-  if (
-    typeof set !== "object" ||
-    (set.kind !== "Union" && set.kind !== "SetOperation" && set.kind !== "FilteredSet")
-  ) {
-    return getQuantifierElements(set, expression, version);
-  }
-  checkEnumerable(set, expression, version);
-  return convertAndCacheSet(set).elements;
+export const createBoundOrder = (
+  set: Value,
+  expression: Expression,
+  runtime: CheckerRuntime,
+  charges?: ChargeTable,
+) => {
+  checkEnumerable(set, expression, runtime.version);
+  return createRandomOrder(set, runtime.getRandom(), runtime.version, charges);
 };
 
 const getNormalizedElements = (
@@ -1096,11 +1094,11 @@ const getNormalizedElements = (
   isBounded = true,
 ) => getKeptInterval(set) ?? getEnumeratedElements(set, expression, version, isBounded);
 
-type BoundElements = ReturnType<typeof getQuantifierElements> | RandomInterval;
+type BoundElements = ReturnType<typeof getQuantifierElements> | RandomOrder;
 
 const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
-  if (elements.kind === "RandomInterval") return elements.some(visit);
+  if (elements.kind === "RandomOrder") return elements.some(visit);
   if (elements.kind === "LazySubsets") return someSubset(elements.base, visit, elements.costNode);
   for (let element = elements.low; element <= elements.high; element++) {
     if (visit(element)) return true;
