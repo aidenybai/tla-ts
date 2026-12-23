@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +64,27 @@ describe("check dumps the state graph like TLC's -dump", () => {
       "tla-ts can't dump a state graph within 100 characters: its dump passed them at 1 states",
     );
     expect(written.size).toBe(0);
+  });
+
+  it.each([
+    { path: "LongStates.dot", dot: true, hash: "TLC_DOT" },
+    { path: "LongStates_liveness.dot", dot: true, hash: "TLC_LIVENESS" },
+    { path: "LongStates.dump", dot: false, hash: "TLC_PLAIN" },
+  ])("passes a long $path as bytes, equal to TLC's", async ({ path, dot, hash }) => {
+    const contents = new Map<string, string | Uint8Array>();
+    await dumpFixture(
+      "state-graph",
+      "LongStates",
+      { path: dot ? "LongStates.dot" : path, dot },
+      { writeFile: (innerPath, content) => contents.set(innerPath, content) },
+    );
+    const content = contents.get(path);
+    expect(content).toBeInstanceOf(Uint8Array);
+    expect(
+      createHash("sha256")
+        .update(content ?? "")
+        .digest("hex"),
+    ).toBe(hash);
   });
 
   it("fingerprints the states with the polynomial that -fp picks", async () => {
