@@ -21,6 +21,8 @@ import {
   type MessagePrinter,
 } from "../tlc/messages";
 
+import { SAME_NAME } from "./options";
+
 const GLOB_CHARACTERS = /[*?[{]/;
 
 export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
@@ -34,8 +36,11 @@ export const isService = (path: string) =>
 
 export const isProgram = (path: string) => isProgramPath(path) || isService(path);
 
-export const isProgramArgument = (argument: string) =>
+const isProgramArgument = (argument: string) =>
   isProgramPath(argument) || GLOB_CHARACTERS.test(argument);
+
+export const isProgramRun = (args: readonly string[]) =>
+  args[0] === SAME_NAME || args.some(isProgramArgument);
 
 interface InputPath {
   path: string;

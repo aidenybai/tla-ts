@@ -666,6 +666,14 @@ export class TlaTypeScriptError extends TlaError {
   }
 }
 
+export class TlaComparisonError extends TlaTypeScriptError {
+  constructor(message: string, node?: ts.Node) {
+    super(message, node);
+    this.name = "TlaComparisonError";
+    setExitCode(this, EXIT_STATUS.specEvaluationFailure);
+  }
+}
+
 export class TlaStrippingError extends TlaTypeScriptError {
   code: string;
   reason: string;
