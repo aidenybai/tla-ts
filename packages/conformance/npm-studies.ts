@@ -273110,13 +273110,13 @@ const STUDIES_54: NpmStudy[] = [
     file: "src/lv-LV.js",
     line: 72,
     project: "n2words",
-    title: "The Latvian formatter misspelled all three forms of sekstiljons",
+    title: "The Latvian formatter spelled 10²¹ as sikstiljons",
     summary:
       'In `n2words/lv-LV`, `toCardinal("1000000000000000000000")` returned `sikstiljons` for 10²¹. The Latvian name is `sekstiljons`.',
     example:
       "A storage chart spells out the byte count in a zettabyte. The [Dictionary of Contemporary Latvian](https://mlvv.tezaurs.lv/sekstiljons) explicitly defines `sekstiljons` as a one followed by 21 zeros. The [Latvian API](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/lv-LV.js#L361-L377) accepts exact decimal strings and the [supported range](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L155) extends to 10³⁰ − 1. The previous unit, an exabyte, already matches the [project's example](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/lv-LV.js#L74).",
     cause:
-      "The Latvian table uses `sikstiljon-` as the stem for all three forms of 10²¹. The patch changes it to `sekstiljon-` and preserves the endings and the rule that selects them.",
+      "The Latvian table starts all three forms of the word with `sikstiljon-`. The formatter picks the singular for one zettabyte. The patch changes the stem to `sekstiljon-` and leaves the endings and selection rule intact.",
     action: "zettabyte()",
     observation: "result",
     actual: "sikstiljons",
