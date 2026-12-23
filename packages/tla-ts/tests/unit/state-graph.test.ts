@@ -96,7 +96,11 @@ describe("check dumps the state graph like TLC's -dump", () => {
       { writeFile: (path, content) => contents.set(path, content) },
     );
     const content = contents.get("Pairs.dump") ?? "";
-    expect(Buffer.from(content).toString().codePointAt(2 ** 20 - 1)).toBe(0x1f600);
+    expect(
+      Buffer.from(content)
+        .toString()
+        .codePointAt(2 ** 20 - 1),
+    ).toBe(0x1f600);
     expect(createHash("sha256").update(content).digest("hex")).toBe("TLC_PAIRS");
   });
 

@@ -93,7 +93,9 @@ const createDumpText = (): DumpText => {
 
 const joinPieces = (pieces: readonly DumpPiece[]) => {
   if (pieces.every((piece) => typeof piece === "string")) return pieces.join("");
-  const encoded = pieces.map((piece) => (typeof piece === "string" ? ENCODER.encode(piece) : piece));
+  const encoded = pieces.map((piece) =>
+    typeof piece === "string" ? ENCODER.encode(piece) : piece,
+  );
   const byteCount = encoded.reduce((sum, piece) => sum + piece.length, 0);
   if (byteCount > MAX_DUMP_BYTES) throw new TlaDumpSizeError(MAX_DUMP_BYTES);
   if (encoded.length === 1) return encoded[0];
