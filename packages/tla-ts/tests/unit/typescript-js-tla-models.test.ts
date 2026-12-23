@@ -1114,6 +1114,18 @@ console.log(JSON.stringify([await first, concurrent.message === sequential.messa
       expect(compareRejections()).toEqual(["booked", true, false]);
     });
 
+    it.each([
+      ["a number and its string", "1.5", "'1.5'"],
+      ["a zero's sign", "-0", "0"],
+    ])(
+      "tells apart the primitives that calls reject with by %s",
+      async (_what, sequential, concurrent) => {
+        const result = await checkRuns(getBooking(sequential, concurrent));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+        expect(compareRejections()).toEqual(["booked", true, false]);
+      },
+    );
+
     it("passes where the errors that calls reject with are equal", async () => {
       const result = await checkRuns(
         getBooking('new HttpError(409, "seat taken")', 'new HttpError(409, "seat taken")'),

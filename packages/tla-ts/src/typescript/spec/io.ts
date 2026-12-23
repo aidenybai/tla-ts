@@ -101,7 +101,7 @@ IoIsCompared(o, k) ==
         \/ v.type = "number" /\ v.value # NegZero /\ NumIsIntegral(v.value) /\ NumFitsInt(v.value)
 IoThrownText(call, e) ==
   LET v == e.c.value IN
-  IF ~IsObject(v) THEN "throws " \o IoValueText(Shown(e.s, v, 0))
+  IF ~IsObject(v) THEN "throws " \o IoResultText(e.s, v)
   ELSE IF O(e.s, v).class # "error" THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " throws: it throws an object other than an error")
   ELSE IF IsHostMessage(e) THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " throws: its " \o ThrownErrorName(e) \o " has the message that Node writes")
   ELSE LET o == O(e.s, v)
