@@ -11,7 +11,6 @@ import {
   getStoredBody,
   type StoredCodeView,
 } from "../lazy-body";
-import { splitLimbs } from "../limbs";
 import { printDefinition } from "../printer";
 import {
   combineFunctions,
@@ -39,6 +38,7 @@ import {
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
+import { joinLimbs, splitLimbs } from "./limbs";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
   createField,
@@ -441,21 +441,8 @@ const isBigInt = (value: NativeValue): value is Value =>
   "kind" in value &&
   getField(value, FIELDS.type) === "bigint";
 
-const joinLimbs = (limbs: Value[], from: number, to: number): bigint => {
-  if (to - from <= 3) {
-    let low = 0;
-    for (let index = to - 1; index >= from; index--) low = low * 32768 + getNumber(limbs[index]);
-    return BigInt(low);
-  }
-  const middle = from + ((to - from) >> 1);
-  return (
-    (joinLimbs(limbs, middle, to) << BigInt((middle - from) * 15)) + joinLimbs(limbs, from, middle)
-  );
-};
-
 const rawBigIntFromTla = (bigint: Value): bigint => {
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  const magnitude = joinLimbs(limbs, 0, limbs.length);
+  const magnitude = joinLimbs(getList(getFieldOf(bigint, FIELDS.mag)));
   return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
 };
 

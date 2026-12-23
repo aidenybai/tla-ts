@@ -1,4 +1,8 @@
+import type { Value } from "../values";
+import { getNumber } from "./heap";
+
 const LIMB_DIGITS = 3;
+const LIMBS_IN_NUMBER = 3;
 const ZERO = 48;
 const LETTER = 87;
 
@@ -19,3 +23,18 @@ export const splitLimbs = (magnitude: bigint) => {
   }
   return limbs;
 };
+
+const joinRange = (limbs: readonly Value[], from: number, to: number): bigint => {
+  if (to - from <= LIMBS_IN_NUMBER) {
+    let low = 0;
+    for (let index = to - 1; index >= from; index--) low = low * 32768 + getNumber(limbs[index]);
+    return BigInt(low);
+  }
+  const middle = from + ((to - from) >> 1);
+  return (
+    (joinRange(limbs, middle, to) << BigInt((middle - from) * 15)) + joinRange(limbs, from, middle)
+  );
+};
+
+export const joinLimbs = (limbs: readonly Value[]) =>
+  limbs.length === 0 ? 0n : joinRange(limbs, 0, limbs.length);

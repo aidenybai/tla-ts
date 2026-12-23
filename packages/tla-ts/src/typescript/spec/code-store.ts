@@ -1,9 +1,9 @@
 import { TlaUnsupportedError } from "../../errors";
 import { CODE_KINDS } from "../../lazy-body";
-import { splitLimbs } from "../../limbs";
 import { INFIX_OPERATORS } from "../../parser";
 import { formatString } from "../../printer";
 import { shareNumbers } from "../../dependencies";
+import { splitLimbs } from "../../step-engine/limbs";
 import { decodeCodeUnits, isTlcInteger } from "../../values";
 
 export { CODE_KINDS };
