@@ -3311,6 +3311,66 @@ it.each([
 
 it.each([
   [
+    "an invariant under -difftrace",
+    ["-difftrace"],
+    "INVARIANT Inv\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2", "{1}", "State 3"],
+  ],
+  [
+    "a temporal property under -difftrace",
+    ["-difftrace"],
+    "PROPERTY Live\n",
+    [
+      "Error: The following behavior",
+      "{1}",
+      "{1}",
+      "State 1",
+      "{1}",
+      "State 2",
+      "State 3",
+      "State 4",
+    ],
+  ],
+  [
+    "an invariant under -difftrace with an ALIAS",
+    ["-difftrace"],
+    "INVARIANT Inv\nALIAS Al\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2", "{1}", "State 3"],
+  ],
+  [
+    "a violation in the second state with an ALIAS",
+    [],
+    "INVARIANT Early\nALIAS Al\n",
+    ["Error: The behavior", "{1}", "{1}", "State 1", "{1}", "State 2"],
+  ],
+])(
+  "prints a filter that the states of a trace share where TLC formats, compares and records each state, for %s",
+  (_name, flags, config, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "shared-trace-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x \\in {0, 5} /\\ y = {v \\in SUBSET {1} : PrintT(v)}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nInv == x # 2\nEarly == x # 1\nLive == <>(x > 4)\nView == x\nAl == [renamed |-> y, x |-> x]\n====\n`,
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      `SPECIFICATION Spec\nVIEW View\nCHECK_DEADLOCK FALSE\n${config}`,
+    );
+    const output = cli.runCliWith(directory, [
+      "-noGenerateSpecTE",
+      "-workers",
+      "1",
+      ...flags,
+      "M.tla",
+    ]).stdout;
+    expect(
+      output.match(/^(?:State \d+|\{1\}$|Error: (?:The behavior|The following behavior))/gm),
+    ).toEqual(expected);
+  },
+);
+
+it.each([
+  [
     [],
     "State 1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\n2 states generated, 1 distinct states found, 0 states left on queue.\n",
     75,
