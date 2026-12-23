@@ -106,12 +106,36 @@ export const getConcatenation = (left: number, right: number) => {
 
 /** The lemma that a function on 1..size is the tuple of what it gives. */
 export const getBuiltLemma = (size: number): TupleLemma => {
-  const names = getNames(size);
-  const given = names.map((element, index) => `jsBuilt[${index + 1}] = ${element}`);
   const name = `JsBuilt${size}`;
+  const names = getNames(size);
+  const premise = [
+    `DOMAIN jsBuilt = 1..${size}`,
+    "jsBuilt = [jsKey \\in DOMAIN jsBuilt |-> jsBuilt[jsKey]]",
+    ...names.map((element, index) => `jsBuilt[${index + 1}] = ${element}`),
+  ].join(" /\\ ");
+  const read = names.map((_name, index) => `<1>${index + 2}`);
   return {
     name,
-    proof: `LEMMA ${name} == \\A jsBuilt, ${names.join(", ")} : DOMAIN jsBuilt = 1..${size} /\\ jsBuilt = [jsKey \\in DOMAIN jsBuilt |-> jsBuilt[jsKey]] /\\ ${given.join(" /\\ ")} => jsBuilt = ${writeTuple(names)} OBVIOUS`,
+    proof: [
+      `LEMMA ${name} == \\A jsBuilt, ${names.join(", ")} : ${premise} => jsBuilt = ${writeTuple(names)}`,
+      `  <1> TAKE jsBuilt, ${names.join(", ")}`,
+      `  <1> HAVE ${premise}`,
+      `  <1> DEFINE jsTuple == ${writeTuple(names)}`,
+      `  <1>1. DOMAIN jsTuple = 1..${size} /\\ jsTuple = [jsKey \\in DOMAIN jsTuple |-> jsTuple[jsKey]]`,
+      "    BY SMT",
+      ...names.flatMap((element, index) => [
+        `  ${read[index]}. jsTuple[${index + 1}] = ${element}`,
+        "    BY SMT",
+      ]),
+      "  <1> HIDE DEF jsTuple",
+      `  <1>${size + 2}. ASSUME NEW jsKey \\in 1..${size} PROVE jsBuilt[jsKey] = jsTuple[jsKey]`,
+      `    <2>1. ${names.map((_name, index) => `jsKey = ${index + 1}`).join(" \\/ ")}`,
+      "      BY SMT",
+      `    <2> QED BY SMT, <2>1, ${read.join(", ")}`,
+      `  <1>${size + 3}. jsBuilt = jsTuple`,
+      `    BY SMT, <1>1, <1>${size + 2}`,
+      `  <1> QED BY <1>${size + 3} DEF jsTuple`,
+    ].join("\n"),
   };
 };
 
