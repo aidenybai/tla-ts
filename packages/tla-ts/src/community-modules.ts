@@ -12,6 +12,11 @@ import {
   overrideWithJava,
 } from "./builtins";
 import { createCborOperators } from "./cbor";
+import {
+  createSequencesOperators,
+  FINITE_SETS_OPERATORS,
+  FUNCTIONS_OPERATORS,
+} from "./community-sequences";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
@@ -480,6 +485,9 @@ export const getCommunityOverrides = (
   if (name === "IOUtils") {
     return createIoUtilsOperators(files, evaluateReplaced, environmentVariables);
   }
+  if (name === "FiniteSetsExt") return FINITE_SETS_OPERATORS;
+  if (name === "Functions") return FUNCTIONS_OPERATORS;
+  if (name === "SequencesExt") return createSequencesOperators(evaluateReplaced);
   if (name === "VectorClocks") return VECTOR_CLOCKS_OPERATORS;
   return name === "UndirectedGraphs" ? UNDIRECTED_GRAPHS_OPERATORS : undefined;
 };

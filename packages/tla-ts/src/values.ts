@@ -1976,10 +1976,12 @@ export const compareValues = (left: Value, right: Value): number => {
       throw createComparisonError(left, right);
     }
     if (leftKind === "Interval" && rightKind === "Set") {
+      if (literalSort !== "building") markSorted(right);
       const difference = getCardinality(left) - right.elements.length;
       if (difference !== 0) return difference;
     }
     if (leftKind === "Set" && rightKind === "Interval") {
+      if (literalSort !== "building") markSorted(left);
       const difference = left.elements.length - getCardinality(right);
       if (difference !== 0) return difference;
     }
@@ -2584,7 +2586,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
       ? getIntervalSize(right.low, right.high) === 0
       : left.low === right.low && left.high === right.high;
   }
-  // TLC's IntervalValue#equals converts the interval and calls SetEnumValue#equals, which sorts the set even when the sizes differ.
+  // TLC's IntervalValue#equals converts the interval and calls SetEnumValue#equals, which sorts the set even when the sizes differ, as compareTo does.
   if (left.kind === "Interval" && right.kind === "Set") {
     if (literalSort !== "building") markSorted(right);
     if (getCardinality(left) !== right.elements.length) return false;
@@ -5244,6 +5246,9 @@ const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
 const toArgumentSet = (value: Value, charged: CostedSetValue | undefined) => {
   const isRepeated =
     typeof value === "object" && isLazySet(value) && !value.enumerated && hasObservedPass(value);
+  if (typeof value === "object" && value.kind === "FilteredSet" && value.charges) {
+    drainChargedSet(value.charges, value, true);
+  }
   const set = charged
     ? toChargedSet(charged, false, convertArgumentSet)
     : convertArgumentSet(value);
@@ -5903,19 +5908,16 @@ const getChargedProduct = (charges: ChargeTable, value: Value) => {
 export const getDrawnSet = (value: SetOperationValue) =>
   value.operator === "\\" || isTlcEnumerable(value.left) ? value.left : value.right;
 
-const isFilterOrSetOperation = (value: Value) =>
-  typeof value === "object" && (value.kind === "FilteredSet" || value.kind === "SetOperation");
+const isKeptLikeTlc = (value: SetOperationValue | UnionValue) =>
+  value.enumerated !== undefined && value.cost?.charges === undefined;
 
 const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boolean => {
-  if (value.enumerated !== undefined) return false;
+  if (isKeptLikeTlc(value)) return false;
   if (value.operator !== "\\cup") {
     const drawn = getDrawnSet(value);
     return isTlcEnumerable(drawn) && isChargedPart(charges, drawn);
   }
   return (
-    (isPredicated(value) ||
-      isFilterOrSetOperation(value.left) ||
-      isFilterOrSetOperation(value.right)) &&
     getValueNode(charges, value) !== undefined &&
     isTlcEnumerable(value.left) &&
     isTlcEnumerable(value.right) &&
@@ -5926,23 +5928,8 @@ const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boo
   );
 };
 
-const isPredicatedSubset = (value: Value): boolean =>
-  typeof value === "object" &&
-  value.kind === "Subset" &&
-  value.enumerated === undefined &&
-  (isPredicated(value.base) || isPredicatedSubset(value.base));
-
-const isPredicatedUnion = (value: UnionValue): boolean =>
-  isPredicated(value) ||
-  isPredicatedSubset(value.base) ||
-  (isEnumeratedSet(value.base)
-    ? value.base.elements.some(isPredicatedSubset)
-    : typeof value.base === "object" &&
-      value.base.kind === "Union" &&
-      isPredicatedUnion(value.base));
-
 const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
-  if (value.enumerated !== undefined || !isPredicatedUnion(value)) return false;
+  if (isKeptLikeTlc(value)) return false;
   if (getValueNode(charges, value) === undefined || !isTlcEnumerable(value.base)) return false;
   if (!isEnumeratedSet(value.base)) return isChargedPart(charges, value.base);
   const sets = value.base.elements;
@@ -5957,7 +5944,9 @@ const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (value.kind === "Union") {
     return value.cost?.charges === undefined || isChargedUnion(charges, value);
   }
-  if (value.kind === "SetOperation") return isChargedOperation(charges, value);
+  if (value.kind === "SetOperation") {
+    return isKeptLikeTlc(value) || isChargedOperation(charges, value);
+  }
   if (value.kind !== "FunctionSet" && value.kind !== "RecordSet" && value.kind !== "ProductSet") {
     return true;
   }
@@ -5997,6 +5986,14 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
       ? undefined
       : getValueNode(charges, value);
   const sets = setTrace.sets;
+  if (
+    typeof value === "object" &&
+    (value.kind === "SetOperation" || value.kind === "Union") &&
+    isKeptLikeTlc(value)
+  ) {
+    const part = openPart(value);
+    return node === undefined ? { kind: "Plain", part } : { kind: "ChargedLeaf", node, part };
+  }
   if (typeof value === "object" && value.kind === "FilteredSet") {
     const filterNode = getChargedFilterNode(charges, value);
     if (filterNode === undefined) {
@@ -6401,7 +6398,10 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
           ? undefined
           : getChargedProduct(charges, value);
   if (drained === undefined) return undefined;
+  const sets = setTrace.sets;
+  sets?.push(value);
   const elements = drainChargedStream(charges, openChargedPart(charges, drained));
+  sets?.pop();
   if (node !== undefined) charges.secondary[node] += elements.length;
   const sorted =
     isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
