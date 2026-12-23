@@ -1928,7 +1928,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
   compareWithItself(
     charged &&
       (literalSort !== "none" || charged.kind === "SetOperation" || charged.kind === "Union")
-      ? toChargedSet(charged, true, toFiniteSet)
+      ? toFramedSet(charged, true, toFiniteSet)
       : toFiniteSet(value),
     isEquality,
   );
@@ -2000,9 +2000,7 @@ export const compareValues = (left: Value, right: Value): number => {
       }
       const leftCharged = leftKind === "Set" ? undefined : getChargedSet(left);
       const rightCharged = rightKind === "Set" ? undefined : getChargedSet(right);
-      const leftSet = leftCharged
-        ? toChargedSet(leftCharged, true, toFiniteSet)
-        : toFiniteSet(left);
+      const leftSet = leftCharged ? toFramedSet(leftCharged, true, toFiniteSet) : toFiniteSet(left);
       cacheSet(left);
       normalizeCachedSet(left);
       return compareSets(leftSet, toArgumentSet(right, rightCharged));
@@ -3150,7 +3148,7 @@ const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean)
   ) {
     const charged = getChargedSet(left);
     return compareSetLikeTlc(
-      charged ? toChargedSet(charged, true, toCachedSet) : toCachedSet(left),
+      charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(left),
       right,
       false,
     );
@@ -3161,7 +3159,7 @@ const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean)
   }
   if (!isEnumeratedSet(left)) {
     const charged = getChargedSet(left);
-    const set = charged ? toChargedSet(charged, true, toCachedSet) : toCachedSet(left);
+    const set = charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(left);
     return compareSetLikeTlc(set, right, isEquality);
   }
   if (!isSetValue(right)) {
@@ -5361,7 +5359,7 @@ export const toChargedFiniteSet = (value: Value) => {
   const charged = getChargedSet(value);
   if (!charged) return toFiniteSet(value);
   const cost = charged.cost;
-  const set = toChargedSet(charged, false, toFiniteSet);
+  const set = toFramedSet(charged, false, toFiniteSet);
   if (cost?.node !== undefined) cost.charges?.values.set(set, cost.node);
   return set;
 };
@@ -5372,8 +5370,21 @@ export const convertAndCacheSet = (value: Value) => {
   if (typeof value === "object" && value.kind === "FilteredSet" && value.charges) {
     drainChargedSet(value.charges, value, true);
   }
-  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
+  const set = charged ? toFramedSet(charged, true, toFiniteSet) : toFiniteSet(value);
   cacheSet(value);
+  return set;
+};
+
+// TLC frames a set as it sizes, compares or fingerprints it, but not as toSetEnum converts it.
+const toFramedSet = (
+  value: CostedSetValue,
+  isCached: boolean,
+  convert: (value: Value, isSortedRead?: boolean) => SetValue,
+) => {
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const set = toChargedSet(value, isCached, convert);
+  sets?.pop();
   return set;
 };
 
@@ -6493,8 +6504,9 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
   if (drained === undefined) return undefined;
   const sets = setTrace.sets;
   sets?.push(value);
-  const elements = drainChargedStream(charges, openChargedPart(charges, drained));
+  const stream = openChargedPart(charges, drained);
   sets?.pop();
+  const elements = drainChargedStream(charges, stream);
   if (node !== undefined) charges.secondary[node] += elements.length;
   const sorted =
     isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
@@ -6987,7 +6999,7 @@ export const getCardinality = (
     case "SetOperation":
     case "Union":
       return charges
-        ? toChargedSet(value, true, toCachedSet).elements.length
+        ? toFramedSet(value, true, toCachedSet).elements.length
         : toCachedSet(value).elements.length;
     default:
       markSortedSet(value);
