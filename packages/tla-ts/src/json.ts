@@ -41,6 +41,7 @@ import {
 export interface FileSystem {
   readFile: ((path: string) => Uint8Array | undefined) | undefined;
   writeFile: ((path: string, content: string | Uint8Array) => void) | undefined;
+  appendFile: ((path: string, content: string) => void) | undefined;
   makeDirectory: ((path: string) => void) | undefined;
 }
 
@@ -63,7 +64,7 @@ const UTF_8_NAMES = new Set(["utf-8", "utf8", "unicode-1-1-utf-8"]);
 
 const STANDARD_CHARSETS = new Set(["us-ascii", "iso-8859-1", "utf-16", "utf-16be", "utf-16le"]);
 
-const toRecord = (value: Value) => {
+export const toRecord = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
   const functionValue = toFiniteFunction(value);
   const fields = functionValue.domain.flatMap((key, index): [string, Value][] =>
@@ -167,6 +168,7 @@ const fromJson = (element: JsonElement): Value => {
       [...element].map((member): [string, Value] => [rankString(member[0]), fromJson(member[1])]),
     );
   }
+  // Deviation from TLC: CommunityModules' Json class reads 4294967297 and 1.5 as 1, where tla-ts reports the number as TLC's own class does.
   const value = Number(element.literal);
   if (!/^-?\d+$/.test(element.literal) || isOutOfRange(value)) {
     throw new TlaEvaluationError(
@@ -229,12 +231,13 @@ const getJavaExceptionClass = (error: TlaEvaluationError) => {
 const formatJavaException = (error: TlaEvaluationError) =>
   `${getJavaExceptionClass(error)}: ${error.message}`;
 
+export const getNioMessage = (error: TlaFileError) =>
+  error.code === "ENOENT" || error.code === "EACCES"
+    ? error.path
+    : `${error.path}: ${error.reason}`;
+
 export const getNioException = (error: TlaFileError) =>
-  error.code === "ENOENT"
-    ? `java.nio.file.NoSuchFileException: ${error.path}`
-    : error.code === "EACCES"
-      ? `java.nio.file.AccessDeniedException: ${error.path}`
-      : `java.nio.file.FileSystemException: ${error.path}: ${error.reason}`;
+  `java.nio.file.${error.code === "ENOENT" ? "NoSuchFile" : error.code === "EACCES" ? "AccessDenied" : "FileSystem"}Exception: ${getNioMessage(error)}`;
 
 const openLikeNio = <Result>(open: () => Result) => {
   try {
@@ -295,22 +298,22 @@ const readText = (files: FileSystem, path: string) => {
   return decodeJavaUtf8(bytes);
 };
 
-export const createJsonOperators = (files: FileSystem): Builtin[] => [
+export const createJsonOperators = (files: FileSystem, javaClass: string): Builtin[] => [
   overrideWithJava(
     defineOperator("ToJson", 1, (args) => rankString(toJson(getValue(args, 0, "ToJson")))),
-    "public static tlc2.value.impl.StringValue tlc2.module.Json.toJson(tlc2.value.IValue) throws java.io.IOException",
+    `public static tlc2.value.impl.StringValue ${javaClass}.toJson(tlc2.value.IValue) throws java.io.IOException`,
   ),
   overrideWithJava(
     defineOperator("ToJsonArray", 1, (args) =>
       rankString(toJsonArray(getValue(args, 0, "ToJsonArray"))),
     ),
-    "public static tlc2.value.impl.StringValue tlc2.module.Json.toJsonArray(tlc2.value.IValue) throws java.io.IOException",
+    `public static tlc2.value.impl.StringValue ${javaClass}.toJsonArray(tlc2.value.IValue) throws java.io.IOException`,
   ),
   overrideWithJava(
     defineOperator("ToJsonObject", 1, (args) =>
       rankString(toJsonObject(getValue(args, 0, "ToJsonObject"))),
     ),
-    "public static tlc2.value.impl.StringValue tlc2.module.Json.toJsonObject(tlc2.value.IValue) throws java.io.IOException",
+    `public static tlc2.value.impl.StringValue ${javaClass}.toJsonObject(tlc2.value.IValue) throws java.io.IOException`,
   ),
   overrideWithJava(
     defineOperator("JsonSerialize", 2, (args) => {
@@ -323,7 +326,7 @@ export const createJsonOperators = (files: FileSystem): Builtin[] => [
       writeConverted((text) => files.writeFile?.(path, text), [value], toJson);
       return true;
     }),
-    "public static synchronized tlc2.value.impl.BoolValue tlc2.module.Json.serialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException",
+    `public static synchronized tlc2.value.impl.BoolValue ${javaClass}.serialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException`,
   ),
   overrideWithJava(
     defineOperator("ndJsonSerialize", 2, (args) => {
@@ -337,13 +340,13 @@ export const createJsonOperators = (files: FileSystem): Builtin[] => [
       writeConverted((text) => files.writeFile?.(path, text), elements, toNdJsonLine);
       return true;
     }),
-    "public static synchronized tlc2.value.impl.BoolValue tlc2.module.Json.ndSerialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException",
+    `public static synchronized tlc2.value.impl.BoolValue ${javaClass}.ndSerialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException`,
   ),
   overrideWithJava(
     defineOperator("JsonDeserialize", 1, (args) =>
       fromJson(readJson(readText(files, getPath(getValue(args, 0, "JsonDeserialize"))))),
     ),
-    "public static tlc2.value.IValue tlc2.module.Json.deserialize(tlc2.value.impl.StringValue) throws java.io.IOException",
+    `public static tlc2.value.IValue ${javaClass}.deserialize(tlc2.value.impl.StringValue) throws java.io.IOException`,
   ),
   overrideWithJava(
     defineOperator("ndJsonDeserialize", 1, (args) =>
@@ -355,7 +358,7 @@ export const createJsonOperators = (files: FileSystem): Builtin[] => [
           .map((line) => fromJson(readJson(line))),
       ),
     ),
-    "public static tlc2.value.IValue tlc2.module.Json.ndDeserialize(tlc2.value.impl.StringValue) throws java.io.IOException",
+    `public static tlc2.value.IValue ${javaClass}.ndDeserialize(tlc2.value.impl.StringValue) throws java.io.IOException`,
   ),
 ];
 
