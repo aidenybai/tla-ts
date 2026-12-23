@@ -1046,6 +1046,14 @@ const listsOnlyOwnKeys = (
 
 const UNRESOLVED_IMPORT_ERRORS = new Set([2307, 2792, 7006, 7026, 7031]);
 
+const COMPUTED_ASSIGNMENT = /\](?:\s|\/\*[\s\S]*?\*\/|\/\/.*)*=(?![=>])/;
+
+// HACK: TypeScript 6.0.3's checker throws on a function that a JavaScript script assigns to a computed member.
+const canReadDiagnostics = (file: ts.SourceFile) =>
+  !/\.[cm]?jsx?$/.test(file.fileName) ||
+  ts.isExternalModule(file) ||
+  !COMPUTED_ASSIGNMENT.test(file.text);
+
 let lastFastProgram: { optionsKey: string; program: ts.Program } | undefined;
 
 const tryCreateFastProgram = (
@@ -1087,9 +1095,10 @@ const tryCreateFastProgram = (
           system,
         );
   if (
-    isImportCandidate &&
-    !canUseCorePreludeWithImports(rootFile) &&
-    !canUseCorePreludeForPrimitiveExports(rootFile)
+    !canReadDiagnostics(rootFile) ||
+    (isImportCandidate &&
+      !canUseCorePreludeWithImports(rootFile) &&
+      !canUseCorePreludeForPrimitiveExports(rootFile))
   ) {
     return undefined;
   }
@@ -2016,7 +2025,8 @@ const createRootsProgram = (
     if (
       rootFile !== undefined &&
       (isResolvedWithoutTypes(withoutTypes, rootFile) ||
-        withoutTypes.getSemanticDiagnostics(rootFile).length === 0)
+        (canReadDiagnostics(rootFile) &&
+          withoutTypes.getSemanticDiagnostics(rootFile).length === 0))
     ) {
       if (!system.isHost && project?.projectReferences === undefined) {
         const mergedPkgJsons = new Map<string, string | undefined>(
