@@ -4824,7 +4824,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     instances.flatMap((instance) => {
       const classMethods = called.filter((definition) => definition.method?.instance === instance);
       const found = classMethods.find((definition) => growths.has(definition.node));
-      return classMethods.length === 0
+      return !classMethods.some((definition) => steps.includes(definition))
         ? []
         : [[instance.name, found && `${getShownName(found)} ${growths.get(found.node)}`] as const];
     }),

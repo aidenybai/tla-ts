@@ -2018,6 +2018,37 @@ ${HALF.replace("WRONG", "false")}`;
         );
       });
 
+      it("counts no states against a class whose methods write nothing", () => {
+        const source = `let across = 0;
+let up = 0;
+export const move = () => {
+  if (across < 35) across += 1;
+};
+export const climb = () => {
+  if (up < 35) up += 1;
+};
+export class Reader {
+  isPositive(value: number): boolean {
+    return value > 0;
+  }
+  getZero(): number {
+    return 0;
+  }
+}
+`;
+        const read = check(source);
+        expect(read.status).toBe(0);
+        expect(read.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+        expect(read.stdout).not.toContain("tla-ts checked only");
+        const grown = check(`${source}${CART}`);
+        expect(grown.status).toBe(75);
+        expect(grown.stdout).toMatch(
+          /^tla-ts checked only the first 1,\d{3} states of a check with Cart, and there may be more\. It called Cart\.add, Cart\.getTotal on every new instance/m,
+        );
+        expect(grown.stdout).not.toContain("a check with Reader");
+        expect(grown.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+      });
+
       it("checks every state that the class's own constraint allows, past the limit", () => {
         const result = check(
           getGrid(
