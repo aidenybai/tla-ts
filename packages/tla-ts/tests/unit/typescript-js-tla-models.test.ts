@@ -5077,21 +5077,17 @@ export const small = () => count < 2;
     });
 
     it.each([
-      [
-        "a step takes from the module",
-        "createOrder(1)",
-        "order = getDefault(); note(order); size = getDefault().notes.length;",
-      ],
-      [
-        "the first state holds with the module",
-        "getDefault()",
-        "note(order); size = getDefault().notes.length;",
-      ],
-    ])("keeps no object that %s", async (_name, first, body) => {
+      ["a step takes from the module", "createOrder(1)", "order = getDefault();"],
+      ["the first state holds with the module", "getDefault()", "size = 0;"],
+    ])("keeps no object that %s", async (_name, first, taking) => {
       const sharing = `
         let order: Order = ${first};
         let size = 0;
-        export const share = () => { ${body} };
+        export const take = () => { ${taking} };
+        export const write = () => {
+          note(order);
+          size = getDefault().notes.length;
+        };
         export const isSmall = () => size < 2;
       `;
       const explored = await exploreTogether(sharing);
