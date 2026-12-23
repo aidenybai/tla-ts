@@ -7794,6 +7794,39 @@ const getCopiedValue = (copy: LazyFunctionCopy, copies: LazyFunctionCopy[], key:
 
 const describeNonFunction = (value: Value) => `Expected a function but found ${formatValue(value)}`;
 
+// TLC's FcnParams$Enumerator moves the first parameter fastest.
+const advanceParameters = (parts: ElementStream[], current: Value[]) => {
+  for (let index = 0; index < parts.length; index++) {
+    const element = getNextElement(parts[index]);
+    if (element !== undefined) {
+      current[index] = element;
+      return true;
+    }
+    if (index === parts.length - 1) return false;
+    resetStream(parts[index]);
+    current[index] = getNextElement(parts[index]) ?? current[index];
+  }
+  return false;
+};
+
+const forEachParameterKey = (domains: Value[], visit: (key: Value) => void) => {
+  const parts: ElementStream[] = [];
+  const current: Value[] = [];
+  for (let index = 0; index < domains.length; index++) {
+    const part = openPart(domains[index]);
+    const element = getNextElement(part);
+    if (element === undefined) return;
+    parts.push(part);
+    current.push(element);
+  }
+  let hasNext = true;
+  while (hasNext) {
+    const key = createTuple([...current]);
+    hasNext = advanceParameters(parts, current);
+    visit(key);
+  }
+};
+
 export const toFiniteFunction = (value: Value): FunctionValue => {
   if (typeof value === "object" && value.kind === "Function") return value;
   if (typeof value === "object" && value.kind === "LazyFunction") {
@@ -7811,16 +7844,25 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (domains) checkParametersEnumerable(domains);
     const drained =
       model && !domains ? drainObservedDomain(model.charges, value.domain) : undefined;
-    const domain = drained ?? getFunctionDomain(value.domain, false);
+    const domain = drained ?? (domains ? [] : getFunctionDomain(value.domain, false));
     const copy = isLazyFunctionCopy(value) ? value : undefined;
     const copies = copy && getLazyFunctionCopies(copy);
     let drawn = 0;
+    const applyAt = (key: Value) => {
+      drawn++;
+      return copy && copies ? getCopiedValue(copy, copies, key) : value.apply(key);
+    };
     try {
-      const range = domain.map((key) => {
-        drawn++;
-        return copy && copies ? getCopiedValue(copy, copies, key) : value.apply(key);
-      });
-      value.enumerated = createConstructedFunction(value.domain, domain, range);
+      if (domains) {
+        const range: Value[] = [];
+        forEachParameterKey(domains, (key) => {
+          domain.push(key);
+          range.push(applyAt(key));
+        });
+        value.enumerated = sortLikeFcnRcdValue([...domain], range);
+      } else {
+        value.enumerated = createConstructedFunction(value.domain, domain, domain.map(applyAt));
+      }
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
       if (!(error instanceof TlaStoppedAttemptError) && !drained)
