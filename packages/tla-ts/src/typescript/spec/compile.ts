@@ -4493,6 +4493,13 @@ const transpileFile = (
     { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
+const createPlaceholderFile = () =>
+  ts.factory.createSourceFile(
+    [],
+    ts.factory.createToken(ts.SyntaxKind.EndOfFileToken),
+    ts.NodeFlags.None,
+  );
+
 const MAX_PREPARED_SOURCE_FILES = 256;
 const preparedSourceFileCache = new Map<string, ts.SourceFile>();
 
@@ -4981,7 +4988,7 @@ const loadFiles = (
     const path = file.path;
     if (file.kind === "json") {
       files.push({
-        sourceFile: ts.createSourceFile(path, "", ts.ScriptTarget.ESNext),
+        sourceFile: createPlaceholderFile(),
         path,
         kind: "json",
         targets: new Map(),
@@ -5166,7 +5173,7 @@ const loadFiles = (
           return parsedSourceFile;
         };
         files.push({
-          sourceFile: ts.createSourceFile(path, "", ts.ScriptTarget.ESNext),
+          sourceFile: createPlaceholderFile(),
           path,
           kind,
           targets,
