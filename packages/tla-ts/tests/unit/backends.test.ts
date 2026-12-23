@@ -102,6 +102,20 @@ describe("prove runs the backends it's given", () => {
     },
   );
 
+  it.each<Backend>(["spass", "tptp", "zipper"])(
+    "doesn't prove with %s that a negative quotient is a natural number",
+    async (backend) => {
+      const divide = (goal: string) =>
+        proveTheorem(`THEOREM ${goal} OBVIOUS`, {
+          backends: [{ name: backend, timeLimitMs: 500 }],
+        });
+      expect(await divide("(0 - 1) \\div 1 \\in Nat")).toMatchObject([{ status: "failed" }]);
+      expect(await divide("\\A y \\in Nat : y \\div 2 \\in Nat")).toMatchObject([
+        { status: "proved" },
+      ]);
+    },
+  );
+
   it.each([
     ["zenon", "Zenon"],
     ["isabelle", 'IsaM("(auto intro: bChooseI2)")'],
