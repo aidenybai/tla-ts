@@ -3777,6 +3777,8 @@ describe("the CLI checks with -workers as TLC does with one worker", () => {
     ["Fallback", "FallbackInvariant", 4, 12],
     ["Grid", "Grid", 1, 0],
     ["Grid", "Grid", 4, 0],
+    ["Repeats", "Repeats", 1, 12],
+    ["Repeats", "Repeats", 4, 12],
   ])("checks %s with %s.cfg and -workers %i", (name, config, workers, status) => {
     const result = runCli("tier-workers", name, [
       "-config",
@@ -3789,6 +3791,22 @@ describe("the CLI checks with -workers as TLC does with one worker", () => {
     expect(getSteadyLines(result.stdout)).toEqual(
       readFileSync(join(cli.fixtures, "tier-workers", `${config}.out`), "utf8").split("\n"),
     );
+  });
+
+  it("notes where -workers 4 checks with one worker, as -coverage makes it", () => {
+    const getStderr = (flags: string[]) =>
+      runCli("tier-workers", "Grid", [
+        "-config",
+        "Grid.cfg",
+        "-workers",
+        "4",
+        ...flags,
+        "-noGenerateSpecTE",
+      ]).stderr;
+    expect([getStderr([]), getStderr(["-coverage", "1"])]).toEqual([
+      "",
+      "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
+    ]);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   FAMILY_MODEL_VALUE,
   FAMILY_RECFUN,
   FAMILY_USER,
+  IPOWER0_DECL,
   KIND_APP,
   KIND_QUANTIFIER,
   OP_AND,
@@ -26,13 +27,16 @@ import {
   OP_LE,
   OP_MOD,
   OP_MOD0,
+  OP_POWER,
   OP_REM,
   OP_SELECT,
   OP_STORE,
+  RPOWER0_DECL,
   SORT_BOOL,
 } from "./ast";
 import type { AstManager } from "./ast";
 import { TACTIC_ARITH_OPTIONS } from "./arith-rewriter";
+import { isZeroNumeral } from "./ast-util";
 import { DEFAULT_BV_OPTIONS } from "./bv-rewriter";
 import { isConsideredUninterpreted } from "./fpa-decl-plugin";
 import { getManagerSomeValue } from "./some-value";
@@ -53,6 +57,13 @@ const BY_ZERO_OPS = new Map([
   [OP_MOD, OP_MOD0],
   [OP_REM, OP_MOD0],
 ]);
+
+const getByZeroDecl = (manager: AstManager, op: number, args: number[]) => {
+  if (BY_ZERO_OPS.has(op)) return isZeroNumeral(manager, args[1]) ? BY_ZERO_OPS.get(op) : undefined;
+  if (op !== OP_POWER || !isZeroNumeral(manager, args[1]) || !isZeroNumeral(manager, args[0]))
+    return undefined;
+  return manager.isInt(args[0]) ? IPOWER0_DECL : RPOWER0_DECL;
+};
 
 const BUILTIN_FAMILIES = new Set([FAMILY_BASIC, FAMILY_USER, FAMILY_MODEL_VALUE, FAMILY_LABEL]);
 
@@ -236,9 +247,9 @@ export class ModelEvaluator extends RewriterTpl {
       );
     }
     if (interp === undefined && info.family === FAMILY_ARITH) {
-      const isByZero = byZero !== undefined && manager.getRationalValue(args[1]).isZero();
-      if (!isByZero && op !== OP_DIV0 && op !== OP_IDIV0 && op !== OP_MOD0) return -1;
-      interp = isByZero ? model.funcInterps.get(byZero) : undefined;
+      const byZeroDecl = getByZeroDecl(manager, op, args);
+      if (byZeroDecl === undefined && !manager.isConsideredUninterpreted(decl)) return -1;
+      if (byZeroDecl !== undefined) interp = model.funcInterps.get(byZeroDecl);
       if (interp === undefined) return manager.mkNumeralOfSort(Rational.zero, sort);
     }
     if (interp === undefined && info.family === FAMILY_FPA)

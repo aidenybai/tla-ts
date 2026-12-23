@@ -280,6 +280,86 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "an invariant on a number",
+      "Init == y = 0\nNext == y' = 1 \\/ y = 0\nInv == y = 0",
+      "INVARIANT Inv",
+      { status: "invariant-violation", name: "Inv" },
+    ],
+    [
+      "an invariant on a sequence",
+      "Init == y = <<>>\nNext == y' = <<1>> \\/ y = <<>>\nInv == y = <<>>",
+      "INVARIANT Inv",
+      { status: "invariant-violation", name: "Inv" },
+    ],
+    [
+      "an action property",
+      "Init == y = 0\nNext == y' = 1 \\/ y = 0\nProp == [][FALSE]_y",
+      "PROPERTY Prop",
+      { status: "liveness-violation", name: "Prop" },
+    ],
+  ])(
+    "stops at the first step that violates %s, before the disjunct that leaves y unassigned, as TLC does",
+    async (_title, definitions, property, violation) => {
+      let isTierDeclined = false;
+      const result = await checkSequentially(
+        {
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\n${definitions}\n====`,
+          config: `INIT Init\nNEXT Next\n${property}`,
+        },
+        0,
+        { now: () => 0 },
+        {
+          checkInParallel: () => {
+            isTierDeclined = true;
+            return undefined;
+          },
+        },
+      );
+      expect({
+        isTierDeclined,
+        status: result.status,
+        name: result.violation?.name,
+        counts: [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+      }).toEqual({ isTierDeclined: false, ...violation, counts: [2, 2, 0, 2] });
+    },
+  );
+
+  it.each([
+    ["32 numbers", "i \\in 1..32", undefined, [2, 2, 0, 2]],
+    ["the subsets of a set of five", "i \\in SUBSET (1..5)", undefined, [2, 2, 0, 2]],
+    ["six numbers", "i \\in 1..6", undefined, [2, 2, 0, 2]],
+    ["six numbers", "i \\in 1..6", true, [131, 2, 0, 2]],
+  ])(
+    "takes a step once for each way a disjunction holds for all of %s (%s) until a violation stops the check, as TLC does (isContinued: %s)",
+    async (_title, bound, isContinued, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nInit == y = 0\nNext == y' = 1 \\/ ((\\A ${bound} : TRUE \\/ TRUE) /\\ y' = y)\nInv == y = 0\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        isContinued,
+        onProgress: () => {},
+      });
+      expect([
+        result.status,
+        [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+      ]).toEqual(["invariant-violation", counts]);
+    },
+  );
+
+  it("stops at the first initial state that violates an invariant, before the 2^32 ways the next one holds, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nInit == y = 1 \\/ ((\\A i \\in 1..32 : TRUE \\/ TRUE) /\\ y = 0)\nNext == y' = 0\nInv == y = 0\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "invariant-violation",
+      1,
+      1,
+    ]);
+  });
+
   it("reads the fourth variable in a map over a set of keys, past the values the map builds, as TLC does", async () => {
     const result = await check({
       source:
@@ -489,6 +569,46 @@ describe("typed tier matches TLC", () => {
           config: "CONSTANT P = {p1, p2}\nINIT Init\nNEXT Next",
         }),
       ).toMatchObject({ counts });
+    },
+  );
+
+  it.each([
+    [
+      "the VIEW of the state before it",
+      "VARIABLES x, s\nInit == x = 0 /\\ s = 1\nNext == s = 1 /\\ s' = 0 /\\ UNCHANGED x\nInv == s # 0\nProp == [][FALSE]_<<x, s>>\nView == x",
+      "VIEW View",
+      [2, 1, 0, 1],
+      2,
+    ],
+    [
+      "the VIEW of a state on another path",
+      "VARIABLES x, s\nInit == x = 0 /\\ s = 1\nNext ==\n  \\/ x = 0 /\\ x' \\in {1, 2} /\\ s' = 1\n  \\/ x = 2 /\\ x' = 1 /\\ s' = 0\nInv == s # 0\nProp == [][s' # 0]_<<x, s>>\nView == x",
+      "VIEW View",
+      [4, 3, 0, 2],
+      3,
+    ],
+    [
+      "a permutation of a state",
+      "CONSTANTS a, b\nVARIABLE x\nInit == x = a\nNext == x = a /\\ x' = b\nInv == x # b\nProp == [][FALSE]_x\nSym == Permutations({a, b})",
+      "CONSTANTS a = a b = b\nSYMMETRY Sym",
+      [2, 1, 0, 1],
+      2,
+    ],
+  ])(
+    "reports the action property that a step to %s violates, not the invariant TLC checks only on new states",
+    async (_title, definitions, config, counts, traceLength) => {
+      const options = {
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\n${definitions}\n====`,
+        config: `${config}\nINIT Init\nNEXT Next\nINVARIANT Inv\nPROPERTY Prop\nCHECK_DEADLOCK FALSE`,
+      };
+      const typed = await check(options);
+      expect([
+        typed.status,
+        typed.violation?.name,
+        [typed.generatedStates, typed.distinctStates, typed.queuedStates, typed.depth],
+        typed.violation?.trace.length,
+      ]).toEqual(["liveness-violation", "Prop", counts, traceLength]);
+      expect(typed).toEqual(await check({ ...options, maxSetSize: INTERPRETED_SET_SIZE }));
     },
   );
 
@@ -1749,6 +1869,133 @@ Next ==
         "The second argument of % should be a positive number, but instead it is:\n0",
       );
       expect([result.failure?.exitCode, result.generatedStates]).toEqual([255, 1]);
+    },
+  );
+
+  it.each([
+    ["", "deadlock", ["0", "-5", "-10"]],
+    ["INVARIANT Inv", "invariant-violation", ["0", "-5", "-4"]],
+  ])(
+    "shows a state that a constraint excludes when it has the view of the one found (%s), as TLC does",
+    async (invariant, status, values) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nNext == n < 2 /\\ n' = n + 1 /\\ x' \\in {x - 5, x + 1}\nSmall == x >= 0\nSeen == n\nInv == n < 2\n====",
+        config: `INIT Init\nNEXT Next\nCONSTRAINT Small\nVIEW Seen\n${invariant}`,
+      });
+      expect(result.status).toBe(status);
+      expect(result.violation?.trace.map((step) => formatValue(step.state.x))).toEqual(values);
+    },
+  );
+
+  it.each([
+    ["RM \\cup {<<1>>, <<2>>}", "\\E k \\in Keys : f[k] = 0 /\\ f' = [f EXCEPT ![k] = 1]", 33, 16],
+    ["RM", "f' = [f EXCEPT ![<<0, 1>>] = 1]", 2, 1],
+  ])(
+    "finds the states TLC finds for a function over %s with model values in RM and the step %s",
+    async (keys, step, generatedStates, distinctStates) => {
+      expect(
+        await check({
+          source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT RM\nVARIABLE f\nKeys == ${keys}\nInit == f = [k \\in Keys |-> 0]\nNext == ${step}\n====`,
+          config: "CONSTANT RM = {r1, r2}\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toMatchObject({ status: "success", generatedStates, distinctStates });
+    },
+  );
+
+  it.each([
+    ["RM", "<<0, 1>>"],
+    ["RM \\X {1, 2}", "<<<<1>>, 1>>"],
+  ])(
+    "fails as TLC does when a function over %s with model values in RM is applied to %s",
+    async (keys, key) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT RM\nVARIABLE f\nKeys == ${keys}\nInit == f = [k \\in Keys |-> 0]\nNext == f[${key}] = 0 /\\ f' = f\n====`,
+        config: "CONSTANT RM = {r1, r2}\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(
+        `to argument ${key}, which is not in the domain of the function.`,
+      );
+    },
+  );
+
+  it.each([
+    ["x' = {m2, [a |-> 1]} \\/ \\E v \\in Keys : x' = {v, [a |-> 1]}", "success", 13, 3],
+    ["x' = x \\cup {m2} \\/ x' = {m2, [a |-> 1]}", "success", 5, 2],
+    ["x' = {CHOOSE v \\in x \\cup {m2} : TRUE}", "invariant-violation", 2, 2],
+  ])(
+    "orders a model value before a record of one field in %s, as TLC does",
+    async (step, status, generatedStates, distinctStates) => {
+      expect(
+        await check({
+          source: `---- MODULE M ----\nCONSTANTS m2, m3\nVARIABLE x\nKeys == {m2, m3, [a |-> 1]}\nInit == x = {[a |-> 1]}\nNext == ${step}\nInv == x # {m2}\n====`,
+          config:
+            "CONSTANTS m2 = m2 m3 = m3\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nINVARIANT Inv",
+        }),
+      ).toMatchObject({ status, generatedStates, distinctStates });
+    },
+  );
+
+  it.each([
+    [
+      "LET Empty == [1..2 -> {}] IN s \\notin Empty",
+      "Attempted to check if \n{1}\nwhich is not a TLC function value, is in the set of functions:\n{}",
+    ],
+    [
+      "IsOutside(s, [a: {}])",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "s \\notin [a: {1}] \\cap [a: {2}]",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{[a |-> 1]}",
+    ],
+    [
+      "~({s} \\subseteq ([a: {1}] \\cap [a: {2}]))",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{[a |-> 1]}",
+    ],
+  ])(
+    "fails as TLC does on a value of another kind than an empty set holds in %s",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE s\nIsOutside(element, S) == element \\notin S\nInit == s = {1}\nNext == s' = s\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
+  it.each([
+    [
+      "f \\notin Seq({1}) \\cap [1..2 -> {1}]",
+      "Attempted to check if the value:\n(3 :> 3 @@ 4 :> 4)\nis an element of Seq({1}).",
+    ],
+    [
+      "LET S == {w \\in Seq({1}) \\cap [1..2 -> {1}] : TRUE} IN f \\notin S",
+      "Cannot decide if element:\n(3 :> 3 @@ 4 :> 4)\n is element of:\n{<<1, 1>>}",
+    ],
+    [
+      "LET S == SUBSET [a: {}] IN {s} \\notin S",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "LET S == {1} \\cup [a: {}] IN 2 \\notin S",
+      "Attempted to check if non-record\n2\nis in the set of records:\n{}",
+    ],
+    [
+      "LET S == (SUBSET [a: {}]) \\X {1} IN <<{s}, 1>> \\notin S",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+  ])(
+    "fails as TLC does on a value that a part of the set in %s rejects",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLES s, f\nInit == s = {1} /\\ f = [i \\in {3, 4} |-> i]\nNext == UNCHANGED <<s, f>>\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
     },
   );
 

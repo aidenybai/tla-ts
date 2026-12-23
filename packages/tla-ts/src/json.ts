@@ -13,6 +13,7 @@ import { TlaEvaluationError, TlaFileError, TlaSetBoundError, TlaUnsupportedError
 import type { Builtin, Context } from "./evaluate";
 import { decodeJavaUtf8, trimJava } from "./java-string";
 import { readJson, type JsonElement } from "./json-reader";
+import { getParentDirectory, getSlashPath } from "./paths";
 import { isEvalException } from "./tlc/messages";
 import { createTlcRecord } from "./tlc/tlcext-operators";
 import {
@@ -272,8 +273,8 @@ const serializeWithOptions = (
 };
 
 export const makeParentDirectory = (files: FileSystem, path: string) => {
-  const separator = path.lastIndexOf("/");
-  if (separator !== -1) files.makeDirectory?.(path.slice(0, Math.max(separator, 1)));
+  const slashPath = getSlashPath(path);
+  if (slashPath.includes("/")) files.makeDirectory?.(getParentDirectory(slashPath));
 };
 
 const readText = (files: FileSystem, path: string) => {

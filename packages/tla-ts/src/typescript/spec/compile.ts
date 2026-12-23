@@ -20,6 +20,7 @@ import {
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
+import { getManifestPath, pathToFileURL } from "../../paths";
 import { findTimerValue } from "../context";
 import { getCompiledText, getRunProgram, getRunSourceFile, parseFile } from "../program";
 import {
@@ -176,11 +177,6 @@ const {
 const SK = ts.SyntaxKind;
 const NF = ts.NodeFlags;
 const forEachChild = ts.forEachChild;
-
-// The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
-const pathToFileURL = (path: string) =>
-  globalThis.process?.getBuiltinModule?.("node:url").pathToFileURL(path) ??
-  new URL(path, "file:///");
 
 export interface JsTlaEntryCacheInfo {
   readonly programImageKey: string;
@@ -4493,6 +4489,13 @@ const transpileFile = (
     { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
+const createPlaceholderFile = () =>
+  ts.factory.createSourceFile(
+    [],
+    ts.factory.createToken(ts.SyntaxKind.EndOfFileToken),
+    ts.NodeFlags.None,
+  );
+
 const MAX_PREPARED_SOURCE_FILES = 256;
 const preparedSourceFileCache = new Map<string, ts.SourceFile>();
 
@@ -4981,7 +4984,7 @@ const loadFiles = (
     const path = file.path;
     if (file.kind === "json") {
       files.push({
-        sourceFile: ts.createSourceFile(path, "", ts.ScriptTarget.ESNext),
+        sourceFile: createPlaceholderFile(),
         path,
         kind: "json",
         targets: new Map(),
@@ -5166,7 +5169,7 @@ const loadFiles = (
           return parsedSourceFile;
         };
         files.push({
-          sourceFile: ts.createSourceFile(path, "", ts.ScriptTarget.ESNext),
+          sourceFile: createPlaceholderFile(),
           path,
           kind,
           targets,
@@ -5617,7 +5620,7 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
     ? "Empty"
     : getUnitsOf(
         file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-          ? system.resolvePath(file.path)
+          ? system.getNativePath(system.resolvePath(file.path))
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
@@ -5980,7 +5983,7 @@ const computeProgramImageKey = (
           optional: [...model.domTables.optional],
           initials: model.domTables.initials,
         }),
-    getHostProcessKey(files, system.resolvePath(fileName), system),
+    getHostProcessKey(files, system.getNativePath(system.resolvePath(fileName)), system),
     JSON.stringify(system.getNavigator() ?? null),
     system.getEnvironmentVariable("NODE_ENV") ?? "",
     String(files.length),
@@ -6154,7 +6157,7 @@ export const compileToJsTla = (
           }
           if (envMatches) {
             const hasProc = hasProcessWordInFiles(loaded);
-            const resolvedEntry = system.resolvePath(fileName);
+            const resolvedEntry = system.getNativePath(system.resolvePath(fileName));
             const host = hasProc ? system.getProcess() : undefined;
             const nextParts = patchProgramHostProcess(found.parts, host, resolvedEntry);
             cachedImage =
@@ -6207,7 +6210,7 @@ export const compileToJsTla = (
       internalKeys,
       getTrackedEnv,
       getRuntimeAllGlobals(runtime),
-      { hasFrameLocals: !isRunningAgents },
+      { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
     );
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
@@ -6541,7 +6544,7 @@ export const compileToJsTla = (
                       ? ref("Empty")
                       : codeUnits(
                           file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-                            ? system.resolvePath(file.path)
+                            ? system.getNativePath(system.resolvePath(file.path))
                             : pathToFileURL(system.resolvePath(file.path)).href,
                         ),
                   ] as const,
@@ -6556,7 +6559,7 @@ export const compileToJsTla = (
     {
       name: "HostProcess",
       arity: 1,
-      text: getHostProcess(files, system.resolvePath(fileName), system),
+      text: getHostProcess(files, system.getNativePath(system.resolvePath(fileName)), system),
     },
     {
       name: "HostBuiltinModule",
@@ -6582,7 +6585,7 @@ export const compileToJsTla = (
                   [
                     apply("=", ["file", numeral(fileIds[index])]),
                     file.kind === "module"
-                      ? codeUnits(system.resolvePath(file.path))
+                      ? codeUnits(system.getNativePath(system.resolvePath(file.path)))
                       : ref("Empty"),
                   ] as const,
               ),
@@ -6607,7 +6610,7 @@ export const compileToJsTla = (
                   file.kind === "module" ? getTypeModuleManifest(file.path, system) : undefined;
                 return [
                   apply("=", ["file", numeral(fileIds[index])]),
-                  manifest === undefined ? ref("Empty") : codeUnits(manifest),
+                  manifest === undefined ? ref("Empty") : codeUnits(getManifestPath(manifest)),
                 ] as const;
               }),
             ),
@@ -7520,7 +7523,7 @@ export const compileToJsTla = (
       extraDefNames,
     });
     const hasProc = hasProcessWordInFiles(files);
-    const resolvedEntry = system.resolvePath(fileName);
+    const resolvedEntry = system.getNativePath(system.resolvePath(fileName));
     missEntryCache = {
       programImageKey,
       hasProcessWord: hasProc,

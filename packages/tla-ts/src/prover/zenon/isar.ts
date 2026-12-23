@@ -1,4 +1,5 @@
 import { TlaZenonError } from "../../errors";
+import { printIsabelleString } from "../first-order";
 import { FALSE, GOAL_NAME, TRUE, type BinderExpr, type Expr, type Expressions } from "./expr";
 import type { Relations } from "./eqrel";
 import { printCaseLemma, printRecordLemma } from "./isar-case";
@@ -165,7 +166,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
             const text = args[0];
             if (args.length !== 1 || text.kind !== "var" || text.symbol.length < 2)
               throw new TlaZenonError("Zenon: a malformed string");
-            return `''${text.symbol.slice(1, -1)}''`;
+            return printIsabelleString(text.symbol.slice(1, -1));
           }
           case "TLA.set":
             return `{${printList(args)}}`;

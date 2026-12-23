@@ -1,6 +1,7 @@
 import {
   type AstManager,
   FAMILY_ARITH,
+  IPOWER0_DECL,
   KIND_APP,
   KIND_QUANTIFIER,
   OP_ACOS,
@@ -27,7 +28,6 @@ import {
   OP_NOT,
   OP_OR,
   OP_POWER,
-  OP_POWER0,
   OP_SIN,
   OP_TAN,
   OP_TO_INT,
@@ -35,6 +35,7 @@ import {
   OP_U_ACOS,
   OP_U_ASIN,
   OP_UMINUS,
+  RPOWER0_DECL,
   SORT_BOOL,
   SORT_INT,
   SORT_REAL,
@@ -299,7 +300,8 @@ class PurifyRewriter extends RewriterTpl {
       if (!isInt && state.rpower0 === -1) state.rpower0 = this.mkFreshVar(false);
       const power0 = isInt ? state.ipower0 : state.rpower0;
       const xIsZero = this.mk(OP_EQ, [x, zero]);
-      this.pushConstraint(this.mk(OP_OR, [xIsZero, this.mk(OP_EQ, [fresh, one])]));
+      const realOne = isInt ? this.mk(OP_TO_REAL, [one], SORT_REAL) : one;
+      this.pushConstraint(this.mk(OP_OR, [xIsZero, this.mk(OP_EQ, [fresh, realOne])]));
       this.pushConstraint(
         this.mk(OP_OR, [this.mk(OP_NOT, [xIsZero]), this.mk(OP_EQ, [fresh, power0])]),
       );
@@ -600,8 +602,8 @@ export const purifyArith = (manager: AstManager, goal: Goal, options: PurifyOpti
     }
     if (state.idivs.length > 0)
       definitions.push({ decl: OP_IDIV0, def: mkTable(state, state.idivs, SORT_INT) });
-    if (state.ipower0 !== -1) definitions.push({ decl: OP_POWER0, def: state.ipower0 });
-    if (state.rpower0 !== -1) definitions.push({ decl: OP_POWER0, def: state.rpower0 });
+    if (state.ipower0 !== -1) definitions.push({ decl: IPOWER0_DECL, def: state.ipower0 });
+    if (state.rpower0 !== -1) definitions.push({ decl: RPOWER0_DECL, def: state.rpower0 });
     goal.addDefinitions(definitions);
     if (state.sinCos.size > 0) {
       const zero = pin(manager.mkRealNumeral(Rational.zero));
