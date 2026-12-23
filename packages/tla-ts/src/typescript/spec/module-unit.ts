@@ -2033,7 +2033,12 @@ export interface CompiledEntryImage {
   readonly notes: readonly string[];
   readonly warnings: readonly { readonly message: string; readonly code: string | undefined }[];
   readonly exportCounts:
-    | { readonly called: number; readonly functions: number; readonly calledOnLiterals: number }
+    | {
+        readonly called: number;
+        readonly functions: number;
+        readonly calledOnLiterals: number;
+        readonly partlyChecked: number;
+      }
     | undefined;
   readonly frame: string | undefined;
   readonly exportTables: readonly (readonly [string, number])[] | undefined;
