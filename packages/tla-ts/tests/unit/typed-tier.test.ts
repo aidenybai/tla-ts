@@ -1800,6 +1800,23 @@ Next ==
     },
   );
 
+  it.each([
+    ["x' = {m2, [a |-> 1]} \\/ \\E v \\in Keys : x' = {v, [a |-> 1]}", "success", 13, 3],
+    ["x' = x \\cup {m2} \\/ x' = {m2, [a |-> 1]}", "success", 5, 2],
+    ["x' = {CHOOSE v \\in x \\cup {m2} : TRUE}", "invariant-violation", 2, 2],
+  ])(
+    "orders a model value before a record of one field in %s, as TLC does",
+    async (step, status, generatedStates, distinctStates) => {
+      expect(
+        await check({
+          source: `---- MODULE M ----\nCONSTANTS m2, m3\nVARIABLE x\nKeys == {m2, m3, [a |-> 1]}\nInit == x = {[a |-> 1]}\nNext == ${step}\nInv == x # {m2}\n====`,
+          config:
+            "CONSTANTS m2 = m2 m3 = m3\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nINVARIANT Inv",
+        }),
+      ).toMatchObject({ status, generatedStates, distinctStates });
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),

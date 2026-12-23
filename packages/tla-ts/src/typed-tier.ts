@@ -1513,7 +1513,7 @@ const getRecordShapes = (resolved: RecType) =>
     return {
       names: order.map((index) => names[index]),
       order,
-      isNull: names.length === 1 && names[0] === NULL_FIELD,
+      isNull: isNullShape(names),
       types: order.map((index) => getFieldType(resolved, names[index])),
     };
   });
@@ -2633,8 +2633,13 @@ const isScalarType = (type: Type, plains: Plains) =>
   (type.kind === "Set" && isMask(type, plains)) ||
   getFnPack(type, plains) !== undefined;
 
-// TLC orders records of different fields by their number of fields, then by their names.
+const isNullShape = (names: string[]) => names.length === 1 && names[0] === NULL_FIELD;
+
+// TLC orders untyped model values before records, and records of different fields by their number of fields, then by their names.
 const compareShapes = (left: string[], right: string[]) => {
+  if (isNullShape(left) || isNullShape(right)) {
+    return Number(isNullShape(right)) - Number(isNullShape(left));
+  }
   if (left.length !== right.length) return Math.sign(left.length - right.length);
   const index = left.findIndex((field, position) => field !== right[position]);
   return index === -1 ? 0 : Math.sign(compareValues(left[index], right[index]));
