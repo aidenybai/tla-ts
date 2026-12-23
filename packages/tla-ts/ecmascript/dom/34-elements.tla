@@ -20,7 +20,7 @@ WebAttr(ns, prefix, local, value) ==
 \* Handles an attribute's change, whose new value is Null where it was removed. An event handler
 \* content attribute sets the handler that its name gives (HTML §8.1.8.1).
 WebAttrChanged(given, element, attr, old, value) ==
-  LET changed == IF attr.ns = Null /\ attr.local = N("style") /\ value # Null THEN CspStyle(given, element, value.value) ELSE given
+  LET changed == IF attr.ns = Null /\ attr.local = N("style") /\ value # Null THEN MotionNoticed(CspStyle(given, element, value.value), MotionIsInText(value.value)) ELSE given
       s == WebQueueRecord(IF attr.ns = Null THEN SvgAttrChanged(changed, element, attr.local) ELSE changed, "attributes", element,
                           [WebMutation EXCEPT !.name = Str(attr.local), !.ns = attr.ns, !.old = IF old = Absent THEN Null ELSE Str(old)])
       controlled == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s

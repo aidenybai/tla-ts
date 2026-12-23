@@ -25,7 +25,7 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
@@ -170,12 +170,21 @@ WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
 
 \* Drops the layouts that the agent keeps, before something that they depend on changes.
-WebUnlaid(s) == IF WebState(s).layouts = <<>> THEN s ELSE SetWebState(s, [layouts |-> <<>>])
+WebUnlaid(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE SetWebState(s, [layouts |-> <<>>, styled |-> {}, touched |-> {}, laids |-> <<>>])
+WebUnplaced(s) == IF WebState(s).layouts = <<>> THEN s ELSE SetWebState(s, [layouts |-> <<>>])
+\* After a change that only affects the styles of an element and of what is in it: touched holds such elements, whose
+\* documents stay in styled.
+WebRestyled(before, after, element) ==
+  LET was == WebState(before) IN
+  IF was.styled = {} \/ was.hasFrames THEN WebUnlaid(after)
+  ELSE SetWebState(after, [layouts |-> <<>>, styled |-> was.styled, laids |-> was.laids, touched |-> was.touched \cup {element}])
 \* Keeps what an object made for a caller, which no layout depends on.
 WebRemember(s, v, slots) == SetO(s, v, [O(s, v) EXCEPT !.slots = slots @@ @])
 \* What no layout depends on.
 WebIsUnseen(slots) == "iface" \notin DOMAIN slots \/ "isDispatched" \in DOMAIN slots \/ (IF "iface" \in DOMAIN slots THEN slots.iface \in {"AbortController", "AbortSignal"} ELSE TRUE)
-WebSetSlots(s, v, slots) == LET o == O(s, v) IN SetO(IF WebIsUnseen(o.slots) THEN s ELSE WebUnlaid(s), v, [o EXCEPT !.slots = slots @@ @])
+\* What changes no style that an element has without it.
+WebIsMover(slots) == slots.iface \in {"Animation", "CSSAnimation", "CSSTransition", "KeyframeEffect", "DocumentTimeline"}
+WebSetSlots(s, v, slots) == LET o == O(s, v) IN SetO(IF WebIsUnseen(o.slots) THEN s ELSE IF WebIsMover(o.slots) THEN WebUnplaced(s) ELSE WebUnlaid(s), v, [o EXCEPT !.slots = slots @@ @])
 
 \* The page of the current realm, and that of a document, which has a slot page, the index of its
 \* realm, or 0 once no Window has it.

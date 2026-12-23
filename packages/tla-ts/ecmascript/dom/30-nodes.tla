@@ -146,7 +146,8 @@ WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s
 \* Removes a node with suppressObservers set.
 WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
-      s0 == IF WebState(s).hasFrames THEN WebCloseFrames(s, WebIncludingDescendants(s, node)) ELSE s
+      noted == IF WebState(s).hasMotion THEN SetWebState(s, [uprooted |-> WebState(s).uprooted \cup {node}]) ELSE s
+      s0 == IF WebState(s).hasFrames THEN WebCloseFrames(noted, WebIncludingDescendants(s, node)) ELSE noted
       s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(s0, node), node), node), node)
       s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
       s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)

@@ -67,6 +67,7 @@ WebRunJobs(s) ==
              [] job.kind = "rejection" ->
                   Ok(IF WebState(s1).script.isMuted THEN s1
                      ELSE WebRejecting(SetWebPageAt(s1, job.page, [rejected |-> Append(WebPageAt(s1, job.page).rejected, job.promise)]), job.page), Undefined)
+             [] job.kind = "motion" -> Ok(MotionTold(s1, job.anim), Undefined)
              [] job.kind = "observers" -> Ok(WebNotifyObservers(s1), Undefined)
              [] job.kind = "image" -> Ok(ImageRun(s1, job), Undefined)
              [] job.kind = "imageDecode" -> Ok(ImageDecodeRun(s1, job), Undefined)
@@ -137,15 +138,16 @@ AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
 WebRunFrames(s, last) ==
   LET frames == WebState(s).frames IN
   IF frames = <<>> \/ frames[1].handle >= last THEN s ELSE
-  LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<Num(WebInPage(s, WebPageOfCallback(s, frames[1].callback), LAMBDA t : [s |-> t, v |-> WebNowNumber(t)]).v)>>))
+  LET r == WebLeaveScript(Call(WebEnterScript(SetWebState(s, [frames |-> Tail(frames)])), frames[1].callback, Undefined, <<Num(WebInPage(s, WebPageOfCallback(s, frames[1].callback), LAMBDA t : [s |-> t, v |-> MotionPageTime(t, t.realmId)]).v)>>))
   IN WebRunFrames(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, last)
 WebRunFrameTask(s) ==
   LET isWatching == WebState(s).isWatching
       begun == AutofocusRun(s)
-      told == FullRun(IF isWatching THEN ViewResized(begun) ELSE begun)
-      ran == WebRunFrames(told, WebState(told).nextFrame)
+      told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
+      ran == MotionAllStyled(WebRunFrames(told, WebState(told).nextFrame))
       s1 == FontsSettled(FocusFixed(UserSettled(IF isWatching THEN ViewObserved(ran) ELSE ran)))
-  IN IF WebState(s1).frames = <<>> THEN s1 ELSE WebFrameLater(s1)
+      s2 == MotionShownNow(s1)
+  IN IF WebState(s2).frames = <<>> THEN s2 ELSE WebFrameLater(s2)
 
 \* Waits with a page's load until the next task that isn't such a wait, if there is one.
 WebLoadLater(s, task) ==
@@ -157,7 +159,8 @@ WebRunTask(s, timer) ==
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE IF WebPage(s).delays = {} THEN WebLoad(s) ELSE WebLoadLater(s, task)
-    [] task.kind = "frame" -> WebRunFrameTask(s)
+    [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)
+    [] task.kind = "motion" -> MotionSend(s, task.event)
     [] task.kind = "selection" ->
          LET s1 == SetWebPage(s, [hasSelectionTask |-> FALSE]) IN WebFire(s1, WebPage(s1).document, N("selectionchange")).s
     [] task.kind = "picked" -> WebRunPicked(s, task.select)
@@ -246,13 +249,14 @@ WebRunTask(s, timer) ==
               [] OTHER -> SetWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
 \* Runs the page's tasks until none are left.
 WebRunTasks(s) ==
-  LET s1 == WebCheckpoint(s)
+  LET rested == MotionAwaited(WebCheckpoint(s))
+      s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
       tasks == WebState(s1).tasks
   IN IF tasks = <<>> THEN s1 ELSE
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
-         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(s2, timer.page), timer), WebState(s2).time), s2.realmId)
-         next == IF timer.task.kind # "frame" /\ (WebState(ran).isWatching \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
+         ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
+         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
      IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.

@@ -11,6 +11,7 @@ interface CssProperty {
   resetLonghands?: string[];
   legacyAliasOf?: string;
   logicalPropertyGroup?: string;
+  animationType?: string;
   styleDeclaration: string[];
 }
 
@@ -64,6 +65,8 @@ export interface StyleProperty {
   alias: string;
   group: string;
   isLogical: boolean;
+  /** How its values are animated: none, discrete, list for a repeatable list, or value. */
+  motion: string;
 }
 
 export interface StyleData {
@@ -407,6 +410,7 @@ export const readStyleData = (): StyleData => {
     alias: getAlias(property),
     group: property.logicalPropertyGroup ?? "",
     isLogical: /(?:^|-)(?:block|inline)(?:-|$)/.test(property.name),
+    motion: getMotion(property.name, property.animationType),
   }));
   const definitions = new Map([
     ...[...data.types, ...data.functions].map((type): [string, string | undefined] => [
@@ -485,11 +489,17 @@ const writeSyntax = (syntax: Syntax, types: ReadonlyMap<string, Syntax>): string
 
 const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
+const getMotion = (name: string, type = "") => {
+  if (name === "animation-delay" || /^not animatable/i.test(type)) return "none";
+  if (/^discrete$/i.test(type)) return "discrete";
+  return /^repeatable list/i.test(type) ? "list" : "value";
+};
+
 export const writeStyleTables = (data: StyleData) => {
   const getNames = (names: readonly string[]) => `<<${names.map(getUnits).join(", ")}>>`;
   const list = data.properties.map(
     (property) =>
-      `<<${getUnits(property.name)}, [syntax |-> ${property.syntax === undefined ? "Absent" : writeSyntax(property.syntax, data.types)}, initial |-> ${getUnits(property.initial)}, isInherited |-> ${getBoolean(property.isInherited)}, subs |-> ${getNames(property.subs)}, longhands |-> ${getNames(property.longhands)}, resets |-> ${getNames(property.resets)}, shorthands |-> ${getNames(property.shorthands)}, isBox |-> ${getBoolean(property.isBox)}, alias |-> ${getUnits(property.alias)}, group |-> ${getUnits(property.group)}, isLogical |-> ${getBoolean(property.isLogical)}]>>`,
+      `<<${getUnits(property.name)}, [syntax |-> ${property.syntax === undefined ? "Absent" : writeSyntax(property.syntax, data.types)}, initial |-> ${getUnits(property.initial)}, isInherited |-> ${getBoolean(property.isInherited)}, subs |-> ${getNames(property.subs)}, longhands |-> ${getNames(property.longhands)}, resets |-> ${getNames(property.resets)}, shorthands |-> ${getNames(property.shorthands)}, isBox |-> ${getBoolean(property.isBox)}, alias |-> ${getUnits(property.alias)}, group |-> ${getUnits(property.group)}, isLogical |-> ${getBoolean(property.isLogical)}, motion |-> ${JSON.stringify(property.motion)}]>>`,
   );
   const getAttributes = (kind: "get" | "set") =>
     data.properties.flatMap((property) =>

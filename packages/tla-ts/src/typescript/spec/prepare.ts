@@ -249,9 +249,10 @@ const prepareModules = (
   }
   return accepted.map((prepared) => {
     const isRuntime = prepared.name === "ESRuntime";
+    const isOrdering = isRuntime || prepared.name === "ESDom";
     const valued = {
       ...prepared,
-      texts: isRuntime
+      texts: isOrdering
         ? { parsed: strings, strings: [], parsedIndex: buildUniqueStringIndex(strings) }
         : prepared.texts,
       values: new Map(

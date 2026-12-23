@@ -50,7 +50,7 @@ WebStyleValue(name, tokens) ==
        [] isWide -> CssEachLonghand(name, WebLower(ts[1].v)) \o ConcatMap(style.resets, LAMBDA reset : CssEachLonghand(reset, WebLower(ts[1].v)))
        [] isSubstituted /\ ~CssAreWellVars(ts) -> Absent
        [] isSubstituted -> IF style.longhands = <<>> THEN <<[name |-> name, value |-> text]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> from]] \o ConcatMap(style.resets, LAMBDA reset : LET each == CssInitially(reset) IN [i \in DOMAIN each |-> [name |-> each[i].name, value |-> <<>>, from |-> from]])
-       [] sides = 0 -> IF parts = Absent THEN Absent ELSE <<[name |-> name, value |-> CssText(CssShortest(name, parts))] @@ (IF CssIsRounded(parts) THEN [exact |-> text] ELSE <<>>)>>
+       [] sides = 0 -> IF parts = Absent THEN Absent ELSE <<[name |-> name, value |-> CssText(CssShortest(name, parts))] @@ (IF CssIsRounded(parts) THEN [exact |-> text] ELSE <<>>) @@ (IF name \in CssShortened THEN [typed |-> text] ELSE <<>>)>>
        [] style.isBox \/ name = N("inset") -> IF Len(ts) > sides \/ \E i \in 1..sides : (box[i] = Absent \/ (Len(ts) > 1 /\ CssIsWide(ts[1]))) THEN Absent ELSE ConcatMap(box, LAMBDA one : one)
        [] name = N("font") /\ Len(ts) = 1 /\ ts[1].t = "ident" ->
             IF WebLower(ts[1].v) \notin {N("caption"), N("icon"), N("menu"), N("message-box"), N("small-caption"), N("status-bar")} THEN Absent
@@ -58,6 +58,9 @@ WebStyleValue(name, tokens) ==
        [] OTHER -> IF found = Absent THEN Absent ELSE found \o resets
 \* Whether the text of a value rounds the colors in it, which the cascade reads as they were written.
 CssIsRounded(parts) == \E i \in DOMAIN parts : parts[i].t = "tint" \/ (IF parts[i].t \in {"function", "block"} THEN CssIsRounded(parts[i].args) ELSE FALSE)
+\* The properties whose shortest texts hide what CSS Typed OM shows.
+CssShortened ==
+  CssOpacities \cup {N("animation-timing-function"), N("transition-timing-function"), N("background-size"), N("mask-size"), N("paint-order"), N("scroll-snap-type")}
 CssIsWide(token) == token.t = "ident" /\ WebLower(token.v) \in WebStyleWide
 \* The text of tokens as it was, but for comments and the kinds of spaces.
 CssRawText(tokens) == ConcatMap(tokens, CssTokenText)
@@ -371,7 +374,8 @@ CssDeclaration(tokens, text) ==
       mark == CHOOSE i \in marks : \A j \in marks : i >= j
   IN IF ~CssIsType(tokens, first, "ident") \/ ~CssIsChar(tokens, colon, 58) THEN Absent
      ELSE [name |-> tokens[first].v, value |-> value, isImportant |-> isImportant, text |-> WebStrip(SubSeq(text, at + 1, IF isImportant THEN mark - 1 ELSE Len(text)))]
-CssDeclared(one, isImportant) == [name |-> one.name, value |-> one.value, important |-> isImportant, from |-> IF "from" \in DOMAIN one THEN one.from ELSE Absent, exact |-> IF "exact" \in DOMAIN one THEN one.exact ELSE Absent]
+CssDeclared(one, isImportant) == [name |-> one.name, value |-> one.value, important |-> isImportant, from |-> IF "from" \in DOMAIN one THEN one.from ELSE Absent, exact |-> IF "exact" \in DOMAIN one THEN one.exact ELSE Absent,
+                                  typed |-> IF "typed" \in DOMAIN one THEN one.typed ELSE Absent]
 WebStyleAddEach(block, found, isImportant) ==
   IF found = <<>> THEN block ELSE
   LET name == Head(found).name
@@ -495,12 +499,14 @@ CssLayersText(name, values) ==
             isSized == isPlaced /\ lists[size][i] # Initially(size)
             isBoxed == isPlaced /\ (lists[origin][i] # Initially(origin) \/ lists[clip][i] # Initially(clip))
             isDelayed == name \in {N("animation"), N("transition")} /\ lists[name \o N("-delay")][i] # N("0s")
+            \* A keyframes name that a longhand before it would take.
+            isUnclear == name = N("animation") /\ sub \notin {N("animation-name"), N("animation-timeline")} /\ (IF name = N("animation") THEN lists[N("animation-name")][i] # N("none") /\ WebStyleValue(sub, CssTokensOf(lists[N("animation-name")][i])) # Absent ELSE FALSE)
         IN CASE sub = N("background-color") -> IF i = count /\ values[sub] # CssInitialOf(sub) THEN <<values[sub]>> ELSE <<>>
              [] isPlaced /\ sub = names[2] -> IF isSized THEN <<value \o N(" / ") \o lists[size][i]>> ELSE IF value = Initially(sub) THEN <<>> ELSE <<value>>
              [] isPlaced /\ sub = origin -> IF isBoxed /\ ~(value = N("border-box") /\ lists[clip][i] \in {N("no-clip"), N("border-area"), N("text"), N("border-area text")}) THEN <<value>> ELSE <<>>
              [] isPlaced /\ sub = clip -> IF isBoxed /\ value # lists[origin][i] THEN <<value>> ELSE <<>>
              [] name \in {N("animation"), N("transition")} /\ sub = name \o N("-duration") -> IF isDelayed \/ value \notin {Initially(sub), N("0s")} THEN <<value>> ELSE <<>>
-             [] OTHER -> IF value = Initially(sub) THEN <<>> ELSE <<value>>
+             [] OTHER -> IF value = Initially(sub) /\ ~isUnclear THEN <<>> ELSE <<value>>
       Layer(i) == LET kept == ConcatMap(SelectSeq(names, LAMBDA sub : sub \in DOMAIN values), LAMBDA sub : Item(sub, i)) IN IF kept = <<>> THEN IF name = N("transition") THEN N("all") ELSE N("none") ELSE SvgJoin(kept, <<32>>)
   IN IF ~isEven THEN <<>> ELSE SvgJoin([i \in 1..count |-> Layer(i)], N(", "))
 CssGridText(name, values) ==
@@ -562,8 +568,10 @@ WebStyleUpdate(s, this, block) ==
       kind == O(s, slots.rule).slots.k
       kept == IF kind = "page" THEN SelectSeq(block, LAMBDA one : CssIsPaged(one.name)) ELSE IF kind = "keyframe" THEN SelectSeq(block, LAMBDA one : CssIsFramed(one.name)) ELSE block
       text == WebStyleText(block)
-  IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(s, slots.rule, [block |-> kept]), Undefined)
-     ELSE Ok(WebPutAttr(SetSlots(s, slots.element, [styleKept |-> [text |-> text, block |-> block]]), slots.element, Null, Null, N("style"), text), Undefined)
+  IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(MotionNoticed(s, MotionIsNamed(kept)), slots.rule, [block |-> kept]), Undefined)
+     ELSE Ok(WebPutStyle(s, slots.element, text, block), Undefined)
+WebPutStyle(s, element, text, block) ==
+  WebRestyled(s, WebPutAttr(SetSlots(s, element, [styleKept |-> [text |-> text, block |-> block]]), element, Null, Null, N("style"), text), element)
 WebStyleValueOf(s, this, name) ==
   LET block == WebStyleOf(s, this)
       one == WebStyleFind(block, name)

@@ -44,7 +44,14 @@ import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
+import {
+  AGENT_CONFIG,
+  CONFIG,
+  getRoot,
+  type JsTlaRuntime,
+  ROOT,
+  SCRIPT_STEPS,
+} from "./prepare-fast";
 import { type HostRealm, isBuiltinModule } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
@@ -6303,7 +6310,7 @@ export const compileToJsTla = (
     const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
     return {
       name: "Program",
-      source: ROOT,
+      source: getRoot(model.web === undefined ? [] : (model.extensions ?? [])),
       config: cachedImage.config,
       regions: [...cachedImage.regions],
       loadModule: code.loadModule,
@@ -7649,7 +7656,7 @@ export const compileToJsTla = (
   installCodeStore();
   return {
     name: "Program",
-    source: ROOT,
+    source: getRoot(model.web === undefined ? [] : (model.extensions ?? [])),
     config: finalConfig,
     regions: program.regions,
     loadModule: code.loadModule,

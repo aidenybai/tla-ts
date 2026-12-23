@@ -7,7 +7,7 @@ CssIsMisfit(name, parts) ==
         CASE name \in CssTagged -> part.t = "string" /\ (Len(part.v) # 4 \/ \E k \in DOMAIN part.v : part.v[k] \notin 32..126)
           [] name = N("font-language-override") -> part.t = "string" /\ (Len(part.v) \notin 1..4 \/ \E k \in DOMAIN part.v : part.v[k] \notin 32..126)
           [] name = N("animation-name") -> part.t = "string" /\ part.v = <<>>
-          [] name = N("column-width") -> part.t = "number" /\ part.unit = <<37>>
+          [] name = N("column-width") -> (part.t = "number" /\ part.unit = <<37>>) \/ (part.t = "math" /\ (IF part.t = "math" THEN CssMathBase(part.tree, "percentage") # "length" ELSE FALSE))
           [] name \in CssGridLines -> part.t = "number" /\ NumIsZero(part.n)
           [] OTHER -> FALSE
       IsGeneric(i) == i \in DOMAIN parts /\ parts[i].t = "name" /\ WebLower(parts[i].v) \in CssGenericFamilies

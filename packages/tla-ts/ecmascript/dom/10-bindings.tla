@@ -411,14 +411,16 @@ WebIteratorPrototype(s, name, kind) ==
 WebForEachPair(s, this, name, callback, thisArg, i) ==
   LET pairs == WebPairs(s, this, name) IN
   IF i > Len(pairs) THEN Ok(s, Undefined) ELSE
-  LET r == Call(s, callback, thisArg, <<pairs[i][2], pairs[i][1], this>>) IN
+  LET pair == WebPairMade(s, pairs[i])
+      r == Call(pair.s, callback, thisArg, <<pair.v[2], pair.v[1], this>>) IN
   IF IsAbrupt(r) THEN r ELSE WebForEachPair(r.s, this, name, callback, thisArg, i + 1)
 WebIteratorBuiltin(s, f, m, this, args, nt) ==
   IF ~IsObject(this) \/ O(s, this).class # "webIterator" THEN ThrowTypeError(s) ELSE
   LET slots == Slots(s, this)
       pairs == WebPairs(s, slots.target, slots.name)
       s1 == SetSlots(s, this, [index |-> slots.index + 1])
+      made == WebPairMade(s1, pairs[slots.index])
   IN CASE slots.index > Len(pairs) -> CreateIterResultObject(s, Undefined, TRUE)
        [] slots.kind = "keys" -> CreateIterResultObject(s1, pairs[slots.index][1], FALSE)
-       [] slots.kind = "values" -> CreateIterResultObject(s1, pairs[slots.index][2], FALSE)
-       [] OTHER -> LET entry == CreateArrayFromList(s1, pairs[slots.index]) IN CreateIterResultObject(entry.s, Val(entry), FALSE)
+       [] slots.kind = "values" -> CreateIterResultObject(made.s, made.v[2], FALSE)
+       [] OTHER -> LET entry == CreateArrayFromList(made.s, made.v) IN CreateIterResultObject(entry.s, Val(entry), FALSE)

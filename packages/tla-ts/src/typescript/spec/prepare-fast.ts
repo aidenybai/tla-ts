@@ -107,6 +107,9 @@ RootOrder(r) == r.c.type = "throw"
 ====
 `;
 
+export const getRoot = (webModules: readonly string[]) =>
+  ROOT.replace("ProgramCode", [...webModules, "ProgramCode"].join(", "));
+
 export const getScriptSteps = (ended: string) => `VARIABLE programDone
 ${getClockRuns("ApplyTo(RunProgram, t)")}
 Init ==

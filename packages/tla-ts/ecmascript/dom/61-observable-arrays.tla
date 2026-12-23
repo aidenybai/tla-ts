@@ -22,10 +22,10 @@ ObservedResize(s, handler, length) ==
 ObservedPut(s, handler, index, v) ==
   LET slots == O(s, handler).slots
       item == WebConvert(s, v, slots.t)
-      items == O(item.s, handler).slots.items
-  IN IF index > Len(slots.items) THEN Ok(s, False) ELSE IF IsAbrupt(item) THEN item
-     ELSE IF ~CssIsConstructed(item.s, slots.owner, Val(item)) THEN WebThrow(item.s, "NotAllowedError")
-     ELSE Ok(SetSlots(item.s, handler, [items |-> IF index = Len(items) THEN Append(items, Val(item)) ELSE [items EXCEPT ![index + 1] = Val(item)]]), True)
+      taken == ObservedTaken(item.s, slots.owner, Val(item))
+      items == O(taken.s, handler).slots.items
+  IN IF index > Len(slots.items) THEN Ok(s, False) ELSE IF IsAbrupt(item) THEN item ELSE IF IsAbrupt(taken) THEN taken
+     ELSE Ok(SetSlots(taken.s, handler, [items |-> IF index = Len(items) THEN Append(items, Val(taken)) ELSE [items EXCEPT ![index + 1] = Val(taken)]]), True)
 \* Sets the whole attribute, to values that are converted already.
 ObservedFill(s, array, list) ==
   LET handler == O(s, array).slots.handler

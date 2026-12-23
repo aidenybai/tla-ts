@@ -467,7 +467,7 @@ CssInterfaces ==
   @@ ("font-face" :> "CSSFontFaceRule") @@ ("counter-style" :> "CSSCounterStyleRule") @@ ("position-try" :> "CSSPositionTryRule") @@ ("font-palette-values" :> "CSSFontPaletteValuesRule")
   @@ ("font-feature-values" :> "CSSFontFeatureValuesRule") @@ ("view-transition" :> "CSSViewTransitionRule") @@ ("color-profile" :> "CSSColorProfileRule")
 CssMake(s, sheet, parent, rule) ==
-  LET made == WebAlloc(s, CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
+  LET made == WebAlloc(MotionNoticed(s, MotionIsNamed(rule.block)), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
       inner == CssMakeAll(made.s, sheet, made.v, rule.rules, <<>>)
       done == IF rule.rules = <<>> THEN made.s ELSE SetSlots(inner.s, made.v, [rules |-> inner.v])
   IN IF rule.k = "import" THEN [s |-> CssImported(done, sheet, made.v, rule), v |-> made.v] ELSE [s |-> done, v |-> made.v]

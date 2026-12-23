@@ -46,6 +46,7 @@ CssSystemColorList ==
      <<N("menutext"), N("000000")>>, <<N("scrollbar"), N("ffffff")>>, <<N("threeddarkshadow"), N("000000")>>, <<N("threedface"), N("efefef")>>,
      <<N("threedhighlight"), N("000000")>>, <<N("threedlightshadow"), N("000000")>>, <<N("threedshadow"), N("000000")>>, <<N("window"), N("ffffff")>>,
      <<N("windowframe"), N("000000")>>, <<N("windowtext"), N("000000")>> >>
+CssSystemNames == {CssSystemColorList[i][1] : i \in DOMAIN CssSystemColorList}
 CssNamedDigits == HtmlTable(CssColorList, 1, Len(CssColorList))
 CssNamedColors ==
   LET system == HtmlTable(CssSystemColorList, 1, Len(CssSystemColorList)) IN

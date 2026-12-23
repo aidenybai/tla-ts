@@ -15,8 +15,9 @@ LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
 LayoutKnown(s, cx, target) ==
   LET matches == CssMatchesFor(s, cx, target)
-      matched == [cx EXCEPT !.known = (target :> [matches |-> matches, values |-> <<>>]) @@ @]
-      declared == UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}
+      moves == IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)
+      matched == [cx EXCEPT !.known = (target :> [matches |-> matches, values |-> <<>>, moves |-> moves]) @@ @]
+      declared == (UNION {{matches[i].block[k].name : k \in DOMAIN matches[i].block} : i \in DOMAIN matches}) \cup MotionNamesOn(matched, target)
       groups == {WebStyles[name].group : name \in declared \cap CssLogicalNames}
       parent == CssParentOf(s, target)
       above == IF parent = Absent THEN Absent ELSE CssKnown(cx, parent)
@@ -32,7 +33,7 @@ LayoutKnown(s, cx, target) ==
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> [matches |-> matches, values |-> values, used |-> (N("-zoom") :> zoom) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> (N("-zoom") :> zoom) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)
@@ -120,7 +121,7 @@ LayoutMatrix(text, w, h) ==
         LET name == WebLower(token.v)
             items == CssSplit(token.args, 1, 1, <<>>)
         IN IF name \in {N("translate"), N("translatex"), N("translatey"), N("translate3d")} THEN [token EXCEPT !.args = ConcatMap([i \in DOMAIN items |-> i] \o <<>>, LAMBDA i : (IF i = 1 THEN <<>> ELSE <<Comma>>) \o Plain(name, i, CssTrim(items[i])))] ELSE token
-      made == [i \in DOMAIN CssNoSpace(CssTokensOf(text)) |-> MatrixFunction(Lengths(CssNoSpace(CssTokensOf(text))[i]))] \o <<>>
+      made == [i \in DOMAIN CssNoSpace(CssTokensOf(text)) |-> LET token == CssNoSpace(CssTokensOf(text))[i] IN IF token.v = N("-mix") THEN TweenMixed(token, w, h) ELSE MatrixFunction(Lengths(token))] \o <<>>
   IN IF text = N("none") THEN MatrixIdentity ELSE WebFold(LAMBDA acc, one : IF one = Absent THEN acc ELSE MatrixTimes(acc, one), MatrixIdentity, made)
 \* An origin whose words are lengths, across and then down.
 LayoutOrigin(words) ==
