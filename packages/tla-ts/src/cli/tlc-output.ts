@@ -145,11 +145,12 @@ const printTrace = (
         printer,
         index + 1,
         step,
-        formatState(
-          step.state,
-          isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
-          index + 1,
-        ),
+        step.text ??
+          formatState(
+            step.state,
+            isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
+            index + 1,
+          ),
       );
     }
   } catch (error) {
