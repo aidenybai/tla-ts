@@ -3771,7 +3771,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
             bounds: definition.bounds,
             body: definition.body,
             location: definition.location,
-            isRecursive: definition.isSelfReferential,
+            definition,
           },
           { ...frame, scope: new Map() },
         ),
