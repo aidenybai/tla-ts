@@ -982,20 +982,6 @@ console.log(JSON.stringify(holds));`);
       );
     });
 
-    it("names the export in a stop on a check that may return a boolean", async () => {
-      writeFileSync(
-        join(directory, "src", "runs.ts"),
-        "let reads = 0;\nexport const read = () => {\n  if (reads < 2) reads += 1;\n};\nexport const getSmall = (): unknown => reads < 1;\n",
-      );
-      const result = await checkModel(
-        'export * as runs from "./runs.ts";\n',
-        join(directory, "src", "model.ts"),
-      );
-      expect(result.message).toContain(
-        "tla-ts can't tell whether runs.getSmall is an invariant: it returns false",
-      );
-    });
-
     it("tells apart concurrent calls with the same arguments", async () => {
       const result = await checkRuns(`import { request } from "tla-ts:io";
 let stored = 0;
@@ -2512,6 +2498,15 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         expect(result.status).not.toBe("success");
         expect(result.message).toContain(STOP);
       }
+    });
+
+    it("names a default export in the stop", async () => {
+      const result = await checkModel(
+        "let reads = 0;\nexport const read = () => {\n  if (reads < 2) reads += 1;\n};\nexport default (): unknown => reads < 1;\n",
+      );
+      expect(result.message).toContain(
+        "tla-ts can't tell whether default is an invariant: it returns false",
+      );
     });
 
     it("checks the rest of the states where it never returns false, as Node finds", async () => {
