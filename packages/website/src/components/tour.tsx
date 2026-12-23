@@ -53,7 +53,7 @@ export interface TourStep {
   summary?: ReactNode;
   /** A panel that a step placed in the centre opens in place of its heading and note. */
   panel?: ReactNode;
-  /** A view that fills the tour in place of its heading and note, on a step placed in the centre. */
+  /** A view that fills the tour under its note, on a step placed in the centre. */
   scene?: ReactNode;
   /** A picture that peeks in from the side with its own note while the step shows. */
   sticker?: Sticker;
@@ -370,9 +370,14 @@ const TourCallout = (props: CalloutProps) => {
       {place === "center" && step.scene && (
         <div
           style={{ paddingBottom: CONTROLS_PX }}
-          className="pointer-events-auto absolute inset-0 overflow-hidden rounded-[18px]"
+          className="pointer-events-auto absolute inset-0 flex flex-col items-center gap-2 overflow-hidden rounded-[18px] px-6 pt-10 short:pt-4"
         >
-          {step.scene}
+          <div className="-rotate-2">
+            <TourNote text={step.note} />
+          </div>
+          <div aria-live="off" className="flex min-h-0 w-full flex-1 flex-col font-sans text-sm">
+            {step.scene}
+          </div>
         </div>
       )}
       {place === "center" && !step.panel && !step.scene && (
@@ -764,6 +769,7 @@ export const Tour = (props: TourProps) => {
             shown.step !== props.step && "opacity-0",
             shown.step === props.step &&
               props.steps[shown.step].place === "center" &&
+              !props.steps[shown.step].scene &&
               "delay-500 duration-700",
           )}
         >

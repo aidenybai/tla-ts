@@ -645,8 +645,8 @@ const ExamplePreview = () => {
 
 const Tour = lazy(() => import("./tour").then((loaded) => ({ default: loaded.Tour })));
 
-const loadTourBugs = () => import("./tour-bugs");
-const TourBugs = lazy(() => loadTourBugs().then((loaded) => ({ default: loaded.TourBugs })));
+const loadBugMap = () => import("./bug-map");
+const BugMap = lazy(() => loadBugMap().then((loaded) => ({ default: loaded.BugMap })));
 
 const ExampleTour = () => {
   const state = exampleContext.useParts();
@@ -739,10 +739,10 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
       {
-        note: "TLA-ts found bugs in JavaScript and TypeScript projects.",
+        note: "it’s already found 1000+ bugs",
         scene: (
           <Suspense>
-            <TourBugs />
+            <BugMap />
           </Suspense>
         ),
         startsAt: 30,
@@ -759,7 +759,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 35.72,
+        startsAt: 34.52,
         place: "center",
         action: "Get started",
         isZoomed: false,
@@ -775,7 +775,7 @@ const ExampleTour = () => {
   const tourStep = state.tourStep;
   const isTouring = tourStep !== undefined;
   useEffect(() => {
-    if (isTouring) void loadTourBugs();
+    if (isTouring) void loadBugMap();
   }, [isTouring]);
   const getIsPaused = useEffectEvent(() => state.isTourPaused);
   useEffect(() => {
