@@ -54,7 +54,7 @@ import {
   getMissingArgumentDescriber,
   getElementAt,
   getElementCount,
-  getQuantifierElements,
+  getRandomizedElements,
   getSubstituteClosure,
   getUncachedDefinitions,
   getUnchangedVariables,
@@ -1052,7 +1052,7 @@ const forEachExistentialBinding = (
     const orders = runAt(replay, node, () =>
       mapBoundSets(bounds, (set) => evaluate(set, context)),
     ).map((set, position) => {
-      const elements = getQuantifierElements(set, bounds[position].set, version);
+      const elements = getRandomizedElements(set, bounds[position].set, version);
       return !Array.isArray(elements) && elements.kind === "Interval"
         ? createRandomInterval(elements, replay.environment.runtime.getRandom(), version)
         : getRandomOrder(replay, set, getElementCount(elements));
