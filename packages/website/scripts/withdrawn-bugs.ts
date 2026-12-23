@@ -752,6 +752,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "tar-absolute-symlink",
   "tar-stream-null-name",
   "tar-stream-null-size",
+  "textkit-leading-space-shifted-underline",
   "thi-ng-color-xyz-luminance-changed-in-xyy",
   "thi-ng-dring-find-absent-returned-head",
   "thi-ng-fill-second-row-gap",

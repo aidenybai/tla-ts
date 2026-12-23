@@ -1,8 +1,7 @@
 import { IconFullscreen, IconMinus, IconPlus } from "@pierre/icons";
 import {
   type PointerEvent,
-  useCallback,
-  useEffect,
+  type ReactNode,
   useEffectEvent,
   useLayoutEffect,
   useMemo,
@@ -19,13 +18,8 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { TitleText } from "@/components/ui/title-text";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import { ZOOM_STEP } from "@/lib/utils";
-import {
-  createBugScene,
-  drawBugMap,
-  getFeaturedBugs,
-  type BugMarker,
-  type Rotation,
-} from "@/lib/bug-map";
+import { createBugScene, getFeaturedBugs, type Rotation } from "@/lib/bug-map";
+import { type BugMapView, createBugMapView } from "@/lib/bug-map-view";
 import type { BugPreview } from "@/lib/site-data";
 import { BUGS_ROUTE } from "@/router";
 
@@ -33,8 +27,10 @@ const DRAG_PX = 4;
 
 interface BugMapProps {
   matches?: BugPreview[];
+  spotlight?: BugPreview;
   isRotating: boolean;
   setIsRotating: (isRotating: boolean) => void;
+  children?: ReactNode;
 }
 
 interface Press {
@@ -42,7 +38,8 @@ interface Press {
   top: number;
 }
 
-interface Drag extends Rotation, Press {
+interface Drag extends Press {
+  rotation: Rotation;
   didMove: boolean;
 }
 
@@ -51,71 +48,68 @@ export const BugMap = (props: BugMapProps) => {
   const labels = useRef(new Map<BugPreview, HTMLAnchorElement>());
   const drag = useRef<Drag | null>(null);
   const press = useRef<Press | null>(null);
-  const rotation = useRef<Rotation>({ yaw: 0, pitch: 0 });
-  const visible = useRef<BugMarker[]>([]);
+  const view = useRef<BugMapView>(undefined);
   const [hovered, setHovered] = useState<BugPreview>();
   const [zoom, setZoom] = useState(1);
+  const [isUnsupported, setIsUnsupported] = useState(false);
   const isHydrated = useIsHydrated();
   const isInView = useInView(canvasRef, { amount: 0.25 });
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const plot = useMemo(() => createBugScene(props.matches), [props.matches]);
   const featured = useMemo(() => (isHydrated ? getFeaturedBugs(plot) : []), [plot, isHydrated]);
-  const markers = hovered && !featured.includes(hovered) ? [...featured, hovered] : featured;
 
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    visible.current = drawBugMap({
-      canvas,
-      rotation: rotation.current,
-      zoom,
+  const active = hovered ?? props.spotlight;
+  const focused = active && plot.markers.has(active) ? active : undefined;
+  const markers = focused && !featured.includes(focused) ? [...featured, focused] : featured;
+  const state = useMemo(
+    () => ({
       plot,
       featured,
-      hovered,
-      labels: labels.current,
-    });
-  }, [plot, featured, hovered, zoom]);
-  const redraw = useEffectEvent(draw);
+      hovered: focused,
+      zoom,
+      isRotating: props.isRotating,
+      isInView,
+      isReduced,
+    }),
+    [plot, featured, focused, zoom, props.isRotating, isInView, isReduced],
+  );
+  const createView = useEffectEvent((canvas: HTMLCanvasElement) =>
+    createBugMapView(canvas, labels.current, state),
+  );
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const observer = new ResizeObserver(redraw);
+    const created = createView(canvas);
+    if (!created) {
+      setIsUnsupported(true);
+      return;
+    }
+    view.current = created;
+    const observer = new ResizeObserver(created.draw);
     observer.observe(canvas);
-    const theme = new MutationObserver(redraw);
+    const theme = new MutationObserver(created.draw);
     theme.observe(document.documentElement, { attributeFilter: ["class"] });
     return () => {
       observer.disconnect();
       theme.disconnect();
+      created.dispose();
     };
   }, []);
-  useLayoutEffect(draw, [draw]);
-
-  useEffect(() => {
-    if (!props.isRotating || !isInView || isReduced || hovered) return;
-    let previous = performance.now();
-    let frame = requestAnimationFrame(function rotate(now) {
-      rotation.current.yaw += (now - previous) * 0.00022;
-      previous = now;
-      redraw();
-      frame = requestAnimationFrame(rotate);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [props.isRotating, isInView, isReduced, hovered]);
+  useLayoutEffect(() => view.current?.update(state), [state]);
 
   const reset = () => {
     props.setIsRotating(false);
-    rotation.current = { yaw: 0, pitch: 0 };
     setZoom(1);
     setHovered(undefined);
-    draw();
+    view.current?.reset();
   };
 
   const pick = (event: PointerEvent<HTMLCanvasElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     let distance = event.pointerType === "touch" ? 20 : 9;
     let closest: BugPreview | undefined;
-    for (const point of visible.current) {
+    for (const point of plot.shown) {
       const gap = Math.hypot(
         event.clientX - bounds.left - point.left,
         event.clientY - bounds.top - point.top,
@@ -139,10 +133,15 @@ export const BugMap = (props: BugMapProps) => {
     if (!start.didMove && Math.hypot(across, down) < DRAG_PX) return;
     if (!start.didMove) setHovered(undefined);
     start.didMove = true;
-    rotation.current.yaw = start.yaw + across / 180;
-    rotation.current.pitch = start.pitch - down / 180;
-    draw();
+    view.current?.drag(start.rotation, across, down, event.timeStamp);
   };
+
+  if (isUnsupported)
+    return (
+      <p className="m-auto p-4 text-center text-muted-foreground">
+        The map needs WebGL 2, which this browser doesn&rsquo;t have.
+      </p>
+    );
 
   return (
     <>
@@ -158,17 +157,18 @@ export const BugMap = (props: BugMapProps) => {
           ref={canvasRef}
           className={cn(
             "relative block size-full touch-pan-y outline-none focus:touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint",
-            hovered ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
+            focused ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
+            zoom > 1 &&
+              "mask-intersect mask-[linear-gradient(transparent,black_10%_82%,transparent_96%),linear-gradient(to_right,transparent,black_8%_92%,transparent)]",
           )}
           onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0) return;
+            if (!event.isPrimary || event.button !== 0 || !view.current) return;
             props.setIsRotating(false);
             event.currentTarget.setPointerCapture(event.pointerId);
             drag.current = {
               left: event.clientX,
               top: event.clientY,
-              yaw: rotation.current.yaw,
-              pitch: rotation.current.pitch,
+              rotation: view.current.startDrag(event.timeStamp),
               didMove: false,
             };
           }}
@@ -182,8 +182,9 @@ export const BugMap = (props: BugMapProps) => {
             if (event.metaKey || event.ctrlKey) window.open(href, "_blank", "noopener");
             else location.assign(href);
           }}
-          onLostPointerCapture={() => {
+          onLostPointerCapture={(event) => {
             drag.current = null;
+            view.current?.endDrag(event.timeStamp);
           }}
           onPointerLeave={() => setHovered(undefined)}
           onKeyDown={(event) => {
@@ -194,9 +195,7 @@ export const BugMap = (props: BugMapProps) => {
             event.preventDefault();
             props.setIsRotating(false);
             setHovered(undefined);
-            rotation.current.yaw += across / 8;
-            rotation.current.pitch -= down / 8;
-            draw();
+            view.current?.turnBy(across / 8, -down / 8);
           }}
         />
         {markers.map((bug) => (
@@ -230,22 +229,25 @@ export const BugMap = (props: BugMapProps) => {
             className={cn(
               "absolute top-0 left-0 flex transition-opacity duration-300 ease-out min-h-[44px] min-w-[44px] cursor-pointer justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
               featured.includes(bug) ? "items-start" : "items-end",
-              hovered === bug && "z-10",
+              focused === bug && "z-10",
             )}
           >
             <span
               className={cn(
-                "flex max-w-[260px] flex-col gap-0.5 rounded-md border border-transparent px-[8px] py-[4px] font-serif text-sm whitespace-nowrap text-foreground italic [text-shadow:0_0_4px_var(--background),0_0_8px_var(--background)] in-focus-visible:border-foreground",
-                hovered === bug && "w-max border-faint bg-popover [text-shadow:none]",
+                "flex max-w-[260px] flex-col gap-0.5 rounded-md border border-transparent px-[8px] py-[4px] font-serif text-sm whitespace-nowrap text-foreground italic [text-shadow:0_0_2px_var(--background),0_0_4px_var(--background),0_0_6px_var(--background),0_0_10px_var(--background),0_0_14px_var(--background)] in-focus-visible:border-foreground",
+                focused === bug && "w-max border-faint bg-popover [text-shadow:none]",
               )}
             >
               <span
-                className={cn("flex items-center gap-1.5", hovered !== bug && "justify-center")}
+                className={cn("flex items-center gap-1.5", focused !== bug && "justify-center")}
               >
-                <ProjectLogo bug={bug} className="size-[14px] text-muted-foreground" />
+                <ProjectLogo
+                  bug={bug}
+                  className="size-[14px] drop-shadow-[0_0_3px_var(--background)]"
+                />
                 <span className="truncate">{bug.project}</span>
               </span>
-              {hovered === bug && (
+              {focused === bug && (
                 <span className="text-left font-sans text-xs whitespace-normal text-prose not-italic">
                   <TitleText text={bug.title} />
                 </span>
@@ -256,6 +258,7 @@ export const BugMap = (props: BugMapProps) => {
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex max-w-[644px] justify-end px-[24px] max-sm:justify-center">
         <ToolbarRoot label="Map controls" orientation="horizontal" className="pointer-events-auto">
+          {props.children}
           {!isReduced && (
             <ToolbarButton
               className="motion-reduce:hidden"
