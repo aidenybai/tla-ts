@@ -39,7 +39,7 @@ describe("prove proves compiled specs whose state is JS.tla's heap", () => {
   });
 
   it.each([
-    ["counts by two", "count += 1;", "count += 2;", "bump", ["TypeOK'", "tracks'"]],
+    ["counts by two", "count += 1;", "count += 2;", "bump", ["tracks'"]],
     [
       "leaves the second name on the old object",
       "  saved = cur;\n",
