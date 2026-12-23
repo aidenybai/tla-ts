@@ -26,7 +26,7 @@ import {
   ANY_TERM,
   frameModel,
   getDomainKey,
-  isModuleWritten,
+  hasWriterOfModuleVariable,
   type ExportCounts,
   type JsTlaScript,
   SKIPPED_EXPORT,
@@ -3472,7 +3472,7 @@ const planModel = (
       (serviceFile.kind === "commonjs" ||
         (serviceFile.kind === "module" &&
           !shown.has(getModuleId(getModuleKeys([serviceFile], system)[0])))) &&
-      isModuleWritten(serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile)
+      hasWriterOfModuleVariable(serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile)
         ? [
             serviceFile.path.includes("/node_modules/")
               ? serviceFile.path.slice(serviceFile.path.lastIndexOf("/node_modules/") + 1)

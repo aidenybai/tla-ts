@@ -633,8 +633,7 @@ const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
   return [getRoot(target)];
 };
 
-/** Whether a function of a parsed file writes a variable that its module holds, going by the variable's name. */
-export const isModuleWritten = (file: ts.SourceFile) => {
+export const hasWriterOfModuleVariable = (file: ts.SourceFile) => {
   const first = file.statements[0];
   const wrapper =
     first !== undefined &&
