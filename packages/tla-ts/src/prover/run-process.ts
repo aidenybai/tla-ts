@@ -29,7 +29,8 @@ export const quoteShellArgument = (argument: string) =>
 
 const readStream = (stream: ChildProcess["stdout"]) => {
   const chunks: string[] = [];
-  stream?.setEncoding("utf8").on("data", (chunk: string) => chunks.push(chunk));
+  if (!stream) return chunks;
+  stream.setEncoding("utf8").on("data", (chunk: string) => chunks.push(chunk));
   return chunks;
 };
 
@@ -81,6 +82,7 @@ export const runPipeline = async (
   };
   let isTimedOut = false;
   const timeLimitMs = options.timeLimitMs ?? Infinity;
+  // HACK: a solver can ignore its own time limit, and some take none.
   const timer =
     timeLimitMs <= MAX_TIMER_MS
       ? setTimeout(() => {

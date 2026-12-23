@@ -34,7 +34,7 @@ export default defineConfig({
     entry: {
       index: "./src/index.ts",
       cli: "./src/cli.ts",
-      // Without its own entry this lands in cli.js, which runs the CLI wherever prove() imports it.
+      // HACK: the bundler puts a shared module in cli.js, which runs the CLI where prove() imports it.
       "file-system": "./src/file-system.ts",
       "parallel-worker": "./src/parallel-worker.ts",
       "successor-supervisor": "./src/successor-supervisor.ts",
