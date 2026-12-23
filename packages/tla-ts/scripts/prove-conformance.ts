@@ -107,7 +107,7 @@ const getBackend = (
 const proveModule = async (record: ModuleProofRecord): Promise<Result[]> => {
   const path = join(CORPORA_DIRECTORY, record.id);
   const proved = await tlaTs
-    .prove({ source: readFileSync(path, "utf8"), loadModule: getModuleLoader(path) })
+    .prove({ source: readFileSync(path, "utf8"), loadModule: getModuleLoader(path), workers: 1 })
     .then(
       (result) => result.obligations,
       (error: unknown) => {
@@ -138,10 +138,7 @@ const proveModule = async (record: ModuleProofRecord): Promise<Result[]> => {
       ...(reason === undefined ? {} : { reason }),
     };
   });
-  if (
-    proved instanceof tlaTs.TlaError ||
-    !results.some((result) => isDifference(result.verdict))
-  )
+  if (proved instanceof tlaTs.TlaError || !results.some((result) => isDifference(result.verdict)))
     return results;
   const printed = getObligationsById(path);
   const withBackends: Result[] = [];
