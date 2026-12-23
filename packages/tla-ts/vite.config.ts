@@ -87,7 +87,16 @@ export default defineConfig({
     treeshake: true,
     tsconfig: "./tsconfig.build.json",
   } satisfies PackUserConfig,
-  plugins: [{ name: "stamp-build-id", transform: stampBuildId }],
+  plugins: [
+    {
+      name: "stamp-build-id",
+      configureVitest: (context) =>
+        context.defineCacheKeyGenerator((module) =>
+          module.sourceCode.includes(BUILD_ID_NAME) ? getBuildId() : null,
+        ),
+      transform: stampBuildId,
+    },
+  ],
   test: {
     globalSetup: ["./tests/setup/build.ts"],
     passWithNoTests: true,
