@@ -28,7 +28,8 @@ export type ComponentStep =
   | { kind: "mount"; name: string; props?: Record<string, unknown> }
   | { kind: "fire"; event: string; holds?: string }
   | { kind: "view" }
-  | { kind: "wait" };
+  | { kind: "wait" }
+  | { kind: "settle"; event: string };
 
 export const COMPONENTS = join(FIXTURES, "components");
 
@@ -48,6 +49,8 @@ export const checkComponents = (
       readFileSync(join(COMPONENTS, file), "utf8"),
     );
     writeFileSync(join(directory, file), source);
+    for (const match of source.matchAll(/^import "\.\/([\w.-]+)";$/gm))
+      copyFileSync(join(COMPONENTS, match[1]), join(directory, match[1]));
     writeFileSync(
       join(directory, "component.mjs"),
       ts.transpileModule(source, {
@@ -78,6 +81,10 @@ try {
   else if (step.kind === "mount") driver.${DRIVER.mount}(exported[step.name], step.props);
   else if (step.kind === "view") console.log(driver.${DRIVER.view}()[1]);
   else if (step.kind === "wait") await new Promise((resolve) => setTimeout(resolve, 1000));
+  else if (step.kind === "settle") {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    driver.${DRIVER.rethrow}();
+  }
   else {
     const [kind, label, value] = step.event.match(/^(\\w+) (\\w+ \\d+)(?: (.*))?$/).slice(1);
     driver.${DRIVER.fire}(kind, label, value === undefined ? "" : JSON.parse(value));
