@@ -4712,6 +4712,117 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs loops, switches and assigned locals natively, as Node runs them", () => {
+    const source = `
+      let xs: number[] = [];
+      let total = 0;
+      const getFactorial = (count: number) => {
+        let product = 1;
+        for (let factor = 2; factor <= count; factor++) product *= factor;
+        return product;
+      };
+      export const add = (x: 1 | 2 | 3) => {
+        if (xs.length < 3) xs = [...xs, x];
+      };
+      export const sum = (skipped: 1 | 2) => {
+        let sum = 0;
+        for (const x of xs) {
+          if (x === skipped) continue;
+          if (sum > 4) break;
+          sum += x;
+        }
+        total = sum;
+      };
+      export const scan = () => {
+        let last = -1;
+        for (let index = xs.length - 1; index >= 0; index--) {
+          switch (xs[index]) {
+            case 1:
+            case 2:
+              last = index;
+              break;
+            default:
+              continue;
+          }
+          if (last >= 0) break;
+        }
+        total = last + 1;
+      };
+      export const count = (most: 1 | 3) => {
+        let turns = 0;
+        do {
+          turns++;
+          if (turns > most) return;
+          total = getFactorial(turns);
+        } while (turns < xs.length);
+      };
+      export const isSmall = () => total <= 9;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["a loop that loses the locals it assigns", ", l |-> <<", ", l |-> <<Undefined, "],
+      ["a loop that ends the function it's in", '.type # "nvLoop', '.type = "nvLoop'],
+    ])("tells %s", async (_name, from, to) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("reads the elements that a loop's body adds to its array", async () => {
+      const growing = `
+        let xs = [1];
+        export const grow = () => {
+          let count = 0;
+          for (const x of xs) {
+            count += x;
+            if (count < 3) xs.push(1);
+          }
+          xs = [count];
+        };
+        export const isWhole = () => xs.length === 1;
+      `;
+      const explored = await exploreInNode(growing, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(growing, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("stops where using holds an object without a dispose method, as Node throws", async () => {
+      const held = `
+        let count = 0;
+        export const hold = () => {
+          using held = {} as unknown as Disposable;
+          count = 1;
+        };
+      `;
+      expect((await exploreInNode(held, "spec.ts")).status).toBe("error");
+      expect((await checkModel(held, "spec.ts")).status).toBe("error");
+    });
+
+    it("runs a loop of more turns than it runs natively on JS.tla", async () => {
+      const long = `
+        let turns = 0;
+        export const run = () => {
+          let count = 0;
+          while (count < 1001) count++;
+          turns = count;
+        };
+        export const isWhole = () => turns === 0 || turns === 1001;
+      `;
+      expectCounts(await checkModel(long, "spec.ts", "native")).toEqual(["success", 2, 3]);
+    });
+  });
+
   describe("runs an array's methods with an arrow function natively, as JS.tla runs them", () => {
     const source = `
       let cells = [false, false, false];

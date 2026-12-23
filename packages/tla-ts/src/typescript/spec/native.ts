@@ -13,13 +13,18 @@ const {
   isBinaryExpression,
   isBindingElement,
   isBlock,
+  isBreakStatement,
   isCallExpression,
   isConditionalExpression,
+  isContinueStatement,
+  isDefaultClause,
   isDeleteExpression,
   isDoStatement,
   isElementAccessExpression,
   isEmptyStatement,
   isExpressionStatement,
+  isForOfStatement,
+  isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
   isFunctionLike,
@@ -44,9 +49,12 @@ const {
   isSpreadAssignment,
   isSpreadElement,
   isStringLiteral,
+  isSwitchStatement,
+  isThrowStatement,
   isTypeAssertionExpression,
   isTypeOfExpression,
   isVariableDeclaration,
+  isVariableDeclarationList,
   isVariableStatement,
   isWhileStatement,
 } = ts;
@@ -181,6 +189,8 @@ const PLAIN_OPERATORS = new Map<ts.SyntaxKind, { name: string; kind: PlainKind }
 
 const PLAIN_LIMIT = 2 ** 30;
 
+const LOOP_LIMIT = 1000;
+
 type PlainKind = "int" | "bool";
 
 interface PlainValue {
@@ -205,6 +215,8 @@ interface Scope {
   locals: ReadonlyMap<string, string>;
   body: ts.Node;
   fresh: ReadonlySet<string>;
+  assignable?: ReadonlySet<string>;
+  exits?: Exits;
   fields?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
@@ -213,7 +225,27 @@ interface Value {
   isFresh: boolean;
 }
 
-type Rest = (mName: string, wName: string) => string | undefined;
+type Locals = ReadonlyMap<string, string>;
+
+type Rest = (mName: string, wName: string, locals: Locals) => string | undefined;
+
+interface Exits {
+  onBreak: Rest;
+  onContinue?: Rest;
+}
+
+interface Loop {
+  body: ts.Statement;
+  condition?: ts.Expression;
+  increment?: ts.Expression;
+  isBodyFirst?: boolean;
+  element?: LoopElement;
+}
+
+interface LoopElement {
+  name: string;
+  list: string;
+}
 
 type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
@@ -235,9 +267,10 @@ interface NativeFunctions {
   getExpressionOperator: (node: ts.Expression, parameters: string[]) => string | undefined;
 }
 
-interface Purity {
+interface FunctionState {
   isPure: boolean;
   isFresh: boolean;
+  loops: string[];
 }
 
 interface PropertyPath {
@@ -480,8 +513,8 @@ export const getNativeFunctions = (
     const locals = new Map(scope.locals);
     for (const [index, parameter] of node.parameters.entries())
       locals.set(getIdentifierText(parameter.name), params[index]);
-    const inner = { ...scope, locals };
-    const state = { isPure: true, isFresh: true };
+    const inner = { ...scope, locals, assignable: undefined, exits: undefined };
+    const state: FunctionState = { isPure: true, isFresh: true, loops: [] };
     const body = isBlock(node.body)
       ? (() => {
           const text = compileStatements(
@@ -493,7 +526,7 @@ export const getNativeFunctions = (
           return text === undefined ? undefined : { text: `LValue(${text})`, isFresh: false };
         })()
       : compileExpression(node.body, inner);
-    return body === undefined || !state.isPure
+    return body === undefined || !state.isPure || state.loops.length > 0
       ? undefined
       : `LAMBDA ${params.join(", ")} : ${isOwned && !body.isFresh ? `LOwn(${body.text})` : body.text}`;
   };
@@ -1151,14 +1184,21 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  const isChangedAfter = (body: ts.Node, position: number, root: string, depth: number) => {
+  const isChangedAfter = (
+    body: ts.Node,
+    position: number,
+    root: string | undefined,
+    depth: number,
+  ) => {
     const isChanged = (node: ts.Node): boolean => {
       if (node.getStart() >= position) {
         const change = getChange(node);
         if (
           change === "any" ||
           (change !== undefined &&
-            (!bindings.has(change.root) || (change.root === root && change.depth >= depth)))
+            (root === undefined ||
+              !bindings.has(change.root) ||
+              (change.root === root && change.depth >= depth)))
         ) {
           return true;
         }
@@ -1193,6 +1233,9 @@ export const getNativeFunctions = (
 
   const isExiting = (statement: ts.Statement): boolean =>
     isReturnStatement(statement) ||
+    isThrowStatement(statement) ||
+    isBreakStatement(statement) ||
+    isContinueStatement(statement) ||
     (isBlock(statement) && statement.statements.some(isExiting)) ||
     (isIfStatement(statement) &&
       statement.elseStatement !== undefined &&
@@ -1202,18 +1245,336 @@ export const getNativeFunctions = (
   const result = (mName: string, wName: string, value: string) =>
     `[type |-> "ok", m |-> ${mName}, w |-> ${wName}, v |-> ${value}]`;
 
+  const isAssignedIn = (body: ts.Node, name: string): boolean => {
+    const isAssigned = (node: ts.Node): boolean => {
+      const target =
+        isBinaryExpression(node) &&
+        (node.operatorToken.kind === SK.EqualsToken || COMPOUND.has(node.operatorToken.kind))
+          ? node.left
+          : isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)
+            ? node.operand
+            : undefined;
+      return (
+        (target !== undefined &&
+          isIdentifier(target) &&
+          target.text === name &&
+          (isBinaryExpression(node) || isStepping(node))) ||
+        (forEachChild(node, isAssigned) ?? false)
+      );
+    };
+    return isAssigned(body);
+  };
+
+  const isStepping = (node: ts.Node) =>
+    (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
+    (node.operator === SK.PlusPlusToken || node.operator === SK.MinusMinusToken);
+
+  const carryLocals = (scope: Scope, locals: Locals): Locals =>
+    scope.assignable === undefined || scope.assignable.size === 0
+      ? scope.locals
+      : new Map(
+          [...scope.locals].map(([name, value]) => [
+            name,
+            scope.assignable?.has(name) ? (locals.get(name) ?? value) : value,
+          ]),
+        );
+
+  const getAssigned = (node: ts.Node, scope: Scope) =>
+    [...(scope.assignable ?? [])].filter((name) => isAssignedIn(node, name));
+
+  const leaveWith =
+    (type: string, assigned: readonly string[]): Rest =>
+    (mName, wName, locals) =>
+      `[type |-> "${type}", m |-> ${mName}, w |-> ${wName}, v |-> Undefined${assigned.length === 0 ? "" : `, l |-> <<${assigned.map((name) => locals.get(name)).join(", ")}>>`}]`;
+
+  const continueFrom = (
+    text: string,
+    type: string,
+    assigned: readonly string[],
+    scope: Scope,
+    next: Rest,
+  ): string | undefined => {
+    const joined = fresh("j");
+    const locals = new Map(scope.locals);
+    for (const [index, name] of assigned.entries()) locals.set(name, `${joined}.l[${index + 1}]`);
+    const tail = next(`${joined}.m`, `${joined}.w`, locals);
+    return tail === undefined
+      ? undefined
+      : `LET ${joined} == ${text}\n  IN IF ${joined}.type # "${type}" THEN ${joined} ELSE\n  ${tail}`;
+  };
+
+  const compileDeclarations = (
+    list: ts.VariableDeclarationList,
+    scope: Scope,
+    rest: (inner: Scope) => string | undefined,
+  ): string | undefined => {
+    const declarations = list.declarations;
+    const isLet = (list.flags & NF.BlockScoped) === NF.Let;
+    if (
+      (!isLet && (list.flags & NF.BlockScoped) !== NF.Const) ||
+      declarations.some(
+        (declaration) =>
+          !isIdentifier(declaration.name) || (declaration.initializer === undefined && !isLet),
+      )
+    ) {
+      return undefined;
+    }
+    const locals = new Map(scope.locals);
+    const held = new Set(scope.fresh);
+    const assignable = new Set(scope.assignable);
+    const lines: string[] = [];
+    const names: string[] = [];
+    for (const declaration of declarations) {
+      const initializer = declaration.initializer;
+      const inner = { ...scope, locals };
+      const value =
+        initializer === undefined
+          ? { text: "Undefined", isFresh: false }
+          : compileExpression(initializer, inner);
+      if (value === undefined) return undefined;
+      const name = fresh("l");
+      const text = getIdentifierText(declaration.name);
+      const isAssigned = isLet && isAssignedIn(scope.body, text);
+      if (isAssigned && !isDeclaredOnce(scope.body, text)) return undefined;
+      const path =
+        value.isFresh || isAssigned || initializer === undefined
+          ? undefined
+          : getPath(initializer, inner);
+      const isHeld =
+        value.isFresh ||
+        (path !== undefined &&
+          !isChangedAfter(scope.body, declaration.getEnd(), path.root, path.keys.length));
+      lines.push(`${name} == ${isHeld ? value.text : `LOwn(${value.text})`}`);
+      if (isAssigned) assignable.add(text);
+      else if (value.isFresh && isDeclaredOnce(scope.body, text)) held.add(name);
+      locals.set(text, name);
+      names.push(name);
+    }
+    const body = rest({ ...scope, locals, assignable, fresh: held });
+    return body === undefined
+      ? undefined
+      : `LET ${lines.join("\n      ")}\n  IN IF ${names.map((name) => `${name}.type = "bail"`).join(" \\/ ")} THEN LBail ELSE\n  ${body}`;
+  };
+
+  const compileLoop = (
+    loop: Loop,
+    node: ts.Statement,
+    scope: Scope,
+    next: Rest,
+    state: FunctionState,
+  ): string | undefined => {
+    const operator = fresh("Loop");
+    const assigned = getAssigned(node, scope);
+    const mName = fresh("m");
+    const wName = fresh("w");
+    const count = fresh("n");
+    const list = loop.element === undefined ? undefined : fresh("e");
+    const inner: Scope = {
+      ...scope,
+      m: mName,
+      w: wName,
+      fresh: new Set(),
+      locals: new Map([...scope.locals.keys()].map((name) => [name, fresh("p")])),
+      fields:
+        scope.fields &&
+        new Map(
+          [...scope.fields].map(([name, fields]) => [
+            name,
+            new Map([...fields.keys()].map((field) => [field, fresh("p")])),
+          ]),
+        ),
+    };
+    const getArguments = (from: Scope, locals: Locals) => [
+      ...(list === undefined ? [] : [from === scope ? (loop.element?.list ?? "") : list]),
+      ...locals.values(),
+      ...[...(from.fields?.values() ?? [])].flatMap((fields) => [...fields.values()]),
+    ];
+    const leave = leaveWith(operator, assigned);
+    const repeat: Rest = (nextM, nextW, locals) =>
+      `${operator}(${[nextM, nextW, `${count} + 1`, ...getArguments(inner, carryLocals(inner, locals))].join(", ")})`;
+    const test = (from: Scope, whenTrue: Rest): string | undefined => {
+      if (loop.condition === undefined) return whenTrue(from.m, from.w, from.locals);
+      const condition = compileExpression(loop.condition, from);
+      const body = whenTrue(from.m, from.w, from.locals);
+      const name = fresh("c");
+      return condition === undefined || body === undefined
+        ? undefined
+        : `LET ${name} == ${condition.text} IN IF ${name}.type = "bail" THEN LBail ELSE IF LTruthy(${name}) THEN\n  ${body}\n  ELSE ${leave(from.m, from.w, from.locals)}`;
+    };
+    const onContinue: Rest = (nextM, nextW, locals) => {
+      const from = { ...inner, m: nextM, w: nextW, locals: carryLocals(inner, locals) };
+      if (loop.isBodyFirst === true) return test(from, repeat);
+      return loop.increment === undefined
+        ? repeat(nextM, nextW, from.locals)
+        : compileEffect(loop.increment, from, repeat, state);
+    };
+    const element = fresh("l");
+    const bodyScope: Scope = {
+      ...inner,
+      exits: { onBreak: leave, onContinue },
+      locals:
+        loop.element === undefined
+          ? inner.locals
+          : new Map([...inner.locals, [loop.element.name, element]]),
+    };
+    const compileOnce = () => compileStatements([loop.body], bodyScope, onContinue, state);
+    const body = loop.isBodyFirst === true ? compileOnce() : test(inner, compileOnce);
+    if (body === undefined) return undefined;
+    const formals = [mName, wName, count, ...getArguments(inner, inner.locals)];
+    state.loops.push(
+      `RECURSIVE ${operator}(${formals.map(() => "_").join(", ")})`,
+      `${operator}(${formals.join(", ")}) ==\n  ${
+        list === undefined
+          ? `IF ${count} = ${LOOP_LIMIT} THEN LBail ELSE\n  ${body}`
+          : `IF ${count} = Len(${list}) THEN ${leave(mName, wName, inner.locals)} ELSE\n  LET ${element} == ${list}[${count} + 1] IN\n  ${body}`
+      }`,
+    );
+    return continueFrom(
+      `${operator}(${[scope.m, scope.w, "0", ...getArguments(scope, scope.locals)].join(", ")})`,
+      operator,
+      assigned,
+      scope,
+      next,
+    );
+  };
+
+  const compileForOf = (
+    node: ts.ForOfStatement,
+    scope: Scope,
+    next: Rest,
+    state: FunctionState,
+  ): string | undefined => {
+    if (node.awaitModifier !== undefined || !isVariableDeclarationList(node.initializer)) {
+      return undefined;
+    }
+    const blockFlags = node.initializer.flags & NF.BlockScoped;
+    const variable = node.initializer.declarations[0].name;
+    const value = compileExpression(node.expression, scope);
+    if (
+      (blockFlags !== NF.Let && blockFlags !== NF.Const) ||
+      !isIdentifier(variable) ||
+      isAssignedIn(node.statement, variable.text) ||
+      value === undefined
+    ) {
+      return undefined;
+    }
+    const path = value.isFresh ? undefined : getPath(node.expression, scope);
+    if (!value.isFresh && isChangedAfter(node, node.getStart(), path?.root, 0)) return undefined;
+    const list = fresh("e");
+    const loop = compileLoop(
+      { body: node.statement, element: { name: variable.text, list } },
+      node,
+      scope,
+      next,
+      state,
+    );
+    const elements = value.isFresh || path !== undefined ? "LElems" : "LSpreadElems";
+    return loop === undefined
+      ? undefined
+      : `LET ${list} == ${elements}(${value.text}) IN IF Len(${list}) > ${LOOP_LIMIT} \\/ (Len(${list}) = 1 /\\ ${list}[1].type = "bail") THEN LBail ELSE\n  ${loop}`;
+  };
+
+  const compileSwitch = (
+    node: ts.SwitchStatement,
+    scope: Scope,
+    next: Rest,
+    state: FunctionState,
+  ): string | undefined => {
+    const value = compileExpression(node.expression, scope);
+    if (value === undefined) return undefined;
+    const clauses = node.caseBlock.clauses;
+    const type = fresh("Switch");
+    const assigned = getAssigned(node, scope);
+    const leave = leaveWith(type, assigned);
+    const inner = { ...scope, exits: { ...scope.exits, onBreak: leave } };
+    const compileClause = (index: number): string | undefined => {
+      const clause = clauses[index];
+      if (clause === undefined) return leave(scope.m, scope.w, scope.locals);
+      if (clause.statements.length === 0) return compileClause(index + 1);
+      return index === clauses.length - 1 || clause.statements.some(isExiting)
+        ? compileStatements(clause.statements, inner, leave, state)
+        : undefined;
+    };
+    const defaultIndex = clauses.findIndex(isDefaultClause);
+    const subject = fresh("v");
+    let text = compileClause(defaultIndex === -1 ? clauses.length : defaultIndex);
+    for (let index = clauses.length - 1; index >= 0; index -= 1) {
+      const clause = clauses[index];
+      if (isDefaultClause(clause)) continue;
+      const test = compileExpression(clause.expression, scope);
+      const body = compileClause(index);
+      if (test === undefined || body === undefined || text === undefined) return undefined;
+      const name = fresh("c");
+      text = `LET ${name} == LStrict(${subject}, ${test.text}) IN IF ${name}.type = "bail" THEN LBail ELSE IF LTruthy(${name}) THEN\n  ${body}\n  ELSE ${text}`;
+    }
+    return text === undefined
+      ? undefined
+      : continueFrom(
+          `LET ${subject} == ${value.text} IN IF ${subject}.type = "bail" THEN LBail ELSE ${text}`,
+          type,
+          assigned,
+          scope,
+          next,
+        );
+  };
+
   const compileStatements = (
     statements: readonly ts.Statement[],
     scope: Scope,
     rest: Rest,
-    state: Purity,
+    state: FunctionState,
   ): string | undefined => {
-    if (statements.length === 0) return rest(scope.m, scope.w);
+    if (statements.length === 0) return rest(scope.m, scope.w, scope.locals);
     const statement = statements[0];
     const after = statements.slice(1);
-    const next: Rest = (mName, wName) =>
-      compileStatements(after, { ...scope, m: mName, w: wName }, rest, state);
-    if (isEmptyStatement(statement)) return next(scope.m, scope.w);
+    const next: Rest = (mName, wName, locals) =>
+      compileStatements(
+        after,
+        { ...scope, m: mName, w: wName, locals: carryLocals(scope, locals) },
+        rest,
+        state,
+      );
+    if (isEmptyStatement(statement)) return next(scope.m, scope.w, scope.locals);
+    if (isThrowStatement(statement)) return "LBail";
+    if (isBreakStatement(statement) || isContinueStatement(statement)) {
+      const exit = isBreakStatement(statement) ? scope.exits?.onBreak : scope.exits?.onContinue;
+      return statement.label === undefined
+        ? exit?.(scope.m, scope.w, scope.locals)
+        : undefined;
+    }
+    if (isForOfStatement(statement)) return compileForOf(statement, scope, next, state);
+    if (isSwitchStatement(statement)) return compileSwitch(statement, scope, next, state);
+    if (isWhileStatement(statement) || isDoStatement(statement)) {
+      return compileLoop(
+        {
+          body: statement.statement,
+          condition: statement.expression,
+          isBodyFirst: isDoStatement(statement),
+        },
+        statement,
+        scope,
+        next,
+        state,
+      );
+    }
+    if (isForStatement(statement)) {
+      const initializer = statement.initializer;
+      const loop = {
+        body: statement.statement,
+        condition: statement.condition,
+        increment: statement.incrementor,
+      };
+      const run = (inner: Scope) => compileLoop(loop, statement, inner, next, state);
+      if (initializer === undefined) return run(scope);
+      return isVariableDeclarationList(initializer)
+        ? compileDeclarations(initializer, scope, run)
+        : compileEffect(
+            initializer,
+            scope,
+            (mName, wName, locals) => run({ ...scope, m: mName, w: wName, locals }),
+            state,
+          );
+    }
     if (isReturnStatement(statement)) {
       const value =
         statement.expression === undefined
@@ -1229,48 +1590,12 @@ export const getNativeFunctions = (
       return `LET ${name} == ${value.text} IN IF ${name}.type = "bail" THEN LBail ELSE ${result(scope.m, scope.w, name)}`;
     }
     if (isBlock(statement)) {
-      return compileStatements(
-        statement.statements,
-        scope,
-        (mName, wName) => next(mName, wName),
-        state,
-      );
+      return compileStatements(statement.statements, scope, next, state);
     }
     if (isVariableStatement(statement)) {
-      const isBlockScoped = (statement.declarationList.flags & NF.BlockScoped) !== 0;
-      const declarations = statement.declarationList.declarations;
-      if (
-        !isBlockScoped ||
-        declarations.some(
-          (declaration) => !isIdentifier(declaration.name) || declaration.initializer === undefined,
-        )
-      ) {
-        return undefined;
-      }
-      const locals = new Map(scope.locals);
-      const held = new Set(scope.fresh);
-      const lines: string[] = [];
-      for (const declaration of declarations) {
-        const initializer = getPresent(declaration.initializer);
-        const inner = { ...scope, locals };
-        const value = compileExpression(initializer, inner);
-        if (value === undefined) return undefined;
-        const name = fresh("l");
-        const text = getIdentifierText(declaration.name);
-        const path = value.isFresh ? undefined : getPath(initializer, inner);
-        const isHeld =
-          value.isFresh ||
-          (path !== undefined &&
-            !isChangedAfter(scope.body, statement.getEnd(), path.root, path.keys.length));
-        lines.push(`${name} == ${isHeld ? value.text : `LOwn(${value.text})`}`);
-        if (value.isFresh && isDeclaredOnce(scope.body, text)) held.add(name);
-        locals.set(text, name);
-      }
-      const body = compileStatements(after, { ...scope, locals, fresh: held }, rest, state);
-      const names = [...locals.values()].slice(scope.locals.size);
-      return body === undefined
-        ? undefined
-        : `LET ${lines.join("\n      ")}\n  IN IF ${names.map((name) => `${name}.type = "bail"`).join(" \\/ ")} THEN LBail ELSE\n  ${body}`;
+      return compileDeclarations(statement.declarationList, scope, (inner) =>
+        compileStatements(after, inner, rest, state),
+      );
     }
     if (isIfStatement(statement)) {
       const condition = compileExpression(statement.expression, scope);
@@ -1279,22 +1604,16 @@ export const getNativeFunctions = (
       const isJoined =
         !isExiting(statement.thenStatement) ||
         (statement.elseStatement !== undefined && !isExiting(statement.elseStatement));
-      const joined = fresh("j");
-      const branchRest: Rest = isJoined
-        ? (mName, wName) => `[type |-> "next", m |-> ${mName}, w |-> ${wName}, v |-> Undefined]`
-        : next;
+      const assigned = getAssigned(statement, scope);
+      const branchRest = isJoined ? leaveWith("next", assigned) : next;
       const whenTrue = compileStatements([statement.thenStatement], scope, branchRest, state);
       const whenFalse =
         statement.elseStatement === undefined
-          ? branchRest(scope.m, scope.w)
+          ? branchRest(scope.m, scope.w, scope.locals)
           : compileStatements([statement.elseStatement], scope, branchRest, state);
       if (whenTrue === undefined || whenFalse === undefined) return undefined;
       const choice = `LET ${name} == ${condition.text} IN IF ${name}.type = "bail" THEN LBail ELSE IF LTruthy(${name}) THEN\n  ${whenTrue}\n  ELSE\n  ${whenFalse}`;
-      if (!isJoined) return choice;
-      const tail = next(`${joined}.m`, `${joined}.w`);
-      return tail === undefined
-        ? undefined
-        : `LET ${joined} == ${choice}\n  IN IF ${joined}.type # "next" THEN ${joined} ELSE\n  ${tail}`;
+      return isJoined ? continueFrom(choice, "next", assigned, scope, next) : choice;
     }
     if (isExpressionStatement(statement)) {
       return compileEffect(statement.expression, scope, next, state);
@@ -1306,11 +1625,18 @@ export const getNativeFunctions = (
     node: ts.Expression,
     scope: Scope,
     next: Rest,
-    state: Purity,
+    state: FunctionState,
   ): string | undefined => {
     const written = (mName: string) => {
       state.isPure = false;
-      return next(mName, "TRUE");
+      return next(mName, "TRUE", scope.locals);
+    };
+    const assignLocal = (local: string, text: string) => {
+      const name = fresh("l");
+      const body = next(scope.m, scope.w, new Map([...scope.locals, [local, name]]));
+      return body === undefined
+        ? undefined
+        : `LET ${name} == ${text} IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
     };
     if (isParenthesizedExpression(node)) return compileEffect(node.expression, scope, next, state);
     if (isBinaryExpression(node)) {
@@ -1331,6 +1657,16 @@ export const getNativeFunctions = (
         (replaced === undefined ? undefined : compileReplacement(node.right, replaced, scope)) ??
         (value.isFresh || isGiven ? value.text : `LOwn(${value.text})`);
       if (isIdentifier(target)) {
+        if (scope.assignable?.has(target.text)) {
+          return assignLocal(
+            target.text,
+            operator === undefined
+              ? value.isFresh
+                ? value.text
+                : `LOwn(${value.text})`
+              : `LArith("${operator}", ${scope.locals.get(target.text)}, ${value.text})`,
+          );
+        }
         if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
         const name = fresh("v");
         const mName = fresh("m");
@@ -1364,6 +1700,12 @@ export const getNativeFunctions = (
       if (delta === 0) return undefined;
       const target = node.operand;
       if (isIdentifier(target)) {
+        if (scope.assignable?.has(target.text)) {
+          return assignLocal(
+            target.text,
+            `LIncrement(${scope.locals.get(target.text)}, ${delta})`,
+          );
+        }
         if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
         const name = fresh("v");
         const mName = fresh("m");
@@ -1397,7 +1739,7 @@ export const getNativeFunctions = (
         ];
         const name = fresh("r");
         if (!callee.isPure) state.isPure = false;
-        const body = next(`${name}.m`, `${name}.w`);
+        const body = next(`${name}.m`, `${name}.w`, scope.locals);
         return body === undefined
           ? undefined
           : `LET ${name} == ${callee.operator}(${[scope.m, scope.w, ...padded].join(", ")}) IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
@@ -1429,7 +1771,7 @@ export const getNativeFunctions = (
     const value = compileExpression(node, scope);
     if (value === undefined) return undefined;
     const name = fresh("v");
-    const body = next(scope.m, scope.w);
+    const body = next(scope.m, scope.w, scope.locals);
     return body === undefined
       ? undefined
       : `LET ${name} == ${value.text} IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
@@ -1653,7 +1995,7 @@ export const getNativeFunctions = (
     };
   };
 
-  const compileBody = (functionNode: FunctionNode, scope: Scope, state: Purity) => {
+  const compileBody = (functionNode: FunctionNode, scope: Scope, state: FunctionState) => {
     const body = functionNode.body;
     if (body === undefined) return undefined;
     if (isBlock(body)) {
@@ -1720,11 +2062,14 @@ export const getNativeFunctions = (
         }),
       ),
     };
-    const state = { isPure: true, isFresh: true };
+    const state: FunctionState = { isPure: true, isFresh: true, loops: [] };
     const text = compileBody(functionNode, scope, state);
     if (text === undefined || !state.isPure) return undefined;
     const operator = `${generic.operator}Fields`;
-    definitions.push(`${operator}(${["m", "w", ...formals.flat()].join(", ")}) ==\n  ${text}`);
+    definitions.push(
+      ...state.loops,
+      `${operator}(${["m", "w", ...formals.flat()].join(", ")}) ==\n  ${text}`,
+    );
     const twin = { operator, fields, isFresh: state.isFresh };
     twins.set(name, twin);
     return twin;
@@ -1779,7 +2124,7 @@ export const getNativeFunctions = (
         ]),
       ),
     };
-    const state = { isPure: true, isFresh: true };
+    const state: FunctionState = { isPure: true, isFresh: true, loops: [] };
     const text = compileBody(functionNode, scope, state);
     compiling.pop();
     if (text === undefined || (entry.isRecursive && !state.isPure)) {
@@ -1795,7 +2140,7 @@ export const getNativeFunctions = (
         : `LET ${plainValue} == IF ${params.map((param) => `${param}.type = "number" /\\ ${param}.value.k = "int"`).join(" /\\ ")} THEN ${plain.operator}(${params.map((param) => `${param}.value.i`).join(", ")}) ELSE PlainBail IN\n  IF ${plainValue} = PlainBail THEN ${text} ELSE ${result("m", "w", plain.kind === "int" ? `Num(NumIntNum(${plainValue}))` : `IF ${plainValue} = 1 THEN True ELSE False`)}`;
     if (entry.isRecursive)
       definitions.push(`RECURSIVE ${operator}(${formals.map(() => "_").join(", ")})`);
-    definitions.push(`${operator}(${formals.join(", ")}) ==\n  ${plainText}`);
+    definitions.push(...state.loops, `${operator}(${formals.join(", ")}) ==\n  ${plainText}`);
     const done = { operator, isPure: state.isPure, isFresh: state.isFresh && !entry.isRecursive };
     compiled.set(name, done);
     return done;
