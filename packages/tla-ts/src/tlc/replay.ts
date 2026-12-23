@@ -1617,20 +1617,22 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       if (environment.variableIndex.has(occurrence.name)) ranges.push(occurrence.expression);
       return;
     }
-    if (
-      getVariable(environment, expression, undefined, frames) !== undefined &&
-      expression.kind === "Identifier"
-    ) {
-      ranges.push(expression);
-      return;
-    }
     if (expression.kind === "Tuple") {
       for (const element of expression.elements) collectUnchanged(element, scope);
       return;
     }
     if (expression.kind !== "Identifier") return;
+    if (environment.variableIndex.has(expression.name)) {
+      ranges.push(expression);
+      return;
+    }
     const binding = lookupScope(scope, expression.name);
-    const operator = binding ? undefined : resolveEnteredOperator(expression.name, environment);
+    const operator =
+      binding?.kind === "Operator"
+        ? binding.operator
+        : binding
+          ? undefined
+          : resolveEnteredOperator(expression.name, environment);
     if (
       operator?.kind === "Closure" &&
       operator.params.length === 0 &&
@@ -1658,7 +1660,10 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       case "Let":
         collect(
           expression.body,
-          bindDefinitions(expression.definitions, createContext(scope)),
+          bindDefinitions(expression.definitions, createContext(scope), {
+            impure: new Set(expression.definitions),
+            streamed: new Set(),
+          }),
           visited,
         );
         return;

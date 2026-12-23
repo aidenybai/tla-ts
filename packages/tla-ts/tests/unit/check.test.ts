@@ -12266,6 +12266,57 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "UNCHANGED Alias",
+      [
+        "line 4, col 10 to line 4, col 10 of module M: 0",
+        "line 6, col 22 to line 6, col 26 of module M: 1",
+      ],
+      [
+        "line 7, col 9 to line 7, col 18 of module M: 2",
+        "line 7, col 23 to line 7, col 37 of module M: 2",
+      ],
+    ],
+    [
+      "UNCHANGED <<Alias>>",
+      [
+        "line 4, col 10 to line 4, col 10 of module M: 0",
+        "line 6, col 22 to line 6, col 26 of module M: 1",
+      ],
+      [
+        "line 7, col 9 to line 7, col 18 of module M: 2",
+        "line 7, col 23 to line 7, col 41 of module M: 2",
+      ],
+    ],
+    [
+      "LET Local == x IN UNCHANGED Local",
+      ["line 6, col 9 to line 6, col 26 of module M: 1"],
+      [
+        "line 7, col 9 to line 7, col 18 of module M: 2",
+        "line 7, col 36 to line 7, col 36 of module M: 0",
+        "line 7, col 41 to line 7, col 55 of module M: 2",
+      ],
+    ],
+    [
+      "Keep(Alias)",
+      ["line 6, col 9 to line 6, col 26 of module M: 1"],
+      [
+        "line 7, col 9 to line 7, col 18 of module M: 2",
+        "line 5, col 12 to line 5, col 22 of module M: 2",
+      ],
+    ],
+  ])(
+    "reports the variable in the body of a definition that %s names under -coverage, as TLC's Spec#getPrimedLocs collects it",
+    async (unchanged, init, next) => {
+      const relations = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nAlias == x\nKeep(v) == UNCHANGED v\nInit == Alias = 0 /\\ y = 0\nNext == y' = 1 - y /\\ ${unchanged}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(relations?.slice(0, 2)).toEqual([init, next]);
+    },
+  );
+
   it("leaves the assignments inside a RECURSIVE operator unprimed under -coverage, as TLC's Spec#getPrimedLocs does", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Stay(_)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInit == x = 0\nNext == x' = (x + 1) % 4 \\/ Stay(2)\n====",
