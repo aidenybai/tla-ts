@@ -1419,7 +1419,7 @@ const emitUpdateOfKeys = (
   const defined = new Set(facts.map((fact) => getFunctionNames(fact)[0]));
   return pushStep(context, statement, "", [
     ...names.map((name, index) => `  ${level} DEFINE ${name} == ${keys[index]}`),
-    `  ${labels[0]}. ${names.flatMap((name, index) => names.slice(index + 1).map((other) => `${name} # ${other}`)).join(" /\\ ")}`,
+    `  ${labels[0]}. ${names.length === 1 ? "TRUE" : names.flatMap((name, index) => names.slice(index + 1).map((other) => `${name} # ${other}`)).join(" /\\ ")}`,
     `    ${getBy([], [])}`,
     ...facts.flatMap((fact, index) => [
       `  ${labels[index + 1]}. ${nameKeys(fact)}`,
