@@ -464,12 +464,10 @@ const checkSpec = async (
     return EXIT_STATUS.error;
   }
   if (config instanceof TlaConfigError) return printFailure(config);
-  const traceSpec = getTraceSpecLocation(
-    args,
-    version,
-    specPath.replace(/\.tla$/, ""),
-    timing.startTime,
-  );
+  const traceSpec =
+    compiled === undefined || args.isTraceSpecForced
+      ? getTraceSpecLocation(args, version, specPath.replace(/\.tla$/, ""), timing.startTime)
+      : undefined;
   const getOperatorModules = (kind: ModuleOperator["kind"]) =>
     args.moduleOperators
       .filter((operator) => operator.kind === kind)
