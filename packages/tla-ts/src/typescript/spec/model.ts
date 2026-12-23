@@ -16,6 +16,7 @@ import { getCompiledText, getDomDeclarationText, parseFile, type Library } from 
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getClockRuns } from "./clock";
+import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
@@ -271,9 +272,40 @@ ReturnedText(s, v) ==
     [] v.type = "bigint" -> "a BigInt"
     [] O(s, v).class = "array" -> "an array"
     [] OTHER -> IF IsCallable(s, v) THEN "a function" ELSE "an object"
-\* ReturnedText of what a call r returns outside the return type whose term is returns, or of what an async function's promise holds once fulfilled, or "".
+\* The path at to a part of a value, "" for the value itself, with the property k of that part.
+PathWith(at, k) ==
+  LET name == UnitsToString(k.value) IN
+  IF IsArrayIndex(k) THEN at \o "[" \o name \o "]"
+  ELSE IF k.value # <<>> /\ k.value[1] \notin 48..57 /\ \A i \in DOMAIN k.value : IsAsciiIdentifierUnit(k.value[i])
+  THEN IF at = "" THEN name ELSE at \o "." \o name
+  ELSE at \o "[\"" \o name \o "\"]"
+\* The first part inside v, itself at the path at of a returned value, that keeps v outside the type
+\* t, or "" where that is the whole value. A union leads to a part only where one of its types has
+\* the literals that v has.
+RECURSIVE StrayText(_, _, _, _)
+StrayText(s, v, t, at) ==
+  LET isStray(k, u) == LET c == ChainValue(s, v, k) IN c # <<>> /\ ~IsOfType(s, c[1], u)
+      Within(k, u) == StrayText(s, ChainValue(s, v, k)[1], u, PathWith(at, k))
+      key(i) == Str(NumToString(NumFromInt(i)))
+      isNear(u) ==
+        /\ u.kind \in {"all", "array", "tuple", "object"}
+        /\ u.kind = "object" => ~\E i \in DOMAIN u.keys : u.types[i].kind = "literal" /\ isStray(u.keys[i], u.types[i])
+      near == {i \in DOMAIN t.types : isNear(t.types[i])}
+      length == NumToInt(ChainValue(s, v, SV("length"))[1].value)
+      whole == IF at = "" THEN "" ELSE " whose " \o at \o " is " \o ReturnedText(s, v)
+  IN CASE t.kind = "all" -> StrayText(s, v, t.types[CHOOSE i \in DOMAIN t.types : ~IsOfType(s, v, t.types[i])], at)
+       [] ~IsObject(v) -> whole
+       [] t.kind = "union" -> IF Cardinality(near) = 1 THEN StrayText(s, v, t.types[CHOOSE i \in near : TRUE], at) ELSE whole
+       [] t.kind = "object" -> LET i == CHOOSE i \in DOMAIN t.keys : isStray(t.keys[i], t.types[i]) IN Within(t.keys[i], t.types[i])
+       [] O(s, v).class # "array" -> whole
+       [] t.kind = "array" -> Within(key(CHOOSE i \in 0..(length - 1) : isStray(key(i), t.element)), t.element)
+       [] t.kind = "tuple" /\ length = Len(t.types) -> LET i == CHOOSE i \in DOMAIN t.types : isStray(key(i - 1), t.types[i]) IN Within(key(i - 1), t.types[i])
+       [] OTHER -> whole
+\* ReturnedText and StrayText of what a call r returns outside the return type whose term is returns, or of what an async function's promise holds once fulfilled, or "".
 ReturnedOf(r, returns) ==
-  IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>> IN IF v = <<>> \/ IsOfType(r.s, v[1], IF returns.kind = "awaited" THEN returns.type ELSE returns) THEN "" ELSE ReturnedText(r.s, v[1])
+  IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>>
+      t == IF returns.kind = "awaited" THEN returns.type ELSE returns
+  IN IF v = <<>> \/ IsOfType(r.s, v[1], t) THEN "" ELSE ReturnedText(r.s, v[1]) \o StrayText(r.s, v[1], t, "")
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
 \* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
 \* returns and changes what existed, and ReturnedOf it.
@@ -468,42 +500,6 @@ const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) 
               `<<${values.map((_value, index) => getSymmetricName(set, index)).join(", ")}>>`,
           )
           .join(", ")}>>`,
-        foldNames(String.raw`RECURSIVE ShownSym(_, _, _)
-ShownSymKey(k) ==
-  IF IsArrayIndex(k) THEN NumToInt(StrToNum(k.value))
-  ELSE LET sym == SymmetricOf(k.value) IN IF sym # Empty THEN sym ELSE UnitsToString(k.value)
-ShownSym(s, v, depth) ==
-  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
-  CASE IsRandomValue(v) ->
-         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
-    [] IsClock(v) -> ClockStop
-    [] v.type = "undefined" -> TsUndefined
-    [] v.type = "null" -> TsNull
-    [] v.type = "boolean" -> v.value
-    [] v.type = "number" ->
-         IF NumIsIntegral(v.value) /\ NumFitsInt(v.value) THEN NumToInt(v.value) ELSE UnitsToString(NumToString(v.value))
-    [] v.type = "string" ->
-         LET sym == SymmetricOf(v.value) IN IF sym # Empty THEN sym ELSE UnitsToString(v.value)
-    [] v.type = "object" ->
-         LET o == O(s, v)
-             data(k) == o.props[PropBucket(k)][k].value
-             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE ShownSym(s, data(k), depth + 1)
-         IN CASE o.class = "array" ->
-                   LET length == NumToInt(data(SV("length")).value)
-                       key(i) == Str(NumToString(NumFromInt(i - 1)))
-                   IN [i \in 1..length |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE TsUndefined]
-              [] o.class = "set" -> {ShownSym(s, e, depth + 1) : e \in Range(SelectSeq(o.slots.setData, LAMBDA e : e # Empty))}
-              [] o.class = "map" ->
-                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                       keys == {ShownSym(s, entries[i].key, depth + 1) : i \in DOMAIN entries}
-                   IN [k \in keys |-> ShownSym(s, entries[CHOOSE i \in DOMAIN entries : ShownSym(s, entries[i].key, depth + 1) = k].value, depth + 1)]
-              [] o.class \in {"function", "builtin", "bound"} -> [function |-> UnitsToString(Val(ToStr(s, data(SV("name")))).value)]
-              [] "randomKeys" \in DOMAIN o ->
-                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
-              [] OTHER ->
-                   LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-                   IN [k \in {ShownSymKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownSymKey(keys[i]) = k])]
-    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")`),
       ];
   return [
     `CONSTANTS ${entries.map((entry) => entry.name).join(", ")}`,
@@ -514,6 +510,45 @@ ShownSym(s, v, depth) ==
     ...viewSym,
   ];
 };
+
+const getViewValue = (name: string, isSymmetric: boolean) =>
+  foldNames(String.raw`RECURSIVE ${name}(_, _, _)
+${name}(s, v, depth) ==
+  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
+  LET text(units) == ${isSymmetric ? "LET sym == SymmetricOf(units) IN IF sym # Empty THEN sym ELSE units" : "units"}
+      part(w) == ${name}(s, w, depth + 1)
+  IN CASE IsRandomValue(v) ->
+         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] IsClock(v) -> ClockStop
+    [] v.type \in {"undefined", "null"} -> <<v.type>>
+    [] v.type = "string" -> <<"string", text(v.value)>>
+    [] v.type \in {"boolean", "number", "bigint"} -> <<v.type, v.value>>
+    [] v.type = "object" ->
+         LET o == O(s, v)
+             data(k) == o.props[PropBucket(k)][k].value
+             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE part(data(k))
+             bag(values) ==
+               LET kept == Range(values) IN
+               IF Cardinality(kept) = Len(values) THEN <<kept>>
+               ELSE <<kept, [x \in kept |-> Cardinality({i \in DOMAIN values : values[i] = x})]>>
+             fields ==
+               LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
+               IN {<<text(keys[i].value), shown(keys[i])>> : i \in DOMAIN keys}
+         IN CASE o.class = "array" ->
+                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
+                   IN <<"array", [i \in 1..NumToInt(data(SV("length")).value) |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE <<"hole">>]>>
+              [] o.class = "set" ->
+                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty) IN <<"set", bag([i \in DOMAIN elements |-> part(elements[i])])>>
+              [] o.class = "map" ->
+                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+                   IN <<"map", bag([i \in DOMAIN entries |-> <<part(entries[i].key), part(entries[i].value)>>])>>
+              [] o.class \in {"function", "builtin", "bound"} -> <<"function", Val(ToStr(s, data(SV("name")))).value>>
+              [] "randomKeys" \in DOMAIN o ->
+                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
+              [] o.class = "date" ->
+                   LET time == o.slots.data IN <<"date", IF IsClock(time) \/ IsRandomValue(time) THEN <<>> ELSE <<time.value>>, fields>>
+              [] OTHER -> <<o.class, fields>>
+    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol yet")`);
 
 const getHeapSymmetricDefinitions = (symmetric: string[][]) => [
   `SymmetricHeapSets == <<${symmetric
@@ -1757,54 +1792,36 @@ const planModel = (
     const definition = exported.get(action);
     const body =
       definition === undefined || !("body" in definition.node) ? undefined : definition.node.body;
-    const statement =
-      body !== undefined && ts.isBlock(body)
-        ? body.statements.find(
-            (candidate) =>
-              ts.isIfStatement(candidate) &&
-              ts.isPrefixUnaryExpression(candidate.expression) &&
-              candidate.expression.operator === ts.SyntaxKind.ExclamationToken &&
-              (() => {
-                const operand = ts.isParenthesizedExpression(candidate.expression.operand)
-                  ? candidate.expression.operand.expression
-                  : candidate.expression.operand;
-                return (
-                  ts.isCallExpression(operand) &&
-                  ts.isPropertyAccessExpression(operand.expression) &&
-                  operand.expression.name.text === "has" &&
-                  operand.arguments.length === 1 &&
-                  operand.arguments[0].getText() === parameter
-                );
-              })(),
-          )
-        : undefined;
-    if (statement === undefined || definition === undefined || !ts.isIfStatement(statement)) {
+    const guard =
+      body === undefined || definition === undefined
+        ? undefined
+        : readStepGuards(body, definition.parameters).find(
+            (candidate) => candidate.parameter.text === parameter,
+          );
+    if (guard === undefined || definition === undefined) {
       throw new TlaTypeScriptError(
         `tla-ts can't find the guard that chooses ${action}'s parameter ${parameter}`,
       );
     }
-    const condition = statement.expression;
-    const operand =
-      ts.isPrefixUnaryExpression(condition) && ts.isParenthesizedExpression(condition.operand)
-        ? condition.operand.expression
-        : ts.isPrefixUnaryExpression(condition)
-          ? condition.operand
-          : condition;
-    const set =
-      ts.isCallExpression(operand) && ts.isPropertyAccessExpression(operand.expression)
-        ? operand.expression.expression
-        : operand;
     const read = new Set<string>();
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node)) read.add(node.text);
       ts.forEachChild(node, visit);
     };
-    visit(set);
+    visit(guard.set);
+    for (const exit of guard.exits) visit(exit);
     const parameters = definition.parameters.filter((name) => read.has(name));
     const name = `$tlaTsGuard${appended.length}`;
-    appended.push(`const ${name} = (${parameters.join(", ")}) => ${getStrippedText(set)};`);
+    const isExited = guard.exits.map((exit) => `(${getStrippedText(exit)})`).join(" || ");
+    appended.push(
+      `const ${name} = (${parameters.join(", ")}) => ${isExited === "" ? "" : `${isExited} ? new Set() : `}${getStrippedText(guard.set)};`,
+    );
     entries.add(name);
-    return { name, parameters, native: native?.getExpressionOperator(set, parameters) };
+    return {
+      name,
+      parameters,
+      native: isExited === "" ? native?.getExpressionOperator(guard.set, parameters) : undefined,
+    };
   };
   const getNativeGuardCall = (
     action: string,
@@ -2849,11 +2866,14 @@ const planModel = (
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewOp = define("ViewOf", (operatorName) =>
-      useViewSymmetry
-        ? `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN CanonicalSymmetry(ShownSym(r.s, Val(r), 0), SymmetricSets)`
-        : `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN Shown(r.s, Val(r), 0)`,
-    );
+    const viewValue =
+      options.refiningStack === undefined
+        ? define("ViewValue", (operatorName) => getViewValue(operatorName, useViewSymmetry))
+        : "Shown";
+    const viewOp = define("ViewOf", (operatorName) => {
+      const value = `${viewValue}(r.s, Val(r), 0)`;
+      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+    });
     steps.push(`${viewName} == ApplyTo(${viewOp}, ${variable})`);
   } else if (useHeapSymmetry) {
     generatedViewName = getFreeName("TsSymmetricView");
@@ -3219,7 +3239,7 @@ const planModel = (
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events`)})`,
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {

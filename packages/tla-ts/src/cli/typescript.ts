@@ -2,7 +2,7 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import { fileSystem } from "../file-system";
 import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, normalize, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -50,6 +50,7 @@ import {
   getLiveHostProcess,
   patchProgramHostProcess,
 } from "../typescript/host-env";
+import { getManifestPath, getSlashPath, splitNodeLines } from "../paths";
 import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ProgramSystem } from "../typescript/system";
@@ -130,7 +131,7 @@ const getMissingRequireText = (text: string) => {
         encoding: "utf8",
       });
     if (reference.status !== 1) return undefined;
-    const lines = reference.stderr.split("\n");
+    const lines = splitNodeLines(reference.stderr);
     const frames = lines.filter((line) => line.startsWith("    at "));
     const wrapper = frames.at(-2);
     const compile = frames.at(-1);
@@ -239,7 +240,7 @@ export const getNodeExit = (message: string) => {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
   const isNodeLocation =
-    /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
+    /^(?:file:\/\/|\/|[A-Za-z]:\\|\\\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
       text.replace(/^\n/, ""),
     );
   return isNodeLocation
@@ -609,7 +610,7 @@ const getTypelessWarnings = async (
   const manifest = getTypelessManifest(realPath, text, hostSystem);
   return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
     (module) => ({
-      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
+      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${getManifestPath(module.manifest)}.`,
       code: "MODULE_TYPELESS_PACKAGE_JSON",
     }),
   );
@@ -733,7 +734,7 @@ const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): bo
     const [rawPath, expected] = image.realpaths[i];
     let actual = rawPath;
     try {
-      actual = fileSystem.realpathSync(rawPath);
+      actual = getSlashPath(fileSystem.realpathSync(rawPath));
     } catch {
       // Missing path falls back to rawPath, matching ts.sys.realpath.
     }
@@ -996,7 +997,7 @@ const compileJsTlaEntry = async (
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
   const isModule = getModuleFormat(path, text) === "module";
   const realEntryPath = fileSystem.realpathSync(path);
-  recorder?.recordRealpath(path, realEntryPath);
+  recorder?.recordRealpath(path, getSlashPath(realEntryPath));
   const url =
     isModule || /\.[cm]?ts$/.test(path) ? pathToFileURL(realEntryPath).href : realEntryPath;
   const getLocationIn =
@@ -1303,7 +1304,7 @@ export const compileTypeScriptFile = async (
 ): Promise<CompiledInput> => {
   if (!fileSystem.existsSync(path)) throw new TlaTypeScriptError(`Can't read ${path}`);
   const realPath = fileSystem.realpathSync(path);
-  const resolvedPath = realPath === resolve(path) ? path : realPath;
+  const resolvedPath = getSlashPath(realPath === resolve(path) ? normalize(path) : realPath);
   const cached = await tryLoadCachedEntry(resolvedPath, options);
   if (cached !== undefined) return cached;
   return compileTypeScriptFileUncached(resolvedPath, options, true);
@@ -1349,7 +1350,7 @@ export const compileServiceDirectory = async (
   options: EntryOptions,
 ): Promise<CompiledInput> => {
   const files = getServiceFiles(directory).sort();
-  const path = join(fileSystem.realpathSync(directory), SERVICE_ENTRY);
+  const path = getSlashPath(join(fileSystem.realpathSync(directory), SERVICE_ENTRY));
   if (files.includes(SERVICE_ENTRY)) {
     throw new TlaTypeScriptError(
       `tla-ts can't check ${directory} as a service: it holds a file named ${SERVICE_ENTRY}, the name of the entry that tla-ts makes`,

@@ -794,6 +794,13 @@ const unifyElements = (elements: Type[], element: Type) => {
   for (const inner of elements) unify(element, inner);
 };
 
+// TLC rejects a value of another kind in a set that it keeps lazy, even if the set is empty.
+const isLazyEmptySet = (value: Value) =>
+  isSetValue(value) &&
+  value.kind !== "Set" &&
+  value.kind !== "Interval" &&
+  getElements(value).length === 0;
+
 const getValueType = (value: Value, plains: Plains): Type => {
   if (typeof value === "number") return createInt();
   if (typeof value === "boolean") return createBool();
@@ -806,6 +813,7 @@ const getValueType = (value: Value, plains: Plains): Type => {
   if (value.kind === "Interval") return { kind: "Set", element: createInt() };
   if (value.kind !== "Function") {
     const element: Type = createVar();
+    if (isLazyEmptySet(value)) throw UNSUPPORTED;
     for (const inner of getElements(value)) unify(element, getValueType(inner, plains));
     return { kind: "Set", element };
   }
@@ -1513,7 +1521,7 @@ const getRecordShapes = (resolved: RecType) =>
     return {
       names: order.map((index) => names[index]),
       order,
-      isNull: names.length === 1 && names[0] === NULL_FIELD,
+      isNull: isNullShape(names),
       types: order.map((index) => getFieldType(resolved, names[index])),
     };
   });
@@ -2633,8 +2641,13 @@ const isScalarType = (type: Type, plains: Plains) =>
   (type.kind === "Set" && isMask(type, plains)) ||
   getFnPack(type, plains) !== undefined;
 
-// TLC orders records of different fields by their number of fields, then by their names.
+const isNullShape = (names: string[]) => names.length === 1 && names[0] === NULL_FIELD;
+
+// TLC orders untyped model values before records, and records of different fields by their number of fields, then by their names.
 const compareShapes = (left: string[], right: string[]) => {
+  if (isNullShape(left) || isNullShape(right)) {
+    return Number(isNullShape(right)) - Number(isNullShape(left));
+  }
   if (left.length !== right.length) return Math.sign(left.length - right.length);
   const index = left.findIndex((field, position) => field !== right[position]);
   return index === -1 ? 0 : Math.sign(compareValues(left[index], right[index]));
@@ -2916,15 +2929,16 @@ const getFieldIndexCode = (program: Program, type: Type, field: string, code: st
 const getKeys = (program: Program, type: FnType) =>
   type.domain.map((element) => toPlain(element, type.key, program.plains));
 
-const isBooleanHeld = (type: Type): boolean => {
+const hasSeveralForms = (type: Type): boolean => {
   const resolved = resolveType(type);
-  if (resolved.kind === "Tup") return resolved.elements.some(isBooleanHeld);
-  return resolved.kind === "Opt" || (resolved.kind === "Seq" && isBooleanHeld(resolved.element));
+  if (resolved.kind === "Tup")
+    return resolved.isNullable || resolved.elements.some(hasSeveralForms);
+  return resolved.kind === "Opt" || (resolved.kind === "Seq" && hasSeveralForms(resolved.element));
 };
 
 const getIndexCode = (program: Program, type: FnType, code: string) => {
   const keys = getKeys(program, type);
-  const isArithmetic = !isBooleanHeld(type.key);
+  const isArithmetic = !hasSeveralForms(type.key);
   if (isArithmetic && keys.every((key) => typeof key === "number")) {
     const least = Math.min(...keys);
     if (keys.every((key, index) => key === least + index)) return `(${code}) - ${least}`;
@@ -5479,6 +5493,7 @@ const compileMembership = (
         },
       };
     }
+    if (isLazyEmptySet(value)) throw UNSUPPORTED;
     const elements = getConstantElements(value);
     // TLC evaluates the element before it finds that the empty set holds nothing.
     if (elements.length === 0) {
@@ -7581,6 +7596,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     case "FunctionSet":
     case "RecordSet": {
       const loop = compileBound(program, expression, frame);
+      if (loop.domain !== undefined && isLazyEmptySet(loop.domain)) throw UNSUPPORTED;
       const type: Type = { kind: "Set", element: loop.element };
       const result = getName(program, "r");
       const element = getName(program, "e");

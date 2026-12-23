@@ -4923,6 +4923,160 @@ export const small = () => count < 2;
     });
   });
 
+  describe("chooses a parameter from a guard that follows other early returns", () => {
+    it.each([
+      [
+        "a return that reads the state",
+        `
+          const ids = new Set(["x7", "x8"]);
+          let isDone = false;
+          let picked = "";
+          export const pick = (id: string) => {
+            if (isDone) return;
+            if (!ids.has(id)) return;
+            picked = id;
+            isDone = true;
+          };
+          export const isNotX8 = () => picked !== "x8";
+        `,
+      ],
+      [
+        "a return that looks for the parameter in another Set",
+        `
+          const known = new Set(["x7", "x8"]);
+          const seen = new Set<string>();
+          let last = "";
+          export const take = (id: string) => {
+            if (seen.has(id)) return;
+            if (!known.has(id)) return;
+            seen.add(id);
+            last = id;
+          };
+          export const isNotX8 = () => last !== "x8";
+        `,
+      ],
+      [
+        "a return that leaves only a Set to read",
+        `
+          let items: Set<string> | undefined;
+          let last = "";
+          export const open = () => {
+            items = new Set(["x7"]);
+          };
+          export const take = (id: string) => {
+            if (items === undefined) return;
+            if (!items.has(id)) return;
+            last = id;
+          };
+          export const isNotX7 = () => last !== "x7";
+        `,
+      ],
+      [
+        "a return between two guards that reads the first one's parameter",
+        `
+          const left = new Set(["p", "q"]);
+          const right = new Set(["r"]);
+          const locked = "p";
+          let moved = "";
+          export const move = (from: string, to: string) => {
+            if (!left.has(from)) return;
+            if (from === locked) return;
+            if (!right.has(to)) return;
+            moved = from + to;
+          };
+          export const isNotQr = () => moved !== "qr";
+        `,
+      ],
+      [
+        "a return that reads a parameter without a guard",
+        `
+          const accounts = new Set(["k1"]);
+          let paid = 0;
+          export const pay = (amount: number, id: string) => {
+            if (amount === 0) return;
+            if (!accounts.has(id)) return;
+            paid = 1;
+          };
+          export const isUnpaid = () => paid === 0;
+        `,
+      ],
+      [
+        "a Set of objects that another function fills",
+        `
+          const items = new Set<{ count: number }>();
+          let isClosed = false;
+          export const add = () => {
+            if (items.size < 1) items.add({ count: 0 });
+          };
+          export const close = () => {
+            isClosed = true;
+          };
+          export const bump = (item: { count: number }) => {
+            if (isClosed) return;
+            if (!items.has(item)) return;
+            item.count = 1;
+          };
+          export const isUntouched = () => [...items].every((item) => item.count === 0);
+        `,
+      ],
+    ])("finds the violation after %s", async (_name, source) => {
+      expect((await checkModel(source)).status).toBe("invariant-violation");
+    });
+
+    it("never chooses a value that an earlier return leaves out", async () => {
+      const result = await checkModel(`
+        const left = new Set(["p", "q"]);
+        const right = new Set(["r"]);
+        const locked = "p";
+        let moved = "";
+        export const move = (from: string, to: string) => {
+          if (!left.has(from)) return;
+          if (from === locked) return;
+          if (!right.has(to)) return;
+          moved = from + to;
+        };
+        export const isNotPr = () => moved !== "pr";
+      `);
+      expectCounts(result).toEqual(["success", 2, 3]);
+    });
+
+    it("stops on an earlier return that throws where the Set is empty", async () => {
+      const result = await checkModel(`
+        let config: { limit: number } = { limit: 1 };
+        const items = new Set<string>();
+        let count = 0;
+        export const drop = () => {
+          config = JSON.parse("null");
+        };
+        export const take = (id: string) => {
+          if (config.limit === 0) return;
+          if (!items.has(id)) return;
+          count = 1;
+        };
+        export const isZero = () => count === 0;
+      `);
+      expect(result.message).toContain("Cannot read properties of null (reading 'limit')");
+    });
+
+    it("keeps the write of an earlier return where the Set is empty", async () => {
+      const result = await checkModel(`
+        let failed = false;
+        const items = new Set<string>();
+        const isBusy = () => {
+          failed = true;
+          return true;
+        };
+        export const take = (id: string) => {
+          if (isBusy()) return;
+          if (!items.has(id)) return;
+          failed = false;
+        };
+        export const isSafe = () => !failed;
+      `);
+      expect(result.status).toBe("invariant-violation");
+    });
+  });
+
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
       export const stop = () => process.exit();

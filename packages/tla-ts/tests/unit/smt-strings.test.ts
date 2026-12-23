@@ -747,6 +747,123 @@ describe("the terms the theory of sequences releases", () => {
   });
 });
 
+describe("concatenations nothing else constrains", () => {
+  it("replaces a concatenation by a constant", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        '(assert (str.in_re (str.++ s t u) (re.+ (str.to_re "ab"))))',
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]).join("\n"),
+    ).toBe(
+      [
+        "sat",
+        "(:rlimit 390)",
+        "(",
+        "  (define-fun s () String",
+        '    "ab")',
+        "  (define-fun t () String",
+        '    "")',
+        "  (define-fun u () String",
+        '    "")',
+        ")",
+      ].join("\n"),
+    );
+  });
+
+  it("merges the first two parts of a nested concatenation", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        "(declare-const v String)",
+        "(declare-const p Bool)",
+        '(assert (str.contains (str.++ s (str.++ t (str.++ (ite p u v) "x"))) "ab"))',
+        "(apply elim-uncnstr)",
+        "(apply (then simplify elim-uncnstr))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]).join("\n"),
+    ).toBe(
+      [
+        "(goals",
+        "(goal",
+        '  (str.contains (str.++ k!1 k!0 "x") "ab")',
+        "  :precision precise :depth 1)",
+        ")",
+        "(goals",
+        "(goal",
+        '  (ite p (str.contains (str.++ s t u) "ab") (str.contains (str.++ s t v) "ab"))',
+        "  :precision precise :depth 2)",
+        ")",
+        "sat",
+        "(:rlimit 3325)",
+        "(",
+        "  (define-fun p () Bool",
+        "    true)",
+        "  (define-fun s () String",
+        '    "a")',
+        "  (define-fun v () String",
+        '    "")',
+        "  (define-fun t () String",
+        '    "")',
+        "  (define-fun u () String",
+        '    "b")',
+        ")",
+      ].join("\n"),
+    );
+  });
+
+  it("replaces a concatenation when the goal keeps no models", () => {
+    expect(
+      run([
+        "(set-option :produce-models false)",
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        '(assert (str.in_re (str.++ s (str.++ t u)) (re.* (str.to_re "ab"))))',
+        '(assert (str.prefixof (str.++ s "b") "abc"))',
+        "(apply elim-uncnstr)",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]).join("\n"),
+    ).toBe(
+      [
+        "(goals",
+        "(goal",
+        '  (str.in_re (str.++ s k!0) (re.* (str.to_re "ab")))',
+        '  (str.prefixof (str.++ s "b") "abc")',
+        "  :precision precise :depth 1)",
+        ")",
+        "sat",
+        "(:rlimit 1521)",
+      ].join("\n"),
+    );
+  });
+
+  it("refutes a membership after replacing the concatenation", () => {
+    expect(
+      run([
+        "(declare-const s String)",
+        "(declare-const t String)",
+        "(declare-const u String)",
+        "(declare-const n Int)",
+        "(declare-const p Bool)",
+        '(assert (str.in_re (str.++ t s) (re.range "b" "y")))',
+        '(assert (str.in_re u (re.++ (re.inter (re.+ (re.range "0" "9")) (ite p (re.* (str.to_re "a")) (str.to_re ""))) (re.range "a" "c"))))',
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]).join("\n"),
+    ).toBe(["unsat", "(:rlimit 926)"].join("\n"));
+  });
+});
+
 class ReleaseCountingManager extends AstManager {
   numDeadReleases = 0;
 

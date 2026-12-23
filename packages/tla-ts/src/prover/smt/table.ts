@@ -1,4 +1,5 @@
 import { compareValues } from "../ocaml";
+import { formatLabel } from "./format";
 
 const CONSTANT_AXIOMS = [
   "ChooseDef",
@@ -147,7 +148,7 @@ export const axiom = (
 ): Axiom => ({
   name,
   args,
-  label: label ?? [name, ...args.flat()].join(" "),
+  label: formatLabel(label ?? [name, ...args.flat()].join(" ")),
   formula,
 });
 

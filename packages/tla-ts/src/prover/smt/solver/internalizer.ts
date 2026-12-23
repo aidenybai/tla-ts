@@ -1057,6 +1057,7 @@ export abstract class Internalizer {
         this.mkGateClause(literal, first);
         this.mkGateClause(literal, negate(second));
         this.mkGateClause(negate(literal), negate(first), second);
+        this.addImpliesRelWatches(expr);
         break;
       }
       case OP_EQ:
@@ -1178,6 +1179,16 @@ export abstract class Internalizer {
       const literal = this.getLiteral(arg);
       if (literal > 1) this.addRelWatch(literal, handler);
     }
+  }
+
+  private addImpliesRelWatches(expr: number) {
+    const handler = () => {
+      if (this.isRelevant(expr)) this.relevancy.propagateImplies(expr);
+    };
+    const first = this.getLiteral(this.manager.getArg(expr, 0));
+    const second = this.getLiteral(this.manager.getArg(expr, 1));
+    if (first > 1) this.addRelWatch(negate(first), handler);
+    if (second > 1) this.addRelWatch(second, handler);
   }
 
   private addIteRelWatches(expr: number) {

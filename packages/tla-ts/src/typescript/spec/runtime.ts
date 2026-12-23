@@ -606,8 +606,9 @@ const DEFINITIONS = [
       file == ModuleAt(s, m).node.file
       path == HostFilePath(file)
       url == HostFileLocation(file)
-      slash == {i \\in DOMAIN path : path[i] = 47 /\\ \\A j \\in DOMAIN path : path[j] = 47 => j <= i}
-      directory == IF slash = {} THEN N(".") ELSE LET i == CHOOSE i \\in slash : TRUE IN IF i = 1 THEN N("/") ELSE SubSeq(path, 1, i - 1)
+      slashes == {i \\in DOMAIN path : path[i] = IF path[1] = 47 THEN 47 ELSE 92}
+      last == CHOOSE i \\in slashes : \\A j \\in slashes : j <= i
+      directory == SubSeq(path, 1, IF Cardinality(slashes) = (IF path[1] = 92 THEN 4 ELSE 1) THEN last ELSE last - 1)
   IN IF path = Empty \\/ url = Empty THEN
        LET stop == CreateBuiltinFunction(o.s, <<"Module", "hostStop">>, 0, <<>>, N("import.meta"))
            d == DefineMetaProperties(stop.s, Val(o), Val(stop), <<N("dirname"), N("filename"), N("main"), N("resolve"), N("url")>>, m = 1)

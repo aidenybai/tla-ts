@@ -472,45 +472,6 @@ export const createStateDecoder =
       objects.push(ints);
       return ints;
     };
-    const readNumbers = (): number[] | undefined => {
-      const tag = words[cursor];
-      if (tag === UNDEFINED_TAG) {
-        cursor++;
-        return undefined;
-      }
-      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const object = readRef(tag);
-        if (!Array.isArray(object)) {
-          throw new TlaError("A state refers to an object of another kind than it holds there.");
-        }
-        return object as number[];
-      }
-      const length = words[cursor + 1];
-      const start = cursor + 2;
-      cursor = start + length;
-      // eslint-disable-next-line unicorn/no-new-array
-      const nums = new Array<number>(length);
-      for (let i = 0; i < length; i++) nums[i] = words[start + i];
-      objects.push(nums);
-      return nums;
-    };
-    const readNumbersList = (): (number[] | undefined)[] => {
-      const tag = words[cursor];
-      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const object = readRef(tag);
-        if (!Array.isArray(object)) {
-          throw new TlaError("A state refers to an object of another kind than it holds there.");
-        }
-        return object as (number[] | undefined)[];
-      }
-      const length = words[cursor + 1];
-      cursor += 2;
-      // eslint-disable-next-line unicorn/no-new-array
-      const list = new Array<number[] | undefined>(length);
-      objects.push(list);
-      for (let index = 0; index < length; index++) list[index] = readNumbers();
-      return list;
-    };
     const readIntsList = (): (Int32Array | undefined)[] => {
       const tag = words[cursor];
       if (tag === BASE_TAG || tag === REFERENCE_TAG) {
@@ -656,7 +617,7 @@ export const createStateDecoder =
       const hashes = readInts() ?? new Int32Array(0);
       const fingerprints = readInts() ?? new Int32Array(0);
       const writtenSlots = readInts();
-      const locations = shareIntBuffers ? readIntsList() : readNumbersList();
+      const locations = readIntsList();
       const plans = readIntsList();
       const sources = readValuesList();
       const records = readRecordsList();

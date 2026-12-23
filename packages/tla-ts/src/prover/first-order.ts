@@ -107,6 +107,13 @@ const TEMPORAL_OPERATORS: Partial<Record<Builtin, [string, number]>> = {
   Diamond: ["<>", 1],
 };
 
+// Deviation from tlapm: tlapm and Zenon print a string as it is, so a '' inside it ends it and the rest is read as a formula.
+export const printIsabelleString = (value: string) => {
+  const isAmbiguous = /''|'$|\\/.test(value.replaceAll('\\"', ""));
+  const inner = isAmbiguous ? value.replace(/[\\']/g, "\\$&") : undefined;
+  return `''${inner?.replace(/[\\"]/g, "\\$&") ?? value}''`;
+};
+
 export const getUnprintableError = (builtin: Builtin, arity: number, where: string) => {
   const isFrontend = builtin === "Prime" || builtin === "StrongPrime" || builtin === "UNCHANGED";
   if (isFrontend && arity === 1) return new TlapmBugError();
