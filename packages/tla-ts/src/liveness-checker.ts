@@ -103,7 +103,10 @@ interface TraceViolation extends TraceLasso {
 
 export interface LivenessChecks {
   solutions: Solution[];
-  findTraceViolation: (trace: Value[][], fingerprints: bigint[]) => TraceViolation | undefined;
+  findTraceViolation: (
+    trace: Value[][],
+    getFingerprint: (state: Value[]) => bigint,
+  ) => TraceViolation | undefined;
 }
 
 export interface PeriodicGraph {
@@ -562,8 +565,8 @@ export const createLivenessChecks = (
   const isShared = isSharingResults(formula, environment);
   return {
     solutions,
-    findTraceViolation: (trace, fingerprints) => {
-      const lasso = findTraceLasso(trace, fingerprints, solutions, atoms, isShared);
+    findTraceViolation: (trace, getFingerprint) => {
+      const lasso = findTraceLasso(trace, getFingerprint, solutions, atoms, isShared);
       if (!lasso) return undefined;
       const failures: TlaEvaluationError[] = [];
       const violated = getViolatedProperties(
