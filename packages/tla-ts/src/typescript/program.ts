@@ -23,6 +23,7 @@ const {
   isExportAssignment,
   isExportDeclaration,
   isExportSpecifier,
+  isExternalModuleReference,
   isForInStatement,
   isForOfStatement,
   isFunctionDeclaration,
@@ -1578,6 +1579,23 @@ const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
     .some((node) => !isTypeOnlySpecifier(node) && !kept.has(getKey(node)));
 };
 
+const isWritingEsModules = (options: ts.CompilerOptions) => {
+  const module =
+    options.module ??
+    ((options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2015
+      ? ts.ModuleKind.ESNext
+      : ts.ModuleKind.CommonJS);
+  return module >= ts.ModuleKind.ES2015 && module <= ts.ModuleKind.ESNext;
+};
+
+const hasRequireSyntax = (sourceFile: ts.SourceFile) =>
+  sourceFile.statements.some(
+    (statement) =>
+      (isImportEqualsDeclaration(statement) &&
+        isExternalModuleReference(statement.moduleReference)) ||
+      (isExportAssignment(statement) && statement.isExportEquals === true),
+  );
+
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
@@ -1613,7 +1631,10 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
         text,
         {
           target: ts.ScriptTarget.ESNext,
-          module: ts.ModuleKind.Preserve,
+          module:
+            isWritingEsModules(options) && !hasRequireSyntax(getParsed())
+              ? ts.ModuleKind.ESNext
+              : ts.ModuleKind.Preserve,
           verbatimModuleSyntax: options.verbatimModuleSyntax,
           useDefineForClassFields: isDefiningFields,
           experimentalDecorators: options.experimentalDecorators,
