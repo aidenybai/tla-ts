@@ -146,7 +146,7 @@ const quoteString = (value: string) => {
 
 const isMethodArgument = (argument: Expr) => argument.kind === "Num" || argument.kind === "String";
 
-interface ProofFingerprint {
+export interface ProofFingerprint {
   key: string;
   failureKey?: string;
   legacyResults: "all" | "failures" | "none";

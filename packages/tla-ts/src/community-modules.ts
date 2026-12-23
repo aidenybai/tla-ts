@@ -12,13 +12,30 @@ import {
   overrideWithJava,
 } from "./builtins";
 import { createCborOperators } from "./cbor";
-import { TlaEvaluationError, TlaModuleError } from "./errors";
+import { isChiSquareRejected } from "./chi-square";
+import {
+  createSequencesOperators,
+  FINITE_SETS_OPERATORS,
+  FUNCTIONS_OPERATORS,
+} from "./community-sequences";
+import { createCsvOperators } from "./csv";
+import { TlaEvaluationError, TlaModuleError, TlaNullPointerError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
-import { parseJavaInt } from "./java-string";
-import type { FileSystem } from "./json";
+import { parseJavaDouble, parseJavaInt, trimJava } from "./java-string";
+import {
+  createDeserializeOperator,
+  createSerializeOperator,
+  deserializeText,
+  serializeNdJson,
+  serializeText,
+  type EvaluateReplaced,
+  type FileSystem,
+} from "./json";
 import { prettyPrint } from "./pretty-print";
+import { SVG_OPERATORS } from "./svg";
 import { getTlcFingerprint } from "./tlc/fingerprint";
+import { createValueFileOperators } from "./tlc/value-stream";
 import {
   applyFunction,
   compareValues,
@@ -29,12 +46,16 @@ import {
   findSortedIndex,
   formatValue,
   getElementIndexLikeTlc,
+  getSequenceElements,
   getValueKey,
+  isFunctionValue,
   isOverriddenSet,
   isSetValue,
   normalizeShallowly,
+  rankString,
   toFiniteFunction,
   toFiniteSet,
+  toFunctionRecord,
   toTlcRecord,
   type FunctionValue,
   type SetValue,
@@ -89,7 +110,23 @@ const BITWISE_OPERATORS: Builtin[] = [
 
 const VALUE = "tlc2.value.impl.Value";
 
-const createIoUtilsOperators = (environmentVariables: ReadonlyMap<string, string>) => [
+const createIoUtilsOperators = (
+  files: FileSystem,
+  evaluateReplaced: EvaluateReplaced,
+  environmentVariables: ReadonlyMap<string, string>,
+) => [
+  createSerializeOperator(
+    "tlc2.overrides.IOUtils",
+    (args, context) =>
+      serializeNdJson(files, args) ??
+      serializeText(files, args) ??
+      evaluateReplaced("Serialize", args, context),
+  ),
+  createDeserializeOperator(
+    (args, context) =>
+      deserializeText(files, args) ?? evaluateReplaced("Deserialize", args, context),
+  ),
+  ...createValueFileOperators(files),
   overrideWithJava(
     defineOperator("atoi", 1, (args) => {
       const text = getValue(args, 0, "atoi");
@@ -117,6 +154,23 @@ const toSetEnumeration = (value: Value | undefined) =>
 const getField = (record: FunctionValue, name: string) => {
   const index = findSortedIndex(record.domain, name);
   return index < 0 ? undefined : record.range[index];
+};
+
+const getGraphElements = (graph: FunctionValue, name: string) => {
+  const field = getField(graph, name);
+  if (field === undefined) {
+    throw new TlaNullPointerError(
+      'Cannot invoke "tlc2.value.impl.Value.toSetEnum()" because the return value of "tlc2.value.impl.RecordValue.select(tlc2.value.impl.Value)" is null',
+    );
+  }
+  const set = toSetEnumeration(field);
+  if (set === undefined) {
+    throw new TlaNullPointerError(
+      'Cannot invoke "tlc2.value.impl.Value.normalize()" because the return value of "tlc2.value.impl.Value.toSetEnum()" is null',
+    );
+  }
+  normalizeShallowly(set);
+  return set.elements;
 };
 
 interface Graph {
@@ -312,7 +366,7 @@ interface LogEntry {
 const getHostLog = (logs: Map<string, HostLog>, host: Value) => {
   const log = logs.get(getValueKey(host));
   if (log === undefined) {
-    throw new TlaEvaluationError(
+    throw new TlaNullPointerError(
       'Cannot invoke "tlc2.value.impl.Value.compareTo(Object)" because the return value of "java.util.Map.get(Object)" is null',
     );
   }
@@ -395,14 +449,108 @@ const VECTOR_CLOCKS_OPERATORS: Builtin[] = [
   ),
 ];
 
+const getDotFingerprint = (value: Value) => BigInt.asIntN(64, getTlcFingerprint([value]));
+
+const GRAPH_VIZ_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineHigherOrderOperator("DotDiGraph", 3, (args) => {
+      const graph = getValue(args, 0, "DotDiGraph");
+      if (getJavaClassName(graph) !== "RecordValue") {
+        throw new TlaEvaluationError(
+          `An DiGraph must be a record. Value given is of type: tlc2.value.impl.${getJavaClassName(graph)}`,
+        );
+      }
+      const getNodeLabel = getOperator(args, 1, "DotDiGraph");
+      const getEdgeLabel = getOperator(args, 2, "DotDiGraph");
+      const record = toFiniteFunction(graph);
+      let text = "digraph MyGraph {";
+      for (const node of getGraphElements(record, "node")) {
+        text += `${getDotFingerprint(node)}[label=${formatValue(getNodeLabel.call([node]))}];`;
+      }
+      for (const edge of getGraphElements(record, "edge")) {
+        const ends = getSequenceElements(edge);
+        if (ends === undefined) {
+          throw new TlaNullPointerError('Cannot read field "elems" because "<local9>" is null');
+        }
+        if (ends.length < 2) {
+          throw new TlaEvaluationError(
+            `Index ${ends.length} out of bounds for length ${ends.length}`,
+          );
+        }
+        const label = formatValue(getEdgeLabel.call([createTuple(ends)]));
+        text += `${getDotFingerprint(ends[0])}->${getDotFingerprint(ends[1])}[label=${label}];`;
+      }
+      return rankString(`${text}}`);
+    }),
+    `public static ${VALUE} tlc2.overrides.GraphViz.dotDiGraph(${VALUE},tlc2.value.impl.OpValue,tlc2.value.impl.OpValue) throws java.lang.Exception`,
+  ),
+];
+
+const toChiSquareFunction = (value: Value, position: string) => {
+  // Deviation from TLC: the Java method crashes with a NullPointerException instead of reporting the argument.
+  if (!isFunctionValue(value)) {
+    throw createModuleArgumentError(position, "ChiSquare", "function", value);
+  }
+  return toFunctionRecord(value);
+};
+
+const getCounts = (functionValue: FunctionValue) =>
+  functionValue.range.map((count) => {
+    if (typeof count !== "number") {
+      throw createClassCastError(
+        `tlc2.value.impl.${getJavaClassName(count)}`,
+        "tlc2.value.impl.IntValue",
+      );
+    }
+    return count;
+  });
+
+const STATISTICS_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineOperator("ChiSquare", 3, (args) => {
+      const expected = toChiSquareFunction(getValue(args, 0, "ChiSquare"), "first");
+      const observed = toChiSquareFunction(getValue(args, 1, "ChiSquare"), "second");
+      const level = getValue(args, 2, "ChiSquare");
+      if (typeof level !== "string") {
+        throw createModuleArgumentError(
+          "third",
+          "ChiSquare",
+          "StringValue representing a double in (0, .5]",
+          level,
+        );
+      }
+      const expectedCounts = getCounts(expected);
+      const observedCounts = getCounts(observed);
+      const alpha = parseJavaDouble(level);
+      if (alpha === undefined) {
+        throw new TlaEvaluationError(
+          trimJava(level) === "" ? "empty String" : `For input string: "${level}"`,
+        );
+      }
+      return !isChiSquareRejected(expectedCounts, observedCounts, alpha);
+    }),
+    `public static ${VALUE} tlc2.overrides.Statistics.chiSquare(${VALUE},${VALUE},${VALUE})`,
+  ),
+];
+
 export const getCommunityOverrides = (
   name: string,
   files: FileSystem,
+  evaluateReplaced: EvaluateReplaced,
   environmentVariables: ReadonlyMap<string, string>,
 ) => {
   if (name === "Bitwise") return BITWISE_OPERATORS;
   if (name === "CBOR") return createCborOperators(files);
-  if (name === "IOUtils") return createIoUtilsOperators(environmentVariables);
+  if (name === "CSV") return createCsvOperators(files);
+  if (name === "GraphViz") return GRAPH_VIZ_OPERATORS;
+  if (name === "IOUtils") {
+    return createIoUtilsOperators(files, evaluateReplaced, environmentVariables);
+  }
+  if (name === "FiniteSetsExt") return FINITE_SETS_OPERATORS;
+  if (name === "Functions") return FUNCTIONS_OPERATORS;
+  if (name === "SequencesExt") return createSequencesOperators(evaluateReplaced);
+  if (name === "Statistics") return STATISTICS_OPERATORS;
+  if (name === "SVG") return SVG_OPERATORS;
   if (name === "VectorClocks") return VECTOR_CLOCKS_OPERATORS;
   return name === "UndirectedGraphs" ? UNDIRECTED_GRAPHS_OPERATORS : undefined;
 };

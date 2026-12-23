@@ -3080,11 +3080,6 @@
     "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
   },
   {
-    "name": "@turf/square",
-    "repository": "https://github.com/Turfjs/turf.git",
-    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
-  },
-  {
     "name": "wildcard-match",
     "repository": "https://github.com/axtgr/wildcard-match.git",
     "commit": "a33212e42b8d054c8322b15167c6a8dbadb04b51"
@@ -4908,5 +4903,15 @@
     "name": "jalali-date",
     "repository": "https://github.com/arashm/JDate.git",
     "commit": "efaa0bc486c276ac60279bd5cb57a1c8f11485cc"
+  },
+  {
+    "name": "date-holidays-parser",
+    "repository": "https://github.com/commenthol/date-holidays-parser.git",
+    "commit": "947b87afe9faa28b245d07c29bbbea5b0cc2afdc"
+  },
+  {
+    "name": "path-intersection",
+    "repository": "https://github.com/bpmn-io/path-intersection.git",
+    "commit": "ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754"
   }
 ]

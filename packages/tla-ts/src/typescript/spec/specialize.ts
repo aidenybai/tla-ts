@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { hasModifier, hasTopLevelAwait } from "../context";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
+import { getParentDirectory } from "../../paths";
 import {
   type FileLocalsAnalysis,
   type FunctionLocalsInfo,
@@ -1265,6 +1266,7 @@ interface SpecializeOptions {
   isPage: boolean;
   /** Where a page's markup has the scripts written in it, by their text. */
   scriptStarts: ReadonlyMap<string, ScriptStart>;
+  getNativePath: (path: string) => string;
 }
 
 interface SpecializePrefixSnapshot {
@@ -7092,7 +7094,6 @@ export const specialize = (
   };
 
   const commonJsCode = (file: ProgramFile, number: number) => {
-    const directory = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 1));
     const addNode = (code: Operand) =>
       addDefinition(
         defineOperator(
@@ -7102,8 +7103,8 @@ export const specialize = (
             ["file", numeral(fileIds[number - 1])],
             ["kind", string("commonjs")],
             ["code", code],
-            ["filename", codeUnits(file.path)],
-            ["dirname", codeUnits(directory)],
+            ["filename", codeUnits(options.getNativePath(file.path))],
+            ["dirname", codeUnits(options.getNativePath(getParentDirectory(file.path)))],
             ["targets", getTargets(file)],
             ["names", getNames(file)],
             ["failures", getFailures(file)],

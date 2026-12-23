@@ -145,11 +145,12 @@ const printTrace = (
         printer,
         index + 1,
         step,
-        formatState(
-          step.state,
-          isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
-          index + 1,
-        ),
+        step.text ??
+          formatState(
+            step.state,
+            isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
+            index + 1,
+          ),
       );
     }
   } catch (error) {
@@ -384,9 +385,17 @@ export const printCheckProgress = (
     case "liveness-finished":
       printLivenessEnd(printer, timing);
       return;
+    case "liveness-skipped":
+      printProgress(printer, progress.statistics);
+      return;
     case "sequential-fallback":
       process.stderr.write(
         `Warning: the search ordered the string ${JSON.stringify(progress.string)} against another string it created, so tla-ts checks the model again with one worker. Workers don't agree on the order of strings the search creates.\n`,
+      );
+      return;
+    case "one-worker":
+      process.stderr.write(
+        "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
       );
       return;
     case "warning":
@@ -567,13 +576,12 @@ export const printDepthFirst = (
     case "coverage":
       printCoverage(printer, output.coverage, startTime);
       return;
-    case "behavior":
-      for (const [index, state] of output.states.entries())
-        printer.print(
-          output.isInvariant ? MESSAGE_CODE.statePrint2 : MESSAGE_CODE.statePrint1,
-          MESSAGE_LEVEL.state,
-          output.isInvariant ? `${index + 1}: \n${state}` : `${index + 1}:\n${state}`,
-        );
+    case "state":
+      printer.print(
+        output.isInvariant ? MESSAGE_CODE.statePrint2 : MESSAGE_CODE.statePrint1,
+        MESSAGE_LEVEL.state,
+        `${output.number}:${output.isInvariant ? " " : ""}\n${output.text}`,
+      );
       return;
     case "nested-expressions":
       printNestedExpressions(printer, output.callStack);

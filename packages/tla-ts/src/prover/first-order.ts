@@ -163,7 +163,7 @@ export const printFact = <Printed>(context: Context, print: () => Printed) => {
   }
 };
 
-export const MAX_SUCCESSORS = 1_000_000;
+const MAX_SUCCESSORS = 1_000_000;
 
 export const getSuccessorCount = (integer: string) => {
   const count = Number.parseInt(integer, 10);

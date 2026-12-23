@@ -292,6 +292,11 @@ OwnPropertyKeys(s, v) ==
     [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "keys">>, v, <<>>, Undefined)
     [] OTHER -> Ok(s, OwnKeysOf(o))
 
+\* V8 can't make an array longer than 2^27 dense while it holds at most 2^23 elements (js-objects.cc:5477).
+ElementsMost == NumFromInt(134217728)
+ElementsLimitText == "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements"
+MayPassElementsLimit(o, n) == 100 * Cardinality(DOMAIN o.props) + n > 8388608
+
 \* Array exotic objects (§10.4.2).
 ArrayDefineOwnProperty(s, v, k, d) ==
   IF k = SV("length") THEN ArraySetLength(s, v, d)
@@ -301,6 +306,8 @@ ArrayDefineOwnProperty(s, v, k, d) ==
         index == StrToNum(k.value)
         length == lengthDesc.value.value
     IN IF ~NumLess(index, length) /\ lengthDesc.writable = False THEN Ok(s, False)
+       ELSE IF (NumLess(ElementsMost, length) \/ ~NumLess(index, ElementsMost)) /\ ~HasProp(o, k) /\ MayPassElementsLimit(o, 1)
+       THEN Assert(FALSE, ElementsLimitText)
        ELSE LET r == OrdinaryDefineOwnProperty(s, v, k, d) IN
        IF Val(r) = False THEN r
        ELSE IF ~NumLess(index, length)
@@ -325,7 +332,9 @@ ArraySetLength(s, v, d) ==
           oldDesc == OrdinaryGetOwnProperty(o, SV("length"))
           oldLen == oldDesc.value.value
           newDesc == [d EXCEPT !.value = Num(newLen)]
-      IN IF ~NumLess(newLen, oldLen) THEN OrdinaryDefineOwnProperty(s2, v, SV("length"), newDesc)
+      IN IF ~NumLess(newLen, oldLen) THEN
+           IF NumLess(ElementsMost, newLen) /\ MayPassElementsLimit(o, 0) THEN Assert(FALSE, ElementsLimitText)
+           ELSE OrdinaryDefineOwnProperty(s2, v, SV("length"), newDesc)
          ELSE IF oldDesc.writable = False THEN Ok(s2, False)
          ELSE
            LET newWritable == newDesc.writable # False

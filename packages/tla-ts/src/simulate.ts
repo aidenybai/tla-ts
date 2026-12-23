@@ -551,6 +551,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return true;
   };
   const initialStates: TraceNode[] = [];
+  // Deviation from TLC: Simulator#simulate reads the aril after the initial states, so its summary of one that fails says "aril 0" under any -aril.
   const reportInitialException = (error: unknown, state: Value[] | undefined) => {
     const failure = toEvaluationError(error);
     // Simulator#simulate catches only Exception around the initial states, so TLC#process reports a StackOverflowError alone.
@@ -843,7 +844,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const trace = walkTrace(is174 && traceDepth === 0 ? [last] : getCompletedTrace(last));
     const found = livenessChecks.findTraceViolation(
       trace.map((node) => node.state),
-      trace.map((node) => runtime.getFingerprint(node.state)),
+      runtime.getFingerprint,
     );
     // TLC's workers share LiveCheck1's errorFound, so a worker that finds a violation after another's carries on.
     if (!found || hasLivenessViolation) return undefined;

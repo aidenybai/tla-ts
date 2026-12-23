@@ -1,13 +1,16 @@
+import { STUDY_REVISIONS } from "../../conformance/study-revisions";
 import { INPUTS, MEASURED_STUDIES } from "../../conformance/measurements/model";
 import { checkOriginal } from "../../conformance/measurements/proof";
 import extraRepositories from "../../conformance/npm-extra-repositories.json";
 import corpus from "../../conformance/npm-repositories.json";
 import { NPM_STUDIES } from "../../conformance/npm-studies";
 import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
+import { getInlineParts } from "../src/lib/inline-parts";
 import packages from "./npm-packages.json";
 import popularity from "./popularity.json";
 import { PROJECT_NAMES } from "./project-names";
-import { FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
+import { WITHDRAWN_SLUGS } from "./withdrawn-bugs";
+import { ARCHIVED_SLUGS, FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
 const repositories = [...corpus, ...extraRepositories];
@@ -127,11 +130,15 @@ const getStudyBody = (study: (typeof studies)[number], revision: string, commit:
     : `[${entry}](${revision}/${entry})`;
   const packageName = PACKAGES[study.name] ?? study.name;
   const release = `https://www.npmjs.com/package/${packageName}/v/${study.version}`;
+  const isTextExample =
+    study.example.includes("\n") &&
+    !study.example.includes("```") &&
+    !getInlineParts(study.example).some((part) => part.href);
   const releaseLink = `See [${packageName}@${study.version}](${release}) on npm.`;
   return `
 ## The bug
 
-${study.example.includes("\n") && !study.example.includes("```") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${releaseLink}` : `${capitalize(study.example)} ${releaseLink}`}
+${isTextExample ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${releaseLink}` : `${capitalize(study.example)} ${releaseLink}`}
 
 ## The model
 
@@ -178,8 +185,17 @@ export const NPM_BUGS = new Map(
     const pin = repositories.find((entry) => entry.name === study.name);
     if (!pin) throw new TlaConfigError(`Unknown npm package: ${study.name}`);
     const revision = `${pin.repository.slice(0, -4)}/blob/${pin.commit}`;
+    const slug = study.slug ?? study.name;
+    const newer = STUDY_REVISIONS.get(slug);
+    const short = newer?.commit.slice(0, 7);
+    const patch = newer && {
+      path: `/patches/${slug}-${short}.patch`,
+      source: newer.changes.patch ?? study.patch,
+    };
+    const body = getStudyBody(study, revision, pin.commit);
+    const command = "failure" in study ? study.kind : "npm-studies";
     return [
-      study.slug ?? study.name,
+      slug,
       {
         project: PROJECT_NAMES.get(study.project) ?? study.project,
         file: study.file,
@@ -189,8 +205,25 @@ export const NPM_BUGS = new Map(
         ...getPopularity(study),
         category: "failure" in study ? study.kind : undefined,
         proof: "failure" in study ? study.failure.source : undefined,
-        body: getStudyBody(study, revision, pin.commit),
+        patch,
+        body: patch
+          ? `${body}
+## Replay on newer source
+
+[Get the ${study.project} patch for ${short}](${patch.path}). To check that revision before and after the patch, run these commands from the [TLA-ts repository root](https://github.com/aidenybai/tla-ts#development) with Node 26, Bun and pnpm.
+
+\`\`\`sh
+pnpm install --frozen-lockfile
+pnpm --filter tla build
+pnpm --filter @tla-ts/conformance check:${command} --revision ${slug}
+\`\`\`
+`
+          : body,
       },
     ];
   }),
+);
+
+export const ARCHIVED_NPM_BUGS = new Map(
+  [...NPM_BUGS].filter((entry) => ARCHIVED_SLUGS.has(entry[0]) && !WITHDRAWN_SLUGS.has(entry[0])),
 );

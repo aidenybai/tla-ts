@@ -593,7 +593,7 @@ export const run = (n: number) => {
     summary:
       "With both components set to `1e200`, `logHypot` returned infinity instead of about `460.864`. Even after the function halved each component, squaring it overflowed.",
     workload:
-      "Set both components to `10^(32n)`. Take the real part of the natural logarithm, convert it to base ten and round. Use zero to flag a nonfinite result.",
+      'Set both components to `10^(32n)`. Take the real part of the natural logarithm, convert it to base ten and round. Use zero to flag a nonfinite result. The test runner adds `export default Complex` to its local copy of `src/complex.js`. To run the example with the npm release, use `import Complex from "complex.js"`.',
     calculation:
       "The magnitude equals the component times the square root of two. Its decimal logarithm adds about 0.15 to `32n`, so rounding gives `32n`.",
     unit: "rounded decimal exponent",
@@ -1189,47 +1189,66 @@ export const run = (n: number) => {
       [0, -7],
       [0, -8],
     ],
-    fix: "Check for both signs when setting the strengths. If both occur, inspect the children of a cell with zero total strength. Keep the shortcut when all active particles have the same sign.",
+    fix: "Track whether each cell contains a particle with nonzero strength. Skip inactive cells and inspect the children when active strengths sum to zero. Coincident sources with zero total strength cancel unless the target's own strength must be excluded. If both random offsets are zero, use a small horizontal offset to avoid division by zero.",
     patch: `diff --git a/src/manyBody.js b/src/manyBody.js
+index 746a0d0..b17a4a5 100644
 --- a/src/manyBody.js
 +++ b/src/manyBody.js
-@@ -10,6 +10,7 @@ export default function() {
-       alpha,
-       strength = constant(-30),
-       strengths,
-+      mixed,
-       distanceMin2 = 1,
-       distanceMax2 = Infinity,
-       theta2 = 0.81;
-@@ -23,7 +24,14 @@ export default function() {
-     if (!nodes) return;
-     var i, n = nodes.length, node;
-     strengths = new Array(n);
--    for (i = 0; i < n; ++i) node = nodes[i], strengths[node.index] = +strength(node, i, nodes);
-+    var positive = false, negative = false;
-+    for (i = 0; i < n; ++i) {
-+      node = nodes[i];
-+      var value = strengths[node.index] = +strength(node, i, nodes);
-+      if (value > 0) positive = true;
-+      if (value < 0) negative = true;
-+    }
-+    mixed = positive && negative;
+@@ -27,12 +27,14 @@ export default function() {
    }
 \x20
    function accumulate(quad) {
-@@ -53,7 +61,11 @@ export default function() {
+-    var strength = 0, q, c, weight = 0, x, y, i;
++    var strength = 0, active = false, q, c, weight = 0, x, y, i;
+\x20
+     // For internal nodes, accumulate forces from child quadrants.
+     if (quad.length) {
+       for (x = y = i = 0; i < 4; ++i) {
+-        if ((q = quad[i]) && (c = Math.abs(q.value))) {
++        if (!(q = quad[i]) || !q.active) continue;
++        active = true;
++        if (c = Math.abs(q.value)) {
+           strength += q.value, weight += c, x += c * q.x, y += c * q.y;
+         }
+       }
+@@ -45,15 +47,25 @@ export default function() {
+       q = quad;
+       q.x = q.data.x;
+       q.y = q.data.y;
+-      do strength += strengths[q.data.index];
+-      while (q = q.next);
++      do {
++        c = strengths[q.data.index];
++        if (c) active = true;
++        strength += c;
++      } while (q = q.next);
+     }
+\x20
+     quad.value = strength;
++    quad.active = active && !isNaN(strength);
    }
 \x20
    function apply(quad, x1, _, x2) {
 -    if (!quad.value) return true;
-+    if (!quad.value) {
-+      if (!mixed) return true;
++    if (!quad.active) return true;
++    if (quad.value === 0) {
++      // Opposite strengths at different positions can exert a net force.
 +      if (quad.length) return;
-+      if (!quad.next) return true;
++      // Coincident sources cancel unless we exclude the target itself.
++      if (quad.x !== node.x || quad.y !== node.y || !strengths[node.index]) return true;
 +    }
 \x20
      var x = quad.x - node.x,
          y = quad.y - node.y,
+@@ -80,6 +92,8 @@ export default function() {
+     if (quad.data !== node || quad.next) {
+       if (x === 0) x = jiggle(random), l += x * x;
+       if (y === 0) y = jiggle(random), l += y * y;
++      // Both jiggles can be zero if the random source returns 0.5.
++      if (l === 0) x = 0.5e-6, l = x * x;
+       if (l < distanceMin2) l = Math.sqrt(distanceMin2 * l);
+     }
+\x20
 `,
   },
   {
@@ -2366,7 +2385,7 @@ export const run = (n: number) => {
       [0, -7],
       [0, -8],
     ],
-    fix: "Use a signed integer pattern for seconds and milliseconds since the epoch. Keep the unsigned pattern for calendar fields.",
+    fix: "Allow a leading minus sign for seconds and milliseconds since the epoch. Keep rejecting a leading plus sign. Calendar fields still use the unsigned pattern.",
     patch: `diff --git a/src/locale.js b/src/locale.js
 --- a/src/locale.js
 +++ b/src/locale.js
@@ -2374,7 +2393,7 @@ export const run = (n: number) => {
 \x20
  var pads = {"-": "", "_": " ", "0": "0"},
      numberRe = /^\\s*\\d+/, // note: ignores next directive
-+    timestampRe = /^\\s*[+-]?\\d+/,
++    timestampRe = /^\\s*-?\\d+/,
      percentRe = /^%/,
      requoteRe = /[\\\\^$*+?|[\\]().{}]/g;
 \x20
@@ -2805,7 +2824,7 @@ export const run = (n: number) => {
       [6, 7],
       [7, 8],
     ],
-    fix: "Truncate each index as the lookup does. Resolve negative offsets once, discard positions outside the array and delete the remaining positions in descending order.",
+    fix: "Read every index just as `at` does. An empty slot in the list of indices selects position zero. Truncate each value, resolve negative offsets once and discard positions outside the array. Remove each remaining position once, starting at the end.",
     patch: `diff --git a/src/array/pullAt.ts b/src/array/pullAt.ts
 --- a/src/array/pullAt.ts
 +++ b/src/array/pullAt.ts
@@ -2814,8 +2833,8 @@ export const run = (n: number) => {
  export function pullAt<T>(arr: T[], indicesToRemove: readonly number[]): T[] {
    const removed = at(arr, indicesToRemove);
 -  const indices = new Set(indicesToRemove.map(index => (index < 0 ? index + arr.length : index)).sort((x, y) => y - x));
-+  const normalized = indicesToRemove.map(value => {
-+    const index = Math.trunc(value) || 0;
++  const normalized = Array.from({ length: indicesToRemove.length }, (_, i) => {
++    const index = Math.trunc(indicesToRemove[i]) || 0;
 +    return index < 0 ? index + arr.length : index;
 +  });
 +  const indices = new Set(normalized.filter(index => index >= 0 && index < arr.length).sort((x, y) => y - x));
@@ -3001,7 +3020,7 @@ diff --git a/src/Map.ts b/src/Map.ts
     summary:
       "`valueOf` converts the numerator `10^320 + 1` and denominator `10^320` to JavaScript numbers separately. Both conversions return `Infinity`, so division gives `NaN`.",
     workload:
-      "Set the denominator to `10^(40n)` and add one for the numerator. Record whether conversion rounds to one.",
+      "Set the denominator to `10^(40n)` and add one for the numerator. Record whether conversion rounds to one. The test adds a default export to the local source file. To run the same example with the npm release, import `Fraction` from `fraction.js`.",
     calculation:
       "For `n ≥ 1`, the quotient exceeds one by at most `10^-40`. That difference is less than half the gap to the next JavaScript number above one, so the quotient rounds to one.",
     unit: "values rounding to one",
@@ -3024,25 +3043,44 @@ export const run = (n: number) => {
       [1, 1],
       [0, 1],
     ],
-    fix: "Keep ordinary division for finite operands. Otherwise divide the big integers at a common decimal scale and convert the leading digits with their exponent. This preserves the scale of the quotient but does not guarantee exact rounding at every midpoint.",
+    fix: "Keep ordinary division when both operands convert to finite numbers. Convert integers directly. If either operand overflows for a noninteger fraction, scale the ratio by a power of two. Use the integer remainder to round to the nearest representable number, choosing the even significand at a tie.",
     patch: `diff --git a/src/fraction.js b/src/fraction.js
+index 4292c48..f18546a 100644
 --- a/src/fraction.js
 +++ b/src/fraction.js
-@@ -888,9 +888,14 @@ Fraction.prototype = {
+@@ -888,9 +888,32 @@ Fraction.prototype = {
     * Ex: new Fraction("100.'91823'").valueOf() => 100.91823918239183
     **/
    'valueOf': function () {
 -    //if (this['n'] <= MAX_INTEGER && this['d'] <= MAX_INTEGER) {
 -    return Number(this['s'] * this['n']) / Number(this['d']);
 -    //}
-+    const n = this['n'], d = this['d'];
++    let n = this['n'], d = this['d'];
 +    const numerator = Number(this['s'] * n), denominator = Number(d);
-+    if (isFinite(numerator) && isFinite(denominator)) return numerator / denominator;
-+    const shift = 20 + d.toString().length - n.toString().length;
-+    const digits = shift >= 0
-+      ? (n * C_TEN ** BigInt(shift)) / d
-+      : n / (d * C_TEN ** BigInt(-shift));
-+    return Number(String(this['s'] * digits) + 'e' + String(-shift));
++    if (d === C_ONE || typeof n !== 'bigint' || (isFinite(numerator) && isFinite(denominator))) {
++      return numerator / denominator;
++    }
++
++    // Bound the quotient before counting its bits.
++    const sign = Number(this['s']);
++    if ((n >> BigInt(1024)) >= d) return sign * Infinity;
++    if ((d >> BigInt(1075)) >= n) return sign * 0;
++
++    // Below one, count the powers of two strictly smaller than d / n.
++    const e = n >= d
++      ? (n / d).toString(2).length - 1
++      : -((d - C_ONE) / n).toString(2).length;
++
++    // Express the ratio in units of the last bit, including subnormals.
++    const scale = Math.max(e - 52, -1074);
++    if (scale < 0) n <<= BigInt(-scale);
++    else d <<= BigInt(scale);
++
++    // Round to nearest, breaking ties toward an even significand.
++    let q = n / d;
++    const twiceRemainder = C_TWO * (n % d);
++    if (twiceRemainder > d || (twiceRemainder === d && (q & C_ONE))) q++;
++    return sign * Number(q) * 2 ** scale;
    },
 \x20
    /**
@@ -3191,19 +3229,30 @@ export const run = (n: number) => {
       [48, 41],
       [55, 47],
     ],
-    fix: "Keep the input length before case folding and accent removal. For an exact match, use the entire original range. Partial matches still need their own mapping from normalized offsets.",
+    fix: "For an exact match in the default search, save the text length before lowercasing and removing diacritics. Use the original length to set the inclusive end of the highlight. Check both lengths against [the minimum match length](https://github.com/krisk/Fuse/blob/457fe762c6418357896d78311f7def8c937a64f8/docs/fuzzy-search.md#L96-L100). A minimum of seven now excludes `Straße` even though `strasse` has seven letters. Partial matches and extended search still need a separate mapping from normalized offsets.\n\nThe patch below targets `457fe76`. Fuse moved the [exact match check at c93ed10](https://github.com/krisk/Fuse/blob/c93ed10df0716a35260b762b3fd8346a3c0896c8/src/search/fuzzy/index.ts#L113-L136) to `src/search/fuzzy/index.ts`.",
     patch: `diff --git a/src/search/bitap/index.ts b/src/search/bitap/index.ts
 --- a/src/search/bitap/index.ts
 +++ b/src/search/bitap/index.ts
-@@ -96,6 +96,7 @@ export default class BitapSearch {
-\x20
+@@ -97,14 +97,15 @@
    searchIn(text: string): SearchResult {
      const { isCaseSensitive, ignoreDiacritics, includeMatches } = this.options
-+    const originalLength = text.length
 \x20
++    const originalLength = text.length
      text = isCaseSensitive ? text : text.toLowerCase()
      text = ignoreDiacritics ? stripDiacritics(text) : text
-@@ -114,7 +115,7 @@ export default class BitapSearch {
+\x20
+     // Exact match
+     if (this.pattern === text) {
+-      // The whole string is the match, so enforce minMatchCharLength here too,
+-      // mirroring convertMaskToIndices on the fuzzy path.
+-      if (text.length < this.options.minMatchCharLength) {
++      // Check the minimum before and after normalization.
++      const { minMatchCharLength } = this.options
++      if (Math.min(text.length, originalLength) < minMatchCharLength) {
+         return { isMatch: false, score: 1 }
+       }
+\x20
+@@ -114,7 +115,7 @@
        }
 \x20
        if (includeMatches) {
@@ -3408,7 +3457,7 @@ export const run = (n: number) => {
       [7, -7],
       [8, -8],
     ],
-    fix: "Compute the determinant of the three basis columns. If it is negative, negate the first scale factor before normalizing the columns. The remaining basis represents a rotation.",
+    fix: "Compute the determinant of the three basis columns. If it is negative, negate the first scale factor before normalizing the columns. The remaining basis represents a rotation.\n\nThe example has a diagonal 3 × 3 basis and a translation. The patch assumes nonzero scales and no shear. The linked revision divides each column by its scale. In npm 3.4.4 the same divisors apply to rows. That can change the result when a rotation mixes axes with different scales.",
     patch: `diff --git a/src/mat4.js b/src/mat4.js
 --- a/src/mat4.js
 +++ b/src/mat4.js
@@ -3459,7 +3508,7 @@ export const run = (n: number) => {
       [7, 7],
       [7, 8],
     ],
-    fix: "Pass the vector length and scalar component to `atan2`, then double the result to recover the angle. Use the vector length to normalize the axis.",
+    fix: "Use the vector length and the scalar component to recover the angle with `atan2`. Normalize every nonzero vector, even below the rounding threshold. A tiny rotation around the negative x axis must keep that direction. When the vector is zero, keep the default axis.",
     patch: `diff --git a/src/quat.js b/src/quat.js
 --- a/src/quat.js
 +++ b/src/quat.js
@@ -3471,7 +3520,8 @@ export const run = (n: number) => {
 -  let s = Math.sin(rad / 2.0);
 +  const s = Math.hypot(q[0], q[1], q[2]);
 +  const rad = 2 * Math.atan2(s, q[3]);
-   if (s > glMatrix.EPSILON) {
+-  if (s > glMatrix.EPSILON) {
++  if (s > 0) {
      out_axis[0] = q[0] / s;
      out_axis[1] = q[1] / s;
 `,
@@ -4268,7 +4318,7 @@ export const run = (n: number) => {
       [-1, 517],
       [-1, 518],
     ],
-    fix: "Check for a zero exponent at each endpoint before using logarithms. At `x = 0` with first shape `1`, return the second shape. At `x = 1` with second shape `1`, return the first.",
+    fix: "Handle the endpoints before taking logarithms. At zero, return the second shape if the first is one. At one, return the first shape if the second is one. These shortcuts apply only when both shapes are positive, finite numbers.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4276,8 +4326,8 @@ export const run = (n: number) => {
      if (alpha == 1 && beta == 1)
        return 1;
 \x20
-+    if (x === 0 && alpha === 1) return beta;
-+    if (x === 1 && beta === 1) return alpha;
++    if (x === 0 && alpha === 1 && beta > 0 && Number.isFinite(beta)) return beta;
++    if (x === 1 && beta === 1 && alpha > 0 && Number.isFinite(alpha)) return alpha;
      if (alpha < 512 && beta < 512) {
        return (Math.pow(x, alpha - 1) * Math.pow(1 - x, beta - 1)) /
            jStat.betafn(alpha, beta);
@@ -4697,7 +4747,7 @@ export const run = (n: number) => Math.round(1000 * jStat.pareto.cdf(jStat.paret
       [875, 500],
       [875, 500],
     ],
-    fix: "The original formula multiplied the scale by `shape × √2`. Use `pareto.inv` at probability `0.5` to multiply the scale by `2^(1 / shape)`.",
+    fix: "The original formula multiplied the scale by `shape × √2`. Use `pareto.inv` at probability `0.5` to multiply the scale by `2^(1 / shape)`.\n\nThis uses the same arithmetic as the inverse function. For very small shapes its denominator can still round to zero even when the median is finite.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4795,7 +4845,7 @@ export const run = (n: number) => {
       [0, 1],
       [0, 1],
     ],
-    fix: "When the power or factorial overflows, compute `k log(λ) − λ − log(k!)` before exponentiating. Keep the direct calculation for small inputs, including a rate of zero.",
+    fix: "When the power or factorial overflows, compute `k log(λ) − λ − log(k!)` before exponentiating. Keep the direct calculation for small inputs, including a rate of zero.\n\nThe check covers means from 120 to 260 with the event count equal to the mean. Subtracting two large logarithms can still lose precision at much larger counts. The direct calculation can also round a small probability to zero when the mean is large.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
@@ -4852,28 +4902,65 @@ export const run = (n: number) => {
       [2, 14],
       [2, 16],
     ],
-    fix: "Clip column indices to the row width and row indices to the matrix height. Keep the requested endpoint when it falls inside the dimension.",
+    fix: "Use the row width for column indices and the matrix height for row indices. Count negative bounds from the end of that axis before clipping them. Keep an explicit stop of zero. For reverse slices, use a stop before index zero when the caller omits it. An explicit `-1` refers to the last element.\n\nThis change covers a single row or column with a separate array of values. It leaves assignments between two ranges unchanged. Reversing a row in place can still overwrite values before the code reads them.",
     patch: `diff --git a/src/core.js b/src/core.js
+index fa08d7c..7a00d1d 100644
 --- a/src/core.js
 +++ b/src/core.js
-@@ -516,7 +516,7 @@ jStat.sliceAssign = function sliceAssign(A, rcSlice, B) {
-     rcSlice.col.end = rcSlice.col.end || A[0].length;
-     rcSlice.col.step = rcSlice.col.step || 1;
-     nl = jStat.arange(rcSlice.col.start,
+@@ -508,16 +508,31 @@ jStat.slice = (function(){
+ // A=[[1,2,3],[4,0,0],[7,0,0]]
+ jStat.sliceAssign = function sliceAssign(A, rcSlice, B) {
+   var nl, ml;
++
++  function indices(range, length) {
++    var step = range.step || 1;
++    var reverse = step < 0;
++    var first = reverse ? -1 : 0;
++    var last = reverse ? length - 1 : length;
++
++    function bound(value, fallback) {
++      // A missing reverse stop lies before index 0. An explicit -1
++      // refers to the last element.
++      if (value == null)
++        return fallback;
++      if (value < 0)
++        value += length;
++      return Math.max(first, Math.min(last, value));
++    }
++
++    return jStat.arange(bound(range.start, reverse ? last : first),
++                        bound(range.end, reverse ? first : last), step);
++  }
++
+   if (isNumber(rcSlice.row)) {
+     if (isNumber(rcSlice.col))
+       return A[rcSlice.row][rcSlice.col] = B;
+-    rcSlice.col = rcSlice.col || {};
+-    rcSlice.col.start = rcSlice.col.start || 0;
+-    rcSlice.col.end = rcSlice.col.end || A[0].length;
+-    rcSlice.col.step = rcSlice.col.step || 1;
+-    nl = jStat.arange(rcSlice.col.start,
 -                          Math.min(A.length, rcSlice.col.end),
-+                          Math.min(A[0].length, rcSlice.col.end),
-                           rcSlice.col.step);
+-                          rcSlice.col.step);
++    nl = indices(rcSlice.col || {}, A[0].length);
      var m = rcSlice.row;
      nl.forEach(function(n, i) {
-@@ -531,7 +531,7 @@ jStat.sliceAssign = function sliceAssign(A, rcSlice, B) {
-     rcSlice.row.end = rcSlice.row.end || A.length;
-     rcSlice.row.step = rcSlice.row.step || 1;
-     ml = jStat.arange(rcSlice.row.start,
+       A[m][n] = B[i];
+@@ -526,13 +541,7 @@ jStat.sliceAssign = function sliceAssign(A, rcSlice, B) {
+   }
+\x20
+   if (isNumber(rcSlice.col)) {
+-    rcSlice.row = rcSlice.row || {};
+-    rcSlice.row.start = rcSlice.row.start || 0;
+-    rcSlice.row.end = rcSlice.row.end || A.length;
+-    rcSlice.row.step = rcSlice.row.step || 1;
+-    ml = jStat.arange(rcSlice.row.start,
 -                          Math.min(A[0].length, rcSlice.row.end),
-+                          Math.min(A.length, rcSlice.row.end),
-                           rcSlice.row.step);
+-                          rcSlice.row.step);
++    ml = indices(rcSlice.row || {}, A.length);
      var n = rcSlice.col;
      ml.forEach(function(m, j) {
+       A[m][n] = B[j];
 `,
   },
   {
@@ -4953,16 +5040,17 @@ export const run = (n: number) => {
       [-1, 9],
       [-1, 10],
     ],
-    fix: "Call `jStat.uniform.mean` with both endpoints. It already computes the midpoint.",
+    fix: "Add the endpoints and divide by two. If the sum overflows, halve each endpoint before adding. For example, the midpoint of `1e308` and `1.2e308` is `1.1e308` even though their sum exceeds the largest finite number.",
     patch: `diff --git a/src/distribution.js b/src/distribution.js
 --- a/src/distribution.js
 +++ b/src/distribution.js
-@@ -707,7 +707,7 @@ jStat.extend(jStat.uniform, {
+@@ -707,7 +707,8 @@ jStat.extend(jStat.uniform, {
    },
 \x20
    median: function median(a, b) {
 -    return jStat.mean(a, b);
-+    return jStat.uniform.mean(a, b);
++    var sum = a + b;
++    return isFinite(sum) ? sum / 2 : a / 2 + b / 2;
    },
 \x20
    mode: function mode(/*a, b*/) {
@@ -5200,10 +5288,10 @@ export const run = (n: number) => lodash.xorBy(Array.from({ length: 2 * n }, (_,
     summary:
       'Switching `conversionAccuracy` to `"longterm"` changed the setting but kept the original conversion matrix. The constructor gives that matrix priority over the new setting, so a year still converts to 365 days instead of 365.2425.',
     workload:
-      "Create a duration of `n` years in the default mode. Switch to long-term conversion, convert to days and multiply by 400.",
+      "Create a duration of `n` years in the default mode. Switch to [long-term conversion](https://github.com/moment/luxon/blob/4262a38ded7762e22608a9feb9f117b40d338ced/docs/math.md#L232-L257) with `reconfigure`. Convert to days, multiply by 400 and round to the nearest integer.",
     calculation:
       "The long-term matrix spreads 146,097 days over a Gregorian cycle of 400 years. Multiplying the day count by 400 should give `146097 * n`.",
-    unit: "four-hundredths of a day",
+    unit: "the results in units of 1/400 of a day",
     example: `import { Duration } from "./package/src/luxon.js";
 
 export const run = (n: number) => {
@@ -5382,7 +5470,7 @@ export const run = (n: number) => {
       [0, 168],
       [0, 192],
     ],
-    fix: "Split at the first slash outside square brackets. Pass both complete parts to the existing date and duration parsers, preserving slashes in either zone name.",
+    fix: "Split at the first slash outside square brackets. Pass both complete parts to the existing date and duration parsers, preserving slashes in either zone name.\n\nThe patch below targets `Interval.fromISO` at `4262a38`. In the [interval parser at f427515](https://github.com/moment/luxon/blob/f427515a38f6a671f8de663e6bcc040ed81f114e/src/interval.js#L136-L163), change only how the parser splits the input. Keep the handling of partial dates.",
     patch: `diff --git a/src/interval.js b/src/interval.js
 --- a/src/interval.js
 +++ b/src/interval.js
@@ -5470,7 +5558,7 @@ export const run = (n: number) => {
     summary:
       "`corr` computes a variance term by subtracting two large, nearly equal products. A large offset can make those products round to the same number, leaving a denominator of zero.",
     workload:
-      "Correlate `[10¹⁰ − n, 10¹⁰, 10¹⁰ + n]` with `[−n, 0, n]`. Record `1` when the result is within `10⁻¹²` of 1.",
+      "Correlate `[10¹⁰ − n, 10¹⁰, 10¹⁰ + n]` with `[−n, 0, n]`. Record `1` when the result is within `10⁻¹²` of 1. A `0` means the check failed. The original function returned `Infinity` for all eight inputs.",
     calculation:
       "The series differ only by an additive constant. Both have nonzero variance and their centered samples are identical, so their correlation is exactly one.",
     unit: "unit correlations",
@@ -5494,23 +5582,76 @@ export const run = (n: number) => {
       [0, 1],
       [0, 1],
     ],
-    fix: "For tightly clustered finite samples, subtract the first value of each series from every value in that series before multiplying. This leaves the correlation unchanged and reduces the squared terms in this example. Keep the existing calculation for generic numeric types.",
+    fix: "For finite numbers, use centered products when either series has a range smaller than both `|min|` and `|max|`. Scale each such series to `[0, 1]` by subtracting its minimum and dividing by its range. Divide any other series by its largest absolute value. Return `NaN` for zero variance.\n\nUse compensated summation for the means and centered products. Limit the coefficient to `[−1, 1]` to account for rounding. Keep the existing calculation for generic numeric types.",
     patch: `diff --git a/src/function/statistics/corr.js b/src/function/statistics/corr.js
 --- a/src/function/statistics/corr.js
 +++ b/src/function/statistics/corr.js
-@@ -63,6 +63,12 @@ export const createCorr = /* #__PURE__ */ factory(name, dependencies, ({ typed,
+@@ -63,6 +63,19 @@
    }
    function correlation (A, B) {
      const n = A.length
-+    if (n && A.every(Number.isFinite) && B.every(Number.isFinite)) {
-+      const x = A[0]
-+      const y = B[0]
-+      if (A.every(value => Math.abs(value - x) < Math.abs(x) / 2)) A = A.map(value => value - x)
-+      if (B.every(value => Math.abs(value - y) < Math.abs(y) / 2)) B = B.map(value => value - y)
++    const x = normalization(A)
++    const y = normalization(B)
++    if (x && y && (x.offset !== 0 || y.offset !== 0)) {
++      if (x.scale === 0 || y.scale === 0) return NaN
++
++      // Avoid subtracting nearly equal products when a series has a large offset.
++      const a = center(A, x)
++      const b = center(B, y)
++      const numerator = dot(a, b)
++      const denominator = Math.sqrt(dot(a, a) * dot(b, b))
++      return Math.max(-1, Math.min(1, numerator / denominator))
 +    }
++
      const sumX = sum(A)
      const sumY = sum(B)
      const sumXY = A.reduce((acc, x, index) => add(acc, multiply(x, B[index])), 0)
+@@ -72,4 +85,45 @@
+     const denominator = sqrt(multiply(subtract(multiply(n, sumXSquare), pow(sumX, 2)), subtract(multiply(n, sumYSquare), pow(sumY, 2))))
+     return divide(numerator, denominator)
+   }
++
++  function normalization (values) {
++    if (!Array.isArray(values) || !values.length) return null
++    let min = Infinity
++    let max = -Infinity
++    for (const value of values) {
++      if (!Number.isFinite(value)) return null
++      min = Math.min(min, value)
++      max = Math.max(max, value)
++    }
++
++    // When the range is smaller than both magnitudes, subtracting min is exact.
++    // Otherwise scale around zero to avoid overflow for opposite extremes.
++    const range = max - min
++    return range < Math.min(Math.abs(min), Math.abs(max))
++      ? { offset: min, scale: range }
++      : { offset: 0, scale: Math.max(Math.abs(min), Math.abs(max)) }
++  }
++
++  function center (values, { offset, scale }) {
++    const scaleValue = value => (value - offset) / scale
++    const mean = compensatedSum(values, scaleValue) / values.length
++    return values.map(value => scaleValue(value) - mean)
++  }
++
++  function dot (a, b) {
++    return compensatedSum(a, (value, i) => value * b[i])
++  }
++
++  // Kahan summation for the mean and the centered products.
++  function compensatedSum (values, term) {
++    let total = 0
++    let correction = 0
++    for (let i = 0; i < values.length; i++) {
++      const adjusted = term(values[i], i) - correction
++      const next = total + adjusted
++      correction = (next - total) - adjusted
++      total = next
++    }
++    return total
++  }
+ })
 `,
   },
   {
@@ -6095,7 +6236,7 @@ export const run = (n: number) => Heap.nsmallest(n, []).length;`,
       [0, 0],
       [0, 0],
     ],
-    fix: "Initialize the selection with the first available element. Return an empty container if the input has no elements. Apply the same rule when selecting the largest value and preserve typed array output.",
+    fix: "For a one-item selection, start with the first value the input provides. Empty arrays and sets return an empty array. Empty typed arrays keep their type. The same rule applies to the largest value. An empty string still throws in both versions.",
     patch: `diff --git a/heap.js b/heap.js
 --- a/heap.js
 +++ b/heap.js
@@ -6351,9 +6492,9 @@ export const run = (n: number) => template("{{label}}", { label: "$&".repeat(n) 
     summary:
       "With `splitOnNumber` enabled, `snake` converts `part1 part2` to `part_1_part2` instead of `part_1_part_2`. It checks for a number only once and skips single words entirely.",
     workload:
-      "Join `n` copies of `part2` with spaces. Ask for a split before each number and count the resulting `_2` suffixes.",
+      "The [Radash documentation](https://github.com/rayepps/radash/blob/4cab1900d08e0997abc4f17aec3cbfe18958d766/docs/string/snake.mdx?plain=1#L17-L24) says `snake` converts `hello5` to `hello_5` by default. Join `n` copies of `part2` with spaces. Set `splitOnNumber` to `true` and count the resulting `_2` suffixes.",
     calculation:
-      "Each word contains one letter followed by a digit, so the result should contain `n` occurrences of `_2`. The function produces none when `n` is 1 and only one when `n` is larger.",
+      "In each `part2`, the ASCII letter `t` immediately precedes the digit `2`. Splitting each `t2` into `t_2` should produce `n` occurrences of `_2`. The function produces none when `n` is 1 and only one when `n` is larger.",
     unit: "separated numbers",
     example: `import { snake } from "./package/src/string.ts";
 
@@ -6371,7 +6512,7 @@ export const run = (n: number) => snake(Array(n).fill("part2").join(" "), { spli
       [1, 7],
       [1, 8],
     ],
-    fix: "Join the normalized words even when there is only one. When `splitOnNumber` is enabled, insert an underscore between each letter and the digit that follows it. Keep consecutive digits together.",
+    fix: "Join the normalized words even when there is only one. Unless `splitOnNumber` is `false`, insert an underscore wherever an ASCII letter immediately precedes an ASCII digit. Keep consecutive digits together.\n\nThe patch leaves `café2` unchanged. It also leaves digits attached to the letters that follow them. Both versions convert `5green fish 2blue fish` to `5green_fish_2blue_fish`. The documentation shows `5_green_fish_2_blue_fish`.",
     patch: `diff --git a/src/string.ts b/src/string.ts
 --- a/src/string.ts
 +++ b/src/string.ts
@@ -6424,7 +6565,7 @@ export const run = (n: number) => toggle(Array.from({ length: n + 1 }, (_, index
       [8, 7],
       [9, 8],
     ],
-    fix: "Treat only `null` and `undefined` as missing. Use a boolean membership test to distinguish a matching zero from an absent item.",
+    fix: "Treat only `null` and `undefined` as missing. Use `some` to check whether the list contains a match. This lets `toggle` remove a matching zero. The default comparison uses `===`, so `NaN` never matches itself. With the patch, `toggle([NaN], NaN)` appends a second `NaN`.",
     patch: `diff --git a/src/array.ts b/src/array.ts
 --- a/src/array.ts
 +++ b/src/array.ts
@@ -7951,38 +8092,47 @@ export const run = (n: number) => {
       [0, 7],
       [0, 8],
     ],
-    fix: "Accept the optional receiver in both `proxyMap` and `proxySet` and call the callback with that receiver. Keep passing the value, key and original collection as arguments.",
+    fix: "Both `proxyMap` and `proxySet` use `Reflect.apply` to invoke the callback with the optional receiver. This works even when the callback has its own `call` property. The callback still receives the value, key and original collection. For a set, the key equals the value.",
     patch: `diff --git a/src/vanilla/utils/proxyMap.ts b/src/vanilla/utils/proxyMap.ts
+index 12219f0..2dfa131 100644
 --- a/src/vanilla/utils/proxyMap.ts
 +++ b/src/vanilla/utils/proxyMap.ts
-@@ -141,11 +141,11 @@ export function proxyMap<K, V>(entries?: Iterable<[K, V]> | undefined | null) {
+@@ -141,11 +141,14 @@ export function proxyMap<K, V>(entries?: Iterable<[K, V]> | undefined | null) {
        this.epoch++
        indexMap.clear()
      },
 -    forEach(cb: (value: V, key: K, map: Map<K, V>) => void) {
-+    forEach(cb: (value: V, key: K, map: Map<K, V>) => void, thisArg?: unknown) {
++    forEach(
++      cb: (value: V, key: K, map: Map<K, V>) => void,
++      thisArg: unknown = undefined,
++    ) {
        this.epoch // touch property for tracking
        const map = getMapForThis(this)
        map.forEach((index, key) => {
 -        cb(this.data[index]!, key, this)
-+        cb.call(thisArg, this.data[index]!, key, this)
++        Reflect.apply(cb, thisArg, [this.data[index]!, key, this])
        })
      },
      *entries(): MapIterator<[K, V]> {
 diff --git a/src/vanilla/utils/proxySet.ts b/src/vanilla/utils/proxySet.ts
+index 6f3ccb7..73545a1 100644
 --- a/src/vanilla/utils/proxySet.ts
 +++ b/src/vanilla/utils/proxySet.ts
-@@ -226,11 +226,11 @@ export function proxySet<T>(initialValues?: Iterable<T> | null) {
+@@ -226,11 +226,15 @@ export function proxySet<T>(initialValues?: Iterable<T> | null) {
        this.epoch++
        indexMap.clear()
      },
 -    forEach(cb: (value: T, valueAgain: T, set: Set<T>) => void) {
-+    forEach(cb: (value: T, valueAgain: T, set: Set<T>) => void, thisArg?: unknown) {
++    forEach(
++      cb: (value: T, valueAgain: T, set: Set<T>) => void,
++      thisArg: unknown = undefined,
++    ) {
        this.epoch // touch property for tracking
        const map = getMapForThis(this)
        map.forEach((index) => {
 -        cb(this.data[index]!, this.data[index]!, this)
-+        cb.call(thisArg, this.data[index]!, this.data[index]!, this)
++        const value = this.data[index]!
++        Reflect.apply(cb, thisArg, [value, value, this])
        })
      },
      *values(): SetIterator<T> {
@@ -8193,7 +8343,7 @@ export const run = (n: number) => {
       [7, 0],
       [8, 0],
     ],
-    fix: "Reuse the original position when a key repeats. Only the last value enters the reactive array, and the first insertion still determines the key's position.",
+    fix: "Reuse the original position when a key repeats. Only the last value enters the reactive array, and the first insertion still determines the key’s position. With `unstable_enableOp` enabled, the storage index in a notification can change. For keys `a`, `b`, `a`, the last value for `a` moves from index 2 to index 0.",
     patch: `diff --git a/src/vanilla/utils/proxyMap.ts b/src/vanilla/utils/proxyMap.ts
 --- a/src/vanilla/utils/proxyMap.ts
 +++ b/src/vanilla/utils/proxyMap.ts

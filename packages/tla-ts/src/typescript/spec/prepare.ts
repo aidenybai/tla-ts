@@ -66,7 +66,7 @@ import {
   INTERPRETER,
   RUNTIME_DEFINITIONS,
 } from "./runtime";
-import { getHostCalendars, getHostDateFormat, getHostTimeZone } from "./host-intl-data";
+import { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 import { registerHostIntlData } from "./host-intl-loader";
 import {
   AGENT_CONFIG,
@@ -95,7 +95,7 @@ import {
   type RuntimeParts,
 } from "./prepare-fast";
 
-registerHostIntlData({ getHostCalendars, getHostDateFormat, getHostTimeZone });
+registerHostIntlData({ getHostCalendars, getHostDateFormat, getHostTimeZones });
 
 export {
   AGENT_CONFIG,
@@ -150,7 +150,12 @@ const prepare = (name: string, text: string): PreparedModule => {
   };
 };
 
-const files = { readFile: undefined, writeFile: undefined, makeDirectory: undefined };
+const files = {
+  readFile: undefined,
+  writeFile: undefined,
+  appendFile: undefined,
+  makeDirectory: undefined,
+};
 
 const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);

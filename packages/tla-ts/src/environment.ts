@@ -225,6 +225,7 @@ interface EnvironmentOptions {
 export interface RuntimeInvariant {
   name: string;
   module: string | undefined;
+  failure: TlaEvaluationError | undefined;
 }
 
 // V8 keeps the variables that any closure in a function captures alive with each closure, so the deferred record closes over only its arguments.
@@ -1633,6 +1634,7 @@ export const createEnvironment = (
   runtime.isTool = options.isTool ?? false;
   runtime.hasUserFile = options.hasUserFile ?? false;
   runtime.version = options.version ?? "master";
+  runtime.files = options.files;
   runtime.readLine = options.readLine;
   runtime.maxHeapObjects = options.maxHeapObjects;
   const exportChecks = options.exportChecks;
@@ -1816,7 +1818,13 @@ export const createEnvironment = (
   const addStandardModule = (name: string): Symbols | undefined => {
     const cached = standardExports.get(name);
     if (cached) return cached;
-    const operators = getStandardOperators(name, print, runtime, options.files);
+    const operators = getStandardOperators(
+      name,
+      print,
+      runtime,
+      options.files,
+      options.overriddenModules,
+    );
     if (!operators) return undefined;
     for (const dependency of STANDARD_DEPENDENCIES.get(name) ?? []) addStandardModule(dependency);
     const exported: Symbols = new Map();
@@ -4491,8 +4499,10 @@ export const createEnvironment = (
     bodyValues,
     substitutions,
     overriddenOperatorConstants: applied.overriddenOperatorConstants,
+    configuredDefinitions: applied.configuredDefinitions,
     reevaluatedSubstitutes: new Map(),
     evaluatedSubstitutes: new Set(),
+    evaluatedOverrides: new Set(),
     instanceNames,
     standardAliasBodies,
     variables,
@@ -4524,9 +4534,14 @@ export const createEnvironment = (
     getOperatorLevels: analyzer.getOperatorLevels,
     getPreparedLevels,
     sanyLevels: createLevelAnalyzer({
-      constants: new Map([...constants.keys()].map((key) => [key, 0])),
+      constants: new Map(
+        [...constants.keys()].filter((key) => !definitions.has(key)).map((key) => [key, 0]),
+      ),
       variables: new Set(variables),
-      getDefinition: (name) => definitions.get(name) ?? getReplacedLevelDefinition(name, name),
+      getDefinition: (name) =>
+        definitions.get(name) ??
+        applied.configuredDefinitions.get(name) ??
+        getReplacedLevelDefinition(name, name),
       getPreparedLevels,
       instances: instanceLevels.instances,
       recursiveSections,

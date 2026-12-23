@@ -185,6 +185,8 @@ export interface CheckOptions {
   onPause?: () => void;
   readFile?: (path: string) => Uint8Array | undefined;
   writeFile?: (path: string, content: string | Uint8Array) => void;
+  /** Adds text to the end of a file, which CommunityModules' CSVWrite and CSVWriteRecord do for each row. */
+  appendFile?: (path: string, content: string) => void;
   makeDirectory?: (path: string) => void;
   seed?: bigint;
   workers?: number;
@@ -196,9 +198,11 @@ export interface CheckOptions {
   isLazyValueExpanded?: boolean;
   /** TLC's -view: prints each state as the value of the configuration's VIEW. */
   isViewPrinted?: boolean;
+  /** TLC's -difftrace: compares each state of a trace with the one before it, as TLC does to print only what changed. */
+  isDiffTrace?: boolean;
   /** TLC's -maxSetSize: the most elements TLC enumerates into a set, or states into a list of them. */
   maxSetSize?: number;
-  /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile. */
+  /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile, which gets a long one as bytes. */
   dump?: StateDump;
   /** Receives the state graph, which the check of a service's calls reads after the search. */
   stateGraph?: StateGraph;
@@ -312,7 +316,9 @@ export type CheckProgress =
       statistics: SearchStatistics;
     }
   | { kind: "liveness-finished" }
+  | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
+  | { kind: "one-worker" }
   | EvaluationWarning
   | ViolationProgress
   | FailureProgress
@@ -339,6 +345,8 @@ export interface TraceStep {
   /** TLC's name, parameters and location for the action that took this step. */
   label: string | undefined;
   state: Record<string, Value>;
+  /** The state as TLC prints it, under coverage or where formatting it ran a PrintT. */
+  text?: string;
   /** What the spec prints before this step as TLC rebuilds the trace, and before it for the first. */
   output?: OutputLine[];
   /** What the ALIAS and VIEW print as TLC evaluates them right before it prints this step. */
@@ -870,6 +878,7 @@ const searchStates = (
   };
   const spec = search.spec;
   const getFingerprintState = search.getFingerprintState;
+  const fingerprintOrder = search.getFingerprintOrder();
   // Tool's constructor splits the next-state relation into actions before TLC checks anything.
   const nextActions = getDescription().actions;
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());
@@ -964,8 +973,9 @@ const searchStates = (
     const replayed = unstoredFingerprint ? [unstoredFingerprint] : [];
     const callStack = tracing.callStack;
     const viewTracing = createViewTracingEnvironment(tracing);
-    const getViewTracedState = (state: Value[]) => getFingerprintState(state, viewTracing);
-    const getReplayedFingerprintState = (state: Value[]) => {
+    const getViewTracedState = (state: Value[]) => search.getViewState(state, viewTracing);
+    const viewOrder = search.isViewed ? [0] : search.getTlcOrder();
+    const getReplayedViewState = (state: Value[]) => {
       try {
         return getViewTracedState(state);
       } catch (error) {
@@ -986,12 +996,9 @@ const searchStates = (
       }
     };
     return (state: Value[]) => {
-      const fingerprintState = getReplayedFingerprintState(state);
-      fingerprintReplayed(
-        fingerprintState,
-        fingerprintState.length === 1 ? [0] : search.getTlcOrder(),
-        callStack,
-      );
+      const viewState = getReplayedViewState(state);
+      fingerprintReplayed(viewState, viewOrder, callStack);
+      const fingerprintState = search.toFingerprintState(viewState);
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
@@ -1143,6 +1150,8 @@ const searchStates = (
               BigInt.asIntN(32, runtime.getFingerprint(successor.state)),
             )),
           getLevel: (index) => depths[index],
+          isChargedSame:
+            coverage && ((left, right) => isEqualState(left, right, search.getTlcOrder())),
           forEachActionSuccessors: (sourceState, onSuccessors, replay) => {
             const state = sourceState.state;
             const generated: State[] = [];
@@ -1575,7 +1584,8 @@ const searchStates = (
     nextActions,
     tracedSteps,
     isTraceRebuilt,
-    isTraceEffectFree: search.isTraceEffectFree,
+    // With a VIEW, TLC first evaluates a filter in a state's variables when it prints the state.
+    isTraceEffectFree: search.isTraceEffectFree && !(search.isViewed && search.isTraceRebuildShown),
     hasExcludedState: () => hasExcludedState,
     hasPostconditions,
     captureOutput,
@@ -1698,14 +1708,14 @@ const searchStates = (
     current.candidateLevel = 1;
     const isInModel = search.satisfiesConstraints(state);
     // TLC fingerprints only a state in the model, which sorts its records in place.
-    if (isInModel && !search.isFingerprintedFirst) canonicalizeState(state);
+    if (isInModel && isCanonicalizedFirst && !search.isFingerprintedFirst) canonicalizeState(state);
     const fingerprintState = isInModel ? getFingerprintState(state) : state;
     if (isInModel && search.isFingerprintedFirst) canonicalizeState(state);
-    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState, fingerprintOrder) : 0;
     if (isInModel) {
       // Deviation from TLC: ModelChecker's DoInitFunctor sets every worker's _Possible counts, so with -workers N _Possible#counts counts an initial state's witness N times.
       search.trackStatePossible(state);
-      if (hash === -1) fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState, fingerprintOrder);
     }
     const isSeen =
       isInModel &&
@@ -1758,6 +1768,7 @@ const searchStates = (
       hasExcludedState = true;
       return undefined;
     }
+    if (!isCanonicalizedFirst) canonicalizeState(state);
     markSeenState(seenStates, hash, states.length);
     addState(state, fingerprintState, -1, undefined);
     return undefined;
@@ -1771,10 +1782,10 @@ const searchStates = (
     }
     const fingerprintState = isInModel ? getFingerprintState(successor.state) : successor.state;
     if (isInModel && search.isFingerprintedFirst) canonicalizeState(successor.state);
-    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState, fingerprintOrder) : 0;
     if (isInModel) {
       search.trackActionPossible(state, successor.state);
-      if (hash === -1) fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState, fingerprintOrder);
     }
     const existing = isInModel
       ? useLazyFingerprintLookup && exploredTable === undefined
@@ -1874,6 +1885,8 @@ const searchStates = (
     if (isNew && liveness) {
       liveSuccessors.push({ index: states.length, state: successor.state, action });
     }
+    // TLC's Worker#isSeenState compares each successor with those before it as Next yields it, which can convert a lazy set they share.
+    if (coverage && found.isInModel) liveness?.storeSuccessors(index, state, liveSuccessors);
     unstoredFingerprint = isNew ? found.fingerprintState : undefined;
     if (isNew) {
       runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);
@@ -2121,7 +2134,9 @@ const searchStates = (
       depth: typed.generatedStates === 0 ? 0 : Math.max(typed.depth, 1),
       initialStates: typed.initialStates,
     };
-    if (liveness && options.livenessCheck !== "off") {
+    if (liveness && options.livenessCheck === "off") {
+      options.onProgress?.({ kind: "liveness-skipped", statistics });
+    } else if (liveness) {
       options.onProgress?.({
         kind: "liveness-started",
         branches: liveness.branches,
@@ -2174,7 +2189,9 @@ const searchStates = (
       // TLC's ModelChecker#doInit prints the initial state before it replays Init, which charges a lazy set's coverage again, and a state it can't print ends the run there.
       if (state && !(error instanceof TlaModuleError)) {
         try {
-          for (const value of state) formatValue(value);
+          captureOutput(() => {
+            for (const value of state) formatValue(value);
+          });
         } catch (formatError) {
           if (!(formatError instanceof TlaEvaluationError)) throw formatError;
           return skipReplay();
@@ -2317,6 +2334,9 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
+  if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
+    options.onProgress?.({ kind: "one-worker" });
+  }
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
@@ -2839,6 +2859,7 @@ const searchStates = (
     runtime.diameter = searched.depth;
     outDegrees.splice(0, outDegrees.length, ...searched.outDegrees);
     newStateCount = 0;
+    hasExcludedState = search.isConstrained;
   };
   const path = typed?.deadlock ?? typed?.violation;
   const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
@@ -2856,8 +2877,11 @@ const searchStates = (
     const isRebuilt = steps.length === path.length - 1;
     const violating = typed.violation && isRebuilt ? steps.pop() : undefined;
     if (violating && isCanonicalizedFirst) canonicalizeState(violating.successor.state);
+    const isViolatingSeen = typed.violation?.isStateSeen;
     const violatedInvariant =
-      violating && search.findViolatedInvariant(violating.successor.state, getLastState());
+      violating &&
+      !isViolatingSeen &&
+      search.findViolatedInvariant(violating.successor.state, getLastState());
     const violatedProperty =
       violating &&
       !violatedInvariant &&
@@ -2885,7 +2909,7 @@ const searchStates = (
             ...getViolationTrace(
               parentIndex,
               violating.successor,
-              found.isInModel && !found.isSeen,
+              found.isInModel && !isViolatingSeen,
               violating.action,
             ),
           }),
@@ -3038,6 +3062,8 @@ const searchStates = (
         : getGraphStates(finalLiveness),
       statistics: createResult("success"),
     });
+  } else if (liveness) {
+    options.onProgress?.({ kind: "liveness-skipped", statistics: createResult("success") });
   }
   const getLassoIndexes = (indexes: number[]) =>
     indexes.map((index) => lassoIndexes.get(index) ?? -1);

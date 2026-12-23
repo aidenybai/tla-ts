@@ -131,6 +131,7 @@ RECURSIVE OrdinarySetWithOwnDescriptor(_, _, _, _, _, _)
 RECURSIVE Delete(_, _, _)
 RECURSIVE OrdinaryDelete(_, _, _)
 RECURSIVE OwnPropertyKeys(_, _)
+RECURSIVE MayPassElementsLimit(_, _)
 RECURSIVE ArrayDefineOwnProperty(_, _, _, _)
 RECURSIVE ArraySetLength(_, _, _)
 RECURSIVE ArrayDeleteDown(_, _, _)
@@ -2076,6 +2077,8 @@ EmptyDesc ==
   [value |-> Absent, writable |-> Absent, get |-> Absent, set |-> Absent,
    enumerable |-> Absent, configurable |-> Absent]
 NamedBucket == -1
+ElementsMost == NumFromInt(134217728)
+ElementsLimitText == "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements"
 CallableClasses == {"function", "builtin", "bound", "proxy", "wrapped"}
 Unresolvable == [type |-> "unresolvable"]
 ConcatMap(seq, F(_)) == FoldLeftSeq([i \in DOMAIN seq |-> F(seq[i])])
@@ -6155,6 +6158,8 @@ OwnPropertyKeys(s, v) ==
     [] o.class = "namespace" -> NamespaceOwnPropertyKeys(s, v)
     [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "keys">>, v, <<>>, Undefined)
     [] OTHER -> Ok(s, OwnKeysOf(o))
+\* V8 can't make an array longer than 2^27 dense while it holds at most 2^23 elements (js-objects.cc:5477).
+MayPassElementsLimit(o, n) == 100 * Cardinality(DOMAIN o.props) + n > 8388608
 \* Array exotic objects (§10.4.2).
 ArrayDefineOwnProperty(s, v, k, d) ==
   IF k = SV("length") THEN ArraySetLength(s, v, d)
@@ -6164,6 +6169,8 @@ ArrayDefineOwnProperty(s, v, k, d) ==
         index == StrToNum(k.value)
         length == lengthDesc.value.value
     IN IF ~NumLess(index, length) /\ lengthDesc.writable = False THEN Ok(s, False)
+       ELSE IF (NumLess(ElementsMost, length) \/ ~NumLess(index, ElementsMost)) /\ ~HasProp(o, k) /\ MayPassElementsLimit(o, 1)
+       THEN Assert(FALSE, ElementsLimitText)
        ELSE LET r == OrdinaryDefineOwnProperty(s, v, k, d) IN
        IF Val(r) = False THEN r
        ELSE IF ~NumLess(index, length)
@@ -6187,7 +6194,9 @@ ArraySetLength(s, v, d) ==
           oldDesc == OrdinaryGetOwnProperty(o, SV("length"))
           oldLen == oldDesc.value.value
           newDesc == [d EXCEPT !.value = Num(newLen)]
-      IN IF ~NumLess(newLen, oldLen) THEN OrdinaryDefineOwnProperty(s2, v, SV("length"), newDesc)
+      IN IF ~NumLess(newLen, oldLen) THEN
+           IF NumLess(ElementsMost, newLen) /\ MayPassElementsLimit(o, 0) THEN Assert(FALSE, ElementsLimitText)
+           ELSE OrdinaryDefineOwnProperty(s2, v, SV("length"), newDesc)
          ELSE IF oldDesc.writable = False THEN Ok(s2, False)
          ELSE
            LET newWritable == newDesc.writable # False
@@ -10804,7 +10813,9 @@ ArrayFrom(s, c, items, mapfn, thisArg) ==
     IN IF IsAbrupt(len) THEN len ELSE
        LET a == IF IsConstructor(len.s, c) THEN Construct(len.s, c, <<Val(len)>>, c)
                 ELSE ArrayCreateLength(len.s, Val(len).value)
-       IN IF IsAbrupt(a) THEN a ELSE
+       IN IF IsAbrupt(a) THEN a
+          ELSE IF O(a.s, Val(a)).class = "array" /\ NumLess(ElementsMost, Val(len).value) THEN Assert(FALSE, ElementsLimitText)
+          ELSE
           LET r == ArrayFromArrayLike(a.s, Val(a), Val(arrayLike), PosZero, Val(len).value, mapfn, thisArg) IN
           IF IsAbrupt(r) THEN r ELSE SetLength(r.s, Val(a), Val(len).value, Val(a))
 ArrayFromIterator(s, a, it, mapfn, thisArg, k) ==
@@ -10999,8 +11010,12 @@ ArrayMethod(s, o, len, m, args) ==
     \* Array.prototype.fill (§23.1.3.7).
     [] m = "fill" ->
          LET k == RelativeIndex(s, Arg(args, 2), len, PosZero) IN IF IsAbrupt(k) THEN k ELSE
-         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final ELSE
-         FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
+         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final
+         ELSE LET count == NumSub(Val(final), Val(k)) IN
+         IF O(final.s, o).class = "array" /\ NumLess(ElementsMost, len) /\ NumLess(PosZero, count)
+            /\ (NumLess(NumFromInt(8388608), count) \/ MayPassElementsLimit(O(final.s, o), NumToInt(count)))
+         THEN Assert(FALSE, ElementsLimitText)
+         ELSE FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
     \* Array.prototype.filter (§23.1.3.8).
     [] m = "filter" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
