@@ -190,6 +190,24 @@ const getArgumentUsage = () => {
     .join("")}`;
 };
 
+// Deviation from tlapm: it lists CVC4, which has no more releases.
+const METHOD_HELP = `configured methods:
+
+  zenon   -- Zenon
+  auto    -- Isabelle with "auto" tactic
+  blast   -- Isabelle with "blast" tactic
+  force   -- Isabelle with "force" tactic
+  smt     -- Default SMT solver
+  z3      -- Z3
+  cvc5    -- cvc5
+  yices   -- Yices
+  verit   -- VeriT
+  spass   -- SPASS
+  zipper  -- Zipperposition
+  ls4     -- LS4
+
+  fail    -- Dummy method that always fails`;
+
 const getArgumentError = (args: string[]) => {
   for (let index = 0; index < args.length; index++) {
     const name = args[index];
@@ -212,6 +230,7 @@ const getArgumentError = (args: string[]) => {
     if (name === "--debug" && value.split(",").includes("oldsmt"))
       return "--debug oldsmt: the old SMT encoding has been removed";
     if (name === "--method") {
+      if (value === "help") return undefined;
       try {
         parseDefaultMethods(value);
       } catch (error) {
@@ -569,6 +588,10 @@ const runTlapmUntil = async (args: string[], signal: AbortSignal) => {
   }
   if (parsed.has("--version")) {
     console.log(TLAPM_VERSION);
+    return EXIT_STATUS.success;
+  }
+  if (parsed.get("--method")?.[0] === "help") {
+    console.log(METHOD_HELP);
     return EXIT_STATUS.success;
   }
   const unsupported =
