@@ -2018,18 +2018,23 @@ ${HALF.replace("WRONG", "false")}`;
         );
       });
 
-      it("stops a class whose only writer returns a value", () => {
-        const result = check(`export class Log {
-  private lines: string[] = [];
-  add(line: "a" | "b"): this {
-    if (line === "a") this.lines.push(line);
-    else this.lines = [...this.lines, line];
+      it("counts the states of a class whose writers all return a value", () => {
+        const result = check(`export class Grid {
+  private across = 0;
+  private up = 0;
+  move(): this {
+    if (this.across < 35) this.across += 1;
+    return this;
+  }
+  climb(): this {
+    if (this.up < 35) this.up += 1;
     return this;
   }
 }
 `);
+        expect(result.stdout).not.toContain("1296 distinct states found");
+        expect(result.stdout).toMatch(/^tla-ts stopped a check with Grid at 1,\d{3} states, /m);
         expect(result.status).toBe(75);
-        expect(result.stdout).toMatch(/^tla-ts stopped a check with Log at 1,\d{3} states, /m);
       });
 
       it("counts no states against a class whose methods write nothing", () => {
