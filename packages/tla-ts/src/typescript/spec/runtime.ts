@@ -118,6 +118,10 @@ const DEFINITIONS = [
   LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
+  `CallDepthLimit == 0`,
+  `HasCallers(callers, count) == count = 0 \\/ (callers # Null /\\ HasCallers(callers.next, count - 1))`,
+  `IsTooDeep(s) == CallDepthLimit # 0 /\\ HasCallers(s.callers, CallDepthLimit)`,
+  `ThrowTooDeep(s) == ThrowMessage(s, "RangeError", N("Maximum call stack size exceeded"))`,
   `DerivedReturnError(s) == ThrowMessage(s, "TypeError", N("Derived constructors may only return object or undefined"))`,
   `MessageValue(s, v) ==
   CASE IsObject(v) -> ObjectDisplay(s, v)
@@ -221,6 +225,8 @@ const DEFINITIONS = [
   `StatementResult(r, last) ==
   IF IsAbrupt(r) THEN Abrupt(r.s, UpdateEmpty(r.c, last))
   ELSE Ok(r.s, IF Val(r) = Empty THEN last ELSE Val(r))`,
+  `BindBlockFunction(s, e, name, v) ==
+  IF E(s, e).b[name].init THEN SetMutableBinding(s, e, name, v, FALSE).s ELSE InitializeBinding(s, e, name, v).s`,
   `InitializeReferencedThen(ref, r) == IF IsAbrupt(r) THEN r ELSE InitializeReferencedBinding(r.s, ref, Val(r))`,
   `DefineElementOn(home, r, enumerable) ==
   IF IsAbrupt(r) \\/ Val(r).key.type = "private" THEN r ELSE
@@ -1399,6 +1405,7 @@ const STACK_DEFINITIONS = [
   `CallObjectAt(s, f, this, args, site) ==
   LET o == O(s, f) IN
   CASE IsExiting(s) -> Exited(s)
+     [] IsTooDeep(s) -> ThrowTooDeep(s)
      [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
      [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
      [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
@@ -1416,6 +1423,7 @@ const STACK_DEFINITIONS = [
   `ConstructObjectAt(s, f, args, newTarget, site) ==
   LET o == O(s, f) IN
   CASE IsExiting(s) -> Exited(s)
+    [] IsTooDeep(s) -> ThrowTooDeep(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, site), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)

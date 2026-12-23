@@ -144,6 +144,7 @@ export class NFrame {
   next: NFrame | Value;
   isNew: boolean;
   tla: Value | undefined = undefined;
+  depth = 0;
 
   constructor(
     func: NObj,
