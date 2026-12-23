@@ -47,9 +47,10 @@ const TOUR_VIEWS: ModelView[] = [
   "tla",
   "statechart",
   "statechart",
+  "statechart",
 ];
 const TOUR_STICKER_SRC = `${import.meta.env.BASE_URL}tour-me.webp`;
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6, 7]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
 const getHeartKeys = (start: Square) => {
@@ -644,6 +645,9 @@ const ExamplePreview = () => {
 
 const Tour = lazy(() => import("./tour").then((loaded) => ({ default: loaded.Tour })));
 
+const loadTourBugs = () => import("./tour-bugs");
+const TourBugs = lazy(() => loadTourBugs().then((loaded) => ({ default: loaded.TourBugs })));
+
 const ExampleTour = () => {
   const state = exampleContext.useParts();
   const code = state.example.typescript.code;
@@ -735,6 +739,18 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
       {
+        note: "TLA-ts found bugs in JavaScript and TypeScript projects.",
+        scene: (
+          <Suspense>
+            <TourBugs />
+          </Suspense>
+        ),
+        startsAt: 30,
+        place: "center",
+        isZoomed: false,
+        getTargets: (root) => [root],
+      },
+      {
         title: "TLA-ts",
         note: "Formally verify your TypeScript with TLA+.",
         summary: (
@@ -743,7 +759,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 30.12,
+        startsAt: 35.72,
         place: "center",
         action: "Get started",
         isZoomed: false,
@@ -757,6 +773,10 @@ const ExampleTour = () => {
   );
   const start = state.start;
   const tourStep = state.tourStep;
+  const isTouring = tourStep !== undefined;
+  useEffect(() => {
+    if (isTouring) void loadTourBugs();
+  }, [isTouring]);
   const getIsPaused = useEffectEvent(() => state.isTourPaused);
   useEffect(() => {
     if (tourStep !== TEST_STEP) return;

@@ -53,6 +53,8 @@ export interface TourStep {
   summary?: ReactNode;
   /** A panel that a step placed in the centre opens in place of its heading and note. */
   panel?: ReactNode;
+  /** A view that fills the tour in place of its heading and note, on a step placed in the centre. */
+  scene?: ReactNode;
   /** A picture that peeks in from the side with its own note while the step shows. */
   sticker?: Sticker;
   /** The label of a button that ends the tour. */
@@ -365,7 +367,15 @@ const TourCallout = (props: CalloutProps) => {
           </div>
         </>
       )}
-      {place === "center" && !step.panel && (
+      {place === "center" && step.scene && (
+        <div
+          style={{ paddingBottom: CONTROLS_PX }}
+          className="pointer-events-auto absolute inset-0 overflow-hidden rounded-[18px]"
+        >
+          {step.scene}
+        </div>
+      )}
+      {place === "center" && !step.panel && !step.scene && (
         <div
           style={{ paddingBottom: CONTROLS_PX }}
           className="pointer-events-auto absolute inset-0 grid place-items-center px-6"
