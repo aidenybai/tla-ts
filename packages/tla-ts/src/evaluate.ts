@@ -1464,7 +1464,8 @@ const getLazyFunctionBuilder = (
       coverage && shouldChargeFunction(coverage, getParameterDomains(bounds, domain) ?? domain)
         ? { node, charges: coverage, chargeConstruction: chargeFunctionConstruction }
         : undefined;
-    const isApplicationObserved = isVaryingBody || coverage !== undefined;
+    const isApplicationObserved =
+      isVaryingBody || coverage !== undefined || hasObservedPass(domain);
     const self: LazyFunctionValue = {
       kind: "LazyFunction",
       domain,

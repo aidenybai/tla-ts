@@ -21960,6 +21960,66 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    ["Append([v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x], 1) # <<>>", "1212"],
+    ["<<0, 0>> = [v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x]", "1212"],
+    ["[v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x] = <<0, 0>>", "12"],
+    ["LET f == [v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x] IN Append(f, 1) # f", "12121212"],
+  ])(
+    "prints as TLC does when %s tests the filter again for each key",
+    async (predicate, expected) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints.join("")).toBe(expected);
+    },
+  );
+
+  it.each([
+    [
+      "Len([v \\in UNION {1..2, {3}} |-> x]) = 3",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 57 of module M: 1",
+        "|line 4, col 18 to line 4, col 53 of module M: 1",
+        "||line 4, col 22 to line 4, col 52 of module M: 1:3",
+        "|||line 4, col 51 to line 4, col 51 of module M: 3",
+        "|||line 4, col 29 to line 4, col 45 of module M: 1",
+        "||||line 4, col 35 to line 4, col 45 of module M: 1:15",
+        "|||||line 4, col 36 to line 4, col 39 of module M: 1",
+        "|||||line 4, col 42 to line 4, col 44 of module M: 1:2",
+      ],
+    ],
+    [
+      "LET f == [v \\in UNION {1..2} |-> x] IN f # <<9>> /\\ Append(f, 1) # <<9>>",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 27 to line 4, col 52 of module M: 1:4",
+        "|line 4, col 51 to line 4, col 51 of module M: 2",
+        "|line 4, col 34 to line 4, col 45 of module M: 1",
+        "||line 4, col 40 to line 4, col 45 of module M: 1:9",
+        "|||line 4, col 41 to line 4, col 44 of module M: 1",
+        "line 4, col 57 to line 4, col 89 of module M: 1",
+        "|line 4, col 57 to line 4, col 65 of module M: 1",
+        "||line 4, col 57 to line 4, col 57 of module M: 1",
+        "||line 4, col 61 to line 4, col 65 of module M: 1:1",
+        "|line 4, col 70 to line 4, col 89 of module M: 1",
+      ],
+    ],
+  ])(
+    "counts the sets TLC draws to test each key's membership in %s",
+    async (predicate, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",
