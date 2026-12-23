@@ -611,4 +611,68 @@ export const scalarStrides = () => !tested || result === expected;
       },
     },
   ],
+  [
+    "n2words-hungarian-thousands-after-million",
+    {
+      commit: "0e97db630fcf88a736341a0efe798f1e9a899cf2",
+      changes: {
+        line: 180,
+        patch: `diff --git a/src/hu-HU.js b/src/hu-HU.js
+index 78e5034..d0d0a55 100644
+--- a/src/hu-HU.js
++++ b/src/hu-HU.js
+@@ -149,7 +149,7 @@ function tensToCardinal(n) {
+  * @returns {string} The number in Hungarian words, or an empty string for zero
+  */
+ function lastGroupToWords(n) {
+-  return n === 0n ? '' : integerToWords(n)
++  return n === 0n ? '' : integerToWordsInner(n, ZERO, true)
+ }
+\x20
+ /**
+@@ -168,16 +168,17 @@ function hundredsToCardinal(n) {
+\x20
+ /**
+  * @param {bigint} n The integer (under one million) to convert
++ * @param {boolean} followsScale Whether a higher group precedes this number
+  * @returns {string} The number in Hungarian words
+  */
+-function thousandsToCardinal(n) {
++function thousandsToCardinal(n, followsScale) {
+   const thousands = n / 1000n
+   let prefix = 'ezer'
+   if (thousands !== 1n) {
+     prefix = integerToWordsInner(thousands, '') + prefix
+   }
+   const postfix = lastGroupToWords(n % 1000n)
+-  const middle = (n <= 2000n || postfix === '') ? '' : '-'
++  const middle = ((!followsScale && n <= 2000n) || postfix === '') ? '' : '-'
+   return prefix + middle + postfix
+ }
+\x20
+@@ -216,9 +217,10 @@ function bigNumberToCardinal(n) {
+ /**
+  * @param {bigint} n The integer to convert
+  * @param {string} [zeroWord] The word to use for zero (empty string in compound contexts)
++ * @param {boolean} [followsScale] Whether a higher group precedes this number
+  * @returns {string} The number in Hungarian words
+  */
+-function integerToWordsInner(n, zeroWord = ZERO) {
++function integerToWordsInner(n, zeroWord = ZERO, followsScale = false) {
+   // Normalize to BigInt for consistent comparisons
+   if (typeof n !== 'bigint') n = BigInt(n)
+\x20
+@@ -238,7 +240,7 @@ function integerToWordsInner(n, zeroWord = ZERO) {
+     return hundredsToCardinal(n)
+   }
+   if (n < 1_000_000n) {
+-    return thousandsToCardinal(n)
++    return thousandsToCardinal(n, followsScale)
+   }
+   return bigNumberToCardinal(n)
+ }
+`,
+      },
+    },
+  ],
 ]);

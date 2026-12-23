@@ -4652,6 +4652,7 @@ describe("transfers a long string's code units as a tuple", () => {
     getStandardOperators("Sequences", () => undefined, createRuntime(false), {
       readFile: undefined,
       writeFile: undefined,
+      appendFile: undefined,
       makeDirectory: undefined,
     });
 

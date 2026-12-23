@@ -222,6 +222,7 @@ interface EnvironmentSettings
       | "loadClass"
       | "readFile"
       | "writeFile"
+      | "appendFile"
       | "makeDirectory"
       | "seed"
       | "workers"
@@ -1434,6 +1435,7 @@ export const createCheckEnvironment = (
     files: {
       readFile: options.readFile,
       writeFile: options.writeFile,
+      appendFile: options.appendFile,
       makeDirectory: options.makeDirectory,
     },
     seed: options.seed,
