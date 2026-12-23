@@ -6160,9 +6160,6 @@ export const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): 
   return isEmpty;
 };
 
-export const isChargedProductEmpty = (charges: ChargeTable, value: Value) =>
-  getChargedProduct(charges, value) === undefined ? undefined : isChargedEmpty(charges, value);
-
 const isEmptyLikeTlc = (charges: ChargeTable, value: Value) => {
   charges.chargeIsEmpty(value);
   return isEmptySet(value);
@@ -6479,7 +6476,6 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
 
 // TLC's FcnLambdaValue#toFcnRcd streams its domain once, so a filter inside runs only once more.
 const drainObservedDomain = (charges: ChargeTable, domain: Value) => {
-  if (!hasObservedPass(domain)) return undefined;
   const product = getChargedProduct(charges, domain);
   if (product === undefined) return undefined;
   const elements = drainChargedStream(charges, openChargedPart(charges, product));
