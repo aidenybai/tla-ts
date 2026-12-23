@@ -1131,39 +1131,44 @@ console.log(JSON.stringify([await first, concurrent.message === sequential.messa
         "a message that reads like a field",
         "new Error('full [code |-> 1]')",
         "Object.assign(new Error('full'), { code: 1 })",
+        false,
       ],
       [
         "a message that reads like fields before a message",
         "new Error('[code |-> 1]: full')",
         "Object.assign(new Error('full'), { code: 1 })",
+        false,
       ],
       [
         "a property's name that reads like two fields",
         "Object.assign(new Error('full'), { 'a |-> 1, b': 2 })",
         "Object.assign(new Error('full'), { a: 1, b: 2 })",
+        true,
       ],
       [
         "a string that reads like two fields",
         "Object.assign(new Error('full'), { a: 'x\", b |-> \"y' })",
         "Object.assign(new Error('full'), { a: 'x', b: 'y' })",
+        true,
       ],
       [
         "a class name that reads like a message",
         "new (class extends Error { static name = 'Error: full'; })('now')",
         "new Error('full: now')",
+        false,
       ],
       [
         "whether a loop lists the message",
         "new Error('full')",
         "Object.defineProperty(new Error('full'), 'message', { enumerable: true })",
+        true,
       ],
     ])(
       "tells apart the errors that calls reject with by %s",
-      async (_what, sequential, concurrent) => {
+      async (_what, sequential, concurrent, hasSameMessage) => {
         const result = await checkRuns(getBooking(sequential, concurrent));
         expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
-        const [first, , isEqual] = compareRejections() as [string, boolean, boolean];
-        expect([first, isEqual]).toEqual(["booked", false]);
+        expect(compareRejections()).toEqual(["booked", hasSameMessage, false]);
       },
     );
 
