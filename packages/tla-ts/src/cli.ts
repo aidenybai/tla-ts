@@ -108,8 +108,11 @@ const getWrite =
     return true;
   };
 
-void import("./cli/shared").then((shared) => {
-  const isProgram = process.argv.slice(2).some(shared.isProgramArgument);
+void import("./cli/shared").then(async (shared) => {
+  const args = process.argv.slice(2);
+  const isProgram =
+    args.some(shared.isProgramArgument) ||
+    (args.some(shared.isService) && (await import("./cli/java-launch")).isServiceChecked(args));
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);
   if (isProgram && isMain) {
@@ -141,7 +144,7 @@ void import("./cli/shared").then((shared) => {
   return Promise.all([import("./cli/run"), isProgram && import("./js-tla-native")]).then(
     async (modules) => {
       setFlagsFromString("--lazy");
-      await modules[0].runCli();
+      await modules[0].runCli(held);
       // Node's exit drains V8's platform tasks, which finishes an incremental GC that a finished run never needs. A program's worker thread ends faster without process.exit().
       if (!isProgram) process.exit();
     },

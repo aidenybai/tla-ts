@@ -45,7 +45,7 @@ import {
   getDefinition,
   getEnteredFunctionBody,
   hasLookupValue,
-  mapBoundSets,
+  mapBoundValues,
   hasStartupValue,
   lookupScope,
   resolveGlobalOperator,
@@ -170,8 +170,10 @@ const getSplitContext = (environment: Environment, scope: Scope | undefined) => 
 
 const getSplitElements = (bounds: Bound[], environment: Environment, scope: Scope | undefined) => {
   const context = getSplitContext(environment, scope);
-  return mapBoundSets(bounds, (set) =>
-    getContextElements(evaluate(set, context), set, environment.runtime.version),
+  return mapBoundValues(
+    bounds,
+    (set) => evaluate(set, context),
+    (value, set) => getContextElements(value, set, environment.runtime.version),
   );
 };
 

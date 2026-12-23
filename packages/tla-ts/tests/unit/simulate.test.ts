@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { formatValue } from "../../src";
 import type { Clock } from "../../src/check";
 import { printSimulation } from "../../src/cli/tlc-output";
@@ -804,6 +804,34 @@ it.each([
     expect([totals, reports.at(-1)]).toEqual([[states, states], costs]);
   },
 );
+
+describe.each([undefined, 1])("with coverage %s", (coverage) => {
+  it.each([
+    ["Printed", ["{}", "{1}"]],
+    ["Printed \\cup {{2}}", ["{}", "{1}"]],
+    ["Printed \\ {{2}}", ["{}", "{1}"]],
+    ["UNION {Printed, {{2}}}", ["{}", "{1}", "{}", "{1}"]],
+  ])(
+    "converts y = %s once for every \\E over it in -generate, as TLC's size() keeps the converted set",
+    (set, expected) => {
+      const prints: string[] = [];
+      simulate({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = ${set.replace("Printed", "{s \\in SUBSET {1} : PrintT(s)}")}\nNext == \\E e, f \\in y : x' = x + 1 /\\ y' = y\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        seed: 1n,
+        traceDepth: 4,
+        traceCount: 1n,
+        aril: 0n,
+        isGenerating: true,
+        scheduler: "random",
+        coverage,
+        onSimulation: () => {},
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints).toEqual(expected);
+    },
+  );
+});
 
 // Deviation from TLC: Tool#getNextStates in -generate throws an UnsupportedOperationException at a CASE.
 it("takes the arm of a CASE in -generate as the model checker does", () => {

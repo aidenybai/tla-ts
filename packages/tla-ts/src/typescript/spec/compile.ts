@@ -49,6 +49,7 @@ import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./p
 import { type HostRealm, isBuiltinModule } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
+import { defineHostTimeZone } from "./time-zone-code";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -6463,19 +6464,21 @@ export const compileToJsTla = (
           ? file.cachedMeta.hasTimeZoneWord
           : /\btimeZone\b/.test(file.sourceFile.text),
       )
-        ? getHostIntlDataSync().getHostTimeZone(
-            typeof model.steps === "string"
-              ? [
-                  ...fileTextInputs,
-                  {
-                    getText: () =>
-                      [...model.steps.toString().matchAll(/"((?:[^"\\\n]|\\.)*)"/g)]
-                        .map((found) => JSON.stringify(found[1]))
-                        .join("\n"),
-                  },
-                ]
-              : fileTextInputs,
-            runtime.realm,
+        ? defineHostTimeZone(
+            getHostIntlDataSync().getHostTimeZones(
+              typeof model.steps === "string"
+                ? [
+                    ...fileTextInputs,
+                    {
+                      getText: () =>
+                        [...model.steps.toString().matchAll(/"((?:[^"\\\n]|\\.)*)"/g)]
+                          .map((found) => JSON.stringify(found[1]))
+                          .join("\n"),
+                    },
+                  ]
+                : fileTextInputs,
+              runtime.realm,
+            ),
           )
         : { text: `HostTimeZone(key) == [found |-> "unknown"]` }),
     },

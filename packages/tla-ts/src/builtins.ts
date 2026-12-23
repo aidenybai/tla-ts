@@ -147,7 +147,7 @@ export const defineContextOperator = (
 export const defineHigherOrderOperator = (
   name: string,
   arity: number,
-  evaluate: (args: Value[]) => Value,
+  evaluate: (args: Value[], context: Context | undefined) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,

@@ -25,6 +25,15 @@ const GLOB_CHARACTERS = /[*?[{]/;
 
 export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
 
+export const isService = (path: string) =>
+  !isProgramPath(path) &&
+  !path.endsWith(".tla") &&
+  fileSystem.existsSync(path) &&
+  !fileSystem.existsSync(`${path}.tla`) &&
+  fileSystem.statSync(path).isDirectory();
+
+export const isProgram = (path: string) => isProgramPath(path) || isService(path);
+
 export const isProgramArgument = (argument: string) =>
   isProgramPath(argument) || GLOB_CHARACTERS.test(argument);
 

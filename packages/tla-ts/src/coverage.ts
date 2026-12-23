@@ -544,7 +544,9 @@ export const buildCoverage = (
 
   const getWalkedDefinition = (name: string): Resolved | undefined => {
     const definition =
-      environment.definitions.get(name) ?? environment.configuredDefinitions.get(name);
+      environment.definitions.get(name) ??
+      environment.configuredDefinitions.get(name) ??
+      environment.replacedDefinitions.get(name);
     const module = definition?.location.range?.module ?? definition?.body.location.range?.module;
     // Deviation from TLC: CostModelCreator expands every non-recursive operator per call path, which runs out of memory on JS.tla, so its operators stay unexpanded like a standard module's.
     return definition &&
@@ -1954,7 +1956,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
         chargeIsFinite(coverage, element),
       );
       if (isEveryFinite !== undefined) return isEveryFinite;
-      const elements = toFiniteSet(set.base).elements;
+      const elements = getStreamedElements(set.base);
       const enumerator = createEnumerator(coverage, set.base, elements.length, false);
       for (let index = 0; index < elements.length; index++) {
         enumerator.next();
