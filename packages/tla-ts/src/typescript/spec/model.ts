@@ -669,17 +669,28 @@ const filterStaticBlocks = (
   );
 };
 
-const getLoweredSteps = (names: string[], loweredText = LOWERED_DEFINITIONS) => {
+const getLoweredSteps = (
+  names: string[],
+  isModule: boolean,
+  loweredText = LOWERED_DEFINITIONS,
+) => {
   const reset = (environment: string) =>
     `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
+  const runEnv = isModule ? "RunEnv" : "ModelEnv";
   return [
     loweredText,
     "ModelRun == ApplyTo(ModelStart, InitialState)",
-    "ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec",
-    `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
-    `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    ...(isModule
+      ? [
+          "EntryEnvironment(s) == ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env",
+          "RunEnv == EntryEnvironment(ModelRun)",
+        ]
+      : ["ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec"]),
+    `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ${runEnv}, ${reset(`E(ModelRun, ${runEnv})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
+    ...(isModule ? ["ModelEnv == EntryEnvironment(ModelBase)"] : []),
+    `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ${runEnv}).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isModule ? 'ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that another module holds") ELSE IF Range(ChangedRealmObjects(ModelRun, InitialState)) \\ {Intrinsic(InitialState, "Error").id} # {} THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN [v${names.length}.s EXCEPT !.envs = HeapSet(@, ModelEnv, [E(v${names.length}.s, ModelEnv) EXCEPT ${names.map((name, index) => `!.b[${getUnitsOf(name)}].value = v${index + 1}.v`).join(", ")}])]`,
-    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnitsOf(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnitsOf(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isModule ? '\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that another module holds")' : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     "StepEnd(s) == LowerModel(s)",
     "StartState(s) == ModelStart(s)",
   ];
@@ -946,21 +957,26 @@ const planModel = (
     );
   }
   const isModuleFormat = moduleFormat === "module";
-  const isModuleFile =
-    file.statements.some(
-      (statement) =>
-        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
-        (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
-        (ts.isExportDeclaration(statement) &&
-          statement.moduleSpecifier !== undefined &&
-          !statement.isTypeOnly),
-    ) ||
-    (isModuleFormat &&
-      (hasTopLevelAwait(file) ||
-        findTimerValue(file) !== undefined ||
-        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
-        isReadingImportMeta(file)));
+  const moduleReasons = file.statements.filter(
+    (statement) =>
+      (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+      hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
+      (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+      (ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier !== undefined &&
+        !statement.isTypeOnly),
+  );
+  const isHostModule =
+    isModuleFormat &&
+    (hasTopLevelAwait(file) ||
+      findTimerValue(file) !== undefined ||
+      hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      isReadingImportMeta(file));
+  const isModuleFile = moduleReasons.length > 0 || isHostModule;
+  const isImportingOnly =
+    moduleReasons.length > 0 &&
+    moduleReasons.every((statement) => ts.isImportDeclaration(statement)) &&
+    !isHostModule;
   const today = frameModel(source, fileName, {
     library: options.library,
     reserved: runtime.names,
@@ -2108,7 +2124,7 @@ const planModel = (
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const lowered =
-    isModule ||
+    (isModule && !isImportingOnly) ||
     isCommonJs ||
     options.isLowerable === false ||
     options.isService === true ||
@@ -2198,7 +2214,7 @@ const planModel = (
   const useViewSymmetry = canUseViewSymmetry && symmetric.length > 0;
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
-    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered);
+    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered, system);
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
     return definitions.has(term)
@@ -3368,7 +3384,7 @@ const planModel = (
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, "").slice(1),
+            ...getLoweredSteps(lowered, isModule, "").slice(1),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ];
@@ -3400,7 +3416,7 @@ const planModel = (
         ? loweredTail
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, filteredLowered),
+            ...getLoweredSteps(lowered, isModule, filteredLowered),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),

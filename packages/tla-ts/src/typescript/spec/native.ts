@@ -4,6 +4,8 @@ import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 import { getPresent } from "../../get-present";
 import { TlaInvariantError } from "../../errors";
+import type { ProgramSystem } from "../system";
+import { createNativeUnits, type FunctionNode } from "./native-units";
 import { getUnitsOf } from "./units";
 
 const {
@@ -244,7 +246,7 @@ interface PlainValue {
 }
 
 interface PlainFunction {
-  name: string;
+  node: FunctionNode;
   operator: string;
   arity: number;
   kind: PlainKind;
@@ -307,8 +309,6 @@ interface OpenCallback {
   bound: Bound;
 }
 
-type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
-
 interface Twin {
   operator: string;
   fields: (string[] | undefined)[];
@@ -348,8 +348,9 @@ interface PathRoot {
 export const getNativeFunctions = (
   file: ts.SourceFile,
   lowered: readonly string[],
+  system: ProgramSystem,
 ): NativeFunctions => {
-  const functions = new Map<string, FunctionNode>();
+  const units = createNativeUnits(file, system);
   const mutable = new Set<string>();
   for (const statement of file.statements) {
     if (isVariableStatement(statement) && (statement.declarationList.flags & NF.Let) !== 0) {
@@ -357,32 +358,27 @@ export const getNativeFunctions = (
         if (isIdentifier(declaration.name)) mutable.add(declaration.name.text);
       }
     }
-    if (isFunctionDeclaration(statement) && statement.name !== undefined) {
-      functions.set(statement.name.text, statement);
-    }
-    if (isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        const initializer = declaration.initializer;
-        if (
-          isIdentifier(declaration.name) &&
-          initializer !== undefined &&
-          (isArrowFunction(initializer) || isFunctionExpression(initializer))
-        ) {
-          functions.set(declaration.name.text, initializer);
-        }
-      }
-    }
   }
   const bindings = new Set(lowered);
   const definitions: string[] = [];
-  const compiled = new Map<string, Compiled | undefined>();
-  const compiling: { name: string; operator: string; isRecursive: boolean }[] = [];
+  const compiled = new Map<FunctionNode, Compiled | undefined>();
+  const compiling: { node: FunctionNode; operator: string; isRecursive: boolean }[] = [];
   let count = 0;
   const fresh = (prefix: string) => {
     count += 1;
     return `${prefix === "Native" ? prefix : `nv${prefix}`}${count}`;
   };
-  const isBinding = (name: string, scope: Scope) => !scope.locals.has(name) && bindings.has(name);
+  const isStateName = (name: string, node: ts.Node) =>
+    bindings.has(name) && units.getUnit(node).isEntry;
+  const isBinding = (name: string, scope: Scope) =>
+    !scope.locals.has(name) && isStateName(name, scope.body);
+  const findFunction = (node: ts.Expression) => {
+    const found = isIdentifier(node) ? units.findDeclaration(node, node.text) : undefined;
+    return found !== undefined &&
+      (isFunctionDeclaration(found) || isArrowFunction(found) || isFunctionExpression(found))
+      ? found
+      : undefined;
+  };
   const isReadOnlyParameter = (
     functionNode: FunctionNode,
     index: number,
@@ -476,9 +472,7 @@ export const getNativeFunctions = (
       return parent.argumentExpression === node || isReadUse(parent, visiting);
     }
     if (isCallExpression(parent) && parent.expression !== node) {
-      const callee = isIdentifier(parent.expression)
-        ? functions.get(parent.expression.text)
-        : undefined;
+      const callee = findFunction(parent.expression);
       return (
         callee !== undefined &&
         isReadOnlyParameter(callee, parent.arguments.indexOf(node), visiting)
@@ -592,10 +586,13 @@ export const getNativeFunctions = (
           isOmittedExpression(element) ? [] : getBoundNames(element.name),
         );
 
-  const getCallee = (node: ts.Expression, scope: Scope) =>
-    isIdentifier(node) && !scope.locals.has(node.text) && !bindings.has(node.text)
-      ? compileFunction(node.text)
-      : undefined;
+  const getCalleeNode = (node: ts.Expression, scope: Scope) =>
+    isIdentifier(node) && !scope.locals.has(node.text) ? findFunction(node) : undefined;
+
+  const getCallee = (node: ts.Expression, scope: Scope) => {
+    const functionNode = getCalleeNode(node, scope);
+    return functionNode === undefined ? undefined : compileFunction(functionNode);
+  };
 
   const getOwned = (value: Value, scope: Scope) =>
     value.isFresh || scope.isBorrowed === true
@@ -684,7 +681,7 @@ export const getNativeFunctions = (
   ): Value | undefined => {
     if (node !== undefined && isIdentifier(node)) {
       const callee = getCallee(node, scope);
-      const functionNode = functions.get(node.text);
+      const functionNode = getCalleeNode(node, scope);
       if (
         callee === undefined ||
         functionNode === undefined ||
@@ -723,7 +720,7 @@ export const getNativeFunctions = (
   };
 
   const isRealmGlobal = (name: string, scope: Scope) =>
-    !scope.locals.has(name) && !bindings.has(name) && !functions.has(name);
+    !scope.locals.has(name) && !units.getUnit(scope.body).declared.has(name);
 
   const compileIterator = (node: ts.Expression, scope: Scope): Value | undefined => {
     if (
@@ -763,7 +760,7 @@ export const getNativeFunctions = (
     padded: string[],
     scope: Scope,
   ): Value | undefined => {
-    const twin = getTwin(getIdentifierText(node.expression));
+    const twin = getTwin(functionNode);
     if (twin === undefined) return undefined;
     const lets: string[] = [];
     const bails: string[] = [];
@@ -877,7 +874,7 @@ export const getNativeFunctions = (
   const compileCall = (node: ts.CallExpression, scope: Scope): Value | undefined => {
     const callee = getCallee(node.expression, scope);
     if (callee !== undefined) {
-      const functionNode = functions.get(getIdentifierText(node.expression));
+      const functionNode = getCalleeNode(node.expression, scope);
       const values = node.arguments.map((argument, index) =>
         isObjectLiteralExpression(argument) &&
         functionNode !== undefined &&
@@ -907,9 +904,7 @@ export const getNativeFunctions = (
       isPropertyAccessExpression(node.expression) &&
       isIdentifier(node.expression.expression) &&
       node.expression.expression.text === "Array" &&
-      !scope.locals.has("Array") &&
-      !bindings.has("Array") &&
-      !functions.has("Array") &&
+      isRealmGlobal("Array", scope) &&
       node.expression.name.text === "from" &&
       node.arguments.length === 2 &&
       source !== undefined &&
@@ -1395,10 +1390,18 @@ export const getNativeFunctions = (
     if (isIdentifier(node)) {
       const local = scope.locals.get(node.text);
       if (local !== undefined) return { text: local, isFresh: false };
-      if (bindings.has(node.text)) return { text: `${scope.m}.${node.text}`, isFresh: false };
-      return node.text === "undefined" && !functions.has(node.text)
-        ? { text: "Undefined", isFresh: false }
-        : undefined;
+      if (isBinding(node.text, scope)) {
+        return { text: `${scope.m}.${node.text}`, isFresh: false };
+      }
+      if (node.text === "undefined") {
+        return isRealmGlobal("undefined", scope)
+          ? { text: "Undefined", isFresh: false }
+          : undefined;
+      }
+      const constant = units.findDeclaration(node, node.text);
+      return constant === undefined || isFunctionLike(constant)
+        ? undefined
+        : compileExpression(constant, { ...scope, locals: new Map(), fields: undefined });
     }
     if (isPropertyAccessExpression(node)) {
       const field =
@@ -1602,8 +1605,9 @@ export const getNativeFunctions = (
     }
     if (isDeleteExpression(node)) return "any";
     if (!isCallExpression(node)) return undefined;
-    if (isIdentifier(node.expression) && functions.has(node.expression.text)) {
-      return compileFunction(node.expression.text)?.isPure === true ? undefined : "any";
+    if (isIdentifier(node.expression)) {
+      const callee = findFunction(node.expression);
+      return callee === undefined || compileFunction(callee)?.isPure === true ? undefined : "any";
     }
     if (
       isPropertyAccessExpression(node.expression) &&
@@ -1628,7 +1632,7 @@ export const getNativeFunctions = (
           change === "any" ||
           (change !== undefined &&
             (root === undefined ||
-              !bindings.has(change.root) ||
+              !isStateName(change.root, body) ||
               (change.root === root && change.depth >= depth)))
         ) {
           return true;
@@ -2188,9 +2192,7 @@ export const getNativeFunctions = (
     }
     if (isCallExpression(node) && node.questionDotToken === undefined) {
       const callee = getCallee(node.expression, scope);
-      const functionNode = isIdentifier(node.expression)
-        ? functions.get(node.expression.text)
-        : undefined;
+      const functionNode = getCalleeNode(node.expression, scope);
       if (callee !== undefined && functionNode !== undefined) {
         const args = compileArguments(node.arguments, scope, !callee.isPure);
         if (args === undefined || args.length > functionNode.parameters.length) return undefined;
@@ -2238,7 +2240,7 @@ export const getNativeFunctions = (
       : `LET ${name} == ${value.text} IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
   };
 
-  const plainCompiled = new Map<string, PlainFunction | undefined>();
+  const plainCompiled = new Map<FunctionNode, PlainFunction | undefined>();
   const plainCompiling: PlainFunction[] = [];
 
   const compilePlain = (
@@ -2333,8 +2335,7 @@ export const getNativeFunctions = (
       isIdentifier(node.expression.expression) &&
       node.expression.expression.text === "Math" &&
       !locals.has("Math") &&
-      !bindings.has("Math") &&
-      !functions.has("Math") &&
+      !units.getUnit(node).declared.has("Math") &&
       node.expression.name.text === "floor" &&
       node.arguments.length === 1 &&
       quotient !== undefined &&
@@ -2347,8 +2348,11 @@ export const getNativeFunctions = (
         ? { text: `PlainFloorDiv(${dividend.text}, ${divisor.text})`, kind: "int" }
         : undefined;
     }
-    const callee = isIdentifier(node.expression) ? node.expression.text : undefined;
-    if (callee === undefined || locals.has(callee) || bindings.has(callee)) return undefined;
+    const callee =
+      isIdentifier(node.expression) && !locals.has(node.expression.text)
+        ? findFunction(node.expression)
+        : undefined;
+    if (callee === undefined) return undefined;
     const plain = compilePlainFunction(callee);
     const args = node.arguments.map((argument) => compilePlain(argument, locals));
     return plain === undefined ||
@@ -2361,18 +2365,16 @@ export const getNativeFunctions = (
         };
   };
 
-  const compilePlainFunction = (name: string): PlainFunction | undefined => {
-    if (plainCompiled.has(name)) return plainCompiled.get(name);
+  const compilePlainFunction = (functionNode: FunctionNode): PlainFunction | undefined => {
+    if (plainCompiled.has(functionNode)) return plainCompiled.get(functionNode);
     const innermost = plainCompiling.at(-1);
-    if (innermost?.name === name) {
+    if (innermost?.node === functionNode) {
       innermost.isRecursive = true;
       return innermost;
     }
-    if (plainCompiling.some((entry) => entry.name === name)) return undefined;
-    const functionNode = functions.get(name);
-    const body = functionNode?.body;
+    if (plainCompiling.some((entry) => entry.node === functionNode)) return undefined;
+    const body = functionNode.body;
     if (
-      functionNode === undefined ||
       body === undefined ||
       functionNode.asteriskToken !== undefined ||
       (ts.getModifiers(functionNode) ?? []).length > 0 ||
@@ -2384,7 +2386,7 @@ export const getNativeFunctions = (
           parameter.questionToken !== undefined,
       )
     ) {
-      plainCompiled.set(name, undefined);
+      plainCompiled.set(functionNode, undefined);
       return undefined;
     }
     const params = functionNode.parameters.map(() => fresh("pp"));
@@ -2396,7 +2398,7 @@ export const getNativeFunctions = (
     );
     for (const kind of ["int", "bool"] as const) {
       const entry: PlainFunction = {
-        name,
+        node: functionNode,
         operator: fresh("Plain"),
         arity: params.length,
         kind,
@@ -2414,10 +2416,10 @@ export const getNativeFunctions = (
         definitions.push(`RECURSIVE ${entry.operator}(${params.map(() => "_").join(", ")})`);
       }
       definitions.push(`${entry.operator}(${params.join(", ")}) ==\n  ${value.text}`);
-      plainCompiled.set(name, entry);
+      plainCompiled.set(functionNode, entry);
       return entry;
     }
-    plainCompiled.set(name, undefined);
+    plainCompiled.set(functionNode, undefined);
     return undefined;
   };
 
@@ -2480,16 +2482,14 @@ export const getNativeFunctions = (
       : `LET ${vName} == ${value.text} IN IF ${vName}.type = "bail" THEN LBail ELSE ${result("m", "w", vName)}`;
   };
 
-  const twins = new Map<string, Twin | undefined>();
-  const getTwin = (name: string): Twin | undefined => {
-    if (twins.has(name)) return twins.get(name);
-    twins.set(name, undefined);
-    const functionNode = functions.get(name);
-    const generic = compiled.get(name);
+  const twins = new Map<FunctionNode, Twin | undefined>();
+  const getTwin = (functionNode: FunctionNode): Twin | undefined => {
+    if (twins.has(functionNode)) return twins.get(functionNode);
+    twins.set(functionNode, undefined);
+    const generic = compiled.get(functionNode);
     if (
-      functionNode === undefined ||
       generic === undefined ||
-      compiling.some((entry) => entry.name === name)
+      compiling.some((entry) => entry.node === functionNode)
     ) {
       return undefined;
     }
@@ -2534,22 +2534,20 @@ export const getNativeFunctions = (
       `${operator}(${["m", "w", ...formals.flat()].join(", ")}) ==\n  ${text}`,
     );
     const twin = { operator, fields, isFresh: state.isFresh };
-    twins.set(name, twin);
+    twins.set(functionNode, twin);
     return twin;
   };
 
-  const compileFunction = (name: string): Compiled | undefined => {
-    if (compiled.has(name)) return compiled.get(name);
+  const compileFunction = (functionNode: FunctionNode): Compiled | undefined => {
+    if (compiled.has(functionNode)) return compiled.get(functionNode);
     const innermost = compiling.at(-1);
-    if (innermost?.name === name) {
+    if (innermost?.node === functionNode) {
       innermost.isRecursive = true;
       return { operator: innermost.operator, isPure: true, isFresh: false, isCopy: false };
     }
-    if (compiling.some((entry) => entry.name === name)) return undefined;
-    const functionNode = functions.get(name);
-    compiled.set(name, undefined);
+    if (compiling.some((entry) => entry.node === functionNode)) return undefined;
+    compiled.set(functionNode, undefined);
     if (
-      functionNode === undefined ||
       functionNode.asteriskToken !== undefined ||
       hasModifier(functionNode, SK.AsyncKeyword)
     ) {
@@ -2572,8 +2570,8 @@ export const getNativeFunctions = (
     }
     const params = functionNode.parameters.map(() => fresh("p"));
     const operator = fresh("Native");
-    const entry = { name, operator, isRecursive: false };
-    compiled.delete(name);
+    const entry = { node: functionNode, operator, isRecursive: false };
+    compiled.delete(functionNode);
     compiling.push(entry);
     const scope: Scope = {
       m: "m",
@@ -2591,11 +2589,11 @@ export const getNativeFunctions = (
     const text = compileBody(functionNode, scope, state);
     compiling.pop();
     if (text === undefined || (entry.isRecursive && !state.isPure)) {
-      compiled.set(name, undefined);
+      compiled.set(functionNode, undefined);
       return undefined;
     }
     const formals = ["m", "w", ...params];
-    const plain = params.length === 0 ? undefined : compilePlainFunction(name);
+    const plain = params.length === 0 ? undefined : compilePlainFunction(functionNode);
     const plainValue = fresh("pv");
     const plainText =
       plain === undefined
@@ -2610,7 +2608,7 @@ export const getNativeFunctions = (
       isFresh: state.isFresh && !entry.isRecursive,
       isCopy: state.isCopy && !entry.isRecursive,
     };
-    compiled.set(name, done);
+    compiled.set(functionNode, done);
     return done;
   };
 
@@ -2635,7 +2633,10 @@ export const getNativeFunctions = (
 
   return {
     definitions,
-    getOperator: (name) => compileFunction(name)?.operator,
+    getOperator: (name) => {
+      const functionNode = units.findEntryFunction(name);
+      return functionNode === undefined ? undefined : compileFunction(functionNode)?.operator;
+    },
     getExpressionOperator,
   };
 };

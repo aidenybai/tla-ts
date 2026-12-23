@@ -205,7 +205,21 @@ export const getExitCondition = (statement: ts.Statement) => {
   return isProcessExit(body) ? statement.expression : undefined;
 };
 
+const getImportedNames = (statement: ts.ImportDeclaration) => {
+  const clause = statement.importClause;
+  const named = clause?.namedBindings;
+  return [
+    ...(clause?.name === undefined ? [] : [clause.name.text]),
+    ...(named === undefined
+      ? []
+      : ts.isNamespaceImport(named)
+        ? [named.name.text]
+        : named.elements.map((element) => element.name.text)),
+  ];
+};
+
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
+  const imported = new Set<string>();
   const functions = new Set<string>();
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
   const isFunction = (node: ts.Expression | undefined) =>
@@ -250,6 +264,11 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       continue;
     }
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
+    if (ts.isImportDeclaration(statement)) {
+      if (statement.importClause?.isTypeOnly === true) continue;
+      for (const name of getImportedNames(statement)) imported.add(name);
+      continue;
+    }
     const condition = isExiting ? getExitCondition(statement) : undefined;
     if (condition !== undefined && !isReadingUndeclared(condition)) {
       isGuarded = true;
@@ -285,9 +304,14 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     (forEachChild(node, isUsingHeap) ?? false);
   if (isUsingHeap(file)) return undefined;
   const isReading = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) && (chosen.has(node.text) || functions.has(node.text))) ||
+    !ts.isTypeNode(node) &&
+    ((ts.isIdentifier(node) &&
+      (chosen.has(node.text) ||
+        functions.has(node.text) ||
+        (imported.has(node.text) &&
+          !(ts.isCallExpression(node.parent) && node.parent.expression === node)))) ||
     ts.isClassLike(node) ||
-    (forEachChild(node, isReading) ?? false);
+    (forEachChild(node, isReading) ?? false));
   const names = new Set(bindings.map((binding) => binding.name));
   const primitives = new Set<string>();
   const isPrimitive = (node: ts.Expression): boolean =>
