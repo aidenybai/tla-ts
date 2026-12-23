@@ -53,4 +53,10 @@ export const report = (value: number) => {
     );
     expect(made.options.noLib).toBeUndefined();
   });
+
+  it("types a JavaScript model with the full library", async () => {
+    const program = await import("../../src/typescript/program");
+    const made = program.createProgram("export const seen = new Set([1]);\n", "/model/seen.js");
+    expect(made.options.noLib).toBeUndefined();
+  });
 });

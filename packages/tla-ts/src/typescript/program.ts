@@ -1048,9 +1048,6 @@ const UNRESOLVED_IMPORT_ERRORS = new Set([2307, 2792, 7006, 7026, 7031]);
 
 const UNRESOLVED_NODE_GLOBAL_ERRORS = new Set([2580, 2591]);
 
-const readsNoOtherFile = (root: string, rootText: string) =>
-  !/\.[jt]sx$/.test(root) && !FAST_PRELUDE_DISQUALIFIER.test(rootText);
-
 let lastFastProgram: { optionsKey: string; program: ts.Program } | undefined;
 
 const tryCreateFastProgram = (
@@ -1060,7 +1057,7 @@ const tryCreateFastProgram = (
   system: ProgramSystem,
 ): ts.Program | undefined => {
   if (options.noLib === true || FULL_LIBRARY_TEXT.test(rootText)) return undefined;
-  const isSimpleCandidate = readsNoOtherFile(root, rootText);
+  const isSimpleCandidate = !/\.[jt]sx$/.test(root) && !FAST_PRELUDE_DISQUALIFIER.test(rootText);
   const isImportCandidate =
     !isSimpleCandidate && /\.[cm]?tsx?$/.test(root) && !FAST_IMPORT_DISQUALIFIER.test(rootText);
   if (!isSimpleCandidate && !isImportCandidate) return undefined;
@@ -1766,7 +1763,9 @@ const createRootsProgram = (
     const rootText = root === source?.path ? source.text : system.readFile(root);
     if (
       rootText !== undefined &&
-      (project !== undefined || !system.isHost || readsNoOtherFile(root, rootText))
+      (project !== undefined ||
+        !system.isHost ||
+        (/\.[cm]?ts$/.test(root) && !FAST_PRELUDE_DISQUALIFIER.test(rootText)))
     ) {
       const fast = tryCreateFastProgram(root, rootText, options, system);
       if (fast !== undefined) return fast;
