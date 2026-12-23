@@ -258,6 +258,13 @@ export class TlaDumpLimitError extends TlaError {
   }
 }
 
+export class TlaDumpSizeError extends TlaError {
+  constructor(limit: number) {
+    super(`tla-ts can't write a dump longer than ${limit} bytes`);
+    this.name = "TlaDumpSizeError";
+  }
+}
+
 export class TlaUncodedError extends TlaEvaluationError {}
 
 export class TlaHeadedError extends TlaEvaluationError {
@@ -310,6 +317,8 @@ export class TlaModuleError extends TlaEvaluationError {
     this.exitCode = exitCode;
   }
 }
+
+export class TlaNullPointerError extends TlaEvaluationError {}
 
 export class TlaAssertionError extends TlaModuleError {
   isStringMessage: boolean;

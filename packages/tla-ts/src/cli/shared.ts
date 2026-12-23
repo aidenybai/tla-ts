@@ -9,8 +9,8 @@ import {
   TlaWarningAsError,
 } from "../errors";
 import { getMessageExitStatus } from "../exit-codes";
-import { SANY_174_STANDARD_MODULE_NAMES } from "../sany/standard-loader";
-import { getJarEntryNames } from "../tlc/jar";
+import { hasSanyStandardModule, SANY_174_STANDARD_MODULE_NAMES } from "../sany/standard-loader";
+import { getJarEntryNames, readJarEntry } from "../tlc/jar";
 import type { TlcVersion } from "../tlc/version";
 import {
   createMessagePrinter,
@@ -68,23 +68,65 @@ export const getJavaPath = (path: string) =>
 export const resolveModulePath = (directory: string, fileName: string) =>
   getJavaPath(directory === "" ? fileName : `${directory}/${fileName}`);
 
-export const findModuleFile = (directories: string[], name: string) =>
+interface ModuleFile {
+  kind: "File" | "ClassPathFile";
+  path: string;
+}
+
+interface ModuleJarEntry {
+  kind: "JarEntry";
+  jar: string;
+  text: string;
+}
+
+const findModulePath = (directories: string[], name: string) =>
   directories
     .map((directory) => resolveModulePath(directory, `${name}.tla`))
     .find(fileSystem.existsSync);
 
-export const createModuleLoader = (directories: string[]) => (name: string) => {
-  const path = findModuleFile(directories, name);
-  return path === undefined ? undefined : fileSystem.readFileSync(path, "utf8");
+const findClassPathModule = (
+  java: JavaProperties,
+  name: string,
+): ModuleFile | ModuleJarEntry | undefined => {
+  for (const entry of java.classPath?.split(delimiter).filter(fileSystem.existsSync) ?? []) {
+    const realEntry = fileSystem.realpathSync(entry);
+    if (entry.endsWith(".jar")) {
+      const text = readJarEntry(realEntry, `${name}.tla`)?.toString("utf8");
+      if (text !== undefined) return { kind: "JarEntry", jar: realEntry, text };
+    } else {
+      const path = findModulePath([realEntry], name);
+      if (path !== undefined) return { kind: "ClassPathFile", path };
+    }
+  }
+  return undefined;
 };
+
+export const findModule = (
+  directories: string[],
+  java: JavaProperties,
+  name: string,
+): ModuleFile | ModuleJarEntry | undefined => {
+  const path = findModulePath(directories, name);
+  if (path !== undefined) return { kind: "File", path };
+  return hasSanyStandardModule(name, java.tlcVersion) ? undefined : findClassPathModule(java, name);
+};
+
+export const createModuleLoader =
+  (directories: string[], java: JavaProperties) => (name: string) => {
+    const found = findModule(directories, java, name);
+    if (found === undefined) return undefined;
+    return found.kind === "JarEntry" ? found.text : fileSystem.readFileSync(found.path, "utf8");
+  };
 
 export const printMissingFile = (userDirectory: string, fileName: string, directories: string[]) =>
   console.error(
     `File does not exist: ${userDirectory}/${fileName} while looking in these directories: ${userDirectory}, ${directories.join(", ")}, classpath:/tla2sany/StandardModules, classpath:/`,
   );
 
-export const getStandardModulesUrl = (jar: string) =>
-  `jar:file:${pathToFileURL(resolve(jar)).pathname}!/tla2sany/StandardModules/`;
+export const getJarUrl = (jar: string) =>
+  `jar:file:${pathToFileURL(fileSystem.existsSync(jar) ? fileSystem.realpathSync(jar) : resolve(jar)).pathname}!/`;
+
+export const getStandardModulesUrl = (jar: string) => `${getJarUrl(jar)}tla2sany/StandardModules/`;
 
 export const getTopLevelExitCode = (error: TlaError) =>
   error instanceof TlaWarningAsError ? getMessageExitStatus(error.code) : getErrorExitCode(error);

@@ -763,20 +763,33 @@ it("charges the sets a state holds for each ENABLED of fairness in a behavior, a
 });
 
 it.each([
-  ["UNION (SUBSET {1, 2, 3})", 7n, ["6", "|1", "||1:59", "|||1"]],
+  ["UNION (SUBSET {1, 2, 3})", "0", 7n, ["6", "|1", "||1:59", "|||1"]],
   [
     "{k \\in UNION (SUBSET {1, 2, 3}) : k < 3}",
+    "0",
     5n,
     ["4", "|1:26", "||12", "||1", "|||1:39", "||||1"],
   ],
+  [
+    "UNION {{s \\in SUBSET {1} : s # {}}, {{2}}}",
+    "{}",
+    5n,
+    ["4", "|1", "||1:14", "|||1:5", "||||4", "||||1", "|||1:2", "||||1"],
+  ],
+  [
+    "{s \\in SUBSET {1, 2} : s # {2}} \\cup {{4}}",
+    "{}",
+    12n,
+    ["11", "|5", "||5:20", "|||20", "|||5", "||5:95", "|||5"],
+  ],
 ])(
   "draws each element of %s once in -generate, as TLC's EnumerableValue#elements converts the set to size it",
-  (set, states, costs) => {
+  (set, initial, states, costs) => {
     const totals: bigint[] = [];
     const reports: string[][] = [];
     for (const coverage of [undefined, 1]) {
       simulate({
-        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' \\in ${set}\nCon == x = 0\n====`,
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = ${initial}\nNext == x' \\in ${set}\nCon == x = ${initial}\n====`,
         config: "INIT Init\nNEXT Next\nCONSTRAINT Con\nCHECK_DEADLOCK FALSE",
         seed: 4n,
         traceDepth: 5,
@@ -832,6 +845,36 @@ describe.each([undefined, 1])("with coverage %s", (coverage) => {
     },
   );
 });
+
+it.each([
+  ["WF_x(y' # y)", ["[b |-> {1}, a |-> 0]", '[a |-> 2, b |-> "c"]', '[a |-> 2, b |-> "c"]']],
+  [
+    "[](x = 1 => <>(y.b # {1}))",
+    ["[b |-> {1}, a |-> 0]", '[b |-> "c", a |-> 2]', '[a |-> 2, b |-> "c"]'],
+  ],
+])(
+  "prints the records of a behavior as written after the state where PROPERTY %s fails to evaluate, as TLC's LiveCheck1 fingerprints one state at a time",
+  (property, expected) => {
+    const states: string[] = [];
+    simulate({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = [b |-> {1}, a |-> 0]\nNext == x' = x + 1 /\\ y' = [a |-> 2, b |-> "c"]\nProp == ${property}\n====`,
+      config: "INIT Init\nNEXT Next\nPROPERTY Prop",
+      seed: 1n,
+      traceDepth: 2,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: (output) => {
+        if (output.kind !== "behavior") return;
+        states.push(
+          ...output.printedStates.map((state) => state.slice(state.indexOf("y = ") + 4).trim()),
+        );
+      },
+    });
+    expect(states).toEqual(expected);
+  },
+);
 
 // Deviation from TLC: Tool#getNextStates in -generate throws an UnsupportedOperationException at a CASE.
 it("takes the arm of a CASE in -generate as the model checker does", () => {

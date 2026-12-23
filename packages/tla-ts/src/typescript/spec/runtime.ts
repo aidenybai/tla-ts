@@ -1833,7 +1833,7 @@ export const INTERPRETER = new Set([
   "EvaluateFieldInitializer",
 ]);
 
-const LOCAL_TIME_STOP = `Assert(FALSE, "tla-ts can't tell the host's local time, whose time zone isn't UTC")`;
+const LOCAL_TIME_STOP = `Assert(FALSE, "tla-ts can't tell the host's local time, whose time zone isn't UTC. Set TZ=UTC to check the program in UTC")`;
 const HOST_TIME_READERS = [
   ["ToBooleanValue", "<<v>>"],
   ["PrimitiveToNumber", "<<v>>"],
@@ -1911,6 +1911,12 @@ const HOST_PATCHES = [
     name: "UTC",
     from: "UTC(t) == IF NumIsFinite(t) THEN t ELSE NaN",
     to: `UTC(t) == IF ~HostRealmFact("isUtc") THEN ${LOCAL_TIME_STOP} ELSE IF NumIsFinite(t) THEN t ELSE NaN`,
+  },
+  {
+    name: "IntlAnswer",
+    from: "[] OTHER ->",
+    to: `[] ~HostRealmFact("isUtc") /\\ service \\in {"DateTimeFormat", "Date"} /\\ DateTimeFormatRead(config, "timeZone") = Empty -> ${LOCAL_TIME_STOP}
+    [] OTHER ->`,
   },
   {
     name: "TimeZoneString",

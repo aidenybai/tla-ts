@@ -3,6 +3,7 @@ import { TlaEvaluationError } from "../errors";
 import { prettyPrint } from "../pretty-print";
 import type { TlcVersion } from "./version";
 import {
+  convertAndCacheSet,
   createRecord,
   createSortedFunction,
   createTuple,
@@ -303,7 +304,7 @@ export const getNormalizedElements = (set: Value) => {
 export const getSizedElements = (set: Value) =>
   typeof set === "object" &&
   (set.kind === "Union" || set.kind === "SetOperation" || set.kind === "FilteredSet")
-    ? getNormalizedElements(set)
+    ? convertAndCacheSet(set).elements
     : getStreamedElements(set);
 
 const getProduct = (set: Value): Product | undefined => {

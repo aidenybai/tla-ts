@@ -31,8 +31,8 @@ const run = async (args: string[], held: HeldOutput | undefined) => {
     const exporter = await import("./xml-exporter");
     return reportErrors(() =>
       launch.java.tlcVersion === "1.7.4"
-        ? exporter.exportXml174(launch.args, getToolsJar(launch.java))
-        : exporter.exportXml(launch.args),
+        ? exporter.exportXml174(launch.args, launch.java)
+        : exporter.exportXml(launch.args, launch.java),
     );
   }
   console.error(
