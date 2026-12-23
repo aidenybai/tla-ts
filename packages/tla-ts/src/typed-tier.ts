@@ -1513,7 +1513,7 @@ const getRecordShapes = (resolved: RecType) =>
     return {
       names: order.map((index) => names[index]),
       order,
-      isNull: names.length === 1 && names[0] === NULL_FIELD,
+      isNull: isNullShape(names),
       types: order.map((index) => getFieldType(resolved, names[index])),
     };
   });
@@ -2633,8 +2633,13 @@ const isScalarType = (type: Type, plains: Plains) =>
   (type.kind === "Set" && isMask(type, plains)) ||
   getFnPack(type, plains) !== undefined;
 
-// TLC orders records of different fields by their number of fields, then by their names.
+const isNullShape = (names: string[]) => names.length === 1 && names[0] === NULL_FIELD;
+
+// TLC orders untyped model values before records, and records of different fields by their number of fields, then by their names.
 const compareShapes = (left: string[], right: string[]) => {
+  if (isNullShape(left) || isNullShape(right)) {
+    return Number(isNullShape(right)) - Number(isNullShape(left));
+  }
   if (left.length !== right.length) return Math.sign(left.length - right.length);
   const index = left.findIndex((field, position) => field !== right[position]);
   return index === -1 ? 0 : Math.sign(compareValues(left[index], right[index]));
@@ -2916,15 +2921,16 @@ const getFieldIndexCode = (program: Program, type: Type, field: string, code: st
 const getKeys = (program: Program, type: FnType) =>
   type.domain.map((element) => toPlain(element, type.key, program.plains));
 
-const isBooleanHeld = (type: Type): boolean => {
+const hasSeveralForms = (type: Type): boolean => {
   const resolved = resolveType(type);
-  if (resolved.kind === "Tup") return resolved.elements.some(isBooleanHeld);
-  return resolved.kind === "Opt" || (resolved.kind === "Seq" && isBooleanHeld(resolved.element));
+  if (resolved.kind === "Tup")
+    return resolved.isNullable || resolved.elements.some(hasSeveralForms);
+  return resolved.kind === "Opt" || (resolved.kind === "Seq" && hasSeveralForms(resolved.element));
 };
 
 const getIndexCode = (program: Program, type: FnType, code: string) => {
   const keys = getKeys(program, type);
-  const isArithmetic = !isBooleanHeld(type.key);
+  const isArithmetic = !hasSeveralForms(type.key);
   if (isArithmetic && keys.every((key) => typeof key === "number")) {
     const least = Math.min(...keys);
     if (keys.every((key, index) => key === least + index)) return `(${code}) - ${least}`;
@@ -3155,6 +3161,7 @@ interface SetLoop {
   isBounded: boolean;
   domain?: Value;
   getSizeCode?: () => string;
+  getSetCode?: () => string | undefined;
 }
 
 interface StateFunctionBindings {
@@ -3832,7 +3839,12 @@ const getConstantBound = (program: Program, elements: Value[], isBounded = true)
       elements.map((inner) => toPlain(inner, element, program.plains)),
     ),
   );
-  return { element, header: (name) => getIndexedLoop(program, name, getCode()), isBounded };
+  return {
+    element,
+    header: (name) => getIndexedLoop(program, name, getCode()),
+    isBounded,
+    getSetCode: () => undefined,
+  };
 };
 
 // TLC's SubsetValue#elements enumerates the subsets in normalized order.
@@ -4081,6 +4093,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       : {
           ...loop,
           header: (name) => `${getDeclarationHeader(program, names)}${loop.header(name)}`,
+          getSetCode: undefined,
         };
   }
   // TLC enumerates a set of records with its fields in TLC's order of names, the last one varying fastest.
@@ -4133,6 +4146,8 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         return `for (let ${name} = ${low.emit()}, ${end} = ${name} + H.intervalSize(${name}, ${high.emit()}); ${name} < ${end}; ${name}++)`;
       },
       isBounded: false,
+      getSetCode: () =>
+        isInfallible(low) && isInfallible(high) ? undefined : `${low.emit()}, ${high.emit()}`,
     };
   }
   if (
@@ -4237,7 +4252,11 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   });
   const name = getName(program, "l");
   target.names.push({ name, value });
-  return getSetBound(program, { type: value.type, emit: () => getLazyCode(name) }, true);
+  return getSetBound(
+    program,
+    { type: value.type, emit: () => getLazyCode(name), isInfallible: () => isInfallible(value) },
+    true,
+  );
 };
 
 const isNameOrLiteral = (expression: Expression) =>
@@ -4422,7 +4441,22 @@ const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLo
   element: getSetElement(set),
   header: (name: string) => getSetHeader(program, set, name),
   isBounded,
+  getSetCode: () => (isInfallible(set) ? undefined : set.emit()),
 });
+
+// TLC evaluates every bound before it enumerates the first, so one after an empty set can still fail.
+const getInnerSetsHeader = (program: Program, inner: readonly SetLoop[]) => {
+  const codes = inner.flatMap((loop) => {
+    if (loop.domain !== undefined) return [];
+    const code = loop.getSetCode
+      ? loop.getSetCode()
+      : `(() => { ${loop.header(getName(program, "q"))} return; })()`;
+    return code === undefined ? [] : [code];
+  });
+  if (codes.length === 0) return "";
+  const pass = getName(program, "o");
+  return `for (let ${pass} = (${codes.join(", ")}, true); ${pass}; ${pass} = false) `;
+};
 
 const compileKeys = (target: Compiled): Compiled | undefined => {
   const map = expectMap(target.type);
@@ -4549,12 +4583,14 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
 // TLC enumerates the bounds of an action's \E with the first varying fastest.
 const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstFastest = false) => {
   const loops: (SetLoop & { name: string })[] = [];
+  const sets: SetLoop[] = [];
   const scope = bounds.reduce<TierScope>((current, bound) => {
     const loop = compileBound(
       program,
       bound.set,
       isFirstFastest ? frame : { ...frame, scope: current },
     );
+    sets.push(loop);
     const name = getName(program, "q");
     const pattern = bound.pattern;
     if (pattern.kind === "Name") {
@@ -4580,7 +4616,7 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     isAction: isFirstFastest,
   };
   const getHeaders = () =>
-    `${getDeclarationHeader(program, loop.names)}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
+    `${getDeclarationHeader(program, loop.names)}${getInnerSetsHeader(program, isFirstFastest ? sets.slice(0, -1) : sets.slice(1))}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
   return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
 };
 
@@ -5518,10 +5554,12 @@ const compileMembership = (
     isBuiltin(program, frame, setExpression.operator, "UNION")
   ) {
     const images = setExpression.args[0];
+    const item = getName(program, "e");
+    const named = { type: element.type, emit: () => item };
     // TLC builds each set of {e : v \in T} before it tests any, and enumerates each to normalize them.
     if (images.kind === "SetMap" && !hoisted) {
       const bounds = compileBounds(program, images.bounds, frame);
-      const test = compileMembership(program, element, images.expression, {
+      const test = compileMembership(program, named, images.expression, {
         ...frame,
         scope: bounds.scope,
         isEnumerated: true,
@@ -5530,7 +5568,7 @@ const compileMembership = (
       return {
         type: createBool(),
         emit: () =>
-          `(() => { let ${found} = false; ${bounds.getHeaders()} { if (${test.emit()}) ${found} = true; } return ${found}; })()`,
+          `((${item}) => { let ${found} = false; ${bounds.getHeaders()} { if (${test.emit()}) ${found} = true; } return ${found}; })(${element.emit()})`,
       };
     }
     const innerSets = hoistValue(
@@ -5541,13 +5579,14 @@ const compileMembership = (
       hoisted,
     );
     const name = getName(program, "u");
-    const test = compileSetMembership(program, element, {
+    const test = compileSetMembership(program, named, {
       type: getSetElement(innerSets),
       emit: () => name,
     });
     return {
       type: createBool(),
-      emit: () => `(${innerSets.emit()}).some((${name}) => ${test.emit()})`,
+      emit: () =>
+        `((${item}) => (${innerSets.emit()}).some((${name}) => ${test.emit()}))(${element.emit()})`,
     };
   }
   if (hoisted || frame.isCompiledTwice || !isFilter(program, setExpression, frame)) {
@@ -6565,10 +6604,16 @@ const compileBuiltin = (
           : `${getComparerHelperCode(program, type.keys.element, "combine")}(${left.emit()}, ${right.emit()})`,
     };
   }
-  // TLC fails when the condition of an Assert is false, and only then evaluates its message.
   if (operator === "Assert" && args.length === 2) {
     const condition = expectBool(compileValue(program, args[0], frame));
-    return { type: createBool(), emit: () => `((${condition.emit()}) || H.deopt())` };
+    const message = compileValue(program, args[1], frame);
+    return {
+      type: createBool(),
+      emit: () =>
+        isInfallible(message)
+          ? `((${condition.emit()}) || H.deopt())`
+          : `((${condition.emit()}) ? ((${message.emit()}), true) : H.deopt())`,
+    };
   }
   if (operator === "SelectSeq" && args.length === 2) {
     const sequence = compileValue(program, args[0], frame);
@@ -7243,7 +7288,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       return {
         type: { kind: "Set", element: tuple },
         emit: () => {
-          const headers = loops.map((loop) => loop.header(loop.name)).join(" ");
+          const headers = `${getInnerSetsHeader(program, loops.slice(1))}${loops.map((loop) => loop.header(loop.name)).join(" ")}`;
           const code = writeSequence(
             program,
             tuple,

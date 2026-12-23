@@ -53,6 +53,7 @@ export const solveGoal = (manager: AstManager, forms: number[], params: KernelPa
     context.addTheoryAssumptions(theoryAssumptions);
     const result =
       theoryAssumptions.length === 0 ? context.check() : context.checkResearching(asserted, []);
+    for (const assumption of theoryAssumptions) manager.decRef(assumption);
     manager.limit.release();
     return { result, context, asserted };
   } catch (error) {

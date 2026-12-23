@@ -2085,6 +2085,31 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ]);
   });
 
+  it.each([
+    ["(assert (= 1.0 (fp.to_real (fp.div RTZ f f))))", 16871, "(_ +zero 2 3)", "(_ NaN 2 3)"],
+    ["(assert (> (fp.to_real (fp.mul RTP f g)) 2.0))", 14274, "(_ NaN 2 3)", "(_ +zero 2 3)"],
+  ])("takes Z3's steps to solve %s", (assertion, steps, first, second) => {
+    expect(
+      run([
+        "(declare-const f (_ FloatingPoint 2 3))",
+        "(declare-const g (_ FloatingPoint 2 3))",
+        assertion,
+        "(check-sat-using smt)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      `(:rlimit ${steps})`,
+      [
+        "(",
+        `  (define-fun f () (_ FloatingPoint 2 3)\n    ${first})`,
+        `  (define-fun g () (_ FloatingPoint 2 3)\n    ${second})`,
+        ")",
+      ].join("\n"),
+    ]);
+  });
+
   it("orders div0 and mod0 in a model by the hashes of their declarations", () => {
     expect(
       run([

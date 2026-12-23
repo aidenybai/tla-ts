@@ -401,61 +401,42 @@ export const mapAccumulate = <State, Item, Result>(
   return [final, results];
 };
 
-interface MappedPrefix<State> {
-  state: State;
-  hyp: Hyp | undefined;
-  firstKey: Hyp | undefined;
-  firstNext: MappedPrefix<State> | undefined;
-  next: WeakMap<Hyp, MappedPrefix<State>> | undefined;
-}
-
 export const createContextMap = <State>(
   initial: State,
   step: (state: State, input: Hyp, key: Hyp) => [State, Hyp | undefined],
 ) => {
-  const empty: MappedPrefix<State> = {
-    state: initial,
-    hyp: undefined,
-    firstKey: undefined,
-    firstNext: undefined,
-    next: undefined,
-  };
+  let lastKeys: readonly Hyp[] = [];
+  let lastStates: State[] = [];
+  let lastHyps: (Hyp | undefined)[] = [];
   return (keys: Hyp[], inputs = keys) => {
-    let prefix = empty;
     const count = keys.length;
+    const shared = Math.min(count, lastKeys.length);
+    let kept = 0;
+    while (kept < shared && keys[kept] === lastKeys[kept]) kept++;
+    const states: State[] = [];
+    const hyps: (Hyp | undefined)[] = [];
+    states.length = count;
+    hyps.length = count;
     const context: Hyp[] = [];
+    let state = initial;
     for (let index = 0; index < count; index++) {
-      const key = keys[index];
-      if (prefix.firstKey === key) {
-        prefix = prefix.firstNext as MappedPrefix<State>;
-        if (prefix.hyp !== undefined) context.push(prefix.hyp);
-        continue;
-      }
-      const known = prefix.next?.get(key);
-      if (known !== undefined) {
-        prefix = known;
-        if (prefix.hyp !== undefined) context.push(prefix.hyp);
-        continue;
-      }
-      const [state, hyp] = step(prefix.state, inputs[index], key);
-      const mapped: MappedPrefix<State> = {
-        state,
-        hyp,
-        firstKey: undefined,
-        firstNext: undefined,
-        next: undefined,
-      };
-      if (prefix.firstKey === undefined) {
-        prefix.firstKey = key;
-        prefix.firstNext = mapped;
+      let hyp: Hyp | undefined;
+      if (index < kept) {
+        state = lastStates[index];
+        hyp = lastHyps[index];
       } else {
-        if (prefix.next === undefined) prefix.next = new WeakMap();
-        prefix.next.set(key, mapped);
+        const mapped = step(state, inputs[index], keys[index]);
+        state = mapped[0];
+        hyp = mapped[1];
       }
-      prefix = mapped;
+      states[index] = state;
+      hyps[index] = hyp;
       if (hyp !== undefined) context.push(hyp);
     }
-    return { state: prefix.state, context };
+    lastKeys = keys;
+    lastStates = states;
+    lastHyps = hyps;
+    return { state, context };
   };
 };
 

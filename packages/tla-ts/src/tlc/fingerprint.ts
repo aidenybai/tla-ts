@@ -1301,7 +1301,7 @@ const toFingerprintedSet = (value: ObjectValue) => {
 };
 
 interface FpSlotPlan {
-  readonly located: readonly number[] | Int32Array;
+  readonly located: Int32Array;
   readonly count: number;
   // Flat 5-int stride per entry: [edgeOffset, isObjRef, oldInt, tailBytes, lastTarget]
   readonly data: Int32Array;
@@ -1310,14 +1310,11 @@ interface FpSlotPlan {
   lastLow: number;
 }
 
-const areSameLocatedArr = (
-  a: readonly number[] | Int32Array,
-  b: readonly number[] | Int32Array,
-): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
+const areSameLocatedArr = (left: Int32Array, right: Int32Array): boolean => {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false;
   }
   return true;
 };
@@ -1382,7 +1379,7 @@ const PLAN_WALK_BASE_POS = new Int32Array(64);
 const buildFpSlotPlan = (
   src: FunctionValue,
   srcByteLen: number,
-  located: readonly number[] | Int32Array,
+  located: Int32Array,
 ): FpSlotPlan | null => {
   let entryCount = 0;
   for (let offset = 0; offset < located.length; offset += 2 + located[offset + 1]) {

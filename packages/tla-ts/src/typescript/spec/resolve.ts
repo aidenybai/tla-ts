@@ -18,6 +18,11 @@ const NODE_OPTIONS: ts.CompilerOptions = {
   moduleResolution: ts.ModuleResolutionKind.NodeNext,
 };
 
+const EXTENSIONLESS_RESOLUTIONS = new Set<ts.ModuleResolutionKind | undefined>([
+  ts.ModuleResolutionKind.Bundler,
+  ts.ModuleResolutionKind.Node10,
+]);
+
 const BUNDLER_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"];
 
 const RESOLVER_URL = "file:///tla-ts-resolve.mjs";
@@ -756,7 +761,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
         : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
     if (
       !isRequire &&
-      options.moduleResolution === ts.ModuleResolutionKind.Bundler &&
+      EXTENSIONLESS_RESOLUTIONS.has(options.moduleResolution) &&
       withNode?.file === undefined &&
       typeScriptModule?.isExternalLibraryImport === false &&
       (named !== undefined ||
