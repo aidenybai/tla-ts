@@ -4784,6 +4784,36 @@ export const getSubsetBaseSize = (
   return getCardinality(base, version, charges);
 };
 
+// TLC's SubsetValue#elements sizes S before it converts it.
+export const convertSubsetBase = (
+  value: SubsetValue,
+  charges: ChargeTable | undefined,
+): SubsetValue => {
+  const size = getSubsetBaseSize(value, undefined, charges);
+  if (!isSetValue(value.base)) return value;
+  const base = size === 0 ? createSortedSet([]) : toSetEnumLikeTlc(value.base);
+  return { ...value, base, enumerated: undefined };
+};
+
+export const shareSubsetBase = (value: Value, charges?: ChargeTable) => {
+  if (
+    typeof value !== "object" ||
+    value.kind !== "Subset" ||
+    value.enumerated !== undefined ||
+    (charges ? value.cost?.charges === undefined : !hasObservedPass(value.base))
+  ) {
+    return value;
+  }
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const shared = convertSubsetBase(value, charges);
+  sets?.pop();
+  return shared;
+};
+
+const shareSubsetBases = (values: Value[], charges: ChargeTable) =>
+  values.map((value) => shareSubsetBase(value, charges));
+
 const getSubsetBase = (value: SubsetValue) => {
   if (getSubsetBaseSize(value) === 0) return [];
   if (!isSetValue(value.base)) throw createAttemptError(describeUnenumerableSubsetBase, value);
@@ -5075,8 +5105,10 @@ export const getStreamedSize = (set: Value): number | undefined => {
 const isStreamedPastBound = (set: Value) => (getStreamedSize(set) ?? 0) > getMaximumSetSize();
 
 // TLC streams SUBSET S into a product it collects, so the product fails past -maxSetSize before SUBSET S overflows.
-const getCollectedComponent = (set: Value) =>
-  getLazySubsets(set, getMaximumSetSize()) ?? getUnboundedElements(set);
+const getCollectedComponent = (set: Value) => {
+  const shared = shareSubsetBase(set);
+  return getLazySubsets(shared, getMaximumSetSize()) ?? getUnboundedElements(shared);
+};
 
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 
@@ -5639,11 +5671,12 @@ const openPart = (value: Value): ElementStream => {
   if (value.kind === "Subset" && value.enumerated) {
     return { kind: "List", elements: value.enumerated.elements, position: 0 };
   }
-  if (value.kind === "Subset" && isStreamedPastBound(value)) {
-    const subsets = getLazySubsets(value, getMaximumSetSize());
+  const shared = shareSubsetBase(value);
+  if (value.kind === "Subset" && isStreamedPastBound(shared)) {
+    const subsets = getLazySubsets(shared, getMaximumSetSize());
     if (subsets) return { kind: "Subsets", subsets, position: 0 };
   }
-  return openListPart(value);
+  return openListPart(shared);
 };
 
 const openListPart = (value: Value): ElementStream => {
@@ -5825,7 +5858,6 @@ export interface ChargeTable {
     convert: (value: Value, isSortedRead: boolean) => SetValue,
     isSortedRead: boolean,
   ) => SetValue;
-  chargeSubsetElements: (set: SubsetValue) => void;
   chargeIsEmpty: (set: Value) => void;
   isFinite: (set: Value) => boolean;
 }
@@ -5931,6 +5963,11 @@ const hasUnsizedOperation = (value: Value): boolean => {
     case "RecordSet":
     case "ProductSet":
       return isUnkeptProduct(value) && hasUnsizedComponent(value);
+    case "Subset":
+      return (
+        value.cost?.charges !== undefined &&
+        (isPredicated(value.base) || hasUnsizedOperation(value.base))
+      );
     default:
       return false;
   }
@@ -6116,13 +6153,11 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
     sets?.pop();
     return stream;
   }
-  if (typeof value === "object" && value.kind === "Subset" && value.cost?.node !== undefined) {
-    if (value.cost.charges === undefined) {
-      return { kind: "ChargedLeaf", node: value.cost.node, part: openPart(value) };
-    }
-    charges.chargeSubsetElements(value);
+  const isSubset = typeof value === "object" && value.kind === "Subset";
+  if (isSubset && value.cost?.node !== undefined && value.cost.charges === undefined) {
+    return { kind: "ChargedLeaf", node: value.cost.node, part: openPart(value) };
   }
-  const part = openPart(value);
+  const part = openPart(isSubset && value.cost ? convertSubsetBase(value, charges) : value);
   return node === undefined ? { kind: "Plain", part } : { kind: "ChargedLeaf", node, part };
 };
 
@@ -6793,6 +6828,8 @@ const someOpenedElement = (
     }
   }
   if (value.kind === "Subset" && value.enumerated === undefined) {
+    const shared = shareSubsetBase(value);
+    if (shared !== value) return someOpenedElement(shared, undefined, visit, collected);
     const size = getSubsetBaseSize(value);
     if (
       size > MAXIMUM_BUILT_SUBSET_BASE ||
@@ -7840,11 +7877,14 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (!isSetValue(value.domain)) {
       throw new TlaEvaluationError("The domains of formal parameters must be enumerable.");
     }
-    const domains = getLazyParameterDomains(value);
-    if (domains) checkParametersEnumerable(domains);
+    const parameters = getLazyParameterDomains(value);
+    if (parameters) checkParametersEnumerable(parameters);
+    const domains = model && parameters ? shareSubsetBases(parameters, model.charges) : parameters;
     const drained =
       model && !domains ? drainObservedDomain(model.charges, value.domain) : undefined;
-    const domain = drained ?? (domains ? [] : getFunctionDomain(value.domain, false));
+    const source =
+      domains || drained ? value.domain : shareSubsetBase(value.domain, model?.charges);
+    const domain = drained ?? (domains ? [] : getFunctionDomain(source, false));
     const copy = isLazyFunctionCopy(value) ? value : undefined;
     const copies = copy && getLazyFunctionCopies(copy);
     let drawn = 0;
@@ -7861,7 +7901,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
         });
         value.enumerated = sortLikeFcnRcdValue([...domain], range);
       } else {
-        value.enumerated = createConstructedFunction(value.domain, domain, domain.map(applyAt));
+        value.enumerated = createConstructedFunction(source, domain, domain.map(applyAt));
       }
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
@@ -7869,19 +7909,14 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
         model?.chargeConstruction(
           model.charges,
           model.node,
-          domains ?? [value.domain],
+          domains ?? [source],
           domain.length,
           drawn,
         );
       throw error;
     }
     if (!drained) {
-      model?.chargeConstruction(
-        model.charges,
-        model.node,
-        domains ?? [value.domain],
-        domain.length,
-      );
+      model?.chargeConstruction(model.charges, model.node, domains ?? [source], domain.length);
     } else if (model && model.node >= 0) {
       model.charges.secondary[model.node] += domain.length;
     }

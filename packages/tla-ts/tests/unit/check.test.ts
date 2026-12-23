@@ -22551,12 +22551,61 @@ Next == /\\ x = 0
         "line 4, col 63 to line 4, col 67 of module M: 1",
       ],
     ],
+    [
+      "\\A q \\in SUBSET ({w \\in SUBSET {1} : w # {2}} \\cup {{2}}) : TRUE",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 81 of module M: 1",
+        "|line 4, col 78 to line 4, col 81 of module M: 8",
+        "|line 4, col 27 to line 4, col 74 of module M: 1",
+        "||line 4, col 35 to line 4, col 73 of module M: 1",
+        "|||line 4, col 35 to line 4, col 62 of module M: 1:2",
+        "||||line 4, col 55 to line 4, col 61 of module M: 2",
+        "||||line 4, col 42 to line 4, col 51 of module M: 1",
+        "|||line 4, col 69 to line 4, col 73 of module M: 1:11",
+        "||||line 4, col 70 to line 4, col 72 of module M: 1",
+      ],
+    ],
+    [
+      "\\A q \\in SUBSET [a : {w \\in SUBSET {1} : w # {2}}] : TRUE",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 74 of module M: 1",
+        "|line 4, col 71 to line 4, col 74 of module M: 4",
+        "|line 4, col 27 to line 4, col 67 of module M: 1",
+        "||line 4, col 34 to line 4, col 67 of module M: 1:4",
+        "|||line 4, col 39 to line 4, col 66 of module M: 1:9",
+        "||||line 4, col 59 to line 4, col 65 of module M: 3",
+        "||||line 4, col 46 to line 4, col 55 of module M: 1",
+      ],
+    ],
+    [
+      "(SUBSET [{1} -> {w \\in SUBSET {1} : w # {2}}]) \\subseteq {{}}",
+      [
+        "line 4, col 18 to line 4, col 78 of module M: 1",
+        "|line 4, col 19 to line 4, col 62 of module M: 1",
+        "||line 4, col 26 to line 4, col 62 of module M: 1:4",
+        "|||line 4, col 27 to line 4, col 29 of module M: 1",
+        "|||line 4, col 34 to line 4, col 61 of module M: 1:9",
+        "||||line 4, col 54 to line 4, col 60 of module M: 3",
+        "||||line 4, col 41 to line 4, col 50 of module M: 1",
+        "|line 4, col 75 to line 4, col 78 of module M: 1",
+      ],
+    ],
   ])("counts what TLC draws from a set over a set operation in %s", async (predicate, expected) => {
     const lines = await getCoverageLines(
       `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
       "INIT Init\nNEXT Next",
     );
     expect(lines?.[0]).toEqual(expected);
+  });
+
+  it("compares a SUBSET of 33 elements under -coverage without sizing it, like TLC", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0 /\\ ~((SUBSET (1..33)) \\subseteq {{}})\nNext == x' = x\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual(["line 4, col 9 to line 4, col 51 of module M: 1"]);
   });
 
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {

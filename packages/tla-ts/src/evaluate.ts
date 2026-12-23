@@ -147,6 +147,7 @@ import {
   getLazySubsetAt,
   getLazySubsetCount,
   getLazySubsets,
+  shareSubsetBase,
   getStreamedElements,
   getValueNode,
   hasSetCost,
@@ -1053,13 +1054,15 @@ const getEnumeratedElements = (
 ) => {
   checkEnumerable(set, expression, version);
   if (typeof set === "object" && set.kind === "Interval") return getIntervalElements(set);
-  return getLazySubsets(set) ?? getNormalizedSetElements(set, isBounded);
+  const shared = shareSubsetBase(set);
+  return getLazySubsets(shared) ?? getNormalizedSetElements(shared, isBounded);
 };
 
 export const getContextElements = (set: Value, expression: Expression, version: TlcVersion) => {
   if (version !== "1.7.4") return getEnumeratedElements(set, expression, version);
   checkEnumerable(set, expression, version);
-  return getLazySubsets(set) ?? getStreamedElements(set);
+  const shared = shareSubsetBase(set);
+  return getLazySubsets(shared) ?? getStreamedElements(shared);
 };
 
 // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
@@ -1231,8 +1234,8 @@ export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Co
     bounds,
     (set) => evaluate(set, context),
     (value, set) =>
-      getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", () =>
-        getQuantifierElements(value, set, version),
+      getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", (bound) =>
+        getQuantifierElements(bound, set, version),
       ),
   );
 };
@@ -5349,8 +5352,8 @@ const compileSetComprehension = (
     return (context) => {
       const base = evaluateSet(context);
       normalizeChoices(base, expression);
-      const bound = getChargedBound(coverage, base, "Normalized", () =>
-        getNormalizedElements(base, set, context.environment.runtime.version),
+      const bound = getChargedBound(coverage, base, "Normalized", (value) =>
+        getNormalizedElements(value, set, context.environment.runtime.version),
       );
       return choose(context, bound.elements, createBoundEnumerator(coverage, bound));
     };
