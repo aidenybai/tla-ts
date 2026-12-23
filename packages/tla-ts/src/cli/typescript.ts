@@ -55,9 +55,9 @@ import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
-import type { EndlessInstance } from "../typescript/spec/instances";
+import type { LimitedInstance } from "../typescript/spec/instances";
 import type { ServiceVariables } from "../typescript/spec/linearize";
-import type { EndlessClasses } from "../typescript/spec/model";
+import type { LimitedClasses } from "../typescript/spec/model";
 
 interface NodeWarning {
   message: string;
@@ -75,7 +75,7 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
-  endlessClasses?: EndlessClasses;
+  limitedClasses?: LimitedClasses;
   serviceVariables?: ServiceVariables;
   callLimit?: number;
 }
@@ -221,8 +221,8 @@ export const getGithubAnnotations = (checked: CheckedFile, directory: string) =>
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
 
-export const isEndlessStop = (message: string, endless: EndlessClasses) =>
-  getAssertText(message) === endless.stop;
+export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
+  getAssertText(message) === limited.stop;
 
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);
@@ -628,7 +628,7 @@ interface EntryOptions {
   calls?: number;
   heldExports?: ReadonlyMap<number, string>;
   isLowerable?: boolean;
-  endlessInstances?: ReadonlyMap<string, EndlessInstance>;
+  limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   isBounded?: boolean;
 }
 
@@ -637,7 +637,7 @@ const isEntryCacheAllowed = (options: EntryOptions) =>
   !hasNodeFlags() &&
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
-  options.endlessInstances === undefined &&
+  options.limitedInstances === undefined &&
   (options.heldExports === undefined || options.heldExports.size === 0);
 
 const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>
@@ -1151,7 +1151,7 @@ const compileJsTlaEntry = async (
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
     isLowered: !model.isScript && model.isLowered,
-    endlessClasses: model.isScript ? undefined : model.endlessClasses,
+    limitedClasses: model.isScript ? undefined : model.limitedClasses,
   };
 };
 

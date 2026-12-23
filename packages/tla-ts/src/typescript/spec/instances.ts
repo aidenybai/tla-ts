@@ -16,8 +16,8 @@ export interface ClassInstance {
   parameters: InstanceParameter[];
 }
 
-export interface EndlessInstance {
-  growth: string;
+export interface LimitedInstance {
+  growth: string | undefined;
   states: number;
 }
 
