@@ -8,6 +8,7 @@ import { getDefinitionNameTable } from "./lazy-body";
 import { isImpure, type Environment, type State } from "./evaluate";
 import { fingerprintModelState, getStateHash, isSameState } from "./fingerprints";
 import { isSkippedComparison, type LiveSource } from "./liveness-checker";
+import { runWithScratchFiles } from "./scratch-files";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
 import type { Successor } from "./successors";
@@ -866,7 +867,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const registers = new Map(runtime.registers);
     const namedRegisters = new Map(runtime.namedRegisters);
     const properties = new Map(runtime.properties);
-    const steps = runtime.runWithNewRandom(() => {
+    const rebuildSteps = () => {
       const rebuiltInitial = captureOutput(() =>
         isReducing || isImpure(environment)
           ? runtime.runWithCurrentState(undefined, () =>
@@ -897,7 +898,8 @@ export const createTraceBuilder = (context: TraceContext) => {
         innerSteps.push(successor);
       }
       return innerSteps;
-    });
+    };
+    const steps = runWithScratchFiles(runtime.files, () => runtime.runWithNewRandom(rebuildSteps));
     runtime.registers = registers;
     runtime.namedRegisters = namedRegisters;
     runtime.properties = properties;
