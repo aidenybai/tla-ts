@@ -234,6 +234,11 @@ export class Derive {
   }
 
   isNullable(regex: number): number {
+    const outer = this.manager.beginTemporaries();
+    return this.manager.leaveTemporaries(outer, this.mkNullable(regex));
+  }
+
+  private mkNullable(regex: number): number {
     const manager = this.manager;
     const bool = this.bool;
     const isRe = manager.isReSort(manager.sorts[regex]);
@@ -329,7 +334,8 @@ export class Derive {
     if (cached !== undefined) return cached;
     if (this.depth >= MAX_DEPTH) return this.mkStuckDerivative(regex);
     this.depth++;
-    const result = this.deriveCore(regex);
+    const outer = this.manager.beginTemporaries();
+    const result = this.manager.leaveTemporaries(outer, this.deriveCore(regex));
     this.depth--;
     setPair(this.caches[this.kind], this.element, regex, result);
     this.trail.push(this.element);
@@ -595,6 +601,7 @@ export class Derive {
 
   private mkCore(op: number, first: number, second: number): number {
     const pathExpr = this.pathExpr;
+    const manager = this.manager;
     const cache =
       op === OP_RE_UNION
         ? this.unionCaches[this.kind]
@@ -603,6 +610,7 @@ export class Derive {
           : this.xorCaches[this.kind];
     const cached = getTriple(cache, first, second, pathExpr);
     if (cached !== undefined) return cached;
+    const outer = manager.beginTemporaries();
     const apply = (left: number, right: number) =>
       op === OP_RE_UNION
         ? this.mkUnion(left, right)
@@ -621,6 +629,7 @@ export class Derive {
           : op === OP_RE_INTERSECT
             ? this.mkInterCore(first, second)
             : this.re.mkXor0(first, second);
+    manager.leaveTemporaries(outer, result);
     setTriple(cache, first, second, pathExpr, result);
     this.trail.push(first);
     this.trail.push(second);
@@ -640,7 +649,7 @@ export class Derive {
     if (isReEmpty(manager, second)) return first;
     if (first === second) return first;
     if (isFullSeq(manager, first) || isFullSeq(manager, second)) return mkFullSeq(manager, sort);
-    const elements: number[] = [];
+    const elements = new RefVector(manager);
     const todo = [second, first];
     for (let expr = todo.pop(); expr !== undefined; expr = todo.pop()) {
       if (isReBinary(manager, expr, OP_RE_UNION)) {
@@ -648,27 +657,40 @@ export class Derive {
         continue;
       }
       if (isReEmpty(manager, expr)) continue;
-      if (isFullSeq(manager, expr)) return mkFullSeq(manager, sort);
+      if (isFullSeq(manager, expr)) {
+        elements.reset();
+        return mkFullSeq(manager, sort);
+      }
       this.addUnionElement(elements, expr);
     }
-    if (elements.length === 0) return mkReEmpty(manager, sort);
-    let result = elements[0];
-    for (let index = 1; index < elements.length; index++)
-      result = this.re.mkUnion(result, elements[index]);
+    if (elements.size === 0) return mkReEmpty(manager, sort);
+    let result = elements.items[0];
+    manager.incRef(result);
+    for (let index = 1; index < elements.size; index++) {
+      const outer = manager.beginScope();
+      result = assign(manager, result, this.re.mkUnion(result, elements.items[index]));
+      manager.endTemporaries(outer);
+    }
+    elements.reset();
+    manager.releaseLater(result);
     return result;
   }
 
-  private addUnionElement(elements: number[], input: number) {
+  private addUnionElement(elements: RefVector, input: number) {
     const manager = this.manager;
     let element = input;
+    manager.incRef(element);
     let isChanged = true;
     while (isChanged) {
       isChanged = false;
-      for (let index = 0; index < elements.length; index++) {
-        const other = elements[index];
-        if (other === element || this.re.isSubset(element, other)) return;
+      for (let index = 0; index < elements.size; index++) {
+        const other = elements.items[index];
+        if (other === element || this.re.isSubset(element, other)) {
+          manager.decRef(element);
+          return;
+        }
         if (this.re.isSubset(other, element)) {
-          elements[index] = elements[elements.length - 1];
+          elements.set(index, elements.items[elements.size - 1]);
           elements.pop();
           isChanged = true;
           break;
@@ -681,17 +703,19 @@ export class Derive {
           const [condition, firstThen, firstElse] = manager.getArgs(element);
           const secondThen = manager.getArg(other, 1);
           const secondElse = manager.getArg(other, 2);
-          elements[index] = elements[elements.length - 1];
+          elements.set(index, elements.items[elements.size - 1]);
           elements.pop();
+          const outer = manager.beginTemporaries();
           const thenUnion = this.mkUnion(firstThen, secondThen);
           const elseUnion = this.mkUnion(firstElse, secondElse);
-          element = this.mkIte(condition, thenUnion, elseUnion);
+          element = assign(manager, element, this.mkIte(condition, thenUnion, elseUnion));
+          manager.endTemporaries(outer);
           isChanged = true;
           break;
         }
       }
     }
-    elements.push(element);
+    elements.pushOwned(element);
   }
 
   private mkInter(first: number, second: number): number {
@@ -727,7 +751,8 @@ export class Derive {
     const cache = this.complementCaches[this.kind];
     const cached = getPair(cache, regex, pathExpr);
     if (cached !== undefined) return cached;
-    const result = this.mkComplementCore(regex);
+    const outer = this.manager.beginTemporaries();
+    const result = this.manager.leaveTemporaries(outer, this.mkComplementCore(regex));
     setPair(cache, regex, pathExpr, result);
     this.trail.push(regex);
     this.trail.push(pathExpr);
@@ -771,7 +796,8 @@ export class Derive {
     const cache = this.concatCaches[this.kind];
     const cached = getPair(cache, derivative, tail);
     if (cached !== undefined) return cached;
-    const result = this.mkDerivConcatCore(derivative, tail);
+    const outer = this.manager.beginTemporaries();
+    const result = this.manager.leaveTemporaries(outer, this.mkDerivConcatCore(derivative, tail));
     setPair(cache, derivative, tail, result);
     this.trail.push(derivative);
     this.trail.push(tail);
@@ -1198,8 +1224,10 @@ export class Derive {
     const manager = this.manager;
     let decomposed = this.decomposeIte(regex);
     if (decomposed === undefined) {
+      const outer = manager.beginTemporaries();
       const cleaned = this.cleanLeaf(regex);
       manager.incRef(cleaned);
+      manager.endTemporaries(outer);
       decomposed = this.decomposeIte(cleaned);
       if (decomposed === undefined && !isReEmpty(manager, cleaned)) {
         result.push(this.pathExpr);
@@ -1234,8 +1262,10 @@ export class Derive {
     const cached = cache.cofactors.get(regex);
     if (cached !== undefined) return cached;
     const cofactors = new RefVector(this.manager);
+    const outer = this.manager.beginTemporaries();
     if (mode === TRANSITION_LIGHT_ANTIMIROV) this.lightAntDerivativeCofactors(regex, cofactors);
     else this.derivativeCofactors(regex, cofactors);
+    this.manager.endTemporaries(outer);
     cache.insert(regex, cofactors);
     return cofactors;
   }

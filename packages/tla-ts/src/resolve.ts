@@ -1284,9 +1284,8 @@ const resolveDefinition = (
   } else if (
     current &&
     definition.kind === "Operator" &&
-    // Deviation from SANY: Generator#processOperator compares only the last parameter's arity with the RECURSIVE declaration's.
-    (current.arity !== definition.params.length ||
-      definition.params.some((param) => param.arity > 0))
+    // SANY checks only the last parameter's arity here, and Apalache.tla relies on it.
+    (current.arity !== definition.params.length || (definition.params.at(-1)?.arity ?? 0) > 0)
   ) {
     report(
       `Definition of ${resolveSynonym(name)} has different arity than its RECURSIVE declaration.`,

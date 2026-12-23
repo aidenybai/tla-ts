@@ -70,6 +70,7 @@ import { mkBvApp } from "./bv-decl-plugin";
 import { getCompositeHash } from "./hash";
 import { ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
+import { RefVector } from "./ref-vector";
 import type { Rewrite } from "./rewriter-tpl";
 import {
   getConcat,
@@ -111,16 +112,6 @@ const NON_LIFTING_OPS = new Set([
 ]);
 
 export type Result = number | Rewrite | undefined;
-
-interface SeqPair {
-  left: number[];
-  right: number[];
-}
-
-export interface EqPair {
-  left: number;
-  right: number;
-}
 
 interface MinLength {
   isBounded: boolean;
@@ -187,6 +178,9 @@ const isSameBag = (first: Map<number, number>, second: Map<number, number>) =>
 
 export class SeqRewriter {
   readonly re: ReRewriter;
+  private elements: RefVector;
+  private lhs: RefVector;
+  private rhs: RefVector;
 
   constructor(
     private manager: AstManager,
@@ -195,9 +189,15 @@ export class SeqRewriter {
     bool?: BoolRewriter,
   ) {
     this.re = new ReRewriter(manager, this, mkRewriter, bool);
+    this.elements = new RefVector(manager);
+    this.lhs = new RefVector(manager);
+    this.rhs = new RefVector(manager);
   }
 
   release() {
+    this.rhs.reset();
+    this.lhs.reset();
+    this.elements.reset();
     this.re.release();
   }
 
@@ -526,18 +526,32 @@ export class SeqRewriter {
       );
   }
 
+  private pushConcat(expr: number, result: RefVector) {
+    const size = result.size;
+    getConcat(this.manager, expr, result.items);
+    result.holdFrom(size);
+  }
+
+  private pushConcatUnits(expr: number, result: RefVector) {
+    const size = result.size;
+    getConcatUnits(this.manager, expr, result.items);
+    result.holdFrom(size);
+  }
+
   private mkSeqLength(seq: number): Result {
-    const elements = getConcat(this.manager, seq, []);
+    const elements = this.elements;
+    elements.reset();
+    this.pushConcat(seq, elements);
     let length = 0;
-    const unbounded: number[] = [];
-    for (const element of elements) {
+    let count = 0;
+    for (const element of elements.items) {
       const minLength = this.getMinLength([element]);
       if (minLength.isBounded) length += minLength.length;
-      else unbounded.push(element);
+      else elements.set(count++, element);
     }
-    if (unbounded.length === 0) return this.mkInt(length);
-    if (unbounded.length !== elements.length || unbounded.length !== 1) {
-      const lengths = unbounded.map((element) => this.mkLength(element));
+    if (count === 0) return this.mkInt(length);
+    if (count !== elements.size || count !== 1) {
+      const lengths = elements.items.slice(0, count).map((element) => this.mkLength(element));
       if (length !== 0) lengths.push(this.mkInt(length));
       return rewrite(this.mkAddOf(lengths), BR_REWRITE2);
     }
@@ -940,9 +954,9 @@ export class SeqRewriter {
     if (seqUnits.length === 0) return rewrite(this.mkIsEmpty(other), BR_REWRITE2);
     const maxLength = this.getMaxLength(seq);
     if (maxLength.isBounded && maxLength.length <= 1n) {
-      const isEmpty = this.mkIsEmpty(other);
+      const isEqual = this.mkEq(seq, other);
       return rewrite(
-        manager.mkApp(OP_OR, [isEmpty, this.mkEq(seq, other)], SORT_BOOL),
+        manager.mkApp(OP_OR, [this.mkIsEmpty(other), isEqual], SORT_BOOL),
         BR_REWRITE2,
       );
     }
@@ -1044,7 +1058,9 @@ export class SeqRewriter {
     if (lengths.length === 0 && offset.value < 0n) return this.mkEmpty(sort);
     if (lengths.length === 0 && this.isApp(seq, OP_SEQ_AT, 2))
       return offset.value > 0n ? this.mkEmpty(sort) : seq;
-    const units = getConcatUnits(manager, seq, []);
+    this.lhs.reset();
+    this.pushConcatUnits(seq, this.lhs);
+    const units = this.lhs.items;
     if (units.length === 0) return this.mkEmpty(sort);
     let count = 0;
     for (; count < units.length; count++) {
@@ -1341,25 +1357,34 @@ export class SeqRewriter {
     if (seq === from) return to;
     if (this.isEmpty(from)) return rewrite(this.mkConcat(to, seq), BR_REWRITE1);
     if (this.isEmpty(seq) && this.isEmpty(to)) return seq;
-    const elements = getConcat(manager, seq, []);
-    if (elements.length === 0)
-      return this.getMinLength(getConcat(manager, from, [])).length > 0 ? seq : undefined;
-    if (elements[0] === from) {
-      elements[0] = to;
-      return rewrite(this.mkConcatOf(elements, sort), BR_REWRITE1);
+    const lhs = this.lhs;
+    lhs.reset();
+    this.pushConcat(seq, lhs);
+    if (lhs.size === 0) {
+      this.pushConcat(from, lhs);
+      return this.getMinLength(lhs.items).length > 0 ? seq : undefined;
     }
-    const headChars = manager.getString(elements[0]);
+    if (lhs.items[0] === from) {
+      lhs.set(0, to);
+      return rewrite(this.mkConcatOf(lhs.items, sort), BR_REWRITE1);
+    }
+    const headChars = manager.getString(lhs.items[0]);
     if (
       fromChars !== undefined &&
       toChars !== undefined &&
       headChars !== undefined &&
       isContaining(headChars, fromChars)
     ) {
-      elements[0] = manager.mkString(getReplaced(headChars, fromChars, toChars));
-      return rewrite(this.mkConcatOf(elements, sort), BR_REWRITE1);
+      lhs.set(0, manager.mkString(getReplaced(headChars, fromChars, toChars)));
+      return rewrite(this.mkConcatOf(lhs.items, sort), BR_REWRITE1);
     }
-    const seqUnits = getConcatUnits(manager, seq, []);
-    const fromUnits = getConcatUnits(manager, from, []);
+    const rhs = this.rhs;
+    lhs.reset();
+    rhs.reset();
+    this.pushConcatUnits(seq, lhs);
+    this.pushConcatUnits(from, rhs);
+    const seqUnits = lhs.items;
+    const fromUnits = rhs.items;
     if (fromUnits.length === 0) return rewrite(this.mkConcat(to, seq), BR_REWRITE1);
     const compareAt = (index: number) => {
       for (let inner = 0; inner < fromUnits.length && index + inner < seqUnits.length; inner++) {
@@ -1958,11 +1983,16 @@ export class SeqRewriter {
           BR_REWRITE_FULL,
         );
     }
-    const eqs: EqPair[] = [];
-    const reduced = this.reduceEq(left, right, eqs);
-    if (reduced === undefined) return manager.falseExpr;
-    if (!reduced) return undefined;
-    return rewrite(manager.mkAnd(eqs.map((eq) => this.mkEq(eq.left, eq.right))), BR_REWRITE3);
+    const eqs = new RefVector(manager);
+    const isReduced = this.reduceEq(left, right, eqs);
+    const conjuncts: number[] = [];
+    if (isReduced === true)
+      for (let index = 0; index < eqs.size; index += 2)
+        conjuncts.push(this.mkEq(eqs.items[index], eqs.items[index + 1]));
+    const result = isReduced === true ? manager.mkAnd(conjuncts) : manager.falseExpr;
+    eqs.reset();
+    if (isReduced === undefined) return result;
+    return isReduced ? rewrite(result, BR_REWRITE3) : undefined;
   }
 
   private reduceEqEmpty(inputLeft: number, inputRight: number) {
@@ -2014,21 +2044,22 @@ export class SeqRewriter {
     return values.length === 0 ? 0 : getCompositeHash(values.map((value) => hashes[value]));
   }
 
-  reduceEq(left: number, right: number, eqs: EqPair[]): boolean | undefined {
-    const manager = this.manager;
-    const pair = { left: getConcat(manager, left, []), right: getConcat(manager, right, []) };
-    const isChanged = this.reduceEqOf(pair, eqs);
-    if (isChanged === undefined) return undefined;
-    if (!isChanged) {
-      eqs.push({ left, right });
-      return false;
-    }
-    if (pair.left.length > 0 || pair.right.length > 0) {
-      const sort = manager.sorts[pair.left.length === 0 ? pair.right[0] : pair.left[0]];
-      const leftSeq = this.mkConcatOf(pair.left, sort);
-      eqs.push({ left: leftSeq, right: this.mkConcatOf(pair.right, sort) });
-    }
-    return true;
+  reduceEq(left: number, right: number, eqs: RefVector): boolean | undefined {
+    const lhs = this.lhs;
+    const rhs = this.rhs;
+    lhs.reset();
+    rhs.reset();
+    this.pushConcat(left, lhs);
+    this.pushConcat(right, rhs);
+    const isChanged = this.reduceEqOf(lhs, rhs, eqs);
+    if (isChanged === true) this.addSeqs(lhs.items, rhs.items, eqs);
+    else if (isChanged === false) this.pushEq(left, right, eqs);
+    return isChanged;
+  }
+
+  private pushEq(left: number, right: number, eqs: RefVector) {
+    eqs.push(left);
+    eqs.push(right);
   }
 
   mkSeqReverse(seq: number) {
@@ -2062,138 +2093,145 @@ export class SeqRewriter {
         : result.expr;
   }
 
-  addSeqs(left: readonly number[], right: readonly number[], eqs: EqPair[]) {
+  addSeqs(left: readonly number[], right: readonly number[], eqs: RefVector) {
     if (left.length === 0 && right.length === 0) return;
     const sort = this.manager.sorts[left.length === 0 ? right[0] : left[0]];
-    eqs.push({ left: this.mkConcatOf(left, sort), right: this.mkConcatOf(right, sort) });
+    const leftSeq = this.mkConcatOf(left, sort);
+    this.pushEq(leftSeq, this.mkConcatOf(right, sort), eqs);
   }
 
-  reduceEqOf(pair: SeqPair, eqs: EqPair[]): boolean | undefined {
-    const leftHash = this.getVectorHash(pair.left);
-    const rightHash = this.getVectorHash(pair.right);
-    const size = eqs.length;
-    pair.left = this.removeEmptyAndConcats(pair.left);
-    pair.right = this.removeEmptyAndConcats(pair.right);
+  reduceEqOf(left: RefVector, right: RefVector, eqs: RefVector): boolean | undefined {
+    const leftHash = this.getVectorHash(left.items);
+    const rightHash = this.getVectorHash(right.items);
+    const size = eqs.size;
+    this.removeEmptyAndConcats(left);
+    this.removeEmptyAndConcats(right);
     const isSatisfiable =
-      this.reduceBack(pair, eqs) &&
-      this.reduceFront(pair, eqs) &&
-      this.reduceItos(pair.left, pair.right, eqs, pair) &&
-      this.reduceItos(pair.right, pair.left, eqs, pair) &&
-      this.reduceValueClash(pair.left, pair.right) &&
-      this.reduceByLength(pair, eqs) &&
-      this.reduceSubsequence(pair, eqs) &&
-      this.reduceNonOverlap(pair.left, pair.right) &&
-      this.reduceNonOverlap(pair.right, pair.left) &&
-      this.splitBag(pair, eqs);
+      this.reduceBack(left, right, eqs) &&
+      this.reduceFront(left, right, eqs) &&
+      this.reduceItos(left, right, eqs) &&
+      this.reduceItos(right, left, eqs) &&
+      this.reduceValueClash(left.items, right.items) &&
+      this.reduceByLength(left, right, eqs) &&
+      this.reduceSubsequence(left, right, eqs) &&
+      this.reduceNonOverlap(left.items, right.items) &&
+      this.reduceNonOverlap(right.items, left.items) &&
+      this.splitBag(left, right, eqs);
     if (!isSatisfiable) return undefined;
     return (
-      leftHash !== this.getVectorHash(pair.left) ||
-      rightHash !== this.getVectorHash(pair.right) ||
-      eqs.length !== size
+      leftHash !== this.getVectorHash(left.items) ||
+      rightHash !== this.getVectorHash(right.items) ||
+      eqs.size !== size
     );
   }
 
-  private removeEmptyAndConcats(values: number[]) {
-    const hasConcat = values.some((value) => this.isOp(value, OP_SEQ_CONCAT));
-    const nonEmpty = values.filter((value) => !this.isEmpty(value));
-    if (!hasConcat) return nonEmpty;
-    const result: number[] = [];
-    for (const value of nonEmpty) getConcat(this.manager, value, result);
-    return result;
+  private removeEmptyAndConcats(values: RefVector) {
+    let size = 0;
+    let hasConcat = false;
+    for (let index = 0; index < values.size; index++) {
+      const value = values.items[index];
+      if (this.isOp(value, OP_SEQ_CONCAT)) hasConcat = true;
+      if (!this.isEmpty(value)) values.set(size++, value);
+    }
+    values.shrink(size);
+    if (!hasConcat) return;
+    const flat = new RefVector(this.manager);
+    for (const value of values.items) this.pushConcat(value, flat);
+    values.swap(flat);
+    flat.reset();
   }
 
-  private swap(pair: SeqPair) {
-    const left = pair.left;
-    pair.left = pair.right;
-    pair.right = left;
+  private removeLeading(count: number, values: RefVector) {
+    if (count === 0) return;
+    for (let index = count; index < values.size; index++)
+      values.set(index - count, values.items[index]);
+    values.shrink(values.size - count);
   }
 
-  private reduceBack(pair: SeqPair, eqs: EqPair[]) {
+  private reduceBack(lhs: RefVector, rhs: RefVector, eqs: RefVector) {
     const manager = this.manager;
-    while (pair.left.length > 0 && pair.right.length > 0) {
+    while (lhs.size > 0 && rhs.size > 0) {
       if (
-        this.isUnit(pair.right[pair.right.length - 1]) &&
-        manager.getString(pair.left[pair.left.length - 1]) !== undefined
+        this.isUnit(rhs.items[rhs.size - 1]) &&
+        manager.getString(lhs.items[lhs.size - 1]) !== undefined
       )
-        this.swap(pair);
-      const left = pair.left[pair.left.length - 1];
-      const right = pair.right[pair.right.length - 1];
+        lhs.swap(rhs);
+      const left = lhs.items[lhs.size - 1];
+      const right = rhs.items[rhs.size - 1];
       const rightChars = manager.getString(right);
       const leftChars = manager.getString(left);
       if (left === right) {
-        pair.left.pop();
-        pair.right.pop();
+        lhs.pop();
+        rhs.pop();
       } else if (this.isUnit(left) && this.isUnit(right)) {
         if (this.areDistinct(this.getArg(left, 0), this.getArg(right, 0))) return false;
-        eqs.push({ left: this.getArg(left, 0), right: this.getArg(right, 0) });
-        pair.left.pop();
-        pair.right.pop();
+        this.pushEq(this.getArg(left, 0), this.getArg(right, 0), eqs);
+        lhs.pop();
+        rhs.pop();
       } else if (this.isUnit(left) && rightChars !== undefined) {
-        eqs.push({
-          left: manager.mkChar(rightChars[rightChars.length - 1]),
-          right: this.getArg(left, 0),
-        });
-        pair.left.pop();
-        if (rightChars.length === 1) pair.right.pop();
-        else pair.right[pair.right.length - 1] = manager.mkString(rightChars.slice(0, -1));
+        this.pushEq(manager.mkChar(rightChars[rightChars.length - 1]), this.getArg(left, 0), eqs);
+        lhs.pop();
+        if (rightChars.length === 1) rhs.pop();
+        else rhs.set(rhs.size - 1, manager.mkString(rightChars.slice(0, -1)));
       } else if (leftChars !== undefined && rightChars !== undefined) {
         const minLength = Math.min(leftChars.length, rightChars.length);
         for (let index = 0; index < minLength; index++)
           if (leftChars[leftChars.length - index - 1] !== rightChars[rightChars.length - index - 1])
             return false;
-        pair.left.pop();
-        pair.right.pop();
+        lhs.pop();
+        rhs.pop();
         if (minLength < leftChars.length)
-          pair.left.push(manager.mkString(leftChars.slice(0, leftChars.length - minLength)));
+          lhs.push(manager.mkString(leftChars.slice(0, leftChars.length - minLength)));
         if (minLength < rightChars.length)
-          pair.right.push(manager.mkString(rightChars.slice(0, rightChars.length - minLength)));
+          rhs.push(manager.mkString(rightChars.slice(0, rightChars.length - minLength)));
       } else break;
     }
     return true;
   }
 
-  private reduceFront(pair: SeqPair, eqs: EqPair[]) {
+  private reduceFront(lhs: RefVector, rhs: RefVector, eqs: RefVector) {
     const manager = this.manager;
-    const heads = { left: 0, right: 0 };
-    while (heads.left < pair.left.length && heads.right < pair.right.length) {
+    let leftHead = 0;
+    let rightHead = 0;
+    while (leftHead < lhs.size && rightHead < rhs.size) {
       if (
-        this.isUnit(pair.right[heads.right]) &&
-        manager.getString(pair.left[heads.left]) !== undefined
+        this.isUnit(rhs.items[rightHead]) &&
+        manager.getString(lhs.items[leftHead]) !== undefined
       ) {
-        this.swap(pair);
-        const head = heads.left;
-        heads.left = heads.right;
-        heads.right = head;
+        lhs.swap(rhs);
+        const head = leftHead;
+        leftHead = rightHead;
+        rightHead = head;
       }
-      const left = pair.left[heads.left];
-      const right = pair.right[heads.right];
+      const left = lhs.items[leftHead];
+      const right = rhs.items[rightHead];
       const leftChars = manager.getString(left);
       const rightChars = manager.getString(right);
       if (left === right) {
-        heads.left++;
-        heads.right++;
+        leftHead++;
+        rightHead++;
       } else if (this.isUnit(left) && this.isUnit(right)) {
         if (this.areDistinct(this.getArg(left, 0), this.getArg(right, 0))) return false;
-        eqs.push({ left: this.getArg(left, 0), right: this.getArg(right, 0) });
-        heads.left++;
-        heads.right++;
+        this.pushEq(this.getArg(left, 0), this.getArg(right, 0), eqs);
+        leftHead++;
+        rightHead++;
       } else if (this.isUnit(left) && rightChars !== undefined) {
-        eqs.push({ left: manager.mkChar(rightChars[0]), right: this.getArg(left, 0) });
-        heads.left++;
-        if (rightChars.length === 1) heads.right++;
-        else pair.right[heads.right] = manager.mkString(rightChars.slice(1));
+        this.pushEq(manager.mkChar(rightChars[0]), this.getArg(left, 0), eqs);
+        leftHead++;
+        if (rightChars.length === 1) rightHead++;
+        else rhs.set(rightHead, manager.mkString(rightChars.slice(1)));
       } else if (leftChars !== undefined && rightChars !== undefined) {
         const minLength = Math.min(leftChars.length, rightChars.length);
         for (let index = 0; index < minLength; index++)
           if (leftChars[index] !== rightChars[index]) return false;
-        if (minLength === leftChars.length) heads.left++;
-        else pair.left[heads.left] = manager.mkString(leftChars.slice(minLength));
-        if (minLength === rightChars.length) heads.right++;
-        else pair.right[heads.right] = manager.mkString(rightChars.slice(minLength));
+        if (minLength === leftChars.length) leftHead++;
+        else lhs.set(leftHead, manager.mkString(leftChars.slice(minLength)));
+        if (minLength === rightChars.length) rightHead++;
+        else rhs.set(rightHead, manager.mkString(rightChars.slice(minLength)));
       } else break;
     }
-    pair.left.splice(0, heads.left);
-    pair.right.splice(0, heads.right);
+    this.removeLeading(leftHead, lhs);
+    this.removeLeading(rightHead, rhs);
     return true;
   }
 
@@ -2210,19 +2248,17 @@ export class SeqRewriter {
     return chars;
   }
 
-  private reduceItos(first: number[], second: number[], eqs: EqPair[], pair: SeqPair) {
-    if (first.length !== 1 || !this.isOp(first[0], OP_STRING_ITOS)) return true;
-    const chars = this.getConstantString(second);
+  private reduceItos(first: RefVector, second: RefVector, eqs: RefVector) {
+    if (first.size !== 1 || !this.isOp(first.items[0], OP_STRING_ITOS)) return true;
+    const chars = this.getConstantString(second.items);
     if (chars === undefined) return true;
     if (!chars.every(isDigit)) return false;
     if (chars.length > 1 && chars[0] === 48) return false;
     if (chars.length === 0) return true;
-    eqs.push({
-      left: this.getArg(first[0], 0),
-      right: this.mkInt(BigInt(String.fromCodePoint(...chars))),
-    });
-    pair.left = [];
-    pair.right = [];
+    const value = this.mkInt(BigInt(String.fromCodePoint(...chars)));
+    this.pushEq(this.getArg(first.items[0], 0), value, eqs);
+    first.reset();
+    second.reset();
     return true;
   }
 
@@ -2246,7 +2282,7 @@ export class SeqRewriter {
     return values.some((value) => this.getMinLength([value]).length === 0);
   }
 
-  private setEmpty(values: number[], isAll: boolean, eqs: EqPair[]) {
+  private setEmpty(values: readonly number[], isAll: boolean, eqs: RefVector) {
     let empty = -1;
     for (const value of values) {
       const minLength = this.getMinLength([value]);
@@ -2256,39 +2292,42 @@ export class SeqRewriter {
       }
       if (minLength.isBounded) continue;
       if (empty === -1) empty = this.mkEmpty(this.manager.sorts[value]);
-      eqs.push({ left: empty, right: value });
+      this.pushEq(empty, value, eqs);
     }
     return true;
   }
 
-  private concatNonEmpty(values: number[]) {
-    const sort = this.manager.sorts[values[0]];
-    return this.mkConcatOf(
-      values.filter(
-        (value) =>
-          this.isUnit(value) ||
-          this.manager.getString(value) !== undefined ||
-          this.isOp(value, OP_ITE),
-      ),
-      sort,
-    );
+  private concatNonEmpty(values: RefVector) {
+    const sort = this.manager.sorts[values.items[0]];
+    let size = 0;
+    for (let index = 0; index < values.size; index++) {
+      const value = values.items[index];
+      if (
+        this.isUnit(value) ||
+        this.manager.getString(value) !== undefined ||
+        this.isOp(value, OP_ITE)
+      )
+        values.set(size++, value);
+    }
+    values.shrink(size);
+    return this.mkConcatOf(values.items, sort);
   }
 
-  private reduceByLength(pair: SeqPair, eqs: EqPair[]) {
-    if (pair.left.length === 0 && pair.right.length === 0) return true;
-    const leftLength = this.getMinLength(pair.left);
-    const rightLength = this.getMinLength(pair.right);
+  private reduceByLength(left: RefVector, right: RefVector, eqs: RefVector) {
+    if (left.size === 0 && right.size === 0) return true;
+    const leftLength = this.getMinLength(left.items);
+    const rightLength = this.getMinLength(right.items);
     if (leftLength.isBounded && leftLength.length < rightLength.length) return false;
     if (rightLength.isBounded && rightLength.length < leftLength.length) return false;
     const isSameLength = leftLength.length === rightLength.length && leftLength.length > 0;
-    const isLeftFixed = leftLength.isBounded && isSameLength && this.hasVar(pair.right);
-    if (!isLeftFixed && !(rightLength.isBounded && isSameLength && this.hasVar(pair.left)))
+    const isLeftFixed = leftLength.isBounded && isSameLength && this.hasVar(right.items);
+    if (!isLeftFixed && !(rightLength.isBounded && isSameLength && this.hasVar(left.items)))
       return true;
-    if (!this.setEmpty(isLeftFixed ? pair.right : pair.left, false, eqs)) return false;
-    const left = this.concatNonEmpty(pair.left);
-    eqs.push({ left, right: this.concatNonEmpty(pair.right) });
-    pair.left = [];
-    pair.right = [];
+    if (!this.setEmpty(isLeftFixed ? right.items : left.items, false, eqs)) return false;
+    const leftSeq = this.concatNonEmpty(left);
+    this.pushEq(leftSeq, this.concatNonEmpty(right), eqs);
+    left.reset();
+    right.reset();
     return true;
   }
 
@@ -2326,81 +2365,76 @@ export class SeqRewriter {
     return pattern.length === 0 || !this.isNonOverlapping(pattern, right);
   }
 
-  private reduceSubsequence(pair: SeqPair, eqs: EqPair[]) {
-    if (pair.left.length > pair.right.length) this.swap(pair);
-    const left = pair.left;
-    const right = pair.right;
-    if (left.length === right.length) return true;
-    if (left.length === 0 && right.length === 1) return true;
+  private reduceSubsequence(left: RefVector, right: RefVector, eqs: RefVector) {
+    if (left.size > right.size) left.swap(right);
+    if (left.size === right.size) return true;
+    if (left.size === 0 && right.size === 1) return true;
     const matched = new Set<number>();
-    for (const expr of left) {
+    for (const expr of left.items) {
       const isUnit = this.isUnit(expr);
-      const index = right.findIndex(
+      const index = right.items.findIndex(
         (other, position) =>
           !matched.has(position) && (expr === other || (isUnit && this.isUnit(other))),
       );
       if (index === -1) return true;
       matched.add(index);
     }
-    const kept: number[] = [];
-    for (const [position, expr] of right.entries()) {
-      if (matched.has(position)) kept.push(expr);
+    let size = 0;
+    for (let position = 0; position < right.size; position++) {
+      const expr = right.items[position];
+      if (matched.has(position)) right.set(size++, expr);
       else if (!this.setEmpty([expr], true, eqs)) return false;
     }
-    if (kept.length === right.length) return true;
-    pair.right = kept;
-    if (left.length > 0) {
-      const sort = this.manager.sorts[left[0]];
-      const leftSeq = this.mkConcatOf(left, sort);
-      eqs.push({ left: leftSeq, right: this.mkConcatOf(kept, sort) });
-      pair.left = [];
-      pair.right = [];
+    if (size === right.size) return true;
+    right.shrink(size);
+    if (left.size > 0) {
+      const sort = this.manager.sorts[left.items[0]];
+      const leftSeq = this.mkConcatOf(left.items, sort);
+      this.pushEq(leftSeq, this.mkConcatOf(right.items, sort), eqs);
+      left.reset();
+      right.reset();
     }
     return true;
   }
 
-  private splitBag(pair: SeqPair, eqs: EqPair[]) {
+  private splitBag(left: RefVector, right: RefVector, eqs: RefVector) {
+    const sorts = this.manager.sorts;
     const leftBag = new Map<number, number>();
     const rightBag = new Map<number, number>();
-    for (let index = pair.left.length, other = pair.right.length; ;) {
+    for (let index = left.size, other = right.size; ;) {
       if (!(index-- > 0)) break;
       if (!(other-- > 0)) break;
       if (!(index > 0 || other > 0)) break;
-      leftBag.set(pair.left[index], getCount(leftBag, pair.left[index]) + 1);
-      rightBag.set(pair.right[other], getCount(rightBag, pair.right[other]) + 1);
+      const leftExpr = left.items[index];
+      const rightExpr = right.items[other];
+      leftBag.set(leftExpr, getCount(leftBag, leftExpr) + 1);
+      rightBag.set(rightExpr, getCount(rightBag, rightExpr) + 1);
       if (!isSameBag(leftBag, rightBag)) continue;
-      const left = this.mkConcatOf(pair.left.slice(index), this.manager.sorts[pair.left[index]]);
-      const right = this.mkConcatOf(pair.right.slice(other), this.manager.sorts[pair.right[other]]);
-      eqs.push({ left, right });
+      const leftSeq = this.mkConcatOf(left.items.slice(index), sorts[leftExpr]);
+      this.pushEq(leftSeq, this.mkConcatOf(right.items.slice(other), sorts[rightExpr]), eqs);
       leftBag.clear();
       rightBag.clear();
-      pair.left.length = index;
-      pair.right.length = other;
+      left.shrink(index);
+      right.shrink(other);
     }
     leftBag.clear();
     rightBag.clear();
     let start = 0;
-    for (let index = 0; index + 1 < pair.left.length && index + 1 < pair.right.length; index++) {
-      leftBag.set(pair.left[index], getCount(leftBag, pair.left[index]) + 1);
-      rightBag.set(pair.right[index], getCount(rightBag, pair.right[index]) + 1);
+    for (let index = 0; index + 1 < left.size && index + 1 < right.size; index++) {
+      const leftExpr = left.items[index];
+      const rightExpr = right.items[index];
+      leftBag.set(leftExpr, getCount(leftBag, leftExpr) + 1);
+      rightBag.set(rightExpr, getCount(rightBag, rightExpr) + 1);
       if (!isSameBag(leftBag, rightBag)) continue;
-      const left = this.mkConcatOf(
-        pair.left.slice(start, index + 1),
-        this.manager.sorts[pair.left[index]],
-      );
-      const right = this.mkConcatOf(
-        pair.right.slice(start, index + 1),
-        this.manager.sorts[pair.right[index]],
-      );
-      eqs.push({ left, right });
+      const leftSeq = this.mkConcatOf(left.items.slice(start, index + 1), sorts[leftExpr]);
+      const rightSeq = this.mkConcatOf(right.items.slice(start, index + 1), sorts[rightExpr]);
+      this.pushEq(leftSeq, rightSeq, eqs);
       leftBag.clear();
       rightBag.clear();
       start = index + 1;
     }
-    if (start > 0) {
-      pair.left.splice(0, start);
-      pair.right.splice(0, start);
-    }
+    this.removeLeading(start, left);
+    this.removeLeading(start, right);
     return true;
   }
 }
