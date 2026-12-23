@@ -282,4 +282,56 @@ describe("a contract file reports the clause that the module breaks", () => {
       exit 12"
     `);
   });
+
+  it("fails always for a formula that starts false", () => {
+    expect(
+      runContracts("job", [
+        { file: "job.tla.ts", from: "eventually, ", to: "always, eventually, " },
+        {
+          file: "job.tla.ts",
+          from: 'eventually(job.status === "done")',
+          to: 'always(job.status === "done")',
+        },
+      ]),
+    ).toMatchInlineSnapshot(`
+      "proved init
+      proved start
+      proved finish
+      proved RunsOnce
+      proved Starts
+      proved Finishes
+      failed Completes
+        job.tla.ts:20 Completes doesn't follow from the fair actions and the properties before it
+      assumed: Numbers are integers, and no result passes 2^53
+      assumed: Only this module's exported functions change its state
+      assumed: Something keeps calling start while it can change the state
+      assumed: Something keeps calling finish while it can change the state
+      JS.tla ran start, finish through 6 states
+      exit 13"
+    `);
+  });
+
+  it("fails a choose that allows another value", () => {
+    expect(
+      runContracts("counter", [
+        { file: "counter.tla.ts", from: "import { ", to: "import { choose, Nat, " },
+        {
+          file: "counter.tla.ts",
+          from: "() => next(counter.count) === 0",
+          to: "() => next(counter.count) === choose(Nat, (value) => value <= 1)",
+        },
+      ]),
+    ).toMatchInlineSnapshot(`
+      "proved init
+      proved increment
+      failed reset
+        counter.tla.ts:7 reset can break next(counter.count) === choose(Nat, (value) => value <= 1) when it returns
+      blocked NonNegative: it relies on reset
+      assumed: Numbers are integers, and no result passes 2^53
+      assumed: Only this module's exported functions change its state
+      JS.tla ran increment through 36 states
+      JS.tla skipped reset, whose contracts it can't evaluate
+      exit 12"
+    `);
+  });
 });
