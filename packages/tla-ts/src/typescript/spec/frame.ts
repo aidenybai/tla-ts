@@ -29,6 +29,18 @@ import { getMayReadArguments } from "./eval-code";
 import { getOuterParts } from "./locals";
 import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
+import {
+  areAmbiguous,
+  areComparable,
+  getPrimitives,
+  getPrimitiveTexts,
+  getSequence,
+  getTable,
+  getTagged,
+  getUnionValues,
+  isPrimitiveKey,
+  type ListedValues,
+} from "./listed-values";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
@@ -217,6 +229,7 @@ type PropsPlan = ListedProps | StoppedProps | NarrowedProps;
 interface Domain {
   text: string;
   size: number;
+  values: ListedValues;
   isTagged?: boolean;
 }
 
@@ -379,13 +392,6 @@ interface Infinite {
   isIncomparable?: boolean;
 }
 
-interface Shape {
-  kind: "model" | "boolean" | "number" | "bigint" | "string" | "set" | "function";
-  keys?: Shape;
-  values?: ReadonlyMap<string, Shape>;
-  rest?: Shape;
-}
-
 const MUTATING_METHODS = new Set([
   "push",
   "unshift",
@@ -443,8 +449,6 @@ const TAGGED_KINDS = new Set(["number", "string", "bigint"]);
 
 const MODEL_LITERALS = new Set(["Null", "Undefined"]);
 
-const TAGGED_SHAPE: Shape = { kind: "function", keys: { kind: "string" }, values: new Map() };
-
 const MOST_TYPE_CHARACTERS = 320;
 
 const INTRINSICS = [
@@ -475,7 +479,16 @@ const UNLISTED_KINDS = [
   "an object with methods",
 ];
 
-const VALUE_KINDS = ["string", "number", "bigint", "boolean", "array", "Set", "Map", "object"];
+export const VALUE_KINDS = [
+  "string",
+  "number",
+  "bigint",
+  "boolean",
+  "array",
+  "Set",
+  "Map",
+  "object",
+];
 
 interface Rung {
   values: readonly number[];
@@ -483,10 +496,19 @@ interface Rung {
   numbers: Domain;
 }
 
+const getNumberDomain = (least: number, most: number): Domain => {
+  const size = most - least + 1;
+  return {
+    text: `${least}..${most}`,
+    size,
+    values: getPrimitives(Array.from({ length: size }, (_value, index) => String(least + index))),
+  };
+};
+
 const RUNGS: readonly Rung[] = [
-  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: { text: "-3..3", size: 7 } },
-  { values: [0, 1], length: 2, numbers: { text: "-1..1", size: 3 } },
-  { values: [0], length: 1, numbers: { text: "0..1", size: 2 } },
+  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: getNumberDomain(-3, 3) },
+  { values: [0, 1], length: 2, numbers: getNumberDomain(-1, 1) },
+  { values: [0], length: 1, numbers: getNumberDomain(0, 1) },
 ];
 
 const ALL_RUNGS = (1 << RUNGS.length) - 1;
@@ -1466,108 +1488,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? signatures[0]
       : undefined;
   };
-  const getShape = (type: ts.Type, outer: readonly ts.Type[] = []): Shape | undefined => {
-    if (outer.includes(type))
-      return { kind: "function", keys: { kind: "string" }, values: new Map() };
-    const getInner = (inner: ts.Type) => getShape(inner, [...outer, type]);
-    const substituted = getSubstitution(type);
-    if (substituted !== undefined && substituted !== type) return getInner(substituted);
-    if (type.flags & ts.TypeFlags.TypeParameter) {
-      const constraint = getConstraint(type);
-      return constraint === undefined ? { kind: "number" } : getInner(constraint);
-    }
-    if (getCallback(type) !== undefined) {
-      return { kind: "function", keys: { kind: "string" }, values: new Map() };
-    }
-    if (type.isUnion()) return unifyMemberShapes(type.types, getInner);
-    if (type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Null)) {
-      return { kind: "model" };
-    }
-    if (type.flags & ts.TypeFlags.BooleanLike) return { kind: "boolean" };
-    if (type.flags & ts.TypeFlags.NumberLike) return { kind: "number" };
-    if (type.flags & ts.TypeFlags.BigIntLike) return { kind: "bigint" };
-    if (type.flags & ts.TypeFlags.StringLike) return { kind: "string" };
-    const typeArguments = isTypeReference(type) ? checker.getTypeArguments(type) : [];
-    if (isSetType(type)) {
-      const rest = getInner(typeArguments[0]);
-      return rest && { kind: "set", rest };
-    }
-    if (isMapType(type)) {
-      const [keys, rest] = typeArguments.map(getInner);
-      return keys && rest && { kind: "function", keys, rest };
-    }
-    if (checker.isArrayType(type) || getTypeName(type) === "Iterable") {
-      const rest = getInner(typeArguments[0]);
-      return rest && { kind: "function", keys: { kind: "number" }, rest };
-    }
-    if (getKeyedValue(type) !== undefined) return TAGGED_SHAPE;
-    const properties = checker.isTupleType(type)
-      ? typeArguments.map((inner, position) => ({ key: String(position), type: inner }))
-      : type.getProperties().map((property) => ({
-          key: property.name,
-          type: checker.getTypeOfSymbol(property),
-        }));
-    const shapes: Shape[] = [];
-    for (const property of properties) {
-      const shape = getInner(property.type);
-      if (shape === undefined) return undefined;
-      shapes.push(shape);
-    }
-    return {
-      kind: "function",
-      keys: {
-        kind:
-          checker.isTupleType(type) || properties.every((property) => isNumericKey(property.key))
-            ? "number"
-            : "string",
-      },
-      values: new Map(
-        properties.map((property, position) => [property.key, shapes[position]] as const),
-      ),
-    };
-  };
-  const unifyShapes = (left: Shape, right: Shape): Shape | undefined => {
-    if (left.kind === "model") return right;
-    if (right.kind === "model") return left;
-    if (left.kind !== right.kind) return undefined;
-    if (left.kind !== "set" && left.kind !== "function") return left;
-    const unifyPart = (leftPart: Shape | undefined, rightPart: Shape | undefined) =>
-      leftPart === undefined || rightPart === undefined
-        ? { shape: leftPart ?? rightPart }
-        : { shape: unifyShapes(leftPart, rightPart), isConflict: true };
-    const keys = unifyPart(left.keys, right.keys);
-    const rest = unifyPart(left.rest, right.rest);
-    const fields = [...new Set([...(left.values?.keys() ?? []), ...(right.values?.keys() ?? [])])];
-    const values = fields.map((field) => ({
-      field,
-      ...unifyPart(left.values?.get(field) ?? left.rest, right.values?.get(field) ?? right.rest),
-    }));
-    return [keys, rest, ...values].some(
-      (part) => part.isConflict === true && part.shape === undefined,
-    )
-      ? undefined
-      : {
-          kind: left.kind,
-          keys: keys.shape,
-          rest: rest.shape,
-          values: new Map(
-            values.flatMap((value) =>
-              value.shape === undefined ? [] : [[value.field, value.shape] as const],
-            ),
-          ),
-        };
-  };
-  const unifyMemberShapes = (
-    members: readonly ts.Type[],
-    getMemberShape: (member: ts.Type) => Shape | undefined,
-  ) => {
-    let shape = getMemberShape(members[0]);
-    for (let position = 1; shape !== undefined && position < members.length; position++) {
-      const memberShape = getMemberShape(members[position]);
-      shape = memberShape && unifyShapes(shape, memberShape);
-    }
-    return shape;
-  };
   const printer: NodePrinter = ts.createPrinter({ removeComments: true });
   const printNode = (node: ts.Node) =>
     // HACK: printNode's type asks for a source file, but typeToString prints with none.
@@ -1639,6 +1559,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         { length: RUNGS[index].length + 1 - shortest },
         (_value, count) => element.size ** (shortest + count),
       ).reduce((sum, count) => sum + count, 0),
+      values: getSequence(
+        Array.from({ length: RUNGS[index].length }, () => element.values),
+        shortest,
+      ),
     };
   };
   const domainFrames: DomainFrame[] = [];
@@ -2265,7 +2189,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     known.module?.binding === constructor.module?.binding &&
     known.path.join(".") === constructor.path.join(".") &&
     known.runner?.join(".") === constructor.runner?.join(".");
-  const getField = (constructor: Constructor, domains: readonly Domain[]) => {
+  const getConstructedValues = (constructor: Constructor, parameters: readonly ListedValues[]) =>
+    getTagged("constructed", getTagged(getFieldBase(constructor), getSequence(parameters)));
+  const getField = (constructor: Constructor, domains: readonly Pick<Domain, "text">[]) => {
     const base = getFieldBase(constructor);
     const domainKey = getDomainKey(
       parseModule(
@@ -2484,6 +2410,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           (sum, part) => sum + part.domains.reduce((product, domain) => product * domain.size, 1),
           0,
         ),
+        values: getUnionValues(
+          parts.map((part) =>
+            getConstructedValues(
+              part.constructor,
+              part.domains.map((domain) => domain.values),
+            ),
+          ),
+        ),
         isTagged: true,
       };
     });
@@ -2506,36 +2440,33 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       (declaration) => declaration.getSourceFile().isDeclarationFile,
     );
   const getDateDomain = (type: ts.Type, mask: number): Domain => {
-    const strings = {
-      text: `{${DATE_VALUES.map(formatString).join(", ")}}`,
-      size: DATE_VALUES.length,
+    const texts = DATE_VALUES.map(formatString);
+    const strings = `{${texts.join(", ")}}`;
+    const constructor: Constructor = {
+      path: ["globalThis", "Date"],
+      isNew: true,
+      parameters: [
+        {
+          name: "value",
+          type: checker.getStringType(),
+          node: undefined,
+          isOptional: false,
+        },
+      ],
+      returned: type,
+      typeParameters: [],
+      runner: undefined,
     };
-    const field = getField(
-      {
-        path: ["globalThis", "Date"],
-        isNew: true,
-        parameters: [
-          {
-            name: "value",
-            type: checker.getStringType(),
-            node: undefined,
-            isOptional: false,
-          },
-        ],
-        returned: type,
-        typeParameters: [],
-        runner: undefined,
-      },
-      [strings],
-    );
+    const field = getField(constructor, [{ text: strings }]);
     addAssumed(
       mask,
       `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
     );
     const value = getBoundName("value");
     return {
-      text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings.text}}`,
-      size: strings.size,
+      text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings}}`,
+      size: texts.length,
+      values: getConstructedValues(constructor, [getPrimitives(texts)]),
       isTagged: true,
     };
   };
@@ -2547,32 +2478,50 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       .flatMap((property) =>
         checker.getTypeOfSymbol(property).getCallSignatures()[0].getParameters(),
       );
-    const getCalled = (name: string, parameter: string, parameterType: ts.Type, values: string) => {
-      const field = getField(
-        {
-          path: ["globalThis", "AbortSignal", name],
-          isNew: false,
-          parameters: [
-            {
-              name: parameter,
-              type: parameterType,
-              node: undefined,
-              isOptional: false,
-            },
-          ],
-          returned: type,
-          typeParameters: [],
-          runner: undefined,
-        },
-        [{ text: values, size: 1 }],
-      );
+    const getCalled = (
+      name: string,
+      parameter: string,
+      parameterType: ts.Type,
+      argument: string,
+      values: ListedValues,
+    ) => {
+      const constructor: Constructor = {
+        path: ["globalThis", "AbortSignal", name],
+        isNew: false,
+        parameters: [
+          {
+            name: parameter,
+            type: parameterType,
+            node: undefined,
+            isOptional: false,
+          },
+        ],
+        returned: type,
+        typeParameters: [],
+        runner: undefined,
+      };
+      const field = getField(constructor, [{ text: `{${argument}}` }]);
       const bound = getBoundName(parameter);
-      return `({[constructed |-> [${field} |-> <<${bound}>>]] : ${bound} \\in ${values}})`;
+      return {
+        text: `({[constructed |-> [${field} |-> <<${bound}>>]] : ${bound} \\in {${argument}}})`,
+        values: getConstructedValues(constructor, [values]),
+      };
     };
     addAssumed(mask, 'AbortSignal := AbortSignal.any([]), AbortSignal.abort("aborted")');
+    const called = [
+      getCalled("any", "signals", checker.getTypeOfSymbol(signals), "<<>>", getSequence([])),
+      getCalled(
+        "abort",
+        "reason",
+        checker.getStringType(),
+        '"aborted"',
+        getPrimitives(['"aborted"']),
+      ),
+    ];
     return {
-      text: `${getCalled("any", "signals", checker.getTypeOfSymbol(signals), "{<<>>}")} \\cup ${getCalled("abort", "reason", checker.getStringType(), '{"aborted"}')}`,
-      size: 2,
+      text: called.map((inner) => inner.text).join(" \\cup "),
+      size: called.length,
+      values: getUnionValues(called.map((inner) => inner.values)),
       isTagged: true,
     };
   };
@@ -2949,6 +2898,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ? RUNGS.map((sampled) => ({
               text: `{${sampled.values.join(", ")}}`,
               size: sampled.values.length,
+              values: getPrimitives(sampled.values.map(String)),
             }))
           : findSizedDomain(constraint, mask);
       return mapRungs(mask, [domains], (index, group) => {
@@ -2967,10 +2917,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
         size: UNKNOWN_VALUES.length,
+        values: getTagged(
+          "unknown",
+          getPrimitives(UNKNOWN_VALUES.map((_value, position) => String(position + 1))),
+        ),
         isTagged: true,
       });
     }
-    if (type.flags & ts.TypeFlags.Boolean) return getUniform({ text: "BOOLEAN", size: 2 });
+    if (type.flags & ts.TypeFlags.Boolean) {
+      return getUniform({ text: "BOOLEAN", size: 2, values: getPrimitives(["TRUE", "FALSE"]) });
+    }
     if (type.isUnion()) {
       const members = search.isHeldOptional
         ? type.types.filter((member) => !isMissing(member))
@@ -3024,42 +2980,38 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return mapRungs(mask, [listedOthers], (index): Domain | Infinite => {
         const others = listedOthers[index];
         if (!Array.isArray(others)) return others;
-        const getUnionShape = (taggedTypes: readonly ts.Type[]) =>
-          unifyMemberShapes(type.types, (member) =>
-            taggedTypes.includes(member) ? TAGGED_SHAPE : getShape(member),
-          );
-        const constructed = otherTypes.flatMap((inner, position) =>
-          others[position].isTagged === true ? [inner.member] : [],
-        );
+        const enumerated = literalTypes.flatMap((member) => getLiteral(member) ?? []);
+        const literals = enumerated.length > 0 ? [getPrimitives(enumerated)] : [];
+        const values = others.map((other) => other.values);
+        const isAmbiguous = areAmbiguous(values);
+        const isUnmarked = !isAmbiguous && areComparable([...literals, ...values]);
         const isTaggable =
-          getUnionShape(constructed) === undefined &&
-          literalTypes.every((member) => MODEL_LITERALS.has(getLiteral(member) ?? "")) &&
-          otherTypes.every(
-            (inner, position) =>
-              others[position].isTagged === true || TAGGED_KINDS.has(getValueKind(inner.member)),
-          );
-        const tagged = isTaggable
-          ? others.map((other, position) => {
-              const kind = getValueKind(otherTypes[position].member);
-              if (other.isTagged === true || kind === "bigint") return other;
-              const value = getBoundName("value");
-              return {
-                text: `{[${kind} |-> ${value}] : ${value} \\in (${other.text})}`,
-                size: other.size,
-              };
-            })
-          : others;
-        const shape = getUnionShape(
-          isTaggable ? otherTypes.map((inner) => inner.member) : constructed,
-        );
-        if (shape === undefined) {
+          enumerated.every((member) => MODEL_LITERALS.has(member)) &&
+          (isAmbiguous ||
+            otherTypes.every(
+              (inner, position) =>
+                others[position].isTagged === true || TAGGED_KINDS.has(getValueKind(inner.member)),
+            ));
+        if (!isUnmarked && !isTaggable) {
           return {
             type,
             reason: "mixes values that TLC can't compare, such as a string and a number",
             isIncomparable: true,
           };
         }
-        const enumerated = literalTypes.flatMap((member) => getLiteral(member) ?? []);
+        const tagged = isUnmarked
+          ? others
+          : others.map((other, position) => {
+              const kind = getValueKind(otherTypes[position].member);
+              if (!isAmbiguous && (other.isTagged === true || kind === "bigint")) return other;
+              const tag = isAmbiguous ? `${kind}${position + 1}` : kind;
+              const value = getBoundName("value");
+              return {
+                text: `{[${tag} |-> ${value}] : ${value} \\in (${other.text})}`,
+                size: other.size,
+                values: getTagged(tag, other.values),
+              };
+            });
         return {
           text: [
             ...(enumerated.length > 0 ? [`{${enumerated.join(", ")}}`] : []),
@@ -3068,11 +3020,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             .map((domain) => `(${domain})`)
             .join(" \\cup "),
           size: tagged.reduce((size, other) => size + other.size, enumerated.length),
+          values: getUnionValues([...literals, ...tagged.map((other) => other.values)]),
         };
       });
     }
     const literal = getLiteral(type);
-    if (literal !== undefined) return getUniform({ text: `{${literal}}`, size: 1 });
+    if (literal !== undefined) {
+      return getUniform({ text: `{${literal}}`, size: 1, values: getPrimitives([literal]) });
+    }
     if (type.isNumberLiteral()) {
       return getUniform({
         type,
@@ -3091,17 +3046,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{[bigint |-> ${integer}] : ${integer} \\in {${value}}}`,
         size: 1,
+        values: getTagged("bigint", getPrimitives([String(value)])),
       });
     }
     if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
     if (type.flags & ts.TypeFlags.BigInt) {
       const integer = getBoundName("integer");
-      return getUniform({ text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 });
+      const integers = RUNGS[0].numbers;
+      return getUniform({
+        text: `{[bigint |-> ${integer}] : ${integer} \\in ${integers.text}}`,
+        size: integers.size,
+        values: getTagged("bigint", integers.values),
+      });
     }
     if (type.flags & ts.TypeFlags.String) {
+      const texts = STRING_VALUES.map(formatString);
       return getUniform({
-        text: `{${STRING_VALUES.map(formatString).join(", ")}}`,
-        size: STRING_VALUES.length,
+        text: `{${texts.join(", ")}}`,
+        size: texts.length,
+        values: getPrimitives(texts),
       });
     }
     if (
@@ -3128,13 +3091,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           const elements = listedElements[index];
           if (!Array.isArray(elements)) return elements;
           if (isSetType(type)) {
-            return { text: `SUBSET (${elements[0].text})`, size: 2 ** elements[0].size };
+            return {
+              text: `SUBSET (${elements[0].text})`,
+              size: 2 ** elements[0].size,
+              values: { kind: "set", element: elements[0].values },
+            };
           }
           if (isMapType(type)) {
             const keys = getBoundName("keys");
             return {
               text: `UNION {[${keys} -> (${elements[1].text})] : ${keys} \\in SUBSET (${elements[0].text})}`,
               size: (1 + elements[1].size) ** elements[0].size,
+              values: { kind: "map", key: elements[0].values, value: elements[1].values },
             };
           }
           if (isRestShaped && flags.length <= RUNGS[index].length + 1) {
@@ -3148,12 +3116,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             return getInfinite(type, "tuples with optional or rest elements can have any length");
           }
           const size = elements.reduce((product, element) => product * element.size, 1);
-          if (elements.length === 0) return { text: "{<<>>}", size };
+          const values = getSequence(elements.map((element) => element.values));
+          if (elements.length === 0) return { text: "{<<>>}", size, values };
           if (elements.length > 1) {
-            return { text: elements.map((element) => `(${element.text})`).join(" \\X "), size };
+            return {
+              text: elements.map((element) => `(${element.text})`).join(" \\X "),
+              size,
+              values,
+            };
           }
           const element = getBoundName("element");
-          return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size };
+          return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size, values };
         },
       );
     }
@@ -3188,13 +3161,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               ),
             )
           : keyType === undefined
-            ? getUniform({ text: "{Undefined}", size: 1 })
+            ? getUniform({ text: "{Undefined}", size: 1, values: getPrimitives(["Undefined"]) })
             : findSizedDomain(keyType, mask);
       const keys = mapRungs(mask, [listedKeys], (index) => {
         const keyDomain = listedKeys[index];
         if (isUnlisted(keyDomain)) return keyDomain;
-        const keyKind = keyType === undefined ? "model" : getShape(keyType)?.kind;
-        return ["model", "boolean", "number", "string"].includes(keyKind ?? "")
+        return isPrimitiveKey(keyDomain.values)
           ? keyDomain
           : getInfinite(type, "a callback's table takes only primitives as its first argument");
       });
@@ -3209,6 +3181,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return {
             text: `{[guard |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> {${guard}}]}`,
             size: 1,
+            values: getTagged(
+              "guard",
+              getTable(getPrimitiveTexts(keyDomain.values), getPrimitives([guard])),
+            ),
           };
         });
       }
@@ -3236,6 +3212,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return {
             text: `{[promised |-> ${inner}] : ${inner} \\in ${domain.text}}`,
             size: domain.size,
+            values: getTagged("promised", domain.values),
           };
         };
         if (isUnlisted(keyDomain)) {
@@ -3247,6 +3224,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return getPromised({
             text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
             size: values.size,
+            values: getTagged("constant", values.values),
           });
         }
         addAssumed(
@@ -3257,6 +3235,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return getPromised({
           text: `{[callback |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> (${values.text})]}`,
           size: values.size ** keyDomain.size,
+          values: getTagged(
+            "callback",
+            getTable(getPrimitiveTexts(keyDomain.values), values.values),
+          ),
         });
       });
     }
@@ -3279,7 +3261,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               compareNames(left.name, right.name),
           );
     if (search.props !== undefined && properties.length === 0) {
-      return getUniform({ text: `{[${getBoundName("field")} \\in {} |-> TRUE]}`, size: 1 });
+      return getUniform({
+        text: `{[${getBoundName("field")} \\in {} |-> TRUE]}`,
+        size: 1,
+        values: { kind: "function", owner: "object", entries: new Map() },
+      });
     }
     const keyedValue = getKeyedValue(type);
     if (keyedValue !== undefined) {
@@ -3287,14 +3273,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return mapRungs(mask, [values, RUNGS], (index, group): Domain | Infinite => {
         const value = values[index];
         if (isUnlisted(value)) return value;
-        const strings = STRING_VALUES.slice(0, RUNGS[index].length);
-        const keys = `{${strings.map(formatString).join(", ")}}`;
+        const strings = STRING_VALUES.slice(0, RUNGS[index].length).map(formatString);
+        const keys = `{${strings.join(", ")}}`;
         addAssumed(group, `string keys as ${keys}`);
         const record = getBoundName("record");
         const keySet = getBoundName("keys");
         return {
           text: `{[record |-> ${record}] : ${record} \\in UNION {[${keySet} -> (${value.text})] : ${keySet} \\in SUBSET ${keys}}}`,
           size: (1 + value.size) ** strings.length,
+          values: getTagged("record", getTable(strings, value.values, true)),
           isTagged: true,
         };
       });
@@ -3386,6 +3373,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const keys = properties.map((property) => property.name);
       const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
       if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
+      const values: ListedValues = {
+        kind: "function",
+        owner: "object",
+        entries: new Map(
+          keys.map((key, position) => [
+            isNumericKey(key) ? key : formatString(key),
+            { values: fields[position].values, isOptional: isOptionalField(position) },
+          ]),
+        ),
+      };
       const optional = properties.flatMap((property, position) =>
         property.flags & ts.SymbolFlags.Optional ? [position] : [],
       );
@@ -3423,6 +3420,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return {
           text: parts.map((part) => `(${part.text})`).join(" \\cup "),
           size: parts.reduce((sum, part) => sum + part.size, 0),
+          values,
         };
       }
       const size = fields.reduce((product, field) => product * field.size, 1);
@@ -3430,6 +3428,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return {
           text: `[${keys.map((key, position) => `${key} : (${fields[position].text})`).join(", ")}]`,
           size,
+          values,
         };
       }
       if (
@@ -3447,6 +3446,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           .sort((left, right) => left - right)
           .join(", ")}} -> (${fields[0].text})]`,
         size,
+        values,
       };
     });
   };
