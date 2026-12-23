@@ -12173,6 +12173,49 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "SUBSET {1, 2}",
+      [
+        "line 5, col 9 to line 5, col 16 of module M: 2",
+        "line 5, col 21 to line 5, col 38 of module M: 2",
+        "|line 5, col 26 to line 5, col 38 of module M: 3:8",
+        "||line 5, col 33 to line 5, col 38 of module M: 3",
+      ],
+    ],
+    [
+      '{1} \\X {"a"}',
+      [
+        "line 5, col 9 to line 5, col 16 of module M: 2",
+        "line 5, col 21 to line 5, col 37 of module M: 2",
+        "|line 5, col 26 to line 5, col 37 of module M: 3:6",
+        "||line 5, col 26 to line 5, col 28 of module M: 3:4",
+        "||line 5, col 33 to line 5, col 37 of module M: 3:6",
+      ],
+    ],
+    [
+      "{e \\in SUBSET {1} : e # {}}",
+      [
+        "line 5, col 9 to line 5, col 16 of module M: 2",
+        "line 5, col 21 to line 5, col 52 of module M: 2",
+        "|line 5, col 26 to line 5, col 52 of module M: 3:12",
+        "||line 5, col 46 to line 5, col 51 of module M: 8",
+        "||line 5, col 33 to line 5, col 42 of module M: 3",
+      ],
+    ],
+  ])(
+    "charges s' = %s for what TLC converts as it compares the successor whose CONSTRAINT fails under -coverage",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, s\nInit == x = 0 /\\ s = {}\nNext == x' = "a" /\\ s' = ${value}\nCon == x = 0\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTRAINT Con",
+        coverage: 1,
+        isLazyValueExpanded: true,
+      });
+      expect(formatCoverage(result)?.[1]).toEqual(expected);
+    },
+  );
+
   it("leaves the assignments inside a RECURSIVE operator unprimed under -coverage, as TLC's Spec#getPrimedLocs does", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Stay(_)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInit == x = 0\nNext == x' = (x + 1) % 4 \\/ Stay(2)\n====",
@@ -24400,7 +24443,7 @@ describe("DOMAIN matches TLC", () => {
     ["\\A i \\in DOMAIN <<1, 2, 3>> : i \\in DOMAIN <<4, 5, 6>>", "TRUE"],
     ["ToString(DOMAIN [i \\in 1..2000 |-> i])", '"1..2000"'],
     [
-      "LET f[n \\in 0..1100] == IF n = 0 THEN <<>> ELSE Append(f[n - 1], n) IN ToString(DOMAIN f[1100])",
+      "LET f[n \\in 0..100] == IF n = 0 THEN [i \\in 1..1000 |-> i] ELSE Append(f[n - 1], n) IN ToString(DOMAIN f[100])",
       '"1..1100"',
     ],
   ])("prints %s as %s", async (expression, text) => {

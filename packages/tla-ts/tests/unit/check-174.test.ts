@@ -192,6 +192,19 @@ describe("check matches TLC 1.7.4", () => {
     expect(result.failure?.exitCode).toBe(0);
   });
 
+  it.each(["s:name", "-Dname"])(
+    "rejects the TLCSet key %j, which TLC 1.7.4 doesn't know",
+    async (key) => {
+      const result = await check174(
+        `T == INSTANCE TLC\nInit == x = 0 /\\ T!TLCSet("${key}", 5)\nNext == UNCHANGED x`,
+      );
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+        `The first argument of TLCSet should be a nonnegative integer, but instead it is:\n"${key}"`,
+        75,
+      ]);
+    },
+  );
+
   it("says which variables a successor leaves unassigned as TLC 1.7.4 does", async () => {
     const result = await check174("Init == x = 0\nNext == UNCHANGED <<>>");
     expect(result.failure?.message).toBe(

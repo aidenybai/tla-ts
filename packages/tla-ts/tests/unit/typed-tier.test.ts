@@ -1712,6 +1712,62 @@ Next ==
     },
   );
 
+  it.each([
+    ['x + "a"', "Cannot cast tlc2.value.impl.StringValue to tlc2.value.impl.IntValue", 75],
+    ['<<"m", Head(<<>>)>>', "Attempted to apply Head to the empty sequence.", 255],
+    ['{v \\in {"a"} : v = x}', 'Attempted to check equality of string "a" with non-string:\n0', 75],
+  ])(
+    "evaluates the message %s of an Assert that holds, as TLC does",
+    async (assertion, message, exitCode) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ Assert(x < 2, ${assertion}) /\\ x' = x + 1\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toContain(message);
+      expect([result.failure?.exitCode, result.generatedStates]).toEqual([exitCode, 1]);
+    },
+  );
+
+  it.each([
+    "\\E v \\in e, w \\in {1 % z} : TRUE",
+    "\\A v \\in e, w \\in 1..(1 % z) : FALSE",
+    "\\E v \\in e, <<w, k>> \\in {<<1, 1 % z>>} : TRUE",
+    "\\E k \\in s, v \\in e, w \\in SUBSET {1 % z} : TRUE",
+    "{v + w : v \\in e, w \\in {1 % z}} = {}",
+    "e \\X {1 % z} = {}",
+    "e \\X s \\X {1 % z} = {}",
+    "1 % z \\in UNION {u \\in SUBSET s : 0 \\in u}",
+    "1 % z \\notin UNION {{v, 1} : v \\in e}",
+  ])(
+    "evaluates each set and element of %s before it finds a set empty, as TLC does",
+    async (step) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, z, s, e\nInit == x = 0 /\\ z = 0 /\\ s = {1} /\\ e = {1} \\cap {x}\nNext == x < 2 /\\ x' = (IF ${step} THEN x + 1 ELSE x + 2) /\\ UNCHANGED <<z, s, e>>\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        "The second argument of % should be a positive number, but instead it is:\n0",
+      );
+      expect([result.failure?.exitCode, result.generatedStates]).toEqual([255, 1]);
+    },
+  );
+
+  it.each([
+    ["", "deadlock", ["0", "-5", "-10"]],
+    ["INVARIANT Inv", "invariant-violation", ["0", "-5", "-4"]],
+  ])(
+    "shows a state that a constraint excludes when it has the view of the one found (%s), as TLC does",
+    async (invariant, status, values) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nNext == n < 2 /\\ n' = n + 1 /\\ x' \\in {x - 5, x + 1}\nSmall == x >= 0\nSeen == n\nInv == n < 2\n====",
+        config: `INIT Init\nNEXT Next\nCONSTRAINT Small\nVIEW Seen\n${invariant}`,
+      });
+      expect(result.status).toBe(status);
+      expect(result.violation?.trace.map((step) => formatValue(step.state.x))).toEqual(values);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),

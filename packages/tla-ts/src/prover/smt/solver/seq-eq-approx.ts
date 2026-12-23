@@ -41,6 +41,11 @@ export class SeqEqApprox {
     if (target !== -1) this.pins.push(target);
   }
 
+  release() {
+    this.rangeCache.reset();
+    this.pins.reset();
+  }
+
   resetViews() {
     this.views.clear();
     this.pins.reset();

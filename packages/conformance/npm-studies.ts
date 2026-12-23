@@ -1418,9 +1418,9 @@ index 4b2a4f5..623d4d3 100644
     summary:
       "Adding trailing zeros to a fractional second changed the time that `date().cast()` returned.",
     example:
-      "`1970-01-01T00:00:00.1Z` and `1970-01-01T00:00:00.100Z` represent the same instant. Yup returned dates 99 milliseconds apart.",
+      "`1970-01-01T00:00:00.1Z` and `1970-01-01T00:00:00.100Z` represent the same instant. [Yup's date schema](https://github.com/jquense/yup/blob/b413bf65ecdbea965a8e22060a16b5caa9b2c39b/src/date.ts#L45-L58) returned dates 99 milliseconds apart. [Yup issue #2339](https://github.com/jquense/yup/issues/2339) reports the same error for short fractions.",
     cause:
-      "The parser reads the digits after the decimal point as a whole number of milliseconds. The patch pads short fractions on the right so `.1`, `.10` and `.100` all mean 100 milliseconds. It still truncates digits beyond the third.",
+      "The parser read the digits after the decimal point as a whole number of milliseconds. It read `.1` as 1 millisecond and `.10` as 10 milliseconds.\n\nThe patch multiplies tenths by 100 and hundredths by 10. It keeps the first three digits of longer fractions and preserves the original digit count. Now `.1`, `.10` and `.100` all give 100 milliseconds.",
     action: 'parse("1")',
     observation: "millis",
     actual: 1,
@@ -1445,16 +1445,32 @@ export const parse = (fraction: "1" | "10" | "100" | "1000") => {
 
 export const sameInstant = () => millis === 100;`,
     patch: `diff --git a/src/util/parseIsoDate.ts b/src/util/parseIsoDate.ts
-index d5f7975..b669349 100644
+index d5f7975..d5c8816 100644
 --- a/src/util/parseIsoDate.ts
 +++ b/src/util/parseIsoDate.ts
-@@ -60,5 +60,5 @@ export function parseDateStruct(date: string) {
-     millisecond: regexResult[7]
-       ? // allow arbitrary sub-second precision beyond milliseconds
+@@ -57,10 +57,7 @@ export function parseDateStruct(date: string) {
+     hour: toNumber(regexResult[4]),
+     minute: toNumber(regexResult[5]),
+     second: toNumber(regexResult[6]),
+-    millisecond: regexResult[7]
+-      ? // allow arbitrary sub-second precision beyond milliseconds
 -        toNumber(regexResult[7].substring(0, 3))
-+        toNumber(regexResult[7].substring(0, 3).padEnd(3, '0'))
-       : 0,
+-      : 0,
++    millisecond: toMilliseconds(regexResult[7]),
      precision: regexResult[7]?.length ?? undefined,
+     z: regexResult[8] || undefined,
+     plusMinus: regexResult[9] || undefined,
+@@ -72,3 +69,10 @@ export function parseDateStruct(date: string) {
+ function toNumber(str: string, defaultValue = 0) {
+   return Number(str) || defaultValue;
+ }
++
++function toMilliseconds(fraction?: string) {
++  if (!fraction) return 0;
++  if (fraction.length === 1) return Number(fraction) * 100;
++  if (fraction.length === 2) return Number(fraction) * 10;
++  return Number(fraction.substring(0, 3));
++}
 `,
   },
   {
@@ -8023,14 +8039,14 @@ index 2ea7f1a..ec38837 100644
     example:
       "The first playlist has one track that links to itself. The second plays an intro, then repeats its second track. Comparing the second playlist with the first gave `true`. Swapping the arguments gave `false`.",
     cause:
-      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The patch checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.\n\nThe patch below targets `4a4019e`. The [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) has a `Map` implementation and an array fallback. Both need to track repeats on the right. I tested a second map for reverse lookups on that revision. I timed 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects in one Node process. The median slowdown was 31%. The patch below uses arrays.",
+      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The proposed patch treats the playlists as different. It checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.\n\nThe patch below targets `4a4019e`. It scans both arrays. Comparing equal objects nested 128 levels deep took 30% longer with the patch in two Node 26.15.1 runs. The tests alternated the original and patched versions across 19 paired batches in one run and 11 in the other. Other processes ran during both tests.\n\nThe [cycle tracker at 6b47c22](https://github.com/jashkenas/underscore/blob/6b47c22d0271cc166391de342a71b024a609a48c/modules/isEqual.js#L27-L75) uses a `Map` with an array fallback. I tested a second map for reverse lookups on that revision. In 15 paired batches of 60,000 comparisons between two `{ x: 2, y: 3 }` objects, the median slowdown was 31%. The patch below does not apply to that revision.",
     action: "compare(true, false)",
     observation: "forward",
     actual: true,
     expected: false,
     invariant: "agreesInReverse",
     property:
-      "The model builds two playlists with or without an intro. Swapping the arguments to `isEqual` must preserve the answer.",
+      "The model builds two playlists with or without an intro. It checks whether swapping the arguments to `isEqual` changes the answer. Underscore's [object comparison tests](https://github.com/jashkenas/underscore/blob/4a4019e00beb2c42eda20c05f375a35983b748f0/test/objects.js#L451-L465) check both orders. The model accepts either answer as long as the two orders agree.",
     trace: String.raw`State 1: <Initial predicate>
 /\ forward = FALSE
 /\ reverse = FALSE
@@ -241938,7 +241954,7 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     example:
       "The [base class](https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L200-L207) says `eraseElementByPos` removes the element at the specified position. The first and last positions work because they use `popFront` and `popBack`. When at least two elements follow an interior position, the deque duplicates the next element and drops the last. [The report on erasing a deque item](https://github.com/js-sdsl/js-sdsl/issues/213) describes this behavior.",
     cause:
-      "The loop read `this._getElementIndex(pos + 1)` on every pass. After the first copy, it kept copying the same element onto itself. The patch reads `this._getElementIndex(i + 1)` so the source advances with the destination. After testing several sizes, we alternated middle erases and `pushBack` on a deque of 4,096 items. The median CPU cost rose 66% across 21 paired rounds. The slowdown disappeared when the same loop ran alone in a fresh Node process.",
+      "The loop read from `pos + 1` on every pass. After it moved `30` into the gap, it copied `30` onto itself instead of moving `40`.\n\nThe deque stores items in arrays called buckets. The patch moves the remaining items one slot to the left. At a bucket boundary it takes the first item from the next bucket, wrapping to the first bucket if needed. It stops at the logical end of the deque and calls `popBack` to remove the extra slot.",
     action: "eraseMiddle()",
     observation: "items",
     actual: "10,30,30",
@@ -241951,8 +241967,46 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     states: 4,
     model:
       'import { Deque } from "./module.js";\n\nlet tested = false;\nlet items = "";\nlet afterLast = "";\n\nexport const eraseMiddle = () => {\n  tested = true;\n  const deque = new Deque([10, 20, 30, 40]);\n  deque.eraseElementByPos(1);\n  items = [...deque].join(",");\n};\n\nexport const eraseLast = () => {\n  const deque = new Deque([10, 20, 30, 40]);\n  deque.eraseElementByPos(3);\n  afterLast = [...deque].join(",");\n};\n\nexport const erasesOnlyThatPosition = () =>\n  (!tested || items === "10,30,40") && (afterLast === "" || afterLast === "10,20,30");\n',
-    patch:
-      "diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts\nindex 991b7dd..1e889a4 100644\n--- a/src/container/SequentialContainer/Deque.ts\n+++ b/src/container/SequentialContainer/Deque.ts\n@@ -286,7 +286,7 @@ class Deque<T> extends SequentialContainer<T> {\n         const {\n           curNodeBucketIndex: nextBucket,\n           curNodePointerIndex: nextPointer\n-        } = this._getElementIndex(pos + 1);\n+        } = this._getElementIndex(i + 1);\n         this._map[curBucket][curPointer] = this._map[nextBucket][nextPointer];\n         curBucket = nextBucket;\n         curPointer = nextPointer;\n",
+    patch: `diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts
+index 991b7dd..269626a 100644
+--- a/src/container/SequentialContainer/Deque.ts
++++ b/src/container/SequentialContainer/Deque.ts
+@@ -277,19 +277,25 @@ class Deque<T> extends SequentialContainer<T> {
+     if (pos === 0) this.popFront();
+     else if (pos === this._length - 1) this.popBack();
+     else {
+-      const length = this._length - 1;
+       let {
+         curNodeBucketIndex: curBucket,
+         curNodePointerIndex: curPointer
+       } = this._getElementIndex(pos);
+-      for (let i = pos; i < length; ++i) {
+-        const {
+-          curNodeBucketIndex: nextBucket,
+-          curNodePointerIndex: nextPointer
+-        } = this._getElementIndex(pos + 1);
+-        this._map[curBucket][curPointer] = this._map[nextBucket][nextPointer];
+-        curBucket = nextBucket;
+-        curPointer = nextPointer;
++      let bucket = this._map[curBucket];
++      const end = this._bucketSize - 1;
++      // The tail can wrap around to an earlier slot in the same bucket.
++      while (curBucket !== this._last || curPointer > this._curLast) {
++        for (let i = curPointer; i < end; ++i) {
++          bucket[i] = bucket[i + 1];
++        }
++        if (++curBucket === this._bucketNum) curBucket = 0;
++        const nextBucket = this._map[curBucket];
++        bucket[end] = nextBucket[0];
++        bucket = nextBucket;
++        curPointer = 0;
++      }
++      for (let i = curPointer; i < this._curLast; ++i) {
++        bucket[i] = bucket[i + 1];
+       }
+       this.popBack();
+     }
+`,
   },
   {
     name: "js-sdsl",
@@ -244059,7 +244113,7 @@ index 2c630ea..7e5e06c 100644
     example:
       'Add `"a"` with `addNode`, then add an edge from `"b"` to `"c"`. The [function documentation](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6) says the clone preserves node references. Since `graph.nodes` contains `"a"`, the clone should include it even though it has no edges.',
     cause:
-      "`cloneGraph` walks `graph.edges` and calls `addEdge` for each target. An isolated node is never a source or target of an edge, so the clone never adds it. The patch adds every node in `graph.nodes` before copying the edges. A Node test timed just the clone operation on a graph with one isolated node. The median slowdown across 33 paired rounds was 39%.",
+      '`cloneGraph` created nodes only when it copied an edge. No edge touches `"a"`, so the clone lost that node.\n\n[Graph.addNode](https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/Graph.ts#L29-L42) creates a set of neighbors for each node. The patch copies each node and its neighbors, even when that set is empty. It keeps the original node references and gives the clone its own sets.\n\nFor graphs built through the Graph methods, the clone now follows the source\'s node order. This can change which path wins a tie between paths of equal weight. The patch leaves the checks for edge weights and properties unchanged.\n\nCopying a single isolated node took 18% and 19% more CPU time than returning an empty graph. For the three nodes in this example, the patch took 13% and 12% less CPU time. These are medians from two runs of 24 paired rounds each in Node 26.15.1.',
     action: "cloneLoneNode()",
     observation: "nodeCount",
     actual: 2,
@@ -244072,8 +244126,37 @@ index 2c630ea..7e5e06c 100644
     states: 2,
     model:
       'import { Graph, cloneGraph } from "./module.js";\n\nlet tested = false;\nlet nodeCount = 0;\n\nexport const cloneLoneNode = () => {\n  tested = true;\n  const graph = new Graph<string>().addNode("a").addEdge("b", "c");\n  nodeCount = cloneGraph(graph).nodes.size;\n};\n\nexport const cloneConnected = () => {\n  tested = true;\n  const graph = new Graph<string>().addEdge("a", "b").addEdge("b", "c");\n  nodeCount = cloneGraph(graph).nodes.size;\n};\n\nexport const cloneKeepsNodes = () => !tested || nodeCount === 3;\n',
-    patch:
-      "diff --git a/src/utils/cloneGraph.ts b/src/utils/cloneGraph.ts\nindex 4ad81d9..f141f1f 100644\n--- a/src/utils/cloneGraph.ts\n+++ b/src/utils/cloneGraph.ts\n@@ -9,6 +9,10 @@ export function cloneGraph<Node, LinkProps>(\n ): Graph<Node, LinkProps> {\n   const clone = new Graph<Node, LinkProps>();\n \n+  for (const node of graph.nodes) {\n+    clone.addNode(node);\n+  }\n+\n   for (let [source, targets] of graph.edges.entries()) {\n     targets.forEach((target) => {\n       clone.addEdge.apply(clone, [source, target] as never);\n",
+    patch: `diff --git a/src/utils/cloneGraph.ts b/src/utils/cloneGraph.ts
+index 4ad81d9..8a6980f 100644
+--- a/src/utils/cloneGraph.ts
++++ b/src/utils/cloneGraph.ts
+@@ -9,9 +9,13 @@ export function cloneGraph<Node, LinkProps>(
+ ): Graph<Node, LinkProps> {
+   const clone = new Graph<Node, LinkProps>();
+\x20
+-  for (let [source, targets] of graph.edges.entries()) {
+-    targets.forEach((target) => {
+-      clone.addEdge.apply(clone, [source, target] as never);
++  for (const [source, targets] of graph.edges) {
++    clone.nodes.add(source);
++    const neighbors = new Set<Node>();
++    clone.edges.set(source, neighbors);
++
++    for (const target of targets) {
++      neighbors.add(target);
+\x20
+       const edgeWeight = graph.edgeWeights.get(source)?.get(target);
+\x20
+@@ -24,7 +28,7 @@ export function cloneGraph<Node, LinkProps>(
+       if (edgeProperties) {
+         clone.setEdgeProperties(source, target, edgeProperties);
+       }
+-    });
++    }
+   }
+\x20
+   return clone;
+`,
   },
   {
     name: "graph-data-structure",
@@ -249391,14 +249474,14 @@ const STUDIES_21: NpmStudy[] = [
     example:
       "After the exception, `view.get()` returns both items. The view relies on the [add event](https://github.com/visjs/vis-data/blob/63100c3d387b54c1ad64e4d3dbd795bc0af8d8bd/src/data-set.ts#L222-L244) to update its cached length, so `view.length` stays at 1. A [maintainer review](https://github.com/visjs/vis-data/pull/24#pullrequestreview-288109364) called for failed batches to leave the data set unchanged. The earlier fix covers IDs already in the data set but misses IDs repeated within the batch.",
     cause:
-      "`add` checks each ID against the existing items, so both copies of ID 2 pass. The loop stores the first copy, then throws on the second before sending the event. The patch removes the items inserted by that batch and rethrows the error. It can still leave an automatically assigned ID on an input object. Rolling back a large batch also takes time. One test created a data set, then added 1,024 distinct items followed by a repeat of ID 2. Across 27 paired rounds in Node, the median slowdown was 63%.",
+      "`add` checks each ID against the items already in the data set. Both copies of ID 2 pass that check. The loop inserts the first item, then throws on the second before sending the event.\n\nThe patch removes the items the batch inserted and rethrows the error. It restores the data set but can leave a generated ID on an input object.\n\nA late duplicate makes that cleanup expensive. Each test started with ID `-1` in the data set. It tried to add IDs 0 through 1,023 followed by a second copy of ID 2. Across 27 paired rounds in Node, the patched operation took 63% longer at the median.",
     action: "addRepeatedId()",
     observation: "itemCount",
     actual: 2,
     expected: 1,
     invariant: "viewMatchesDataSet",
     property:
-      "Each action starts with item 1 and a `DataView` on the data set. `addRepeatedId` tries IDs 2 and 2, and `addExistingId` tries IDs 2 and 1. Both catch the error, while `addTwoItems` adds IDs 2 and 3 successfully. `viewMatchesDataSet` compares the recorded lengths of the view and data set and requires them to match. The original failure still reproduces. TLA-ts [verified the patched model at 925bb0d](https://github.com/aidenybai/tla-ts/commit/925bb0dec6dc67501f7875fc22ed82d5909062a6). A [later checker regression](https://github.com/aidenybai/tla-ts/issues/2511) stopped the same replay at a tuple access.",
+      "Each action starts with item 1 and a `DataView` on the data set. `addRepeatedId` tries IDs 2 and 2. `addExistingId` tries IDs 2 and 1. Both catch the error. `addTwoItems` adds IDs 2 and 3 successfully.\n\n`viewMatchesDataSet` checks that the two lengths agree. It doesn't check which items remain or which events fired. An [earlier TLA-ts replay error](https://github.com/aidenybai/tla-ts/issues/2511) interrupted the check after the patch. [TLA-ts at c31e168](https://github.com/aidenybai/tla-ts/commit/c31e168974e22f9ae37d1ebfd6e6ec88f080e457) completed the same check.",
     trace:
       "State 1: <Initial predicate>\n/\\ itemCount = 1\n/\\ viewCount = 1\n\nState 2: <addRepeatedId>\n/\\ itemCount = 2\n/\\ viewCount = 1",
     states: 2,
@@ -252460,7 +252543,7 @@ index b0ed47e..d85d239 100644
     example:
       "After a tenth of a second, a logo scaling up on a spring reaches 34% of its final size at 30 fps. At 10 fps, it reaches 16%. The [spring parameters](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/spring.mdx#L37-L43) specify the frame number and frame rate. One frame at 10 fps and three at 30 fps represent the same elapsed time.",
     cause:
-      "The solver advances its timestamp by the full frame interval but uses at most 64 ms to calculate the spring's motion. At 10 fps, that discards 36 ms per frame. The patch uses the full interval in the closed-form solution.\n\nThe patch below targets `cb0fd4d`. The [spring calculation at ee9b413](https://github.com/remotion-dev/remotion/blob/ee9b4139824636e15a6b56c6543fa2baf65f85bf/packages/core/src/spring/spring-utils.ts#L46-L56) now caches coefficients by elapsed time. Use the full interval for the cache key too.",
+      "The solver advances its timestamp by the full frame interval but uses at most 64 ms to calculate the spring's motion. At 10 fps, that discards 36 ms per frame. The patch uses the full interval in the closed-form solution.\n\nThe patch below targets `cb0fd4d`. The [spring calculation at 777b161](https://github.com/remotion-dev/remotion/blob/777b161e6c879258c331ae5a08816c1614fde424/packages/core/src/spring/spring-utils.ts#L46-L56) now caches coefficients by elapsed time. Use the full interval for the cache key too.",
     action: "tenFps()",
     observation: "result",
     actual: "16",
@@ -259649,7 +259732,7 @@ const STUDIES_34: NpmStudy[] = [
     example:
       "A matrix holds a single measurement, `12`. [Removing all size-one dimensions](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/00396f08f2d64b482f49830c3f39c0622ba577fb/README.md#L76-L106) should produce a scalar view `y`. The [base ndarray constructor](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L104-L117) specifies shape `[]` and strides `[0]` for that view. Reading `y` still gave `12`, but the first element of `prependSingletonDimensions(y, 1, false)` was `undefined`.",
     cause:
-      "The loop kept a stride only when it kept the corresponding axis. Removing every axis left both the shape and stride arrays empty. When the new shape is empty, the patch adds the required zero stride before constructing the view.\n\nThe patch below targets `00396f0`. The [removeSingletonDimensions at 8c4a4b8](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/8c4a4b8bc2235c4978c10ccaa6cff823a125ee7b/lib/main.js#L55-L79) function now takes a `writable` argument. Keep the read-only option when adding the zero stride.",
+      "The loop kept a stride only when it kept the corresponding axis. Removing every axis left both the shape and stride arrays empty. When the new shape is empty, the patch adds the required zero stride before constructing the view.\n\nThe patch below targets `00396f0`. The [removeSingletonDimensions at 8c4a4b8](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/8c4a4b8bc2235c4978c10ccaa6cff823a125ee7b/lib/main.js#L55-L79) function now requires a `writable` argument. Keep the read-only option when adding the zero stride.",
     action: "singleCell()",
     observation: "result",
     actual: "[]",
@@ -260832,7 +260915,7 @@ const STUDIES_37: NpmStudy[] = [
     example:
       "A rotation can eliminate a matrix entry without changing the length of the column. Version 0.2.3 exposes `drotg.assign`. The [drotg interface](https://github.com/stdlib-js/blas-base-drotg/blob/def229173f590645254e6fbe7884a4766d55cc96/README.md#L80-L104) follows the [BLAS rotation equations](https://netlib.org/lapack/explore-html/d7/dc5/group__rotg_gaafa91c51f75df6c3f2182032a221c2db.html). The entries are three and four times `3e307`, so the column length is `5 × 3e307`. That fits in a double.",
     cause:
-      "The sum of the magnitudes overflowed. Dividing both inputs by infinity gave two zeros, and multiplying their length by infinity produced `NaN`. When the sum of two finite magnitudes overflows, the patch divides both inputs by `2^1023`. It computes the rotation coefficients at that scale before multiplying the signed radius by `2^1023`.\n\nThe patch below targets `def2291`. The [array implementation at 843bc5d](https://github.com/stdlib-js/blas-base-drotg/blob/843bc5d08909e7b9e926d550f66ebe7f07441482/lib/ndarray.js#L83-L98) takes arrays and computes the rotation in `lib/ndarray.js`.",
+      "The sum of the magnitudes overflowed. Dividing both inputs by infinity gave two zeros, and multiplying their length by infinity produced `NaN`. When the sum of two finite magnitudes overflows, the patch divides both inputs by `2^1023`. It computes the rotation coefficients at that scale before multiplying the signed radius by `2^1023`.\n\nThe patch below targets `def2291`. The [array implementation at 843bc5d](https://github.com/stdlib-js/blas-base-drotg/blob/843bc5d08909e7b9e926d550f66ebe7f07441482/lib/ndarray.js#L83-L98) takes four arrays and computes the rotation in `lib/ndarray.js`. The checks cover inputs whose true radius fits in a finite double. For larger radii near the overflow boundary, the patch can round to the wrong side of that boundary.",
     action: "largeColumn()",
     observation: "result",
     actual: "NaN",
@@ -260956,16 +261039,16 @@ const STUDIES_37: NpmStudy[] = [
     summary:
       '`groupByObj({ key: x => x % 2, group: [() => Infinity, x => x, Math.min] }, [0, 1, 2])` returned `{"0":2,"1":1}`. The even group has a minimum of zero, so the result should be `{"0":0,"1":1}`.',
     example:
-      "A teacher groups scores by parity and asks for the lowest score in each group. The reported minimum for the even group depended on the order of the scores. The [groupByObj documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/group-by-obj.ts#L7-L28) allows a custom reducer, which must [combine each new item with the current result](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/api.ts#L26-L38). [Issue 212](https://github.com/thi-ng/umbrella/issues/212) discusses grouped queries.",
+      "A teacher groups scores by parity and asks for the lowest score in each group. The reported minimum for the even group depended on the order of the scores. The [groupByObj documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/group-by-obj.ts#L7-L28) allows a custom reducer, which must [combine each new item with the current result](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/api.ts#L26-L38). A [maintainer reply about grouped queries](https://github.com/thi-ng/umbrella/issues/212#issuecomment-599251399) links to an example.",
     cause:
-      "`groupByObj` tests whether the current result is truthy to decide whether a group exists. When the minimum is zero, the next even score restarts the group at `Infinity`. The patch reads the current value once and checks for the key only when the value is `undefined`.",
+      "`groupByObj` treats a minimum of zero as a missing group. It restarts the group at `Infinity` when it reads the next even score. The patch keeps the zero and checks whether the key exists only when the stored value is `undefined`.\n\nThat extra lookup costs time when each item starts a new group. In Node 26.15.1, the patch used 12% more CPU time at the median for 32 distinct string keys. For 10,000 distinct keys, the increase was 6%. Each test compared the patch with two copies of the original across 24 rounds.",
     action: "zeroFirst()",
     observation: "result",
     actual: "2",
     expected: "0",
     invariant: "lowestEvenScore",
     property:
-      "`zeroFirst` and `zeroLast` group the same scores in opposite orders. `lowestEvenScore` requires the minimum for the even group to equal zero.",
+      "`zeroFirst` and `zeroLast` group the same scores in opposite orders. The model uses a reducer that starts at `Infinity` and takes the minimum at each step. The package's [built-in minimum reducer](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/min.ts#L5-L13) gives the same result. `lowestEvenScore` requires the even group's minimum to equal zero in both orders.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroFirst>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "0"',
     states: 2,
@@ -266797,7 +266880,7 @@ const STUDIES_48: NpmStudy[] = [
     example:
       "Two samples contain zero and 2⁶⁵ particles. Both counts lie exactly 2⁶⁴ particles from their mean. The [population standard deviation](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/README.md#L40-L55) therefore equals 2⁶⁴. The [population test](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/test/test.ndarray.js#L46-L59) takes the square root before rounding the result to single precision.",
     cause:
-      "The JavaScript implementation takes the square root after rounding the variance to single precision. Here the variance is 2¹²⁸, beyond the float32 range. If the variance calculation returns positive infinity or `NaN` with a valid divisor, the patch repeats both passes in double precision. It rounds the result to single precision after taking the square root.\n\nThe patch below targets `0aa3e0e`. In the updated [dependency list at 4fe0e72](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/4fe0e72ed3bd9dfd386e5d00d7a150c138d1eb00/package.json#L59-L72), move the float32 conversion helper from development dependencies to runtime dependencies.",
+      "The JavaScript implementation takes the square root after rounding the variance to single precision. Here the variance is 2¹²⁸, beyond the float32 range. If the variance calculation returns positive infinity or `NaN` with a valid divisor, the patch repeats both passes in double precision. It rounds the result to single precision after taking the square root.\n\nThe patch below targets `0aa3e0e`. In the updated [dependency list at 4fe0e72](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/4fe0e72ed3bd9dfd386e5d00d7a150c138d1eb00/package.json#L59-L72), move the float32 conversion helper from development dependencies to runtime dependencies. The patch covers the JavaScript implementation only.",
     action: "highCount()",
     observation: "result",
     actual: "Infinity",
@@ -274290,7 +274373,7 @@ const STUDIES_58: NpmStudy[] = [
     example:
       'A document editor uses the heading "Appendices" for several attachments. When only one remains, the [singularize API](https://github.com/trananhtung/inflectkit/blob/cded74cdab763da498fcf26c11c462b08a60bf15/src/index.ts#L16-L19) should give "Appendix". The [plural rule](https://github.com/trananhtung/inflectkit/blob/cded74cdab763da498fcf26c11c462b08a60bf15/src/rules.ts#L18-L20) already converts "appendix" to "appendices". The editor instead displays "Appendice".',
     cause:
-      'The rule that changes "ices" back to "ix" recognizes only the stem "matr". For "appendices", the fallback removes the final "s". The patch adds "append" to the same rule.\n\nThe patch below targets `cded74c`. The [singular rules at 3f6793c](https://github.com/trananhtung/inflectkit/blob/3f6793c68a9aac84509f8f4f082a3f41a483ab47/src/rules.ts#L54-L64) still use a lowercase `ix` suffix. The change fixes `appendices` and `Appendices`, but `APPENDICES` becomes `APPENDix`.',
+      'The rule that changes "ices" back to "ix" recognizes only the stem "matr". For "appendices", the fallback removes the final "s". The patch adds "append" to the same rule.\n\nThe patch below applies to `cded74c` and the newer [singular rules at 3f6793c](https://github.com/trananhtung/inflectkit/blob/3f6793c68a9aac84509f8f4f082a3f41a483ab47/src/rules.ts#L54-L64). Both revisions use a lowercase `ix` suffix. The change fixes `appendices` and `Appendices`, but `APPENDICES` becomes `APPENDix`.',
     action: "oneAppendix()",
     observation: "result",
     actual: "appendice",
@@ -274303,8 +274386,17 @@ const STUDIES_58: NpmStudy[] = [
     states: 3,
     model:
       'import { singularize } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneAppendix = () => {\n  tested = true;\n  result = singularize("appendices");\n  expected = "appendix";\n};\n\nexport const oneMatrix = () => {\n  tested = true;\n  result = singularize("matrices");\n  expected = "matrix";\n};\n\nexport const singularMatchesNoun = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/src/rules.ts b/src/rules.ts\nindex c36847d..a82b2c5 100644\n--- a/src/rules.ts\n+++ b/src/rules.ts\n@@ -46,7 +46,7 @@ export const DEFAULT_SINGULAR: Rule[] = [\n   { regex: /(alias|status)es$/i,            replacement: "$1" },\n   { regex: /^(ox)en/i,                      replacement: "$1" },\n   { regex: /(vert|ind)ices$/i,              replacement: "$1ex" },\n-  { regex: /(matr)ices$/i,                  replacement: "$1ix" },\n+  { regex: /(matr|append)ices$/i,           replacement: "$1ix" },\n   { regex: /(quiz)zes$/i,                   replacement: "$1" },\n   { regex: /(database)s$/i,                 replacement: "$1" },\n ];\n',
+    patch: `diff --git a/src/rules.ts b/src/rules.ts
+--- a/src/rules.ts
++++ b/src/rules.ts
+@@ -47,5 +47,5 @@ export const DEFAULT_SINGULAR: Rule[] = [
+   { regex: /^(ox)en/i,                      replacement: "$1" },
+   { regex: /(vert|ind)ices$/i,              replacement: "$1ex" },
+-  { regex: /(matr)ices$/i,                  replacement: "$1ix" },
++  { regex: /(matr|append)ices$/i,           replacement: "$1ix" },
+   { regex: /(quiz)zes$/i,                   replacement: "$1" },
+   { regex: /(database)s$/i,                 replacement: "$1" },
+`,
   },
   {
     name: "@joint/core",

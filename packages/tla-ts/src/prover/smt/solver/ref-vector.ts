@@ -23,6 +23,16 @@ export class RefVector {
     this.items.push(expr);
   }
 
+  holdFrom(size: number) {
+    for (let index = size; index < this.items.length; index++) this.incRef(this.items[index]);
+  }
+
+  swap(other: RefVector) {
+    const items = this.items;
+    this.items = other.items;
+    other.items = items;
+  }
+
   pushOwned(expr: number) {
     this.items.push(expr);
   }

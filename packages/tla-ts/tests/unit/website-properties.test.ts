@@ -73,6 +73,17 @@ it("keeps the Sorani release report readable outside the active catalog", () => 
   expect(ARCHIVED_NPM_BUGS.has("primelocale-bangla-literal-date")).toBe(false);
 });
 
+it("keeps the release diff and offers the matching replay for a newer revision", () => {
+  const report = NPM_BUGS.get("fabric-negative-half-turn");
+  expect(report?.body).toContain("diff --git a/src/util/misc/sin.ts");
+  expect(report?.body).toContain("](/patches/fabric-negative-half-turn-ee8036b.patch)");
+  expect(report?.body).toContain("check:npm-studies --revision fabric-negative-half-turn");
+  expect(NPM_BUGS.get("fuse-js-expanded-highlight")?.body).toContain(
+    "check:correctness --revision fuse-js-expanded-highlight",
+  );
+  expect(NPM_BUGS.get("primelocale-bangla-literal-date")?.body).not.toContain("--revision");
+});
+
 it("links the npm release without assuming a direct Node import", () => {
   const report = NPM_BUGS.get("measurements-js-max-chose-shorter-length");
   expect(report?.summary).toContain("Bun");

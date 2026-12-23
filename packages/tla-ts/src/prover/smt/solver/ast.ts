@@ -328,6 +328,22 @@ export const OP_NUM_ROUNDS = RECFUN_OP_BASE + 2;
 export const SORT_SIZE_INFINITE = -1n;
 export const SORT_SIZE_VERY_BIG = -2n;
 
+const CONSIDERED_UNINTERPRETED_OPS: ReadonlySet<number> = new Set([
+  OP_NEG_ROOT,
+  OP_U_ASIN,
+  OP_U_ACOS,
+  OP_DIV0,
+  OP_IDIV0,
+  OP_MOD0,
+  OP_POWER0,
+  OP_BSDIV0,
+  OP_BUDIV0,
+  OP_BSREM0,
+  OP_BUREM0,
+  OP_BSMOD0,
+  OP_SEQ_NTH_U,
+]);
+
 const UNCACHED_BV_OPS: ReadonlySet<number> = new Set([
   OP_CONCAT,
   OP_SIGN_EXT,
@@ -1079,13 +1095,37 @@ export class AstManager {
     return outer;
   }
 
+  beginScope() {
+    const outer = this.temporariesMark;
+    this.temporariesMark = -2 - this.temporaries.length;
+    return outer;
+  }
+
   endTemporaries(outer: number) {
     const temporaries = this.temporaries;
-    const mark = this.temporariesMark;
+    const mark = this.temporariesMark < 0 ? -2 - this.temporariesMark : this.temporariesMark;
     this.temporariesMark = outer;
     for (let index = temporaries.length - 1; index >= mark; index--)
       this.decRef(temporaries[index]);
     shrink(temporaries, mark);
+  }
+
+  closeScope<T>(outer: number, result: T) {
+    this.endTemporaries(outer);
+    return result;
+  }
+
+  hold(expr: number) {
+    this.incRef(expr);
+    this.releaseLater(expr);
+    return expr;
+  }
+
+  leaveTemporaries(outer: number, result: number) {
+    this.incRef(result);
+    this.endTemporaries(outer);
+    this.releaseLater(result);
+    return result;
   }
 
   suspendTemporaries() {
@@ -1174,7 +1214,7 @@ export class AstManager {
       for (const noPattern of data.noPatterns) this.incRef(this.revive(noPattern));
     }
     if (this.kinds[expr] === KIND_APP) this.holdDecl(expr);
-    if (this.temporariesMark === -1) return;
+    if (this.temporariesMark < 0) return;
     this.incRef(expr);
     this.temporaries.push(expr);
   }
@@ -2822,6 +2862,11 @@ export class AstManager {
 
   isUninterpreted(expr: number) {
     return this.getFamily(expr) === FAMILY_USER;
+  }
+
+  isConsideredUninterpreted(decl: number) {
+    const info = this.funcDecls[decl];
+    return info.family === FAMILY_USER || CONSIDERED_UNINTERPRETED_OPS.has(info.op);
   }
 
   getTimesMinusOneArg(expr: number) {

@@ -68,11 +68,13 @@ export abstract class Theory {
 
   protected mkLiteralOf(input: number): Literal {
     const manager = this.manager;
+    manager.incRef(input);
     const isNot = manager.isNot(input);
     const expr = isNot ? manager.getArg(input, 0) : input;
     if (!this.context.isEInternalized(expr)) this.context.internalize(expr, false);
     const literal = this.context.getLiteral(expr);
     this.context.markLiteralAsRelevant(literal);
+    manager.decRef(input);
     return isNot ? negate(literal) : literal;
   }
 
