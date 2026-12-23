@@ -84,7 +84,10 @@ export const HEAP_LEMMAS = String.raw`LEMMA JsSlots == \A n \in Nat, j \in Int :
   BY JsSMT DEF JsPageOf, JsSlotOf, JsPages, JsPageLen
 
 LEMMA JsSameSlot == \A i, j \in Nat \ {0} : i = j <=> (JsPageOf(i) = JsPageOf(j) /\ JsSlotOf(i) = JsSlotOf(j))
-  BY JsSMT DEF JsPageOf, JsSlotOf
+  <1> TAKE i, j \in Nat \ {0}
+  <1>1. i - 1 = 256 * ((i - 1) \div 256) + ((i - 1) % 256) BY JsSMT
+  <1>2. j - 1 = 256 * ((j - 1) \div 256) + ((j - 1) % 256) BY JsSMT
+  <1> QED BY JsSMT, <1>1, <1>2 DEF JsPageOf, JsSlotOf
 
 LEMMA JsHeapGet == \A h, j : HeapGet(h, j) = h.pages[JsPageOf(j)][JsSlotOf(j)]
   BY DEF HeapGet, HeapPageSize, JsPageOf, JsSlotOf
