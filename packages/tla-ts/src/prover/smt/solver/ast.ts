@@ -468,6 +468,7 @@ const SORTED_ARITH_DECLS: [string, number, number, number, number][] = [
   ["to_int", OP_TO_INT, SORT_INT, 46, SORT_INT],
   ["^", OP_POWER, SORT_REAL, 49, SORT_REAL],
   ["abs", OP_ABS, SORT_REAL, 51, SORT_REAL],
+  ["^0", OP_POWER0, SORT_REAL, -1, SORT_REAL],
 ];
 
 const INT_ARITH_DECLS = new Int32Array(BUILTIN_DECLS.length).fill(-1);
@@ -479,6 +480,17 @@ for (let index = 0; index < SORTED_ARITH_DECLS.length; index++) {
   INT_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? entry[1] : decl;
   REAL_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? decl : entry[1];
 }
+
+export const IPOWER0_DECL = INT_ARITH_DECLS[OP_POWER0];
+export const RPOWER0_DECL = REAL_ARITH_DECLS[OP_POWER0];
+
+const BY_ZERO_DECLS: [number, number][] = [
+  [OP_DIV0, SORT_REAL],
+  [OP_IDIV0, SORT_INT],
+  [OP_MOD0, SORT_INT],
+  [IPOWER0_DECL, SORT_INT],
+  [RPOWER0_DECL, SORT_REAL],
+];
 
 const hasRealArg = (sorts: Int32Array, args: number[], start: number) => {
   for (let index = start; index < args.length; index++)
@@ -821,12 +833,14 @@ export class AstManager {
       });
     // Each has one signature in Z3, and a model's tables hash its declaration as a user's.
     for (const entry of Z3_BUILTINS)
-      if (entry[0] === OP_DIV0 || entry[0] === OP_IDIV0 || entry[0] === OP_MOD0) {
-        const range = this.funcDecls[entry[0]].range;
-        this.declHashes[entry[0]] = this.getFuncDeclHash(
+      for (const [decl, sort] of BY_ZERO_DECLS) {
+        const funcDecl = this.funcDecls[decl];
+        if (funcDecl.op !== entry[0]) continue;
+        funcDecl.domain = [sort, sort];
+        this.declHashes[decl] = this.getFuncDeclHash(
           entry[1][0],
-          [range, range],
-          range,
+          funcDecl.domain,
+          funcDecl.range,
           getInfoHash(Z3_ARITH_FAMILY, entry[1][1], []),
         );
       }
@@ -965,8 +979,6 @@ export class AstManager {
     if (op === OP_DISTINCT) return 8 * decl + SIGNATURE_DISTINCT;
     const declSignature = this.getDeclSignature(decl);
     if (declSignature !== null) return declSignature;
-    if (decl === OP_POWER0)
-      return 8 * (decl + 64 * this.sorts[this.getArg(expr, 0)]) + SIGNATURE_DIV0;
     if (decl === OP_ALGEBRAIC_NUM) return 8 * this.getAlgebraicId(expr) + SIGNATURE_ALGEBRAIC;
     if (decl === OP_PATTERN)
       return `${decl}:${this.mapArgs(expr, (arg) => this.sorts[arg]).join(",")}`;
@@ -975,8 +987,11 @@ export class AstManager {
   }
 
   private getDeclSignature(decl: number) {
-    if (decl === OP_DIV0 || decl === OP_IDIV0 || decl === OP_MOD0) return 8 * decl + SIGNATURE_DIV0;
-    if (this.funcDecls[decl].family === FAMILY_MODEL_VALUE) return 8 * decl + SIGNATURE_MODEL_VALUE;
+    const funcDecl = this.funcDecls[decl];
+    const op = funcDecl.op;
+    if (op === OP_DIV0 || op === OP_IDIV0 || op === OP_MOD0 || op === OP_POWER0)
+      return 8 * decl + SIGNATURE_DIV0;
+    if (funcDecl.family === FAMILY_MODEL_VALUE) return 8 * decl + SIGNATURE_MODEL_VALUE;
     return null;
   }
 
