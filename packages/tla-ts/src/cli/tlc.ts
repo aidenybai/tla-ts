@@ -375,12 +375,7 @@ const checkSpec = async (
   const isLoweredStop =
     compiled?.isLowered === true ? (await import("./typescript")).isLoweredStop : undefined;
   const limited =
-    compiled?.limitedClasses?.isDroppable === true &&
-    args.invariants.length === 0 &&
-    !args.isContinued &&
-    dump === undefined
-      ? compiled.limitedClasses
-      : undefined;
+    compiled?.limitedClasses?.isDroppable === true ? compiled.limitedClasses : undefined;
   const isClassLimitStop =
     limited === undefined ? undefined : (await import("./typescript")).isClassLimitStop;
   const dropLoweredRun = (message: string | undefined) =>
@@ -779,8 +774,9 @@ const checkSpec = async (
       if (dropLoweredRun(stopMessage)) return "heap";
       if (
         limited !== undefined &&
-        stopMessage !== undefined &&
-        isClassLimitStop?.(stopMessage, limited)
+        (stopMessage === undefined
+          ? result.status === "success" && result.distinctStates > limited.mostStates
+          : isClassLimitStop?.(stopMessage, limited))
       ) {
         if (held !== undefined) clearHeldOutput(held);
         return { growths: limited.growths, states: result.distinctStates };
@@ -1014,6 +1010,8 @@ export const checkSpecs = async (
                   heldExports: getHeldExports(),
                   isLowerable,
                   limitedInstances,
+                  isClassKept:
+                    parsed.invariants.length > 0 || parsed.isContinued || dump !== undefined,
                   isBounded:
                     parsed.mode !== "model-check" ||
                     parsed.dfidDepth !== undefined ||

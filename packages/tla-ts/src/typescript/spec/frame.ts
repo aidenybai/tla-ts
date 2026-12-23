@@ -4358,7 +4358,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const count = limited.states.toLocaleString("en-US");
     const everyNew = `${others.map(getShownName).join(", ")} on every new instance but not in every later state`;
     notes.push(
-      `tla-ts checked only the first ${count} states ${limited.growth === undefined ? `of a check with ${name}, and there may be more` : `of ${name}: ${limited.growth}, so its states never end`}. It called ${[...(others.length === 0 ? [] : [everyNew]), ...(growing.length === 0 ? [] : [`${growing.map(getShownName).join(", ")} in only some states`])].join(", and ")}, so it may have missed a fault`,
+      `tla-ts stopped ${limited.growth === undefined ? `a check with ${name} at ${count} states, and there may be more` : `the check of ${name} at ${count} states: ${limited.growth}, so its states never end`}. It called ${[...(others.length === 0 ? [] : [everyNew]), ...(growing.length === 0 ? [] : [`${growing.map(getShownName).join(", ")} in only some states`])].join(", and ")}, so it may have missed a fault`,
     );
   }
   if (options.limitedInstances !== undefined) {

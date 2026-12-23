@@ -64,6 +64,8 @@ export interface LimitedClasses {
   growths: ReadonlyMap<string, string | undefined>;
   /** Whether a check without the classes loses no other result. */
   isDroppable: boolean;
+  /** The most distinct states a check can have without a stop. */
+  mostStates: number;
 }
 
 interface JsTlaModel extends JsTlaSpec {
@@ -84,6 +86,7 @@ interface JsTlaModel extends JsTlaSpec {
 const ENDLESS_STEPS = 20;
 
 const MOST_CLASS_STATES = 1000;
+const MOST_CLASS_SUCCESSORS = 5 * MOST_CLASS_STATES;
 
 const DEFAULT_CALLS = 2;
 
@@ -902,6 +905,8 @@ interface ModelOptions {
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   /** Whether the run itself bounds the states, as a simulation does. */
   isBounded?: boolean;
+  /** Whether the run needs every class, so that a stop can't leave one out and check again. */
+  isClassKept?: boolean;
 }
 
 const planModel = (
@@ -3296,11 +3301,13 @@ const planModel = (
     : {
         stop: `tla-ts can't check every state of ${[...growths.keys()].join(" or ")}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}`,
         growths,
-        isDroppable: config.properties.length === 0,
+        isDroppable: options.isClassKept !== true && config.properties.length === 0,
+        mostStates: MOST_CLASS_STATES,
       };
   if (limitedClasses !== undefined) {
+    const stop = `Assert(FALSE, ${JSON.stringify(limitedClasses.stop)})`;
     steps.push(
-      `${classLimit} == TLCGet("level") <= 2 \\/ TLCGet("distinct") <= ${MOST_CLASS_STATES} \\/ Assert(FALSE, ${JSON.stringify(limitedClasses.stop)})`,
+      `${classLimit} == TLCGet("level") <= 2 \\/ TLCGet("distinct") <= ${MOST_CLASS_STATES} \\/ ${limitedClasses.isDroppable ? `(TLCGet("generated") > ${MOST_CLASS_SUCCESSORS} /\\ ${stop})` : stop}`,
     );
   }
   const refinementConstants = [...new Set(preparedRefinements.flatMap((ref) => ref.constants))];

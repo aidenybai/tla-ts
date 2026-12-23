@@ -630,6 +630,7 @@ interface EntryOptions {
   isLowerable?: boolean;
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   isBounded?: boolean;
+  isClassKept?: boolean;
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
