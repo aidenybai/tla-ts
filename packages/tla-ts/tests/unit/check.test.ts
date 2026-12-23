@@ -19137,6 +19137,30 @@ Next == /\\ x = 0
         "||||||line 5, col 76 to line 5, col 78 of module M: 2",
       ],
     ],
+    [
+      "IsFiniteSet(UNION ({{1}, {2}} \\cup SUBSET {1, 2}))",
+      [
+        "line 5, col 9 to line 5, col 63 of module M: 2",
+        "|line 5, col 14 to line 5, col 63 of module M: 2",
+        "||line 5, col 26 to line 5, col 62 of module M: 2",
+        "|||line 5, col 33 to line 5, col 61 of module M: 2",
+        "||||line 5, col 33 to line 5, col 42 of module M: 2:28",
+        "|||||line 5, col 34 to line 5, col 36 of module M: 2",
+        "|||||line 5, col 39 to line 5, col 41 of module M: 2",
+        "||||line 5, col 49 to line 5, col 61 of module M: 2",
+      ],
+    ],
+    [
+      "IsFiniteSet(UNION UNION SUBSET {{1}, {2}})",
+      [
+        "line 5, col 9 to line 5, col 55 of module M: 2",
+        "|line 5, col 14 to line 5, col 55 of module M: 2",
+        "||line 5, col 26 to line 5, col 54 of module M: 2",
+        "|||line 5, col 32 to line 5, col 54 of module M: 2",
+        "||||line 5, col 38 to line 5, col 54 of module M: 2:30",
+        "|||||line 5, col 45 to line 5, col 54 of module M: 2",
+      ],
+    ],
   ])(
     "charges the elements IsFiniteSet draws from a UNION once under coverage, as TLC does for %s",
     async (value, expected) => {
