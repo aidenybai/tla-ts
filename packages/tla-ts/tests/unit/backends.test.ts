@@ -490,14 +490,14 @@ describe("prove keeps results for the next run", () => {
 
   it("asks again about a failure only when it has more time", async () => {
     const z3 = useZ3("exec sleep 60");
-    expect(await proveHard(z3.cache, 100)).toMatchObject([
-      { status: "failed", reason: "z3 timed out after 0.1 s" },
+    expect(await proveHard(z3.cache, 400)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 0.4 s" },
     ]);
-    expect(await proveHard(z3.cache, 100)).toMatchObject([
-      { status: "failed", reason: "z3 timed out after 0.1 s on an earlier run" },
+    expect(await proveHard(z3.cache, 400)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 0.4 s on an earlier run" },
     ]);
-    expect(await proveHard(z3.cache, 200)).toMatchObject([
-      { status: "failed", reason: "z3 timed out after 0.2 s" },
+    expect(await proveHard(z3.cache, 800)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 0.8 s" },
     ]);
     expect(z3.countRuns()).toBe(2);
   });
