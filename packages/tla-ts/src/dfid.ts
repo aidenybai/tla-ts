@@ -661,7 +661,9 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         if (isLiteralAction(action)) return true;
-        const successors = getReplayedSuccessors(action, entry.state, tracing, getSetBound());
+        const successors = getReplayedSuccessors(action, entry.state, tracing, () => {
+          throw new TlaTooManyStatesError();
+        });
         generatedCount += successors.length;
         return successors.every((successor) => {
           checkedSuccessor = successor;

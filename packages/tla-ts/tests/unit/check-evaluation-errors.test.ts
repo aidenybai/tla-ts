@@ -6739,6 +6739,30 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  // Deviation from TLC: TLC prints "Too many possible next states for the last state in the trace." after x = 0, and the frames of Next where Inv fails to evaluate.
+  it.each([
+    ["0..2000000000", "x = 0", "invariant-violation", ["0", "1"], undefined],
+    ["[1..40 -> {0, 1}]", "x = 0", "error", ["0", "0"], ["7:8-12"]],
+    ["SUBSET (1..60)", "x = 0", "error", ["0", "{}"], ["7:8-12"]],
+  ])(
+    "rebuilds the step to a successor in %s that fails %s without listing the whole set",
+    async (set, invariant, status, values, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x' \\in ${set}\n\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      const trace = result.violation?.trace ?? result.failure?.trace;
+      expect([
+        result.status,
+        trace?.map((step) => formatValue(step.state.x).replaceAll(/<<|, .*/g, "")),
+        result.failure?.callStack?.map((expression) => {
+          const range = expression.location.range;
+          return range && `${range.start.line}:${range.start.column}-${range.end.column}`;
+        }),
+      ]).toEqual([status, values, frames]);
+    },
+  );
+
   // Deviation from TLC: TLC prints the frames 5:10-43 and 5:38-43 of the action whose successors pass -maxSetSize in its replay.
   it("prints the frames of the error it replays, where TLC's replay overflows an earlier action's successors past -maxSetSize", async () => {
     const result = await check({
