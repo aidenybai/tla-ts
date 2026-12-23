@@ -10,13 +10,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, it } from "vite-plus/test";
+import { afterEach, expect, it } from "vite-plus/test";
 import { createVitest } from "vite-plus/test/node";
 
 const PACKAGE = join(import.meta.dirname, "../..");
 const directory = realpathSync(mkdtempSync(join(tmpdir(), "tla-ts-test-build-id-")));
 
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
+const environment = process.env;
+
+afterEach(() => {
+  process.env = environment;
+  rmSync(directory, { recursive: true, force: true });
+});
 
 const saveUnit = async () => {
   const vitest = await createVitest({
@@ -47,8 +52,7 @@ it("gives module-unit.ts a new build id when another source file changes", async
   mkdirSync(join(directory, "node_modules"));
   symlinkSync(join(PACKAGE, "node_modules/vite-plus"), join(directory, "node_modules/vite-plus"));
   const units = join(directory, "units");
-  process.env.TLA_TS_MODULE_UNITS = "1";
-  process.env.TLA_TS_UNIT_DIR = units;
+  process.env = { ...environment, TLA_TS_MODULE_UNITS: "1", TLA_TS_UNIT_DIR: units };
 
   const firstId = await saveUnit();
   expect(await saveUnit()).toBe(firstId);
