@@ -508,6 +508,17 @@ export const createTraceBuilder = (context: TraceContext) => {
           : [],
     }));
     const prefixActions = prefix.actions;
+    const isFormatted = path.length > 0 && !isRuntimePure && !is174 && !options.isViewPrinted;
+    const isRecorded = isFormatted && (config.view !== undefined || alias !== undefined);
+    const printLag = isAliasedInTurn ? aliasLag : 0;
+    const chargePrintedState = (position: number, aliased: Record<string, Value> | undefined) => {
+      if (!coverage || !isRecorded) return;
+      const state = steps[position].state;
+      captureAtState(state, position + 1, () => {
+        if (aliased === undefined) formatState(state);
+        else for (const name of Object.keys(aliased)) formatValue(aliased[name]);
+      });
+    };
     // TLC's StatePrinter fingerprints the state it prints. With an ALIAS, that state binds each variable to the alias's field of its name, and StatePrinter skips it unless the fields name every variable.
     const getPrintedFingerprint = (
       position: number,
@@ -520,21 +531,10 @@ export const createTraceBuilder = (context: TraceContext) => {
       if (aliased !== undefined) {
         for (const name of Object.keys(aliased)) aliased[name] = getPrintedCopy(aliased[name]);
       }
-      const isShown =
-        path.length > 0 &&
-        !isRuntimePure &&
-        !is174 &&
-        !options.isViewPrinted &&
-        (position < rebuilt || known > 0);
-      const isRecorded = isShown && (config.view !== undefined || aliased !== undefined);
-      const format = (values: Value[]) =>
-        captureAtState(state, position + 1, () => formatState(values)).lines;
-      if (isRecorded && coverage) {
-        if (aliased === undefined) format(state);
-        else for (const name of Object.keys(aliased)) formatValue(aliased[name]);
-      }
+      if (position >= printLag) chargePrintedState(position - printLag, aliased);
       // TLC's MCState formats the state itself, also when StatePrinter prints its ALIAS.
-      const getRecorded = () => (isRecorded ? format(state) : []);
+      const getRecorded = () =>
+        isRecorded ? captureAtState(state, position + 1, () => formatState(state)).lines : [];
       if (!isPrintFingerprinted || (position === 0 && rebuilt > 0)) {
         return { error: undefined, lines: getRecorded() };
       }
@@ -548,7 +548,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       const fingerprinted = getStateFingerprint(
         printedState,
         aliased === undefined ? position + 1 : 1,
-        isShown && aliased === undefined,
+        isFormatted && aliased === undefined,
       );
       return {
         // Deviation from TLC: a VIEW that fails on the alias's values stops TLC's trace, where tla-ts prints the rest.
@@ -611,6 +611,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     });
     const lastAliases =
       isAliasedInTurn && isLasso ? [getAlias(alias, last, stateObjects[last])] : [];
+    for (const aliased of lastAliases) chargePrintedState(last, aliased.result);
     const inTurnAliases = isAliasedInTurn
       ? [...prefixPrinted, ...knownActions]
           .flatMap((step) => (step.aliased ? [step.aliased] : []))
