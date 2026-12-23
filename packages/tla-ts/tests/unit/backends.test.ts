@@ -404,7 +404,7 @@ esac; done`,
   it("starts the next prover while a slow one is still running", async () => {
     const directory = useScripts({
       z3: `cd "$(dirname "$0")"; until [ -e started ]; do sleep 0.05; done; touch overlapped; echo unknown`,
-      zenon: `touch "$(dirname "$0")/started"; echo '(* PROOF-FOUND *)'`,
+      zenon: `touch "$(dirname "$0")/started"; printf '(* PROOF-FOUND *)\\n(* END-PROOF *)\\n'`,
     });
     expect(await proveTheorem(HARD, { backends: ["z3", "zenon"], workers: 2 })).toMatchObject([
       { status: "proved", prover: "zenon" },
