@@ -17753,21 +17753,57 @@ console.log(
     example:
       "The abbreviated form `a.K.E. 2` parsed correctly. The full form failed on the last letter of `antaŭ`.",
     cause:
-      "The pattern used `antaǔ` with a caron on the `u` (`U+01D4`). The proposed fix uses `antaŭ` with a breve (`U+016D`), matching the formatter.",
+      "The parser expected `antaǔ` with a caron (U+01D4). The formatter writes `antaŭ` with a breve (U+016D). The patch accepts either mark so that previously saved dates still parse.",
     action: "checkEsperantoEra()",
     observation: "parsedYear",
     actual: -9999,
     expected: -1,
     invariant: "keepsYear",
     property:
-      "With `TZ=UTC`, `checkEsperantoEra` formats 2 BC in Esperanto with `GGGG y` and parses the result with the same pattern. `checkEsperantoAbbreviatedEra` repeats the check with `G y`, which already works. `keepsYear` requires `-1`, the JavaScript year for 2 BC.",
+      "In UTC, format 2 BC in Esperanto with `GGGG y` and `G y`, then parse both results. Also parse the previously accepted spelling `antaǔ Komuna Erao 2` with `GGGG y`. All three calls should return a date in year `-1`, the JavaScript year for 2 BC. The model records `-9999` for an invalid date.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedYear = 0\n\nState 2: <checkEsperantoEra>\n/\\ tested = TRUE\n/\\ usedPattern = "GGGG y"\n/\\ parsedYear = -9999',
-    states: 3,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { eo } from "./package/pkgs/core/src/locale/eo/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15);\n  const written = format(date, pattern, { locale: eo });\n  const back = parse(written, pattern, reference, { locale: eo });\n  tested = true;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkEsperantoEra = () => readYear("GGGG y", -1);\n\nexport const checkEsperantoAbbreviatedEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === -1;',
-    patch:
-      "diff --git a/pkgs/core/src/locale/eo/_lib/match/index.ts b/pkgs/core/src/locale/eo/_lib/match/index.ts\n--- a/pkgs/core/src/locale/eo/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/eo/_lib/match/index.ts\n@@ -9,7 +9,7 @@\n const matchEraPatterns = {\n   narrow: /^([ap]k)/i,\n   abbreviated: /^([ap]\\.?\\s?k\\.?\\s?e\\.?)/i,\n-  wide: /^((antaǔ |post )?komuna erao)/i,\n+  wide: /^((antaŭ |post )?komuna erao)/i,\n };\n const parseEraPatterns = {\n   any: [/^a/i, /^[kp]/i] as const,\n",
+    states: 4,
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { parse } from "./package/pkgs/core/src/parse/index.ts";
+import { eo } from "./package/pkgs/core/src/locale/eo/index.ts";
+
+let tested = false;
+let usedPattern = "";
+let parsedYear = 0;
+
+const readYear = (pattern: string, year: number, saved: string) => {
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 5, 15);
+  const date = new Date(0);
+  date.setUTCFullYear(year, 5, 15);
+  const written = saved || format(date, pattern, { locale: eo });
+  const back = parse(written, pattern, reference, { locale: eo });
+  tested = true;
+  usedPattern = saved ? "saved" : pattern;
+  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();
+};
+
+export const checkEsperantoEra = () => readYear("GGGG y", -1, "");
+
+export const checkEsperantoAbbreviatedEra = () => readYear("G y", -1, "");
+
+export const readSavedEra = () => readYear("GGGG y", -1, "anta\\u01d4 Komuna Erao 2");
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    patch: `diff --git a/pkgs/core/src/locale/eo/_lib/match/index.ts b/pkgs/core/src/locale/eo/_lib/match/index.ts
+--- a/pkgs/core/src/locale/eo/_lib/match/index.ts
++++ b/pkgs/core/src/locale/eo/_lib/match/index.ts
+@@ -9,7 +9,7 @@
+ const matchEraPatterns = {
+   narrow: /^([ap]k)/i,
+   abbreviated: /^([ap]\\.?\\s?k\\.?\\s?e\\.?)/i,
+-  wide: /^((antaǔ |post )?komuna erao)/i,
++  wide: /^((anta[ŭǔ] |post )?komuna erao)/i,
+ };
+ const parseEraPatterns = {
+   any: [/^a/i, /^[kp]/i] as const,
+`,
   },
   {
     name: "date-fns",
@@ -17782,21 +17818,57 @@ console.log(
     example:
       "Formatting 2 BC in Welsh with `GGGG y` produced `Cyn Crist 2`. The abbreviated pattern `G y` worked in both directions.",
     cause:
-      "The full era pattern expected `cyn christ` with an extra `h`. The patch changes it to `cyn crist` to match the formatter.",
+      "The parser expected `Cyn Christ` with an extra `h`. The formatter writes `Cyn Crist`. The patch makes the `h` optional so that previously saved dates still parse.",
     action: "checkWelshEra()",
     observation: "parsedYear",
     actual: -9999,
     expected: -1,
     invariant: "keepsYear",
     property:
-      "With `TZ=UTC`, `checkWelshEra` formats 2 BC in Welsh with `GGGG y` and parses the result with the same pattern. `checkWelshAbbreviatedEra` repeats the test with `G y`. `keepsYear` requires both results to have the JavaScript year `-1`.",
+      "In UTC, format 2 BC in Welsh with `GGGG y` and `G y`, then parse both results. Also parse the previously accepted spelling `Cyn Christ 2` with `GGGG y`. All three calls should return a date in year `-1`, the JavaScript year for 2 BC. The model records `-9999` for an invalid date.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedYear = 0\n\nState 2: <checkWelshEra>\n/\\ tested = TRUE\n/\\ text = "Cyn Crist 2"\n/\\ parsedYear = -9999',
-    states: 3,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { cy } from "./package/pkgs/core/src/locale/cy/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15);\n  const written = format(date, pattern, { locale: cy });\n  const back = parse(written, pattern, reference, { locale: cy });\n  tested = true;\n  text = written;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkWelshEra = () => readYear("GGGG y", -1);\n\nexport const checkWelshAbbreviatedEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === -1;',
-    patch:
-      "diff --git a/pkgs/core/src/locale/cy/_lib/match/index.ts b/pkgs/core/src/locale/cy/_lib/match/index.ts\n--- a/pkgs/core/src/locale/cy/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/cy/_lib/match/index.ts\n@@ -9,7 +9,7 @@\n const matchEraPatterns = {\n   narrow: /^(c|o)/i,\n   abbreviated: /^(c\\.?\\s?c\\.?|o\\.?\\s?c\\.?)/i,\n-  wide: /^(cyn christ|ar ôl crist|ar ol crist)/i,\n+  wide: /^(cyn crist|ar ôl crist|ar ol crist)/i,\n };\n const parseEraPatterns = {\n   wide: [/^c/i, /^(ar ôl crist|ar ol crist)/i] as const,\n",
+    states: 4,
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { parse } from "./package/pkgs/core/src/parse/index.ts";
+import { cy } from "./package/pkgs/core/src/locale/cy/index.ts";
+
+let tested = false;
+let text = "";
+let parsedYear = 0;
+
+const readYear = (pattern: string, year: number, saved: string) => {
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 5, 15);
+  const date = new Date(0);
+  date.setUTCFullYear(year, 5, 15);
+  const written = saved || format(date, pattern, { locale: cy });
+  const back = parse(written, pattern, reference, { locale: cy });
+  tested = true;
+  text = written;
+  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();
+};
+
+export const checkWelshEra = () => readYear("GGGG y", -1, "");
+
+export const checkWelshAbbreviatedEra = () => readYear("G y", -1, "");
+
+export const readSavedEra = () => readYear("GGGG y", -1, "Cyn Christ 2");
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    patch: `diff --git a/pkgs/core/src/locale/cy/_lib/match/index.ts b/pkgs/core/src/locale/cy/_lib/match/index.ts
+--- a/pkgs/core/src/locale/cy/_lib/match/index.ts
++++ b/pkgs/core/src/locale/cy/_lib/match/index.ts
+@@ -9,7 +9,7 @@
+ const matchEraPatterns = {
+   narrow: /^(c|o)/i,
+   abbreviated: /^(c\\.?\\s?c\\.?|o\\.?\\s?c\\.?)/i,
+-  wide: /^(cyn christ|ar ôl crist|ar ol crist)/i,
++  wide: /^(cyn ch?rist|ar ôl crist|ar ol crist)/i,
+ };
+ const parseEraPatterns = {
+   wide: [/^c/i, /^(ar ôl crist|ar ol crist)/i] as const,
+`,
   },
   {
     name: "date-fns",
@@ -18431,7 +18503,7 @@ console.log(
     example:
       "The Italian formatter writes three letters for each short weekday, including `dom` for Sunday and `lun` for Monday. The parser read only `do` from `dom`. The remaining `m` made the parse fail.",
     cause:
-      "The short pattern accepted only two letters per weekday. The patch makes the third letter optional, as proposed in [pull request #4596](https://github.com/date-fns/date-fns/pull/4596). Patterns such as `dom?` and `lun?` accept both lengths.",
+      "The short pattern accepted only two letters per weekday. The patch makes the third letter optional, as proposed in [pull request #4596](https://github.com/date-fns/date-fns/pull/4596). Patterns such as `dom?` and `lun?` accept both lengths. There is a compatibility cost. With `EEEEEEMMM yyyy`, the original parser reads `domar 2020` as March 1. The patch consumes the first `m` of the month as part of `dom`. The same input now fails, and `dommar 2020` works.",
     action: "checkItalianWeekday()",
     observation: "parsedDay",
     actual: -1,
@@ -18980,7 +19052,7 @@ console.log(
     example:
       "The Greek formatter writes `Τρί`, `Πέμ` and `Σάβ` for Tuesday, Thursday and Saturday with `EEE`. The parser accepted the unaccented forms `τρι`, `πεμ` and `σαβ` but rejected all three accented forms.",
     cause:
-      "The abbreviated pattern omitted the accented vowels. The patch uses `τρ[ίι]`, `π[έε]μ` and `σ[άα]β` to accept both spellings. The short and wide patterns already allow accented and unaccented vowels.",
+      "The abbreviated pattern omitted the accented vowels. The patch uses `τρ[ίι]`, `π[έε]μ` and `σ[άα]β` to accept both spellings. The short and wide patterns already allow accented and unaccented vowels. The change can break compact dates. With `EEEMMM yyyy` the original parser accepts the short weekday in `ΠέΜαρ 2018` and returns March 1. The patch takes `Μ` from the month, so only the longer form `ΠέμΜαρ 2018` works for this example.",
     action: "checkGreekWeekday()",
     observation: "parsedDay",
     actual: -1,
@@ -254589,7 +254661,7 @@ const STUDIES_26: NpmStudy[] = [
     example:
       "On January 1, a reminder for Wednesday, January 5 showed the day of the month padded with zeros. The [relative date table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) calls for the weekday and time. The [Icelandic examples](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/is/snapshot.md#L496-L507) show the same problem in both directions, including `0027` for the preceding Monday. [Icelandic locale PR #3314](https://github.com/date-fns/date-fns/pull/3314/files) already proposes the weekday correction.",
     cause:
-      "The Icelandic patterns use `dddd`, repeating [the day of the month token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L140-L142) four times. The patch uses [the full weekday token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L160-L165) `eeee` in both patterns. In the past pattern, it changes `síðasta` to `síðasti` to agree with the nominative weekday.",
+      "The Icelandic patterns use `dddd`, repeating [the day of the month token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L140-L142) four times. The patch uses [the full weekday token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L160-L165) `eeee` in both patterns. In the past pattern, it changes `síðasta` to `síðasti` to agree with the nominative weekday. The Wednesday example checks the weekday token. It leaves a separate wording question for past dates. For last Monday the patch gives `síðasti mánudagur`, while ICU uses `síðasta mánudag`.",
     action: "nextWednesday()",
     observation: "result",
     actual: "100 100 100 100 32 39 107 108 46 39 32 112",
@@ -257094,7 +257166,7 @@ const STUDIES_29: NpmStudy[] = [
     example:
       'A 45-second wait exceeds half a minute. With seconds enabled, the [distance table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L49-L57) calls for "less than a minute" and the [formatter passes a count of one](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L139-L143). The [Northern Sámi locale](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/se/_lib/formatDistance/index.ts#L10-L26) uses `bealle minuhta` for half a minute and `ovtta` for one in the phrase for seconds. [Teaching material from the UN Association of Norway](https://fn.no/assets/images/Sami/Undervisningshefter/Guoddeva%C5%A1vuohta-undervisningshefte-barneskole-h%C3%B8y-oppl%C3%B8sning.pdf#page=16) uses `ovtta minuhta` for one minute.',
     cause:
-      "The singular `lessThanXMinutes` template repeated the half-minute label after `unnit go`. The patch replaces `bealle` with `ovtta` and leaves `halfAMinute` unchanged.",
+      "The singular `lessThanXMinutes` template repeated the half-minute label after `unnit go`. The patch replaces `bealle` with `ovtta` and leaves `halfAMinute` unchanged. The 45-second example rules out half a minute. The proposed Northern Sámi wording still needs language review. The locale snapshot also contains 14 values that would change.",
     action: "underOneMinute()",
     observation: "result",
     actual: "unnit go bealle minuhta",
@@ -265885,7 +265957,7 @@ const STUDIES_45: NpmStudy[] = [
     example:
       "A delivery tracker needs to distinguish a package due in three days from one delivered three days ago. [The locale contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) requires the time marker in the selected language. [Unicode's Basque day patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/eu.xml#L8128-L8135) put `barru` after a future distance and `duela` before a past one. [Pull request #3749](https://github.com/date-fns/date-fns/pull/3749) also identified the Spanish prefix in the future branch.",
     cause:
-      "For future dates, the formatter put the Spanish word `en` before the Basque duration. The patch puts `barru` after the duration and before `gutxi gorabehera` (about), as [the locale contributor explains](https://github.com/date-fns/date-fns/pull/3749#issuecomment-2029484275). For exact weeks it uses [Unicode's week pattern](https://github.com/unicode-org/cldr/blob/release-48/common/main/eu.xml#L8072-L8078), giving `3 aste barru`. Past and standalone labels stay unchanged.",
+      "For future dates, the formatter put the Spanish word `en` before the Basque duration. The patch puts `barru` after the duration and before `gutxi gorabehera` (about), as [the locale contributor explains](https://github.com/date-fns/date-fns/pull/3749#issuecomment-2029484275). For exact weeks it uses [Unicode's week pattern](https://github.com/unicode-org/cldr/blob/release-48/common/main/eu.xml#L8072-L8078), giving `3 aste barru`. Past and standalone labels stay unchanged. The example covers three days. The week pattern above covers exact weeks. They leave the wording of estimates and bounds, such as `baino gutxiago barru`, open for review by a Basque speaker.",
     action: "deliveryDue()",
     observation: "result",
     actual: "en 3 egun",
@@ -265931,7 +266003,7 @@ const STUDIES_45: NpmStudy[] = [
     example:
       'A status panel refreshed one second ago. With `includeSeconds` off, [the documented table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L27-L57) puts this interval below a minute. The [locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008) requires "less than" for this token. Cambridge distinguishes [approximately](https://dictionary.cambridge.org/dictionary/english-bengali/approximately) from [less](https://dictionary.cambridge.org/dictionary/english-bengali/less). [YouTube\'s Bengali help](https://support.google.com/youtube/answer/15577610?hl=bn) uses `সেকেন্ডের কম` for a duration below a threshold in seconds.',
     cause:
-      'Both `lessThanXSeconds` and `lessThanXMinutes` used `প্রায়`, meaning "about". The proposed patch puts `কম` after the unit in the singular and plural forms of both templates. It leaves exact and approximate durations unchanged.',
+      'Both `lessThanXSeconds` and `lessThanXMinutes` used `প্রায়`, meaning "about". The proposed patch puts `কম` after the unit in the singular and plural forms of both templates. It leaves exact and approximate durations unchanged. The checks cover the standalone bound. A future alert adds `এর মধ্যে` after `কম`. That combination still needs review by a Bengali speaker.',
     action: "shortWait()",
     observation: "result",
     actual: "2474,2509,2480,2494,2527,32,2535,32,2478,2495,2472,2495,2463",
@@ -268403,7 +268475,7 @@ const STUDIES_49: NpmStudy[] = [
     example:
       "A lunch schedule needs to distinguish a noon booking from a booking 30 minutes later. The [date-fns token table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L177-L180) offers separate PM and noon labels. The [Unicode rules referenced by date-fns](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L78-L79) define [noon and midnight as fixed times](https://www.unicode.org/reports/tr35/tr35-dates.html#Fixed_periods). At `12:30` in the afternoon, the label should be `PM`.",
     cause:
-      "The formatter chose the special labels from the hour alone. It also labeled `12:30 AM` as midnight. The patch requires zero minutes and seconds before choosing noon or midnight. It still ignores milliseconds, as the [upstream tests require](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/test.ts#L510-L522).",
+      "The formatter chose the special labels from the hour alone. It also labeled `12:30 AM` as midnight. The patch requires zero minutes and seconds before choosing noon or midnight. It still ignores milliseconds, as the [upstream tests require](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/test.ts#L510-L522). This patch fixes the English label but can change a time by twelve hours in other locales. In Azerbaijani, the original `12:30 gün` parses back to 12:30 with `h:mm b`. With the patch, `12:30 PM` parses to 00:30. Do not use this patch in applications that parse the formatted time.",
     action: "halfPastNoon()",
     observation: "result",
     actual: "12:30 noon",
@@ -290080,7 +290152,7 @@ console.log(JSON.stringify({ matches }));
     example:
       "The parser chose the first matching weekday. A Wednesday formatted as `ast` came back as Monday, and a Friday formatted as `ost` came back as Thursday.",
     cause:
-      "The formatter used the first three letters of each name, which several weekdays share. The proposed fix uses the CLDR abbreviations `ig.`, `al.`, `ar.`, `az.`, `og.`, `or.` and `lr.`, as [pull request #3749](https://github.com/date-fns/date-fns/pull/3749) also proposes. The parser accepts the new names and keeps the original meanings of `iga`, `ast`, `ost` and `lar`.",
+      "The formatter used the first three letters of each name, which several weekdays share. The proposed fix uses the CLDR abbreviations `ig.`, `al.`, `ar.`, `az.`, `og.`, `or.` and `lr.`, as [pull request #3749](https://github.com/date-fns/date-fns/pull/3749) also proposes. The parser accepts the new names and keeps the original meanings of `iga`, `ast`, `ost` and `lar`. A period in the pattern can now conflict with the abbreviation. The original parser reads `al. 12:30` as Monday at 12:30 with `EEE. HH:mm`. The patch takes the period as part of the weekday and expects a second period. For the short name followed by a period, use `EEEEEE. HH:mm`.",
     action: "parseWeekdays()",
     observation: "parsedWednesday",
     actual: 1,
