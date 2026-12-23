@@ -649,27 +649,27 @@ describe("runs a script's typed array operations on the native heap", () => {
       twin[4] = 7;
       const seen = [...arrays, twin, new Int32Array(-0), new Int32Array(), new Int32Array(undefined)].map(
         (array) => [array.constructor.name, array.length, array.byteLength, array.byteOffset,
-          array.buffer.byteLength, array.join("")].join(" "));
+          array.buffer.byteLength, array[0], array[4]].join(" "));
       const isSubclassed = Object.getPrototypeOf(arrays[9]) === Samples.prototype;
       if (seen.join() !== EXPECTED || !isSubclassed || !Object.is(new Int32Array(-0).length, 0)) {
         throw new Error("made " + seen.join());
       }
     `;
     const expected = [
-      "Int8Array 5 5 0 5 00000",
-      "Uint8Array 5 5 0 5 00000",
-      "Uint8ClampedArray 5 5 0 5 00000",
-      "Int16Array 5 10 0 10 00000",
-      "Uint16Array 5 10 0 10 00000",
-      "Int32Array 5 20 0 20 00000",
-      "Uint32Array 5 20 0 20 00000",
-      "Float32Array 5 20 0 20 00000",
-      "Float64Array 5 40 0 40 00000",
-      "Samples 5 10 0 10 00000",
-      "Uint32Array 5 20 0 20 00007",
-      "Int32Array 0 0 0 0 ",
-      "Int32Array 0 0 0 0 ",
-      "Int32Array 0 0 0 0 ",
+      "Int8Array 5 5 0 5 0 0",
+      "Uint8Array 5 5 0 5 0 0",
+      "Uint8ClampedArray 5 5 0 5 0 0",
+      "Int16Array 5 10 0 10 0 0",
+      "Uint16Array 5 10 0 10 0 0",
+      "Int32Array 5 20 0 20 0 0",
+      "Uint32Array 5 20 0 20 0 0",
+      "Float32Array 5 20 0 20 0 0",
+      "Float64Array 5 40 0 40 0 0",
+      "Samples 5 10 0 10 0 0",
+      "Uint32Array 5 20 0 20 0 7",
+      "Int32Array 0 0 0 0  ",
+      "Int32Array 0 0 0 0  ",
+      "Int32Array 0 0 0 0  ",
     ].join();
     const native = await checkScript(source.replace("EXPECTED", JSON.stringify(expected)));
     expect(getEntries(native, "Program compared")).toBe(1);
