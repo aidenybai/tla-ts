@@ -2844,6 +2844,7 @@ const searchStates = (
     runtime.diameter = searched.depth;
     outDegrees.splice(0, outDegrees.length, ...searched.outDegrees);
     newStateCount = 0;
+    hasExcludedState = search.isConstrained;
   };
   const path = typed?.deadlock ?? typed?.violation;
   const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;

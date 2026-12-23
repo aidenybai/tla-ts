@@ -39,7 +39,9 @@ parentPort.on("message", async (request) => {
   }
   try {
     const spec = await loaded.compile({ source: request.source, fileName: request.fileName, libraries: request.libraries });
-    const result = await loaded.check({ ...spec, onPrint: () => {} });
+    if (request.isRechecked) await loaded.check({ ...spec, onPrint: () => {} });
+    const config = request.isRechecked ? spec.config + "\\n" : spec.config;
+    const result = await loaded.check({ ...spec, config, onPrint: () => {} });
     parentPort.postMessage({
       id: request.id,
       checked: {
@@ -90,6 +92,9 @@ export const compileAndCheck = (
   fileName: string,
   libraries?: ReadonlyMap<string, string>,
 ) => post({ source, fileName, libraries });
+
+export const recheckWithNewConfig = (source: string, fileName: string) =>
+  post({ source, fileName, isRechecked: true });
 
 // Searches a model's states in Node, as model-bfs.ts does.
 export const exploreInNode = (source: string, fileName: string) =>

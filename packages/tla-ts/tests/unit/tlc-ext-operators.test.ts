@@ -146,6 +146,20 @@ describe("TLCExt operators match TLC", () => {
     );
   });
 
+  it.each([
+    ['{1, "a"}', 'Attempted to compare string "a" with non-string:\n1'],
+    ["Nat", "TLC has found a state in which the value of a variable contains Nat"],
+  ])(
+    "fails TLCCache on the constant %s, which TLC's tlcEval2 initializes before it caches it",
+    async (expression, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLCExt\nASSUME 1 \\in TLCCache(${expression}, {})\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(`${TLC_EVAL2_ERROR}${message}`);
+    },
+  );
+
   it("leaves the closure of an action-level TLCCache unevaluated, as TLC's TLA+ definition does", async () => {
     const result = await checkModule(
       "Init == x = 0\nNext == x < 2 /\\ TLCCache(x' = x + 1, 1 \\div 0)",

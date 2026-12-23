@@ -67,6 +67,7 @@ interface JsTlaModel extends JsTlaSpec {
   hasView: boolean;
   isLowered: boolean;
   serviceVariables: ServiceVariables | undefined;
+  callLimit: number | undefined;
 }
 
 const ENDLESS_STEPS = 20;
@@ -355,7 +356,16 @@ GuardElements(s, name, args) ==
   LET r == Completed(ModelCall(StepStart(s), name, args)) IN
   IF r.s.written THEN Assert(FALSE, "tla-ts can't choose a parameter from a Set whose read changes the state")
   ELSE IF ~IsObject(Val(r)) \/ O(r.s, Val(r)).class # "set" THEN Assert(FALSE, "tla-ts can't choose a parameter from a value other than a Set")
-  ELSE [state |-> r.s, elements |-> Range(SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty))]
+  ELSE [state |-> r.s, elements |-> SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty)]
+\* The values that name a guard's elements: what each shows, or its position where two show the same.
+GuardValues(s, elements) ==
+  LET shown == {Shown(s, e, 0) : e \in Range(elements)} IN
+  IF Cardinality(shown) = Len(elements) THEN shown ELSE DOMAIN elements
+\* The position of the element that value names, and 0 where it names none.
+GuardPosition(s, elements, value) ==
+  LET shown == [i \in DOMAIN elements |-> Shown(s, elements[i], 0)]
+      named == IF Cardinality(Range(shown)) = Len(elements) THEN {i \in DOMAIN elements : shown[i] = value} ELSE {value} \cap DOMAIN elements
+  IN IF named = {} THEN 0 ELSE CHOOSE i \in named : TRUE
 \* The built-in methods that change the collection or array they're called on, as today's compiler
 \* reads a step's changes: a step that calls one on what existed before it changes the state, as
 \* one that writes does, even where the collection stays as it was.
@@ -458,42 +468,6 @@ const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) 
               `<<${values.map((_value, index) => getSymmetricName(set, index)).join(", ")}>>`,
           )
           .join(", ")}>>`,
-        foldNames(String.raw`RECURSIVE ShownSym(_, _, _)
-ShownSymKey(k) ==
-  IF IsArrayIndex(k) THEN NumToInt(StrToNum(k.value))
-  ELSE LET sym == SymmetricOf(k.value) IN IF sym # Empty THEN sym ELSE UnitsToString(k.value)
-ShownSym(s, v, depth) ==
-  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
-  CASE IsRandomValue(v) ->
-         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
-    [] IsClock(v) -> ClockStop
-    [] v.type = "undefined" -> TsUndefined
-    [] v.type = "null" -> TsNull
-    [] v.type = "boolean" -> v.value
-    [] v.type = "number" ->
-         IF NumIsIntegral(v.value) /\ NumFitsInt(v.value) THEN NumToInt(v.value) ELSE UnitsToString(NumToString(v.value))
-    [] v.type = "string" ->
-         LET sym == SymmetricOf(v.value) IN IF sym # Empty THEN sym ELSE UnitsToString(v.value)
-    [] v.type = "object" ->
-         LET o == O(s, v)
-             data(k) == o.props[PropBucket(k)][k].value
-             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE ShownSym(s, data(k), depth + 1)
-         IN CASE o.class = "array" ->
-                   LET length == NumToInt(data(SV("length")).value)
-                       key(i) == Str(NumToString(NumFromInt(i - 1)))
-                   IN [i \in 1..length |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE TsUndefined]
-              [] o.class = "set" -> {ShownSym(s, e, depth + 1) : e \in Range(SelectSeq(o.slots.setData, LAMBDA e : e # Empty))}
-              [] o.class = "map" ->
-                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                       keys == {ShownSym(s, entries[i].key, depth + 1) : i \in DOMAIN entries}
-                   IN [k \in keys |-> ShownSym(s, entries[CHOOSE i \in DOMAIN entries : ShownSym(s, entries[i].key, depth + 1) = k].value, depth + 1)]
-              [] o.class \in {"function", "builtin", "bound"} -> [function |-> UnitsToString(Val(ToStr(s, data(SV("name")))).value)]
-              [] "randomKeys" \in DOMAIN o ->
-                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
-              [] OTHER ->
-                   LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-                   IN [k \in {ShownSymKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownSymKey(keys[i]) = k])]
-    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")`),
       ];
   return [
     `CONSTANTS ${entries.map((entry) => entry.name).join(", ")}`,
@@ -504,6 +478,45 @@ ShownSym(s, v, depth) ==
     ...viewSym,
   ];
 };
+
+const getViewValue = (name: string, isSymmetric: boolean) =>
+  foldNames(String.raw`RECURSIVE ${name}(_, _, _)
+${name}(s, v, depth) ==
+  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
+  LET text(units) == ${isSymmetric ? "LET sym == SymmetricOf(units) IN IF sym # Empty THEN sym ELSE units" : "units"}
+      part(w) == ${name}(s, w, depth + 1)
+  IN CASE IsRandomValue(v) ->
+         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] IsClock(v) -> ClockStop
+    [] v.type \in {"undefined", "null"} -> <<v.type>>
+    [] v.type = "string" -> <<"string", text(v.value)>>
+    [] v.type \in {"boolean", "number", "bigint"} -> <<v.type, v.value>>
+    [] v.type = "object" ->
+         LET o == O(s, v)
+             data(k) == o.props[PropBucket(k)][k].value
+             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE part(data(k))
+             bag(values) ==
+               LET kept == Range(values) IN
+               IF Cardinality(kept) = Len(values) THEN <<kept>>
+               ELSE <<kept, [x \in kept |-> Cardinality({i \in DOMAIN values : values[i] = x})]>>
+             fields ==
+               LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
+               IN {<<text(keys[i].value), shown(keys[i])>> : i \in DOMAIN keys}
+         IN CASE o.class = "array" ->
+                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
+                   IN <<"array", [i \in 1..NumToInt(data(SV("length")).value) |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE <<"hole">>]>>
+              [] o.class = "set" ->
+                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty) IN <<"set", bag([i \in DOMAIN elements |-> part(elements[i])])>>
+              [] o.class = "map" ->
+                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+                   IN <<"map", bag([i \in DOMAIN entries |-> <<part(entries[i].key), part(entries[i].value)>>])>>
+              [] o.class \in {"function", "builtin", "bound"} -> <<"function", Val(ToStr(s, data(SV("name")))).value>>
+              [] "randomKeys" \in DOMAIN o ->
+                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
+              [] o.class = "date" ->
+                   LET time == o.slots.data IN <<"date", IF IsClock(time) \/ IsRandomValue(time) THEN <<>> ELSE <<time.value>>, fields>>
+              [] OTHER -> <<o.class, fields>>
+    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol yet")`);
 
 const getHeapSymmetricDefinitions = (symmetric: string[][]) => [
   `SymmetricHeapSets == <<${symmetric
@@ -1112,13 +1125,14 @@ const planModel = (
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
+  const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
     ...(options.isService === true
       ? [
           getIoDriverCode({
             entries: startIndexes.size,
-            limit: options.calls ?? DEFAULT_CALLS,
+            limit: callLimit,
             hasSyncStarts: today.hasSyncStarts,
           }),
         ]
@@ -1962,12 +1976,12 @@ const planModel = (
       const previous = index === 0 ? getState("a[1]") : `e${index}.s`;
       return entry.choice === undefined
         ? `e${index + 1} == ${entry.converter}(${previous}, a[${index + 2}])`
-        : `c${index + 1} == GuardElements(${previous}, ${getUnitsOf(entry.choice.name)}, <<>>)\n      e${index + 1} == [s |-> c${index + 1}.state, v |-> CHOOSE e \\in c${index + 1}.elements : Shown(c${index + 1}.state, e, 0) = a[${index + 2}]]`;
+        : `c${index + 1} == GuardElements(${previous}, ${getUnitsOf(entry.choice.name)}, <<>>)\n      e${index + 1} == [s |-> c${index + 1}.state, v |-> c${index + 1}.elements[GuardPosition(c${index + 1}.state, c${index + 1}.elements, a[${index + 2}])]]`;
     };
     const jsTla = define(
       "GuardDomain",
       (name) =>
-        `${name}(a) ==\n  LET ${read.map(getRead).join("\n      ")}${read.length === 0 ? "" : "\n     "} g == GuardElements(${read.length === 0 ? getState("a[1]") : `e${read.length}.s`}, ${getUnitsOf(guard.name)}, <<${read.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)\n  IN {Shown(g.state, e, 0) : e \\in g.elements}`,
+        `${name}(a) ==\n  LET ${read.map(getRead).join("\n      ")}${read.length === 0 ? "" : "\n     "} g == GuardElements(${read.length === 0 ? getState("a[1]") : `e${read.length}.s`}, ${getUnitsOf(guard.name)}, <<${read.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)\n  IN GuardValues(g.state, g.elements)`,
     );
     const nativeGuard = getNativeGuardCall(action, guard, "a[1]", (index) => {
       const parameterIndex = guard.parameters.indexOf(
@@ -1981,7 +1995,7 @@ const planModel = (
         : define(
             "NativeGuardDomain",
             (name) =>
-              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ ~n.w /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN {Shown(ModelBase, e, 0) : e \\in Range(n.v.elems)} ELSE ${jsTla}(a)`,
+              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ ~n.w /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN GuardValues(ModelBase, n.v.elems) ELSE ${jsTla}(a)`,
           );
     guardChoices.set(
       action,
@@ -2064,7 +2078,8 @@ const planModel = (
     options.isLowerable === false ||
     options.isService === true ||
     isRenamed ||
-    isDriven
+    isDriven ||
+    today.prevConstBindings.length > 0
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -2215,7 +2230,7 @@ const planModel = (
         const call = getNativeGuardCall(argumentsOf, guard, model, values);
         return call === undefined
           ? undefined
-          : `LET g == ${call} IN IF g.type = "bail" \\/ g.w \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) \\/ ~\\E e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)} THEN LBail ELSE CHOOSE e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)}`;
+          : `LET g == ${call} IN IF g.type = "bail" \\/ g.w \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) THEN LBail ELSE LET position == GuardPosition(ModelBase, g.v.elems, ${values(index)}) IN IF position = 0 THEN LBail ELSE g.v.elems[position]`;
       }
       return converter === undefined || opaque.has(converter)
         ? undefined
@@ -2290,7 +2305,7 @@ const planModel = (
             const converter = boundConverters.get(`${action} ${index}`);
             const previous = index === 0 ? state : `e${index}.s`;
             return choice !== undefined
-              ? `g${index + 1} == GuardElements(${previous}, ${getUnitsOf(choice.name)}, <<${choice.parameters.map((name) => `e${parameters.indexOf(name) + 1}.v`).join(", ")}>>)\n      e${index + 1} == [s |-> ${previous}, v |-> CHOOSE e \\in g${index + 1}.elements : Shown(g${index + 1}.state, e, 0) = ${values(index)}]`
+              ? `g${index + 1} == GuardElements(${previous}, ${getUnitsOf(choice.name)}, <<${choice.parameters.map((name) => `e${parameters.indexOf(name) + 1}.v`).join(", ")}>>)\n      e${index + 1} == [s |-> ${previous}, v |-> g${index + 1}.elements[GuardPosition(g${index + 1}.state, g${index + 1}.elements, ${values(index)})]]`
               : converter === undefined
                 ? (() => {
                     throw new TlaTypeScriptError(
@@ -2339,10 +2354,15 @@ const planModel = (
     const startIndex = startIndexes.get(action);
     const location = getLocation(action);
     const guarded = guardedSteps.get(action);
+    const chosen = guardChoices.get(action);
+    const shownArguments =
+      chosen === undefined
+        ? "a"
+        : `<<${["a[1]", ...bounds.map((_bound, index) => (chosen.has(index) ? `Shown(converted.s, converted.args[${index + 1}], 0)` : `a[${index + 2}]`))].join(", ")}>>`;
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, a, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -2803,10 +2823,7 @@ const planModel = (
             `${operatorName} ==\n  LET ts == <<${exportTables.reports.map((report) => report.outcome).join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
-  const beforeNames =
-    lowered === undefined && today.prevConstBindings.length > 0
-      ? [...shownNames, ...today.prevConstBindings]
-      : shownNames;
+  const beforeNames = [...shownNames, ...today.prevConstBindings];
   const defineStepCheck = (name: string) => {
     entries.add(name);
     defined.add(name);
@@ -2835,11 +2852,14 @@ const planModel = (
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewOp = define("ViewOf", (operatorName) =>
-      useViewSymmetry
-        ? `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN CanonicalSymmetry(ShownSym(r.s, Val(r), 0), SymmetricSets)`
-        : `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN Shown(r.s, Val(r), 0)`,
-    );
+    const viewValue =
+      options.refiningStack === undefined
+        ? define("ViewValue", (operatorName) => getViewValue(operatorName, useViewSymmetry))
+        : "Shown";
+    const viewOp = define("ViewOf", (operatorName) => {
+      const value = `${viewValue}(r.s, Val(r), 0)`;
+      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+    });
     steps.push(`${viewName} == ApplyTo(${viewOp}, ${variable})`);
   } else if (useHeapSymmetry) {
     generatedViewName = getFreeName("TsSymmetricView");
@@ -3205,7 +3225,7 @@ const planModel = (
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events`)})`,
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {
@@ -3396,6 +3416,7 @@ const planModel = (
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
+      callLimit: options.isService === true ? callLimit : undefined,
       entryCache: preparedRefinements.length === 0 ? compiled.entryCache : undefined,
     };
   };

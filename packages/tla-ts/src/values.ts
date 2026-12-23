@@ -350,7 +350,7 @@ export class CanonicalPage implements FunctionValue {
   flags = VALUE_CANONICAL | VALUE_PAGE;
   fpCache = 0;
   edges: Int32Array;
-  locations: (number[] | Int32Array | undefined)[];
+  locations: (Int32Array | undefined)[];
   plans: (Int32Array | undefined)[];
   sources: Value[];
   records: (Value | undefined)[];
@@ -367,7 +367,7 @@ export class CanonicalPage implements FunctionValue {
 
   constructor(
     edges: Int32Array,
-    locations: (number[] | Int32Array | undefined)[],
+    locations: (Int32Array | undefined)[],
     plans: (Int32Array | undefined)[],
     sources: Value[],
     records: (Value | undefined)[],
@@ -7201,6 +7201,8 @@ const isSortedSequenceDomain = (domain: Value[]) =>
   domain.length === 0 || (domain[0] === 1 && domain[domain.length - 1] === domain.length);
 
 const describeNonSetMembership = (element: Value, value: Value) => {
+  const functionClass = isFunctionValue(value) ? getFunctionClass(value) : undefined;
+  if (functionClass === "tuple") return "Attempted to check set membership in a tuple value.";
   // Deviation from TLC: a string precedence bug in MethodValue#member drops the message's first line.
   if (typeof value === "object" && value.kind === "Operator") {
     return `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of operator ${prettyPrint(formatValue(value))}`;
@@ -7208,11 +7210,9 @@ const describeNonSetMembership = (element: Value, value: Value) => {
   const prefix = `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of the`;
   if (!isFunctionValue(value))
     return `${prefix} ${describeKind(value)} ${prettyPrint(formatValue(value))}`;
-  const functionClass = getFunctionClass(value);
   if (functionClass === "record") {
     return `Attempted to check if element:\n${prettyPrint(formatValue(element))}\nis in the record:\n${prettyPrint(formatValue(value))}`;
   }
-  if (functionClass === "tuple") return "Attempted to check set membership in a tuple value.";
   return `${prefix} function ${prettyPrint(formatValue(value))}`;
 };
 

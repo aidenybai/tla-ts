@@ -4392,9 +4392,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 826, col 19 to line 826, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 835, col 19 to line 835, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 822, column 3 to line 825, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 831, column 3 to line 834, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
