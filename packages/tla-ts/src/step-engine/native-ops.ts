@@ -4642,10 +4642,13 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     const callers = h.isCallersRead ? h.callers : h.getCallers();
+    const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+    if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
     const frame =
       framePool.length > 0
         ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
         : new NFrame(func, args, thisValue, site, callers);
+    frame.depth = depth;
     h.callers = frame;
     h.isCallersRead = true;
     if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
@@ -4747,10 +4750,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     site: Value,
   ): Result => {
     const callers = h.isCallersRead ? h.callers : h.getCallers();
+    const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+    if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
     const frame =
       framePool.length > 0
         ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
         : new NFrame(func, args, thisValue, site, callers);
+    frame.depth = depth;
     h.callers = frame;
     h.isCallersRead = true;
     const prevRealmId = h.realmId;
@@ -4918,6 +4924,21 @@ export const createNativePorts = (program: Program): NativePorts => {
   const stackTraceLimitKey =
     program.context.environment.substitutions.get("HostDefaultStackTraceLimit@ESRuntime") ??
     "HostDefaultStackTraceLimit@ESRuntime";
+  const callDepthKey = program.context.environment.substitutions.get("CallDepthLimit@ESRuntime");
+  const callDepthLimit =
+    callDepthKey === undefined ? 0 : getNumber(callTla(program, callDepthKey, []));
+  const getFrameDepth = (callers: NFrame | Value) => {
+    if (callers instanceof NFrame) return callers.depth;
+    let depth = 0;
+    for (
+      let caller = getField(callers, FIELDS.next);
+      caller !== undefined;
+      caller = getField(caller, FIELDS.next)
+    ) {
+      depth++;
+    }
+    return depth;
+  };
   const isModelCallBuiltin = callBuiltinKey.startsWith("ModelCallBuiltin@");
   const isProgramCallBuiltin =
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
@@ -10011,7 +10032,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (objectClass === "builtin") {
       const h = heap();
       const callers = h.getCallers();
+      const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+      if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
       const frame = new NFrame(func, args, newTarget, site, callers, true);
+      frame.depth = depth;
       h.setCallers(frame);
       const prevRealmId = h.realmId;
       const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
@@ -10058,8 +10082,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     const callers = heap().getCallers();
+    const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+    if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
     const realmId = heap().realmId;
-    heap().setCallers(new NFrame(func, args, newTarget, site, callers, true));
+    const frame = new NFrame(func, args, newTarget, site, callers, true);
+    frame.depth = depth;
+    heap().setCallers(frame);
     const result = ordinaryConstruct(func, toList(args), newTarget);
     enterRealm(realmId);
     heap().setCallers(callers);

@@ -287,6 +287,21 @@ export const isOwn = () =>
     const override = { name: "HostIsPrivate", definition: "Overriding(k) == IsSymbol(k)" };
     expect((await checkOverride(source, override)).status).toBe("success");
   });
+
+  it("with a limit on how deep calls go", async () => {
+    const source = `const getDepth = (depth: number): number => {
+  try {
+    return getDepth(depth + 1) + 0;
+  } catch (error) {
+    if (!(error instanceof RangeError) || error.message !== "Maximum call stack size exceeded") throw error;
+    return depth;
+  }
+};
+export const isLimited = () => getDepth(1) > 40 && getDepth(1) <= 50;
+`;
+    const override = { name: "CallDepthLimit", definition: "Overriding == 50" };
+    expect((await checkOverride(source, override)).status).toBe("success");
+  });
 });
 
 describe("checks a module's exported functions as a model on JS.tla", () => {
