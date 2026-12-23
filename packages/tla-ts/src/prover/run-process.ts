@@ -82,14 +82,12 @@ export const runPipeline = async (
   };
   let isTimedOut = false;
   const timeLimitMs = options.timeLimitMs ?? Infinity;
+  const stop = () => {
+    isTimedOut = true;
+    kill();
+  };
   // HACK: a solver can ignore its own time limit, and some take none.
-  const timer =
-    timeLimitMs <= MAX_TIMER_MS
-      ? setTimeout(() => {
-          isTimedOut = true;
-          kill();
-        }, timeLimitMs)
-      : undefined;
+  const timer = timeLimitMs <= MAX_TIMER_MS ? setTimeout(stop, timeLimitMs) : undefined;
   options.signal?.addEventListener("abort", kill);
   try {
     await Promise.all(children.map((child) => once(child, "close")));
