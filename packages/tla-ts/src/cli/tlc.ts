@@ -985,6 +985,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
+                  calls: parsed.calls,
                   heldExports: getHeldExports(),
                   isLowerable,
                 })
@@ -1001,6 +1002,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 ? (await (await import("../compile")).getJsTlaRuntime()).note
                 : undefined;
             if (runtimeNote !== undefined) console.error(runtimeNote);
+            if (compiled?.callLimit !== undefined) {
+              console.error(
+                `tla-ts starts at most ${compiled.callLimit} ${compiled.callLimit === 1 ? "call" : "calls"} of each function at once`,
+              );
+            }
             for (const note of compiled?.notes ?? []) console.log(note);
             for (const warning of compiled?.warnings ?? []) {
               process.emitWarning(warning.message, { code: warning.code });

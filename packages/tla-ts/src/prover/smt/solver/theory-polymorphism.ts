@@ -40,6 +40,7 @@ export class TheoryPolymorphism extends Theory {
     manager.incRef(assumption);
     if (this.assumption !== -1) manager.decRef(this.assumption);
     this.assumption = assumption;
+    manager.incRef(assumption);
     assumptions.push(assumption);
     const qhead = this.qhead;
     this.context.pushTrail(() => {
