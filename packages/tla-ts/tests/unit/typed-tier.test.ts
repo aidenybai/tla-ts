@@ -1966,6 +1966,33 @@ Next ==
     },
   );
 
+  describe("a \\A in a step, which TLC runs from its first element and then from its last", () => {
+    const checkStep = (step: string, row: string) =>
+      check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES row, n\nHolds(i) == [value \\in 0..1 |-> value = 0][row[i]]\nInit == row = ${row} /\\ n = 0\nNext == n < 1 /\\ (${step}) /\\ n' = n + 1 /\\ UNCHANGED row\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+
+    it.each([
+      "\\A i \\in 1..3 : Holds(i)",
+      "\\A j \\in 1..1 : \\A i \\in 1..3 : Holds(i)",
+      "n = 0 => \\A i \\in 1..3 : Holds(i)",
+      "\\A i \\in 1..3 : CASE n = 0 -> Holds(i)",
+      "\\A i \\in 1..3 : (Holds(i) \\/ Holds(i))",
+    ])("fails in %s on an element after the false one", async (step) => {
+      expect((await checkStep(step, "<<0, 1, 2>>")).status).toBe("error");
+    });
+
+    it.each(["<<1, 0, 2>>", "<<0, 2, 1>>"])(
+      "stops at the false element of %s before the failing one",
+      async (row) => {
+        const result = await checkStep("\\A i \\in 1..3 : Holds(i)", row);
+        expect(result.status).toBe("success");
+        expect(result.generatedStates).toBe(1);
+      },
+    );
+  });
+
   describe("a function applied outside its domain to a value of another kind", () => {
     const checkApplication = (domain: string, argument: string, step: string) =>
       check({
