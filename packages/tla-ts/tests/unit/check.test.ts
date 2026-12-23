@@ -1979,6 +1979,25 @@ Next == x' = x
     expect(prints).toEqual(['"g"', '"g"', '"g"', "{}"]);
   });
 
+  describe.each([undefined, 1])("with coverage %s", (coverage) => {
+    it.each([
+      "(\\A e, f \\in Printed : e = e) /\\ x' = x + 1",
+      "(\\E e, f \\in Printed : e # f) = TRUE /\\ x' = x + 1",
+      "\\E e, f \\in Printed : e # f /\\ x' = x + 1",
+      "{<<e, f>> : e, f \\in Printed} # {} /\\ x' = x + 1",
+      "\\E <<e>> \\in {<<1>>}, f, g \\in Printed : f # g /\\ x' = x + e",
+    ])("runs a filter that prints once for each name bound to it, like TLC: %s", async (next) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next.replace("Printed", "{s \\in SUBSET {1} : PrintT(s)}")}\nCon == x < 1\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTRAINT Con",
+        coverage,
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints).toEqual(["{}", "{1}", "{}", "{1}"]);
+    });
+  });
+
   it("bundles the Reals module, whose Real is not a set TLC can check", async () => {
     const result = await check({
       source:
