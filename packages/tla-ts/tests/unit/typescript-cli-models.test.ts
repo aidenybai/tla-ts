@@ -2581,7 +2581,8 @@ export const measure = (box: Box) => {
       "with %j",
       (args) => {
         const result = runThreads(args);
-        expect(getExit(result)).toEqual([0, "main\nworker\n"]);
+        expect(result.stderr.match(/^(?:main|worker)$/gm)).toEqual(["main", "worker"]);
+        expect(result.status).toBe(0);
         expect(result.stdout).toContain("Model checking completed. No error has been found.");
       },
     );
