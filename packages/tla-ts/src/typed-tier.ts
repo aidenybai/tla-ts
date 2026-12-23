@@ -358,6 +358,7 @@ interface TypedLasso extends Lasso {
 
 const UNKNOWN = { reason: "unknown" };
 const INIT = { reason: "init" };
+const STOP = { reason: "stop" };
 
 const isRetried = (error: unknown) =>
   error === UNSUPPORTED || error === UNKNOWN || error === SPARSE || error === WIDE;
@@ -10603,7 +10604,6 @@ const compileSpec = (
       const _growBytes = _ctx.growBytes;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
       const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
-        if (_ctx.isFailed) return;
         _ctx.successors++;
         if (isUnchanged) return;
         ${isScalar ? "" : unpack(`${hashWriterCode} ${stateWriterCode}`)}
@@ -10644,10 +10644,10 @@ const compileSpec = (
             ? ""
             : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
                 invariantCodes.length === 1
-                  ? `if (!_inv0(state, _ctx.parent)) { _ctx.isFailed = true; return; }`
+                  ? `if (!_inv0(state, _ctx.parent)) H.deopt();`
                   : invariantCodes.length === 2
-                    ? `if (!_inv0(state, _ctx.parent) || !_inv1(state, _ctx.parent)) { _ctx.isFailed = true; return; }`
-                    : `for (let _iv = 0; _iv < _invs.length; _iv++) { if (!_invs[_iv](state, _ctx.parent)) { _ctx.isFailed = true; return; } }`
+                    ? `if (!_inv0(state, _ctx.parent) || !_inv1(state, _ctx.parent)) H.deopt();`
+                    : `for (let _iv = 0; _iv < _invs.length; _iv++) if (!_invs[_iv](state, _ctx.parent)) H.deopt();`
               }`
         }
         ${
@@ -10693,7 +10693,7 @@ const compileSpec = (
       const _stats = _ctx.statistics;
       const _exp = _ctx.expansion;
       const _lvl = _ctx.level;
-      ${invariantCodes.length > 0 ? "const _cur = _ctx.expanding; const _viol = _ctx.violations;" : ""}
+      ${invariantCodes.length > 0 ? "const _cur = _ctx.expanding; const _stop = _ctx.stopOnViolation;" : ""}
       const _grow = _ctx.growTable;
       let _hashes = _table.hashes;
       let _mask = _table.mask;
@@ -10728,15 +10728,14 @@ const compileSpec = (
             ? ""
             : `${isScalar ? `${scalarToS0} const state = S0; ` : ""}${
                 invariantCodes.length === 1
-                  ? `if (!_inv0(state, _cur.state)) _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] });`
+                  ? `if (!_inv0(state, _cur.state)) _stop(state, _distinct);`
                   : invariantCodes.length === 2
-                    ? `if (!_inv0(state, _cur.state) || !_inv1(state, _cur.state)) _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] });`
-                    : `for (let _iv = 0; _iv < _invs.length; _iv++) { if (!_invs[_iv](state, _cur.state)) { _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] }); break; } }`
+                    ? `if (!_inv0(state, _cur.state) || !_inv1(state, _cur.state)) _stop(state, _distinct);`
+                    : `for (let _iv = 0; _iv < _invs.length; _iv++) if (!_invs[_iv](state, _cur.state)) _stop(state, _distinct);`
               }`
         }
       };
       const _emit = (${isScalar ? `${scalarParams}, isUnchanged` : "state, isUnchanged"}) => {
-        ${invariantCodes.length > 0 ? "if (_viol.length > 0) return;" : ""}
         _exp.successors++;
         _stats.generated++;
         if (isUnchanged) return;
@@ -11342,6 +11341,14 @@ const search = (
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
+  const stopOnViolation = (state: Plain[], distinct: number): never => {
+    violations.push({
+      state: state.slice(),
+      queued: distinct - expanding.index - 1,
+      composed: compiled.composed[0],
+    });
+    throw STOP;
+  };
   const findState = (isAdded: boolean) => {
     const low = keyHash[0];
     const high = keyHash[1];
@@ -11542,12 +11549,13 @@ const search = (
       const distinct = statistics.distinct;
       const stateIndex = visit(state);
       const isNew = statistics.distinct > distinct;
-      if ((isNew || stateIndex === -1) && !holdsInvariants(compiled, state)) throw DEOPT;
+      if ((isNew || stateIndex === -1) && !holdsInvariants(compiled, state)) throw STOP;
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
     });
   } catch (error) {
+    if (error === STOP) throw DEOPT;
     throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
   }
   if (!isPathKept) {
@@ -11581,7 +11589,6 @@ const search = (
   const expansion = { successors: 0, newStates: 0 };
   const liveSuccessors: LiveSuccessor<Plain[]>[] = [];
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
-    if (violations.length > 0) return;
     if (isTakingSteps) {
       const takersOfStep = stepTakers[compiled.taken[0]];
       for (let position = 0; position < takersOfStep.length; position++) {
@@ -11602,14 +11609,8 @@ const search = (
     const isViolated =
       ((isNew || index === -1) && !holdsInvariants(compiled, successor, expanding.state)) ||
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
-    if (isViolated) {
-      violations.push({
-        state: successor.slice(),
-        queued: distinct - expanding.index - 1,
-        composed: compiled.composed[0],
-      });
-    }
     if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
+    if (isViolated) stopOnViolation(successor, distinct);
   };
   const useFastSuccessor =
     isEncoded &&
@@ -11621,7 +11622,6 @@ const search = (
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
   const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
-    if (violations.length > 0) return;
     expansion.successors++;
     statistics.generated++;
     if (isUnchanged) return;
@@ -11660,13 +11660,7 @@ const search = (
         : firstInvariant !== undefined
           ? firstInvariant(successor, expanding.state)
           : holdsInvariants(compiled, successor, expanding.state);
-    if (!isOk) {
-      violations.push({
-        state: successor.slice(),
-        queued: distinct - expanding.index - 1,
-        composed: compiled.composed[0],
-      });
-    }
+    if (!isOk) stopOnViolation(successor, distinct);
   };
   const fastEmitCtx =
     useFastSuccessor &&
@@ -11678,7 +11672,7 @@ const search = (
           expansion,
           level,
           expanding,
-          violations,
+          stopOnViolation,
           growTable,
         }
       : undefined;
@@ -12012,8 +12006,12 @@ const search = (
       expansion.successors = 0;
       expansion.newStates = 0;
       compiled.composed[0] = 0;
-      if (fastNext !== undefined) fastNext(state);
-      else nextState(state, stepEmit);
+      try {
+        if (fastNext !== undefined) fastNext(state);
+        else nextState(state, stepEmit);
+      } catch (error) {
+        if (error !== STOP) throw error;
+      }
       if (violations.length > 0) {
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
@@ -12062,7 +12060,11 @@ const search = (
       liveSuccessors.length = 0;
       enabled.fill(0);
       compiled.composed[0] = 0;
-      compiled.next(state, stepEmit);
+      try {
+        compiled.next(state, stepEmit);
+      } catch (error) {
+        if (error !== STOP) throw error;
+      }
       const isPeriodic = check.livenessCheck === "default";
       if (violations.length > 0) {
         if (
