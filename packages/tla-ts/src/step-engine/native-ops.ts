@@ -3492,6 +3492,19 @@ export const createNativePorts = (program: Program): NativePorts => {
             [STATE, environment, stringToUnits(name), value],
           ),
   );
+  define(
+    "BindBlockFunction",
+    ["state", "raw", "units", "n"],
+    "state",
+    (_state: unknown, environment: Value, name: string, value: NativeValue) =>
+      initializeBinding(getNumber(environment), name, value)
+        ? STATE
+        : crossingState(
+            "BindBlockFunction",
+            ["state", "raw", "raw", "n"],
+            [STATE, environment, stringToUnits(name), value],
+          ),
+  );
   define("O", ["state", "n"], "raw", (_state: unknown, value: NativeValue) =>
     heap().getObjectRecord(getId(value)),
   );

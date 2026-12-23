@@ -229,6 +229,8 @@ const DEFINITIONS = [
   `DefineElementOn(home, r, enumerable) ==
   IF IsAbrupt(r) \\/ Val(r).key.type = "private" THEN r ELSE
   LET e == Val(r)
+  `BindBlockFunction(s, e, name, v) ==
+  IF E(s, e).b[name].init THEN SetMutableBinding(s, e, name, v, FALSE).s ELSE InitializeBinding(s, e, name, v).s`,
       d == DefinePropertyOrThrow(r.s, home, e.key,
              CASE e.kind = "method" -> DataDesc(e.value, TRUE, enumerable, TRUE)
                [] e.kind = "getter" -> AccessorDesc(e.get, Absent, enumerable, TRUE)

@@ -5883,31 +5883,12 @@ export const specialize = (
           letStep([
             `fb${index + 1}`,
             slot === undefined
-              ? ifThen(
-                  dot(
-                    subscript(dot(apply("E", [`${object}.s`, "ctx.lex"]), "b"), [codeUnits(units)]),
-                    "init",
-                  ),
-                  dot(
-                    apply("SetMutableBinding", [
-                      `${object}.s`,
-                      "ctx.lex",
-                      codeUnits(units),
-                      applyStatic1(TEXT_VAL, object),
-                      "FALSE",
-                    ]),
-                    "s",
-                  ),
-                  dot(
-                    apply("InitializeBinding", [
-                      `${object}.s`,
-                      "ctx.lex",
-                      codeUnits(units),
-                      applyStatic1(TEXT_VAL, object),
-                    ]),
-                    "s",
-                  ),
-                )
+              ? apply("BindBlockFunction", [
+                  `${object}.s`,
+                  "ctx.lex",
+                  codeUnits(units),
+                  applyStatic1(TEXT_VAL, object),
+                ])
               : dot(
                   apply("LocalInitialize", [
                     `${object}.s`,
