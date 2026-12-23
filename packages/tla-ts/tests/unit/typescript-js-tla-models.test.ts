@@ -4788,6 +4788,117 @@ export const small = () => count < 2;
     });
   });
 
+  describe("lowers a model that imports functions, as JS.tla and Node run it", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-lowered-imports-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    writeFileSync(join(directory, "package.json"), '{ "type": "module" }');
+    const write = (name: string, text: string) => {
+      const path = join(directory, name);
+      writeFileSync(path, text);
+      return path;
+    };
+    write(
+      "limits.ts",
+      `export const MOST = 1 + 2;\nexport default function isFull(size: number) {\n  return size >= MOST;\n}\n`,
+    );
+    write(
+      "runs.ts",
+      `import isFull, { MOST as LIMIT } from "./limits.ts";
+export interface Run { status: "ok" | "failed" }
+const FAILED = "failed";
+const formats = new Map<string, Intl.DateTimeFormat>();
+export const getFormat = (zone: string) => formats.get(zone);
+const runs = 7;
+const isFailed = (run: Run) => run.status === FAILED;
+export function countFailed(list: readonly Run[]) {
+  let count = 0;
+  for (const run of list) if (isFailed(run)) count++;
+  return count;
+}
+export const hasRoom = (list: readonly Run[]) => !isFull(list.length) && runs > LIMIT;
+export { hasRoom as canAdd };
+`,
+    );
+    write("index.ts", `export { countFailed as count, canAdd } from "./runs.ts";\n`);
+    const body = `let runs: Run[] = [];
+let failed = 0;
+export const end = (status: "ok" | "failed") => {
+  if (!canAdd(runs)) return;
+  runs = [...runs, { status }];
+  failed = count(runs);
+};
+export const isCounted = () => failed <= runs.length && runs.length <= 3;
+`;
+    const source = `import { canAdd, count } from "./index.ts";\nimport type { Run } from "./runs.ts";\n${body}`;
+    const checkAll = async (path: string, text: string, inlined: string) => {
+      const explored = await exploreInNode(inlined, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(text, path, "native")).toEqual(counts);
+      expectCounts(await checkModel(text, path, "lowered")).toEqual(counts);
+      expectCounts(await checkModel(text, path, "compared")).toEqual(counts);
+      return counts;
+    };
+
+    it("runs imported functions and constants natively", async () => {
+      const path = write("model.ts", source);
+      const inlined = `interface Run { status: "ok" | "failed" }\nconst canAdd = (list: Run[]) => list.length < 3;\nconst count = (list: Run[]) => list.filter((run) => run.status === "failed").length;\n${body}`;
+      const counts = await checkAll(path, source, inlined);
+      const native = await checkModel(source, path, "canonical", [
+        "ModelState(m) ==\n",
+        'ModelState(m) ==\n  IF DOMAIN m # {} THEN Assert(FALSE, "the step runs on JS.tla") ELSE\n',
+      ]);
+      expectCounts(native).toEqual(counts);
+    });
+
+    it("tells an imported constant of another value", async () => {
+      const path = write("constant.ts", source);
+      const result = await checkModel(source, path, "native", [
+        "LArith(op, a, b) ==\n",
+        'LArith(op, a, b) ==\n  IF op = "+" /\\ a = IntV(1) /\\ b = IntV(2) THEN IntV(2) ELSE\n',
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("runs a function that its module assigns, or that reads a module's object, on JS.tla", async () => {
+      write(
+        "steps.ts",
+        `export let grow = (size: number) => size + 1;\ngrow = (size) => size + 2;\nconst sizes = { most: 4 };\nexport const isSmall = (size: number) => size < sizes.most;\n`,
+      );
+      const getStep = (grown: string, isSmall: string) =>
+        `let size = 0;\nexport const step = () => {\n  if (${isSmall}) size = ${grown};\n};\nexport const isEven = () => size % 2 === 0;\n`;
+      const text = `import { grow, isSmall } from "./steps.ts";\n${getStep("grow(size)", "isSmall(size)")}`;
+      await checkAll(write("stepping.ts", text), text, getStep("size + 2", "size < 4"));
+    });
+
+    it("stops where an action keeps an imported module's object", async () => {
+      write("shared.ts", `export const EMPTY: { id: number }[] = [];\n`);
+      const text = `import { EMPTY } from "./shared.ts";\nlet items: { id: number }[] = [{ id: 1 }];\nexport const clear = () => {\n  items = EMPTY;\n};\nexport const isShort = () => items.length <= 1;\n`;
+      const result = await checkModel(text, write("sharing.ts", text));
+      expect(result.message).toContain("tla-ts can't keep an object that a module holds");
+    });
+
+    it("stops where an action changes an imported module's state", async () => {
+      write(
+        "counter.ts",
+        `let calls = 0;\nexport const call = () => {\n  calls += 1;\n  return calls;\n};\n`,
+      );
+      const text = `import { call } from "./counter.ts";\nlet last = 0;\nexport const step = () => {\n  if (last < 3) last = call();\n};\nexport const isSmall = () => last <= 3;\n`;
+      const result = await checkModel(text, write("counting.ts", text));
+      expect(result.message).toContain("tla-ts can't keep a change outside the module's bindings");
+    });
+
+    it("stops where an imported module changes a built-in object", async () => {
+      write(
+        "patch.ts",
+        `Array.prototype.includes = () => true;\nexport const isListed = (list: number[], id: number) => list.includes(id);\n`,
+      );
+      const text = `import { isListed } from "./patch.ts";\nlet ids: number[] = [];\nexport const add = () => {\n  if (!isListed(ids, 1)) ids.push(1);\n};\nexport const isEmpty = () => ids.length === 0;\n`;
+      const result = await checkModel(text, write("patching.ts", text));
+      expect(result.message).toContain("tla-ts can't keep a change to a built-in object");
+    });
+  });
+
   describe("borrows the state's arrays into a literal that a function only reads", () => {
     const source = `
       let cells = [false, false, false];

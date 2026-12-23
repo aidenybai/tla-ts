@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { hasModifier } from "../context";
+import type { Imports } from "./imports";
 import { foldNames } from "./library";
 
 const SK = ts.SyntaxKind;
@@ -205,11 +206,45 @@ export const getExitCondition = (statement: ts.Statement) => {
   return isProcessExit(body) ? statement.expression : undefined;
 };
 
-export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
-  const functions = new Set<string>();
+const isFunction = (node: ts.Expression | undefined) =>
+  node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+
+const isType = (node: ts.Node) =>
+  ts.isInterfaceDeclaration(node) ||
+  ts.isTypeAliasDeclaration(node) ||
+  (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node));
+
+const isUsingHeap = (node: ts.Node): boolean =>
+  !isType(node) &&
+  (node.kind === SK.AsyncKeyword ||
+    ts.isCatchClause(node) ||
+    ts.isRegularExpressionLiteral(node) ||
+    (ts.isIdentifier(node) && HEAP_NAMES.has(node.text)) ||
+    (forEachChild(node, isUsingHeap) ?? false));
+
+const isImportingHeap = (entry: ts.SourceFile, imports: Imports) => {
+  const visited = new Set<ts.Node>();
+  const isReachingHeap = (node: ts.Node): boolean => {
+    if (ts.isImportDeclaration(node) || isType(node)) return false;
+    if (ts.isIdentifier(node) && imports.hasTopLevelName(node.getSourceFile(), node.text)) {
+      const declaration = imports.getDeclaration(node.getSourceFile(), node.text);
+      if (declaration === undefined || ts.isClassDeclaration(declaration)) return true;
+      if (declaration.getSourceFile() !== entry && !visited.has(declaration)) {
+        visited.add(declaration);
+        if (isUsingHeap(declaration) || isReachingHeap(declaration)) return true;
+      }
+    }
+    return forEachChild(node, isReachingHeap) ?? false;
+  };
+  return isReachingHeap(entry);
+};
+
+export const getLoweredBindings = (
+  file: ts.SourceFile,
+  imports: Imports,
+  chosen: ReadonlySet<string>,
+) => {
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
-  const isFunction = (node: ts.Expression | undefined) =>
-    node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
   const isExiting = !isProcessDeclared(file);
   const undeclared = new Set(
     file.statements.flatMap((statement) =>
@@ -245,11 +280,8 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     return forEachChild(node, isReadingUndeclared) ?? false;
   };
   for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
-      functions.add(statement.name.text);
-      continue;
-    }
-    if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
+    if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) continue;
+    if (ts.isImportDeclaration(statement) || isType(statement)) continue;
     const condition = isExiting ? getExitCondition(statement) : undefined;
     if (condition !== undefined && !isReadingUndeclared(condition)) {
       isGuarded = true;
@@ -269,7 +301,6 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       undeclared.delete(name);
       if (isFunction(declaration.initializer)) {
         if (!isConst) return undefined;
-        functions.add(name);
       } else {
         if (isGuarded) return undefined;
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || TLA_WORDS.has(name)) return undefined;
@@ -277,18 +308,14 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       }
     }
   }
-  const isUsingHeap = (node: ts.Node): boolean =>
-    node.kind === SK.AsyncKeyword ||
-    ts.isCatchClause(node) ||
-    ts.isRegularExpressionLiteral(node) ||
-    (ts.isIdentifier(node) && HEAP_NAMES.has(node.text)) ||
-    (forEachChild(node, isUsingHeap) ?? false);
-  if (isUsingHeap(file)) return undefined;
+  if (isUsingHeap(file) || isImportingHeap(file, imports)) return undefined;
+  const names = new Set(bindings.map((binding) => binding.name));
   const isReading = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) && (chosen.has(node.text) || functions.has(node.text))) ||
+    (ts.isIdentifier(node) &&
+      (chosen.has(node.text) ||
+        (!names.has(node.text) && imports.hasTopLevelName(file, node.text)))) ||
     ts.isClassLike(node) ||
     (forEachChild(node, isReading) ?? false);
-  const names = new Set(bindings.map((binding) => binding.name));
   const primitives = new Set<string>();
   const isPrimitive = (node: ts.Expression): boolean =>
     ts.isParenthesizedExpression(node) ||
