@@ -31,6 +31,7 @@ import {
   type FileSystem,
 } from "./json";
 import { prettyPrint } from "./pretty-print";
+import { SVG_OPERATORS } from "./svg";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import {
   applyFunction,
@@ -541,6 +542,7 @@ export const getCommunityOverrides = (
   if (name === "Functions") return FUNCTIONS_OPERATORS;
   if (name === "SequencesExt") return createSequencesOperators(evaluateReplaced);
   if (name === "Statistics") return STATISTICS_OPERATORS;
+  if (name === "SVG") return SVG_OPERATORS;
   if (name === "VectorClocks") return VECTOR_CLOCKS_OPERATORS;
   return name === "UndirectedGraphs" ? UNDIRECTED_GRAPHS_OPERATORS : undefined;
 };
