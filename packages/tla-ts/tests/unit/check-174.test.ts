@@ -133,6 +133,12 @@ describe("check matches TLC 1.7.4", () => {
     [undefined, "P == x # 0 /\\ TRUE", "line 7, col 6 to line 7, col 10 of module M"],
     [undefined, "Q == [][b' = b]_b\nP == Q /\\ TRUE", "Q"],
     [undefined, "P == \\A c \\in {0, 1} : x # c", "line 7, col 24 to line 7, col 28 of module M"],
+    [
+      undefined,
+      "P == \\A c \\in IF TRUE THEN {0, 1} ELSE {x} : x # c",
+      "line 7, col 46 to line 7, col 50 of module M",
+    ],
+    [undefined, "P == \\A c \\in {x} : x # c", "P"],
     ["1.7.4" as const, "P == \\A c \\in {0, 1} : x # c", "P"],
   ])(
     "names the violated part of a property as TLC %s does: %s",
@@ -140,6 +146,12 @@ describe("check matches TLC 1.7.4", () => {
       expect((await checkProperty(property, version)).violation?.name).toBe(name);
     },
   );
+
+  it("reports a property over a set that is empty without reading its variable as a tautology", async () => {
+    await expect(checkProperty("P == \\A c \\in {n + x : n \\in {}} : x # c")).rejects.toThrow(
+      "Temporal formula is a tautology (its negation is unsatisfiable).",
+    );
+  });
 
   it.each([undefined, "1.7.4" as const])(
     "reports a property that quantifies over the empty set as a tautology (TLC %s)",
@@ -179,6 +191,19 @@ describe("check matches TLC 1.7.4", () => {
     );
     expect(result.failure?.exitCode).toBe(0);
   });
+
+  it.each(["s:name", "-Dname"])(
+    "rejects the TLCSet key %j, which TLC 1.7.4 doesn't know",
+    async (key) => {
+      const result = await check174(
+        `T == INSTANCE TLC\nInit == x = 0 /\\ T!TLCSet("${key}", 5)\nNext == UNCHANGED x`,
+      );
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+        `The first argument of TLCSet should be a nonnegative integer, but instead it is:\n"${key}"`,
+        75,
+      ]);
+    },
+  );
 
   it("says which variables a successor leaves unassigned as TLC 1.7.4 does", async () => {
     const result = await check174("Init == x = 0\nNext == UNCHANGED <<>>");

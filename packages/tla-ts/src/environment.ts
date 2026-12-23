@@ -225,6 +225,7 @@ interface EnvironmentOptions {
 export interface RuntimeInvariant {
   name: string;
   module: string | undefined;
+  failure: TlaEvaluationError | undefined;
 }
 
 // V8 keeps the variables that any closure in a function captures alive with each closure, so the deferred record closes over only its arguments.
@@ -4494,6 +4495,7 @@ export const createEnvironment = (
     configuredDefinitions: applied.configuredDefinitions,
     reevaluatedSubstitutes: new Map(),
     evaluatedSubstitutes: new Set(),
+    evaluatedOverrides: new Set(),
     instanceNames,
     standardAliasBodies,
     variables,

@@ -23,7 +23,6 @@ import {
   OP_LABEL,
   OP_NUM,
   OP_PATTERN,
-  OP_POWER0,
   SORT_INT,
   type AstManager,
   type SmtSymbol,
@@ -207,7 +206,6 @@ const isSharedDecl = (manager: AstManager, expr: number) => {
     decl.op === OP_NUM ||
     decl.op === OP_BV_NUM ||
     decl.op === OP_PATTERN ||
-    decl.op === OP_POWER0 ||
     decl.family === FAMILY_MODEL_VALUE
   );
 };

@@ -87,7 +87,16 @@ export default defineConfig({
     treeshake: true,
     tsconfig: "./tsconfig.build.json",
   } satisfies PackUserConfig,
-  plugins: [{ name: "stamp-build-id", transform: stampBuildId }],
+  plugins: [
+    {
+      name: "stamp-build-id",
+      configureVitest: (context) =>
+        context.defineCacheKeyGenerator((module) =>
+          module.sourceCode.includes(BUILD_ID_NAME) ? getBuildId() : null,
+        ),
+      transform: stampBuildId,
+    },
+  ],
   test: {
     globalSetup: ["./tests/setup/build.ts"],
     passWithNoTests: true,
@@ -97,6 +106,7 @@ export default defineConfig({
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
           exclude: [SLOW_TESTS],
+          env: { TZ: "UTC" },
           testTimeout: 30_000,
         },
       },
@@ -104,6 +114,7 @@ export default defineConfig({
         test: {
           name: "slow",
           include: [SLOW_TESTS],
+          env: { TZ: "UTC" },
           hookTimeout: 600_000,
           testTimeout: 900_000,
         },

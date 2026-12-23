@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { formatSummary, getObligations } from "../../src/obligations";
+import { createContextMap, getFresh, type Hyp } from "../../src/obligations/expression";
 import { findMethods } from "../../src/prover/prep/methods";
 
 const getTexts = (body: string) =>
@@ -477,5 +478,33 @@ THEOREM [TRUE]_"FALSE" OBVIOUS`),
         "CONSTANT A\nTHEOREM A => A\n<1>1. e :: A => A\n  OBVIOUS\n<1>2. <1>1!g\n  OBVIOUS\n<1> QED\n  BY <1>1",
       ),
     ).toThrow("Could not resolve subexpression reference");
+  });
+});
+
+describe("context maps", () => {
+  const getMap = (names: string[]) =>
+    createContextMap(0, (depth, hyp: Hyp): [number, Hyp] => {
+      if (hyp.kind === "Fresh") names.push(hyp.name);
+      return [depth + 1, hyp];
+    });
+
+  it("maps only the part of a context after the prefix it shares with the one before", () => {
+    const names: string[] = [];
+    const map = getMap(names);
+    const first = getFresh("a", "Constant");
+    map([first, getFresh("b", "Constant")]);
+    expect(map([first, getFresh("c", "Constant")]).state).toBe(2);
+    expect(names).toEqual(["a", "b", "c"]);
+  });
+
+  it("forgets a context once it maps another, so it holds one context at a time", () => {
+    const names: string[] = [];
+    const map = getMap(names);
+    const first = getFresh("a", "Constant");
+    const second = getFresh("b", "Constant");
+    map([first, second]);
+    map([first, getFresh("c", "Constant")]);
+    map([first, second]);
+    expect(names).toEqual(["a", "b", "c", "b"]);
   });
 });

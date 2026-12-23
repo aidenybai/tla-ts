@@ -1,5 +1,5 @@
 import { fileSystem } from "../file-system";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
 import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus, Violation } from "../check";
@@ -80,8 +80,8 @@ import {
   printMissingFile,
   printMissingFile174,
   reportErrors,
-  isProgramArgument,
-  isProgramPath,
+  isProgram,
+  isService,
   reportMissingModules174,
   resolveModulePath,
   toLibraryPath,
@@ -92,7 +92,6 @@ import type { CompiledInput } from "./typescript";
 import {
   clearHeldOutput,
   getHeldExports,
-  getHeldOutput,
   type HeldOutput,
   markCheckedExport,
   releaseHeldOutput,
@@ -192,14 +191,8 @@ const getEmbeddedConfig = (contents: string, name: string) => {
   return `${trimJava(section?.lines.slice(1, section.isEnded ? -1 : undefined).join("\n") ?? "")}\n`;
 };
 
-const getJavaParent = (path: string) => {
-  const normalized = getJavaPath(path);
-  const separator = normalized.lastIndexOf("/");
-  return separator === -1 ? "." : normalized.slice(0, Math.max(separator, 1));
-};
-
 const resolveJavaPath = (directory: string, name: string) =>
-  directory.endsWith("/") ? `${directory}${name}` : `${directory}/${name}`;
+  directory.endsWith(sep) ? `${directory}${name}` : `${directory}${sep}${name}`;
 
 const getTraceSpecLocation = (
   args: TlcArguments,
@@ -219,9 +212,12 @@ const getTraceSpecLocation = (
   const module = `${basename(mainFile)}_TTrace_${Math.floor(startTime / 1000)}`;
   const location =
     output === undefined
-      ? { directory: getJavaParent(mainFile), module }
+      ? { directory: dirname(getJavaPath(mainFile)), module }
       : output.toLowerCase().endsWith(".tla")
-        ? { directory: getJavaParent(output), module: basename(output).replace(/\.tla$/, "") }
+        ? {
+            directory: dirname(getJavaPath(output)),
+            module: basename(output).replace(/\.tla$/, ""),
+          }
         : { directory: getJavaPath(output), module };
   return {
     ...location,
@@ -546,6 +542,7 @@ const checkSpec = async (
               name: invariant.expression,
               module: undefined,
               source: undefined,
+              failure: undefined,
             }))
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
@@ -585,7 +582,9 @@ const checkSpec = async (
         answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
-        livenessCheck: args.livenessCheck,
+        // TLC 1.7.4 has no strategy named off, so it checks liveness as by default.
+        livenessCheck:
+          version === "1.7.4" && args.livenessCheck === "off" ? "default" : args.livenessCheck,
         seed: args.seed,
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
@@ -618,6 +617,7 @@ const checkSpec = async (
         errorCodes: args.errorCodes,
         version,
         onProgress: (progress) => {
+          if (progress.kind === "one-worker" && !args.hasWorkersOption) return;
           if (
             held !== undefined &&
             progress.kind === (compiled?.isLowered === true ? "progress" : "initial-states-started")
@@ -656,6 +656,7 @@ const checkSpec = async (
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,
+          failure: invariant.failure,
         })),
         loadModule: (name) => getRuntimeInvariantSource(name) ?? loadModule(name),
         overriddenModules: java.overriddenModules,
@@ -841,7 +842,11 @@ const formatSanyErrors = (error: TlaSyntaxError, specName: string) => {
   return `${parseError}\nFatal errors while parsing TLA+ spec in file ${specName}\n\n${report}\n*** Errors: 1\n\n${report}\n\n\n`;
 };
 
-export const checkSpecs = async (args: string[], java: JavaProperties) => {
+export const checkSpecs = async (
+  args: string[],
+  java: JavaProperties,
+  held: HeldOutput | undefined,
+) => {
   const version = java.tlcVersion ?? "master";
   const parsed = parseTlcArguments(args);
   if (parsed === "usage") {
@@ -881,13 +886,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       `Error: more than one input files: ${parsed.specs[0].replace(/\.tla$/, "")} and ${parsed.specs[1]}`,
     );
   }
-  const isService = (path: string) =>
-    !isProgramPath(path) &&
-    !path.endsWith(".tla") &&
-    !fileSystem.existsSync(`${path}.tla`) &&
-    fileSystem.existsSync(path) &&
-    fileSystem.statSync(path).isDirectory();
-  const isProgram = (path: string) => isProgramPath(path) || isService(path);
   const inputs = getInputPaths(parsed.specs);
   const specPaths = inputs
     .map((input) => ({
@@ -920,7 +918,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           .map((directory) => resolveModulePath(directory, path))
           .find(fileSystem.existsSync) ?? path);
   const paths = [...new Set(specPaths.map(findSpec))];
-  const held = process.argv.slice(2).some(isProgramArgument) ? getHeldOutput() : undefined;
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgram)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
@@ -981,6 +978,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
+                  calls: parsed.calls,
                   heldExports: getHeldExports(),
                   isLowerable,
                 })
@@ -997,6 +995,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 ? (await (await import("../compile")).getJsTlaRuntime()).note
                 : undefined;
             if (runtimeNote !== undefined) console.error(runtimeNote);
+            if (compiled?.callLimit !== undefined) {
+              console.error(
+                `tla-ts starts at most ${compiled.callLimit} ${compiled.callLimit === 1 ? "call" : "calls"} of each function at once`,
+              );
+            }
             for (const note of compiled?.notes ?? []) console.log(note);
             for (const warning of compiled?.warnings ?? []) {
               process.emitWarning(warning.message, { code: warning.code });
@@ -1051,7 +1054,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
 
 const createMissingFilePrinter174 = (specPath: string, java: JavaProperties) => {
   const jar = getToolsJar(java);
-  const specDirectory = specPath.slice(0, specPath.lastIndexOf("/") + 1);
+  const specDirectory = specPath.slice(0, specPath.lastIndexOf(sep) + 1);
   const isRelativeToDirectory = !isAbsolute(specPath) && specDirectory !== "";
   const libraries = (isRelativeToDirectory ? [specDirectory] : java.libraries).map(toLibraryPath);
   const lastDirectory =

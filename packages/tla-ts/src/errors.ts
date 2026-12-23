@@ -21,10 +21,14 @@ export const WRONG_INVOCATION_EXCEPTION = getUnexpectedException("util.WrongInvo
 
 export const FILE_NOT_FOUND_EXCEPTION = getUnexpectedException("java.io.FileNotFoundException");
 
-// V8 words a stack overflow without the period that Bun's JavaScriptCore ends it with.
+const ENGINE_OVERFLOW = "Maximum call stack size exceeded";
+
+// V8 words a stack overflow without the period that Bun's JavaScriptCore ends it with, and fails with a SyntaxError where it compiles a regular expression.
 export const isStackOverflow = (error: unknown) =>
-  (error instanceof RangeError && /^Maximum call stack size exceeded\.?$/.test(error.message)) ||
-  (error instanceof SyntaxError && error.message.endsWith(": Stack overflow"));
+  (error instanceof RangeError &&
+    (error.message === ENGINE_OVERFLOW || error.message === `${ENGINE_OVERFLOW}.`)) ||
+  (error instanceof SyntaxError &&
+    (error.message.endsWith(": Stack overflow") || error.message.endsWith(`: ${ENGINE_OVERFLOW}`)));
 
 export const getErrorCode = (error: unknown) =>
   error instanceof Error && "code" in error ? String(error.code) : undefined;
@@ -187,6 +191,9 @@ export class TlaStackOverflowError extends TlaEvaluationError {
 
 export const createStackOverflowError = () =>
   setExitCode(new TlaStackOverflowError(), EXIT_STATUS.error);
+
+export const createUnexpectedError = (message: string) =>
+  setExitCode(new TlaEvaluationError(`${UNEXPECTED_EXCEPTION}${message}`), EXIT_STATUS.error);
 
 export class TlaStackLimitError extends TlaError {
   constructor(stack: number | string, depth?: number) {

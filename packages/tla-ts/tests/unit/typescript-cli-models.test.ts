@@ -2557,6 +2557,47 @@ export const measure = (box: Box) => {
     expect(result.status).toBe(0);
   });
 
+  describe("starts a worker for a directory that it checks", () => {
+    const PRINT_THREAD =
+      'import { isMainThread } from "node:worker_threads";\nconsole.error(isMainThread ? "main" : "worker");\n';
+    const runThreads = (args: string[]) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "service"));
+      writeFileSync(join(directory, "service/store.ts"), "export const read = async () => 1;\n");
+      mkdirSync(join(directory, "Spec"));
+      writeFileSync(
+        join(directory, "Spec.tla"),
+        "---- MODULE Spec ----\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====\n",
+      );
+      writeFileSync(join(directory, "Spec.cfg"), "INIT Init\nNEXT Next\n");
+      return spawnSync(
+        process.execPath,
+        ["--import", `data:text/javascript,${encodeURIComponent(PRINT_THREAD)}`, DIST_CLI, ...args],
+        { cwd: directory, encoding: "utf8" },
+      );
+    };
+
+    it.each([[["service"]], [["-workers", "1", "service/"]], [["tlc2.TLC", "service"]]])(
+      "with %j",
+      (args) => {
+        const result = runThreads(args);
+        expect(result.stderr.match(/^(?:main|worker)$/gm)).toEqual(["main", "worker"]);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      },
+    );
+
+    it.each([[["Spec"]], [["-metadir", "service", "-fpmem", "2", "Spec"]]])(
+      "but not for a spec beside a directory of its name, with %j",
+      (args) => {
+        const result = runThreads(args);
+        expect(getExit(result)).toEqual([0, "main\n"]);
+        expect(result.stdout).toContain("1 distinct states found");
+        expect(result.stdout.match(/^Using -fpmem/gm)?.length ?? 0).toBe(args.length > 1 ? 1 : 0);
+      },
+    );
+  });
+
   describe("checks a directory as one service", () => {
     const getTraceOutput = (stdout: string) =>
       stdout.replaceAll(/ line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g, "");
@@ -2619,6 +2660,65 @@ export const staysCompleted = () => isCompletedKept();
 Error: The behavior up to this point is:
 ${trace}
 184 states generated, 118 distinct states found, 72 states left on queue.`);
+    });
+
+    describe("limits how many calls of each function run at once", () => {
+      const writePool = () => {
+        const directory = copyFixtures("service");
+        mkdirSync(join(directory, "pool"));
+        writeFileSync(
+          join(directory, "pool", "api.ts"),
+          `import { request } from "tla-ts:io";
+let inside = 0;
+export const job = async () => {
+  inside += 1;
+  await request("work", () => {});
+  inside -= 1;
+};
+export const atMostTwo = () => inside <= 2;
+`,
+        );
+        return directory;
+      };
+
+      it("passes at the default, and says that it is 2", () => {
+        const result = runCli(writePool(), ["pool"]);
+        expect(result.stderr).toBe("tla-ts starts at most 2 calls of each function at once\n");
+        expect(result.stdout).toContain("Model checking completed. No error has been found.\n");
+        expect(result.status).toBe(0);
+      });
+
+      it("finds the violation that three calls make with -calls 3, as Node does", () => {
+        const directory = writePool();
+        const result = runCli(directory, ["-calls", "3", "pool"]);
+        expect(result.stderr).toBe("tla-ts starts at most 3 calls of each function at once\n");
+        expect(result.stdout).toContain("Error: Invariant api.atMostTwo is violated.");
+        expect(result.status).toBe(12);
+        const hook = `import { registerHooks } from "node:module";
+registerHooks({ resolve: (specifier, context, next) => specifier === "tla-ts:io" ? { url: "data:text/javascript,export const request = async (label, run) => run();", shortCircuit: true } : next(specifier, context) });`;
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--import",
+            `data:text/javascript,${encodeURIComponent(hook)}`,
+            "--input-type=module",
+            "--eval",
+            `const { atMostTwo, job } = await import(${JSON.stringify(pathToFileURL(join(directory, "pool", "api.ts")).href)});
+const holds = [1, 2, 3].map(() => (job(), atMostTwo()));
+console.log(JSON.stringify(holds));`,
+          ],
+          { encoding: "utf8" },
+        );
+        expect(node.stdout).toBe("[true,true,false]\n");
+      });
+
+      it.each(["0", "-1", "1.5", "two"])("rejects -calls %s", (calls) => {
+        const result = runCli(writePool(), ["-calls", calls, "pool"]);
+        expect(result.stdout + result.stderr).toContain(
+          `Error: expect a positive integer for -calls option. But encountered ${calls}`,
+        );
+        expect(result.status).toBe(1);
+      });
     });
 
     it.each([["-simulate"], ["-dfid", "3"]])(

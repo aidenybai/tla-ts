@@ -4,6 +4,7 @@ import {
   OP_ACOS,
   OP_ACOSH,
   OP_ADD,
+  OP_AND,
   OP_ASIN,
   OP_ASINH,
   OP_ATAN,
@@ -23,6 +24,7 @@ import {
   OP_LT,
   OP_MOD,
   OP_MUL,
+  OP_OR,
   OP_SEQ_LENGTH,
   OP_SUB,
   OP_TO_INT,
@@ -1114,10 +1116,12 @@ export class ArithRewriter extends PolyRewriter {
       const factors: number[] = [];
       this.flattenMul(left, factors);
       return this.reduce(
-        manager.mkOr(
+        manager.mkApp(
+          OP_OR,
           factors
             .filter((arg) => !this.manager.isNumeral(arg))
             .map((arg) => manager.mkEq(arg, zero)),
+          SORT_BOOL,
         ),
         2,
       );
@@ -1128,7 +1132,7 @@ export class ArithRewriter extends PolyRewriter {
       const arg = manager.getArg(left, index);
       if (!manager.isNumeral(arg)) atoms.push(this.mkAtom(arg, zero, kind));
     }
-    return this.reduce(manager.mkAnd(atoms), 2);
+    return this.reduce(manager.mkApp(OP_AND, atoms, SORT_BOOL), 2);
   }
 
   private getBound(inputLeft: number, inputRight: number, inputKind: number) {
