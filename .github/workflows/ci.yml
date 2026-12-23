@@ -91,6 +91,12 @@ jobs:
       - id: build
         uses: ./.github/actions/build
       - run: pnpm run publint
+      - run: pnpm pack --out "$RUNNER_TEMP/tla.tgz"
+        working-directory: packages/tla-ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tla-package
+          path: ${{ runner.temp }}/tla.tgz
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm run typecheck:packages
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -106,6 +112,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps: *package-checks
+
+  windows:
+    name: package on Windows
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/tla-ts/tests/fixtures/typescript/windows
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packages/tla-ts/tests/fixtures/typescript/windows
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: tla-package
+          path: ${{ runner.temp }}/package
+      - run: npm install --no-save "$RUNNER_TEMP/package/tla.tgz"
+      - run: npx tla ok.ts
+      - run: node main.ts && npx tla main.ts
 
   tests:
     name: ${{ matrix.task }}
