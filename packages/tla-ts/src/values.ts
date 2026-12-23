@@ -2979,7 +2979,7 @@ export const toTlcRecord = (value: Value) => {
   const functionValue = toFiniteFunction(value);
   // Deviation from TLC: FcnLambdaValue#toRcd and FcnRcdValue#toRcd return null for a function on an interval, so RecordValue#equals fails on [i \in 1..0 |-> i] but not on the equal <<>>.
   if (!isRecordDomain(functionValue.domain)) return undefined;
-  chargeConversionFromFunction(value);
+  chargeConversionFromFunction(functionValue);
   return functionValue;
 };
 
@@ -7125,17 +7125,23 @@ const isSequenceDomain = (keys: Value[]) =>
   (keys instanceof IntervalElements && keys.interval.low === 1) ||
   keys.every((key, index) => key === index + 1);
 
+const getDomainTest = (value: LazyFunctionValue) => {
+  const charges = isCountedLazyFunction(value)
+    ? value.costModel.charges
+    : getChargedSet(value.domain)?.cost?.charges;
+  return charges?.isMember ?? isElementOf;
+};
+
 // TLC's FcnLambdaValue#toTuple applies the function at 1, 2, ... until a key breaks the run, and caches nothing.
 const getAppliedSequenceElements = (value: LazyFunctionValue) => {
   const charged = getChargedSet(value.domain);
   if (charged) stopFirstAttempt();
-  const keys = charged
-    ? toChargedSet(charged, false, toFiniteSet).elements
-    : toFiniteSet(value.domain).elements;
+  const keys = toArgumentSet(value.domain, charged).elements;
+  const isMember = getDomainTest(value);
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
-    elements.push(value.apply(keys[index]));
+    elements.push(applyFunctionWith(value, keys[index], undefined, isMember, undefined));
   }
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
     value.costModel.charges.secondary[value.costModel.node] += keys.length;
@@ -7193,7 +7199,9 @@ export const getSequenceElements = (value: Value): Value[] | undefined => {
   }
   const functionValue = toFiniteFunction(value);
   if (!isSortedSequenceDomain(functionValue.domain)) return undefined;
-  chargeConversionFromFunction(value);
+  if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
+    value.costModel.charges.secondary[value.costModel.node] += functionValue.range.length;
+  }
   return functionValue.range;
 };
 
@@ -7754,6 +7762,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       throw error;
     }
     model?.chargeConstruction(model.charges, model.node, domains ?? [value.domain]);
+    setCostModel(value.enumerated, model?.charges.costModels[model.node]);
     return value.enumerated;
   }
   throw createAttemptError(describeNonFunction, value);
@@ -8137,6 +8146,7 @@ const selectLazyBody = (
   functionValue: LazyFunctionValue,
   body: LazyFunctionValue,
   argument: Value,
+  isMember: typeof isElementOf,
 ) => {
   if (
     functionValue.boundTupleLengths !== undefined &&
@@ -8144,7 +8154,7 @@ const selectLazyBody = (
   ) {
     throw createArgumentListError(functionValue, argument);
   }
-  return isElementOf(argument, functionValue.domain) ? body.apply(argument) : undefined;
+  return isMember(argument, functionValue.domain) ? body.apply(argument) : undefined;
 };
 
 const applyUncheckedBody = (
@@ -8242,7 +8252,7 @@ export const applyFunctionWith = (
   argument: Value,
   describeMissing: ((functionValue: FunctionValue, argument: Value) => string) | undefined,
   isMember: typeof isElementOf,
-  isKeepLazy: boolean,
+  isKeepLazy: boolean | undefined,
 ) => {
   if (
     typeof functionValue !== "object" ||
@@ -8337,7 +8347,13 @@ const selectPath = (value: Value, path: Value[], depth: number) => {
       selected.kind === "LazyFunction" &&
       selected.enumerated === undefined
     ) {
-      const applied = applyExcepts(selected, argument, isElementOf, selectLazyBody, undefined);
+      const applied = applyExcepts(
+        selected,
+        argument,
+        getDomainTest(selected),
+        selectLazyBody,
+        undefined,
+      );
       if (applied === undefined) return undefined;
       selected = applied;
       continue;
