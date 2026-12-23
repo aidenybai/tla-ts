@@ -26,6 +26,7 @@ import {
   checkSteps,
   FIXTURES,
   formatCallStackLines,
+  formatCoverage,
   formatFingerprintLines,
 } from "./check-harness";
 
@@ -97,14 +98,6 @@ const getLetInstanceCoverage = (variable: string, init: string, next: string) =>
     coverage: 1,
     loadModule: (name) => (name === "C" ? COUNTER_MODULE : undefined),
   });
-
-const formatCoverage = (result: Awaited<ReturnType<typeof check>>) =>
-  result.coverage?.relations.map((relation) =>
-    relation.expressions.map(
-      (expression) =>
-        `${"|".repeat(expression.depth)}${expression.location}: ${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
-    ),
-  );
 
 const getCoverageLines = async (source: string, config: string) =>
   formatCoverage(await check({ source, config, coverage: 1 }));
@@ -21772,6 +21765,350 @@ Next == /\\ x = 0
       expect(lines?.at(-1)).toEqual(expected);
     },
   );
+
+  it.each([
+    [
+      "INVARIANT Inv",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 3",
+        "|line 4, col 22 to line 4, col 31 of module M: 3:10",
+        "||line 4, col 29 to line 4, col 31 of module M: 3",
+      ],
+    ],
+    [
+      "PROPERTY Live",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 2",
+        "|line 4, col 22 to line 4, col 31 of module M: 2:14",
+        "||line 4, col 29 to line 4, col 31 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges a lazy set each time TLC formats a state of the trace that violates %s, with a VIEW",
+    async (property, expected) => {
+      const lines = await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nInv == x < 2\nLive == <>(x = 3)\nView == <<x>>\n====",
+        `SPECIFICATION Spec\nVIEW View\nCHECK_DEADLOCK FALSE\n${property}`,
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "ENABLED",
+      "y' = y",
+      "",
+      "Cardinality({v \\in y : v # {}}) = 1 /\\ x' = x",
+      "[]<>ENABLED Act",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 1",
+        "|line 4, col 22 to line 4, col 31 of module M: 1:14",
+        "||line 4, col 29 to line 4, col 31 of module M: 1",
+      ],
+    ],
+    [
+      "ENABLED",
+      "y' = y",
+      "",
+      "(\\E z \\in {y, {v \\in y : v # {}}} : TRUE) /\\ x' = x",
+      "[]<>ENABLED Act",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 1",
+        "|line 4, col 22 to line 4, col 31 of module M: 1:14",
+        "||line 4, col 29 to line 4, col 31 of module M: 1",
+      ],
+    ],
+    [
+      "fairness",
+      "y' \\in {y, {v \\in y : v # {}}}",
+      " /\\ WF_<<x, y>>(Next)",
+      "FALSE",
+      "[]<>(x = 0)",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 1",
+        "|line 4, col 22 to line 4, col 31 of module M: 1:32",
+        "||line 4, col 29 to line 4, col 31 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges a set that a filter draws from as %s evaluates the filter without reporting it, with the step %j%s and the action %j",
+    async (_kind, step, fairness, action, property, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1}\nNext == x' = 1 - x /\\ ${step}\nSpec == Init /\\ [][Next]_<<x, y>>${fairness}\nAct == ${action}\nLive == ${property}\n====`,
+        "SPECIFICATION Spec\nPROPERTY Live",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "a deadlock in the first state",
+      "FALSE",
+      "TRUE",
+      "",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 2",
+        "|line 4, col 22 to line 4, col 31 of module M: 2:4",
+        "||line 4, col 29 to line 4, col 31 of module M: 2",
+      ],
+    ],
+    [
+      "a violation in the second state",
+      "TRUE",
+      "x # 1",
+      "ALIAS Al\n",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 2",
+        "|line 4, col 22 to line 4, col 31 of module M: 2:4",
+        "||line 4, col 29 to line 4, col 31 of module M: 2",
+      ],
+    ],
+    [
+      "a violation in the second state without an alias",
+      "TRUE",
+      "x # 1",
+      "",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 2",
+        "|line 4, col 22 to line 4, col 31 of module M: 2:8",
+        "||line 4, col 29 to line 4, col 31 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges a lazy set as often as TLC formats the states for %s, with a VIEW",
+    async (_name, guard, invariant, config, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1}\nNext == ${guard} /\\ x' = x + 1 /\\ y' = y\nInv == ${invariant}\nView == x\nAl == [x |-> x]\n====`,
+        `INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv\n${config}`,
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it("charges a lazy set that an alias leaves out, as TLC formats the state itself and fingerprints it to reseed", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = {}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = SUBSET {1}\nInv == x # 1\nAl == [x |-> x]\n====",
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Al",
+    );
+    expect(lines?.[1]).toEqual([
+      "line 5, col 9 to line 5, col 13 of module M: 2",
+      "|line 5, col 9 to line 5, col 9 of module M: 3",
+      "line 5, col 18 to line 5, col 27 of module M: 2",
+      "|line 5, col 23 to line 5, col 27 of module M: 3",
+      "line 5, col 32 to line 5, col 46 of module M: 2",
+      "|line 5, col 37 to line 5, col 46 of module M: 3:6",
+      "||line 5, col 44 to line 5, col 46 of module M: 3",
+    ]);
+  });
+
+  it.each([
+    [
+      "(y' = y \\/ y' = {})",
+      [
+        "line 4, col 18 to line 4, col 30 of module M: 1",
+        "|line 4, col 22 to line 4, col 30 of module M: 1:2",
+        "||line 4, col 29 to line 4, col 30 of module M: 1",
+      ],
+    ],
+    [
+      "y' \\in {y, {}}",
+      [
+        "line 4, col 18 to line 4, col 30 of module M: 1",
+        "|line 4, col 22 to line 4, col 30 of module M: 1:2",
+        "||line 4, col 29 to line 4, col 30 of module M: 1",
+      ],
+    ],
+    [
+      "y' \\in {y, {v \\in y : v # {}}}",
+      [
+        "line 4, col 18 to line 4, col 30 of module M: 1",
+        "|line 4, col 22 to line 4, col 30 of module M: 1:4",
+        "||line 4, col 29 to line 4, col 30 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges a lazy set as liveness compares each successor of %s with those before it, before TLC fingerprints the next one",
+    async (step, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {}\nNext == (\\E w \\in 0..1 : x' = w) /\\ ${step}\nSpec == Init /\\ [][Next]_<<x, y>>\nLive == []<>(x = x)\nView == x\n====`,
+        "SPECIFICATION Spec\nVIEW View\nPROPERTY Live",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "[x |-> x]",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 2",
+        "|line 4, col 22 to line 4, col 31 of module M: 2:8",
+        "||line 4, col 29 to line 4, col 31 of module M: 2",
+      ],
+    ],
+    [
+      "[x |-> x, z |-> y]",
+      [
+        "line 4, col 18 to line 4, col 31 of module M: 2",
+        "|line 4, col 22 to line 4, col 31 of module M: 2:14",
+        "||line 4, col 29 to line 4, col 31 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges a lazy set once per state and once per printed alias %s in a liveness trace, as TLC formats both",
+    async (alias, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nLive == <>(x = 3)\nView == x\nAl == ${alias}\n====`,
+        "SPECIFICATION Spec\nVIEW View\nALIAS Al\nPROPERTY Live\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["Append([v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x], 1) # <<>>", "1212"],
+    ["<<0, 0>> = [v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x]", "1212"],
+    ["[v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x] = <<0, 0>>", "12"],
+    ["LET f == [v \\in {w \\in UNION {1..2} : PrintT(w)} |-> x] IN Append(f, 1) # f", "12121212"],
+  ])(
+    "prints as TLC does when %s tests the filter again for each key",
+    async (predicate, expected) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints.join("")).toBe(expected);
+    },
+  );
+
+  it.each([
+    [
+      "Len([v \\in UNION {1..2, {3}} |-> x]) = 3",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 57 of module M: 1",
+        "|line 4, col 18 to line 4, col 53 of module M: 1",
+        "||line 4, col 22 to line 4, col 52 of module M: 1:3",
+        "|||line 4, col 51 to line 4, col 51 of module M: 3",
+        "|||line 4, col 29 to line 4, col 45 of module M: 1",
+        "||||line 4, col 35 to line 4, col 45 of module M: 1:15",
+        "|||||line 4, col 36 to line 4, col 39 of module M: 1",
+        "|||||line 4, col 42 to line 4, col 44 of module M: 1:2",
+      ],
+    ],
+    [
+      "LET f == [v \\in UNION {1..2} |-> x] IN f # <<9>> /\\ Append(f, 1) # <<9>>",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 27 to line 4, col 52 of module M: 1:4",
+        "|line 4, col 51 to line 4, col 51 of module M: 2",
+        "|line 4, col 34 to line 4, col 45 of module M: 1",
+        "||line 4, col 40 to line 4, col 45 of module M: 1:9",
+        "|||line 4, col 41 to line 4, col 44 of module M: 1",
+        "line 4, col 57 to line 4, col 89 of module M: 1",
+        "|line 4, col 57 to line 4, col 65 of module M: 1",
+        "||line 4, col 57 to line 4, col 57 of module M: 1",
+        "||line 4, col 61 to line 4, col 65 of module M: 1:1",
+        "|line 4, col 70 to line 4, col 89 of module M: 1",
+      ],
+    ],
+  ])(
+    "counts the sets TLC draws to test each key's membership in %s",
+    async (predicate, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "[v \\in [a : {w \\in UNION {1..2} : PrintT(w)}] |-> x] # [v \\in {[a |-> 1]} |-> x]",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 97 of module M: 1",
+        "|line 4, col 18 to line 4, col 69 of module M: 1:2",
+        "||line 4, col 68 to line 4, col 68 of module M: 2",
+        "||line 4, col 25 to line 4, col 62 of module M: 1:2",
+        "|||line 4, col 30 to line 4, col 61 of module M: 1:9",
+        "||||line 4, col 52 to line 4, col 60 of module M: 3",
+        "||||line 4, col 37 to line 4, col 48 of module M: 1",
+        "|||||line 4, col 43 to line 4, col 48 of module M: 1:6",
+        "||||||line 4, col 44 to line 4, col 47 of module M: 1",
+        "|line 4, col 73 to line 4, col 97 of module M: 1:1",
+        "||line 4, col 96 to line 4, col 96 of module M: 1",
+        "||line 4, col 80 to line 4, col 90 of module M: 1:2",
+        "|||line 4, col 81 to line 4, col 89 of module M: 1",
+      ],
+    ],
+    [
+      "[<<u, v>> \\in {w \\in UNION {1..2} : PrintT(w)} \\X {1} |-> x] # [v \\in {<<1, 1>>} |-> x]",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 104 of module M: 1",
+        "|line 4, col 18 to line 4, col 77 of module M: 1:2",
+        "||line 4, col 76 to line 4, col 76 of module M: 2",
+        "||line 4, col 32 to line 4, col 70 of module M: 1:4",
+        "|||line 4, col 32 to line 4, col 63 of module M: 1:9",
+        "||||line 4, col 54 to line 4, col 62 of module M: 3",
+        "||||line 4, col 39 to line 4, col 50 of module M: 1",
+        "|||||line 4, col 45 to line 4, col 50 of module M: 1:6",
+        "||||||line 4, col 46 to line 4, col 49 of module M: 1",
+        "|||line 4, col 68 to line 4, col 70 of module M: 1:5",
+        "|line 4, col 81 to line 4, col 104 of module M: 1:1",
+        "||line 4, col 103 to line 4, col 103 of module M: 1",
+        "||line 4, col 88 to line 4, col 97 of module M: 1:2",
+        "|||line 4, col 89 to line 4, col 96 of module M: 1",
+      ],
+    ],
+    [
+      "{v \\in {w \\in UNION {1..2} : w < 3} \\X {1} : TRUE} # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 72 of module M: 1",
+        "|line 4, col 18 to line 4, col 67 of module M: 1:4",
+        "||line 4, col 63 to line 4, col 66 of module M: 2",
+        "||line 4, col 25 to line 4, col 59 of module M: 1:4",
+        "|||line 4, col 25 to line 4, col 52 of module M: 1:3",
+        "||||line 4, col 47 to line 4, col 51 of module M: 3",
+        "||||line 4, col 32 to line 4, col 43 of module M: 1",
+        "|||||line 4, col 38 to line 4, col 43 of module M: 1:6",
+        "||||||line 4, col 39 to line 4, col 42 of module M: 1",
+        "|||line 4, col 57 to line 4, col 59 of module M: 1:5",
+        "|line 4, col 71 to line 4, col 72 of module M: 1",
+      ],
+    ],
+    [
+      "{v \\in [{w \\in UNION {1..2} : w < 3} -> {x}] : TRUE} # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 74 of module M: 1",
+        "|line 4, col 18 to line 4, col 69 of module M: 1:2",
+        "||line 4, col 65 to line 4, col 68 of module M: 1",
+        "||line 4, col 25 to line 4, col 61 of module M: 1:2",
+        "|||line 4, col 26 to line 4, col 53 of module M: 1:5",
+        "||||line 4, col 48 to line 4, col 52 of module M: 3",
+        "||||line 4, col 33 to line 4, col 44 of module M: 1",
+        "|||||line 4, col 39 to line 4, col 44 of module M: 1:6",
+        "||||||line 4, col 40 to line 4, col 43 of module M: 1",
+        "|||line 4, col 58 to line 4, col 60 of module M: 1:5",
+        "||||line 4, col 59 to line 4, col 59 of module M: 1",
+        "|line 4, col 73 to line 4, col 74 of module M: 1",
+      ],
+    ],
+  ])("counts the sets TLC draws to compare %s", async (predicate, expected) => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual(expected);
+  });
 
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(

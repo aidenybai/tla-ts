@@ -1465,7 +1465,8 @@ const getLazyFunctionBuilder = (
       coverage && shouldChargeFunction(coverage, getParameterDomains(bounds, domain) ?? domain)
         ? { node, charges: coverage, chargeConstruction: chargeFunctionConstruction }
         : undefined;
-    const isApplicationObserved = isVaryingBody || coverage !== undefined;
+    const isApplicationObserved =
+      isVaryingBody || coverage !== undefined || hasObservedPass(domain);
     const self: LazyFunctionValue = {
       kind: "LazyFunction",
       domain,
@@ -4987,16 +4988,16 @@ const compileFunctionConstruction = (
     return (context) => {
       const domain = getBoundsDomain(bounds, context);
       const node = site.isCovered ? coverage.current : -1;
-      const charge = (drawn?: number) => {
+      const charge = (size: number | undefined, drawn?: number) => {
         const domains = getParameterDomains(bounds, domain);
         if (shouldChargeFunction(coverage, domains ?? domain)) {
-          chargeFunctionConstruction(coverage, node, domains ?? [domain], drawn);
+          chargeFunctionConstruction(coverage, node, domains ?? [domain], size, drawn);
         }
       };
-      const value = builder.buildCharged(domain, context, charge);
+      const value = builder.buildCharged(domain, context, (drawn) => charge(undefined, drawn));
       if (typeof value === "object" && value.kind === "Function") {
         if (node >= 0) value.costModel = coverage.costModels[node];
-        charge();
+        charge(value.domain.length);
       }
       return value;
     };
@@ -5116,12 +5117,11 @@ export const getLazyFilter = (
     predicate: predicateNode,
   };
   const coverage = environment.coverage;
-  const isTestObserved =
-    isBodyVarying(
-      [expression.bound.set, expression.predicate],
-      expression.predicate,
-      environment,
-    ) || coverage !== undefined;
+  const isTestObserved = isBodyVarying(
+    [expression.bound.set, expression.predicate],
+    expression.predicate,
+    environment,
+  );
   const hasEffects = hasEffectfulDefinition(environment);
   const createFiltered = (
     base: Value,
@@ -5152,7 +5152,7 @@ export const getLazyFilter = (
       }
       return createFiltered(input, { ...context, environment: tracing }, traced, node);
     };
-    if (!coverage || node < 0) {
+    if (!coverage) {
       if (isTestObserved) {
         return {
           kind: "FilteredSet",
@@ -5186,14 +5186,14 @@ export const getLazyFilter = (
         return {
           test: (element) => {
             draws?.next();
-            coverage.secondary[node]++;
+            if (node >= 0) coverage.secondary[node]++;
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
           },
         };
       },

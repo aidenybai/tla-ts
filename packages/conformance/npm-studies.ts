@@ -6194,9 +6194,9 @@ index 9bb8955..1bff509 100644
     summary:
       "After a chart moved the midpoint of a color scale from 25 to 50, Chroma.js still returned the middle shade for 25.",
     example:
-      "A chart maps 0 to black, 25 to gray and 100 to white. Call `scale.domain([0, 100])` to space the shades evenly. The scale still gives 25 the color `#808080`. A new scale gives it `#404040`.",
+      'Start with `chroma.scale(["black", "white"]).domain([0, 25, 100])`. Change the domain to `[0, 100]`. A call to `scale(25).hex()` still returns `#808080`. A fresh scale returns `#404040`. With three colors, `["black", "gray", "white"]`, call `scale(25)` before changing the domain to reproduce the stale color.',
     cause:
-      "Chroma.js kept the previous mapping for uneven intervals. When the chart supplied a color for each stop, the scale could also reuse a cached color from the old domain. The patch resets the mapping and clears the color cache when the domain changes.",
+      "With two colors, Chroma.js keeps the mapping that put the midpoint at 25. With three colors, it can reuse the color cached for 25. The patch resets the mapping and clears the cache on each domain change.",
     action: "redraw(false, false)",
     observation: "shade",
     actual: "#808080",
@@ -17753,21 +17753,57 @@ console.log(
     example:
       "The abbreviated form `a.K.E. 2` parsed correctly. The full form failed on the last letter of `antaŭ`.",
     cause:
-      "The pattern used `antaǔ` with a caron on the `u` (`U+01D4`). The proposed fix uses `antaŭ` with a breve (`U+016D`), matching the formatter.",
+      "The parser expected `antaǔ` with a caron (U+01D4). The formatter writes `antaŭ` with a breve (U+016D). The patch accepts either mark so that previously saved dates still parse.",
     action: "checkEsperantoEra()",
     observation: "parsedYear",
     actual: -9999,
     expected: -1,
     invariant: "keepsYear",
     property:
-      "With `TZ=UTC`, `checkEsperantoEra` formats 2 BC in Esperanto with `GGGG y` and parses the result with the same pattern. `checkEsperantoAbbreviatedEra` repeats the check with `G y`, which already works. `keepsYear` requires `-1`, the JavaScript year for 2 BC.",
+      "In UTC, format 2 BC in Esperanto with `GGGG y` and `G y`, then parse both results. Also parse the previously accepted spelling `antaǔ Komuna Erao 2` with `GGGG y`. All three calls should return a date in year `-1`, the JavaScript year for 2 BC. The model records `-9999` for an invalid date.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedYear = 0\n\nState 2: <checkEsperantoEra>\n/\\ tested = TRUE\n/\\ usedPattern = "GGGG y"\n/\\ parsedYear = -9999',
-    states: 3,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { eo } from "./package/pkgs/core/src/locale/eo/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15);\n  const written = format(date, pattern, { locale: eo });\n  const back = parse(written, pattern, reference, { locale: eo });\n  tested = true;\n  usedPattern = pattern;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkEsperantoEra = () => readYear("GGGG y", -1);\n\nexport const checkEsperantoAbbreviatedEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === -1;',
-    patch:
-      "diff --git a/pkgs/core/src/locale/eo/_lib/match/index.ts b/pkgs/core/src/locale/eo/_lib/match/index.ts\n--- a/pkgs/core/src/locale/eo/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/eo/_lib/match/index.ts\n@@ -9,7 +9,7 @@\n const matchEraPatterns = {\n   narrow: /^([ap]k)/i,\n   abbreviated: /^([ap]\\.?\\s?k\\.?\\s?e\\.?)/i,\n-  wide: /^((antaǔ |post )?komuna erao)/i,\n+  wide: /^((antaŭ |post )?komuna erao)/i,\n };\n const parseEraPatterns = {\n   any: [/^a/i, /^[kp]/i] as const,\n",
+    states: 4,
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { parse } from "./package/pkgs/core/src/parse/index.ts";
+import { eo } from "./package/pkgs/core/src/locale/eo/index.ts";
+
+let tested = false;
+let usedPattern = "";
+let parsedYear = 0;
+
+const readYear = (pattern: string, year: number, saved: string) => {
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 5, 15);
+  const date = new Date(0);
+  date.setUTCFullYear(year, 5, 15);
+  const written = saved || format(date, pattern, { locale: eo });
+  const back = parse(written, pattern, reference, { locale: eo });
+  tested = true;
+  usedPattern = saved ? "saved" : pattern;
+  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();
+};
+
+export const checkEsperantoEra = () => readYear("GGGG y", -1, "");
+
+export const checkEsperantoAbbreviatedEra = () => readYear("G y", -1, "");
+
+export const readSavedEra = () => readYear("GGGG y", -1, "anta\\u01d4 Komuna Erao 2");
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    patch: `diff --git a/pkgs/core/src/locale/eo/_lib/match/index.ts b/pkgs/core/src/locale/eo/_lib/match/index.ts
+--- a/pkgs/core/src/locale/eo/_lib/match/index.ts
++++ b/pkgs/core/src/locale/eo/_lib/match/index.ts
+@@ -9,7 +9,7 @@
+ const matchEraPatterns = {
+   narrow: /^([ap]k)/i,
+   abbreviated: /^([ap]\\.?\\s?k\\.?\\s?e\\.?)/i,
+-  wide: /^((antaǔ |post )?komuna erao)/i,
++  wide: /^((anta[ŭǔ] |post )?komuna erao)/i,
+ };
+ const parseEraPatterns = {
+   any: [/^a/i, /^[kp]/i] as const,
+`,
   },
   {
     name: "date-fns",
@@ -17782,21 +17818,57 @@ console.log(
     example:
       "Formatting 2 BC in Welsh with `GGGG y` produced `Cyn Crist 2`. The abbreviated pattern `G y` worked in both directions.",
     cause:
-      "The full era pattern expected `cyn christ` with an extra `h`. The patch changes it to `cyn crist` to match the formatter.",
+      "The parser expected `Cyn Christ` with an extra `h`. The formatter writes `Cyn Crist`. The patch makes the `h` optional so that previously saved dates still parse.",
     action: "checkWelshEra()",
     observation: "parsedYear",
     actual: -9999,
     expected: -1,
     invariant: "keepsYear",
     property:
-      "With `TZ=UTC`, `checkWelshEra` formats 2 BC in Welsh with `GGGG y` and parses the result with the same pattern. `checkWelshAbbreviatedEra` repeats the test with `G y`. `keepsYear` requires both results to have the JavaScript year `-1`.",
+      "In UTC, format 2 BC in Welsh with `GGGG y` and `G y`, then parse both results. Also parse the previously accepted spelling `Cyn Christ 2` with `GGGG y`. All three calls should return a date in year `-1`, the JavaScript year for 2 BC. The model records `-9999` for an invalid date.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedYear = 0\n\nState 2: <checkWelshEra>\n/\\ tested = TRUE\n/\\ text = "Cyn Crist 2"\n/\\ parsedYear = -9999',
-    states: 3,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { cy } from "./package/pkgs/core/src/locale/cy/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedYear = 0;\n\nconst readYear = (pattern: string, year: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 5, 15);\n  const date = new Date(0);\n  date.setUTCFullYear(year, 5, 15);\n  const written = format(date, pattern, { locale: cy });\n  const back = parse(written, pattern, reference, { locale: cy });\n  tested = true;\n  text = written;\n  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();\n};\n\nexport const checkWelshEra = () => readYear("GGGG y", -1);\n\nexport const checkWelshAbbreviatedEra = () => readYear("G y", -1);\n\nexport const keepsYear = () => !tested || parsedYear === -1;',
-    patch:
-      "diff --git a/pkgs/core/src/locale/cy/_lib/match/index.ts b/pkgs/core/src/locale/cy/_lib/match/index.ts\n--- a/pkgs/core/src/locale/cy/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/cy/_lib/match/index.ts\n@@ -9,7 +9,7 @@\n const matchEraPatterns = {\n   narrow: /^(c|o)/i,\n   abbreviated: /^(c\\.?\\s?c\\.?|o\\.?\\s?c\\.?)/i,\n-  wide: /^(cyn christ|ar ôl crist|ar ol crist)/i,\n+  wide: /^(cyn crist|ar ôl crist|ar ol crist)/i,\n };\n const parseEraPatterns = {\n   wide: [/^c/i, /^(ar ôl crist|ar ol crist)/i] as const,\n",
+    states: 4,
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { parse } from "./package/pkgs/core/src/parse/index.ts";
+import { cy } from "./package/pkgs/core/src/locale/cy/index.ts";
+
+let tested = false;
+let text = "";
+let parsedYear = 0;
+
+const readYear = (pattern: string, year: number, saved: string) => {
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 5, 15);
+  const date = new Date(0);
+  date.setUTCFullYear(year, 5, 15);
+  const written = saved || format(date, pattern, { locale: cy });
+  const back = parse(written, pattern, reference, { locale: cy });
+  tested = true;
+  text = written;
+  parsedYear = Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear();
+};
+
+export const checkWelshEra = () => readYear("GGGG y", -1, "");
+
+export const checkWelshAbbreviatedEra = () => readYear("G y", -1, "");
+
+export const readSavedEra = () => readYear("GGGG y", -1, "Cyn Christ 2");
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    patch: `diff --git a/pkgs/core/src/locale/cy/_lib/match/index.ts b/pkgs/core/src/locale/cy/_lib/match/index.ts
+--- a/pkgs/core/src/locale/cy/_lib/match/index.ts
++++ b/pkgs/core/src/locale/cy/_lib/match/index.ts
+@@ -9,7 +9,7 @@
+ const matchEraPatterns = {
+   narrow: /^(c|o)/i,
+   abbreviated: /^(c\\.?\\s?c\\.?|o\\.?\\s?c\\.?)/i,
+-  wide: /^(cyn christ|ar ôl crist|ar ol crist)/i,
++  wide: /^(cyn ch?rist|ar ôl crist|ar ol crist)/i,
+ };
+ const parseEraPatterns = {
+   wide: [/^c/i, /^(ar ôl crist|ar ol crist)/i] as const,
+`,
   },
   {
     name: "date-fns",
@@ -18431,7 +18503,7 @@ console.log(
     example:
       "The Italian formatter writes three letters for each short weekday, including `dom` for Sunday and `lun` for Monday. The parser read only `do` from `dom`. The remaining `m` made the parse fail.",
     cause:
-      "The short pattern accepted only two letters per weekday. The patch makes the third letter optional, as proposed in [pull request #4596](https://github.com/date-fns/date-fns/pull/4596). Patterns such as `dom?` and `lun?` accept both lengths.",
+      "The short pattern accepted only two letters per weekday. The patch makes the third letter optional, as proposed in [pull request #4596](https://github.com/date-fns/date-fns/pull/4596). Patterns such as `dom?` and `lun?` accept both lengths. There is a compatibility cost. With `EEEEEEMMM yyyy`, the original parser reads `domar 2020` as March 1. The patch consumes the first `m` of the month as part of `dom`. The same input now fails, and `dommar 2020` works.",
     action: "checkItalianWeekday()",
     observation: "parsedDay",
     actual: -1,
@@ -18980,7 +19052,7 @@ console.log(
     example:
       "The Greek formatter writes `Τρί`, `Πέμ` and `Σάβ` for Tuesday, Thursday and Saturday with `EEE`. The parser accepted the unaccented forms `τρι`, `πεμ` and `σαβ` but rejected all three accented forms.",
     cause:
-      "The abbreviated pattern omitted the accented vowels. The patch uses `τρ[ίι]`, `π[έε]μ` and `σ[άα]β` to accept both spellings. The short and wide patterns already allow accented and unaccented vowels.",
+      "The abbreviated pattern omitted the accented vowels. The patch uses `τρ[ίι]`, `π[έε]μ` and `σ[άα]β` to accept both spellings. The short and wide patterns already allow accented and unaccented vowels. The change can break compact dates. With `EEEMMM yyyy` the original parser accepts the short weekday in `ΠέΜαρ 2018` and returns March 1. The patch takes `Μ` from the month, so only the longer form `ΠέμΜαρ 2018` works for this example.",
     action: "checkGreekWeekday()",
     observation: "parsedDay",
     actual: -1,
@@ -238083,23 +238155,82 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "Parse the same document twice. On the second result, `file.stringify()` throws and `file.language` is `undefined`. The [README](https://github.com/jonschlinkert/gray-matter/blob/e54a33b394e14a1808b88f939507f374552906e4/README.md?plain=1#L149-L151) lists `file.language`, `file.matter` and `file.stringify` as properties of the returned object. See [issue #174](https://github.com/jonschlinkert/gray-matter/issues/174) and [issue #124](https://github.com/jonschlinkert/gray-matter/issues/124). [Pull request #198](https://github.com/jonschlinkert/gray-matter/pull/198) also defines `matter` and `language` on the copy.",
     cause:
-      "On a cache hit, `matter` copies the cached file with `Object.assign`. That skips the non-enumerable properties `matter`, `language` and `stringify`. The patch defines `matter` and `language` on the copy and gives it a `stringify` method that serializes the copy itself.\n\nRestoring `language` alone can change the output of `matter.stringify`. For example, a cached file with `language` set to `yaml` can override a request for JSON. The patch gives the explicit option priority on both the first parse and a cache hit. It tries the exact engine name first, then lowercase. A second call still works after you request `JSON`.\n\nThe copy remains shallow. Editing a nested field in `file.data` can still change the cached data.",
+      "On a cache hit, `Object.assign` skips three properties that the parser defines as non-enumerable. The patch restores `matter` and `language` and binds `stringify` to the copy. It records the language at parse time so a later export cannot change the format of the next read.\n\nOn a cache hit, `file.stringify` uses the restored language. The separate `matter.stringify` function keeps its previous default of YAML for a cached copy unless you set its language or pass an output option. The copy remains shallow, so changing nested data can still affect the cache.",
     action: "checkSecondCall()",
     observation: "secondMatter",
     actual: "missing",
     expected: "\ntitle: Home",
     invariant: "keepsFileProperties",
     property:
-      "`checkSecondCall` parses one document twice and records `matter`, `language` and the type of `stringify` on the second result. `keepsFileProperties` requires the same `matter` value as the first result, `yaml` as the language and a function for `stringify`.",
+      "Parse one document twice. The second file must expose the same front matter, the language `yaml` and a callable `stringify` method. Export a second document as TOML once. Reading it again and saving it with the default settings must still produce the original YAML.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ firstMatter = ""\n/\\ secondMatter = ""\n/\\ secondLanguage = ""\n/\\ secondStringify = ""\n\nState 2: <checkSecondCall>\n/\\ tested = TRUE\n/\\ firstMatter = "\\ntitle: Home"\n/\\ secondMatter = "missing"\n/\\ secondLanguage = "missing"\n/\\ secondStringify = "undefined"',
-    states: 2,
-    model:
-      'import buffer from "./node_modules/buffer/index.js";\nimport matter from "./module.js";\n\nObject.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, configurable: true, writable: true });\n\nlet tested = false;\nlet firstMatter = "";\nlet secondMatter = "";\nlet secondLanguage = "";\nlet secondStringify = "";\n\nexport const checkSecondCall = () => {\n  if (tested) return;\n  const source = "---\\ntitle: Home\\n---\\nbody";\n  const first = matter(source);\n  const second = matter(source);\n  tested = true;\n  firstMatter = first.matter ?? "missing";\n  secondMatter = second.matter ?? "missing";\n  secondLanguage = second.language ?? "missing";\n  secondStringify = typeof second.stringify;\n};\n\nexport const keepsFileProperties = () =>\n  !tested || (secondMatter === firstMatter && secondLanguage === "yaml" && secondStringify === "function");',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ firstMatter = ""\n/\\ secondMatter = ""\n/\\ secondLanguage = ""\n/\\ secondStringify = ""\n/\\ conversionChecked = FALSE\n/\\ writesYaml = FALSE\n\nState 2: <checkSecondCall>\n/\\ tested = TRUE\n/\\ firstMatter = "\\ntitle: Home"\n/\\ secondMatter = "missing"\n/\\ secondLanguage = "missing"\n/\\ secondStringify = "undefined"\n/\\ conversionChecked = FALSE\n/\\ writesYaml = FALSE',
+    states: 5,
+    model: `import buffer from "./node_modules/buffer/index.js";
+import matter from "./module.js";
+
+Object.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, configurable: true, writable: true });
+
+let tested = false;
+let firstMatter = "";
+let secondMatter = "";
+let secondLanguage = "";
+let secondStringify = "";
+
+export const checkSecondCall = () => {
+  if (tested) return;
+  const source = "---\\ntitle: Home\\n---\\nbody";
+  const first = matter(source);
+  const second = matter(source);
+  tested = true;
+  firstMatter = first.matter ?? "missing";
+  secondMatter = second.matter ?? "missing";
+  secondLanguage = second.language ?? "missing";
+  secondStringify = typeof second.stringify;
+};
+
+let conversionChecked = false;
+let writesYaml = false;
+
+export const checkConversion = () => {
+  if (conversionChecked) return;
+  const source = "---\\ntitle: Book\\n---\\nIntro";
+  const first = matter(source);
+  conversionChecked = true;
+  try {
+    const toml = first.stringify({}, {
+      language: "toml",
+      engines: { toml: { stringify: data => 'title = "' + data.title + '"' } },
+    });
+    const next = matter(source);
+    const yaml = matter.stringify(next, {});
+    writesYaml = toml === '---\\ntitle = "Book"\\n---\\nIntro\\n' && yaml === source + "\\n";
+  } catch {
+    writesYaml = false;
+  }
+};
+
+export const keepsFileProperties = () =>
+  (!conversionChecked || writesYaml) &&
+  (!tested || (secondMatter === firstMatter && secondLanguage === "yaml" && secondStringify === "function"));
+`,
     patch: `diff --git a/index.js b/index.js
+index 7d49331..2be5b4b 100644
 --- a/index.js
 +++ b/index.js
-@@ -36,9 +36,17 @@ function matter(input, options) {
+@@ -9,6 +9,11 @@ const engines = require('./lib/engines');
+ const toFile = require('./lib/to-file');
+ const parse = require('./lib/parse');
+ const utils = require('./lib/utils');
++const parsedLanguages = new WeakMap();
++
++function cachedLanguage() {
++  return parsedLanguages.get(this);
++}
+\x20
+ /**
+  * Takes a string or object with \`content\` property, extracts
+@@ -36,15 +41,35 @@ function matter(input, options) {
 \x20
    if (!options) {
      if (cached) {
@@ -238108,7 +238239,15 @@ const STUDIES_12: NpmStudy[] = [
 -      return file;
 +      const copy = Object.assign({}, cached);
 +      copy.orig = cached.orig;
-+      utils.define(copy, 'language', cached.language);
++      parsedLanguages.set(copy, parsedLanguages.get(cached));
++      // An explicit assignment, even of the same language, selects a writer.
++      Object.defineProperty(copy, 'language', {
++        configurable: true,
++        get: cachedLanguage,
++        set(value) {
++          utils.define(this, 'language', value);
++        }
++      });
 +      utils.define(copy, 'matter', cached.matter);
 +      utils.define(copy, 'stringify', function(data, options) {
 +        if (options && options.language) {
@@ -238120,20 +238259,67 @@ const STUDIES_12: NpmStudy[] = [
      }
 \x20
      // only cache if there are no options passed. if we cache when options
+     // are passed, we would need to also cache options values, which would
+     // negate any performance benefits of caching
+     matter.cache[file.content] = file;
++    parseMatter(file, options);
++    // file.stringify can change the output language on the original file.
++    parsedLanguages.set(file, file.language);
++    return file;
+   }
+\x20
+   return parseMatter(file, options);
+@@ -159,7 +184,8 @@ matter.engines = engines;
+\x20
+ matter.stringify = function(file, data, options) {
+   if (typeof file === 'string') file = matter(file, options);
+-  return stringify(file, data, options);
++  const language = file && Object.getOwnPropertyDescriptor(file, 'language');
++  return stringify(file, data, options, language && language.get === cachedLanguage);
+ };
+\x20
+ /**
+diff --git a/lib/engine.js b/lib/engine.js
+index d8f6c41..717a1bf 100644
+--- a/lib/engine.js
++++ b/lib/engine.js
+@@ -1,7 +1,10 @@
+ 'use strict';
+\x20
+-module.exports = function(name, options) {
++module.exports = function(name, options, fallback) {
+   let engine = options.engines[name] || options.engines[aliase(name)];
++  if (typeof engine === 'undefined' && fallback) {
++    engine = options.engines[fallback];
++  }
+   if (typeof engine === 'undefined') {
+     throw new Error('gray-matter engine "' + name + '" is not registered');
+   }
 diff --git a/lib/stringify.js b/lib/stringify.js
+index b4c70a4..846418f 100644
 --- a/lib/stringify.js
 +++ b/lib/stringify.js
-@@ -26,7 +26,8 @@ module.exports = function(file, data, options) {
+@@ -4,7 +4,7 @@ const typeOf = require('kind-of');
+ const getEngine = require('./engine');
+ const defaults = require('./defaults');
+\x20
+-module.exports = function(file, data, options) {
++module.exports = function(file, data, options, cacheCopy) {
+   if (data == null && options == null) {
+     switch (typeOf(file)) {
+       case 'object':
+@@ -26,8 +26,9 @@ module.exports = function(file, data, options) {
      data = opts.data;
    }
 \x20
 -  const language = file.language || opts.language;
 -  const engine = getEngine(language, opts);
-+  const requested = options && (options.language || options.lang);
-+  const language = requested || file.language || opts.language;
-+  const engine = getEngine(opts.engines[language] ? language : language.toLowerCase(), opts);
++  // Preserve the static writer's default and explicit output language on cache hits.
++  const language = cacheCopy ? opts.language : file.language || opts.language;
++  const engine = getEngine(language, opts, language.toLowerCase());
    if (typeof engine.stringify !== 'function') {
      throw new TypeError('expected "' + language + '.stringify" to be a function');
+   }
 `,
   },
   {
@@ -240026,21 +240212,96 @@ index b2d5020..ff089ae 100644
     example:
       "A check for changes to a record misses edits to a timestamp within the same second. The [test for unequal dates](https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/test/collection-compare/index.cjs#L180-L184) expects `false` for two times at midnight and 4 p.m. on the same date.",
     cause:
-      "`compareNativeSubtypes` compared the strings returned by `toString()`, which omit milliseconds. The fix compares the time values of the two dates.",
+      "`compareNativeSubtypes` compares the strings from `toString()`, which omit milliseconds. The patch checks native timestamps before comparing the strings. A calendar class can use the `Date` tag without storing a native timestamp. In that case the patch keeps the original string comparison.",
     action: "check()",
     observation: "isEqual",
     actual: true,
     expected: false,
     invariant: "holds",
     property:
-      "`check` compares `new Date(1)` and `new Date(2)`. `checkSecondsApart` compares two dates one second apart as a control. `holds` requires `false` in both cases.",
+      "The model compares native dates one millisecond apart and one second apart. It also compares two different days from a calendar class with the `Date` tag. Each comparison must return `false`. The model counts an exception as a failed comparison.",
     trace:
       "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isEqual = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ isEqual = TRUE",
     states: 2,
-    model:
-      'import compare from "./package/packages/collection-compare/index.mjs";\n\nlet tested = false;\nlet isEqual = false;\n\nexport const check = () => {\n  tested = true;\n  isEqual = compare(new Date(1), new Date(2));\n};\n\nexport const checkSecondsApart = () => {\n  tested = true;\n  isEqual = compare(new Date(1000), new Date(2000));\n};\n\nexport const holds = () => !tested || !isEqual;',
-    patch:
-      "diff --git a/packages/collection-compare/index.cjs b/packages/collection-compare/index.cjs\nindex a829e78d..1b52e44b 100644\n--- a/packages/collection-compare/index.cjs\n+++ b/packages/collection-compare/index.cjs\n@@ -49,6 +49,10 @@ function compare(value1, value2) {\n     return compareArrays(Array.from(value1), Array.from(value2));\n   }\n \n+  if ({}.toString.call(value1) == '[object Date]') {\n+    return compare(value1.getTime(), value2.getTime());\n+  }\n+\n   if ({}.toString.call(value1) == '[object Object]') {\n     return compareObjects(value1, value2);\n   }\ndiff --git a/packages/collection-compare/index.mjs b/packages/collection-compare/index.mjs\nindex a23af9a7..9e1c900f 100644\n--- a/packages/collection-compare/index.mjs\n+++ b/packages/collection-compare/index.mjs\n@@ -49,6 +49,10 @@ function compare(value1, value2) {\n     return compareArrays(Array.from(value1), Array.from(value2));\n   }\n \n+  if ({}.toString.call(value1) == '[object Date]') {\n+    return compare(value1.getTime(), value2.getTime());\n+  }\n+\n   if ({}.toString.call(value1) == '[object Object]') {\n     return compareObjects(value1, value2);\n   }\n",
+    model: `import compare from "./package/packages/collection-compare/index.mjs";
+
+let tested = false;
+let isEqual = false;
+
+export const check = () => {
+  tested = true;
+  isEqual = compare(new Date(1), new Date(2));
+};
+
+export const checkSecondsApart = () => {
+  tested = true;
+  isEqual = compare(new Date(1000), new Date(2000));
+};
+
+export const checkCalendarDays = () => {
+  class CalendarDay {
+    iso: string;
+    constructor(iso: string) { this.iso = iso; }
+    get [Symbol.toStringTag]() { return "Date"; }
+    toString() { return this.iso; }
+  }
+
+  tested = true;
+  try {
+    isEqual = compare(new CalendarDay("2025-04-01"), new CalendarDay("2025-04-02"));
+  } catch {
+    // Throwing also fails to distinguish the two days.
+    isEqual = true;
+  }
+};
+
+export const holds = () => !tested || !isEqual;
+`,
+    patch: `diff --git a/packages/collection-compare/index.cjs b/packages/collection-compare/index.cjs
+--- a/packages/collection-compare/index.cjs
++++ b/packages/collection-compare/index.cjs
+@@ -57,7 +57,17 @@
+ }
+\x20
+ function compareNativeSubtypes(value1, value2) {
+-  // e.g. Function, RegExp, Date
++  if ({}.toString.call(value1) == '[object Date]') {
++    var getTime = Date.prototype.getTime;
++    try {
++      if (!compare(getTime.call(value1), getTime.call(value2))) {
++        return false;
++      }
++    } catch (e) {
++      // Custom calendars can use the Date tag without being native Dates.
++    }
++  }
++
+   return value1.toString() === value2.toString();
+ }
+\x20
+diff --git a/packages/collection-compare/index.mjs b/packages/collection-compare/index.mjs
+--- a/packages/collection-compare/index.mjs
++++ b/packages/collection-compare/index.mjs
+@@ -57,7 +57,17 @@
+ }
+\x20
+ function compareNativeSubtypes(value1, value2) {
+-  // e.g. Function, RegExp, Date
++  if ({}.toString.call(value1) == '[object Date]') {
++    var getTime = Date.prototype.getTime;
++    try {
++      if (!compare(getTime.call(value1), getTime.call(value2))) {
++        return false;
++      }
++    } catch (e) {
++      // Custom calendars can use the Date tag without being native Dates.
++    }
++  }
++
+   return value1.toString() === value2.toString();
+ }
+\x20
+`,
   },
   {
     name: "just-diff-apply",
@@ -241708,23 +241969,73 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       "`new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(30, 'h')` gave `2000-01-01 06:00:00`. The correct date is `2000-01-02 06:00:00`. `setOffset(24, 'h')` did not move the date at all.",
     example:
-      "The [setOffset documentation](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/src/CalDate.js#L131-L133) lists days (`d`), hours (`h`) and minutes (`m`) without specifying an upper limit. An offset of 48 hours left the date unchanged. Expressing 30 hours in minutes with `setOffset(1800, 'm')` gave the expected `2000-01-02 06:00:00`.",
+      "The [setOffset documentation](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/src/CalDate.js#L131-L133) lists days (`d`), hours (`h`) and minutes (`m`) without specifying an upper limit. Expressing 30 hours in minutes with `setOffset(1800, 'm')` gave the expected `2000-01-02 06:00:00`. The [fractional hour test](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/test/CalDate.mocha.js#L189-L194) also checks the time down to the second.",
     cause:
-      "`setOffset` calculated the hour count as `(number % 24) | 0`. For an offset in days, the method had already counted whole days and converted only the remainder to hours. For an offset in hours, the same calculation discarded every complete day. The patch uses `number | 0`, preserving the behavior for offsets in days.",
+      "For hours, `setOffset` kept the remainder after division by 24 and discarded the whole days. The patch adds `Math.trunc(number / 24)` to the day count and leaves the clock calculation alone. Subtracting all 30 hours before converting the fraction in `30.2` loses a second to rounding. The existing calculation still truncates some fractional offsets.",
     action: "checkHourOffset()",
-    observation: "thirtyHours",
+    observation: "result",
     actual: "2000-01-01 06:00:00",
     expected: "2000-01-02 06:00:00",
     invariant: "keepsWholeDays",
     property:
-      "Both checks start at midnight on January 1, 2000, in local time. `checkHourOffset` adds 30 hours with `setOffset`, and `checkDayOffset` adds one day. `keepsWholeDays` requires `2000-01-02 06:00:00` for the hour offset and `2000-01-02 00:00:00` for the day offset.",
+      "Each check starts at midnight on January 1, 2000. Adding 30 hours should give 06:00 the next day. Adding 30.2 hours should give 06:12, just like adding 1,812 minutes. Subtracting 30.2 hours should give 17:48 on December 30. The controls preserve the one-day offset and the package’s existing result of 12:33:17 for 12.555 hours.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ thirtyHours = ""\n/\\ oneDay = ""\n\nState 2: <checkHourOffset>\n/\\ tested = TRUE\n/\\ thirtyHours = "2000-01-01 06:00:00"\n/\\ oneDay = ""',
-    states: 4,
-    model:
-      'import { CalDate } from "./package/src/CalDate.js";\n\nlet tested = false;\nlet thirtyHours = "";\nlet oneDay = "";\n\nexport const checkHourOffset = () => {\n  tested = true;\n  thirtyHours = new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(30, "h").toString();\n};\n\nexport const checkDayOffset = () => {\n  oneDay = new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(1, "d").toString();\n};\n\nexport const keepsWholeDays = () =>\n  (!tested || thirtyHours === "2000-01-02 06:00:00") &&\n  (oneDay === "" || oneDay === "2000-01-02 00:00:00");\n',
-    patch:
-      "diff --git a/src/CalDate.js b/src/CalDate.js\nindex 4ed36d0..28f60fa 100644\n--- a/src/CalDate.js\n+++ b/src/CalDate.js\n@@ -156,7 +156,7 @@ export class CalDate {\n         number -= o.hour * 60\n       }\n       if (unit === 'd' || unit === 'h') {\n-        o.hour = (number % 24) | 0\n+        o.hour = number | 0\n         number -= o.hour\n         number *= 60\n       }\n",
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkHourOffset>\n/\\ result = "2000-01-01 06:00:00"\n/\\ expected = "2000-01-02 06:00:00"',
+    states: 6,
+    model: `import { CalDate } from "./package/src/CalDate.js";
+
+const start = () => new CalDate({ year: 2000, month: 1, day: 1 });
+
+let result = "";
+let expected = "";
+
+export const checkHourOffset = () => {
+  result = start().setOffset(30, "h").toString();
+  expected = "2000-01-02 06:00:00";
+};
+
+export const checkDayOffset = () => {
+  result = start().setOffset(1, "d").toString();
+  expected = "2000-01-02 00:00:00";
+};
+
+export const fractionalHours = () => {
+  result = start().setOffset(30.2, "h").toString();
+  expected = "2000-01-02 06:12:00";
+};
+
+export const negativeHours = () => {
+  result = start().setOffset(-30.2, "h").toString();
+  expected = "1999-12-30 17:48:00";
+};
+
+export const wholeMinutes = () => {
+  result = start().setOffset(1812, "m").toString();
+  expected = "2000-01-02 06:12:00";
+};
+
+export const partialDay = () => {
+  result = start().setOffset(12.555, "h").toString();
+  expected = "2000-01-01 12:33:17";
+};
+
+export const keepsWholeDays = () => result === expected;
+`,
+    patch: `diff --git a/src/CalDate.js b/src/CalDate.js
+index 4ed36d0..65ac199 100644
+--- a/src/CalDate.js
++++ b/src/CalDate.js
+@@ -150,6 +150,9 @@ export class CalDate {
+         o.day = number | 0
+         number -= o.day
+         number *= 24
++      } else if (unit === 'h') {
++        // Subtracting whole days here can change how seconds truncate.
++        o.day = Math.trunc(number / 24)
+       }
+       if (unit === 'm') {
+         o.hour = (number / 60) | 0
+`,
   },
   {
     name: "cbor-js",
@@ -245477,21 +245788,61 @@ index f370d1b..da299b0 100644
     example:
       "To turn off caching, you pass `assign(defaults, { cache: null })`, but the result still contains `cache: { ttl: 60 }`. The [documentation](https://github.com/rayepps/radash/blob/4cab1900d08e0997abc4f17aec3cbfe18958d766/docs/object/assign.mdx#L9) says `assign` applies values from right to left and recurses only on child objects. A number or `null` on the right should therefore replace the object on the left. [Issue #373](https://github.com/sodiray/radash/issues/373) reports the `null` case.",
     cause:
-      "`assign` recurses whenever the initial value is a plain object, regardless of the override. With `0` or `null`, the recursive call returns the initial object because the override is falsy. The patch recurses only when both values are plain objects. Otherwise it takes the override.",
+      "When the old value is an object, `assign` recurses even if the new value is `0` or `null`. The recursive call treats either value as missing. The patch uses primitive overrides directly and keeps the existing merge for objects, including records from `Object.groupBy`.",
     action: "overrideObjects()",
     observation: "retries",
     actual: '{"max":3}',
     expected: "0",
     invariant: "rightValueReplacesObject",
     property:
-      "`overrideObjects` merges `{ retries: 0, cache: null }` over `{ retries: { max: 3 }, cache: { ttl: 60 } }` and stores both merged values as JSON. `overrideNumber` merges `0` over `3` as a control. `rightValueReplacesObject` requires `0` and `null` from `overrideObjects` and `0` from the control.",
+      "The model replaces nested settings with `0` and `null`. It also replaces a number with `0`. When `Object.groupBy` supplies an east group on the right, the result must keep both the original west group and the new east group.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ retries = ""\n/\\ cache = ""\n/\\ plain = ""\n\nState 2: <overrideObjects>\n/\\ tested = TRUE\n/\\ retries = "{\\"max\\":3}"\n/\\ cache = "{\\"ttl\\":60}"\n/\\ plain = ""',
-    states: 4,
-    model:
-      'import { assign } from "./module.js";\n\nlet tested = false;\nlet retries = "";\nlet cache = "";\nlet plain = "";\n\nexport const overrideObjects = () => {\n  tested = true;\n  const merged = assign({ retries: { max: 3 }, cache: { ttl: 60 } }, { retries: 0, cache: null });\n  retries = JSON.stringify(merged.retries);\n  cache = JSON.stringify(merged.cache);\n};\n\nexport const overrideNumber = () => {\n  plain = JSON.stringify(assign({ retries: 3 }, { retries: 0 }).retries);\n};\n\nexport const rightValueReplacesObject = () =>\n  (!tested || (retries === "0" && cache === "null")) && (plain === "" || plain === "0");\n',
-    patch:
-      "diff --git a/src/object.ts b/src/object.ts\nindex 195808b..d95ecb0 100644\n--- a/src/object.ts\n+++ b/src/object.ts\n@@ -279,7 +279,8 @@ export const assign = <X extends Record<string | symbol | number, any>>(\n       return {\n         ...acc,\n         [key]: (() => {\n-          if (isObject(initial[key])) return assign(initial[key], value)\n+          if (isObject(initial[key]) && isObject(value))\n+            return assign(initial[key], value)\n           // if (isArray(value)) return value.map(x => assign)\n           return value\n         })()\n",
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ retries = ""\n/\\ cache = ""\n/\\ plain = ""\n/\\ groups = ""\n\nState 2: <overrideObjects>\n/\\ tested = TRUE\n/\\ retries = "{\\"max\\":3}"\n/\\ cache = "{\\"ttl\\":60}"\n/\\ plain = ""\n/\\ groups = ""',
+    states: 8,
+    model: `import { assign } from "./module.js";
+
+let tested = false;
+let retries = "";
+let cache = "";
+let plain = "";
+let groups = "";
+
+export const overrideObjects = () => {
+  tested = true;
+  const merged = assign({ retries: { max: 3 }, cache: { ttl: 60 } }, { retries: 0, cache: null });
+  retries = JSON.stringify(merged.retries);
+  cache = JSON.stringify(merged.cache);
+};
+
+export const overrideNumber = () => {
+  plain = JSON.stringify(assign({ retries: 3 }, { retries: 0 }).retries);
+};
+
+export const mergeGroups = () => {
+  const jobs = Object.groupBy(["x"], () => "east");
+  const merged = assign({ jobs: { west: ["y"] } }, { jobs });
+  groups = JSON.stringify([merged.jobs.west, merged.jobs.east]);
+};
+
+export const rightValueReplacesObject = () =>
+  (!tested || (retries === "0" && cache === "null")) &&
+  (plain === "" || plain === "0") &&
+  (groups === "" || groups === '[["y"],["x"]]');
+`,
+    patch: `diff --git a/src/object.ts b/src/object.ts
+--- a/src/object.ts
++++ b/src/object.ts
+@@ -279,7 +279,8 @@ export const assign = <X extends Record<string | symbol | number, any>>(
+       return {
+         ...acc,
+         [key]: (() => {
+-          if (isObject(initial[key])) return assign(initial[key], value)
++          if (isObject(initial[key]) && !isPrimitive(value))
++            return assign(initial[key], value)
+           // if (isArray(value)) return value.map(x => assign)
+           return value
+         })()
+`,
   },
   {
     name: "radash",
@@ -247053,23 +247404,81 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`wcmatch('**/**/*.js')('src/index.js')` returned `false`. It should return `true`, as `wcmatch('**/*.js')('src/index.js')` does.",
     example:
-      "The README says a whole `**` segment matches any number of segments, and the tests allow a leading `**` to match zero. Yet `**/**` and `**/**/*.js` require a leading separator for nonempty paths, so `/src/index.js` matches the second pattern. `wcmatch('**/**')('foo')` returns `false` while `wcmatch('**')('foo')` returns `true`. The pattern `**/**` also matches an empty string.",
+      "A file search for `**/**/*.js` skips `src/index.js` but finds `/src/index.js`. The [pattern syntax](https://github.com/axtgr/wildcard-match/blob/a33212e42b8d054c8322b15167c6a8dbadb04b51/README.md#L140) allows each whole `**` segment to match zero or more segments. The two leading globstars should work like one. A [trailing separator](https://github.com/axtgr/wildcard-match/blob/a33212e42b8d054c8322b15167c6a8dbadb04b51/README.md#L199-L209) still requires at least one separator at the end of the path.",
     cause:
-      "`transform` emits nothing for a `**` segment followed by another `**`. It sees the second `**` at index 1 and requires a separator before it in `**/**/*.js`. When the second `**` ends the pattern, the expression also allows the end of the input. The patch omits the separator when all preceding segments are `**`.",
+      "The matcher skips the first globstar and treats the second as a later segment. That adds a required slash before the filename. The patch combines consecutive leading globstars before it builds the pattern. If only separators follow them, the match must include a separator. The separate pattern `**/` still accepts an empty string, as it did before.",
     action: "checkDoubleGlobstar()",
-    observation: "matched",
+    observation: "result",
     actual: "false",
     expected: "true",
     invariant: "leadingGlobstarsMatch",
     property:
-      "`checkDoubleGlobstar` matches `src/index.js` against `**/**/*.js` and stores the result as text. `checkSingleGlobstar` does the same with `**/*.js`. `leadingGlobstarsMatch` requires `true` in both cases.",
+      "`checkDoubleGlobstar` and `checkSingleGlobstar` should both match `src/index.js`. For `**/**/` the matcher should accept `src/` and reject both `src` and the empty string. The last check keeps the existing match between `**/**` and an empty string.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ matched = ""\n\nState 2: <checkDoubleGlobstar>\n/\\ tested = TRUE\n/\\ matched = "false"',
-    states: 2,
-    model:
-      'import wcmatch from "./module.js";\n\nlet tested = false;\nlet matched = "";\n\nexport const checkDoubleGlobstar = () => {\n  tested = true;\n  matched = String(wcmatch("**/**/*.js")("src/index.js"));\n};\n\nexport const checkSingleGlobstar = () => {\n  tested = true;\n  matched = String(wcmatch("**/*.js")("src/index.js"));\n};\n\nexport const leadingGlobstarsMatch = () => !tested || matched === "true";',
-    patch:
-      "diff --git a/src/transform.ts b/src/transform.ts\nindex f30fc61..7680a3b 100644\n--- a/src/transform.ts\n+++ b/src/transform.ts\n@@ -91,6 +91,7 @@ function transform(\n \n   let segments = separator ? pattern.split(separatorSplitter) : [pattern]\n   let result = ''\n+  let isLeadingGlobstar = true\n \n   for (let s = 0; s < segments.length; s++) {\n     let segment = segments[s]\n@@ -114,7 +115,7 @@ function transform(\n     if (separator && segment === '**') {\n       if (currentSeparator) {\n         result +=\n-          s === 0\n+          isLeadingGlobstar\n             ? ''\n             : s === segments.length - 1\n             ? `(?:${requiredSeparator}|$)`\n@@ -124,6 +125,8 @@ function transform(\n       continue\n     }\n \n+    isLeadingGlobstar = false\n+\n     for (let c = 0; c < segment.length; c++) {\n       let char = segment[c]\n \n",
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkDoubleGlobstar>\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 8,
+    model: `import wcmatch from "./module.js";
+
+let result = "";
+let expected = "";
+
+export const checkDoubleGlobstar = () => {
+  result = String(wcmatch("**/**/*.js")("src/index.js"));
+  expected = "true";
+};
+
+export const checkSingleGlobstar = () => {
+  result = String(wcmatch("**/*.js")("src/index.js"));
+  expected = "true";
+};
+
+export const emptyDirectory = () => {
+  result = String(wcmatch("**/**/")(""));
+  expected = "false";
+};
+
+export const namedDirectory = () => {
+  result = String(wcmatch("**/**/")("src/"));
+  expected = "true";
+};
+
+export const missingSlash = () => {
+  result = String(wcmatch("**/**/")("src"));
+  expected = "false";
+};
+
+export const zeroSegments = () => {
+  result = String(wcmatch("**/**")(""));
+  expected = "true";
+};
+
+export const leadingGlobstarsMatch = () => result === expected;
+`,
+    patch: `diff --git a/src/transform.ts b/src/transform.ts
+index f30fc61..6b14e1d 100644
+--- a/src/transform.ts
++++ b/src/transform.ts
+@@ -90,6 +90,19 @@ function transform(
+   let optionalSeparator = separator ? \`\${separatorMatcher}*?\` : ''
+\x20
+   let segments = separator ? pattern.split(separatorSplitter) : [pattern]
++
++  // Collapse consecutive leading globstars before deciding where a separator is needed.
++  if (segments[0] === '**' && segments[1] === '**') {
++    let last = 1
++    while (segments[last + 1] === '**') last++
++    segments = segments.slice(last)
++
++    // A trailing separator still requires at least one separator in the sample.
++    if (segments.length > 1 && !segments.slice(1).some(Boolean)) {
++      return \`(?:\${wildcard}*?\${requiredSeparator})+?\`
++    }
++  }
++
+   let result = ''
+\x20
+   for (let s = 0; s < segments.length; s++) {
+`,
   },
 ];
 
@@ -250375,21 +250784,113 @@ const STUDIES_22: NpmStudy[] = [
     example:
       "A gradient starts with dark red at 50% opacity and fades to white. Its first pixel has a red value of 128 even though the first stop specifies 64. The [interpolation API](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L433-L455) starts at the first color, whose [implicit position is zero](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L484-L489). [Premultiplied interpolation](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L1074-L1089) multiplies channels by alpha before interpolation and [divides afterward](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L1008-L1024). [Pull request 98](https://github.com/danburzo/culori/pull/98) introduced the two transforms.",
     cause:
-      "At or before the first stop and beyond the last, the interpolator returns the original color without multiplying by alpha. For nonzero alpha, it still divides each channel by alpha afterward. Dividing `64` by `0.5` gives `128`. The patch saves the premultiplied endpoint colors alongside the transformed channel arrays and returns those colors on both paths.",
+      "At or before the first stop and beyond the last, the interpolator returns the original color. Dividing its red channel by the opacity turns `64` into `128`. The patch skips that division for these samples in the built-in premultiplied mode. It keeps the original channel values so that rounding cannot change a byte. The exact last stop still uses the interpolation path.",
     action: "firstStop()",
     observation: "result",
     actual: "#80000080",
     expected: "#40000080",
     invariant: "matchesStop",
     property:
-      "`firstStop` and `lastStop` sample the same two-color gradient at zero and one. `matchesStop` requires each sample to encode the corresponding input color and opacity.",
+      "The model checks the first and last colors of a gradient from translucent red to white. It also samples a first stop with a red value of `1.5` at 88% opacity. That value must round to `2` and give `#020000e0`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstStop>\n/\\ tested = TRUE\n/\\ result = "#80000080"\n/\\ expected = "#40000080"',
-    states: 3,
-    model:
-      'import { formatHex8, interpolateWithPremultipliedAlpha } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstStop = () => {\n  tested = true;\n  result = formatHex8(interpolateWithPremultipliedAlpha(["rgba(64, 0, 0, 0.5)", "white"])(0));\n  expected = "#40000080";\n};\n\nexport const lastStop = () => {\n  tested = true;\n  result = formatHex8(interpolateWithPremultipliedAlpha(["rgba(64, 0, 0, 0.5)", "white"])(1));\n  expected = "#ffffffff";\n};\n\nexport const matchesStop = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js\nindex 51b8c15..130e2f4 100644\n--- a/src/interpolate/interpolate.js\n+++ b/src/interpolate/interpolate.js\n@@ -63,6 +63,14 @@ const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {\n \t\t\t});\n \t\t\treturn res;\n \t\t}, {});\n+\t\t// Endpoint samples also pass through postmap.\n+\t\tfor (let idx of [0, conv_colors.length - 1]) {\n+\t\t\tlet endpoint = { mode };\n+\t\t\tfor (let ch of def.channels) {\n+\t\t\t\tif (fixed[ch][idx] !== undefined) endpoint[ch] = fixed[ch][idx];\n+\t\t\t}\n+\t\t\tconv_colors[idx] = endpoint;\n+\t\t}\n \t}\n \n \tlet interpolators = def.channels.reduce((res, ch) => {\n",
+    states: 4,
+    model: `import { formatHex8, interpolateWithPremultipliedAlpha } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const firstStop = () => {
+  tested = true;
+  result = formatHex8(interpolateWithPremultipliedAlpha(["rgba(64, 0, 0, 0.5)", "white"])(0));
+  expected = "#40000080";
+};
+
+export const lastStop = () => {
+  tested = true;
+  result = formatHex8(interpolateWithPremultipliedAlpha(["rgba(64, 0, 0, 0.5)", "white"])(1));
+  expected = "#ffffffff";
+};
+
+export const fractionalStop = () => {
+  tested = true;
+  result = formatHex8(interpolateWithPremultipliedAlpha(["rgb(1.5 0 0 / 88%)", "white"])(0));
+  expected = "#020000e0";
+};
+
+export const matchesStop = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js
+--- a/src/interpolate/interpolate.js
++++ b/src/interpolate/interpolate.js
+@@ -8,9 +8,19 @@
+ const isobj = o => o && typeof o === 'object';
+ const isnum = o => typeof o === 'number';
+\x20
+-const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {
++const interpolate_fn = (colors, mode = 'rgb', overrides, premap, postmap) => {
+\x20	let def = getMode(mode);
+\x20	let conv = converter(mode);
++	let post = postmap ? mapper(postmap, mode) : color => color;
++	let endpoint = post;
++	if (premap === mapAlphaMultiply && postmap === mapAlphaDivide) {
++		// Clamped colors are already unassociated. Keep their exact channels
++		// and the usual missing-channel defaults without an alpha round trip.
++		endpoint = mapper(
++			(v, ch, c) => (ch !== 'alpha' && c.alpha !== 0 ? v || 0 : v),
++			mode
++		);
++	}
+\x20
+\x20	let conv_colors = [];
+\x20	let positions = [];
+@@ -94,11 +104,11 @@
+\x20		t = Math.min(Math.max(0, t), 1);
+\x20
+\x20		if (t <= positions[0]) {
+-			return conv_colors[0];
++			return endpoint(conv_colors[0]);
+\x20		}
+\x20
+\x20		if (t > positions[n]) {
+-			return conv_colors[n];
++			return endpoint(conv_colors[n]);
+\x20		}
+\x20
+\x20		// Convert \`t\` from [0, 1] to \`t0\` between the appropriate two colors.
+@@ -123,7 +133,7 @@
+\x20
+\x20		let t0 = (idx - 1 + P) / n;
+\x20
+-		return def.channels.reduce(
++		let color = def.channels.reduce(
+\x20			(res, channel) => {
+\x20				let val = interpolators[channel](t0);
+\x20				if (val !== undefined) {
+@@ -133,6 +143,7 @@
+\x20			},
+\x20			{ mode }
+\x20		);
++		return post(color);
+\x20	};
+ };
+\x20
+@@ -141,11 +152,8 @@
+\x20
+ const interpolateWith =
+\x20	(premap, postmap) =>
+-	(colors, mode = 'rgb', overrides) => {
+-		let post = postmap ? mapper(postmap, mode) : undefined;
+-		let it = interpolate_fn(colors, mode, overrides, premap);
+-		return post ? t => post(it(t)) : it;
+-	};
++	(colors, mode = 'rgb', overrides) =>
++		interpolate_fn(colors, mode, overrides, premap, postmap);
+\x20
+ const interpolateWithPremultipliedAlpha = interpolateWith(
+\x20	mapAlphaMultiply,
+`,
   },
   {
     name: "d3-array",
@@ -254481,7 +254982,7 @@ const STUDIES_26: NpmStudy[] = [
     example:
       "On January 1, a reminder for Wednesday, January 5 showed the day of the month padded with zeros. The [relative date table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) calls for the weekday and time. The [Icelandic examples](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/is/snapshot.md#L496-L507) show the same problem in both directions, including `0027` for the preceding Monday. [Icelandic locale PR #3314](https://github.com/date-fns/date-fns/pull/3314/files) already proposes the weekday correction.",
     cause:
-      "The Icelandic patterns use `dddd`, repeating [the day of the month token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L140-L142) four times. The patch uses [the full weekday token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L160-L165) `eeee` in both patterns. In the past pattern, it changes `síðasta` to `síðasti` to agree with the nominative weekday.",
+      "The Icelandic patterns use `dddd`, repeating [the day of the month token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L140-L142) four times. The patch uses [the full weekday token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L160-L165) `eeee` in both patterns. In the past pattern, it changes `síðasta` to `síðasti` to agree with the nominative weekday. The Wednesday example checks the weekday token. It leaves a separate wording question for past dates. For last Monday the patch gives `síðasti mánudagur`, while ICU uses `síðasta mánudag`.",
     action: "nextWednesday()",
     observation: "result",
     actual: "100 100 100 100 32 39 107 108 46 39 32 112",
@@ -256986,7 +257487,7 @@ const STUDIES_29: NpmStudy[] = [
     example:
       'A 45-second wait exceeds half a minute. With seconds enabled, the [distance table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L49-L57) calls for "less than a minute" and the [formatter passes a count of one](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L139-L143). The [Northern Sámi locale](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/se/_lib/formatDistance/index.ts#L10-L26) uses `bealle minuhta` for half a minute and `ovtta` for one in the phrase for seconds. [Teaching material from the UN Association of Norway](https://fn.no/assets/images/Sami/Undervisningshefter/Guoddeva%C5%A1vuohta-undervisningshefte-barneskole-h%C3%B8y-oppl%C3%B8sning.pdf#page=16) uses `ovtta minuhta` for one minute.',
     cause:
-      "The singular `lessThanXMinutes` template repeated the half-minute label after `unnit go`. The patch replaces `bealle` with `ovtta` and leaves `halfAMinute` unchanged.",
+      "The singular `lessThanXMinutes` template repeated the half-minute label after `unnit go`. The patch replaces `bealle` with `ovtta` and leaves `halfAMinute` unchanged. The 45-second example rules out half a minute. The proposed Northern Sámi wording still needs language review. The locale snapshot also contains 14 values that would change.",
     action: "underOneMinute()",
     observation: "result",
     actual: "unnit go bealle minuhta",
@@ -260868,21 +261369,81 @@ const STUDIES_36: NpmStudy[] = [
     example:
       "A timer displays a run of 60.9 seconds to the nearest second. The [duration documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/date/src/format.ts#L473-L501) shows rounding to the requested unit. The [upstream test](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/date/test/format.test.ts#L82-L87) rounds 98.765 seconds to one minute and 39 seconds. The timer dropped the 0.9 seconds after the first minute.",
     cause:
-      "The formatter skipped trailing zeros before rounding. With zero whole seconds, it rounded the minutes using the seconds field and ignored the 900 milliseconds. The patch rounds at the requested precision before suppressing trailing zeros. It keeps the less-than label for durations below the requested unit.",
+      "The formatter dropped the zero seconds before rounding. It then rounded the minutes and ignored the 900 milliseconds. The patch rounds a copy at the requested precision before trimming zeros. A later call can still read the original milliseconds.",
     action: "nearMinute()",
     observation: "result",
     actual: "1 min",
     expected: "1 min, 1 s",
     invariant: "roundedTime",
     property:
-      "`nearMinute` and `referenceTime` format 60,900 and 98,765 milliseconds at second precision. `roundedTime` checks both minute and second counts.",
+      "The model formats 60,900 and 98,765 milliseconds to the nearest second. It also formats the same duration twice, first in seconds and then in milliseconds. The detailed result must still read `1 min, 900 ms`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nearMinute>\n/\\ tested = TRUE\n/\\ result = "1 min"\n/\\ expected = "1 min, 1 s"',
-    states: 3,
-    model:
-      'import { formatDuration } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearMinute = () => {\n  tested = true;\n  result = formatDuration(60900, "s");\n  expected = "1 min, 1 s";\n};\n\nexport const referenceTime = () => {\n  tested = true;\n  result = formatDuration(98765, "s");\n  expected = "1 min, 39 s";\n};\n\nexport const roundedTime = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/packages/date/src/format.ts b/packages/date/src/format.ts\nindex 1f543bb..84de724 100644\n--- a/packages/date/src/format.ts\n+++ b/packages/date/src/format.ts\n@@ -510,15 +510,15 @@ export const formatDuration = (dur: number, prec: Precision = "s") =>\n export const formatDurationParts = (parts: number[], prec: Precision = "s") => {\n \tconst precID = __precisionToID(prec);\n \tlet maxID = precID;\n-\twhile (!parts[maxID] && maxID > 0) maxID--;\n \tlet minID = parts.findIndex((x) => x > 0);\n-\tminID < 0 && (minID = maxID);\n-\tmaxID = Math.min(Math.max(maxID, minID), precID);\n-\tif (minID <= precID && precID < 6) {\n+\tif (minID >= 0 && minID <= precID && precID < 6) {\n \t\tparts[maxID] = Math.round(\n \t\t\tparts[maxID] + parts[maxID + 1] / [12, 31, 24, 60, 60, 1000][maxID]\n \t\t);\n \t}\n+\twhile (!parts[maxID] && maxID > 0) maxID--;\n+\tminID < 0 && (minID = maxID);\n+\tmaxID = Math.min(Math.max(maxID, minID), precID);\n \treturn parts\n \t\t.slice(0, maxID + 1)\n \t\t.map((x, i) => {\n',
+    states: 4,
+    model: `import { formatDuration, formatDurationParts } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const nearMinute = () => {
+  tested = true;
+  result = formatDuration(60900, "s");
+  expected = "1 min, 1 s";
+};
+
+export const referenceTime = () => {
+  tested = true;
+  result = formatDuration(98765, "s");
+  expected = "1 min, 39 s";
+};
+
+export const detailAfterSummary = () => {
+  tested = true;
+  const parts = [0, 0, 0, 0, 1, 0, 900];
+  formatDurationParts(parts, "s");
+  result = formatDurationParts(parts, "t");
+  expected = "1 min, 900 ms";
+};
+
+export const roundedTime = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/date/src/format.ts b/packages/date/src/format.ts
+--- a/packages/date/src/format.ts
++++ b/packages/date/src/format.ts
+@@ -508,19 +508,19 @@
+  * @param prec
+  */
+ export const formatDurationParts = (parts: number[], prec: Precision = "s") => {
+-	const precID = __precisionToID(prec);
+-	let maxID = precID;
+-	while (!parts[maxID] && maxID > 0) maxID--;
+-	let minID = parts.findIndex((x) => x > 0);
+-	minID < 0 && (minID = maxID);
+-	maxID = Math.min(Math.max(maxID, minID), precID);
+-	if (minID <= precID && precID < 6) {
+-		parts[maxID] = Math.round(
+-			parts[maxID] + parts[maxID + 1] / [12, 31, 24, 60, 60, 1000][maxID]
+-		);
++	let maxID = __precisionToID(prec);
++	const minID = parts.findIndex((x) => x > 0);
++	const display = parts.slice(0, maxID + 1);
++	// Keep the requested unit for durations below that precision.
++	if (minID <= maxID) {
++		if (minID >= 0 && maxID < 6) {
++			display[maxID] = Math.round(
++				parts[maxID] + parts[maxID + 1] / [12, 31, 24, 60, 60, 1000][maxID]
++			);
++		}
++		while (maxID > 0 && !display[maxID]) maxID--;
+\x20	}
+-	return parts
+-		.slice(0, maxID + 1)
++	return display
+\x20		.map((x, i) => {
+\x20			let unit = LOCALE.units[__idToPrecision(i)];
+\x20			return x > 0
+`,
   },
   {
     name: "@thi.ng/date",
@@ -262749,21 +263310,75 @@ const STUDIES_39: NpmStudy[] = [
     example:
       "A lab excludes readings that strictly match a reference list. Two failed readings both have the value `NaN`, but [`StrictEqualityComparer`](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/README.md#L209-L218) treats them as unequal. Under the [`except` contract](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/types/IEnumerable.ts#L189-L197), passing that comparer should give the same result as passing `(a, b) => a === b`. The [default comparison](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/tests/unittests/tests/Except.ts#L35-L38) still treats `NaN` as equal to itself when you omit the comparer.",
     cause:
-      "The default argument hid whether the caller explicitly passed `StrictEqualityComparer`. Both cases used a `Set`, which treats `NaN` as equal to itself. The patch keeps the `Set`. With explicit strict equality, it yields `NaN` even if the set already contains it.",
+      "The default argument hid whether the caller passed `StrictEqualityComparer`. Both cases used a `Set`, which treats `NaN` as equal to itself. The patch defaults the comparer to `undefined` and keeps the set lookup. When a caller requests strict equality, each `NaN` passes through. The default also keeps the [bound method](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/initializer/bindLinq.ts#L103-L114) at one required argument. Otherwise [`selectMany`](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/sync/_private/selectMany.ts#L17-L23) would pass the index as a comparer.",
     action: "exportedComparer()",
     observation: "result",
     actual: "2",
     expected: "NaN,2",
     invariant: "strictDifference",
     property:
-      "`exportedComparer` and `inlineComparer` compare the same readings against the same reference list using two implementations of strict equality. `strictDifference` requires both results to be `[NaN, 2]`.",
+      "`exportedComparer` and `inlineComparer` use two implementations of strict equality. Both should return `[NaN, 2]`. With no comparer, `defaultComparer` should return `[2]`. In `boundMethod`, each list removes different numbers from the same inventory. `strictDifference` checks the complete result in each case.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <exportedComparer>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "NaN,2"',
-    states: 2,
-    model:
-      'import { from, StrictEqualityComparer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const exportedComparer = () => {\n  tested = true;\n  result = from([NaN, 2]).except([NaN], StrictEqualityComparer).toArray().join(",");\n  expected = "NaN,2";\n};\n\nexport const inlineComparer = () => {\n  tested = true;\n  result = from([NaN, 2]).except([NaN], (a, b) => a === b).toArray().join(",");\n  expected = "NaN,2";\n};\n\nexport const strictDifference = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/src/sync/_private/except.ts b/src/sync/_private/except.ts\nindex 7b21d61..014a7db 100644\n--- a/src/sync/_private/except.ts\n+++ b/src/sync/_private/except.ts\n@@ -5,14 +5,14 @@ import { BasicEnumerable } from "../BasicEnumerable"\n export const except = <TSource>(\n     first: Iterable<TSource>,\n     second: Iterable<TSource>,\n-    comparer: IEqualityComparer<TSource> = StrictEqualityComparer): IEnumerable<TSource> => {\n+    comparer?: IEqualityComparer<TSource>): IEnumerable<TSource> => {\n \n     function *iterator() {\n-        if (comparer === StrictEqualityComparer) {\n+        if (comparer === undefined || comparer === StrictEqualityComparer) {\n             // Hash fast path: O(n + m)\n             const seen = new Set(second)\n             for (const firstItem of first) {\n-                if (!seen.has(firstItem)) {\n+                if (!seen.has(firstItem) || (comparer && Number.isNaN(firstItem))) {\n                     seen.add(firstItem)\n                     yield firstItem\n                 }\n',
+    states: 4,
+    model: `import { from, StrictEqualityComparer } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const exportedComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN], StrictEqualityComparer).toArray().join(",");
+  expected = "NaN,2";
+};
+
+export const inlineComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN], (a, b) => a === b).toArray().join(",");
+  expected = "NaN,2";
+};
+
+export const defaultComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN]).toArray().join(",");
+  expected = "2";
+};
+
+export const boundMethod = () => {
+  const inventory = from([1, 2, 3]);
+  const remaining: (omit: number[]) => Iterable<number> =
+    inventory.except.bind(inventory);
+  tested = true;
+  result = from([[2], [1, 3]]).selectMany(remaining).toArray().join(",");
+  expected = "1,3,2";
+};
+
+export const strictDifference = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/sync/_private/except.ts b/src/sync/_private/except.ts
+index 7b21d61..558f1a0 100644
+--- a/src/sync/_private/except.ts
++++ b/src/sync/_private/except.ts
+@@ -5,14 +5,14 @@ import { BasicEnumerable } from "../BasicEnumerable"
+ export const except = <TSource>(
+     first: Iterable<TSource>,
+     second: Iterable<TSource>,
+-    comparer: IEqualityComparer<TSource> = StrictEqualityComparer): IEnumerable<TSource> => {
++    comparer: IEqualityComparer<TSource> | undefined = undefined): IEnumerable<TSource> => {
+\x20
+     function *iterator() {
+-        if (comparer === StrictEqualityComparer) {
++        if (comparer === undefined || comparer === StrictEqualityComparer) {
+             // Hash fast path: O(n + m)
+             const seen = new Set(second)
+             for (const firstItem of first) {
+-                if (!seen.has(firstItem)) {
++                if (!seen.has(firstItem) || (comparer && Number.isNaN(firstItem))) {
+                     seen.add(firstItem)
+                     yield firstItem
+                 }
+`,
   },
   {
     name: "lunar-typescript",
@@ -265723,7 +266338,7 @@ const STUDIES_45: NpmStudy[] = [
     example:
       "A delivery tracker needs to distinguish a package due in three days from one delivered three days ago. [The locale contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) requires the time marker in the selected language. [Unicode's Basque day patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/eu.xml#L8128-L8135) put `barru` after a future distance and `duela` before a past one. [Pull request #3749](https://github.com/date-fns/date-fns/pull/3749) also identified the Spanish prefix in the future branch.",
     cause:
-      "For future dates, the formatter put the Spanish word `en` before the Basque duration. The patch puts `barru` after the duration and before `gutxi gorabehera` (about), as [the locale contributor explains](https://github.com/date-fns/date-fns/pull/3749#issuecomment-2029484275). For exact weeks it uses [Unicode's week pattern](https://github.com/unicode-org/cldr/blob/release-48/common/main/eu.xml#L8072-L8078), giving `3 aste barru`. Past and standalone labels stay unchanged.",
+      "For future dates, the formatter put the Spanish word `en` before the Basque duration. The patch puts `barru` after the duration and before `gutxi gorabehera` (about), as [the locale contributor explains](https://github.com/date-fns/date-fns/pull/3749#issuecomment-2029484275). For exact weeks it uses [Unicode's week pattern](https://github.com/unicode-org/cldr/blob/release-48/common/main/eu.xml#L8072-L8078), giving `3 aste barru`. Past and standalone labels stay unchanged. The example covers three days. The week pattern above covers exact weeks. They leave the wording of estimates and bounds, such as `baino gutxiago barru`, open for review by a Basque speaker.",
     action: "deliveryDue()",
     observation: "result",
     actual: "en 3 egun",
@@ -265769,7 +266384,7 @@ const STUDIES_45: NpmStudy[] = [
     example:
       'A status panel refreshed one second ago. With `includeSeconds` off, [the documented table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L27-L57) puts this interval below a minute. The [locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008) requires "less than" for this token. Cambridge distinguishes [approximately](https://dictionary.cambridge.org/dictionary/english-bengali/approximately) from [less](https://dictionary.cambridge.org/dictionary/english-bengali/less). [YouTube\'s Bengali help](https://support.google.com/youtube/answer/15577610?hl=bn) uses `সেকেন্ডের কম` for a duration below a threshold in seconds.',
     cause:
-      'Both `lessThanXSeconds` and `lessThanXMinutes` used `প্রায়`, meaning "about". The proposed patch puts `কম` after the unit in the singular and plural forms of both templates. It leaves exact and approximate durations unchanged.',
+      'Both `lessThanXSeconds` and `lessThanXMinutes` used `প্রায়`, meaning "about". The proposed patch puts `কম` after the unit in the singular and plural forms of both templates. It leaves exact and approximate durations unchanged. The checks cover the standalone bound. A future alert adds `এর মধ্যে` after `কম`. That combination still needs review by a Bengali speaker.',
     action: "shortWait()",
     observation: "result",
     actual: "2474,2509,2480,2494,2527,32,2535,32,2478,2495,2472,2495,2463",
@@ -267439,21 +268054,86 @@ const STUDIES_47: NpmStudy[] = [
     example:
       "A circular map marker becomes solid when selected. The [circle API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/circle.ts#L8-L20) takes the same center and radius for filled and outline markers. At radius two, both ends of the horizontal diameter should stay two cells from the center when the marker fills in.",
     cause:
-      "For a horizontal offset of `d`, the fill loop draws `2 * d` cells and omits the right endpoint. The patch draws `2 * d + 1` cells. It draws the tips of a circle of radius 1 directly because `hline` uses the line style for a single cell.",
+      "The fill loop draws `2 * d` cells for a horizontal offset of `d`. That leaves out the right endpoint. The patch draws `2 * d + 1` cells and plots a lone cell directly. The character already contains its format, so the line drawing call adds no other format.",
     action: "solidMarker()",
     observation: "result",
     actual: "#### ",
     expected: "#####",
     invariant: "diameterMatchesRadius",
     property:
-      "`solidMarker` and `outlineMarker` draw markers with the same center and radius on separate canvases. `diameterMatchesRadius` checks the entire middle row for each fill mode.",
+      "The model checks the middle row of a filled circle and an outline with the same radius. It also redraws the right edge of a blue outline through a one-column clip. All three blue cells must keep format `5`. The patch leaves the initial check for a circle outside the clip unchanged.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <solidMarker>\n/\\ tested = TRUE\n/\\ result = "#### "\n/\\ expected = "#####"',
-    states: 3,
-    model:
-      'import { canvas, circle, formatCanvas } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const solidMarker = () => {\n  tested = true;\n  const c = canvas(5, 5);\n  circle(c, 2, 2, 2, "#", true);\n  result = formatCanvas(c).split("\\n")[2];\n  expected = "#####";\n};\n\nexport const outlineMarker = () => {\n  tested = true;\n  const c = canvas(5, 5);\n  circle(c, 2, 2, 2, "#", false);\n  result = formatCanvas(c).split("\\n")[2];\n  expected = "#   #";\n};\n\nexport const diameterMatchesRadius = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/packages/text-canvas/src/circle.ts b/packages/text-canvas/src/circle.ts\nindex b9886cc..14cee08 100644\n--- a/packages/text-canvas/src/circle.ts\n+++ b/packages/text-canvas/src/circle.ts\n@@ -57,8 +57,8 @@ export const circle = (\n \n \twhile (x <= y) {\n \t\tif (fill) {\n-\t\t\thline(canvas, cx - y, cy + x, y << 1, char, char, char);\n-\t\t\tx && hline(canvas, cx - y, cy - x, y << 1, char, char, char);\n+\t\t\thline(canvas, cx - y, cy + x, (y << 1) + 1, char, char, char);\n+\t\t\tx && hline(canvas, cx - y, cy - x, (y << 1) + 1, char, char, char);\n \t\t} else {\n \t\t\t$(cx - y, cy + x);\n \t\t\ty && $(cx + y, cy + x);\n@@ -77,9 +77,12 @@ export const circle = (\n \t\t}\n \t\tsum -= dx2;\n \t\tif (sum <= ymax) {\n-\t\t\tif (fill && x !== y) {\n-\t\t\t\thline(canvas, cx - x, cy - y, x << 1, char, char, char);\n-\t\t\t\ty && hline(canvas, cx - x, cy + y, x << 1, char, char, char);\n+\t\t\tif (fill && x === 0) {\n+\t\t\t\t$(cx, cy - y);\n+\t\t\t\t$(cx, cy + y);\n+\t\t\t} else if (fill && x !== y) {\n+\t\t\t\thline(canvas, cx - x, cy - y, (x << 1) + 1, char, char, char);\n+\t\t\t\ty && hline(canvas, cx - x, cy + y, (x << 1) + 1, char, char, char);\n \t\t\t}\n \t\t\ty--;\n \t\t\tymax -= dy2;\n",
+    states: 4,
+    model: `import { beginClip, canvas, circle, endClip, formatCanvas, getAt } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const solidMarker = () => {
+  tested = true;
+  const c = canvas(5, 5);
+  circle(c, 2, 2, 2, "#", true);
+  result = formatCanvas(c).split("\\n")[2];
+  expected = "#####";
+};
+
+export const outlineMarker = () => {
+  tested = true;
+  const c = canvas(5, 5);
+  circle(c, 2, 2, 2, "#", false);
+  result = formatCanvas(c).split("\\n")[2];
+  expected = "#   #";
+};
+
+export const repaintRightEdge = () => {
+  tested = true;
+  const c = canvas(5, 5, 2);
+  circle(c, 2, 2, 2, "#", false, 5);
+  beginClip(c, 4, 0, 1, 5);
+  circle(c, 2, 2, 2, "#", true, 5);
+  endClip(c);
+  result = [0, 1, 2, 3, 4].map((y) => getAt(c, 4, y) >>> 16).join(",");
+  expected = "2,5,5,5,2";
+};
+
+export const diameterMatchesRadius = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/text-canvas/src/circle.ts b/packages/text-canvas/src/circle.ts
+--- a/packages/text-canvas/src/circle.ts
++++ b/packages/text-canvas/src/circle.ts
+@@ -55,10 +55,16 @@
+\x20		oy < y2 &&
+\x20		(data[ox + oy * width] = <number>char!);
+\x20
++	// char already includes the format. A one-cell hline uses the line style.
++	const span = (d: number, oy: number) =>
++		d > 0
++			? hline(canvas, cx - d, oy, 2 * d + 1, char, char, char, 0)
++			: $(cx, oy);
++
+\x20	while (x <= y) {
+\x20		if (fill) {
+-			hline(canvas, cx - y, cy + x, y << 1, char, char, char);
+-			x && hline(canvas, cx - y, cy - x, y << 1, char, char, char);
++			span(y, cy + x);
++			x && span(y, cy - x);
+\x20		} else {
+\x20			$(cx - y, cy + x);
+\x20			y && $(cx + y, cy + x);
+@@ -78,8 +84,8 @@
+\x20		sum -= dx2;
+\x20		if (sum <= ymax) {
+\x20			if (fill && x !== y) {
+-				hline(canvas, cx - x, cy - y, x << 1, char, char, char);
+-				y && hline(canvas, cx - x, cy + y, x << 1, char, char, char);
++				span(x, cy - y);
++				y && span(x, cy + y);
+\x20			}
+\x20			y--;
+\x20			ymax -= dy2;
+`,
   },
   {
     name: "@thi.ng/text-canvas",
@@ -268241,7 +268921,7 @@ const STUDIES_49: NpmStudy[] = [
     example:
       "A lunch schedule needs to distinguish a noon booking from a booking 30 minutes later. The [date-fns token table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L177-L180) offers separate PM and noon labels. The [Unicode rules referenced by date-fns](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L78-L79) define [noon and midnight as fixed times](https://www.unicode.org/reports/tr35/tr35-dates.html#Fixed_periods). At `12:30` in the afternoon, the label should be `PM`.",
     cause:
-      "The formatter chose the special labels from the hour alone. It also labeled `12:30 AM` as midnight. The patch requires zero minutes and seconds before choosing noon or midnight. It still ignores milliseconds, as the [upstream tests require](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/test.ts#L510-L522).",
+      "The formatter chose the special labels from the hour alone. It also labeled `12:30 AM` as midnight. The patch requires zero minutes and seconds before choosing noon or midnight. It still ignores milliseconds, as the [upstream tests require](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/test.ts#L510-L522). This patch fixes the English label but can change a time by twelve hours in other locales. In Azerbaijani, the original `12:30 gün` parses back to 12:30 with `h:mm b`. With the patch, `12:30 PM` parses to 00:30. Do not use this patch in applications that parse the formatted time.",
     action: "halfPastNoon()",
     observation: "result",
     actual: "12:30 noon",
@@ -272430,13 +273110,13 @@ const STUDIES_54: NpmStudy[] = [
     file: "src/lv-LV.js",
     line: 72,
     project: "n2words",
-    title: "The Latvian formatter misspelled all three forms of sekstiljons",
+    title: "The Latvian formatter spelled 10²¹ as sikstiljons",
     summary:
       'In `n2words/lv-LV`, `toCardinal("1000000000000000000000")` returned `sikstiljons` for 10²¹. The Latvian name is `sekstiljons`.',
     example:
       "A storage chart spells out the byte count in a zettabyte. The [Dictionary of Contemporary Latvian](https://mlvv.tezaurs.lv/sekstiljons) explicitly defines `sekstiljons` as a one followed by 21 zeros. The [Latvian API](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/lv-LV.js#L361-L377) accepts exact decimal strings and the [supported range](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L155) extends to 10³⁰ − 1. The previous unit, an exabyte, already matches the [project's example](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/lv-LV.js#L74).",
     cause:
-      "The Latvian table uses `sikstiljon-` as the stem for all three forms of 10²¹. The patch changes it to `sekstiljon-` and preserves the endings and the rule that selects them.",
+      "The Latvian table starts all three forms of the word with `sikstiljon-`. The formatter picks the singular for one zettabyte. The patch changes the stem to `sekstiljon-` and leaves the endings and selection rule intact.",
     action: "zettabyte()",
     observation: "result",
     actual: "sikstiljons",
@@ -277676,21 +278356,85 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "Two timestamps in microseconds since the Unix epoch differ by a quarter of a microsecond. Both fit exactly in a JavaScript number. The [variance documentation](https://github.com/jasondavies/science.js/blob/6e540a972157a60b1ee7644d78e19847f512b93d/README.md#L99-L107) promises accuracy even when the values are large compared with their spread. Each reading lies 0.125 microseconds from the midpoint. With two readings, the sample variance is the sum of their squared deviations. Reversing the readings gives `0.0625`, twice that sum. Subtracting the common timestamp first gives the correct result.",
     cause:
-      "The running mean rounds the midpoint to the lower timestamp. When that timestamp comes second, the algorithm multiplies the difference by zero. The patch subtracts the first scaled reading from every reading before updating the mean. The first centered value is zero, so the loop starts with the second reading.",
+      "The running mean rounds the midpoint to the lower timestamp. When that timestamp comes second, the algorithm multiplies the difference by zero. For two readings with a finite difference no larger in magnitude than either reading, subtraction is exact. Each reading lies half that difference from the midpoint, so the sample variance is the difference squared divided by two. The patch halves the difference before multiplying to avoid an intermediate overflow. Other pairs and all longer samples keep the original algorithm. Rounding of the running mean can still affect longer samples.",
     action: "laterFirst()",
     observation: "result",
     actual: "0",
     expected: "0.03125",
     invariant: "varianceMatchesSpread",
     property:
-      "`laterFirst` and `earlierFirst` pass the same two timestamps in opposite orders. `relativeTimes` subtracts the common offset. `varianceMatchesSpread` requires all three results to equal `0.03125`.",
+      "`laterFirst` and `earlierFirst` pass the same two timestamps in opposite orders. `relativeTimes` subtracts their common offset. `varianceMatchesSpread` requires all three results to equal `0.03125`. The `largeOutlier` action uses one reading of `4.644600910557094e154` followed by eleven zeros. Its sample variance is the square of that reading divided by 12. The result rounds to `1.7976931348623157e+308`, the largest finite JavaScript number. The `tinySpread` action uses three readings with variance three quarters of the smallest positive JavaScript number. It must round to `5e-324`. The `threeReadings` action checks that the sample variance of `[1, 2, 3]` stays equal to 1.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <laterFirst>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "0.03125"',
-    states: 2,
-    model:
-      'import { variance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const laterFirst = () => {\n  const t = 1700000000000000;\n  tested = true;\n  result = String(variance([t + 0.25, t]));\n  expected = "0.03125";\n};\n\nexport const earlierFirst = () => {\n  const t = 1700000000000000;\n  tested = true;\n  result = String(variance([t, t + 0.25]));\n  expected = "0.03125";\n};\n\nexport const relativeTimes = () => {\n  tested = true;\n  result = String(variance([0.25, 0]));\n  expected = "0.03125";\n};\n\nexport const varianceMatchesSpread = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/stats/summary.js b/src/stats/summary.js\nindex 0beb6ce..d25280c 100644\n--- a/src/stats/summary.js\n+++ b/src/stats/summary.js\n@@ -40,10 +40,12 @@ export function variance(values) {\n }\n \n function welford(values, scale) {\n+  // Center the observations so a large offset cannot round away small mean updates.\n+  const origin = values[0] / scale;\n   let m = 0,\n       s = 0;\n-  for (let i = 0; i < values.length; i++) {\n-    const x = values[i] / scale,\n+  for (let i = 1; i < values.length; i++) {\n+    const x = values[i] / scale - origin,\n           d = x - m;\n     m += d / (i + 1);\n     s += d * (x - m);\n",
+    states: 5,
+    model: `import { variance } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const laterFirst = () => {
+  const t = 1700000000000000;
+  tested = true;
+  result = String(variance([t + 0.25, t]));
+  expected = "0.03125";
+};
+
+export const earlierFirst = () => {
+  const t = 1700000000000000;
+  tested = true;
+  result = String(variance([t, t + 0.25]));
+  expected = "0.03125";
+};
+
+export const relativeTimes = () => {
+  tested = true;
+  result = String(variance([0.25, 0]));
+  expected = "0.03125";
+};
+
+export const largeOutlier = () => {
+  tested = true;
+  result = String(variance([4.644600910557094e154, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  expected = "1.7976931348623157e+308";
+};
+
+export const tinySpread = () => {
+  const x = 2 ** -486;
+  const y = x + 3 * 2 ** -538;
+  tested = true;
+  result = String(variance([y, x, y]));
+  expected = "5e-324";
+};
+
+export const threeReadings = () => {
+  tested = true;
+  result = String(variance([1, 2, 3]));
+  expected = "1";
+};
+
+export const varianceMatchesSpread = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/stats/summary.js b/src/stats/summary.js
+index 0beb6ce..f5e03e0 100644
+--- a/src/stats/summary.js
++++ b/src/stats/summary.js
+@@ -31,6 +31,14 @@ export function variance(values) {
+   const n = values.length;
+   if (n < 2) return NaN;
+   for (let i = 0; i < n; i++) requireNumber(values[i]);
++  // For two nearby readings the difference is exact, but the midpoint may round
++  // to one of them. Use the sample variance d² / 2 without forming the midpoint.
++  if (n === 2) {
++    const a = values[0], b = values[1], d = a - b;
++    if (Number.isFinite(d) && Math.abs(d) <= Math.min(Math.abs(a), Math.abs(b))) {
++      return (d / 2) * d;
++    }
++  }
+   const v = welford(values, 1);
+   if (Number.isFinite(v) || !allFinite(values)) return v;
+   let max = 0;
+`,
   },
   {
     name: "sort-array",
@@ -289854,7 +290598,7 @@ console.log(JSON.stringify({ matches }));
     example:
       "The parser chose the first matching weekday. A Wednesday formatted as `ast` came back as Monday, and a Friday formatted as `ost` came back as Thursday.",
     cause:
-      "The formatter used the first three letters of each name, which several weekdays share. The proposed fix uses the CLDR abbreviations `ig.`, `al.`, `ar.`, `az.`, `og.`, `or.` and `lr.`, as [pull request #3749](https://github.com/date-fns/date-fns/pull/3749) also proposes. The parser accepts the new names and keeps the original meanings of `iga`, `ast`, `ost` and `lar`.",
+      "The formatter used the first three letters of each name, which several weekdays share. The proposed fix uses the CLDR abbreviations `ig.`, `al.`, `ar.`, `az.`, `og.`, `or.` and `lr.`, as [pull request #3749](https://github.com/date-fns/date-fns/pull/3749) also proposes. The parser accepts the new names and keeps the original meanings of `iga`, `ast`, `ost` and `lar`. A period in the pattern can now conflict with the abbreviation. The original parser reads `al. 12:30` as Monday at 12:30 with `EEE. HH:mm`. The patch takes the period as part of the weekday and expects a second period. For the short name followed by a period, use `EEEEEE. HH:mm`.",
     action: "parseWeekdays()",
     observation: "parsedWednesday",
     actual: 1,

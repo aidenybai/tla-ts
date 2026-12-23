@@ -593,7 +593,7 @@ export const run = (n: number) => {
     summary:
       "With both components set to `1e200`, `logHypot` returned infinity instead of about `460.864`. Even after the function halved each component, squaring it overflowed.",
     workload:
-      "Set both components to `10^(32n)`. Take the real part of the natural logarithm, convert it to base ten and round. Use zero to flag a nonfinite result.",
+      'Set both components to `10^(32n)`. Take the real part of the natural logarithm, convert it to base ten and round. Use zero to flag a nonfinite result. The test runner adds `export default Complex` to its local copy of `src/complex.js`. To run the example with the npm release, use `import Complex from "complex.js"`.',
     calculation:
       "The magnitude equals the component times the square root of two. Its decimal logarithm adds about 0.15 to `32n`, so rounding gives `32n`.",
     unit: "rounded decimal exponent",
@@ -6236,7 +6236,7 @@ export const run = (n: number) => Heap.nsmallest(n, []).length;`,
       [0, 0],
       [0, 0],
     ],
-    fix: "Initialize the selection with the first available element. Return an empty container if the input has no elements. Apply the same rule when selecting the largest value and preserve typed array output.",
+    fix: "For a one-item selection, start with the first value the input provides. Empty arrays and sets return an empty array. Empty typed arrays keep their type. The same rule applies to the largest value. An empty string still throws in both versions.",
     patch: `diff --git a/heap.js b/heap.js
 --- a/heap.js
 +++ b/heap.js
@@ -6565,7 +6565,7 @@ export const run = (n: number) => toggle(Array.from({ length: n + 1 }, (_, index
       [8, 7],
       [9, 8],
     ],
-    fix: "Treat only `null` and `undefined` as missing. Use a boolean membership test to distinguish a matching zero from an absent item.",
+    fix: "Treat only `null` and `undefined` as missing. Use `some` to check whether the list contains a match. This lets `toggle` remove a matching zero. The default comparison uses `===`, so `NaN` never matches itself. With the patch, `toggle([NaN], NaN)` appends a second `NaN`.",
     patch: `diff --git a/src/array.ts b/src/array.ts
 --- a/src/array.ts
 +++ b/src/array.ts
@@ -8343,7 +8343,7 @@ export const run = (n: number) => {
       [7, 0],
       [8, 0],
     ],
-    fix: "Reuse the original position when a key repeats. Only the last value enters the reactive array, and the first insertion still determines the key's position.",
+    fix: "Reuse the original position when a key repeats. Only the last value enters the reactive array, and the first insertion still determines the key’s position. With `unstable_enableOp` enabled, the storage index in a notification can change. For keys `a`, `b`, `a`, the last value for `a` moves from index 2 to index 0.",
     patch: `diff --git a/src/vanilla/utils/proxyMap.ts b/src/vanilla/utils/proxyMap.ts
 --- a/src/vanilla/utils/proxyMap.ts
 +++ b/src/vanilla/utils/proxyMap.ts

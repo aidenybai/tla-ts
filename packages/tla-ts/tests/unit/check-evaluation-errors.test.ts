@@ -10088,4 +10088,33 @@ describe("evaluation errors match TLC", () => {
       );
     },
   );
+
+  it.each([
+    ["names itself", "IF depth = 0 THEN key ELSE table[depth - 1][key]"],
+    ["doesn't", "key"],
+  ])(
+    "evaluates the function a recursive function returns at once, as SANY makes only the definition recursive, when its body %s",
+    async (_description, body) => {
+      const printed: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\ntable[depth \\in Nat] == [key \\in {1, 2} |-> IF PrintT(<<depth, key>>) THEN ${body} ELSE 0]\nASSUME PrintT(<<DOMAIN table[0], PrintT("after")>>)\nInit == x = 0\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (line) => printed.push(line),
+      });
+      expect([result.status, printed]).toEqual([
+        "success",
+        ["<<0, 1>>", "<<0, 2>>", '"after"', "<<{1, 2}, TRUE>>"],
+      ]);
+    },
+  );
+
+  it("reports the failing body of the function a recursive function returns, as TLC's FcnLambdaValue#toFcnRcd does", async () => {
+    const result = await checkModule(
+      'ASSUME LET table[depth \\in Nat] == [key \\in {"a"} |-> IF depth = 0 THEN key \\in 0..3 ELSE table[depth - 1][key]] IN DOMAIN table[1] = {"a"}',
+    );
+    expect([result.status, result.failure?.message ?? result.violation?.message]).toEqual([
+      "assumption-violation",
+      'Attempted to check if the value:\n"a"\nis in the integer interval 0..3',
+    ]);
+  });
 });

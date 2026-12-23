@@ -280,6 +280,7 @@ export const getCoverageEnvironment = (
     chargeSubsetElements: (set) => chargeSubsetElements(coverage, set),
     chargePrintedSize: (set) => chargePrintedSize(coverage, set),
     chargeIsEmpty: (set) => chargeIsEmpty(coverage, set),
+    isFinite: (set) => chargeIsFinite(coverage, set),
   };
   return {
     ...environment,
@@ -2272,9 +2273,13 @@ export const chargeFunctionConstruction = (
   coverage: ChargeTable,
   node: number,
   sets: Value[],
+  knownSize: number | undefined,
   drawn?: number,
 ) => {
-  const sizes = sets.map((set) => getCardinality(set));
+  const sizes =
+    sets.length === 1 && knownSize !== undefined
+      ? [knownSize]
+      : sets.map((set) => getCardinality(set));
   const advance = chargeBindings(
     sets.map((set, index) =>
       typeof set === "object" &&

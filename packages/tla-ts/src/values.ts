@@ -170,7 +170,13 @@ export interface ValueCostModel {
 interface CostModel {
   charges: ChargeTable;
   node: number;
-  chargeConstruction: (charges: ChargeTable, node: number, sets: Value[], drawn?: number) => void;
+  chargeConstruction: (
+    charges: ChargeTable,
+    node: number,
+    sets: Value[],
+    knownSize: number | undefined,
+    drawn?: number,
+  ) => void;
 }
 
 export interface LazyFunctionValue {
@@ -2979,7 +2985,7 @@ export const toTlcRecord = (value: Value) => {
   const functionValue = toFiniteFunction(value);
   // Deviation from TLC: FcnLambdaValue#toRcd and FcnRcdValue#toRcd return null for a function on an interval, so RecordValue#equals fails on [i \in 1..0 |-> i] but not on the equal <<>>.
   if (!isRecordDomain(functionValue.domain)) return undefined;
-  chargeConversionFromFunction(value);
+  chargeConversionFromFunction(functionValue);
   return functionValue;
 };
 
@@ -5279,6 +5285,9 @@ export const getChargedSet = (value: Value): CostedSetValue | undefined => {
   }
 };
 
+export const isFiniteSetLikeTlc = (value: Value) =>
+  (getChargedSet(value)?.cost?.charges?.isFinite ?? isFiniteSet)(value);
+
 export const hasSetCost = (charges: ChargeTable, value: Value) =>
   getValueNode(charges, value) !== undefined || isCostedSet(charges, value);
 
@@ -5304,6 +5313,7 @@ export const isCostedSet = (charges: ChargeTable, value: Value) => {
 
 const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   if (typeof value === "object" && value.kind === "FilteredSet") {
+    if (value.charges) drainChargedSet(value.charges, value, true);
     const set = toFiniteSet(value);
     value.isCached = true;
     return set;
@@ -5810,6 +5820,7 @@ export interface ChargeTable {
   chargeSubsetElements: (set: SubsetValue) => void;
   chargePrintedSize: (set: Value) => void;
   chargeIsEmpty: (set: Value) => void;
+  isFinite: (set: Value) => boolean;
 }
 
 interface PlainStream {
@@ -6415,6 +6426,15 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
   return set.elements;
 };
 
+// TLC's FcnLambdaValue#toFcnRcd streams its domain once, so a filter inside runs only once more.
+const drainObservedDomain = (charges: ChargeTable, domain: Value) => {
+  if (!hasObservedPass(domain)) return undefined;
+  const product = getChargedProduct(charges, domain);
+  if (product === undefined) return undefined;
+  const elements = drainChargedStream(charges, openChargedPart(charges, product));
+  return isStreamedApart(product) ? sortLikeTlc(elements) : elements;
+};
+
 const getProductStream = (value: CartesianProduct, opened: OpenedStream | undefined) =>
   opened === undefined || opened.kind === "Cup" ? openProductStream(value) : opened;
 
@@ -6887,9 +6907,6 @@ export const getCardinality = (
         ? toChargedSet(value, true, toCachedSet).elements.length
         : toCachedSet(value).elements.length;
     default:
-      if (value.kind === "FilteredSet" && value.charges) {
-        drainChargedSet(value.charges, value, true);
-      }
       markSortedSet(value);
       return toCachedSet(value).elements.length;
   }
@@ -7125,17 +7142,23 @@ const isSequenceDomain = (keys: Value[]) =>
   (keys instanceof IntervalElements && keys.interval.low === 1) ||
   keys.every((key, index) => key === index + 1);
 
+const getDomainTest = (value: LazyFunctionValue) => {
+  const charges = isCountedLazyFunction(value)
+    ? value.costModel.charges
+    : getChargedSet(value.domain)?.cost?.charges;
+  return charges?.isMember ?? isElementOf;
+};
+
 // TLC's FcnLambdaValue#toTuple applies the function at 1, 2, ... until a key breaks the run, and caches nothing.
 const getAppliedSequenceElements = (value: LazyFunctionValue) => {
   const charged = getChargedSet(value.domain);
   if (charged) stopFirstAttempt();
-  const keys = charged
-    ? toChargedSet(charged, false, toFiniteSet).elements
-    : toFiniteSet(value.domain).elements;
+  const keys = toArgumentSet(value.domain, charged).elements;
+  const isMember = getDomainTest(value);
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
-    elements.push(value.apply(keys[index]));
+    elements.push(applyFunctionWith(value, keys[index], undefined, isMember, undefined));
   }
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
     value.costModel.charges.secondary[value.costModel.node] += keys.length;
@@ -7193,11 +7216,13 @@ export const getSequenceElements = (value: Value): Value[] | undefined => {
   }
   const functionValue = toFiniteFunction(value);
   if (!isSortedSequenceDomain(functionValue.domain)) return undefined;
-  chargeConversionFromFunction(value);
+  if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
+    value.costModel.charges.secondary[value.costModel.node] += functionValue.range.length;
+  }
   return functionValue.range;
 };
 
-const isSortedSequenceDomain = (domain: Value[]) =>
+export const isSortedSequenceDomain = (domain: Value[]) =>
   domain.length === 0 || (domain[0] === 1 && domain[domain.length - 1] === domain.length);
 
 const describeNonSetMembership = (element: Value, value: Value) => {
@@ -7227,14 +7252,14 @@ export const setTrace: { sets: Value[] | undefined; callStack?: TracedCallStack 
   sets: undefined,
 };
 
-interface TraceMark {
+export interface TraceMark {
   depth: number;
   length: number;
   isFrozen: boolean;
   fingerprint: unknown;
 }
 
-const markTrace = (): TraceMark | undefined => {
+export const markTrace = (): TraceMark | undefined => {
   const sets = setTrace.sets;
   const callStack = setTrace.callStack;
   if (sets === undefined && callStack === undefined) return undefined;
@@ -7247,7 +7272,7 @@ const markTrace = (): TraceMark | undefined => {
 };
 
 // TLC drops the FingerprintException of an exception it swallows, while its CallStackTool stays frozen where the exception left it.
-const dropFingerprint = (mark: TraceMark | undefined) => {
+export const dropFingerprint = (mark: TraceMark | undefined) => {
   if (mark === undefined) return;
   if (setTrace.sets) setTrace.sets.length = mark.depth;
   if (setTrace.callStack) setTrace.callStack.fingerprint = mark.fingerprint;
@@ -7730,6 +7755,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (literalSort !== "none")
       throw new TlaEvaluationError("The set literal holds a lazy function");
     const model = isCountedLazyFunction(value) ? value.costModel : undefined;
+    if (model) stopFirstAttempt();
     // TLC's FcnLambdaValue#toFcnRcd sizes its domain, which enumerates a filter under -maxSetSize, and then streams it.
     getLazyDomainSize(value, undefined, model?.charges);
     if (!isSetValue(value.domain)) {
@@ -7737,7 +7763,9 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     }
     const domains = getLazyParameterDomains(value);
     if (domains) checkParametersEnumerable(domains);
-    const domain = getFunctionDomain(value.domain, false);
+    const drained =
+      model && !domains ? drainObservedDomain(model.charges, value.domain) : undefined;
+    const domain = drained ?? getFunctionDomain(value.domain, false);
     const copy = isLazyFunctionCopy(value) ? value : undefined;
     const copies = copy && getLazyFunctionCopies(copy);
     let drawn = 0;
@@ -7749,11 +7777,27 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       value.enumerated = createConstructedFunction(value.domain, domain, range);
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
-      if (!(error instanceof TlaStoppedAttemptError))
-        model?.chargeConstruction(model.charges, model.node, domains ?? [value.domain], drawn);
+      if (!(error instanceof TlaStoppedAttemptError) && !drained)
+        model?.chargeConstruction(
+          model.charges,
+          model.node,
+          domains ?? [value.domain],
+          domain.length,
+          drawn,
+        );
       throw error;
     }
-    model?.chargeConstruction(model.charges, model.node, domains ?? [value.domain]);
+    if (!drained) {
+      model?.chargeConstruction(
+        model.charges,
+        model.node,
+        domains ?? [value.domain],
+        domain.length,
+      );
+    } else if (model && model.node >= 0) {
+      model.charges.secondary[model.node] += domain.length;
+    }
+    setCostModel(value.enumerated, model?.charges.costModels[model.node]);
     return value.enumerated;
   }
   throw createAttemptError(describeNonFunction, value);
@@ -8137,6 +8181,7 @@ const selectLazyBody = (
   functionValue: LazyFunctionValue,
   body: LazyFunctionValue,
   argument: Value,
+  isMember: typeof isElementOf,
 ) => {
   if (
     functionValue.boundTupleLengths !== undefined &&
@@ -8144,7 +8189,7 @@ const selectLazyBody = (
   ) {
     throw createArgumentListError(functionValue, argument);
   }
-  return isElementOf(argument, functionValue.domain) ? body.apply(argument) : undefined;
+  return isMember(argument, functionValue.domain) ? body.apply(argument) : undefined;
 };
 
 const applyUncheckedBody = (
@@ -8242,7 +8287,7 @@ export const applyFunctionWith = (
   argument: Value,
   describeMissing: ((functionValue: FunctionValue, argument: Value) => string) | undefined,
   isMember: typeof isElementOf,
-  isKeepLazy: boolean,
+  isKeepLazy: boolean | undefined,
 ) => {
   if (
     typeof functionValue !== "object" ||
@@ -8337,7 +8382,13 @@ const selectPath = (value: Value, path: Value[], depth: number) => {
       selected.kind === "LazyFunction" &&
       selected.enumerated === undefined
     ) {
-      const applied = applyExcepts(selected, argument, isElementOf, selectLazyBody, undefined);
+      const applied = applyExcepts(
+        selected,
+        argument,
+        getDomainTest(selected),
+        selectLazyBody,
+        undefined,
+      );
       if (applied === undefined) return undefined;
       selected = applied;
       continue;

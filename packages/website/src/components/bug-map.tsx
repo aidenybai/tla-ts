@@ -22,7 +22,6 @@ const DRAG_PX = 4;
 
 interface BugMapProps {
   matches?: BugPreview[];
-  spotlight?: BugPreview;
 }
 
 interface Press {
@@ -49,8 +48,7 @@ export const BugMap = (props: BugMapProps) => {
   const plot = useMemo(() => createBugScene(props.matches), [props.matches]);
   const featured = useMemo(() => (isHydrated ? getFeaturedBugs(plot) : []), [plot, isHydrated]);
 
-  const active = hovered ?? props.spotlight;
-  const focused = active && plot.markers.has(active) ? active : undefined;
+  const focused = hovered && plot.markers.has(hovered) ? hovered : undefined;
   const markers = focused && !featured.includes(focused) ? [...featured, focused] : featured;
   const state = useMemo(
     () => ({
@@ -207,14 +205,14 @@ export const BugMap = (props: BugMapProps) => {
           }}
           onPointerLeave={() => setHovered(undefined)}
           className={cn(
-            "absolute top-0 left-0 flex transition-opacity duration-300 ease-out min-h-[44px] min-w-[44px] cursor-pointer justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
+            "group/label absolute top-0 left-0 flex transition-opacity duration-300 ease-out min-h-[44px] min-w-[44px] cursor-pointer justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
             featured.includes(bug) ? "items-start" : "items-end",
             focused === bug && "z-10",
           )}
         >
           <span
             className={cn(
-              "flex max-w-[260px] flex-col gap-0.5 rounded-md border border-transparent px-[8px] py-[4px] font-serif text-sm whitespace-nowrap text-foreground italic [text-shadow:0_0_2px_var(--background),0_0_4px_var(--background),0_0_6px_var(--background),0_0_10px_var(--background),0_0_14px_var(--background)] in-focus-visible:border-foreground",
+              "flex max-w-[260px] flex-col gap-0.5 rounded-md border border-transparent px-[8px] py-[4px] font-serif text-sm whitespace-nowrap text-foreground italic [text-shadow:0_0_2px_var(--background),0_0_4px_var(--background),0_0_6px_var(--background),0_0_10px_var(--background),0_0_14px_var(--background)] group-focus-visible/label:border-foreground",
               focused === bug && "w-max border-faint bg-popover [text-shadow:none]",
             )}
           >

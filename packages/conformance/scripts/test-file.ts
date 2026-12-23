@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { dump, load } from "js-yaml";
-import { BACKEND_VERDICTS, getBackend, TLAPM_OUTCOME_EXITS } from "./tlapm";
+import { TLAPM_OUTCOME_EXITS } from "./tlapm";
 import { SuiteFileError } from "./errors";
 
 export const SUITE_DIRECTORY = join(import.meta.dirname, "../test");
@@ -61,7 +61,7 @@ export interface Recording {
 export interface SuiteTest {
   id: string;
   suite: string;
-  kind: "tlc" | "tlapm" | "backend";
+  kind: "tlc" | "tlapm";
   path: string;
   fileName: string;
   moduleName: string;
@@ -141,7 +141,7 @@ export const parseTest = (path: string, text: string): SuiteTest | undefined => 
   return {
     id,
     suite,
-    kind: suite !== "tlapm" ? "tlc" : getBackend(path) ? "backend" : "tlapm",
+    kind: suite === "tlapm" ? "tlapm" : "tlc",
     path,
     fileName: basename(path),
     moduleName: basename(path, extname(path)),
@@ -168,14 +168,7 @@ export const findTests = (filters: string[]) =>
     )
     .flatMap((path) => parseTest(path, readFileSync(path, "utf8")) ?? []);
 
-export const getBackendInput = (test: SuiteTest) => test.source.replace(HEADER, "");
-
 export const isDeclaredOutcome = (test: SuiteTest, result: Recording) => {
-  if (test.kind === "backend") {
-    if (test.metadata.outcome === "any") return true;
-    if (!BACKEND_VERDICTS.includes(test.metadata.outcome)) return undefined;
-    return result.transcript?.split("\n")[0] === test.metadata.outcome;
-  }
   const exits: Record<string, number[]> =
     test.suite === "tlapm" ? TLAPM_OUTCOME_EXITS : OUTCOME_EXITS;
   return exits[test.metadata.outcome]?.includes(result.exit);

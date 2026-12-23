@@ -23,6 +23,7 @@ const {
   isExportAssignment,
   isExportDeclaration,
   isExportSpecifier,
+  isExternalModuleReference,
   isForInStatement,
   isForOfStatement,
   isFunctionDeclaration,
@@ -1046,6 +1047,15 @@ const listsOnlyOwnKeys = (
 
 const UNRESOLVED_IMPORT_ERRORS = new Set([2307, 2792, 7006, 7026, 7031]);
 
+const COMPUTED_ASSIGNMENT =
+  /\](?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/.*[\n\r\u2028\u2029])*=(?![=>])/;
+
+// HACK: TypeScript 6.0.3's checker throws on a function that a JavaScript script assigns to a computed member.
+const canReadDiagnostics = (file: ts.SourceFile) =>
+  !/\.[cm]?jsx?$/.test(file.fileName) ||
+  ts.isExternalModule(file) ||
+  !COMPUTED_ASSIGNMENT.test(file.text);
+
 let lastFastProgram: { optionsKey: string; program: ts.Program } | undefined;
 
 const tryCreateFastProgram = (
@@ -1087,9 +1097,10 @@ const tryCreateFastProgram = (
           system,
         );
   if (
-    isImportCandidate &&
-    !canUseCorePreludeWithImports(rootFile) &&
-    !canUseCorePreludeForPrimitiveExports(rootFile)
+    !canReadDiagnostics(rootFile) ||
+    (isImportCandidate &&
+      !canUseCorePreludeWithImports(rootFile) &&
+      !canUseCorePreludeForPrimitiveExports(rootFile))
   ) {
     return undefined;
   }
@@ -1578,6 +1589,23 @@ const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
     .some((node) => !isTypeOnlySpecifier(node) && !kept.has(getKey(node)));
 };
 
+const isWritingEsModules = (options: ts.CompilerOptions) => {
+  const module =
+    options.module ??
+    ((options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2015
+      ? ts.ModuleKind.ESNext
+      : ts.ModuleKind.CommonJS);
+  return module >= ts.ModuleKind.ES2015 && module <= ts.ModuleKind.ESNext;
+};
+
+const hasRequireSyntax = (sourceFile: ts.SourceFile) =>
+  sourceFile.statements.some(
+    (statement) =>
+      (isImportEqualsDeclaration(statement) &&
+        isExternalModuleReference(statement.moduleReference)) ||
+      (isExportAssignment(statement) && statement.isExportEquals === true),
+  );
+
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
@@ -1613,7 +1641,10 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
         text,
         {
           target: ts.ScriptTarget.ESNext,
-          module: ts.ModuleKind.Preserve,
+          module:
+            isWritingEsModules(options) && !hasRequireSyntax(getParsed())
+              ? ts.ModuleKind.ESNext
+              : ts.ModuleKind.Preserve,
           verbatimModuleSyntax: options.verbatimModuleSyntax,
           useDefineForClassFields: isDefiningFields,
           experimentalDecorators: options.experimentalDecorators,
@@ -2016,7 +2047,8 @@ const createRootsProgram = (
     if (
       rootFile !== undefined &&
       (isResolvedWithoutTypes(withoutTypes, rootFile) ||
-        withoutTypes.getSemanticDiagnostics(rootFile).length === 0)
+        (canReadDiagnostics(rootFile) &&
+          withoutTypes.getSemanticDiagnostics(rootFile).length === 0))
     ) {
       if (!system.isHost && project?.projectReferences === undefined) {
         const mergedPkgJsons = new Map<string, string | undefined>(
