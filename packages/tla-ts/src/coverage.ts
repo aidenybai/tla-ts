@@ -270,6 +270,7 @@ export const getCoverageEnvironment = (
     chargeSubsetElements: (set) => chargeSubsetElements(coverage, set),
     chargePrintedSize: (set) => chargePrintedSize(coverage, set),
     chargeIsEmpty: (set) => chargeIsEmpty(coverage, set),
+    isFinite: (set) => chargeIsFinite(coverage, set),
   };
   return {
     ...environment,

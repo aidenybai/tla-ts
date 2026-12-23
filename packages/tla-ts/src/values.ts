@@ -5285,6 +5285,9 @@ export const getChargedSet = (value: Value): CostedSetValue | undefined => {
   }
 };
 
+export const isFiniteSetLikeTlc = (value: Value) =>
+  (getChargedSet(value)?.cost?.charges?.isFinite ?? isFiniteSet)(value);
+
 export const hasSetCost = (charges: ChargeTable, value: Value) =>
   getValueNode(charges, value) !== undefined || isCostedSet(charges, value);
 
@@ -5817,6 +5820,7 @@ export interface ChargeTable {
   chargeSubsetElements: (set: SubsetValue) => void;
   chargePrintedSize: (set: Value) => void;
   chargeIsEmpty: (set: Value) => void;
+  isFinite: (set: Value) => boolean;
 }
 
 interface PlainStream {
@@ -7218,7 +7222,7 @@ export const getSequenceElements = (value: Value): Value[] | undefined => {
   return functionValue.range;
 };
 
-const isSortedSequenceDomain = (domain: Value[]) =>
+export const isSortedSequenceDomain = (domain: Value[]) =>
   domain.length === 0 || (domain[0] === 1 && domain[domain.length - 1] === domain.length);
 
 const describeNonSetMembership = (element: Value, value: Value) => {

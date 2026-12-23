@@ -1,7 +1,7 @@
 import { defineOperator, getJavaClassName, getValue, overrideWithJava } from "./builtins";
 import { TlaEvaluationError } from "./errors";
 import type { Builtin } from "./evaluate";
-import { createValueCastError } from "./json";
+import { createValueCastError, toRecord } from "./json";
 import { createTlcRecord } from "./tlc/tlcext-operators";
 import {
   applyFunction,
@@ -11,7 +11,6 @@ import {
   isFunctionValue,
   rankString,
   toFiniteFunction,
-  toTlcRecord,
   type Value,
 } from "./values";
 
@@ -26,8 +25,7 @@ const getText = (record: Value, field: string) => {
 };
 
 const formatAttributes = (value: Value) => {
-  const attributes =
-    getJavaClassName(value) === "RecordValue" ? toFiniteFunction(value) : toTlcRecord(value);
+  const attributes = toRecord(value);
   if (!attributes) {
     throw new TlaEvaluationError(
       `Was unable to convert element to a record: ${formatValue(value)}`,

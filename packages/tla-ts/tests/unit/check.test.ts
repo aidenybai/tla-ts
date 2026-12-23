@@ -26,6 +26,7 @@ import {
   checkSteps,
   FIXTURES,
   formatCallStackLines,
+  formatCoverage,
   formatFingerprintLines,
 } from "./check-harness";
 
@@ -97,14 +98,6 @@ const getLetInstanceCoverage = (variable: string, init: string, next: string) =>
     coverage: 1,
     loadModule: (name) => (name === "C" ? COUNTER_MODULE : undefined),
   });
-
-const formatCoverage = (result: Awaited<ReturnType<typeof check>>) =>
-  result.coverage?.relations.map((relation) =>
-    relation.expressions.map(
-      (expression) =>
-        `${"|".repeat(expression.depth)}${expression.location}: ${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
-    ),
-  );
 
 const getCoverageLines = async (source: string, config: string) =>
   formatCoverage(await check({ source, config, coverage: 1 }));
