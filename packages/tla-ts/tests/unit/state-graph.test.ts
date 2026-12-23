@@ -67,13 +67,21 @@ describe("check dumps the state graph like TLC's -dump", () => {
   });
 
   it.each([
-    { file: "LongStates.dot", dump: { path: "LongStates.dot", dot: true }, hash: "TLC_DOT" },
+    {
+      file: "LongStates.dot",
+      dump: { path: "LongStates.dot", dot: true },
+      hash: "0bae5ff7ae17db8bc9530f8340c5cecf4dbc980ff892cde985384ceaa4280e9c",
+    },
     {
       file: "LongStates_liveness.dot",
       dump: { path: "LongStates.dot", dot: true },
-      hash: "TLC_LIVENESS",
+      hash: "cac583d242f397ebabbfc937b1b2a189096c0a074c4d51d571d1c006e7df9007",
     },
-    { file: "LongStates.dump", dump: { path: "LongStates.dump" }, hash: "TLC_PLAIN" },
+    {
+      file: "LongStates.dump",
+      dump: { path: "LongStates.dump" },
+      hash: "69c995ab52cca1e5b9f600ed06157b0b988213667959791c688a19105f5c1b1d",
+    },
   ])("passes a long $file as bytes, equal to TLC's", async (long) => {
     const contents = new Map<string, string | Uint8Array>();
     await dumpFixture("state-graph", "LongStates", long.dump, {
@@ -98,7 +106,9 @@ describe("check dumps the state graph like TLC's -dump", () => {
         .toString()
         .codePointAt(2 ** 20 - 1),
     ).toBe(0x1f600);
-    expect(createHash("sha256").update(content).digest("hex")).toBe("TLC_PAIRS");
+    expect(createHash("sha256").update(content).digest("hex")).toBe(
+      "fa8e4eee2b12afe92bcc1dc1395140fe1107ecac7275424c83fcf89a392de866",
+    );
   });
 
   it("fingerprints the states with the polynomial that -fp picks", async () => {
