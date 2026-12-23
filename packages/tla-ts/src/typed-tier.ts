@@ -7974,6 +7974,8 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
   switch (expression.kind) {
     case "Selection":
       return getWays(expression.expression, frame.scope);
+    case "Label":
+      return getWays(expression.body, frame.scope);
     case "Or": {
       const operands = expression.operands.map((operand) => getWays(operand, frame.scope));
       return counted(() => `(${operands.map((operand) => operand.emit()).join(" + ")})`);
@@ -7991,14 +7993,17 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       const bounds = compileBounds(program, expression.bounds, frame);
       const body = getWays(expression.body, bounds.scope);
       const total = getName(program, "t");
-      const isExists = expression.kind === "Exists";
+      if (expression.kind === "Exists") {
+        return counted(
+          () =>
+            `(() => { let ${total} = 0; ${bounds.getHeaders()} { ${total} += ${body.emit()}; } return ${total}; })()`,
+        );
+      }
+      // TLC runs the first element and then the rest from last to first, so an element after a false one can still fail.
+      const isFirst = getName(program, "f");
       return counted(
         () =>
-          `(() => { let ${total} = ${isExists ? 0 : 1}; ${bounds.getHeaders()} { ${
-            isExists
-              ? `${total} += ${body.emit()};`
-              : `${total} *= ${body.emit()}; if (${total} === 0) return 0;`
-          } } return ${total}; })()`,
+          `(() => { let ${total} = 1, ${isFirst} = true; ${bounds.getHeaders()} { ${total} *= ${body.emit()}; if (${isFirst} && ${total} === 0) return 0; ${isFirst} = false; } return ${total}; })()`,
       );
     }
     case "Let": {
@@ -8054,8 +8059,17 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       );
       return counted(() => expansion.apply(ways.emit));
     }
-    case "Case":
-      throw UNSUPPORTED;
+    case "Case": {
+      const arms = expression.arms.map((arm) => ({
+        condition: expectBool(compileValue(program, arm.condition, frame)),
+        body: getWays(arm.body, frame.scope),
+      }));
+      const other = expression.other && getWays(expression.other, frame.scope);
+      return counted(
+        () =>
+          `(${arms.map((arm) => `${arm.condition.emit()} ? ${arm.body.emit()} : `).join("")}${other ? other.emit() : "H.deopt()"})`,
+      );
+    }
     default:
       break;
   }
@@ -8322,7 +8336,6 @@ const compileStep = (
       return () => `{ ${expansion.declare()} ${body()} }`;
     }
     case "Forall": {
-      if (!isBranching(program, expression.body, frame.scope)) break;
       // TLC conjoins the body for each element, so it goes on once for each way the conjunction holds.
       return repeatStep(
         program,
@@ -8373,6 +8386,13 @@ const compileStep = (
         const consequent = continueWith(first.scope, [args[1]]);
         const alternative = compileStep(program, rest, primed, mode);
         return () => `if (${condition.emit()}) { ${consequent()} } else { ${alternative()} }`;
+      }
+      if (expression.operator === "=>") {
+        return repeatStep(
+          program,
+          compileWays(program, expression, frame),
+          compileStep(program, rest, primed, mode),
+        );
       }
       if (args.length === 2 && (expression.operator === "=" || expression.operator === "\\in")) {
         const index =
