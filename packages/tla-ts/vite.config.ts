@@ -106,6 +106,7 @@ export default defineConfig({
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
           exclude: [SLOW_TESTS],
+          env: { TZ: "UTC" },
           testTimeout: 30_000,
         },
       },
@@ -113,6 +114,7 @@ export default defineConfig({
         test: {
           name: "slow",
           include: [SLOW_TESTS],
+          env: { TZ: "UTC" },
           hookTimeout: 600_000,
           testTimeout: 900_000,
         },

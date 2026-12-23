@@ -1883,7 +1883,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
         chargeIsFinite(coverage, element),
       );
       if (isEveryFinite !== undefined) return isEveryFinite;
-      const elements = toFiniteSet(set.base).elements;
+      const elements = getStreamedElements(set.base);
       const enumerator = createEnumerator(coverage, set.base, elements.length, false);
       for (let index = 0; index < elements.length; index++) {
         enumerator.next();
