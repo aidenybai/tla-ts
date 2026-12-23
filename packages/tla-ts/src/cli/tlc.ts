@@ -276,7 +276,6 @@ const createMetadir = (args: TlcArguments) => {
   return directory;
 };
 
-/** A check that stopped once the states of its endless classes passed their limit. */
 interface EndlessRun {
   growths: ReadonlyMap<string, string>;
   states: number;
@@ -375,7 +374,6 @@ const checkSpec = async (
     compiled === undefined ? undefined : (await import("./typescript")).isLimitStop;
   const isLoweredStop =
     compiled?.isLowered === true ? (await import("./typescript")).isLoweredStop : undefined;
-  // A run that shows its states or goes on past a violation has output that a check without the class wouldn't repeat.
   const endless =
     compiled?.endlessClasses?.isDroppable === true &&
     args.invariants.length === 0 &&
@@ -816,9 +814,12 @@ const checkSpec = async (
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      return !result.violation?.hasReportedThrow &&
-        stopMessage !== undefined &&
-        isLimitStop?.(stopMessage) === true
+      const isCutShort =
+        result.status === "success" && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
+      return isCutShort ||
+        (!result.violation?.hasReportedThrow &&
+          stopMessage !== undefined &&
+          isLimitStop?.(stopMessage) === true)
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
@@ -1068,9 +1069,9 @@ export const checkSpecs = async (
               : checkFile(
                   isLowerable,
                   new Map(
-                    [...status.growths].map(([name, growth]) => [
-                      name,
-                      { growth, states: status.states },
+                    Array.from(status.growths, (entry) => [
+                      entry[0],
+                      { growth: entry[1], states: status.states },
                     ]),
                   ),
                 );

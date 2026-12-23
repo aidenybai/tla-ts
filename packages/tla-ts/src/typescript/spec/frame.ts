@@ -4345,12 +4345,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return reason === undefined;
   });
   const called = callable.filter((definition) => !isPartlyChecked(definition));
+  const growths = new Map<ts.Node, string>(
+    instanceMethods.flatMap((method) => {
+      const growth = getEndlessGrowth(method.node);
+      return growth === undefined ? [] : [[method.node, growth] as const];
+    }),
+  );
   for (const [name, endless] of options.endlessInstances ?? []) {
-    const shown = callable
-      .filter((definition) => definition.method?.instance.name === name)
-      .map(getShownName);
+    const methods = callable.filter((definition) => definition.method?.instance.name === name);
+    const growing = methods.filter((definition) => growths.has(definition.node));
+    const others = methods.filter((definition) => !growths.has(definition.node));
     notes.push(
-      `tla-ts checked only the first ${endless.states.toLocaleString("en-US")} states of ${name}: ${endless.growth}, so its states never end. It called ${shown.join(", ")} only in those states`,
+      `tla-ts checked only the first ${endless.states.toLocaleString("en-US")} states of ${name}: ${endless.growth}, so its states never end. It called ${others.length === 0 ? "" : `${others.map(getShownName).join(", ")} on every new instance but not in every later state, and `}${growing.map(getShownName).join(", ")} in only some states, so it may have missed a fault`,
     );
   }
   for (const [type, trees] of domainRows) {
@@ -4807,6 +4813,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       runner: constructor.runner,
     });
   }
+  const endlessGrowths = new Map(
+    instances.flatMap((instance) => {
+      const found = called.find(
+        (definition) => definition.method?.instance === instance && growths.has(definition.node),
+      );
+      return found === undefined
+        ? []
+        : [[instance.name, `${getShownName(found)} ${growths.get(found.node)}`] as const];
+    }),
+  );
   return {
     kind: "framed" as const,
     isScript: called.length === 0,
@@ -4851,18 +4867,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
     endlessCount: endlessText,
-    steppedInstances: new Set(steps.flatMap((definition) => definition.method?.instance.name ?? [])),
-    endlessGrowths: new Map(
-      instances.flatMap((instance) => {
-        const growths = called.flatMap((definition) => {
-          const method = instanceMethods.find(
-            (candidate) => candidate.instance === instance && candidate.node === definition.node,
-          );
-          const growth = method && getEndlessGrowth(method.node);
-          return growth === undefined ? [] : [`${getShownName(definition)} ${growth}`];
-        });
-        return growths.length === 0 ? [] : [[instance.name, growths[0]] as const];
-      }),
+    endlessGrowths,
+    endlessMethods: new Set(
+      called.flatMap((definition) => (growths.has(definition.node) ? [definition.name] : [])),
     ),
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),

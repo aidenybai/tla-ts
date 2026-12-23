@@ -60,6 +60,10 @@ describe("getEndlessGrowth", () => {
       "a setter",
       "#count = 0; set count(value: number) {} get count() { return 0; } next() { this.count++; }",
     ],
+    [
+      "a push onto a field that may hold no array",
+      "count = 0; items = getItems(); next() { this.count++; this.items.push(1); }",
+    ],
     ["a static field", "static count = 0; next() { this.count++; }"],
     [
       "a constructor that writes the field",

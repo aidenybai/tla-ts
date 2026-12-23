@@ -89,7 +89,6 @@ const getFieldGrowth = (
 
 const hasDecorator = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.Decorator);
 
-// Whether building an instance leaves names as the class writes them, and leaves no code that could write them later.
 const isBuiltInPlace = (statement: ts.ClassLikeDeclaration, names: ReadonlySet<string>) => {
   const isUntouched = (node: ts.Node, isNested: boolean): boolean => {
     if (node.kind === ts.SyntaxKind.ThisKeyword) {
@@ -118,7 +117,30 @@ const isBuiltInPlace = (statement: ts.ClassLikeDeclaration, names: ReadonlySet<s
   );
 };
 
-/** What each call of a method does to its instance, where the source proves that calls of it alone never repeat a state. */
+const isDeclaredToGrow = (statement: ts.ClassLikeDeclaration, growth: FieldGrowth) => {
+  const declared = statement.members.filter(
+    (member) =>
+      member.name !== undefined &&
+      (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name)) &&
+      member.name.text === growth.field &&
+      !hasModifier(member, ts.SyntaxKind.StaticKeyword),
+  );
+  const field = declared.at(0);
+  return (
+    declared.length === 1 &&
+    field !== undefined &&
+    ts.isPropertyDeclaration(field) &&
+    !hasDecorator(field) &&
+    !hasModifier(field, ts.SyntaxKind.AccessorKeyword) &&
+    !hasModifier(field, ts.SyntaxKind.DeclareKeyword) &&
+    field.initializer !== undefined &&
+    (growth.change === "longer"
+      ? ts.isArrayLiteralExpression(field.initializer)
+      : getIntegerValue(field.initializer) !== undefined)
+  );
+};
+
+/** What each call of a method does to its instance, where the source proves that no call throws and that calls of it alone never repeat a state. */
 export const getEndlessGrowth = (method: InstanceMethod): string | undefined => {
   const statement = method.parent;
   if (
@@ -165,26 +187,9 @@ export const getEndlessGrowth = (method: InstanceMethod): string | undefined => 
   const first = growths.find((growth) =>
     growths.every((other) => other.field !== growth.field || other.change === growth.change),
   );
-  if (first === undefined) return undefined;
-  const declared = statement.members.filter(
-    (member) =>
-      member.name !== undefined &&
-      (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name)) &&
-      member.name.text === first.field &&
-      !hasModifier(member, ts.SyntaxKind.StaticKeyword),
-  );
-  const field = declared.at(0);
-  return declared.length === 1 &&
-    field !== undefined &&
-    ts.isPropertyDeclaration(field) &&
-    !hasDecorator(field) &&
-    !hasModifier(field, ts.SyntaxKind.AccessorKeyword) &&
-    !hasModifier(field, ts.SyntaxKind.DeclareKeyword) &&
-    field.initializer !== undefined &&
-    (first.change === "longer"
-      ? ts.isArrayLiteralExpression(field.initializer)
-      : getIntegerValue(field.initializer) !== undefined) &&
-    isBuiltInPlace(statement, new Set([first.field, method.name.text]))
+  return first !== undefined &&
+    growths.every((growth) => isDeclaredToGrow(statement, growth)) &&
+    isBuiltInPlace(statement, new Set([method.name.text, ...growths.map((growth) => growth.field)]))
     ? `makes ${first.field} ${first.change} at each call`
     : undefined;
 };

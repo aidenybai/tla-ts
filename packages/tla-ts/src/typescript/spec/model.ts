@@ -62,7 +62,7 @@ import { getDocumentedErrors } from "./tags";
 export interface EndlessClasses {
   stop: string;
   growths: ReadonlyMap<string, string>;
-  /** Whether only the classes' own methods are checked in the states, so a check without them loses no other result. */
+  /** Whether a check without the classes loses no other result. */
   isDroppable: boolean;
 }
 
@@ -2382,6 +2382,25 @@ const planModel = (
       ? undefined
       : `${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`;
   };
+  const isEndless =
+    today.endlessGrowths.size > 0 &&
+    !(
+      options.isBounded === true ||
+      options.isService === true ||
+      isMounting ||
+      today.endlessCount !== undefined ||
+      config.constraints.length > 0 ||
+      config.actionConstraints.length > 0 ||
+      config.view !== undefined
+    );
+  const growthDue = getFreeName("IsGrowthDue");
+  if (isEndless) {
+    steps.push(
+      `${growthDue} == TLCGet("level") > 1 \\/ TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ TLCGet("diameter") = 1`,
+    );
+  }
+  const getGrowthGuard = (name: string) =>
+    isEndless && today.endlessMethods.has(name) ? `${growthDue} /\\ ` : "";
   const serviceActions: string[] = [];
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
@@ -2414,7 +2433,7 @@ const planModel = (
               `${name}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail" THEN ${step}(a) ELSE IF n.w THEN {n.m} ELSE {}`,
           );
     steps.push(
-      `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
+      `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getGrowthGuard(action)}${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
     );
   }
   const addCheckedFunction = (name: string, bounds: Bound[]) => {
@@ -2588,7 +2607,7 @@ const planModel = (
     const names = boundNames(bounds);
     const step = defineCheck(name, kind, bounds);
     steps.push(
-      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${variable}' \\in ${step(variable, names)}`,
+      `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${variable}' \\in ${step(variable, names)}`,
     );
     const location = module.location;
     const applied: Expression =
@@ -3268,33 +3287,20 @@ const planModel = (
     );
   }
   const endlessInstances = getFreeName("EndlessInstances");
-  const isSearchBounded =
-    options.isBounded === true ||
-    options.isService === true ||
-    isMounting ||
-    today.endlessCount !== undefined ||
-    config.constraints.length > 0 ||
-    config.actionConstraints.length > 0 ||
-    config.view !== undefined;
-  const endlessClasses: EndlessClasses | undefined =
-    today.endlessGrowths.size === 0 || isSearchBounded
-      ? undefined
-      : {
-          stop: `tla-ts can't check every state of ${[...today.endlessGrowths.keys()].join(" or ")}: ${[...today.endlessGrowths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${ENDLESS_INSTANCE_STATES.toLocaleString("en-US")} of them`,
-          growths: today.endlessGrowths,
-          isDroppable:
-            config.properties.length === 0 &&
-            [...config.invariants, ...laterInvariants].every((name) =>
-              today.methods.has(bindings.get(name) ?? ""),
-            ),
-        };
+  const endlessClasses: EndlessClasses | undefined = !isEndless
+    ? undefined
+    : {
+        stop: `tla-ts can't check every state of ${[...today.endlessGrowths.keys()].join(" or ")}: ${[...today.endlessGrowths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${ENDLESS_INSTANCE_STATES.toLocaleString("en-US")} of them`,
+        growths: today.endlessGrowths,
+        isDroppable:
+          config.properties.length === 0 &&
+          [...config.invariants, ...laterInvariants].every((name) =>
+            today.methods.has(bindings.get(name) ?? ""),
+          ),
+      };
   if (endlessClasses !== undefined) {
-    // The check of an initial state calls each method that returns a value, and only the state's expansion calls one that returns nothing.
-    const isExpansionDue = [...today.endlessGrowths.keys()].some((name) =>
-      today.steppedInstances.has(name),
-    );
     steps.push(
-      `${endlessInstances} == ${isExpansionDue ? 'TLCGet("level") <= 2 \\/ ' : ""}TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ Assert(FALSE, ${JSON.stringify(endlessClasses.stop)})`,
+      `${endlessInstances} == TLCGet("level") <= 2 \\/ TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ Assert(FALSE, ${JSON.stringify(endlessClasses.stop)})`,
     );
   }
   const refinementConstants = [...new Set(preparedRefinements.flatMap((ref) => ref.constants))];

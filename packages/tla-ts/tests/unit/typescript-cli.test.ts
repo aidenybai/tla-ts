@@ -1785,18 +1785,18 @@ export const isValid = (at: Date) => {
         [
           "counts",
           COUNTER,
-          "Counter: Counter.increment makes count larger at each call, so its states never end. It called Counter.increment, Counter.reset only in those states",
+          "Counter: Counter.increment makes count larger at each call, so its states never end. It called Counter.reset on every new instance but not in every later state, and Counter.increment in only some states, so it may have missed a fault",
         ],
         [
           "pushes",
           LOG,
-          "Log: Log.add makes #lines longer at each call, so its states never end. It called Log.add, Log.getLength only in those states",
+          "Log: Log.add makes #lines longer at each call, so its states never end. It called Log.getLength on every new instance but not in every later state, and Log.add in only some states, so it may have missed a fault",
         ],
       ];
 
       it.each(cases)("says so where it %s, and checks the other export", (_verb, source, note) => {
         const result = check(`${source}${HALF.replace("WRONG", "false")}`);
-        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect([result.status, result.stderr]).toEqual([75, ""]);
         expect(result.stdout).toMatch(/^tla-ts checked only the first 1,\d{3} states of /m);
         expect(result.stdout).toContain(` states of ${note}\n`);
         expect(result.stdout).toContain("Model checking completed. No error has been found.");
@@ -1818,9 +1818,27 @@ export const isValid = (at: Date) => {
         const result = check(
           `let start!: 0 | 1 | 2;\nif (start === 2) process.exit();\n${COUNTER}${HALF.replace("WRONG", "false")}`,
         );
-        expect(result.status).toBe(0);
+        expect(result.status).toBe(75);
         expect(result.stdout).toContain(" states of Counter: Counter.increment makes count larger");
         expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      });
+
+      it("doesn't pass a class whose fault needs more states than the limit", () => {
+        const result = check(`export class Counter {
+  private count = 0;
+  private names: { [count: number]: string } = {};
+  increment(): void {
+    this.count += 1;
+  }
+  getLength(): number {
+    return this.count === 5000 ? this.names[this.count].length : 0;
+  }
+}
+${HALF.replace("WRONG", "false")}`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "It called Counter.getLength on every new instance but not in every later state, and Counter.increment in only some states, so it may have missed a fault\n",
+        );
       });
 
       it("exits with an error where the module exports nothing else", () => {
@@ -1851,33 +1869,48 @@ export const isValid = (at: Date) => {
       it.each([
         ["returns a value", "number", "return this.names[this.start + step].length;"],
         ["returns nothing", "void", "this.last = this.names[this.start + step].length;"],
-      ])(
-        "tries each first call of a method that %s, past the limit",
-        (_title, returned, body) => {
-          const starts = Array.from({ length: 40 }, (_value, index) => index).join(" | ");
-          const steps = Array.from({ length: 41 }, (_value, index) => index).join(" | ");
-          const result = check(`export class Reader {
+      ])("tries each first call of a method that %s, past the limit", (_title, returned, body) => {
+        const digits = Array.from({ length: 16 }, (_value, index) => index).join(" | ");
+        const result = check(`export class Reader {
   private steps: number[] = [];
   private last = 0;
-  private names = Array.from({ length: 79 }, () => "a");
+  private names = ["a", "b", "c", "d", "e", "f", "g"];
   private start: number;
-  constructor(start: ${starts}) {
+  constructor(start: 0 | 1 | 2 | 3 | 4 | 5) {
     this.start = start;
   }
-  add(step: ${steps}): this {
-    this.steps.push(step);
+  add(high: ${digits}, low: ${digits}): this {
+    this.steps.push(high, low);
     return this;
   }
-  read(step: ${steps}): ${returned} {
+  read(step: 0 | 1 | 2): ${returned} {
     ${body}
   }
 }
 `);
-          expect(result.status).toBe(14);
-          expect(result.stdout).toContain('arguments |-> <<40>>');
-          expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
-        },
-      );
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain("start |-> 5");
+      });
+
+      it("shows the calls that lead to a fault found past the limit", () => {
+        const digits = Array.from({ length: 32 }, (_value, index) => index).join(" | ");
+        const result = check(`export class Reader {
+  private steps: number[] = [];
+  private names = ["a"];
+  read(): number {
+    return this.names[this.steps.length].length;
+  }
+  add(high: ${digits}, low: ${digits}): this {
+    this.steps.push(high, low);
+    return this;
+  }
+}
+`);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain("State 2: <Reader_add line ");
+      });
 
       it("stops at the same state with one worker and with four", () => {
         const source = `export class Grid {
@@ -1893,7 +1926,9 @@ export const isValid = (at: Date) => {
 ${HALF.replace("WRONG", "false")}`;
         const getNote = (workers: string) =>
           /^tla-ts checked only .*$/m.exec(check(source, ["-workers", workers]).stdout)?.[0];
-        expect(getNote("1")).toContain("states of Grid: Grid.move makes across larger");
+        expect(getNote("1")).toMatch(
+          /states of Grid: Grid\.move makes across larger at each call, so its states never end\. It called Grid\.move, Grid\.climb in only some states, so it may have missed a fault$/,
+        );
         expect(getNote("4")).toBe(getNote("1"));
       });
 
