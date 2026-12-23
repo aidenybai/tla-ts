@@ -682,3 +682,19 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
     expect(await getNextCoverage(expression)).toEqual(expected);
   });
 });
+
+describe("check names the Java class of CommunityModules in a Json error when its jar is on the class path, as TLC does", () => {
+  it.each([
+    [["Json"], "overrides"],
+    [[], "module"],
+  ])("with the overrides %j", async (overriddenModules, javaPackage) => {
+    const result = await check({
+      source: "---- MODULE M ----\nEXTENDS Json\nASSUME ToJsonArray(1) = TRUE\n====",
+      config: "",
+      overriddenModules: new Set(overriddenModules),
+    });
+    expect(result.violation?.message).toContain(
+      `StringValue tlc2.${javaPackage}.Json.toJsonArray(tlc2.value.IValue) throws java.io.IOException,`,
+    );
+  });
+});

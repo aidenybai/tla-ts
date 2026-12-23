@@ -1817,7 +1817,13 @@ export const createEnvironment = (
   const addStandardModule = (name: string): Symbols | undefined => {
     const cached = standardExports.get(name);
     if (cached) return cached;
-    const operators = getStandardOperators(name, print, runtime, options.files);
+    const operators = getStandardOperators(
+      name,
+      print,
+      runtime,
+      options.files,
+      options.overriddenModules,
+    );
     if (!operators) return undefined;
     for (const dependency of STANDARD_DEPENDENCIES.get(name) ?? []) addStandardModule(dependency);
     const exported: Symbols = new Map();
