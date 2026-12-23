@@ -5555,6 +5555,11 @@ const getEnumeratedDomain = (domain: Value) => {
   return elements;
 };
 
+const getChargedDomain = (domain: Value) => {
+  const charged = getChargedSet(domain);
+  return charged ? getFunctionDomain(toArgumentSet(domain, charged)) : getEnumeratedDomain(domain);
+};
+
 const openProductParts = (stream: ProductStream | ChargedProductStream) => {
   const value = stream.set;
   if (value.kind === "RecordSet") return value.sets.length;
@@ -5562,7 +5567,10 @@ const openProductParts = (stream: ProductStream | ChargedProductStream) => {
   if (isOverriddenSet(value.domain)) {
     throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
   }
-  stream.domain = getEnumeratedDomain(value.domain);
+  stream.domain =
+    stream.kind === "ChargedProduct"
+      ? getChargedDomain(value.domain)
+      : getEnumeratedDomain(value.domain);
   if ((stream.domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
     throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
   }
@@ -5847,7 +5855,7 @@ interface ChargedProductStream {
 
 interface ChargedUnionStream {
   kind: "ChargedUnion";
-  node: number;
+  node: number | undefined;
   left: ChargedStream;
   right: ChargedStream;
 }
@@ -5868,7 +5876,7 @@ interface ChargedFilterStream {
 
 interface ChargedUnionedStream {
   kind: "ChargedUnioned";
-  node: number;
+  node: number | undefined;
   union: UnionValue;
   base: ChargedStream;
   part: ChargedStream | undefined;
@@ -5902,22 +5910,66 @@ export const getValueNode = (charges: ChargeTable, value: Value) => {
   }
 };
 
-const isCostedProduct = (charges: ChargeTable, value: CartesianProduct) =>
-  getValueNode(charges, value) !== undefined || value.cost?.charges !== undefined;
+const hasUnsizedOperation = (value: Value): boolean => {
+  if (typeof value !== "object") return false;
+  switch (value.kind) {
+    case "SetOperation":
+      return (
+        !isKeptLikeTlc(value) &&
+        (value.operator !== "\\cup" ||
+          hasUnsizedOperation(value.left) ||
+          hasUnsizedOperation(value.right))
+      );
+    case "Union":
+      return (
+        !isKeptLikeTlc(value) &&
+        (isEnumeratedSet(value.base)
+          ? value.base.elements.some(hasUnsizedOperation)
+          : typeof value.base === "object" &&
+            (value.base.kind === "SetOperation" || hasUnsizedOperation(value.base)))
+      );
+    case "FunctionSet":
+    case "RecordSet":
+    case "ProductSet":
+      return value.isCached !== true && !value.enumerated && hasUnsizedComponent(value);
+    default:
+      return false;
+  }
+};
+
+const hasUnsizedComponent = (value: CartesianProduct) =>
+  value.kind === "FunctionSet"
+    ? hasUnsizedOperation(value.domain) || hasUnsizedOperation(value.range)
+    : (value.kind === "RecordSet" ? value.sets : value.factors).some(hasUnsizedOperation);
+
+const getStreamableProduct = (value: ObjectValue) =>
+  isCartesianProduct(value) && (isPredicatedProduct(value) || hasUnsizedOperation(value))
+    ? value
+    : undefined;
 
 const getChargedProduct = (charges: ChargeTable, value: Value) => {
-  if (typeof value !== "object") return undefined;
-  const product = getPredicatedProduct(value);
-  if (product === undefined) return undefined;
+  const product = typeof value === "object" ? getStreamableProduct(value) : undefined;
+  return product && hasChargedParts(charges, product) ? product : undefined;
+};
+
+const hasChargedParts = (charges: ChargeTable, product: CartesianProduct) => {
   if (product.kind === "FunctionSet") {
-    return isChargedPart(charges, product.range) ? product : undefined;
+    return isChargedPart(charges, product.range);
   }
   const sets = product.kind === "RecordSet" ? product.sets : product.factors;
   for (let index = 0; index < sets.length; index++) {
-    if (!isChargedPart(charges, sets[index])) return undefined;
+    if (!isChargedPart(charges, sets[index])) return false;
   }
-  return product;
+  return true;
 };
+
+const isDrawnProduct = (charges: ChargeTable, value: Value): value is CartesianProduct =>
+  typeof value === "object" &&
+  isCartesianProduct(value) &&
+  value.isCached !== true &&
+  !value.enumerated &&
+  isCostedSet(charges, value) &&
+  hasChargedParts(charges, value);
 
 export const getDrawnSet = (value: SetOperationValue) =>
   value.operator === "\\" || isTlcEnumerable(value.left) ? value.left : value.right;
@@ -5929,10 +5981,12 @@ const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boo
   if (isKeptLikeTlc(value)) return false;
   if (value.operator !== "\\cup") {
     const drawn = getDrawnSet(value);
-    return isTlcEnumerable(drawn) && isChargedPart(charges, drawn);
+    return (
+      isTlcEnumerable(drawn) && (isDrawnProduct(charges, drawn) || isChargedPart(charges, drawn))
+    );
   }
   return (
-    getValueNode(charges, value) !== undefined &&
+    isCostedSet(charges, value) &&
     isTlcEnumerable(value.left) &&
     isTlcEnumerable(value.right) &&
     !isBeyondSetBound(value.left) &&
@@ -5944,7 +5998,7 @@ const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boo
 
 const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
   if (isKeptLikeTlc(value)) return false;
-  if (getValueNode(charges, value) === undefined || !isTlcEnumerable(value.base)) return false;
+  if (!isCostedSet(charges, value) || !isTlcEnumerable(value.base)) return false;
   if (!isEnumeratedSet(value.base)) return isChargedPart(charges, value.base);
   const sets = value.base.elements;
   for (let index = 0; index < sets.length; index++) {
@@ -5964,7 +6018,7 @@ const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (value.kind !== "FunctionSet" && value.kind !== "RecordSet" && value.kind !== "ProductSet") {
     return true;
   }
-  return !isCostedProduct(charges, value) || getChargedProduct(charges, value) !== undefined;
+  return !isCostedSet(charges, value) || getChargedProduct(charges, value) !== undefined;
 };
 
 const isChargedBase = (charges: ChargeTable, value: Value) =>
@@ -6030,14 +6084,20 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
     const drawn = getDrawnSet(value);
     const stream: ChargedSelectedStream = {
       kind: "ChargedSelected",
-      base: openChargedPart(charges, drawn),
+      base: isDrawnProduct(charges, drawn)
+        ? openChargedProduct(charges, drawn, getValueNode(charges, drawn))
+        : openChargedPart(charges, drawn),
       other: drawn === value.left ? value.right : value.left,
       isIntersection: value.operator === "\\cap",
     };
     sets?.pop();
     return stream;
   }
-  if (node !== undefined && typeof value === "object" && value.kind === "SetOperation") {
+  if (
+    typeof value === "object" &&
+    value.kind === "SetOperation" &&
+    (node !== undefined || isChargedOperation(charges, value))
+  ) {
     sets?.push(value);
     const stream: ChargedUnionStream = {
       kind: "ChargedUnion",
@@ -6048,20 +6108,15 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
     sets?.pop();
     return stream;
   }
-  if (
-    node !== undefined &&
-    typeof value === "object" &&
-    value.kind === "Union" &&
-    isChargedUnion(charges, value)
-  ) {
+  if (typeof value === "object" && value.kind === "Union" && isChargedUnion(charges, value)) {
     sets?.push(value);
     const base = openChargedPart(charges, value.base);
     const part = openNextChargedUnionPart(charges, value, base, 0);
     sets?.pop();
     return { kind: "ChargedUnioned", node, union: value, base, part };
   }
-  const product = typeof value === "object" ? getPredicatedProduct(value) : undefined;
-  if (product !== undefined && isCostedProduct(charges, product)) {
+  const product = typeof value === "object" ? getStreamableProduct(value) : undefined;
+  if (product !== undefined && isCostedSet(charges, product)) {
     sets?.push(product);
     const stream = openChargedProduct(charges, product, node);
     sets?.pop();
@@ -6220,7 +6275,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
       );
     }
     case "ChargedUnion":
-      charges.secondary[stream.node]++;
+      if (stream.node !== undefined) charges.secondary[stream.node]++;
       return (
         getNextChargedElement(charges, stream.left) ?? getNextChargedElement(charges, stream.right)
       );
@@ -6271,7 +6326,7 @@ const getNextUnionedElement = (
     }
     if (stream.part !== undefined) frames++;
   }
-  charges.secondary[stream.node] += frames;
+  if (stream.node !== undefined) charges.secondary[stream.node] += frames;
   return element;
 };
 
@@ -6325,7 +6380,7 @@ const openChargedStream = (charges: ChargeTable, value: Value) => {
         : value.kind === "Union"
           ? isChargedUnion(charges, value)
           : isCartesianProduct(value) &&
-            isCostedProduct(charges, value) &&
+            isCostedSet(charges, value) &&
             getChargedProduct(charges, value) !== undefined;
   return hasStream ? openChargedPart(charges, value) : undefined;
 };
@@ -6408,7 +6463,7 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
         ? isChargedUnion(charges, value)
           ? value
           : undefined
-        : isCartesianProduct(value) && isCostedProduct(charges, value)
+        : isCartesianProduct(value) && isCostedSet(charges, value)
           ? getChargedProduct(charges, value)
           : undefined;
   if (drained === undefined) return undefined;
