@@ -1064,6 +1064,80 @@ registerHooks({
     });
   });
 
+  describe("runs a decorated class without fields as tsc compiles it in a project", () => {
+    const getRun = (options: string, source: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { ${options}, "module": "nodenext", "strict": true, "outDir": "out" } }\n`,
+      );
+      writeFileSync(join(directory, "part.ts"), "export interface Part {\n    size: number;\n}\n");
+      writeFileSync(join(directory, "main.ts"), source);
+      return runTscOutput(directory);
+    };
+    const getSource = (count: number) =>
+      `const names: string[] = [];\nconst register = (target: { name: string }, _context?: unknown): void => {\n    names.push(target.name);\n};\n@register\nclass Box {\n}\nif (names.length !== ${count} || names[0] !== new Box().constructor.name) {\n    throw new Error("names " + names.join());\n}\nexport {};\n`;
+
+    describe.each([
+      ["legacy decorators", '"target": "es2022", "experimentalDecorators": true'],
+      ["standard decorators", '"target": "es2022"'],
+      ["erasableSyntaxOnly", '"target": "es2022", "erasableSyntaxOnly": true'],
+    ])("with %s", (_name, options) => {
+      it("agrees with Node running tsc's output", () => {
+        const [node, cli] = getRun(options, getSource(1));
+        expect(node).toEqual([0, ""]);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = getRun(options, getSource(2));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: names Box");
+        expect(cli).toEqual(node);
+      });
+    });
+
+    it.each([
+      ["agrees", "Part", 0],
+      ["rejects another type", "Box", 1],
+    ])("loads an imported parameter type where module is commonjs: %s", (_name, type, status) => {
+      const directory = writeBundlerProject({
+        "package.json": "{}\n",
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "commonjs", "moduleResolution": "bundler", "target": "es2022", "strict": true, "outDir": "out", "experimentalDecorators": true, "emitDecoratorMetadata": true } }\n',
+        "part.ts": "export class Part {\n}\n",
+        "main.ts": `import { Part } from "./part.js";\nconst types: unknown[] = [];\nObject.assign(Reflect, {\n    metadata: (_key: string, value: unknown) => () => {\n        types.push(value);\n    }\n});\nconst register = (_target: object): void => { };\n@register\nclass Box {\n    constructor(part: Part) {\n        void part;\n    }\n}\nconst [parameters] = types as [unknown[]];\nif (parameters[0] !== ${type}) {\n    throw new Error("another type");\n}\n`,
+      });
+      const runs = runTscOutput(directory);
+      expect([runs[0][0], runs[1][0]]).toEqual([status, status]);
+      expect(runs.map((run) => `${run[1]}`.includes("Error: another type"))).toEqual([
+        status === 1,
+        status === 1,
+      ]);
+    });
+
+    describe.each([
+      ["a class", "", "class Part {\n}", "Part"],
+      ["a class with isolatedModules", ', "isolatedModules": true', "class Part {\n}", "Part"],
+      ["an imported interface", "", 'import { Part } from "./part.js";', "Object"],
+    ])("with emitDecoratorMetadata and a parameter of %s", (_name, option, part, written) => {
+      it.each([
+        ["agrees with Node running tsc's output", written, 0],
+        ["rejects another type", "Box", 1],
+      ])("%s", (_result, type, status) => {
+        const [node, cli] = getRun(
+          `"target": "es2022", "experimentalDecorators": true, "emitDecoratorMetadata": true${option}`,
+          `${part}\nconst types: unknown[] = [];\nObject.assign(Reflect, {\n    metadata: (_key: string, value: unknown) => () => {\n        types.push(value);\n    }\n});\nconst register = (_target: object): void => { };\n@register\nclass Box {\n    constructor(part: Part) {\n        void part;\n    }\n}\nconst [parameters] = types as [unknown[]];\nif (parameters[0] !== ${type}) {\n    throw new Error("another type");\n}\nexport {};\n`,
+        );
+        expect(node[0]).toBe(status);
+        expect(`${node[1]}`.includes("Error: another type")).toBe(status === 1);
+        expect(cli).toEqual(node);
+      });
+    });
+  });
+
   describe("runs an angle-bracket type assertion as tsc compiles it in a project", () => {
     const getRun = (file: "main.ts" | "lib.ts", expected: number) => {
       const directory = join(copyFixtures("passing"), "app");
