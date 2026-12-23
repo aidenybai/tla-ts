@@ -246561,21 +246561,133 @@ const STUDIES_17: NpmStudy[] = [
     example:
       'Tools that write ASCII-only CSS turn `.😀` into `.\\1F600`. The parser substituted a private-use character. The same error affects strings such as the attribute value in `[data-icon="\\1F600"]` and pseudo-class arguments. Nonzero escapes up to U+FFFF, such as `\\e9`, decode correctly outside the surrogate range. [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point) requires `\\1F600` to decode to U+1F600.',
     cause:
-      "`parseHex` read up to six hex digits but used `String.fromCharCode`, which keeps only the low 16 bits. The patch uses `String.fromCodePoint` and returns U+FFFD for values above U+10FFFF, as CSS Syntax requires. The renderer also threw on identifiers containing characters above U+FFFF. The patch fixes the index increment in `escapeIdentifier` so the renderer can still process the decoded selector.",
+      "`parseHex` read up to six hex digits but used `String.fromCharCode`, which keeps only the low 16 bits. The patch uses `String.fromCodePoint` and returns U+FFFD for values above U+10FFFF, as CSS Syntax requires. The renderer also threw on identifiers containing characters above U+FFFF. The patch fixes the index increment in `escapeIdentifier` so the renderer can still process the decoded selector.\n\nThe patch includes the [renderer fix](https://tla-ts.com/bugs/css-selector-parser-render-astral-identifier) and the [descendant separator fix](https://tla-ts.com/bugs/css-selector-parser-render-descendant-after-escape). Apply this patch once. The first space ends the hex escape and the second separates the two selectors.",
     action: "checkAstralEscape()",
     observation: "codePoint",
     actual: "f600",
     expected: "1f600",
     invariant: "escapesDecodeToTheirCodePoint",
     property:
-      "`checkAstralEscape` parses `.\\1F600 ` and stores the first code point of the class name in hex. `checkAstralLiteral` does the same for the selector that holds the character itself. `escapesDecodeToTheirCodePoint` requires `1f600`.",
+      "`checkAstralEscape` parses `.\\1F600 ` and stores the first code point of the class name in hex. `checkAstralLiteral` does the same for the selector that holds the character itself. `checkEscapedAncestor` renders `.\\1F600  .x` and parses it again. It checks the entire selector tree, including the descendant combinator, and reads the ancestor’s code point. `escapesDecodeToTheirCodePoint` requires `1f600`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ codePoint = ""\n\nState 2: <checkAstralEscape>\n/\\ tested = TRUE\n/\\ codePoint = "f600"',
     states: 2,
-    model:
-      'import { createParser } from "./module.js";\n\nlet tested = false;\nlet codePoint = "";\n\nconst readClassCodePoint = (selector: string) => {\n  const item = createParser()(selector).rules[0].items[0];\n  return item.type === "ClassName" ? (item.name.codePointAt(0) ?? 0).toString(16) : item.type;\n};\n\nexport const checkAstralEscape = () => {\n  tested = true;\n  codePoint = readClassCodePoint(".\\\\1F600 ");\n};\n\nexport const checkAstralLiteral = () => {\n  tested = true;\n  codePoint = readClassCodePoint("." + String.fromCodePoint(0x1f600));\n};\n\nexport const escapesDecodeToTheirCodePoint = () => !tested || codePoint === "1f600";',
-    patch:
-      "diff --git a/src/parser.ts b/src/parser.ts\nindex 182711d..0e89312 100644\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -266,7 +266,8 @@ export function createParser(\n             count++;\n         }\n         skipSingleWhitespace();\n-        return String.fromCharCode(parseInt(hex, 16));\n+        const codePoint = parseInt(hex, 16);\n+        return codePoint > 0x10ffff ? '\\ufffd' : String.fromCodePoint(codePoint);\n     }\n \n     /**\ndiff --git a/src/utils.ts b/src/utils.ts\nindex 3ef7d2b..9df692d 100644\n--- a/src/utils.ts\n+++ b/src/utils.ts\n@@ -105,7 +105,7 @@ export function escapeIdentifier(s: string) {\n             } else {\n                 let charCode = chr.charCodeAt(0);\n                 if ((charCode & 0xf800) === 0xd800) {\n-                    const extraCharCode = s.charCodeAt(i++);\n+                    const extraCharCode = s.charCodeAt(++i);\n                     if ((charCode & 0xfc00) !== 0xd800 || (extraCharCode & 0xfc00) !== 0xdc00) {\n                         throw Error('UCS-2(decode): illegal sequence');\n                     }\n",
+    model: `import { createParser, render } from "./module.js";
+
+let tested = false;
+let codePoint = "";
+
+const readClassCodePoint = (selector: string) => {
+  const item = createParser()(selector).rules[0].items[0];
+  return item.type === "ClassName" ? (item.name.codePointAt(0) ?? 0).toString(16) : item.type;
+};
+
+export const checkAstralEscape = () => {
+  tested = true;
+  codePoint = readClassCodePoint(".\\\\1F600 ");
+};
+
+export const checkAstralLiteral = () => {
+  tested = true;
+  codePoint = readClassCodePoint("." + String.fromCodePoint(0x1f600));
+};
+
+export const checkEscapedAncestor = () => {
+  tested = true;
+  const parse = createParser();
+  const css = render(parse(".\\\\1F600  .x"));
+  const rules = parse(css).rules;
+  const parent = rules[0];
+  const child = parent?.nestedRule;
+  const first = parent?.items[0];
+  const last = child?.items[0];
+  const matches =
+    rules.length === 1 &&
+    !parent.combinator &&
+    parent.items.length === 1 &&
+    first?.type === "ClassName" &&
+    first.name === String.fromCodePoint(0x1f600) &&
+    child !== undefined &&
+    !child.combinator &&
+    !child.nestedRule &&
+    child.items.length === 1 &&
+    last?.type === "ClassName" &&
+    last.name === "x";
+  codePoint = matches ? readClassCodePoint(css) : "wrong selector";
+};
+
+export const escapesDecodeToTheirCodePoint = () => !tested || codePoint === "1f600";
+`,
+    patch: `diff --git a/src/parser.ts b/src/parser.ts
+index 182711d..0e89312 100644
+--- a/src/parser.ts
++++ b/src/parser.ts
+@@ -266,7 +266,8 @@ export function createParser(
+             count++;
+         }
+         skipSingleWhitespace();
+-        return String.fromCharCode(parseInt(hex, 16));
++        const codePoint = parseInt(hex, 16);
++        return codePoint > 0x10ffff ? '\\ufffd' : String.fromCodePoint(codePoint);
+     }
+\x20
+     /**
+diff --git a/src/utils.ts b/src/utils.ts
+index 3ef7d2b..9df692d 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -105,7 +105,7 @@ export function escapeIdentifier(s: string) {
+             } else {
+                 let charCode = chr.charCodeAt(0);
+                 if ((charCode & 0xf800) === 0xd800) {
+-                    const extraCharCode = s.charCodeAt(i++);
++                    const extraCharCode = s.charCodeAt(++i);
+                     if ((charCode & 0xfc00) !== 0xd800 || (extraCharCode & 0xfc00) !== 0xdc00) {
+                         throw Error('UCS-2(decode): illegal sequence');
+                     }
+diff --git a/src/render.ts b/src/render.ts
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -1,5 +1,5 @@
+ import {AstEntity, AstNamespaceName, AstNoNamespace, AstSubstitution, AstWildcardNamespace} from './ast.js';
+-import {escapeIdentifier, escapeString} from './utils.js';
++import {escapeIdentifier, escapeString, isHex, maxHexLength} from './utils.js';
+\x20
+ const errorPrefix = \`css-selector-parser render error: \`;
+\x20
+@@ -12,6 +12,21 @@
+         return '|';
+     }
+     throw new Error(\`\${errorPrefix}Unknown namespace type: \${(namespace as {type: string}).type}.\`);
++}
++
++function endsWithHexEscape(value: string) {
++    let start = value.length;
++    while (value.length - start < maxHexLength && isHex(value.charAt(start - 1))) {
++        start--;
++    }
++    if (start === value.length) {
++        return false;
++    }
++    let backslashes = 0;
++    while (value.charAt(start - backslashes - 1) === '\\\\') {
++        backslashes++;
++    }
++    return backslashes % 2 === 1;
+ }
+\x20
+ function renderSubstitution(sub: AstSubstitution) {
+@@ -67,6 +82,9 @@
+             result += render(item);
+         }
+         if (nestedRule) {
++            if (!nestedRule.combinator && endsWithHexEscape(result)) {
++                result += ' ';
++            }
+             result += \` \${render(nestedRule)}\`;
+         }
+         return result;
+`,
   },
   {
     name: "css-selector-parser",
@@ -246592,21 +246704,113 @@ const STUDIES_17: NpmStudy[] = [
     example:
       "The [README](https://github.com/mdevils/css-selector-parser/blob/764df0c40a9df3d056ea1bde28ffbb3c163ffbdd/README.md#L18) promises two-way conversion between CSS selectors and syntax trees. `createParser()('.😀')` parses the class, but `render` throws on the resulting tree. A character such as `𝒳` also triggers the error in an ID, tag name, attribute name or string argument to a pseudo-class. The class `é` renders as `.\\e9`.",
     cause:
-      "`escapeIdentifier` writes non-ASCII characters as hex escapes. When it encountered a high surrogate, `s.charCodeAt(i++)` read that same surrogate again before advancing. The check for a low surrogate then failed for every valid pair. The patch advances first with `s.charCodeAt(++i)`.",
+      "`escapeIdentifier` writes non-ASCII characters as hex escapes. When it encountered a high surrogate, `s.charCodeAt(i++)` read that same surrogate again before advancing. The check for a low surrogate then failed for every valid pair. The patch advances first with `s.charCodeAt(++i)`.\n\nThe [rule renderer](https://github.com/mdevils/css-selector-parser/blob/764df0c40a9df3d056ea1bde28ffbb3c163ffbdd/src/render.ts#L61-L73) normally inserts one space before a descendant. A [hex escape](https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point) consumes that space. The patch includes the [separator fix](https://tla-ts.com/bugs/css-selector-parser-render-descendant-after-escape) to keep the descendant separate. To parse the escaped character as well, use the [combined parser patch](https://tla-ts.com/bugs/css-selector-parser-hex-escape-astral) on its own.",
     action: "checkAstralClass()",
     observation: "text",
     actual: "Error: UCS-2(decode): illegal sequence",
     expected: ".\\1f600",
     invariant: "classNamesRender",
     property:
-      "`checkAstralClass` renders a selector with one class named U+1F600 and stores the output or the error text. `checkLatinClass` does the same for a class named U+00E9. `classNamesRender` requires `.\\1f600` and `.\\e9`, respectively.",
+      "`checkAstralClass` renders a selector with one class named U+1F600 and stores the output or the error text. `checkLatinClass` does the same for a class named U+00E9. `classNamesRender` requires `.\\1f600` and `.\\e9`, respectively. `checkAstralAncestor` renders `.😀 .x`. The output needs two spaces after `1f600` so that `.x` still selects a descendant.",
     trace:
       'State 1: <Initial predicate>\n/\\ expected = ""\n/\\ text = ""\n\nState 2: <checkAstralClass>\n/\\ expected = ".\\\\1f600"\n/\\ text = "Error: UCS-2(decode): illegal sequence"',
-    states: 3,
-    model:
-      'import { ast, render } from "./module.js";\n\nlet expected = "";\nlet text = "";\n\nconst renderClass = (name: string) => {\n  try {\n    return render(ast.selector({ rules: [ast.rule({ items: [ast.className({ name })] })] }));\n  } catch (error) {\n    return String(error);\n  }\n};\n\nexport const checkAstralClass = () => {\n  expected = ".\\\\1f600";\n  text = renderClass(String.fromCodePoint(0x1f600));\n};\n\nexport const checkLatinClass = () => {\n  expected = ".\\\\e9";\n  text = renderClass(String.fromCodePoint(0xe9));\n};\n\nexport const classNamesRender = () => text === expected;\n',
-    patch:
-      "diff --git a/src/utils.ts b/src/utils.ts\nindex 3ef7d2b..9df692d 100644\n--- a/src/utils.ts\n+++ b/src/utils.ts\n@@ -105,7 +105,7 @@ export function escapeIdentifier(s: string) {\n             } else {\n                 let charCode = chr.charCodeAt(0);\n                 if ((charCode & 0xf800) === 0xd800) {\n-                    const extraCharCode = s.charCodeAt(i++);\n+                    const extraCharCode = s.charCodeAt(++i);\n                     if ((charCode & 0xfc00) !== 0xd800 || (extraCharCode & 0xfc00) !== 0xdc00) {\n                         throw Error('UCS-2(decode): illegal sequence');\n                     }\n",
+    states: 4,
+    model: `import { ast, render } from "./module.js";
+
+let expected = "";
+let text = "";
+
+const renderClass = (name: string) => {
+  try {
+    return render(ast.selector({ rules: [ast.rule({ items: [ast.className({ name })] })] }));
+  } catch (error) {
+    return String(error);
+  }
+};
+
+export const checkAstralClass = () => {
+  expected = ".\\\\1f600";
+  text = renderClass(String.fromCodePoint(0x1f600));
+};
+
+export const checkLatinClass = () => {
+  expected = ".\\\\e9";
+  text = renderClass(String.fromCodePoint(0xe9));
+};
+
+export const checkAstralAncestor = () => {
+  expected = ".\\\\1f600  .x";
+  const name = String.fromCodePoint(0x1f600);
+  try {
+    text = render(ast.selector({
+      rules: [ast.rule({
+        items: [ast.className({ name })],
+        nestedRule: ast.rule({ items: [ast.className({ name: "x" })] })
+      })]
+    }));
+  } catch (error) {
+    text = String(error);
+  }
+};
+
+export const classNamesRender = () => text === expected;
+`,
+    patch: `diff --git a/src/utils.ts b/src/utils.ts
+index 3ef7d2b..9df692d 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -105,7 +105,7 @@ export function escapeIdentifier(s: string) {
+             } else {
+                 let charCode = chr.charCodeAt(0);
+                 if ((charCode & 0xf800) === 0xd800) {
+-                    const extraCharCode = s.charCodeAt(i++);
++                    const extraCharCode = s.charCodeAt(++i);
+                     if ((charCode & 0xfc00) !== 0xd800 || (extraCharCode & 0xfc00) !== 0xdc00) {
+                         throw Error('UCS-2(decode): illegal sequence');
+                     }
+diff --git a/src/render.ts b/src/render.ts
+--- a/src/render.ts
++++ b/src/render.ts
+@@ -1,5 +1,5 @@
+ import {AstEntity, AstNamespaceName, AstNoNamespace, AstSubstitution, AstWildcardNamespace} from './ast.js';
+-import {escapeIdentifier, escapeString} from './utils.js';
++import {escapeIdentifier, escapeString, isHex, maxHexLength} from './utils.js';
+\x20
+ const errorPrefix = \`css-selector-parser render error: \`;
+\x20
+@@ -12,6 +12,21 @@
+         return '|';
+     }
+     throw new Error(\`\${errorPrefix}Unknown namespace type: \${(namespace as {type: string}).type}.\`);
++}
++
++function endsWithHexEscape(value: string) {
++    let start = value.length;
++    while (value.length - start < maxHexLength && isHex(value.charAt(start - 1))) {
++        start--;
++    }
++    if (start === value.length) {
++        return false;
++    }
++    let backslashes = 0;
++    while (value.charAt(start - backslashes - 1) === '\\\\') {
++        backslashes++;
++    }
++    return backslashes % 2 === 1;
+ }
+\x20
+ function renderSubstitution(sub: AstSubstitution) {
+@@ -67,6 +82,9 @@
+             result += render(item);
+         }
+         if (nestedRule) {
++            if (!nestedRule.combinator && endsWithHexEscape(result)) {
++                result += ' ';
++            }
+             result += \` \${render(nestedRule)}\`;
+         }
+         return result;
+`,
   },
   {
     name: "css-selector-parser",
