@@ -138,7 +138,11 @@ const proveModule = async (record: ModuleProofRecord): Promise<Result[]> => {
       ...(reason === undefined ? {} : { reason }),
     };
   });
-  if (!results.some((result) => isDifference(result.verdict))) return results;
+  if (
+    proved instanceof tlaTs.TlaError ||
+    !results.some((result) => isDifference(result.verdict))
+  )
+    return results;
   const printed = getObligationsById(path);
   const withBackends: Result[] = [];
   for (const [index, result] of results.entries()) {
