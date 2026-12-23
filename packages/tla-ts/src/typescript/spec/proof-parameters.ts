@@ -1,18 +1,22 @@
 import type { Definition } from "../../ast";
-import { createRecord } from "../../values";
+import { createRecord, createTuple, formatValue, type Value } from "../../values";
 import { createSummary } from "./proof-arrays";
 import { getExpressionReferences } from "./proof-expressions";
 import { createSymbolicNumber } from "./proof-family";
+import type { ArgumentShape, ShapedParts } from "./proof-shapes";
 import {
+  addSymbol,
+  createBooleanSymbol,
   createInteger,
   createSequence,
+  getChoiceText,
   getIntervalTerm,
   getSymbolic,
   type Interval,
+  type SymbolicChoice,
   type Symbols,
 } from "./proof-symbols";
-import type { Shape } from "./proof-shapes";
-import type { Summarize } from "./proof-trace";
+import { evaluateApart, type Summarize } from "./proof-trace";
 
 /** What the name of a lemma that converts an action's argument to JS.tla's value of it starts with. */
 export const CONVERTED = "JsConverted_";
@@ -65,24 +69,77 @@ LEMMA JsNumbersNext == \A p \in Seq(${INTEGERS}) : p # <<>> =>
     <2> QED BY <2>1, <1>3, <1>4, <1>5, JsNumbersCons
   <1> QED BY SMT, <1>1, <1>6, <1>7, <1>8, <1>9 DEF e`;
 
+/** The TLA+ value of shape that an action's parameter called name holds. */
+export const createArgument = (
+  symbols: Symbols,
+  shape: ArgumentShape,
+  name: string,
+  range: Interval,
+): Value => {
+  if (shape.kind === "integer") return createInteger(symbols, name);
+  if (shape.kind === "boolean") return createBooleanSymbol(symbols, name);
+  if (shape.kind === "array") return createSequenceArgument(symbols, name, range);
+  if (shape.kind === "choice") {
+    return addSymbol(symbols, {
+      kind: "Choice",
+      text: name,
+      subject: name,
+      options: shape.names.map((option) => ({ name: option, value: option })),
+    });
+  }
+  return shape.kind === "record"
+    ? createRecord(
+        shape.fields.map((field) => [
+          field.name,
+          createArgument(symbols, field.shape, `${name}.${field.name}`, range),
+        ]),
+      )
+    : createTuple(
+        shape.elements.map((element, index) =>
+          createArgument(symbols, element, `${name}[${index + 1}]`, range),
+        ),
+      );
+};
+
 /** The range of each integer in the parameter called name, and the facts that a proof takes of it. */
-export const getArgumentParts = (shape: Shape, name: string, range: Interval) => {
+export const getArgumentParts = (
+  shape: ArgumentShape,
+  name: string,
+  range: Interval,
+): ShapedParts => {
   if (shape.kind === "boolean") return { intervals: [], facts: [] };
   if (shape.kind === "integer") {
     return {
-      intervals: [[name, range] as const],
+      intervals: [[name, range]],
       facts: [`${name} \\in ${getIntervalTerm(range)}`],
     };
   }
-  const numbers = `${NUMBERS}(${name})`;
+  if (shape.kind === "choice") {
+    return {
+      intervals: [],
+      facts: [`${name} \\in {${shape.names.map((option) => formatValue(option)).join(", ")}}`],
+    };
+  }
+  if (shape.kind === "array") {
+    const numbers = `${NUMBERS}(${name})`;
+    return {
+      intervals: [[`Len(${numbers})`, { low: 0, high: Number.POSITIVE_INFINITY }]],
+      facts: [`${numbers} \\in Seq(JsInts)`, `Len(${numbers}) \\in Nat`],
+    };
+  }
+  const parts =
+    shape.kind === "record"
+      ? shape.fields.map((field) => getArgumentParts(field.shape, `${name}.${field.name}`, range))
+      : shape.elements.map((element, index) =>
+          getArgumentParts(element, `${name}[${index + 1}]`, range),
+        );
   return {
-    intervals: [[`Len(${numbers})`, { low: 0, high: Number.POSITIVE_INFINITY }] as const],
-    facts: [`${numbers} \\in Seq(JsInts)`, `Len(${numbers}) \\in Nat`],
+    intervals: parts.flatMap((part) => part.intervals),
+    facts: parts.flatMap((part) => part.facts),
   };
 };
 
-/** The arguments of an action that are sequences of integers, whose values a call reads only once a lemma converts them. */
-export const createSequenceArgument = (symbols: Symbols, name: string, range: Interval) =>
+const createSequenceArgument = (symbols: Symbols, name: string, range: Interval) =>
   createSequence(symbols, {
     source: name,
     size: `Len(${name})`,
@@ -93,6 +150,35 @@ export const createSequenceArgument = (symbols: Symbols, name: string, range: In
       facts: [],
     }),
   });
+
+/** Gives StringUnits of a string that is one of a few the units of each of them. */
+export const summarizeChoice: Summarize = (tracer, operator, args) => {
+  if (operator !== "StringUnits") return undefined;
+  const symbols = tracer.symbols;
+  const choice = getSymbolic(symbols, args[0]);
+  if (choice?.kind !== "Choice") return undefined;
+  const options = choice.options.map((option) => ({
+    name: option.name,
+    value: evaluateApart(tracer, operator, [option.value]),
+  }));
+  const units: SymbolicChoice = {
+    kind: "Choice",
+    text: `${operator}(${choice.text})`,
+    subject: choice.subject,
+    options,
+  };
+  const result = addSymbol(symbols, units);
+  symbols.reads.set(units.text, {
+    value: result,
+    facts: [getChoiceText(units)],
+    lemmas: [],
+    definitions: [],
+    closed: options.map(
+      (option) => `${operator}(${formatValue(option.name)}) = ${formatValue(option.value)}`,
+    ),
+  });
+  return createSummary(result, {});
+};
 
 /** Gives the calls that convert a sequence of integers to an array's elements their values. */
 export const summarizeConverted: Summarize = (tracer, operator, args) => {

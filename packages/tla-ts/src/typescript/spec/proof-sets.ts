@@ -230,6 +230,7 @@ const summarizeKeyIndex = (tracer: Tracer, args: readonly Value[]) => {
       facts: [`${position} \\in 1..${sequence.size}`],
       lemmas: ["JsKeyHeld"],
       definitions: [],
+      closed: [],
     });
   }
   const result = isHeld ? createInteger(symbols, position) : 0;

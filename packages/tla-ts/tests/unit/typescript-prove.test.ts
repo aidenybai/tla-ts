@@ -407,11 +407,11 @@ describe("tla tlapm proves a TypeScript file", () => {
   it("tells what it can't prove before it proves", () => {
     writeFileSync(
       join(directory, "loop.ts"),
-      "let count = 0;\nexport const grow = (limit: number) => {\n  while (count < limit) count += 2;\n};\nexport const isSmall = () => count < 10;\n",
+      "let count = 1;\nexport const double = (limit: number) => {\n  while (count < limit) count *= 2;\n};\nexport const isPositive = () => count > 0;\n",
     );
     const result = runTlapmIn(directory, ["loop.ts"]);
     expect(result.stderr).toBe(
-      "TlaTypeScriptError: loop.ts: grow runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet\n",
+      "TlaTypeScriptError: loop.ts: double runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet\n",
     );
     expect(result.stdout).toBe("");
     expect(result.status).not.toBe(0);

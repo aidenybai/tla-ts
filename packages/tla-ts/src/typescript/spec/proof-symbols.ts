@@ -4,6 +4,7 @@ import {
   createModelValue,
   createSet,
   createSortedFunction,
+  formatValue,
   getSequenceElements,
   setFunctionClass,
   valuesEqual,
@@ -58,6 +59,8 @@ export interface SequenceRead {
   lemmas: readonly string[];
   /** The definitions that the proof of both unfolds. */
   definitions: readonly string[];
+  /** The formulas about constants that the proof of both takes, which check() evaluates. */
+  closed: readonly string[];
 }
 
 /** A symbolic sequence: the elements of the sequence that source names but its last ones, then others. */
@@ -96,6 +99,20 @@ export interface SymbolicOpaque {
   isEmpty: Value | undefined;
 }
 
+interface ChoiceOption {
+  /** The string that the choice is of. */
+  name: string;
+  value: Value;
+}
+
+/** The value of one of a few options, whose name the term subject gives. */
+export interface SymbolicChoice {
+  kind: "Choice";
+  text: string;
+  subject: string;
+  options: readonly ChoiceOption[];
+}
+
 export type Symbolic =
   | SymbolicInteger
   | SymbolicBoolean
@@ -103,7 +120,8 @@ export type Symbolic =
   | SymbolicSequence
   | SymbolicProperties
   | SymbolicDigits
-  | SymbolicOpaque;
+  | SymbolicOpaque
+  | SymbolicChoice;
 
 export interface Interval {
   low: number;
@@ -564,7 +582,41 @@ const separateDigits = (symbols: Symbols, index: Value) => {
     facts: [`${text} # <<${LENGTH_UNITS.join(", ")}>>`],
     lemmas: ["JsArrayKeyUnnamed"],
     definitions: [],
+    closed: [],
   });
+};
+
+const writeChosen = (choice: SymbolicChoice, option: ChoiceOption) =>
+  `${choice.subject} = ${formatValue(option.name)}`;
+
+/** What the text of choice is by each of its options, as a formula. */
+export const getChoiceText = (choice: SymbolicChoice) =>
+  choice.options
+    .map(
+      (option) =>
+        `(${writeChosen(choice, option)} /\\ ${choice.text} = ${formatValue(option.value)})`,
+    )
+    .join(" \\/ ");
+
+const getChoiceEquality = (symbols: Symbols, choice: SymbolicChoice, other: Value): Value => {
+  const decisions = new Map(symbols.taken.map((decision) => [decision.text, decision.value]));
+  const isTaken = (option: ChoiceOption) => decisions.get(writeChosen(choice, option)) === true;
+  const chosen = choice.options.filter(isTaken);
+  const open =
+    chosen.length > 0
+      ? chosen
+      : choice.options.filter((option) => decisions.get(writeChosen(choice, option)) !== false);
+  const matching = open.filter((option) => valuesEqual(option.value, other));
+  if (matching.length === 0) return false;
+  return open.length === 1
+    ? true
+    : addSymbol(symbols, {
+        kind: "Boolean",
+        text: writeChosen(choice, matching[0]),
+        bounds: [],
+        variables: [],
+        opposite: undefined,
+      });
 };
 
 /** Whether left equals right: a boolean where the values settle it, else a symbolic boolean. */
@@ -574,6 +626,16 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
   const rightSymbolic = getSymbolic(symbols, right);
   if (leftSymbolic !== undefined || rightSymbolic !== undefined) {
     const kind = (leftSymbolic ?? rightSymbolic)?.kind;
+    if (leftSymbolic?.kind === "Choice" || rightSymbolic?.kind === "Choice") {
+      if (isSameValue(symbols, left, right)) return true;
+      if (leftSymbolic?.kind === "Choice" && rightSymbolic === undefined) {
+        return getChoiceEquality(symbols, leftSymbolic, right);
+      }
+      if (rightSymbolic?.kind === "Choice" && leftSymbolic === undefined) {
+        return getChoiceEquality(symbols, rightSymbolic, left);
+      }
+      throw new TlaTypeScriptError("tla-ts can't compare a choice with another symbolic value");
+    }
     if (kind === "Text") throw new TlaTypeScriptError("tla-ts can't compare the text of a symbol");
     if (leftSymbolic?.kind === "Opaque" || rightSymbolic?.kind === "Opaque") {
       if (isSameValue(symbols, left, right)) return true;
@@ -808,6 +870,12 @@ export const substituteValue = (
       ? symbol
       : addSymbol(symbols, { ...symbolic, source, size: rename(symbolic.size), added });
   };
+  const replaceChoice = (symbol: Value, symbolic: SymbolicChoice) => {
+    const text = rename(symbolic.text);
+    return text === symbolic.text
+      ? symbol
+      : addSymbol(symbols, { ...symbolic, text, subject: rename(symbolic.subject) });
+  };
   const replaceSymbol = (symbol: Value, symbolic: Symbolic): Value => {
     if (symbolic.kind === "Text") {
       const inner = substitute(symbolic.value);
@@ -832,6 +900,7 @@ export const substituteValue = (
     if (known !== undefined) return known;
     if (symbolic.kind === "Boolean") return replaceBoolean(symbol, symbolic);
     if (symbolic.kind === "Sequence") return replaceSequence(symbol, symbolic);
+    if (symbolic.kind === "Choice") return replaceChoice(symbol, symbolic);
     const text = rename(symbolic.text);
     return text === symbolic.text ? symbol : addSymbol(symbols, { ...symbolic, text });
   };
@@ -887,6 +956,9 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
         : leftSymbolic.text === rightSymbolic.text;
     }
     if (leftSymbolic.kind === "Opaque" && rightSymbolic.kind === "Opaque") {
+      return leftSymbolic.text === rightSymbolic.text;
+    }
+    if (leftSymbolic.kind === "Choice" && rightSymbolic.kind === "Choice") {
       return leftSymbolic.text === rightSymbolic.text;
     }
     if (leftSymbolic.kind === "Text" && rightSymbolic.kind === "Text") {

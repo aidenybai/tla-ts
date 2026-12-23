@@ -438,6 +438,7 @@ export const getStartReads = (places: Places) => [
             facts: [],
             lemmas: [`JsAtStart${places.index}`],
             definitions: [],
+            closed: [],
           },
         ] as const,
       ]
@@ -452,6 +453,7 @@ export const getStartReads = (places: Places) => [
               facts: [],
               lemmas: [],
               definitions: [getOperator(place)],
+              closed: [],
             },
           ] as const,
         ]
@@ -477,6 +479,7 @@ export const getNextReads = (
               facts: [],
               lemmas: [`JsAtNext${places.index}_${index + 1}`],
               definitions: [],
+              closed: [],
             },
           ] as const,
         ]
@@ -492,6 +495,7 @@ export const getNextReads = (
                 facts: [],
                 lemmas: ELEMENT_LEMMAS,
                 definitions: [],
+                closed: [],
               },
             ] as const,
           ]
@@ -507,6 +511,7 @@ export const getNextReads = (
                 facts: [],
                 lemmas: [],
                 definitions: [getOperator(place)],
+                closed: [],
               },
             ] as const,
           ]

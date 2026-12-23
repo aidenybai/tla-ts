@@ -32,6 +32,13 @@ import {
   type Symbols,
 } from "./proof-symbols";
 
+/** How many decisions a path took, ranges it assumed and terms it read by some point of its evaluation. */
+export interface PathProgress {
+  decisions: number;
+  assumed: number;
+  reads: number;
+}
+
 /** A call of a definition that an evaluation made, with the calls that its body made. */
 export interface TracedCall {
   operator: string;
@@ -42,6 +49,8 @@ export interface TracedCall {
   lemma: CallLemma | undefined;
   /** The callback that the call ran on each element of a symbolic sequence, where it did. */
   callback: Callback | undefined;
+  /** What the path had taken when the call returned. */
+  progress: PathProgress;
 }
 
 /** What a proof cites for the value of a call that it takes from lemmas. */
@@ -196,9 +205,15 @@ export const getOperatorText = (operators: readonly Operator[]) => {
     : undefined;
 };
 
+const getProgress = (symbols: Symbols): PathProgress => ({
+  decisions: symbols.taken.length,
+  assumed: symbols.assumed.length,
+  reads: symbols.reads.size,
+});
+
 /** Records a call and the calls that evaluateBody makes under it. */
 export const traceCall = (
-  stack: TracedCall[][],
+  tracer: Tracer,
   operator: string,
   args: readonly Value[],
   evaluateBody: () => Value,
@@ -210,11 +225,13 @@ export const traceCall = (
     calls: [],
     lemma: undefined,
     callback: undefined,
+    progress: getProgress(tracer.symbols),
   };
-  stack.at(-1)?.push(call);
-  stack.push(call.calls);
+  tracer.stack.at(-1)?.push(call);
+  tracer.stack.push(call.calls);
   call.result = evaluateBody();
-  stack.pop();
+  tracer.stack.pop();
+  call.progress = getProgress(tracer.symbols);
   return call.result;
 };
 
@@ -255,8 +272,8 @@ export const createTracer = (
         return known === undefined ? evaluateBody() : known.result;
       }
       const summary = summarize(tracer, operator, args, operators);
-      if (summary === undefined) return traceCall(stack, operator, args, evaluateBody);
-      calls.push({ operator, args, ...summary });
+      if (summary === undefined) return traceCall(tracer, operator, args, evaluateBody);
+      calls.push({ operator, args, ...summary, progress: getProgress(symbols) });
       return summary.result;
     },
   };
@@ -322,11 +339,13 @@ export const traceApart = <Traced>(tracer: Tracer, trace: () => Traced) => {
     reads: new Map(symbols.reads),
   };
   const stack = [...tracer.stack];
-  const traced = trace();
-  Object.assign(symbols, saved);
-  tracer.stack.length = 0;
-  tracer.stack.push(...stack);
-  return traced;
+  try {
+    return trace();
+  } finally {
+    Object.assign(symbols, saved);
+    tracer.stack.length = 0;
+    tracer.stack.push(...stack);
+  }
 };
 
 /** The value of operator on args, whose calls go to calls and not to the evaluation that asks for it. */

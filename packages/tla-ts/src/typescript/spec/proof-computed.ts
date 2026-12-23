@@ -36,6 +36,9 @@ export interface Computed {
   isRead: boolean;
   /** The named properties of a symbolic array before and after text, where text updates one of them. */
   named: NamedUpdate | undefined;
+  /** The operator that text applies, where it applies one, and the values of its arguments. */
+  operator: string | undefined;
+  operands: readonly Value[];
 }
 
 interface NamedUpdate {
@@ -212,6 +215,8 @@ const addComputed = (
     part,
     isRead: expression.kind === "FunctionApplication",
     named: expression.kind === "Except" ? getNamedUpdate(read[1], value, terms) : undefined,
+    operator: expression.kind === "Apply" ? expression.operator : undefined,
+    operands: read.slice(1),
   });
 };
 

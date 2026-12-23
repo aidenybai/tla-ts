@@ -80,6 +80,8 @@ export interface Terms {
   renamedHeaps: Map<Value, NamedHeap>;
   /** Each heap that a definition writes, by the definition's body. */
   heapsByBody: Map<string, NamedHeap>;
+  /** The names of the states that a definition writes, by the definition's body. */
+  statesByBody: Map<string, string[]>;
   /** The heaps that only earlier theorems name heaps over. */
   hiddenHeaps: ReadonlySet<Value>;
   /** The facts about the base state that the terms written since the last clear rely on. */
@@ -151,6 +153,7 @@ export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Te
     heaps,
     renamedHeaps: new Map(),
     heapsByBody: new Map(),
+    statesByBody: new Map(),
     hiddenHeaps: new Set(),
     facts: new Set(),
     functions: new Map(),
@@ -334,7 +337,7 @@ export const addParameter = (terms: Terms, parameter: string) => {
   terms.parameters.set(parameter, new RegExp(`(?<![.!"\\w])${parameter}(?!\\w|"| \\|->)`));
 };
 
-const getApplication = (operator: string, parameters: readonly string[]) =>
+export const getApplication = (operator: string, parameters: readonly string[]) =>
   parameters.length === 0 ? operator : `${operator}(${parameters.join(", ")})`;
 
 const writeStateBody = (state: NamedState, terms: Terms) => {
@@ -375,10 +378,9 @@ const getPrevious = (value: FunctionValue, terms: Terms) => {
 
 const nameState = (value: FunctionValue, terms: Terms): NamedState => {
   const previous = getPrevious(value, terms);
-  const operator = `JsS${terms.states.length + 1}`;
   const state: NamedState = {
-    term: operator,
-    operator,
+    term: "",
+    operator: "",
     body: "",
     value,
     previous,
@@ -387,8 +389,15 @@ const nameState = (value: FunctionValue, terms: Terms): NamedState => {
   };
   terms.byValue.set(value, state);
   state.body = writeStateBody(state, terms);
-  state.term = getApplication(operator, getParameters(state.body, terms));
-  terms.definitions.push(`${state.term} == ${state.body}`);
+  const taken = new Set(terms.states.slice(terms.scope).map((other) => other.operator));
+  const operators = terms.statesByBody.get(state.body) ?? [];
+  const known = operators.find((operator) => !taken.has(operator));
+  state.operator = known ?? `JsS${terms.states.length + 1}`;
+  state.term = getApplication(state.operator, getParameters(state.body, terms));
+  if (known === undefined) {
+    terms.definitions.push(`${state.term} == ${state.body}`);
+    terms.statesByBody.set(state.body, [...operators, state.operator]);
+  }
   terms.states.push(state);
   return state;
 };
@@ -583,6 +592,12 @@ export const hasStateOrHeap = (value: Value, terms: Terms): boolean => {
 /** A TLA+ term for value, in the evaluation's symbols, the base state's terms and its named states. */
 export const getTerm = (value: Value, terms: Terms): string => writeTerm(value, terms, false);
 
+/** Whether value is a record, which JS.tla also builds as a function over the names of its fields. */
+export const isRecordFunction = (value: FunctionValue) =>
+  value.functionClass === "record" ||
+  (value.domain.length > 0 &&
+    value.domain.every((key) => typeof key === "string" && IDENTIFIER.test(key)));
+
 const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   if (typeof value === "number") return value < 0 ? `(${value})` : String(value);
@@ -628,7 +643,7 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
         : nameState(value, terms).term;
     }
     const write = (inner: Value) => writeTerm(inner, terms, isLiteral);
-    const isRecord = value.functionClass === "record";
+    const isRecord = isRecordFunction(value);
     const isSequence = getSequenceElements(value) !== undefined;
     const literal = writeFunction(
       value.domain.map((key) => (isRecord ? String(key) : write(key))),

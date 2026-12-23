@@ -223,7 +223,7 @@ const traceCallback = (
   };
   const name = getCallbackName(callback);
   const run = () => {
-    const result = traceCall(tracer.stack, name, [element.value], () =>
+    const result = traceCall(tracer, name, [element.value], () =>
       evaluate(closure.body, {
         environment: tracer.environment,
         scope: bindValue(undefined, closure.params[0].name, element.value),
@@ -278,6 +278,7 @@ export const createCallbackSummaries = () => {
         facts: [`${term} \\in BOOLEAN`],
         lemmas: [`JsKept${callback.index}`],
         definitions: [],
+        closed: [],
       });
       return {
         result: createRecord([
@@ -298,6 +299,7 @@ export const createCallbackSummaries = () => {
       facts: [`${filtered} \\in Seq(${sequence.set})`, `${size} \\in 0..Len(${source})`],
       lemmas: [`JsFiltering${callback.index}`],
       definitions: [],
+      closed: [],
     });
     return {
       result: createRecord([
@@ -417,7 +419,12 @@ export const writeCallbackLemmas = (
   const cases = callback.paths.flatMap((path, position) => {
     startScope(terms);
     const label = `<1>${position + 1}`;
-    const steps = getCallSteps(path, { ...options, level: 2, used: ["<1>0", label] });
+    const steps = getCallSteps(path, {
+      ...options,
+      level: 2,
+      used: ["<1>0", label],
+      guard: undefined,
+    });
     return [
       `  ${label}. CASE ${getCondition(path)}`,
       ...steps.lines.map((line) => `    ${line}`),

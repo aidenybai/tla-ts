@@ -171,6 +171,7 @@ const takeHypothesis = (tracer: Tracer, visit: Visit, args: readonly Value[]) =>
     lemma: {
       names: [HYPOTHESIS],
       definitions: [],
+      closed: [],
       application: undefined,
       facts: [],
       fact: undefined,
@@ -330,6 +331,7 @@ export const createWalkSummaries = (parameters: readonly string[]) => {
       lemma: {
         names: [`JsWalk${summary.index}`],
         definitions: [],
+        closed: [],
         application: undefined,
         facts: [],
         fact: getSummedFact(summary),
@@ -434,7 +436,12 @@ export const writeWalkLemma = (
     ];
     const fact = `<2>${2 * position + 3}`;
     const label = `<2>${2 * position + 4}`;
-    const steps = getCallSteps(entry.path, { ...options, level: 3, used: [label, fact] });
+    const steps = getCallSteps(entry.path, {
+      ...options,
+      level: 3,
+      used: [label, fact],
+      guard: undefined,
+    });
     return [
       `${fact}. ${condition} => ${facts.length === 0 ? "TRUE" : facts.map((text) => `(${text})`).join(" /\\ ")}`,
       `  BY SMT, <2>1, JsPartialNext${index}, ${set}Element DEF JsAddend${index}, JsIntRange, IntLimit`,

@@ -62,6 +62,14 @@ import {
 import { getFamilyInteger } from "./proof-family";
 import { getIntervalTerm } from "./proof-symbols";
 import {
+  ABSOLUTE,
+  ABSOLUTE_DEFINITIONS,
+  ABSOLUTE_LEMMAS,
+  getNumberDefinitions,
+  getNumberLemmas,
+} from "./proof-numbers";
+import { getConcatenation } from "./proof-tuples";
+import {
   CONVERTED,
   CONVERTED_DEFINITIONS,
   getElementConverters,
@@ -69,7 +77,13 @@ import {
   writeConvertedLemma,
 } from "./proof-parameters";
 import { isRunning } from "./proof-places";
-import { getDomainShape, getShape, getShapeFormula, type Shape } from "./proof-shapes";
+import {
+  getShape,
+  getShapeFormula,
+  readDomain,
+  type Shape,
+  type ShapedDomain,
+} from "./proof-shapes";
 import {
   KEY_DEFINITIONS,
   KEY_LEMMAS,
@@ -98,7 +112,7 @@ export interface SpecProof {
 
 interface Parameter {
   name: string;
-  domain: string;
+  domain: ShapedDomain;
 }
 
 interface Action {
@@ -134,19 +148,6 @@ const getModuleName = (fileName: string) =>
     0,
   );
 
-const getDomain = (set: Expression): string => {
-  if (set.kind === "Apply" && set.operator === "..") return "JsIntRange";
-  if (
-    set.kind === "Apply" &&
-    set.operator === "UNION" &&
-    set.args[0]?.kind === "SetMap" &&
-    set.args[0].expression.kind === "FunctionSet"
-  ) {
-    return `Seq(${getDomain(set.args[0].expression.range)})`;
-  }
-  return printExpression(set);
-};
-
 const getDisjuncts = (expression: Expression): Expression[] =>
   expression.kind === "Or" ? expression.operands.flatMap(getDisjuncts) : [expression];
 
@@ -160,7 +161,7 @@ const getActions = (next: Expression): Action[] => {
         name: disjunct.body.operator,
         parameters: disjunct.bounds.flatMap((bound) =>
           (bound.pattern.kind === "Name" ? [bound.pattern.name] : bound.pattern.names).map(
-            (name) => ({ name, domain: getDomain(bound.set) }),
+            (name) => ({ name, domain: readDomain(bound.set) }),
           ),
         ),
       };
@@ -239,6 +240,34 @@ const checkFacts = async (spec: CompiledSource, lines: readonly string[]) => {
   );
 };
 
+const getStarts = (successor: Successor, cited: string) => {
+  const steps: { statement: string; reason: string }[] = [];
+  for (const literal of successor.literals) {
+    const first = steps.length + 1;
+    for (const [index, element] of literal.elements.entries()) {
+      const [before, after] = [index, index + 1].map(
+        (count) => `<<${literal.elements.slice(0, count).join(", ")}>>`,
+      );
+      const members = Array.from({ length: index }, (_value, step) => `<3>${first + 3 * step}`);
+      steps.push(
+        {
+          statement: `${element} \\in ${literal.set}`,
+          reason: `BY SMT, <1>0, ${cited}, ${[...ELEMENT_LEMMAS, ...getNumberLemmas(element)].join(", ")} DEF JsIntRange, IntLimit`,
+        },
+        {
+          statement: `${before} \\in Seq(${literal.set})`,
+          reason: `BY ${["SMT", ...members].join(", ")}`,
+        },
+        {
+          statement: `${after} = ${before} \\o <<${element}>>`,
+          reason: `BY SMT, ${getConcatenation(index, 1).name}`,
+        },
+      );
+    }
+  }
+  return steps;
+};
+
 const joinConjuncts = (conjuncts: readonly string[]) =>
   conjuncts.length === 0
     ? "TRUE"
@@ -287,7 +316,7 @@ export const getSpecProof = async (
   const getSpecOperator = (name: string, parameters: readonly Parameter[]): SpecOperator[] => {
     const operator = getOperator(name);
     const shaped = parameters.flatMap((parameter) => {
-      const shape = getDomainShape(parameter.domain);
+      const shape = parameter.domain.shape;
       return shape === undefined ? [] : [{ name: parameter.name, shape }];
     });
     return operator === undefined || shaped.length < parameters.length
@@ -323,6 +352,7 @@ export const getSpecProof = async (
     name.startsWith(LOWERED_SET) ? [name.slice(LOWERED_SET.length)] : [],
   );
   const isFinding = cited.some((name) => name === "JsKeyHeld" || name === "JsKeyFree");
+  const isAbsolute = cited.includes(ABSOLUTE);
   const converted = cited.flatMap((name) =>
     name.startsWith(CONVERTED) ? [name.slice(CONVERTED.length)] : [],
   );
@@ -343,6 +373,7 @@ export const getSpecProof = async (
     ...(lowered.length === 0 ? [] : LOWERED_DEFINITIONS),
     ...(loweredSets.length === 0 ? [] : LOWERED_SET_DEFINITIONS),
     ...(isFinding ? KEY_DEFINITIONS : []),
+    ...(isAbsolute ? ABSOLUTE_DEFINITIONS : []),
     ...(converted.length === 0 ? [] : CONVERTED_DEFINITIONS),
     ...converted.flatMap((name) => [name, ...getConverters(name)]),
   ]);
@@ -437,13 +468,13 @@ export const getSpecProof = async (
       `  <1>${first}. TypeOK${prime}`,
       ...successors.flatMap((successor, index) => [
         `    <2>${2 * index + 1}. ${successor.condition} => ${joinConditions(successor.facts)}`,
-        `      BY SMT, <1>0${hasArrays ? `, ${ELEMENT_LEMMAS.join(", ")}` : ""} DEF JsIntRange, IntLimit`,
+        `      BY ${["SMT", "<1>0", ...(hasArrays ? ELEMENT_LEMMAS : []), ...getNumberLemmas(successor.state)].join(", ")} DEF JsIntRange, IntLimit`,
         `    <2>${2 * index + 2}. ${joinConditions(successor.facts)} => JsTyped(${successor.state})`,
         "      BY Zenon, JsIsInt, JsIsBool, JsIsArray, JsIsSet DEF JsTyped",
       ]),
       ...bounded.flatMap((successor, index) => [
         `    <2>${2 * successors.length + index + 1}. ${successor.condition} => JsBounds(${successor.state})`,
-        `      BY ${["SMT", "<1>0", ...boundCites.lemmas].join(", ")} DEF ${["JsBounds", ...boundCites.definitions, "JsIntRange", "IntLimit"].join(", ")}`,
+        `      BY ${["SMT", "<1>0", ...boundCites.lemmas].join(", ")} DEF ${["JsBounds", ...boundCites.definitions, "JsIntRange", "IntLimit", ...getNumberDefinitions(successor.state)].join(", ")}`,
       ]),
       `    <2> QED BY SMT, ${[`<1>${reached}`, ...facts, ...cases].join(", ")} DEF ${["TypeOK", ...guard].join(", ")}`,
       ...invariants.flatMap((name, index) => [
@@ -452,10 +483,36 @@ export const getSpecProof = async (
           ? [
               `    <2>1. ${name}${prime} <=> ${getHoldsName(name)}(${state})`,
               `      BY Zenon, <1>${first}, ${getCheckName(name)} DEF TypeOK, ${name}`,
-              ...successors.flatMap((successor, position) => [
-                `    <2>${position + 2}. CASE ${successor.condition} /\\ ${state} = ${successor.state}`,
-                `      BY SMT, ${["<2>1", `<2>${position + 2}`, ...facts, ...holdCites[index].lemmas].join(", ")} DEF ${[...proved.map(getHoldsName), ...holdCites[index].definitions, "JsIntRange", "IntLimit"].join(", ")}`,
-              ]),
+              ...successors.flatMap((successor, position) => {
+                const definitions = [
+                  "JsIntRange",
+                  "IntLimit",
+                  ...getNumberDefinitions(successor.state),
+                ].join(", ");
+                const label = `<2>${position + 2}`;
+                const starts =
+                  holdCites[index].lemmas.length === 0 ? [] : getStarts(successor, label);
+                const cites = [
+                  "<2>1",
+                  label,
+                  ...facts,
+                  ...holdCites[index].lemmas,
+                  ...starts.map((_start, step) => `<3>${step + 1}`),
+                ];
+                const reason = `BY SMT, ${cites.join(", ")} DEF ${[...proved.map(getHoldsName), ...holdCites[index].definitions, definitions].join(", ")}`;
+                return [
+                  `    ${label}. CASE ${successor.condition} /\\ ${state} = ${successor.state}`,
+                  ...(starts.length === 0
+                    ? [`      ${reason}`]
+                    : [
+                        ...starts.flatMap((start, step) => [
+                          `      <3>${step + 1}. ${start.statement}`,
+                          `        ${start.reason}`,
+                        ]),
+                        `      <3> QED ${reason}`,
+                      ]),
+                ];
+              }),
               `    <2> QED BY ${[`<1>${reached}`, ...successors.map((_successor, position) => `<2>${position + 2}`)].join(", ")}`,
             ]
           : [`    ${OMITTED}`]),
@@ -499,7 +556,7 @@ export const getSpecProof = async (
   const stepTheorems = guarded.map((entry) => {
     const name = entry.action.name;
     const declared = entry.action.parameters.map(
-      (parameter) => `NEW ${parameter.name} \\in ${parameter.domain}`,
+      (parameter) => `NEW ${parameter.name} \\in ${parameter.domain.text}`,
     );
     const head = [
       `THEOREM JsStep_${name} ==`,
@@ -577,7 +634,9 @@ export const getSpecProof = async (
   });
   const proofNext = guarded.map((entry) => {
     const parameters = entry.action.parameters;
-    const quantified = parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`);
+    const quantified = parameters.map(
+      (parameter) => `${parameter.name} \\in ${parameter.domain.text}`,
+    );
     return parameters.length === 0
       ? `\\/ ${entry.call} /\\ ${entry.guard}`
       : `\\/ \\E ${quantified.join(", ")} : ${entry.call} /\\ ${entry.guard}`;
@@ -606,13 +665,26 @@ export const getSpecProof = async (
           ...getFamilySteps(1, "", ["<1>0"], [], undefined),
         ];
   };
+  const joined = [
+    ...(actionProofs?.initial ?? []),
+    ...[...(actionProofs?.successors.values() ?? [])].flat(),
+  ].flatMap((successor) =>
+    successor.literals.flatMap((literal) =>
+      literal.elements.map((_element, index): [string, string] => {
+        const lemma = getConcatenation(index, 1);
+        return [lemma.name, lemma.proof];
+      }),
+    ),
+  );
   const source = [
     `---- MODULE ${proofModule} ----`,
     `EXTENDS ${definitionsModule}, JsHeapSeq, ${isSumming ? "JsSums, " : ""}FiniteSetTheorems, NaturalsInduction, TLAPS`,
     PROOF_HELPERS,
     SMT_METHOD,
     SHAPE_LEMMAS,
+    ...new Map([...(actionProofs?.tuples ?? []), ...joined]).values(),
     ...(isFinding ? [KEY_OPERATORS] : []),
+    ...(isAbsolute ? [ABSOLUTE_LEMMAS] : []),
     ...(isCalling ? [CALLBACK_LEMMAS] : []),
     ...(isHeapUsed ? [HEAP_PREDICATES, HEAP_LEMMAS, SAME_HEAP_LEMMA] : []),
     EMPTY_FUNCTION_LEMMAS,
@@ -665,7 +737,7 @@ export const getSpecProof = async (
     ...guarded.map((entry, index) => {
       const parameters = entry.action.parameters;
       const quantified = parameters.map(
-        (parameter) => `${parameter.name} \\in ${parameter.domain}`,
+        (parameter) => `${parameter.name} \\in ${parameter.domain.text}`,
       );
       const condition =
         parameters.length === 0

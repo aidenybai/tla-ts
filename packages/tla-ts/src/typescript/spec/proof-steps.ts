@@ -19,9 +19,11 @@ import {
   getHeapEntry,
   getHeapSize,
   getStateValue,
+  getApplication,
   getTerm,
   hasStateOrHeap,
   isHeap,
+  isRecordFunction,
   isState,
   isClosedTerm,
   HEAP_FIELDS,
@@ -31,15 +33,17 @@ import {
   type NamedState,
   type Terms,
 } from "./proof-terms";
+import { findTupleLemma } from "./proof-tuples";
 import { createArm, type Arm } from "./proof-arms";
 import { replayCall, type Computed } from "./proof-computed";
 import { liftOperator, type LiftedOperator } from "./proof-lift";
-import { isSameValue } from "./proof-symbols";
+import { isSameValue, substituteText, type SequenceRead } from "./proof-symbols";
 import type {
   Callback,
   CallLemma,
   LemmaApplication,
   LemmaConclusion,
+  PathProgress,
   TracedCall,
   TracedPath,
   Tracer,
@@ -56,6 +60,8 @@ export interface CallSteps {
   facts: Map<string, string>;
   /** The number of the last step, so that steps after them can take the next. */
   count: number;
+  /** The line from which the steps use each decision of the path, where they state them. */
+  forks: number[];
 }
 
 interface StatedCall {
@@ -80,10 +86,14 @@ export interface StepOptions {
   level: number;
   /** The labels of the facts that every step uses. */
   used: readonly string[];
+  /** The definition of the guard that gives the ranges the path assumes, where the steps state its decisions as they reach them. */
+  guard: string | undefined;
   /** The model values of the spec, which equal no other value. */
   modelValues: ReadonlySet<string>;
   /** Each fact that a step cites, by name, shared by every theorem of a module. */
   facts: Map<string, string>;
+  /** The proof of each lemma of tuples that a step cites, by name. */
+  tuples: Map<string, string>;
   /** Each operator that a step unfolds in lifted form, or undefined where it builds nothing, by name. */
   lifted: Map<string, LiftedOperator | undefined>;
   /** The case of an operator that the strings in a call choose, or undefined where it has few, by the operator and the strings. */
@@ -112,7 +122,11 @@ interface StepContext extends StepOptions {
   /** The states that the path's calls take and return, which tell its instances of a family from those of other paths. */
   reached: ReadonlySet<Value>;
   /** The terms that the path reads of symbolic sequences and places. */
-  reads: readonly string[];
+  reads: readonly (readonly [string, SequenceRead])[];
+  /** What of the path the steps have stated. */
+  stated: PathProgress;
+  /** The terms of reads that the steps have stated. */
+  statedReads: Set<string>;
   steps: CallSteps;
   counter: number;
   statements: Map<string, string>;
@@ -147,6 +161,10 @@ export const EMPTY_FACT = "JsModelValue_Empty";
 /** The facts that hold by definition, which check() can't evaluate. */
 export const ASSUMED_FACT = /^Js(?:ModelValue|Finished)_/;
 const UPDATED_FIELD = /!\.(\w+)/g;
+const START_ARGUMENTS = /\(.*\(0\)\)/;
+const KEY = /<<\d+(?:, \d+)*>>/;
+const KEYS = new RegExp(KEY, "g");
+const UPDATED_KEY = /!(?:\.\w+)*\[<<\d+(?:, \d+)*>>\]/g;
 const NAMED_UPDATE = "EXCEPT !.props[(-1)]";
 const COMPUTED_OPERATORS = ["@@", ":>"];
 const FUNCTION_NAME = /\bJsV\d+\b/g;
@@ -262,14 +280,58 @@ const getReachedFunctions = (text: string, terms: Terms) => {
   return [...reached];
 };
 
+const readArguments = (text: string, start: number) => {
+  const found: string[] = [];
+  let depth = 0;
+  let from = start + 1;
+  for (let index = start; index < text.length; index++) {
+    const character = text[index];
+    if (character === "(") depth++;
+    if (character === ")") depth--;
+    if (depth > 1 || (depth === 1 && character !== ",")) continue;
+    found.push(text.slice(from, index).trim());
+    from = index + 1;
+    if (depth === 0) break;
+  }
+  return found;
+};
+
+const getFunctionFacts = (text: string, terms: Terms) => {
+  const written = new Map(
+    [...terms.functions].map((entry) => [getFunctionNames(entry[1])[0], entry]),
+  );
+  const facts = new Map<string, string>();
+  const pending = [text];
+  for (const inner of pending) {
+    for (const match of inner.matchAll(FUNCTION_NAME)) {
+      const entry = written.get(match[0]);
+      if (entry === undefined) continue;
+      const term = entry[1];
+      const name = match[0];
+      const parameters = term === name ? [] : readArguments(term, name.length);
+      const args = term === name ? [] : readArguments(inner, match.index + name.length);
+      const application = getApplication(name, args);
+      if (facts.has(application)) continue;
+      const fact = args.reduce(
+        (body, argument, index) =>
+          argument === parameters[index] ? body : substituteText(body, parameters[index], argument),
+        entry[0],
+      );
+      facts.set(application, `${application} = ${fact}`);
+      pending.push(fact);
+    }
+  }
+  return [...facts.values()];
+};
+
 const getMention = (term: string) =>
   new RegExp(`(?<![\\w])${term.replace(/[()+.*?^$|[\]{}\\]/g, "\\$&")}(?![\\w(])`);
 
-const pushStep = (
+const addStep = (
   context: StepContext,
   statement: string,
   justification: string,
-  proof: readonly string[] = [],
+  proof: readonly string[],
 ) => {
   const label = `<${context.level}>${++context.counter}`;
   context.statements.set(label, statement);
@@ -283,6 +345,64 @@ const pushStep = (
 const useStep = (context: StepContext, label: string) => {
   context.used.push(label);
   context.steps.lines.push(`<${context.level}> USE ${label}`);
+};
+
+const stateReads = (reads: StepContext["reads"], context: StepContext) => {
+  for (const [term, read] of reads) {
+    if (context.statedReads.has(term)) continue;
+    context.statedReads.add(term);
+    const value = getTerm(read.value, context.terms);
+    const label = addStep(
+      context,
+      [...(value === `(${term})` ? [] : [`${term} = ${value}`]), ...read.facts].join(" /\\ "),
+      getBy(
+        [...read.lemmas, ...read.closed.map((fact) => getFactName(fact, context))],
+        ["JsIntRange", "IntLimit", ...read.definitions],
+      ),
+      [],
+    );
+    useStep(context, label);
+  }
+};
+
+const pushStep = (
+  context: StepContext,
+  statement: string,
+  justification: string,
+  proof: readonly string[] = [],
+) => {
+  stateReads(
+    context.reads.filter((read) => {
+      const start = START_ARGUMENTS.exec(read[0]);
+      return start !== null && statement.includes(start[0]);
+    }),
+    context,
+  );
+  return addStep(context, statement, justification, proof);
+};
+
+/** The label that the steps of a path give its decision index until writeBranches places it. */
+export const getDecisionLabel = (index: number) => `<0>${index + 1}`;
+
+const stateProgress = (progress: PathProgress, context: StepContext) => {
+  const stated = context.stated;
+  context.stated = {
+    decisions: Math.max(stated.decisions, progress.decisions),
+    assumed: Math.max(stated.assumed, progress.assumed),
+    reads: Math.max(stated.reads, progress.reads),
+  };
+  if (context.guard !== undefined) {
+    for (let index = stated.decisions; index < progress.decisions; index++) {
+      context.steps.forks.push(context.steps.lines.length);
+      useStep(context, getDecisionLabel(index));
+    }
+    const assumed = context.path.assumed.slice(stated.assumed, progress.assumed);
+    if (assumed.length > 0) {
+      const label = pushStep(context, assumed.join(" /\\ "), getBy(context.used, [context.guard]));
+      useStep(context, label);
+    }
+  }
+  stateReads(context.reads.slice(stated.reads, progress.reads), context);
 };
 
 const getDomainFacts = (state: NamedState | undefined, context: StepContext): string[] => {
@@ -715,6 +835,42 @@ const getComputedCites = (
   ];
 };
 
+const emitUpdateOfKeys = (
+  statement: string,
+  cites: readonly string[],
+  operators: readonly string[],
+  functions: readonly string[],
+  context: StepContext,
+) => {
+  const facts = getFunctionFacts(statement, context.terms).filter((fact) => KEY.test(fact));
+  const keys = [...new Set([statement, ...facts].flatMap((text) => text.match(KEYS) ?? []))];
+  const names = keys.map((_key, index) => `jsKey${index + 1}`);
+  const nameKeys = (text: string) => text.replace(KEYS, (key) => names[keys.indexOf(key)]);
+  const level = `<${context.level + 1}>`;
+  const goal = `${level}${facts.length + 2}`;
+  const labels = Array.from(
+    { length: facts.length + 1 },
+    (_value, index) => `${level}${index + 1}`,
+  );
+  const defined = new Set(facts.map((fact) => getFunctionNames(fact)[0]));
+  return pushStep(context, statement, "", [
+    ...names.map((name, index) => `  ${level} DEFINE ${name} == ${keys[index]}`),
+    `  ${labels[0]}. ${names.flatMap((name, index) => names.slice(index + 1).map((other) => `${name} # ${other}`)).join(" /\\ ")}`,
+    `    ${getBy([], [])}`,
+    ...facts.flatMap((fact, index) => [
+      `  ${labels[index + 1]}. ${nameKeys(fact)}`,
+      `    ${getBy([], getFunctionNames(fact).slice(0, 1))}`,
+    ]),
+    `  ${goal}. ${nameKeys(statement)}`,
+    `    <${context.level + 2}> HIDE DEF ${names.join(", ")}`,
+    `    <${context.level + 2}> QED ${getBy(
+      [...cites, ...labels],
+      [...operators, ...functions.filter((name) => !defined.has(name))],
+    )}`,
+    `  ${level} QED BY ${goal}`,
+  ]);
+};
+
 const emitComputed = (computed: Computed, cited: readonly string[], context: StepContext) => {
   const terms = context.terms;
   terms.facts.clear();
@@ -744,9 +900,14 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
   if (built?.domain.length === 0 && part !== undefined) {
     return pushStep(context, statement, getBy(["JsEmptyFunction"], operators));
   }
+  const lemma = findTupleLemma(computed.operator, computed.operands);
+  if (lemma !== undefined) {
+    context.tuples.set(lemma.name, lemma.proof);
+    return pushStep(context, statement, getBy([lemma.name], getFunctionNames(statement)));
+  }
   if (built?.domain.length === 0 && computed.text.startsWith("SubSeq(")) {
-    const lemma = computed.text.endsWith(", 2, 1)") ? "JsEmptyTail" : "JsEmptySubSeq";
-    return pushStep(context, statement, getBy([lemma], []));
+    const name = computed.text.endsWith(", 2, 1)") ? "JsEmptyTail" : "JsEmptySubSeq";
+    return pushStep(context, statement, getBy([name], []));
   }
   if (computed.text.startsWith("SubSeq(")) {
     return pushStep(context, statement, getBy(["JsSubSeq"], ["JsSeq"]));
@@ -790,7 +951,10 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
       )}`,
     ]);
   }
-  if (built === undefined || built.functionClass === "record" || elements !== undefined) {
+  if ((computed.text.match(UPDATED_KEY) ?? []).length > 1) {
+    return emitUpdateOfKeys(statement, cites, operators, functions, context);
+  }
+  if (built === undefined || isRecordFunction(built) || elements !== undefined) {
     return pushStep(context, statement, getBy(cites, [...operators, ...functions]));
   }
   const label = `<${context.level + 1}>`;
@@ -868,9 +1032,15 @@ const findReachedStates = (calls: readonly TracedCall[], base: FunctionValue) =>
 
 const getMentionedStates = (text: string, context: StepContext) => {
   const named = context.terms.states.filter((state) => getMention(state.term).test(text));
+  const current = new Set(context.terms.states.slice(context.terms.scope));
   return named.filter((state) => {
     const instances = named.filter((other) => other.term === state.term);
-    return state === (instances.find((other) => context.reached.has(other.value)) ?? instances[0]);
+    return (
+      state ===
+      (instances.find((other) => context.reached.has(other.value)) ??
+        instances.find((other) => current.has(other)) ??
+        instances[0])
+    );
   });
 };
 
@@ -908,7 +1078,7 @@ const emitUpdates = (
       previous !== undefined &&
       known.includes(previous) &&
       (state.body !== previous.term || known.length === 1) &&
-      !context.reads.some((term) => state.body.includes(term))
+      !context.reads.some((read) => state.body.includes(read[0]))
     ) {
       const renamed = HEAP_FIELDS.flatMap((field) => {
         const heap = applyFunction(state.value, field);
@@ -1039,10 +1209,15 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   if (call.callback !== undefined) return [];
   const terms = context.terms;
   const isClosed = [...call.args, call.result].every((value) => isClosedTerm(value, terms));
-  if (isClosed && !HEAP_OPERATORS.has(call.operator)) return emitClosedCall(call, context);
-  const realmSteps =
-    call.operator === "ChangedRealmObjects" ? emitRealmKept(call, context) : undefined;
-  if (realmSteps !== undefined) return realmSteps;
+  if (isClosed && !HEAP_OPERATORS.has(call.operator)) {
+    stateProgress(call.progress, context);
+    return emitClosedCall(call, context);
+  }
+  if (call.operator === "ChangedRealmObjects") {
+    stateProgress(call.progress, context);
+    const labels = emitRealmKept(call, context);
+    if (labels !== undefined) return labels;
+  }
   const calls = getCalls(call.calls, context);
   const children = calls.flatMap((child) => {
     if (HEAP_OPERATORS.has(child.operator)) {
@@ -1055,6 +1230,7 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     context.heapWrites.set(call, nameHeapWrite(call.operator, call.args, call.result, terms));
     return children;
   }
+  stateProgress(call.progress, context);
   const inlined = [...new Set(getInlined(call.calls, context))];
   terms.facts.clear();
   preparePlan(call.result, terms);
@@ -1300,12 +1476,21 @@ export const getCallSteps = (
   options: StepOptions,
   places: readonly StatePlace[] = [],
 ): CallSteps => {
-  const steps: CallSteps = { lines: [], roots: [], domains: [], facts: options.facts, count: 0 };
+  const steps: CallSteps = {
+    lines: [],
+    roots: [],
+    domains: [],
+    facts: options.facts,
+    count: 0,
+    forks: [],
+  };
   const context: StepContext = {
     ...options,
     path,
     reached: findReachedStates(path.calls, options.terms.base),
-    reads: [...path.reads.keys()],
+    reads: [...path.reads],
+    stated: { decisions: 0, assumed: 0, reads: 0 },
+    statedReads: new Set(),
     steps,
     counter: 0,
     statements: new Map(),
@@ -1325,21 +1510,19 @@ export const getCallSteps = (
   if (options.used.length > 0) {
     steps.lines.push(`<${context.level}> USE ${options.used.join(", ")}`);
   }
-  for (const [term, read] of path.reads) {
-    const value = getTerm(read.value, context.terms);
-    const label = pushStep(
-      context,
-      [...(value === `(${term})` ? [] : [`${term} = ${value}`]), ...read.facts].join(" /\\ "),
-      getBy(read.lemmas, ["JsIntRange", "IntLimit", ...read.definitions]),
-    );
-    useStep(context, label);
-  }
+  const whole = {
+    decisions: path.decisions.length,
+    assumed: path.assumed.length,
+    reads: context.reads.length,
+  };
+  if (options.guard === undefined) stateProgress(whole, context);
   for (const call of getCalls(path.calls, context)) {
     const labels = emitCall(call, context);
     const root = labels.at(-1);
     if (root !== undefined) steps.roots.push(root);
     steps.domains.push(...labels.slice(0, -1));
   }
+  stateProgress(whole, context);
   for (const place of places) {
     const state = context.terms.byValue.get(place.state);
     if (state === undefined) continue;

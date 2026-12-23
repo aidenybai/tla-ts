@@ -1,6 +1,12 @@
 import type { CompiledSource } from "../../compile";
 import { TlaEvaluationError, TlaTypeScriptError } from "../../errors";
-import { applyFunction, createRecord, createTuple, type Value } from "../../values";
+import {
+  applyFunction,
+  createRecord,
+  createTuple,
+  getSequenceElements,
+  type Value,
+} from "../../values";
 import { summarizeArrayWrite } from "./proof-array-writes";
 import { summarizeArray } from "./proof-arrays";
 import {
@@ -21,17 +27,25 @@ import {
 } from "./proof-loops";
 import { getHeldLoop, type HeldLoop } from "./proof-held";
 import { createWalkSummaries, planWalk, writeWalkLemma, type WalkSummary } from "./proof-walks";
-import { getArgumentParts, summarizeConverted } from "./proof-parameters";
+import {
+  createArgument,
+  getArgumentParts,
+  summarizeChoice,
+  summarizeConverted,
+} from "./proof-parameters";
 import type { Slice } from "./proof-slice";
 import type { Arm } from "./proof-arms";
+import { writeBranches, type Branch } from "./proof-branches";
 import type { LiftedOperator } from "./proof-lift";
 import {
   ASSUMED_FACT,
   EMPTY_FACT,
   getCallSteps,
+  getDecisionLabel,
   getModelValueFact,
   type CollectedPart,
 } from "./proof-steps";
+import { summarizeNumber } from "./proof-numbers";
 import { summarizeSet, usesEmpty } from "./proof-sets";
 import {
   canBeFalse,
@@ -42,17 +56,19 @@ import {
   type HeapFamily,
 } from "./proof-family";
 import {
-  createShapedArgument,
   createShapedValue,
+  getElementSet,
   getShapedParts,
   getShapeFacts,
   type Shape,
+  type ShapedField,
 } from "./proof-shapes";
 import { assumeRange, getIntervalTerm, startPath, type Interval } from "./proof-symbols";
 import {
   addInstance,
   addParameter,
   createTerms,
+  isFunction,
   nameFamily,
   getRecordField,
   getTerm,
@@ -76,7 +92,7 @@ export interface SpecOperator {
   name: string;
   operator: string;
   /** The parameters that the operator's tuple holds after the state. */
-  parameters: readonly Shaped[];
+  parameters: readonly ShapedField[];
 }
 
 /** A name of the program and the shape of its values. */
@@ -134,6 +150,14 @@ export interface Successor {
   state: string;
   /** What the shapes of the state's bindings ask of the terms in them. */
   facts: string[];
+  /** The elements of each sequence in the state whose elements are all known, as terms. */
+  literals: LiteralSequence[];
+}
+
+/** A sequence whose elements are all known, as terms of members of set. */
+export interface LiteralSequence {
+  elements: string[];
+  set: string;
 }
 
 /** The text that proves which states an action can go to, and the facts and lemmas it cites. */
@@ -142,6 +166,8 @@ export interface ActionProofs {
   model: string;
   /** The states the spec starts in, as terms, where the model isn't JS.tla's whole state. */
   initial: readonly Successor[];
+  /** The proof of each lemma of tuples that a step cites, by name. */
+  tuples: ReadonlyMap<string, string>;
   /** What the shapes of the model's bindings say of their parts. */
   modelFacts: readonly string[];
   /** The state CHECKED as a term of its parts, then what their shapes say of them. */
@@ -217,7 +243,7 @@ const findPaths = (
       createTuple([
         state.value,
         ...step.parameters.map((parameter) =>
-          createShapedArgument(symbols, parameter.shape, parameter.name),
+          createArgument(symbols, parameter.shape, parameter.name, range),
         ),
       ]),
     ]);
@@ -288,6 +314,8 @@ export const traceActions = (
   const tracer = createTracer(spec, (inner, operator, args, operators) => {
     if (operator === "NumFromInt") assumeRange(inner.symbols, args[0], range, "JsIntRange");
     return (
+      summarizeChoice(inner, operator, args, operators) ??
+      summarizeNumber(inner, operator, args, operators) ??
       summarizeConverted(inner, operator, args, operators) ??
       summarizeArray(inner, operator, args, operators) ??
       summarizeSet(inner, operator, args, operators) ??
@@ -375,9 +403,6 @@ const getRecordFields = (value: Value | undefined) =>
     ? value.domain.filter((key) => typeof key === "string")
     : [];
 
-const isFunction = (value: Value): value is Extract<Value, { kind: "Function" }> =>
-  typeof value === "object" && value.kind === "Function";
-
 const planLoops = (summaries: readonly LoopSummary[], terms: Terms) => {
   for (const [index, summary] of summaries.entries()) {
     const parameter = summary.parameter;
@@ -435,6 +460,21 @@ const getSuccessor = (
       ? []
       : getShapeFacts(field.shape, value, (inner) => getTerm(inner, terms));
   }),
+  literals: fields.flatMap((field) => {
+    if (field.shape.kind !== "array" && field.shape.kind !== "set") return [];
+    const list = getRecordField(state, field.name);
+    const sequence = list === undefined ? undefined : getRecordField(list, "elems");
+    const elements =
+      sequence !== undefined && isFunction(sequence) ? getSequenceElements(sequence) : undefined;
+    return elements === undefined || elements.length === 0
+      ? []
+      : [
+          {
+            elements: elements.map((element) => getTerm(element, terms)),
+            set: getElementSet(field.shape.element),
+          },
+        ];
+  }),
 });
 
 const mergeSuccessors = (reached: readonly Successor[]) =>
@@ -489,6 +529,7 @@ export const writeActionProofs = (
     nameFamily(terms, traced.model.value, undefined, FAMILY, FAMILY_VARIABLE);
   }
   const facts = new Map<string, string>();
+  const tuples = new Map<string, string>();
   const lifted = new Map<string, LiftedOperator | undefined>();
   const arms = new Map<string, Arm | undefined>();
   for (const entry of traced.paths) {
@@ -513,6 +554,7 @@ export const writeActionProofs = (
     terms,
     modelValues,
     facts,
+    tuples,
     lifted,
     arms,
     collecting: new Set(
@@ -521,6 +563,7 @@ export const writeActionProofs = (
         : COLLECTING_OPERATORS.filter((name) => slice.defined.has(name)),
     ),
     collected,
+    guard: undefined,
   };
   const model = getTerm(traced.model.value, terms);
   const broken = new Map<string, Set<string>>();
@@ -556,34 +599,24 @@ export const writeActionProofs = (
     getGoal: (path: TracedPath) => { statement: string; by: string },
     concluding = "",
   ) => {
-    const lines: string[] = [];
-    for (const [index, path] of paths.entries()) {
+    const branches = paths.map((path): Branch => {
       startScope(terms);
-      const condition = getCondition(path);
-      const label = `<2>${index + 1}`;
-      const assumed = path.assumed.join(" /\\ ");
-      const used = [label, "<1>0", ...(assumed === "" ? [] : ["<3>0"])];
-      const steps = getCallSteps(path, { ...options, level: 3, used });
+      const steps = getCallSteps(path, { ...options, level: 2, used: ["<1>0"], guard });
       const goal = getGoal(path);
-      const reached = `<3>${steps.count + 1}`;
-      lines.push(
-        `${label}. CASE ${condition}`,
-        ...(assumed === ""
-          ? []
-          : [
-              `  <3>0. ${assumed}`,
-              `    BY JsSMT, ${label}${family === undefined ? "" : ", <1>0"} DEF ${guard}`,
-            ]),
-        ...steps.lines.map((line) => `  ${line}`),
-        `  ${reached}. ${goal.statement}`,
-        `    BY JsSMT, ${[...steps.roots, "<1>0"].join(", ")} ${goal.by}`,
-        `  <3> QED BY JsSMT, ${reached}, ${label} ${concluding}`.trimEnd(),
-      );
-    }
-    lines.push(
-      `<2> QED BY JsSMT, ${paths.map((_path, index) => `<2>${index + 1}`).join(", ")}, <1>0`,
-    );
-    return lines;
+      const reached = `<2>${steps.count + 1}`;
+      const cases = path.decisions.map((_decision, index) => getDecisionLabel(index));
+      return {
+        decisions: path.decisions,
+        forks: steps.forks,
+        lines: [
+          ...steps.lines,
+          `${reached}. ${goal.statement}`,
+          `  BY JsSMT, ${[...steps.roots, "<1>0"].join(", ")} ${goal.by}`,
+          `<2> QED BY JsSMT, ${[reached, ...cases].join(", ")} ${concluding}`.trimEnd(),
+        ],
+      };
+    });
+    return writeBranches(branches);
   };
   const successors = new Map<string, Successor[]>();
   const proofs = new Map<string, string[]>();
@@ -739,6 +772,7 @@ export const writeActionProofs = (
       family === undefined ? traced.checks.flatMap((entry) => getAssumptions(entry.paths)) : [],
     checks,
     definitions,
+    tuples,
     facts: [...facts].map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
     lemmas: [
       ...liftedOperators.map((entry) => entry.proof),
