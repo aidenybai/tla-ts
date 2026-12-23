@@ -650,12 +650,9 @@ console.log = (...values) => {
 `,
       );
       const build = join(directory, "build");
-      mkdirSync(join(build, "dist"), { recursive: true });
+      cpSync(join(PACKAGE, "dist"), join(build, "dist"), { recursive: true });
       for (const name of ["package.json", "ecmascript", "node_modules"]) {
         symlinkSync(join(PACKAGE, name), join(build, name));
-      }
-      for (const name of readdirSync(join(PACKAGE, "dist"))) {
-        if (name !== "cli.js") symlinkSync(join(PACKAGE, "dist", name), join(build, "dist", name));
       }
       writeFileSync(
         join(build, "dist/cli.js"),

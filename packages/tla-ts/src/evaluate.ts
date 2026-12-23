@@ -691,6 +691,7 @@ const getCoveredSubset = (
   if (
     typeof leftValue !== "object" ||
     (leftValue.kind !== "Set" &&
+      leftValue.kind !== "MixedSet" &&
       leftValue.kind !== "RecordSet" &&
       leftValue.kind !== "ProductSet" &&
       leftValue.kind !== "FunctionSet" &&

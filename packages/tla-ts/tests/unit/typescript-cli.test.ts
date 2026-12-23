@@ -3422,6 +3422,50 @@ export const double = (value: 1 | 2): number => value * 2;
       },
     );
 
+    describe.each([
+      ["exports.load = LOAD;"],
+      ["module.exports.load = LOAD;"],
+      ["module.exports = { load: LOAD };"],
+      ["const load = LOAD;\nmodule.exports = { load };"],
+      [
+        "exports.load = (/** @type {boolean} */ flag) => exports.read(flag);\nexports.read = (/** @type {true} */ flag) => (LOAD)(flag);",
+      ],
+    ])("agrees with Node on a rejected promise where %s", (exported) => {
+      const runBoth = (returned: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "model.cjs"),
+          `${exported.replace("LOAD", `(/** @type {boolean} */ flag) => (flag ? 1 : ${returned})`)}\n`,
+        );
+        const node = spawnSync(
+          process.execPath,
+          [
+            "-e",
+            'Promise.resolve(require("./model.cjs").load(false)).catch((error) => console.log(error.message));',
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        return { node, result: runCli(directory, ["model.cjs"]) };
+      };
+
+      it("accepts one that a call returns, which its caller handles", () => {
+        const ran = runBoth('Promise.reject(new Error("offline"))');
+        expect([ran.node.status, ran.node.stdout]).toEqual([0, "offline\n"]);
+        expect(ran.result.stdout).toContain("No error has been found");
+        expect(ran.result.status).toBe(0);
+      });
+
+      it("fails at one that a call leaves with no handler", () => {
+        const ran = runBoth('[void Promise.reject(new Error("offline"))]');
+        expect([ran.node.status, ran.node.stderr]).toEqual([
+          1,
+          expect.stringContaining("Error: offline"),
+        ]);
+        expect(ran.result.stdout).toContain("a promise is left rejected with no handler: offline");
+        expect(ran.result.status).toBe(10);
+      });
+    });
+
     // Node's TypeError names the caller's own expression, which no model has.
     it("stops where the key that a check calls holds no function", () => {
       const directory = copyFixtures("passing");

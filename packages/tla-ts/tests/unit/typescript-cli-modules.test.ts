@@ -95,6 +95,29 @@ const getServerProject = (directory: string) => {
   return basename(response.body.configFileName);
 };
 
+const writeMappedPackage = (options: {
+  main: string;
+  from: string;
+  isLinked: boolean;
+  mapped?: string;
+}) => {
+  const installed = options.isLinked ? "packages/shared" : "node_modules/@app/shared";
+  const directory = writeBundlerProject({
+    "tsconfig.json": `{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "strict": true, "allowJs": true, "outDir": "out", "paths": { "@app/*": ["${options.mapped ?? "./packages/*/src"}"] } }, "include": ["*.ts", "*.js", "packages/*/src"] }\n`,
+    "packages/shared/src/index.ts": 'export const from: string = "source";\n',
+    "types/shared.d.ts": "export declare const from: string;\n",
+    [`${installed}/package.json`]:
+      '{ "name": "@app/shared", "type": "module", "exports": "./dist/index.js" }\n',
+    [`${installed}/dist/index.js`]: 'export const from = "package";\n',
+    [options.main]: `import { from } from "@app/shared";\nif (from !== "${options.from}") {\n    throw new Error(from);\n}\n`,
+  });
+  if (options.isLinked) {
+    mkdirSync(join(directory, "node_modules/@app"), { recursive: true });
+    symlinkSync(join(directory, "packages/shared"), join(directory, "node_modules/@app/shared"));
+  }
+  return directory;
+};
+
 // Node's exit running tsc's output of a project's main.ts, and the CLI's checking main.ts.
 const runTscOutput = (directory: string) => {
   const project = ts.getParsedCommandLineOfConfigFile(
@@ -576,6 +599,60 @@ registerHooks({
       expect(node.stderr).toContain("Error: two");
       expect(cli.status).toBe(1);
       expect(cli.stderr).toContain("Error: two");
+    });
+  });
+
+  describe("loads the source that a bundler project's tsconfig paths map a linked workspace package to, as Vite's build with those paths runs it", () => {
+    it("agrees with Node", async () => {
+      const directory = writeMappedPackage({ main: "main.ts", from: "source", isLinked: true });
+      expect(getExit(await runViteBuild(directory))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.ts"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", async () => {
+      const directory = writeMappedPackage({ main: "main.ts", from: "package", isLinked: true });
+      const node = await runViteBuild(directory);
+      const cli = runCli(directory, ["main.ts"]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("Error: source");
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Error: source");
+    });
+  });
+
+  it("stops where tsconfig paths map an installed copy of a package to source, as Vite's build and Node load different files", async () => {
+    const directory = writeMappedPackage({ main: "main.ts", from: "source", isLinked: false });
+    expect(getExit(await runViteBuild(directory))).toEqual([0, ""]);
+    expect(runNode(directory, "main.ts").stderr).toContain("Error: package");
+    const cli = runCli(directory, ["main.ts"]);
+    expect(cli.status).toBe(255);
+    expect(cli.stderr).toContain(
+      "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
+    );
+  });
+
+  describe.each([
+    [
+      "a TypeScript file imports and tsconfig paths map to a declaration file",
+      "main.ts",
+      "./types/*.d.ts",
+    ],
+    ["a JavaScript file imports and tsconfig paths map to source", "main.js", "./packages/*/src"],
+  ])("loads the linked workspace package that %s, as Node runs it", (_name, main, mapped) => {
+    it("agrees with Node", () => {
+      const directory = writeMappedPackage({ main, from: "package", isLinked: true, mapped });
+      expect(getExit(runNode(directory, main))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, [main]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeMappedPackage({ main, from: "source", isLinked: true, mapped });
+      const node = runNode(directory, main);
+      const cli = runCli(directory, [main]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("Error: package");
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Error: package");
     });
   });
 

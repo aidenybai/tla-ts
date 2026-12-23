@@ -348,17 +348,21 @@ export const createTraceBuilder = (context: TraceContext) => {
     const isPrintFingerprinted =
       known > 0 && !is174 && (last > 0 || traceOptions.incomplete !== undefined);
     const findPositionAction = (position: number, stepSearch: PositionSearch = {}) => {
-      const isHeld = stepSearch.isHeld ?? (known === 2 && position === last);
+      const isSuccessor = known === 2 && position === last;
+      const isHeld = stepSearch.isHeld ?? isSuccessor;
       const printedState = traceOptions.isSearchPath ? steps[position].state : undefined;
       return position === 0 || steps[position].action === "Stuttering"
         ? { result: { action: undefined, state: undefined, isMissed: false }, lines: [] }
         : captureOutput(() => {
+            const source = path[position - 1];
+            const held = isSuccessor ? steps[last].state : states[path[position]];
             const findAction = (stateObject: object | undefined) =>
               findStepAction(
-                path[position - 1],
-                steps[position - 1].state,
+                source,
+                // TLC's TLCTrace#printTrace rebuilds the violating step from the search's own state, not from the state it rebuilt and printed before it.
+                isSuccessor ? states[source] : steps[position - 1].state,
                 position,
-                isHeld ? steps[position].state : context.fingerprintStates[path[position]],
+                isHeld ? held : context.fingerprintStates[path[position]],
                 { isHeld, stateObject, printedState },
               );
             try {
@@ -371,7 +375,7 @@ export const createTraceBuilder = (context: TraceContext) => {
                 : found;
               return { action: step.action, state: step.state, isMissed };
             } catch (error) {
-              const isKept = traceOptions.isRebuildFailureKept && known === 2 && position === last;
+              const isKept = traceOptions.isRebuildFailureKept && isSuccessor;
               if (!isKept || !(error instanceof TlaEvaluationError)) throw error;
               return { error };
             }
