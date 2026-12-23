@@ -126,6 +126,16 @@ const isSameButName = (left: ts.Node, right: ts.Node, name: string, other: strin
   return false;
 };
 
+const PRIMITIVE_METHODS = new Set([
+  "every",
+  "findIndex",
+  "has",
+  "includes",
+  "indexOf",
+  "join",
+  "some",
+]);
+
 const READING_METHODS = new Set([
   "reduce",
   "concat",
@@ -614,12 +624,29 @@ export const getNativeFunctions = (
     return value?.isFresh === true ? value : compileBorrowed(node, scope);
   };
 
+  const isMemberRead = (node: ts.Expression): boolean => {
+    const parent = node.parent;
+    if (isParenthesizedExpression(parent) || isNonNullExpression(parent)) {
+      return isMemberRead(parent);
+    }
+    if (isElementAccessExpression(parent)) return parent.expression === node;
+    if (!isPropertyAccessExpression(parent)) return false;
+    const call = parent.parent;
+    return (
+      !isCallExpression(call) ||
+      call.expression !== parent ||
+      PRIMITIVE_METHODS.has(parent.name.text) ||
+      (READING_METHODS.has(parent.name.text) && isMemberRead(call))
+    );
+  };
+
   const isOnlyRead = (body: ts.Node, declaration: ts.Identifier) => {
     const isStored = (node: ts.Node): boolean =>
       (isIdentifier(node) &&
         node !== declaration &&
         node.text === declaration.text &&
         !isNameOnly(node) &&
+        !isMemberRead(node) &&
         !isReadUse(node, new Set())) ||
       (forEachChild(node, isStored) ?? false);
     return !isStored(body);

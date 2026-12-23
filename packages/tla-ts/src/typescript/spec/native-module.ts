@@ -117,7 +117,7 @@ LEmptyObject == [type |-> "lobject", keys |-> <<>>, vals |-> <<>>]
 \* An object literal of distinct names and their values.
 LLiteral(names, values) ==
   IF \E i \in DOMAIN values : values[i].type = "bail" THEN LBail
-  ELSE [type |-> "lobject", keys |-> names, 
+  ELSE [type |-> "lobject", keys |-> names,
         vals |-> [name \in {names[i] : i \in DOMAIN names} |-> values[CHOOSE i \in DOMAIN names : names[i] = name]]]
 \* CreateDataProperty on an ordinary object, which keeps a key where it was, or adds it last.
 LPut(o, k, v) ==
