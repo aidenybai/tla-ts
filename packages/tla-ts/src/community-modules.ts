@@ -24,7 +24,9 @@ import type { Builtin } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
 import { parseJavaDouble, parseJavaInt, trimJava } from "./java-string";
 import {
+  createDeserializeOperator,
   createSerializeOperator,
+  deserializeText,
   serializeNdJson,
   serializeText,
   type EvaluateReplaced,
@@ -33,6 +35,7 @@ import {
 import { prettyPrint } from "./pretty-print";
 import { SVG_OPERATORS } from "./svg";
 import { getTlcFingerprint } from "./tlc/fingerprint";
+import { createValueFileOperators } from "./tlc/value-stream";
 import {
   applyFunction,
   compareValues,
@@ -119,6 +122,11 @@ const createIoUtilsOperators = (
       serializeText(files, args) ??
       evaluateReplaced("Serialize", args, context),
   ),
+  createDeserializeOperator(
+    (args, context) =>
+      deserializeText(files, args) ?? evaluateReplaced("Deserialize", args, context),
+  ),
+  ...createValueFileOperators(files),
   overrideWithJava(
     defineOperator("atoi", 1, (args) => {
       const text = getValue(args, 0, "atoi");

@@ -1,8 +1,15 @@
-import { defineOperator, getJavaClassName, getValue, overrideWithJava } from "./builtins";
+import { defineOperator, getValue, overrideWithJava } from "./builtins";
 import { TlaEvaluationError, TlaFileError, TlaModuleError, TlaUnsupportedError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { formatJavaText } from "./java-format";
-import { createValueCastError, getNioMessage, getPath, toRecord, type FileSystem } from "./json";
+import {
+  createValueCastError,
+  getFlag,
+  getNioMessage,
+  getPath,
+  toRecord,
+  type FileSystem,
+} from "./json";
 import { prettyPrint } from "./pretty-print";
 import { createTlcRecord } from "./tlc/tlcext-operators";
 import {
@@ -91,15 +98,6 @@ const getElements = (value: Value, name: string) => {
   return elements;
 };
 
-const getHeaderOption = (value: Value) => {
-  if (typeof value !== "boolean") {
-    throw new TlaEvaluationError(
-      `Cannot cast tlc2.value.impl.${getJavaClassName(value)} to tlc2.value.impl.BoolValue`,
-    );
-  }
-  return value;
-};
-
 const getColumnNames = (columns: Value[]) => {
   const names = columns.map((column) => {
     if (typeof column !== "string") throw createValueCastError(column, "StringValue");
@@ -116,7 +114,7 @@ export const createCsvOperators = (files: FileSystem): Builtin[] => [
   overrideWithJava(
     defineOperator("CSVWriteRecord", 4, (args) => {
       const path = getPath(getValue(args, 3, "CSVWriteRecord"));
-      const hasHeaders = getHeaderOption(getValue(args, 2, "CSVWriteRecord"));
+      const hasHeaders = getFlag(getValue(args, 2, "CSVWriteRecord"));
       const delimiter = getPath(getValue(args, 1, "CSVWriteRecord"));
       const value = getValue(args, 0, "CSVWriteRecord");
       const record = toRecord(value);
