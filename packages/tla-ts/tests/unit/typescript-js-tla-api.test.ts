@@ -103,9 +103,11 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       setNodeGlobals(nodeGlobals);
       process.getBuiltinModule = getBuiltinModule;
       // The website checks a spec again, as it is, where its search passes the states it graphs.
+      const [first, second] = request.isCodeReplaced ? spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm) : [];
       const checkSpec = () =>
         parallel.check({
           ...spec,
+          config: request.isCodeReplaced ? spec.config + "\\nCONSTANT " + first + " <- " + second + "\\n" : spec.config,
           onPrint: () => {},
           maxHeapObjects: request.budget?.maxHeapObjects,
           exportChecks: request.budget && { tables: spec.exportTables, mark: () => {} },
@@ -161,6 +163,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
     files?: Record<string, string>,
     isCheckedTwice = false,
     budget?: Budget,
+    isCodeReplaced = false,
   ) =>
     new Promise<Outcome>((resolve) => {
       worker.postMessage({
@@ -172,6 +175,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
         files: files && Object.entries(files),
         isCheckedTwice,
         budget,
+        isCodeReplaced,
       });
       pending.push(resolve);
     });
@@ -428,6 +432,36 @@ describe("compile and check a model whose actions Node runs", () => {
   it("rejects another result on a browser's worker", async () => {
     expect(await getBrowserOutcome(getSource(2), "counter.ts", true)).toMatchObject({
       status: "success",
+    });
+  });
+});
+
+describe("check a model whose config replaces one function's code with another's", () => {
+  const getReplacedOutcome = (isCodeReplaced: boolean) =>
+    getOutcome(
+      `import { pick, take } from "./part.ts";\nlet total = 0;\nexport const add = () => {\n  if (total === 0) total = pick();\n};\nexport const other = () => {\n  if (total === 99) total = take();\n};\nexport const isRight = () => total === 0 || total === 41;\n`,
+      "model.ts",
+      false,
+      true,
+      { "part.ts": "export const pick = () => 41;\nexport const take = () => 42;\n" },
+      false,
+      undefined,
+      isCodeReplaced,
+    );
+
+  it("violates the invariant that TLC violates", async () => {
+    expect(await getReplacedOutcome(true)).toMatchObject({
+      status: "invariant-violation",
+      name: "isRight",
+      trace: [{ total: "0" }, { total: "42" }],
+      distinctStates: 2,
+    });
+  });
+
+  it("holds the invariant that TLC holds without the replacement", async () => {
+    expect(await getReplacedOutcome(false)).toMatchObject({
+      status: "success",
+      distinctStates: 2,
     });
   });
 });

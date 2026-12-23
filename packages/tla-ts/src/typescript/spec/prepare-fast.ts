@@ -19,6 +19,7 @@ import {
 import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
+import { AGENT_REPLACEMENTS, getReplacementLines } from "./replacements";
 import { getRuntimeRealmKey, type HostRealm, type RealmQuery, recordHostRealm } from "./realm";
 
 interface Stub {
@@ -292,12 +293,7 @@ export const AGENT_CONFIG = CONFIG.replace(
   [
     "SPECIFICATION AgentSpec",
     "PROPERTY AgentEnds",
-    "CONSTANT HostAgentSuspend <- AgentSuspend",
-    "CONSTANT AtomicsBuiltin <- AgentAtomicsBuiltin",
-    "CONSTANT BlockWaiter <- AgentBlockWaiter",
-    "CONSTANT WaiterBuffer <- AgentWaiterBuffer",
-    "CONSTANT BufferBlock <- AgentBlock",
-    "CONSTANT SetBufferBlock <- AgentSetBlock",
+    ...getReplacementLines(AGENT_REPLACEMENTS),
   ].join("\n"),
 );
 
