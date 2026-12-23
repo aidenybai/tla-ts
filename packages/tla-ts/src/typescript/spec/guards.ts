@@ -70,3 +70,28 @@ export const readStepGuards = (body: ts.ConciseBody, parameters: readonly string
   }
   return guards;
 };
+
+export interface SetTest {
+  parameter: ts.Identifier;
+  set: ts.Expression;
+}
+
+export const readSetTests = (body: ts.Node, parameters: readonly string[]): SetTest[] => {
+  const tests: SetTest[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "has" &&
+      node.arguments.length === 1
+    ) {
+      const argument = node.arguments[0];
+      if (ts.isIdentifier(argument) && parameters.includes(argument.text)) {
+        tests.push({ parameter: argument, set: node.expression.expression });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return tests;
+};

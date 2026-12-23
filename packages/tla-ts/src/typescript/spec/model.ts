@@ -1156,6 +1156,10 @@ const planModel = (
   const steps: string[] = [];
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
+  for (const [name, step] of today.testedSteps) {
+    const found = exported.get(step.action);
+    if (found !== undefined) exported.set(name, found);
+  }
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
@@ -1788,7 +1792,24 @@ const planModel = (
   };
 
   const notes = [...today.notes];
+  const getTestedElements = (sets: readonly ts.Expression[]) => {
+    const name = `$tlaTsGuard${appended.length}`;
+    const [first] = sets;
+    if (sets.length === 1 && ts.isIdentifier(first)) {
+      appended.push(`const ${name} = () => ${first.text};`);
+      entries.add(name);
+      return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
+    }
+    const reads = sets.map((set) => `() => ${getStrippedText(set)}`).join(", ");
+    appended.push(
+      `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
+    );
+    entries.add(name);
+    return { name, parameters: [], native: undefined };
+  };
   const getGuard = (action: string, parameter: string) => {
+    const tested = today.testedSteps.get(action)?.sets.get(parameter);
+    if (tested !== undefined) return getTestedElements(tested);
     const definition = exported.get(action);
     const body =
       definition === undefined || !("body" in definition.node) ? undefined : definition.node.body;

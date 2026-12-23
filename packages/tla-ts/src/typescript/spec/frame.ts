@@ -26,7 +26,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
-import { hasIdentifier, readStepGuards, type StepGuard } from "./guards";
+import { hasIdentifier, readSetTests, readStepGuards, type StepGuard } from "./guards";
 import { getOuterParts } from "./locals";
 import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
@@ -222,7 +222,12 @@ interface Domain {
 
 interface Guard {
   isDependent: boolean;
-  set: ts.Expression;
+  sets: ts.Expression[];
+}
+
+export interface TestedStep {
+  action: string;
+  sets: ReadonlyMap<string, ts.Expression[]>;
 }
 
 interface ExportFacts {
@@ -3723,7 +3728,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           guard: {
             isDependent:
               used.length > 0 || found.exits.some((exit) => hasIdentifier(exit, parameterNames)),
-            set: found.set,
+            sets: [found.set],
           },
         };
   };
@@ -4425,13 +4430,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       tla: names.getFresh(parameter.name),
     }));
   const unlistedNotes: string[] = [];
-  const translateStep = (definition: Exported) => {
+  const translateStep = (
+    definition: Exported,
+    name = definition.name,
+    tested: ReadonlyMap<string, ts.Expression[]> = new Map(),
+  ) => {
     const parameters = declareParameters(definition);
     const chosen = readStateGuards(definition, parameters);
+    for (const parameter of parameters) {
+      const sets = tested.get(parameter.name);
+      if (sets !== undefined) chosen.set(parameter, { isDependent: false, sets });
+    }
     const head =
       parameters.length === 0
-        ? definition.name
-        : `${definition.name}(${parameters.map((parameter) => parameter.tla).join(", ")})`;
+        ? name
+        : `${name}(${parameters.map((parameter) => parameter.tla).join(", ")})`;
     const kind = definition.tags.has("strongFair")
       ? "SF_vars"
       : definition.tags.has("fair")
@@ -4463,13 +4476,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const bounds = parameters.map((parameter, index) => {
       const guard = chosen.get(parameter);
       if (guard === undefined) return domains[index];
-      const values = getGuardedValues(guard.set);
-      return values === undefined ? undefined : `{${values.join(", ")}}`;
+      const values = guard.sets.map(getGuardedValues);
+      return values.includes(undefined) ? undefined : `{${[...new Set(values.flat())].join(", ")}}`;
     });
     const unlisted = parameters.filter((_parameter, index) => bounds[index] === undefined);
     for (const parameter of unlisted) {
       unlistedNotes.push(
-        `tla-ts makes ${getShownName(definition)} fair for some value of ${parameter.name}, not for each one: it can't list every value that ${chosen.get(parameter)?.set.getText()} holds`,
+        `tla-ts makes ${getShownName(definition)} fair for some value of ${parameter.name}, not for each one: it can't list every value that ${chosen
+          .get(parameter)
+          ?.sets.map((set) => set.getText())
+          .join(" or ")} holds`,
       );
     }
     if (unlisted.length > 0) {
@@ -4502,6 +4518,69 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         `${kind}(${[...conditions, head].join(" /\\ ")})`,
       ),
     );
+  };
+  const testedSteps = new Map<string, TestedStep>();
+  const readsFunction = (node: ts.Node, scope: ts.Node): boolean =>
+    node.kind === ts.SyntaxKind.ThisKeyword ||
+    (isIdentifier(node) &&
+      (getSymbol(node)?.declarations ?? []).some(
+        (declaration) => ts.findAncestor(declaration, (parent) => parent === scope) !== undefined,
+      )) ||
+    (ts.forEachChild(node, (child) => readsFunction(child, scope) || undefined) ?? false);
+  const getUntriedReason = (definition: Exported, parameter: Parameter, set: ts.Expression) => {
+    const element = getTypeArguments(checker.getTypeAtLocation(set)).at(0);
+    if (
+      definition.imported !== undefined ||
+      definition.method !== undefined ||
+      isStarted(definition)
+    )
+      return "tla-ts picks from a Set only for a function that the file itself exports";
+    if (readsFunction(set, definition.node)) return "only the function can read it";
+    if (findWrittenState(set, new Set()) !== undefined) return "reading it changes the state";
+    if (element === undefined || !checker.isTypeAssignableTo(element, parameter.type))
+      return `it can hold values that ${parameter.name} can't take`;
+    return undefined;
+  };
+  const translateTestedSteps = (definition: Exported) => {
+    const parameters = getParameters(definition);
+    const chosen = readStateGuards(definition, parameters);
+    const tested = new Map<string, ts.Expression[]>();
+    for (const test of readSetTests(
+      definition.body,
+      parameters.map((parameter) => parameter.name),
+    )) {
+      const parameter = parameters.find(
+        (candidate) =>
+          candidate.symbol !== undefined && candidate.symbol === getSymbol(test.parameter),
+      );
+      if (
+        parameter === undefined ||
+        chosen.has(parameter) ||
+        isExact(parameter.type) ||
+        !isSetType(checker.getTypeAtLocation(test.set))
+      ) {
+        continue;
+      }
+      const sets = tested.get(parameter.name) ?? [];
+      const text = test.set.getText();
+      if (sets.some((set) => set.getText() === text)) continue;
+      const reason = getUntriedReason(definition, parameter, test.set);
+      if (reason === undefined) tested.set(parameter.name, [...sets, test.set]);
+      else
+        notes.push(
+          `tla-ts doesn't call ${getShownName(definition)} with the elements of ${text} as ${parameter.name}: ${reason}`,
+        );
+    }
+    const entries = [...tested];
+    for (let mask = 1; mask < 1 << entries.length; mask++) {
+      const picked = new Map(entries.filter((_entry, index) => (mask & (1 << index)) !== 0));
+      const name = names.getFresh(`${definition.name}InSet`);
+      bindings.set(name, bindings.get(definition.name) ?? definition.name);
+      const shown = exportNames.get(definition.name);
+      if (shown !== undefined) exportNames.set(name, shown);
+      testedSteps.set(name, { action: definition.name, sets: picked });
+      translateStep(definition, name, picked);
+    }
   };
   const translateCall = (definition: Exported) => {
     const sites = callSites.get(definition.name);
@@ -4651,6 +4730,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     if (steps.includes(definition)) {
       translateStep(definition);
+      translateTestedSteps(definition);
       continue;
     }
     if (hooks.has(definition)) {
@@ -4829,8 +4909,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     prevConstBindings: [...prevConstBindings],
     unsettled,
     awaited: new Set(
-      called.flatMap((definition) => (isAwaited(definition.node) ? [definition.name] : [])),
+      called.flatMap((definition) =>
+        isAwaited(definition.node)
+          ? [
+              definition.name,
+              ...[...testedSteps].flatMap((entry) =>
+                entry[1].action === definition.name ? [entry[0]] : [],
+              ),
+            ]
+          : [],
+      ),
     ),
+    testedSteps,
     returns: new Map(
       returned.map((entry) => [entry[0], { ...entry[1], term: getNamedTypeTerm(entry[1].term) }]),
     ),
