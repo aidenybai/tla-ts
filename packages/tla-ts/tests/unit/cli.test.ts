@@ -1826,6 +1826,16 @@ describe("the CLI reports results like TLC", () => {
     ["PrintT([{w \\in UNION {1..2} : PrintT(w)} -> {x}] \\X {x})", "11112"],
     ["PrintT([a : [{w \\in UNION {1..2} : PrintT(w)} -> {x}]])", "11112"],
     ["PrintT([{x} -> [{w \\in UNION {1..2} : PrintT(w)} -> {x}]])", "11112"],
+    ["\\A q \\in SUBSET ({w \\in UNION {1..2} : PrintT(w)} \\cup {3}) : TRUE", "12"],
+    ["(CHOOSE q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}] : TRUE) = {}", "1112"],
+    ["(SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}]) \\subseteq {{}}", "1112"],
+    ["PrintT(SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}])", "111112"],
+    ["PrintT((SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}]) \\X {x})", "11112"],
+    ["PrintT([q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}] |-> x])", "11112"],
+    [
+      "PrintT([q \\in SUBSET [{w \\in UNION {1..2} : PrintT(w)} -> {x}], r \\in {x} |-> x])",
+      "11112",
+    ],
   ])("prints the same with and without -coverage in %s, like TLC", (predicate, expected) => {
     const directory = mkdtempSync(join(tmpdir(), "cli-coverage-prints-"));
     onTestFinished(() => rmSync(directory, { recursive: true }));
