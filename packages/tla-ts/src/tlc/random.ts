@@ -305,23 +305,16 @@ export const getSizedElements = (set: Value) =>
     ? convertAndCacheSet(set).elements
     : getStreamedElements(set);
 
-const getConstituents = (set: CartesianProduct) =>
-  set.kind === "FunctionSet"
-    ? [set.domain, set.range]
-    : set.kind === "RecordSet"
-      ? set.sets
-      : set.factors;
-
 // TLC's needBigInteger asks for emptiness, except in 1.7.4, and sizes the constituents, which size() then does again.
 const isLargeProduct = (
   set: CartesianProduct,
   version: TlcVersion,
   charges: ChargeTable | undefined,
 ) => {
-  const isUnprobed = version === "1.7.4";
+  const isProbed = version !== "1.7.4";
   if (set.kind === "FunctionSet") {
     if (
-      !isUnprobed &&
+      isProbed &&
       (isChargedEmpty(charges, set.domain) ||
         isChargedEmpty(charges, set.range) ||
         getCardinality(set.range, version, charges) === 1)
@@ -331,9 +324,9 @@ const isLargeProduct = (
     const rangeSize = getCardinality(set.range, version, charges);
     return rangeSize ** getCardinality(set.domain, version, charges) > MAXIMUM_INTEGER;
   }
-  if (!isUnprobed && isChargedEmpty(charges, set)) return false;
+  if (isProbed && isChargedEmpty(charges, set)) return false;
   let size = 1;
-  for (const constituent of getConstituents(set)) {
+  for (const constituent of set.kind === "RecordSet" ? set.sets : set.factors) {
     size *= getCardinality(constituent, version, charges);
     if (size > MAXIMUM_INTEGER) return true;
   }
