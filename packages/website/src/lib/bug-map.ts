@@ -120,21 +120,22 @@ interface View {
   width: number;
   height: number;
   rotation: Rotation;
-  zoom: number;
 }
 
 export const projectBugs = (points: BugMarker[], view: View) => {
-  const fit = Math.min((view.width * 0.43) / reach.across, (view.height * 0.46) / reach.down);
-  const scale = fit * view.zoom;
-  const top = view.height * 0.48;
-  for (const [index, position] of positions.entries()) {
-    const spot = project(position, view.rotation);
+  const scale = Math.min((view.width * 0.43) / reach.across, (view.height * 0.48) / reach.down);
+  const top = view.height * 0.5;
+  const spots = positions.map((position) => project(position, view.rotation));
+  const across = spots.map((spot) => spot.across);
+  // The map is lopsided, so the middle of what shows moves as it turns.
+  const left = view.width / 2 - ((Math.min(...across) + Math.max(...across)) / 2) * scale;
+  for (const [index, spot] of spots.entries()) {
     const point = points[index];
-    point.left = view.width / 2 + spot.across * scale;
+    point.left = left + spot.across * scale;
     point.top = top + spot.down * scale;
     point.depth = spot.depth;
   }
-  return { scale, top };
+  return { scale, top, left };
 };
 
 interface Labels {

@@ -29,8 +29,6 @@ interface BugMapState {
   plot: BugScene;
   featured: BugPreview[];
   hovered: BugPreview | undefined;
-  zoom: number;
-  isRotating: boolean;
   isInView: boolean;
   isReduced: boolean;
 }
@@ -99,7 +97,7 @@ export const createBugMapView = (
     const focus = state.hovered && state.plot.markers.get(state.hovered);
     const now = light.getLight(clock);
     render({
-      ...projectBugs(state.plot.points, { width, height, rotation, zoom: state.zoom }),
+      ...projectBugs(state.plot.points, { width, height, rotation }),
       ...rotation,
       width,
       height,
@@ -133,7 +131,7 @@ export const createBugMapView = (
     request = requestAnimationFrame(function step(now) {
       const seconds = Math.min(0.05, Math.max(0, now - previous) / 1000);
       previous = now;
-      const isTurning = state.isRotating && state.isInView && !state.hovered;
+      const isTurning = state.isInView && !isDragging && !state.hovered;
       const isIgniting = state.isInView && clock * IGNITION_SPEED < 2.4;
       const isGliding = !isDragging && Math.hypot(glide.yaw, glide.pitch) > 0.01;
       pace += (Number(isTurning) - pace) * (1 - Math.exp(-seconds * (isTurning ? 3 : 6)));
