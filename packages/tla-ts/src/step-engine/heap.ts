@@ -173,7 +173,6 @@ export const FIELDS = {
   body: createField("body"),
   boundCompare: createField("boundCompare"),
   boundFormat: createField("boundFormat"),
-  brand: createField("brand"),
   buffer: createField("buffer"),
   byteOffset: createField("byteOffset"),
   c: createField("c"),

@@ -299,6 +299,7 @@ describe("the steps that suspend a compiled call", () => {
     ];
     expect(
       [...getSuspendingOperators(new Set([...INTERPRETER, stackOfSyncResources]))].toSorted(),
+      "Add a new operator to SUSPENDING_STEPS if compiled code calls it. Otherwise add it to runByLoops or runBySteps, whichever calls it.",
     ).toEqual([...SUSPENDING_STEPS, ...runByLoops, ...runBySteps].toSorted());
   });
 });

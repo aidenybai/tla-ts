@@ -22,6 +22,14 @@ export const FRAME_ARG_KINDS = [
 
 export type FrameArg = (typeof FRAME_ARG_KINDS)[number];
 
+export const STATE_CAPTURES = [
+  "result",
+  "binding",
+  "index",
+  "list",
+  "callee",
+] as const satisfies readonly FrameArg[];
+
 export const SUSPENDING_STEPS = [
   "YieldThen",
   "YieldStarThen",

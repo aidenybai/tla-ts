@@ -6953,9 +6953,9 @@ export const createNativePorts = (program: Program): NativePorts => {
   const getGeneratorRun = (generator: NObj, slots: Value) => {
     if (getFieldOf(slots, FIELDS.state) === "suspendedStart") {
       const body = getFieldOf(slots, FIELDS.body);
-      const context = fromTla(getFieldOf(slots, FIELDS.ctx));
+      const context = toCtx(fromTla(getFieldOf(slots, FIELDS.ctx)));
       const fragment = suspendingCode.getBody(body);
-      if (fragment === null || !(context instanceof NCtx)) return undefined;
+      if (fragment === null) return undefined;
       return () =>
         toResult(
           fragment.run(
@@ -6992,7 +6992,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!(generator instanceof NObj) || heap().getClass(generator.id) !== "generator") return NONE;
     const slots = heap().getSlots(generator.id);
     const state = getFieldOf(slots, FIELDS.state);
-    if (!isEmptyModel(getFieldOf(slots, FIELDS.brand)) || state === "executing") return NONE;
+    if (state === "executing") return NONE;
     if (state === "completed") return createIterResult(undefined, true);
     const run = getGeneratorRun(generator, slots);
     if (run === undefined) return NONE;

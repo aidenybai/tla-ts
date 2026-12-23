@@ -5,7 +5,7 @@ import { type Context, evaluate, getStartupValue, NULL_STATE } from "./evaluate"
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
-import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "./js-tla-frames";
+import { FRAME_ARG_KINDS, FRAME_ARGS, STATE_CAPTURES, type FrameArg } from "./js-tla-frames";
 import { createField, FIELDS, type Field } from "./step-engine/heap";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { permuteValue, type Images } from "./symmetry";
@@ -2609,7 +2609,7 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
-const CAPTURES_OF_STATE = new Set<FrameArg>(["result", "binding", "index", "list", "callee"]);
+const CAPTURES_OF_STATE = new Set<FrameArg>(STATE_CAPTURES);
 
 const mapTuplePairs = (
   native: Value,
@@ -2736,31 +2736,33 @@ const createSuspendedChanges = (
   const switchChanges = { input: renameMaybe };
   const resourceChanges = { value: renameMaybe, method: renameMaybe };
   const empty = createModelValue("Empty");
-  const resultChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, valueChanges),
-  };
   const renameReference = (reference: Value) =>
     isModelValue(reference, "Empty") || getString(reference, FIELDS.type) !== "reference"
       ? renameMaybe(reference)
       : except(reference, referenceChanges);
   const referenceValueChanges = { value: renameReference };
-  const bindingChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, referenceValueChanges),
-  };
-  const indexChanges = { s: () => empty };
   const listValueChanges = { value: renameValues };
-  const listChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, listValueChanges),
-  };
   const calleeFieldChanges = { f: renameMaybe, this: renameMaybe };
   const calleeValueChanges = { value: (callee: Value) => except(callee, calleeFieldChanges) };
-  const calleeChanges = {
-    s: () => empty,
-    c: (completion: Value) => except(completion, calleeValueChanges),
-  };
+  const stateCaptureChanges = {
+    result: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, valueChanges),
+    },
+    binding: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, referenceValueChanges),
+    },
+    index: { s: () => empty },
+    list: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, listValueChanges),
+    },
+    callee: {
+      s: () => empty,
+      c: (completion: Value) => except(completion, calleeValueChanges),
+    },
+  } satisfies Record<(typeof STATE_CAPTURES)[number], { s: () => Value }>;
   const renameArg = (kind: FrameArg, value: Value) => {
     switch (kind) {
       case "value":
@@ -2784,15 +2786,11 @@ const createSuspendedChanges = (
       case "resources":
         return mapTuple(value, (resource) => except(resource, resourceChanges));
       case "result":
-        return except(value, resultChanges);
       case "binding":
-        return except(value, bindingChanges);
       case "index":
-        return except(value, indexChanges);
       case "list":
-        return except(value, listChanges);
       case "callee":
-        return except(value, calleeChanges);
+        return except(value, stateCaptureChanges[kind]);
       case "state":
       case "class":
       case "plain":
