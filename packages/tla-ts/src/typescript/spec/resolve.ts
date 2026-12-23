@@ -769,20 +769,27 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       module === undefined
         ? undefined
         : resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+    const isPathMapped =
+      named === undefined &&
+      Object.keys(options.paths ?? {}).some((pattern) => {
+        const star = pattern.indexOf("*");
+        return star === -1
+          ? specifier === pattern
+          : specifier.length >= pattern.length - 1 &&
+              specifier.startsWith(pattern.slice(0, star)) &&
+              specifier.endsWith(pattern.slice(star + 1));
+      });
     if (
       !isRequire &&
       EXTENSIONLESS_RESOLUTIONS.has(options.moduleResolution) &&
-      withNode?.file === undefined &&
       typeScriptModule?.isExternalLibraryImport === false &&
-      (named !== undefined ||
-        Object.keys(options.paths ?? {}).some((pattern) => {
-          const star = pattern.indexOf("*");
-          return star === -1
-            ? specifier === pattern
-            : specifier.length >= pattern.length - 1 &&
-                specifier.startsWith(pattern.slice(0, star)) &&
-                specifier.endsWith(pattern.slice(star + 1));
-        }))
+      (withNode?.file === undefined
+        ? named !== undefined || isPathMapped
+        : isPathMapped &&
+          /\.[cm]?tsx?$/.test(containingFile) &&
+          !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(typeScriptModule.resolvedFileName) &&
+          !system.realpath(withNode.file).includes("/node_modules/") &&
+          system.realpath(withNode.file) !== system.realpath(typeScriptModule.resolvedFileName))
     ) {
       const resolved = typeScriptModule.resolvedFileName;
       const base = resolved.slice(0, resolved.lastIndexOf("."));
