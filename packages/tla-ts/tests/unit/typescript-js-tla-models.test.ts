@@ -5125,6 +5125,55 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs functions that can throw an error natively, as Node runs them", () => {
+    const getSource = (most: number) => `
+      let stock = 2;
+      let sold: number[] = [];
+      const getChecked = (count: number) => {
+        if (count > ${most}) throw new RangeError("only " + ${most} + " fit");
+        return count;
+      };
+      export const sell = (count: 1 | 2) => {
+        if (stock < count) return;
+        stock -= count;
+        sold = [...sold, getChecked(count)];
+      };
+      export const refill = () => {
+        if (sold.length > 3) throw new Error("full");
+        if (stock === 0 && sold.length < 3) stock = 2;
+      };
+      export const isStocked = () => stock >= 0;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(getSource(2), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(getSource(2), "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(getSource(2), "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it("stops at the error that Node throws, after the write before it", async () => {
+      expect((await exploreInNode(getSource(1), "spec.ts")).status).toBe("error");
+      const heap = await checkModel(getSource(1), "spec.ts", "raw");
+      expect(heap.message).toContain("sell throws: only 1 fit (arguments <<2>>");
+      expect(await checkModel(getSource(1), "spec.ts", "native")).toMatchObject({
+        status: heap.status,
+        distinct: heap.distinct,
+        generated: heap.generated,
+        message: heap.message,
+      });
+    });
+
+    it("tells a sum that a function that can throw gets wrong", async () => {
+      const result = await checkModel(getSource(2), "spec.ts", "native", [
+        "NumberOperation(a.value, op, b.value)",
+        "NumberOperation(b.value, op, a.value)",
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+  });
+
   describe("runs an array's methods with an arrow function natively, as JS.tla runs them", () => {
     const source = `
       let cells = [false, false, false];

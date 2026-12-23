@@ -296,11 +296,15 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       }
     }
   }
+  const isThrown = (node: ts.Identifier) =>
+    (ts.isNewExpression(node.parent) || ts.isCallExpression(node.parent)) &&
+    node.parent.expression === node &&
+    ts.isThrowStatement(node.parent.parent);
   const isUsingHeap = (node: ts.Node): boolean =>
     node.kind === SK.AsyncKeyword ||
     ts.isCatchClause(node) ||
     ts.isRegularExpressionLiteral(node) ||
-    (ts.isIdentifier(node) && HEAP_NAMES.has(node.text)) ||
+    (ts.isIdentifier(node) && HEAP_NAMES.has(node.text) && !isThrown(node)) ||
     (forEachChild(node, isUsingHeap) ?? false);
   if (isUsingHeap(file)) return undefined;
   const isReading = (node: ts.Node): boolean =>
