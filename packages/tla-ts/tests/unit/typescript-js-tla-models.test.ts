@@ -5015,10 +5015,116 @@ export const small = () => count < 2;
         export const isSmall = () => size < 3;
       `;
       const explored = await exploreInNode(shared, "spec.ts");
-      expect(explored.status).toBe("invariant");
-      expect((await checkModel(shared, "spec.ts", "raw")).status).toBe("invariant");
+      expect(explored.status).toBe("invariant-violation");
+      expect((await checkModel(shared, "spec.ts", "raw")).status).toBe("invariant-violation");
       expect((await checkModel(shared, "spec.ts", "native")).message).toContain(
         "an object that two places hold",
+      );
+    });
+  });
+
+  describe("runs the functions that a model imports natively, as Node runs them", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-native-imports-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const path = join(directory, "model.tla.ts");
+    const library = `
+      export interface Order { id: number; notes: string[] }
+      const LIMIT = 2;
+      const DEFAULT: Order = { id: 9, notes: [] };
+      export const isFull = (orders: Order[]) => orders.length >= LIMIT;
+      export const getTotal = (orders: Order[]) => orders.reduce((sum, order) => sum + order.id, 0);
+      export const createOrder = (id: number): Order => ({ id, notes: [] });
+      export const getDefault = () => DEFAULT;
+      export const note = (order: Order) => {
+        if (order.notes.length < LIMIT) order.notes.push("n" + order.id);
+      };
+    `;
+    const model = `
+      let orders: Order[] = [createOrder(1)];
+      let total = 0;
+      export const add = (id: 1 | 2) => {
+        if (!isFull(orders)) orders = [...orders, createOrder(id)];
+      };
+      export const annotate = () => note(orders[0]);
+      export const sum = () => {
+        total = getTotal(orders);
+      };
+      export const isSmall = () => total < 4;
+    `;
+    const imports = `import { createOrder, getDefault, getTotal, isFull, note, type Order } from "./library.ts";`;
+    const exploreTogether = (source: string, imported = library) =>
+      exploreInNode(imported.replaceAll("export ", "") + source, "spec.ts");
+    const checkImporting = (source: string, mode: "native" | "lowered" | "raw", imported = library) => {
+      writeFileSync(join(directory, "library.ts"), imported);
+      return checkModel(imports + source, path, mode);
+    };
+
+    it("gives what JS.tla gives in every call, with the states of the same model in one file", async () => {
+      const explored = await exploreTogether(model);
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkImporting(model, "native")).toEqual(counts);
+      expectCounts(await checkImporting(model, "lowered")).toEqual(counts);
+    });
+
+    it("tells a sum that an imported function gets wrong", async () => {
+      writeFileSync(join(directory, "library.ts"), library);
+      const result = await checkModel(imports + model, path, "native", [
+        "step(first, start)",
+        "step(first + 1, start)",
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it.each([
+      [
+        "a step takes from the module",
+        "createOrder(1)",
+        "order = getDefault(); note(order); size = getDefault().notes.length;",
+      ],
+      [
+        "the first state holds with the module",
+        "getDefault()",
+        "note(order); size = getDefault().notes.length;",
+      ],
+    ])("keeps no object that %s", async (_name, first, body) => {
+      const sharing = `
+        let order: Order = ${first};
+        let size = 0;
+        export const share = () => { ${body} };
+        export const isSmall = () => size < 2;
+      `;
+      const explored = await exploreTogether(sharing);
+      expect(explored.status).toBe("invariant-violation");
+      expect((await checkImporting(sharing, "raw")).status).toBe("invariant-violation");
+      expect((await checkImporting(sharing, "native")).message).toContain(
+        "an object that another module holds",
+      );
+    });
+
+    const limited = `
+      let total = 0;
+      export const sum = () => {
+        total = isFull([createOrder(1), createOrder(1)]) ? getTotal([createOrder(1)]) : 4;
+      };
+      export const isSmall = () => total < 4;
+    `;
+
+    it("runs the function that a module puts in another's place", async () => {
+      const replacing = `
+        ${library.replace("const isFull = (orders: Order[]) => orders.length >= LIMIT;", "function isFull(orders: Order[]) { return orders.length >= LIMIT; }")}
+        isFull = (() => false) as typeof isFull;
+      `;
+      expect((await checkImporting(limited, "native")).status).toBe("success");
+      expect((await exploreTogether(limited, replacing)).status).toBe("invariant-violation");
+      expect((await checkImporting(limited, "native", replacing)).status).toBe("invariant-violation");
+    });
+
+    it("runs no built-in method natively that a module replaces", async () => {
+      const replacing = `${library}\nArray.prototype.reduce = (() => 4) as never;`;
+      expect((await checkImporting(limited, "raw", replacing)).status).toBe("invariant-violation");
+      expect((await checkImporting(limited, "native", replacing)).message).toContain(
+        "a change to a built-in object",
       );
     });
   });
