@@ -5592,7 +5592,7 @@ index 5a3e268..4564036 100644
     summary:
       "Converting black from grayscale to CMYK requested no ink. Converting white requested 100% black ink.",
     example:
-      "A print preview starts with a grayscale ramp. The direct conversion of black, `convert.gray.cmyk(0)`, returned four zeros. Going through RGB gave `[0, 0, 0, 100]`. The two routes agreed at 50% gray, the shade in the existing [CMYK test](https://github.com/Qix-/color-convert/blob/5c106a633b5cd2de554d9c287ad31f9eeca7a271/test/basic.js#L240).",
+      "A print preview starts with a grayscale ramp. The direct conversion of black, `convert.gray.cmyk(0)`, returned four zeros. Going through RGB gave `[0, 0, 0, 100]`. The two routes agreed at 50% gray, the shade in the existing [CMYK test](https://github.com/Qix-/color-convert/blob/5c106a633b5cd2de554d9c287ad31f9eeca7a271/test/basic.js#L240). [The grayscale conversion proposal](https://github.com/Qix-/color-convert/pull/133) describes the same error, tests both endpoints and proposes the same subtraction.",
     cause:
       "The grayscale percentage measures light. The last CMYK channel measures black ink. The converter copied one number into the other. The patch subtracts the light percentage from 100 to get the ink percentage.",
     action: "print(0)",
@@ -6533,7 +6533,7 @@ index 5aaacee..a55a3b2 100644
     summary:
       "`2.0.0` matched the range `>1.0.0 <1.0.1 || 2.0.0`, yet `minVersion` returned `null`.",
     example:
-      'The first alternative allows no stable release. The second allows `2.0.0`, so `satisfies("2.0.0", ">1.0.0 <1.0.1 || 2.0.0")` returns `true`.',
+      'The first alternative allows no stable release. The second allows `2.0.0`, so `satisfies("2.0.0", ">1.0.0 <1.0.1 || 2.0.0")` returns `true`. [The earlier minVersion proposal](https://github.com/npm/node-semver/pull/896) describes the same failure and checks each candidate before choosing a minimum.',
     cause:
       "`minVersion` chose the lowest candidate before checking whether the range allowed it. It picked `1.0.1`, rejected it and stopped. The patch checks each candidate before it can replace the current minimum.\n\nThe patch leaves the candidate list unchanged. For `>1.0.0 <1.0.1-beta || 2.0.0`, it returns `2.0.0` even though `1.0.1-0` satisfies the range. The model covers stable releases.",
     action: "choose(false, false)",
@@ -20241,7 +20241,7 @@ console.log(
     summary:
       '`subset("<2.0.0", "*")` returned `false`. By default, `*` matches every stable release, including every version that `<2.0.0` admits.',
     example:
-      "Both `<2.0.0` and `<=1.2.3` exclude prereleases by default. Each is a subset of `*`, yet `subset` rejected both.",
+      "Both `<2.0.0` and `<=1.2.3` exclude prereleases by default. Each is a subset of `*`, yet `subset` rejected both. [The wildcard subset report](https://github.com/npm/node-semver/issues/949) uses the same upper bound. [The proposed fix](https://github.com/npm/node-semver/pull/956) checks whether the larger range admits the lowest possible version.",
     cause:
       "`subset` replaces `*` with `>=0.0.0`. It rejects a range with only an upper bound because the replacement has a lower bound. The patch skips that check when the original containing range was `*`.",
     action: "checkWildcardSuperset()",
@@ -242905,7 +242905,7 @@ const STUDIES_14: NpmStudy[] = [
     summary:
       "`sort(['ac', 'a ', 'ab'])` returned `['ac', 'a ', 'ab']`. `sort(['b', ' ', 'a'])` returned `['b', ' ', 'a']`.",
     example:
-      "Remove `'a '` and `sort(['ac', 'ab'])` returns `['ab', 'ac']`. The README promises a sorted copy of the array in both cases.",
+      "Remove `'a '` and `sort(['ac', 'ab'])` returns `['ab', 'ac']`. The [sorting contract](https://github.com/TrySound/alphanum-sort/blob/6b3ce5e2c1cb07895ffb9b445281f314c5401af0/README.md#L45-L48) promises a sorted copy of the array in both cases.",
     cause:
       "The comparator skips the space in `'a '`, then calls `charCodeAt` past the end of the string. The result is `NaN`, so neither comparison succeeds and the loop skips the other string's last character. The strings have equal lengths, so `'a '` ties with both `'ab'` and `'ac'`. The proposed patch sorts the string that runs out first ahead of the other and keeps length as the final tiebreaker.",
     action: "sortWithTrailingSpace()",
@@ -250344,7 +250344,7 @@ const STUDIES_22: NpmStudy[] = [
     example:
       "When a calculator [raises a number to a power](https://github.com/rawify/Complex.js/blob/fe13869913d52939ba5fc23e39fb4b17835e47a9/README.md#L109-L111), it can use [`valueOf`](https://github.com/rawify/Complex.js/blob/fe13869913d52939ba5fc23e39fb4b17835e47a9/README.md#L191-L193) to recover a real result. Squaring −2 displays 4 but leaves a tiny imaginary component that prevents this conversion. [Issue 33](https://github.com/rawify/Complex.js/issues/33) reported the component and [pull request 57](https://github.com/rawify/Complex.js/pull/57) revisits it. The [shared source](https://github.com/rawify/Complex.js/blob/fe13869913d52939ba5fc23e39fb4b17835e47a9/src/complex.js#L449-L454) and the published ES module use the same power calculation.",
     cause:
-      "The shortcut for real powers handled only positive bases. For −2, the polar calculation took the sine of twice the floating-point approximation of π. The resulting imaginary part is about −9.8 × 10⁻¹⁶. The patch extends the real shortcut to finite negative real bases with integer exponents, keeping the imaginary part exactly zero.",
+      "The shortcut for real powers handled only positive bases. For −2, the polar calculation took the sine of twice the floating-point approximation of π. The resulting imaginary part is about −9.8 × 10⁻¹⁶. The patch extends the real shortcut to finite negative real bases with integer exponents, keeping the imaginary part exactly zero.\n\nThe patch updates `src/complex.js` and `dist/complex.mjs`. The model checks the ES module. Rebuild the CommonJS and browser bundles before publishing a release.",
     action: "squareNegative()",
     observation: "result",
     actual: "null",
@@ -252453,7 +252453,7 @@ const STUDIES_24: NpmStudy[] = [
     summary:
       "`arc()({innerRadius: -10, outerRadius: 20, startAngle: 0, endAngle: Math.PI / 2})` returned `M0,-20A20,20,0,0,1,20,0L-10,0Z`. It should have returned `M0,-20A20,20,0,0,1,20,0L0,0Z`.",
     example:
-      "During a donut chart transition, the inner radius dips ten pixels below zero. The [inner radius documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-shape/arc.md#L107) treats that value as zero. A quarter circle should close through the center. The closing line crosses the center and adds a wedge on the left.",
+      "During a donut chart transition, the inner radius dips ten pixels below zero. The [inner radius documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-shape/arc.md#L107) treats that value as zero. A quarter circle should close through the center. The closing line crosses the center and adds a wedge on the left. [The earlier D3 arc fix](https://github.com/d3/d3/commit/57a649965e04d3b68c4bd7abe9929d0b14be5ea2) already clamped negative radii when drawing the path. This proposal also clamps them when placing a label at the centroid.",
     cause:
       "The generator uses the signed radius to calculate the endpoint of the closing line and the midpoint for labels. The patch applies the documented minimum of zero to both radius accessors before computing the path or its centroid.",
     action: "negativeRadius()",
@@ -270975,7 +270975,7 @@ index e9f42c8..031b573 100644
     summary:
       "`binarySearchArray([0, 1, 2, 3, 4, 4, 4, 5, 5, 5], 5)` returned `-1`. The documented last index is `9`.",
     example:
-      "A worksheet groups quantities using ascending thresholds. A quantity at or beyond the last threshold belongs in the final group. The [binarySearchArray examples](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/array-search.ts#L62-L71) use this exact array and specify its last index for both 5 and 8. The [shared API](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/index.ts#L17-L19) exports the function.",
+      "A worksheet groups quantities using ascending thresholds. A quantity at or beyond the last threshold belongs in the final group. The [binarySearchArray examples](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/array-search.ts#L62-L71) use this exact array and specify its last index for both 5 and 8. The [shared API](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/index.ts#L17-L19) exports the function. [The search refactor](https://github.com/dream-num/univer/pull/3883) added these examples and moved the internal search to a separate helper, `binSearchFirstGreaterThanTarget`. That helper already returns the last index in this case. The example here calls the older export directly.",
     cause:
       "The loop looks for the index of the first value greater than the target. When no value qualifies, the function returns `-1`. The patch returns the last index instead, which is still `-1` for an empty array.",
     action: "maximumTarget()",
@@ -277921,6 +277921,41 @@ const STUDIES_61: NpmStudy[] = [
   },
 ];
 
+const STUDIES_62: NpmStudy[] = [
+  {
+    name: "date-holidays-parser",
+    dependencies: ["caldate@3.0.0", "deepmerge@4.3.1"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "4.0.1",
+    slug: "date-holidays-parser-removed-rule-still-listed",
+    file: "src/Holidays.js",
+    line: 293,
+    project: "date-holidays-parser",
+    title: "getRules listed a holiday rule after its removal",
+    summary:
+      'A calendar had two rules for Christmas Eve and Christmas Day. After `calendar.unsetRule("12-24")`, `calendar.getRules().map(day => day.rule)` returned `["12-24", "12-25"]` instead of `["12-25"]`.',
+    example:
+      'A company calendar lists Christmas Eve and Christmas Day. When the company drops Christmas Eve, a settings page using [getRules()](https://github.com/commenthol/date-holidays-parser/blob/947b87afe9faa28b245d07c29bbbea5b0cc2afdc/src/Holidays.js#L288-L307) still displays a row for December 24 with no name or type. The [removal method](https://github.com/commenthol/date-holidays-parser/blob/947b87afe9faa28b245d07c29bbbea5b0cc2afdc/src/Holidays.js#L279-L286) calls [setHoliday with false](https://github.com/commenthol/date-holidays-parser/blob/947b87afe9faa28b245d07c29bbbea5b0cc2afdc/src/Holidays.js#L111-L126), which removes the rule. Looking up December 24 with `getRule("12-24")` returns `undefined`.',
+    cause:
+      "The calendar stores `false` under a removed rule's key. `getRules()` converts every entry to a holiday rule. Spreading `false` copies no properties, so only the rule key survives. The patch uses `getRule()` for each key and appends only the rules it returns. This preserves the order of the remaining rules.\n\n[The original API change](https://github.com/commenthol/date-holidays-parser/pull/31) introduced both ways of reading rules. The [Thanksgiving tests](https://github.com/commenthol/date-holidays-parser/blob/947b87afe9faa28b245d07c29bbbea5b0cc2afdc/test/Holidays.mocha.js#L681-L703) expect both to return the same details. An [earlier fix](https://github.com/commenthol/date-holidays-parser/pull/61) addressed an exception in `isHoliday()` after removal.",
+    action: "removeChristmasEve()",
+    observation: "listed",
+    actual: "12-24,12-25",
+    expected: "12-25",
+    invariant: "availableRules",
+    property:
+      '`removeChristmasEve` and `keepBoth` add the same two dates. Only the first action removes Christmas Eve. Both actions store the rule keys from `getRules()` as a comma-separated string. `availableRules` requires `"12-25"` after removal and `"12-24,12-25"` when both remain.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ listed = ""\n/\\ expected = ""\n\nState 2: <removeChristmasEve>\n/\\ tested = TRUE\n/\\ listed = "12-24,12-25"\n/\\ expected = "12-25"',
+    states: 3,
+    model:
+      'import Holidays from "./module.js";\n\nlet tested = false;\nlet listed = "";\nlet expected = "";\n\nexport const removeChristmasEve = () => {\n  const calendar = new Holidays({ holidays: { US: { langs: ["en"], days: {} } } }, "US");\n  calendar.setHoliday("12-24", "Christmas Eve");\n  calendar.setHoliday("12-25", "Christmas Day");\n  calendar.unsetRule("12-24");\n  tested = true;\n  listed = calendar.getRules().map(day => day.rule).join(",");\n  expected = "12-25";\n};\n\nexport const keepBoth = () => {\n  const calendar = new Holidays({ holidays: { US: { langs: ["en"], days: {} } } }, "US");\n  calendar.setHoliday("12-24", "Christmas Eve");\n  calendar.setHoliday("12-25", "Christmas Day");\n  tested = true;\n  listed = calendar.getRules().map(day => day.rule).join(",");\n  expected = "12-24,12-25";\n};\n\nexport const availableRules = () => !tested || listed === expected;\n',
+    patch:
+      "diff --git a/src/Holidays.js b/src/Holidays.js\nindex aa1cebe..9abefca 100644\n--- a/src/Holidays.js\n+++ b/src/Holidays.js\n@@ -290,9 +290,12 @@ export class Holidays {\n    * @returns {HolidayRule[]}\n    */\n   getRules() {\n-    return Object.entries(this.holidays).map(([ruleStr, obj]) => {\n-      return new HolidayRule({ ...obj, rule: ruleStr })\n-    })\n+    const rules = []\n+    for (const key of Object.keys(this.holidays)) {\n+      const rule = this.getRule(key)\n+      if (rule) rules.push(rule)\n+    }\n+    return rules\n   }\n \n   /**\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -277983,6 +278018,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_59,
   ...STUDIES_60,
   ...STUDIES_61,
+  ...STUDIES_62,
   {
     name: "iconv-lite",
     version: "0.7.3",
