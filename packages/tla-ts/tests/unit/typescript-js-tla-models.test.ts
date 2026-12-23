@@ -4613,6 +4613,105 @@ export const small = () => count < 2;
     });
   });
 
+  describe("gives an array of objects the elements of the array it replaces, as Node does", () => {
+    const source = `
+      type Item = { id: number; done: boolean; tags: string[] };
+      let items: Item[] = [];
+      export const add = (id: 1 | 2) => {
+        if (items.length < 2) items = [...items, { id, done: false, tags: ["a"] }];
+      };
+      export const toggle = (id: 1 | 2) => {
+        items = items.map((item) =>
+          item.id === id ? { id: item.id, done: !item.done, tags: ["b"] } : item,
+        );
+      };
+      export const remove = (id: 1 | 2) => {
+        items = items.filter((item) => item.id !== id);
+      };
+      export const drop = () => {
+        items = [...items.slice(1)];
+      };
+      export const isSmall = () => items.length <= 2;
+    `;
+    const nested = `
+      type Item = { id: number };
+      let state = { limit: 2, user: { items: [] as Item[] }, last: 0 };
+      export const add = (id: 1 | 2) => {
+        if (state.user.items.length < state.limit) {
+          state = { ...state, user: { ...state.user, items: [...state.user.items, { id }] }, last: id };
+        }
+      };
+      export const keep = (id: 1 | 2) => {
+        state.user.items = id === 1 ? state.user.items : state.user.items.slice(1);
+      };
+      export const bump = () => {
+        if (state.user.items.length > 0 && state.user.items[0].id < 3) state.user.items[0].id += 1;
+      };
+      export const isSmall = () => state.user.items.length <= 2;
+    `;
+    const getSharing = (value: string) => `
+      let items = [{ id: 1 }, { id: 2 }];
+      export const share = () => {
+        if (items.length < 3) items = ${value};
+      };
+      export const isPresent = () => items.length > 0;
+    `;
+
+    it.each([
+      ["an array", source],
+      ["a nested object", nested],
+    ])("gives what JS.tla gives in every call on %s, with Node's states", async (_name, model) => {
+      const explored = await exploreInNode(model, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(model, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(model, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it("tells a native array that leaves out its first element", async () => {
+      const result = await checkModel(source, "spec.ts", "native", [
+        'LElems(v) == IF v.type \\in {"larray", "lset"} THEN v.elems',
+        'LElems(v) == IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("tells a native object that loses the fields it copies", async () => {
+      const result = await checkModel(nested, "spec.ts", "native", [
+        'LFields(v) == IF v.type = "lobject" THEN v',
+        'LFields(v) == IF v.type = "lobject" THEN LEmptyObject',
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("stops where an object's copy shares an array's objects between two fields", async () => {
+      const shared = nested.replace("last: id }", "last: id, held: state.user.items }");
+      expect((await checkModel(shared, "spec.ts")).message).toContain(
+        "tla-ts can't keep an object that two places hold",
+      );
+    });
+
+    it.each([
+      "[...items, ...items]",
+      "[...items, items[0]]",
+      "items.map(() => items[0])",
+      "items.map((item, index) => (index === 0 ? item : items[0]))",
+      "[...items.filter((item) => item.id > 1), ...items.map((item) => item)]",
+    ])("stops where %s holds an object twice", async (value) => {
+      expect((await checkModel(getSharing(value), "spec.ts")).message).toContain(
+        "tla-ts can't keep an object that two places hold",
+      );
+    });
+
+    it("tells a native spread that shares an array's objects", async () => {
+      const result = await checkModel(getSharing("[...items, ...items]"), "spec.ts", "canonical", [
+        "\\A i \\in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems",
+        "TRUE THEN v.elems",
+      ]);
+      expect(result.status).toBe("deadlock");
+    });
+  });
+
   describe("runs an array's methods with an arrow function natively, as JS.tla runs them", () => {
     const source = `
       let cells = [false, false, false];

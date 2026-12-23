@@ -98,6 +98,12 @@ LArray(list) == IF \E i \in DOMAIN list : list[i].type = "bail" THEN LBail ELSE 
 LSpreadElems(v) ==
   IF v.type \in {"larray", "lset"} /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems
   ELSE <<LBail>>
+\* The elements of an array or a Set that the array that takes them replaces, so that each
+\* object among them still has one holder.
+LElems(v) == IF v.type \in {"larray", "lset"} THEN v.elems ELSE <<LBail>>
+\* The object that a spread of an object first in an object literal starts from, where the literal
+\* replaces that object, and with it what holds the objects among its values.
+LFields(v) == IF v.type = "lobject" THEN v ELSE LSpread(LEmptyObject, v)
 \* PutValue of a property: an ordinary object's own data property or a new one that no prototype
 \* sets, or an array's element within it or just after it.
 LAssign(c, k, v) ==

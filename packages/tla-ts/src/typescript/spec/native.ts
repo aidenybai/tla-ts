@@ -738,19 +738,37 @@ export const getNativeFunctions = (
     node: ts.ObjectLiteralExpression,
     scope: Scope,
     isBorrowed: boolean,
+    replaced?: readonly string[],
   ): Value | undefined => {
     let text = "LEmptyObject";
+    const [first] = node.properties;
+    const isReplacing =
+      replaced !== undefined &&
+      first !== undefined &&
+      isSpreadAssignment(first) &&
+      isAtPath(first.expression, replaced, scope);
     for (const property of node.properties) {
       if (isSpreadAssignment(property)) {
         const value = compileExpression(property.expression, scope);
         if (value === undefined) return undefined;
-        text = `LSpread(${text}, ${value.text})`;
+        text =
+          isReplacing && property === first
+            ? `LFields(${value.text})`
+            : `LSpread(${text}, ${value.text})`;
         continue;
       }
       const name = property.name;
       const key =
         name !== undefined && (isIdentifier(name) || isStringLiteral(name)) ? name.text : undefined;
       if (key === undefined || key === "__proto__" || isIndexKey(key)) return undefined;
+      const replacement =
+        isReplacing && isPropertyAssignment(property)
+          ? compileReplacement(property.initializer, [...replaced, key], scope)
+          : undefined;
+      if (replacement !== undefined) {
+        text = `LPut(${text}, ${getUnitsOf(key)}, ${replacement})`;
+        continue;
+      }
       const value = isPropertyAssignment(property)
         ? compileExpression(property.initializer, scope)
         : isShorthandPropertyAssignment(property) &&
@@ -761,6 +779,153 @@ export const getNativeFunctions = (
       text = `LPut(${text}, ${getUnitsOf(key)}, ${value.isFresh || isBorrowed ? value.text : `LOwn(${value.text})`})`;
     }
     return { text, isFresh: true };
+  };
+
+  const compileArrayLiteral = (
+    node: ts.ArrayLiteralExpression,
+    scope: Scope,
+    replaced: readonly string[] | undefined,
+  ): Value | undefined => {
+    if (node.elements.some(isOmittedExpression)) return undefined;
+    const parts: string[] = [];
+    let isTaken = false;
+    for (const [index, element] of node.elements.entries()) {
+      if (isSpreadElement(element)) {
+        const source =
+          replaced === undefined || isTaken
+            ? undefined
+            : compileReplacement(element.expression, replaced, scope);
+        if (source !== undefined) {
+          isTaken = true;
+          parts.push(`LElems(${source})`);
+          continue;
+        }
+        const spread = compileExpression(element.expression, scope);
+        if (spread === undefined) return undefined;
+        parts.push(`LSpreadElems(${spread.text})`);
+      } else if (index === 0 || isSpreadElement(node.elements[index - 1])) {
+        const end = node.elements.findIndex(
+          (other, otherIndex) => otherIndex > index && isSpreadElement(other),
+        );
+        const owned = compileArguments(
+          node.elements.slice(index, end === -1 ? undefined : end),
+          scope,
+          true,
+        );
+        if (owned === undefined) return undefined;
+        parts.push(`<<${owned.join(", ")}>>`);
+      }
+    }
+    return {
+      text: `LArray(${parts.length === 0 ? "<<>>" : parts.join(" \\o ")})`,
+      isFresh: true,
+    };
+  };
+
+  const isElementOrLiteral = (node: ts.Expression, element: string): boolean => {
+    if (isParenthesizedExpression(node)) return isElementOrLiteral(node.expression, element);
+    if (isConditionalExpression(node)) {
+      return (
+        isElementOrLiteral(node.whenTrue, element) && isElementOrLiteral(node.whenFalse, element)
+      );
+    }
+    return (
+      (isIdentifier(node) && node.text === element) ||
+      isObjectLiteralExpression(node) ||
+      isArrayLiteralExpression(node)
+    );
+  };
+
+  const isAtPath = (node: ts.Expression, path: readonly string[], scope: Scope): boolean => {
+    if (isParenthesizedExpression(node) || isAsExpression(node) || isNonNullExpression(node)) {
+      return isAtPath(node.expression, path, scope);
+    }
+    if (path.length === 1) {
+      return isIdentifier(node) && node.text === path[0] && isBinding(node.text, scope);
+    }
+    return (
+      isPropertyAccessExpression(node) &&
+      node.questionDotToken === undefined &&
+      node.name.text === path.at(-1) &&
+      isAtPath(node.expression, path.slice(0, -1), scope)
+    );
+  };
+
+  const getNamedPath = (node: ts.Expression): string[] | undefined => {
+    if (isIdentifier(node)) return [node.text];
+    if (!isPropertyAccessExpression(node) || node.questionDotToken !== undefined) return undefined;
+    const base = getNamedPath(node.expression);
+    return base === undefined ? undefined : [...base, node.name.text];
+  };
+
+  const compileStored = (
+    node: ts.Expression,
+    replaced: readonly string[],
+    scope: Scope,
+  ): string | undefined => {
+    const replacement = compileReplacement(node, replaced, scope);
+    return replacement ?? compileArguments([node], scope, true)?.[0];
+  };
+
+  const compileReplacement = (
+    node: ts.Expression,
+    replaced: readonly string[],
+    scope: Scope,
+  ): string | undefined => {
+    if (isParenthesizedExpression(node) || isAsExpression(node) || isNonNullExpression(node)) {
+      return compileReplacement(node.expression, replaced, scope);
+    }
+    if (isAtPath(node, replaced, scope)) return compileExpression(node, scope)?.text;
+    if (isArrayLiteralExpression(node)) return compileArrayLiteral(node, scope, replaced)?.text;
+    if (isObjectLiteralExpression(node)) {
+      return compileObjectLiteral(node, scope, false, replaced)?.text;
+    }
+    if (isConditionalExpression(node)) {
+      const condition = compileExpression(node.condition, scope);
+      const whenTrue = compileStored(node.whenTrue, replaced, scope);
+      const whenFalse = compileStored(node.whenFalse, replaced, scope);
+      return condition === undefined || whenTrue === undefined || whenFalse === undefined
+        ? undefined
+        : chooseText(condition.text, whenTrue, whenFalse);
+    }
+    if (
+      !isCallExpression(node) ||
+      node.questionDotToken !== undefined ||
+      !isPropertyAccessExpression(node.expression) ||
+      node.expression.questionDotToken !== undefined ||
+      !isAtPath(node.expression.expression, replaced, scope)
+    ) {
+      return undefined;
+    }
+    const method = node.expression.name.text;
+    if (method === "filter" || method === "slice") return compileCall(node, scope)?.text;
+    const callback = node.arguments[0];
+    if (
+      method !== "map" ||
+      node.arguments.length !== 1 ||
+      !isArrowFunction(callback) ||
+      isBlock(callback.body)
+    ) {
+      return undefined;
+    }
+    const element = callback.parameters[0]?.name;
+    if (
+      element === undefined ||
+      !isIdentifier(element) ||
+      !isElementOrLiteral(callback.body, element.text)
+    ) {
+      return undefined;
+    }
+    const receiver = compileExpression(node.expression.expression, scope);
+    const mapped = compileCallback(callback, scope, false);
+    return receiver === undefined || mapped === undefined
+      ? undefined
+      : `LMap(${receiver.text}, ${mapped})`;
+  };
+
+  const chooseText = (condition: string, whenTrue: string, whenFalse: string) => {
+    const name = fresh("c");
+    return `(LET ${name} == ${condition} IN IF ${name}.type = "bail" THEN LBail ELSE IF LTruthy(${name}) THEN ${whenTrue} ELSE ${whenFalse})`;
   };
 
   const compileExpression = (node: ts.Expression, scope: Scope): Value | undefined => {
@@ -829,9 +994,8 @@ export const getNativeFunctions = (
       const whenFalse = compileExpression(node.whenFalse, scope);
       if (condition === undefined || whenTrue === undefined || whenFalse === undefined)
         return undefined;
-      const name = fresh("c");
       return {
-        text: `(LET ${name} == ${condition.text} IN IF ${name}.type = "bail" THEN LBail ELSE IF LTruthy(${name}) THEN ${whenTrue.text} ELSE ${whenFalse.text})`,
+        text: chooseText(condition.text, whenTrue.text, whenFalse.text),
         isFresh: whenTrue.isFresh && whenFalse.isFresh,
       };
     }
@@ -873,32 +1037,7 @@ export const getNativeFunctions = (
       return undefined;
     }
     if (isObjectLiteralExpression(node)) return compileObjectLiteral(node, scope, false);
-    if (isArrayLiteralExpression(node)) {
-      if (node.elements.some(isOmittedExpression)) return undefined;
-      const parts: string[] = [];
-      for (const [index, element] of node.elements.entries()) {
-        if (isSpreadElement(element)) {
-          const spread = compileExpression(element.expression, scope);
-          if (spread === undefined) return undefined;
-          parts.push(`LSpreadElems(${spread.text})`);
-        } else if (index === 0 || isSpreadElement(node.elements[index - 1])) {
-          const end = node.elements.findIndex(
-            (other, otherIndex) => otherIndex > index && isSpreadElement(other),
-          );
-          const owned = compileArguments(
-            node.elements.slice(index, end === -1 ? undefined : end),
-            scope,
-            true,
-          );
-          if (owned === undefined) return undefined;
-          parts.push(`<<${owned.join(", ")}>>`);
-        }
-      }
-      return {
-        text: `LArray(${parts.length === 0 ? "<<>>" : parts.join(" \\o ")})`,
-        isFresh: true,
-      };
-    }
+    if (isArrayLiteralExpression(node)) return compileArrayLiteral(node, scope, undefined);
     if (isCallExpression(node) && node.questionDotToken === undefined)
       return compileCall(node, scope);
     if (
@@ -1187,7 +1326,10 @@ export const getNativeFunctions = (
         isIdentifier(node.right) &&
         scope.fresh.has(local) &&
         !isReadAfter(scope.body, node.getEnd(), node.right.text);
-      const owned = value.isFresh || isGiven ? value.text : `LOwn(${value.text})`;
+      const replaced = operator === undefined ? getNamedPath(target) : undefined;
+      const owned =
+        (replaced === undefined ? undefined : compileReplacement(node.right, replaced, scope)) ??
+        (value.isFresh || isGiven ? value.text : `LOwn(${value.text})`);
       if (isIdentifier(target)) {
         if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
         const name = fresh("v");
