@@ -3989,7 +3989,7 @@ const compileInitialBound = (
     value,
     (element) => elements.push(element) > getMaximumSetSize(),
   );
-  if (isLarge) throw UNSUPPORTED;
+  if (isLarge) throw DEOPT;
   return getConstantBound(program, elements, false);
 };
 
