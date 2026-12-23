@@ -150,7 +150,7 @@ The exit code for this run is 12. `-workers <count>` spreads the search over wor
 `tla tlapm Module.tla` runs a port of tlapm, the TLA+ proof manager. It has three stages:
 
 1. It parses the module and turns each proof step into obligations.
-2. It writes each obligation in the input language of a prover and starts that prover as a child process. The encoders live in `src/prover`: `smt`, `zenon`, `isabelle` and `ptl`.
+2. It writes each obligation in the input language of a prover and sends it to that prover, which runs as a child process. The encoders live in `src/prover`: `smt`, `zenon`, `isabelle` and `ptl`.
 3. It stores each result under `.tlacache` and reuses it on the next run.
 
 No stage starts a JVM. [Proving a TLA+ module](/docs/proving) lists the provers and shows how to install them.

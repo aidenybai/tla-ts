@@ -127,6 +127,7 @@ A `Violation` has a `name`, a `trace` and a `loopStart`. Each `TraceStep` of the
 | `onObligation` | Receives each obligation as soon as it's decided                                                                           |
 | `workers`      | How many provers run at once. Defaults to the number of cores                                                              |
 | `backends`     | The provers for a step that names none, or `"tlapm"` to run an installed tlapm. Defaults to `["smt", "zenon", "isabelle"]` |
+| `cache`        | The directory that keeps results for the next run, or `false` to keep none. Defaults to `.tla-proofs`                      |
 | `signal`       | An `AbortSignal` that stops the run                                                                                        |
 
 A `ProveResult` has three fields: `obligations`, `missingProofCount` and `omittedProofCount`. Each obligation has an `id`, a `location`, a `text` and a `status`.

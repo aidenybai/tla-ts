@@ -6,7 +6,7 @@ Run `npx tla tlapm Module.tla` to check the proofs in a TLA+ module. This page i
 
 A model check visits the states of one finite model. A proof covers every value of the constants and every state. TLA-ts ports tlapm, the TLA+ proof manager, to TypeScript and runs the same provers as tlapm.
 
-`tla tlapm` splits each proof into obligations. An obligation is one formula that a backend has to show from the facts the proof step cites. A backend is a prover that decides an obligation. Each backend is a program on your machine that `tla tlapm` starts for each obligation.
+`tla tlapm` splits each proof into obligations. An obligation is one formula that a backend has to show from the facts the proof step cites. A backend is a prover that decides an obligation. Each backend is a program on your machine. `tla tlapm` keeps Z3 and cvc5 running and sends them one obligation after another. It starts every other backend anew for each obligation.
 
 ## Install the provers
 
@@ -152,11 +152,29 @@ Change the order for the steps that name no backend with `--method`:
 npx tla tlapm --method zenon,z3 Counter.tla
 ```
 
+When a core is idle and a backend has run for more than half a second, `tla tlapm` starts the next backend in the list without waiting. The result still follows the order of the list. If `smt` and `isabelle` both prove a step, the result names `smt`. Pass `--threads 1` to run one backend after another.
+
 The `prove` function takes the same list, with a time limit in milliseconds where you want one:
 
 ```ts
 await prove({ source, backends: ["zenon", { name: "z3", timeLimitMs: 20_000 }] });
 ```
+
+### Results that `prove` keeps
+
+`prove` writes the result of each backend to `.tla-proofs` in the current folder, and the next call reuses it. TLA-ts runs a backend again after a change to any of these:
+
+- The obligation, including the facts and definitions it uses
+- The backend's program
+- The version of TLA-ts
+
+A failure is kept too. Its reason ends in `on an earlier run`, as in `smt timed out after 5 s on an earlier run`. A longer time limit runs the backend again. If the machine was busy during the first run, pass `cache: false` to run every backend again without reading or writing results:
+
+```ts
+await prove({ source, cache: false });
+```
+
+Pass a path as `cache` to keep the results somewhere else. Add `.tla-proofs` to your `.gitignore`. `tla tlapm` doesn't read this folder. It keeps its results in `.tlacache`, as tlapm does, and `--nofp` ignores them.
 
 ### Hand the module to tlapm
 

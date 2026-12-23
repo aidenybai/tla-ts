@@ -32,13 +32,14 @@ You can list the deviations yourself:
 grep -rn "Deviation from" packages/tla-ts/src
 ```
 
-At the commit this page describes, that command prints 295 lines.
+At the commit this page describes, that command prints 300 lines.
 
 | Reference tool                             | Deviations |
 | ------------------------------------------ | ---------: |
-| TLC                                        |        186 |
+| TLC                                        |        187 |
 | SANY, the TLA+ parser and semantic checker |         62 |
-| tlapm                                      |         45 |
+| tlapm                                      |         48 |
+| Zenon                                      |          1 |
 | Node and the bundled JavaScript spec       |          2 |
 
 ## Kinds of deviation
