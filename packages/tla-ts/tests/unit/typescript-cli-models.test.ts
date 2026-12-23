@@ -758,6 +758,95 @@ registerHooks({
     });
   });
 
+  describe("compares a union's members once for each class they share", () => {
+    const DEPTH = 40;
+    const getModel = (parameter: string, thrown: string) =>
+      `export const pick = (flag: boolean, ${parameter}) => {
+  if (${thrown}) throw new Error("pick");
+  return 0;
+};
+export interface Box {
+  readonly node: Node${DEPTH};
+}
+export interface Holder {
+  readonly tag: Node${DEPTH};
+  readonly node: Node${DEPTH};
+}
+export class Node0 {
+  read() {
+    return 0;
+  }
+}
+${Array.from(
+  { length: DEPTH },
+  (_value, index) =>
+    `export class Node${index + 1} {
+  declare readonly left: Node${index};
+  declare readonly right: Node${index};
+  read() {
+    return ${index + 1};
+  }
+}
+`,
+).join("")}`;
+    const PROJECT = JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: "esnext",
+        module: "esnext",
+        moduleResolution: "bundler",
+        types: [],
+        noEmit: true,
+      },
+      include: ["*.ts"],
+    });
+    const runModels = (parameter: string, thrown: string, calls: string, project?: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "pick.ts"), getModel(parameter, thrown));
+      if (project !== undefined) writeFileSync(join(directory, "tsconfig.json"), project);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { pick, Node${DEPTH} } from "./pick.ts"; const node = new Node${DEPTH}(); ${calls}`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      return { node, result: runCli(directory, ["-strictThrows", "pick.ts"]) };
+    };
+    const OBJECT_CALLS =
+      "for (const flag of [false, true]) { pick(flag, { node }); pick(flag, { node, tag: node }); }";
+
+    it("passes objects that both hold the classes, as Node does", () => {
+      const checks = runModels("mixed: Box | Holder", '"none" in mixed', OBJECT_CALLS);
+      expect(checks.node.status).toBe(0);
+      expect(checks.result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(checks.result.status).toBe(0);
+    });
+
+    it("reports the throw for the object with a tag", () => {
+      const checks = runModels("mixed: Box | Holder", 'flag && "tag" in mixed', OBJECT_CALLS);
+      expect(checks.node.stderr).toContain("Error: pick");
+      expect(checks.result.stdout).toContain('"pick throws: pick"');
+      expect(checks.result.status).not.toBe(0);
+    });
+
+    it("calls a function in a project without a union that mixes an object and a string", () => {
+      const checks = runModels(
+        'mixed?: "a" | 0 | Box',
+        'mixed === "a"',
+        "pick(false); pick(true);",
+        PROJECT,
+      );
+      expect(checks.node.status).toBe(0);
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls pick without mixed: its parameter mixed is a union of string, number and object, whose values TLC can't compare",
+      );
+      expect(checks.result.status).toBe(0);
+    });
+  });
+
   describe("constructs no class inside the construction of the same class", () => {
     const getModel = (last: number) =>
       `export class Box<T> {\n  readonly value: T;\n  constructor(value: T) {\n    this.value = value;\n  }\n  get() {\n    return this.value;\n  }\n}\nexport const make = <T>(value: T) => new Box(value);\ninterface Pair {\n  readonly first: Box<0 | 1>;\n}\nexport const open = (pair: Pair) => {\n  if (pair.first.get() === ${last}) throw new Error("open");\n  return pair.first.get();\n};\nexport const wrap = (box: Box<Pair>) => box.get().first.get();\n`;
