@@ -74,6 +74,43 @@ describe("a check of a program in a tsconfig.json project", () => {
     );
   });
 
+  it.each([
+    ["[1]", 0],
+    ["[]", 10],
+  ])(
+    "checks a CommonJS file that gives an object an iterator over %s as Node does",
+    (values, status) => {
+      const directory = copyFixtures("passing");
+      fileSystem.writeFileSync(join(directory, "package.json"), '{"type":"commonjs"}');
+      fileSystem.writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{"compilerOptions":{"strict":true,"allowJs":true,"checkJs":true},"include":["list.js"]}',
+      );
+      fileSystem.writeFileSync(
+        join(directory, "list.js"),
+        `const list = {};
+list[Symbol.iterator] = function () {
+  return ${values}[Symbol.iterator]();
+};
+/** @param {boolean} isLong */
+exports.getFirst = (isLong) => [...list][0].toFixed(isLong ? 1 : 0);
+`,
+      );
+      fileSystem.writeFileSync(
+        join(directory, "probe.js"),
+        'const { getFirst } = require("./list.js");\ngetFirst(false);\ngetFirst(true);\n',
+      );
+      const node = runNode(directory, "probe.js");
+      const message = /TypeError: [^\n]*/.exec(node.stderr)?.[0];
+      expect(node.status).toBe(status === 0 ? 0 : 1);
+      const result = runCli(directory, ["list.js"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        message === undefined ? "No error has been found" : `getFirst throws: ${message}`,
+      );
+    },
+  );
+
   it("lists the project's files once for all of the program's files", () => {
     const names = ["one", "two", "three"];
     const source = `${names.map((name) => `import { ${name} } from "./${name}.ts";`).join("\n")}\nexport const total = ${names.join(" + ")};\n`;
