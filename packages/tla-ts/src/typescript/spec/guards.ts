@@ -71,23 +71,28 @@ export const readStepGuards = (body: ts.ConciseBody, parameters: readonly string
   return guards;
 };
 
-export interface SetTest {
+export interface MemberTest {
   parameter: ts.Identifier;
-  set: ts.Expression;
+  collection: ts.Expression;
+  method: "has" | "includes";
 }
 
-export const readSetTests = (body: ts.Node, parameters: readonly string[]): SetTest[] => {
-  const tests: SetTest[] = [];
+export const readMemberTests = (body: ts.Node, parameters: readonly string[]): MemberTest[] => {
+  const tests: MemberTest[] = [];
   const visit = (node: ts.Node): void => {
     if (
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === "has" &&
       node.arguments.length === 1
     ) {
       const argument = node.arguments[0];
-      if (ts.isIdentifier(argument) && parameters.includes(argument.text)) {
-        tests.push({ parameter: argument, set: node.expression.expression });
+      const method = node.expression.name.text;
+      if (
+        (method === "has" || method === "includes") &&
+        ts.isIdentifier(argument) &&
+        parameters.includes(argument.text)
+      ) {
+        tests.push({ parameter: argument, collection: node.expression.expression, method });
       }
     }
     ts.forEachChild(node, visit);

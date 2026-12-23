@@ -29,6 +29,7 @@ import {
   type ExportCounts,
   type JsTlaScript,
   SKIPPED_EXPORT,
+  type TestedCollection,
   UNKNOWN_VALUES,
 } from "./frame";
 import { foldNames } from "./library";
@@ -1792,15 +1793,17 @@ const planModel = (
   };
 
   const notes = [...today.notes];
-  const getTestedElements = (sets: readonly ts.Expression[]) => {
+  const getTestedElements = (collections: readonly TestedCollection[]) => {
     const name = `$tlaTsGuard${appended.length}`;
-    const [first] = sets;
-    if (sets.length === 1 && ts.isIdentifier(first)) {
-      appended.push(`const ${name} = () => ${first.text};`);
+    const [first] = collections;
+    if (collections.length === 1 && !first.isArray && ts.isIdentifier(first.expression)) {
+      appended.push(`const ${name} = () => ${first.expression.text};`);
       entries.add(name);
-      return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
+      return { name, parameters: [], native: native?.getExpressionOperator(first.expression, []) };
     }
-    const reads = sets.map((set) => `() => ${getStrippedText(set)}`).join(", ");
+    const reads = collections
+      .map((collection) => `() => ${getStrippedText(collection.expression)}`)
+      .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
     );
@@ -1808,7 +1811,7 @@ const planModel = (
     return { name, parameters: [], native: undefined };
   };
   const getGuard = (action: string, parameter: string) => {
-    const tested = today.testedSteps.get(action)?.sets.get(parameter);
+    const tested = today.testedSteps.get(action)?.collections.get(parameter);
     if (tested !== undefined) return getTestedElements(tested);
     const definition = exported.get(action);
     const body =

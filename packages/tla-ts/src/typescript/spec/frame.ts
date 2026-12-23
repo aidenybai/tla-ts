@@ -26,7 +26,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { getPathRoot, pathToFileURL } from "../../paths";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
-import { hasIdentifier, readSetTests, readStepGuards, type StepGuard } from "./guards";
+import { hasIdentifier, readMemberTests, readStepGuards, type StepGuard } from "./guards";
 import { getOuterParts } from "./locals";
 import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
@@ -225,9 +225,14 @@ interface Guard {
   sets: ts.Expression[];
 }
 
+export interface TestedCollection {
+  expression: ts.Expression;
+  isArray: boolean;
+}
+
 export interface TestedStep {
   action: string;
-  sets: ReadonlyMap<string, ts.Expression[]>;
+  collections: ReadonlyMap<string, TestedCollection[]>;
 }
 
 interface ExportFacts {
@@ -3845,7 +3850,68 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       definition.body,
       definition.node.parameters.map((parameter) => parameter.name.getText()),
     ).length > 0 && readStateGuards(definition, getParameters(definition)).size > 0;
-  const hasState = variables.length > 0 || exported.some(picksParameter);
+  const readsFunction = (node: ts.Node, scope: ts.Node): boolean =>
+    node.kind === ts.SyntaxKind.ThisKeyword ||
+    (isIdentifier(node) &&
+      (getSymbol(node)?.declarations ?? []).some(
+        (declaration) => ts.findAncestor(declaration, (parent) => parent === scope) !== undefined,
+      )) ||
+    (ts.forEachChild(node, (child) => readsFunction(child, scope) || undefined) ?? false);
+  const readTests = (definition: Exported) => {
+    const found = readMemberTests(
+      definition.body,
+      definition.node.parameters.map((parameter) => parameter.name.getText()),
+    );
+    if (found.length === 0) return [];
+    const parameters = getParameters(definition);
+    const chosen = readStateGuards(definition, parameters);
+    const seen = new Set<string>();
+    return found.flatMap((test) => {
+      const parameter = parameters.find(
+        (candidate) =>
+          candidate.symbol !== undefined && candidate.symbol === getSymbol(test.parameter),
+      );
+      if (parameter === undefined || chosen.has(parameter) || isExact(parameter.type)) return [];
+      const type = checker.getTypeAtLocation(test.collection);
+      const isArray = checker.isArrayType(type) || checker.isTupleType(type);
+      const isKeyed =
+        isMapType(type) || ["WeakSet", "WeakMap"].includes(getTypeName(getCollectionType(type)));
+      if (test.method === "includes" ? !isArray : !isSetType(type) && !isKeyed) return [];
+      const key = `${parameter.name} ${test.collection.getText()}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      const element = isArray
+        ? checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+        : getTypeArguments(type).at(0);
+      const getUntried = () => {
+        if (isKeyed) return "it tries only what a Set or an array holds";
+        if (
+          definition.imported !== undefined ||
+          definition.method !== undefined ||
+          isStarted(definition)
+        ) {
+          return "it tries them only for a function that the file itself exports";
+        }
+        if (readsFunction(test.collection, definition.node)) return "only the function can read it";
+        if (findWrittenState(test.collection, new Set()) !== undefined) {
+          return "reading it changes the state";
+        }
+        return element === undefined || !checker.isTypeAssignableTo(element, parameter.type)
+          ? `it can hold values that ${parameter.name} can't take`
+          : undefined;
+      };
+      return [
+        {
+          parameter: parameter.name,
+          collection: { expression: test.collection, isArray },
+          untried: getUntried(),
+        },
+      ];
+    });
+  };
+  const isTried = (definition: Exported) =>
+    picksParameter(definition) || readTests(definition).some((test) => test.untried === undefined);
+  const hasState = variables.length > 0 || exported.some(isTried);
   const isStepExport = (definition: Exported) => {
     if (isStarted(definition)) return true;
     if (!hasState || components.has(definition) || hooks.has(definition)) return false;
@@ -3868,7 +3934,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       written !== undefined ||
       returnType === undefined ||
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0 ||
-      picksParameter(definition)
+      isTried(definition)
     );
   };
   const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
@@ -4440,13 +4506,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const translateStep = (
     definition: Exported,
     name = definition.name,
-    tested: ReadonlyMap<string, ts.Expression[]> = new Map(),
+    tested: ReadonlyMap<string, TestedCollection[]> = new Map(),
   ) => {
     const parameters = declareParameters(definition);
     const chosen = readStateGuards(definition, parameters);
     for (const parameter of parameters) {
-      const sets = tested.get(parameter.name);
-      if (sets !== undefined) chosen.set(parameter, { isDependent: false, sets });
+      const collections = tested.get(parameter.name);
+      if (collections !== undefined) {
+        chosen.set(parameter, {
+          isDependent: false,
+          sets: collections.map((collection) => collection.expression),
+        });
+      }
     }
     const head =
       parameters.length === 0
@@ -4527,56 +4598,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const testedSteps = new Map<string, TestedStep>();
-  const readsFunction = (node: ts.Node, scope: ts.Node): boolean =>
-    node.kind === ts.SyntaxKind.ThisKeyword ||
-    (isIdentifier(node) &&
-      (getSymbol(node)?.declarations ?? []).some(
-        (declaration) => ts.findAncestor(declaration, (parent) => parent === scope) !== undefined,
-      )) ||
-    (ts.forEachChild(node, (child) => readsFunction(child, scope) || undefined) ?? false);
-  const getUntriedReason = (definition: Exported, parameter: Parameter, set: ts.Expression) => {
-    const element = getTypeArguments(checker.getTypeAtLocation(set)).at(0);
-    if (
-      definition.imported !== undefined ||
-      definition.method !== undefined ||
-      isStarted(definition)
-    )
-      return "tla-ts picks from a Set only for a function that the file itself exports";
-    if (readsFunction(set, definition.node)) return "only the function can read it";
-    if (findWrittenState(set, new Set()) !== undefined) return "reading it changes the state";
-    if (element === undefined || !checker.isTypeAssignableTo(element, parameter.type))
-      return `it can hold values that ${parameter.name} can't take`;
-    return undefined;
-  };
   const translateTestedSteps = (definition: Exported) => {
-    const parameters = getParameters(definition);
-    const chosen = readStateGuards(definition, parameters);
-    const tested = new Map<string, ts.Expression[]>();
-    for (const test of readSetTests(
-      definition.body,
-      parameters.map((parameter) => parameter.name),
-    )) {
-      const parameter = parameters.find(
-        (candidate) =>
-          candidate.symbol !== undefined && candidate.symbol === getSymbol(test.parameter),
-      );
-      if (
-        parameter === undefined ||
-        chosen.has(parameter) ||
-        isExact(parameter.type) ||
-        !isSetType(checker.getTypeAtLocation(test.set))
-      ) {
-        continue;
-      }
-      const sets = tested.get(parameter.name) ?? [];
-      const text = test.set.getText();
-      if (sets.some((set) => set.getText() === text)) continue;
-      const reason = getUntriedReason(definition, parameter, test.set);
-      if (reason === undefined) tested.set(parameter.name, [...sets, test.set]);
-      else
-        notes.push(
-          `tla-ts doesn't call ${getShownName(definition)} with the elements of ${text} as ${parameter.name}: ${reason}`,
-        );
+    const tested = new Map<string, TestedCollection[]>();
+    for (const test of readTests(definition)) {
+      if (test.untried !== undefined) continue;
+      tested.set(test.parameter, [...(tested.get(test.parameter) ?? []), test.collection]);
     }
     const entries = [...tested];
     for (let mask = 1; mask < 1 << entries.length; mask++) {
@@ -4585,7 +4611,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       bindings.set(name, bindings.get(definition.name) ?? definition.name);
       const shown = exportNames.get(definition.name);
       if (shown !== undefined) exportNames.set(name, shown);
-      testedSteps.set(name, { action: definition.name, sets: picked });
+      testedSteps.set(name, { action: definition.name, collections: picked });
       translateStep(definition, name, picked);
     }
   };
@@ -4734,6 +4760,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (tag !== undefined) {
       translateProperty(definition, tag);
       continue;
+    }
+    for (const test of readTests(definition)) {
+      if (test.untried === undefined) continue;
+      notes.push(
+        `tla-ts doesn't call ${getShownName(definition)} with the values that ${test.collection.expression.getText()} holds as ${test.parameter}: ${test.untried}`,
+      );
     }
     if (steps.includes(definition)) {
       translateStep(definition);

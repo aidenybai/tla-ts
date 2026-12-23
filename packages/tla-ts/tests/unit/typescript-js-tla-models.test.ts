@@ -5101,6 +5101,113 @@ export const small = () => count < 2;
     });
   });
 
+  describe("steps through a function with each value of a collection it tests", () => {
+    const collection = `interface Item { count: number }
+      const items = new Set<Item>([{ count: 0 }]);
+      const list: Item[] = [{ count: 0 }];
+      const ids = ["x7"];
+      const byId = new Map([["x7", { count: 0 }]]);
+      const write = (id: string) => { const item = byId.get(id); if (item !== undefined) item.count = 1; };
+    `;
+
+    it.each([
+      {
+        shape: "a Set in a condition around the step",
+        step: "(item: Item) => { if (items.has(item)) item.count = 1; }",
+        holder: "[...items]",
+      },
+      {
+        shape: "a Set after another condition",
+        step: "(item: Item) => { if (item.count > 5 || !items.has(item)) return; item.count = 1; }",
+        holder: "[...items]",
+      },
+      {
+        shape: "a Set after a statement",
+        step: "(item: Item) => { const next = 1; if (!items.has(item)) return; item.count = next; }",
+        holder: "[...items]",
+      },
+      {
+        shape: "a Set before an error",
+        step: '(item: Item) => { if (!items.has(item)) throw new Error("unknown"); item.count = 1; }',
+        holder: "[...items]",
+      },
+      {
+        shape: "a Set before a return with a value",
+        step: "(item: Item) => { if (!items.has(item)) return 0; item.count = 1; return 1; }",
+        holder: "[...items]",
+      },
+      {
+        shape: "an array of objects",
+        step: "(item: Item) => { if (!list.includes(item)) return; item.count = 1; }",
+        holder: "list",
+      },
+      {
+        shape: "an array of ids",
+        step: "(id: string) => { if (!ids.includes(id)) return false; write(id); return true; }",
+        holder: "[...byId.values()]",
+        argument: "ids[0]",
+      },
+    ])("agrees with Node on $shape", async (example) => {
+      const isBelow = (limit: number) =>
+        `${example.holder}.every((entry) => entry.count < ${limit})`;
+      const source = `${collection}export const step = ${example.step};\n`;
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module-typescript",
+          "-e",
+          `${source}step(${example.argument ?? `${example.holder}[0]`});\nconsole.log(${isBelow(1)}, ${isBelow(2)});`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect([node.stdout, node.status]).toEqual(["false true\n", 0]);
+      const violated = await checkModel(
+        `${source}export const isHeld = () => ${isBelow(1)};\n`,
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect([violated.status, violated.name]).toEqual(["invariant-violation", "isHeld"]);
+      expectCounts(
+        await checkModel(
+          `${source}export const isHeld = () => ${isBelow(2)};\n`,
+          "spec.ts",
+          "canonical",
+          undefined,
+          undefined,
+          false,
+        ),
+      ).toEqual(["success", 2, 3]);
+    });
+
+    it("tries every pair of elements where it tests two parameters", async () => {
+      const result = await checkModel(`
+        interface Item { edges: number }
+        const items = new Set<Item>([{ edges: 0 }, { edges: 0 }]);
+        export const link = (from: Item, to: Item) => {
+          if (items.has(from) && items.has(to) && from !== to) from.edges = 1;
+        };
+        export const isUnlinked = () => [...items].some((item) => item.edges === 0);
+      `);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "isUnlinked"]);
+    });
+
+    it("keeps the values that the collection doesn't hold", async () => {
+      const result = await checkModel(`
+        const ids = new Set(["x7"]);
+        const counts = { known: 0, unknown: 0 };
+        export const count = (id: string) => {
+          if (ids.has(id)) counts.known = 1;
+          else counts.unknown = 1;
+        };
+        export const isOnlyOne = () => counts.known + counts.unknown < 2;
+      `);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "isOnlyOne"]);
+    });
+  });
+
   describe("chooses a parameter from a guard that follows other early returns", () => {
     it.each([
       [
