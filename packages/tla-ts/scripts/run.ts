@@ -7,12 +7,7 @@ const buildIndex = process.argv.indexOf("--build");
 const buildDirectory = buildIndex === -1 ? undefined : process.argv[buildIndex + 1];
 const OUT_DIRECTORY = join(PACKAGE_DIRECTORY, buildDirectory ?? ".scripts");
 
-const WORKER_ENTRIES = [
-  "src/parallel-worker.ts",
-  "src/prover/prove-worker.ts",
-  "scripts/check-model.ts",
-  "scripts/isabelle-conformance-worker.ts",
-];
+const WORKER_ENTRIES = ["src/parallel-worker.ts", "scripts/check-model.ts"];
 
 const name = process.argv[2];
 const build = spawnSync(
