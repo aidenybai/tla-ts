@@ -22013,6 +22013,89 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "[v \\in [a : {w \\in UNION {1..2} : PrintT(w)}] |-> x] # [v \\in {[a |-> 1]} |-> x]",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 97 of module M: 1",
+        "|line 4, col 18 to line 4, col 69 of module M: 1:2",
+        "||line 4, col 68 to line 4, col 68 of module M: 2",
+        "||line 4, col 25 to line 4, col 62 of module M: 1:2",
+        "|||line 4, col 30 to line 4, col 61 of module M: 1:9",
+        "||||line 4, col 52 to line 4, col 60 of module M: 3",
+        "||||line 4, col 37 to line 4, col 48 of module M: 1",
+        "|||||line 4, col 43 to line 4, col 48 of module M: 1:6",
+        "||||||line 4, col 44 to line 4, col 47 of module M: 1",
+        "|line 4, col 73 to line 4, col 97 of module M: 1:1",
+        "||line 4, col 96 to line 4, col 96 of module M: 1",
+        "||line 4, col 80 to line 4, col 90 of module M: 1:2",
+        "|||line 4, col 81 to line 4, col 89 of module M: 1",
+      ],
+    ],
+    [
+      "[<<u, v>> \\in {w \\in UNION {1..2} : PrintT(w)} \\X {1} |-> x] # [v \\in {<<1, 1>>} |-> x]",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 104 of module M: 1",
+        "|line 4, col 18 to line 4, col 77 of module M: 1:2",
+        "||line 4, col 76 to line 4, col 76 of module M: 2",
+        "||line 4, col 32 to line 4, col 70 of module M: 1:4",
+        "|||line 4, col 32 to line 4, col 63 of module M: 1:9",
+        "||||line 4, col 54 to line 4, col 62 of module M: 3",
+        "||||line 4, col 39 to line 4, col 50 of module M: 1",
+        "|||||line 4, col 45 to line 4, col 50 of module M: 1:6",
+        "||||||line 4, col 46 to line 4, col 49 of module M: 1",
+        "|||line 4, col 68 to line 4, col 70 of module M: 1:5",
+        "|line 4, col 81 to line 4, col 104 of module M: 1:1",
+        "||line 4, col 103 to line 4, col 103 of module M: 1",
+        "||line 4, col 88 to line 4, col 97 of module M: 1:2",
+        "|||line 4, col 89 to line 4, col 96 of module M: 1",
+      ],
+    ],
+    [
+      "{v \\in {w \\in UNION {1..2} : w < 3} \\X {1} : TRUE} # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 72 of module M: 1",
+        "|line 4, col 18 to line 4, col 67 of module M: 1:4",
+        "||line 4, col 63 to line 4, col 66 of module M: 2",
+        "||line 4, col 25 to line 4, col 59 of module M: 1:4",
+        "|||line 4, col 25 to line 4, col 52 of module M: 1:3",
+        "||||line 4, col 47 to line 4, col 51 of module M: 3",
+        "||||line 4, col 32 to line 4, col 43 of module M: 1",
+        "|||||line 4, col 38 to line 4, col 43 of module M: 1:6",
+        "||||||line 4, col 39 to line 4, col 42 of module M: 1",
+        "|||line 4, col 57 to line 4, col 59 of module M: 1:5",
+        "|line 4, col 71 to line 4, col 72 of module M: 1",
+      ],
+    ],
+    [
+      "{v \\in [{w \\in UNION {1..2} : w < 3} -> {x}] : TRUE} # {}",
+      [
+        "line 4, col 9 to line 4, col 13 of module M: 1",
+        "line 4, col 18 to line 4, col 74 of module M: 1",
+        "|line 4, col 18 to line 4, col 69 of module M: 1:2",
+        "||line 4, col 65 to line 4, col 68 of module M: 1",
+        "||line 4, col 25 to line 4, col 61 of module M: 1:2",
+        "|||line 4, col 26 to line 4, col 53 of module M: 1:5",
+        "||||line 4, col 48 to line 4, col 52 of module M: 3",
+        "||||line 4, col 33 to line 4, col 44 of module M: 1",
+        "|||||line 4, col 39 to line 4, col 44 of module M: 1:6",
+        "||||||line 4, col 40 to line 4, col 43 of module M: 1",
+        "|||line 4, col 58 to line 4, col 60 of module M: 1:5",
+        "||||line 4, col 59 to line 4, col 59 of module M: 1",
+        "|line 4, col 73 to line 4, col 74 of module M: 1",
+      ],
+    ],
+  ])("counts the sets TLC draws to compare %s", async (predicate, expected) => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0 /\\ ${predicate}\nNext == x' = x\n====`,
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual(expected);
+  });
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",

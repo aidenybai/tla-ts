@@ -5313,6 +5313,7 @@ export const isCostedSet = (charges: ChargeTable, value: Value) => {
 
 const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   if (typeof value === "object" && value.kind === "FilteredSet") {
+    if (value.charges) drainChargedSet(value.charges, value, true);
     const set = toFiniteSet(value);
     value.isCached = true;
     return set;
@@ -6906,9 +6907,6 @@ export const getCardinality = (
         ? toChargedSet(value, true, toCachedSet).elements.length
         : toCachedSet(value).elements.length;
     default:
-      if (value.kind === "FilteredSet" && value.charges) {
-        drainChargedSet(value.charges, value, true);
-      }
       markSortedSet(value);
       return toCachedSet(value).elements.length;
   }
@@ -7757,6 +7755,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (literalSort !== "none")
       throw new TlaEvaluationError("The set literal holds a lazy function");
     const model = isCountedLazyFunction(value) ? value.costModel : undefined;
+    if (model) stopFirstAttempt();
     // TLC's FcnLambdaValue#toFcnRcd sizes its domain, which enumerates a filter under -maxSetSize, and then streams it.
     getLazyDomainSize(value, undefined, model?.charges);
     if (!isSetValue(value.domain)) {
