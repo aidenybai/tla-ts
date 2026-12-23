@@ -3213,7 +3213,7 @@ const sortLikeTlc = (elements: Value[]) => {
 const createConvertedSet = (elements: Value[], isSorted: boolean) =>
   createSortedSet(isSorted ? elements : sortLikeTlc(elements));
 
-const callTracedMethod = <Result>(receiver: Value, method: () => Result) => {
+export const callTracedMethod = <Result>(receiver: Value, method: () => Result) => {
   const sets = setTrace.sets;
   if (sets === undefined) return method();
   sets.push(receiver);

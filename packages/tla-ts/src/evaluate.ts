@@ -147,6 +147,7 @@ import {
   getLazySubsetAt,
   getLazySubsetCount,
   getLazySubsets,
+  callTracedMethod,
   getStreamedElements,
   getValueNode,
   hasSetCost,
@@ -684,7 +685,9 @@ const getCoveredSubset = (
     rightValue.kind === "Subset" &&
     isTlcEnumerable(leftValue.base)
   ) {
-    return getCoveredSubset(coverage, subset, leftValue.base, rightValue.base);
+    return callTracedMethod(leftValue.base, () =>
+      getCoveredSubset(coverage, subset, leftValue.base, rightValue.base),
+    );
   }
   if (typeof leftValue === "object" && leftValue.kind === "Interval") {
     return isIntervalSubset(leftValue, rightValue, coverage.isMember);
