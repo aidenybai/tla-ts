@@ -45,7 +45,6 @@ import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { EVAL_REPLACEMENTS, getReplacementLines } from "./replacements";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
 import { type HostRealm, isBuiltinModule } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
@@ -7455,7 +7454,12 @@ export const compileToJsTla = (
     config,
     ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
-    ...(program.evals === undefined ? [] : getReplacementLines(EVAL_REPLACEMENTS)),
+    ...(program.evals === undefined
+      ? []
+      : [
+          "CONSTANT PerformEval <- EvalPerform",
+          "CONSTANT CreateDynamicFunction <- DynamicFunctionCreate",
+        ]),
     "",
   ].join("\n");
   let missEntryCache: JsTlaEntryCacheInfo | undefined;

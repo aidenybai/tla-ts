@@ -103,11 +103,14 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       setNodeGlobals(nodeGlobals);
       process.getBuiltinModule = getBuiltinModule;
       // The website checks a spec again, as it is, where its search passes the states it graphs.
-      const [first, second] = request.isCodeReplaced ? spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm) : [];
+      const getEditedConfig = () => {
+        const [first, second] = spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm);
+        return spec.config.replace(...request.configEdit).replace("FirstCode", first).replace("SecondCode", second);
+      };
       const checkSpec = () =>
         parallel.check({
           ...spec,
-          config: request.isCodeReplaced ? spec.config + "\\nCONSTANT " + first + " <- " + second + "\\n" : spec.config,
+          config: request.configEdit === undefined ? spec.config : getEditedConfig(),
           onPrint: () => {},
           maxHeapObjects: request.budget?.maxHeapObjects,
           exportChecks: request.budget && { tables: spec.exportTables, mark: () => {} },
@@ -163,7 +166,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
     files?: Record<string, string>,
     isCheckedTwice = false,
     budget?: Budget,
-    isCodeReplaced = false,
+    configEdit?: [string, string],
   ) =>
     new Promise<Outcome>((resolve) => {
       worker.postMessage({
@@ -175,7 +178,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
         files: files && Object.entries(files),
         isCheckedTwice,
         budget,
-        isCodeReplaced,
+        configEdit,
       });
       pending.push(resolve);
     });
@@ -436,8 +439,8 @@ describe("compile and check a model whose actions Node runs", () => {
   });
 });
 
-describe("check a model whose config replaces one function's code with another's", () => {
-  const getReplacedOutcome = (isCodeReplaced: boolean) =>
+describe("check a compiled model whose config differs from the generated one", () => {
+  const getEditedOutcome = (configEdit?: [string, string]) =>
     getOutcome(
       `import { pick, take } from "./part.ts";\nlet total = 0;\nexport const add = () => {\n  if (total === 0) total = pick();\n};\nexport const other = () => {\n  if (total === 99) total = take();\n};\nexport const isRight = () => total === 0 || total === 41;\n`,
       "model.ts",
@@ -446,11 +449,15 @@ describe("check a model whose config replaces one function's code with another's
       { "part.ts": "export const pick = () => 41;\nexport const take = () => 42;\n" },
       false,
       undefined,
-      isCodeReplaced,
+      configEdit,
     );
 
-  it("violates the invariant that TLC violates", async () => {
-    expect(await getReplacedOutcome(true)).toMatchObject({
+  it("violates the invariant that TLC violates where one function's code replaces another's", async () => {
+    const edit: [string, string] = [
+      "INVARIANT isRight",
+      "INVARIANT isRight\nCONSTANT FirstCode <- SecondCode",
+    ];
+    expect(await getEditedOutcome(edit)).toMatchObject({
       status: "invariant-violation",
       name: "isRight",
       trace: [{ total: "0" }, { total: "42" }],
@@ -458,11 +465,25 @@ describe("check a model whose config replaces one function's code with another's
     });
   });
 
-  it("holds the invariant that TLC holds without the replacement", async () => {
-    expect(await getReplacedOutcome(false)).toMatchObject({
-      status: "success",
-      distinctStates: 2,
+  it("stops as TLC does without a generated replacement", async () => {
+    expect(await getEditedOutcome(["CONSTANT CallCode <- ProgramCallCode\n", ""])).toMatchObject({
+      status: "error",
+      message: expect.stringContaining("tla-ts can't run CallCode without a program"),
+      distinctStates: 1,
     });
+  });
+
+  it("stops as TLC does with another value for a generated constant", async () => {
+    expect(await getEditedOutcome(["None = None", "None = 0"])).toMatchObject({
+      status: "error",
+      message: expect.stringContaining(
+        "Attempted to check equality of integer 0 with non-integer:",
+      ),
+    });
+  });
+
+  it("holds the invariant that TLC holds with the generated config", async () => {
+    expect(await getEditedOutcome()).toMatchObject({ status: "success", distinctStates: 2 });
   });
 });
 

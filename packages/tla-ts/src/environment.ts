@@ -68,7 +68,6 @@ import {
   saveCachedFactsImage,
   UNIT_FORMAT_VERSION,
 } from "./typescript/spec/module-unit";
-import { isProgramReplaced } from "./typescript/spec/replacements";
 import { hasShownExcept, isEvaluatedAtStartup, isImpureDefinition } from "./dependencies";
 import { getIsCodeGenerationAllowed } from "./codegen";
 import {
@@ -1495,9 +1494,6 @@ export const createEnvironment = (
     typeof options.source === "string"
       ? order.getModule(undefined, options.source)
       : options.source;
-  const natives = isProgramReplaced(config, options.preparedModules ?? [])
-    ? undefined
-    : options.natives;
   const definitions = new LayeredDefinitions();
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
   const preparedLevels = new Map<string, OperatorLevels>();
@@ -2129,7 +2125,7 @@ export const createEnvironment = (
     const isAnnotated =
       ANNOTATED_OVERRIDE_MODULES.has(name) || options.overriddenModules?.has(name) === true;
     let definitionNames: readonly string[];
-    if (natives === undefined || name !== "ProgramCode") {
+    if (options.natives === undefined || name !== "ProgramCode") {
       definitionNames = [];
     } else {
       const modDefs = linked.module.definitions;
@@ -2171,7 +2167,7 @@ export const createEnvironment = (
       options.overriddenModules,
       options.environmentVariables ?? new Map(),
       definitionNames,
-      natives,
+      options.natives,
     ) ?? []) {
       if (lazyVisible !== undefined) {
         const lazyDef = lazyVisible.getLazySimpleDefinition(operator.name);
@@ -4482,7 +4478,7 @@ export const createEnvironment = (
       generateOperator,
       compileEnabled,
       holdsComposition,
-      ...(natives?.createNativeCompiler() ?? {
+      ...(options.natives?.createNativeCompiler() ?? {
         getNativeOperatorCode: () => undefined,
         getNativeOperatorCount: () => 0,
       }),
