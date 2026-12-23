@@ -21896,6 +21896,42 @@ Next == /\\ x = 0
     ]);
   });
 
+  it.each([
+    [
+      "(y' = y \\/ y' = {})",
+      [
+        "line 4, col 18 to line 4, col 30 of module M: 1",
+        "|line 4, col 22 to line 4, col 30 of module M: 1:2",
+        "||line 4, col 29 to line 4, col 30 of module M: 1",
+      ],
+    ],
+    [
+      "y' \\in {y, {}}",
+      [
+        "line 4, col 18 to line 4, col 30 of module M: 1",
+        "|line 4, col 22 to line 4, col 30 of module M: 1:2",
+        "||line 4, col 29 to line 4, col 30 of module M: 1",
+      ],
+    ],
+    [
+      "y' \\in {y, {v \\in y : v # {}}}",
+      [
+        "line 4, col 18 to line 4, col 30 of module M: 1",
+        "|line 4, col 22 to line 4, col 30 of module M: 1:4",
+        "||line 4, col 29 to line 4, col 30 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges a lazy set as liveness compares each successor of %s with those before it, before TLC fingerprints the next one",
+    async (step, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {}\nNext == (\\E w \\in 0..1 : x' = w) /\\ ${step}\nSpec == Init /\\ [][Next]_<<x, y>>\nLive == []<>(x = x)\nView == x\n====`,
+        "SPECIFICATION Spec\nVIEW View\nPROPERTY Live",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",

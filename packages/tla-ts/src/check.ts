@@ -1879,6 +1879,8 @@ const searchStates = (
     if (isNew && liveness) {
       liveSuccessors.push({ index: states.length, state: successor.state, action });
     }
+    // TLC's Worker#isSeenState compares each successor with those before it as Next yields it, which can convert a lazy set they share.
+    if (coverage && found.isInModel) liveness?.storeSuccessors(index, state, liveSuccessors);
     unstoredFingerprint = isNew ? found.fingerprintState : undefined;
     if (isNew) {
       runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);
