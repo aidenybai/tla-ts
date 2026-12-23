@@ -7,7 +7,7 @@ import {
   type Sequent,
 } from "../../obligations/expression";
 import type { OldMethod, PragmaSetting } from "../../obligations/pragma";
-import type { Backend } from "../backends";
+import { isBackend, type Backend } from "../backends";
 
 type Prover =
   | Backend
@@ -321,11 +321,12 @@ export interface BackendLimit {
   timeLimitMs: number;
 }
 
-export const getBackendMethod = (backend: Backend | BackendLimit): Method =>
-  typeof backend === "string"
-    ? getNamedMethod({ name: backend })
-    : {
-        ...getNamedMethod({ name: backend.name }),
-        timeLimitMs: backend.timeLimitMs,
-        isLimitExact: true,
-      };
+export const getBackendMethod = (backend: Backend | BackendLimit): Method => {
+  const name = typeof backend === "string" ? backend : backend.name;
+  if (!isBackend(name)) throw new TlaProverError(`Unknown backend: ${name}`);
+  const method = getNamedMethod({ name });
+  if (typeof backend === "string") return method;
+  if (!(backend.timeLimitMs > 0))
+    throw new TlaProverError(`timeLimitMs must be a positive number, not ${backend.timeLimitMs}`);
+  return { ...method, timeLimitMs: backend.timeLimitMs, isLimitExact: true };
+};

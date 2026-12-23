@@ -810,12 +810,16 @@ const checkBackends = (backends: readonly Backend[], solvers: SolverLookups) => 
 
 /** Proves the theorems of a TLA+ module, or the invariants of the TypeScript program that compile() compiled into the spec it's given, with the provers installed on this machine. */
 export const prove = async (options: ProveOptions): Promise<ProveResult> => {
+  if (options.workers !== undefined && !(Number.isInteger(options.workers) && options.workers > 0))
+    throw new TlaProverError(`workers must be a positive integer, not ${options.workers}`);
   const program = getCompiledProgram(options);
   const source =
     program === undefined
       ? options.source
       : (await import("../typescript/proof")).compileProofSpec(program).source;
   const backends = options.backends;
+  const defaultMethods =
+    backends === undefined || backends === "tlapm" ? undefined : backends.map(getBackendMethod);
   const loadedModules = new Map<string, string>();
   const results = getObligations(
     [{ file: `${getModuleName(source)}.tla`, source }],
@@ -851,7 +855,7 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
     );
   }
   const reports = await proveObligations(obligations, {
-    defaultMethods: backends?.map(getBackendMethod),
+    defaultMethods,
     workers: options.workers,
     signal: options.signal,
     onReport: (report) => options.onObligation?.(report.obligation),
