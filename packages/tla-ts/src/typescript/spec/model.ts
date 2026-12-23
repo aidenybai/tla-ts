@@ -44,6 +44,7 @@ import {
   getDomTablesFromText,
   getReactProject,
 } from "./react";
+import { createImports } from "./imports";
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
@@ -2198,7 +2199,7 @@ const planModel = (
   const useViewSymmetry = canUseViewSymmetry && symmetric.length > 0;
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
-    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered);
+    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered, createImports(file, system));
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
     return definitions.has(term)

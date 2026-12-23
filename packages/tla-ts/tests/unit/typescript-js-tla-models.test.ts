@@ -4528,6 +4528,266 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs a step on objects in an array natively, as JS.tla and Node run it", () => {
+    const RUNS_ON_JS_TLA: [string, string] = [
+      "ModelState(m) ==\n",
+      'ModelState(m) ==\n  IF DOMAIN m # {} THEN Assert(FALSE, "the step runs on JS.tla") ELSE\n',
+    ];
+    const expectNodeCounts = async (source: string) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
+      return counts;
+    };
+    const expectNativeCounts = async (source: string) => {
+      const counts = await expectNodeCounts(source);
+      expectCounts(await checkModel(source, "spec.ts", "canonical", RUNS_ON_JS_TLA)).toEqual(
+        counts,
+      );
+    };
+
+    const appending = `
+      let runs: { at: number; status: "ok" | "failed" }[] = [];
+      export const end = (status: "ok" | "failed") => {
+        if (runs.length >= 3) return;
+        runs = [...runs, { at: runs.length, status }];
+      };
+      export const isShort = () => runs.length <= 3;
+    `;
+
+    it("appends an object by a spread", () => expectNativeCounts(appending));
+
+    it("tells a spread that drops the last object", async () => {
+      const result = await checkModel(appending, "spec.ts", "native", [
+        "THEN v.elems\n",
+        "THEN SubSeq(v.elems, 1, Len(v.elems) - 1)\n",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("replaces an array by its own filter, slice, map and with", () =>
+      expectNativeCounts(`
+        interface Item { id: number; tags: { name: string }[] }
+        let items: Item[] = [{ id: 0, tags: [{ name: "a" }] }, { id: 1, tags: [] }];
+        export const drop = (id: 0 | 1) => {
+          items = items.filter((item) => item.id !== id);
+        };
+        export const cut = () => {
+          items = items.slice(1);
+        };
+        export const swap = () => {
+          if (items.length < 2) return;
+          items = items.with(1, { id: 5, tags: [] });
+        };
+        export const raise = () => {
+          items = items.map((item) => (item.id < 2 ? { ...item, id: item.id + 1 } : item));
+        };
+        export const isShort = () => items.length <= 2;
+      `));
+
+    it("replaces an object of the state by a spread of itself", () =>
+      expectNativeCounts(`
+        let box = { count: 0, held: { items: [{ id: 0 }] } };
+        export const raise = () => {
+          if (box.count < 2) box = { ...box, count: box.count + 1 };
+        };
+        export const add = () => {
+          if (box.held.items.length >= 3) return;
+          box.held = { ...box.held, items: [...box.held.items, { id: box.count }] };
+        };
+        export const isSmall = () => box.count <= 2;
+      `));
+
+    it("stores and pushes an object that a constant names", () =>
+      expectNativeCounts(`
+        let queue: { id: number; parts: { size: number }[] }[] = [];
+        let last: { id: number } | null = null;
+        export const add = (size: 1 | 2) => {
+          if (queue.length >= 2) return;
+          const parts = [{ size }];
+          const entry = { id: queue.length, parts };
+          queue.push(entry);
+          const kept = { id: size };
+          last = kept;
+        };
+        export const isShort = () => queue.length <= 2 && (last === null || last.id !== 3);
+      `));
+
+    it("keeps JS.tla's stop where two places would hold an object", async () => {
+      const sources = [
+        "items = [...items, items[0]];",
+        "const first = items[0]; items = [...items, first];",
+        "const entry = { id: 1 }; items = [...items, entry, entry];",
+        "const held = items; items = [...items, { id: 1 }]; others = held;",
+        "others = [...items];",
+      ];
+      for (const body of sources) {
+        const result = await checkModel(
+          `
+            let items: { id: number }[] = [{ id: 0 }];
+            let others: { id: number }[] = [];
+            export const step = () => {
+              if (items.length + others.length >= 3) return;
+              ${body}
+            };
+            export const isShort = () => items.length <= 3 && others.length <= 3;
+          `,
+          "spec.ts",
+          "canonical",
+        );
+        expect([body, result.message]).toEqual([
+          body,
+          expect.stringContaining("tla-ts can't keep an object that two places hold"),
+        ]);
+      }
+    });
+
+    it("keeps an object that a constant took before the array changed", () =>
+      expectNodeCounts(`
+        let items: { id: number }[] = [{ id: 0 }];
+        let count = 0;
+        export const step = () => {
+          if (items.length >= 3) return;
+          const held = items;
+          items = [...items, { id: items.length }];
+          count = held.length;
+        };
+        export const isBehind = () => count < items.length;
+      `));
+
+    const sorting = `
+      let runs: { at: number; rank: number }[] = [];
+      let order = 0;
+      export const add = (at: 0 | 1, rank: 0 | 1) => {
+        if (runs.length >= 3) return;
+        runs = [...runs, { at, rank }];
+      };
+      export const show = () => {
+        const sorted = runs
+          .map((run, index) => ({ run, index }))
+          .sort((left, right) => right.run.at - left.run.at || left.run.rank - right.run.rank);
+        let shown = 0;
+        for (const { index } of sorted) shown = shown * 4 + index + 1;
+        order = shown;
+      };
+      export const isShort = () => order < 64;
+    `;
+
+    it("sorts objects by the keys their comparator subtracts", () => expectNativeCounts(sorting));
+
+    it("tells a sort that ignores the second key", async () => {
+      const result = await checkModel(sorting, "spec.ts", "native", [
+        "\\E n \\in DOMAIN order :\n    LKeyLess",
+        "\\E n \\in {1} :\n    LKeyLess",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("runs a comparator that isn't a difference of keys on JS.tla", () =>
+      expectNodeCounts(`
+        let runs: { at: number }[] = [];
+        export const add = (at: 0 | 1 | 2) => {
+          if (runs.length >= 2) return;
+          runs = [...runs, { at }].sort((left, right) => (left.at < right.at ? 1 : -1));
+        };
+        export const isSorted = () => runs.length < 2 || runs[0].at >= runs[1].at;
+      `));
+
+    const looping = `
+      let runs: { status: "ok" | "failed" | "skipped" }[] = [];
+      let streak = 0;
+      let isSeen = false;
+      const getStreak = (list: readonly { status: string }[]) => {
+        let count = 0;
+        for (const run of list) {
+          if (run.status === "ok") break;
+          if (run.status === "skipped") continue;
+          count++;
+        }
+        return count;
+      };
+      const hasSkipped = (list: readonly { status: string }[]) => {
+        for (const run of list) {
+          if (run.status === "skipped") return true;
+        }
+        return false;
+      };
+      export const end = (status: "ok" | "failed" | "skipped") => {
+        if (runs.length >= 3) return;
+        runs = [...runs, { status }];
+        streak = getStreak(runs);
+        isSeen = hasSkipped(runs);
+      };
+      export const isShort = () => streak <= 3 && (isSeen || streak >= 0);
+    `;
+
+    it("runs a for-of loop that breaks, continues and returns", () => expectNativeCounts(looping));
+
+    it("tells a loop that goes on after a break", async () => {
+      const result = await checkModel(looping, "spec.ts", "native", [
+        'IF last.type = "continue" THEN F(last, c.elems[i]) ELSE last',
+        'IF last.type \\in {"continue", "break"} THEN F(last, c.elems[i]) ELSE last',
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("joins what each branch assigns to a let", () =>
+      expectNativeCounts(`
+        let total = 0;
+        let label = "none";
+        let steps = 0;
+        export const step = (kind: "a" | "b" | "c") => {
+          if (steps >= 2) return;
+          steps += 1;
+          let added = 1;
+          let name;
+          if (kind === "a") {
+            added += 1;
+            name = "first";
+          } else if (kind === "b") {
+            added = 3;
+          }
+          total += added;
+          label = name === undefined ? "other" : name;
+        };
+        export const isSmall = () => total <= 6 && typeof label === "string";
+      `));
+
+    it("reads a key that an object lacks as undefined, and an inherited one on JS.tla", async () => {
+      const getSource = (key: string) => `
+        interface Run { id: number; note?: string; toString?: unknown }
+        let runs: Run[] = [];
+        let shown = "";
+        export const add = (hasNote: boolean) => {
+          if (runs.length >= 2) return;
+          runs = hasNote ? [...runs, { id: 1, note: "n" }] : [...runs, { id: 1 }];
+          shown = typeof runs[runs.length - 1].${key};
+        };
+        export const isKnown = () => shown !== "object";
+      `;
+      await expectNativeCounts(getSource("note"));
+      await expectNodeCounts(getSource("toString"));
+    });
+
+    it("tells a get that reads an inherited key as undefined", async () => {
+      const source = `
+        let box = { id: 0 };
+        let shown = "";
+        export const show = () => {
+          shown = typeof box.toString;
+        };
+        export const isShort = () => shown.length < 20 && box.id === 0;
+      `;
+      const result = await checkModel(source, "spec.ts", "native", [
+        "IF k \\in LInherited THEN LBail ELSE Undefined",
+        "Undefined",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
   describe("borrows the state's arrays into a literal that a function only reads", () => {
     const source = `
       let cells = [false, false, false];
@@ -5669,7 +5929,7 @@ PoolComposites == {[type |-> "lobject", keys |-> <<>>, vals |-> <<>>],
   [type |-> "lset", elems |-> <<PoolInt(1)>>], [type |-> "lmap", keys |-> <<PoolInt(1)>>, vals |-> <<PoolInt(2)>>]}
 PoolBail == [type |-> "bail"]
 Pool == PoolPrimitives \cup PoolComposites \cup {PoolBail}
-PoolKeys == {<<97>>, <<98>>, <<99>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>}
+PoolKeys == {<<97>>, <<98>>, <<99>>, <<116, 111, 83, 116, 114, 105, 110, 103>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>}
 PoolArithmetic == {"+", "-", "*", "/", "%", "**"}
 PoolRelations == {"<", ">", "<=", ">="}
 PoolResults == {PoolBail, [type |-> "ok", m |-> 0, w |-> FALSE, v |-> PoolInt(1)]}
@@ -5690,7 +5950,21 @@ PoolCallbacks(c, F(_, _)) ==
   /\ LSome(c, F) = PlainLSome(c, F)
   /\ LMap(c, F) = PlainLMap(c, F)
   /\ LFilter(c, F) = PlainLFilter(c, F)
+PoolArrays == {[type |-> "larray", elems |-> e] : e \in {
+  <<PoolInt(1), PoolInt(0), PoolInt(1), PoolInt(-7)>>, <<PoolNumber("fin", FALSE, 0, <<1>>, -1), PoolInt(1), PoolNumber("nzero", TRUE, 0, <<>>, 0), PoolInt(0)>>,
+  <<PoolInt(0), PoolNumber("nan", FALSE, 0, <<>>, 0)>>, <<PoolInt(0), PoolNumber("inf", TRUE, 0, <<>>, 0)>>,
+  <<[type |-> "string", value |-> <<98>>], [type |-> "string", value |-> <<97, 98>>], [type |-> "string", value |-> <<>>]>>}}
+PoolOrders == {<<"ascending">>, <<"descending">>, <<"string">>, <<"descending", "ascending">>}
+PoolState(type, v) == [type |-> type, m |-> 0, w |-> FALSE, v |-> v]
+ASSUME \A c \in PoolArrays \cup PoolComposites \cup {PoolBail}, order \in PoolOrders :
+  /\ LSort(c, order, LAMBDA x : [i \in DOMAIN order |-> x]) = PlainLSort(c, order, LAMBDA x : [i \in DOMAIN order |-> x])
+  /\ LSort(c, order, LAMBDA x : [i \in DOMAIN order |-> IF i = 1 THEN PoolInt(0) ELSE x])
+       = PlainLSort(c, order, LAMBDA x : [i \in DOMAIN order |-> IF i = 1 THEN PoolInt(0) ELSE x])
+ASSUME \A c \in PoolArrays \cup PoolComposites \cup {PoolBail}, type \in {"continue", "break", "ok"} :
+  LEach(c, PoolState("continue", PoolInt(9)), LAMBDA last, x : PoolState(IF x = PoolInt(0) THEN type ELSE "continue", <<last.v, x>>))
+    = PlainLEach(c, PoolState("continue", PoolInt(9)), LAMBDA last, x : PoolState(IF x = PoolInt(0) THEN type ELSE "continue", <<last.v, x>>))
 ASSUME \A v \in Pool :
+  /\ LTypeOf(v) = PlainLTypeOf(v)
   /\ IsLComposite(v) = PlainIsLComposite(v)
   /\ LIsPrimitive(v) = PlainLIsPrimitive(v)
   /\ LNumber(v) = PlainLNumber(v)

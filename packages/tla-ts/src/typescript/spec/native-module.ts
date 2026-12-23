@@ -47,9 +47,21 @@ LTruthy(v) == IF IsLComposite(v) THEN TRUE ELSE ToBooleanValue(v)
 LNot(v) == IF v.type = "bail" THEN v ELSE Bool(~LTruthy(v))
 LValue(r) == IF r.type = "bail" THEN r ELSE r.v
 LNumber(v) == v.type = "number"
-\* [[Get]] of an own data property, an array's length, and the size of a Set or a Map.
+LTypeOf(v) ==
+  CASE v.type = "undefined" -> SV("undefined")
+    [] v.type = "boolean" -> SV("boolean")
+    [] v.type = "number" -> SV("number")
+    [] v.type = "string" -> SV("string")
+    [] v.type = "null" \/ IsLComposite(v) -> SV("object")
+    [] OTHER -> LBail
+\* The properties an ordinary object inherits, and undefined for a key that neither has.
+LInherited == {N("__proto__"), N("__defineGetter__"), N("__defineSetter__"), N("__lookupGetter__"),
+               N("__lookupSetter__"), N("constructor"), N("hasOwnProperty"), N("isPrototypeOf"),
+               N("propertyIsEnumerable"), N("toLocaleString"), N("toString"), N("valueOf")}
+LProperty(v, k) == IF k \in DOMAIN v.vals THEN v.vals[k] ELSE IF k \in LInherited THEN LBail ELSE Undefined
+\* [[Get]] of an ordinary object's property, an array's length, and the size of a Set or a Map.
 LGet(v, k) ==
-  CASE v.type = "lobject" -> IF k \in DOMAIN v.vals THEN v.vals[k] ELSE LBail
+  CASE v.type = "lobject" -> LProperty(v, k)
     [] v.type = "larray" /\ k = N("length") -> IntV(Len(v.elems))
     [] v.type = "lset" /\ k = N("size") -> IntV(Len(v.elems))
     [] v.type = "lmap" /\ k = N("size") -> IntV(Len(v.keys))
@@ -57,7 +69,7 @@ LGet(v, k) ==
 LIsIndex(v, i, n) == i.type = "number" /\ i.value.k = "int" /\ i.value.i >= 0 /\ i.value.i < n
 LIndex(v, i) ==
   CASE v.type = "larray" /\ LIsIndex(v, i, Len(v.elems)) -> v.elems[i.value.i + 1]
-    [] v.type = "lobject" /\ i.type = "string" -> IF i.value \in DOMAIN v.vals THEN v.vals[i.value] ELSE LBail
+    [] v.type = "lobject" /\ i.type = "string" -> LProperty(v, i.value)
     [] OTHER -> LBail
 LArith(op, a, b) ==
   IF LNumber(a) /\ LNumber(b) THEN Num(NumberOperation(a.value, op, b.value))
@@ -82,22 +94,27 @@ LPut(o, k, v) ==
   ELSE IF k \in DOMAIN o.vals THEN [o EXCEPT !.vals[k] = v]
   ELSE [o EXCEPT !.keys = Append(@, k), !.vals = @ @@ (k :> v)]
 RECURSIVE LCopyKeys(_, _, _)
-LCopyKeys(o, a, keys) == IF keys = <<>> THEN o ELSE LCopyKeys(LPut(o, Head(keys), LOwn(a.vals[Head(keys)])), a, Tail(keys))
+LCopyKeys(o, a, keys) == IF keys = <<>> THEN o ELSE LCopyKeys(LPut(o, Head(keys), a.vals[Head(keys)]), a, Tail(keys))
 \* CopyDataProperties from a primitive, which gives no keys but a string's, or from an object.
-LSpread(o, a) ==
+\* LMerge moves its values, which nothing else then holds, and LSpread copies them.
+LMerge(o, a) ==
   CASE o.type # "lobject" -> LBail
     [] a.type \in {"undefined", "null", "boolean", "number"} -> o
-    [] a.type = "lobject" /\ \A i \in DOMAIN a.keys : ~IsLComposite(a.vals[a.keys[i]]) ->
+    [] a.type = "lobject" ->
          IF o.keys = <<>> THEN a
          ELSE IF \E i \in DOMAIN a.keys : IsArrayIndexUnits(a.keys[i]) THEN LBail
          ELSE LCopyKeys(o, a, a.keys)
     [] OTHER -> LBail
+LSpread(o, a) ==
+  IF a.type = "lobject" /\ \E i \in DOMAIN a.keys : IsLComposite(a.vals[a.keys[i]]) THEN LBail ELSE LMerge(o, a)
 LArray(list) == IF \E i \in DOMAIN list : list[i].type = "bail" THEN LBail ELSE [type |-> "larray", elems |-> list]
 \* The elements that a spread of an array or a Set gives an array literal, in the order their
-\* iterators give them, which must be primitives, or <<LBail>>.
-LSpreadElems(v) ==
-  IF v.type \in {"larray", "lset"} /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems
+\* iterators give them, or <<LBail>>. LElems moves them, and LSpreadElems copies primitives.
+LElems(v) ==
+  IF v.type \in {"larray", "lset"} THEN v.elems
   ELSE <<LBail>>
+LSpreadElems(v) ==
+  LET elems == LElems(v) IN IF \E i \in DOMAIN elems : IsLComposite(elems[i]) THEN <<LBail>> ELSE elems
 \* PutValue of a property: an ordinary object's own data property or a new one that no prototype
 \* sets, or an array's element within it or just after it.
 LAssign(c, k, v) ==
@@ -144,6 +161,14 @@ LMethod(c, m, args) ==
          ELSE [c |-> [c EXCEPT !.keys = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@)),
                                !.vals = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@))], v |-> True]
     [] OTHER -> [c |-> LBail, v |-> LBail]
+\* A for-of loop over an array or a Set: the outcome of each element's iteration, which the next
+\* continues from, until one breaks, returns or bails.
+LEach(c, start, F(_, _)) ==
+  IF c.type \notin {"larray", "lset"} THEN LBail ELSE
+  LET after[i \in 0..Len(c.elems)] ==
+        IF i = 0 THEN start
+        ELSE LET last == after[i - 1] IN IF last.type = "continue" THEN F(last, c.elems[i]) ELSE last
+  IN after[Len(c.elems)]
 \* A callback's results on an array's elements and their indices, in order.
 LResults(elems, F(_, _)) == [i \in DOMAIN elems |-> F(elems[i], IntV(i - 1))]
 \* The index of the first result that bails or fails test, or 0, where the method that calls the
@@ -187,29 +212,34 @@ LSlice(c, start, end) ==
   IN IF k < 0 \/ f < 0 THEN LBail
      ELSE LArray([j \in 1..(IF f > k THEN f - k ELSE 0) |-> c.elems[k + j]])
 \* Array.prototype.with, a new array of an array's elements with one at an index, relative to the
-\* end where it's negative, replaced: of primitives alone, so that no two arrays hold one object, and
-\* LBail where the index isn't an integer or lies outside the array, where with throws.
-LWith(c, i, v) ==
-  IF c.type # "larray" \/ v.type = "bail" \/ IsLComposite(v) \/ ~(i.type = "number" /\ i.value.k = "int")
-     \/ \E k \in DOMAIN c.elems : IsLComposite(c.elems[k]) THEN LBail
+\* end where it's negative, replaced, and LBail where the index isn't an integer or lies outside the
+\* array, where with throws. LReplace moves the elements, and LWith copies primitives.
+LReplace(c, i, v) ==
+  IF c.type # "larray" \/ v.type = "bail" \/ ~(i.type = "number" /\ i.value.k = "int") THEN LBail
   ELSE LET n == Len(c.elems)
            k == IF i.value.i < 0 THEN n + i.value.i ELSE i.value.i
        IN IF k < 0 \/ k >= n THEN LBail ELSE LArray([c.elems EXCEPT ![k + 1] = v])
-\* Array.prototype.sort of an array that nothing else holds, by the comparator a - b, b - a, or
-\* none: of finite Numbers for a comparator and of strings for none, so that the comparator is
-\* consistent and the stable sort that ES2019 makes it has one result, each element at the count of
-\* those that sort before it. LBail for any other element, among them NaN, where a - b isn't
-\* consistent.
-LSortLess(order, a, b) ==
+LWith(c, i, v) ==
+  IF c.type = "larray" /\ \E k \in DOMAIN c.elems : IsLComposite(c.elems[k]) THEN LBail ELSE LReplace(c, i, v)
+\* Array.prototype.sort of an array that nothing else holds, by the keys F gives each element, each
+\* compared as K(a) - K(b), K(b) - K(a), or as strings where no comparator is given: of finite Numbers
+\* for a comparator, so that the comparator is consistent and the stable sort that ES2019 makes it has
+\* one result, each element at the count of those that sort before it. LBail for any other key, among
+\* them NaN, where a - b isn't consistent.
+LKeyLess(order, a, b) ==
   CASE order = "ascending" -> NumCompare(a.value, b.value) < 0
     [] order = "descending" -> NumCompare(b.value, a.value) < 0
     [] OTHER -> LexLess(a.value, b.value)
+LSortLess(order, a, b) ==
+  \E n \in DOMAIN order :
+    LKeyLess(order[n], a[n], b[n]) /\ \A k \in 1..(n - 1) : ~LKeyLess(order[k], b[k], a[k])
 LSortable(order, v) == IF order = "string" THEN v.type = "string" ELSE v.type = "number" /\ NumIsFinite(v.value)
-LSort(c, order) ==
-  IF c.type # "larray" \/ \E i \in DOMAIN c.elems : ~LSortable(order, c.elems[i]) THEN LBail
-  ELSE LET e == c.elems
-           rank(i) == Cardinality({j \in DOMAIN e : LSortLess(order, e[j], e[i]) \/ (j < i /\ ~LSortLess(order, e[i], e[j]))})
-       IN LArray([k \in DOMAIN e |-> e[CHOOSE i \in DOMAIN e : rank(i) = k - 1]])
+LSort(c, order, F(_)) ==
+  IF c.type # "larray" THEN LBail ELSE
+  LET e == [i \in DOMAIN c.elems |-> F(c.elems[i])]
+      rank(i) == Cardinality({j \in DOMAIN e : LSortLess(order, e[j], e[i]) \/ (j < i /\ ~LSortLess(order, e[i], e[j]))})
+  IN IF \E i \in DOMAIN e : \E n \in DOMAIN order : ~LSortable(order[n], e[i][n]) THEN LBail
+     ELSE LArray([k \in DOMAIN e |-> c.elems[CHOOSE i \in DOMAIN e : rank(i) = k - 1]])
 \* Array.from of an array-like object of a length alone, which reads undefined at each index.
 LFrom(length, F(_, _)) ==
   IF length.type = "number" /\ length.value.k = "int" /\ length.value.i >= 0 /\ length.value.i <= 65536

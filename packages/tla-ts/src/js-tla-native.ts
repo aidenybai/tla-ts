@@ -147,10 +147,29 @@ const getTruth = (value: Value) => {
 
 const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
 
+const INHERITED = [
+  "__proto__",
+  "__defineGetter__",
+  "__defineSetter__",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "constructor",
+  "hasOwnProperty",
+  "isPrototypeOf",
+  "propertyIsEnumerable",
+  "toLocaleString",
+  "toString",
+  "valueOf",
+].map(stringToUnits);
+
 const getProperty = (shapes: Shapes, object: Value, key: Value) => {
   const values = getField(object, FIELDS.vals);
   if (!isFunctionValue(values)) return undefined;
-  return getEntry(values, key) ?? createBail(shapes);
+  const entry = getEntry(values, key);
+  if (entry !== undefined) return entry;
+  return INHERITED.some((name) => valuesEqual(name, key))
+    ? createBail(shapes)
+    : shapes.type(["undefined"]);
 };
 
 const setProperty = (object: Value, key: Value, value: Value) =>
@@ -941,6 +960,50 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         default:
           return createBail(shapes);
       }
+    }),
+    define("LSort", 3, (args) => {
+      const callback = args[2];
+      if (isOperator(args[0]) || isOperator(args[1]) || !isOperator(callback)) return undefined;
+      if (getType(args[0]) !== "larray")
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const elements = getList(getField(args[0], FIELDS.elems));
+      const order = getList(args[1]);
+      if (elements === undefined || order === undefined || order.includes("string")) {
+        return undefined;
+      }
+      const keys = elements.map((element) =>
+        getList(callback.call([element]))?.map((key) =>
+          getType(key) === "number" ? getNumber(getField(key, FIELDS.value)) : undefined,
+        ),
+      );
+      if (keys.some((key) => key === undefined || !key.every(Number.isFinite))) return undefined;
+      const positions = elements.map((_value, index) => index);
+      positions.sort((left, right) => {
+        for (let index = 0; index < order.length; index++) {
+          const difference = (keys[left]?.[index] ?? 0) - (keys[right]?.[index] ?? 0);
+          if (difference !== 0) return order[index] === "ascending" ? difference : -difference;
+        }
+        return 0;
+      });
+      return createArray(
+        shapes,
+        positions.map((position) => elements[position]),
+      );
+    }),
+    define("LEach", 3, (args) => {
+      const callback = args[2];
+      if (isOperator(args[0]) || isOperator(args[1]) || !isOperator(callback)) return undefined;
+      const type = getType(args[0]);
+      if (type !== "larray" && type !== "lset") {
+        return type === undefined ? undefined : createBail(shapes);
+      }
+      const elements = getList(getField(args[0], FIELDS.elems));
+      if (elements === undefined) return undefined;
+      let last: Value = args[1];
+      for (let index = 0; index < elements.length && getType(last) === "continue"; index++) {
+        last = callback.call([last, elements[index]]);
+      }
+      return last;
     }),
     define("LFilter", 2, (args) => {
       const callback = args[1];
