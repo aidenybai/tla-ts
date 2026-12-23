@@ -262749,21 +262749,75 @@ const STUDIES_39: NpmStudy[] = [
     example:
       "A lab excludes readings that strictly match a reference list. Two failed readings both have the value `NaN`, but [`StrictEqualityComparer`](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/README.md#L209-L218) treats them as unequal. Under the [`except` contract](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/types/IEnumerable.ts#L189-L197), passing that comparer should give the same result as passing `(a, b) => a === b`. The [default comparison](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/tests/unittests/tests/Except.ts#L35-L38) still treats `NaN` as equal to itself when you omit the comparer.",
     cause:
-      "The default argument hid whether the caller explicitly passed `StrictEqualityComparer`. Both cases used a `Set`, which treats `NaN` as equal to itself. The patch keeps the `Set`. With explicit strict equality, it yields `NaN` even if the set already contains it.",
+      "The default argument hid whether the caller passed `StrictEqualityComparer`. Both cases used a `Set`, which treats `NaN` as equal to itself. The patch defaults the comparer to `undefined` and keeps the set lookup. When a caller requests strict equality, each `NaN` passes through. The default also keeps the [bound method](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/initializer/bindLinq.ts#L103-L114) at one required argument. Otherwise [`selectMany`](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/sync/_private/selectMany.ts#L17-L23) would pass the index as a comparer.",
     action: "exportedComparer()",
     observation: "result",
     actual: "2",
     expected: "NaN,2",
     invariant: "strictDifference",
     property:
-      "`exportedComparer` and `inlineComparer` compare the same readings against the same reference list using two implementations of strict equality. `strictDifference` requires both results to be `[NaN, 2]`.",
+      "`exportedComparer` and `inlineComparer` use two implementations of strict equality. Both should return `[NaN, 2]`. With no comparer, `defaultComparer` should return `[2]`. In `boundMethod`, each list removes different numbers from the same inventory. `strictDifference` checks the complete result in each case.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <exportedComparer>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "NaN,2"',
-    states: 2,
-    model:
-      'import { from, StrictEqualityComparer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const exportedComparer = () => {\n  tested = true;\n  result = from([NaN, 2]).except([NaN], StrictEqualityComparer).toArray().join(",");\n  expected = "NaN,2";\n};\n\nexport const inlineComparer = () => {\n  tested = true;\n  result = from([NaN, 2]).except([NaN], (a, b) => a === b).toArray().join(",");\n  expected = "NaN,2";\n};\n\nexport const strictDifference = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/src/sync/_private/except.ts b/src/sync/_private/except.ts\nindex 7b21d61..014a7db 100644\n--- a/src/sync/_private/except.ts\n+++ b/src/sync/_private/except.ts\n@@ -5,14 +5,14 @@ import { BasicEnumerable } from "../BasicEnumerable"\n export const except = <TSource>(\n     first: Iterable<TSource>,\n     second: Iterable<TSource>,\n-    comparer: IEqualityComparer<TSource> = StrictEqualityComparer): IEnumerable<TSource> => {\n+    comparer?: IEqualityComparer<TSource>): IEnumerable<TSource> => {\n \n     function *iterator() {\n-        if (comparer === StrictEqualityComparer) {\n+        if (comparer === undefined || comparer === StrictEqualityComparer) {\n             // Hash fast path: O(n + m)\n             const seen = new Set(second)\n             for (const firstItem of first) {\n-                if (!seen.has(firstItem)) {\n+                if (!seen.has(firstItem) || (comparer && Number.isNaN(firstItem))) {\n                     seen.add(firstItem)\n                     yield firstItem\n                 }\n',
+    states: 4,
+    model: `import { from, StrictEqualityComparer } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const exportedComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN], StrictEqualityComparer).toArray().join(",");
+  expected = "NaN,2";
+};
+
+export const inlineComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN], (a, b) => a === b).toArray().join(",");
+  expected = "NaN,2";
+};
+
+export const defaultComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN]).toArray().join(",");
+  expected = "2";
+};
+
+export const boundMethod = () => {
+  const inventory = from([1, 2, 3]);
+  const remaining: (omit: number[]) => Iterable<number> =
+    inventory.except.bind(inventory);
+  tested = true;
+  result = from([[2], [1, 3]]).selectMany(remaining).toArray().join(",");
+  expected = "1,3,2";
+};
+
+export const strictDifference = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/sync/_private/except.ts b/src/sync/_private/except.ts
+index 7b21d61..558f1a0 100644
+--- a/src/sync/_private/except.ts
++++ b/src/sync/_private/except.ts
+@@ -5,14 +5,14 @@ import { BasicEnumerable } from "../BasicEnumerable"
+ export const except = <TSource>(
+     first: Iterable<TSource>,
+     second: Iterable<TSource>,
+-    comparer: IEqualityComparer<TSource> = StrictEqualityComparer): IEnumerable<TSource> => {
++    comparer: IEqualityComparer<TSource> | undefined = undefined): IEnumerable<TSource> => {
+\x20
+     function *iterator() {
+-        if (comparer === StrictEqualityComparer) {
++        if (comparer === undefined || comparer === StrictEqualityComparer) {
+             // Hash fast path: O(n + m)
+             const seen = new Set(second)
+             for (const firstItem of first) {
+-                if (!seen.has(firstItem)) {
++                if (!seen.has(firstItem) || (comparer && Number.isNaN(firstItem))) {
+                     seen.add(firstItem)
+                     yield firstItem
+                 }
+`,
   },
   {
     name: "lunar-typescript",
@@ -277676,21 +277730,85 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "Two timestamps in microseconds since the Unix epoch differ by a quarter of a microsecond. Both fit exactly in a JavaScript number. The [variance documentation](https://github.com/jasondavies/science.js/blob/6e540a972157a60b1ee7644d78e19847f512b93d/README.md#L99-L107) promises accuracy even when the values are large compared with their spread. Each reading lies 0.125 microseconds from the midpoint. With two readings, the sample variance is the sum of their squared deviations. Reversing the readings gives `0.0625`, twice that sum. Subtracting the common timestamp first gives the correct result.",
     cause:
-      "The running mean rounds the midpoint to the lower timestamp. When that timestamp comes second, the algorithm multiplies the difference by zero. The patch subtracts the first scaled reading from every reading before updating the mean. The first centered value is zero, so the loop starts with the second reading.",
+      "The running mean rounds the midpoint to the lower timestamp. When that timestamp comes second, the algorithm multiplies the difference by zero. For two readings with a finite difference no larger in magnitude than either reading, subtraction is exact. Each reading lies half that difference from the midpoint, so the sample variance is the difference squared divided by two. The patch halves the difference before multiplying to avoid an intermediate overflow. Other pairs and all longer samples keep the original algorithm. Rounding of the running mean can still affect longer samples.",
     action: "laterFirst()",
     observation: "result",
     actual: "0",
     expected: "0.03125",
     invariant: "varianceMatchesSpread",
     property:
-      "`laterFirst` and `earlierFirst` pass the same two timestamps in opposite orders. `relativeTimes` subtracts the common offset. `varianceMatchesSpread` requires all three results to equal `0.03125`.",
+      "`laterFirst` and `earlierFirst` pass the same two timestamps in opposite orders. `relativeTimes` subtracts their common offset. `varianceMatchesSpread` requires all three results to equal `0.03125`. The `largeOutlier` action uses one reading of `4.644600910557094e154` followed by eleven zeros. Its sample variance is the square of that reading divided by 12. The result rounds to `1.7976931348623157e+308`, the largest finite JavaScript number. The `tinySpread` action uses three readings with variance three quarters of the smallest positive JavaScript number. It must round to `5e-324`. The `threeReadings` action checks that the sample variance of `[1, 2, 3]` stays equal to 1.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <laterFirst>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "0.03125"',
-    states: 2,
-    model:
-      'import { variance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const laterFirst = () => {\n  const t = 1700000000000000;\n  tested = true;\n  result = String(variance([t + 0.25, t]));\n  expected = "0.03125";\n};\n\nexport const earlierFirst = () => {\n  const t = 1700000000000000;\n  tested = true;\n  result = String(variance([t, t + 0.25]));\n  expected = "0.03125";\n};\n\nexport const relativeTimes = () => {\n  tested = true;\n  result = String(variance([0.25, 0]));\n  expected = "0.03125";\n};\n\nexport const varianceMatchesSpread = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/stats/summary.js b/src/stats/summary.js\nindex 0beb6ce..d25280c 100644\n--- a/src/stats/summary.js\n+++ b/src/stats/summary.js\n@@ -40,10 +40,12 @@ export function variance(values) {\n }\n \n function welford(values, scale) {\n+  // Center the observations so a large offset cannot round away small mean updates.\n+  const origin = values[0] / scale;\n   let m = 0,\n       s = 0;\n-  for (let i = 0; i < values.length; i++) {\n-    const x = values[i] / scale,\n+  for (let i = 1; i < values.length; i++) {\n+    const x = values[i] / scale - origin,\n           d = x - m;\n     m += d / (i + 1);\n     s += d * (x - m);\n",
+    states: 5,
+    model: `import { variance } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const laterFirst = () => {
+  const t = 1700000000000000;
+  tested = true;
+  result = String(variance([t + 0.25, t]));
+  expected = "0.03125";
+};
+
+export const earlierFirst = () => {
+  const t = 1700000000000000;
+  tested = true;
+  result = String(variance([t, t + 0.25]));
+  expected = "0.03125";
+};
+
+export const relativeTimes = () => {
+  tested = true;
+  result = String(variance([0.25, 0]));
+  expected = "0.03125";
+};
+
+export const largeOutlier = () => {
+  tested = true;
+  result = String(variance([4.644600910557094e154, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  expected = "1.7976931348623157e+308";
+};
+
+export const tinySpread = () => {
+  const x = 2 ** -486;
+  const y = x + 3 * 2 ** -538;
+  tested = true;
+  result = String(variance([y, x, y]));
+  expected = "5e-324";
+};
+
+export const threeReadings = () => {
+  tested = true;
+  result = String(variance([1, 2, 3]));
+  expected = "1";
+};
+
+export const varianceMatchesSpread = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/stats/summary.js b/src/stats/summary.js
+index 0beb6ce..f5e03e0 100644
+--- a/src/stats/summary.js
++++ b/src/stats/summary.js
+@@ -31,6 +31,14 @@ export function variance(values) {
+   const n = values.length;
+   if (n < 2) return NaN;
+   for (let i = 0; i < n; i++) requireNumber(values[i]);
++  // For two nearby readings the difference is exact, but the midpoint may round
++  // to one of them. Use the sample variance d² / 2 without forming the midpoint.
++  if (n === 2) {
++    const a = values[0], b = values[1], d = a - b;
++    if (Number.isFinite(d) && Math.abs(d) <= Math.min(Math.abs(a), Math.abs(b))) {
++      return (d / 2) * d;
++    }
++  }
+   const v = welford(values, 1);
+   if (Number.isFinite(v) || !allFinite(values)) return v;
+   let max = 0;
+`,
   },
   {
     name: "sort-array",
