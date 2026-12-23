@@ -81,6 +81,20 @@ export const readAnyAgain = (box: Box<unknown>) => box.value;
     if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
     expect([...frame.constructors.keys()]).toEqual(["new_Box", "new_Box_1"]);
   });
+
+  it("reuses the field of a domain that binds the name of a field it holds", () => {
+    const frame = frameModel(
+      `export class Box {
+  constructor(readonly flags: Record<string, boolean>) {}
+}
+export const readFlag = (box: Box) => box.flags.a;
+export const readOtherFlag = (box: Box) => box.flags.b;
+`,
+      "/project/box.ts",
+    );
+    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    expect([...frame.constructors.keys()]).toEqual(["new_Box"]);
+  });
 });
 
 describe("call no function that tells a missing optional argument from undefined", () => {
