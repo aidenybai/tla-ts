@@ -7227,14 +7227,14 @@ export const setTrace: { sets: Value[] | undefined; callStack?: TracedCallStack 
   sets: undefined,
 };
 
-interface TraceMark {
+export interface TraceMark {
   depth: number;
   length: number;
   isFrozen: boolean;
   fingerprint: unknown;
 }
 
-const markTrace = (): TraceMark | undefined => {
+export const markTrace = (): TraceMark | undefined => {
   const sets = setTrace.sets;
   const callStack = setTrace.callStack;
   if (sets === undefined && callStack === undefined) return undefined;
@@ -7247,7 +7247,7 @@ const markTrace = (): TraceMark | undefined => {
 };
 
 // TLC drops the FingerprintException of an exception it swallows, while its CallStackTool stays frozen where the exception left it.
-const dropFingerprint = (mark: TraceMark | undefined) => {
+export const dropFingerprint = (mark: TraceMark | undefined) => {
   if (mark === undefined) return;
   if (setTrace.sets) setTrace.sets.length = mark.depth;
   if (setTrace.callStack) setTrace.callStack.fingerprint = mark.fingerprint;
