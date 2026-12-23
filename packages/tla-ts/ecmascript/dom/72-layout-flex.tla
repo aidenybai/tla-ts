@@ -68,7 +68,7 @@ FlexItem(g, box, item, m, room) ==
                  ELSE IF m = 1 THEN span[2] ELSE FlexTall(g, item, bare, wide, room)
       base == IF given = Absent THEN natural ELSE given
       \* The automatic minimum size (§4.5).
-      isAuto == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[N("min-") \o FlexSideNames[m]] = N("auto") /\ item.v[N("overflow-x")] \in {N("visible"), N("clip")})
+      isAuto == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[N("min-") \o FlexSideNames[m]] = N("auto") /\ ~LayoutScrollsOn(item.v, m))
       most == IF item.node = Null THEN Absent ELSE LayoutSize(item.v, N("max-") \o FlexSideNames[m], room[m], extra[m])
       content == IF m = 1 /\ item.display # N("embedded") THEN span[1] ELSE natural
       least == IF ~isAuto THEN 0 ELSE LET low == IF asked = Absent THEN content ELSE LayoutMin(asked, content) IN IF most = Absent THEN low ELSE LayoutMin(low, most)

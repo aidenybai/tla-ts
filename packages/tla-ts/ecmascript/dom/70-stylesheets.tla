@@ -94,6 +94,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
       container == CssContainer(prelude)
       page == CssPageSelectors(prelude)
       isPalette == isNamed /\ FetchStarts(ts[1].v, N("--"))
+      property == IF isBlock THEN CssPropertyBlock(prelude, CssPropertyRead(in, body[1], body[2], <<>>)) ELSE CssPropertyStatement(prelude)
   IN CASE name = N("media") -> IF isBlock THEN CssRuleOf("media", [queries |-> CssMediaQueries(prelude), rules |-> grouped.rules]) ELSE Absent
        [] name = N("supports") -> IF ~isBlock \/ condition = Absent THEN Absent ELSE CssRuleOf("supports", [text |-> CssRawText(CssSupportsTokens(prelude)), isMet |-> condition, rules |-> grouped.rules])
        [] name = N("container") -> IF ~isBlock \/ container = Absent THEN Absent ELSE CssRuleOf("container", container @@ [text |-> CssContainerText(container.conditions), rules |-> grouped.rules])
@@ -109,6 +110,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
        [] name = N("namespace") ->
             IF isBlock \/ Len(ts) \notin {1, 2} \/ (Len(ts) = 2 /\ ts[1].t # "ident") THEN Absent
             ELSE IF last = Absent THEN Absent ELSE CssRuleOf("namespace", [prefix |-> IF Len(ts) = 2 THEN ts[1].v ELSE <<>>, url |-> last])
+       [] name = N("property") -> property
        [] ~isBlock -> Absent
        [] name = N("font-face") -> IF prelude = <<>> THEN CssRuleOf("font-face", [block |-> Descriptors("@font-face")]) ELSE Absent
        [] name \in {N("keyframes"), N("-webkit-keyframes")} ->
@@ -116,7 +118,6 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
             ELSE CssRuleOf("keyframes", [name |-> ts[1].v, rules |-> Inner([ctx EXCEPT !.at = N("keyframes")]).rules])
        [] name = N("page") -> IF page = Absent THEN Absent ELSE LET content == CssPageContent(in, body[1], body[2], <<>>, <<>>) IN CssRuleOf("page", [selector |-> page, block |-> SelectSeq(content[1], LAMBDA d : CssIsPaged(d.name)), rules |-> content[2]])
        [] name = N("counter-style") -> IF isNamed THEN CssRuleOf("counter-style", [name |-> ts[1].v, block |-> Descriptors("@counter-style")]) ELSE Absent
-       [] name = N("property") -> IF isDashed THEN CssPropertyRuleOf(ts[1].v, Descriptors("@property")) ELSE Absent
        [] name = N("position-try") -> IF isDashed THEN CssRuleOf("position-try", [name |-> ts[1].v, block |-> SelectSeq(Inner([ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE]).main, LAMBDA d : ~d.important)]) ELSE Absent
        [] name = N("font-palette-values") -> IF isPalette THEN CssRuleOf("font-palette-values", [name |-> ts[1].v, block |-> Descriptors("@font-palette-values")]) ELSE Absent
        [] name = N("font-feature-values") -> IF prelude = <<>> THEN Absent ELSE CssRuleOf("font-feature-values", [family |-> CssRawText(prelude), values |-> CssFeatureValues(in, body[1], body[2], <<>>)])
@@ -202,10 +203,43 @@ CssDescriptorRead(kind, tokens, acc) ==
   IN IF one = Absent THEN acc ELSE IF value = Absent \/ (one.isImportant /\ kind # "@page") THEN acc ELSE WebStyleAddEach(acc, <<[name |-> name, value |-> value]>>, one.isImportant)
 CssDescriptors(kind, in, i, end, acc) ==
   LET semi == CssScan(in, i, end, {59}) IN IF i > end THEN acc ELSE CssDescriptors(kind, in, semi + 1, end, CssDescriptorRead(kind, CssPieces(in, i, semi - 1), acc))
-CssPropertyRuleOf(name, block) ==
-  LET syntax == WebStyleFind(block, N("syntax"))
-      inherits == WebStyleFind(block, N("inherits"))
-  IN IF syntax = Absent \/ inherits = Absent THEN Absent ELSE CssRuleOf("property", [name |-> name, block |-> block])
+\* An @property rule from the descriptors given as [name, ts] (CSS Properties and Values §3).
+CssPropertyRead(in, i, end, acc) ==
+  LET semi == CssScan(in, i, end, {59})
+      one == CssDeclaration(CssPieces(in, i, semi - 1), <<58>>)
+      isKept == IF one = Absent THEN FALSE ELSE ~one.isImportant
+  IN IF i > end THEN acc ELSE CssPropertyRead(in, semi + 1, end, IF isKept THEN Append(acc, [name |-> WebLower(one.name), ts |-> one.value]) ELSE acc)
+CssPropertyRule(names, given) ==
+  LET Latest(name, IsFit(_)) ==
+        LET fit == {i \in DOMAIN given : given[i].name = name /\ IsFit(CssNoSpace(given[i].ts))} IN
+        IF fit = {} THEN Absent ELSE given[CHOOSE i \in fit : \A j \in fit : i >= j].ts
+      IsSyntax(ts) == Len(ts) = 1 /\ (IF Len(ts) = 1 THEN ts[1].t = "string" /\ CssSyntaxOf(ts[1].v) # Absent ELSE FALSE)
+      IsFlag(ts) == Len(ts) = 1 /\ (CssIsWord(ts, 1, N("true")) \/ CssIsWord(ts, 1, N("false")))
+      syntax == Latest(N("syntax"), IsSyntax)
+      inherits == Latest(N("inherits"), IsFlag)
+      text == IF syntax = Absent THEN <<42>> ELSE CssNoSpace(syntax)[1].v
+      node == CssSyntaxOf(text)
+      initial == Latest(N("initial-value"), LAMBDA ts : CssIsInitial(node, ts))
+  IN CssRuleOf("property", [name |-> SvgJoin(names, N(", ")), names |-> names, syntax |-> text, node |-> node, inherits |-> IF inherits = Absent THEN TRUE ELSE CssIsWord(CssNoSpace(inherits), 1, N("true")),
+                            initial |-> IF initial = Absent THEN Absent ELSE CssRawText(CssTrim(initial))])
+CssPropertyBlock(prelude, given) ==
+  LET parts == CssCommas(prelude)
+      Name(ts) == IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t # "ident" THEN Absent ELSE IF WebIsCustomStyle(ts[1].v) THEN ts[1].v ELSE Absent
+      names == [i \in DOMAIN parts |-> Name(CssNoSpace(parts[i]))] \o <<>>
+  IN IF prelude = <<>> \/ \E i \in DOMAIN names : names[i] = Absent THEN Absent ELSE CssPropertyRule(names, given)
+\* The short form, a statement (§3.4).
+CssPropertyStatement(prelude) ==
+  LET colons == {i \in DOMAIN prelude : CssIsChar(prelude, i, 58)}
+      colon == IF colons = {} THEN Len(prelude) + 1 ELSE CHOOSE i \in colons : \A j \in colons : i <= j
+      type == CssTrim(SubSeq(prelude, 2, colon - 1))
+      isWrapped == Len(type) = 1 /\ (IF Len(type) = 1 THEN type[1].t = "function" /\ WebLower(type[1].v) = N("type") ELSE FALSE)
+      inner == CssTrim(type[1].args)
+      isQuoted == Len(inner) = 1 /\ (IF Len(inner) = 1 THEN inner[1].t = "string" ELSE FALSE)
+      text == IF type = <<>> THEN <<42>> ELSE IF ~isWrapped THEN CssRawText(type) ELSE IF isQuoted THEN inner[1].v ELSE CssRawText(inner)
+      value == CssTrim(SubSeq(prelude, colon + 1, Len(prelude)))
+      isBad == (type # <<>> /\ ~isWrapped /\ (text = <<42>> \/ 124 \in Range(text))) \/ CssSyntaxOf(text) = Absent \/ CssIsBroken(value)
+  IN IF ~CssIsType(prelude, 1, "ident") THEN Absent ELSE IF ~WebIsCustomStyle(prelude[1].v) \/ isBad THEN Absent
+     ELSE CssPropertyRule(<<prelude[1].v>>, <<[name |-> N("syntax"), ts |-> <<[t |-> "string", v |-> text]>>]>> \o (IF colons = {} THEN <<>> ELSE <<[name |-> N("initial-value"), ts |-> value]>>))
 CssFeatureKinds == {N("annotation"), N("ornaments"), N("stylistic"), N("swash"), N("character-variant"), N("styleset"), N("historical-forms")}
 CssFeatureValues(in, i, end, acc) ==
   LET token == CssToken(in, i)
@@ -311,7 +345,7 @@ CssMediaSize(kind, ts, view) ==
         LET r == CssMatchNumber([name |-> name, least |-> Absent, most |-> Absent], list, 1)
             part == r[1].v[1]
             node == IF part.t = "math" THEN CssSimplified(part.tree, CssMediaUnits(view)) ELSE CssCanonical(CssMediaUnits(view), part.n, part.unit)
-        IN IF Len(list) # 1 \/ r = <<>> THEN Absent ELSE [n |-> node.n, text |-> CssPartText(part)]
+        IN IF Len(list) # 1 \/ r = <<>> THEN Absent ELSE IF node.k # "num" THEN Absent ELSE [n |-> node.n, text |-> CssPartText(part)]
       sides == [i \in DOMAIN slash |-> Of("number", slash[i])]
       Ratio(a, b) == NumDiv(a, b)
   IN IF kind # "ratio" THEN Of(kind, ts)
@@ -758,7 +792,8 @@ CssRuleText(s, rule) ==
        [] slots.k = "margin" -> Simple(<<64>> \o name)
        [] slots.k = "font-face" -> Simple(N("@font-face"))
        [] slots.k = "counter-style" -> Simple(N("@counter-style ") \o CssIdentText(name))
-       [] slots.k = "property" -> Simple(N("@property ") \o CssIdentText(name))
+       [] slots.k = "property" -> N("@property ") \o SvgJoin([i \in DOMAIN slots.names |-> CssIdentText(slots.names[i])], N(", ")) \o N(" { syntax: ") \o CssStringText(slots.syntax) \o N("; inherits: ")
+            \o (IF slots.inherits THEN N("true") ELSE N("false")) \o N("; ") \o (IF slots.initial = Absent THEN <<>> ELSE N("initial-value: ") \o slots.initial \o N("; ")) \o <<125>>
        [] slots.k = "position-try" -> Simple(N("@position-try ") \o CssIdentText(name))
        [] slots.k = "font-palette-values" -> Simple(N("@font-palette-values ") \o CssIdentText(name))
        [] slots.k = "view-transition" -> Simple(N("@view-transition"))
@@ -837,9 +872,9 @@ CSSKeyframesRule_findRule(s, this, a) == LET i == CssFrameAt(s, this, a[1].value
 CssDescribed(s, this, name) == LET one == WebStyleFind(O(s, this).slots.block, name) IN IF one = Absent THEN <<>> ELSE one.value
 CssUnquoted(text) == LET ts == CssTokensOf(text) IN IF Len(ts) = 1 /\ ts[1].t = "string" THEN ts[1].v ELSE text
 CSSPropertyRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
-CSSPropertyRule_get_syntax(s, this) == Ok(s, Str(CssUnquoted(CssDescribed(s, this, N("syntax")))))
-CSSPropertyRule_get_inherits(s, this) == Ok(s, Bool(CssDescribed(s, this, N("inherits")) = N("true")))
-CSSPropertyRule_get_initialValue(s, this) == LET one == WebStyleFind(O(s, this).slots.block, N("initial-value")) IN Ok(s, IF one = Absent THEN Null ELSE Str(one.value))
+CSSPropertyRule_get_syntax(s, this) == Ok(s, Str(O(s, this).slots.syntax))
+CSSPropertyRule_get_inherits(s, this) == Ok(s, Bool(O(s, this).slots.inherits))
+CSSPropertyRule_get_initialValue(s, this) == LET initial == O(s, this).slots.initial IN Ok(s, IF initial = Absent THEN Null ELSE Str(initial))
 CSSPositionTryRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 CSSFontPaletteValuesRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 CSSFontPaletteValuesRule_get_fontFamily(s, this) == Ok(s, Str(CssDescribed(s, this, N("font-family"))))

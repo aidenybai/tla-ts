@@ -136,7 +136,22 @@ export const readWebIdl = (directory: string) => {
           "$1 attribute CSSOMString stretch;",
         )
         // Deviation from UI Events: its IDL truncates these, and Pointer Events §3.1 lets them have fractions.
-        .replaceAll(/\blong (?=(?:screen|client)[XY] = 0;)/g, "double "),
+        .replaceAll(/\blong (?=(?:screen|client)[XY] = 0;)/g, "double ")
+        // Deviation from Web Animations 1: level 2 widens keyframe offsets in prose that its IDL leaves out.
+        .replaceAll(
+          /\bdouble\?(?= +offset = null;)/g,
+          "(double or CSSNumericValue or TimelineRangeOffset or DOMString)?",
+        )
+        .replace(
+          /\(double\? or sequence<double\?>\)(?= +offset = \[\];)/,
+          "(double? or CSSNumericValue or TimelineRangeOffset or DOMString or sequence<(double or CSSNumericValue or TimelineRangeOffset or DOMString)?>)",
+        )
+        // Deviation from Web Animations 2: the extracted IDL lacks these attributes, which the draft has.
+        .replace(
+          /(?<=attribute AnimationTrigger\? +trigger;)/,
+          " attribute (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) rangeStart;" +
+            " attribute (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) rangeEnd;",
+        ),
     );
     for (const definition of definitions) {
       if (definition.type === "includes") {

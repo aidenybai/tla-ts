@@ -151,14 +151,14 @@ CssHtmlHints(s, node) ==
       Whole(name) == LET n == IF Text(name) = Absent THEN Absent ELSE WebParseInteger(Text(name)) IN IF n = Absent THEN Absent ELSE IF n.k # "int" THEN Absent ELSE IF n.i < 0 THEN Absent ELSE n.i
       Pixels(n) == NumToString(NumFromInt(n)) \o N("px")
       Pixel(name, properties) == LET n == Whole(name) IN IF n = Absent THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> Pixels(n)]]
-      \* A body's margin comes from the first of its attributes and its frame's that is there, and is 8px without them.
+      \* A body's margin comes from the first of its attributes and its frame's that is there.
       Edge(name, older, properties) ==
         LET holder == IF WebIsActive(s, O(s, node).slots.doc) THEN WebPageAt(s, WebPageOf(s, O(s, node).slots.doc)).container ELSE Null
             framed == IF holder = Null THEN Absent ELSE IF WebIsHtml(s, holder, {N("frame"), N("iframe")}) THEN WebAttrOrAbsent(s, holder, name) ELSE Absent
             given == IF Text(name) # Absent THEN Text(name) ELSE IF Text(older) # Absent THEN Text(older) ELSE framed
             n == IF given = Absent THEN Absent ELSE WebParseInteger(given)
             isGiven == IF n = Absent THEN FALSE ELSE IF n.k # "int" THEN FALSE ELSE n.i >= 0
-        IN [i \in DOMAIN properties |-> [name |-> properties[i], value |-> Pixels(IF isGiven THEN n.i ELSE 8)]]
+        IN IF ~isGiven THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> Pixels(n.i)]]
       Each(properties, value) == [i \in DOMAIN properties |-> [name |-> properties[i], value |-> value]]
       Image ==
         LET url == WebEncodingParse(s, O(s, node).slots.doc, Text(N("background"))) IN

@@ -2674,16 +2674,8 @@
   },
   "scroll-animations": {
     "members": 7,
-    "implemented": 0,
-    "missing": [
-      "ScrollTimeline.constructor",
-      "ScrollTimeline.source",
-      "ScrollTimeline.axis",
-      "ViewTimeline.constructor",
-      "ViewTimeline.subject",
-      "ViewTimeline.startOffset",
-      "ViewTimeline.endOffset"
-    ]
+    "implemented": 7,
+    "missing": []
   },
   "scroll-to-text-fragment": {
     "members": 1,
@@ -3186,8 +3178,8 @@
     "missing": ["WebAssembly.compileStreaming", "WebAssembly.instantiateStreaming"]
   },
   "web-animations-2": {
-    "members": 29,
-    "implemented": 9,
+    "members": 31,
+    "implemented": 11,
     "missing": [
       "AnimationTimeline.play",
       "Animation.trigger",

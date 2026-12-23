@@ -87,7 +87,7 @@ ViewIsQuirky(s, doc) == WebMode(s, doc) = "quirks"
 ViewStandsFor(s, got, element) ==
   LET root == WebDocumentElement(s, got.doc) IN
   IF ViewIsQuirky(s, got.doc) THEN element = WebBody(s, got.doc) /\ ~(got.own # <<>> /\ ViewHides(got, element) /\ ViewHides(got, root)) ELSE element = root
-ViewHides(got, node) == LayoutValues(got, node)[N("overflow-x")] \notin {N("visible"), N("clip")}
+ViewHides(got, node) == LayoutScrolls(LayoutValues(got, node))
 ViewIsScroller(got, node) == node \notin got.spread /\ (IF LayoutTarget(node) \in DOMAIN got.cx.known THEN ViewHides(got, node) ELSE FALSE)
 ViewIsIdleRoot(s, got, element) == ViewIsQuirky(s, got.doc) /\ element = WebDocumentElement(s, got.doc)
 ViewIsBlock(got) == got.own # <<>> /\ (IF got.own = <<>> THEN FALSE ELSE got.own[1].k = "box" /\ ("lin" \notin DOMAIN got.own[1] \/ ShapeLocal(got.s, got.own[1].node) = N("foreignObject")))

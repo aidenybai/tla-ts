@@ -418,9 +418,10 @@ WebIteratorBuiltin(s, f, m, this, args, nt) ==
   IF ~IsObject(this) \/ O(s, this).class # "webIterator" THEN ThrowTypeError(s) ELSE
   LET slots == Slots(s, this)
       pairs == WebPairs(s, slots.target, slots.name)
+      pair == IF slots.name = "StylePropertyMapReadOnly" THEN TypedPairAt(s, slots.target, slots.index) ELSE IF slots.index > Len(pairs) THEN Absent ELSE pairs[slots.index]
       s1 == SetSlots(s, this, [index |-> slots.index + 1])
-      made == WebPairMade(s1, pairs[slots.index])
-  IN CASE slots.index > Len(pairs) -> CreateIterResultObject(s, Undefined, TRUE)
-       [] slots.kind = "keys" -> CreateIterResultObject(s1, pairs[slots.index][1], FALSE)
+      made == WebPairMade(s1, pair)
+  IN CASE pair = Absent -> CreateIterResultObject(s, Undefined, TRUE)
+       [] slots.kind = "keys" -> CreateIterResultObject(s1, pair[1], FALSE)
        [] slots.kind = "values" -> CreateIterResultObject(made.s, made.v[2], FALSE)
        [] OTHER -> LET entry == CreateArrayFromList(made.s, made.v) IN CreateIterResultObject(entry.s, Val(entry), FALSE)

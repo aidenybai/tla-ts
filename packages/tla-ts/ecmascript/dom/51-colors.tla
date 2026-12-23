@@ -52,7 +52,7 @@ CssChannelArg(given, words, types) ==
       n == CssCanonical(CssAbsolute, StrToNum(token.raw), unit)
   IN CASE token.t = "channel" -> token
        [] token.t = "ident" -> IF WebLower(token.v) = N("none") THEN CssWord(N("none")) ELSE Absent
-       [] token.t = "function" -> IF WebLower(token.v) \notin CssMathNames \/ base = Absent THEN Absent ELSE IF base \notin types THEN Absent
+       [] token.t = "function" -> IF WebLower(token.v) \notin CssMathNames \/ base = Absent THEN Absent ELSE IF base \notin types \/ (base = "angle" /\ <<37>> \in CssTreeUnits(tree)) THEN Absent
                                   ELSE [t |-> "math", tree |-> CssSimplified(tree, CssAbsolute), base |-> base, isWhole |-> FALSE, least |-> Absent, most |-> Absent]
        [] token.t \in {"number", "percentage", "dimension"} -> IF unit \notin DOMAIN CssBases THEN Absent ELSE IF CssBases[unit] \notin types THEN Absent ELSE CssNumberOf(IF NumIsZero(n.n) THEN PosZero ELSE n.n, n.unit)
        [] OTHER -> Absent

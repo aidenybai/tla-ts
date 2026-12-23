@@ -144,8 +144,9 @@ WebRunFrameTask(s) ==
   LET isWatching == WebState(s).isWatching
       begun == AutofocusRun(s)
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
-      ran == MotionAllStyled(WebRunFrames(told, WebState(told).nextFrame))
-      s1 == FontsSettled(FocusFixed(UserSettled(IF isWatching THEN ViewObserved(ran) ELSE ran)))
+      called == WebRunFrames(told, WebState(told).nextFrame)
+      ran == MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))
+      s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF isWatching THEN ViewObserved(ran) ELSE ran))))
       s2 == MotionShownNow(s1)
   IN IF WebState(s2).frames = <<>> THEN s2 ELSE WebFrameLater(s2)
 
@@ -256,7 +257,7 @@ WebRunTasks(s) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
-         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
+         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
      IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.

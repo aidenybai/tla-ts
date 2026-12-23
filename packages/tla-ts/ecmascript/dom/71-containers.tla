@@ -127,6 +127,7 @@ CssUnitsHeld(s, cx, target, ts) ==
      LET token == ts[i]
          unit == WebLower(token.v)
      IN CASE token.t = "dimension" /\ unit \in CssRelativeUnits -> CssTokensOf(CssNumberText(NumMul(StrToNum(token.raw), CssUnitSize(s, cx, target, N("width"), unit))) \o N("px"))[1]
+          [] token.t = "function" /\ unit \in {N("sibling-index"), N("sibling-count")} -> CssTokensOf(CssNumberText(CssTreeCounts(s, target)[CssChannelKey(unit \o N("()"))]))[1]
           [] token.t \in {"function", "block"} -> [token EXCEPT !.args = CssUnitsHeld(s, cx, target, token.args)]
           [] OTHER -> token] \o <<>>
 CssSizeQuery(s, cx, target, args) ==
@@ -194,8 +195,8 @@ CssStyleFeature(s, cx, target, one, name) ==
       isRolled == CssIsWord(CssNoSpace(given.ts), 1, N("revert")) \/ CssIsWord(CssNoSpace(given.ts), 1, N("revert-layer"))
       now == CssCustomText(s, cx, target, name)
       registered == CssRegistration(cx, name)
-      syntax == IF registered = Absent THEN Empty ELSE CssSyntaxOf(registered.syntax)
-      Typed(ts) == LET typed == CssTyped(s, cx, target, syntax, ts) IN IF typed.ok THEN CssRawText(typed.ts) ELSE Absent
+      syntax == IF registered = Absent THEN Empty ELSE registered.node
+      Typed(ts) == LET typed == CssTyped(s, cx, target, syntax, ts, Absent) IN IF typed.ok THEN CssRawText(typed.ts) ELSE Absent
       initial == IF registered = Absent THEN Absent ELSE IF registered.initial = Absent THEN Absent ELSE Typed(CssTokensOf(registered.initial))
       above == IF parent = Absent THEN initial ELSE CssCustomText(s, cx, parent, name)
       wide == WebLower(text)

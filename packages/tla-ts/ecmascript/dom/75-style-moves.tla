@@ -17,8 +17,10 @@ MotionStyled(s, doc) ==
       root == WebDocumentElement(made, doc)
       isLaid == doc \in DOMAIN state.laids \/ root = Null \/ WebPageAt(made, WebPageOf(made, doc)).container # Null \/ \E tree \in trees : "adopted" \in DOMAIN O(made, tree).slots
       laid == IF isLaid THEN made ELSE LET ready == CssReadyFor(made, root, trees) IN SetWebState(ready.s, [laids |-> (doc :> [ready.cx EXCEPT !.moves = Absent]) @@ WebState(ready.s).laids])
+      \* New animations may resize the containers that others depend on.
+      Settle(done) == IF WebState(done).owned = state.owned THEN done ELSE MotionStyled(WebUnsized(done), doc)
   IN IF state.isStyling \/ (isNoted /\ touched = {}) THEN s ELSE IF ~WebIsActive(s, doc) THEN s
-     ELSE MotionNoted(IF WebState(made).hasMotion THEN SetWebState(MotionShifted(SetWebState(laid, [isStyling |-> TRUE]), doc, IF isNoted THEN touched ELSE {}), [isStyling |-> FALSE]) ELSE laid, doc)
+     ELSE Settle(MotionNoted(IF WebState(made).hasMotion THEN SetWebState(MotionShifted(SetWebState(laid, [isStyling |-> TRUE]), doc, IF isNoted THEN touched ELSE {}), [isStyling |-> FALSE]) ELSE laid, doc))
 MotionNoted(s, doc) ==
   LET past == WebState(s).past
       held == [one \in {one \in DOMAIN past : WebIsActive(s, one)} |-> past[one]]
@@ -51,7 +53,7 @@ MotionShifted(given, doc, touched) ==
       past == WebState(s).past
       isKnown == IF doc \notin DOMAIN past THEN FALSE ELSE WebDocumentElement(past[doc], doc) # Null
       old == CssReadyFor(past[doc], WebDocumentElement(past[doc], doc), LayoutShadows(past[doc], WebDocumentElement(past[doc], doc), {}))
-      named == [ready.cx EXCEPT !.laid = [tree \in DOMAIN ready.cx.laid |-> [ready.cx.laid[tree] EXCEPT !.entries = SelectSeq(@, LAMBDA entry : MotionIsNamed(entry.block))]]]
+      named == MotionNarrowed(ready.cx, MotionIsNamed)
       hasQueries == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
       isWhole == touched = {} \/ ~isKnown \/ hasQueries
       nodes == IF isWhole THEN WebIncludingDescendants(s, root) ELSE MotionScope(s, touched)
@@ -64,6 +66,10 @@ MotionShifted(given, doc, touched) ==
       done == WebFold(LAMBDA acc, target : MotionStep(s, IF isKnown THEN old.s ELSE Absent, hasStarting, acc, target), start, targets)
       left == SelectSeq(owned, LAMBDA anim : IF O(done.s, anim).slots.owner = Absent THEN FALSE ELSE O(done.s, anim).slots.owner \notin Range(targets))
   IN IF root = Null THEN WebFold(MotionDropped, given, SelectSeq(WebState(given).owned, LAMBDA anim : O(given, O(given, anim).slots.owner.node).slots.doc = doc)) ELSE SetWebState(WebFold(MotionDropped, done.s, left), [veiled |-> done.held])
+\* Style data with only the rules whose blocks pass, whatever container they ask about.
+MotionNarrowed(cx, Test(_)) ==
+  LET Narrow(entries) == LET fitting == SelectSeq(entries, LAMBDA entry : Test(entry.block)) IN [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.queries = <<>>]] \o <<>>
+  IN [cx EXCEPT !.laid = [tree \in DOMAIN cx.laid |-> [cx.laid[tree] EXCEPT !.entries = Narrow(@)]]]
 \* The [node, pseudo] targets of an element that a rule or style with these properties may apply to.
 MotionTargets(s, named, node) ==
   LET entries == named.laid[WebRoot(s, node)].entries
@@ -99,7 +105,11 @@ MotionStep(s, old, hasStarting, given, target) ==
       wasShown == IF wasThere THEN CssIsShown(old, before, target) /\ MotionIsMade(old, before, target) ELSE FALSE
       starting == [after EXCEPT !.starting = target, !.known = [one \in DOMAIN @ \ {target} |-> @[one]]]
       from == IF wasShown THEN [s |-> old, cx |-> before] ELSE IF hasStarting THEN [s |-> s, cx |-> MotionKnow(s, starting, target)] ELSE Absent
-      isUp == CssIsFlat(s, node) /\ MotionIsShown(s, base, acc.held, CssParentOf(s, target)) /\ MotionIsMade(s, base, target)
+      \* An element that starts without a box has nothing to change from but its display.
+      isBare == ~wasShown /\ (IF from = Absent THEN TRUE ELSE CssComputed(from.s, from.cx, target, N("display")) = N("none"))
+      \* A backdrop stays while its element's overlay changes.
+      isLeaving == target.pseudo = N("::backdrop") /\ LET owner == [target EXCEPT !.pseudo = <<>>] IN \E anim \in Range(MotionOwnedBy(acc.s, owner)) : MotionIsRun(acc.s, anim, owner, N("overlay"))
+      isUp == CssIsFlat(s, node) /\ MotionIsShown(s, base, acc.held, CssParentOf(s, target)) /\ (MotionIsMade(s, base, target) \/ isLeaving)
       way == MotionWays(s, after, target)
       shown == IF isUp THEN MotionTurned(s, after, from, way, target, acc.s, N("display")) ELSE acc.s
       isHeld == \E anim \in Range(MotionOwnedBy(shown, target)) : MotionIsRun(shown, anim, target, N("display"))
@@ -109,9 +119,10 @@ MotionStep(s, old, hasStarting, given, target) ==
       IsOver(anim) == O(shown, anim).slots.seen.phase = "after"
       isVeiled == MotionOn(after, target, N("display")) # <<>> /\ CssComputed(s, after, target, N("display")) = N("none")
       isKept == isDisplayed /\ ~isVeiled /\ (wasShown \/ \E i \in DOMAIN MotionOwnedBy(shown, target) : ~IsOver(MotionOwnedBy(shown, target)[i]))
-      gone == WebFold(LAMBDA t, anim : IF isDisplayed /\ IsOver(anim) THEN MotionForgotten(t, anim) ELSE MotionDropped(t, anim), shown, MotionOwnedBy(shown, target))
-      names == SortCodeUnits(MotionShiftNames(s, after, from, way, target, shown) \ {N("display")})
-      turned == WebFold(LAMBDA t, name : MotionTurned(s, after, from, way, target, t, name), shown, names)
+      gone == WebFold(LAMBDA t, anim : IF (isDisplayed \/ O(t, anim).slots.class = "transition") /\ MotionSeenNow(t, anim).phase = "after" THEN MotionForgotten(MotionNotice(t, anim), anim) ELSE MotionDropped(t, anim), shown, MotionOwnedBy(shown, target))
+      moving == IF isBare THEN Absent ELSE from
+      names == SortCodeUnits(MotionShiftNames(s, after, moving, way, target, shown) \ {N("display")})
+      turned == WebFold(LAMBDA t, name : MotionTurned(s, after, moving, way, target, t, name), shown, names)
   IN [s |-> IF isShown \/ isKept THEN MotionAnimated(s, base, target, turned) ELSE gone, held |-> IF isHeld \/ isKept THEN acc.held \cup {target} ELSE acc.held, after |-> after, before |-> before]
 MotionDisplays(s, cx, target) ==
   LET names == MotionItems(s, cx, target, N("animation-name"))
@@ -120,6 +131,15 @@ MotionDisplays(s, cx, target) ==
 MotionOwnedBy(t, target) == SelectSeq(WebSlotOr(t, target.node, "owns", <<>>), LAMBDA anim : O(t, anim).slots.owner = target)
 \* A list-valued property's items, each a list of parts, which others of its group repeat.
 MotionItems(s, cx, target, name) == CssPartLayers(CssPartsOfText(name, CssComputed(s, cx, target, name)))
+\* The items of a timing function property, without the rounding of its computed value.
+MotionEasings(s, cx, target, name) ==
+  LET items == MotionItems(s, cx, target, name)
+      shown == [i \in DOMAIN items |-> CssText(items[i])] \o <<>>
+      candidates == CssCandidates(CssMatchesOf(s, cx, target), {name})
+      d == Head(candidates).d
+      given == LET list == CssCommas(CssTokensOf(d.typed)) IN [i \in DOMAIN list |-> CssRawText(CssTrim(list[i]))] \o <<>>
+      isExact == IF candidates = <<>> THEN FALSE ELSE IF d.typed = Absent \/ d.typed = d.value THEN FALSE ELSE [i \in DOMAIN given |-> MotionEasingShown(given[i])] \o <<>> = shown
+  IN IF isExact THEN [i \in DOMAIN given |-> MotionEasing(given[i])] \o <<>> ELSE shown
 MotionItem(list, i) == list[((i - 1) % Len(list)) + 1]
 MotionMs(part) ==
   LET node == IF part.t = "math" THEN CssSimplified(part.tree, CssAbsolute) ELSE part
@@ -130,7 +150,7 @@ MotionMs(part) ==
 \* Transitions. The ways of a target are the items of its transition-* properties.
 MotionWays(s, cx, target) ==
   LET Of(name) == MotionItems(s, cx, target, name) IN
-  [names |-> Of(N("transition-property")), durations |-> Of(N("transition-duration")), delays |-> Of(N("transition-delay")), easings |-> Of(N("transition-timing-function")), modes |-> Of(N("transition-behavior"))]
+  [names |-> Of(N("transition-property")), durations |-> Of(N("transition-duration")), delays |-> Of(N("transition-delay")), easings |-> MotionEasings(s, cx, target, N("transition-timing-function")), modes |-> Of(N("transition-behavior"))]
 \* The properties that an item of transition-property stands for, or Absent for all of them.
 MotionSpread(s, cx, target, item) ==
   LET text == CssText(item)
@@ -153,17 +173,18 @@ MotionDeclared(s, cx, target) ==
 MotionShiftNames(s, cx, from, way, target, t) ==
   LET own == {O(t, anim).slots.name : anim \in {anim \in Range(MotionOwnedBy(t, target)) : O(t, anim).slots.class = "transition"}}
       isTimed == \E i \in DOMAIN way.names : NumLess(PosZero, NumAdd(MotionMs(MotionItem(way.durations, i)[1]), MotionMs(MotionItem(way.delays, i)[1])))
-      declared == MotionDeclared(s, cx, target) \cup MotionDeclared(from.s, from.cx, target)
+      registered == DOMAIN cx.registry \cup DOMAIN cx.registered \cup DOMAIN from.cx.registry \cup DOMAIN from.cx.registered
+      declared == MotionDeclared(s, cx, target) \cup MotionDeclared(from.s, from.cx, target) \cup {name \in registered : CssRegistration(cx, name) # CssRegistration(from.cx, name)}
       spread == [i \in DOMAIN way.names |-> MotionSpread(s, cx, target, way.names[i])] \o <<>>
       May(name) == \E i \in DOMAIN spread : spread[i] = Absent \/ (IF spread[i] = Absent THEN TRUE ELSE name \in spread[i])
   IN own \cup (IF from = Absent \/ ~isTimed THEN {} ELSE {name \in declared : May(name) /\ (WebIsCustomStyle(name) \/ (IF WebIsCustomStyle(name) THEN TRUE ELSE WebStyles[name].longhands = <<>> /\ WebStyles[name].motion # "none"))})
 MotionTextOf(s, cx, target, name) == IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name) ELSE CssComputed(s, cx, target, name)
 \* The syntax of a custom property, Empty where it has none, or Absent for any other property.
-MotionSyntax(cx, name) == IF ~WebIsCustomStyle(name) THEN Absent ELSE LET known == CssRegistration(cx, name) IN IF known = Absent THEN Empty ELSE CssSyntaxOf(known.syntax)
+MotionSyntax(cx, name) == IF ~WebIsCustomStyle(name) THEN Absent ELSE LET known == CssRegistration(cx, name) IN IF known = Absent THEN Empty ELSE known.node
 \* Whether two values can be interpolated without a jump.
 MotionIsSmooth(s, cx, target, name, a, b) ==
   LET node == MotionSyntax(cx, name)
-      Of(text) == TweenOf(s, cx, target, name, node, text)
+      Of(text) == TweenOf(s, cx, target, name, node, IF text = Absent THEN Empty ELSE text)
   IN name \notin {N("display"), N("content-visibility")} /\ TweenMerged(name, node, TweenBetween(TweenHalf), Of(a).parts, Of(b).parts) # Absent
 \* Starts, turns round or cancels the transition of a property in the state t (§3), whose styles come from s.
 MotionTurned(s, cx, from, way, target, t, name) ==
@@ -180,22 +201,25 @@ MotionTurned(s, cx, from, way, target, t, name) ==
       b == MotionTextOf(s, cx, target, name)
       \* Animations over a transition don't turn it.
       under == IF MotionOn(cx, target, name) = <<>> THEN b ELSE MotionTextOf(s, [cx EXCEPT !.moves = Absent], target, name)
+      isMarked == WebIsCustomStyle(name) /\ (CssAreTainted(CssCustomOf(from.s, from.cx, target, name, {}).ts) \/ CssAreTainted(CssCustomOf(s, cx, target, name, {}).ts))
       Can(one, two) == MotionItem(way.modes, i)[1] = CssWord(N("allow-discrete")) \/ MotionIsSmooth(s, cx, target, name, one, two)
-      cleared == IF ~hasOld THEN t ELSE IF isRunning THEN MotionDropped(t, old) ELSE MotionForgotten(t, old)
+      cleared == IF ~hasOld THEN t ELSE IF isRunning THEN MotionDropped(t, old) ELSE MotionForgotten(MotionNotice(t, old), old)
       Start(first, factor) ==
         LET Scaled(n) == IF factor = OneNum THEN n ELSE NumMul(n, factor) IN
-        MotionStarted(cleared, target, name, a, b, [MotionTimingStart EXCEPT !.duration = Scaled(duration), !.delay = IF NumLess(delay, PosZero) THEN Scaled(delay) ELSE delay, !.fill = N("backwards"), !.easing = CssText(MotionItem(way.easings, i))], [to |-> b, first |-> first, factor |-> factor])
+        MotionStarted(cleared, target, name, MotionSyntax(cx, name), isMarked, a, b, [MotionTimingStart EXCEPT !.duration = Scaled(duration), !.delay = IF NumLess(delay, PosZero) THEN Scaled(delay) ELSE delay, !.fill = N("backwards"), !.easing = MotionItem(way.easings, i)], [to |-> b, first |-> first, factor |-> factor])
       progress == IF slots.effect = Null THEN PosZero ELSE LET place == MotionPlaceOf(t, old, FALSE) IN IF place.progress = Absent THEN PosZero ELSE place.progress
       factor == MathMin2(MathMax2(NumAbs(NumAdd(NumMul(progress, slots.factor), NumSub(OneNum, slots.factor))), PosZero), OneNum)
   IN CASE i = 0 -> cleared
        [] from = Absent \/ (hasOld /\ (IF hasOld THEN slots.to = under ELSE FALSE)) -> t
-       [] a = Absent \/ b = Absent -> cleared
+       [] (a = Absent \/ b = Absent) /\ ~WebIsCustomStyle(name) -> cleared
        [] a = b \/ ~isTimed -> cleared
        [] ~Can(a, b) -> cleared
        [] isRunning /\ (IF isRunning THEN slots.first = b ELSE FALSE) -> Start(slots.to, factor)
        [] OTHER -> Start(a, OneNum)
-MotionStarted(t, target, name, a, b, timing, extra) ==
-  LET Frame(offset, text) == [offset |-> offset, easing |-> N("linear"), composite |-> N("auto"), values |-> <<MotionValue(name, text)>>]
+MotionStarted(t, target, name, node, isMarked, a, b, timing, extra) ==
+  LET \* A value that gives the guaranteed-invalid one.
+      Missing == [name |-> name, text |-> <<>>, list |-> <<CssDeclared([name |-> name, value |-> IF node = Empty THEN N("var(--)") ELSE N("initial")], FALSE)>>]
+      Frame(offset, text) == [offset |-> offset, easing |-> N("linear"), composite |-> N("auto"), values |-> <<IF text = Absent THEN Missing ELSE IF isMarked THEN [MotionValue(name, text) EXCEPT !.list = [i \in DOMAIN @ |-> @[i] @@ [isTainted |-> TRUE]] \o <<>>] ELSE MotionValue(name, text)>>]
       frames == <<Frame(PosZero, a), Frame(OneNum, b)>>
       order == WebNextId(t)
       fields == extra @@ [class |-> "transition", owner |-> target, name |-> name, place |-> order.v]
@@ -228,6 +252,10 @@ MotionRuleOf(s, cx, target, name) ==
       found == SelectSeq(trees, LAMBDA tree : Rules(tree) # <<>>)
       rules == Rules(found[1])
   IN IF found = <<>> THEN Absent ELSE rules[Len(rules)]
+MotionKeyEasing(block, shown) ==
+  LET own == SelectSeq(block, LAMBDA d : d.name = N("animation-timing-function"))
+      typed == own[Len(own)].typed
+  IN IF own = <<>> THEN shown ELSE IF typed = Absent THEN shown ELSE IF MotionEasingShown(typed) = shown THEN MotionEasing(typed) ELSE shown
 \* The keyframes of a rule for a target (CSS Animations 2 §3.2), whose own easing they start from.
 MotionRuleFrames(s, cx, target, rule, easing) ==
   LET Value(d) == CssValued(s, cx, target, d.name, CssSettled(s, cx, target, <<MotionRival(d)>>))
@@ -236,13 +264,13 @@ MotionRuleFrames(s, cx, target, rule, easing) ==
       Moves(d) == d.name \notin MotionProperties /\ (WebIsCustomStyle(d.name) \/ (IF WebIsCustomStyle(d.name) THEN TRUE ELSE d.name \in DOMAIN WebStyles /\ MotionCanMove(d.name)))
       Each(frame) ==
         LET block == SelectSeq(frame.block, Moves) IN
-        [i \in DOMAIN frame.keys |-> [offset |-> NumDiv(StrToNum(SubSeq(frame.keys[i], 1, Len(frame.keys[i]) - 1)), NumFromInt(100)), easing |-> Latest(frame.block, N("animation-timing-function"), easing),
+        [i \in DOMAIN frame.keys |-> [offset |-> TimelineKeyOf(frame.keys[i]), easing |-> MotionKeyEasing(frame.block, Latest(frame.block, N("animation-timing-function"), easing)),
                                       composite |-> Latest(frame.block, N("animation-composition"), N("auto")), values |-> [k \in DOMAIN block |-> Of(block[k])] \o <<>>]]
       given == ConcatMap(rule.rules, Each)
       Merged(list, more) == WebFold(LAMBDA acc, value : Append(SelectSeq(acc, LAMBDA one : one.name # value.name), value), list, more)
       Group(acc, frame) ==
         LET same == {i \in DOMAIN acc : acc[i].offset = frame.offset /\ acc[i].easing = frame.easing /\ acc[i].composite = frame.composite}
-            after == {i \in DOMAIN acc : NumLess(frame.offset, acc[i].offset)}
+            after == {i \in DOMAIN acc : IF TimelineIsSpot(frame.offset) THEN FALSE ELSE IF TimelineIsSpot(acc[i].offset) THEN TRUE ELSE NumLess(frame.offset, acc[i].offset)}
             at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
         IN IF frame.values = <<>> THEN acc ELSE IF same # {} THEN [acc EXCEPT ![CHOOSE i \in same : TRUE].values = Merged(@, frame.values)]
            ELSE SubSeq(acc, 1, at - 1) \o <<[frame EXCEPT !.values = Merged(<<>>, @)]>> \o SubSeq(acc, at, Len(acc))
@@ -255,15 +283,17 @@ MotionAnimated(s, cx, target, t) ==
       counts == Of(N("animation-iteration-count"))
       directions == Of(N("animation-direction"))
       fills == Of(N("animation-fill-mode"))
-      easings == Of(N("animation-timing-function"))
+      easings == MotionEasings(s, cx, target, N("animation-timing-function"))
       modes == Of(N("animation-composition"))
       states == Of(N("animation-play-state"))
       lines == Of(N("animation-timeline"))
+      starts == Of(N("animation-range-start"))
+      ends == Of(N("animation-range-end"))
       rules == [i \in DOMAIN names |-> IF names[i] = <<CssWord(N("none"))>> THEN Absent ELSE MotionRuleOf(s, cx, target, names[i][1].v)] \o <<>>
       Timing(i) ==
         LET duration == MotionItem(durations, i)[1]
             count == MotionItem(counts, i)[1]
-        IN [MotionTimingStart EXCEPT !.duration = IF duration.t = "word" THEN PosZero ELSE MotionMs(duration), !.delay = MotionMs(MotionItem(delays, i)[1]), !.fill = CssText(MotionItem(fills, i)), !.direction = CssText(MotionItem(directions, i)),
+        IN [MotionTimingStart EXCEPT !.duration = IF duration.t = "word" THEN IF CssText(MotionItem(lines, i)) = N("auto") THEN PosZero ELSE Absent ELSE MotionMs(duration), !.delay = MotionMs(MotionItem(delays, i)[1]), !.fill = CssText(MotionItem(fills, i)), !.direction = CssText(MotionItem(directions, i)),
                                      !.iterations = IF count.t = "word" THEN PosInf ELSE IF count.t = "math" THEN CssSimplified(count.tree, CssAbsolute).n ELSE count.n]
       old == SelectSeq(MotionOwnedBy(t, target), LAMBDA anim : O(t, anim).slots.class = "animation")
       Match(acc, i) ==
@@ -272,15 +302,17 @@ MotionAnimated(s, cx, target, t) ==
         IN IF rules[i] = Absent THEN acc ELSE IF same = {} THEN acc ELSE [left |-> SubSeq(acc.left, 1, last - 1) \o SubSeq(acc.left, last + 1, Len(acc.left)), found |-> (i :> acc.left[last]) @@ acc.found]
       matched == WebFold(Match, [left |-> old, found |-> <<>>], Reverse([i \in DOMAIN names |-> i]))
       Put(u, i) ==
-        LET easing == CssText(MotionItem(easings, i))
+        LET easing == MotionItem(easings, i)
             mode == CssText(MotionItem(states, i))
             fields == [easing |-> easing, mode |-> mode, place |-> i, basis |-> CssText(MotionItem(modes, i)), line |-> CssText(MotionItem(lines, i))]
             frames == MotionRuleFrames(s, cx, target, rules[i], easing)
-            line == IF fields.line = N("auto") THEN <<>> ELSE [line |-> Null]
+            ranges == [rangeStart |-> CssText(MotionItem(starts, i)), rangeEnd |-> CssText(MotionItem(ends, i))]
+            own == TimelineCoursed(u, target, MotionItem(lines, i))
+            isTimed == fields.line = N("auto")
             given == [timing |-> Timing(i), frames |-> frames, composite |-> fields.basis]
         IN IF rules[i] = Absent THEN u
-           ELSE IF i \in DOMAIN matched.found THEN MotionRestyled(u, matched.found[i], given, [name \in DOMAIN fields \ {"line", "basis"} |-> fields[name]])
-           ELSE MotionOwn(u, "CSSAnimation", target, given, line @@ [class |-> "animation", owner |-> target, name |-> names[i][1].v, easing |-> easing, mode |-> mode, place |-> i], mode # N("paused"))
+           ELSE IF i \in DOMAIN matched.found THEN MotionRestyled(TimelineRestyled(u, matched.found[i], target, MotionItem(lines, i), ranges), matched.found[i], given, [name \in DOMAIN fields \ {"line", "basis"} |-> fields[name]])
+           ELSE MotionOwn(IF isTimed THEN u ELSE own.s, "CSSAnimation", target, given, (IF isTimed THEN ranges ELSE ranges @@ [line |-> own.v]) @@ [course |-> fields.line, class |-> "animation", owner |-> target, name |-> names[i][1].v, easing |-> easing, mode |-> mode, place |-> i], mode # N("paused"))
   IN IF names = <<<<CssWord(N("none"))>>>> /\ old = <<>> THEN t ELSE WebFold(Put, WebFold(MotionDropped, t, matched.left), [i \in DOMAIN names |-> i])
 \* Brings a CSS animation up to its style, but for what script has set since (CSS Animations 2 §2).
 MotionRestyled(t, anim, given, fields) ==
@@ -306,25 +338,28 @@ MotionFilledFrames(s, effect) ==
       ready == CssReady(s, slots.target)
       cx == [ready.cx EXCEPT !.moves = Absent]
       frames == slots.frames
+      isShown == CssHasStyle(ready.s, target) /\ CssIsShown(ready.s, cx, target)
       \* A color shows as the one that it stands for.
       Inked(name, text) ==
         IF FetchFind(text, N("currentcolor"), 1) = 0 \/ WebIsCustomStyle(name) THEN text
         ELSE CssText(CssEachComputed(CssGivenParts(name, CssNoSpace(CssTokensOf(text))), (CssChannelKey(N("currentcolor")) :> CssColorOfText(CssComputed(ready.s, cx, target, N("color")), CssAbsolute)) @@ CssAbsolute, Empty, FALSE))
       NamesIn(list) == UNION {{value.name : value \in Range(list[i].values)} : i \in DOMAIN list}
+      placed == MotionPlacedFrames(ready.s, anim, frames)
+      IsBeyond(at, offset) == IF at = Absent THEN FALSE ELSE at = offset \/ (IF offset = OneNum THEN NumLess(offset, at) ELSE NumLess(at, offset))
       Edge(offset) ==
-        LET names == SortCodeUnits(NamesIn(frames) \ NamesIn(SelectSeq(frames, LAMBDA frame : frame.offset = offset))) IN
+        LET names == SortCodeUnits(NamesIn(SelectSeq(placed, LAMBDA frame : frame.computed # Absent)) \ NamesIn(SelectSeq(placed, LAMBDA frame : IsBeyond(frame.computed, offset)))) IN
         IF names = <<>> THEN <<>> ELSE <<[offset |-> offset, easing |-> own.easing, composite |-> N("replace"), values |-> [i \in DOMAIN names |-> [name |-> names[i], text |-> Inked(names[i], MotionTextOf(ready.s, cx, target, names[i])), list |-> <<>>]]]>>
       Text(value) == CssValued(ready.s, cx, target, value.name, CssSettled(ready.s, cx, target, <<MotionRival([value.list[1] EXCEPT !.name = value.name])>>))
       Shown(value) == IF value.list = <<>> \/ WebIsCustomStyle(value.name) THEN value ELSE [value EXCEPT !.text = Inked(value.name, Text(value))]
-  IN IF ~isRule \/ frames = <<>> THEN frames ELSE Edge(PosZero) \o [i \in DOMAIN frames |-> [frames[i] EXCEPT !.values = [k \in DOMAIN @ |-> Shown(@[k])]]] \o Edge(OneNum)
+      shown == [i \in DOMAIN frames |-> [frames[i] EXCEPT !.values = [k \in DOMAIN @ |-> Shown(@[k])]]] \o <<>>
+  IN IF ~isRule \/ frames = <<>> \/ ~isShown THEN frames ELSE Edge(PosZero) \o SelectSeq(shown, LAMBDA frame : ~TimelineIsSpot(frame.offset)) \o Edge(OneNum) \o SelectSeq(shown, LAMBDA frame : TimelineIsSpot(frame.offset))
 
 \* Events (CSS Animations 2 §4.1 and CSS Transitions 2 §5.1). An animation's seen is its phase and iteration at the
 \* last frame that looked.
 MotionSeenNow(s, anim) ==
   LET slots == O(s, anim).slots
       time == MotionTime(s, anim)
-      timing == O(s, slots.effect).slots.timing
-      place == MotionPlace([timing EXCEPT !.fill = N("both")], time, NumLess(slots.rate, PosZero), FALSE)
+      place == MotionPlace([MotionTimingOf(s, anim) EXCEPT !.fill = N("both")], time, NumLess(slots.rate, PosZero), TimelineIsAtEdge(s, anim))
   IN IF slots.effect = Null THEN [phase |-> IF time = Absent THEN "idle" ELSE IF NumLess(time, PosZero) THEN "before" ELSE "after", index |-> PosZero, active |-> PosZero]
      ELSE [phase |-> place.phase, index |-> place.index, active |-> IF place.active = Absent THEN PosZero ELSE place.active]
 MotionTell(s, anim, kind, elapsed, at) ==
@@ -342,7 +377,7 @@ MotionNotice(s, anim) ==
       was == slots.seen.phase
       now == MotionSeenNow(s, anim)
       is == IF isTurn /\ isPending /\ was \in {"idle", "pending"} THEN "pending" ELSE now.phase
-      t == IF slots.effect = Null THEN [MotionTimingStart EXCEPT !.duration = PosZero] ELSE O(s, slots.effect).slots.timing
+      t == IF slots.effect = Null THEN [MotionTimingStart EXCEPT !.duration = PosZero] ELSE MotionTimingOf(s, anim)
       length == MotionActiveTime(t)
       first == MathMax2(MathMin2(NumSub(PosZero, t.delay), length), PosZero)
       last == MathMax2(MathMin2(NumSub(MotionEnd(t), t.delay), length), PosZero)
@@ -376,8 +411,7 @@ MotionPhased(s) == WebFold(MotionNotice, s, WebState(s).owned)
 \* Tells of an animation that is about to be canceled.
 MotionGone(s, anim) ==
   LET slots == O(s, anim).slots
-      now == MotionNow(s, slots.timeline)
-      at == IF now = Absent THEN Absent ELSE NumAdd(now, O(s, slots.timeline).slots.origin)
+      at == TimelineClock(s, slots.timeline)
   IN IF slots.owner = Absent \/ slots.seen.phase \in {"idle", "after"} THEN s ELSE MotionTell(WebRemember(s, anim, [seen |-> MotionUnseen]), anim, N("cancel"), MotionSeenNow(s, anim).active, at)
 MotionUnseen == [phase |-> "idle", index |-> PosZero]
 

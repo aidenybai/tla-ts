@@ -93,7 +93,8 @@ LayoutReady(s, root, sizes) ==
       names == SetToSeqFrom(LayoutNames \cap DOMAIN WebStyles, <<>>) \o <<>>
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)
-      initial == WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, ready.cx, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
+      bare == [ready.cx EXCEPT !.known = top :> [matches |-> <<>>, values |-> <<>>, moves |-> <<>>]]
+      initial == WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, bare, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
       laid == ready.cx.laid
       pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
       cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, open |-> {}, hasFonts |-> hasFonts]

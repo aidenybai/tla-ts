@@ -1,5 +1,5 @@
 \* What a property's grammar leaves to prose: which of its matches are invalid, and the shortest form of the others.
-CssGivenParts(name, ts) == LET parts == CssAll(WebStyles[name].syntax, ts) IN IF parts = Absent THEN Absent ELSE IF CssIsMisfit(name, parts) \/ CssHasBadFunction(name, parts) THEN Absent ELSE parts
+CssGivenParts(name, ts) == LET parts == CssAll(WebStyles[name].syntax, ts) IN IF parts = Absent THEN Absent ELSE IF CssIsMisfit(name, parts) \/ CssHasBadFunction(name, parts) \/ (~WebStyles[name].takesPercent /\ \E i \in DOMAIN parts : parts[i].t = "math" /\ <<37>> \in CssPartUnits(<<parts[i]>>)) THEN Absent ELSE parts
 CssGridLines == {N("grid-row-start"), N("grid-row-end"), N("grid-column-start"), N("grid-column-end")}
 CssTagged == {N("font-feature-settings"), N("font-variation-settings")}
 CssIsMisfit(name, parts) ==
@@ -85,6 +85,7 @@ CssShortest(name, parts) ==
        [] FetchStarts(name, N("overflow-clip-margin")) /\ Is(N("padding-box")) -> <<CssNumberOf(PosZero, N("px"))>>
        [] IsRangeEnd -> CssEachLayer(parts, Ranged)
        [] name = N("margin-trim") -> Trimmed
+       [] name = N("view-timeline-inset") -> CssEachLayer(parts, CssInsetForm)
        [] name = N("border-shape") -> CssBorderShapeForm(parts)
        [] name \in {N("offset-path"), N("clip-path"), N("shape-outside")} -> CssShapeForm(name, parts)
        [] name = N("position-try-fallbacks") -> CssEachLayer(parts, LAMBDA layer : IF Len(layer) = 2 THEN IF layer[1] = layer[2] THEN <<layer[1]>> ELSE layer ELSE layer)

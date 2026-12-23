@@ -19,7 +19,9 @@ ViewMove(s, got, target, x, y, behavior) ==
       halted == ViewHalt(s, target)
       promise == StreamNewPromise(halted)
       waiting == WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> got.doc, glide |-> target]).s
-  IN IF next = own.scroll THEN ViewScrolled(halted) ELSE IF isSmooth THEN Ok(waiting, promise.v) ELSE ViewScrolled(ViewTell(SetSlots(halted, target, [scroll |-> next]), got.doc, target, TRUE))
+      \* A position that the range no longer reaches is let go of.
+      settled == IF WebSlotOr(halted, target, "scroll", next) = next THEN halted ELSE SetSlots(halted, target, [scroll |-> next])
+  IN IF next = own.scroll THEN ViewScrolled(settled) ELSE IF isSmooth THEN Ok(waiting, promise.v) ELSE ViewScrolled(ViewTell(SetSlots(halted, target, [scroll |-> next]), got.doc, target, TRUE))
 ViewFrameOf(got, node) == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")[1]
 \* The events of a scroll fire at the page's next chance to render (§13.1). Each target that waits is <<node, isEnd>>.
 ViewTell(s, doc, target, isEnd) ==

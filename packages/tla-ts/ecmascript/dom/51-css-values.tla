@@ -29,7 +29,7 @@ CssMatch(g, ts, i) ==
     [] g.k = "type" -> CssMatchType(g, ts, i)
     [] g.k = "function" ->
          LET token == ts[i]
-             isCall == IF i > Len(ts) THEN FALSE ELSE IF g.name = <<>> THEN token.t = "block" /\ token.v = 40 ELSE token.t = "function" /\ WebLower(token.v) = g.name
+             isCall == IF i > Len(ts) THEN FALSE ELSE IF g.name = <<>> THEN token.t = "block" /\ token.v = 40 ELSE token.t = "function" /\ (WebLower(token.v) = g.name \/ (g.name = N("image-set") /\ WebLower(token.v) = N("-webkit-image-set")))
              args == CssAll(g.item, CssNoSpace(token.args))
          IN IF ~isCall THEN <<>> ELSE IF args = Absent THEN <<>> ELSE CssOnly([t |-> "function", v |-> g.shown, args |-> args], i)
     [] g.k = "one" -> CssFirstEnds(ConcatMap(IF CssIsBareZero(ts, i) THEN CssNumbersFirst(g.items) ELSE g.items, LAMBDA item : CssMatch(item, ts, i)))
@@ -68,7 +68,7 @@ CssNumericTypes ==
    resolution |-> {"resolution"}, flex |-> {"flex"}] @@ ("length-percentage" :> {"length", "percentage"}) @@ ("angle-percentage" :> {"angle", "percentage"}) @@ ("number-token" :> {"number"})
 CssMathNames ==
   {N("calc"), N("min"), N("max"), N("clamp"), N("round"), N("mod"), N("rem"), N("sin"), N("cos"), N("tan"), N("asin"), N("acos"), N("atan"), N("atan2"), N("pow"), N("sqrt"),
-   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("-webkit-calc"), N("sibling-index"), N("sibling-count")}
+   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("progress"), N("-webkit-calc"), N("sibling-index"), N("sibling-count")}
 CssInBounds(n, g) ==
   (g.name # "resolution" \/ ~NumLess(n, PosZero)) /\ (g.least = Absent \/ ~NumLess(n, CssBoundOf(g.least))) /\ (g.most = Absent \/ ~NumLess(CssBoundOf(g.most), n))
 CssBoundOf(text) == LET token == CssTokensOf(text)[1] IN IF "raw" \in DOMAIN token THEN StrToNum(token.raw) ELSE StrToNum(text)
@@ -83,7 +83,7 @@ CssMatchNumber(g, ts, i) ==
       plain == CssSimplified(tree, (<<37>> :> <<OneNum, <<>>>>) @@ CssAbsolute)
       simple == IF bases = {"percentage"} /\ plain.k = "num" THEN CssNum(plain.n, <<37>>) ELSE CssSimplified(tree, CssAbsolute)
   IN CASE token.t = "function" /\ WebLower(token.v) \in CssMathNames ->
-            IF base = Absent THEN <<>> ELSE IF base \in bases THEN CssOnly([t |-> "math", tree |-> simple, base |-> hint, isWhole |-> g.name = "integer", least |-> g.least, most |-> g.most], i) ELSE <<>>
+            IF base = Absent THEN <<>> ELSE IF base \in bases /\ (<<37>> \in CssTreeUnits(tree) => g.name # "integer" /\ bases \in {{"number"}, {"percentage"}, {base, "percentage"}, {hint, "percentage"}}) THEN CssOnly([t |-> "math", tree |-> simple, base |-> hint, isWhole |-> g.name = "integer", least |-> g.least, most |-> g.most], i) ELSE <<>>
        [] token.t \notin {"number", "dimension", "percentage"} -> <<>>
        [] unit \notin DOMAIN CssBases -> <<>>
        [] unit = <<>> /\ "length" \in bases /\ NumIsZero(n) -> CssOnly(CssNumberOf(PosZero, N("px")), i)
@@ -171,16 +171,17 @@ CssMathOf(token, hint) ==
       parts == CssSplit(token.args, 1, 1, <<>>)
       Tree(ts) == LET r == CssSumAt(ts, 1, hint) IN IF ts = <<>> \/ r.v = Absent \/ r.i # Len(ts) + 1 THEN Absent ELSE r.v
       hasWay == name = N("round") /\ CssIsType(parts[1], 1, "ident") /\ WebLower(parts[1][1].v) \in {N("nearest"), N("up"), N("down"), N("to-zero")}
-      operands == IF hasWay THEN Tail(parts) ELSE parts
+      isFree == name = N("progress") /\ CssIsWord(parts[1], 1, N("no-clamp"))
+      operands == IF hasWay THEN Tail(parts) ELSE IF isFree THEN <<CssTrim(Tail(parts[1]))>> \o Tail(parts) ELSE parts
       isNone(i) == name = N("clamp") /\ i \in {1, 3} /\ Len(parts[i]) = 1 /\ CssIsWord(parts[i], 1, N("none"))
       items == [i \in DOMAIN operands |-> IF isNone(i) THEN CssNum(IF i = 1 THEN NumNeg(PosInf) ELSE PosInf, Absent) ELSE Tree(operands[i])]
       count == Len(items)
-      most == CASE name \in {N("min"), N("max"), N("hypot")} -> 1000 [] name = N("clamp") -> 3 [] name \in {N("round"), N("mod"), N("rem"), N("atan2"), N("pow"), N("log")} -> 2 [] OTHER -> 1
-      least == IF name \in {N("clamp"), N("mod"), N("rem"), N("atan2"), N("pow")} THEN most ELSE 1
+      most == CASE name \in {N("min"), N("max"), N("hypot")} -> 1000 [] name \in {N("clamp"), N("progress")} -> 3 [] name \in {N("round"), N("mod"), N("rem"), N("atan2"), N("pow"), N("log")} -> 2 [] OTHER -> 1
+      least == IF name \in {N("clamp"), N("progress"), N("mod"), N("rem"), N("atan2"), N("pow")} THEN most ELSE 1
   IN IF name \in {N("sibling-index"), N("sibling-count")} THEN IF CssNoSpace(token.args) = <<>> THEN [k |-> "channel", v |-> name \o N("()")] ELSE Absent
      ELSE IF count < least \/ count > most \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent
      ELSE IF name \in {N("calc"), N("-webkit-calc")} THEN items[1]
-     ELSE [k |-> "call", name |-> name, items |-> items, way |-> IF hasWay THEN WebLower(parts[1][1].v) ELSE N("nearest")]
+     ELSE [k |-> "call", name |-> name, items |-> items, way |-> IF hasWay THEN WebLower(parts[1][1].v) ELSE IF isFree THEN N("no-clamp") ELSE N("nearest")]
 CssValueAt(ts, i, hint) ==
   LET token == ts[i]
       word == WebLower(token.v)
@@ -204,10 +205,11 @@ CssProductFrom(ts, i, hint, items) ==
      ELSE IF next.v = Absent THEN next ELSE CssProductFrom(ts, next.i, hint, Append(items, IF ts[at].v = 47 THEN [k |-> "invert", item |-> next.v] ELSE next.v))
 CssSumAt(ts, i, hint) == LET first == CssProductAt(ts, i, hint) IN IF first.v = Absent THEN first ELSE CssSumFrom(ts, first.i, hint, <<first.v>>)
 CssSumFrom(ts, i, hint, items) ==
-  LET next == CssProductAt(ts, i + 3, hint)
-      isMore == CssIsType(ts, i, "space") /\ (CssIsChar(ts, i + 1, 43) \/ CssIsChar(ts, i + 1, 45)) /\ CssIsType(ts, i + 2, "space")
+  LET at == CssPast(ts, i)
+      next == CssProductAt(ts, CssPast(ts, at + 1), hint)
+      isMore == CssIsType(ts, i, "space") /\ (CssIsChar(ts, at, 43) \/ CssIsChar(ts, at, 45)) /\ CssIsType(ts, at + 1, "space")
   IN IF ~isMore THEN [i |-> i, v |-> IF Len(items) = 1 THEN items[1] ELSE [k |-> "sum", items |-> items]]
-     ELSE IF next.v = Absent THEN next ELSE CssSumFrom(ts, next.i, hint, Append(items, IF ts[i + 1].v = 45 THEN [k |-> "negate", item |-> next.v] ELSE next.v))
+     ELSE IF next.v = Absent THEN next ELSE CssSumFrom(ts, next.i, hint, Append(items, IF ts[at].v = 45 THEN [k |-> "negate", item |-> next.v] ELSE next.v))
 \* A tree's type: the power of each base type, where a percentage has the type that it's a part of.
 CssDimensions == {"length", "angle", "time", "frequency", "resolution", "flex", "percentage"}
 CssPower(base, power) == [d \in CssDimensions |-> IF d = base THEN power ELSE 0]
@@ -229,7 +231,7 @@ CssTypeOf(node, hint) ==
        [] node.name \in {N("asin"), N("acos"), N("atan")} -> Only({CssPure}, CssPower("angle", 1))
        [] node.name = N("atan2") -> IF isSame THEN CssPower("angle", 1) ELSE Absent
        [] node.name \in {N("pow"), N("sqrt"), N("log"), N("exp")} -> Only({CssPure}, CssPure)
-       [] node.name = N("sign") -> IF isSame THEN CssPure ELSE Absent
+       [] node.name \in {N("sign"), N("progress")} -> IF isSame THEN CssPure ELSE Absent
        [] node.name = N("round") /\ Len(types) = 1 -> Only({CssPure}, CssPure)
        [] OTHER -> IF isSame THEN known[1] ELSE Absent
 CssMathBase(tree, hint) ==
@@ -247,6 +249,12 @@ CssAbsolute ==
 CssCanonical(units, n, unit) == IF unit \in DOMAIN units THEN CssNum(NumMul(n, units[unit][1]), units[unit][2]) ELSE CssNum(n, unit)
 CssIsNum(node) == node.k = "num"
 CssIsPure(node) == node.k = "num" /\ node.unit = <<>>
+\* Whether a tree has a negative zero, which its text doesn't show.
+CssHidesSign(node) ==
+  CASE node.k = "num" -> NumIsZero(node.n) /\ NumLess(NumDiv(OneNum, node.n), PosZero)
+    [] node.k \in {"negate", "invert"} -> CssHidesSign(node.item)
+    [] node.k = "channel" -> FALSE
+    [] OTHER -> \E i \in DOMAIN node.items : CssHidesSign(node.items[i])
 CssSimplified(node, units) ==
   LET items == [i \in DOMAIN node.items |-> CssSimplified(node.items[i], units)]
       item == CssSimplified(node.item, units)
@@ -258,7 +266,7 @@ CssSimplified(node, units) ==
        [] node.k = "product" -> CssMultiplied(items)
        [] OTHER -> CssCalled([node EXCEPT !.items = items])
 CssNegated(node) ==
-  CASE node.k = "num" -> [node EXCEPT !.n = NumSub(PosZero, node.n)] [] node.k = "negate" -> node.item
+  CASE node.k = "num" -> [node EXCEPT !.n = NumNeg(node.n)] [] node.k = "negate" -> node.item
     [] node.k = "sum" -> [node EXCEPT !.items = [i \in DOMAIN node.items |-> CssNegated(node.items[i])]] [] OTHER -> [k |-> "negate", item |-> node]
 CssFlat(items, kind) == ConcatMap(items, LAMBDA node : IF node.k = kind THEN node.items ELSE <<node>>)
 CssSummed(items) ==
@@ -295,7 +303,7 @@ CssCalled(node) ==
       units == {items[i].unit : i \in {j \in DOMAIN items : items[j].k # "num" \/ items[j].unit # Absent}}
       isKnown == (\A i \in DOMAIN items : CssIsNum(items[i])) /\ Cardinality(units) = 1
       unit == CHOOSE unit \in units : TRUE
-      isResolved == isKnown /\ unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx")}
+      isResolved == isKnown /\ (unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx")} \/ (name = N("progress") /\ unit = <<37>>))
       Radians == IF unit = N("deg") THEN MatrixRadians(n[1]) ELSE n[1]
       Degrees(x) == CssNum(NumDiv(NumMul(x, NumFromInt(180)), MatrixPi), N("deg"))
       Pure(x) == CssNum(x, <<>>)
@@ -311,9 +319,33 @@ CssCalled(node) ==
        [] name = N("sin") -> Pure(MathSin(Radians)) [] name = N("cos") -> Pure(MathCos(Radians)) [] name = N("tan") -> Pure(CssTangent(n[1], unit))
        [] name = N("asin") -> Degrees(MathAsin(n[1])) [] name = N("acos") -> Degrees(MathAcos(n[1])) [] name = N("atan") -> Degrees(MathAtan(n[1]))
        [] name = N("atan2") -> Degrees(MathAtan2(n[1], n[2]))
+       [] \E i \in DOMAIN n : NumIsNaN(n[i]) -> Pure(NaN)
+       [] name = N("progress") -> Pure(CssProgress(n[1], n[2], n[3], node.way = N("no-clamp")))
        [] name = N("pow") -> Pure(NumExp(n[1], n[2])) [] name = N("sqrt") -> Pure(MathSqrt(n[1])) [] name = N("exp") -> Pure(MathExp(n[1]))
-       [] name = N("log") -> Pure(IF Len(n) = 1 THEN MathLogarithm("log", n[1]) ELSE NumDiv(MathLogarithm("log", n[1]), MathLogarithm("log", n[2])))
+       [] name = N("log") -> Pure(IF Len(n) = 1 THEN MathLogarithm("log", n[1]) ELSE IF n[2] = OneNum THEN NaN ELSE IF n[1] = OneNum THEN PosZero ELSE NumDiv(MathLogarithm("log", n[1]), MathLogarithm("log", n[2])))
        [] name = N("hypot") -> Same(MathHypot(n)) [] name = N("abs") -> Same(NumAbs(n[1])) [] OTHER -> Pure(MathSign(n[1]))
+CssProgress(at, from, to, isFree) ==
+  LET share == NumDiv(NumSub(at, from), NumSub(to, from))
+      isSame == ~NumLess(from, to) /\ ~NumLess(to, from)
+      Side == IF NumLess(at, from) THEN NumNeg(PosInf) ELSE IF NumLess(from, at) THEN PosInf ELSE PosZero
+  IN IF isSame THEN IF isFree THEN Side ELSE PosZero ELSE IF isFree THEN share ELSE GeometryMost(PosZero, GeometryLeast(share, OneNum))
+\* What a tree comes to where every unit is known, as [n, powers] with the power of each unit, or Absent.
+CssQuantity(node) ==
+  LET list == [i \in DOMAIN node.items |-> CssQuantity(node.items[i])] \o <<>>
+      item == CssQuantity(node.item)
+      isAll == \A i \in DOMAIN list : list[i] # Absent
+      units == UNION {DOMAIN list[i].powers : i \in DOMAIN list}
+      Power(unit) == WebFold(LAMBDA total, one : total + (IF unit \in DOMAIN one.powers THEN one.powers[unit] ELSE 0), 0, list)
+  IN CASE node.k = "num" -> IF node.unit = Absent THEN Absent ELSE [n |-> node.n, powers |-> [unit \in {node.unit} \ {<<>>} |-> 1]]
+       [] node.k = "negate" -> IF item = Absent THEN Absent ELSE [item EXCEPT !.n = NumNeg(item.n)]
+       [] node.k = "invert" -> IF item = Absent THEN Absent ELSE [n |-> NumDiv(OneNum, item.n), powers |-> [unit \in DOMAIN item.powers |-> 0 - item.powers[unit]]]
+       [] node.k = "sum" -> IF ~isAll THEN Absent ELSE IF \E i \in DOMAIN list : list[i].powers # list[1].powers THEN Absent ELSE [n |-> WebFold(LAMBDA total, one : NumAdd(total, one.n), list[1].n, Tail(list)), powers |-> list[1].powers]
+       [] node.k = "product" -> IF ~isAll THEN Absent ELSE [n |-> WebFold(LAMBDA total, one : NumMul(total, one.n), OneNum, list), powers |-> [unit \in {one \in units : Power(one) # 0} |-> Power(unit)]]
+       [] OTHER -> Absent
+CssWorkedOut(tree) ==
+  LET got == IF tree.k \in {"sum", "product"} THEN CssQuantity(tree) ELSE Absent
+      units == DOMAIN got.powers
+  IN IF got = Absent THEN tree ELSE IF units = {} THEN CssNum(got.n, <<>>) ELSE IF Cardinality(units) = 1 /\ \A unit \in units : got.powers[unit] = 1 THEN CssNum(got.n, CHOOSE unit \in units : TRUE) ELSE tree
 CssTangent(n, unit) ==
   LET turn == CssModulo(n, NumFromInt(360), TRUE) IN
   IF unit = N("deg") /\ turn = NumFromInt(90) THEN PosInf ELSE IF unit = N("deg") /\ turn = NumFromInt(270) THEN NumNeg(PosInf) ELSE MathTan(IF unit = N("deg") THEN MatrixRadians(n) ELSE n)
@@ -329,7 +361,7 @@ CssRounded(a, b, way) ==
   LET ratio == NumDiv(a, b)
       low == MathFloor(ratio)
       high == MathCeil(ratio)
-      sign == IF NumLess(a, PosZero) THEN NumNeg(PosZero) ELSE PosZero
+      sign == IF NumLess(a, PosZero) \/ (NumIsZero(a) /\ NumLess(NumDiv(OneNum, a), PosZero)) THEN NumNeg(PosZero) ELSE PosZero
       isInfinite == ~NumIsFinite(b) /\ ~NumIsNaN(b)
       Times(k) == LET product == NumMul(k, NumAbs(b)) IN IF NumIsZero(product) THEN sign ELSE product
       lower == MathFloor(NumDiv(a, NumAbs(b)))
@@ -346,6 +378,7 @@ CssModulo(a, b, isFloored) ==
   LET rest == NumRem(a, b)
       isAcross == NumLess(a, PosZero) # NumLess(b, PosZero)
   IN CASE NumIsNaN(a) \/ NumIsNaN(b) \/ NumIsZero(b) \/ ~NumIsFinite(a) -> NaN
+       [] NumIsZero(rest) -> IF NumLess(IF isFloored THEN b ELSE a, PosZero) \/ (~isFloored /\ NumIsZero(a) /\ NumLess(NumDiv(OneNum, a), PosZero)) THEN NumNeg(PosZero) ELSE PosZero
        [] ~NumIsFinite(b) -> IF isFloored /\ isAcross /\ ~NumIsZero(a) THEN NaN ELSE a
        [] isFloored /\ ~NumIsZero(rest) /\ isAcross -> NumAdd(rest, b)
        [] OTHER -> rest
@@ -407,7 +440,7 @@ CssTreeText(node) ==
        [] OTHER -> CssCallText(node)
 CssBare(text) == IF text # <<>> /\ text[1] = 40 /\ text[Len(text)] = 41 THEN SubSeq(text, 2, Len(text) - 1) ELSE text
 CssCallText(node) ==
-  LET way == IF node.name = N("round") /\ node.way # N("nearest") THEN node.way \o N(", ") ELSE <<>>
+  LET way == IF node.name = N("round") /\ node.way # N("nearest") THEN node.way \o N(", ") ELSE IF node.way = N("no-clamp") THEN node.way \o <<32>> ELSE <<>>
       texts == [i \in DOMAIN node.items |-> CssBare(CssTreeText(node.items[i]))]
   IN node.name \o <<40>> \o way \o SvgJoin(texts, N(", ")) \o <<41>>
 CssMathText(tree, base) == IF tree.k = "call" THEN CssCallText(tree) ELSE IF tree.k = "channel" /\ tree.v[Len(tree.v)] = 41 THEN tree.v ELSE N("calc(") \o CssBare(CssTreeText(tree)) \o <<41>>

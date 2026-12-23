@@ -18,17 +18,24 @@ WebHasLonghands(name) == name \in DOMAIN WebStyles /\ WebStyles[name].longhands 
 
 \* The longhand declarations [name, value] that a value gives a property, or Absent where it's invalid.
 CssSubstitutions == {N("var"), N("env"), N("attr"), N("if"), N("inherit"), N("random-item"), N("ident")}
-\* Whether a var() is written as its grammar has it, and a fallback has braces only around all of it.
+\* Whether a var() and the like have the arguments of their argument grammars, which may be in braces as a whole (CSS
+\* Values 5 §2.4).
 CssIsWellVar(token) ==
-  LET args == CssTrim(token.args)
-      name == CssPast(args, 2)
-      isNamed == CssIsType(args, 1, "ident") /\ WebIsCustomStyle(args[1].v)
-      rest == CssTrim(SubSeq(args, name + 1, Len(args)))
-      isBraced == \E i \in DOMAIN rest : rest[i].t = "block" /\ rest[i].v = 123
-  IN args # <<>> /\ (CssHasSubstitution(SubSeq(args, 1, 1)) \/ (isNamed /\ (name > Len(args) \/ CssIsChar(args, name, 44)) /\ (isBraced => Len(rest) = 1)))
+  LET commas == {i \in DOMAIN token.args : CssIsChar(token.args, i, 44)}
+      comma == IF commas = {} THEN Len(token.args) + 1 ELSE CHOOSE i \in commas : \A j \in commas : i <= j
+      first == CssTrim(SubSeq(token.args, 1, comma - 1))
+      IsFree(ts) == (\E i \in DOMAIN ts : ts[i].t = "block" /\ ts[i].v = 123) => Len(ts) = 1
+  IN ~CssIsBroken(token.args) /\ (WebLower(token.v) = N("ident") => commas = {}) /\ CssNoSpace(CssUnbraced(first)) # <<>> /\ IsFree(first) /\ IsFree(CssTrim(SubSeq(token.args, comma + 1, Len(token.args))))
+\* Whether an if() has branches, each with a condition and a colon (CSS Values 5 §6.2).
+CssIsWellIf(args) ==
+  LET parts == WebTokenSplit(args, 59)
+      list == IF Len(parts) > 1 /\ CssNoSpace(parts[Len(parts)]) = <<>> THEN SubSeq(parts, 1, Len(parts) - 1) ELSE parts
+      IsWell(part) == LET colons == {i \in DOMAIN part : CssIsChar(part, i, 58)} IN IF colons = {} THEN FALSE ELSE CssNoSpace(SubSeq(part, 1, (CHOOSE i \in colons : \A j \in colons : i <= j) - 1)) # <<>>
+  IN \A i \in DOMAIN list : ~CssIsBroken(list[i]) /\ IsWell(list[i])
+CssUnbraced(ts) == IF Len(ts) # 1 THEN ts ELSE IF ts[1].t = "block" /\ ts[1].v = 123 THEN CssTrim(ts[1].args) ELSE ts
 CssAreWellVars(ts) ==
   \A i \in DOMAIN ts : ts[i].t \in {"function", "block"} =>
-    (ts[i].t = "function" /\ WebLower(ts[i].v) = N("var") => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("attr") => CssNoSpace(ts[i].args) # <<>>) /\ CssAreWellVars(ts[i].args)
+    (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ CssAreWellVars(ts[i].args)
 CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
 CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
@@ -56,14 +63,24 @@ WebStyleValue(name, tokens) ==
             IF WebLower(ts[1].v) \notin {N("caption"), N("icon"), N("menu"), N("message-box"), N("small-caption"), N("status-bar")} THEN Absent
             ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> [name |-> name, value |-> WebLower(ts[1].v)]]]
        [] OTHER -> IF found = Absent THEN Absent ELSE found \o resets
-\* Whether the text of a value rounds the colors in it, which the cascade reads as they were written.
-CssIsRounded(parts) == \E i \in DOMAIN parts : parts[i].t = "tint" \/ (IF parts[i].t \in {"function", "block"} THEN CssIsRounded(parts[i].args) ELSE FALSE)
+\* Whether the text of a value rounds the colors in it or hides the sign of a zero, which the cascade reads as they were written.
+CssIsRounded(parts) == \E i \in DOMAIN parts : parts[i].t = "tint" \/ (IF parts[i].t = "math" THEN CssHidesSign(parts[i].tree) ELSE FALSE) \/ (IF parts[i].t \in {"function", "block"} THEN CssIsRounded(parts[i].args) ELSE FALSE)
 \* The properties whose shortest texts hide what CSS Typed OM shows.
 CssShortened ==
   CssOpacities \cup {N("animation-timing-function"), N("transition-timing-function"), N("background-size"), N("mask-size"), N("paint-order"), N("scroll-snap-type")}
 CssIsWide(token) == token.t = "ident" /\ WebLower(token.v) \in WebStyleWide
 \* The text of tokens as it was, but for comments and the kinds of spaces.
-CssRawText(tokens) == ConcatMap(tokens, CssTokenText)
+CssRawText(tokens) == ConcatMap([i \in DOMAIN tokens |-> i], LAMBDA i : (IF i > 1 /\ (IF i > 1 THEN CssIsFused(tokens[i - 1], tokens[i]) ELSE FALSE) THEN N("/**/") ELSE <<>>) \o CssTokenText(tokens[i]))
+\* Whether two tokens would be read as others without a comment between them (CSS Syntax §9).
+CssIsFused(a, b) ==
+  LET isNumeric == b.t \in {"number", "percentage", "dimension"}
+      isName == b.t \in {"ident", "function", "url"}
+      Is(token, code) == token.t = "char" /\ (IF token.t = "char" THEN token.v = code ELSE FALSE)
+  IN CASE a.t = "ident" -> isName \/ isNumeric \/ Is(b, 45) \/ (b.t = "block" /\ (IF b.t = "block" THEN b.v = 40 ELSE FALSE))
+       [] a.t \in {"at", "hash", "digits", "dimension"} -> isName \/ isNumeric \/ Is(b, 45)
+       [] a.t = "number" -> isName \/ isNumeric \/ Is(b, 37)
+       [] a.t = "char" -> CASE a.v \in {35, 45} -> isName \/ isNumeric \/ Is(b, 45) [] a.v = 64 -> isName \/ Is(b, 45) [] a.v \in {43, 46} -> isNumeric [] a.v = 47 -> Is(b, 42) [] OTHER -> FALSE
+       [] OTHER -> FALSE
 CssTokenText(token) ==
   CASE token.t = "space" -> token.raw [] token.t = "ident" -> CssIdentText(token.v) [] token.t = "function" -> CssIdentText(token.v) \o <<40>> \o CssRawText(token.args) \o <<41>>
     [] token.t = "block" -> <<token.v>> \o CssRawText(token.args) \o <<CssClosers[token.v]>> [] token.t = "string" -> CssStringText(token.v) [] token.t = "url" -> N("url(") \o token.v \o <<41>>
@@ -159,6 +176,7 @@ CssShorthand(name, ts) ==
                 height == CssOnlyProperty(N("column-height"), slashes[2])
             IN IF Len(slashes) > 2 \/ first = Absent THEN Absent ELSE IF Len(slashes) = 1 THEN CssExpand(name, texts) ELSE IF height = Absent THEN Absent ELSE CssExpand(name, (N("column-height") :> height) @@ texts)
        [] name = N("white-space") -> CssWhiteSpace(name, ts)
+       [] name = N("glyph-orientation-vertical") -> IF CssAll(style.syntax, ts) = Absent THEN Absent ELSE <<[name |-> subs[1], value |-> IF ts[1].t = "ident" THEN N("mixed") ELSE IF NumIsZero(StrToNum(ts[1].raw)) THEN N("upright") ELSE N("sideways")]>>
        [] name = N("marker") -> LET value == CssOnlyProperty(subs[1], ts) IN IF value = Absent THEN Absent ELSE [i \in DOMAIN subs |-> [name |-> subs[i], value |-> value]]
        [] name = N("position-try") ->
             LET ends == CssPropertyMatches(subs[1], ts, 1) \o <<[i |-> 1, v |-> Absent]>>
@@ -274,6 +292,7 @@ CssLayerNames(name) ==
     [] name = N("background") -> <<N("background-image"), N("background-position"), N("background-repeat"), N("background-attachment"), N("background-origin"), N("background-clip"), N("background-color")>>
     [] name = N("mask") -> <<N("mask-image"), N("mask-position"), N("mask-repeat"), N("mask-origin"), N("mask-clip"), N("mask-composite"), N("mask-mode")>>
     [] OTHER -> WebStyles[name].subs
+CssTimelines == {N("scroll-timeline"), N("view-timeline"), N("pointer-timeline")}
 CssLayer(name, ts, isLast) ==
   LET given == CssLayerItem(name, isLast)
       order == IF name = N("transition") THEN <<2, 3, 4, 5, 1>> ELSE [k \in DOMAIN given |-> k]
@@ -291,7 +310,9 @@ CssLayer(name, ts, isLast) ==
       \* A clip to the border or the text without a box to place the image in takes the border box.
       isInked == name = N("background") /\ clip \in DOMAIN texts /\ origin \notin DOMAIN texts
       boxed == IF isInked THEN (origin :> N("border-box")) @@ texts ELSE IF name \in {N("background"), N("mask")} /\ origin \in DOMAIN texts /\ clip \notin DOMAIN texts THEN (clip :> texts[origin]) @@ texts ELSE texts
-  IN IF ts = <<>> \/ got = Absent THEN Absent ELSE IF isSized THEN sized @@ boxed ELSE boxed
+      \* The name of a timeline comes first.
+      isLate == IF name \in CssTimelines THEN CssOnlyProperty(names[1], <<ts[1]>>) = Absent ELSE FALSE
+  IN IF ts = <<>> \/ got = Absent THEN Absent ELSE IF isLate THEN Absent ELSE IF isSized THEN sized @@ boxed ELSE boxed
 CssLayers(name, layers) ==
   LET subs == WebStyles[name].subs
       list == [i \in DOMAIN layers |-> CssLayer(name, layers[i], i = Len(layers))]
@@ -341,7 +362,8 @@ WebStyleParsed(name, units) ==
   IF WebIsCustomStyle(name) THEN CssCustomValue(name, CssTokensOf(units), units) ELSE WebStyleValue(name, CssTokensOf(units))
 CssCustomValue(name, tokens, units) ==
   LET ts == CssTrim(tokens) IN IF CssIsBroken(ts) \/ ~CssAreWellVars(ts) THEN Absent ELSE <<[name |-> name, value |-> IF Len(ts) = 1 /\ CssIsWide(ts[1]) THEN WebLower(ts[1].v) ELSE WebStrip(units)]>>
-CssIsBroken(ts) == \E i \in DOMAIN ts : ts[i].t = "other" \/ (ts[i].t = "char" /\ ts[i].v \in {41, 93, 125, 33, 59}) \/ (ts[i].t \in {"function", "block"} /\ CssIsBroken(ts[i].args))
+CssIsTorn(ts) == \E i \in DOMAIN ts : ts[i].t = "other" \/ (ts[i].t = "char" /\ ts[i].v \in {41, 93, 125}) \/ (ts[i].t \in {"function", "block"} /\ CssIsTorn(ts[i].args))
+CssIsBroken(ts) == CssIsTorn(ts) \/ \E i \in DOMAIN ts : CssIsChar(ts, i, 33) \/ CssIsChar(ts, i, 59)
 
 \* Parses a declaration block.
 WebStyleEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 59 THEN i ELSE WebStyleEnd(in, CssToken(in, i).i)
@@ -373,7 +395,18 @@ CssDeclaration(tokens, text) ==
       marks == {i \in DOMAIN text : text[i] = 33}
       mark == CHOOSE i \in marks : \A j \in marks : i >= j
   IN IF ~CssIsType(tokens, first, "ident") \/ ~CssIsChar(tokens, colon, 58) THEN Absent
-     ELSE [name |-> tokens[first].v, value |-> value, isImportant |-> isImportant, text |-> WebStrip(SubSeq(text, at + 1, IF isImportant THEN mark - 1 ELSE Len(text)))]
+     ELSE [name |-> tokens[first].v, value |-> value, isImportant |-> isImportant, text |-> CssUncommented(SubSeq(text, at + 1, IF isImportant THEN mark - 1 ELSE Len(text)))]
+\* A text without the comments and spaces around it.
+CssUncommented(units) ==
+  LET start == CssSkipBlank(units, 1) IN IF FetchFind(units, N("/*"), 1) = 0 THEN WebStrip(units) ELSE SubSeq(units, start, CssLastEnd(units, start, start - 1))
+CssSkipBlank(in, i) ==
+  LET close == FetchFind(in, N("*/"), i + 2) IN
+  IF i > Len(in) THEN i ELSE IF in[i] \in {9, 10, 32} THEN CssSkipBlank(in, i + 1) ELSE IF FetchAt(in, i, 2) # N("/*") THEN i ELSE IF close = 0 THEN Len(in) + 1 ELSE CssSkipBlank(in, close + 2)
+\* Where the last token of a text ends.
+CssLastEnd(in, i, end) ==
+  LET next == CssSkipBlank(in, i)
+      after == CssToken(in, next).i
+  IN IF next > Len(in) THEN end ELSE CssLastEnd(in, after, after - 1)
 CssDeclared(one, isImportant) == [name |-> one.name, value |-> one.value, important |-> isImportant, from |-> IF "from" \in DOMAIN one THEN one.from ELSE Absent, exact |-> IF "exact" \in DOMAIN one THEN one.exact ELSE Absent,
                                   typed |-> IF "typed" \in DOMAIN one THEN one.typed ELSE Absent]
 WebStyleAddEach(block, found, isImportant) ==
@@ -425,6 +458,7 @@ CssShortText(name, values) ==
        [] style.isBox \/ name = N("inset") -> WebStyleJoined(list)
        [] name \in {N("border-block"), N("border-inline")} -> IF list[1] = list[2] THEN list[1] ELSE <<>>
        [] name \in DOMAIN CssPairs -> Pair
+       [] name = N("glyph-orientation-vertical") -> CASE list[1] = N("mixed") -> N("auto") [] list[1] = N("upright") -> N("0deg") [] OTHER -> N("90deg")
        [] name = N("marker") -> IF list[1] = list[2] /\ list[2] = list[3] THEN list[1] ELSE <<>>
        [] name \in {N("grid-row"), N("grid-column"), N("grid-area")} -> CssAreaText(list)
        [] name = N("background-position") ->
@@ -506,6 +540,7 @@ CssLayersText(name, values) ==
              [] isPlaced /\ sub = origin -> IF isBoxed /\ ~(value = N("border-box") /\ lists[clip][i] \in {N("no-clip"), N("border-area"), N("text"), N("border-area text")}) THEN <<value>> ELSE <<>>
              [] isPlaced /\ sub = clip -> IF isBoxed /\ value # lists[origin][i] THEN <<value>> ELSE <<>>
              [] name \in {N("animation"), N("transition")} /\ sub = name \o N("-duration") -> IF isDelayed \/ value \notin {Initially(sub), N("0s")} THEN <<value>> ELSE <<>>
+             [] name \in CssTimelines /\ sub = names[1] -> <<value>>
              [] OTHER -> IF value = Initially(sub) /\ ~isUnclear THEN <<>> ELSE <<value>>
       Layer(i) == LET kept == ConcatMap(SelectSeq(names, LAMBDA sub : sub \in DOMAIN values), LAMBDA sub : Item(sub, i)) IN IF kept = <<>> THEN IF name = N("transition") THEN N("all") ELSE N("none") ELSE SvgJoin(kept, <<32>>)
   IN IF ~isEven THEN <<>> ELSE SvgJoin([i \in 1..count |-> Layer(i)], N(", "))

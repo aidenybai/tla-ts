@@ -90,7 +90,7 @@ TypedHeld(s, this, name) ==
       ready == CssReady(s, target.node)
       custom == CssCustomText(ready.s, ready.cx, target, name)
       registered == CssRegistration(ready.cx, name)
-      isRaw == WebIsCustomStyle(name) /\ (IF registered = Absent THEN TRUE ELSE CssSyntaxOf(registered.syntax) = Empty)
+      isRaw == WebIsCustomStyle(name) /\ (IF registered = Absent THEN TRUE ELSE registered.node = Empty)
       block == WebStyleOf(s, this)
       one == WebStyleFind(block, name)
       text == IF WebHasLonghands(name) THEN WebStyleShort(block, name) ELSE IF one.typed # Absent THEN one.typed ELSE one.value
@@ -121,6 +121,13 @@ TypedNames(s, this) == IF WebIsComputed(s, this) THEN CssComputedList(s, this) E
 StylePropertyMapReadOnly_get_size(s, this) == Ok(s, IntV(Len(TypedNames(s, this))))
 \* The pairs of a map, whose values are made when they're read.
 StylePropertyMapReadOnly_pairs(s, this) == LET names == TypedNames(s, this) IN [i \in DOMAIN names |-> <<Str(names[i]), [map |-> this, name |-> names[i]]>>]
+\* One pair or Absent, without the custom properties of a computed style where it isn't one of theirs.
+TypedPairAt(s, this, index) ==
+  LET isEarly == WebIsComputed(s, this) /\ index <= Len(CssComputedNames)
+      names == TypedNames(s, this)
+      name == IF isEarly THEN CssComputedNames[index] ELSE names[index]
+      hasIt == IF isEarly THEN CssHasStyle(s, CssStyledOf(s, this)) ELSE index <= Len(names)
+  IN IF hasIt THEN <<Str(name), [map |-> this, name |-> name]>> ELSE Absent
 \* A pair with its value, as [s, v].
 WebPairMade(s, pair) ==
   LET isLazy == "map" \in DOMAIN pair[2]

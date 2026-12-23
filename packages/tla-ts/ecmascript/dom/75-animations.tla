@@ -11,19 +11,19 @@ MotionPageTime(s, id) == LET now == WebState(s).frameAt - WebPageAt(s, id).born 
 MotionNow(s, timeline) ==
   LET slots == O(s, timeline).slots
       id == WebPageOf(s, slots.doc)
-  IN IF timeline = Null THEN Absent ELSE IF id = 0 THEN Absent ELSE NumSub(MotionPageTime(s, id), slots.origin)
+  IN IF timeline = Null THEN Absent ELSE IF TimelineIsFinite(s, timeline) THEN IF slots.shot = Absent THEN Absent ELSE slots.shot.time ELSE IF id = 0 THEN Absent ELSE NumSub(MotionPageTime(s, id), slots.origin)
 MotionNumber(time) == IF time = Absent THEN Null ELSE Num(time)
 Document_get_timeline(s, this) == WebSame(s, this, "timeline", "DocumentTimeline", [origin |-> PosZero, doc |-> this])
 DocumentTimeline_new(s, this, a) == Ok(SetSlots(s, this, [origin |-> a[1]["originTime"].value, doc |-> WebPage(s).document]), this)
-AnimationTimeline_get_currentTime(s, this) == Ok(s, MotionNumber(MotionNow(s, this)))
-AnimationTimeline_get_duration(s, this) == Ok(s, Null)
+AnimationTimeline_get_currentTime(s, this) == LET made == TimelineNumber(s, this, MotionNow(s, this)) IN Ok(made.s, made.v)
+AnimationTimeline_get_duration(s, this) == LET made == TimelineNumber(s, this, IF TimelineIsFinite(s, this) THEN TimelineHundred ELSE Absent) IN Ok(made.s, made.v)
 
 \* The timing model of an effect (§4.5 to §4.8), whose times are Numbers and whose automatic duration is Absent.
 MotionTimingStart ==
   [delay |-> PosZero, endDelay |-> PosZero, fill |-> N("auto"), iterationStart |-> PosZero, iterations |-> OneNum, duration |-> Absent, direction |-> N("normal"),
    easing |-> N("linear"), playbackRate |-> OneNum]
 MotionDuration(t) == IF t.duration = Absent THEN PosZero ELSE t.duration
-MotionActiveTime(t) == IF NumIsZero(MotionDuration(t)) \/ NumIsZero(t.iterations) THEN PosZero ELSE NumMul(MotionDuration(t), t.iterations)
+MotionActiveTime(t) == IF "active" \in DOMAIN t THEN t.active ELSE IF NumIsZero(MotionDuration(t)) \/ NumIsZero(t.iterations) THEN PosZero ELSE NumMul(MotionDuration(t), t.iterations)
 MotionEnd(t) == MathMax2(NumAdd(NumAdd(t.delay, MotionActiveTime(t)), t.endDelay), PosZero)
 MotionPhase(t, local, isBackwards, isInclusive) ==
   LET first == MathMax2(MathMin2(t.delay, MotionEnd(t)), PosZero)
@@ -42,7 +42,7 @@ MotionPlace(t, local, isBackwards, isInclusive) ==
                   [] phase = "active" -> elapsed
                   [] phase = "after" /\ MotionFill(t) \in {N("forwards"), N("both")} -> MathMax2(MathMin2(elapsed, length), PosZero)
                   [] OTHER -> Absent
-      whole == NumAdd(IF NumIsZero(MotionDuration(t)) THEN IF phase = "before" THEN PosZero ELSE t.iterations ELSE IF NumIsFinite(MotionDuration(t)) THEN NumDiv(active, MotionDuration(t)) ELSE PosZero, t.iterationStart)
+      whole == NumAdd(IF NumIsZero(MotionDuration(t)) THEN IF phase = "before" THEN PosZero ELSE t.iterations ELSE IF active = length /\ NumIsFinite(length) THEN t.iterations ELSE IF NumIsFinite(MotionDuration(t)) THEN NumDiv(active, MotionDuration(t)) ELSE PosZero, t.iterationStart)
       rest == NumRem(IF whole = PosInf THEN t.iterationStart ELSE whole, OneNum)
       isFull == NumIsZero(rest) /\ phase \in {"active", "after"} /\ active = length /\ ~NumIsZero(t.iterations)
       simple == IF isFull THEN OneNum ELSE rest
@@ -54,10 +54,16 @@ MotionPlace(t, local, isBackwards, isInclusive) ==
      ELSE [phase |-> phase, active |-> active, index |-> index, progress |-> MotionEase(t.easing, directed, (phase = "before" /\ isForwards) \/ (phase = "after" /\ ~isForwards))]
 
 \* Easing functions (CSS Easing 2). An easing is the text that its value serializes to.
+\* An easing's text, or Absent. It's the canonical one unless that would round its numbers.
 MotionEasing(units) ==
   LET ts == CssTokensOf(units)
+      Parts(text) == CssPartsOfText(N("animation-timing-function"), text)
+      shown == MotionEasingShown(units)
+  IN IF Len(CssCommas(ts)) # 1 \/ CssHasSubstitution(ts) \/ shown = Absent THEN Absent ELSE IF shown \in WebStyleWide THEN Absent ELSE IF Parts(shown) = Parts(units) THEN shown ELSE WebLower(CssRawText(CssTrim(ts)))
+MotionEasingShown(units) ==
+  LET ts == CssTokensOf(units)
       got == WebStyleValue(N("animation-timing-function"), ts)
-  IN IF Len(CssCommas(ts)) # 1 \/ CssHasSubstitution(ts) \/ got = Absent THEN Absent ELSE IF got[1].value \in WebStyleWide THEN Absent ELSE got[1].value
+  IN IF got = Absent THEN Absent ELSE got[1].value
 MotionCurves ==
   (N("ease") :> <<25, 10, 25, 100>>) @@ (N("ease-in") :> <<42, 0, 100, 100>>) @@ (N("ease-out") :> <<0, 0, 58, 100>>) @@ (N("ease-in-out") :> <<42, 0, 58, 100>>)
 MotionEase(easing, x, isBefore) ==
@@ -131,7 +137,7 @@ MotionTimeOf(s, anim, isHeld) ==
   IN IF isHeld /\ slots.hold # Absent THEN slots.hold ELSE IF now = Absent \/ slots.start = Absent THEN Absent ELSE NumAdd(NumMul(NumSub(now, slots.start), slots.rate), PosZero)
 MotionTime(s, anim) == MotionTimeOf(s, anim, TRUE)
 MotionRate(slots) == IF slots.nextRate = Absent THEN slots.rate ELSE slots.nextRate
-MotionReach(s, anim) == LET effect == O(s, anim).slots.effect IN IF effect = Null THEN PosZero ELSE MotionEnd(O(s, effect).slots.timing)
+MotionReach(s, anim) == LET effect == O(s, anim).slots.effect IN IF effect = Null THEN PosZero ELSE MotionEnd(MotionTimingOf(s, anim))
 MotionState(s, anim) ==
   LET slots == O(s, anim).slots
       time == MotionTime(s, anim)
@@ -142,7 +148,7 @@ MotionState(s, anim) ==
        [] time # Absent /\ (IF time = Absent THEN FALSE ELSE isDone) -> "finished"
        [] OTHER -> "running"
 MotionPlaceOf(s, anim, isInclusive) ==
-  LET slots == O(s, anim).slots IN MotionPlace(O(s, slots.effect).slots.timing, MotionTime(s, anim), NumLess(slots.rate, PosZero), isInclusive)
+  LET slots == O(s, anim).slots IN MotionPlace(MotionTimingOf(s, anim), MotionTime(s, anim), NumLess(slots.rate, PosZero), isInclusive \/ TimelineIsAtEdge(s, anim))
 \* Whether an animation's effect is current, and whether it's in effect (§4.5.5).
 MotionIsCurrent(s, anim) ==
   LET slots == O(s, anim).slots
@@ -150,6 +156,7 @@ MotionIsCurrent(s, anim) ==
   IN \/ phase = "active" /\ MotionState(s, anim) # "finished"
      \/ phase = "before" /\ NumLess(PosZero, slots.rate)
      \/ phase = "after" /\ NumLess(slots.rate, PosZero)
+     \/ TimelineIsFinite(s, slots.timeline) /\ MotionState(s, anim) # "idle"
 MotionIsInEffect(s, anim) == MotionPlaceOf(s, anim, FALSE).active # Absent
 MotionIsRelevant(s, anim) == LET slots == O(s, anim).slots IN slots.effect # Null /\ slots.replace # "removed" /\ (IF slots.effect = Null THEN FALSE ELSE MotionIsCurrent(s, anim) \/ MotionIsInEffect(s, anim))
 
@@ -158,7 +165,7 @@ MotionIsRelevant(s, anim) == LET slots == O(s, anim).slots IN slots.effect # Nul
 MotionPromise(s, anim) == WebInPage(s, WebHomeOf(s, anim), StreamNewPromise)
 MotionStart == [effect |-> Null, timeline |-> Null, start |-> Absent, hold |-> Absent, previous |-> Absent, rate |-> OneNum, nextRate |-> Absent, pending |-> "none", due |-> Absent, replace |-> "active",
                 id |-> <<>>, isNotifying |-> FALSE, class |-> "script", owner |-> Absent, name |-> <<>>, place |-> 0, seen |-> MotionUnseen,
-                fixed |-> {}, isMoving |-> FALSE, on |-> Null, told |-> Null, made |-> Null, easing |-> <<>>, mode |-> <<>>, to |-> Absent, first |-> Absent, factor |-> OneNum]
+                fixed |-> {}, isMoving |-> FALSE, on |-> Null, told |-> Null, made |-> Null, easing |-> <<>>, mode |-> <<>>, to |-> Absent, first |-> Absent, factor |-> OneNum, isAuto |-> FALSE, span |-> TimelineWhole, rangeStart |-> N("normal"), rangeEnd |-> N("normal"), course |-> N("auto")]
 MotionMade(s, anim) ==
   LET order == WebNextId(s)
       s1 == SetSlots(order.s, anim, MotionStart @@ [order |-> order.v])
@@ -184,8 +191,18 @@ Animation_new(s, this, a) ==
 \* The procedures of an animation (§4.4), which give the state.
 MotionSetTimeline(s, anim, timeline) ==
   LET slots == O(s, anim).slots
-      s1 == SetSlots(s, anim, [timeline |-> timeline, hold |-> IF slots.start = Absent THEN slots.hold ELSE Absent])
-  IN IF slots.timeline = timeline THEN s ELSE MotionUpdated(s1, anim, FALSE, FALSE)
+      state == MotionState(s, anim)
+      time == MotionTime(s, anim)
+      end == MotionReach(s, anim)
+      share == IF time = Absent THEN Absent ELSE IF NumIsZero(end) THEN PosZero ELSE NumDiv(time, end)
+      moved == SetSlots(s, anim, [timeline |-> timeline])
+      Shared(t) == LET whole == MotionReach(t, anim) IN IF NumIsFinite(whole) THEN NumMul(share, whole) ELSE PosZero
+      free == SetSlots(MotionRated(moved, anim), anim, [isAuto |-> TRUE, start |-> Absent, hold |-> Absent, due |-> Absent])
+      bound == CASE state \in {"finished", "running"} -> MotionPend(free, anim, "play")
+                 [] state = "paused" /\ share # Absent -> SetSlots(free, anim, [hold |-> Shared(free)])
+                 [] OTHER -> free
+      next == IF TimelineIsFinite(s, timeline) THEN bound ELSE IF TimelineIsFinite(s, slots.timeline) /\ share # Absent THEN MotionSetTime(moved, anim, Shared(moved)) ELSE moved
+  IN IF slots.timeline = timeline THEN s ELSE MotionUpdated(IF O(next, anim).slots.start = Absent THEN next ELSE MotionKept(next, anim, [hold |-> Absent]), anim, FALSE, FALSE)
 MotionSetEffect(s, anim, effect) ==
   LET other == IF effect = Null THEN Null ELSE O(s, effect).slots.animation
       old == O(s, anim).slots.effect
@@ -199,7 +216,7 @@ MotionQuietTime(s, anim, time) ==
   LET slots == O(s, anim).slots
       now == MotionNow(s, slots.timeline)
       isHeld == slots.hold # Absent \/ slots.start = Absent \/ now = Absent \/ NumIsZero(slots.rate)
-  IN SetSlots(s, anim, (IF isHeld THEN [hold |-> time, start |-> IF now = Absent THEN Absent ELSE slots.start] ELSE [start |-> NumSub(now, NumDiv(time, slots.rate))]) @@ [previous |-> Absent])
+  IN SetSlots(s, anim, (IF isHeld THEN [hold |-> time, start |-> IF now = Absent THEN Absent ELSE slots.start] ELSE [start |-> NumSub(now, NumDiv(time, slots.rate))]) @@ [previous |-> Absent, isAuto |-> FALSE])
 MotionSetTime(s, anim, time) ==
   LET s1 == MotionQuietTime(s, anim, time)
       s2 == IF O(s, anim).slots.pending # "pause" THEN s1 ELSE MotionUnpend(SetSlots(MotionRated(s1, anim), anim, [hold |-> time, start |-> Absent]), anim)
@@ -208,12 +225,14 @@ MotionSetStart(s, anim, start) ==
   LET now == MotionNow(s, O(s, anim).slots.timeline)
       s1 == IF now = Absent /\ start # Absent THEN SetSlots(s, anim, [hold |-> Absent]) ELSE s
       before == MotionTime(s1, anim)
-      s2 == SetSlots(MotionRated(s1, anim), anim, [start |-> start])
+      s2 == SetSlots(MotionRated(s1, anim), anim, [start |-> start, isAuto |-> FALSE])
       s3 == IF start = Absent THEN SetSlots(s2, anim, [hold |-> before]) ELSE IF NumIsZero(O(s2, anim).slots.rate) THEN s2 ELSE SetSlots(s2, anim, [hold |-> Absent])
   IN MotionUpdated(MotionUnpend(s3, anim), anim, TRUE, FALSE)
 \* Asks for a pending task, which the next frame runs, and keeps the ready promise of one that it replaces.
-MotionPend(s, anim, kind) ==
-  LET made == MotionPromise(s, anim) IN IF O(s, anim).slots.pending # "none" THEN SetSlots(s, anim, [pending |-> kind, due |-> Absent]) ELSE SetSlots(made.s, anim, [pending |-> kind, due |-> Absent, ready |-> made.v])
+MotionPend(given, anim, kind) ==
+  LET s == IF TimelineIsFinite(given, O(given, anim).slots.timeline) THEN WebFrameLater(given) ELSE given
+      made == MotionPromise(s, anim)
+  IN IF O(s, anim).slots.pending # "none" THEN SetSlots(s, anim, [pending |-> kind, due |-> Absent]) ELSE SetSlots(made.s, anim, [pending |-> kind, due |-> Absent, ready |-> made.v])
 MotionPlay(s, anim, isRewinding) ==
   LET slots == O(s, anim).slots
       rate == MotionRate(slots)
@@ -221,11 +240,12 @@ MotionPlay(s, anim, isRewinding) ==
       end == MotionReach(s, anim)
       isForwards == ~NumLess(rate, PosZero)
       isOut == time = Absent \/ (IF time = Absent THEN FALSE ELSE IF isForwards THEN NumLess(time, PosZero) \/ ~NumLess(time, end) ELSE ~NumLess(PosZero, time) \/ NumLess(end, time))
-      isRewound == isRewinding /\ isOut
-      seek == IF isRewound THEN IF isForwards THEN PosZero ELSE end ELSE IF slots.start = Absent /\ time = Absent THEN PosZero ELSE Absent
-      hold == IF seek = Absent THEN slots.hold ELSE seek
-      isKept == hold = Absent /\ seek = Absent /\ slots.pending # "pause" /\ slots.nextRate = Absent
-      held == SetSlots(s, anim, [hold |-> hold, start |-> IF hold = Absent THEN slots.start ELSE Absent])
+      isFinite == TimelineIsFinite(s, slots.timeline)
+      isRewound == isRewinding /\ isOut /\ ~isFinite
+      seek == IF isRewound THEN IF isForwards THEN PosZero ELSE end ELSE IF slots.start = Absent /\ time = Absent /\ (~isFinite \/ NumIsZero(rate)) THEN PosZero ELSE Absent
+      hold == IF seek # Absent THEN seek ELSE IF isFinite /\ isRewinding THEN time ELSE slots.hold
+      isKept == hold = Absent /\ (~isFinite \/ slots.start # Absent) /\ seek = Absent /\ slots.pending # "pause" /\ slots.nextRate = Absent
+      held == SetSlots(s, anim, [hold |-> hold, start |-> IF hold = Absent THEN slots.start ELSE Absent, isAuto |-> slots.isAuto \/ (isFinite /\ isRewinding)])
   IN IF isRewound /\ ~isForwards /\ end = PosInf THEN WebThrow(s, "InvalidStateError")
      ELSE IF isKept THEN Ok(MotionUnpendKept(held, anim), Undefined) ELSE Ok(MotionUpdated(MotionPend(held, anim, "play"), anim, FALSE, FALSE), Undefined)
 \* A pending task that ends without a new one keeps its promise.
@@ -234,13 +254,14 @@ MotionPause(s, anim) ==
   LET slots == O(s, anim).slots
       end == MotionReach(s, anim)
       isForwards == ~NumLess(slots.rate, PosZero)
-      s1 == IF MotionTime(s, anim) # Absent THEN s ELSE SetSlots(s, anim, [hold |-> IF isForwards THEN PosZero ELSE end])
+      isFinite == TimelineIsFinite(s, slots.timeline)
+      s1 == IF MotionTime(s, anim) # Absent THEN s ELSE IF isFinite THEN SetSlots(s, anim, [isAuto |-> TRUE]) ELSE SetSlots(s, anim, [hold |-> IF isForwards THEN PosZero ELSE end])
   IN IF slots.pending = "pause" \/ MotionState(s, anim) = "paused" THEN Ok(s, Undefined)
-     ELSE IF MotionTime(s, anim) = Absent /\ ~isForwards /\ end = PosInf THEN WebThrow(s, "InvalidStateError")
+     ELSE IF MotionTime(s, anim) = Absent /\ ~isForwards /\ end = PosInf /\ ~isFinite THEN WebThrow(s, "InvalidStateError")
      ELSE Ok(MotionUpdated(MotionPend(s1, anim, "pause"), anim, FALSE, FALSE), Undefined)
 \* The end of a frame shows the animations that wait, which start from its time though the next one tells.
 MotionShownNow(s) ==
-  LET Step(t, anim) == LET slots == O(t, anim).slots IN IF slots.pending = "none" \/ slots.due # Absent THEN t ELSE SetSlots(t, anim, [due |-> MotionNow(t, slots.timeline)]) IN
+  LET Step(t, anim) == LET slots == O(t, anim).slots IN IF slots.pending = "none" \/ slots.due # Absent \/ TimelineIsFinite(t, slots.timeline) THEN t ELSE SetSlots(t, anim, [due |-> MotionNow(t, slots.timeline)]) IN
   WebFold(Step, s, WebState(s).moving)
 \* Runs an animation's pending task at a frame, once its timeline is active.
 MotionReady(s, anim) ==
@@ -252,7 +273,7 @@ MotionReady(s, anim) ==
       start == IF NumIsZero(rate) THEN now ELSE NumSub(now, NumDiv(time, rate))
       played == IF slots.hold = Absent /\ slots.nextRate = Absent THEN s1 ELSE SetSlots(s1, anim, [start |-> start, hold |-> IF NumIsZero(rate) THEN time ELSE Absent])
       paused == SetSlots(s1, anim, [start |-> Absent, hold |-> IF slots.start # Absent \/ slots.hold # Absent THEN time ELSE Absent])
-  IN IF slots.pending = "none" \/ now = Absent THEN s ELSE MotionUpdated(MotionUnpend(IF slots.pending = "play" THEN played ELSE paused, anim), anim, FALSE, FALSE)
+  IN IF slots.pending = "none" \/ now = Absent \/ (slots.hold = Absent /\ slots.start = Absent) THEN s ELSE MotionUpdated(MotionUnpend(IF slots.pending = "play" THEN played ELSE paused, anim), anim, FALSE, FALSE)
 MotionUpdated(s, anim, didSeek, isNow) ==
   LET slots == O(s, anim).slots
       time == MotionTimeOf(s, anim, didSeek)
@@ -287,15 +308,17 @@ MotionTold(s, anim) ==
 \* An animation's time as a time since its page's time origin, or Absent (§4.4.16.1).
 MotionToOrigin(s, anim, time) ==
   LET slots == O(s, anim).slots IN
-  IF MotionNow(s, slots.timeline) = Absent \/ slots.start = Absent \/ ~NumIsFinite(time) \/ NumIsZero(slots.rate) THEN Absent
+  IF TimelineClock(s, slots.timeline) = Absent \/ slots.start = Absent \/ ~NumIsFinite(time) \/ NumIsZero(slots.rate) THEN Absent
   ELSE NumAdd(NumAdd(NumDiv(time, slots.rate), slots.start), O(s, slots.timeline).slots.origin)
 \* Queues a playback event, which the next frame dispatches, or a task where the animation has no document.
 MotionEvent(s, anim, type, time, at) ==
   LET timeline == O(s, anim).slots.timeline
-      fields == [currentTime |-> MotionNumber(time), timelineTime |-> MotionNumber(MotionNow(s, timeline))]
+      own == TimelineNumber(s, timeline, time)
+      line == TimelineNumber(own.s, timeline, MotionNow(s, timeline))
+      fields == [currentTime |-> own.v, timelineTime |-> line.v]
       event == [target |-> anim, anim |-> anim, interface |-> "AnimationPlaybackEvent", type |-> type, fields |-> fields, at |-> at, rank |-> Absent]
       home == IF timeline = Null THEN 0 ELSE WebPageOf(s, O(s, timeline).slots.doc)
-  IN IF home = 0 THEN WebInPage(s, WebHomeOf(s, anim), LAMBDA t : WebAddTimer(t, PosZero, [kind |-> "motion", event |-> event])).s ELSE SetWebState(s, [motionEvents |-> Append(WebState(s).motionEvents, event)])
+  IN IF home = 0 THEN WebInPage(line.s, WebHomeOf(s, anim), LAMBDA t : WebAddTimer(t, PosZero, [kind |-> "motion", event |-> event])).s ELSE SetWebState(line.s, [motionEvents |-> Append(WebState(s).motionEvents, event)])
 MotionFinish(s, anim) ==
   LET slots == O(s, anim).slots
       rate == MotionRate(slots)
@@ -319,14 +342,17 @@ MotionCancel(s, anim) ==
   LET reset == MotionReset(MotionGone(s, anim), anim)
       s1 == IF O(reset, anim).slots.told = O(reset, anim).slots.finished THEN reset ELSE MotionAborted(reset, O(reset, anim).slots.finished)
       fresh == MotionPromise(s1, anim)
-      now == MotionNow(s, O(s, anim).slots.timeline)
       s2 == SetSlots(fresh.s, anim, [finished |-> fresh.v])
-      s3 == MotionEvent(s2, anim, N("cancel"), Absent, IF now = Absent THEN Absent ELSE NumAdd(now, O(s, O(s, anim).slots.timeline).slots.origin))
+      s3 == MotionEvent(s2, anim, N("cancel"), Absent, TimelineClock(s, O(s, anim).slots.timeline))
   IN MotionTracked(SetSlots(IF MotionState(s, anim) = "idle" THEN s ELSE s3, anim, [hold |-> Absent, start |-> Absent]), anim)
 MotionSetRate(s, anim, rate) ==
   LET time == MotionTime(s, anim)
+      slots == O(s, anim).slots
       s1 == SetSlots(s, anim, [nextRate |-> Absent, rate |-> rate])
-  IN IF time = Absent \/ O(s, anim).slots.timeline = Null THEN MotionUpdated(s1, anim, TRUE, FALSE) ELSE MotionSetTime(s1, anim, time)
+      end == MotionReach(s, anim)
+      isTurned == slots.start # Absent /\ NumIsFinite(end) /\ NumLess(MotionRate(slots), PosZero) # NumLess(rate, PosZero)
+      turned == IF isTurned THEN SetSlots(s1, anim, [start |-> NumSub(end, slots.start)]) ELSE s1
+  IN IF TimelineIsFinite(s, slots.timeline) THEN MotionUpdated(turned, anim, TRUE, FALSE) ELSE IF time = Absent \/ O(s, anim).slots.timeline = Null THEN MotionUpdated(s1, anim, TRUE, FALSE) ELSE MotionSetTime(s1, anim, time)
 MotionNextRate(s, anim, rate) ==
   LET slots == O(s, anim).slots
       state == MotionState(s, anim)
@@ -348,13 +374,27 @@ Animation_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
 Animation_set_id(s, this, v) == Ok(SetSlots(s, this, [id |-> v.value]), Undefined)
 Animation_get_effect(s, this) == Ok(s, O(s, this).slots.effect)
 Animation_set_effect(s, this, v) == Ok(MotionSetEffect(MotionFlushed(s, this), this, v), Undefined)
-Animation_get_timeline(s, this) == Ok(s, O(s, this).slots.timeline)
-Animation_set_timeline(s, this, v) == Ok(MotionSetTimeline(MotionFlushed(s, this), this, v), Undefined)
-Animation_get_startTime(s, this) == LET t == MotionFlushed(s, this) IN Ok(t, MotionNumber(O(t, this).slots.start))
-Animation_set_startTime(s, this, v) == LET t == MotionFlushed(s, this) IN Ok(MotionHalted(t, MotionSetStart(t, this, IF v = Null THEN Absent ELSE v.value), this), Undefined)
-Animation_get_currentTime(s, this) == LET t == MotionFlushed(s, this) IN Ok(t, MotionNumber(MotionTime(t, this)))
+Animation_get_timeline(s, this) ==
+  LET t == IF O(s, this).slots.owner = Absent THEN s ELSE TimelineLinked(MotionFlushed(s, this))
+      line == O(t, this).slots.timeline
+  IN Ok(t, IF ~TimelineIsFinite(t, line) THEN line ELSE IF O(t, line).slots.kind = "none" THEN Null ELSE line)
+Animation_set_timeline(s, this, v) == Ok(MotionSetTimeline(MotionFixed(MotionFlushed(s, this), this, {"timeline"}), this, v), Undefined)
+Animation_get_startTime(s, this) == 
+  LET t == MotionFlushed(s, this)
+      made == TimelineNumber(t, O(t, this).slots.timeline, O(t, this).slots.start)
+  IN Ok(made.s, made.v)
+Animation_set_startTime(s, this, v) ==
+  LET t == MotionFlushed(s, this)
+      start == TimelineGiven(t, O(t, this).slots.timeline, v)
+  IN IF start = Empty THEN ThrowTypeError(t) ELSE Ok(MotionHalted(t, MotionSetStart(t, this, start), this), Undefined)
+Animation_get_currentTime(s, this) == 
+  LET t == MotionFlushed(s, this)
+      made == TimelineNumber(t, O(t, this).slots.timeline, MotionTime(t, this))
+  IN Ok(made.s, made.v)
 Animation_set_currentTime(s, this, v) ==
-  LET t == MotionFlushed(s, this) IN IF v = Null THEN IF MotionTime(t, this) = Absent THEN Ok(t, Undefined) ELSE ThrowTypeError(t) ELSE Ok(MotionSetTime(t, this, v.value), Undefined)
+  LET t == MotionFlushed(s, this)
+      time == TimelineGiven(t, O(t, this).slots.timeline, v)
+  IN IF v = Null THEN IF MotionTime(t, this) = Absent THEN Ok(t, Undefined) ELSE ThrowTypeError(t) ELSE IF time = Empty THEN ThrowTypeError(t) ELSE Ok(MotionSetTime(t, this, time), Undefined)
 Animation_get_playbackRate(s, this) == Ok(s, Num(O(s, this).slots.rate))
 Animation_set_playbackRate(s, this, v) == Ok(MotionSetRate(MotionFlushed(s, this), this, v.value), Undefined)
 Animation_get_playState(s, this) ==
@@ -387,20 +427,25 @@ AnimationPlaybackEvent_get_timelineTime(s, this) == WebEventGet(s, this, "timeli
 
 \* Effects (§6.5 and §6.6).
 MotionTimingList(t) ==
-  <<<<SV("delay"), Num(t.delay)>>, <<SV("direction"), Str(t.direction)>>, <<SV("duration"), IF t.duration = Absent THEN SV("auto") ELSE Num(t.duration)>>, <<SV("easing"), Str(t.easing)>>,
+  <<<<SV("delay"), Num(t.delay)>>, <<SV("direction"), Str(t.direction)>>, <<SV("duration"), IF t.duration = Absent THEN SV("auto") ELSE Num(t.duration)>>, <<SV("easing"), Str(MotionEasingShown(t.easing))>>,
     <<SV("endDelay"), Num(t.endDelay)>>, <<SV("fill"), Str(t.fill)>>, <<SV("iterationStart"), Num(t.iterationStart)>>, <<SV("iterations"), Num(t.iterations)>>, <<SV("playbackRate"), Num(t.playbackRate)>>>>
 AnimationEffect_getTiming(s, this, a) == LET made == WebRecord(s, MotionTimingList(O(s, this).slots.timing)) IN Ok(made.s, made.v)
 AnimationEffect_getComputedTiming(s, this, a) ==
   LET slots == O(s, this).slots
       anim == slots.animation
       s1 == IF anim = Null THEN s ELSE MotionFlushed(s, anim)
-      t == O(s1, this).slots.timing
-      known == [t EXCEPT !.duration = MotionDuration(t), !.fill = MotionFill(t)]
+      given == O(s1, this).slots.timing
+      t == IF anim = Null THEN given ELSE MotionTimingOf(s1, anim)
+      line == IF anim = Null THEN Null ELSE O(s1, anim).slots.timeline
+      known == [given EXCEPT !.duration = MotionDuration(t), !.fill = MotionFill(t)]
       local == IF anim = Null THEN Absent ELSE MotionTime(s1, anim)
       place == IF anim = Null THEN MotionPlace(t, Absent, FALSE, FALSE) ELSE MotionPlaceOf(s1, anim, FALSE)
-      made == WebRecord(s1, MotionTimingList(known) \o
-                <<<<SV("activeDuration"), Num(MotionActiveTime(t))>>, <<SV("currentIteration"), MotionNumber(place.index)>>, <<SV("endTime"), Num(MotionEnd(t))>>,
-                  <<SV("localTime"), MotionNumber(local)>>, <<SV("progress"), MotionNumber(place.progress)>>, <<SV("startTime"), Num(PosZero)>>>>)
+      Time(acc, time) == LET one == TimelineNumber(acc.s, line, time) IN [s |-> one.s, v |-> Append(acc.v, one.v)]
+      times == WebFold(Time, [s |-> s1, v |-> <<>>], <<MotionDuration(t), MotionActiveTime(t), MotionEnd(t), local, PosZero>>)
+      list == MotionTimingList(known)
+      made == WebRecord(times.s, [i \in DOMAIN list |-> IF list[i][1] = SV("duration") THEN <<list[i][1], times.v[1]>> ELSE list[i]] \o
+                <<<<SV("activeDuration"), times.v[2]>>, <<SV("currentIteration"), MotionNumber(place.index)>>, <<SV("endTime"), times.v[3]>>,
+                  <<SV("localTime"), times.v[4]>>, <<SV("progress"), MotionNumber(place.progress)>>, <<SV("startTime"), times.v[5]>>>>)
   IN Ok(made.s, made.v)
 AnimationEffect_updateTiming(s, this, a) == LET r == MotionRetimed(s, this, a[1]) IN IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = MotionFixed(@, O(s, this).slots.animation, DOMAIN a[1])]
 \* Takes the members of an EffectTiming that are given (§6.5.4).
@@ -450,10 +495,11 @@ KeyframeEffect_setKeyframes(s, this, a) == LET frames == MotionKeyframes(s, a[1]
 KeyframeEffect_getKeyframes(s, this, a) ==
   LET anim == O(s, this).slots.animation
       s1 == IF anim = Null THEN s ELSE MotionFlushed(s, anim)
-      frames == MotionPlacedFrames(MotionFilledFrames(s1, this))
+      frames == MotionPlacedFrames(s1, anim, MotionFilledFrames(s1, this))
       Make(acc, frame) ==
-        LET base == <<<<SV("composite"), Str(frame.composite)>>, <<SV("computedOffset"), Num(frame.computed)>>, <<SV("easing"), Str(frame.easing)>>, <<SV("offset"), MotionNumber(frame.offset)>>>>
-            made == WebRecord(acc.s, base \o [i \in DOMAIN frame.values |-> <<Str(MotionAttribute(frame.values[i].name)), Str(frame.values[i].text)>>])
+        LET offset == TimelineShownKey(acc.s, frame.offset)
+            base == <<<<SV("composite"), Str(frame.composite)>>, <<SV("computedOffset"), MotionNumber(frame.computed)>>, <<SV("easing"), Str(MotionEasingShown(frame.easing))>>, <<SV("offset"), offset.v>>>>
+            made == WebRecord(offset.s, base \o [i \in DOMAIN frame.values |-> <<Str(MotionAttribute(frame.values[i].name)), Str(frame.values[i].text)>>])
         IN [s |-> made.s, v |-> Append(acc.v, made.v)]
       all == WebFold(Make, [s |-> s1, v |-> <<>>], frames)
   IN CreateArrayFromList(all.s, all.v)
@@ -468,8 +514,16 @@ MotionOffsets(given) ==
             after == CHOOSE j \in i..count : ended[j] # Absent /\ \A k \in i..(j - 1) : ended[k] = Absent
         IN NumAdd(ended[before], NumDiv(NumMul(NumSub(ended[after], ended[before]), NumFromInt(i - before)), NumFromInt(after - before)))
   IN [i \in 1..count |-> IF ended[i] # Absent THEN ended[i] ELSE Fill(i)] \o <<>>
-MotionPlacedFrames(frames) ==
-  LET offsets == MotionOffsets([i \in DOMAIN frames |-> frames[i].offset]) IN [i \in DOMAIN frames |-> frames[i] @@ [computed |-> offsets[i]]] \o <<>>
+MotionPlacedFrames(s, anim, frames) ==
+  LET plain == SelectSeq([i \in DOMAIN frames |-> i], LAMBDA i : ~TimelineIsSpot(frames[i].offset))
+      offsets == MotionOffsets([i \in DOMAIN plain |-> frames[plain[i]].offset])
+      At(i) == IF TimelineIsSpot(frames[i].offset) THEN TimelineSpot(s, anim, frames[i].offset) ELSE offsets[CHOOSE k \in DOMAIN plain : plain[k] = i]
+  IN [i \in DOMAIN frames |-> frames[i] @@ [computed |-> At(i)]] \o <<>>
+\* The keyframes that a timeline has, in the order of their places.
+MotionReachedFrames(s, anim, frames) ==
+  LET placed == SelectSeq(MotionPlacedFrames(s, anim, frames), LAMBDA frame : frame.computed # Absent)
+      Insert(acc, frame) == LET k == Cardinality({j \in DOMAIN acc : ~NumLess(frame.computed, acc[j].computed)}) IN SubSeq(acc, 1, k) \o <<frame>> \o SubSeq(acc, k + 1, Len(acc))
+  IN IF \E i \in DOMAIN frames : TimelineIsSpot(frames[i].offset) THEN WebFold(Insert, <<>>, placed) ELSE placed
 \* The IDL attribute of a property, and the property of one, or Empty where it can't be animated (§6.6.2).
 MotionAttribute(name) ==
   LET Step(acc, unit) == IF unit = 45 THEN [acc EXCEPT !.isUp = TRUE] ELSE [v |-> Append(acc.v, IF acc.isUp /\ unit \in 97..122 THEN unit - 32 ELSE unit), isUp |-> FALSE] IN
@@ -511,14 +565,14 @@ MotionReadOne(s, object) ==
       got == Val(base)
       values == MotionReadValues(names.s, object, Val(names), [k |-> "DOMString", isNullEmpty |-> FALSE], <<>>)
   IN IF IsAbrupt(base) THEN base ELSE IF IsAbrupt(names) THEN names ELSE IF IsAbrupt(values) THEN values
-     ELSE Ok(values.s, [offset |-> IF got["offset"] = Null THEN Absent ELSE got["offset"].value, easing |-> got["easing"].value, composite |-> got["composite"].value,
+     ELSE Ok(values.s, [offset |-> TimelineKey(s, got["offset"]), easing |-> got["easing"].value, composite |-> got["composite"].value,
                         values |-> [i \in DOMAIN Val(values) |-> [name |-> MotionProperty(Val(names)[i]), text |-> Val(values)[i].value]]])
 MotionReadValues(s, object, names, type, acc) ==
   LET read == Get(s, object, Str(Head(names)))
       value == WebConvert(read.s, Val(read), type)
   IN IF names = <<>> THEN Ok(s, acc) ELSE IF IsAbrupt(read) THEN read ELSE IF IsAbrupt(value) THEN value ELSE MotionReadValues(value.s, object, Tail(names), type, Append(acc, Val(value)))
 \* A member that is one value or a list of them.
-MotionListOf(v) == IF v = Null THEN <<Null>> ELSE IF "type" \notin DOMAIN v THEN <<>> ELSE IF v.type = "sequence" THEN v.items ELSE <<v>>
+MotionListOf(v) == IF v = Null THEN <<Null>> ELSE IF v = <<>> THEN <<>> ELSE IF "type" \notin DOMAIN v THEN <<v>> ELSE IF v.type = "sequence" THEN v.items ELSE <<v>>
 MotionReadIndexed(s, object) ==
   LET base == WebConvertDictionary(s, object, WebDictionaries["BasePropertyIndexedKeyframe"], 1, <<>>)
       names == MotionGivenNames(base.s, object)
@@ -538,25 +592,29 @@ MotionReadIndexed(s, object) ==
       easings == MotionListOf(Val(base)["easing"])
       modes == MotionListOf(Val(base)["composite"])
       Cycled(list, i) == list[((i - 1) % Len(list)) + 1].value
-      made == [i \in DOMAIN frames |-> [offset |-> IF i > Len(offsets) THEN Absent ELSE IF offsets[i] = Null THEN Absent ELSE offsets[i].value, easing |-> IF easings = <<>> THEN N("linear") ELSE Cycled(easings, i),
+      made == [i \in DOMAIN frames |-> [offset |-> IF i > Len(offsets) THEN Absent ELSE TimelineKey(s, offsets[i]), easing |-> IF easings = <<>> THEN N("linear") ELSE Cycled(easings, i),
                                         composite |-> IF modes = <<>> THEN N("auto") ELSE Cycled(modes, i), values |-> frames[i].values]] \o <<>>
   IN IF IsAbrupt(base) THEN base ELSE IF IsAbrupt(names) THEN names ELSE IF IsAbrupt(values) THEN values
      ELSE Ok(values.s, [frames |-> made, unused |-> [i \in 1..LayoutMax(Len(easings) - Len(frames), 0) |-> easings[Len(frames) + i].value]])
 MotionChecked(s, frames, unused) ==
-  LET placed == SelectSeq([i \in DOMAIN frames |-> frames[i].offset], LAMBDA offset : offset # Absent)
+  LET placed == SelectSeq([i \in DOMAIN frames |-> frames[i].offset], LAMBDA offset : offset \notin {Absent, Empty} /\ ~TimelineIsSpot(offset))
+      isWell == \A i \in DOMAIN frames : frames[i].offset # Empty
       isSorted == \A i \in 1..(Len(placed) - 1) : ~NumLess(placed[i + 1], placed[i])
       isIn == \A i \in DOMAIN placed : ~NumLess(placed[i], PosZero) /\ ~NumLess(OneNum, placed[i])
       Read(frame) ==
         LET values == [i \in DOMAIN frame.values |-> MotionValue(frame.values[i].name, frame.values[i].text)] \o <<>> IN
         [offset |-> frame.offset, easing |-> MotionEasing(frame.easing), composite |-> frame.composite, values |-> SelectSeq(values, LAMBDA value : value # Absent)]
       read == [i \in DOMAIN frames |-> Read(frames[i])] \o <<>>
-  IN IF ~isSorted \/ ~isIn \/ (\E i \in DOMAIN read : read[i].easing = Absent) \/ (\E i \in DOMAIN unused : MotionEasing(unused[i]) = Absent) THEN ThrowTypeError(s) ELSE Ok(s, read)
+  IN IF ~isWell \/ ~isSorted \/ ~isIn \/ (\E i \in DOMAIN read : read[i].easing = Absent) \/ (\E i \in DOMAIN unused : MotionEasing(unused[i]) = Absent) THEN ThrowTypeError(s) ELSE Ok(s, read)
 
 \* The Animatable and DocumentOrShadowRoot mixins (§6.9 to §6.11).
 Animatable_animate(s, this, a) ==
   LET options == IF Len(a) < 2 THEN Absent ELSE a[2]
       isRecord == options # Absent /\ (IF options = Absent THEN FALSE ELSE "type" \notin DOMAIN options)
       doc == O(s, this).slots.doc
+      Edge(key, name) == IF isRecord THEN TimelineRangeGiven(s, options[key], name) ELSE N("normal")
+      start == Edge("rangeStart", N("animation-range-start"))
+      end == Edge("rangeEnd", N("animation-range-end"))
       Make(t) ==
         LET effect == WebAlloc(t, "KeyframeEffect", [none |-> TRUE])
             filled == MotionEffectOf(effect.s, effect.v, this, a[1], options)
@@ -564,9 +622,10 @@ Animatable_animate(s, this, a) ==
             timeline == IF isRecord THEN WebFieldOr(options, "timeline", Val(page)) ELSE Val(page)
             anim == WebAlloc(page.s, "Animation", [none |-> TRUE])
             s1 == MotionSetEffect(MotionSetTimeline(MotionMade(anim.s, anim.v), anim.v, timeline), anim.v, effect.v)
-            played == MotionPlay(IF isRecord THEN SetSlots(s1, anim.v, [id |-> options["id"].value]) ELSE s1, anim.v, TRUE)
+            ranged == IF isRecord THEN TimelineRanged(SetSlots(s1, anim.v, [id |-> options["id"].value]), anim.v, [rangeStart |-> start, rangeEnd |-> end]) ELSE s1
+            played == MotionPlay(ranged, anim.v, TRUE)
         IN IF IsAbrupt(filled) THEN filled ELSE IF IsAbrupt(played) THEN played ELSE Ok(played.s, anim.v)
-  IN WebInPage(s, WebPageOfNode(s, this), Make)
+  IN IF start = Empty \/ end = Empty THEN ThrowTypeError(s) ELSE WebInPage(s, WebPageOfNode(s, this), Make)
 \* The relevant animations that Test chooses by their targets, in composite order.
 MotionChosen(s, Test(_)) == MotionSorted(s, SelectSeq(WebState(s).moving, LAMBDA anim : MotionIsRelevant(s, anim) /\ (IF MotionIsRelevant(s, anim) THEN O(s, O(s, anim).slots.effect).slots.target # Null /\ Test(O(s, O(s, anim).slots.effect).slots) ELSE FALSE)))
 Animatable_getAnimations(s, this, a) ==
@@ -593,8 +652,9 @@ MotionSorted(s, list) ==
   IN [i \in DOMAIN order |-> list[order[i]]] \o <<>>
 
 \* A frame's updating of animations and sending of events (§4.3.2).
-MotionFrame(s) ==
-  LET moving == WebState(s).moving
+MotionFrame(given) ==
+  LET s == TimelineSampled(given, FALSE)
+      moving == WebState(s).moving
       s1 == WebFold(MotionReady, s, moving)
       s2 == WebFold(LAMBDA t, anim : MotionUpdated(t, anim, FALSE, FALSE), s1, WebState(s1).moving)
       s3 == WebCheckpoint(MotionReplaced(MotionPhased(s2)))
@@ -602,10 +662,11 @@ MotionFrame(s) ==
   IN IF moving = <<>> /\ WebState(s).motionEvents = <<>> THEN s ELSE WebFold(MotionSend, SetWebState(s3, [motionEvents |-> <<>>]), MotionEventsSorted(s3, events))
 MotionEventsSorted(s, events) ==
   LET keys == [i \in DOMAIN events |-> IF events[i].rank = Absent THEN MotionOrder(s, events[i].anim) ELSE events[i].rank] \o <<>>
-      \* No standard places the cancel events of styles, which come after the animations' own.
+      \* No standard places the cancel events of styles, which come after the events of others and before a new start.
       IsLate(event) == event.type \in {N("transitioncancel"), N("animationcancel")}
-      IsBefore(i, j) == CASE events[i].at = events[j].at -> IF IsLate(events[i]) # IsLate(events[j]) THEN IsLate(events[j]) ELSE LexLess(keys[i], keys[j]) [] events[i].at = Absent -> TRUE [] events[j].at = Absent -> FALSE [] OTHER -> NumLess(events[i].at, events[j].at)
-      Insert(acc, i) == LET k == Cardinality({j \in DOMAIN acc : ~IsBefore(i, acc[j])}) IN SubSeq(acc, 1, k) \o <<i>> \o SubSeq(acc, k + 1, Len(acc))
+      IsOwn(i, j) == events[i].anim # events[j].anim /\ events[i].target = events[j].target /\ events[i].fields.pseudoElement = events[j].fields.pseudoElement /\ {events[i].type, events[j].type} = {N("animationcancel"), N("animationstart")}
+      IsBefore(i, j) == CASE IsOwn(i, j) -> IsLate(events[i]) [] events[i].at = events[j].at -> IF IsLate(events[i]) # IsLate(events[j]) THEN IsLate(events[j]) ELSE LexLess(keys[i], keys[j]) [] events[i].at = Absent -> TRUE [] events[j].at = Absent -> FALSE [] OTHER -> NumLess(events[i].at, events[j].at)
+      Insert(acc, i) == LET k == WebFold(LAMBDA last, j : IF IsBefore(i, acc[j]) THEN last ELSE j, 0, [j \in DOMAIN acc |-> j]) IN SubSeq(acc, 1, k) \o <<i>> \o SubSeq(acc, k + 1, Len(acc))
       order == WebFold(Insert, <<>>, [i \in DOMAIN events |-> i])
   IN [i \in DOMAIN order |-> events[order[i]]] \o <<>>
 MotionSend(s, event) == WebFireWith(s, event.target, event.interface, event.type, event.fields).s
@@ -629,8 +690,7 @@ MotionReplaced(s) ==
             names == MotionNamesOf(s, anim)
             slots == O(acc.s, anim).slots
             isGone == slots.replace = "active" /\ names \subseteq covered /\ key \in DOMAIN acc.names /\ WebIsActive(s, O(s, key[1]).slots.doc) /\ WebIsConnected(s, key[1])
-            now == MotionNow(acc.s, slots.timeline)
-            gone == MotionEvent(SetSlots(acc.s, anim, [replace |-> "removed"]), anim, N("remove"), MotionTime(acc.s, anim), IF now = Absent THEN Absent ELSE NumAdd(now, O(acc.s, slots.timeline).slots.origin))
+            gone == MotionEvent(SetSlots(acc.s, anim, [replace |-> "removed"]), anim, N("remove"), MotionTime(acc.s, anim), TimelineClock(acc.s, slots.timeline))
         IN IF isGone THEN [acc EXCEPT !.s = gone] ELSE [acc EXCEPT !.names = (key :> (covered \cup names)) @@ @]
   IN IF Len(list) < 2 THEN s ELSE WebFold(Step, [s |-> s, names |-> <<>>], list).s
 
@@ -651,14 +711,13 @@ MotionBounds(s, anim) ==
   LET slots == O(s, anim).slots
       t == O(s, slots.effect).slots.timing
       time == MotionTime(s, anim)
-      now == MotionNow(s, slots.timeline)
       place == MotionPlaceOf(s, anim, FALSE)
       begun == NumAdd(t.delay, NumMul(MotionDuration(t), NumSub(NumAdd(place.index, OneNum), t.iterationStart)))
       turns == IF slots.class = "animation" /\ place.phase = "active" /\ (NumIsFinite(t.iterations) \/ MotionIsHeard(s, anim)) THEN <<begun>> ELSE <<>>
       all == <<PosZero, MathMax2(t.delay, PosZero), NumAdd(t.delay, MotionActiveTime(t)), MotionEnd(t)>> \o turns
       ahead == SelectSeq(all, LAMBDA at : NumIsFinite(at) /\ (IF NumLess(PosZero, slots.rate) THEN NumLess(time, at) ELSE NumLess(at, time)))
       home == WebPageAt(s, WebPageOf(s, O(s, slots.timeline).slots.doc)).born
-  IN IF slots.effect = Null \/ slots.start = Absent \/ slots.hold # Absent \/ slots.pending # "none" \/ now = Absent \/ NumIsZero(slots.rate) THEN <<>>
+  IN IF slots.effect = Null \/ slots.start = Absent \/ slots.hold # Absent \/ slots.pending # "none" \/ TimelineClock(s, slots.timeline) = Absent \/ NumIsZero(slots.rate) THEN <<>>
      ELSE [i \in DOMAIN ahead |-> LET clock == NumAdd(NumAdd(NumAdd(slots.start, NumDiv(ahead[i], slots.rate)), O(s, slots.timeline).slots.origin), NumFromInt(home)) IN IF NumLess(clock, NumFromInt(1000000000)) THEN clock ELSE NumFromInt(1000000000)]
 \* Whether anything listens to an endless animation's iterations.
 MotionIsHeard(s, anim) ==

@@ -115,10 +115,11 @@ TweenFilter(way, a, b) ==
       one == TweenFilterArgs(a)
       two == TweenFilterArgs(b)
       shadow == TweenShadow(way, TweenShadowOf(a.args), TweenShadowOf(b.args))
+      Least(size) == IF size.t = "number" /\ NumLess(size.n, PosZero) THEN [size EXCEPT !.n = PosZero] ELSE size
       isOne == name \in TweenOnes /\ one[1].t = "number" /\ two[1].t = "number"
       args == IF isOne THEN <<CssNumberOf(TweenMixOne(way, one[1].n, two[1].n), <<>>)>> ELSE TweenParts(way, one, two)
   IN IF a.t # "function" \/ b.t # "function" THEN Absent ELSE IF name # WebLower(b.v) THEN Absent
-     ELSE IF name = N("drop-shadow") THEN IF shadow = Absent THEN Absent ELSE [a EXCEPT !.args = <<shadow.ink>> \o shadow.sizes]
+     ELSE IF name = N("drop-shadow") THEN IF shadow = Absent THEN Absent ELSE [a EXCEPT !.args = <<shadow.ink, shadow.sizes[1], shadow.sizes[2], Least(shadow.sizes[3])>>]
      ELSE IF args = Absent THEN Absent ELSE [a EXCEPT !.args = args]
 TweenFilters(way, a, b) ==
   LET list == IF way.k = "add" THEN TweenItems(a) \o TweenItems(b) ELSE TweenPadded(way, TweenItems(a), TweenItems(b), TweenFilter, TweenNoFilter) IN
@@ -262,7 +263,7 @@ TweenMoves == {N("translate"), N("translatex"), N("translatey"), N("translatez")
 TweenScales == {N("scale"), N("scalex"), N("scaley"), N("scalez"), N("scale3d")}
 TweenTurns == {N("rotate"), N("rotatex"), N("rotatey"), N("rotatez"), N("rotate3d")}
 TweenMatrices == {N("matrix"), N("matrix3d"), N("perspective")}
-TweenFamily(name) == CASE name \in TweenMoves -> "move" [] name \in TweenScales -> "scale" [] name \in TweenTurns -> "turn" [] name \in {N("matrix"), N("matrix3d")} -> "matrix" [] OTHER -> name
+TweenFamily(name) == CASE name \in TweenMoves -> N("translate") [] name \in TweenScales -> N("scale") [] name \in TweenTurns -> N("rotate") [] name = N("matrix3d") -> N("matrix") [] OTHER -> name
 TweenSizes(part) == SelectSeq(part.args, LAMBDA arg : arg # CssChar(44))
 TweenFunction(name, args) == [t |-> "function", v |-> name, args |-> SvgJoin([i \in DOMAIN args |-> <<args[i]>>], <<CssChar(44)>>)]
 \* The three arguments of a move or a scale.
@@ -282,10 +283,10 @@ TweenStep(way, a, b) ==
       other == WebLower(b.v)
       family == TweenFamily(name)
       isAlike == name = other /\ Len(a.args) = Len(b.args)
-      zero == IF family = "scale" THEN CssNumberOf(OneNum, <<>>) ELSE CssNumberOf(PosZero, N("px"))
+      zero == IF family = N("scale") THEN CssNumberOf(OneNum, <<>>) ELSE CssNumberOf(PosZero, N("px"))
       one == TweenThree(a, zero)
       two == TweenThree(b, zero)
-      Pair(x, y) == IF family = "scale" THEN CssNumberOf(TweenMixOne(way, CssAsNumber(x).n, CssAsNumber(y).n), <<>>) ELSE TweenPart(way, x, y)
+      Pair(x, y) == IF family = N("scale") THEN CssNumberOf(TweenMixOne(way, CssAsNumber(x).n, CssAsNumber(y).n), <<>>) ELSE TweenPart(way, x, y)
       own == [i \in DOMAIN TweenSizes(a) |-> Pair(TweenSizes(a)[i], TweenSizes(b)[i])] \o <<>>
       three == [i \in 1..3 |-> Pair(one[i], two[i])] \o <<>>
       isFlat == one[3] = zero /\ two[3] = zero /\ {name, other} \cap {N("translate3d"), N("scale3d"), N("translatez"), N("scalez")} = {}
@@ -293,9 +294,9 @@ TweenStep(way, a, b) ==
       Far(part) == LET arg == part.args[1] IN IF arg.t = "word" THEN PosZero ELSE NumDiv(OneNum, MathMax2(arg.n, OneNum))
       far == TweenMix(way, Far(a), Far(b))
       isLevel == {name, other} \subseteq {N("rotate"), N("rotatez")}
-  IN CASE family \in {"move", "scale"} -> IF isAlike THEN TweenFunction(a.v, own) ELSE IF isFlat THEN TweenFunction(IF family = "move" THEN N("translate") ELSE N("scale"), SubSeq(three, 1, 2)) ELSE TweenFunction(IF family = "move" THEN N("translate3d") ELSE N("scale3d"), three)
-       [] family = "turn" -> IF (isAlike /\ name # N("rotate3d")) \/ isLevel THEN TweenFunction(a.v, <<CssNumberOf(TweenMix(way, TweenTurnOfPart(a).angle, TweenTurnOfPart(b).angle), N("deg"))>>) ELSE TweenFunction(N("rotate3d"), TweenTurnParts(turn))
-       [] family = "matrix" -> TweenMatrixPart(way, <<a>>, <<b>>)
+  IN CASE family \in {N("translate"), N("scale")} -> IF isAlike THEN TweenFunction(a.v, own) ELSE IF isFlat THEN TweenFunction(family, SubSeq(three, 1, 2)) ELSE TweenFunction(IF family = N("translate") THEN N("translate3d") ELSE N("scale3d"), three)
+       [] family = N("rotate") -> IF (isAlike /\ name # N("rotate3d")) \/ isLevel THEN TweenFunction(a.v, <<CssNumberOf(TweenMix(way, TweenTurnOfPart(a).angle, TweenTurnOfPart(b).angle), N("deg"))>>) ELSE TweenFunction(N("rotate3d"), TweenTurnParts(turn))
+       [] family = N("matrix") -> TweenMatrixPart(way, <<a>>, <<b>>)
        [] name = N("perspective") -> TweenFunction(a.v, <<IF NumLess(PosZero, far) THEN CssNumberOf(NumDiv(OneNum, far), N("px")) ELSE CssWord(N("none"))>>)
        [] OTHER -> LET zeros == <<CssNumberOf(PosZero, N("deg")), CssNumberOf(PosZero, N("deg"))>>
                        Filled(part) == LET args == TweenSizes(part) IN IF Len(args) = 1 /\ name = N("skew") THEN args \o SubSeq(zeros, 2, 2) ELSE args
@@ -348,7 +349,7 @@ TweenTranslate(way, a, b) ==
   IN IF a = TweenNone /\ b = TweenNone THEN a ELSE TweenParts(way, Of(a), Of(b))
 
 \* Values with the parts that their shortest form leaves out.
-TweenPairs == {N("border-spacing"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius")}
+TweenPairs == {N("border-spacing"), N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius"), N("text-decoration-inset")}
 TweenFours == {N("border-image-width"), N("border-image-outset"), N("border-image-slice"), N("mask-border-width"), N("mask-border-outset"), N("mask-border-slice")}
 TweenFour(list) == IF list = <<>> THEN list ELSE LET At(i) == IF i \in DOMAIN list THEN list[i] ELSE IF i = 4 /\ Len(list) > 1 THEN list[2] ELSE IF i = 3 THEN list[1] ELSE IF i = 2 THEN list[1] ELSE list[1] IN <<At(1), At(2), At(3), At(4)>>
 TweenBox(args) ==
@@ -363,7 +364,7 @@ TweenWhole(name, parts) ==
   LET sizes == SelectSeq(parts, LAMBDA part : part # CssWord(N("fill")))
       fill == SelectSeq(parts, LAMBDA part : part = CssWord(N("fill")))
       slant == CssNumberOf(NumFromInt(14), N("deg"))
-  IN CASE name \in TweenPairs /\ Len(parts) = 1 -> parts \o parts
+  IN CASE name \in TweenPairs /\ Len(parts) = 1 -> IF TweenIsAuto(parts) THEN parts ELSE parts \o parts
        [] name \in TweenFours -> TweenFour(sizes) \o fill
        [] name = N("font-style") -> IF parts = <<CssWord(N("normal"))>> THEN <<CssWord(N("oblique")), CssNumberOf(PosZero, N("deg"))>> ELSE IF parts = <<CssWord(N("oblique"))>> THEN Append(parts, slant) ELSE parts
        [] name = N("transform-origin") /\ Len(parts) = 2 -> Append(parts, CssNumberOf(PosZero, N("px")))
@@ -398,39 +399,67 @@ TweenCombined(name, way, a, b) ==
 TweenLoose(parts) ==
   [i \in DOMAIN parts |-> CASE parts[i].t = "number" -> [t |-> "raw", v |-> N("calc(") \o CssNumberText(parts[i].n) \o parts[i].unit \o <<41>>]
                             [] parts[i].t \in {"function", "block"} -> [parts[i] EXCEPT !.args = TweenLoose(@)] [] OTHER -> parts[i]] \o <<>>
+\* An automatic inset combines with others as the length that it stands for, here a sixteenth of an em in whole
+\* pixels, and at least one.
+TweenIsAuto(parts) == Len(parts) = 1 /\ (IF Len(parts) = 1 THEN parts[1].t = "word" ELSE FALSE)
+TweenInset(name, parts, other) ==
+  IF name # N("text-decoration-inset") THEN parts ELSE IF TweenIsAuto(parts) /\ ~TweenIsAuto(other) THEN <<CssNumberOf(parts[1].size, N("px"))>> ELSE parts
 \* The computed parts of a property's text, with what the shortest form leaves out.
 TweenRead(s, cx, target, name, text) ==
   LET parts == CssPartsOfText(name, text)
       computed == CssAdjusted(s, cx, target, name, CssPartsComputed(s, cx, target, name, parts, WebBaseUrl(s, cx.doc)))
       ink == CssColorOfText(CssComputed(s, cx, target, N("color")), CssAbsolute)
-  IN IF parts = Absent THEN Absent ELSE IF name = N("color") THEN computed ELSE TweenInked(computed, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute)
+  IN IF parts = Absent THEN Absent ELSE IF name = N("color") THEN computed ELSE IF name = N("text-decoration-inset") /\ TweenIsAuto(computed) THEN <<computed[1] @@ [size |-> MathMax2(MathFloor(NumDiv(CssFontSize(s, cx, target), NumFromInt(16))), OneNum)]>> ELSE TweenInked(computed, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute)
 \* A value is a text and its parts, either of which may be Absent. The node of a custom property is its syntax, or
 \* Empty where it has none, and that of any other property Absent.
 TweenOf(s, cx, target, name, node, text) ==
-  [text |-> text, parts |-> IF node = Absent THEN TweenRead(s, cx, target, name, text) ELSE IF node = Empty \/ text = Empty THEN Absent ELSE CssAll(node, CssNoSpace(CssTokensOf(text)))]
+  LET parts == CssAll(node, CssNoSpace(CssTokensOf(text)))
+      ink == CssColorOfText(CssComputed(s, cx, target, N("color")), CssAbsolute)
+  IN
+  [text |-> text, parts |-> IF node = Absent THEN TweenRead(s, cx, target, name, text) ELSE IF node = Empty \/ text = Empty THEN Absent ELSE IF parts = Absent THEN Absent ELSE TweenInked(parts, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute)]
+\* The part of a syntax that a value has, by its place among the alternatives.
+TweenChosen(node, parts) ==
+  LET ts == CssNoSpace(CssTokensOf(CssText(parts)))
+      fit == {i \in DOMAIN node.items : CssAll(node.items[i], ts) # Absent}
+  IN IF fit = {} THEN 0 ELSE CHOOSE i \in fit : \A j \in fit : i <= j
+\* Lists of a custom property, which have to be of one length (CSS Properties and Values §2.4).
+TweenEach(way, a, b, isMove) ==
+  LET one == CssPartLayers(a)
+      two == CssPartLayers(b)
+      list == [i \in DOMAIN one |-> IF isMove THEN TweenTransforms(way, one[i], two[i]) ELSE TweenParts(way, one[i], two[i])] \o <<>>
+  IN IF Len(one) # Len(two) THEN Absent ELSE IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE SvgJoin(list, <<CssChar(44)>>)
 TweenMerged(name, node, way, a, b) ==
   LET item == IF node.k = "repeat" THEN node.item ELSE node
       isMove == IF item.k = "type" THEN item.name = "transform-function" ELSE FALSE
       isComma == IF node.k = "repeat" THEN node.isComma ELSE FALSE
       isJump == WebStyles[name].motion = "discrete" /\ name \notin {N("visibility"), N("display"), N("content-visibility")}
   IN CASE a = Absent \/ b = Absent -> Absent
-       [] node = Absent -> IF isJump THEN Absent ELSE TweenCombined(name, way, a, b)
-       [] isMove -> IF node.k # "repeat" /\ way.k = "add" THEN Absent ELSE TweenTransforms(way, a, b)
-       [] OTHER -> IF isComma THEN TweenLayers(way, a, b) ELSE TweenParts(way, a, b)
-\* Whether even either end differs from its value: colors of two spaces are in Oklab, and the shorter list of
+       [] node = Absent -> IF isJump THEN Absent ELSE TweenCombined(name, way, TweenInset(name, a, b), TweenInset(name, b, a))
+       [] node.k = "one" -> LET at == TweenChosen(node, a) IN IF at = 0 \/ at # TweenChosen(node, b) THEN TweenParts(way, a, b) ELSE TweenMerged(name, node.items[at], way, a, b)
+       [] isComma -> TweenEach([way EXCEPT !.k = IF isMove /\ @ = "add" THEN "accumulate" ELSE @], a, b, isMove)
+       [] isMove -> TweenTransforms([way EXCEPT !.k = IF node.k # "repeat" /\ @ = "add" THEN "accumulate" ELSE @], a, b)
+       [] OTHER -> TweenParts(way, a, b)
+\* Whether a length goes to a percentage, whose share the sum keeps at zero.
+TweenIsMixing(a, b) ==
+  Len(a) = Len(b) /\ \E i \in DOMAIN a : IF TweenIsSize(a[i]) /\ TweenIsSize(b[i]) THEN TweenKindOf(a[i]) = "length" /\ TweenKindOf(b[i]) = "percentage"
+                                      ELSE IF {a[i].t, b[i].t} \subseteq {"function", "block"} THEN TweenIsMixing(a[i].args, b[i].args) ELSE FALSE
+\* Whether an end differs from its value even there: colors of two spaces are in Oklab, and the shorter list of
 \* shadows, filters or functions is as long as the other.
-TweenIsTurning(name, a, b) ==
-  LET Count(parts) == Len(CssPartLayers(TweenItems(parts))) IN
-  IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN Count(a) # Count(b)
+TweenIsTurning(name, given, other) ==
+  LET a == IF given = Absent \/ other = Absent THEN given ELSE TweenInset(name, given, other)
+      b == other
+      Count(parts) == LET items == TweenItems(parts) IN IF items = <<>> THEN 0 ELSE Len(CssPartLayers(items))
+  IN
+  IF a = Absent \/ b = Absent THEN FALSE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(a, b)) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN Count(a) # Count(b)
   ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN Len(TweenItems(a)) # Len(TweenItems(b)) ELSE LET spaces == {part.color.space : part \in {part \in Range(a) \cup Range(b) : part.t = "color"}} IN spaces # {} /\ spaces # {N("rgb")}
 TweenGo(name, node, way, a, b) ==
   LET parts == TweenMerged(name, node, way, a.parts, b.parts) IN
   CASE way.k = "between" /\ ((NumIsZero(way.p) /\ ~TweenIsTurning(name, a.parts, b.parts)) \/ (a.text # Absent /\ a.text = b.text)) -> a
-    [] way.k = "between" /\ way.p = OneNum /\ ~TweenIsTurning(name, a.parts, b.parts) -> b
+    [] way.k = "between" /\ way.p = OneNum /\ ~TweenIsTurning(name, b.parts, a.parts) -> b
     [] OTHER -> IF parts = Absent THEN TweenJump(way, a, b) ELSE [text |-> Absent, parts |-> parts]
 TweenShown(s, cx, target, name, node, value) ==
   LET text == CssText(value.parts)
       isWell == IF node = Absent THEN CssPartsOfText(name, text) # Absent ELSE CssAll(node, CssNoSpace(CssTokensOf(text))) # Absent
       fit == IF isWell THEN text ELSE CssText(TweenLoose(value.parts))
-      typed == CssTyped(s, cx, target, node, CssTokensOf(fit))
+      typed == CssTyped(s, cx, target, node, CssTokensOf(fit), Absent)
   IN IF value.text # Absent THEN value.text ELSE IF TweenIsMixed(value.parts) THEN text ELSE IF node = Absent THEN CssComputedText(s, cx, target, name, fit, WebBaseUrl(s, cx.doc)) ELSE IF typed.ok THEN CssRawText(typed.ts) ELSE fit

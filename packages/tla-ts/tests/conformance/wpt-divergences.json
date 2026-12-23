@@ -5123,5 +5123,1000 @@
     "test": "css/css-typed-om/the-stylepropertymap/properties/text-size-adjust.html",
     "subtest": "Can set 'text-size-adjust' to a percent: -3.14%",
     "reason": "css-size-adjust-1 #propdef-text-size-adjust takes percentages from 0%, so a negative one goes into calc()"
+  },
+  {
+    "test": "scroll-animations/css/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"1s linear 1s 2 reverse forwards paused anim scroll()\" should not set the property value",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets and shows it"
+  },
+  {
+    "test": "scroll-animations/css/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"1s linear 1s 2 reverse forwards paused anim view()\" should not set the property value",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets and shows it"
+  },
+  {
+    "test": "scroll-animations/css/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"1s linear 1s 2 reverse forwards paused anim --timeline\" should not set the property value",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets and shows it"
+  },
+  {
+    "test": "scroll-animations/css/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"1s linear 1s 2 reverse forwards paused anim1,\\n   1s linear 1s 2 reverse forwards paused anim2,\\n   1s linear 1s 2 reverse forwards paused anim3\" should set animation-timeline",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets and shows it"
+  },
+  {
+    "test": "scroll-animations/css/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"1s linear 1s 2 reverse forwards paused anim1,\\n   1s linear 1s 2 reverse forwards paused anim2,\\n   1s linear 1s 2 reverse forwards paused anim3\" should not set unrelated longhands",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets and shows it"
+  },
+  {
+    "test": "scroll-animations/css/animation-shorthand.html",
+    "subtest": "Animation shorthand can not represent non-initial timelines (specified)",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets and shows it"
+  },
+  {
+    "test": "scroll-animations/css/animation-shorthand.html",
+    "subtest": "Animation shorthand can not represent non-initial timelines (computed)",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets and shows it"
+  },
+  {
+    "test": "scroll-animations/css/animation-shorthand.html",
+    "subtest": "Animation shorthand can be represented with same list length (computed)",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets and shows it"
+  },
+  {
+    "test": "scroll-animations/css/merge-timeline-offset-keyframes.html",
+    "subtest": "Keyframes with same easing and timeline offset are merged.",
+    "reason": "css-animations-2 #keyframes merges keyframes at the place of the earliest one"
+  },
+  {
+    "test": "scroll-animations/view-timelines/view-timeline-range.html",
+    "subtest": "View timeline range accepts absolute units.",
+    "reason": "web-animations-2 keeps the range that styles or script give, and doesn't ask for absolute lengths"
+  },
+  {
+    "test": "scroll-animations/view-timelines/view-timeline-range.html",
+    "subtest": "View timeline with range using relative units.",
+    "reason": "web-animations-2 keeps the range that styles or script give, and doesn't ask for absolute lengths"
+  },
+  {
+    "test": "scroll-animations/scroll-timelines/scroll-timeline-range.html",
+    "subtest": "Scroll timeline with relative units range [JavaScript API]",
+    "reason": "web-animations-2 doesn't refuse a relative length in a range"
+  },
+  {
+    "test": "scroll-animations/view-timelines/view-timeline-inset.html",
+    "subtest": "view timeline with inset auto.",
+    "reason": "scroll-animations-1 #viewtimeline-interface takes CSSKeywordValue objects in a list, and a string only as the whole inset"
+  },
+  {
+    "test": "scroll-animations/view-timelines/view-timeline-inset.html",
+    "subtest": "view timeline inset as string",
+    "reason": "scroll-animations-1 #viewtimeline-interface takes CSSKeywordValue objects in a list, and a string only as the whole inset"
+  },
+  {
+    "test": "scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-outer.html",
+    "subtest": "ScrollTimeline skips non-matching ancestor scroll containers",
+    "reason": "scroll-animations-1 #scroll-notation measures the axis in the writing mode of the scroll container itself"
+  },
+  {
+    "test": "scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-progress.html",
+    "subtest": "Timeline progress follows the matched source's scroll offset",
+    "reason": "scroll-animations-1 #scroll-notation measures the axis in the writing mode of the scroll container itself"
+  },
+  {
+    "test": "scroll-animations/scroll-timelines/scroll-timeline-source-single-axis-progress.html",
+    "subtest": "Timeline progress is measured from the matched source's scroll origin",
+    "reason": "scroll-animations-1 #scroll-notation measures the axis in the writing mode of the scroll container itself"
+  },
+  {
+    "test": "scroll-animations/view-timelines/view-timeline-source-single-axis-outer.html",
+    "subtest": "ViewTimeline skips non-matching ancestor scroll containers",
+    "reason": "scroll-animations-1 #scroll-notation measures the axis in the writing mode of the scroll container itself"
+  },
+  {
+    "test": "scroll-animations/view-timelines/svg-graphics-element-003.html",
+    "subtest": "View timeline attached to SVG graphics element",
+    "reason": "scroll-animations-1 #view-timelines-ranges measures the principal box without transforms"
+  },
+  {
+    "test": "scroll-animations/css/timeline-offset-keyframes-with-scroll-timeline.html",
+    "subtest": "Keyframes with timeline-offsets reported using a scroll timeline",
+    "reason": "scroll-animations-1 #named-range-keyframes ignores keyframes of a range that the timeline doesn't have"
+  },
+  {
+    "test": "scroll-animations/css/timeline-offset-keyframes-zero-length-attachment-range.html",
+    "subtest": "A zero-length attachment range yields unresolved computed keyframe offsets, not infinite ones",
+    "reason": "web-animations-1 #dictdef-basecomputedkeyframe has a finite double or null, and NaN isn't finite"
+  },
+  {
+    "test": "scroll-animations/view-timelines/contain-alignment.html",
+    "subtest": "Stability of animated elements aligned to the bounds of a contain region",
+    "reason": "scroll-animations-1 #view-timelines makes a view timeline inactive where the scroll container has no scrollable overflow"
+  },
+  {
+    "test": "scroll-animations/css/view-timeline-pseudo-on-scroller.html",
+    "subtest": "view() on pseudo-element attaches to parent scroll container",
+    "reason": "scroll-animations-1 #view-timelines makes a view timeline inactive where the scroll container has no scrollable overflow"
+  },
+  {
+    "test": "scroll-animations/css/view-timeline-subject-in-shadow-root-with-timeline-scope.html",
+    "subtest": "A view timeline with its subject in a shadow root can be referenced outside of that shadow root using \"timeline-scope\"",
+    "reason": "scroll-animations-1 #view-timelines makes a view timeline inactive where the scroll container has no scrollable overflow"
+  },
+  {
+    "test": "scroll-animations/css/view-timeline-animation.html",
+    "subtest": "Default view-timeline",
+    "reason": "web-animations-2 #at-timeline-boundary counts a view timeline's end only where the scroll range ends there, as block-view-timeline-current-time.tentative.html asks"
+  },
+  {
+    "test": "scroll-animations/css/view-timeline-animation.html",
+    "subtest": "Horizontal view-timeline",
+    "reason": "web-animations-2 #at-timeline-boundary counts a view timeline's end only where the scroll range ends there, as block-view-timeline-current-time.tentative.html asks"
+  },
+  {
+    "test": "scroll-animations/css/view-timeline-animation.html",
+    "subtest": "Multiple view-timelines on the same element",
+    "reason": "web-animations-2 #at-timeline-boundary counts a view timeline's end only where the scroll range ends there, as block-view-timeline-current-time.tentative.html asks"
+  },
+  {
+    "test": "scroll-animations/scroll-timelines/effect-updateTiming.html",
+    "subtest": "Throws when setting iterations to Infinity",
+    "reason": "web-animations-1 (updating the timing properties of an animation effect) refuses only negative iterations and NaN"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "First computed value correctly reified in space-separated list",
+    "reason": "css-properties-values-api-1 #css-style-value-reification makes one CSSStyleValue of a list"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "First computed value correctly reified in comma-separated list",
+    "reason": "css-properties-values-api-1 #css-style-value-reification makes one CSSStyleValue of a list"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "All computed values correctly reified in space-separated list",
+    "reason": "css-properties-values-api-1 #css-style-value-reification makes one CSSStyleValue of a list"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "All computed values correctly reified in comma-separated list",
+    "reason": "css-properties-values-api-1 #css-style-value-reification makes one CSSStyleValue of a list"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSKeywordValue rejected by set() for syntax * [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSKeywordValue rejected by set() for syntax * [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSKeywordValue rejected by set() for syntax foo [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSKeywordValue rejected by set() for syntax foo [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <angle> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <angle> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSKeywordValue rejected by set() for syntax <custom-ident> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSKeywordValue rejected by set() for syntax <custom-ident> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSImageValue rejected by set() for syntax <image> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSImageValue rejected by set() for syntax <image> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <integer> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <integer> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <length-percentage> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <length-percentage> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <length> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <length> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <number> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <number> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <percentage> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <percentage> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <resolution> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <resolution> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <time> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <time> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSTransformValue rejected by set() for syntax <transform-list> [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSTransformValue rejected by set() for syntax <transform-list> [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <length>+ [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <length>+ [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <length># [attributeStyleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/typedom.html",
+    "subtest": "CSSUnitValue rejected by set() for syntax <length># [styleMap]",
+    "reason": "css-typed-om-1 #create-an-internal-representation takes a value that matches the property's grammar"
+  },
+  {
+    "test": "css/css-properties-values-api/at-property-shorthand.html",
+    "subtest": "CSSPropertyRule descriptors for @property --p type(*): {};",
+    "reason": "css-syntax-3 #consume-at-rule ends the prelude at the first opening brace"
+  },
+  {
+    "test": "css/css-properties-values-api/at-property-shorthand.html",
+    "subtest": "CSSPropertyRule descriptors for @property --p type(*): {one; two};",
+    "reason": "css-syntax-3 #consume-at-rule ends the prelude at the first opening brace"
+  },
+  {
+    "test": "css/css-properties-values-api/at-property-shorthand.html",
+    "subtest": "Ignoring an invalid @property rule preserves the following rule: @property --bad: {one; two} !important;",
+    "reason": "css-syntax-3 #consume-at-rule ends the prelude at the first opening brace"
+  },
+  {
+    "test": "css/css-properties-values-api/at-property.html",
+    "subtest": "Invalid 'initial-value' invalidates the rule for [3em]",
+    "reason": "css-properties-values-api-1 #initial-value-descriptor ignores the descriptor alone, not the rule"
+  },
+  {
+    "test": "css/css-properties-values-api/at-property.html",
+    "subtest": "Invalid 'initial-value' invalidates the rule for [var(--x)]",
+    "reason": "css-properties-values-api-1 #initial-value-descriptor ignores the descriptor alone, not the rule"
+  },
+  {
+    "test": "css/css-properties-values-api/at-property.html",
+    "subtest": "Invalid final initial-value does not fall back to an earlier declaration",
+    "reason": "css-properties-values-api-1 #initial-value-descriptor ignores the descriptor alone, not the rule"
+  },
+  {
+    "test": "css/css-properties-values-api/registered-property-computation.html",
+    "subtest": "<color> values are computed correctly [currentcolor]",
+    "reason": "css-color-4 #resolving-other-colors computes currentcolor to itself"
+  },
+  {
+    "test": "css/css-properties-values-api/registered-property-computation.html",
+    "subtest": "<color> values are computed correctly [color-mix(in srgb, currentcolor, red)]",
+    "reason": "css-color-4 #resolving-other-colors computes currentcolor to itself"
+  },
+  {
+    "test": "css/css-properties-values-api/registered-property-computation.html",
+    "subtest": "<color> values are computed correctly [color-mix(in srgb, currentcolor, #ffffff 70%)]",
+    "reason": "css-color-4 #resolving-other-colors computes currentcolor to itself"
+  },
+  {
+    "test": "css/css-properties-values-api/registered-property-computation.html",
+    "subtest": "<color> values are computed correctly [color-mix(in srgb, currentcolor 20%, #ffffff 20%)]",
+    "reason": "css-color-4 #resolving-other-colors computes currentcolor to itself"
+  },
+  {
+    "test": "css/css-properties-values-api/registered-property-computation.html",
+    "subtest": "<color> values are computed correctly [light-dark(currentcolor, red)]",
+    "reason": "css-color-4 #resolving-other-colors computes currentcolor to itself"
+  },
+  {
+    "test": "css/css-properties-values-api/registered-property-computation.html",
+    "subtest": "<color> values are computed correctly [color(from currentcolor srgb b g r)]",
+    "reason": "css-color-4 #resolving-other-colors computes currentcolor to itself"
+  },
+  {
+    "test": "css/css-properties-values-api/animation/custom-property-animation-transform-list-multiple-values.html",
+    "subtest": "Additive <transform-list> animation stacked on top of a discrete var(--invalid, invalid) animation",
+    "reason": "css-properties-values-api-1 #calculation-of-computed-values gives the initial value for a value that isn't valid"
+  },
+  {
+    "test": "css/css-properties-values-api/var-reference-registered-properties.html",
+    "subtest": "Invalid values for registered properties are serialized as the empty string",
+    "reason": "css-properties-values-api-1 #calculation-of-computed-values gives the initial value for a value that isn't valid"
+  },
+  {
+    "test": "css/css-transitions/currentcolor-interrupted-transition.html",
+    "subtest": "1 interrupted transition(s) involving currentcolor resolve correctly",
+    "reason": "css-color-4 #interpolation interpolates the used value of currentcolor, which inherits as a plain color"
+  },
+  {
+    "test": "css/css-transitions/currentcolor-interrupted-transition.html",
+    "subtest": "2 interrupted transition(s) involving currentcolor resolve correctly",
+    "reason": "css-color-4 #interpolation interpolates the used value of currentcolor, which inherits as a plain color"
+  },
+  {
+    "test": "css/css-transitions/currentcolor-interrupted-transition.html",
+    "subtest": "3 interrupted transition(s) involving currentcolor resolve correctly",
+    "reason": "css-color-4 #interpolation interpolates the used value of currentcolor, which inherits as a plain color"
+  },
+  {
+    "test": "css/css-transitions/currentcolor-interrupted-transition.html",
+    "subtest": "60 interrupted transition(s) involving currentcolor resolve correctly",
+    "reason": "css-color-4 #interpolation interpolates the used value of currentcolor, which inherits as a plain color"
+  },
+  {
+    "test": "css/css-transitions/starting-style-adjustment.html",
+    "subtest": "The display property in <legend> @starting-style should be blockified so no transition should start",
+    "reason": "HTML's rendering of a legend blockifies only its box, without a change to the computed value"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "e.style['animation-timing-function'] = \"linear(0 0% 50%, 1 50% 100%)\" should set the property value",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "e.style['animation-timing-function'] = \"linear(0, 0.5 25% 75%, 1 100% 100%)\" should set the property value",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "e.style['animation-timing-function'] = \"linear(0, 1.3, 1, 0.92, 1, 0.99, 1, 0.998, 1 100% 100%)\" should set the property value",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "e.style['animation-timing-function'] = \"linear(0, 1.3, 1, 0.92, 1, 0.99, 1, 1.004, 0.998, 1 100% 100%)\" should set the property value",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "e.style['animation-timing-function'] = \"linear(calc(0/0), 1)\" should set the property value",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "e.style['animation-timing-function'] = \"linear(0)\" should not set the property value",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "e.style['animation-timing-function'] = \"linear(0 0% 100%)\" should not set the property value",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "e.style['animation-timing-function'] = \"linear(0% 100% 0)\" should not set the property value",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "Property animation-timing-function value 'linear(0, 1)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "Property animation-timing-function value 'linear(-10, -5, 0, 5, 10)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "Property animation-timing-function value 'linear(-10 -10%, -5 -5%, 0, 5, 10)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "Property animation-timing-function value 'linear(0, 0.5 25% 75%, 1 100% 100%)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "Property animation-timing-function value 'linear(0, 1.3, 1, 0.92, 1, 0.99, 1, 0.998, 1 100% 100%)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "Property animation-timing-function value 'linear(0, 0 40%, 1, 0.5, 1)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax.html",
+    "subtest": "Property animation-timing-function value 'linear(0, 1.3, 1, 0.92, 1, 0.99, 1, 1.004, 0.998, 1 100% 100%)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax-percentage-first.html",
+    "subtest": "Property animation-timing-function value 'linear(0, 25% 0.5, 1)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-easing/linear-timing-functions-syntax-percentage-first.html",
+    "subtest": "Property animation-timing-function value 'linear(0% 0% 0, 1)'",
+    "reason": "css-easing-2 #linear-easing-function-serializing writes a point for each place, and only the places that aren't implied"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "CSS Animations: property <left> from [0px] to [calc(infinity * 1px)] at (-0.25) should be [-33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "CSS Animations: property <left> from [0px] to [calc(infinity * 1px)] at (0.25) should be [33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "CSS Animations: property <left> from [0px] to [calc(infinity * 1px)] at (0.5) should be [33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "CSS Animations: property <left> from [0px] to [calc(infinity * 1px)] at (0.75) should be [33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "CSS Animations: property <left> from [0px] to [calc(infinity * 1px)] at (1.25) should be [33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "Web Animations: property <left> from [0px] to [calc(infinity * 1px)] at (-0.25) should be [-33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "Web Animations: property <left> from [0px] to [calc(infinity * 1px)] at (0.25) should be [33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "Web Animations: property <left> from [0px] to [calc(infinity * 1px)] at (0.5) should be [33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "Web Animations: property <left> from [0px] to [calc(infinity * 1px)] at (0.75) should be [33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-values/animations/calc-interpolation.html",
+    "subtest": "Web Animations: property <left> from [0px] to [calc(infinity * 1px)] at (1.25) should be [33554400px]",
+    "reason": "css-values-4 #calc-ieee clamps an infinite top-level calculation, which the interpolation starts from"
+  },
+  {
+    "test": "css/css-animations/parsing/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"anim paused both reverse 4 1s -3s cubic-bezier(0, -2, 1, 3)\" should not set unrelated longhands",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets it"
+  },
+  {
+    "test": "css/css-animations/parsing/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"anim paused both reverse, 4 1s -3s cubic-bezier(0, -2, 1, 3)\" should set animation-timeline",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets it"
+  },
+  {
+    "test": "css/css-animations/parsing/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"anim paused both reverse, 4 1s -3s cubic-bezier(0, -2, 1, 3)\" should not set unrelated longhands",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets it"
+  },
+  {
+    "test": "css/css-animations/parsing/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"4 1s -3s cubic-bezier(0, -2, 1, 3), anim paused both reverse\" should set animation-timeline",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets it"
+  },
+  {
+    "test": "css/css-animations/parsing/animation-shorthand.html",
+    "subtest": "e.style['animation'] = \"4 1s -3s cubic-bezier(0, -2, 1, 3), anim paused both reverse\" should not set unrelated longhands",
+    "reason": "css-animations-2 #typedef-single-animation takes a timeline, so the shorthand sets it"
+  },
+  {
+    "test": "css/css-variables/variable-definition.html",
+    "subtest": "CSSOM.setProperty with space 1",
+    "reason": "CSSOM #dom-cssstyledeclaration-setproperty takes any custom property name, and css-variables-1 #custom-property only asks for two dashes"
+  },
+  {
+    "test": "css/css-variables/variable-definition.html",
+    "subtest": "CSSOM.setProperty with space 2",
+    "reason": "CSSOM #dom-cssstyledeclaration-setproperty takes any custom property name, and css-variables-1 #custom-property only asks for two dashes"
+  },
+  {
+    "test": "css/css-properties-values-api/animation/custom-property-animation-length-percentage-comma-list.html",
+    "subtest": "Animating a custom property of type <length-percentage># with iterationComposite",
+    "reason": "css-values-4 #accumulation adds the end value twice to every item by the third iteration, so the second is 25% + 250px"
+  },
+  {
+    "test": "css/css-properties-values-api/animation/custom-property-animation-length-percentage-space-list.html",
+    "subtest": "Animating a custom property of type <length-percentage>+ with iterationComposite",
+    "reason": "css-values-4 #accumulation adds the end value twice to every item by the third iteration, so the second is 25% + 250px"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'clip' on '#test4'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'alignment-baseline'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'baseline-shift'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'color-interpolation-filters'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'fill'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'flood-color'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'font-family'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'glyph-orientation-vertical'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'kerning'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'lighting-color'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'pointer-events'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'stop-color'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'stroke'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-variables/variable-presentation-attribute.html",
+    "subtest": "Testing 'writing-mode'.",
+    "reason": "The test expects older initial values and SVG 1.1 presentation attributes; SVG 2 #presentation-attributes has neither clip nor kerning"
+  },
+  {
+    "test": "css/css-values/attr-cycle.html",
+    "subtest": "CSS Values and Units Test: attr 3",
+    "reason": "css-values-5 #attr-notation reads an attribute as a string where no type is given, which closes no cycle"
+  },
+  {
+    "test": "css/css-values/attr-cycle.html",
+    "subtest": "CSS Values and Units Test: attr 28",
+    "reason": "css-values-5 #attr-notation reads an attribute as a string where no type is given, which closes no cycle"
+  },
+  {
+    "test": "css/css-values/attr-cycle.html",
+    "subtest": "CSS Values and Units Test: attr 29",
+    "reason": "css-values-5 #attr-notation reads an attribute as a string where no type is given, which closes no cycle"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 4",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 5",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 6",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 7",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 8",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 9",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 10",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 11",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 12",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 13",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 14",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 15",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 16",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 18",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-cycle.html",
+    "subtest": "CSS Values and Units Test: CSS if() function cycles 19",
+    "reason": "css-values-5 #if-notation makes a style() query in a cycle false, and goes on with the next branch"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 6",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 7",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 28",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 29",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 194",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 195",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 196",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 197",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 198",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/if-conditionals.html",
+    "subtest": "CSS Values and Units Test: CSS inline if() function 199",
+    "reason": "css-values-5 #if-notation gives an empty value where no condition holds, and css-variables-1 #serializing-custom-props shows that as a space"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(min(90deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(min(.25turn))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(min(100grad))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(max(90deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(max(.25turn))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(max(100grad))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(min(90deg, 92deg, 93deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(min(93deg, 92deg, 90deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(min(90deg, 1.58rad, 0.25turn))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(min(0.25turn, 1.58rad, 90deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(max(81deg, 82deg, 90deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(max(83deg, 82deg, 90deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(max(90deg, 1.57rad, 0.25turn))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(max(0.25turn, 1.57rad, 90deg))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(calc(min(30deg) + max(60deg)))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(calc(50grad + min(45deg)))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(calc(min(45deg) + 50grad))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(calc(50grad + max(45deg)))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/minmax-angle-serialize.html",
+    "subtest": "'rotate(calc(max(45deg) + 50grad))' as a computed value should serialize as 'matrix(6.123233995736766e-17, 1, -1, 6.123233995736766e-17, 0, 0)'.",
+    "reason": "CSSOM #serializing-css-values rounds numbers to six decimals, as css-transforms/parsing/transform-computed.html asks"
+  },
+  {
+    "test": "css/css-values/calc-complex-unresolved-serialize.html",
+    "subtest": "'calc(pow(2, sign(1em - 18px)))' as a specified value should serialize as 'calc(pow(2, sign(1em - 18px)))'.",
+    "reason": "css-values-4 #calc-simplification replaces calc() with the one function in it"
+  },
+  {
+    "test": "css/css-values/calc-complex-unresolved-serialize.html",
+    "subtest": "'calc(pow(sign(1em - 18px), 2))' as a specified value should serialize as 'calc(pow(sign(1em - 18px), 2))'.",
+    "reason": "css-values-4 #calc-simplification replaces calc() with the one function in it"
+  },
+  {
+    "test": "css/css-values/calc-complex-unresolved-serialize.html",
+    "subtest": "'calc(pow(sign(1em - 18px), sign(1em - 18px)))' as a specified value should serialize as 'calc(pow(sign(1em - 18px), sign(1em - 18px)))'.",
+    "reason": "css-values-4 #calc-simplification replaces calc() with the one function in it"
+  },
+  {
+    "test": "css/css-values/calc-complex-unresolved-serialize.html",
+    "subtest": "'calc(pow(2, sibling-index())' as a specified value should serialize as 'calc(pow(2, sibling-index()))'.",
+    "reason": "css-values-4 #calc-simplification replaces calc() with the one function in it"
+  },
+  {
+    "test": "css/css-values/calc-complex-unresolved-serialize.html",
+    "subtest": "'calc(pow(sibling-index(), 2)' as a specified value should serialize as 'calc(pow(sibling-index(), 2))'.",
+    "reason": "css-values-4 #calc-simplification replaces calc() with the one function in it"
+  },
+  {
+    "test": "css/css-values/calc-complex-unresolved-serialize.html",
+    "subtest": "'calc(pow(sibling-index(), sibling-index())' as a specified value should serialize as 'calc(pow(sibling-index(), sibling-index()))'.",
+    "reason": "css-values-4 #calc-simplification replaces calc() with the one function in it"
+  },
+  {
+    "test": "css/css-values/tree-counting/tree-scoped-sibling-function.html",
+    "subtest": "sibling-index() and sibling-count() evaluates to 1 from outer tree with ::part",
+    "reason": "css-values-5 #tree-counting gives 0 to a ::part() of a shadow tree below the style sheet's"
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: image-set(\n                if(style(--true): url(https://does-not-exist-2.test/404.png);\n                   else: attr(data-foo);))' with data-foo=\"https://does-not-exist-2.test/404.png\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution isn't a part of its URL; css-images-4 #serialization leaves out a resolution of 1x that wasn't given"
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: image-set(if(style(--true): url(https://does-not-exist.test/404.png);\n                            style(--condition-val): url(https://does-not-exist.test/404.png);\n                            else: url(https://does-not-exist.test/404.png);))' with data-foo=\"attr(data-foo type(*))\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution isn't a part of its URL; css-images-4 #serialization leaves out a resolution of 1x that wasn't given"
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"3\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution isn't a part of its URL; css-images-4 #serialization leaves out a resolution of 1x that wasn't given"
+  },
+  {
+    "test": "css/css-values/attr-security-if.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"1\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution isn't a part of its URL; css-images-4 #serialization leaves out a resolution of 1x that wasn't given"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) attr(data-foo type(<resolution>)), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"1dppx\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) calc((attr(data-foo type(<number>)) + 1000) * 1dppx), url(https://does-not-exist-2.test/404.png) 1008dppx)' with data-foo=\"7\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) type(attr(data-foo)) 1x, url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"image/png\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) 1x type(attr(data-foo)), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"image/png\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: image-set(url(https://does-not-exist.test/404.png) 1x, url(https://does-not-exist-2.test/404.png) type(attr(data-foo)))' with data-foo=\"text/plain\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) attr(data-foo type(<resolution>)), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"1dppx\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) calc((attr(data-foo type(<number>)) + 1000) * 1dppx), url(https://does-not-exist-2.test/404.png) 1008dppx)' with data-foo=\"7\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) type(attr(data-foo)) 1x, url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"image/png\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) 1x type(attr(data-foo)), url(https://does-not-exist-2.test/404.png) 2x)' with data-foo=\"image/png\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
+  },
+  {
+    "test": "css/css-values/attr-security-image-set.html",
+    "subtest": "'background-image: -webkit-image-set(url(https://does-not-exist.test/404.png) 1x, url(https://does-not-exist-2.test/404.png) type(attr(data-foo)))' with data-foo=\"text/plain\"",
+    "reason": "css-values-5 #attr-security allows attr() near a URL, and an image's resolution or type isn't a part of its URL"
   }
 ]

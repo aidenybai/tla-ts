@@ -18,7 +18,7 @@ LayoutLength(name, text, base) ==
   IN CASE ts[1].t = "dimension" -> LayoutUnits(StrToNum(ts[1].raw))
        [] ts[1].t = "number" -> 0
        [] ts[1].t = "percentage" -> IF base = Absent THEN Absent ELSE LayoutUnits(NumMul(LayoutNum(base), NumDiv(StrToNum(ts[1].raw), NumFromInt(100))))
-       [] ts[1].t = "function" -> IF parts = Absent THEN Absent ELSE IF parts[1].t # "math" THEN Absent ELSE IF tree.k # "num" THEN Absent ELSE IF NumIsNaN(tree.n) THEN Absent ELSE LayoutUnits(tree.n)
+       [] ts[1].t = "function" -> IF parts = Absent THEN Absent ELSE IF parts[1].t # "math" THEN Absent ELSE IF tree.k # "num" THEN Absent ELSE IF NumIsNaN(tree.n) THEN IF base = Absent THEN Absent ELSE 0 ELSE LayoutUnits(tree.n)
        [] OTHER -> Absent
 LayoutOr(length, default) == IF length = Absent THEN default ELSE length
 LayoutOfSide(v, before, side, after, base) == LayoutLength(before \o side \o after, v[before \o side \o after], base)
@@ -174,7 +174,10 @@ LayoutIsApart(box) ==
   ELSE Range(WebSplit(box.v[N("contain")] \o <<32>> \o box.v[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size"), N("strict"), N("content"), N("layout"), N("paint")} # {}
 \* Whether a block starts a block formatting context of its own (CSS 2 §9.4.1).
 LayoutIsFlex(box) == box.display \in {N("flex"), N("inline-flex")}
-LayoutIsScroller(g, box) == IF box.node = Null \/ box.display = N("embedded") THEN FALSE ELSE box.v[N("overflow-x")] \notin {N("visible"), N("clip")} /\ box.node \notin g.spread
+\* Whether a box scrolls on an axis, 1 across or 2 down, and on either one (CSS Overflow 3 §3.1).
+LayoutScrollsOn(v, i) == v[N("overflow-") \o <<119 + i>>] \notin {N("visible"), N("clip")}
+LayoutScrolls(v) == LayoutScrollsOn(v, 1) \/ LayoutScrollsOn(v, 2)
+LayoutIsScroller(g, box) == IF box.node = Null \/ box.display = N("embedded") THEN FALSE ELSE LayoutScrolls(box.v) /\ box.node \notin g.spread
 \* Whether a box hides what overflows it on an axis without being a scroll container.
 LayoutHidesOn(box, axis) == IF box.node = Null THEN FALSE ELSE box.v[axis] = N("clip") \/ Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} # {}
 LayoutIsRoot(g, box) ==
@@ -241,26 +244,38 @@ LayoutReach(g, frags, node, box) ==
 LayoutRange(reach, box, isLeftward, isUpward) ==
   <<IF isLeftward THEN reach[1] - box[1] ELSE 0, IF isUpward THEN reach[2] - box[2] ELSE 0, IF isLeftward THEN 0 ELSE reach[3] - box[3], IF isUpward THEN 0 ELSE reach[4] - box[4]>>
 LayoutWithin(at, range) == <<LayoutMax(range[1], LayoutMin(at[1], range[3])), LayoutMax(range[2], LayoutMin(at[2], range[4]))>>
-LayoutScrollOf(g, node, range) == LayoutWithin(ModePoint(ModeWay(N("horizontal-tb"), g.mode), WebSlotOr(g.s, node, "scroll", <<0, 0>>)), range)
-\* Moves the sticky boxes of a scroll container so that they stay in view (CSS Positioned Layout 3 §3.4).
-LayoutStuck(g, frags, view) ==
-  LET nodes == WebUnique(ConcatMap(frags, LAMBDA one : IF one.k = "box" /\ one.clip = <<>> THEN IF one.v[N("position")] = N("sticky") THEN <<one.node>> ELSE <<>> ELSE <<>>), 1, <<>>)
+LayoutScrollOf(g, node, range) == LayoutWithin(ModePoint(ModeWay(N("horizontal-tb"), g.mode), IF node.type = "pseudo" THEN <<0, 0>> ELSE WebSlotOr(g.s, node, "scroll", <<0, 0>>)), range)
+LayoutStick(past, beyond, from, to, down, up) ==
+  LET low == IF from = Absent THEN 0 ELSE LayoutMax(0, LayoutMin(past, down))
+      high == IF to = Absent THEN 0 ELSE LayoutMax(0, LayoutMin(beyond, up))
+  IN IF low # 0 THEN low ELSE 0 - high
+\* The rectangle around fragments, those without a size too.
+LayoutJoined(frags) ==
+  LET low(axis) == WebFold(LAMBDA least, one : LayoutMin(least, IF axis = 1 THEN one.x ELSE one.y), MaxOrder, frags)
+      high(axis) == WebFold(LAMBDA most, one : LayoutMax(most, IF axis = 1 THEN one.x + one.w ELSE one.y + one.h), 0 - MaxOrder, frags)
+  IN [x |-> low(1), y |-> low(2), w |-> high(1) - low(1), h |-> high(2) - low(2)]
+\* Moves the sticky boxes of a scroll container so that they stay in view (CSS Positioned Layout 3 §3.4). A sticky
+\* box's stuck tells for each axis how far it's moved, the insets that move it, and how far they can to either side.
+LayoutStuck(g, frags, view, axes) ==
+  LET Position(one) == IF one.k = "box" THEN one.v[N("position")] ELSE IF one.k = "inline" THEN LayoutValues(g, one.node)[N("position")] ELSE <<>>
+      nodes == WebUnique(ConcatMap(frags, LAMBDA one : IF one.clip = <<>> /\ Position(one) = N("sticky") THEN <<one.node>> ELSE <<>>), 1, <<>>)
       Holder(node) == SelectSeq(Tail(LayoutUps(g.s, node)), LAMBDA up : LayoutValues(g, up)[N("display")] \notin TableParts)[1]
       Stick(acc, node) ==
         LET At(of) == SelectSeq(acc, LAMBDA one : one.node = of /\ one.k = "box")
-            own == At(node)[1]
+            own == IF At(node) # <<>> THEN At(node)[1] ELSE LayoutJoined(SelectSeq(acc, LAMBDA one : one.node = node /\ one.k = "inline"))
             v == ModeOwn(g, node)
             around == At(Holder(node))
             edges == LayoutEdges(v, view[3] - view[1])
             room == IF around = <<>> THEN view ELSE LET box == around[1] IN <<box.x + box.border[4] + box.padding[4], box.y + box.border[1] + box.padding[1], box.x + box.w - box.border[2] - box.padding[2], box.y + box.h - box.border[3] - box.padding[3]>>
             Inset(name, base) == LayoutLength(name, v[name], base)
             Side(start, size, low, high, before, after, from, to, margins) ==
-              LET past == IF from = Absent THEN 0 ELSE LayoutMax(0, LayoutMin(low + from - start, after - margins[2] - start - size))
-                  beyond == IF to = Absent THEN 0 ELSE LayoutMax(0, LayoutMin(start + size - high + to, start - margins[1] - before))
-              IN IF past # 0 THEN past ELSE 0 - beyond
+              LET down == LayoutMax(0, after - margins[2] - start - size)
+                  up == LayoutMax(0, start - margins[1] - before)
+              IN [shift |-> LayoutStick(low + from - start, start + size - high + to, from, to, down, up), from |-> from, to |-> to, down |-> down, up |-> up]
             dx == Side(own.x, own.w, view[1], view[3], room[1], room[3], Inset(N("left"), view[3] - view[1]), Inset(N("right"), view[3] - view[1]), <<LayoutOr(edges.margin[4], 0), LayoutOr(edges.margin[2], 0)>>)
             dy == Side(own.y, own.h, view[2], view[4], room[2], room[4], Inset(N("top"), view[4] - view[2]), Inset(N("bottom"), view[4] - view[2]), <<LayoutOr(edges.margin[1], 0), LayoutOr(edges.margin[3], 0)>>)
-        IN ConcatMap(acc, LAMBDA one : IF LayoutIsWithin(g.s, one.node, {node}) THEN LayoutShift(<<one>>, dx, dy) ELSE <<one>>)
+            Told(one) == IF one.node = node /\ one.k \in {"box", "inline"} THEN [stuck |-> <<dx, dy>>] @@ one ELSE one
+        IN ConcatMap(acc, LAMBDA one : IF LayoutIsWithin(g.s, one.node, {node}) THEN LayoutShift(<<Told(one)>>, IF axes[1] THEN dx.shift ELSE 0, IF axes[2] THEN dy.shift ELSE 0) ELSE <<one>>)
   IN WebFold(Stick, frags, nodes)
 
 \* Floats, each [side, x, y, w, h] with its margins (CSS 2 §9.5).
@@ -322,17 +337,18 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       begun == IF ~isScroller THEN bounds ELSE WebFold(Ends, <<tracks[1], LayoutMin(rise, tracks[2]), tracks[3], LayoutMax(tracks[4], inner.bottom + LayoutCollapsed(inner.trail) + edges.padding[3])>>, inner.frags)
       reach == ModeReach(g, content, box.node, begun)
       isBackward == IF LayoutIsFlex(box) THEN box.v[N("flex-direction")] = N("row-reverse") ELSE FALSE
-      range == LayoutRange(reach, bounds, (box.v[N("direction")] = N("rtl")) # isBackward, isUpward)
+      spare == LayoutRange(reach, bounds, (box.v[N("direction")] = N("rtl")) # isBackward, isUpward)
+      range == IF ~isScroller THEN spare ELSE [k \in 1..4 |-> IF LayoutScrollsOn(box.v, IF k \in {1, 3} THEN 1 ELSE 2) THEN spare[k] ELSE 0] \o <<>>
       scroll == LayoutScrollOf(g, box.node, range)
       Hides(axis) == isScroller \/ (box.node \notin g.spread /\ LayoutHidesOn(box, axis))
       clip == <<box.node, IF Hides(N("overflow-x")) THEN px ELSE 0 - LayoutLimit, IF Hides(N("overflow-y")) THEN py ELSE 0 - LayoutLimit, IF Hides(N("overflow-x")) THEN px + pw ELSE LayoutLimit, IF Hides(N("overflow-y")) THEN py + ph ELSE LayoutLimit>>
-      moved == IF isScroller THEN LayoutShift(LayoutStuck(g, content, <<px + scroll[1], py + scroll[2], px + pw + scroll[1], py + ph + scroll[2]>>), 0 - scroll[1], 0 - scroll[2]) ELSE content
+      moved == IF isScroller THEN LayoutShift(LayoutStuck(g, content, <<px + scroll[1], py + scroll[2], px + pw + scroll[1], py + ph + scroll[2]>>, <<LayoutScrollsOn(box.v, 1), LayoutScrollsOn(box.v, 2)>>), 0 - scroll[1], 0 - scroll[2]) ELSE content
       shown == IF Hides(N("overflow-x")) \/ Hides(N("overflow-y")) THEN [k \in DOMAIN moved |-> [moved[k] EXCEPT !.clip = Append(@, clip)]] \o <<>> ELSE content
       font == LayoutFont(box.v)
       marker == IF LayoutIsListed(box.v) /\ box.v[N("list-style-position")] = N("outside") /\ (IF box.node.type = "pseudo" THEN FALSE ELSE box.display = N("list-item"))
                 THEN <<[LayoutBorderBox(box.node, IF box.v[N("direction")] = N("rtl") THEN px + pw + font.size \div 2 ELSE px - (font.size * 3) \div 2, top, font.size, font.line) EXCEPT !.k = "marker"]>> ELSE <<>>
       own == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
-               !.area = <<pw + range[3] - range[1], ph + range[4] - range[2]>>, !.range = range, !.scroll = IF isScroller THEN scroll ELSE <<0, 0>>] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid])>> \o marker
+               !.area = <<pw + spare[3] - spare[1], ph + spare[4] - spare[2]>>, !.range = range, !.scroll = IF isScroller THEN scroll ELSE <<0, 0>>] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A scroll container keeps its baselines in its border box (CSS Align §9.1).
       Based(base) == IF base = Absent \/ ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
@@ -848,7 +864,7 @@ LayoutSized(s, doc, sizes) ==
       port == ModeSize(way, view)
       inner == [g EXCEPT !.mode = mode, !.view = port, !.port = port[2], !.across = port[2]]
       boxes == LayoutBoxes(inner, root, Absent)
-      box == boxes[1]
+      box == LayoutSettled(boxes[1], port[1], port[2])
       edges == LayoutEdges(box.v, port[1])
       width == LayoutBlockWidth(inner, box, box, edges, port[1], port[2])
       placed == LayoutPlace(inner, box, width.x, LayoutOr(edges.margin[1], 0), width.w, LayoutBlockHeight(inner, box, edges, width.w, port[2]), <<>>, port[1])
@@ -868,7 +884,7 @@ LayoutSized(s, doc, sizes) ==
       reach == LayoutReach(g, moving, Null, <<LayoutMin(0, first.x - first.margin[4]), LayoutMin(0, first.y - first.margin[1]), LayoutMax(view[1], first.x + first.w + first.after[1]), LayoutMax(view[2], first.y + first.h + first.after[2])>>)
       range == LayoutRange(reach, <<0, 0, view[1], view[2]>>, isLeftward, isUpward)
       scroll == LayoutScrollOf(g, doc, range)
-      stuck == LayoutStuck(g, frags, <<scroll[1], scroll[2], view[1] + scroll[1], view[2] + scroll[2]>>)
+      stuck == LayoutStuck(g, frags, <<scroll[1], scroll[2], view[1] + scroll[1], view[2] + scroll[2]>>, <<TRUE, TRUE>>)
       whole == IF scroll = <<0, 0>> THEN stuck ELSE ConcatMap([i \in DOMAIN stuck |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<stuck[i]>> ELSE LayoutShift(<<stuck[i]>>, 0 - scroll[1], 0 - scroll[2]))
       none == [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}]
   IN IF root = Null THEN none ELSE IF ~isShown THEN [none EXCEPT !.s = ready.s, !.cx = cx, !.area = view, !.view = view]

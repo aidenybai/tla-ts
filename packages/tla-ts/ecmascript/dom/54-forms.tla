@@ -96,6 +96,7 @@ CssPaletteMix(args) ==
       space == IF hasMethod THEN lead[2].v ELSE N("oklab")
       text == CssMixText(<<>>, [space |-> IF space = N("xyz") THEN N("xyz-d65") ELSE space, way |-> IF Len(lead) > 2 THEN lead[3].v ELSE N("shorter"), list |-> list], texts)
   IN <<[t |-> "raw", v |-> SubSeq(text, 1, Len(text) - 1)]>>
+CssInsetForm(parts) == IF Len(parts) = 2 THEN IF parts[1] = parts[2] THEN <<parts[1]>> ELSE parts ELSE parts
 CssShortArgs(name, given) ==
   LET args == CssEachPlace(given, CssLeadWords(name), LAMBDA parts : IF name = N("shape") /\ Len(parts) = 1 THEN parts ELSE CssPlaceBoth(parts))
       n == Len(args)
@@ -115,6 +116,10 @@ CssShortArgs(name, given) ==
        [] name = N("shape") -> CssWithoutZero(CssWithout(cut, LAMBDA part : CssIsWordOf(part, {N("small"), N("ccw")})), N("rotate"))
        [] name = N("path") -> [i \in DOMAIN cut |-> IF cut[i].t = "string" THEN [cut[i] EXCEPT !.v = PathText(PathParse(@))] ELSE cut[i]]
        [] name = N("steps") /\ isLastPlain({N("end"), N("jump-end")}) -> SubSeq(args, 1, n - 2)
+       [] name = N("scroll") -> CssWithout(args, LAMBDA part : CssIsWordOf(part, {N("nearest"), N("block")}))
+       [] name = N("view") -> LET axes == CssWithout(args, LAMBDA part : ~CssIsWordOf(part, {N("inline"), N("x"), N("y")}))
+                                  inset == CssInsetForm(CssWithout(args, LAMBDA part : CssIsWordOf(part, {N("block"), N("inline"), N("x"), N("y")})))
+                              IN axes \o (IF inset = <<CssWord(N("auto"))>> THEN <<>> ELSE inset)
        [] name = N("symbols") /\ args[1] = CssWord(N("symbolic")) -> Tail(args)
        [] name \in {N("grayscale"), N("invert"), N("opacity"), N("sepia")} -> [i \in DOMAIN args |-> IF args[i].t = "number" THEN [args[i] EXCEPT !.n = GeometryLeast(@, NumFromInt(IF args[i].unit = <<37>> THEN 100 ELSE 1))] ELSE args[i]]
        [] name = N("hue-rotate") -> [i \in DOMAIN args |-> IF args[i].t = "number" /\ (IF args[i].t = "number" THEN args[i].unit = <<>> ELSE FALSE) THEN CssNumberOf(PosZero, N("deg")) ELSE args[i]]
@@ -254,6 +259,18 @@ CssDropWord(name) ==
 \* The box that a shape is in without one.
 CssShapeBox == (N("clip-path") :> N("border-box")) @@ (N("offset-path") :> N("border-box")) @@ (N("shape-outside") :> N("margin-box"))
 CssShapeForm(name, parts) == IF Len(parts) = 2 THEN CssWithout(parts, LAMBDA part : part = CssWord(CssShapeBox[name])) ELSE parts
+\* A linear()'s arguments with one place each, none before the last (CSS Easing 2 §2.2.3).
+CssLinearForm(args) ==
+  LET layers == CssPartLayers(args)
+      IsPlace(part) == IF part.t = "math" THEN part.base = "percentage" ELSE part.unit # <<>>
+      Of(item) ==
+        LET places == SelectSeq(item, IsPlace)
+            height == SelectSeq(item, LAMBDA part : ~IsPlace(part))
+        IN IF places = <<>> THEN <<height>> ELSE [i \in DOMAIN places |-> Append(height, places[i])]
+      Rise(acc, stop) ==
+        IF Len(stop) = 1 THEN [acc EXCEPT !.list = Append(@, stop)] ELSE IF stop[2].t = "math" THEN [acc EXCEPT !.list = Append(@, stop)]
+        ELSE LET n == IF acc.last = Absent THEN stop[2].n ELSE MathMax2(stop[2].n, acc.last) IN [last |-> n, list |-> Append(acc.list, <<stop[1], [stop[2] EXCEPT !.n = n]>>)]
+  IN SvgJoin(WebFold(Rise, [last |-> Absent, list |-> <<>>], ConcatMap(layers, Of)).list, <<CssChar(44)>>)
 CssEasingForm(parts) ==
   LET steps(more) == [t |-> "function", v |-> N("steps"), args |-> <<CssNumberOf(OneNum, <<>>)>> \o more] IN
-  [i \in DOMAIN parts |-> IF parts[i] = CssWord(N("step-start")) THEN steps(<<CssChar(44), CssWord(N("start"))>>) ELSE IF parts[i] = CssWord(N("step-end")) THEN steps(<<>>) ELSE parts[i]]
+  [i \in DOMAIN parts |-> IF parts[i].t = "function" /\ parts[i].v = N("linear") THEN [parts[i] EXCEPT !.args = CssLinearForm(@)] ELSE IF parts[i] = CssWord(N("step-start")) THEN steps(<<CssChar(44), CssWord(N("start"))>>) ELSE IF parts[i] = CssWord(N("step-end")) THEN steps(<<>>) ELSE parts[i]]

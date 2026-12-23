@@ -111,10 +111,11 @@ WebReplaceCrLf(units, i, acc) ==
 \* the pseudo-element that comes before.
 CssIsChar(ts, i, c) == i <= Len(ts) /\ ts[i].t = "char" /\ ts[i].v = c
 CssIsType(ts, i, type) == i <= Len(ts) /\ ts[i].t = type
-CssPast(ts, i) == IF CssIsType(ts, i, "space") THEN i + 1 ELSE i
+CssPast(ts, i) == IF CssIsType(ts, i, "space") THEN CssPast(ts, i + 1) ELSE i
 CssTrim(ts) ==
   LET first == CssPast(ts, 1)
-      last == IF ts # <<>> /\ ts[Len(ts)].t = "space" THEN Len(ts) - 1 ELSE Len(ts)
+      solid == {i \in first..Len(ts) : ts[i].t # "space"}
+      last == IF ts = <<>> THEN 0 ELSE IF ts[Len(ts)].t # "space" THEN Len(ts) ELSE IF solid = {} THEN 0 ELSE CHOOSE i \in solid : \A j \in solid : j <= i
   IN SubSeq(ts, first, last)
 CssSplit(ts, start, i, acc) ==
   IF i > Len(ts) THEN Append(acc, CssTrim(SubSeq(ts, start, i - 1)))

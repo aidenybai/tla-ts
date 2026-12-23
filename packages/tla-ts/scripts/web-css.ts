@@ -7,6 +7,7 @@ interface CssProperty {
   syntax?: string;
   initial?: string;
   inherited?: string;
+  percentages?: string;
   longhands?: string[];
   resetLonghands?: string[];
   legacyAliasOf?: string;
@@ -67,6 +68,7 @@ export interface StyleProperty {
   isLogical: boolean;
   /** How its values are animated: none, discrete, list for a repeatable list, or value. */
   motion: string;
+  takesPercent: boolean;
 }
 
 export interface StyleData {
@@ -319,8 +321,13 @@ const UNSHIPPED_LONGHANDS = new Set([
   "text-align-all",
 ]);
 
+const GIVEN_ALIASES = new Map(
+  ["top", "bottom", "left", "right"].map((side) => [`inset-${side}`, side]),
+);
+
 const GIVEN_LONGHANDS = new Map([
-  ...["bottom", "left", "right"].map((side): [string, string[]] => [`inset-${side}`, [side]]),
+  ["glyph-orientation-vertical", ["text-orientation"]],
+  ["view-timeline", ["view-timeline-name", "view-timeline-axis", "view-timeline-inset"]],
   ["white-space", ["white-space-collapse", "text-wrap-mode", "white-space-trim"]],
   [
     "font-synthesis",
@@ -334,7 +341,16 @@ const GIVEN_LONGHANDS = new Map([
 ]);
 
 export const readStyleData = (): StyleData => {
-  const data = readCssData();
+  const given = readCssData();
+  const data = {
+    ...given,
+    properties: given.properties.map((property) => {
+      const legacyAliasOf = GIVEN_ALIASES.get(property.name);
+      return legacyAliasOf === undefined
+        ? property
+        : { ...property, legacyAliasOf, longhands: undefined };
+    }),
+  };
   const all = new Map(data.properties.map((property) => [property.name, property]));
   const supported = data.properties
     .filter((property) => !UNSHIPPED_LONGHANDS.has(property.name))
@@ -393,6 +409,16 @@ export const readStyleData = (): StyleData => {
     const isLength = LENGTH_PATTERN.test(property.syntax ?? "");
     return initial === "0" && isLength ? "0px" : initial;
   };
+  const getTakesPercent = (property: CssProperty): boolean => {
+    const syntax = property.syntax ?? "";
+    return (
+      !/^n\/a$/i.test(property.percentages ?? "") ||
+      /percentage|alpha-value|opacity-value|<position>/.test(syntax) ||
+      [...syntax.matchAll(/<'([^']+)'>/g)].some((match) =>
+        supported.some((other) => other.name === match[1] && getTakesPercent(other)),
+      )
+    );
+  };
   const properties = supported.map((property) => ({
     name: property.name,
     attributes: property.styleDeclaration,
@@ -411,6 +437,7 @@ export const readStyleData = (): StyleData => {
     group: property.logicalPropertyGroup ?? "",
     isLogical: /(?:^|-)(?:block|inline)(?:-|$)/.test(property.name),
     motion: getMotion(property.name, property.animationType),
+    takesPercent: getTakesPercent(property),
   }));
   const definitions = new Map([
     ...[...data.types, ...data.functions].map((type): [string, string | undefined] => [
@@ -499,7 +526,7 @@ export const writeStyleTables = (data: StyleData) => {
   const getNames = (names: readonly string[]) => `<<${names.map(getUnits).join(", ")}>>`;
   const list = data.properties.map(
     (property) =>
-      `<<${getUnits(property.name)}, [syntax |-> ${property.syntax === undefined ? "Absent" : writeSyntax(property.syntax, data.types)}, initial |-> ${getUnits(property.initial)}, isInherited |-> ${getBoolean(property.isInherited)}, subs |-> ${getNames(property.subs)}, longhands |-> ${getNames(property.longhands)}, resets |-> ${getNames(property.resets)}, shorthands |-> ${getNames(property.shorthands)}, isBox |-> ${getBoolean(property.isBox)}, alias |-> ${getUnits(property.alias)}, group |-> ${getUnits(property.group)}, isLogical |-> ${getBoolean(property.isLogical)}, motion |-> ${JSON.stringify(property.motion)}]>>`,
+      `<<${getUnits(property.name)}, [syntax |-> ${property.syntax === undefined ? "Absent" : writeSyntax(property.syntax, data.types)}, initial |-> ${getUnits(property.initial)}, isInherited |-> ${getBoolean(property.isInherited)}, subs |-> ${getNames(property.subs)}, longhands |-> ${getNames(property.longhands)}, resets |-> ${getNames(property.resets)}, shorthands |-> ${getNames(property.shorthands)}, isBox |-> ${getBoolean(property.isBox)}, takesPercent |-> ${getBoolean(property.takesPercent)}, alias |-> ${getUnits(property.alias)}, group |-> ${getUnits(property.group)}, isLogical |-> ${getBoolean(property.isLogical)}, motion |-> ${JSON.stringify(property.motion)}]>>`,
   );
   const getAttributes = (kind: "get" | "set") =>
     data.properties.flatMap((property) =>

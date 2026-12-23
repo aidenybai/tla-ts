@@ -4,7 +4,7 @@ MotionMoveOf(s, anim, isInclusive) ==
   LET slots == O(s, anim).slots
       effect == O(s, slots.effect).slots
       place == MotionPlaceOf(s, anim, isInclusive)
-      frames == MotionPlacedFrames(effect.frames)
+      frames == MotionReachedFrames(s, anim, effect.frames)
       names == UNION {UNION {{one.name : one \in Range(frames[i].values[k].list)} : k \in DOMAIN frames[i].values} : i \in DOMAIN frames}
   IN [anim |-> anim, isOwn |-> slots.owner # Absent, easing |-> IF slots.class = "animation" /\ slots.effect = slots.made THEN slots.easing ELSE N("linear"), frames |-> frames, names |-> names, progress |-> place.progress, index |-> place.index, composite |-> effect.composite, isBuilt |-> effect.iterationComposite = N("accumulate"), isFirm |-> slots.class = "transition" /\ slots.owner # Absent]
 MotionIsIn(s, doc, anim) ==
@@ -61,11 +61,11 @@ MotionComputed(s, cx, target, name, candidates, moves, steady) ==
 MotionBlend(name, node, move, given, under) ==
   LET Mix(way, a, b) == TweenGo(name, node, way, a, b)
       Edge(offset) == [offset |-> offset, easing |-> move.easing, composite |-> N("replace"), value |-> under]
-      keys == (IF NumIsZero(given[1].offset) THEN <<>> ELSE <<Edge(PosZero)>>) \o given \o (IF given[Len(given)].offset = OneNum THEN <<>> ELSE <<Edge(OneNum)>>)
-      starts == {i \in DOMAIN keys : NumIsZero(keys[i].offset)}
-      ends == {i \in DOMAIN keys : keys[i].offset = OneNum}
+      keys == (IF ~NumLess(PosZero, given[1].offset) THEN <<>> ELSE <<Edge(PosZero)>>) \o given \o (IF ~NumLess(given[Len(given)].offset, OneNum) THEN <<>> ELSE <<Edge(OneNum)>>)
+      starts == {i \in DOMAIN keys : keys[i].offset = keys[1].offset}
+      ends == {i \in DOMAIN keys : keys[i].offset = keys[Len(keys)].offset}
       Greatest(set) == CHOOSE i \in set : \A j \in set : j <= i
-      before == {i \in DOMAIN keys : ~NumLess(move.progress, keys[i].offset) /\ keys[i].offset # OneNum}
+      before == {i \in DOMAIN keys : ~NumLess(move.progress, keys[i].offset) /\ i \notin ends}
       first == IF before = {} THEN Greatest(starts) ELSE Greatest(before)
       one == keys[first]
       two == keys[first + 1]
