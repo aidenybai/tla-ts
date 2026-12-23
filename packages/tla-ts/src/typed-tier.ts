@@ -2921,15 +2921,16 @@ const getFieldIndexCode = (program: Program, type: Type, field: string, code: st
 const getKeys = (program: Program, type: FnType) =>
   type.domain.map((element) => toPlain(element, type.key, program.plains));
 
-const isBooleanHeld = (type: Type): boolean => {
+const hasSeveralForms = (type: Type): boolean => {
   const resolved = resolveType(type);
-  if (resolved.kind === "Tup") return resolved.elements.some(isBooleanHeld);
-  return resolved.kind === "Opt" || (resolved.kind === "Seq" && isBooleanHeld(resolved.element));
+  if (resolved.kind === "Tup")
+    return resolved.isNullable || resolved.elements.some(hasSeveralForms);
+  return resolved.kind === "Opt" || (resolved.kind === "Seq" && hasSeveralForms(resolved.element));
 };
 
 const getIndexCode = (program: Program, type: FnType, code: string) => {
   const keys = getKeys(program, type);
-  const isArithmetic = !isBooleanHeld(type.key);
+  const isArithmetic = !hasSeveralForms(type.key);
   if (isArithmetic && keys.every((key) => typeof key === "number")) {
     const least = Math.min(...keys);
     if (keys.every((key, index) => key === least + index)) return `(${code}) - ${least}`;
