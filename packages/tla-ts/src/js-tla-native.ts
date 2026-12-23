@@ -80,6 +80,7 @@ interface Shapes {
   value: Shape;
   type: Shape;
   array: Shape;
+  object: Shape;
   ok: Shape;
   completion: Shape;
   descriptor: Shape;
@@ -90,6 +91,7 @@ const createShapes = (): Shapes => ({
   value: createShape(["type", "value"]),
   type: createShape(["type"]),
   array: createShape(["type", "elems"]),
+  object: createShape(["type", "keys", "vals"]),
   ok: createShape(["s", "c"]),
   completion: createShape(["type", "value", "target"]),
   descriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
@@ -214,6 +216,23 @@ const getRelation = (operator: Value, left: number, right: number) =>
 
 const getResults = (shapes: Shapes, elements: Value[], callback: OperatorValue) =>
   elements.map((element, index) => callback.call([element, createInt(shapes, index)]));
+
+const SORT_LIMIT = 100;
+
+interface SortRow {
+  element: Value;
+  keys: number[];
+}
+
+const getOrder = (value: Value) => {
+  const difference =
+    getType(value) === "number" ? getDoubleValue(getField(value, FIELDS.value)) : undefined;
+  return difference === undefined
+    ? undefined
+    : Number.isNaN(difference)
+      ? 0
+      : Math.sign(difference);
+};
 
 const findStop = (results: Value[], test: (truth: boolean) => boolean) => {
   for (let index = 0; index < results.length; index++) {
@@ -839,6 +858,16 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         ? createBool(shapes, false)
         : createBail(shapes);
     }),
+    defineValues("LLiteral", 2, (args) => {
+      const names = getTuple(args[0]);
+      const values = getTuple(args[1]);
+      if (names === undefined || values === undefined) return undefined;
+      const types = values.map(getType);
+      if (types.includes(undefined)) return undefined;
+      if (types.includes("bail")) return createBail(shapes);
+      const properties = createKeyedFunction(names, values);
+      return properties && shapes.object(["lobject", args[0], properties]);
+    }),
     defineValues("LPut", 3, (args) => {
       if (getType(args[0]) !== "lobject" || getType(args[2]) === undefined) return undefined;
       if (getType(args[2]) === "bail") return createBail(shapes);
@@ -960,6 +989,61 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         default:
           return createBail(shapes);
       }
+    }),
+    define("LSortKeys", 3, (args) => {
+      const callback = args[2];
+      if (isOperator(args[0]) || isOperator(args[1]) || !isOperator(callback)) return undefined;
+      const elements =
+        getType(args[0]) === "larray" ? getList(getField(args[0], FIELDS.elems)) : undefined;
+      const isAscending = getList(args[1]);
+      if (elements === undefined || isAscending === undefined) return undefined;
+      const rows: SortRow[] = [];
+      for (const element of elements) {
+        const keys = isAscending.map((_isUp, index) => callback.call([element, index + 1]));
+        if (getType(element) === "undefined") return createBail(shapes);
+        const numbers = keys.map((key) =>
+          getType(key) === "number" ? getDoubleValue(getField(key, FIELDS.value)) : undefined,
+        );
+        if (!numbers.every((number) => number !== undefined && Number.isFinite(number))) {
+          return undefined;
+        }
+        rows.push({
+          element,
+          keys: numbers.map((number, index) => (isAscending[index] ? Number(number) : -Number(number))),
+        });
+      }
+      rows.sort((left, right) => {
+        const index = left.keys.findIndex((key, position) => key !== right.keys[position]);
+        return index === -1 ? 0 : left.keys[index] < right.keys[index] ? -1 : 1;
+      });
+      return createArray(
+        shapes,
+        rows.map((row) => row.element),
+      );
+    }),
+    define("LSortBy", 2, (args) => {
+      const callback = args[1];
+      if (isOperator(args[0]) || !isOperator(callback) || getType(args[0]) !== "larray") {
+        return undefined;
+      }
+      const elements = getList(getField(args[0], FIELDS.elems));
+      if (elements === undefined || elements.length > SORT_LIMIT) return undefined;
+      const sorted: Value[] = Array(elements.length);
+      const ranks: number[] = Array(elements.length).fill(0);
+      for (let left = 0; left < elements.length; left++) {
+        if (getType(elements[left]) === "undefined") return createBail(shapes);
+        for (let right = left + 1; right < elements.length; right++) {
+          const order = getOrder(callback.call([elements[left], elements[right]]));
+          const reverse = getOrder(callback.call([elements[right], elements[left]]));
+          if (order === undefined || reverse === undefined) return undefined;
+          if (order !== -reverse) return createBail(shapes);
+          ranks[order > 0 ? left : right] += 1;
+        }
+      }
+      for (let index = 0; index < elements.length; index++) sorted[ranks[index]] = elements[index];
+      return new Set(ranks).size === ranks.length
+        ? createArray(shapes, sorted)
+        : createBail(shapes);
     }),
     define("LFilter", 2, (args) => {
       const callback = args[1];
