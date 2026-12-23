@@ -1785,7 +1785,7 @@ export const isValid = (at: Date) => {
       },
     );
 
-    describe("stops a class whose method grows its instance at each call", () => {
+    describe("stops a class at the limit of its states", () => {
       const HALF = `export const half = (value: 1 | 2): number => {
   if (WRONG) return (undefined as unknown as { odd: number }).odd;
   return value / 2;
@@ -1815,7 +1815,7 @@ export const isValid = (at: Date) => {
       const check = (source: string, options: string[] = []) => {
         const directory = copyFixtures("passing");
         writeFileSync(join(directory, "model.ts"), source);
-        return runCli(directory, ["-noGenerateSpecTE", ...options, "model.ts"]);
+        return runCli(directory, [...options, "model.ts"]);
       };
       const cases: [string, string, string][] = [
         [
@@ -1988,39 +1988,175 @@ ${HALF.replace("WRONG", "false")}`;
         expect(result.stdout).not.toContain("tla-ts checked only");
       });
 
-      it("checks every state of a class with more states than the limit where they end", () => {
-        const result = check(`export class Grid {
+      const getGrid = (size: number) => `export class Grid {
   private across = 0;
   private up = 0;
   move(): void {
-    if (this.across < 35) this.across += 1;
+    if (this.across < ${size}) this.across += 1;
   }
   climb(): void {
-    if (this.up < 35) this.up += 1;
+    if (this.up < ${size}) this.up += 1;
   }
 }
-`);
+`;
+
+      it("checks every state of a class that stays under the limit", () => {
+        const result = check(getGrid(15));
         expect(result.status).toBe(0);
-        expect(result.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+        expect(result.stdout).toContain(", 256 distinct states found, 0 states left on queue.");
+        expect(result.stdout).not.toContain("tla-ts checked only");
       });
 
-      it("exits with an error where an invariant reads what a method changes after the limit", () => {
-        const result = check(`let total = 0;
-export class Counter {
-  private count = 0;
-  increment(): void {
-    this.count += 1;
+      it("exits with an error where a class ends past the limit, as it can't tell that it ends", () => {
+        const result = check(getGrid(35));
+        expect(result.status).toBe(75);
+        expect(result.stdout).toMatch(
+          /^tla-ts checked only the first 1,\d{3} states of a check with Grid, and there may be more\. It called Grid\.move, Grid\.climb on every new instance but not in every later state, so it may have missed a fault$/m,
+        );
+      });
+
+      const CART = `export class Cart {
+  private items: string[] = [];
+  add(item: string): void {
+    if (item === "") throw new Error("empty");
+    this.items.push(item);
   }
-  addToTotal(): void {
-    total += 1;
+  getTotal(): number {
+    return this.items.length;
   }
 }
-export const isSmall = () => total < 100;
+`;
+
+      it.each([
+        ["a cart that checks its input", CART, "Cart.add, Cart.getTotal"],
+        [
+          "a generic queue",
+          `export class Queue<T> {
+  private items: T[] = [];
+  enqueue(item: T): void {
+    this.items.push(item);
+  }
+  dequeue(): T | undefined {
+    return this.items.shift();
+  }
+}
+`,
+          "Queue.enqueue, Queue.dequeue",
+        ],
+        [
+          "an emitter over a Map",
+          `export class Emitter {
+  private listeners = new Map<string, Array<(value: number) => void>>();
+  on(name: string, listener: (value: number) => void): void {
+    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
+  }
+  emit(name: string, value: number): void {
+    for (const listener of this.listeners.get(name) ?? []) listener(value);
+  }
+}
+`,
+          "Emitter.on, Emitter.emit",
+        ],
+      ])("stops %s, whose growth it can't prove", (_title, source, methods) => {
+        const result = check(source);
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(result.stdout).toMatch(
+          /^tla-ts checked only the first [\d,]+ states of a check with \w+, and there may be more\. /m,
+        );
+        expect(result.stdout).toContain(
+          `It called ${methods} on every new instance but not in every later state, so it may have missed a fault\n`,
+        );
+      });
+
+      it("stops such a class at the same state with one worker and with four", () => {
+        const getStop = (workers: string) => {
+          const result = check(CART, ["-workers", workers]);
+          return [result.status, /^tla-ts checked only .*$/m.exec(result.stdout)?.[0]];
+        };
+        const alone = getStop("1");
+        expect(alone[0]).toBe(75);
+        expect(getStop("4")).toEqual(alone);
+      });
+
+      it("checks a function beside such a class", () => {
+        const passing = check(`${CART}${HALF.replace("WRONG", "false")}`);
+        expect(passing.status).toBe(75);
+        expect(passing.stdout).toContain("Model checking completed. No error has been found.");
+        const failing = check(`${CART}${HALF.replace("WRONG", "value === 1")}`);
+        expect(failing.status).toBe(10);
+        expect(failing.stdout).toContain("half throws: TypeError: Cannot read properties");
+      });
+
+      it("finds a fault after five calls of a method whose growth it can't prove", () => {
+        const result = check(`export class Counter {
+  private count = 0;
+  private names: string[] = [];
+  increment(): void {
+    if (this.count === 5) this.names[this.count].trim();
+    this.count += 1;
+  }
+}
+`);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain("State 6: <Counter_increment line ");
+      });
+
+      it("names each class it leaves out, first those that it proves to grow", () => {
+        const result = check(`${CART}${COUNTER}export class Toggle {
+  private isOn = false;
+  flip(): void {
+    this.isOn = !this.isOn;
+  }
+}
 `);
         expect(result.status).toBe(75);
-        expect(result.stdout).toContain(
-          "tla-ts can't check every state of Counter: Counter.increment makes count larger at each call, so the states never end, and the check stopped once it had more than 1,000 of them",
+        expect(
+          Array.from(
+            result.stdout.matchAll(/^tla-ts checked only the first [\d,]+ states of (.*?)[:,]/gm),
+            (match) => match[1],
+          ),
+        ).toEqual(["Counter", "a check with Cart", "a check with Toggle"]);
+      });
+
+      const getAdder = (most: number) => `let total = 0;
+export class Adder {
+  private items: string[] = [];
+  add(item: "a" | "b"): void {
+    if (item === "b") return;
+    this.items.push(item);
+    total = this.items.length;
+  }
+}
+export const isSmall = (): boolean => total < ${most};
+`;
+
+      it("finds an invariant that only a class's method breaks", () => {
+        const result = check(getAdder(5));
+        expect(result.status).toBe(12);
+        expect(result.stdout).toContain("Invariant isSmall is violated.");
+        expect(result.stdout).toContain("State 6: <Adder_add(");
+      });
+
+      it("says that it checked only the first states where an invariant may break later", () => {
+        const result = check(getAdder(5000));
+        expect(result.status).toBe(75);
+        expect(result.stdout).toMatch(
+          /^tla-ts checked only the first [\d,]+ states of a check with Adder, /m,
         );
+      });
+
+      it("stops with an error where a temporal property needs the class's steps", () => {
+        const result = check(
+          getAdder(5000)
+            .replace("export const", "/** @eventually */\nexport const")
+            .replace("total < 5000", "total > 3"),
+        );
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't check every state of Adder: the check stopped once it had more than 1,000 states, and there may be more",
+        );
+        expect(result.stdout).not.toContain("No error has been found");
       });
     });
 
