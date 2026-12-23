@@ -16,6 +16,10 @@ export type FingerprintTable = Map<string, OcamlValue[]>;
 
 const MAGIC_NUMBER = 20210223;
 
+const OLDER_MAGIC_NUMBER = 20101013;
+
+const OLDER_FILE = "fingerprint file with an older magic number";
+
 const RECORD_SIZE = 23;
 
 const STORED_PROVERS = [
@@ -103,9 +107,10 @@ const readBucket = (entry: OcamlValue | undefined): [OcamlValue, OcamlValue][] =
     ? [[entry.fields[0], entry.fields[1]], ...readBucket(entry.fields[2])]
     : [];
 
-export const loadFingerprints = (table: FingerprintTable, path: string, isSafe: boolean) => {
+const readFingerprints = (table: FingerprintTable, path: string, isSafe: boolean) => {
   const bytes = fileSystem.readFileSync(path);
   const magic = readMarshaled(bytes, 0);
+  if (magic.value === OLDER_MAGIC_NUMBER) throw new TlaProofError(OLDER_FILE);
   const contents = readMarshaled(bytes, magic.next).value;
   if (magic.value !== MAGIC_NUMBER || !isBlock(contents) || contents.tag !== 0)
     throw new TlaProofError("corrupted fingerprint file");
@@ -209,21 +214,51 @@ const encodeTable = (table: FingerprintTable) => {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
+const getHistory = (path: string) => {
+  const history = `${path}.history`;
+  if (!fileSystem.existsSync(history)) return [];
+  return fileSystem
+    .readdirSync(history)
+    .map((name) => join(history, name))
+    .sort((left, right) => fileSystem.statSync(right).mtimeMs - fileSystem.statSync(left).mtimeMs);
+};
+
+export const loadFingerprints = (table: FingerprintTable, path: string, isSafe: boolean) => {
+  const getFailure = (file: string) => {
+    try {
+      readFingerprints(table, file, isSafe);
+      return undefined;
+    } catch (error) {
+      if (!(error instanceof TlaProofError)) throw error;
+      return error.message;
+    }
+  };
+  const failure = getFailure(path);
+  if (failure === undefined) return undefined;
+  const suffix = failure === OLDER_FILE ? ".old" : ".corrupted";
+  fileSystem.renameSync(path, `${path}${suffix}`);
+  const previous = getHistory(path)
+    .map((directory) => join(directory, "fingerprints"))
+    .find((file) => fileSystem.existsSync(file));
+  const previousFailure =
+    previous === undefined ? "there are no older fingerprints files" : getFailure(previous);
+  return `Cannot load fingerprints file: ${failure}, so moved fingerprints file by appending \`${suffix}\` (${path} -> ${path}${suffix})\n${
+    previousFailure === undefined
+      ? `previous fingerprints file (${previous}) loaded (i.e., one with current magic number)`
+      : `Cannot load older fingerprints file: ${previousFailure}`
+  }\n`;
+};
+
 export const saveHistory = (path: string, sources: Set<string>) => {
   const now = new Date();
-  const history = `${path}.history`;
   const directory = join(
-    history,
+    `${path}.history`,
     `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}_${pad(now.getMinutes())}_${pad(now.getSeconds())}`,
   );
   fileSystem.mkdirSync(directory, { recursive: true });
   for (const file of [path, ...sources].filter((innerFile) => fileSystem.existsSync(innerFile)))
     fileSystem.cpSync(file, join(directory, basename(file)), { preserveTimestamps: true });
-  for (const old of fileSystem
-    .readdirSync(history)
-    .map((name) => join(history, name))
-    .sort((left, right) => fileSystem.statSync(right).mtimeMs - fileSystem.statSync(left).mtimeMs)
-    .slice(HISTORY_SIZE))
+  for (const old of getHistory(path).slice(HISTORY_SIZE))
     fileSystem.rmSync(old, { recursive: true, force: true });
 };
 
