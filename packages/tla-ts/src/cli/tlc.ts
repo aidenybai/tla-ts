@@ -70,10 +70,11 @@ import {
 } from "./tlc-output";
 import {
   createModuleLoader,
-  findModuleFile,
+  findModule,
   getInputPaths,
   getJavaPath,
   getToolsJar,
+  getJarUrl,
   getStandardModulesUrl,
   getTopLevelExitCode,
   printError,
@@ -87,7 +88,7 @@ import {
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
-import type { CompiledSpec } from "../compile";
+import { type CompiledSpec, markAcceptedCompiledSpec } from "../compile";
 import type { CompiledInput } from "./typescript";
 import type { EndlessInstance } from "../typescript/spec/instances";
 import {
@@ -166,12 +167,18 @@ const createFileDescriber = (
   };
   return (name: string, origin: SanyModuleOrigin) => {
     const fileName = `${name}.tla`;
+    const describeCopy = (url: string) =>
+      version === "1.7.4"
+        ? join(temporaryDirectory, fileName)
+        : `${join(libraryDirectory, fileName)} (${url}${fileName})`;
     if (origin === "file") {
-      return describeLocatedFile(
-        name === rootName
-          ? rootPath
-          : getLocatedPath(findModuleFile(directories, name) ?? specPath),
-      );
+      const found = name === rootName ? undefined : findModule(directories, java, name);
+      if (found?.kind === "JarEntry") return describeCopy(getJarUrl(found.jar));
+      return found?.kind === "ClassPathFile" && version === "1.7.4"
+        ? join(temporaryDirectory, fileName)
+        : describeLocatedFile(
+            name === rootName ? rootPath : getLocatedPath(found?.path ?? specPath),
+          );
     }
     if (version === "1.7.4") return join(temporaryDirectory, fileName);
     if (origin === "root file") {
@@ -179,8 +186,9 @@ const createFileDescriber = (
       const root = fileSystem.realpathSync(specPath);
       return `${join(directory, getTemporaryName(`${root} ${name}`), fileName)} (${rootPath})`;
     }
-    const copy = join(libraryDirectory, fileName);
-    return jar === undefined ? copy : `${copy} (${getStandardModulesUrl(jar)}${fileName})`;
+    return jar === undefined
+      ? join(libraryDirectory, fileName)
+      : describeCopy(getStandardModulesUrl(jar));
   };
 };
 
@@ -335,7 +343,7 @@ const checkSpec = async (
     ...java.libraries,
   ];
   const directories = [userDirectory, ...libraries];
-  const loadFile = createModuleLoader(directories);
+  const loadFile = createModuleLoader(directories, java);
   const loadModule = (name: string) => compiled?.loadModule(name) ?? loadFile(name);
   const missingTrace =
     version === "1.7.4"
@@ -576,6 +584,7 @@ const checkSpec = async (
           ? await import("../typescript/spec/worker-program")
           : undefined;
       const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
+        markAcceptedCompiledSpec(input.preparedModules, input.source, input.config);
         const learnedConfig = readConfig(input.config);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
@@ -590,6 +599,9 @@ const checkSpec = async (
           answerHost: input.answerHost,
         };
       };
+      if (compiled !== undefined) {
+        markAcceptedCompiledSpec(compiled.preparedModules, compiled.source, compiled.config);
+      }
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
       const options: CheckOptions & CliSettings = {
@@ -607,6 +619,7 @@ const checkSpec = async (
         natives,
         isLazyValueExpanded: args.isLazyValueExpanded,
         isViewPrinted: args.isViewPrinted,
+        isDiffTrace: args.isDiffTrace,
         dump,
         isTool: printer.isTool,
         isContinued: args.isContinued,

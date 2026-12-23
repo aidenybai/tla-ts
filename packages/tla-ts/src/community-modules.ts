@@ -21,7 +21,7 @@ import {
   FUNCTIONS_OPERATORS,
 } from "./community-sequences";
 import { costCoverage, type Coverage } from "./coverage";
-import { TlaEvaluationError, TlaModuleError } from "./errors";
+import { TlaEvaluationError, TlaModuleError, TlaNullPointerError } from "./errors";
 import type { Builtin, Context } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
 import { parseJavaInt } from "./java-string";
@@ -152,13 +152,13 @@ const getField = (record: FunctionValue, name: string) => {
 const getGraphElements = (graph: FunctionValue, name: string) => {
   const field = getField(graph, name);
   if (field === undefined) {
-    throw new TlaEvaluationError(
+    throw new TlaNullPointerError(
       'Cannot invoke "tlc2.value.impl.Value.toSetEnum()" because the return value of "tlc2.value.impl.RecordValue.select(tlc2.value.impl.Value)" is null',
     );
   }
   const set = toSetEnumeration(field);
   if (set === undefined) {
-    throw new TlaEvaluationError(
+    throw new TlaNullPointerError(
       'Cannot invoke "tlc2.value.impl.Value.normalize()" because the return value of "tlc2.value.impl.Value.toSetEnum()" is null',
     );
   }
@@ -502,7 +502,7 @@ interface LogEntry {
 const getHostLog = (logs: Map<string, HostLog>, host: Value) => {
   const log = logs.get(getValueKey(host));
   if (log === undefined) {
-    throw new TlaEvaluationError(
+    throw new TlaNullPointerError(
       'Cannot invoke "tlc2.value.impl.Value.compareTo(Object)" because the return value of "java.util.Map.get(Object)" is null',
     );
   }
@@ -606,7 +606,7 @@ const GRAPH_VIZ_OPERATORS: Builtin[] = [
       for (const edge of getGraphElements(record, "edge")) {
         const ends = getSequenceElements(edge);
         if (ends === undefined) {
-          throw new TlaEvaluationError('Cannot read field "elems" because "<local9>" is null');
+          throw new TlaNullPointerError('Cannot read field "elems" because "<local9>" is null');
         }
         if (ends.length < 2) {
           throw new TlaEvaluationError(

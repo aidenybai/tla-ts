@@ -640,7 +640,7 @@ export const getJavaOverrides = (
   }
   if (name === "_JsonTrace") return [createTraceStateOperator(runtime)];
   if (!hasSanyStandardModule(name, runtime.version)) return undefined;
-  const operators = getStandardOperators(name, print, runtime, files);
+  const operators = getStandardOperators(name, print, runtime, files, overriddenModules);
   return name === "Randomization" && operators
     ? [...operators, createRandomSubsetSet(runtime)]
     : operators;
@@ -663,6 +663,7 @@ export const getStandardOperators = (
   print: (text: string) => void,
   runtime: CheckerRuntime,
   files: FileSystem,
+  overriddenModules?: ReadonlySet<string>,
 ): Builtin[] | undefined => {
   switch (name) {
     case "Naturals":
@@ -680,7 +681,10 @@ export const getStandardOperators = (
     case "_Possible":
       return createPossibleOperators(print, runtime);
     case "Json":
-      return createJsonOperators(files);
+      return createJsonOperators(
+        files,
+        overriddenModules?.has(name) ? "tlc2.overrides.Json" : "tlc2.module.Json",
+      );
     case "Bags":
       return withJavaMethods("Bags", BAGS_OPERATORS);
     case "TLCExt":
