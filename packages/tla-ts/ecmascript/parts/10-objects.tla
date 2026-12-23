@@ -136,13 +136,18 @@ OrdinaryDefineOwnProperty(s, v, k, d) ==
       r == ValidateAndApply(o, k, o.ext, d, OrdinaryGetOwnProperty(o, k))
   IN Ok(SetO(s, v, r.o), Bool(r.ok))
 
-\* The exotic objects' internal methods, chosen by class. Each returns a result [s, c].
+\* The exotic objects' internal methods, chosen by class. Each returns a result [s, c]. Those of class
+\* "exotic" are the web's legacy platform objects, whose internal methods are built-ins.
 GetPrototypeOf(s, v) ==
-  IF O(s, v).class = "proxy" THEN ProxyGetPrototypeOf(s, v) ELSE Ok(s, O(s, v).proto)
+  LET class == O(s, v).class IN
+  CASE class = "proxy" -> ProxyGetPrototypeOf(s, v)
+    [] class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "proto">>, v, <<>>, Undefined)
+    [] OTHER -> Ok(s, O(s, v).proto)
 
 SetPrototypeOf(s, v, proto) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxySetPrototypeOf(s, v, proto)
+  ELSE IF o.class = "exotic" THEN CallBuiltin(s, v, <<"WebExotic", "setProto">>, v, <<proto>>, Undefined)
   ELSE IF SameValue(proto, o.proto) THEN Ok(s, True)
   ELSE IF ~o.ext \/ o.class = "immutableProto" THEN Ok(s, False)
   ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False)
@@ -161,7 +166,7 @@ IsExtensible(s, v) ==
 PreventExtensions(s, v) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxyPreventExtensions(s, v)
-  ELSE IF o.class = "typedArray" /\ ~IsFixedLengthTypedArray(s, v) THEN Ok(s, False)
+  ELSE IF o.class = "exotic" \/ (o.class = "typedArray" /\ ~IsFixedLengthTypedArray(s, v)) THEN Ok(s, False)
   ELSE Ok(SetO(s, v, [o EXCEPT !.ext = FALSE]), True)
 
 GetOwnProperty(s, v, k) ==
@@ -171,6 +176,7 @@ GetOwnProperty(s, v, k) ==
     [] o.class = "arguments" -> Ok(s, ArgumentsGetOwnProperty(s, v, k))
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> Ok(s, TypedArrayGetOwnProperty(s, v, k))
     [] o.class = "namespace" -> NamespaceGetOwnProperty(s, v, k)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "getOwn">>, v, <<k>>, Undefined)
     [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))
 
 DefineOwnProperty(s, v, k, d) ==
@@ -181,6 +187,7 @@ DefineOwnProperty(s, v, k, d) ==
     [] o.class = "arguments" -> ArgumentsDefineOwnProperty(s, v, k, d)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> TypedArrayDefineOwnProperty(s, v, k, d)
     [] o.class = "namespace" -> NamespaceDefineOwnProperty(s, v, k, d)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "define">>, v, <<k, d>>, Undefined)
     [] OTHER -> OrdinaryDefineOwnProperty(s, v, k, d)
 
 HasProperty(s, v, k) ==
@@ -217,8 +224,9 @@ OrdinaryGet(s, v, k, receiver) ==
     ELSE IF Val(p) = Null THEN Ok(p.s, Undefined)
     ELSE GetV(p.s, Val(p), k, receiver)
   ELSE IF IsDataDescriptor(d) THEN Ok(r.s, d.value)
-  ELSE IF d.get = Undefined THEN Ok(r.s, Undefined)
-  ELSE Call(r.s, d.get, receiver, <<>>)
+  ELSE IF d.get # Undefined THEN Call(r.s, d.get, receiver, <<>>)
+  ELSE IF O(s, v).class = "exotic" THEN CallBuiltin(r.s, v, <<"WebExotic", "unreadable">>, v, <<>>, Undefined)
+  ELSE Ok(r.s, Undefined)
 
 SetV(s, v, k, value, receiver) ==
   LET o == O(s, v) IN
@@ -226,6 +234,7 @@ SetV(s, v, k, value, receiver) ==
     [] o.class = "arguments" -> ArgumentsSet(s, v, k, value, receiver)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> TypedArraySet(s, v, k, value, receiver)
     [] o.class = "namespace" -> Ok(s, False)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "set">>, v, <<k, value, receiver>>, Undefined)
     [] OTHER -> OrdinarySet(s, v, k, value, receiver)
 
 OrdinarySet(s, v, k, value, receiver) ==
@@ -260,6 +269,7 @@ Delete(s, v, k) ==
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) ->
          Ok(s, Bool(~IsValidIntegerIndex(s, v, CanonicalIndex(k))))
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceDelete(s, v, k)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "delete">>, v, <<k>>, Undefined)
     [] OTHER -> OrdinaryDelete(s, v, k)
 
 OrdinaryDelete(s, v, k) ==
@@ -275,6 +285,7 @@ OwnPropertyKeys(s, v) ==
     [] o.class = "string" -> Ok(s, StringOwnPropertyKeys(o))
     [] o.class = "typedArray" -> Ok(s, TypedArrayOwnPropertyKeys(s, v))
     [] o.class = "namespace" -> NamespaceOwnPropertyKeys(s, v)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "keys">>, v, <<>>, Undefined)
     [] OTHER -> Ok(s, OwnKeysOf(o))
 
 \* V8 can't make an array longer than 2^27 dense while it holds at most 2^23 elements (js-objects.cc:5477).

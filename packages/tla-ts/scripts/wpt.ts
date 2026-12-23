@@ -1,0 +1,826 @@
+import { execFileSync, fork } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { isUtf8 } from "node:buffer";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+import { basename, extname, join, relative } from "node:path";
+import { TlaTypeScriptError } from "../src/errors";
+import { check } from "../src/parallel";
+import { compileToJsTla, type JsTlaSpec } from "../src/typescript/spec/compile";
+import { foldNames } from "../src/typescript/spec/library";
+import type { Page, PageResource } from "../src/typescript/spec/page";
+import { getScriptSteps, prepareRuntime, prepareWeb } from "../src/typescript/spec/prepare";
+import {
+  CONFORMANCE_DIRECTORY,
+  CORPORA_DIRECTORY,
+  getOption,
+  listFiles,
+  sortById,
+  writeLines,
+} from "./corpora";
+import { ScriptUsageError } from "./errors";
+
+interface Subtest {
+  name: string;
+  status: number;
+  message: string | null;
+}
+
+interface HarnessReport {
+  status: number;
+  message: string | null;
+  tests: Subtest[];
+}
+
+interface WptReport {
+  kind: "reported";
+  id: string;
+  report: HarnessReport;
+}
+
+type WptRun = WptReport | { kind: "stopped"; id: string; reason: string };
+
+const getOrigin = (id: string) =>
+  /\.https\./.test(id) ? "https://web-platform.test:8443" : "http://web-platform.test:8000";
+const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
+const STATUS_NAMES = ["PASS", "FAIL", "TIMEOUT", "NOTRUN", "PRECONDITION_FAILED"];
+
+const getGlobalScript = (isWindow: boolean) => `
+self.GLOBAL = {
+  isWindow: function() { return ${isWindow}; },
+  isWorker: function() { return ${!isWindow}; },
+  isShadowRealm: function() { return false; },
+};
+`;
+
+interface Variant {
+  scope: string;
+  suffix: string;
+  constructorName?: string;
+  isModule: boolean;
+}
+
+const VARIANTS: readonly Variant[] = [
+  { scope: "window", suffix: ".any.js", isModule: false },
+  { scope: "window-module", suffix: ".any.window-module.html", isModule: true },
+  {
+    scope: "dedicatedworker",
+    suffix: ".any.worker.html",
+    constructorName: "Worker",
+    isModule: false,
+  },
+  {
+    scope: "dedicatedworker-module",
+    suffix: ".any.worker-module.html",
+    constructorName: "Worker",
+    isModule: true,
+  },
+  {
+    scope: "sharedworker",
+    suffix: ".any.sharedworker.html",
+    constructorName: "SharedWorker",
+    isModule: false,
+  },
+  {
+    scope: "sharedworker-module",
+    suffix: ".any.sharedworker-module.html",
+    constructorName: "SharedWorker",
+    isModule: true,
+  },
+];
+
+const getVariant = (id: string) => VARIANTS.find((variant) => id.endsWith(variant.suffix));
+
+const WORKER_SCRIPT_RE = /\.any\.worker(-module)?\.js$/;
+
+const getTestFile = (id: string) => {
+  const variant = getVariant(id);
+  return variant === undefined
+    ? id.replace(/\.worker\.html$/, ".worker.js").replace(WORKER_SCRIPT_RE, ".any.js")
+    : `${id.slice(0, -variant.suffix.length)}.any.js`;
+};
+const REPORT_SCRIPT = `
+setup({ output: 0, timeout_multiplier: 1, explicit_timeout: false, debug: false, message_events: ["completion"] });
+const act = window.tlaUser;
+add_completion_callback(function(tests, status) {
+  window.__wptrunner_report = JSON.stringify({
+    status: status.status,
+    message: status.message,
+    tests: tests.map(function(test) {
+      return { name: test.name, status: test.status, message: test.message };
+    }),
+  });
+  act({ kind: "quit" });
+});
+`;
+const REPORT_STEPS = foldNames(
+  getScriptSteps(
+    `PrintT([report |-> ApplyTo(LAMBDA t : Val(Get(t.s, Intrinsic(t.s, "GlobalObject"), SV("__wptrunner_report"))), r)])`,
+  )
+    .replaceAll("InitialState", "WebInitialState")
+    .replace(
+      'IF r.c.type = "throw" THEN',
+      'IF r.c.type = "throw" /\\ Val(Get(r.s, Intrinsic(r.s, "GlobalObject"), SV("__wptrunner_report"))) = Undefined THEN',
+    ),
+);
+
+const EXPECTED_PATH = join(CONFORMANCE_DIRECTORY, "wpt.json");
+
+const root = getOption("--wpt") ?? join(CORPORA_DIRECTORY, "wpt");
+if (!existsSync(join(root, "resources/testharness.js"))) {
+  throw new ScriptUsageError(
+    `${root} has no web platform tests; run pnpm conformance:fetch, or name a checkout with --wpt`,
+  );
+}
+
+const REWRITES = new Map([["resources/WebIDLParser.js", "resources/webidl2/lib/webidl2.js"]]);
+
+const HOST = "web-platform.test";
+const PORTS = new Map([
+  ["http", ["8000", "8001"]],
+  ["https", ["8443", "8444"]],
+  ["ws", ["8666"]],
+  ["wss", ["8667"]],
+]);
+
+const getSubstitution = (expression: string, url: URL | undefined, path: string) => {
+  const variable = /^(?:\$(\w+)|(?:\$(\w+):)?uuid\(\))$/.exec(expression);
+  if (variable !== null) {
+    const digest = createHash("sha256")
+      .update(`${path} ${variable[1] ?? variable[2] ?? ""}`)
+      .digest("hex");
+    return digest.replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-8$4-$5");
+  }
+  const [name] = expression.split("[");
+  const keys = [...expression.matchAll(/\[([^\]]*)\]/g)].map((match) => match[1]);
+  if (name === "location" && url !== undefined) {
+    return new Map([
+      ["scheme", url.protocol.slice(0, -1)],
+      ["host", url.host],
+      ["hostname", url.hostname],
+      ["port", url.port],
+      ["server", url.origin],
+      ["path", url.pathname],
+      ["pathname", url.pathname],
+    ]).get(keys[0]);
+  }
+  if (name === "host") return HOST;
+  if (name === "ports") return PORTS.get(keys[0])?.[Number(keys[1])];
+  if (name === "domains") return `${keys[0] ?? ""}.${HOST}`.replace(/^\./, "");
+  if (name !== "hosts") return undefined;
+  const domain = keys[0] === "alt" ? `not-${HOST}` : HOST;
+  return `${keys[1] ?? ""}.${domain}`.replace(/^\./, "");
+};
+
+const readBytes = (path: string) => readFileSync(join(root, REWRITES.get(path) ?? path));
+
+const substitute = (source: string, path: string, url?: URL) =>
+  /\.sub\./.test(path)
+    ? source.replaceAll(
+        /\{\{([^}]+)\}\}/g,
+        (text, expression: string) => getSubstitution(expression, url, path) ?? text,
+      )
+    : source;
+
+const readSource = (path: string, charset = "utf-8", url?: URL) =>
+  substitute(new TextDecoder(charset).decode(readBytes(path)), path, url);
+
+const getMetadata = (text: string, key: string) =>
+  [...text.matchAll(/^\/\/\s*META:\s*(\w+)=(.*)$/gm)]
+    .filter((match) => match[1] === key)
+    .map((match) => match[2].trim());
+
+const MIME_TYPES = new Map([
+  [".css", "text/css"],
+  [".htm", "text/html"],
+  [".html", "text/html"],
+  [".idl", "text/plain"],
+  [".js", "text/javascript"],
+  [".json", "application/json"],
+  [".mjs", "text/javascript"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain"],
+  [".xhtml", "application/xhtml+xml"],
+  [".xml", "text/xml"],
+]);
+
+const BINARY_TYPES = new Map([
+  [".avif", "image/avif"],
+  [".bin", "application/octet-stream"],
+  [".bmp", "image/bmp"],
+  [".gif", "image/gif"],
+  [".ico", "image/x-icon"],
+  [".jpg", "image/jpeg"],
+  [".png", "image/png"],
+  [".webp", "image/webp"],
+]);
+
+const getWorkerScript = (path: string) => {
+  const isModule = WORKER_SCRIPT_RE.exec(path)?.[1] !== undefined;
+  const file = getTestFile(path);
+  const source = readSource(file);
+  return [
+    ...getMetadata(source, "title").map((title) => `self.META_TITLE = ${JSON.stringify(title)};`),
+    getGlobalScript(false),
+    ...["/resources/testharness.js", ...getMetadata(source, "script"), `/${file}`].map((script) =>
+      isModule ? `import ${JSON.stringify(script)};` : `importScripts(${JSON.stringify(script)});`,
+    ),
+    "done();",
+  ].join("\n");
+};
+
+const REPLACED_SCRIPTS = new Map([
+  ["resources/testharnessreport.js", REPORT_SCRIPT],
+  [
+    "resources/testdriver-vendor.js",
+    stripTypeScriptTypes(readFileSync(join(CONFORMANCE_DIRECTORY, "wpt-driver.ts"), "utf8")),
+  ],
+]);
+
+const suitePaths = existsSync(join(root, ".git"))
+  ? new Set(
+      execFileSync("git", ["-C", root, "ls-tree", "-r", "--name-only", "HEAD"], {
+        encoding: "utf8",
+        maxBuffer: 2 ** 26,
+      }).split("\n"),
+    )
+  : undefined;
+
+const isEncodingLabel = (label: string) => {
+  try {
+    return new TextDecoder(label).encoding !== "";
+  } catch {
+    return false;
+  }
+};
+
+const getCharset = (path: string, headers: readonly (readonly [string, string])[]) => {
+  const bytes = readBytes(path);
+  const start = bytes.toString("latin1", 0, 1024);
+  const type = headers.find((header) => header[0].toLowerCase() === "content-type")?.[1];
+  const mark = [
+    ["\xEF\xBB\xBF", "utf-8"],
+    ["\xFE\xFF", "utf-16be"],
+    ["\xFF\xFE", "utf-16le"],
+  ].find((pair) => start.startsWith(pair[0]))?.[1];
+  const isMarkup = /\.html?$/.test(path);
+  const declared = isMarkup
+    ? /<meta\b[^>]*\bcharset\s*=\s*["']?\s*([^\s"'/>;]+)/i.exec(
+        start.replaceAll(/<!--[^]*?-->/g, ""),
+      )?.[1]
+    : /^<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']+)/.exec(start)?.[1];
+  const label = mark ?? /charset="?([^\s";]+)/i.exec(type ?? "")?.[1] ?? declared;
+  const isKnown = label !== undefined && isEncodingLabel(label);
+  const name = isKnown ? label.toLowerCase() : isMarkup ? "windows-1252" : "utf-8";
+  return /^utf-?16/.test(name) && mark === undefined ? "utf-8" : name;
+};
+
+const readWholeResponse = (path: string, origin: string): PageResource => {
+  const text = readBytes(path).toString("latin1");
+  const [head, ...rest] = text.split(/\r?\n\r?\n/);
+  const [line, ...lines] = head.replace(/\r?\n$/, "").split(/\r?\n/);
+  const [, status, statusText] = /^\S+ +(\d+) *(.*)$/.exec(line) ?? [];
+  return {
+    url: `${origin}/${path}`,
+    type: "",
+    source: Buffer.from(rest.join("\n\n"), "latin1"),
+    status: Number(status ?? 0),
+    statusText,
+    headers: lines
+      .map((header) => /^([^:]*):(.*)$/.exec(header))
+      .filter((match) => match !== null)
+      .map((match): [string, string] => [match[1], match[2].replaceAll(/^[ \t]+|[ \t]+$/g, "")]),
+  };
+};
+
+const readHeaders = (path: string) => {
+  const file = [`${path}.headers`, `${path}.sub.headers`].find((name) =>
+    existsSync(join(root, name)),
+  );
+  return file === undefined
+    ? undefined
+    : [
+        ...readSource(file, "utf-8", new URL(`http://${HOST}:8000/${path}`)).matchAll(
+          /^([^:\n]+): *(.*)$/gm,
+        ),
+      ].map((match): [string, string] => [match[1], match[2].trim()]);
+};
+
+const readResource = (path: string, origin: string): PageResource[] => {
+  const extension = extname(path);
+  const binary = BINARY_TYPES.get(extension);
+  const type = binary ?? MIME_TYPES.get(extension);
+  const replaced = REPLACED_SCRIPTS.get(path);
+  if (extension === ".asis" && existsSync(join(root, path)))
+    return [readWholeResponse(path, origin)];
+  if (type === undefined) return [];
+  const url = `${origin}/${path}`;
+  if (WORKER_SCRIPT_RE.test(path) && existsSync(join(root, getTestFile(path)))) {
+    return [{ url, type, source: getWorkerScript(path), headers: readHeaders(getTestFile(path)) }];
+  }
+  if (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path))) {
+    return suitePaths === undefined || suitePaths.has(path)
+      ? []
+      : [{ url, type: "text/html", source: "", status: 404 }];
+  }
+  const headers = readHeaders(path);
+  if (binary !== undefined) return [{ url, type, source: readBytes(path), headers }];
+  if (replaced !== undefined) return [{ url, type, source: replaced }];
+  const isMarkup = /\.(?:html?|svg|xhtml|xml)$/.test(path);
+  if (!isMarkup && !isUtf8(readBytes(path)))
+    return [{ url, type, source: readBytes(path), headers }];
+  const charset = isMarkup ? getCharset(path, headers ?? []) : "utf-8";
+  const source = readSource(path, charset, isMarkup ? undefined : new URL(url));
+  return isMarkup && source.includes("{{location[")
+    ? [{ url, type, source: Buffer.from(source), headers }]
+    : [{ url, type, source, charset, headers }];
+};
+
+const SUBDOMAINS = ["", "www.", "www1.", "www2."];
+
+const getOtherOrigins = (origin: string) =>
+  [...PORTS]
+    .filter((entry) => entry[0].startsWith("http"))
+    .flatMap((entry) =>
+      SUBDOMAINS.flatMap((name) =>
+        [HOST, `not-${HOST}`].flatMap((host) =>
+          entry[1].map((port) => `${entry[0]}://${name}${host}:${port}`),
+        ),
+      ),
+    )
+    .filter((other) => other !== origin);
+
+const isPageUrl = (url: string, page: string) =>
+  URL.canParse(url) && new URL(url).origin === new URL(page).origin;
+
+const canNamePaths = (resource: PageResource) =>
+  /^text\/(?:css|html|javascript)$|xml$/.test(resource.type);
+
+const getAddresses = (name: string, url: string) => {
+  const names = /^[\w-]+\.\w+$/.test(name)
+    ? [name, `resources/${name}`, `../resources/${name}`]
+    : [name];
+  const addresses = names.map((address) => URL.parse(address, url)?.href ?? "");
+  const found = addresses.filter(
+    (address) => isPageUrl(address, url) && existsSync(join(root, new URL(address).pathname)),
+  );
+  return found.length === 0 ? addresses.slice(0, 1) : found;
+};
+
+const getNamedPaths = (text: string, url: string) =>
+  [
+    ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
+    ...text.matchAll(
+      /["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|js|json|mjs|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g,
+    ),
+    ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
+  ]
+    .flatMap((match) => getAddresses(match[1], url))
+    .filter((href) => isPageUrl(href, url))
+    .map((href) => new URL(href).pathname.slice(1));
+
+const getResources = (id: string, markup: string): PageResource[] => {
+  const origin = getOrigin(id);
+  const base = `${origin}/${id}`;
+  const resources = new Map<string, PageResource>();
+  const waiting = getNamedPaths(markup, base);
+  if (waiting.includes("resources/idlharness.js")) {
+    waiting.push(
+      ...[...readSource(getTestFile(id)).matchAll(/["']([\w.-]+)["']/g)].map(
+        (match) => `interfaces/${match[1]}.idl`,
+      ),
+    );
+  }
+  while (waiting.length > 0) {
+    const path = waiting.pop() ?? "";
+    if (resources.has(path)) continue;
+    for (const resource of readResource(path, origin)) {
+      resources.set(path, resource);
+      if (canNamePaths(resource) && !path.startsWith("resources/")) {
+        waiting.push(
+          ...getNamedPaths(
+            substitute(resource.source.toString(), path, new URL(resource.url)),
+            resource.type === "text/javascript" ? base : resource.url,
+          ),
+        );
+      }
+    }
+  }
+  return [...resources.values()];
+};
+
+const TREE_TESTS = "html/syntax/parsing/resources";
+
+const isTreeTest = (id: string) =>
+  id.startsWith(`${TREE_TESTS}/`) && id.endsWith(".dat") && !basename(id).startsWith("scripted_");
+
+const getTreeScript = (id: string) => {
+  const source = readSource(`${TREE_TESTS}/test.js`);
+  const getSource = (start: string, end: string) =>
+    source.slice(source.indexOf(start), source.indexOf(end));
+  return `
+${getSource("const NAMESPACES", "// Per-flavor runners.")}
+${getSource("function parseDat", "function printDiff").replace("scriptOff:", 'scriptOn: "script-on" in c, scriptOff:')}
+const getActual = (testCase) => {
+  if (testCase.fragment === undefined) {
+    return serializeTree(new DOMParser().parseFromString(testCase.data, "text/html"));
+  }
+  const owner = testCase.scriptOff ? document.implementation.createHTMLDocument("") : document;
+  const [prefix, local] = testCase.fragment.split(" ");
+  const container = local === undefined
+    ? owner.createElement(prefix)
+    : owner.createElementNS(NAMESPACES[prefix], prefix + ":" + local);
+  container.innerHTML = testCase.data;
+  return serializeTree(prefix === "template" ? container.content : container)
+    .replace(/^.*/, "#document");
+};
+for (const testCase of parseDat(${JSON.stringify(readSource(id))})) {
+  if (testCase.fragment === undefined && testCase.scriptOn) continue;
+  test(() => {
+    assert_equals(getActual(testCase), "#document\\n" + testCase.document);
+  }, JSON.stringify(testCase.data) + (testCase.fragment === undefined ? "" : " in " + testCase.fragment));
+}
+`;
+};
+
+const getWrapper = (
+  source: string,
+  globals: string,
+  scripts: readonly string[],
+  end: string,
+) => `<!doctype html>
+<meta charset=utf-8>
+${getMetadata(source, "title")
+  .map((title) => `<title>${title}</title>`)
+  .join("\n")}
+${globals}
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+${scripts.map((script) => `<script src="${script}"></script>`).join("\n")}
+<div id=log></div>
+${end}
+`;
+
+const isDocument = (id: string) => /\.(?:html?|svg|xhtml|xml)$/.test(id);
+
+const getPageCharset = (id: string) =>
+  isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8";
+
+const getMarkup = (id: string, query: string) => {
+  const file = getTestFile(id);
+  const source = readSource(file, getPageCharset(file));
+  const globals = `<script>${getGlobalScript(true)}</script>`;
+  if (isTreeTest(id)) return getWrapper("", globals, [], `<script>${getTreeScript(id)}</script>`);
+  if (extname(file) !== ".js") return source;
+  const variant = getVariant(id);
+  const constructorName = file.endsWith(".worker.js") ? "Worker" : variant?.constructorName;
+  if (constructorName !== undefined) {
+    const isModule = variant?.isModule === true;
+    const address = file.replace(/\.any\.js$/, `.any.worker${isModule ? "-module" : ""}.js`);
+    const options = isModule ? ', { type: "module" }' : "";
+    return getWrapper(
+      source,
+      "",
+      [],
+      `<script>fetch_tests_from_worker(new ${constructorName}("/${address}${query}"${options}));</script>`,
+    );
+  }
+  return getWrapper(
+    source,
+    variant?.isModule === true ? "" : globals,
+    getMetadata(source, "script"),
+    `<script ${variant?.isModule === true ? "type=module " : ""}src="/${file}"></script>`,
+  );
+};
+
+const SERVER_TEXT = [
+  "wpt-server.tla",
+  "wpt-server-xhr.tla",
+  "wpt-server-pages.tla",
+  "wpt-server-security.tla",
+  "wpt-server-sockets.tla",
+  "wpt-server-workers.tla",
+  "wpt-server-sources.tla",
+]
+  .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
+  .join("\n");
+
+const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\([^)]*\))? ==)/m).flatMap((text) => {
+  const head = /^(\w+)(?:\(([^)]*)\))? ==/.exec(text);
+  return head === null
+    ? []
+    : [
+        {
+          name: head[1],
+          arity: head[2]?.split(",").length ?? 0,
+          text: text.replaceAll(/^\\\*.*\n/gm, "").trimEnd(),
+        },
+      ];
+});
+
+const getPage = (address: string, learned: readonly PageResource[]): Page => {
+  const id = address.replace(/[?#].*$/, "");
+  const query = address.slice(id.length);
+  const source = getMarkup(id, query);
+  const origin = getOrigin(id);
+  const file = getTestFile(id);
+  const url = `${origin}/${id.replace(/\.(?:js|dat)$/, ".html")}${query}`;
+  const headers = readHeaders(file);
+  return {
+    url,
+    type: isDocument(file) ? MIME_TYPES.get(extname(file)) : undefined,
+    source,
+    charset: getPageCharset(file),
+    resources: [
+      ...learned,
+      ...getResources(id, source),
+      ...(headers === undefined
+        ? []
+        : isDocument(file)
+          ? readResource(file, origin)
+          : [{ url, type: "text/html", source, headers }]),
+    ],
+    origins: getOtherOrigins(origin),
+    hostMessage: "an engine's message",
+    server: [
+      ...SERVER,
+      {
+        name: "ServerOrigin",
+        arity: 0,
+        text: foldNames(`ServerOrigin == N(${JSON.stringify(origin)})`),
+      },
+    ],
+    timeOrigin: Date.UTC(2026, 0, 1),
+    randomSeed: 1,
+    userFunction: "tlaUser",
+  };
+};
+
+const getMissingResource = (reason: string, id: string): PageResource | undefined => {
+  const address = /a fetch of (\S+), which/.exec(reason)?.[1];
+  if (address === undefined) return undefined;
+  const pathname = new URL(address).pathname;
+  const path = decodeURIComponent(pathname.slice(1));
+  const file = join(root, path);
+  if (path.endsWith(".py")) return undefined;
+  const url = `${getOrigin(id)}${pathname}`;
+  const known = readResource(path, getOrigin(id)).at(0);
+  if (known !== undefined) return { ...known, url };
+  if (!existsSync(file) || !statSync(file).isFile()) {
+    return suitePaths === undefined || suitePaths.has(path)
+      ? undefined
+      : { url, type: "text/html", source: "", status: 404 };
+  }
+  const headers = readHeaders(path);
+  const type = headers?.find((header) => header[0].toLowerCase() === "content-type")?.[1];
+  return type === "text/javascript"
+    ? { url, type, source: readSource(path) }
+    : { url, type: type ?? "application/octet-stream", source: readBytes(path), headers };
+};
+
+const getPrintedText = (printed: string) =>
+  (printed.match(/\d+/g) ?? []).map((unit) => String.fromCharCode(Number(unit))).join("");
+
+const createRunner = () => {
+  const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
+  const web = prepareWeb(
+    {
+      dom: readFileSync(join(ECMASCRIPT_DIRECTORY, "DOM.tla"), "utf8"),
+      worker: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.tla"), "utf8"),
+      workerConfig: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.cfg"), "utf8"),
+    },
+    runtime,
+  );
+  const addWeb = (spec: JsTlaSpec): JsTlaSpec => ({
+    ...spec,
+    preparedModules: [...spec.preparedModules, ...web.modules],
+    learnKeys: (keys) => addWeb(spec.learnKeys(keys)),
+  });
+  const run = async (id: string, learned: readonly PageResource[]): Promise<WptRun> => {
+    try {
+      const spec = compileToJsTla("", "page.js", runtime, {
+        isModule: false,
+        model: {
+          steps: REPORT_STEPS,
+          entries: [],
+          extensions: ["ESDom", "ESWorker"],
+          reads: web.text,
+          web: { ...web.library, page: getPage(id, learned) },
+        },
+      });
+      const prints: string[] = [];
+      const result = await check({
+        ...addWeb(spec),
+        onPrint: (text) => {
+          prints.push(text);
+        },
+      });
+      const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
+      return printed === undefined || !printed.includes('type |-> "string"')
+        ? await retry(
+            id,
+            learned,
+            `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`,
+          )
+        : { kind: "reported", id, report: JSON.parse(getPrintedText(printed)) };
+    } catch (error) {
+      if (!(error instanceof TlaTypeScriptError)) throw error;
+      return { kind: "stopped", id, reason: error.message };
+    }
+  };
+  const retry = async (
+    id: string,
+    learned: readonly PageResource[],
+    reason: string,
+  ): Promise<WptRun> => {
+    const missing = getMissingResource(reason, id);
+    return missing === undefined || learned.some((resource) => resource.url === missing.url)
+      ? { kind: "stopped", id, reason }
+      : run(id, [...learned, missing]);
+  };
+  return (id: string) => run(id, []);
+};
+
+type WptRecord =
+  | { kind: "ran"; id: string; passed: number; failed: string[] }
+  | { kind: "stopped"; id: string; reason: string };
+
+const getDriverCommand = (run: WptReport) =>
+  run.report.tests
+    .map(
+      (test) =>
+        /([\w.]+)(?:\(\))? is not implemented by testdriver-vendor/.exec(test.message ?? "")?.[1],
+    )
+    .find((command) => command !== undefined);
+
+const getRecord = (run: WptRun): WptRecord => {
+  if (run.kind === "stopped") {
+    return { kind: "stopped", id: run.id, reason: getStopReason(run.reason) };
+  }
+  const command = getDriverCommand(run);
+  return command !== undefined
+    ? { kind: "stopped", id: run.id, reason: `the test needs testdriver's ${command}` }
+    : {
+        kind: "ran",
+        id: run.id,
+        passed: run.report.tests.filter((test) => test.status === 0).length,
+        failed: [
+          ...run.report.tests
+            .filter((test) => test.status !== 0)
+            .map((test) => `${STATUS_NAMES[test.status]} ${test.name}`),
+          ...(run.report.status === 0 ? [] : [`ERROR ${run.report.message ?? ""}`]),
+        ],
+      };
+};
+
+const getStopReason = (reason: string) =>
+  /tla-ts can't [^"]*/.exec(reason.replaceAll(/\s+/g, " "))?.[0].trim() ??
+  reason.replaceAll(/\s+/g, " ").slice(0, 200).trim();
+
+const isTest = (id: string) =>
+  /\.(?:any|window|worker)\.js$/.test(id) ||
+  isTreeTest(id) ||
+  (isDocument(id) &&
+    !/[-.](?:manual|ref)\.|(?:^|\/)(?:resources|support)\//.test(id) &&
+    readSource(id).includes("/resources/testharness.js"));
+
+const META_VARIANT_RE = /<meta\s+name=["']?variant["']?\s+content=["']([^"']*)["']/gi;
+
+const getQueries = (text: string, isScript: boolean) => {
+  const queries = isScript
+    ? getMetadata(text, "variant")
+    : [...text.matchAll(META_VARIANT_RE)].map((match) => match[1]);
+  return queries.length === 0 ? [""] : queries;
+};
+
+const getScopedIds = (file: string, text: string) => {
+  if (file.endsWith(".worker.js")) return [file.replace(/js$/, "html")];
+  if (!file.endsWith(".any.js")) return [file];
+  const scopes = (getMetadata(text, "global")[0] ?? "window,dedicatedworker")
+    .split(",")
+    .map((scope) => scope.trim())
+    .flatMap((scope) => (scope === "worker" ? ["dedicatedworker", "sharedworker"] : [scope]));
+  return VARIANTS.filter((variant) => scopes.includes(variant.scope)).map((variant) =>
+    file.replace(/\.any\.js$/, variant.suffix),
+  );
+};
+
+const getTestIds = (file: string) => {
+  const text = readFileSync(join(root, file), "utf8");
+  const queries = getQueries(text, extname(file) === ".js");
+  return getScopedIds(file, text).flatMap((id) => queries.map((query) => `${id}${query}`));
+};
+
+const report = (run: WptRun, record: WptRecord) => {
+  if (record.kind === "stopped") {
+    console.log(`STOP ${record.id} ${record.reason}`);
+    return;
+  }
+  const total = record.passed + record.failed.length;
+  console.log(
+    `${record.failed.length === 0 ? "PASS" : "FAIL"} ${record.id} ${record.passed}/${total}`,
+  );
+  if (run.kind === "stopped") return;
+  for (const test of run.report.tests) {
+    if (test.status !== 0) {
+      console.log(`  ${STATUS_NAMES[test.status]} ${test.name}: ${test.message ?? ""}`);
+    }
+  }
+};
+
+const isWorse = (expected: WptRecord, actual: WptRecord) =>
+  expected.kind === "ran" &&
+  (actual.kind === "stopped" ||
+    actual.passed < expected.passed ||
+    actual.failed.some((name) => !expected.failed.includes(name)));
+
+const runWorker = async (queue: string[], onRun: (run: WptRun) => void) => {
+  const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"], {
+    env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "1", TZ: "UTC" },
+  });
+  let current: string | undefined;
+  const sendNext = () => {
+    current = queue.shift();
+    if (current === undefined) worker.disconnect();
+    else worker.send(current);
+  };
+  worker.on("message", (run: WptRun) => {
+    onRun(run);
+    sendNext();
+  });
+  sendNext();
+  const [code, signal] = await once(worker, "exit");
+  if (current !== undefined) {
+    onRun({ kind: "stopped", id: current, reason: `the worker died with ${signal ?? code}` });
+  }
+};
+
+const runFiles = async (ids: readonly string[], jobs: number) => {
+  const queue = [...ids];
+  const records: WptRecord[] = [];
+  await Promise.all(
+    Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+      while (queue.length > 0) {
+        await runWorker(queue, (run) => {
+          const record = getRecord(run);
+          records.push(record);
+          report(run, record);
+        });
+      }
+    }),
+  );
+  return sortById(records);
+};
+
+const isTentative = (id: string) => /[./]tentative([./]|$)/.test(id);
+
+if (process.argv.includes("--worker")) {
+  const runTest = createRunner();
+  process.on("message", (id: string) => {
+    void runTest(id).then((run) => process.send?.(run));
+  });
+} else {
+  const values = new Set([getOption("--wpt"), getOption("--jobs")]);
+  const prefixes = process.argv
+    .slice(2)
+    .filter((argument) => !argument.startsWith("--") && !values.has(argument));
+  const ids = listFiles(root)
+    .map((path) => relative(root, path))
+    .filter(isTest)
+    .flatMap(getTestIds)
+    .filter((id) =>
+      prefixes.length === 0
+        ? !isTentative(id)
+        : prefixes.some(
+            (prefix) => id.startsWith(prefix) && (!isTentative(id) || isTentative(prefix)),
+          ),
+    );
+  const records = await runFiles(ids, Number(getOption("--jobs") ?? 4));
+  const known: WptRecord[] = existsSync(EXPECTED_PATH)
+    ? JSON.parse(readFileSync(EXPECTED_PATH, "utf8"))
+    : [];
+  const expected = new Map(known.map((record) => [record.id, record]));
+  const passed = records.reduce(
+    (sum, record) => sum + (record.kind === "ran" ? record.passed : 0),
+    0,
+  );
+  const failed = records.reduce(
+    (sum, record) => sum + (record.kind === "ran" ? record.failed.length : 0),
+    0,
+  );
+  const stopped = records.filter((record) => record.kind === "stopped").length;
+  console.log(
+    `${passed} subtests pass and ${failed} fail in ${records.length - stopped} files; ${stopped} files stop`,
+  );
+  if (process.argv.includes("--record")) {
+    for (const record of records) expected.set(record.id, record);
+    writeLines(EXPECTED_PATH, sortById([...expected.values()]));
+  }
+  const worse = records.filter((record) => {
+    const before = expected.get(record.id);
+    return before !== undefined && isWorse(before, record);
+  });
+  for (const record of worse) console.error(`WORSE ${record.id}`);
+  process.exitCode = worse.length > 0 ? 1 : 0;
+}

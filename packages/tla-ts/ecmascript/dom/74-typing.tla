@@ -1,0 +1,155 @@
+\* What a user types into text controls (HTML §4.10.5.5, §4.10.18 and Input Events §5). A control that a user edits keeps the text as typed in
+\* its slot typed, since a number's value has no text that isn't a number, and the value from before the edit in wasValue.
+EditIsText(s, node) ==
+  IF WebIsHtml(s, node, {N("textarea")}) THEN TRUE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("number")} ELSE FALSE
+EditTextOf(s, node) ==
+  LET value == WebTextOf(s, node)
+      typed == WebSlotOr(s, node, "typed", Absent)
+  IN IF WebIsHtml(s, node, {N("textarea")}) \/ typed = Absent THEN value ELSE IF WebSanitize(s, node, WebInputType(s, node), typed) = value THEN typed ELSE value
+EditRange(s, node) ==
+  LET kept == WebSlotOr(s, node, "selection", [start |-> 0, end |-> 0, direction |-> "none"])
+      size == Len(EditTextOf(s, node))
+  IN [kept EXCEPT !.start = WebFewer(@, size), !.end = WebFewer(@, size)]
+\* Tells of a selection that a user changed.
+EditSelectAs(s, node, range) ==
+  LET set == SetSlots(s, node, [selection |-> range])
+      s1 == WebAddTimer(SetSlots(set, node, [isChanging |-> TRUE]), NumFromInt(0), [kind |-> "selectionChanged", element |-> node]).s
+      s2 == IF range.start = range.end \/ ~WebCanSelect(s, node) THEN s1 ELSE WebAddTimer(s1, NumFromInt(0), [kind |-> "event", target |-> node, iface |-> "Event", type |-> N("select"), init |-> [bubbles |-> True]]).s
+  IN IF range = EditRange(s, node) THEN set ELSE IF WebFlag(s, node, "isChanging") THEN set ELSE s2
+EditSelect(s, node, from, to) == EditSelectAs(s, node, [start |-> from, end |-> to, direction |-> "none"])
+\* Moves the caret, which leaves the other end of the selection where it is when the move extends it.
+EditCaretTo(s, node, at, isExtending) ==
+  LET now == EditRange(s, node)
+      anchor == IF now.direction = "backward" THEN now.end ELSE now.start
+  IN EditSelectAs(s, node, IF ~isExtending THEN [start |-> at, end |-> at, direction |-> "none"] ELSE IF at < anchor THEN [start |-> at, end |-> anchor, direction |-> "backward"] ELSE [start |-> anchor, end |-> at, direction |-> "forward"])
+EditTell(s, node, isChange) ==
+  LET told == WebFireWith(s, node, "Event", N("input"), [bubbles |-> True, composed |-> True]).s IN
+  IF isChange THEN WebFireWith(SetSlots(told, node, [isJudged |-> TRUE]), node, "Event", N("change"), [bubbles |-> True]).s ELSE told
+EditFire(s, target, type, kind, data) ==
+  WebFireWith(s, target, "InputEvent", type, [inputType |-> Str(kind), data |-> IF data = Absent THEN Null ELSE Str(data), view |-> WebWindowAt(s, WebPageOfNode(s, target)), bubbles |-> True, cancelable |-> Bool(type = N("beforeinput")), composed |-> True])
+\* Asks a page whether an edit may be, with the obsolete event textInput for what is a text (UI Events §3.7 and its Text Event).
+EditAsk(s, target, kind, data, text) ==
+  LET before == EditFire(s, target, N("beforeinput"), kind, data)
+      isTold == text # Absent
+      told == WebFireWith(before.s, target, "TextEvent", N("textInput"), [data |-> Str(text), view |-> WebWindowAt(s, WebPageOfNode(s, target)), bubbles |-> True, cancelable |-> True, composed |-> True])
+  IN IF Val(before) = False \/ ~isTold THEN before ELSE told
+EditPut(s, node, start, end, units) ==
+  LET old == EditTextOf(s, node)
+      text == SubSeq(old, 1, start) \o units \o SubSeq(old, end + 1, Len(old))
+      isArea == WebIsHtml(s, node, {N("textarea")})
+      value == IF isArea THEN text ELSE WebSanitize(s, node, WebInputType(s, node), text)
+      caret == start + Len(units)
+      was == WebSlotOr(s, node, "wasValue", Absent)
+  IN EditCaretTo(SetSlots(s, node, [value |-> value, isDirty |-> TRUE, wasValue |-> IF was = Absent THEN WebTextOf(s, node) ELSE was, typed |-> IF isArea THEN Absent ELSE text]), node, caret, FALSE)
+\* What of a text still fits in a control.
+EditFitting(s, node, units) ==
+  LET most == WebParseInteger(WebAttrOf(s, node, N("maxlength")))
+      now == EditRange(s, node)
+      room == NumToInt(most) - (Len(EditTextOf(s, node)) - (now.end - now.start))
+      plain == IF WebIsHtml(s, node, {N("textarea")}) THEN units ELSE WebDropNewlines(units)
+      kept == IF ~WebIsHtml(s, node, {N("input")}) THEN plain ELSE IF WebInputType(s, node) = N("number") THEN SelectSeq(plain, LAMBDA unit : unit \in 48..57 \cup {43, 45, 46, 69, 101}) ELSE plain
+      isFree == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) = N("number") ELSE FALSE
+  IN IF most = Absent \/ isFree THEN kept ELSE IF NumLess(most, PosZero) \/ Len(kept) <= room THEN kept ELSE SubSeq(kept, 1, LayoutMax(0, room))
+EditInsert(s, node, kind, data, units) ==
+  LET asked == EditAsk(s, node, kind, data, IF kind = N("insertLineBreak") THEN IF WebIsHtml(s, node, {N("textarea")}) THEN <<10>> ELSE Absent ELSE data)
+      now == EditRange(asked.s, node)
+      fitting == EditFitting(asked.s, node, units)
+      put == EditPut(asked.s, node, now.start, now.end, fitting)
+  IN IF Val(asked) = False \/ WebFocusedOf(asked.s, node) # node THEN asked.s
+     ELSE IF fitting = <<>> /\ now.start = now.end THEN asked.s ELSE EditFire(put, node, N("input"), kind, data).s
+EditDelete(s, node, isBack, isWordAsked) ==
+  LET isWord == isWordAsked /\ EditRange(s, node).start = EditRange(s, node).end
+      kind == N("delete") \o (IF isWord THEN N("Word") ELSE N("Content")) \o (IF isBack THEN N("Backward") ELSE N("Forward"))
+      asked == EditAsk(s, node, kind, Absent, Absent)
+      now == EditRange(asked.s, node)
+      units == EditTextOf(asked.s, node)
+      isOne == now.start = now.end
+      from == IF isOne /\ isBack THEN EditBeside(units, now.start, FALSE, isWord) ELSE now.start
+      to == IF isOne /\ ~isBack THEN EditBeside(units, now.end, TRUE, isWord) ELSE now.end
+  IN IF Val(asked) = False \/ from = to \/ WebFocusedOf(asked.s, node) # node THEN asked.s ELSE EditFire(EditPut(asked.s, node, from, to, <<>>), node, N("input"), kind, Absent).s
+\* The offset that a caret's step from another leads to, by a character or a word.
+EditIsWord(unit) == unit \in 48..57 \cup 65..90 \cup 97..122 \cup {95} \/ unit > 127
+EditBeside(units, at, isForward, isWord) ==
+  LET size == Len(units)
+      Blank(i) == ~EditIsWord(units[i])
+      starts == {i \in 0..(at - 1) : ~Blank(i + 1) /\ (IF i = 0 THEN TRUE ELSE Blank(i))}
+      ends == {i \in (at + 1)..size : ~Blank(i) /\ (IF i = size THEN TRUE ELSE Blank(i + 1))}
+      isPair == IF isForward THEN FetchAt(units, at + 1, 1) # <<>> /\ (IF at < size THEN units[at + 1] \in 55296..56319 ELSE FALSE) /\ at + 2 <= size ELSE at >= 2 /\ (IF at >= 1 THEN units[at] \in 56320..57343 ELSE FALSE)
+  IN IF isForward THEN IF at >= size THEN size ELSE IF isWord THEN IF ends = {} THEN size ELSE CHOOSE i \in ends : \A k \in ends : i <= k ELSE at + (IF isPair THEN 2 ELSE 1)
+     ELSE IF at <= 0 THEN 0 ELSE IF isWord THEN IF starts = {} THEN 0 ELSE CHOOSE i \in starts : \A k \in starts : i >= k ELSE at - (IF isPair THEN 2 ELSE 1)
+\* The offset a line above or below another, at the same column.
+EditByLine(units, at, isDown) ==
+  LET before == SubSeq(units, 1, at)
+      breaks == {i \in DOMAIN units : units[i] = 10}
+      Latest(set) == IF set = {} THEN 0 ELSE CHOOSE i \in set : \A k \in set : i >= k
+      Next(from) == LET set == {i \in breaks : i > from} IN IF set = {} THEN Len(units) + 1 ELSE CHOOSE i \in set : \A k \in set : i <= k
+      start == Latest({i \in breaks : i <= at})
+      column == at - start
+      end == Next(at)
+      upper == Latest({i \in breaks : i < start})
+  IN IF isDown THEN IF end > Len(units) THEN Len(units) ELSE WebFewer(end + column, Next(end) - 1) ELSE IF start = 0 THEN 0 ELSE WebFewer(upper + column, start - 1)
+EditKey(s, node, name, units, modifiers) ==
+  LET now == EditRange(s, node)
+      text == EditTextOf(s, node)
+      isArea == WebIsHtml(s, node, {N("textarea")})
+      isNumber == ~isArea /\ (IF isArea THEN FALSE ELSE WebInputType(s, node) = N("number"))
+      isWord == modifiers.ctrlKey = True \/ modifiers.altKey = True
+      isShifted == modifiers.shiftKey = True
+      isPlain == modifiers.ctrlKey = False /\ modifiers.metaKey = False
+      focus == IF now.direction = "backward" THEN now.start ELSE now.end
+      isRange == now.start # now.end
+      lineStart == LET breaks == {i \in DOMAIN text : text[i] = 10 /\ i <= focus} IN IF breaks = {} THEN 0 ELSE CHOOSE i \in breaks : \A k \in breaks : i >= k
+      lineEnd == WebFirstOf(text, {10}, focus + 1) - 1
+      Go(at) == EditCaretTo(s, node, at, isShifted)
+      Sideways(isForward) == IF isRange /\ ~isShifted /\ ~isWord THEN Go(IF isForward THEN now.end ELSE now.start) ELSE Go(EditBeside(text, focus, isForward, isWord))
+      isMutable == WebIsMutable(s, node)
+  IN CASE name = N("ArrowLeft") -> Sideways(FALSE) [] name = N("ArrowRight") -> Sideways(TRUE)
+       [] name \in {N("ArrowUp"), N("ArrowDown")} -> IF isNumber THEN IF isMutable THEN EditSteps(s, node, name = N("ArrowUp")) ELSE s ELSE IF isArea THEN Go(EditByLine(text, focus, name = N("ArrowDown"))) ELSE Go(IF name = N("ArrowUp") THEN 0 ELSE Len(text))
+       [] name = N("Home") -> Go(IF isWord THEN 0 ELSE lineStart) [] name = N("End") -> Go(IF isWord THEN Len(text) ELSE lineEnd)
+       [] WebLower(name) = N("a") /\ ~isPlain -> EditSelect(s, node, 0, Len(text))
+       [] ~isMutable -> IF name = N("Enter") /\ ~isArea THEN KeySubmits(s, node) ELSE s
+       [] name = N("Backspace") -> EditDelete(s, node, TRUE, isWord) [] name = N("Delete") -> EditDelete(s, node, FALSE, isWord)
+       [] name = N("Enter") ->
+            LET put == EditInsert(s, node, N("insertLineBreak"), Absent, IF isArea THEN <<10>> ELSE <<>>)
+                asked == EditFire(s, node, N("beforeinput"), N("insertLineBreak"), Absent)
+            IN IF isArea THEN put ELSE IF Val(asked) = False THEN asked.s ELSE KeySubmits(asked.s, node)
+       [] KeyIsPrinted(units) /\ isPlain -> EditInsert(s, node, N("insertText"), name, name)
+       [] OTHER -> s
+EditSteps(s, node, isUp) ==
+  LET units == WebTextOf(s, node)
+      asked == IF WebInputType(s, node) = N("number") THEN EditAsk(s, node, N("insertReplacementText"), Absent, Absent) ELSE Ok(s, True)
+      isAny == WebStepOf(asked.s, node) = Absent
+      stepped == WebStepBy(SetSlots(asked.s, node, [typed |-> Absent]), node, IntV(1), isUp)
+  IN IF Val(asked) = False \/ isAny \/ ~WebIsConnected(asked.s, node) \/ WebIsDisabled(asked.s, node) THEN asked.s ELSE IF WebTextOf(stepped.s, node) = units THEN stepped.s ELSE EditTell(stepped.s, node, TRUE)
+\* The change event of a control that its user edited, when the focus leaves it or a key submits its form.
+WebChangeOnBlur(s, element) ==
+  LET was == IF WebIsHtml(s, element, {N("input"), N("textarea")}) THEN WebSlotOr(s, element, "wasValue", Absent) ELSE Absent
+      s1 == SetSlots(s, element, [wasValue |-> Absent, isJudged |-> TRUE])
+  IN IF was = Absent THEN s ELSE IF was = WebTextOf(s, element) THEN SetSlots(s, element, [wasValue |-> Absent]) ELSE WebFireWith(s1, element, "Event", N("change"), [bubbles |-> True]).s
+
+\* Typing in an editing host, as far as it stays in one text (execCommand §4).
+EditHosted(s, host, name, isShifted, isWordAsked) ==
+  LET isWord == isWordAsked /\ (IF WebPage(s).selected = Null THEN TRUE ELSE WebIsCollapsed(s, WebPage(s).selected))
+      kind == CASE name = N("Backspace") -> IF isWord THEN N("deleteWordBackward") ELSE N("deleteContentBackward") [] name = N("Delete") -> IF isWord THEN N("deleteWordForward") ELSE N("deleteContentForward") [] name = N("Enter") -> IF isShifted THEN N("insertLineBreak") ELSE N("insertParagraph") [] OTHER -> N("insertText")
+      isInsert == kind = N("insertText")
+      asked == EditAsk(s, host, kind, IF isInsert THEN name ELSE Absent, IF isInsert THEN name ELSE IF name = N("Enter") THEN <<10>> ELSE Absent)
+      range == WebPage(asked.s).selected
+      slots == O(asked.s, range).slots
+      isBare == IF range = Null THEN TRUE ELSE ~WebIsIncludingAncestor(asked.s, host, slots.start.node) \/ ~WebIsIncludingAncestor(asked.s, host, slots.end.node)
+      placed == IF isBare THEN Selection_collapse(WebSelection(asked.s).s, Val(WebSelection(asked.s)), <<host, IntV(0)>>).s ELSE asked.s
+      cleared == IF isBare \/ slots.start = slots.end THEN placed ELSE Range_deleteContents(placed, range, <<>>).s
+      now == WebPage(cleared).selected
+      point == O(cleared, now).slots.start
+      isText == WebIs(cleared, point.node, "Text")
+      units == IF isText THEN O(cleared, point.node).slots.data ELSE <<>>
+      At(state, node, offset) == LET selection == WebSelection(state) IN Selection_collapse(selection.s, Val(selection), <<node, IntV(offset)>>).s
+      made == WebNewText(cleared, O(cleared, host).slots.doc, name)
+      kids == WebChildren(cleared, point.node)
+      inserted == IF isText THEN At(WebReplaceData(cleared, point.node, point.offset, 0, name).s, point.node, point.offset + Len(name))
+                  ELSE At(WebInsert(made.s, made.v, point.node, IF point.offset < Len(kids) THEN kids[point.offset + 1] ELSE Null), made.v, Len(name))
+      isRange == ~isBare /\ (IF isBare THEN FALSE ELSE slots.start # slots.end)
+      from == IF name = N("Backspace") THEN EditBeside(units, point.offset, FALSE, isWord) ELSE point.offset
+      to == IF name = N("Delete") THEN EditBeside(units, point.offset, TRUE, isWord) ELSE point.offset
+      dropped == At(WebReplaceData(cleared, point.node, from, to - from, <<>>).s, point.node, from)
+      edited == IF isInsert THEN inserted ELSE IF isRange THEN cleared ELSE IF ~isText \/ from = to THEN IF WebChildText(cleared, host) = <<>> THEN cleared ELSE WebStopWhere("an edit across the texts of an editing host") ELSE dropped
+  IN IF Val(asked) = False THEN asked.s ELSE IF name = N("Enter") THEN WebStopWhere("a new paragraph in an editing host") ELSE EditFire(edited, host, N("input"), kind, IF isInsert THEN name ELSE Absent).s

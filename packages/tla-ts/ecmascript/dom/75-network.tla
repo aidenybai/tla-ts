@@ -1,0 +1,333 @@
+\* The network that a page's requests go to (Fetch §4), whose server is the page's host. A request is a record of
+\* urls (its URL list), method, list (its headers), body (its octets, or Absent), hasSource (whether the body can be sent
+\* again), mode, credentials, cache, redirect, referrer, policy, destination and integrity (all code units), origin (a URL),
+\* taint, and count (its redirects). A response is [kind |-> "error"] or a record of kind, status, text, list, bytes and
+\* urls. Each step gives [s, r].
+NetFail(s) == [s |-> s, r |-> [kind |-> "error"]]
+\* A response's rest is Absent, or what of its body comes after its headers: parts, each [at, bytes] with a time in
+\* milliseconds; end, [at, kind] with the kind "close", "error" or "never"; and gone, what the server keeps, as a list of
+\* <<token, value>>, when the page gives up.
+NetGive(s, kind, status, text, list, bytes, urls) == [s |-> s, r |-> [kind |-> kind, status |-> status, text |-> text, list |-> list, bytes |-> bytes, urls |-> urls, rest |-> Absent, isUntimed |-> FALSE]]
+NetGone(s, rest) ==
+  IF rest = Absent THEN s
+  ELSE LET tokens == {rest.gone[i][1] : i \in DOMAIN rest.gone} IN IF tokens = {} THEN s ELSE SetWebState(s, [hostStore |-> SelectSeq(WebState(s).hostStore, LAMBDA x : x[1] \notin tokens) \o rest.gone])
+NetUrl(q) == q.urls[Len(q.urls)]
+NetIsHttp(url) == url.scheme \in {N("http"), N("https")}
+NetIsSame(one, other) == WebWriteOrigin(one) # N("null") /\ WebWriteOrigin(one) = WebWriteOrigin(other)
+NetIsSafeOrigin(url) == url.scheme \in {N("https"), N("wss"), N("file")} \/ WebUrlPart(url.host) \in {N("localhost"), N("127.0.0.1"), N("[::1]")}
+\* The names or values of a header's list (§2.2.2), Absent for none.
+NetTokens(list, name) ==
+  LET text == FetchGet(list, name) IN IF text = Absent THEN Absent ELSE SelectSeq(FetchSplit(text, 1, 1, <<>>), LAMBDA x : x # <<>>)
+NetAreTokens(tokens) == tokens = Absent \/ \A i \in DOMAIN tokens : MimeIsToken(tokens[i])
+
+\* Referrer Policy §8.
+NetPolicies ==
+  {N("no-referrer"), N("no-referrer-when-downgrade"), N("same-origin"), N("origin"), N("strict-origin"), N("origin-when-cross-origin"), N("strict-origin-when-cross-origin"), N("unsafe-url")}
+NetPolicyIn(tokens, old) == LET known == SelectSeq(tokens, LAMBDA x : WebLower(x) \in NetPolicies) IN IF known = <<>> THEN old ELSE WebLower(known[Len(known)])
+NetMetaPolicy(units) ==
+  LET lower == WebLower(MimeTrim(units)) IN
+  CASE lower \in NetPolicies -> lower
+    [] lower = N("never") -> N("no-referrer") [] lower = N("default") -> N("strict-origin-when-cross-origin")
+    [] lower = N("always") -> N("unsafe-url") [] lower = N("origin-when-crossorigin") -> N("origin-when-cross-origin") [] OTHER -> <<>>
+NetPagePolicy(s) ==
+  LET IsPolicy(node) == WebIsHtml(s, node, {N("meta")}) /\ WebLower(WebAttrOf(s, node, N("name"))) = N("referrer") /\ NetMetaPolicy(WebAttrOf(s, node, N("content"))) # <<>>
+      found == SelectSeq(WebInclusiveDescendants(s, WebPage(s).document), IsPolicy)
+      page == WebResourceOf(WebPageUrl(s))
+      sent == NetTokens(IF page = Absent THEN <<>> ELSE page.list, N("referrer-policy"))
+      policy == IF sent = Absent THEN N("strict-origin-when-cross-origin") ELSE NetPolicyIn(sent, N("strict-origin-when-cross-origin"))
+  IN IF found = <<>> THEN policy ELSE NetMetaPolicy(WebAttrOf(s, found[Len(found)], N("content")))
+\* The referrer that a request sends, as code units, <<>> for none.
+NetReferrer(s, q, url) ==
+  LET from == IF q.referrer = N("about:client") THEN WebOriginUrl(s) ELSE WebParseUrl(q.referrer, Empty).url
+      bare == [from EXCEPT !.username = <<>>, !.password = <<>>, !.fragment = Empty]
+      whole == WebWriteUrl(bare)
+      origin == WebWriteOrigin(from) \o <<47>>
+      full == IF Len(whole) > 4096 THEN origin ELSE whole
+      isSame == NetIsSame(from, url)
+      isDowngrade == NetIsSafeOrigin(from) /\ ~NetIsSafeOrigin(url)
+  IN IF q.referrer = <<>> \/ q.policy = N("no-referrer") THEN <<>>
+     ELSE IF ~NetIsHttp(from) THEN <<>>
+     ELSE CASE q.policy = N("unsafe-url") -> full
+            [] q.policy = N("origin") -> origin
+            [] q.policy = N("strict-origin") -> IF isDowngrade THEN <<>> ELSE origin
+            [] q.policy = N("same-origin") -> IF isSame THEN full ELSE <<>>
+            [] q.policy = N("origin-when-cross-origin") -> IF isSame THEN full ELSE origin
+            [] q.policy = N("no-referrer-when-downgrade") -> IF isDowngrade THEN <<>> ELSE full
+            [] OTHER -> IF isSame THEN full ELSE IF isDowngrade THEN <<>> ELSE origin
+
+\* Main fetch (§4.1), of which NetFetch is the steps for a request's first URL.
+\* The response's timing is what Resource Timing shows of it.
+\* Asks for a task's plan again later, where the server holds its answer back.
+NetHold(s, task) == LET waited == WebFieldOr(task.plan, "waited", 0) + 500 IN WebAddTimer(s, NumFromInt(500), [task EXCEPT !.plan = [waited |-> waited] @@ @]).s
+NetFetch(s, q) ==
+  LET got == NetVerified(NetMain(s, q), q)
+      mime == FetchMime(got.r.list)
+      timing == [isShared |-> ~got.r.isUntimed, status |-> got.r.status, size |-> Len(got.r.bytes), content |-> IF mime = Absent THEN <<>> ELSE MimeEssence(mime), server |-> FetchGet(got.r.list, N("server-timing"))]
+  IN [got EXCEPT !.r = IF @.kind = "error" THEN @ ELSE [timing |-> timing, inner |-> [list |-> got.r.list, bytes |-> got.r.bytes, urls |-> got.r.urls]] @@ NetFiltered(q, @)]
+\* A response whose body matches the request's integrity metadata, which takes the whole body.
+NetVerified(got, q) ==
+  LET rest == IF got.r.kind = "error" THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)
+      bytes == IF rest = Absent THEN got.r.bytes ELSE got.r.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
+      s1 == IF rest = Absent THEN got.s ELSE SetWebState(got.s, [netDelay |-> WebState(got.s).netDelay + rest.end.at])
+      isBroken == IF rest = Absent THEN FALSE ELSE rest.end.kind # "close"
+  IN IF got.r.kind = "error" \/ IntegrityItems(q.integrity) = <<>> THEN got
+     ELSE IF isBroken \/ got.r.kind \in {"opaque", "opaqueredirect"} THEN NetFail(s1) ELSE IF ~IntegrityIsMet(q.integrity, bytes) THEN NetFail(s1)
+     ELSE [s |-> s1, r |-> IF rest = Absent THEN got.r ELSE [got.r EXCEPT !.bytes = bytes, !.rest = Absent]]
+NetFiltered(q, r) ==
+  LET exposed == LET tokens == NetTokens(r.list, N("access-control-expose-headers")) IN IF tokens = Absent \/ ~NetAreTokens(tokens) THEN <<>> ELSE tokens
+      isAll == q.credentials # N("include") /\ <<42>> \in Range(exposed)
+      names == {WebLower(exposed[i]) : i \in DOMAIN exposed}
+               \cup {N("cache-control"), N("content-language"), N("content-length"), N("content-type"), N("expires"), N("last-modified"), N("pragma")}
+      IsOpen(x) == WebLower(x[1]) \notin {N("set-cookie"), N("set-cookie2")} /\ (r.kind # "cors" \/ isAll \/ WebLower(x[1]) \in names)
+      isEmpty == q.method = N("HEAD") \/ r.status \in {101, 103, 204, 205, 304}
+  IN IF r.kind \in {"opaque", "opaqueredirect"} THEN [r EXCEPT !.status = 0, !.text = <<>>, !.list = <<>>, !.bytes = Absent, !.urls = IF r.kind = "opaque" THEN <<>> ELSE @]
+     ELSE [r EXCEPT !.list = SelectSeq(@, IsOpen), !.bytes = IF isEmpty THEN Absent ELSE @]
+\* Whether a URL is of a blob that a page of an opaque origin has made.
+NetIsOwnBlob(s, url, origin) == LET entry == BlobUrlEntry(s, url) IN IF entry = Absent \/ origin.scheme # N("opaque") THEN FALSE ELSE NavSameOrigin(NavOriginAt(s, entry.page), origin)
+NetMain(state, asked) ==
+  LET checked == CspRequest(state, asked)
+      s == checked.s
+      given == CspUpgraded(state, asked)
+      url == NetUrl(given)
+      policed == IF given.policy = <<>> THEN [given EXCEPT !.policy = NetPagePolicy(s)] ELSE given
+      q == [policed EXCEPT !.referrer = NetReferrer(s, policed, url)]
+      isUnsafe == ~WebFieldOr(q, "isSimple", FALSE) /\ (q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>)
+      isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
+  IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed)) -> NetFail(s)
+       [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ (NetIsSame(url, q.origin) \/ NetIsOwnBlob(s, url, q.origin))) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
+       [] q.mode = N("same-origin") -> NetFail(s)
+       [] q.mode = N("no-cors") -> IF q.redirect # N("follow") THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])
+       [] ~NetIsHttp(url) -> NetFail(s)
+       [] OTHER -> NetHttp(s, [q EXCEPT !.taint = "cors"], isUnsafe)
+
+\* Scheme fetch (§4.2).
+NetScheme(s, q) ==
+  LET url == NetUrl(q)
+      resource == WebResourceOf(url)
+      entry == BlobUrlEntry(s, url)
+      blob == O(s, entry.object).slots
+      size == Len(blob.bytes)
+      range == NetRange(FetchGet(q.list, N("range")))
+      from == IF range[1] = Absent THEN IF size > range[2] THEN size - range[2] ELSE 0 ELSE range[1]
+      to == IF range[1] = Absent \/ range[2] = Absent THEN size - 1 ELSE IF range[2] >= size THEN size - 1 ELSE range[2]
+      part == SubSeq(blob.bytes, from + 1, to + 1)
+      type == <<N("Content-Type"), blob.mime>>
+  IN CASE url.scheme = N("about") -> IF WebWritePath(url) = N("blank") THEN NetGive(s, q.taint, 200, N("OK"), <<<<N("Content-Type"), N("text/html;charset=utf-8")>>>>, <<>>, q.urls) ELSE NetFail(s)
+       [] url.scheme = N("data") ->
+            IF resource = Absent THEN NetFail(s) ELSE NetGive(s, q.taint, 200, N("OK"), <<<<N("Content-Type"), WebDataType(url)>>>>, resource.bytes, q.urls)
+       [] url.scheme = N("blob") ->
+            IF entry = Absent \/ q.method # N("GET") THEN NetFail(s)
+            ELSE IF ~WebIs(s, entry.object, "Blob") THEN NetFail(s)
+            ELSE IF ~FetchHas(q.list, N("range")) THEN NetGive(s, q.taint, 200, N("OK"), <<<<N("Content-Length"), IntUnits(size)>>, type>>, blob.bytes, q.urls)
+            ELSE IF range = Absent THEN NetFail(s)
+            ELSE IF from >= size THEN NetFail(s)
+            ELSE NetGive(s, q.taint, 206, N("Partial Content"),
+                         <<<<N("Content-Length"), IntUnits(Len(part))>>, type, <<N("Content-Range"), N("bytes ") \o IntUnits(from) \o <<45>> \o IntUnits(to) \o <<47>> \o IntUnits(size)>>>>, part, q.urls)
+       [] NetIsHttp(url) -> NetHttp(s, q, FALSE)
+       [] OTHER -> NetFail(s)
+\* A single range header's value, as <<start, end>> with Absent for what it leaves out, or Absent.
+NetRange(units) ==
+  LET equals == WebFirstOf(units, {61}, 1)
+      start == WebSkip(units, equals + 1, {9, 32})
+      dash == WebFirstOf(units, {45}, start)
+      first == MimeTrimEnd(SubSeq(units, start, dash - 1))
+      last == MimeTrim(SubSeq(units, dash + 1, Len(units)))
+      IsDigits(text) == \A i \in DOMAIN text : text[i] \in 48..57
+      Number(text) == IF text = <<>> THEN Absent ELSE NumToInt(StrToNum(text))
+      isFit == dash <= Len(units) /\ MimeTrimEnd(SubSeq(units, 1, equals - 1)) = N("bytes") /\ IsDigits(first) /\ IsDigits(last) /\ (first # <<>> \/ last # <<>>)
+  IN IF units = Absent THEN Absent ELSE IF ~isFit THEN Absent
+     ELSE IF first # <<>> /\ last # <<>> /\ NumLess(StrToNum(last), StrToNum(first)) THEN Absent ELSE <<Number(first), Number(last)>>
+
+\* HTTP fetch (§4.3) and HTTP-redirect fetch (§4.4).
+NetHttp(s, q, isPreflighted) ==
+  LET preflight == NetPreflight(s, q)
+      isAsked == isPreflighted /\ ~NetIsKnown(s, q)
+      got == NetSend(IF isAsked THEN preflight.s ELSE s, q)
+      policy == FetchGet(got.r.list, N("cross-origin-resource-policy"))
+      isGuarded == q.taint = "opaque" /\ (policy = N("same-origin") \/ (policy = N("same-site") /\ ~WebSameSite(q.origin, NetUrl(q))))
+      isRedirect == got.r.status \in {301, 302, 303, 307, 308}
+      timed == NetTokens(got.r.list, N("timing-allow-origin"))
+      isUntimed == q.isUntimed \/ (q.taint # "basic" /\ (IF timed = Absent THEN TRUE ELSE Range(timed) \cap {<<42>>, NetOrigin(q)} = {}))
+      cleared == SetWebState(got.s, [preflights |-> SelectSeq(WebState(got.s).preflights, LAMBDA x : x.origin # NetOrigin(q) \/ x.url # WebWriteUrl(NetUrl(q)))])
+  IN IF isAsked /\ (IF isAsked THEN preflight.r.kind = "error" ELSE FALSE) THEN preflight
+     ELSE IF got.r.kind = "error" THEN got
+     ELSE IF q.taint = "cors" /\ ~NetIsShared(q, got.r.list) THEN NetFail(IF isPreflighted THEN cleared ELSE got.s)
+     ELSE IF isGuarded THEN NetFail(got.s)
+     ELSE IF ~isRedirect THEN [got EXCEPT !.r.isUntimed = isUntimed]
+     ELSE CASE q.redirect = N("error") -> NetFail(got.s)
+            [] q.redirect = N("manual") -> [got EXCEPT !.r.kind = "opaqueredirect"]
+            [] OTHER -> NetRedirect(got.s, [q EXCEPT !.isUntimed = isUntimed], got)
+NetRedirect(s, q, got) ==
+  LET location == FetchGet(got.r.list, N("location"))
+      url == NetUrl(q)
+      parsed == WebParseUrl(IF location = Absent THEN <<>> ELSE WebUtf8Decode(location), url)
+      next == IF parsed.url.fragment = Empty THEN [parsed.url EXCEPT !.fragment = url.fragment] ELSE parsed.url
+      isDropped == (got.r.status \in {301, 302} /\ q.method = N("POST")) \/ (got.r.status = 303 /\ q.method \notin {N("GET"), N("HEAD")})
+      bodied == {N("content-encoding"), N("content-language"), N("content-location"), N("content-type")}
+      isAway == ~NetIsSame(url, next)
+      list == SelectSeq(q.list, LAMBDA x : ~(isDropped /\ WebLower(x[1]) \in bodied) /\ ~(isAway /\ WebLower(x[1]) = N("authorization")))
+      policy == NetTokens(got.r.list, N("referrer-policy"))
+      hasCredentials == WebHasCredentials(next)
+  IN CASE location = Absent -> got
+       [] ~parsed.ok -> NetFail(s)
+       [] ~NetIsHttp(next) \/ q.count = 20 -> NetFail(s)
+       [] hasCredentials /\ ((q.mode = N("cors") /\ ~NetIsSame(q.origin, next)) \/ q.taint = "cors") -> NetFail(s)
+       [] got.r.status # 303 /\ q.body # Absent /\ ~q.hasSource -> NetFail(s)
+       [] OTHER -> NetMain(s, [q EXCEPT !.urls = Append(@, next), !.count = @ + 1, !.method = IF isDropped THEN N("GET") ELSE @, !.body = IF isDropped THEN Absent ELSE @, !.list = list,
+                                        !.isTainted = @ \/ (isAway /\ ~NetIsSame(q.origin, url)), !.policy = IF policy = Absent THEN @ ELSE NetPolicyIn(policy, @)])
+
+\* The origin that a request sends (§3.2), and the CORS protocol (§4.9, §4.10).
+NetOrigin(q) == IF q.isTainted THEN N("null") ELSE WebWriteOrigin(q.origin)
+NetIsShared(q, list) ==
+  LET origin == FetchGet(list, N("access-control-allow-origin"))
+      isIncluded == q.credentials = N("include")
+  IN origin # Absent /\ ((~isIncluded /\ origin = <<42>>) \/ (origin = NetOrigin(q) /\ (~isIncluded \/ FetchGet(list, N("access-control-allow-credentials")) = N("true"))))
+NetUnsafeNames(list) ==
+  LET unsafe == {i \in DOMAIN list : ~FetchIsSafeHeader(list[i][1], list[i][2])}
+      Step(size, i) == IF i \in unsafe THEN size ELSE size + Len(list[i][2])
+      size == WebFold(Step, 0, [i \in DOMAIN list |-> i])
+  IN SortCodeUnits({WebLower(list[i][1]) : i \in IF size > 1024 THEN DOMAIN list ELSE unsafe})
+\* The preflight cache's entries, each [origin, url, isIncluded, until, method, name].
+NetEntries(s, q) ==
+  SelectSeq(WebState(s).preflights, LAMBDA x : x.origin = NetOrigin(q) /\ x.url = WebWriteUrl(NetUrl(q)) /\ (x.isIncluded \/ q.credentials # N("include")) /\ ~NumLess(x.until, NetTime(s)))
+NetTime(s) == NumFromInt(WebState(s).time)
+NetIsKnown(s, q) ==
+  LET entries == NetEntries(s, q)
+      unsafe == NetUnsafeNames(q.list)
+  IN /\ (~q.isUpload /\ q.method \in {N("GET"), N("HEAD"), N("POST")}) \/ \E i \in DOMAIN entries : entries[i].method \in {q.method, <<42>>}
+     /\ \A j \in DOMAIN unsafe : \E i \in DOMAIN entries : entries[i].name = unsafe[j] \/ (entries[i].name = <<42>> /\ unsafe[j] # N("authorization"))
+NetPreflight(s, q) ==
+  LET unsafe == NetUnsafeNames(q.list)
+      list == <<<<N("Accept"), N("*/*")>>, <<N("Access-Control-Request-Method"), q.method>>>>
+              \o (IF unsafe = <<>> THEN <<>> ELSE <<<<N("Access-Control-Request-Headers"), JoinUnits(unsafe, <<44>>)>>>>)
+      got == NetSend(s, [q EXCEPT !.method = N("OPTIONS"), !.list = list, !.body = Absent, !.mode = N("cors"), !.credentials = N("omit"), !.cache = N("default"), !.keepalive = FALSE])
+      Given(name) == LET tokens == NetTokens(got.r.list, name) IN IF tokens = Absent THEN <<>> ELSE tokens
+      methods == IF q.isUpload /\ ~FetchHas(got.r.list, N("access-control-allow-methods")) THEN <<q.method>> ELSE Given(N("access-control-allow-methods"))
+      names == LET tokens == Given(N("access-control-allow-headers")) IN [i \in DOMAIN tokens |-> WebLower(tokens[i])]
+      isIncluded == q.credentials = N("include")
+      Allows(tokens, x) == x \in Range(tokens) \/ (~isIncluded /\ <<42>> \in Range(tokens))
+      isMethod == q.method \in {N("GET"), N("HEAD"), N("POST")} \/ Allows(methods, q.method)
+      isNamed == \A i \in DOMAIN unsafe : IF unsafe[i] = N("authorization") THEN unsafe[i] \in Range(names) ELSE Allows(names, unsafe[i])
+      age == FetchGet(got.r.list, N("access-control-max-age"))
+      seconds == IF age = Absent THEN 5 ELSE IF WebDigitsOf(age) < 0 THEN 5 ELSE IF WebDigitsOf(age) > 7200 THEN 7200 ELSE WebDigitsOf(age)
+      entry == [origin |-> NetOrigin(q), url |-> WebWriteUrl(NetUrl(q)), isIncluded |-> isIncluded, until |-> NumAdd(NetTime(s), NumFromInt(seconds * 1000)), method |-> Absent, name |-> Absent]
+      entries == [i \in DOMAIN methods |-> [entry EXCEPT !.method = methods[i]]] \o [i \in DOMAIN names |-> [entry EXCEPT !.name = names[i]]]
+      isFit == NetIsShared(q, got.r.list) /\ got.r.status \in 200..299 /\ NetAreTokens(methods) /\ NetAreTokens(names) /\ isMethod /\ isNamed
+  IN IF got.r.kind = "error" THEN got ELSE IF ~isFit THEN NetFail(got.s) ELSE [got EXCEPT !.s = IF seconds = 0 THEN @ ELSE SetWebState(@, [preflights |-> WebState(@).preflights \o entries])]
+
+\* HTTP-network-or-cache fetch (§4.5) with an HTTP cache of the responses to GET. The host has no user to ask for a password.
+NetSend(s, q) ==
+  LET url == NetUrl(q)
+      isIncluded == q.credentials = N("include") \/ (q.credentials = N("same-origin") /\ q.taint = "basic")
+      isCors == q.taint = "cors" \/ q.mode = N("websocket")
+      isDowngrade == NetIsSafeOrigin(q.origin) /\ ~NetIsSafeOrigin(url)
+      isSame == NetIsSame(q.origin, url)
+      origin == CASE q.mode = N("cors") -> NetOrigin(q)
+                  [] q.policy = N("no-referrer") -> N("null")
+                  [] q.policy \in {N("no-referrer-when-downgrade"), N("strict-origin"), N("strict-origin-when-cross-origin")} -> IF isDowngrade THEN N("null") ELSE NetOrigin(q)
+                  [] q.policy = N("same-origin") -> IF isSame THEN NetOrigin(q) ELSE N("null")
+                  [] OTHER -> NetOrigin(q)
+      cookies == WebCookiesSent(s, url, NetIsNear(q, url))
+      Missing(name) == ~FetchHas(q.list, name)
+      conditions == {N("if-modified-since"), N("if-none-match"), N("if-unmodified-since"), N("if-match"), N("if-range")}
+      cache == IF q.cache = N("default") /\ (\E i \in DOMAIN q.list : WebLower(q.list[i][1]) \in conditions) THEN N("no-store") ELSE q.cache
+      isFresh == cache \in {N("no-store"), N("reload")}
+      stored == IF isFresh \/ q.method # N("GET") \/ ~Missing(N("range")) THEN Absent ELSE NetStored(s, q)
+      isStored == stored # Absent /\ (cache \in {N("force-cache"), N("only-if-cached")} \/ (cache = N("default") /\ (IF stored = Absent THEN FALSE ELSE NetIsFresh(s, stored))))
+      Validator(name) == IF stored = Absent THEN Absent ELSE FetchGet(stored.response.list, name)
+      One(isGiven, name, value) == IF isGiven THEN <<<<name, value>>>> ELSE <<>>
+      list == q.list
+              \o One(q.body # Absent \/ q.method \in {N("POST"), N("PUT")}, N("Content-Length"), IntUnits(IF q.body = Absent THEN 0 ELSE Len(q.body)))
+              \o One(q.referrer # <<>>, N("Referer"), q.referrer)
+              \o One(isCors \/ q.method \notin {N("GET"), N("HEAD")}, N("Origin"), IF isCors THEN NetOrigin(q) ELSE origin)
+              \o (IF NetIsSafeOrigin(url) THEN NetMetadata(q, url) ELSE <<>>)
+              \o One(Missing(N("user-agent")), N("User-Agent"), Val(NavigatorID_get_userAgent(s, Null)).value)
+              \o One(cache = N("no-cache") /\ Missing(N("cache-control")), N("Cache-Control"), N("max-age=0"))
+              \o One(isFresh /\ Missing(N("pragma")), N("Pragma"), N("no-cache")) \o One(isFresh /\ Missing(N("cache-control")), N("Cache-Control"), N("no-cache"))
+              \o One(Validator(N("etag")) # Absent, N("If-None-Match"), Validator(N("etag"))) \o One(Validator(N("last-modified")) # Absent, N("If-Modified-Since"), Validator(N("last-modified")))
+              \o One(Missing(N("accept")), N("Accept"), N("*/*")) \o One(Missing(N("accept-language")), N("Accept-Language"), N("en-US,en;q=0.5"))
+              \o One(TRUE, N("Accept-Encoding"), IF Missing(N("range")) THEN N("gzip, deflate, br") ELSE N("identity"))
+              \o One(isIncluded /\ cookies # <<>>, N("Cookie"), cookies)
+      sent == [i \in DOMAIN list |-> <<list[i][1], FetchGet(list, WebLower(list[i][1]))>>]
+      IsFirst(i) == \A j \in 1..(i - 1) : WebLower(list[j][1]) # WebLower(list[i][1])
+      firsts == SelectSeq([i \in DOMAIN list |-> i], IsFirst)
+      answer == WebAnswer([method |-> q.method, url |-> url, list |-> [i \in DOMAIN firsts |-> sent[firsts[i]]], body |-> IF q.body = Absent THEN <<>> ELSE q.body, waited |-> WebFieldOr(q, "waited", 0)], WebState(s).hostStore)
+      resource == WebResourceOf(url)
+      delay == IF answer.response = Absent THEN 0 ELSE answer.response.delay
+      isHeld == IF answer.response = Absent THEN FALSE ELSE WebFieldOr(answer.response, "isHeld", FALSE)
+      kept == SetWebState(s, [hostStore |-> answer.store, netDelay |-> WebState(s).netDelay + delay, isHeld |-> isHeld])
+      cookied == WebFold(LAMBDA acc, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(acc, url, x[2], TRUE) ELSE acc, kept, IF isIncluded THEN answer.response.list ELSE <<>>)
+      From(state, r) == LET given == NetGive(state, q.taint, r.status, IF r.text = Absent THEN FetchStatusText(r.status) ELSE r.text, r.list, r.bytes, q.urls) IN [given EXCEPT !.r.rest = r.rest]
+      isValidated == stored # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 304)
+      freshened == [stored.response EXCEPT !.list = WebFold(LAMBDA acc, x : FetchPut(acc, x[1], x[2]), @, answer.response.list)]
+      cached == NetStore(cookied, q, cache, IF isValidated THEN freshened ELSE answer.response)
+      isAsked == answer.response # Absent /\ (IF answer.response = Absent THEN FALSE ELSE answer.response.status = 401) /\ isIncluded /\ q.taint # "cors" /\ q.isPassword /\ Missing(N("authorization"))
+  IN CASE q.keepalive /\ q.body # Absent /\ (IF q.body = Absent THEN FALSE ELSE Len(q.body) + q.inFlight > 65536) -> NetFail(s)
+       [] isStored -> From(s, stored.response)
+       [] cache = N("only-if-cached") -> NetFail(s)
+       [] isAsked -> NetSend(cookied, [q EXCEPT !.list = Append(@, <<N("Authorization"), N("Basic ") \o EncodeBase64(WebPercentDecode(url.username) \o <<58>> \o WebPercentDecode(url.password), 1, Base64Digits, FALSE)>>)])
+       [] answer.response # Absent -> IF answer.response.status = 0 THEN [s |-> cookied, r |-> [kind |-> "error", isDropped |-> TRUE]]
+            ELSE IF (\E i \in DOMAIN answer.response.list : \E j \in DOMAIN answer.response.list[i][2] : answer.response.list[i][2][j] \in {0, 10, 13}) THEN NetFail(cookied) ELSE From(cached, IF isValidated THEN freshened ELSE answer.response)
+       [] resource = Absent -> WebStopWhere("a fetch of " \o WebText(WebWriteUrlWithout(url)) \o ", which the page's host doesn't have")
+       [] resource.status = 0 -> NetFail(s)
+       [] q.method \notin {N("GET"), N("HEAD")} \/ ~Missing(N("range")) -> WebStopWhere("a fetch that only a server's program can answer")
+       [] OTHER -> LET file == WebAnswerFile(resource) IN From(s, [file EXCEPT !.list = IF resource.type = <<>> THEN @ ELSE Append(@, <<N("Content-Length"), IntUnits(Len(file.bytes))>>)])
+\* The HTTP cache (RFC 9111), whose entries are [site, url, names, response, at], where names are the request's fields that
+\* the response's Vary names, each <<name, value>>, and at is the time that it came.
+NetCacheUrl(q) == [NetUrl(q) EXCEPT !.fragment = Empty]
+NetStored(s, q) ==
+  LET found == SelectSeq(WebState(s).cached, LAMBDA x : x.site = NetOrigin(q) /\ x.url = NetCacheUrl(q) /\ \A i \in DOMAIN x.names : FetchGet(q.list, x.names[i][1]) = x.names[i][2])
+  IN IF found = <<>> THEN Absent ELSE found[Len(found)]
+NetDirectives(list) == LET tokens == NetTokens(list, N("cache-control")) IN IF tokens = Absent THEN <<>> ELSE [i \in DOMAIN tokens |-> WebLower(tokens[i])]
+NetAge(list) ==
+  LET found == SelectSeq(NetDirectives(list), LAMBDA x : FetchStarts(x, N("max-age="))) IN
+  IF found = <<>> THEN Absent ELSE WebDigitsOf(SubSeq(found[1], 9, Len(found[1])))
+\* The model's network has no clock of its own, so a response's age is the time since it came.
+NetIsFresh(s, entry) ==
+  LET list == entry.response.list
+      age == NetAge(list)
+      expires == FetchGet(list, N("expires"))
+      date == IF expires = Absent THEN Absent ELSE WebCookieDate(expires)
+  IN CASE N("no-cache") \in Range(NetDirectives(list)) -> FALSE
+       [] age # Absent -> (WebState(s).time - entry.at) \div 1000 < age
+       [] date = Absent -> FALSE
+       [] OTHER -> ~WebIsExpired(s, date)
+NetStore(s, q, mode, response) ==
+  LET vary == LET tokens == NetTokens(response.list, N("vary")) IN IF tokens = Absent THEN <<>> ELSE [i \in DOMAIN tokens |-> WebLower(tokens[i])]
+      entry == [site |-> NetOrigin(q), url |-> NetCacheUrl(q), names |-> [i \in DOMAIN vary |-> <<vary[i], FetchGet(q.list, vary[i])>>], response |-> [response EXCEPT !.delay = 0], at |-> WebState(s).time]
+      others == SelectSeq(WebState(s).cached, LAMBDA x : x.site # entry.site \/ x.url # entry.url \/ x.names # entry.names)
+      isKept == /\ q.method = N("GET") /\ ~FetchHas(q.list, N("range")) /\ mode # N("no-store") /\ response.rest = Absent /\ <<42>> \notin Range(vary)
+                /\ N("no-store") \notin Range(NetDirectives(response.list))
+                /\ response.status \in {200, 203, 204, 300, 301, 308, 404, 405, 410, 414, 501} \/ NetAge(response.list) # Absent \/ FetchHas(response.list, N("expires"))
+      isChange == q.method \notin {N("GET"), N("HEAD"), N("OPTIONS")} /\ response.status \in 200..399
+  IN IF isKept THEN SetWebState(s, [cached |-> Append(others, entry)])
+     ELSE IF isChange THEN SetWebState(s, [cached |-> SelectSeq(WebState(s).cached, LAMBDA x : x.url # entry.url)]) ELSE s
+\* A file of the page's host as a server's answer. A file without a type has all its headers in its list.
+WebAnswerFile(resource) ==
+  LET bytes == CASE resource.bytes # Absent -> resource.bytes
+                 [] resource.text = Absent -> WebStopWhere("a fetch of a long script's text")
+                 [] OTHER -> EncodingEncode(EncodingGet(resource.charset), resource.text, LAMBDA point : <<63>>)
+      type == IF resource.type = <<>> \/ FetchHas(resource.list, N("content-type")) THEN <<>> ELSE <<<<N("Content-Type"), resource.type>>>>
+  IN [status |-> resource.status, text |-> resource.statusText, bytes |-> bytes, delay |-> 0, rest |-> Absent, list |-> type \o resource.list]
+\* Whether a request is of the site that it goes to, and the metadata headers (Fetch Metadata §2) that say so.
+NetIsNear(q, url) == ~q.isTainted /\ (NetIsSame(q.origin, url) \/ (NetIsHttp(q.origin) /\ WebUrlPart(q.origin.host) = WebUrlPart(url.host)) \/ WebSameSite(q.origin, url))
+NetMetadata(q, url) ==
+  LET away == {i \in DOMAIN q.urls : ~NetIsSame(q.origin, q.urls[i])}
+      isNear == \A i \in away : WebSameSite(q.origin, q.urls[i])
+  IN <<<<N("Sec-Fetch-Dest"), IF q.destination = <<>> THEN N("empty") ELSE q.destination>>, <<N("Sec-Fetch-Mode"), q.mode>>,
+       <<N("Sec-Fetch-Site"), IF away = {} THEN N("same-origin") ELSE IF isNear THEN N("same-site") ELSE N("cross-site")>>>>
+FetchStatusText(status) ==
+  CASE status = 200 -> N("OK") [] status = 201 -> N("Created") [] status = 202 -> N("Accepted") [] status = 204 -> N("No Content") [] status = 206 -> N("Partial Content")
+    [] status = 301 -> N("Moved Permanently") [] status = 302 -> N("Found") [] status = 303 -> N("See Other") [] status = 304 -> N("Not Modified")
+    [] status = 307 -> N("Temporary Redirect") [] status = 308 -> N("Permanent Redirect") [] status = 400 -> N("Bad Request") [] status = 401 -> N("Unauthorized")
+    [] status = 403 -> N("Forbidden") [] status = 404 -> N("Not Found") [] status = 405 -> N("Method Not Allowed") [] status = 500 -> N("Internal Server Error") [] OTHER -> <<>>
+FetchBadPorts == {0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080}
+FetchHasBadPort(url) == IF url.port \in {Empty, <<>>} THEN FALSE ELSE NumToInt(StrToNum(url.port)) \in FetchBadPorts
+WebDataType(url) ==
+  LET units == WebWriteUrlWithout(url)
+      type == WebStrip(SubSeq(units, 6, WebFirstOf(units, {44}, 1) - 1))
+      isBase64 == Len(type) >= 6 /\ WebLower(WebStrip(SubSeq(type, Len(type) - 5, Len(type)))) = N("base64")
+      bare == IF isBase64 THEN MimeTrimEnd(SubSeq(type, 1, Len(type) - 6)) ELSE type
+      semicolon == IF isBase64 /\ bare # <<>> THEN IF bare[Len(bare)] = 59 THEN SubSeq(bare, 1, Len(bare) - 1) ELSE type ELSE type
+      mime == MimeParse(IF semicolon # <<>> /\ (IF semicolon = <<>> THEN FALSE ELSE semicolon[1] = 59) THEN N("text/plain") \o semicolon ELSE semicolon)
+  IN IF mime = Absent THEN N("text/plain;charset=US-ASCII") ELSE MimeWrite(mime)

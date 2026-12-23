@@ -39,6 +39,7 @@ import {
   getDependencies,
   getJsTlaTextsHash,
   HOOKS,
+  foldNames,
   type Library,
   readJsTlaFiles,
   readJsTlaTexts,
@@ -47,6 +48,7 @@ import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
 import { getClockDefinitions } from "./clock";
+import type { WebLibrary } from "./compile";
 import { getRandomDefinitions } from "./random";
 import {
   getRealmQuery,
@@ -134,6 +136,11 @@ const EXTENSION_TEXTS = [
   ["ESNative", NATIVE_MODULE],
 ] as const;
 
+const WEB_PROGRAM = EMPTY_PROGRAM.replace(
+  "EXTENDS ESRuntime",
+  "EXTENDS ESRuntime, ESDom, ESWorker",
+);
+
 const REALM_ROOTS = ["InitialState", "Intrinsics", "RealmProperties", "IntrinsicIndex"];
 
 const prepare = (name: string, text: string): PreparedModule => {
@@ -202,9 +209,10 @@ const prepareModules = (
   texts: readonly (readonly [string, string])[],
   extended: readonly PreparedModule[] = [],
   program = EMPTY_PROGRAM,
+  overrides = "",
 ): PreparedModule[] => {
   const modules = texts.map((entry) => prepare(entry[0], entry[1]));
-  const config = parseConfig(CONFIG);
+  const config = parseConfig(`${CONFIG}\n${overrides}`);
   const levels = new Map<Module, (OperatorLevels | undefined)[]>();
   let warning: string | undefined;
   createEnvironment(config, {
@@ -246,9 +254,10 @@ const prepareModules = (
   }
   return accepted.map((prepared) => {
     const isRuntime = prepared.name === "ESRuntime";
+    const isOrdering = isRuntime || prepared.name === "ESDom";
     const valued = {
       ...prepared,
-      texts: isRuntime
+      texts: isOrdering
         ? { parsed: strings, strings: [], parsedIndex: buildUniqueStringIndex(strings) }
         : prepared.texts,
       values: new Map(
@@ -273,6 +282,54 @@ const prepareModules = (
       viewTables,
     };
   });
+};
+
+export interface WebRuntime {
+  library: WebLibrary;
+  text: string;
+  modules: PreparedModule[];
+}
+
+export interface WebSources {
+  dom: string;
+  worker: string;
+  /** What the worker module puts in the place of the DOM module's operators, as lines of a TLC config file. */
+  workerConfig: string;
+}
+
+export const prepareWeb = (given: WebSources, runtime: JsTlaRuntime): WebRuntime => {
+  const sources = [given.dom, given.worker].map((source) =>
+    source
+      .replace("MODULE DOM ", "MODULE ESDom ")
+      .replace("MODULE Worker ", "MODULE ESWorker ")
+      .replace("EXTENDS JS\n", "EXTENDS ESRuntime\n")
+      .replace("EXTENDS DOM\n", "EXTENDS ESDom\n"),
+  );
+  const [dom, worker] = sources.map(foldNames);
+  const text = `${dom}\n${worker}`;
+  return {
+    library: {
+      families: [...text.matchAll(/^(Web\w+)Builtin\(s, f, m,/gm)].map((match) => match[1]),
+      internalKeys: [
+        ...new Set(
+          sources.flatMap((source) =>
+            [...source.matchAll(/\bSV\("([^"]+)"\)/g)].map((match) => match[1]),
+          ),
+        ),
+      ],
+      config: given.workerConfig.trim().split("\n"),
+    },
+    text,
+    modules: prepareModules(
+      [
+        ["ESDom", dom],
+        ["ESWorker", worker],
+      ],
+      runtime.whole,
+      WEB_PROGRAM,
+      given.workerConfig,
+    ),
+  };
 };
 
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {

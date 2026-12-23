@@ -1255,8 +1255,16 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
   return { start, end: node.getEnd() };
 };
 
+export interface ScriptStart {
+  line: number;
+  character: number;
+}
+
 interface SpecializeOptions {
   hasFrameLocals: boolean;
+  isPage: boolean;
+  /** Where a page's markup has the scripts written in it, by their text. */
+  scriptStarts: ReadonlyMap<string, ScriptStart>;
   getNativePath: (path: string) => string;
 }
 
@@ -2152,6 +2160,14 @@ export const specialize = (
     getSharedName,
   );
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
+  const agentModules = new Set(
+    evals.agents.flatMap((source) =>
+      source.kind === "parsed" && source.isModule ? [source.sourceFile] : [],
+    ),
+  );
+  const agentFiles = new Set(
+    evals.agents.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
+  );
   const getFileId = (sourceFile: ts.SourceFile) => {
     const file = fileNumbers.get(sourceFile) ?? 0;
     return file === 0 ? 0 : fileIds[file - 1];
@@ -2325,21 +2341,23 @@ export const specialize = (
       currentSourceFile !== undefined
         ? currentSourceFileNumber || 1
         : (fileNumbers.get(sourceFile) ?? 1);
-    if (file > files.length) return tuple([]);
+    if (file > files.length && !agentFiles.has(sourceFile)) return tuple([]);
     const position = sourceFile.getLineAndCharacterOfPosition(offset);
     const wrapper =
       position.line === 0
         ? currentSourceFile !== undefined
           ? currentCommonJsWrapperOffset
-          : files[file - 1].kind === "commonjs"
+          : files[file - 1]?.kind === "commonjs"
             ? sourceFile.text.indexOf("{ ") + 2
             : 0
         : 0;
     const id = fileIds[file - 1];
     const hi = id >> 16;
     const lo = id & 0xffff;
-    const line = position.line + 1;
-    const col = position.character + 1 - wrapper;
+    const start = options.scriptStarts.get(sourceFile.text);
+    const line = position.line + 1 + (start?.line ?? 0);
+    const col =
+      position.character + 1 - wrapper + (position.line === 0 ? (start?.character ?? 0) : 0);
     return hi >= 0 &&
       hi <= 0xffff &&
       lo >= 0 &&
@@ -2795,6 +2813,14 @@ export const specialize = (
     return defineCode("Arguments", chain(steps, applyStatic2(TEXT_OK, state, getList())));
   };
 
+  const getImportPhase = (callee: ts.Expression) => {
+    if (callee.kind === SK.ImportKeyword) return "evaluation";
+    if (!isMetaProperty(callee) || callee.keywordToken !== SK.ImportKeyword) return undefined;
+    return callee.name.text === "source" || callee.name.text === "defer"
+      ? callee.name.text
+      : undefined;
+  };
+
   const call = (node: ts.CallExpression, scope: Scope): Code => {
     const args = argumentList(node.arguments, scope);
     if (node.expression.kind === SK.SuperKeyword) {
@@ -2812,13 +2838,14 @@ export const specialize = (
         ),
       );
     }
-    if (node.expression.kind === SK.ImportKeyword) {
-      if (!hasHostFile) {
+    const phase = getImportPhase(node.expression);
+    if (phase === "evaluation" || (options.isPage && phase !== undefined)) {
+      if (!hasHostFile && !options.isPage) {
         throw new TlaTypeScriptError("tla-ts can't compile import() outside a module", node);
       }
       if (activeRecorder !== undefined) activeRecorder.usesDynamicImport = true;
       const specifier = value(node.arguments[0], scope);
-      const options: Code =
+      const importOptions: Code =
         node.arguments.length > 1
           ? value(node.arguments[1], scope)
           : (state) => applyStatic2(TEXT_OK, state, "Undefined");
@@ -2829,14 +2856,16 @@ export const specialize = (
           specifier("s", "ctx"),
           checked(
             "o",
-            options("r.s", "ctx"),
-            apply("HostImportCall", [
+            importOptions("r.s", "ctx"),
+            apply(options.isPage ? "WebImportCall" : "HostImportCall", [
               "o.s",
+              ...(options.isPage ? ["ctx"] : []),
               numeral(
-                isEvalCode(node)
+                isEvalCode(node) && !options.isPage
                   ? fileIds[files.length - 1]
                   : getFileId(currentSourceFile ?? node.getSourceFile()),
               ),
+              ...(options.isPage ? [string(phase)] : []),
               applyStatic1(TEXT_VAL, "r"),
               applyStatic1(TEXT_VAL, "o"),
             ]),
@@ -2844,11 +2873,7 @@ export const specialize = (
         ),
       );
     }
-    if (
-      isMetaProperty(node.expression) &&
-      node.expression.keywordToken === SK.ImportKeyword &&
-      node.expression.name.text === "source"
-    ) {
+    if (phase === "source") {
       const specifier = value(node.arguments[0], scope);
       return defineCode(
         "ImportSourceCall",
@@ -2874,7 +2899,16 @@ export const specialize = (
             [defineOperator("a", [], args("c.s", "ctx"))],
             ifThen(
               apply("IsDirectEval", ["a", dot(applyStatic1(TEXT_VAL, "c"), "f")]),
-              apply("DirectEval", ["a", "ctx", getBool(scope.isStrict)]),
+              apply("DirectEval", [
+                options.isPage
+                  ? apply("WebEvalFrom", [
+                      "a",
+                      numeral(getFileId(currentSourceFile ?? node.getSourceFile())),
+                    ])
+                  : "a",
+                "ctx",
+                getBool(scope.isStrict),
+              ]),
               getNamedCall(node.expression, "CallArgumentsAt", [
                 site,
                 dot(applyStatic1(TEXT_VAL, "c"), "f"),
@@ -3638,13 +3672,12 @@ export const specialize = (
         if (metaNode.keywordToken === SK.NewKeyword)
           return (state, context) =>
             applyStatic2(TEXT_OK, state, apply("GetNewTarget", [state, context]));
-        if (
-          files[
-            (currentSourceFile !== undefined
-              ? currentSourceFileNumber || 1
-              : (fileNumbers.get(node.getSourceFile()) ?? 1)) - 1
-          ].kind !== "module"
-        ) {
+        const metaFile = currentSourceFile ?? node.getSourceFile();
+        const metaFileNumber =
+          currentSourceFile !== undefined
+            ? currentSourceFileNumber || 1
+            : (fileNumbers.get(metaFile) ?? 1);
+        if (files[metaFileNumber - 1]?.kind !== "module" && !agentModules.has(metaFile)) {
           throw new TlaTypeScriptError("tla-ts can't compile import.meta outside a module", node);
         }
         return (state, context) => apply("EvaluateImportMeta", [state, context, "Empty"]);
@@ -5619,12 +5652,14 @@ export const specialize = (
     }
     if (isThrowStatement(node)) {
       const thrown = value(node.expression, scope);
-      const site = [
-        getFileId(currentSourceFile ?? node.getSourceFile()),
-        throwIndexes.get(node) ?? 0,
-      ];
-      return (state, context) =>
-        apply("ThrowAtThen", [tuple(site.map(numeral)), thrown(state, context)]);
+      const site = options.isPage
+        ? getPosition(node, node.getStart(currentSourceFile))
+        : tuple(
+            [getFileId(currentSourceFile ?? node.getSourceFile()), throwIndexes.get(node) ?? 0].map(
+              numeral,
+            ),
+          );
+      return (state, context) => apply("ThrowAtThen", [site, thrown(state, context)]);
     }
     if (isBreakStatement(node) || isContinueStatement(node)) {
       const type = isBreakStatement(node) ? "break" : "continue";
@@ -6789,7 +6824,7 @@ export const specialize = (
           .reduce((left, right) => apply("@@", [left, right]));
   };
 
-  const moduleCode = (file: ProgramFile, number: number) => {
+  const moduleCode = (file: ProgramFile, id: number, name: string) => {
     const statements = file.prunedStatements ?? file.sourceFile.statements;
     const scope: Scope = { isStrict: true, isAsyncGenerator: false };
     const getRequest = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
@@ -6819,12 +6854,17 @@ export const specialize = (
                 .reduce((left, right) => apply("@@", [left, right])),
         ],
       ]);
-      return { request, text: printCode(request) };
+      const phase = isImportDeclaration(node) ? node.importClause?.phaseModifier : undefined;
+      return {
+        request,
+        text: printCode(request),
+        phase: phase === SK.DeferKeyword ? "defer" : "evaluation",
+      };
     };
     const imports: CodeNode[] = [];
     const importedNames: string[] = [];
     const exports: CodeNode[] = [];
-    const requests: { request: CodeNode; text: string }[] = [];
+    const requests: { request: CodeNode; text: string; phase: string }[] = [];
     for (const innerStatement of statements) {
       if (
         isImportEqualsDeclaration(innerStatement) ||
@@ -6840,7 +6880,7 @@ export const specialize = (
         const request = getRequest(innerStatement);
         if (request === undefined) continue;
         requests.push(request);
-        if (clause?.phaseModifier !== undefined) {
+        if (clause?.phaseModifier !== undefined && !options.isPage) {
           throw new TlaTypeScriptError(
             "tla-ts can't import a module's source or defer it yet",
             innerStatement,
@@ -6866,7 +6906,7 @@ export const specialize = (
               ["request", request.request],
               ["isNamespace", "TRUE"],
               ["isSource", "FALSE"],
-              ["isDeferred", "FALSE"],
+              ["isDeferred", getBool(clause?.phaseModifier === SK.DeferKeyword)],
               ["importName", tuple([])],
               ["localName", codeUnits(bindings.name.text)],
             ]),
@@ -7016,10 +7056,10 @@ export const specialize = (
     });
     addDefinition(
       defineOperator(
-        `ModuleNode${moduleKeys[number - 1]}`,
+        name,
         [],
         recordOf([
-          ["file", numeral(fileIds[number - 1])],
+          ["file", numeral(id)],
           ["kind", string("module")],
           ["facade", numeral(file.facade === undefined ? 0 : fileIds[file.facade - 1])],
           [
@@ -7038,7 +7078,7 @@ export const specialize = (
               dedupedRequests.map((request) =>
                 recordOf([
                   ["request", request.request],
-                  ["phase", string("evaluation")],
+                  ["phase", string(request.phase)],
                 ]),
               ),
             ),
@@ -7183,7 +7223,7 @@ export const specialize = (
       : file.kind === "module"
         ? file.isRejected === true
           ? rejectedCode(index + 1)
-          : moduleCode(file, index + 1)
+          : moduleCode(file, fileIds[index], `ModuleNode${moduleKeys[index]}`)
         : file.kind === "commonjs"
           ? commonJsCode(file, index + 1)
           : file.kind === "json"
@@ -7827,10 +7867,36 @@ export const specialize = (
       ...evalCode(source.sourceFile, source.key.isStrict),
     };
   });
+  const agentDeclarations: [number, string][] = [];
   const agentEntries = evals.agents.map((source): AgentEntry => {
     if (source.kind !== "parsed") return source;
     setCurrentSourceFile(source.sourceFile);
-    return { kind: "compiled", source: source.source, name: script(source.sourceFile) };
+    const fileId = getFileId(source.sourceFile);
+    const compiled = { kind: "compiled" as const, source: source.source, fileId };
+    if (!source.isModule) return { ...compiled, isModule: false, name: script(source.sourceFile) };
+    const name = `AgentModule${fileId}`;
+    const declarations = moduleCode(
+      {
+        sourceFile: source.sourceFile,
+        path: "",
+        kind: "module",
+        targets: new Map(
+          source.sourceFile.statements.flatMap((innerStatement) =>
+            (isImportDeclaration(innerStatement) || isExportDeclaration(innerStatement)) &&
+            innerStatement.moduleSpecifier !== undefined &&
+            isStringLiteral(innerStatement.moduleSpecifier)
+              ? [[innerStatement.moduleSpecifier.text, 0]]
+              : [],
+          ),
+        ),
+        exportNames: [],
+      },
+      fileId,
+      name,
+    );
+    moduleNames = new Set();
+    agentDeclarations.push([fileId, declarations]);
+    return { ...compiled, isModule: true, name };
   });
   const functionEntries = evals.functions.map((source): FunctionEntry => {
     if (source.kind !== "parsed") return source;
@@ -7938,15 +8004,21 @@ export const specialize = (
     "ModuleDeclarations",
     ["s", "ctx", "node"],
     "node.file",
-    moduleDeclarations.length,
+    agentDeclarations.length + moduleDeclarations.length,
     (rank) => {
-      const declarations = moduleDeclarations[fileRanks[rank - 1]];
+      const declarations =
+        rank <= agentDeclarations.length
+          ? agentDeclarations[rank - 1][1]
+          : moduleDeclarations[fileRanks[rank - agentDeclarations.length - 1]];
       return declarations === undefined
         ? getUnreachable("tla-ts can't link a module the program doesn't have")
         : apply(declarations, ["s", "ctx"]);
     },
     "",
-    getRankId,
+    (rank) =>
+      rank <= agentDeclarations.length
+        ? agentDeclarations[rank - 1][0]
+        : getRankId(rank - agentDeclarations.length),
   );
   addDefinition(defineOperator("Program", ["s"], program));
   addDefinition(

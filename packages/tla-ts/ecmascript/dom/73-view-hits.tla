@@ -1,0 +1,185 @@
+\* Hit testing (CSSOM View §5). The order that boxes paint in is that of CSS 2's appendix E, as a sequence of numbers that sorts.
+\* A stacking context's own box comes before all that is in it. The parts of a context are its contexts with a negative z-index, its
+\* blocks, its floats, its lines, its positioned boxes and its contexts with a positive z-index.
+MaxOrder == 2147483647
+\* Whether a node's box is an item of a flex or grid container, which paints as an inline block does.
+ViewIsItem(s, got, node) ==
+  LET up == LayoutUp(s, node)
+      display == IF up = Null THEN <<>> ELSE IF LayoutTarget(up) \in DOMAIN got.cx.known THEN LayoutValues(got, up)[N("display")] ELSE <<>>
+  IN IF display = N("contents") THEN ViewIsItem(s, got, up) ELSE display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}
+ViewKey(s, got, node) ==
+  LET order == got.cx.known[LayoutTarget(node)].order
+      v == LayoutValues(got, node)
+      up == LayoutUp(s, node)
+      above == IF up = Null THEN [context |-> <<>>, own |-> <<>>] ELSE ViewKey(s, got, up)
+      index == WebParseInteger(v[N("z-index")])
+      isPlaced == v[N("position")] # N("static")
+      isItem == ~isPlaced /\ ViewIsItem(s, got, node)
+      z == IF v[N("z-index")] = N("auto") \/ ~(isPlaced \/ isItem) THEN 0 ELSE index.i
+      isAtom == isItem \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")}
+  IN IF node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE ~WebIs(s, node, "Element")) THEN above
+     ELSE IF LayoutIsTop(s, node) THEN
+       LET list == WebTopLayer(s, got.doc)
+           inner == <<MaxOrder, 2, 2 * WebIndexIn(list, LayoutElement(node)) + (IF node.type = "pseudo" THEN 0 ELSE 1)>>
+       IN [context |-> inner, own |-> inner]
+     ELSE IF up = Null \/ LayoutTarget(node) \notin DOMAIN got.cx.known THEN above
+     ELSE IF LayoutIsStacked(v) \/ (isItem /\ v[N("z-index")] # N("auto")) THEN LET inner == above.context \o <<z, 1, order>> IN [context |-> inner, own |-> inner]
+     ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1, order>>]
+     ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2, order>>] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1, order>>] ELSE above
+ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")} \/ ViewIsItem(got.s, got, node)
+\* The element that takes a hit on a fragment.
+ViewTaker(s, frag) == IF frag.node.type = "pseudo" THEN frag.node.of ELSE IF frag.k = "text" THEN LET up == WebFlatParent(s, frag.node) IN IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up ELSE frag.node
+\* The last element before a node in its parent, with the last one in it, whose box paints before the node's text.
+ViewElementBefore(s, node) ==
+  LET prev == WebChildren(s, O(s, node).slots.parent)
+      at == CHOOSE i \in DOMAIN prev : prev[i] = node
+      elements == SelectSeq(SubSeq(prev, 1, at - 1), LAMBDA one : WebIs(s, one, "Element"))
+      Deepest(one) == LET inner == SelectSeq(WebDescendants(s, one), LAMBDA x : WebIs(s, x, "Element")) IN IF inner = <<>> THEN one ELSE inner[Len(inner)]
+  IN IF elements = <<>> THEN Null ELSE Deepest(elements[Len(elements)])
+\* The fragments at a point of a viewport, the topmost first.
+ViewHitFrags(got, x, y) ==
+  LET s == got.s
+      At(node) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y)
+      Inside(point, left, top, right, bottom) == ~NumLess(point[1], LayoutNum(left)) /\ NumLess(point[1], LayoutNum(right)) /\ ~NumLess(point[2], LayoutNum(top)) /\ NumLess(point[2], LayoutNum(bottom))
+      IsLetter(frag) == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> ELSE FALSE
+      Holds(frag) == ~IsLetter(frag) /\ (LET edge == IF "lin" \in DOMAIN frag THEN 1 ELSE 0 IN Inside(At(frag.node), frag.x - edge, frag.y - edge, frag.x + frag.w + edge, frag.y + frag.h + edge)) /\ \A i \in DOMAIN frag.clip : LET clip == frag.clip[i] IN Inside(At(clip[1]), clip[2], clip[3], clip[4], clip[5])
+      Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible")
+      hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : Holds(one.frag) /\ Takes(one.frag) /\ ~WebIsBlocked(s, ViewTaker(s, one.frag)) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
+      Order(node) == got.cx.known[LayoutTarget(node)].order
+      TextOrder(node) == LET before == IF node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, node) IN IF before = Null THEN 0 ELSE IF LayoutTarget(before) \in DOMAIN got.cx.known THEN Order(before) ELSE 0
+      Key(one) == ViewKey(s, got, IF one.frag.k = "text" THEN ViewTaker(s, one.frag) ELSE one.frag.node).own \o (IF one.frag.k = "text" THEN <<0, -1, LayoutMax(TextOrder(one.frag.node), Order(ViewTaker(s, one.frag))), 1, one.at>> ELSE IF one.frag.k # "box" THEN <<0, -1, Order(one.frag.node), 0, one.at>> ELSE IF ViewStartsLayer(got, one.frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, one.at>>)
+      keyed == [i \in DOMAIN hit |-> [frag |-> hit[i].frag, key |-> Key(hit[i])]] \o <<>>
+      Insert(acc, one) == LET k == Cardinality({i \in DOMAIN acc : LexLess(one.key, acc[i].key)}) IN SubSeq(acc, 1, k) \o <<one>> \o SubSeq(acc, k + 1, Len(acc))
+      sorted == WebFold(Insert, <<>>, keyed)
+  IN [i \in DOMAIN sorted |-> sorted[i].frag] \o <<>>
+ViewIsOut(got, x, y) == got.cx = Absent \/ NumLess(x, PosZero) \/ NumLess(y, PosZero) \/ LayoutUnits(x) > got.view[1] \/ LayoutUnits(y) > got.view[2]
+ViewHits(s, doc, x, y) ==
+  LET got == ViewOf(s, doc)
+      frags == ViewHitFrags(got, x, y)
+      Mapped(frag) ==
+        LET node == ViewTaker(got.s, frag)
+            turn == LayoutTurnOf(got, got.frags, node, Null)
+        IN IF frag.k # "box" \/ ~WebIsHtml(s, node, {N("img")}) THEN node ELSE MapHit(got, node, frag, IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y))
+      nodes == ViewMerged([i \in DOMAIN frags |-> Mapped(frags[i])] \o <<>>)
+      root == WebDocumentElement(s, doc)
+  IN [s |-> got.s, nodes |-> IF ViewIsOut(got, x, y) THEN <<>> ELSE IF nodes = <<>> THEN <<root>> ELSE IF nodes[Len(nodes)] = root THEN nodes ELSE Append(nodes, root)]
+\* What a tree shows of the elements of the shadow trees in it.
+ViewRetarget(s, nodes, root) == ViewMerged([i \in DOMAIN nodes |-> WebRetarget(s, nodes[i], root)] \o <<>>)
+ViewMerged(nodes) == ConcatMap([i \in DOMAIN nodes |-> i] \o <<>>, LAMBDA i : IF i > 1 /\ (IF i > 1 THEN nodes[i - 1] = nodes[i] ELSE FALSE) THEN <<>> ELSE <<nodes[i]>>)
+DocumentOrShadowRoot_elementFromPoint(s, this, a) == LET hits == ViewHits(s, ViewDocument(s, this), a[1].value, a[2].value) IN LET nodes == ViewRetarget(hits.s, hits.nodes, this) IN Ok(hits.s, IF nodes = <<>> THEN Null ELSE nodes[1])
+DocumentOrShadowRoot_elementsFromPoint(s, this, a) == LET hits == ViewHits(s, ViewDocument(s, this), a[1].value, a[2].value) IN CreateArrayFromList(hits.s, ViewRetarget(hits.s, hits.nodes, this))
+ViewDocument(s, node) == IF WebIs(s, node, "Document") THEN node ELSE O(s, node).slots.doc
+Document_elementFromPoint(s, this, a) == DocumentOrShadowRoot_elementFromPoint(s, this, a)
+Document_elementsFromPoint(s, this, a) == DocumentOrShadowRoot_elementsFromPoint(s, this, a)
+
+\* Carets: the place in the text of the topmost box that is nearest to a point, or a control.
+ViewOutside(s, node, offset, roots) ==
+  LET root == WebRoot(s, node)
+      host == O(s, root).slots.host
+  IN IF ~WebIsShadowRoot(s, root) THEN <<node, offset>> ELSE IF \E i \in DOMAIN roots : WebIsIncludingAncestor(s, root, roots[i]) THEN <<node, offset>> ELSE ViewOutside(s, O(s, host).slots.parent, WebIndex(s, host), roots)
+WebSlots_CaretPosition == {"offsetNode", "offset"}
+Document_caretPositionFromPoint(s, this, a) ==
+  LET x == a[1].value
+      y == a[2].value
+      got == ViewOf(s, this)
+      frags == ViewHitFrags(got, x, y)
+      top == IF frags = <<>> THEN WebDocumentElement(s, this) ELSE ViewTaker(got.s, frags[1])
+      isControl == WebIsHtml(s, top, {N("input"), N("textarea")})
+      isReplaced == WebIsHtml(s, top, {N("audio"), N("video"), N("img"), N("canvas"), N("iframe"), N("embed"), N("object")}) /\ O(s, top).slots.parent # Null
+      px == LayoutUnits(x)
+      py == LayoutUnits(y)
+      Away(frag) == LayoutMax(LayoutMax(frag.y - py, py - frag.y - frag.h), 0) * 16 + LayoutMax(LayoutMax(frag.x - px, px - frag.x - frag.w), 0) \div 64
+      texts == SelectSeq(got.frags, LAMBDA one : one.k = "text" /\ (IF one.k = "text" THEN one.node.type # "pseudo" /\ WebIsIncludingAncestor(got.s, top, one.node) ELSE FALSE))
+      near == texts[CHOOSE i \in DOMAIN texts : \A k \in DOMAIN texts : Away(texts[i]) < Away(texts[k]) \/ (Away(texts[i]) = Away(texts[k]) /\ i <= k)]
+      units == O(got.s, near.node).slots.data
+      Gap(at) == LET along == LayoutAdvance(units, near, at)
+                     offset == IF ~ModeIsTall(near.mode) THEN near.x + along - px ELSE IF near.mode = N("sideways-lr") THEN near.y + near.h - along - py ELSE near.y + along - py
+                 IN IF offset < 0 THEN 0 - offset ELSE offset
+      best == CHOOSE at \in near.from..near.to : \A other \in near.from..near.to : Gap(at) < Gap(other) \/ (Gap(at) = Gap(other) /\ at <= other)
+      roots == a[3]["shadowRoots"]
+      place == IF EditIsText(s, top) THEN ViewOutside(got.s, top, EditPointAt(got.s, ViewOf(got.s, top), top, x, y), roots)
+               ELSE IF isReplaced THEN ViewOutside(got.s, O(s, top).slots.parent, WebIndex(s, top) + (IF frags[1].x + (frags[1].w \div 2) < px THEN 1 ELSE 0), roots)
+               ELSE IF isControl \/ texts = <<>> THEN ViewOutside(got.s, top, 0, roots) ELSE ViewOutside(got.s, near.node, best - 1, roots)
+  IN IF ViewIsOut(got, x, y) THEN Ok(got.s, Null) ELSE GeometryMake(got.s, "CaretPosition", [offsetNode |-> place[1], offset |-> IntV(place[2])])
+CaretPosition_getClientRect(s, this, a) ==
+  LET slots == Slots(s, this)
+      got == ViewOf(s, slots.offsetNode)
+      boxes == IF WebIs(s, slots.offsetNode, "Text") THEN ViewBoxes(got, ViewTextBoxes(got, got.s, slots.offsetNode, slots.offset.value.i, slots.offset.value.i)) ELSE ViewBoxes(got, got.own)
+      made == ViewRect(got.s, <<boxes[1][1], boxes[1][2], boxes[1][1], boxes[1][4]>>)
+  IN IF boxes = <<>> THEN Ok(got.s, Null) ELSE Ok(made.s, made.v)
+
+\* Mouse events (§9). A page's position is its viewport's with its scroll when the event was made.
+ViewMouse(s, this, i) == MouseSide(s, this, IF i = 1 THEN "clientX" ELSE "clientY").value
+ViewMousePage(s, this, i) ==
+  LET scroll == ViewPosition(s, WebPageAt(s, WebHomeOf(s, this)).document, i)
+  IN Ok(scroll.s, Num(NumAdd(ViewMouse(s, this, i), Val(scroll).value)))
+MouseEvent_get_x(s, this) == MouseEvent_get_clientX(s, this)
+MouseEvent_get_y(s, this) == MouseEvent_get_clientY(s, this)
+MouseEvent_get_pageX(s, this) == ViewMousePage(s, this, 1)
+MouseEvent_get_pageY(s, this) == ViewMousePage(s, this, 2)
+ViewMouseOffset(s, this, i) ==
+  LET target == Val(Event_get_target(s, this))
+      isNode == IF target = Null THEN FALSE ELSE WebIs(s, target, "Element")
+      got == ViewOf(s, target)
+      box == got.own[1]
+      turn == LayoutTurnOf(got, got.frags, target, Null)
+      point == <<ViewMouse(s, this, 1), ViewMouse(s, this, 2)>>
+      own == IF turn = Absent THEN point ELSE LayoutPointAt(MatrixInverse(turn), point[1], point[2])
+      start == IF i = 1 THEN box.x + (IF box.k = "box" THEN box.border[4] ELSE 0) ELSE box.y + (IF box.k = "box" THEN box.border[1] ELSE 0)
+      isPlaceless == O(s, this).slots.isTrusted /\ Val(WebEventGet(s, this, "pointerId", Null)) = IntV(-1)
+  IN IF isPlaceless THEN Ok(s, IntV(0)) ELSE IF ~O(s, this).slots.isDispatched \/ ~isNode THEN ViewMousePage(s, this, i) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE Ok(got.s, Num(NumSub(own[i], LayoutNum(start))))
+MouseEvent_get_offsetX(s, this) == ViewMouseOffset(s, this, 1)
+MouseEvent_get_offsetY(s, this) == ViewMouseOffset(s, this, 2)
+
+\* Quads (§10). A space is a node's own coordinates as [turn, x, y], with the origin of one of its boxes in its viewport.
+ViewInset(got, frag, kind) ==
+  LET isBox == frag.k = "box"
+      edges == LayoutEdges(LayoutValues(got, frag.node), 0)
+      Of(i) == CASE kind = N("margin") -> 0 - (IF isBox THEN frag.margin[i] ELSE LayoutOr(edges.margin[i], 0)) [] kind = N("padding") -> IF isBox THEN frag.border[i] ELSE edges.border[i]
+                 [] kind = N("content") -> IF isBox THEN frag.border[i] + frag.padding[i] ELSE LayoutInset(edges, i) [] OTHER -> 0
+  IN [i \in 1..4 |-> Of(i)] \o <<>>
+ViewQuadBox(got, frag, kind) == LET inset == ViewInset(got, frag, kind) IN [frag EXCEPT !.x = @ + inset[4], !.y = @ + inset[1], !.w = @ - inset[2] - inset[4], !.h = @ - inset[1] - inset[3]]
+ViewSpace(got, node, kind) ==
+  LET box == IF WebIs(got.s, node, "Text") THEN SelectSeq(got.frags, LAMBDA one : one.node = node)[1] ELSE ViewQuadBox(got, got.own[1], kind)
+      move == MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero)
+      turn == LayoutTurnOf(got, got.frags, node, Null)
+  IN IF WebIs(got.s, node, "Document") THEN MatrixIdentity ELSE IF turn = Absent THEN move ELSE MatrixTimes(turn, move)
+ViewHasSpace(got, node) == WebIs(got.s, node, "Document") \/ \E i \in DOMAIN got.frags : got.frags[i].node = node
+\* The matrix from one node's coordinates to another's, as [s, m, c].
+ViewConverter(s, node, from, options) ==
+  LET doc == ViewDocument(s, node)
+      other == ViewDocument(s, from)
+      isSame == NavSameOrigin(NavOriginAt(s, WebPageOf(s, doc)), NavOriginAt(s, WebPageOf(s, other)))
+      got == ViewOf(s, node)
+      there == [ViewOf(got.s, from) EXCEPT !.s = got.s]
+      Kind(name) == WebFieldOr(options, name, SV("border")).value
+      m == MatrixTimes(MatrixInverse(ViewSpace(got, node, Kind("toBox"))), ViewSpace(there, from, Kind("fromBox")))
+  IN IF doc # other THEN IF isSame THEN WebStopWhere("a conversion of coordinates between two documents") ELSE [s |-> s, m |-> Absent, c |-> WebThrow(s, "SecurityError")]
+     ELSE IF ~ViewHasSpace(got, node) \/ ~ViewHasSpace(there, from) THEN [s |-> got.s, m |-> Absent, c |-> WebThrow(got.s, "NotFoundError")] ELSE [s |-> got.s, m |-> m, c |-> Absent]
+ViewPoint(point) == GeometryPoint(<<Num(point[1]), Num(point[2]), IntV(0), IntV(1)>>)
+ViewConvertPoints(s, node, from, options, points) ==
+  LET by == ViewConverter(s, node, from, options) IN IF by.m = Absent THEN by.c ELSE GeometryQuad(by.s, [i \in 1..4 |-> ViewPoint(LayoutPointAt(by.m, points[i][1], points[i][2]))] \o <<>>)
+GeometryUtils_convertQuadFromNode(s, this, a) ==
+  LET Point(name) == IF name \in DOMAIN a[1] THEN <<a[1][name]["x"].value, a[1][name]["y"].value>> ELSE <<PosZero, PosZero>> IN ViewConvertPoints(s, this, a[2], a[3], <<Point("p1"), Point("p2"), Point("p3"), Point("p4")>>)
+GeometryUtils_convertRectFromNode(s, this, a) ==
+  LET slots == Slots(s, a[1])
+      right == NumAdd(slots.x.value, slots.width.value)
+      bottom == NumAdd(slots.y.value, slots.height.value)
+  IN ViewConvertPoints(s, this, a[2], a[3], <<<<slots.x.value, slots.y.value>>, <<right, slots.y.value>>, <<right, bottom>>, <<slots.x.value, bottom>>>>)
+GeometryUtils_convertPointFromNode(s, this, a) ==
+  LET by == ViewConverter(s, this, a[2], a[3]) IN IF by.m = Absent THEN by.c ELSE GeometryMake(by.s, "DOMPoint", ViewPoint(LayoutPointAt(by.m, a[1]["x"].value, a[1]["y"].value)))
+GeometryUtils_getBoxQuads(s, this, a) ==
+  LET doc == ViewDocument(s, this)
+      relative == WebFieldOr(a[1], "relativeTo", doc)
+      got == ViewOf(s, this)
+      by == ViewConverter(got.s, relative, doc, a[1])
+      size == IF WebIs(s, this, "Text") THEN Len(O(s, this).slots.data) ELSE 0
+      Moved(point) == LayoutPointAt(by.m, point[1], point[2])
+      frags == CASE WebIs(s, this, "Document") -> <<LayoutBorderBox(Null, 0, 0, got.view[1], got.view[2])>> [] WebIs(s, this, "Text") -> ViewTextBoxes(got, got.s, this, 0, size)
+                 [] OTHER -> [i \in DOMAIN got.own |-> ViewQuadBox(got, got.own[i], a[1]["box"].value)] \o <<>>
+      Add(acc, frag) ==
+        LET corners == LayoutCorners(LayoutTurnOf(got, got.frags, frag.node, Null), frag)
+            quad == GeometryQuad(acc.s, [i \in 1..4 |-> ViewPoint(Moved(corners[i]))] \o <<>>)
+        IN [s |-> quad.s, list |-> Append(acc.list, Val(quad))]
+      made == WebFold(Add, [s |-> by.s, list |-> <<>>], frags)
+  IN IF got.own = <<>> /\ frags = <<>> THEN CreateArrayFromList(got.s, <<>>) ELSE IF by.m = Absent THEN by.c ELSE CreateArrayFromList(made.s, made.list)

@@ -1,0 +1,245 @@
+\* Flexible boxes (CSS Flexbox 1 §9). Sizes are pairs of width and height, whose main one is at the axis m and cross one at 3 - m.
+LayoutWord(v, name) == LET words == WebSplit(v[name], 1, 1, <<>>) IN IF Len(words) > 1 /\ words[1] \in {N("safe"), N("unsafe"), N("first"), N("last")} THEN words[2] ELSE words[1]
+LayoutIsSafe(v, name) == FetchStarts(v[name], N("safe "))
+LayoutGap(v, name, base) == LayoutOr(LayoutLength(name, v[name], LayoutOr(base, 0)), 0)
+FlexNumber(text) == StrToNum(text)
+\* The kids that are items, with each run of text in an anonymous block (§4). Those that are positioned come apart.
+FlexKids(box) ==
+  LET Close(run) == IF \A i \in DOMAIN run : LayoutIsBlank(run[i]) THEN <<>> ELSE <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ box.v, kids |-> run, flow |-> "flow", display |-> N("anonymous")]>>
+      done == WebFold(LAMBDA acc, kid : IF kid.k = "text" THEN [acc EXCEPT !.run = Append(@, kid)] ELSE [out |-> acc.out \o Close(acc.run) \o <<kid>>, run |-> <<>>], [out |-> <<>>, run |-> <<>>], box.kids)
+      all == done.out \o Close(done.run)
+      Order(kid) == IF kid.node = Null \/ kid.k # "block" THEN 0 ELSE WebParseInteger(kid.v[N("order")]).i
+      Insert(acc, kid) == LET k == Cardinality({i \in DOMAIN acc : Order(acc[i]) <= Order(kid)}) IN SubSeq(acc, 1, k) \o <<kid>> \o SubSeq(acc, k + 1, Len(acc))
+      \* An item doesn't float.
+      IsApart(kid) == kid.k = "block" /\ (IF kid.k = "block" THEN kid.flow = "positioned" ELSE FALSE)
+  IN [items |-> WebFold(Insert, <<>>, SelectSeq(all, LAMBDA kid : ~IsApart(kid))), loose |-> SelectSeq(all, IsApart)]
+FlexExtra(edges) == <<LayoutInset(edges, 2) + LayoutInset(edges, 4), LayoutInset(edges, 1) + LayoutInset(edges, 3)>>
+FlexSideNames == <<N("width"), N("height")>>
+\* The margins at the start and end of an axis.
+FlexMargins(edges, m) == IF m = 1 THEN <<edges.margin[4], edges.margin[2]>> ELSE <<edges.margin[1], edges.margin[3]>>
+FlexAuto(margins) == Cardinality({i \in 1..2 : margins[i] = Absent})
+FlexSpace(margins) == LayoutOr(margins[1], 0) + LayoutOr(margins[2], 0)
+\* A size property's content size on an axis, which is Absent for a word and for a percentage of an unknown size.
+FlexFree(edges, room) == IF room[1] = Absent THEN Absent ELSE LayoutMax(room[1] - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
+FlexAsked(g, item, edges, axis, room) == IF item.node = Null THEN Absent ELSE IF axis = 1 THEN LayoutWide(g, item, N("width"), room[1], FlexExtra(edges)[1], FlexFree(edges, room)) ELSE LayoutSize(item.v, FlexSideNames[axis], room[axis], FlexExtra(edges)[axis])
+FlexClamp(g, item, edges, axis, room, size) == IF item.node = Null THEN LayoutMax(size, 0) ELSE IF axis = 1 THEN LayoutClampWide(g, item, size, room[1], FlexExtra(edges)[1], FlexFree(edges, room)) ELSE LayoutClamp(item.v, size, FlexSideNames[axis], room[axis], FlexExtra(edges)[axis])
+FlexCalced(item, edges, axis, room, size) == IF item.node = Null THEN size ELSE LayoutCalced(item.v, FlexSideNames[axis], size, room[axis], FlexExtra(edges)[axis])
+\* The height of an item's content at a width.
+FlexTall(g, item, edges, w, room) ==
+  IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).h
+  ELSE LET placed == LayoutPlace(g, [item EXCEPT !.flow = "item"], 0, 0, w, Absent, <<>>, LayoutOr(room[1], 0)) IN placed.bottom - FlexExtra(edges)[2]
+FlexAlign(box, item) == LET own == IF item.node = Null THEN N("auto") ELSE LayoutWord(item.v, N("align-self")) IN IF own = N("auto") THEN LayoutWord(box.v, N("align-items")) ELSE own
+\* Which baseline an item aligns by, if any.
+FlexGroup(box, item) ==
+  LET own == IF item.node = Null THEN N("auto") ELSE item.v[N("align-self")]
+      words == WebSplit(IF own = N("auto") THEN box.v[N("align-items")] ELSE own, 1, 1, <<>>)
+  IN IF words[Len(words)] # N("baseline") THEN "none" ELSE IF words[1] = N("last") THEN "last" ELSE "first"
+\* The first or last baseline of a container of items, from those in its first or last line, as [group, first, last, bottom].
+FlexBaseline(items, own) ==
+  LET other == IF own = "first" THEN "last" ELSE "first"
+      In(group) == SelectSeq(items, LAMBDA item : item.group = group)
+      based == SelectSeq(items, LAMBDA item : item[own] # Absent)
+      End(list) == list[IF own = "first" THEN 1 ELSE Len(list)]
+      Of(item, name) == LayoutOr(item[name], item.bottom)
+  IN IF items = <<>> THEN Absent ELSE IF In(own) # <<>> THEN Of(In(own)[1], own) ELSE IF In(other) # <<>> THEN Of(In(other)[1], other) ELSE IF based # <<>> THEN Of(End(based), own) ELSE End(items).bottom
+FlexIsStretched(box, item, edges, cross, room) ==
+  /\ FlexAlign(box, item) \in {N("normal"), N("stretch")} /\ FlexAuto(FlexMargins(edges, cross)) = 0
+  /\ (item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[cross]] = N("auto") /\ item.display # N("embedded")))
+\* An item's width when it's the cross size: what's asked, the whole line when it stretches, or what fits its content.
+FlexWide(g, box, item, edges, room) ==
+  LET asked == FlexAsked(g, item, edges, 1, room)
+      free == LayoutMax(LayoutOr(room[1], LayoutLimit) - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
+      span == LayoutSpan(g, item)
+      size == IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).w ELSE IF asked # Absent THEN asked
+              ELSE FlexCalced(item, edges, 1, room, IF FlexIsStretched(box, item, edges, 1, room) /\ room[1] # Absent THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2]))
+  IN FlexClamp(g, item, edges, 1, room, size)
+\* Step 3: the flex base size and the hypothetical main size.
+FlexItem(g, box, item, m, room) ==
+  LET edges == LayoutEdges(item.v, LayoutOr(room[1], 0))
+      bare == IF item.node = Null THEN [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>] ELSE edges
+      extra == FlexExtra(bare)
+      basis == IF item.node = Null THEN N("auto") ELSE item.v[N("flex-basis")]
+      asked == FlexAsked(g, item, bare, m, room)
+      given == IF basis \in {N("auto"), N("content")} THEN Absent ELSE IF m = 1 THEN LayoutWide(g, item, N("flex-basis"), room[1], extra[1], FlexFree(bare, room))
+               ELSE IF basis = N("stretch") /\ room[2] # Absent THEN LayoutCalced(item.v, N("flex-basis"), LayoutMax(room[2] - extra[2] - FlexSpace(FlexMargins(bare, 2)), 0), room[2], extra[2])
+               ELSE LayoutSize(item.v, N("flex-basis"), room[m], extra[m])
+      span == LayoutSpan(g, item)
+      wide == FlexWide(g, box, item, bare, room)
+      natural == IF item.display = N("embedded") THEN IF m = 1 THEN LayoutEmbeddedSize(g, item, bare, room[1], room[2]).w ELSE LayoutEmbeddedSize(g, item, bare, room[1], room[2]).h
+                 ELSE IF m = 1 THEN IF basis = N("auto") THEN FlexCalced(item, bare, 1, room, span[2]) ELSE span[2] ELSE FlexTall(g, item, bare, wide, room)
+      base == LET size == IF basis = N("auto") /\ asked # Absent THEN asked ELSE natural IN
+              IF given # Absent THEN given ELSE IF item.node = Null THEN size ELSE LayoutCalced(item.v, N("flex-basis"), size, room[m], extra[m])
+      \* The automatic minimum size (§4.5).
+      isAuto == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[N("min-") \o FlexSideNames[m]] = N("auto") /\ ~LayoutScrollsOn(item.v, m))
+      most == IF item.node = Null THEN Absent ELSE LayoutSize(item.v, N("max-") \o FlexSideNames[m], room[m], extra[m])
+      content == IF m = 1 /\ item.display # N("embedded") THEN span[1] ELSE natural
+      least == IF ~isAuto THEN 0 ELSE LET low == IF asked = Absent THEN content ELSE LayoutMin(asked, content)
+                                            own == IF item.node = Null THEN low ELSE LayoutCalced(item.v, N("min-") \o FlexSideNames[m], low, room[m], extra[m])
+                                        IN IF most = Absent THEN own ELSE LayoutMin(own, most)
+      Bound(size) == LayoutMax(FlexClamp(g, item, bare, m, room, size), least)
+  IN [box |-> item, edges |-> bare, base |-> base, least |-> least, hypothetical |-> Bound(base), outer |-> extra[m] + FlexSpace(FlexMargins(bare, m)),
+      grow |-> IF item.node = Null THEN PosZero ELSE FlexNumber(item.v[N("flex-grow")]), shrink |-> IF item.node = Null THEN OneNum ELSE FlexNumber(item.v[N("flex-shrink")])]
+FlexBound(g, item, m, room, size) == LayoutMax(FlexClamp(g, item.box, item.edges, m, room, size), item.least)
+\* Step 5: the lines, each a list of items.
+FlexLines(items, isWrapped, size, gap) ==
+  LET Step(acc, item) ==
+        LET w == item.hypothetical + item.outer IN
+        IF isWrapped /\ acc.line # <<>> /\ size # Absent /\ (IF size = Absent THEN FALSE ELSE acc.w + gap + w > size) THEN [out |-> Append(acc.out, acc.line), line |-> <<item>>, w |-> w]
+        ELSE [out |-> acc.out, line |-> Append(acc.line, item), w |-> acc.w + w + (IF acc.line = <<>> THEN 0 ELSE gap)]
+      done == WebFold(Step, [out |-> <<>>, line |-> <<>>, w |-> 0], items)
+  IN IF done.line = <<>> THEN done.out ELSE Append(done.out, done.line)
+\* Resolves the flexible lengths of a line (§9.7) into its items' main sizes.
+FlexResolve(g, line, m, room, size, gap) ==
+  LET gaps == gap * (Len(line) - 1)
+      total == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + gaps
+      isGrowing == total < size
+      Factor(item) == IF isGrowing THEN item.grow ELSE item.shrink
+      begun == [i \in DOMAIN line |-> [size |-> line[i].hypothetical, isFrozen |-> Factor(line[i]) = PosZero \/ (IF isGrowing THEN line[i].base > line[i].hypothetical ELSE line[i].base < line[i].hypothetical)]] \o <<>>
+      Free(state) == size - gaps - LayoutSum([i \in DOMAIN line |-> line[i].outer + (IF state[i].isFrozen THEN state[i].size ELSE line[i].base)] \o <<>>)
+  IN FlexLoop(g, line, m, room, begun, isGrowing, Free(begun), size - gaps)
+FlexLoop(g, line, m, room, state, isGrowing, initial, whole) ==
+  LET open == SelectSeq([i \in DOMAIN line |-> i] \o <<>>, LAMBDA i : ~state[i].isFrozen)
+      Factor(i) == IF isGrowing THEN line[i].grow ELSE line[i].shrink
+      sum == WebFold(LAMBDA acc, i : NumAdd(acc, Factor(i)), PosZero, open)
+      Weight(i) == IF isGrowing THEN Factor(i) ELSE NumMul(Factor(i), LayoutNum(line[i].base))
+      weights == WebFold(LAMBDA acc, i : NumAdd(acc, Weight(i)), PosZero, open)
+      left == whole - LayoutSum([i \in DOMAIN line |-> line[i].outer + (IF state[i].isFrozen THEN state[i].size ELSE line[i].base)] \o <<>>)
+      part == LayoutUnits(NumMul(LayoutNum(initial), sum))
+      free == IF NumLess(sum, OneNum) /\ LayoutMax(part, 0 - part) < LayoutMax(left, 0 - left) THEN part ELSE left
+      \* Each share is what the running total rounds to, so that the shares add up to the whole.
+      Shared == WebFold(LAMBDA acc, i :
+                  LET run == NumAdd(acc.run, Weight(i))
+                      upto == IF weights = PosZero THEN 0 ELSE LayoutUnits(NumDiv(NumMul(LayoutNum(free), run), weights))
+                  IN [run |-> run, upto |-> upto, out |-> acc.out @@ (i :> upto - acc.upto)], [run |-> PosZero, upto |-> 0, out |-> (0 :> 0)], open).out
+      shares == Shared
+      Target(i) == line[i].base + shares[i]
+      bounds == [i \in Range(open) |-> FlexBound(g, line[i], m, room, Target(i))]
+      violation == LayoutSum([k \in DOMAIN open |-> bounds[open[k]] - Target(open[k])] \o <<>>)
+      next == [i \in DOMAIN line |-> IF state[i].isFrozen THEN state[i] ELSE [size |-> bounds[i], isFrozen |-> violation = 0 \/ (IF violation > 0 THEN bounds[i] > Target(i) ELSE bounds[i] < Target(i))]] \o <<>>
+  IN IF open = <<>> THEN [i \in DOMAIN state |-> state[i].size] \o <<>> ELSE FlexLoop(g, line, m, room, next, isGrowing, initial, whole)
+\* The space before the first of some things and between them, by a content distribution word (CSS Align 3 §4).
+FlexSpread(word, free, count, isReversed) ==
+  LET shared == IF free < 0 \/ count = 0 THEN 0 ELSE free
+      start == IF isReversed THEN free ELSE 0
+      end == IF isReversed THEN 0 ELSE free
+  IN CASE word = N("center") -> <<free \div 2, 0>>
+       [] word \in {N("flow-end")} -> <<free, 0>>
+       [] word \in {N("end"), N("right")} -> <<end, 0>>
+       [] word \in {N("start"), N("left")} -> <<start, 0>>
+       [] word = N("space-between") -> <<0, IF count < 2 THEN 0 ELSE shared \div (count - 1)>>
+       [] word = N("space-around") -> IF free < 0 THEN <<0, 0>> ELSE <<shared \div (2 * LayoutMax(count, 1)), shared \div LayoutMax(count, 1)>>
+       [] word = N("space-evenly") -> IF free < 0 THEN <<0, 0>> ELSE <<shared \div (count + 1), shared \div (count + 1)>>
+       [] OTHER -> <<0, 0>>
+\* Lays a flex container's content out in its content box.
+LayoutFlex(g, box, x, y, w, h, floats) ==
+  LET v == box.v
+      isRow == v[N("flex-direction")] \in {N("row"), N("row-reverse")}
+      m == IF isRow THEN 1 ELSE 2
+      c == 3 - m
+      isRight == v[N("direction")] = N("rtl")
+      isBack == v[N("flex-direction")] \in {N("row-reverse"), N("column-reverse")}
+      isMainBack == isBack # (isRow /\ isRight)
+      isWrapped == v[N("flex-wrap")] # N("nowrap")
+      isTurned == ~isRow /\ isRight
+      isCrossBack == (v[N("flex-wrap")] = N("wrap-reverse")) # isTurned
+      gaps == <<LayoutGap(v, N("column-gap"), w), LayoutGap(v, N("row-gap"), h)>>
+      room == <<w, h>>
+      kids == FlexKids(box)
+      items == [i \in DOMAIN kids.items |-> FlexItem(g, box, LayoutSettled(kids.items[i], w, h), m, room)] \o <<>>
+      lines == FlexLines(items, isWrapped, room[m], gaps[m])
+      Natural(line) == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + gaps[m] * (Len(line) - 1)
+      extra == LayoutEdges(v, 0)
+      size == IF room[m] # Absent THEN room[m] ELSE LayoutClamp(v, WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines), N("height"), Absent, FlexExtra(extra)[2])
+      \* Steps 6 and 7: each item's main size, hypothetical cross size and baseline.
+      Sized(line) ==
+        LET mains == FlexResolve(g, line, m, room, size, gaps[m])
+            Each(i) ==
+              LET item == line[i]
+                  wide == IF isRow THEN mains[i] ELSE FlexWide(g, box, item.box, item.edges, room)
+                  asked == FlexAsked(g, item.box, item.edges, 2, room)
+                  tall == IF isRow THEN FlexClamp(g, item.box, item.edges, 2, room, IF asked # Absent THEN asked ELSE FlexTall(g, item.box, item.edges, wide, room)) ELSE mains[i]
+                  across == IF isRow THEN tall ELSE wide
+                  group == IF ~isRow \/ FlexAuto(FlexMargins(item.edges, c)) # 0 THEN "none" ELSE FlexGroup(box, item.box)
+                  placed == LayoutPlace(g, [item.box EXCEPT !.flow = "item"], 0, 0, mains[i], across, <<>>, w)
+                  rise == IF group = "none" THEN 0 ELSE LayoutOr(item.edges.margin[1], 0) + LayoutOr(placed[group], placed.bottom)
+              IN item @@ [main |-> mains[i], cross |-> across, group |-> group, rise |-> rise, fall |-> across + FlexExtra(item.edges)[c] + FlexSpace(FlexMargins(item.edges, c)) - rise]
+        IN [i \in DOMAIN line |-> Each(i)] \o <<>>
+      sized == [i \in DOMAIN lines |-> Sized(lines[i])] \o <<>>
+      Outer(item) == item.cross + FlexExtra(item.edges)[c] + FlexSpace(FlexMargins(item.edges, c))
+      Above(line, group) == LET own == SelectSeq(line, LAMBDA item : item.group = group) IN IF own = <<>> THEN 0 ELSE WebFold(LAMBDA acc, item : LayoutMax(acc, item.rise), own[1].rise, own)
+      Below(line, group) == LET own == SelectSeq(line, LAMBDA item : item.group = group) IN IF own = <<>> THEN 0 ELSE WebFold(LAMBDA acc, item : LayoutMax(acc, item.fall), own[1].fall, own)
+      Tall(line) == LayoutMax(WebFold(LAMBDA acc, item : LayoutMax(acc, Outer(item)), 0, line), LayoutMax(Above(line, "first") + Below(line, "first"), Above(line, "last") + Below(line, "last")))
+      crosses == IF ~isWrapped /\ room[c] # Absent THEN <<room[c]>> ELSE [i \in DOMAIN sized |-> IF isWrapped \/ isRow = FALSE THEN Tall(sized[i]) ELSE LayoutClamp(v, Tall(sized[i]), N("height"), Absent, FlexExtra(extra)[2])] \o <<>>
+      used == LayoutSum(crosses) + gaps[c] * LayoutMax(Len(lines) - 1, 0)
+      cross == IF room[c] # Absent THEN room[c] ELSE IF isRow THEN LayoutClamp(v, used, N("height"), Absent, FlexExtra(extra)[2]) ELSE used
+      content == LayoutWord(v, N("align-content"))
+      isStretched == isWrapped /\ content \in {N("normal"), N("stretch")} /\ cross > used
+      count == Len(lines)
+      Line(i) == crosses[i] + (IF isStretched THEN ((cross - used) * i) \div count - ((cross - used) * (i - 1)) \div count ELSE 0)
+      spread == IF isWrapped /\ ~isStretched THEN FlexSpread(IF used > cross /\ LayoutIsSafe(v, N("align-content")) THEN N("start") ELSE content, cross - used, count, FALSE) ELSE <<0, 0>>
+      starts == [i \in DOMAIN lines |-> spread[1] + LayoutSum([k \in 1..(i - 1) |-> Line(k) + gaps[c] + spread[2]] \o <<>>)] \o <<>>
+      \* Steps 11 to 16: places a line's items.
+      Placed(acc, i) ==
+        LET line == sized[i]
+            tall == Line(i)
+            free == size - LayoutSum([k \in DOMAIN line |-> line[k].main + line[k].outer] \o <<>>) - gaps[m] * (Len(line) - 1)
+            autos == LayoutSum([k \in DOMAIN line |-> FlexAuto(FlexMargins(line[k].edges, m))] \o <<>>)
+            share == IF autos = 0 \/ free < 0 THEN 0 ELSE free \div autos
+            around == IF autos # 0 /\ free > 0 THEN <<0, 0>> ELSE FlexSpread(IF free < 0 /\ LayoutIsSafe(v, N("justify-content")) THEN IF isMainBack THEN N("end") ELSE N("start") ELSE LayoutWord(v, N("justify-content")), free, Len(line), isBack)
+            One(state, item) ==
+              LET margins == FlexMargins(item.edges, m)
+                  ends == FlexMargins(item.edges, c)
+                  own == FlexExtra(item.edges)
+                  before == LayoutOr(margins[IF isMainBack THEN 2 ELSE 1], share)
+                  after == LayoutOr(margins[IF isMainBack THEN 1 ELSE 2], share)
+                  align == IF ~isRow /\ FlexGroup(box, item.box) = "last" THEN N("self-end") ELSE FlexAlign(box, item.box)
+                  isLow == (item.group = "last") # (v[N("flex-wrap")] = N("wrap-reverse"))
+                  isWhole == FlexIsStretched(box, item.box, item.edges, c, room)
+                  deep == IF isWhole THEN FlexClamp(g, item.box, item.edges, c, room, FlexCalced(item.box, item.edges, c, room, LayoutMax(tall - own[c] - FlexSpace(ends), 0))) ELSE item.cross
+                  spare == tall - deep - own[c] - FlexSpace(ends)
+                  isStart == align \in {N("flow-start"), N("normal"), N("stretch"), N("baseline")}
+                  offset == CASE FlexAuto(ends) = 2 -> LayoutMax(spare, 0) \div 2 [] FlexAuto(ends) = 1 -> IF ends[1] = Absent THEN LayoutMax(spare, 0) ELSE 0
+                              [] align = N("center") -> spare \div 2 [] item.group # "none" -> IF isLow THEN spare - Below(line, item.group) + item.fall ELSE Above(line, item.group) - item.rise
+                              [] align = N("flow-end") -> IF isCrossBack THEN 0 ELSE spare [] align \in {N("end"), N("self-end")} -> IF isTurned THEN 0 ELSE spare
+                              [] align \in {N("start"), N("self-start")} -> IF isTurned THEN spare ELSE 0 [] isStart /\ isCrossBack -> spare [] OTHER -> 0
+                  at == state.at + before
+                  mainAt == IF isMainBack THEN size - at - item.main - own[m] ELSE at
+                  crossAt == (IF isCrossBack THEN cross - starts[i] - tall ELSE starts[i]) + LayoutOr(ends[1], 0) + offset
+                  left == x + (IF isRow THEN mainAt ELSE crossAt)
+                  top == y + (IF isRow THEN crossAt ELSE mainAt)
+                  placed == LayoutPlace(g, [item.box EXCEPT !.flow = "item"], left, top, IF isRow THEN item.main ELSE deep, IF isRow THEN deep ELSE item.main, <<>>, w)
+                  placedAt == LayoutMoved(item.box, placed, w, h)
+                  mains == IF isMainBack THEN <<after, before>> ELSE <<before, after>>
+                  settledAcross == CASE FlexAuto(ends) = 0 -> ends [] ends[1] # Absent -> <<ends[1], LayoutMax(spare, 0)>> [] OTHER -> <<offset, LayoutOr(ends[2], LayoutMax(spare, 0) - offset)>>
+                  settled == IF isRow THEN <<settledAcross[1], mains[2], settledAcross[2], mains[1]>> ELSE <<mains[1], settledAcross[2], mains[2], settledAcross[1]>>
+                  moved == [placedAt EXCEPT !.frags = LayoutMargined(@, settled)]
+              IN [state EXCEPT !.at = at + item.main + own[m] + after + gaps[m] + around[2], !.frags = @ \o moved.frags, !.pending = @ \o moved.pending, !.marks[i] = Append(@, [group |-> item.group, first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom)])]
+        IN WebFold(One, [acc EXCEPT !.at = around[1]], line)
+      done == WebFold(Placed, [at |-> 0, frags |-> <<>>, pending |-> <<>>, marks |-> [i \in DOMAIN sized |-> <<>>] \o <<>>], [i \in DOMAIN sized |-> i] \o <<>>)
+      \* The lines and their items as they're seen.
+      seen == IF v[N("flex-wrap")] = N("wrap-reverse") THEN Reverse(done.marks) ELSE done.marks
+      Marks(line) == IF isBack THEN Reverse(line) ELSE line
+      Based(own) == IF seen = <<>> THEN Absent ELSE FlexBaseline(Marks(seen[IF own = "first" THEN 1 ELSE Len(seen)]), own)
+      Wait(kid) ==
+        LET main == FlexSpread(LayoutWord(v, N("justify-content")), 2, 1, isBack)[1]
+            align == IF FlexGroup(box, kid) = "last" THEN N("self-end") ELSE FlexAlign(box, kid)
+            side == CASE align = N("center") -> 1 [] align \in {N("end"), N("self-end")} -> IF isTurned THEN 0 ELSE 2 [] align \in {N("start"), N("self-start")} -> IF isTurned THEN 2 ELSE 0
+                       [] (align = N("flow-end")) # isCrossBack -> 2 [] OTHER -> 0
+            Toward(axis) == LET at == IF axis = c THEN side ELSE IF isMainBack THEN 2 - main ELSE main IN
+              [way |-> CASE at = 1 -> "middle" [] at = 2 -> "high" [] OTHER -> "low", isRight |-> axis = 1 /\ isRight, isStretched |-> FALSE,
+               isUnsafe |-> IF axis = c THEN align \in {N("normal"), N("stretch")} ELSE LayoutWord(v, N("justify-content")) = N("normal")]
+        IN [box |-> kid, x |-> x, y |-> y, right |-> x + w, isRight |-> FALSE, within |-> Null,
+            rect |-> [w |-> w, h |-> IF isRow THEN cross ELSE size, node |-> box.node, aligns |-> <<Toward(1), Toward(2)>>]]
+      waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>
+  IN LayoutDone(done.frags, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size), LayoutNoMargin, Based("first"), Based("last"))
+\* The least and most widths of a flex container's content (§9.9.1).
+FlexSpan(g, box) ==
+  LET isRow == box.v[N("flex-direction")] \in {N("row"), N("row-reverse")}
+      isWrapped == box.v[N("flex-wrap")] # N("nowrap")
+      gap == LayoutGap(box.v, N("column-gap"), 0)
+      items == FlexKids(box).items
+      spans == [i \in DOMAIN items |-> LayoutOuterSpan(g, items[i])] \o <<>>
+      gaps == gap * LayoutMax(Len(items) - 1, 0)
+      Most(k) == WebFold(LAMBDA acc, span : LayoutMax(acc, span[k]), 0, spans)
+      Whole(k) == LayoutSum([i \in DOMAIN spans |-> spans[i][k]] \o <<>>) + gaps
+  IN IF ~isRow THEN <<Most(1), Most(2)>> ELSE <<IF isWrapped THEN Most(1) ELSE Whole(1), Whole(2)>>

@@ -137,9 +137,17 @@ import { createTypedArrays } from "./typed-arrays";
 type Result = NativeValue | typeof ABRUPT;
 
 const CALLABLE = new Set(["function", "builtin", "bound", "proxy", "wrapped"]);
-const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace", "string"]);
-const OWN_EXOTIC = new Set(["proxy", "string", "arguments", "typedArray", "namespace"]);
-const DEFINE_EXOTIC = new Set(["proxy", "array", "string", "arguments", "typedArray", "namespace"]);
+const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace", "string", "exotic"]);
+const OWN_EXOTIC = new Set(["proxy", "string", "arguments", "typedArray", "namespace", "exotic"]);
+const DEFINE_EXOTIC = new Set([
+  "proxy",
+  "array",
+  "string",
+  "arguments",
+  "typedArray",
+  "namespace",
+  "exotic",
+]);
 const MUTATORS = new Map([
   [
     "Array",
@@ -4887,7 +4895,10 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isProgramCallBuiltin =
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
   const hasClockRead = program.context.environment.definitions.has("ClockRead@ESRuntime");
-  const hasRandomCall = program.context.environment.definitions.has("RandomCall@ESRuntime");
+  const isPage = program.context.environment.definitions.has("WebState@ESDom");
+  const hasRandomCall =
+    program.context.environment.definitions.has("RandomCall@ESRuntime") &&
+    !program.context.environment.substitutions.has("RandomCall@ESRuntime");
   const hasFormatStack = program.context.environment.definitions.has("FormatStack@ESRuntime");
   const hostFileLocationKey =
     program.context.environment.substitutions.get("HostFileLocation@ESRuntime") ??
@@ -6356,6 +6367,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     args: NativeValue[],
   ): Result | typeof NONE => {
     if (method === "now") {
+      if (isPage) return NONE;
       if (hasClockRead) return clockRead("date");
       const clock = getNumber(heap().getField(FIELD_CLOCK));
       heap().setField("clock", clock + 1);

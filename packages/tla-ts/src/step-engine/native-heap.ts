@@ -1482,7 +1482,8 @@ const isExoticObjectClass = (objectClass: string): number =>
     objectClass === "typedArray" ||
     objectClass === "namespace" ||
     objectClass === "string" ||
-    objectClass === "error")
+    objectClass === "error" ||
+    objectClass === "exotic")
     ? 1
     : 0;
 

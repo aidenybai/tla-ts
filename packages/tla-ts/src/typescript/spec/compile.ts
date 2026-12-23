@@ -45,7 +45,14 @@ import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
+import {
+  AGENT_CONFIG,
+  CONFIG,
+  getRoot,
+  type JsTlaRuntime,
+  ROOT,
+  SCRIPT_STEPS,
+} from "./prepare-fast";
 import { type HostRealm, isBuiltinModule } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
@@ -122,6 +129,14 @@ import {
   LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
+import {
+  getInlineEntries,
+  getPageDefinitions,
+  getPageHandlers,
+  getPageScripts,
+  getScriptStarts,
+  type Page,
+} from "./page";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -201,6 +216,12 @@ export interface JsTlaSpec {
   entryCache?: JsTlaEntryCacheInfo;
 }
 
+export interface WebLibrary {
+  families: readonly string[];
+  internalKeys: readonly string[];
+  config: readonly string[];
+}
+
 interface JsTlaSteps {
   steps: string | ((files: readonly ProgramFile[], fileIds: readonly number[]) => string);
   entries: readonly string[];
@@ -214,6 +235,8 @@ interface JsTlaSteps {
   isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
+  /** ESDom's built-in families and the property names it reads, with the page that runs in its Window. */
+  web?: WebLibrary & { page: Page };
   assumptions?: readonly string[];
   domTables?: DomTables;
   /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
@@ -3012,7 +3035,25 @@ const parseEvalSource = (key: EvalKey): EvalParse => {
     : { kind: "parsed", sourceFile };
 };
 
-const parseAgentSource = (source: string): EvalParse => {
+const parseAgentModule = (source: string): EvalParse => {
+  const sourceFile = ts.createSourceFile(
+    "module.mjs",
+    source,
+    { languageVersion: ts.ScriptTarget.ESNext, impliedNodeFormat: ts.ModuleKind.ESNext },
+    true,
+    ts.ScriptKind.JS,
+  );
+  if (hasEarlyError(sourceFile, undefined)) return { kind: "rejected" };
+  const parsed = getParsed(source, "module.mjs", true);
+  const read =
+    parsed.errors.length === 0
+      ? parsed.sourceFile
+      : readJavaScript(parsed, false, (text) => getParsed(text, "module.mjs", true));
+  return read === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile: read };
+};
+
+const parseAgentSource = (source: string, isModule: boolean): EvalParse => {
+  if (isModule) return parseAgentModule(source);
   if (isScriptRejected(source)) return { kind: "rejected" };
   const sourceFile = readScript(source, "agent.js");
   return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
@@ -5975,6 +6016,7 @@ const computeProgramImageKey = (
     JSON.stringify(model.entries),
     JSON.stringify(model.extensions ?? null),
     JSON.stringify(model.assumptions ?? null),
+    JSON.stringify(model.web ?? null),
     model.domTables === undefined
       ? ""
       : JSON.stringify({
@@ -6068,6 +6110,7 @@ export const compileToJsTla = (
   const mostCharacters =
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   const canUseProgramImage =
+    model.web === undefined &&
     system.isHost &&
     areModuleUnitsEnabled() &&
     globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
@@ -6203,17 +6246,38 @@ export const compileToJsTla = (
     }
     const internalKeys = new Set(runtime.internalKeys);
     for (let i = 0; i < model.entries.length; i++) internalKeys.add(model.entries[i]);
+    for (const key of model.web?.internalKeys ?? []) internalKeys.add(key);
     const specialized = specialize(
       activeFiles,
       moduleKeys,
-      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
+      getEvalSources(
+        activeFiles,
+        parseEvalSource,
+        parseFunctionSource,
+        parseAgentSource,
+        [
+          ...learned,
+          ...(model.web === undefined ? [] : getPageScripts(model.web.page)).map((script) => ({
+            kind: "agent" as const,
+            source: script.source,
+            isModule: script.isModule,
+          })),
+          ...(model.web === undefined ? [] : getPageHandlers(model.web.page)),
+        ],
+        model.web !== undefined,
+      ),
       internalKeys,
       getTrackedEnv,
       getRuntimeAllGlobals(runtime),
-      { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
+      {
+        hasFrameLocals: !isRunningAgents,
+        getNativePath: system.getNativePath,
+        isPage: model.web !== undefined,
+        scriptStarts: model.web === undefined ? new Map() : getScriptStarts(model.web.page),
+      },
     );
     const timerValue =
-      !isModule && specialized.identifiers.has("setTimeout")
+      !isModule && model.web === undefined && specialized.identifiers.has("setTimeout")
         ? activeFiles
             .map((file) => {
               if (file.cachedMeta !== undefined && !file.cachedMeta.hasTimerValue) return undefined;
@@ -6250,7 +6314,7 @@ export const compileToJsTla = (
     const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
     return {
       name: "Program",
-      source: ROOT,
+      source: getRoot(model.web === undefined ? [] : (model.extensions ?? [])),
       config: cachedImage.config,
       regions: [...cachedImage.regions],
       loadModule: code.loadModule,
@@ -6305,11 +6369,20 @@ export const compileToJsTla = (
         return next;
       })()
     : program.words;
-  const hostOnly = isModule
-    ? undefined
-    : (runtime.realm.scriptGlobals.find(
-        (global) => program.identifiers.has(global.name) && global.record === undefined,
-      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+  const isWeb = model.web !== undefined;
+  const pageUrls = new Map(
+    (model.web === undefined ? [] : getPageScripts(model.web.page)).map((script) => [
+      script.source,
+      script.url,
+    ]),
+  );
+  const hostOnly =
+    isModule || isWeb
+      ? undefined
+      : (runtime.realm.scriptGlobals.find(
+          (global) => program.identifiers.has(global.name) && global.record === undefined,
+        )?.name ??
+        runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -6321,30 +6394,33 @@ export const compileToJsTla = (
     words.has("Promise") ||
     words.has("then") ||
     program.identifiers.has("setTimeout");
-  const hostProperties = isModule
-    ? [
-        ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
-        ...runtime.realm.builtInProperties.filter(
-          (property) =>
-            words.has(property.key) ||
-            (property.owner === "Error" && property.key === "stackTraceLimit"),
-        ),
-      ].flatMap((property) => property.record ?? [])
-    : [
-        ...runtime.realm.scriptGlobals.flatMap((global) =>
-          words.has(global.name) && global.record !== undefined ? [global.record] : [],
-        ),
-        ...(model.hasProcess !== true || !program.identifiers.has("process")
-          ? []
-          : runtime.realm.moduleGlobals.flatMap((global) =>
-              global.name === "process" && global.record !== undefined ? [global.record] : [],
-            )),
-      ];
+  const hostProperties = isWeb
+    ? []
+    : isModule
+      ? [
+          ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
+          ...runtime.realm.builtInProperties.filter(
+            (property) =>
+              words.has(property.key) ||
+              (property.owner === "Error" && property.key === "stackTraceLimit"),
+          ),
+        ].flatMap((property) => property.record ?? [])
+      : [
+          ...runtime.realm.scriptGlobals.flatMap((global) =>
+            words.has(global.name) && global.record !== undefined ? [global.record] : [],
+          ),
+          ...(model.hasProcess !== true || !program.identifiers.has("process")
+            ? []
+            : runtime.realm.moduleGlobals.flatMap((global) =>
+                global.name === "process" && global.record !== undefined ? [global.record] : [],
+              )),
+        ];
   const hasJsonFile = files.some((file) => file.kind === "json");
   const isModuleGateEnabled = isModule || files.length > 1 || hostProperties.length > 0;
   const hasTextEncoder = isModule && words.has("TextEncoder");
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) => {
     if (
+      isWeb ||
       (isModuleGateEnabled && MODULE_GROUPS.has(gate.group)) ||
       (isQueuing && gate.group === "86-promise.tla") ||
       (gate.group === "77-json.tla" && hasJsonFile) ||
@@ -6398,8 +6474,9 @@ export const compileToJsTla = (
     model.entries.length === 0 && words.has("MessageChannel")
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
-  const run =
-    files[0].kind === "module"
+  const run = isWeb
+    ? `RunProgram(s) == WebRunPage(WebHosted(s, PageHostMessage, PageTimeOrigin, PageRandomSeed, PageUserName), ${getUnitsOf(model.web?.page.url ?? "")}, PageDocument)`
+    : files[0].kind === "module"
       ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
       : isModule
         ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
@@ -6538,19 +6615,28 @@ export const compileToJsTla = (
         onLine(
           withInnerLines(
             caseOf(
-              files.map(
-                (file, index) =>
-                  [
-                    apply("=", ["file", numeral(fileIds[index])]),
-                    file.kind === "script"
-                      ? ref("Empty")
-                      : codeUnits(
-                          file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-                            ? system.getNativePath(system.resolvePath(file.path))
-                            : pathToFileURL(system.resolvePath(file.path)).href,
-                        ),
-                  ] as const,
-              ),
+              files
+                .map(
+                  (file, index) =>
+                    [
+                      apply("=", ["file", numeral(fileIds[index])]),
+                      file.kind === "script"
+                        ? ref("Empty")
+                        : codeUnits(
+                            file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
+                              ? system.getNativePath(system.resolvePath(file.path))
+                              : pathToFileURL(system.resolvePath(file.path)).href,
+                          ),
+                    ] as const,
+                )
+                .concat(
+                  program.agents.flatMap((entry) => {
+                    const url = pageUrls.get(entry.source) ?? model.web?.page.url;
+                    return entry.kind !== "compiled" || url === undefined
+                      ? []
+                      : [[apply("=", ["file", numeral(entry.fileId)]), codeUnits(url)] as const];
+                  }),
+                ),
             ),
             4,
           ),
@@ -6646,7 +6732,7 @@ export const compileToJsTla = (
     {
       name: "HostEntryFrames",
       arity: 1,
-      text: `HostEntryFrames(file) == ${files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
+      text: `HostEntryFrames(file) == ${isWeb ? "<<>>" : files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
     },
     {
       name: "RunProgram",
@@ -6663,17 +6749,29 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} RunTasks(u.s))`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
-    ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
+    ...(program.evals === undefined && !isRunningAgents && !isWeb ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined
       ? []
-      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
-    ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
+      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned, isWeb)),
+    ...(isRunningAgents || isWeb
+      ? getAgentDefinitions(
+          model.web === undefined
+            ? program.agents
+            : getInlineEntries(model.web.page, program.agents),
+          learned,
+          isWeb,
+        )
+      : []),
+    ...(model.web === undefined ? [] : getPageDefinitions(model.web.page, program.agents)),
     {
       name: "CallBuiltin",
       arity: 6,
       text: getCallBuiltin(
         "CallBuiltin",
-        runtime.families.filter((family) => !leftOut.has(family.group)),
+        [
+          ...runtime.families.filter((family) => !leftOut.has(family.group)),
+          ...(model.web?.families ?? []).map((name) => ({ name, group: "web" })),
+        ],
         LOCALE_METHODS,
       ),
     },
@@ -7206,6 +7304,9 @@ export const compileToJsTla = (
     viewNames,
     leaves.map((leaf) => leaf.name),
   );
+  const viewed = isWeb
+    ? new Set(view.module.definitions.map((definition) => definition.name))
+    : new Set<string>();
   let stubs: typeof leaves;
   if (leaves.length === 0) {
     stubs = [];
@@ -7462,6 +7563,27 @@ export const compileToJsTla = (
           "CONSTANT PerformEval <- EvalPerform",
           "CONSTANT CreateDynamicFunction <- DynamicFunctionCreate",
         ]),
+    ...(isWeb
+      ? [
+          ...(model.web?.config ?? []),
+          "CONSTANT WebRunScript <- PageRunScript",
+          "CONSTANT WebIsBroken <- PageIsBroken",
+          "CONSTANT EvalScript <- PageEvalScript",
+          "CONSTANT WebParseModule <- PageParseModule",
+          ...(model.web?.page.randomSeed === undefined || !viewed.has("RandomCall")
+            ? []
+            : ["CONSTANT RandomCall <- WebRandom"]),
+          "CONSTANT HostLoadModuleFrom <- WebLoadImported",
+          ...(viewed.has("ImportMeta") ? ["CONSTANT ImportMeta <- WebImportMeta"] : []),
+          "CONSTANT WebResource <- PageResource",
+          "CONSTANT WebServed <- PageServed",
+          ...(model.web?.page.server === undefined ? [] : ["CONSTANT WebAnswer <- PageAnswer"]),
+          "CONSTANT BottomFrames <- WebBottomFrames",
+          "CONSTANT WalkUnshown <- WebWalkUnshown",
+          "CONSTANT UnknownStackName <- WebUnknownStackName",
+          ...(viewed.has("StackHeader") ? ["CONSTANT StackHeader <- WebStackHeader"] : []),
+        ]
+      : []),
     "",
   ].join("\n");
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
@@ -7540,7 +7662,7 @@ export const compileToJsTla = (
   installCodeStore();
   return {
     name: "Program",
-    source: ROOT,
+    source: getRoot(model.web === undefined ? [] : (model.extensions ?? [])),
     config: finalConfig,
     regions: program.regions,
     loadModule: code.loadModule,

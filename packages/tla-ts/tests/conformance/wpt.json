@@ -1,0 +1,1082 @@
+[
+  { "kind": "ran", "id": "dom/abort/AbortSignal.any.js", "passed": 2, "failed": [] },
+  { "kind": "ran", "id": "dom/abort/abort-signal-any.any.js", "passed": 14, "failed": [] },
+  { "kind": "ran", "id": "dom/abort/event.any.js", "passed": 16, "failed": [] },
+  { "kind": "ran", "id": "dom/abort/timeout.any.js", "passed": 3, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "dom/collections/HTMLCollection-live-mutations.window.js",
+    "passed": 5,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "dom/events/AddEventListenerOptions-once.any.js",
+    "passed": 4,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "dom/events/AddEventListenerOptions-passive.any.js",
+    "passed": 5,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "dom/events/AddEventListenerOptions-signal.any.js",
+    "passed": 11,
+    "failed": []
+  },
+  { "kind": "ran", "id": "dom/events/Event-constructors.any.js", "passed": 14, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "dom/events/Event-dispatch-listener-order.window.js",
+    "reason": "tla-ts can't run the browser's Element.attachShadow yet"
+  },
+  { "kind": "ran", "id": "dom/events/Event-isTrusted.any.js", "passed": 1, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "dom/events/EventListener-addEventListener.sub.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "ran",
+    "id": "dom/events/EventTarget-add-remove-listener.any.js",
+    "passed": 1,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "dom/events/EventTarget-addEventListener.any.js",
+    "passed": 1,
+    "failed": []
+  },
+  { "kind": "ran", "id": "dom/events/EventTarget-constructible.any.js", "passed": 3, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "dom/events/EventTarget-removeEventListener.any.js",
+    "passed": 1,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/events/event-global-extra.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "ran",
+    "id": "dom/events/event-global-set-before-handleEvent-lookup.window.js",
+    "passed": 1,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/events/legacy-pre-activation-behavior.window.js",
+    "reason": "tla-ts can't run the browser's HTMLInputElement.set type yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/events/relatedTarget.window.js",
+    "reason": "tla-ts can't run the browser's Element.attachShadow yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/idlharness.window.js",
+    "reason": "tla-ts can't run a fetch of a resource that the page's host doesn't have yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.js",
+    "reason": "tla-ts can't run the browser's Element.attachShadow yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Document-base-url-not-live.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Document-cloneNode-about-base-url-relative.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Document-cloneNode-about-base-url.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Document-cloneNode-base-url-xml.window.js",
+    "reason": "tla-ts can't run a parser of XML yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Document-cloneNode-base-url.window.js",
+    "reason": "tla-ts can't run the browser's Document.querySelector yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Document-cloneNode-srcdoc-base-url.window.js",
+    "reason": "tla-ts can't run the browser's HTMLIFrameElement.set srcdoc yet"
+  },
+  {
+    "kind": "ran",
+    "id": "dom/nodes/Document-createEvent-touchevent.window.js",
+    "passed": 0,
+    "failed": [
+      "FAIL document.createEvent('TouchEvent') should throw if 'expose legacy touch event APIs' is false",
+      "FAIL document.createEvent('touchevent') should throw if 'expose legacy touch event APIs' is false",
+      "FAIL document.createEvent('TOUCHEVENT') should throw if 'expose legacy touch event APIs' is false"
+    ]
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/MutationObserver-callback-order.window.js",
+    "reason": "tla-ts can't run the browser's MutationObserver.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/MutationObserver-transient-registered-observers.window.js",
+    "reason": "tla-ts can't run the browser's MutationObserver.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Node-appendChild-cereactions-vs-script.window.js",
+    "reason": "tla-ts can't run the browser's Window.get customElements yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.js",
+    "reason": "tla-ts can't run the browser's Document.write yet"
+  },
+  { "kind": "ran", "id": "dom/nodes/NodeList-live-mutations.window.js", "passed": 4, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/ParentNode-querySelector-xml-capitalization.window.js",
+    "reason": "tla-ts can't run a parser of XML yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/SameObject-collections.window.js",
+    "reason": "tla-ts can't run the browser's HTMLFieldSetElement.get elements yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/adoption.window.js",
+    "reason": "tla-ts can't run the browser's Element.attachShadow yet"
+  },
+  {
+    "kind": "ran",
+    "id": "dom/nodes/attributes-namednodemap-cross-document.window.js",
+    "passed": 2,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/insertion-removing-steps/blur-event.window.js",
+    "reason": "tla-ts can't run the browser's HTMLElement.focus yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/insertion-removing-steps/change-event.window.js",
+    "reason": "tla-ts can't run the browser's Document.get currentScript yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/insertion-removing-steps/insertion-removing-steps-script.window.js",
+    "reason": "tla-ts can't run the browser's Document.get scripts yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/insertion-removing-steps/script-does-not-run-on-child-removal.window.js",
+    "reason": "tla-ts can't run the browser's HTMLScriptElement.set textContent yet"
+  },
+  {
+    "kind": "ran",
+    "id": "dom/nodes/live-collections-batched-mutations.window.js",
+    "passed": 2,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/moveBefore/iframe-document-preserve.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/nodes/moveBefore/mutation-observer-moved-subtree.window.js",
+    "reason": "tla-ts can't run the browser's MutationObserver.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "dom/traversal/TreeWalker-nextNode-detached-currentNode.window.js",
+    "reason": "tla-ts can't run the browser's Document.createTreeWalker yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/api-basics.any.js",
+    "reason": "tla-ts can't run the browser's TextEncoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/api-invalid-label.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/api-replacement-encodings.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/api-surrogates-utf8.any.js",
+    "reason": "tla-ts can't run the browser's TextEncoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/encodeInto-tail-unmodified.any.js",
+    "reason": "tla-ts can't run the browser's TextEncoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/encodeInto.any.js",
+    "reason": "tla-ts can't run the browser's TextEncoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/idlharness.any.js",
+    "reason": "tla-ts can't run a fetch of a resource that the page's host doesn't have yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/iso-2022-jp-decoder.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/legacy-mb-schinese/gb18030/gb18030-decoder.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/legacy-mb-schinese/gbk/gbk-decoder.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/replacement-encodings.any.js",
+    "reason": "tla-ts can't run the browser's XMLHttpRequest.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/single-byte-decoder-iframe.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/single-byte-decoder.any.js",
+    "reason": "tla-ts can't run the browser's XMLHttpRequest.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/backpressure.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoderStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/decode-attributes.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoderStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/decode-bad-chunks.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoderStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/decode-ignore-bom.any.js",
+    "reason": "tla-ts can't run the browser's ReadableStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/decode-incomplete-input.any.js",
+    "reason": "tla-ts can't run the browser's ReadableStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/decode-non-utf8.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoderStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/decode-split-character.any.js",
+    "reason": "tla-ts can't run the browser's ReadableStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/decode-utf8.any.js",
+    "reason": "tla-ts can't run the browser's ReadableStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/encode-bad-chunks.any.js",
+    "reason": "tla-ts can't run the browser's TextEncoderStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/encode-utf8.any.js",
+    "reason": "tla-ts can't run the browser's ReadableStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/invalid-realm.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/readable-writable-properties.any.js",
+    "reason": "tla-ts can't run the browser's TextEncoderStream.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/streams/realms.window.js",
+    "reason": "tla-ts can't run the browser's HTMLIFrameElement.set srcdoc yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-arguments.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-byte-order-marks.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-copy.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-eof.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-fatal-single-byte.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-fatal-streaming.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-fatal.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-ignorebom.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-labels.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-mistakes.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-streaming.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textdecoder-utf16-surrogates.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textencoder-constructor-non-utf.any.js",
+    "reason": "tla-ts can't run the browser's TextDecoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/textencoder-utf16-surrogates.any.js",
+    "reason": "tla-ts can't run the browser's TextEncoder.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/unsupported-encodings.any.js",
+    "reason": "tla-ts can't run the browser's XMLHttpRequest.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "encoding/unsupported-labels.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "ran",
+    "id": "html/dom/elements/global-attributes/dataset-binding.window.js",
+    "passed": 4,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "html/dom/elements/global-attributes/dir-assorted.window.js",
+    "reason": "tla-ts can't run the browser's Element.matches yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.js",
+    "reason": "tla-ts can't run the browser's Element.insertAdjacentHTML yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/dom/elements/global-attributes/dir-auto-form-associated.window.js",
+    "reason": "tla-ts can't run the browser's HTMLInputElement.set type yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/dom/elements/global-attributes/lang-attribute-shadow.window.js",
+    "reason": "tla-ts can't run the browser's Element.set innerHTML yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/dom/elements/global-attributes/lang-attribute.window.js",
+    "reason": "tla-ts can't run the browser's Element.matches yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.js",
+    "reason": "tla-ts can't run the browser's HTMLElement.get innerText yet"
+  },
+  { "kind": "ran", "id": "html/dom/self-origin.any.js", "passed": 1, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/adoption01.dat",
+    "passed": 18,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/adoption02.dat",
+    "passed": 4,
+    "failed": []
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/blocks.dat", "passed": 48, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/comments01.dat",
+    "passed": 16,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/doctype01.dat",
+    "passed": 37,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/domjs-unsafe.dat",
+    "passed": 49,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/entities01.dat",
+    "passed": 75,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/entities02.dat",
+    "passed": 26,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/foreign-fragment.dat",
+    "passed": 66,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "html/syntax/parsing/resources/html5test-com.dat",
+    "reason": "tla-ts can't run the browser's HTMLFormElement.names yet"
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/inbody01.dat", "passed": 4, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "html/syntax/parsing/resources/isindex.dat",
+    "reason": "tla-ts can't run the browser's HTMLFormElement.names yet"
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/main-element.dat",
+    "passed": 3,
+    "failed": []
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/math.dat", "passed": 8, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/menuitem-element.dat",
+    "passed": 20,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/namespace-sensitivity.dat",
+    "passed": 1,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/noscript01.dat",
+    "passed": 18,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/pending-spec-changes-plain-text-unsafe.dat",
+    "passed": 1,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/pending-spec-changes.dat",
+    "passed": 3,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/plain-text-unsafe.dat",
+    "passed": 53,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/processing-instructions.dat",
+    "passed": 124,
+    "failed": []
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/quirks01.dat", "passed": 4, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/ruby.dat", "passed": 21, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/scriptdata01.dat",
+    "passed": 26,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/search-element.dat",
+    "passed": 8,
+    "failed": []
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/svg.dat", "passed": 8, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tables01.dat", "passed": 19, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "html/syntax/parsing/resources/template.dat",
+    "reason": "tla-ts can't run the browser's HTMLFormElement.names yet"
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests1.dat", "passed": 112, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests10.dat", "passed": 54, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests11.dat", "passed": 13, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests12.dat", "passed": 2, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests14.dat", "passed": 7, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests15.dat", "passed": 14, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "html/syntax/parsing/resources/tests16.dat",
+    "reason": "tla-ts can't run the browser's HTMLFormElement.names yet"
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests17.dat", "passed": 13, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests18.dat", "passed": 36, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests19.dat", "passed": 107, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "html/syntax/parsing/resources/tests2.dat",
+    "reason": "tla-ts can't run the browser's HTMLFormElement.names yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/syntax/parsing/resources/tests20.dat",
+    "reason": "tla-ts can't run the browser's HTMLFormElement.names yet"
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests21.dat", "passed": 23, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests22.dat", "passed": 5, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests23.dat", "passed": 5, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests24.dat", "passed": 8, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests25.dat", "passed": 26, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests26.dat", "passed": 20, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests3.dat", "passed": 24, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests4.dat", "passed": 9, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests5.dat", "passed": 16, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "html/syntax/parsing/resources/tests6.dat",
+    "reason": "tla-ts can't run the browser's HTMLFormElement.names yet"
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests7.dat", "passed": 34, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests8.dat", "passed": 10, "failed": [] },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tests9.dat", "passed": 27, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/tests_innerHTML_1.dat",
+    "passed": 81,
+    "failed": []
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/tricky01.dat", "passed": 9, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/void-in-phrasing.dat",
+    "passed": 13,
+    "failed": []
+  },
+  { "kind": "ran", "id": "html/syntax/parsing/resources/webkit01.dat", "passed": 52, "failed": [] },
+  {
+    "kind": "ran",
+    "id": "html/syntax/parsing/resources/webkit02.dat",
+    "passed": 44,
+    "failed": [
+      "FAIL \"<select><button><selectedcontent></button><option>X\"",
+      "FAIL \"<select><button><selectedcontent></button><option>x<i>i<b>ib</i>b\"",
+      "FAIL \"<select><button><selectedcontent></button><option>X<option>Y\"",
+      "FAIL \"<select><button><selectedcontent></button><option>X<option selected>Y\""
+    ]
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/atob/base64.any.js",
+    "reason": "tla-ts can't run a fetch of a resource that the page's host doesn't have yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/closing-the-input-stream/load-event-after-location-set-during-write.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/document-write/contentType.window.js",
+    "reason": "tla-ts can't run the browser's HTMLMediaElement.canPlayType yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/document-write/during-readystatechange.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/html-unsafe-methods/Document-parseHTMLUnsafe-quirks.window.js",
+    "reason": "tla-ts can't run the browser's Document.static parseHTMLUnsafe yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-header.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-meta.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-while-navigating.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort.sub.window.js",
+    "reason": "tla-ts can't read an error's stack as Node writes it"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/aborted-parser.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/active.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-exception-vs-return-origin.sub.window.js",
+    "reason": "tla-ts can't run the browser's Document.set domain yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-exception-vs-return-xml.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-ignore-opens-during-unload.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-synchronous-script.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-xml.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/beforeunload.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/crbug-583445-regression.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/custom-element.window.js",
+    "reason": "tla-ts can't run the browser's Window.get customElements yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/encoding.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history-state.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history.window.js",
+    "reason": "tla-ts can't run the browser's Window.open yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/mutation-observer.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/quirks.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/readiness.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/reload.window.js",
+    "reason": "tla-ts can't run the browser's Window.open yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/remove-initial-about-blankness.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/tasks.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/type-argument-plaintext.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/type-argument.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/unload.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url-entry-document-sync-call.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url-entry-document.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url-fragment.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/microtask-queuing/queue-microtask-exceptions.any.js",
+    "reason": "The first argument of Assert evaluated to FALSE; the second argument was: \"the script threw an exception\" [ name |-> <<69, 114, 114, 111, 114>>, message |-> <<69, 114, 114, 111, 114, 58, 32, 98, 111,"
+  },
+  {
+    "kind": "ran",
+    "id": "html/webappapis/microtask-queuing/queue-microtask.any.js",
+    "passed": 5,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/microtask-queuing/queue-microtask.window.js",
+    "reason": "tla-ts can't run the browser's MutationObserver.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/event-loops/document-without-browsing-context-parsing.window.js",
+    "reason": "tla-ts can't run the browser's DOMParser.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/event-loops/document-without-browsing-context.window.js",
+    "reason": "tla-ts can't run the browser's HTMLTemplateElement.get content yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/event-loops/opaque-origin-same-agent.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/events/event-handler-idl-attribute-realm.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/events/event-handler-removal.window.js",
+    "reason": "tla-ts can't run the browser's HTMLElement.click yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/events/event-handler-spec-example.window.js",
+    "reason": "tla-ts can't run the browser's HTMLElement.click yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/events/invalid-uncompiled-raw-handler-compiled-late.window.js",
+    "reason": "tla-ts can't run an event handler content attribute yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/events/invalid-uncompiled-raw-handler-compiled-once.window.js",
+    "reason": "tla-ts can't run an event handler content attribute yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/events/invalid-uncompiled-raw-handler-keeps-position.window.js",
+    "reason": "tla-ts can't run an event handler content attribute yet"
+  },
+  {
+    "kind": "ran",
+    "id": "html/webappapis/scripting/processing-model-2/integration-with-the-javascript-agent-formalism/atomics-wait-async.https.any.js",
+    "passed": 0,
+    "failed": [
+      "TIMEOUT Atomics.waitAsync timeout in a Window",
+      "NOTRUN Atomics.waitAsync notification in a Window",
+      "ERROR "
+    ]
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-failure.https.any.js",
+    "reason": "tla-ts can't read the message that Node writes for an error it throws"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/scripting/reporterror.any.js",
+    "reason": "The first argument of Assert evaluated to FALSE; the second argument was: \"the script threw an exception\" [name |-> <<>>, message |-> <<49>>]"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/structured-clone/structured-clone.any.js",
+    "reason": "tla-ts can't run the browser's Blob.constructor yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/system-state-and-capabilities/the-navigator-object/clientinformation.window.js",
+    "reason": "tla-ts can't run the browser's Window.get clientInformation yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/system-state-and-capabilities/the-navigator-object/historical.https.window.js",
+    "reason": "tla-ts can't run the browser's Window.get navigator yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/system-state-and-capabilities/the-navigator-object/navigator.any.js",
+    "reason": "tla-ts can't run the browser's Window.get navigator yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/system-state-and-capabilities/the-navigator-object/per-global.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  {
+    "kind": "ran",
+    "id": "html/webappapis/timers/clear-due-timeout.any.js",
+    "passed": 2,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/webappapis/timers/cleartimeout-clearinterval.any.js",
+    "passed": 2,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/timers/evil-spec-example.any.js",
+    "reason": "tla-ts can't run a timer whose handler is a string yet"
+  },
+  {
+    "kind": "ran",
+    "id": "html/webappapis/timers/missing-timeout-setinterval.any.js",
+    "passed": 2,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/timers/negative-setinterval.any.js",
+    "reason": "The first argument of Assert evaluated to FALSE; the second argument was: \"the script threw an exception\" [ name |-> <<69, 114, 114, 111, 114>>, message |-> << 69, 114, 114, 111, 114, 58, 32, 97, 115,"
+  },
+  {
+    "kind": "ran",
+    "id": "html/webappapis/timers/negative-settimeout.any.js",
+    "passed": 1,
+    "failed": []
+  },
+  {
+    "kind": "ran",
+    "id": "html/webappapis/timers/setinterval-settimeout-clamping.any.js",
+    "passed": 2,
+    "failed": []
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/timers/type-long-setinterval.any.js",
+    "reason": "The first argument of Assert evaluated to FALSE; the second argument was: \"the script threw an exception\" [ name |-> <<69, 114, 114, 111, 114>>, message |-> << 69, 114, 114, 111, 114, 58, 32, 97, 115,"
+  },
+  {
+    "kind": "stopped",
+    "id": "html/webappapis/timers/type-long-settimeout.any.js",
+    "reason": "The first argument of Assert evaluated to FALSE; the second argument was: \"the script threw an exception\" [ name |-> <<69, 114, 114, 111, 114>>, message |-> << 69, 114, 114, 111, 114, 58, 32, 97, 115,"
+  },
+  {
+    "kind": "ran",
+    "id": "html/webappapis/timers/zero-settimeout.any.js",
+    "passed": 1,
+    "failed": []
+  },
+  { "kind": "ran", "id": "url/IdnaTestV2-removed.any.js", "passed": 21, "failed": [] },
+  { "kind": "ran", "id": "url/IdnaTestV2.any.js", "passed": 2676, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "url/historical.any.js",
+    "reason": "tla-ts can't run the browser's Window.structuredClone yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "url/idlharness.any.js",
+    "reason": "tla-ts can't run a fetch of a resource that the page's host doesn't have yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "url/javascript-urls.window.js",
+    "reason": "tla-ts can't run the browser's HTMLElement.click yet"
+  },
+  {
+    "kind": "stopped",
+    "id": "url/percent-encoding.window.js",
+    "reason": "tla-ts can't run a resource element that enters a document yet"
+  },
+  { "kind": "ran", "id": "url/toascii.window.js", "passed": 784, "failed": [] },
+  { "kind": "ran", "id": "url/url-constructor.any.js", "passed": 991, "failed": [] },
+  { "kind": "ran", "id": "url/url-origin.any.js", "passed": 472, "failed": [] },
+  { "kind": "ran", "id": "url/url-searchparams.any.js", "passed": 4, "failed": [] },
+  { "kind": "ran", "id": "url/url-setters-a-area.window.js", "passed": 569, "failed": [] },
+  { "kind": "ran", "id": "url/url-setters-lone-surrogates.any.js", "passed": 5, "failed": [] },
+  { "kind": "ran", "id": "url/url-setters-stripping.any.js", "passed": 320, "failed": [] },
+  { "kind": "ran", "id": "url/url-setters.any.js", "passed": 285, "failed": [] },
+  { "kind": "ran", "id": "url/url-statics-canparse.any.js", "passed": 8, "failed": [] },
+  { "kind": "ran", "id": "url/url-statics-parse.any.js", "passed": 8, "failed": [] },
+  { "kind": "ran", "id": "url/url-tojson.any.js", "passed": 1, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "url/urlencoded-parser.any.js",
+    "reason": "tla-ts can't run the browser's Request.constructor yet"
+  },
+  { "kind": "ran", "id": "url/urlsearchparams-append.any.js", "passed": 4, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "url/urlsearchparams-constructor.any.js",
+    "reason": "tla-ts can't run the browser's FormData.constructor yet"
+  },
+  { "kind": "ran", "id": "url/urlsearchparams-delete.any.js", "passed": 8, "failed": [] },
+  { "kind": "ran", "id": "url/urlsearchparams-foreach.any.js", "passed": 8, "failed": [] },
+  { "kind": "ran", "id": "url/urlsearchparams-get.any.js", "passed": 2, "failed": [] },
+  { "kind": "ran", "id": "url/urlsearchparams-getall.any.js", "passed": 2, "failed": [] },
+  { "kind": "ran", "id": "url/urlsearchparams-has.any.js", "passed": 4, "failed": [] },
+  { "kind": "ran", "id": "url/urlsearchparams-set.any.js", "passed": 2, "failed": [] },
+  { "kind": "ran", "id": "url/urlsearchparams-size.any.js", "passed": 4, "failed": [] },
+  { "kind": "ran", "id": "url/urlsearchparams-sort.any.js", "passed": 17, "failed": [] },
+  {
+    "kind": "stopped",
+    "id": "url/urlsearchparams-stringifier.any.js",
+    "reason": "tla-ts can't run the browser's TextEncoder.constructor yet"
+  }
+]

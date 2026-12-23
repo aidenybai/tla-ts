@@ -210,6 +210,11 @@ const DEFINITIONS = [
   ELSE GetIteratorFromMethod(f.s, v, Val(f))`,
   `IsIntegralNumber(v) == v.type = "number" /\\ ~IsClock(v) /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
   `BeforeInitialization(name) == N("Cannot access '") \\o name \\o N("' before initialization")`,
+  `PageAgent(s) == IF "WebAgent" \\in DOMAIN s.realm THEN O(s, Obj(s.realms[1].intrinsics["WebAgent"])).slots ELSE [hostMessage |-> Absent, timeOrigin |-> Absent]`,
+  `PageTick(s) == IF PageAgent(s).timeOrigin = Absent THEN s ELSE
+  LET agent == Obj(s.realms[1].intrinsics["WebAgent"])
+      page == O(s, agent).slots
+  IN SetSlots(s, agent, IF page.tenths = 9 THEN [time |-> page.time + 1, tenths |-> 0] ELSE [tenths |-> page.tenths + 1])`,
   `InstallStack(s, o) ==
   LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
   IN SetO(s, o, PutProp(O(s, o), SV("stack"), AccessorDesc(fns.stackGet, fns.stackSet, FALSE, TRUE)))`,
@@ -1485,7 +1490,7 @@ const STACK_DEFINITIONS = [
   // V8 14.6.202.34 finds an error's async frames when it makes the error, before their promises settle.
   `StackTask(s) ==
   IF s.task.kind # "reaction" THEN s.task
-  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
+  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> s.callers # Null /\\ MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
   `JobHandler(frame) == IF frame.next = Null THEN frame.f ELSE JobHandler(frame.next)`,
   `IsBuiltinOf(s, f, ids) == f # Empty /\\ O(s, f).class = "builtin" /\\ O(s, f).slots.id \\in ids`,
   `AwaitResumes == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}`,
@@ -1558,7 +1563,8 @@ const STACK_DEFINITIONS = [
             \\* An await's resumption, of which V8 shows the resumed code's frame, at its position.
             [] o.class = "builtin" /\\ o.slots.id \\in AwaitResumes ->
                  WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, ResumedFrame(s, r, o.slots.data.owner, pos), r))
-            [] OTHER -> Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
+            [] OTHER -> WalkUnshown(s, t, e, r)`,
+  `WalkUnshown(s, t, e, r) == Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
   `ResumedFrame(s, r, owner, pos) ==
   CASE ~r.isText \\/ (owner.kind = "async" /\\ owner.f = Empty) -> [kind |-> "top", pos |-> pos]
     [] owner.kind = "asyncGenerator" -> GeneratorFrame(s, owner.generator, pos)
@@ -1596,6 +1602,7 @@ const STACK_DEFINITIONS = [
   IF HostFileLocation(PositionFile(pos)) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
   HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
   `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
+  `UnknownStackName(message) == Assert(FALSE, message)`,
   `CallText(s, frame, location) ==
   LET name == FunctionName(s, frame.f) IN
   IF ~frame.isNew /\\ ~IsToplevel(s, frame.this) THEN MethodCallText(s, frame, name) \\o N(" (") \\o location \\o N(")")
@@ -1631,7 +1638,7 @@ const STACK_DEFINITIONS = [
             IF o.slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN o.slots.body.naming.sfi
             ELSE IF isString /\\ (d.value.value # <<>> \\/ o.slots.body.naming.naming # "anonymous") THEN d.value.value
             ELSE DebugName(s, f)
-       [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
+       [] OTHER -> UnknownStackName("tla-ts can't tell the name V8 gives this function")`,
   // V8 reads the "name" property instead of the inferred name once the function's map leaves its fast path (JSFunction::GetDebugName).
   `DebugName(s, f) ==
   LET o == O(s, f)
@@ -1641,7 +1648,7 @@ const STACK_DEFINITIONS = [
                 ELSE IF Len(SelectSeq(o.keys, IsAddedFunctionKey)) >= 16 THEN "unknown" ELSE "fast"
   IN IF lookup = "slow" THEN (IF isRead THEN read.value ELSE LiteralName(o.slots.body.naming))
      ELSE IF lookup = "fast" \\/ (isRead /\\ read.value = LiteralName(o.slots.body.naming)) THEN LiteralName(o.slots.body.naming)
-     ELSE Assert(FALSE, "tla-ts can't tell whether V8 still names this function by the name it infers")`,
+     ELSE UnknownStackName("tla-ts can't tell whether V8 still names this function by the name it infers")`,
   `IsAddedFunctionKey(k) == k \\notin {SV("length"), SV("name"), SV("prototype"), SV("arguments"), SV("caller")}`,
   // V8 can make a prototype's map fast again on any later property access, so only "slow" is settled.
   `MarkNameLookup(s, f, lookup) ==
@@ -1673,12 +1680,12 @@ const STACK_DEFINITIONS = [
   // The name of a function's literal, or the name V8 infers for it (SharedFunctionInfo::DebugName).
   `LiteralName(naming) ==
   IF naming.sfi # <<>> THEN naming.sfi
-  ELSE IF naming.inferred = Empty THEN Assert(FALSE, "tla-ts can't tell the name V8 infers for this function")
+  ELSE IF naming.inferred = Empty THEN UnknownStackName("tla-ts can't tell the name V8 infers for this function")
   ELSE naming.inferred`,
   `SfiNameOf(s, f) ==
   CASE O(s, f).class = "builtin" -> O(s, f).slots.initialName
     [] O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body -> LiteralName(O(s, f).slots.body.naming)
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the name V8 gives this function")`,
   `TypeName(s, v) ==
   CASE IsNumber(v) -> N("Number")
     [] IsString(v) -> N("String")
@@ -1697,14 +1704,14 @@ const STACK_DEFINITIONS = [
   `ConstructorName(s, o) ==
   LET a == ChainConstructorName(s, o, o)
       b == MapConstructorName(s, o)
-  IN IF b = <<>> \\/ b = a THEN a ELSE Assert(FALSE, "tla-ts can't tell the constructor name V8 gives this object")`,
+  IN IF b = <<>> \\/ b = a THEN a ELSE UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
   `MapConstructorName(s, o) ==
   LET obj == O(s, o) IN
   CASE "madeBy" \\in DOMAIN obj.slots -> IF SfiNameOf(s, obj.slots.madeBy) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.madeBy)
     [] obj.class \\in {"ordinary", "error"} -> <<>>
     [] obj.class = "generator" -> IF SfiNameOf(s, obj.slots.ctx.fn) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.ctx.fn)
     [] obj.class \\in DOMAIN NaturalNames -> NaturalNames[obj.class]
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the constructor name V8 gives this object")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
   `ChainConstructorName(s, receiver, cur) ==
   IF cur = Null \\/ O(s, cur).class = "proxy" THEN ClassName(s, receiver) ELSE
   LET tag == OwnDataValue(O(s, cur), SymToStringTag)
@@ -1719,14 +1726,14 @@ const STACK_DEFINITIONS = [
   CASE O(s, o).class = "ordinary" -> N("Object")
     [] O(s, o).class = "error" -> N("Error")
     [] O(s, o).class \\in DOMAIN NaturalNames -> NaturalNames[O(s, o).class]
-    [] OTHER -> Assert(FALSE, "tla-ts can't tell the class name V8 gives this object")`,
+    [] OTHER -> UnknownStackName("tla-ts can't tell the class name V8 gives this object")`,
   `MethodName(s, f, v) ==
   IF O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body /\\
      O(s, f).slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN <<>> ELSE
   LET start == ReceiverStart(s, v)
       literal == IF O(s, f).class = "builtin" THEN O(s, f).slots.initialName
                  ELSE IF "naming" \\in DOMAIN O(s, f).slots.body THEN O(s, f).slots.body.naming.sfi
-                 ELSE Assert(FALSE, "tla-ts can't tell the name V8 gives this function")
+                 ELSE UnknownStackName("tla-ts can't tell the name V8 gives this function")
       isPrefixed == Len(literal) > 4 /\\ SubSeq(literal, 1, 4) \\in {N("get "), N("set ")}
   IN IF isPrefixed THEN LookupMethodName(s, start, start, f, SubSeq(literal, 5, Len(literal)))
      ELSE IF literal # <<>> THEN LookupMethodName(s, start, start, f, literal)
@@ -1734,7 +1741,7 @@ const STACK_DEFINITIONS = [
      ELSE IF O(s, f).slots.body.naming.inferred # Empty THEN LookupMethodName(s, start, start, f, AfterLastDot(O(s, f).slots.body.naming.inferred))
      ELSE LET inferred == InferMethodName(s, start, f, [n |-> 0, key |-> <<>>]) IN
           IF KeysHolding(s, start, f) \\subseteq {inferred} THEN inferred
-          ELSE Assert(FALSE, "tla-ts can't tell the name V8 infers for this function")`,
+          ELSE UnknownStackName("tla-ts can't tell the name V8 infers for this function")`,
   `ReceiverStart(s, v) ==
   CASE IsNumber(v) -> Intrinsic(s, "NumberPrototype")
     [] IsString(v) -> Intrinsic(s, "StringPrototype")
@@ -1939,10 +1946,10 @@ const HOST_PATCHES = [
   ELSE
     LET tv ==
           CASE Len(args) = 0 -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `IF nt = Undefined THEN ${CLOCK_STOP}
+    to: `IF nt = Undefined THEN IF PageAgent(s).timeOrigin # Absent THEN Ok(s, Str(ToDateString(SystemTime(s)))) ELSE ${CLOCK_STOP}
   ELSE
     LET tv ==
-          CASE Len(args) = 0 -> ClockRead(s, "date")
+          CASE Len(args) = 0 -> IF PageAgent(s).timeOrigin # Absent THEN Ok(PageTick(s), Num(SystemTime(PageTick(s)))) ELSE ClockRead(s, "date")
             [] Len(args) = 1 /\\ ClockIn(args) -> ClockDate(s, args[1])`,
   },
   {
@@ -1953,12 +1960,21 @@ const HOST_PATCHES = [
   {
     name: "DateBuiltin",
     from: `[] m = "now" -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `[] m = "now" -> ClockRead(s, "date")`,
+    to: `[] m = "now" -> IF PageAgent(s).timeOrigin # Absent THEN Ok(PageTick(s), Num(SystemTime(PageTick(s)))) ELSE ClockRead(s, "date")`,
+  },
+  {
+    name: "SystemTime",
+    from: "NumFromInt(s.clock)",
+    to: `LET page == PageAgent(s) IN
+  IF page.timeOrigin = Absent THEN NumFromInt(s.clock)
+  ELSE NumAdd(NumMul(NumFromInt(page.timeOrigin[1]), NumFromInt(1000000)), NumFromInt(page.timeOrigin[2] + page.time))`,
   },
   {
     name: "SystemUTCEpochNanoseconds",
     from: "TIMul(TI(s.clock), TI(1000000))",
-    to: CLOCK_STOP,
+    to: `LET page == PageAgent(s) IN
+  IF page.timeOrigin = Absent THEN ${CLOCK_STOP}
+  ELSE TIMul(TIAdd(TIMul(TI(page.timeOrigin[1]), TI(1000000)), TI(page.timeOrigin[2] + page.time)), TI(1000000))`,
   },
   {
     name: "SerializeJSONProperty",
@@ -2109,7 +2125,7 @@ const HOST_PATCHES = [
     to: `    [] m = "getStack" ->
          IF ~IsObject(this) \\/ O(s, this).class # "error" THEN Ok(s, Undefined)
          ELSE IF "stack" \\in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.stack)
-         ELSE IF "trace" \\notin DOMAIN O(s, this).slots THEN Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
+         ELSE IF "trace" \\notin DOMAIN O(s, this).slots THEN IF PageAgent(s).hostMessage # Absent THEN Ok(s, Str(PageAgent(s).hostMessage)) ELSE Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
          ELSE IF "dropped" \\in DOMAIN O(s, this).slots.trace THEN Assert(FALSE, "tla-ts can't read the stack of an error that a model's earlier step made")
          ELSE IF O(s, this).slots.trace.limit < 0 THEN Ok(s, Undefined)
          ELSE LET text == FormatStack(s, this, O(s, this).slots.trace) IN
@@ -2225,14 +2241,16 @@ const HOST_PATCHES = [
     name: "GetOwnProperty",
     from: `    [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))`,
     to: `    [] o.class = "error" /\\ k = SV("message") /\\ "hostMessage" \\in DOMAIN o.slots ->
-         Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
+         IF PageAgent(s).hostMessage # Absent THEN Ok(s, DataDesc(Str(PageAgent(s).hostMessage), TRUE, FALSE, TRUE))
+         ELSE Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
     [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))`,
   },
   {
     name: "OwnPropertyKeys",
     from: `    [] OTHER -> Ok(s, OwnKeysOf(o))`,
     to: `    [] o.class = "error" /\\ "hostMessage" \\in DOMAIN o.slots ->
-         Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
+         IF PageAgent(s).hostMessage # Absent THEN Ok(s, OwnKeysOf(PutProp(o, SV("message"), DataDesc(SV(""), TRUE, FALSE, TRUE))))
+         ELSE Assert(FALSE, "tla-ts can't read the message that Node writes for an error it throws")
     [] OTHER -> Ok(s, OwnKeysOf(o))`,
   },
   {
@@ -2892,7 +2910,7 @@ const HOST_PATCHES = [
   {
     name: "FunctionBuiltin",
     from: "Ok(s, Str(slots.sourceText))",
-    to: "Ok(s, Str(SourceUnits(slots.sourceText)))",
+    to: "Ok(s, Str(IF Len(slots.sourceText) = 3 THEN SourceUnits(slots.sourceText) ELSE slots.sourceText))",
   },
 ];
 
@@ -3369,7 +3387,7 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   {
     name: "SetClasses",
     arity: 0,
-    text: `SetClasses == GetClasses \\cup {"array"}`,
+    text: `SetClasses == GetClasses \\cup {"array", "exotic"}`,
   },
   {
     name: "OwnNamedData",

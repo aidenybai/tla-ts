@@ -1,0 +1,87 @@
+\* The rendered text of an element (HTML §3.2.7), which its styles tell without a layout. What is collected is a list of texts and required
+\* line breaks as [n, units], whose n is 0 for a text. isHeld tells that a space waits for text after it, and isStart that none may come next.
+TextPut(acc, units) == [acc EXCEPT !.items = Append(@, [n |-> 0, units |-> units])]
+TextFlush(acc) == IF acc.isHeld THEN TextPut([acc EXCEPT !.isHeld = FALSE], <<32>>) ELSE acc
+TextLines(acc, n) == [items |-> Append(acc.items, [n |-> n, units |-> <<>>]), isHeld |-> FALSE, isStart |-> TRUE]
+TextBreak(acc, units) == [TextPut([acc EXCEPT !.isHeld = FALSE], units) EXCEPT !.isStart = TRUE]
+TextCollapse(acc, units, i, keepsLines) ==
+  IF i > Len(units) THEN acc ELSE
+  LET end == IF LayoutIsSpace(units[i]) THEN LayoutSpacesEnd(units, i, FALSE) ELSE WebFirstOf(units, {9, 10, 12, 13, 32}, i)
+      lines == IF keepsLines THEN SelectSeq(SubSeq(units, i, end - 1), LAMBDA unit : unit = 10) ELSE <<>>
+      next == IF ~LayoutIsSpace(units[i]) THEN [TextPut(TextFlush(acc), SubSeq(units, i, end - 1)) EXCEPT !.isStart = FALSE] ELSE IF lines # <<>> THEN TextBreak(acc, lines) ELSE [acc EXCEPT !.isHeld = @ \/ ~acc.isStart]
+  IN TextCollapse(next, units, end, keepsLines)
+TextCased(units, case) ==
+  CASE case = N("uppercase") -> ToUppercase(units) [] case = N("lowercase") -> ToLowercase(units)
+    [] case = N("capitalize") -> ConcatMap([i \in DOMAIN units |-> i] \o <<>>, LAMBDA i : IF i = 1 THEN ToUppercase(<<units[i]>>) ELSE IF LayoutIsSpace(units[i - 1]) THEN ToUppercase(<<units[i]>>) ELSE <<units[i]>>)
+    [] OTHER -> units
+TextIsBlock(display) == display \in {N("block"), N("flow-root"), N("list-item"), N("flex"), N("grid"), N("table"), N("table-caption")}
+TextIsTabled(display) == display = N("table") \/ display = N("inline-table") \/ display \in TableParts \ {N("table-cell"), N("table-caption")}
+TextIsReplaced(s, node) ==
+  WebIsHtml(s, node, {N("img"), N("input"), N("textarea"), N("iframe"), N("video"), N("audio"), N("canvas"), N("object"), N("embed"), N("meter"), N("progress")})
+\* Whether a later box of a display follows a node, in the element that holds all of them.
+TextHasNext(s, cx, node, display, holder) ==
+  LET nodes == WebDescendants(s, holder)
+      at == CHOOSE i \in DOMAIN nodes : nodes[i] = node
+      Is(one) == IF ~WebIs(s, one, "Element") THEN FALSE ELSE IF LayoutTarget(one) \notin DOMAIN cx.known THEN FALSE ELSE cx.known[LayoutTarget(one)].used[N("display")] = display /\ TextHolder(s, cx, one, display) = holder
+  IN \E i \in (at + 1)..Len(nodes) : Is(nodes[i])
+\* Whether a cell comes next in a row, after no more than spaces.
+TextHasCell(s, cx, node) ==
+  IF node = Null THEN FALSE ELSE IF WebIs(s, node, "Element") THEN LayoutTarget(node) \in DOMAIN cx.known /\ (IF LayoutTarget(node) \in DOMAIN cx.known THEN cx.known[LayoutTarget(node)].used[N("display")] = N("table-cell") ELSE FALSE)
+  ELSE TextHasCell(s, cx, WebLink(s, node, "next"))
+\* The text of an SVG image that is in its text elements.
+TextOfSvg(s, node, isIn) ==
+  IF WebIs(s, node, "Text") THEN IF isIn THEN O(s, node).slots.data ELSE <<>>
+  ELSE IF ~WebIs(s, node, "SVGElement") THEN <<>>
+  ELSE LET name == O(s, node).slots.name IN
+       IF name \in {N("defs"), N("title"), N("desc"), N("metadata"), N("style"), N("script"), N("symbol"), N("pattern"), N("mask"), N("clipPath"), N("marker"), N("linearGradient"), N("radialGradient")} THEN <<>>
+       ELSE ConcatMap(WebChildren(s, node), LAMBDA kid : TextOfSvg(s, kid, isIn \/ name = N("text")))
+TextHolder(s, cx, node, display) ==
+  LET wanted == IF display = N("table-cell") THEN {N("table-row")} ELSE {N("table"), N("inline-table")}
+      ups == SelectSeq(Tail(LayoutUps(s, node)), LAMBDA up : LayoutTarget(up) \in DOMAIN cx.known /\ cx.known[LayoutTarget(up)].used[N("display")] \in wanted)
+  IN IF ups = <<>> THEN Null ELSE ups[1]
+\* The nodes that a node's text comes from: a select has only options and groups of them, and a group only options.
+TextKids(s, node) == IF WebIsHtml(s, node, {N("select")}) THEN TextOptions(s, node, {N("option"), N("optgroup")}) ELSE IF WebIsHtml(s, node, {N("optgroup")}) THEN TextOptions(s, node, {N("option")}) ELSE WebChildren(s, node)
+TextOptions(s, node, names) ==
+  ConcatMap(WebChildren(s, node), LAMBDA kid : IF WebIsHtml(s, kid, names) THEN <<kid>> ELSE IF WebIsHtml(s, kid, {N("optgroup")}) \/ ~WebIs(s, kid, "Element") THEN <<>> ELSE TextOptions(s, kid, names))
+TextWalk(s, cx, acc, node) ==
+  LET parent == O(s, node).slots.parent
+      isText == WebIs(s, node, "Text")
+      holder == LayoutTarget(IF isText THEN parent ELSE node)
+      isKnown == (isText \/ WebIs(s, node, "Element")) /\ holder \in DOMAIN cx.known
+      v == cx.known[holder].used
+      collapse == v[N("white-space-collapse")]
+      display == v[N("display")]
+      units == TextCased(O(s, node).slots.data, v[N("text-transform")])
+      isBlank == \A i \in DOMAIN units : LayoutIsSpace(units[i])
+      isHidden == v[N("visibility")] # N("visible")
+      IsFolded(kid) == WebIsHtml(s, node, {N("details")}) /\ ~WebHasAttr(s, node, N("open")) /\ kid # WebHtmlFrom(s, WebLink(s, node, "first"), {N("summary")})
+      Inside(state) == WebFold(LAMBDA inner, kid : TextWalk(s, cx, inner, kid), state, SelectSeq(TextKids(s, node), LAMBDA kid : ~IsFolded(kid)))
+      options == WebIsHtml(s, node, {N("option"), N("optgroup")})
+      count == IF WebIsHtml(s, node, {N("p")}) THEN 2 ELSE 1
+      Next(state) == IF (IF display = N("table-cell") THEN TextHasCell(s, cx, WebLink(s, node, "next")) ELSE TextHasNext(s, cx, node, display, TextHolder(s, cx, node, display))) THEN TextBreak(state, IF display = N("table-row") THEN <<10>> ELSE <<9>>) ELSE [state EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
+      fresh == [acc EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
+  IN CASE ~isKnown -> acc
+       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}))) \/ (units = <<>>) THEN acc
+                    ELSE IF collapse \in {N("preserve"), N("break-spaces")} THEN [TextPut(TextFlush(acc), units) EXCEPT !.isStart = units[Len(units)] = 10] ELSE TextCollapse(acc, units, 1, collapse = N("preserve-breaks"))
+       [] display = N("none") -> acc
+       [] isHidden /\ ~TextIsReplaced(s, node) -> Inside(acc)
+       [] WebIsHtml(s, node, {N("br")}) -> TextBreak(acc, <<10>>)
+       [] WebIs(s, node, "SVGElement") -> TextCollapse(acc, TextOfSvg(s, node, FALSE), 1, FALSE)
+       [] TextIsReplaced(s, node) -> IF TextIsBlock(display) THEN TextLines(TextLines(acc, 1), 1) ELSE [TextFlush(acc) EXCEPT !.isStart = FALSE]
+       [] display = N("contents") -> Inside(acc)
+       [] display = N("table-cell") \/ (display = N("table-row") /\ TextHolder(s, cx, node, display) # Null) -> Next(Inside(fresh))
+       [] TextIsBlock(display) \/ options \/ count = 2 -> TextLines(Inside(TextLines(acc, count)), count)
+       [] display \in {N("inline-block"), N("inline-flex"), N("inline-grid"), N("inline-table")} -> [Inside([TextFlush(acc) EXCEPT !.isStart = TRUE]) EXCEPT !.isHeld = FALSE, !.isStart = FALSE]
+       [] display \in TableParts -> Inside(fresh)
+       [] OTHER -> Inside(acc)
+\* The texts, with each run of required breaks between them as its greatest.
+TextJoined(items) ==
+  LET Step(acc, item) ==
+        IF item.n > 0 THEN [acc EXCEPT !.wait = LayoutMax(@, item.n)] ELSE IF item.units = <<>> THEN acc ELSE [units |-> acc.units \o (IF acc.units = <<>> THEN <<>> ELSE Repeat(10, acc.wait)) \o item.units, wait |-> 0]
+  IN WebFold(Step, [units |-> <<>>, wait |-> 0], items).units
+TextRendered(s, element) ==
+  LET first == LayoutReady(s, WebDocumentElement(s, O(s, element).slots.doc), <<>>)
+      ready == IF first.cx.open = {} THEN first ELSE LayoutFor(s, O(s, element).slots.doc)
+      isShown == LayoutTarget(element) \in DOMAIN ready.cx.known /\ (IF LayoutTarget(element) \in DOMAIN ready.cx.known THEN ready.cx.known[LayoutTarget(element)].used[N("display")] \notin {N("none")} ELSE FALSE)
+      walked == WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), [items |-> <<>>, isHeld |-> FALSE, isStart |-> TRUE], TextKids(s, element))
+  IN IF isShown /\ TextIsReplaced(s, element) THEN Ok(ready.s, EmptyStr) ELSE IF isShown THEN Ok(ready.s, Str(TextJoined(walked.items))) ELSE Node_get_textContent(s, element)

@@ -1,0 +1,576 @@
+\* Grids (CSS Grid Layout 2). An axis is 1 for columns and 2 for rows. A track is [least, most], each a sizing function [k, n] whose k is
+\* fixed, flex, fit, auto, min or max, where n is a length, or the factor of a flexible one.
+LayoutIsGrid(box) == box.display \in {N("grid"), N("inline-grid")}
+GridSuffixes == <<N("columns"), N("rows")>>
+GridSizing(kind) == [k |-> kind, n |-> 0]
+GridSizingOf(token, base) ==
+  LET word == IF token.t = "ident" THEN WebLower(token.v) ELSE <<>>
+      size == LayoutLength(N("width"), CssRawText(<<token>>), base)
+  IN CASE word = N("min-content") -> GridSizing("min") [] word = N("max-content") -> GridSizing("max") [] word # <<>> -> GridSizing("auto")
+       [] (IF token.t = "dimension" THEN WebLower(token.v) = N("fr") ELSE FALSE) -> [k |-> "flex", n |-> StrToNum(token.raw)]
+       [] size = Absent -> GridSizing("auto") [] OTHER -> [k |-> "fixed", n |-> LayoutMax(size, 0)]
+GridTrack(token, base) ==
+  LET name == IF token.t = "function" THEN WebLower(token.v) ELSE <<>>
+      args == CssCommas(CssNoSpace(token.args))
+      only == GridSizingOf(token, base)
+      limit == GridSizingOf(args[1][1], base)
+  IN CASE name = N("minmax") -> [least |-> GridSizingOf(args[1][1], base), most |-> GridSizingOf(args[2][1], base)]
+       [] name = N("fit-content") -> [least |-> GridSizing("auto"), most |-> IF limit.k = "fixed" THEN [limit EXCEPT !.k = "fit"] ELSE GridSizing("max")]
+       [] only.k = "flex" -> [least |-> GridSizing("auto"), most |-> only]
+       [] OTHER -> [least |-> only, most |-> only]
+\* Adds a list of tracks to [names, tracks, from, to], whose names has one list for each line and whose tracks from one to another repeat
+\* automatically.
+GridRead(tokens, base, repeats, start) ==
+  LET Step(acc, token) ==
+        LET parts == CssSplit(token.args, 1, 1, <<>>)
+            times == CssTrim(parts[1])[1]
+            isAuto == times.t = "ident"
+            count == IF isAuto THEN repeats ELSE times.value
+            inner == CssNoSpace(GridJoined(Tail(parts)))
+            done == WebFold(LAMBDA state, _i : GridRead(inner, base, repeats, state), acc, GridUpTo(count))
+        IN IF token.t = "block" THEN LET args == CssNoSpace(token.args) IN [acc EXCEPT !.names[Len(acc.names)] = @ \o ([i \in DOMAIN args |-> args[i].v] \o <<>>)]
+           ELSE IF token.t = "function" /\ (IF token.t = "function" THEN WebLower(token.v) = N("repeat") ELSE FALSE) THEN IF isAuto THEN [done EXCEPT !.from = Len(acc.tracks) + 1, !.to = Len(done.tracks), !.isFit = WebLower(times.v) = N("auto-fit")] ELSE done
+           ELSE [acc EXCEPT !.tracks = Append(@, GridTrack(token, base)), !.names = Append(@, <<>>)]
+  IN WebFold(Step, start, tokens)
+GridNoTracks == [names |-> <<<<>>>>, tracks |-> <<>>, from |-> 0, to |-> 0, isFit |-> FALSE]
+\* The explicit tracks of an axis, with as many automatic repetitions as fit in the size that it had before its content gave it one (§7.2.3.2).
+GridExplicit(box, axis, size, own, gap) ==
+  LET v == box.v
+      text == v[N("grid-template-") \o GridSuffixes[axis]]
+      tokens == CssNoSpace(CssTokensOf(text))
+      hasAuto == FetchFind(text, N("repeat(auto"), 1) # 0
+      edges == LayoutEdges(v, 0)
+      extra == FlexExtra(edges)[axis]
+      most == LayoutSize(v, N("max-") \o FlexSideNames[axis], Absent, extra)
+      least == LayoutSize(v, N("min-") \o FlexSideNames[axis], Absent, extra)
+      Fixed(track) == LET low == IF track.least.k = "fixed" THEN track.least.n ELSE 0 IN IF track.most.k \in {"fixed", "fit"} THEN LayoutMax(low, track.most.n) ELSE low
+      Sum(tracks) == LayoutSum([i \in DOMAIN tracks |-> LayoutMax(Fixed(tracks[i]), 64) + gap] \o <<>>)
+      none == GridRead(tokens, size, 0, GridNoTracks)
+      once == GridRead(tokens, size, 1, GridNoTracks)
+      others == LayoutSum([i \in DOMAIN none.tracks |-> Fixed(none.tracks[i]) + gap] \o <<>>)
+      each == Sum(SubSeq(once.tracks, once.from, once.to))
+      Fits(room) == (room + gap - others) \div each
+      floor == LayoutOr(least, 0) + gap - others
+      repeats == LayoutMax(1, IF own # Absent THEN Fits(own) ELSE IF most # Absent THEN Fits(LayoutMax(most, LayoutOr(least, 0))) ELSE IF floor > 0 THEN (floor + each - 1) \div each ELSE 1)
+  IN IF text = N("none") THEN GridNoTracks ELSE IF N("subgrid") = SubSeq(text, 1, LayoutMin(7, Len(text))) THEN WebStopWhere("a page that lays out a subgrid")
+     ELSE IF hasAuto THEN GridRead(tokens, size, repeats, GridNoTracks) ELSE none
+GridJoined(parts) == ConcatMap(parts, LAMBDA part : part)
+GridUpTo(count) == [i \in 1..count |-> i] \o <<>>
+
+\* The named areas of a grid, as a function from a name to [cols, rows] of its first and last lines, and the size of its map (§7.3).
+GridAreas(box) ==
+  LET strings == SelectSeq(CssNoSpace(CssTokensOf(box.v[N("grid-template-areas")])), LAMBDA token : token.t = "string")
+      rows == [i \in DOMAIN strings |-> WebSplit(strings[i].v, 1, 1, <<>>)] \o <<>>
+      names == (UNION {Range(rows[i]) : i \in DOMAIN rows}) \ {<<46>>}
+      Area(name) ==
+        LET held == {i \in DOMAIN rows : name \in Range(rows[i])}
+            top == CHOOSE i \in held : \A other \in held : i <= other
+            cells == {k \in DOMAIN rows[top] : rows[top][k] = name}
+            left == CHOOSE k \in cells : \A other \in cells : k <= other
+        IN <<<<left, left + Cardinality(cells)>>, <<top, top + Cardinality(held)>>>>
+  IN [names |-> [name \in names |-> Area(name)] @@ <<>>, size |-> IF rows = <<>> THEN <<0, 0>> ELSE <<Len(rows[1]), Len(rows)>>]
+\* The lines of the explicit grid: [count, names], whose names are those of each line.
+GridLines(explicit, areas, axis) ==
+  LET count == LayoutMax(Len(explicit.tracks), areas.size[axis])
+      Named(i) ==
+        (IF i <= Len(explicit.names) THEN Range(explicit.names[i]) ELSE {}) \cup {name \o N("-start") : name \in {one \in DOMAIN areas.names : areas.names[one][axis][1] = i}}
+        \cup {name \o N("-end") : name \in {one \in DOMAIN areas.names : areas.names[one][axis][2] = i}}
+  IN [count |-> count, names |-> [i \in 1..(count + 1) |-> Named(i)] \o <<>>]
+GridLinesNamed(lines, name) == SelectSeq(GridUpTo(lines.count + 1), LAMBDA i : name \in lines.names[i])
+\* A placement property's value, as [k, n, name] whose k is auto, line or span (§8.3).
+GridAsked(text) ==
+  LET ts == CssNoSpace(CssTokensOf(text))
+      words == SelectSeq(ts, LAMBDA token : token.t = "ident")
+      numbers == SelectSeq(ts, LAMBDA token : token.t = "number")
+      names == SelectSeq(words, LAMBDA token : token.v \notin {N("span"), N("auto")})
+  IN [k |-> IF text = N("auto") THEN "auto" ELSE IF \E i \in DOMAIN words : words[i].v = N("span") THEN "span" ELSE "line",
+      n |-> IF numbers = <<>> THEN Absent ELSE numbers[1].value, name |-> IF names = <<>> THEN <<>> ELSE names[1].v]
+GridLimit == 10000
+GridLine(lines, asked, suffix) ==
+  LET own == GridLinesNamed(lines, asked.name \o suffix)
+      found == GridLinesNamed(lines, asked.name)
+      n == LayoutOr(asked.n, 1)
+      line == CASE asked.name = <<>> -> IF n > 0 THEN n ELSE lines.count + 2 + n
+                [] asked.n = Absent /\ own # <<>> -> own[1]
+                [] n > 0 -> IF n <= Len(found) THEN found[n] ELSE lines.count + 1 + n - Len(found)
+                [] OTHER -> IF 0 - n <= Len(found) THEN found[Len(found) + 1 + n] ELSE 1 + n + Len(found)
+  IN LayoutMax(0 - GridLimit, LayoutMin(GridLimit, line))
+\* Where a span ends that starts at a line, or starts that ends there.
+GridSpanned(lines, asked, from, isBack) ==
+  LET n == LayoutOr(asked.n, 1)
+      found == GridLinesNamed(lines, asked.name)
+      past == SelectSeq(found, LAMBDA i : IF isBack THEN i < from ELSE i > from)
+      far == IF isBack THEN LayoutMin(from, 1) - (n - Len(past)) ELSE LayoutMax(from, lines.count + 1) + n - Len(past)
+  IN LayoutMax(0 - GridLimit, LayoutMin(GridLimit, IF asked.name = <<>> THEN IF isBack THEN from - n ELSE from + n ELSE IF n <= Len(past) THEN past[IF isBack THEN Len(past) + 1 - n ELSE n] ELSE far))
+\* The first and last lines of an item on an axis, or <<Absent, span>> where it's placed automatically.
+GridPlaced(lines, first, last) ==
+  LET from == GridLine(lines, first, N("-start"))
+      to == GridLine(lines, last, N("-end"))
+      span == IF first.k = "span" THEN first ELSE last
+      end == GridSpanned(lines, last, from, FALSE)
+      start == GridSpanned(lines, first, to, TRUE)
+  IN CASE first.k = "line" /\ last.k = "line" -> IF from = to THEN <<from, from + 1>> ELSE <<LayoutMin(from, to), LayoutMax(from, to)>>
+       [] first.k = "line" -> <<from, IF last.k = "span" THEN LayoutMax(end, from + 1) ELSE from + 1>>
+       [] last.k = "line" -> <<IF first.k = "span" THEN LayoutMin(start, to - 1) ELSE to - 1, to>>
+       [] span.k = "span" -> <<Absent, IF span.name # <<>> THEN 1 ELSE LayoutMin(GridLimit, LayoutOr(span.n, 1))>>
+       [] OTHER -> <<Absent, 1>>
+GridAskedOf(item, axis, side) == IF item.node = Null THEN GridAsked(N("auto")) ELSE GridAsked(item.v[(IF axis = 1 THEN N("grid-column-") ELSE N("grid-row-")) \o side])
+
+\* Automatic placement (§8.5). Each area is <<cols, rows>> of first and last lines; the major axis m is the one that the grid grows in.
+GridBlocker(taken, area) ==
+  LET Meets(one) == \A axis \in 1..2 : one[axis][1] < area[axis][2] /\ area[axis][1] < one[axis][2]
+      hits == {i \in DOMAIN taken : Meets(taken[i])}
+  IN IF hits = {} THEN Absent ELSE taken[CHOOSE i \in hits : TRUE]
+GridAreaAt(m, minor, major) == IF m = 2 THEN <<minor, major>> ELSE <<major, minor>>
+GridSeek(taken, m, at, spans, low, high, isLocked) ==
+  LET area == GridAreaAt(m, <<at[1], at[1] + spans[1]>>, <<at[2], at[2] + spans[2]>>)
+      hit == GridBlocker(taken, area)
+  IN CASE ~isLocked /\ at[1] + spans[1] > high /\ at[1] > low -> GridSeek(taken, m, <<low, at[2] + 1>>, spans, low, high, isLocked)
+       [] hit = Absent -> at
+       [] isLocked -> GridSeek(taken, m, <<at[1], hit[m][2]>>, spans, low, high, isLocked)
+       [] OTHER -> GridSeek(taken, m, <<hit[3 - m][2], at[2]>>, spans, low, high, isLocked)
+\* Finds the first free place along one major track.
+GridAlong(taken, m, minor, major, span) ==
+  LET hit == GridBlocker(taken, GridAreaAt(m, <<minor, minor + span>>, major)) IN IF hit = Absent THEN minor ELSE GridAlong(taken, m, hit[3 - m][2], major, span)
+GridPlaceAll(asked, counts, flow) ==
+  LET words == WebSplit(flow, 1, 1, <<>>)
+      isDense == N("dense") \in Range(words)
+      m == IF N("column") \in Range(words) THEN 1 ELSE 2
+      c == 3 - m
+      IsSet(i, axis) == asked[i][axis][1] # Absent
+      every == GridUpTo(Len(asked))
+      Least(axis) == WebFold(LAMBDA acc, i : IF IsSet(i, axis) THEN LayoutMin(acc, asked[i][axis][1]) ELSE acc, 1, every)
+      Most(axis) == WebFold(LAMBDA acc, i : IF IsSet(i, axis) THEN LayoutMax(acc, asked[i][axis][2]) ELSE acc, counts[axis] + 1, every)
+      low == Least(c)
+      top == Least(m)
+      begun == [placed |-> [i \in DOMAIN asked |-> IF IsSet(i, 1) /\ IsSet(i, 2) THEN asked[i] ELSE Absent] \o <<>>, taken |-> SelectSeq(asked, LAMBDA one : one[1][1] # Absent /\ one[2][1] # Absent), ends |-> <<>>]
+      Put(state, i, area) == [state EXCEPT !.placed[i] = area, !.taken = Append(@, area)]
+      \* The items that are locked to a major track.
+      Lock(state, i) ==
+        LET major == asked[i][m]
+            from == IF isDense \/ major[1] \notin DOMAIN state.ends THEN low ELSE state.ends[major[1]]
+            at == GridAlong(state.taken, m, from, major, asked[i][c][2])
+        IN [Put(state, i, GridAreaAt(m, <<at, at + asked[i][c][2]>>, major)) EXCEPT !.ends = (major[1] :> at + asked[i][c][2]) @@ @]
+      locked == WebFold(Lock, begun, SelectSeq(every, LAMBDA i : IsSet(i, m) /\ ~IsSet(i, c)))
+      widest == WebFold(LAMBDA acc, i : IF IsSet(i, c) THEN acc ELSE LayoutMax(acc, low + asked[i][c][2]), Most(c), every)
+      high == WebFold(LAMBDA acc, one : LayoutMax(acc, one[c][2]), widest, locked.taken)
+      Next(state, i) ==
+        LET isFixed == IsSet(i, c)
+            span == <<IF isFixed THEN asked[i][c][2] - asked[i][c][1] ELSE asked[i][c][2], asked[i][m][2]>>
+            minor == IF isFixed THEN asked[i][c][1] ELSE IF isDense THEN low ELSE state.at[1]
+            major == IF isDense THEN top ELSE IF isFixed /\ minor < state.at[1] THEN state.at[2] + 1 ELSE state.at[2]
+            at == GridSeek(state.taken, m, <<minor, major>>, span, low, high, isFixed)
+        IN [Put(state, i, GridAreaAt(m, <<at[1], at[1] + span[1]>>, <<at[2], at[2] + span[2]>>)) EXCEPT !.at = at]
+      done == WebFold(Next, locked @@ [at |-> <<low, top>>], SelectSeq(every, LAMBDA i : ~IsSet(i, m)))
+      Low(axis) == WebFold(LAMBDA acc, one : LayoutMin(acc, one[axis][1]), 1, done.placed)
+      High(axis) == WebFold(LAMBDA acc, one : LayoutMax(acc, one[axis][2]), counts[axis] + 1, done.placed)
+  IN [placed |-> done.placed, low |-> <<Low(1), Low(2)>>, high |-> <<High(1), High(2)>>]
+\* The tracks of an axis between its first and last lines, with the implicit ones (§7.6), and those that automatic repetition leaves empty.
+GridTracks(box, explicit, axis, placement, base) ==
+  LET autos == CssNoSpace(CssTokensOf(box.v[N("grid-auto-") \o GridSuffixes[axis]]))
+      count == Len(explicit.tracks)
+      low == placement.low[axis]
+      Track(line) ==
+        IF line \in 1..count THEN explicit.tracks[line]
+        ELSE GridTrack(autos[IF line < 1 THEN ((line - 1) % Len(autos)) + 1 ELSE ((line - count - 1) % Len(autos)) + 1], base)
+      IsEmpty(line) == explicit.isFit /\ line \in explicit.from..explicit.to /\ \A i \in DOMAIN placement.placed : line < placement.placed[i][axis][1] \/ line >= placement.placed[i][axis][2]
+      Of(line) == IF IsEmpty(line) THEN [least |-> [k |-> "fixed", n |-> 0], most |-> [k |-> "fixed", n |-> 0], isGone |-> TRUE] ELSE Track(line) @@ [isGone |-> FALSE]
+  IN [i \in 1..(placement.high[axis] - low) |-> Of(low + i - 1)] \o <<>>
+
+\* The track sizing algorithm (§12.3). A state's tracks are [base, limit, isOpen], whose limit is Absent where it's infinite and isOpen
+\* tells that it's infinitely growable. An item is [first, last, least, floor, isAuto, low, high]: its tracks, its minimum contribution,
+\* that without its content, whether its content gives it one, and its min-content and max-content contributions.
+GridGaps(tracks, first, last, gap) == gap * LayoutMax(Cardinality({i \in first..last : ~tracks[i].isGone}) - 1, 0)
+\* Shares some space out equally among tracks until each has no more room, which is Absent where it has no limit.
+GridShare(space, open, room, acc) ==
+  LET count == Len(open)
+      full == {k \in 1..count : IF room[open[k]] = Absent THEN FALSE ELSE room[open[k]] <= space \div count}
+      stays == SelectSeq(GridUpTo(count), LAMBDA k : k \notin full)
+      filled == WebFold(LAMBDA sum, k : sum + room[open[k]], 0, SetToSeqFrom(full, <<>>))
+  IN IF count = 0 \/ space <= 0 THEN acc
+     ELSE IF full = {} THEN [i \in DOMAIN acc |-> IF i \in Range(open) THEN acc[i] + GridPart(space, count, CHOOSE k \in 1..count : open[k] = i) ELSE acc[i]]
+     ELSE GridShare(space - filled, [i \in DOMAIN stays |-> open[stays[i]]] \o <<>>, room, [i \in DOMAIN acc |-> IF \E k \in full : open[k] = i THEN acc[i] + room[i] ELSE acc[i]])
+\* The kth of some parts of a space. The products fit in 32 bits because the quotient and the rest are shared out on their own.
+GridPart(space, count, k) == space \div count + (IF k <= space % count THEN 1 ELSE 0)
+\* Shares space out by the factors of flexible tracks, and equally as far as these don't add up to one.
+GridShareFlex(tracks, space, open, acc) ==
+  LET sum == WebFold(LAMBDA total, i : NumAdd(total, tracks[i].most.n), PosZero, open)
+      flexed == IF NumLess(sum, OneNum) THEN LayoutUnits(NumMul(LayoutNum(space), sum)) ELSE space
+      equal == GridShare(space - flexed, open, [i \in DOMAIN acc |-> Absent], acc)
+      Step(state, i) ==
+        LET run == NumAdd(state.run, tracks[i].most.n)
+            upto == IF NumIsZero(sum) THEN 0 ELSE LayoutUnits(NumDiv(NumMul(LayoutNum(flexed), run), sum))
+        IN [run |-> run, upto |-> upto, out |-> [state.out EXCEPT ![i] = @ + upto - state.upto]]
+  IN WebFold(Step, [run |-> PosZero, upto |-> 0, out |-> equal], open).out
+GridIntrinsic == {"auto", "min", "max", "fit"}
+\* Distributes extra space across the tracks that some items span (§12.5.1), into their base sizes or their growth limits.
+GridDistribute(tracks, state, items, gap, isLimit, isFlexed, Affects(_), Size(_), Beyond(_)) ==
+  LET Held(i) == IF isLimit /\ state[i].limit # Absent THEN state[i].limit ELSE state[i].base
+      Fit(i) == IF tracks[i].most.k = "fit" THEN tracks[i].most.n ELSE Absent
+      Limit(i) == IF isLimit THEN IF state[i].limit # Absent /\ ~state[i].isOpen THEN state[i].limit ELSE Fit(i)
+                  ELSE IF state[i].limit = Absent THEN Fit(i) ELSE IF Fit(i) = Absent THEN state[i].limit ELSE LayoutMin(state[i].limit, Fit(i))
+      room == [i \in DOMAIN tracks |-> IF Limit(i) = Absent THEN Absent ELSE LayoutMax(Limit(i) - Held(i), 0)] \o <<>>
+      zero == [i \in DOMAIN tracks |-> 0] \o <<>>
+      Total(list) == LayoutSum(list)
+      Item(acc, item) ==
+        LET spanned == [k \in 1..(item.last - item.first + 1) |-> item.first + k - 1] \o <<>>
+            affected == SelectSeq(spanned, Affects)
+            space == LayoutMax(0, Size(item) - GridGaps(tracks, item.first, item.last, gap) - LayoutSum([k \in DOMAIN spanned |-> Held(spanned[k])] \o <<>>))
+            first == IF isFlexed THEN GridShareFlex(tracks, space, affected, zero) ELSE GridShare(space, affected, room, zero)
+            left == space - Total(first)
+            others == SelectSeq(spanned, LAMBDA i : i \notin Range(affected))
+            shared == IF left = 0 THEN zero ELSE GridShare(left, others, room, zero)
+            spent == Total(shared)
+            wanted == SelectSeq(affected, Beyond)
+            beyond == IF wanted = <<>> /\ ~isLimit THEN affected ELSE wanted
+            last == IF left - spent = 0 THEN first ELSE GridShare(left - spent, beyond, [i \in DOMAIN tracks |-> Absent], first)
+        IN IF affected = <<>> THEN acc ELSE [i \in DOMAIN tracks |-> IF i \in Range(affected) THEN LayoutMax(acc[i], last[i]) ELSE IF shared[i] > 0 THEN LayoutMax(acc[i], shared[i]) ELSE acc[i]] \o <<>>
+      planned == WebFold(Item, [i \in DOMAIN tracks |-> 0 - 1] \o <<>>, items)
+      Grown(i) ==
+        IF planned[i] < 0 THEN state[i] ELSE IF ~isLimit THEN [state[i] EXCEPT !.base = @ + planned[i]]
+        ELSE [state[i] EXCEPT !.limit = Held(i) + planned[i], !.isOpen = @ \/ state[i].limit = Absent]
+  IN IF items = <<>> \/ \A i \in DOMAIN tracks : ~Affects(i) THEN state ELSE [i \in DOMAIN tracks |-> Grown(i)] \o <<>>
+\* Resolves the intrinsic sizes for the items of one span, or for all those that cross flexible tracks (§12.5).
+GridAccommodate(tracks, state, items, gap, mode, isFlexed) ==
+  LET Raised(one) == IF one.limit = Absent THEN one ELSE [one EXCEPT !.limit = LayoutMax(@, one.base)]
+      Spans(item, Test(_)) == \E i \in item.first..item.last : Test(tracks[i])
+      Bound(item) ==
+        IF Spans(item, LAMBDA track : track.most.k \notin {"fixed", "fit"}) THEN Absent
+        ELSE GridGaps(tracks, item.first, item.last, gap) + LayoutSum([k \in 1..(item.last - item.first + 1) |-> tracks[item.first + k - 1].most.n] \o <<>>)
+      Bounded(item, size) == LET most == Bound(item) IN IF most = Absent THEN size ELSE LayoutMin(size, most)
+      Hard(item) == IF Spans(item, LAMBDA track : track.most.k # "fixed") THEN item.least ELSE LayoutMin(item.least, Bound(item))
+      Least(item) ==
+        IF ~item.isAuto THEN item.least
+        ELSE IF Spans(item, LAMBDA track : track.least.k = "auto") /\ (item.first = item.last \/ ~isFlexed) THEN LayoutMax(item.floor, Hard(item)) ELSE item.floor
+      Limited(item, size) == LayoutMax(Bounded(item, size), Least(item))
+      IsLeast(i, kinds) == tracks[i].least.k \in kinds /\ (~isFlexed \/ tracks[i].most.k = "flex")
+      IsLoose(i) == tracks[i].most.k \in GridIntrinsic
+      first == GridDistribute(tracks, state, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"auto", "min", "max"}), LAMBDA item : IF mode = "definite" THEN Least(item) ELSE Limited(item, item.low), IsLoose)
+      second == GridDistribute(tracks, first, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"min", "max"}), LAMBDA item : item.low, IsLoose)
+      IsMost(i) == tracks[i].most.k \in {"auto", "max", "fit"}
+      third == IF mode # "max" THEN second ELSE GridDistribute(tracks, second, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"auto", "max"}), LAMBDA item : Limited(item, item.high), IsMost)
+      fourth == GridDistribute(tracks, third, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"max"}), LAMBDA item : item.high, IsMost)
+      raised == [i \in DOMAIN fourth |-> Raised(fourth[i])] \o <<>>
+      Grows(i) == tracks[i].most.k # "fit"
+      fifth == GridDistribute(tracks, raised, items, gap, TRUE, FALSE, IsLoose, LAMBDA item : item.low, Grows)
+      sixth == GridDistribute(tracks, fifth, items, gap, TRUE, FALSE, IsMost, LAMBDA item : item.high, Grows)
+      Capped(i) == LET one == sixth[i] IN Raised([one EXCEPT !.isOpen = FALSE])
+  IN IF items = <<>> THEN state ELSE IF isFlexed THEN raised ELSE [i \in DOMAIN sixth |-> Capped(i)] \o <<>>
+\* The largest size of an fr that some tracks can have in a space (§12.7.1).
+GridFlexSize(tracks, bases, space, stiff) ==
+  LET open == {i \in DOMAIN tracks : tracks[i].most.k = "flex" /\ i \notin stiff}
+      order == SelectSeq(GridUpTo(Len(tracks)), LAMBDA i : i \in open)
+      left == space - WebFold(LAMBDA acc, i : IF i \in open THEN acc ELSE acc + bases[i], 0, GridUpTo(Len(tracks)))
+      sum == WebFold(LAMBDA acc, i : NumAdd(acc, tracks[i].most.n), PosZero, order)
+      size == NumDiv(LayoutNum(LayoutMax(left, 0)), IF NumLess(sum, OneNum) THEN OneNum ELSE sum)
+      small == {i \in open : NumLess(NumMul(size, tracks[i].most.n), LayoutNum(bases[i]))}
+  IN IF small = {} THEN size ELSE GridFlexSize(tracks, bases, space, stiff \cup small)
+\* Sizes the tracks of an axis in a space, whose mode is definite, min or max.
+GridSized(tracks, items, space, mode, gap, isStretched) ==
+  LET count == Len(tracks)
+      every == GridUpTo(count)
+      gaps == GridGaps(tracks, 1, count, gap)
+      Start(track) ==
+        LET base == IF track.least.k = "fixed" THEN track.least.n ELSE 0 IN
+        [base |-> base, limit |-> IF track.most.k = "fixed" THEN LayoutMax(track.most.n, base) ELSE Absent, isOpen |-> FALSE]
+      begun == [i \in DOMAIN tracks |-> Start(tracks[i])] \o <<>>
+      IsFlexed(item) == \E i \in item.first..item.last : tracks[i].most.k = "flex"
+      IsSized(item) == \E i \in item.first..item.last : tracks[i].least.k \in GridIntrinsic \/ tracks[i].most.k \in GridIntrinsic
+      needed == SelectSeq(items, IsSized)
+      plain == SelectSeq(needed, LAMBDA item : ~IsFlexed(item))
+      Width(item) == item.last - item.first + 1
+      spans == GridSorted({Width(plain[i]) : i \in DOMAIN plain})
+      grown == WebFold(LAMBDA acc, span : GridAccommodate(tracks, acc, SelectSeq(plain, LAMBDA item : Width(item) = span), gap, mode, FALSE), begun, spans)
+      crossed == GridAccommodate(tracks, grown, SelectSeq(needed, IsFlexed), gap, mode, TRUE)
+      settled == [i \in DOMAIN crossed |-> IF crossed[i].limit = Absent THEN [crossed[i] EXCEPT !.limit = crossed[i].base] ELSE crossed[i]] \o <<>>
+      Bases(state) == [i \in DOMAIN state |-> state[i].base] \o <<>>
+      free == space - gaps - LayoutSum(Bases(settled))
+      maximized == IF mode = "min" THEN Bases(settled) ELSE IF mode = "max" THEN [i \in DOMAIN settled |-> settled[i].limit] \o <<>>
+                   ELSE GridShare(free, every, [i \in DOMAIN settled |-> settled[i].limit - settled[i].base] \o <<>>, Bases(settled))
+      hasFlex == \E i \in DOMAIN tracks : tracks[i].most.k = "flex"
+      Larger(one, other) == IF NumLess(one, other) THEN other ELSE one
+      OwnFlex(i) == IF tracks[i].most.k # "flex" THEN PosZero ELSE NumDiv(LayoutNum(maximized[i]), Larger(tracks[i].most.n, OneNum))
+      ItemFlex(item) == GridFlexSize(SubSeq(tracks, item.first, item.last), SubSeq(maximized, item.first, item.last), item.high - GridGaps(tracks, item.first, item.last, gap), {})
+      flex == CASE mode = "min" -> PosZero [] mode = "definite" -> GridFlexSize(tracks, maximized, space - gaps, {})
+                [] OTHER -> WebFold(LAMBDA acc, item : Larger(acc, ItemFlex(item)), WebFold(LAMBDA acc, i : Larger(acc, OwnFlex(i)), PosZero, every), SelectSeq(items, IsFlexed))
+      Flexed(state, i) ==
+        LET run == NumAdd(state.run, tracks[i].most.n)
+            upto == LayoutUnits(NumMul(flex, run))
+        IN IF tracks[i].most.k # "flex" THEN state ELSE [run |-> run, upto |-> upto, out |-> [state.out EXCEPT ![i] = LayoutMax(@, upto - state.upto)]]
+      flexed == IF ~hasFlex THEN maximized ELSE WebFold(Flexed, [run |-> PosZero, upto |-> 0, out |-> maximized], every).out
+      spare == space - gaps - LayoutSum(flexed)
+      autos == SelectSeq(every, LAMBDA i : tracks[i].most.k = "auto")
+  IN IF mode = "definite" /\ isStretched /\ spare > 0 THEN GridShare(spare, autos, [i \in DOMAIN tracks |-> Absent], flexed) ELSE flexed
+GridSorted(set) == IF set = {} THEN <<>> ELSE LET least == CHOOSE n \in set : \A other \in set : n <= other IN <<least>> \o GridSorted(set \ {least})
+\* The offsets of tracks in a space, by a content distribution word (§10.5).
+GridStarts(tracks, sizes, space, gap, word, isSafe) ==
+  LET kept == Cardinality({i \in DOMAIN tracks : ~tracks[i].isGone})
+      free == space - GridGaps(tracks, 1, Len(tracks), gap) - LayoutSum(sizes)
+      spread == FlexSpread(IF free < 0 /\ isSafe THEN N("start") ELSE word, free, kept, FALSE)
+      Step(acc, i) == IF tracks[i].isGone THEN [acc EXCEPT !.out = Append(@, LayoutMax(acc.at - (IF acc.isBegun THEN gap + spread[2] ELSE 0), 0))]
+                      ELSE [at |-> acc.at + sizes[i] + gap + spread[2], out |-> Append(acc.out, acc.at), isBegun |-> TRUE]
+  IN WebFold(Step, [at |-> spread[1], out |-> <<>>, isBegun |-> FALSE], GridUpTo(Len(tracks))).out
+
+\* The alignment of an item on an axis (§10.3), as [word, isSafe].
+GridAlign(box, item, axis) ==
+  LET own == IF item.node = Null THEN N("auto") ELSE item.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")]
+      text == IF own = N("auto") THEN box.v[IF axis = 1 THEN N("justify-items") ELSE N("align-items")] ELSE own
+      words == SelectSeq(WebSplit(text, 1, 1, <<>>), LAMBDA word : word \notin {N("safe"), N("unsafe"), N("legacy"), N("first")})
+      word == IF words = <<>> THEN N("normal") ELSE IF words[1] = N("last") THEN IF axis = 1 THEN N("end") ELSE N("last") ELSE words[1]
+      isMirrored == axis = 1 /\ box.v[N("direction")] = N("rtl")
+      isTurned == ModeStartsLow(box, item, axis) = isMirrored
+  IN [word |-> CASE word = N("left") -> IF isMirrored THEN N("end") ELSE N("start") [] word = N("right") -> IF isMirrored THEN N("start") ELSE N("end")
+                 [] word = N("self-start") -> IF isTurned THEN N("end") ELSE N("start") [] word = N("self-end") -> IF isTurned THEN N("start") ELSE N("end")
+                 [] word = N("flow-end") -> N("end") [] word = N("flow-start") \/ (word = N("baseline") /\ axis = 1) -> N("start") [] OTHER -> word,
+      isSafe |-> FetchStarts(text, N("safe ")), isUnsafe |-> FetchStarts(text, N("unsafe "))]
+GridIsStretched(box, item, edges, axis) ==
+  /\ GridAlign(box, item, axis).word \in {N("normal"), N("stretch")} /\ FlexAuto(FlexMargins(edges, axis)) = 0
+  /\ (item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[axis]] = N("auto") /\ (item.display # N("embedded") \/ "isFilling" \in DOMAIN item)))
+GridEdges(item, base) == IF item.node = Null THEN [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>] ELSE LayoutEdges(item.v, base)
+\* Whether an item's size on an axis is automatic or depends on its area.
+GridIsOpen(item, axis) == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE LET text == item.v[FlexSideNames[axis]] IN text \in {N("auto"), N("stretch")} \/ FetchFind(text, <<37>>, 1) # 0)
+\* Whether an item's content can give it its minimum size (§6.6), and that size without its content.
+GridIsAuto(g, item, axis) ==
+  item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[N("min-") \o FlexSideNames[axis]] = N("auto") /\ item.v[N("overflow-") \o <<119 + axis>>] \in {N("visible"), N("clip")} /\ GridIsOpen(item, axis))
+GridFloor(g, item, edges, axis) ==
+  LET extra == FlexExtra(edges)[axis] IN extra + FlexSpace(FlexMargins(edges, axis)) + (IF item.node = Null THEN 0 ELSE LayoutOr(IF axis = 1 THEN LayoutWide(g, item, N("min-width"), Absent, extra, Absent) ELSE LayoutSize(item.v, N("min-height"), Absent, extra), 0))
+\* Which of its baselines an item aligns by on an axis, if any.
+GridPrefers(box, item, axis) ==
+  LET own == IF item.node = Null THEN N("auto") ELSE item.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")]
+      words == WebSplit(IF own = N("auto") THEN box.v[IF axis = 1 THEN N("justify-items") ELSE N("align-items")] ELSE own, 1, 1, <<>>)
+  IN IF words[Len(words)] # N("baseline") THEN "none" ELSE IF words[1] = N("last") THEN "last" ELSE "first"
+\* Whether an item's percentage is of a track that is as large as its items, so that it can't align by its baseline (§10.3).
+GridIsCyclic(item, axis, tracks, span) ==
+  IF item.node = Null THEN FALSE ELSE FetchFind(item.v[FlexSideNames[axis]], <<37>>, 1) # 0 /\ \E i \in span.first..span.last : tracks[i].least.k # "fixed" \/ tracks[i].most.k # "fixed"
+\* The side of its area that an item's baseline is held to on an axis, and how far its margin edge there is from that baseline, as [side, reach].
+\* An item without a baseline on an axis has one made from its border box, laid out at the origin (CSS Align 3 §9.1).
+GridLean(box, item, axis, edges, placed, size) ==
+  LET prefers == IF FlexAuto(FlexMargins(edges, axis)) # 0 THEN "none" ELSE GridPrefers(box, item, axis)
+      mode == box.v[N("writing-mode")]
+      own == IF ModeIsTurned(item) THEN item.space ELSE mode
+      isReal == ModeIsCrossed(item) = (axis = 1)
+      assumed == IF isReal THEN own ELSE IF axis = 2 THEN mode ELSE IF ModeIsTall(own) THEN N("horizontal-tb") ELSE IF item.v[N("direction")] = N("rtl") THEN N("vertical-rl") ELSE N("vertical-lr")
+      way == ModeWay(assumed, mode)
+      sign == IF axis = 1 THEN way.a ELSE way.b
+      found == IF ~isReal THEN Absent ELSE IF axis = 2 THEN placed[prefers] ELSE IF "cross" \in DOMAIN placed THEN placed.cross[IF prefers = "first" THEN 1 ELSE 2] ELSE Absent
+      isUnderLow == (sign = 1) = (assumed = N("vertical-lr"))
+      at == IF found # Absent THEN found ELSE IF LayoutFont(box.v).up # "none" THEN size \div 2 ELSE IF isUnderLow THEN 0 ELSE size
+      margins == FlexMargins(edges, axis)
+  IN IF prefers = "none" THEN GridUpright ELSE IF (sign = 1) = (prefers = "first") THEN [side |-> "low", reach |-> margins[1] + at] ELSE [side |-> "high", reach |-> margins[2] + size - at]
+GridUpright == [side |-> "none", reach |-> 0]
+\* What each item moves by to share the baseline of those held to the same side of its track.
+GridShims(leans, spans, isBackward) ==
+  LET Track(i) == IF (leans[i].side = "low") # isBackward THEN spans[i].first ELSE spans[i].last
+      Most(i) == WebFold(LAMBDA acc, k : IF leans[k].side = leans[i].side /\ Track(k) = Track(i) THEN LayoutMax(acc, leans[k].reach) ELSE acc, leans[i].reach, GridUpTo(Len(leans)))
+  IN [i \in DOMAIN leans |-> IF leans[i].side = "none" THEN 0 ELSE Most(i) - leans[i].reach] \o <<>>
+GridContribution(g, item, axis, edges, low, high, shim) ==
+  LET isAuto == GridIsAuto(g, item, axis)
+      isOpen == GridIsOpen(item, axis) /\ item.display # N("embedded")
+      floor == GridFloor(g, item, edges, axis) + shim
+  IN [least |-> IF isAuto \/ ~isOpen THEN low + shim ELSE floor, floor |-> floor, isAuto |-> isAuto, low |-> low + shim, high |-> high + shim]
+GridSpans(placement, i, axis) == [first |-> placement.placed[i][axis][1] - placement.low[axis] + 1, last |-> placement.placed[i][axis][2] - placement.low[axis]]
+\* An item whose lines cross the grid's takes the height of its rows before it has a width: what they're known to have, or else what an
+\* earlier pass gave them (§11.1). The result is [g, item].
+GridReady(g, box, item, plan, i, heights) ==
+  LET span == GridSpans(plan.placement, i, 2)
+      rows == plan.tracks[2]
+      isKnown == heights # Absent \/ \A k \in span.first..span.last : rows[k].most.k = "fixed"
+      Tall(k) == IF heights # Absent THEN heights[k] ELSE LayoutMax(rows[k].most.n, IF rows[k].least.k = "fixed" THEN rows[k].least.n ELSE 0)
+      sizes == [k \in DOMAIN rows |-> IF k \in span.first..span.last THEN Tall(k) ELSE IF heights = Absent /\ rows[k].most.k # "fixed" THEN 0 ELSE Tall(k)] \o <<>>
+      space == LayoutOr(plan.tall, LayoutSum(sizes) + GridGaps(rows, 1, Len(rows), plan.gaps[2]))
+      tall == GridArea(GridStarts(rows, sizes, space, plan.gaps[2], LayoutWord(box.v, N("align-content")), LayoutIsSafe(box.v, N("align-content"))), sizes, span)[2]
+      edges == GridEdges(item, 0)
+      settled == LayoutSettled(item, Absent, tall)
+      room == [g EXCEPT !.across = tall]
+      filled == FlexClamp(g, settled, edges, 2, <<Absent, tall>>, FlexCalced(settled, edges, 2, <<Absent, tall>>, LayoutMax(tall - FlexExtra(edges)[2] - FlexSpace(FlexMargins(edges, 2)), 0)))
+  IN IF ~isKnown THEN [g |-> g, item |-> item] ELSE IF ~ModeIsCrossed(item) \/ item.display = N("embedded") THEN [g |-> g, item |-> settled] ELSE IF ~GridIsStretched(box, item, edges, 2) THEN [g |-> room, item |-> settled]
+     ELSE [g |-> room, item |-> [settled EXCEPT !.v = (N("height") :> CssNumberText(LayoutNum(filled)) \o N("px")) @@ (N("box-sizing") :> N("content-box")) @@ LayoutUncalced(settled.v, {N("height")}) @@ @]]
+\* Whether some of a grid's tracks can have more than one size.
+GridIsLoose(tracks) == \E i \in DOMAIN tracks : tracks[i].most.k # "fixed" \/ tracks[i].least.k # "fixed" \/ (IF tracks[i].most.k = tracks[i].least.k THEN tracks[i].least.n < tracks[i].most.n ELSE TRUE)
+GridAcross(g, box, given, plan, heights) ==
+  LET ready == [i \in DOMAIN given |-> GridReady(g, box, given[i], plan, i, heights)] \o <<>>
+      items == [i \in DOMAIN given |-> ready[i].item] \o <<>>
+      spans == [i \in DOMAIN items |-> GridSpans(plan.placement, i, 1)] \o <<>>
+      outers == [i \in DOMAIN items |-> LayoutOuterSpan(ready[i].g, items[i])] \o <<>>
+      Lean(i) ==
+        LET edges == GridEdges(items[i], 0)
+            size == outers[i][2] - FlexSpace(FlexMargins(edges, 1))
+        IN IF GridPrefers(box, items[i], 1) = "none" \/ GridIsCyclic(items[i], 1, plan.tracks[1], spans[i]) THEN GridUpright
+           ELSE GridLean(box, items[i], 1, edges, LayoutPlace(ready[i].g, [items[i] EXCEPT !.flow = "item"], 0, 0, size - FlexExtra(edges)[1], FlexAsked(g, items[i], edges, 2, <<Absent, Absent>>), <<>>, 0), size)
+      shims == GridShims([i \in DOMAIN items |-> Lean(i)] \o <<>>, spans, box.v[N("direction")] = N("rtl"))
+  IN [i \in DOMAIN items |-> GridContribution(g, items[i], 1, GridEdges(items[i], 0), outers[i][1], outers[i][2], shims[i]) @@ spans[i]] \o <<>>
+\* The placement of a grid's items, with the explicit lines of each axis.
+GridPlan(g, box, items, w, h, own) ==
+  LET gaps == <<LayoutGap(box.v, N("column-gap"), w), LayoutGap(box.v, N("row-gap"), h)>>
+      areas == GridAreas(box)
+      explicit == <<GridExplicit(box, 1, w, w, gaps[1]), GridExplicit(box, 2, h, own, gaps[2])>>
+      lines == <<GridLines(explicit[1], areas, 1), GridLines(explicit[2], areas, 2)>>
+      Asked(item) == [axis \in 1..2 |-> GridPlaced(lines[axis], GridAskedOf(item, axis, N("start")), GridAskedOf(item, axis, N("end")))] \o <<>>
+      placement == GridPlaceAll([i \in DOMAIN items |-> Asked(items[i])] \o <<>>, <<lines[1].count, lines[2].count>>, box.v[N("grid-auto-flow")])
+  IN [tall |-> h, gaps |-> gaps, explicit |-> explicit, lines |-> lines, placement |-> placement, tracks |-> <<GridTracks(box, explicit[1], 1, placement, w), GridTracks(box, explicit[2], 2, placement, h)>>]
+\* The least and most widths of a grid's content.
+GridSpan(g, box) ==
+  LET items == FlexKids(box).items
+      sides == FlexExtra(LayoutEdges(box.v, 0))[2]
+      asked == LayoutSize(box.v, N("height"), Absent, sides)
+      tall == IF asked = Absent THEN Absent ELSE LayoutClamp(box.v, asked, N("height"), Absent, sides)
+      plan == GridPlan(g, box, items, Absent, tall, tall)
+      Whole(across, mode) == LayoutSum(GridSized(plan.tracks[1], across, 0, mode, plan.gaps[1], FALSE)) + GridGaps(plan.tracks[1], 1, Len(plan.tracks[1]), plan.gaps[1])
+      begun == GridAcross(g, box, items, plan, Absent)
+      isWaiting == (\E i \in DOMAIN items : ModeIsCrossed(items[i])) /\ GridIsLoose(plan.tracks[2])
+      settled == IF isWaiting THEN GridAcross(g, box, items, plan, LayoutGrid(g, box, 0, 0, Whole(begun, "max"), tall, <<>>).grid.sizes[2]) ELSE begun
+      least == Whole(settled, "min")
+  IN <<least, LayoutMax(least, Whole(settled, "max"))>>
+\* The extent of an item's area on an axis, as its offset and size.
+GridArea(starts, sizes, span) == <<starts[span.first], starts[span.last] + sizes[span.last] - starts[span.first]>>
+GridWide(g, box, item, edges, width) ==
+  LET free == LayoutMax(width - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
+      asked == FlexAsked(g, item, edges, 1, <<width, Absent>>)
+      span == LayoutSpan(g, item)
+      size == CASE item.display = N("embedded") -> LayoutEmbeddedSize(g, item, edges, width, Absent).w [] asked # Absent -> asked
+                [] OTHER -> FlexCalced(item, edges, 1, <<width, Absent>>, IF GridIsStretched(box, item, edges, 1) THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2]))
+  IN IF item.display = N("embedded") THEN size ELSE FlexClamp(g, item, edges, 1, <<width, Absent>>, size)
+\* Lays a grid's content out in its content box. A height that depends on its rows settles the percentages in them afterwards (§7.2.1).
+LayoutGrid(g, box, x, y, w, given, floats) ==
+  LET kids == FlexKids(box)
+      items == kids.items
+      sides == FlexExtra(LayoutEdges(box.v, 0))[2]
+      Laid(h, tried) ==
+        LET plan == GridPlan(g, box, items, w, h, given)
+            Word(axis) == LayoutWord(box.v, IF axis = 1 THEN N("justify-content") ELSE N("align-content"))
+            IsStretched(axis) == Word(axis) \in {N("normal"), N("stretch")}
+            widths == GridSized(plan.tracks[1], GridAcross(g, box, items, plan, tried), w, "definite", plan.gaps[1], IsStretched(1))
+            isRight == box.v[N("direction")] = N("rtl")
+            across == CASE Word(1) = N("left") -> IF isRight THEN N("end") ELSE N("start") [] Word(1) = N("right") -> IF isRight THEN N("start") ELSE N("end") [] Word(1) = N("flow-end") -> N("end") [] OTHER -> Word(1)
+            lefts == GridStarts(plan.tracks[1], widths, w, plan.gaps[1], across, LayoutIsSafe(box.v, N("justify-content")))
+            Measured(i) ==
+              LET area == GridArea(lefts, widths, GridSpans(plan.placement, i, 1))
+                  ready == GridReady(g, box, items[i], plan, i, tried)
+                  item == LayoutSettled(ready.item, area[2], Absent)
+                  edges == GridEdges(item, area[2])
+                  wide == GridWide(ready.g, box, item, edges, area[2])
+                  asked == FlexAsked(ready.g, item, edges, 2, <<area[2], Absent>>)
+                  tall == FlexClamp(ready.g, item, edges, 2, <<area[2], Absent>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, item, edges, wide, <<area[2], Absent>>))
+                  placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, area[2])
+              Lean(axis, size) == IF GridPrefers(box, item, axis) = "none" \/ GridIsCyclic(items[i], axis, plan.tracks[axis], GridSpans(plan.placement, i, axis)) THEN GridUpright ELSE GridLean(box, item, axis, edges, placed, size)
+              IN [edges |-> edges, area |-> area, w |-> wide, h |-> tall, leans |-> <<Lean(1, wide + FlexExtra(edges)[1]), Lean(2, tall + FlexExtra(edges)[2])>>]
+            measured == [i \in DOMAIN items |-> Measured(i)] \o <<>>
+            Shims(axis) == GridShims([i \in DOMAIN items |-> measured[i].leans[axis]] \o <<>>, [i \in DOMAIN items |-> GridSpans(plan.placement, i, axis)] \o <<>>, axis = 1 /\ isRight)
+            shims == <<Shims(1), Shims(2)>>
+            Down(i) ==
+              LET one == measured[i]
+                  around == FlexExtra(one.edges)[2] + FlexSpace(FlexMargins(one.edges, 2))
+                  outer == one.h + around
+                  \* A crossed item can take the height of its longest word or that of its one longest line.
+                  isLined == ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE items[i].v[N("height")] = N("auto"))
+                  lined == LayoutSpan(ModeInto(g, items[i]), ModeInner(items[i]))
+                  Bound(size) == FlexClamp(g, items[i], one.edges, 2, <<one.area[2], Absent>>, size) + around
+              IN GridContribution(g, items[i], 2, one.edges, IF isLined THEN Bound(lined[1]) ELSE outer, IF isLined THEN Bound(lined[2]) ELSE outer, shims[2][i]) @@ GridSpans(plan.placement, i, 2)
+            down == [i \in DOMAIN items |-> Down(i)] \o <<>>
+            heights == GridSized(plan.tracks[2], down, LayoutOr(h, 0), IF h = Absent THEN "max" ELSE "definite", plan.gaps[2], IsStretched(2))
+        IN [plan |-> plan, widths |-> widths, lefts |-> lefts, measured |-> measured, shims |-> shims, heights |-> heights, whole |-> LayoutSum(heights) + GridGaps(plan.tracks[2], 1, Len(heights), plan.gaps[2])]
+      isCrossing == \E i \in DOMAIN items : ModeIsCrossed(items[i])
+      Tried(h) == LET one == Laid(h, Absent) IN IF isCrossing /\ GridIsLoose(one.plan.tracks[2]) THEN Laid(h, one.heights) ELSE one
+      first == Tried(given)
+      settled == LayoutClamp(box.v, first.whole, N("height"), Absent, sides)
+      IsShare(name) == FetchFind(box.v[name], <<37>>, 1) # 0
+      isAgain == given = Absent /\ (settled # first.whole \/ IsShare(N("row-gap")) \/ IsShare(N("grid-template-rows")) \/ IsShare(N("grid-auto-rows")))
+      done == IF isAgain THEN Tried(settled) ELSE first
+      h == IF given = Absent THEN settled ELSE given
+      plan == done.plan
+      isRight == box.v[N("direction")] = N("rtl")
+      tops == GridStarts(plan.tracks[2], done.heights, h, plan.gaps[2], LET word == LayoutWord(box.v, N("align-content")) IN IF word = N("flow-end") THEN N("end") ELSE word, LayoutIsSafe(box.v, N("align-content")))
+      Settled(acc, i) ==
+        LET one == done.measured[i]
+            rows == GridArea(tops, done.heights, GridSpans(plan.placement, i, 2))
+            item == LayoutSettled(items[i], one.area[2], rows[2])
+            areas == <<one.area, rows>>
+            room == <<one.area[2], rows[2]>>
+            edges == one.edges
+            own == FlexExtra(edges)
+            isTall == GridIsStretched(box, item, edges, 2)
+            asked == FlexAsked(g, item, edges, 2, room)
+            free == LayoutMax(rows[2] - own[2] - FlexSpace(FlexMargins(edges, 2)), 0)
+            \* An image stretches only when it's told to, and its other size follows (§6.2).
+            Told(axis) == GridAlign(box, item, axis).word \in (IF "isFilling" \in DOMAIN item THEN {N("stretch"), N("normal")} ELSE {N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0 /\ item.v[FlexSideNames[axis]] = N("auto")
+            Fitted(axis) == IF ~Told(axis) THEN <<>> ELSE FlexSideNames[axis] :> CssNumberText(LayoutNum(FlexCalced(item, edges, axis, room, LayoutMax(room[axis] - own[axis] - FlexSpace(FlexMargins(edges, axis)), 0)))) \o N("px")
+            fitted == Fitted(1) @@ Fitted(2)
+            told == IF fitted = <<>> THEN item ELSE [item EXCEPT !.v = fitted @@ (N("box-sizing") :> N("content-box")) @@ LayoutUncalced(item.v, DOMAIN fitted) @@ @]
+            size == IF item.display = N("embedded") THEN LET used == LayoutEmbeddedSize(g, told, edges, room[1], room[2]) IN <<used.w, used.h>>
+                    ELSE <<one.w, IF isTall THEN FlexClamp(g, item, edges, 2, room, FlexCalced(item, edges, 2, room, free)) ELSE IF asked # Absent THEN FlexClamp(g, item, edges, 2, room, asked) ELSE one.h>>
+            Offset(axis) ==
+              LET margins == FlexMargins(edges, axis)
+                  spare == room[axis] - size[axis] - own[axis] - FlexSpace(margins)
+                  align == GridAlign(box, item, axis)
+                  isMirrored == axis = 1 /\ isRight
+                  start == IF isMirrored THEN spare ELSE 0
+              IN CASE FlexAuto(margins) = 2 -> IF spare > 0 THEN spare \div 2 ELSE start [] FlexAuto(margins) = 1 -> IF spare < 0 THEN start ELSE IF margins[1] = Absent THEN spare ELSE 0
+                   [] spare < 0 /\ align.isSafe -> start [] one.leans[axis].side = "none" /\ align.word = N("center") -> spare \div 2 [] one.leans[axis].side = "none" /\ align.word = N("end") -> spare - start
+                   [] one.leans[axis].side = "low" -> done.shims[axis][i] [] one.leans[axis].side = "high" -> spare - done.shims[axis][i] [] align.word = N("last") -> spare [] OTHER -> start
+            offsets == <<Offset(1), Offset(2)>>
+            Margins(axis) ==
+              LET margins == FlexMargins(edges, axis)
+                  spare == room[axis] - size[axis] - own[axis] - FlexSpace(margins)
+              IN CASE FlexAuto(margins) = 0 -> margins [] margins[1] # Absent -> <<margins[1], LayoutMax(spare, 0)>> [] OTHER -> <<offsets[axis], LayoutOr(margins[2], spare - offsets[axis])>>
+            areaLeft == IF isRight THEN w - areas[1][1] - areas[1][2] ELSE areas[1][1]
+            left == x + areaLeft + LayoutOr(edges.margin[4], 0) + offsets[1]
+            top == y + rows[1] + LayoutOr(edges.margin[1], 0) + offsets[2]
+            placed == LayoutPlace(g, [item EXCEPT !.flow = "item"], left, top, size[1], size[2], <<>>, room[1])
+            moved == LayoutMoved(item, placed, room[1], room[2])
+            sidesAcross == Margins(1)
+            sidesDown == Margins(2)
+            spot == plan.placement.placed[i]
+        IN [frags |-> acc.frags \o LayoutMargined(moved.frags, <<sidesDown[1], sidesAcross[2], sidesDown[2], sidesAcross[1]>>), pending |-> acc.pending \o moved.pending,
+            marks |-> Append(acc.marks, [group |-> CASE one.leans[2].side = "low" -> "first" [] one.leans[2].side = "high" -> "last" [] OTHER -> "none", first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom), from |-> spot[2][1], to |-> spot[2][2] - 1, col |-> spot[1][1]])]
+      put == WebFold(Settled, [frags |-> <<>>, pending |-> <<>>, marks |-> <<>>], GridUpTo(Len(items)))
+      \* The baselines come from the items of the first and last rows that have any, by column (§10.6).
+      Based(own) ==
+        LET side == IF own = "first" THEN "from" ELSE "to"
+            row == IF own = "first" THEN WebFold(LAMBDA acc, one : LayoutMin(acc, one.from), put.marks[1].from, put.marks) ELSE WebFold(LAMBDA acc, one : LayoutMax(acc, one.to), put.marks[1].to, put.marks)
+            \* An item shares its first baseline with those of the row that it starts in, and its last one with those of the row that it ends in.
+            Kept(one) == IF (one.group = "first" /\ one.from # row) \/ (one.group = "last" /\ one.to # row) THEN [one EXCEPT !.group = "none"] ELSE one
+            Insert(acc, one) == LET k == Cardinality({i \in DOMAIN acc : acc[i].col <= one.col}) IN SubSeq(acc, 1, k) \o <<Kept(one)>> \o SubSeq(acc, k + 1, Len(acc))
+        IN IF put.marks = <<>> THEN Absent ELSE FlexBaseline(WebFold(Insert, <<>>, SelectSeq(put.marks, LAMBDA one : one[side] = row)), own)
+      Wait(kid) == [box |-> kid, x |-> x, y |-> y, right |-> x + w, isRight |-> FALSE, within |-> Null,
+                    rect |-> [w |-> w, h |-> h, node |-> box.node, aligns |-> <<LayoutToward(box, kid, 1), LayoutToward(box, kid, 2)>>]]
+      waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>
+      grid == [x |-> x, y |-> y, w |-> w, isRight |-> isRight, low |-> plan.placement.low, lines |-> plan.lines, names |-> <<plan.explicit[1].names, plan.explicit[2].names>>, starts |-> <<done.lefts, tops>>, sizes |-> <<done.widths, done.heights>>]
+  IN LayoutDone(put.frags, put.pending \o waits, floats, y + h, LayoutNoMargin, Based("first"), Based("last")) @@ [grid |-> grid]
+\* The bounds of a scrolling grid's padding box with its tracks, and its padding around them (§5.3).
+GridReach(grid, bounds, padding) ==
+  LET Ends(axis) == LET count == Len(grid.sizes[axis]) IN IF count = 0 THEN <<0, 0>> ELSE <<grid.starts[axis][1], grid.starts[axis][count] + grid.sizes[axis][count]>>
+      across == IF grid.isRight THEN <<grid.w - Ends(1)[2], grid.w - Ends(1)[1]>> ELSE Ends(1)
+      down == Ends(2)
+  IN <<LayoutMin(bounds[1], grid.x + across[1] - padding[4]), LayoutMin(bounds[2], grid.y + down[1] - padding[1]), LayoutMax(bounds[3], grid.x + across[2] + padding[2]), LayoutMax(bounds[4], grid.y + down[2] + padding[3])>>
+\* The containing block that a grid gives a positioned box, as [x, y, w, h] in its padding box (§9.1).
+GridHolds(grid, item, x, y, w, h) ==
+  LET Ends(axis) ==
+        LET lines == grid.lines[axis]
+            first == GridAskedOf(item, axis, N("start"))
+            last == GridAskedOf(item, axis, N("end"))
+            both == GridPlaced(lines, first, last)
+            count == Len(grid.sizes[axis])
+            Track(line) == line - grid.low[axis] + 1
+            isSet == both[1] # Absent
+            from == IF first.k = "auto" \/ ~isSet THEN Absent ELSE IF Track(both[1]) \in 1..(count + 1) THEN Track(both[1]) ELSE Absent
+            to == IF last.k = "auto" \/ ~isSet THEN Absent ELSE IF Track(both[2]) \in 1..(count + 1) THEN Track(both[2]) ELSE Absent
+            Start(i) == IF i > count THEN grid.starts[axis][count] + grid.sizes[axis][count] ELSE grid.starts[axis][i]
+            End(i) == IF i = 1 THEN grid.starts[axis][1] ELSE grid.starts[axis][i - 1] + grid.sizes[axis][i - 1]
+        IN IF count = 0 THEN <<Absent, Absent>> ELSE <<IF from = Absent THEN Absent ELSE Start(from), IF to = Absent THEN Absent ELSE End(to)>>
+      across == Ends(1)
+      down == Ends(2)
+      ends == IF grid.isRight THEN <<IF across[2] = Absent THEN Absent ELSE grid.w - across[2], IF across[1] = Absent THEN Absent ELSE grid.w - across[1]>> ELSE across
+      left == IF ends[1] = Absent THEN x ELSE grid.x + ends[1]
+      right == IF ends[2] = Absent THEN x + w ELSE grid.x + ends[2]
+      top == IF down[1] = Absent THEN y ELSE grid.y + down[1]
+      bottom == IF down[2] = Absent THEN y + h ELSE grid.y + down[2]
+  IN IF item.node = Null THEN [x |-> x, y |-> y, w |-> w, h |-> h] ELSE [x |-> left, y |-> top, w |-> LayoutMax(right - left, 0), h |-> LayoutMax(bottom - top, 0)]
+\* The resolved value of a track listing (§7.2.6).
+GridListed(grid, axis, zoom) ==
+  LET sizes == grid.sizes[axis]
+      low == grid.low[axis]
+      names == grid.names[axis]
+      Names(line) == IF line \notin DOMAIN names THEN <<>> ELSE IF names[line] = <<>> THEN <<>> ELSE <<<<91>> \o SvgJoin([i \in DOMAIN names[line] |-> CssIdentText(names[line][i])], <<32>>) \o <<93>>>>
+      Pixels(size) == CssNumberText(IF zoom = OneNum THEN LayoutNum(size) ELSE NumDiv(LayoutNum(size), zoom)) \o N("px")
+      parts == ConcatMap(GridUpTo(Len(sizes)), LAMBDA i : Names(low + i - 1) \o <<Pixels(sizes[i])>>) \o Names(low + Len(sizes))
+  IN IF sizes = <<>> THEN N("none") ELSE SvgJoin(parts, <<32>>)

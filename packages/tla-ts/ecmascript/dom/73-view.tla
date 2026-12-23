@@ -1,0 +1,255 @@
+\* CSSOM View. Every member lays its page out anew.
+\* The layout that a node is in, whose own is the fragments of its boxes. Its s has the sheets that the layout read.
+ViewOf(s, node) ==
+  LET doc == IF WebIs(s, node, "Document") THEN node ELSE O(s, node).slots.doc
+      isLaid == WebIsActive(s, doc) /\ (doc = node \/ WebIsConnected(s, node))
+      laid == LayoutFor(s, doc)
+  IN IF isLaid THEN laid @@ [own |-> SelectSeq(laid.frags, LAMBDA one : one.node = node /\ one.k # "marker"), doc |-> doc]
+     ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}, own |-> <<>>, doc |-> doc]
+\* The rectangle of a fragment in its viewport after the transforms, as the Numbers <<x, y, right, bottom>>.
+ViewAround(got, frag) == LayoutBounds(LayoutTurnOf(got, got.frags, frag.node, Null), LayoutCorners(Absent, frag))
+ViewRect(s, box) == WebAlloc(s, "DOMRect", [x |-> Num(box[1]), y |-> Num(box[2]), width |-> Num(NumSub(box[3], box[1])), height |-> Num(NumSub(box[4], box[2]))])
+ViewRects(s, boxes) ==
+  LET made == WebFold(LAMBDA acc, box : LET rect == ViewRect(acc.s, box) IN [s |-> rect.s, list |-> Append(acc.list, rect.v)], [s |-> s, list |-> <<>>], boxes) IN GeometryMake(made.s, "DOMRectList", [rects |-> made.list])
+ViewBoxes(got, frags) == [i \in DOMAIN frags |-> ViewAround(got, frags[i])] \o <<>>
+ViewBounds(boxes) ==
+  LET solid == SelectSeq(boxes, LAMBDA box : box[1] # box[3] \/ box[2] # box[4])
+      isFlat == \A i \in DOMAIN boxes : boxes[i][1] = boxes[i][3] \/ boxes[i][2] = boxes[i][4]
+      Join(acc, box) == <<MathMin2(acc[1], box[1]), MathMin2(acc[2], box[2]), MathMax2(acc[3], box[3]), MathMax2(acc[4], box[4])>>
+  IN IF boxes = <<>> THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE IF isFlat THEN boxes[1] ELSE WebFold(Join, solid[1], solid)
+\* The rectangle around some fragments without the transforms, in units.
+ViewPlain(frags) ==
+  LET solid == SelectSeq(frags, LAMBDA one : one.w # 0 \/ one.h # 0)
+      Join(acc, one) ==
+        LET x == LayoutMin(acc.x, one.x)
+            y == LayoutMin(acc.y, one.y)
+        IN [acc EXCEPT !.x = x, !.y = y, !.w = LayoutMax(acc.x + acc.w, one.x + one.w) - x, !.h = LayoutMax(acc.y + acc.h, one.y + one.h) - y]
+  IN IF frags = <<>> THEN LayoutBorderBox(Null, 0, 0, 0, 0) ELSE IF solid = <<>> THEN frags[1] ELSE WebFold(Join, solid[1], solid)
+Element_getClientRects(s, this, a) == LET got == ViewOf(s, this) IN ViewRects(got.s, ViewBoxes(got, got.own))
+Element_getBoundingClientRect(s, this, a) == LET got == ViewOf(s, this) IN LET made == ViewRect(got.s, ViewBounds(ViewBoxes(got, got.own))) IN Ok(made.s, made.v)
+HTMLImageElement_get_x(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).x + got.scroll[1]))
+HTMLImageElement_get_y(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewPixel(ViewPlain(got.own).y + got.scroll[2]))
+
+\* The rectangles of the text of a node between two offsets, whose fragments on one line join.
+ViewTextBoxes(got, s, node, from, to) ==
+  LET units == O(s, node).slots.data
+      IsSplit(at) == at \in 1..(Len(units) - 1) /\ (IF at \in 1..(Len(units) - 1) THEN units[at] \in 55296..56319 /\ units[at + 1] \in 56320..57343 ELSE FALSE)
+      start == IF IsSplit(from) THEN from - 1 ELSE from
+      end == IF IsSplit(to) THEN IF from = to THEN start ELSE to + 1 ELSE to
+      own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.from - 1 <= end /\ start <= one.to - 1)
+      Cut(one) ==
+        LET first == LayoutMax(start + 1, one.from)
+            last == LayoutMin(end + 1, one.to)
+            Offset(at) == LayoutAdvance(units, one, at)
+            size == Offset(last) - Offset(first)
+            part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
+        IN [part EXCEPT !.from = first, !.to = last]
+      cuts == SelectSeq([i \in DOMAIN own |-> Cut(own[i])] \o <<>>, LAMBDA one : one.from < one.to \/ start = end)
+      Join(acc, one) ==
+        LET last == acc[Len(acc)] IN
+        IF acc = <<>> \/ start = end THEN <<one>> ELSE IF ~ModeIsTall(one.mode) /\ last.y = one.y /\ last.x + last.w = one.x THEN [acc EXCEPT ![Len(acc)].w = @ + one.w]
+        ELSE IF ModeIsTall(one.mode) /\ last.x = one.x /\ last.y + last.h = one.y THEN [acc EXCEPT ![Len(acc)].h = @ + one.h]
+        ELSE IF one.mode = N("sideways-lr") /\ last.x = one.x /\ one.y + one.h = last.y THEN [acc EXCEPT ![Len(acc)].y = one.y, ![Len(acc)].h = @ + one.h] ELSE Append(acc, one)
+  IN WebFold(Join, <<>>, cuts)
+\* How far into a text fragment the unit at an index starts. Spaces that collapse are as wide as their first.
+LayoutAdvance(units, frag, at) ==
+  LET all == LayoutGlyphs(units, frag.from, frag.to)
+      size == IF ModeIsTall(frag.mode) THEN frag.h ELSE frag.w
+  IN
+  IF at <= frag.from \/ all = 0 THEN 0 ELSE IF frag.isShut THEN size ELSE IF at >= frag.to THEN size ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, frag.from, at)
+  ELSE FontRunWidth(frag.font, units, frag.from, at) + ((size - FontRunWidth(frag.font, units, frag.from, frag.to)) \div all) * LayoutGlyphs(units, frag.from, at)
+\* Ranges: the border boxes of the elements that are selected and not within another selected one, and the text (§8).
+ViewRangeBoxes(got, s, node, start, end, isInner) ==
+  LET size == WebNodeLength(s, node)
+      isOut == WebPosition(s, WebPoint(node, 0), end) = 1 \/ WebPosition(s, WebPoint(node, size), start) = -1
+      isWhole == WebIsContained(s, node, start, end)
+      isElement == WebIs(s, node, "Element")
+      own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k # "marker")
+      kids == ConcatMap(WebChildren(s, node), LAMBDA kid : ViewRangeBoxes(got, s, kid, start, end, IF isElement /\ isWhole THEN isInner \/ own # <<>> ELSE isInner))
+  IN CASE isOut -> <<>>
+       [] WebIs(s, node, "Text") -> ViewTextBoxes(got, s, node, IF node = start.node THEN start.offset ELSE 0, IF node = end.node THEN end.offset ELSE size)
+       [] isElement /\ isWhole /\ ~isInner -> own \o kids
+       [] OTHER -> kids
+ViewRange(s, this) ==
+  LET slots == O(s, this).slots
+      got == ViewOf(s, slots.start.node)
+  IN [s |-> got.s, boxes |-> IF got.cx = Absent THEN <<>> ELSE ViewBoxes(got, ViewRangeBoxes(got, got.s, WebCommon(got.s, slots.start.node, slots.end.node), slots.start, slots.end, FALSE))]
+Range_getClientRects(s, this, a) == LET ranged == ViewRange(s, this) IN ViewRects(ranged.s, ranged.boxes)
+Range_getBoundingClientRect(s, this, a) == LET ranged == ViewRange(s, this) IN LET made == ViewRect(ranged.s, ViewBounds(ranged.boxes)) IN Ok(made.s, made.v)
+
+\* Whole pixels round to the nearest, without the zoom of the element.
+ViewPixel(units) == IntV((units + 32) \div 64)
+ViewUnzoomed(got, element, units) == LET zoom == LayoutValues(got, element)[N("-zoom")] IN IF zoom = OneNum THEN units ELSE LayoutUnits(NumDiv(LayoutNum(units), zoom))
+ViewZoomed(got, element, units) == LET zoom == LayoutValues(got, element)[N("-zoom")] IN IF zoom = OneNum THEN units ELSE LayoutUnits(NumMul(LayoutNum(units), zoom))
+Element_get_currentCSSZoom(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, IF got.own = <<>> THEN IntV(1) ELSE Num(LayoutValues(got, this)[N("-zoom")]))
+ViewIsQuirky(s, doc) == WebMode(s, doc) = "quirks"
+\* The element whose sizes and scrolling are the viewport's: the root, or the body of a page in quirks mode.
+ViewStandsFor(s, got, element) ==
+  LET root == WebDocumentElement(s, got.doc) IN
+  IF ViewIsQuirky(s, got.doc) THEN element = WebBody(s, got.doc) /\ ~(got.own # <<>> /\ ViewHides(got, element) /\ ViewHides(got, root)) ELSE element = root
+ViewHides(got, node) == LayoutScrolls(LayoutValues(got, node))
+ViewIsScroller(got, node) == node \notin got.spread /\ (IF LayoutTarget(node) \in DOMAIN got.cx.known THEN ViewHides(got, node) ELSE FALSE)
+ViewIsIdleRoot(s, got, element) == ViewIsQuirky(s, got.doc) /\ element = WebDocumentElement(s, got.doc)
+ViewIsBlock(got) == got.own # <<>> /\ (IF got.own = <<>> THEN FALSE ELSE got.own[1].k = "box" /\ ("lin" \notin DOMAIN got.own[1] \/ ShapeLocal(got.s, got.own[1].node) = N("foreignObject")))
+\* A text field scrolls its content box along the line, so its padding there is outside of what a client size covers.
+ViewIsField(s, element) == WebIsHtml(s, element, {N("input")}) /\ WebLower(WebAttrOr(s, element, N("type"), N("text"))) \notin {N("checkbox"), N("radio"), N("button"), N("submit"), N("reset"), N("image"), N("file"), N("color"), N("range"), N("hidden")}
+ViewClient(s, this, i) ==
+  LET got == ViewOf(s, this)
+      box == got.own[1]
+      padded == IF i = 1 /\ ViewIsField(s, this) THEN box.padding[2] + box.padding[4] ELSE 0
+      size == IF i = 1 THEN box.w - box.border[2] - box.border[4] - padded ELSE box.h - box.border[1] - box.border[3]
+      whole == ViewPlain(got.own)
+  IN IF ~ViewIsBlock(got) THEN Ok(got.s, IntV(0)) ELSE Ok(got.s, ViewPixel(ViewUnzoomed(got, this, IF ViewStandsFor(got.s, got, this) THEN got.view[i] ELSE IF ViewIsTable(got, this) THEN IF i = 1 THEN whole.w ELSE whole.h ELSE size)))
+Element_get_clientWidth(s, this) == ViewClient(s, this, 1)
+Element_get_clientHeight(s, this) == ViewClient(s, this, 2)
+\* A table's own box is the wrapper around its grid and captions, which has no border.
+ViewIsTable(got, node) == LayoutValues(got, node)[N("display")] \in {N("table"), N("inline-table")}
+ViewClientEdge(s, this, side) ==
+  LET got == ViewOf(s, this)
+      box == got.own[1]
+  IN Ok(got.s, IF ViewIsBlock(got) THEN IF ViewIsTable(got, this) THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, box.border[side] + (IF side = 4 /\ ViewIsField(s, this) THEN box.padding[4] ELSE 0))) ELSE IntV(0))
+Element_get_clientTop(s, this) == ViewClientEdge(s, this, 1)
+Element_get_clientLeft(s, this) == ViewClientEdge(s, this, 4)
+ViewScrollSize(s, this, i) ==
+  LET got == ViewOf(s, this) IN
+  IF ViewIsBlock(got) /\ (IF ViewIsBlock(got) THEN ViewIsTable(got, this) ELSE FALSE) THEN ViewTableArea(got, this, i) ELSE IF ViewStandsFor(got.s, got, this) /\ got.cx # Absent THEN Ok(got.s, ViewPixel(got.area[i])) ELSE IF ViewIsBlock(got) THEN Ok(got.s, ViewPixel(ViewUnzoomed(got, this, got.own[1].area[i]))) ELSE Ok(got.s, IntV(0))
+\* What a table and its content take up.
+ViewTableArea(got, this, i) ==
+  LET box == ViewPlain(got.own)
+      inner == SelectSeq(got.frags, LAMBDA one : one.node = this \/ this \in Range(LayoutUps(got.s, one.node)))
+      reach == LayoutReach(got, inner, this, <<box.x, box.y, box.x + box.w, box.y + box.h>>)
+      isRight == LayoutValues(got, this)[N("direction")] = N("rtl")
+  IN Ok(got.s, ViewPixel(ViewUnzoomed(got, this, IF i = 2 THEN reach[4] - box.y ELSE IF isRight THEN box.x + box.w - reach[1] ELSE reach[3] - box.x)))
+Element_get_scrollWidth(s, this) == ViewScrollSize(s, this, 1)
+Element_get_scrollHeight(s, this) == ViewScrollSize(s, this, 2)
+
+\* Whether a node is in a shadow tree that is closed to another node (§7.2).
+ViewIsShut(s, node, other) ==
+  LET root == WebRoot(s, node) IN
+  IF ~WebIsShadowRoot(s, root) THEN FALSE ELSE IF WebIsIncludingAncestor(s, root, other) THEN FALSE ELSE O(s, root).slots.mode = "closed" \/ ViewIsShut(s, O(s, root).slots.host, other)
+\* The first element that a node is in that passes a test, or Null.
+ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, LayoutUp(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
+\* Whether an element is fixed to the viewport.
+ViewIsPinned(s, got, node) == LayoutValues(got, node)[N("position")] = N("fixed") /\ ViewFirst(s, node, LAMBDA up : LayoutHoldsAll(LayoutValues(got, up))) = Null
+\* The element that makes the containing block of an element, or Null for the initial one.
+ViewHolder(s, got, node) ==
+  LET position == LayoutValues(got, node)[N("position")]
+      Fits(at) ==
+        LET v == LayoutValues(got, at) IN
+        CASE position = N("fixed") -> LayoutHoldsAll(v) [] position = N("absolute") -> LayoutHolds(v) [] OTHER -> v[N("display")] \notin {N("inline"), N("contents")} \cup (TableParts \ {N("table-cell"), N("table-caption")})
+  IN ViewFirst(s, node, Fits)
+ViewScrollParent(s, got, element, node) ==
+  LET holder == ViewHolder(s, got, node)
+      view == Val(Document_get_scrollingElement(s, got.doc))
+  IN IF ViewIsPinned(s, got, node) THEN Null
+     ELSE IF holder = Null THEN IF view = Null THEN Null ELSE IF ViewIsShut(s, view, element) THEN Null ELSE view
+     ELSE IF ~ViewIsShut(s, holder, element) /\ ViewIsScroller(got, holder) THEN holder ELSE ViewScrollParent(s, got, element, holder)
+HTMLElement_get_scrollParent(s, this) ==
+  LET got == ViewOf(s, this) IN Ok(got.s, IF got.own = <<>> \/ this = WebDocumentElement(s, got.doc) \/ this = WebBody(s, got.doc) THEN Null ELSE ViewScrollParent(got.s, got, this, this))
+
+\* The used value of a size, a margin, a padding or an inset (CSSOM §9), from its computed text.
+ViewSticksTo(got, node) == LET holder == ViewHolder(got.s, got, node) IN IF holder = Null THEN holder ELSE IF ViewIsScroller(got, holder) THEN holder ELSE ViewSticksTo(got, holder)
+ViewUsed(got, node, name, text) ==
+  LET own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k # "marker")
+      box == own[1]
+      v == LayoutValues(got, node)
+      holder == ViewHolder(got.s, got, node)
+      lines == IF holder = Null THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : one.node = holder /\ one.k = "inline")
+      frame == ViewFrameOf(got, holder)
+      isAway == v[N("position")] \in {N("absolute"), N("fixed")}
+      isHeld == IF box.k = "box" THEN "away" \in DOMAIN box ELSE FALSE
+      Lined == LET mode == LayoutValues(got, holder)[N("writing-mode")]
+                   there == ModeWay(N("horizontal-tb"), mode)
+               IN ModeBounds(ModeWay(mode, N("horizontal-tb")), LayoutInlinePort(ModeValues(there, LayoutValues(got, holder)), ModeFrags(there, lines)))
+      \* Percentages of a sticky box's insets are of the scrollport that it sticks to (CSS Positioned Layout 3 §3.1).
+      sticks == ViewSticksTo(got, node)
+      stuckIn == IF sticks = Null THEN <<got.view[1], got.view[2]>> ELSE LET outer == ViewFrameOf(got, sticks) IN <<outer.w - outer.border[2] - outer.border[4], outer.h - outer.border[1] - outer.border[3]>>
+      pads == holder # Null /\ ~isAway
+      Edge(i) == IF holder = Null THEN 0 ELSE frame.border[i] + (IF pads THEN frame.padding[i] ELSE 0)
+      isView == holder = Null
+      port == IF isHeld THEN <<box.x - box.margin[4] - box.away[4], box.y - box.margin[1] - box.away[1], box.x + box.w + box.margin[2] + box.away[2], box.y + box.h + box.margin[3] + box.away[3]>>
+              ELSE IF isView THEN <<0 - got.scroll[1], 0 - got.scroll[2], got.view[1] - got.scroll[1], got.view[2] - got.scroll[2]>>
+              ELSE IF lines # <<>> THEN Lined
+              ELSE <<frame.x + Edge(4) - frame.scroll[1], frame.y + Edge(1) - frame.scroll[2], frame.x + frame.w - Edge(2) - frame.scroll[1], frame.y + frame.h - Edge(3) - frame.scroll[2]>>
+      base == port[3] - port[1]
+      \* Percentages of margins and padding are of the line length around the box, which its fragment knows where it has one.
+      along == LayoutValues(got, IF isView THEN WebDocumentElement(got.s, got.doc) ELSE holder)[N("writing-mode")]
+      edges == LayoutEdges(v, IF ModeIsTall(along) THEN port[4] - port[2] ELSE base)
+      isShare == box.k = "box" /\ (IF name \in DOMAIN v THEN FetchFind(v[name], <<37>>, 1) # 0 ELSE FALSE)
+      Inset(i) == LayoutOfSide(v, <<>>, LayoutSides[i], <<>>, IF i \in {1, 3} THEN port[4] - port[2] ELSE base)
+      across == [i \in 1..4 |-> <<3, 4, 1, 2>>[i]]
+      Moved(i) == IF Inset(i) # Absent THEN Inset(i) ELSE IF Inset(across[i]) # Absent THEN 0 - Inset(across[i]) ELSE 0
+      Margin(i) == IF isShare THEN box.margin[i] ELSE IF edges.margin[i] # Absent THEN edges.margin[i] ELSE IF box.k # "box" THEN 0
+                   ELSE box.margin[i]
+      Kept(i) == box.margin[i]
+      Placed(i) == CASE i = 4 -> box.x - Kept(4) - port[1] [] i = 2 -> port[3] - box.x - box.w - Kept(2) [] i = 1 -> box.y - Kept(1) - port[2] [] OTHER -> port[4] - box.y - box.h - Kept(3)
+      Side(prefix) == CHOOSE i \in 1..4 : prefix \o LayoutSides[i] = name
+      isBorder == v[N("box-sizing")] = N("border-box")
+      Size(whole, one, other) == IF isBorder THEN whole ELSE whole - box.border[one] - box.border[other] - box.padding[one] - box.padding[other]
+      isRow == v[N("display")] \in TableParts \ {N("table-cell"), N("table-caption")}
+      units == CASE name \in {N("width"), N("height")} -> IF box.k # "box" THEN Absent ELSE IF name = N("width") THEN Size(box.w, 2, 4) ELSE Size(box.h, 1, 3)
+                 [] FetchStarts(name, N("margin-")) -> IF v[N("display")] \in TableParts \ {N("table-caption")} THEN Absent ELSE Margin(Side(N("margin-")))
+                 [] FetchStarts(name, N("padding-")) -> IF isRow THEN Absent ELSE IF isShare THEN box.padding[Side(N("padding-"))] ELSE edges.padding[Side(N("padding-"))]
+                 [] isAway -> IF Inset(Side(<<>>)) # Absent THEN Inset(Side(<<>>)) ELSE Placed(Side(<<>>))
+                 [] v[N("position")] = N("relative") -> Moved(Side(<<>>))
+                 [] OTHER -> LET side == Side(<<>>) IN LayoutOfSide(v, <<>>, LayoutSides[side], <<>>, IF side \in {1, 3} THEN stuckIn[2] ELSE stuckIn[1])
+      zoom == v[N("-zoom")]
+  IN IF own = <<>> THEN text ELSE IF units = Absent THEN text ELSE CssNumberText(IF zoom = OneNum THEN LayoutNum(units) ELSE NumDiv(LayoutNum(units), zoom)) \o N("px")
+
+\* Offsets (§7.2). Every body element has no offset parent, not only the page's.
+ViewOffsetParent(s, got, element) ==
+  LET v == LayoutValues(got, element)
+      isFixed == v[N("position")] = N("fixed")
+      Fits(node) ==
+        LET up == LayoutValues(got, node) IN
+        IF isFixed THEN LayoutHoldsAll(up)
+        ELSE LayoutHolds(up) \/ node = WebBody(s, got.doc) \/ (v[N("position")] = N("static") /\ WebIsHtml(s, node, {N("td"), N("th"), N("table")})) \/ up[N("-zoom")] # v[N("-zoom")]
+      found == ViewFirst(s, element, LAMBDA node : IF ViewIsShut(s, node, element) THEN ViewIsPinned(s, got, node) ELSE Fits(node))
+  IN IF got.own = <<>> \/ element = WebDocumentElement(s, got.doc) \/ WebIsHtml(s, element, {N("body")}) THEN Null ELSE IF ViewIsPinned(s, got, element) \/ found = Null THEN Null ELSE IF ViewIsShut(s, found, element) THEN Null ELSE found
+HTMLElement_get_offsetParent(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewOffsetParent(got.s, got, this))
+ViewOffset(s, this, i) ==
+  LET got == ViewOf(s, this)
+      up == ViewOffsetParent(got.s, got, this)
+      At(frag) == IF i = 1 THEN frag.x ELSE frag.y
+      own == At(IF ViewIsTable(got, this) THEN ViewPlain(got.own) ELSE got.own[1])
+      above == SelectSeq(got.frags, LAMBDA one : one.node = up /\ one.k # "marker")
+      isBody == up # Null /\ up = WebBody(got.s, got.doc) /\ (IF up = Null THEN FALSE ELSE ~LayoutHolds(LayoutValues(got, up)))
+      start == At(above[1]) + (IF above[1].k = "box" THEN above[1].border[IF i = 1 THEN 4 ELSE 1] - above[1].scroll[i] ELSE LayoutEdges(LayoutValues(got, up), 0).border[IF i = 1 THEN 4 ELSE 1])
+      plain == ViewPlain(above)
+      isTabled == IF up = Null THEN FALSE ELSE above # <<>> /\ ViewIsTable(got, up)
+      whole == IF isTabled THEN own - (IF i = 1 THEN plain.x ELSE plain.y) - (IF LayoutValues(got, this)[N("display")] = N("table-caption") THEN 0 ELSE start - At(above[1])) ELSE IF up = Null \/ isBody \/ above = <<>> THEN own + got.scroll[i] ELSE own - start
+  IN IF got.own = <<>> \/ this = WebBody(got.s, got.doc) THEN Ok(got.s, IntV(0)) ELSE Ok(got.s, ViewPixel(ViewUnzoomed(got, this, whole)))
+HTMLElement_get_offsetLeft(s, this) == ViewOffset(s, this, 1)
+HTMLElement_get_offsetTop(s, this) == ViewOffset(s, this, 2)
+ViewOffsetSize(s, this, i) == LET got == ViewOf(s, this) IN LET box == ViewPlain(got.own) IN Ok(got.s, IF got.own = <<>> THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, IF i = 1 THEN box.w ELSE box.h)))
+HTMLElement_get_offsetWidth(s, this) == ViewOffsetSize(s, this, 1)
+HTMLElement_get_offsetHeight(s, this) == ViewOffsetSize(s, this, 2)
+
+\* The visibility checks of §7.1.
+Element_checkVisibility(s, this, a) ==
+  LET got == ViewOf(s, this)
+      Asks(name) == WebHasOption(a[1], name) /\ a[1][name] = True
+      Contents(node) == CssComputed(got.s, got.cx, [node |-> node, pseudo |-> <<>>], N("content-visibility"))
+      IsOn(node, Test(_)) == SelectSeq(LayoutUps(got.s, node), Test) # <<>>
+      ups == LayoutUps(got.s, this)
+      IsFolded(i) == WebIsHtml(got.s, ups[i], {N("details")}) /\ ~WebHasAttr(got.s, ups[i], N("open")) /\ i > 1
+                     /\ (IF i > 1 THEN ups[i - 1] # WebHtmlFrom(got.s, WebLink(got.s, ups[i], "first"), {N("summary")}) ELSE FALSE)
+      isShown == got.own # <<>> /\ ~IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("hidden")) /\ ~\E i \in DOMAIN ups : IsFolded(i)
+      isClear == (Asks("opacityProperty") \/ Asks("checkOpacity")) /\ IsOn(this, LAMBDA at : NumIsZero(CssClamp(MatrixFactor(CssTokensOf(LayoutValues(got, at)[N("opacity")])[1]), 0, 1)))
+      isInvisible == (Asks("visibilityProperty") \/ Asks("checkVisibilityCSS")) /\ LayoutValues(got, this)[N("visibility")] # N("visible")
+      isSkipped == Asks("contentVisibilityAuto") /\ IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("auto") /\ ViewIsFar(got, at))
+  IN Ok(got.s, Bool(IF ~isShown THEN FALSE ELSE ~isClear /\ ~isInvisible /\ ~isSkipped))
+\* Whether an element is out of the viewport.
+ViewIsFar(got, node) ==
+  LET box == ViewPlain(SelectSeq(got.frags, LAMBDA one : one.node = node)) IN box.x >= got.view[1] \/ box.y >= got.view[2] \/ box.x + box.w <= 0 \/ box.y + box.h <= 0
+
+\* The visual viewport (§11), which the host never zooms or pans on its own.
+Window_get_visualViewport(s, this) == IF WebIsActive(s, WebPage(s).document) THEN WebSame(s, WebPage(s).document, "visualViewport", "VisualViewport", [doc |-> WebPage(s).document]) ELSE Ok(s, Null)
+VisualViewport_get_offsetLeft(s, this) == Ok(s, IntV(0))
+VisualViewport_get_offsetTop(s, this) == Ok(s, IntV(0))
+VisualViewport_get_scale(s, this) == Ok(s, IntV(IF WebIsActive(s, Slots(s, this).doc) THEN 1 ELSE 0))
+ViewVisual(s, this, Pick(_)) == LET doc == Slots(s, this).doc IN IF ~WebIsActive(s, doc) THEN Ok(s, IntV(0)) ELSE LET got == ViewOf(s, doc) IN Ok(got.s, Num(LayoutNum(Pick(got))))
+VisualViewport_get_pageLeft(s, this) == ViewVisual(s, this, LAMBDA got : got.scroll[1])
+VisualViewport_get_pageTop(s, this) == ViewVisual(s, this, LAMBDA got : got.scroll[2])
+VisualViewport_get_width(s, this) == ViewVisual(s, this, LAMBDA got : got.view[1])
+VisualViewport_get_height(s, this) == ViewVisual(s, this, LAMBDA got : got.view[2])
