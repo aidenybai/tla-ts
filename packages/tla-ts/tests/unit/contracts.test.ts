@@ -72,6 +72,63 @@ describe("a contract file proves the TypeScript module next to it", () => {
       exit 0"
     `);
   });
+
+  it("proves always, and liveness from strong fairness", () => {
+    expect(
+      runContracts("job", [
+        { file: "job.tla.ts", from: "unchanged, wf }", to: "always, sf, unchanged, wf }" },
+        { file: "job.tla.ts", from: "wf(Finish)", to: "sf(Finish)" },
+        {
+          file: "job.tla.ts",
+          from: "export const Completes",
+          to: "export const NeverTwice = () => always(job.runs <= 1);\nexport const Completes",
+        },
+        {
+          file: "job.tla.ts",
+          from: "Finishes, Completes]",
+          to: "Finishes, NeverTwice, Completes]",
+        },
+      ]),
+    ).toMatchInlineSnapshot(`
+      "proved init
+      proved start
+      proved finish
+      proved RunsOnce
+      proved Starts
+      proved Finishes
+      proved NeverTwice
+      proved Completes
+      assumed: Numbers are integers, and no result passes 2^53
+      assumed: Only this module's exported functions change its state
+      assumed: Something keeps calling start while it can change the state
+      assumed: Something keeps calling finish if it can change the state again and again
+      JS.tla ran start, finish through 6 states
+      exit 0"
+    `);
+  });
+
+  it("proves iff and choose", () => {
+    expect(
+      runContracts("counter", [
+        { file: "counter.tla.ts", from: "import { ", to: "import { choose, iff, Nat, " },
+        {
+          file: "counter.tla.ts",
+          from: RESET,
+          to: "() => next(counter.count) === choose(Nat, (value) => iff(value <= 0, true))",
+        },
+      ]),
+    ).toMatchInlineSnapshot(`
+      "proved init
+      proved increment
+      proved reset
+      proved NonNegative
+      assumed: Numbers are integers, and no result passes 2^53
+      assumed: Only this module's exported functions change its state
+      JS.tla ran increment through 36 states
+      JS.tla skipped reset, whose contracts it can't evaluate
+      exit 0"
+    `);
+  });
 });
 
 describe("a formula is translated and never run", () => {

@@ -98,7 +98,7 @@ const getAssumptions = (
   ),
   ...contractModule.fairness.map(
     (fairness) =>
-      `Something keeps calling ${fairness.contract.subject.name} while it can change the state`,
+      `Something keeps calling ${fairness.contract.subject.name} ${fairness.operator === "SF" ? "if it can change the state again and again" : "while it can change the state"}`,
   ),
 ];
 
