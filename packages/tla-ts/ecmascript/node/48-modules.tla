@@ -77,3 +77,15 @@ Node_contextify_containsModuleSyntax(s, this, a) == Ok(s, Bool(IsAbrupt(NodeComp
 Node_contextify_startSigintWatchdog(s, this, a) == Ok(s, Undefined)
 Node_contextify_stopSigintWatchdog(s, this, a) == Ok(s, False)
 Node_contextify_watchdogHasPendingSigint(s, this, a) == Ok(s, False)
+
+\* The cjs_lexer binding (node_cjs_lexer.cc). The program has the names that each of its files exports.
+Node_cjs_lexer_parse(s, this, a) ==
+  LET files == NodeProgram.files
+      Text(file) == IF "exports" \in DOMAIN file THEN WebUtf8Decode(file.data) = a[1].value ELSE FALSE
+      found == {i \in DOMAIN files : Text(files[i])}
+      file == IF a[1].value = <<>> THEN [exports |-> <<>>, reexports |-> <<>>]
+              ELSE IF found = {} THEN Assert(FALSE, "tla-ts can't read the exports of a CommonJS module that the program writes") ELSE files[CHOOSE i \in found : TRUE]
+      names == Construct(s, Intrinsic(s, "Set"), <<>>, Intrinsic(s, "Set"))
+      filled == SetSlots(names.s, Val(names), [setData |-> [i \in DOMAIN file.exports |-> Str(file.exports[i])]])
+      again == CreateArrayFromList(filled, [i \in DOMAIN file.reexports |-> Str(file.reexports[i])])
+  IN CreateArrayFromList(again.s, <<Val(names), Val(again)>>)

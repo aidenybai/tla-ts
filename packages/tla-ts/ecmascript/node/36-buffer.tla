@@ -167,8 +167,8 @@ Node_buffer_isUtf8(s, this, a) == LET bytes == WebSourceBytes(s, a[1]) IN Ok(s, 
 Node_buffer_isLatin1(s, this, a) == Ok(s, True)
 Node_buffer_mask(s, this, a) ==
   LET source == WebSourceBytes(s, a[1])
-      mask == WebSourceBytes(s, a[2])
-  IN Ok(NodePutBytes(s, a[3], NodeInt(a[4]), [i \in 1 .. NodeInt(a[5]) |-> BitwiseInt("xor", source[i], mask[((i - 1) % 4) + 1])]), Undefined)
+      mask == NodeLittle(a[5].value, 4)
+  IN Ok(NodePutBytes(s, a[2], NodeInt(a[3]), [i \in 1 .. NodeInt(a[4]) |-> BitwiseInt("xor", source[i], mask[((i - 1) % 4) + 1])]), True)
 Node_buffer_btoa(s, this, a) == Ok(s, IF \E i \in DOMAIN a[1].value : a[1].value[i] > 255 THEN IntV(0 - 1) ELSE Str(EncodeBase64(a[1].value, 1, Base64Digits, FALSE)))
 Node_buffer_atob(s, this, a) ==
   LET units == SelectSeq(a[1].value, LAMBDA c : c \notin {9, 10, 12, 13, 32})

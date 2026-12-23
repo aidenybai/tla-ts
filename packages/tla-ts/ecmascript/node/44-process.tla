@@ -148,7 +148,7 @@ Node_process_methods__kill(s, this, a) ==
   IN IF pid # NodePid THEN Ok(s, NodeErrno("ESRCH")) ELSE IF signal < 0 \/ signal > 31 THEN Ok(s, NodeErrno("EINVAL")) ELSE IF signal = 0 THEN Ok(s, IntV(0)) ELSE NodeRaise(s, signal)
 \* A signal ends the process where no handle waits for it.
 NodeRaise(s, signal) ==
-  LET waiting == SelectSeq(NodeHandleList(s), LAMBDA v : (IF "signal" \in DOMAIN Slots(s, v) THEN Slots(s, v).signal = signal ELSE FALSE))
+  LET waiting == SelectSeq(NodeHandleList(s), LAMBDA v : (IF "signal" \in DOMAIN Slots(s, v) THEN Slots(s, v).signal = signal /\ Slots(s, v).isActive ELSE FALSE))
       Step(state, v) == NodeLater(state, 0, [kind |-> "signal", handle |-> v, signal |-> signal])
   IN IF waiting # <<>> THEN Ok(WebFold(Step, s, waiting), IntV(0)) ELSE IF signal \in {16, 19, 20, 23, 28, 29} THEN Ok(s, IntV(0)) ELSE Exited(NodeExit(s, 128 + signal))
 Node_process_methods_loadEnvFile(s, this, a) ==

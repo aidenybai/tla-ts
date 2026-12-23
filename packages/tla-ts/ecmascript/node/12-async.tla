@@ -53,7 +53,7 @@ Node_async_wrap_setupHooks(s, this, a) ==
   IN Ok(SetNode(read.s, [async |-> [NodeState(read.s).async EXCEPT !.hooks = read.hooks]]), Undefined)
 \* The code units of a word that the native side also uses as a string of TLA+'s.
 NodeWords ==
-  <<N("uv_os_getpriority"), N("uv_os_setpriority"), N("access"), N("after"), N("before"), N("chdir"), N("chmod"), N("chown"), N("close"), N("copyfile"), N("destroy"), N("fchmod"), N("fchown"), N("fdatasync"), N("fstat"), N("fsync"), N("ftruncate"), N("futime"), N("init"), N("lchown"), N("link"), N("lstat"), N("lutime"), N("mkdir"), N("mkdtemp"), N("mkstemp"), N("open"), N("promise_resolve"), N("read"), N("readlink"), N("realpath"), N("rename"), N("rm"), N("rmdir"), N("scandir"), N("setegid"), N("seteuid"), N("setgid"), N("setuid"), N("stat"), N("statfs"), N("symlink"), N("unlink"), N("utime"), N("write")>>
+  <<N("uv_recv_buffer_size"), N("uv_send_buffer_size"), N("uv_os_getpriority"), N("uv_os_setpriority"), N("access"), N("after"), N("before"), N("chdir"), N("chmod"), N("chown"), N("close"), N("copyfile"), N("destroy"), N("fchmod"), N("fchown"), N("fdatasync"), N("fstat"), N("fsync"), N("ftruncate"), N("futime"), N("init"), N("lchown"), N("link"), N("lstat"), N("lutime"), N("mkdir"), N("mkdtemp"), N("mkstemp"), N("open"), N("promise_resolve"), N("read"), N("readlink"), N("realpath"), N("rename"), N("rm"), N("rmdir"), N("scandir"), N("setegid"), N("seteuid"), N("setgid"), N("setuid"), N("stat"), N("statfs"), N("symlink"), N("unlink"), N("utime"), N("write")>>
 NodeWordUnits == WebFold(LAMBDA known, units : (WebText(units) :> units) @@ known, <<>>, NodeWords)
 NodeUnits(name) == IF name \in DOMAIN NodeWordUnits THEN NodeWordUnits[name] ELSE NodeErrnos[name].name
 Node_async_wrap_setCallbackTrampoline(s, this, a) ==
@@ -136,15 +136,20 @@ Node_async_context_frame_setContinuationPreservedEmbedderData(s, this, a) == Ok(
 \* Calls a function from the event loop (MakeCallback), as a completion. An exception goes to the process's handlers here, and the ticks
 \* and microtasks that it leaves run when the outermost call ends.
 NodeCallFrom(s, resource, this, callback, args, id, trigger, frame) ==
-  LET outer == s.contextFrame
-      s1 == NodePushAsync(NodeDeepen([s EXCEPT !.contextFrame = frame], 1), id, trigger, resource)
+  LET r == NodeCallTold(s, resource, this, callback, args, id, trigger, frame) IN IF IsAbrupt(r) THEN r ELSE IF Val(r) = Empty THEN Ok(r.s, Undefined) ELSE r
+NodeEnterCall(s, resource, this, callback, args, id, trigger, frame) ==
+  LET s1 == NodePushAsync(NodeDeepen([s EXCEPT !.contextFrame = frame], 1), id, trigger, resource)
       hooked == NodeHookCount(s, NodeHookBefore) + NodeHookCount(s, NodeHookAfter) + NodeHookCount(s, NodeHookResource) > 0
       trampoline == NodeState(s).async.trampoline
-      r == IF hooked /\ trampoline # Absent THEN Call(s1, trampoline, this, <<Num(id), resource, callback>> \o args) ELSE Call(s1, callback, this, args)
+  IN IF hooked /\ trampoline # Absent THEN Call(s1, trampoline, this, <<Num(id), resource, callback>> \o args) ELSE Call(s1, callback, this, args)
+\* The same call, whose value is Empty after an exception.
+NodeCallTold(s, resource, this, callback, args, id, trigger, frame) ==
+  LET outer == s.contextFrame
+      r == NodeEnterCall(s, resource, this, callback, args, id, trigger, frame)
       failed == NodeCaught(r)
       left == NodePopAsync(r.s, id)
   IN IF IsExiting(r.s) THEN r
-     ELSE IF IsAbrupt(r) THEN [failed EXCEPT !.s = NodeAfterCall(IF IsExiting(failed.s) THEN failed.s ELSE NodeClearFailed(failed.s, outer))]
+     ELSE IF IsAbrupt(r) THEN IF IsExiting(failed.s) THEN failed ELSE Ok(NodeAfterCall(NodeClearFailed(failed.s, outer)), Empty)
      ELSE [r EXCEPT !.s = NodeAfterCall([left EXCEPT !.contextFrame = outer])]
 NodeClearFailed(s, frame) == [(IF NodeReadInt(s, NodeHooks(s), NodeHookStack) > 0 THEN NodeClearStack(s) ELSE s) EXCEPT !.contextFrame = frame]
 NodeDeepen(s, by) == SetNode(s, [async |-> [NodeState(s).async EXCEPT !.depth = @ + by]])

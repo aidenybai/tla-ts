@@ -1250,6 +1250,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     hostIsPrivateKey !== undefined &&
     key instanceof NSym &&
     callTla(program, hostIsPrivateKey, [toTla(key)]) === true;
+  const findProperty = (nativeHeap: NativeHeap, start: NObj, key: NKey) => {
+    if (!isPrivateKey(key)) return nativeHeap.findOrdinaryProperty(start, key);
+    nativeHeap.resolvedObj = undefined;
+    return nativeHeap.getOwn(start.id, key);
+  };
   const getShownKeys = (id: number, kind: "all" | "strings" | "symbols") => {
     const keys = heap().getOwnKeys(id, kind);
     return hostIsPrivateKey === undefined ? keys : keys.filter((key) => !isPrivateKey(key));
@@ -1454,7 +1459,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return crossing("GetV", ["state", "n", "n", "n"], [STATE, start, key, receiver]);
     }
     const h = registers.nativeHeap;
-    const found = h.findOrdinaryProperty(start, key);
+    const found = findProperty(h, start, key);
     if (found !== undefined) {
       if (found.value !== ABSENT || found.writable !== ABSENT) return found.value;
       if (found.get === undefined || found.get === ABSENT) return undefined;
@@ -1802,7 +1807,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, value: NativeValue, key: NativeValue, position: Value) => {
       if (value instanceof NObj && (typeof key === "string" || key instanceof NSym)) {
         const h = registers.nativeHeap;
-        const found = h.findOrdinaryProperty(value, key);
+        const found = findProperty(h, value, key);
         if (found !== undefined) {
           if (found.value !== ABSENT || found.writable !== ABSENT) return found.value;
           if (found.get === undefined || found.get === ABSENT) return undefined;
@@ -1932,12 +1937,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       : valuesEqual(toTla(left), toTla(right));
   const hasOrdinaryProperty = (start: NObj, key: NKey): boolean | undefined => {
     const h = heap();
-    if (h.findOrdinaryProperty(start, key) !== undefined) return true;
+    if (findProperty(h, start, key) !== undefined) return true;
     return h.resolvedObj === undefined ? false : undefined;
   };
   const hasProperty = (start: NObj, key: NKey, isPureOnly = false): Result | undefined => {
     const h = heap();
-    if (h.findOrdinaryProperty(start, key) !== undefined) return true;
+    if (findProperty(h, start, key) !== undefined) return true;
     if (h.resolvedObj === undefined) return false;
     for (let current = h.resolvedObj; ;) {
       const objectClass = heap().getClass(current.id);
@@ -10333,7 +10338,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const getChainData = (target: NObj, key: NKey): NativeValue | typeof NONE => {
     const h = heap();
-    const own = h.findOrdinaryProperty(target, key);
+    const own = findProperty(h, target, key);
     if (own !== undefined) return isData(own) ? own.value : NONE;
     return h.resolvedObj === undefined ? undefined : NONE;
   };

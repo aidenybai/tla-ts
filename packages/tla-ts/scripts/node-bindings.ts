@@ -1,6 +1,11 @@
 export type BindingNode =
   | { kind: "function"; length: number }
-  | { kind: "class"; length: number; methods: Record<string, BindingNode> }
+  | {
+      kind: "class";
+      length: number;
+      methods: Record<string, BindingNode>;
+      statics: Record<string, BindingNode>;
+    }
   | { kind: "accessor" }
   | { kind: "symbol"; text: string }
   | { kind: "bigint"; text: string }

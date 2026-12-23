@@ -1,7 +1,7 @@
 \* The process: its object (node_process_object.cc), start (node_realm.cc, node.cc), event loop (env.cc, libuv's uv_run) and end.
 NodeStart ==
   [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
-   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, closing |-> <<>>, handles |-> {}, requests |-> 0,
+   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, shut |-> {}, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
    written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
    bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>]
 NodeRealmState ==
@@ -65,11 +65,20 @@ Node_builtins_hasCachedBuiltins(s, this, a) == Ok(s, True)
 NodeStrings(s, units) == LET list == NodeListOf(s, units) IN [s |-> list.s, v |-> Val(list)]
 
 \* Starts Node with the options, arguments, environment and files that the program has, and runs its main file.
+\* The engine's gc with --expose-gc. What nothing reaches stays for a weak reference to find, as an engine may leave it.
+NodeExposeGc(s) ==
+  LET made == NodeFunction(s, <<"WebNodeHost", "gc">>, SV("gc"), 0)
+      global == Intrinsic(s, "GlobalObject")
+  IN SetO(made.s, global, PutProp(O(made.s, global), SV("gc"), DataDesc(made.v, TRUE, TRUE, FALSE)))
+NodeCollect(s, options) ==
+  LET execution == IF IsObject(options) THEN Get(s, options, SV("execution")) ELSE Ok(s, Undefined)
+      promise == StreamResolved(execution.s, Undefined)
+  IN IF IsAbrupt(execution) THEN execution ELSE IF Val(execution) = SV("async") THEN Ok(promise.s, promise.v) ELSE Ok(execution.s, Undefined)
 NodeRunPage(s, url, markup) ==
   LET main == markup.text
       given == NodeProgram
       s0 == SetNode(s, [argv |-> <<NodeExecPath, main>> \o given.args, execArgv |-> given.flags, env |-> given.env, directory |-> given.directory, files |-> NodeTree(s, given)])
-      s1 == NodeProcessObject(s0)
+      s1 == NodeProcessObject(IF NodeHasEngineFlag(s0, N("--expose-gc")) THEN NodeExposeGc(s0) ELSE s0)
       objects == NodeBare(s1, <<>>)
       exports == NodeBare(objects.s, <<>>)
       util == NodeBinding(exports.s, SV("util"))
@@ -88,7 +97,7 @@ NodeRunPage(s, url, markup) ==
       booted == NodeSteps(realm, <<<<N("internal/bootstrap/node"), rest>>, <<N("internal/bootstrap/web/exposed-wildcard"), rest>>, <<N("internal/bootstrap/web/exposed-window-or-worker"), rest>>,
                                    <<N("internal/bootstrap/switches/is_main_thread"), rest>>, <<N("internal/bootstrap/switches/does_own_process_state"), rest>>>>, 1)
       env == NodeEnvironment(booted.s)
-      ready == NodeSet(env.s, process, N("env"), env.v)
+      ready == SetNode(NodeSet(env.s, process, N("env"), env.v), [envObject |-> env.v])
       ran == NodeMain(ready, rest)
       ended == IF IsExiting(ran) THEN ran ELSE NodeSpin(ran)
   IN IF IsAbrupt(started) THEN started ELSE IF IsAbrupt(realm) THEN realm ELSE IF IsAbrupt(booted) THEN booted ELSE Ok(ended, Undefined)
@@ -138,6 +147,9 @@ NodeFatalText(s, v) ==
 \* The event loop. Its time is a whole number of milliseconds, and stands still while anything runs.
 NodeNow(s) == WebState(s).time
 NodeLastTime == 2147483647
+\* A wait that blocks the thread takes the loop's time too.
+NodePassTime(s, time) ==
+  LET wait == NumSub(time, SystemTime(s)) IN IF NumLess(PosZero, wait) THEN SetWebState([s EXCEPT !.clock = @ + NumToSmallInt(MathCeil(wait))], [time |-> NodeAfter(s, NumToSmallInt(MathCeil(wait)))]) ELSE s
 \* The time after a wait, which stays at the last one that an integer holds.
 NodeAfter(s, wait) == IF wait > NodeLastTime - NodeNow(s) THEN NodeLastTime ELSE NodeNow(s) + wait
 NodeSpin(s) ==
@@ -170,10 +182,14 @@ NodeIsAlive(s) ==
 NodeIsHeld(s, v) == LET slots == Slots(s, v) IN slots.isActive /\ slots.isReferenced
 \* One turn (uv_run): the timers, the work that is done, the immediates and then the handles that closed.
 NodeTurn(s) ==
-  LET timed == NodeTimers(s)
-      polled == IF IsExiting(timed) THEN timed ELSE NodePoll(timed)
+  LET timed == NodeTimers(NodeSpend(s))
+      fed == IF IsExiting(timed) THEN timed ELSE NodeRunPending(timed)
+      polled == IF IsExiting(fed) THEN fed ELSE NodePoll(fed)
       checked == IF IsExiting(polled) THEN polled ELSE NodeCheck(polled)
   IN IF IsExiting(checked) THEN checked ELSE NodeClosing(checked)
+\* A hundred turns or messages take a millisecond, so that a program that always has work gets to its timers.
+NodeSpend(s) ==
+  LET spent == NodeState(s).spent + 1 IN IF spent = 100 THEN SetNode(SetWebState(s, [time |-> NodeNow(s) + 1]), [spent |-> 0]) ELSE SetNode(s, [spent |-> spent])
 NodeTimers(s) ==
   LET timer == NodeState(s).timer IN
   IF timer.at = Absent \/ (IF timer.at = Absent THEN TRUE ELSE timer.at > NodeNow(s)) THEN s
@@ -200,7 +216,7 @@ NodeLater(s, delay, task) ==
   IN SetNode(s, [work |-> Append(SubSeq(work, 1, earlier), [at |-> at, task |-> task]) \o SubSeq(work, earlier + 1, Len(work))])
 NodePoll(s) ==
   LET node == NodeState(s)
-      isBusy == node.isWaiting \/ node.immediates # <<>> \/ node.closing # <<>>
+      isBusy == node.isWaiting \/ node.pending # <<>> \/ node.immediates # <<>> \/ node.closing # <<>>
       due == Len(SelectSeq(node.work, LAMBDA one : one.at <= NodeNow(s)))
       next == (IF node.timer.at = Absent THEN {} ELSE {node.timer.at}) \cup (IF node.work = <<>> THEN {} ELSE {node.work[1].at})
   IN IF due > 0 THEN NodeRunWork(s, due)
@@ -262,12 +278,15 @@ NodeRunTask(s, task) ==
     [] task.kind = "closeHandle" -> NodeRunCloseHandle(s, task)
     [] task.kind = "readFile" -> NodeRunReadFile(s, task)
     [] task.kind = "writeFile" -> NodeRunWriteFile(s, task)
+    [] task.kind = "stream" -> NodeRunStream(s, task.handle)
+    [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
+    [] task.kind = "port" -> NodeRunPort(s, task.port)
+    [] task.kind = "signal" -> NodeCall(s, task.handle, SV("onsignal"), <<IntV(task.signal)>>).s
 \* What a program gets from its host. A program without one has nothing.
 NodeProgram == [flags |-> <<>>, args |-> <<>>, env |-> <<>>, directory |-> N("/"), files |-> <<>>, lazyRoot |-> Absent]
 \* The name and offsets that a script runs with go to its file as it starts. wrapped is the length of what goes before its text.
 NodeNaming(s, id, name, line, column, wrapped, text) == SetNode(s, [naming |-> [id |-> id, text |-> text, name |-> name, line |-> line, column |-> column - wrapped]])
 NodeKnowScript(s, file) ==
   LET node == NodeState(s) IN IF node.naming = Absent THEN s ELSE SetNode(s, [naming |-> Absent, names |-> (file :> node.naming) @@ node.names])
-NodeClosed(s, v) == s
 \* This host never collects what a program registered or refers to weakly.
 NodeKeepsTargets(s) == TRUE

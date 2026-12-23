@@ -39,16 +39,6 @@ interface NodeStop {
 
 type NodeRun = NodeExit | NodeStop;
 
-interface NodeTest {
-  id: string;
-  library: readonly string[];
-}
-
-interface NodeResult {
-  run: NodeRun;
-  library: readonly string[];
-}
-
 interface NodeRecord {
   id: string;
   outcome: "passed" | "failed" | "stopped";
@@ -278,18 +268,17 @@ const createRunner = () => {
       return addWeb(spec.learnKeys(keys), learned);
     },
   });
-  const scripts = new Map<string, PageResource>();
-  const learnScript = (url: string) => {
+  const learnScript = (scripts: Map<string, PageResource>, url: string) => {
     if (scripts.has(url)) return true;
     const script = url.startsWith("node:") ? getLibraryScript(url) : getUserScript(url);
     if (script === undefined) return false;
     scripts.set(url, script);
-    for (const required of getRequiredScripts(url)) learnScript(required);
+    for (const required of getRequiredScripts(url)) learnScript(scripts, required);
     return true;
   };
-  for (const id of STARTING_SCRIPTS) learnScript(`node:${id}`);
   const runProgram = async (
     id: string,
+    scripts: Map<string, PageResource>,
     files: Map<string, ProgramFile>,
     known: Set<string>,
     learned: LearnedSource[],
@@ -364,18 +353,19 @@ const createRunner = () => {
     if (process.argv.includes("--show")) console.error(`${id} needs ${missing}`);
     if (missing === undefined || known.has(missing)) return { kind: "stopped", id, reason };
     known.add(missing);
-    if (!missing.startsWith("file:") && !learnScript(missing))
+    if (!missing.startsWith("file:") && !learnScript(scripts, missing))
       return { kind: "stopped", id, reason };
     if (missing.startsWith("file:")) {
       const file = missing.slice("file:".length);
       files.set(file, getProgramFile(file));
     }
-    return runProgram(id, files, known, learned);
+    return runProgram(id, scripts, files, known, learned);
   };
-  return async (test: NodeTest): Promise<NodeResult> => {
-    for (const url of test.library) learnScript(url);
+  return async (id: string) => {
+    const scripts = new Map<string, PageResource>();
+    for (const script of STARTING_SCRIPTS) learnScript(scripts, `node:${script}`);
     const required = getRequiredModules(
-      `${PROGRAM_ROOT}/${test.id}`,
+      `${PROGRAM_ROOT}/${id}`,
       getRequiredModules(`${PROGRAM_ROOT}/common/index.js`, new Set()),
     );
     const known = new Set([...required].filter((url) => url.startsWith("code:")));
@@ -386,14 +376,13 @@ const createRunner = () => {
       `${PROGRAM_ROOT}/common`,
       `${PROGRAM_ROOT}/common/package.json`,
       ...[...known].map((url) => url.slice("code:".length)),
-      `${PROGRAM_ROOT}/${test.id}`,
+      `${PROGRAM_ROOT}/${id}`,
     ]) {
       files.set(path, getProgramFile(path));
     }
-    for (const url of required) learnScript(url);
-    const learned = getScriptTexts(readFileSync(getHostPath(`${PROGRAM_ROOT}/${test.id}`), "utf8"));
-    const run = await runProgram(test.id, files, known, learned);
-    return { run, library: [...scripts.keys()].filter((url) => url.startsWith("node:")) };
+    for (const url of required) learnScript(scripts, url);
+    const learned = getScriptTexts(readFileSync(getHostPath(`${PROGRAM_ROOT}/${id}`), "utf8"));
+    return runProgram(id, scripts, files, known, learned);
   };
 };
 
@@ -419,7 +408,7 @@ const report = (run: NodeRun, record: NodeRecord) => {
   if (run.kind === "exited" && process.argv.includes("--show")) console.log(run.out, run.err);
 };
 
-const runWorker = async (queue: string[], needed: Set<string>, onRun: (run: NodeRun) => void) => {
+const runWorker = async (queue: string[], onRun: (run: NodeRun) => void) => {
   const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"], {
     env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "1", TZ: "UTC" },
   });
@@ -427,11 +416,10 @@ const runWorker = async (queue: string[], needed: Set<string>, onRun: (run: Node
   const sendNext = () => {
     current = queue.shift();
     if (current === undefined) worker.disconnect();
-    else worker.send({ id: current, library: [...needed] } satisfies NodeTest);
+    else worker.send(current);
   };
-  worker.on("message", (result: NodeResult) => {
-    for (const url of result.library) needed.add(url);
-    onRun(result.run);
+  worker.on("message", (run: NodeRun) => {
+    onRun(run);
     sendNext();
   });
   sendNext();
@@ -443,8 +431,8 @@ const runWorker = async (queue: string[], needed: Set<string>, onRun: (run: Node
 
 if (process.argv.includes("--worker")) {
   const runTest = createRunner();
-  process.on("message", (test: NodeTest) => {
-    void runTest(test).then((result) => process.send?.(result));
+  process.on("message", (id: string) => {
+    void runTest(id).then((run) => process.send?.(run));
   });
 } else {
   const values = new Set([getOption("--node"), getOption("--jobs")]);
@@ -456,11 +444,10 @@ if (process.argv.includes("--worker")) {
     .filter((id) => /^parallel\/test-[^/]*\.m?js$/.test(id))
     .filter((id) => prefixes.length === 0 || prefixes.some((prefix) => id.startsWith(prefix)));
   const records: NodeRecord[] = [];
-  const learned = new Set<string>();
   await Promise.all(
     Array.from({ length: Math.min(Number(getOption("--jobs") ?? 4), queue.length) }, async () => {
       while (queue.length > 0) {
-        await runWorker(queue, learned, (run) => {
+        await runWorker(queue, (run) => {
           const record = getRecord(run);
           records.push(record);
           report(run, record);

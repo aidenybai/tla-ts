@@ -107,6 +107,10 @@ NodeDid(s, v) == [s |-> s, error |-> "", value |-> v, fields |-> <<>>]
 NodeFailed(s, error) == [s |-> s, error |-> error, value |-> Undefined, fields |-> <<>>]
 NodeOpened(s, fd) == IF fd \in DOMAIN NodeState(s).opened THEN NodeState(s).opened[fd] ELSE Absent
 NodeIsOpen(s, fd) == NodeOpened(s, fd) # Absent
+\* The process's own descriptors that it hasn't closed, and those of sockets, which start where no file's do.
+NodeIsStd(s, fd) == fd \in 0 .. 2 /\ fd \notin NodeState(s).shut
+NodeSocketFds == 10000
+NodeIsSocketFd(s, fd) == fd - NodeSocketFds \in DOMAIN NodeState(s).sockets
 NodeSetOpened(s, fd, file) == SetNode(s, [opened |-> (fd :> file) @@ NodeState(s).opened])
 \* The descriptors below 20 are the process's own. The lowest that is free comes next.
 NodeFreeFd(s, fd) == IF NodeIsOpen(s, fd) THEN NodeFreeFd(s, fd + 1) ELSE fd
@@ -135,7 +139,8 @@ NodeOpenPath(s, path, flags, mode) ==
 NodeFill(s, id, bytes) == NodeTouch(NodeSetInode(s, id, [NodeInodeAt(s, id) EXCEPT !.bytes = bytes, !.isGiven = TRUE, !.isHost = FALSE]), id, TRUE)
 NodeCloseFd(s, fd) ==
   LET opened == NodeState(s).opened IN
-  IF ~NodeIsOpen(s, fd) THEN NodeFailed(s, "EBADF") ELSE NodeDid(SetNode(s, [opened |-> [other \in DOMAIN opened \ {fd} |-> opened[other]]]), Undefined)
+  IF NodeIsStd(s, fd) THEN NodeDid(SetNode(s, [shut |-> NodeState(s).shut \cup {fd}]), Undefined)
+  ELSE IF ~NodeIsOpen(s, fd) THEN NodeFailed(s, "EBADF") ELSE NodeDid(SetNode(s, [opened |-> [other \in DOMAIN opened \ {fd} |-> opened[other]]]), Undefined)
 NodeFileBytes(s, file) == LET inode == NodeInodeAt(s, file.at) IN IF inode.isGiven THEN inode.bytes ELSE NodeAskFile(file.names)
 \* Reads up to a count of octets from a position, or from the descriptor's own where it is below 0: the outcome's fields are the octets.
 NodeReadFd(s, fd, count, position) ==
@@ -155,7 +160,7 @@ NodeWriteFd(s, fd, bytes, position) ==
       padded == IF from > Len(old) THEN old \o Repeat(0, from - Len(old)) ELSE SubSeq(old, 1, from)
       filled == NodeFill(s, file.at, padded \o bytes \o SubSeq(old, from + Len(bytes) + 1, Len(old)))
       s1 == IF NodeInodeAt(s, file.at).kind = "device" \/ bytes = <<>> THEN s ELSE filled
-  IN IF file = Absent THEN (IF fd \in {1, 2} THEN NodeDid(NodeWriteTo(s, fd, bytes), IntV(Len(bytes))) ELSE NodeFailed(s, "EBADF"))
+  IN IF file = Absent THEN (IF fd # 0 /\ NodeIsStd(s, fd) THEN NodeDid(NodeWriteTo(s, fd, bytes), IntV(Len(bytes))) ELSE NodeFailed(s, "EBADF"))
      ELSE IF file.access = 0 THEN NodeFailed(s, "EBADF")
      ELSE NodeDid(IF position < 0 THEN NodeSetOpened(s1, fd, [file EXCEPT !.position = from + Len(bytes)]) ELSE s1, IntV(Len(bytes)))
 NodeWriteTo(s, fd, bytes) == LET written == NodeState(s).written IN SetNode(s, [written |-> IF fd = 1 THEN [written EXCEPT !.out = @ \o bytes] ELSE [written EXCEPT !.err = @ \o bytes]])
@@ -164,7 +169,7 @@ NodeWriteTo(s, fd, bytes) == LET written == NodeState(s).written IN SetNode(s, [
 NodeStatFields(s, id) ==
   LET inode == NodeInodeAt(s, id)
       size == CASE inode.kind = "directory" -> 64 + 32 * Cardinality(DOMAIN inode.entries) [] inode.kind = "link" -> Len(inode.target) [] inode.kind = "device" -> 0 [] OTHER -> Len(inode.bytes)
-      type == CASE inode.kind = "directory" -> 16384 [] inode.kind = "link" -> 40960 [] inode.kind = "device" -> 8192 [] OTHER -> 32768
+      type == CASE inode.kind = "directory" -> 16384 [] inode.kind = "link" -> 40960 [] inode.kind = "device" -> 8192 [] inode.kind = "socket" -> 49152 [] OTHER -> 32768
       blocks == IF inode.kind = "file" THEN 8 * ((size + 4095) \div 4096) ELSE 0
       whole == <<16777220, type + inode.mode, IF inode.kind = "directory" THEN 2 + Cardinality(DOMAIN inode.entries) ELSE inode.links, inode.uid, inode.gid, IF inode.kind = "device" THEN 50331650 ELSE 0, 4096, 1000 + id, size, blocks>>
   IN [i \in DOMAIN whole |-> NumFromInt(whole[i])] \o inode.accessed \o inode.modified \o inode.changed \o inode.born
@@ -178,7 +183,7 @@ NodeKindOf(s, path) == LET found == NodeFind(s, path, TRUE) IN IF found.error # 
 NodeEntryList(s, found) ==
   LET entries == NodeHeld(s, found).entries
       names == SortCodeUnits(DOMAIN entries)
-      Type(name) == LET kind == NodeInodeAt(s, entries[name]).kind IN CASE kind = "file" -> 1 [] kind = "directory" -> 2 [] kind = "link" -> 3 [] OTHER -> 6
+      Type(name) == LET kind == NodeInodeAt(s, entries[name]).kind IN CASE kind = "file" -> 1 [] kind = "directory" -> 2 [] kind = "link" -> 3 [] kind = "socket" -> 5 [] OTHER -> 6
   IN [i \in DOMAIN names |-> <<names[i], Type(names[i])>>]
 
 NodeRemovePath(s, path) ==

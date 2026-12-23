@@ -87,6 +87,8 @@ const internalBinding: (name: string) => object = Reflect.get(
   "internalBinding",
 );
 
+const FUNCTION_KEYS = new Set(["length", "name", "prototype"]);
+
 const readMembers = (path: string, value: object, seen: ReadonlySet<object>) =>
   Object.fromEntries(
     Object.getOwnPropertyNames(value)
@@ -104,6 +106,18 @@ const readMembers = (path: string, value: object, seen: ReadonlySet<object>) =>
 
 const readMethods = (path: string, prototype: object, seen: ReadonlySet<object>) => {
   const methods: Record<string, BindingNode> = {};
+  // Node's library gives MessagePort another prototype and more methods as it starts.
+  if (path === "messaging.MessagePort.prototype") {
+    const handle = Object.getPrototypeOf(
+      Reflect.get(internalBinding("signal_wrap"), "Signal").prototype,
+    );
+    const own = readMembers(path, prototype, seen);
+    return {
+      postMessage: own.postMessage,
+      start: own.start,
+      ...readMethods(`${path}.handle`, handle, seen),
+    };
+  }
   for (
     let owner: object | null = prototype;
     owner !== null && owner !== Object.prototype;
@@ -123,7 +137,16 @@ const readNode = (path: string, value: unknown, seen: ReadonlySet<object>): Bind
         : undefined;
     return methods === undefined
       ? { kind: "function", length: value.length }
-      : { kind: "class", length: value.length, methods };
+      : {
+          kind: "class",
+          length: value.length,
+          methods,
+          statics: Object.fromEntries(
+            Object.entries(readMembers(path, value, seen)).filter(
+              (entry) => !FUNCTION_KEYS.has(entry[0]),
+            ),
+          ),
+        };
   }
   if (typeof value === "symbol") return { kind: "symbol", text: value.description ?? "" };
   if (typeof value === "bigint") return { kind: "bigint", text: String(value) };
@@ -170,6 +193,12 @@ const PURE_CALLS = [
   { binding: "options", name: "getEnvOptionsInputType" },
   { binding: "options", name: "getNamespaceOptionsInputType" },
   { binding: "uv", name: "getErrorMap" },
+  { binding: "crypto", name: "getHashes" },
+  { binding: "crypto", name: "getCachedAliases" },
+  { binding: "crypto", name: "getCiphers" },
+  { binding: "crypto", name: "getSSLCiphers" },
+  { binding: "crypto", name: "getCurves" },
+  { binding: "crypto", name: "getOpenSSLSecLevelCrypto" },
 ];
 
 writeFileSync(

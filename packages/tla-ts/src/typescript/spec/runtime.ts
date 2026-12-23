@@ -353,7 +353,7 @@ const DEFINITIONS = [
     [] rec.status = "evaluated" -> IF rec.error = Empty THEN Ok(s, value) ELSE ThrowValue(s, rec.error)
     [] OTHER ->
          LET isHosted == "steps" \\in DOMAIN rec.node
-             r == IF isHosted THEN Call(s, rec.node.steps, rec.node.this, <<>>) ELSE RequireFile(s, rec.node.file, 0)
+             r == IF isHosted THEN Call(SetModule(s, m, [status |-> "evaluating"]), rec.node.steps, rec.node.this, <<>>) ELSE RequireFile(s, rec.node.file, 0)
              set == IF IsAbrupt(r) \\/ isHosted THEN r ELSE SetCommonJsExports(r.s, rec.env, Val(r), rec.node.exportNames)
          IN IF IsAbrupt(set) THEN Abrupt(SetModule(set.s, m, [status |-> "evaluated", error |-> set.c.value]), set.c)
             ELSE Ok(SetModule(set.s, m, [status |-> "evaluated"]), value)`,

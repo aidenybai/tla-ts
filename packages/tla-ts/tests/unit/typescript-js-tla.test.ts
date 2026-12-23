@@ -936,6 +936,28 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("calls a method that its object's keys reach, which the script names nowhere else", () => {
+    const getSource = (expected: string) => `
+      const load = (modules) => modules[Object.keys(modules)[0]]();
+      const result = load({
+        "lib/first.js"() {
+          return "loaded";
+        },
+      });
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("loaded"))).not.toThrow();
+      expect((await checkScript(getSource("loaded"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("missing"))).toThrow("loaded");
+      expect((await checkScript(getSource("missing"))).message).toContain(THREW);
+    });
+  });
+
   describe("runs a script outside strict mode as sloppy code", () => {
     const getSource = (expected: string) => `
       function mapped(first: unknown) {

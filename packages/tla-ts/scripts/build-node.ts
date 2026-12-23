@@ -64,7 +64,7 @@ const getShape = (path: string, node: BindingNode): string => {
     case "function":
       return `[k |-> "function", length |-> ${node.length}]`;
     case "class":
-      return `[k |-> "class", length |-> ${node.length}, methods |-> ${getMembers(path, node.methods)}]`;
+      return `[k |-> "class", length |-> ${node.length}, methods |-> ${getMembers(path, node.methods)}, statics |-> ${getMembers(path, node.statics)}]`;
     case "accessor":
       return `[k |-> "accessor"]`;
     case "symbol":
@@ -98,7 +98,7 @@ const coverage = new Map<string, BindingCoverage>();
 const getArms = (binding: string, members: Record<string, BindingNode>) => {
   const ledger: BindingCoverage = { members: 0, implemented: 0, missing: [] };
   coverage.set(binding, ledger);
-  const getArm = (name: string, operators: readonly string[], text: string) => {
+  const getArm = (name: string, operators: readonly string[], text: string, isSigned = false) => {
     ledger.members += 1;
     const found = operators.find((operator) => implemented.has(operator));
     if (found === undefined) {
@@ -106,7 +106,10 @@ const getArms = (binding: string, members: Record<string, BindingNode>) => {
       return [];
     }
     ledger.implemented += 1;
-    return [`m = "${name}" -> ${found}${text}`];
+    const call = `${found}${text}`;
+    return [
+      `m = "${name}" -> ${isSigned ? `IF NodeHasSlot(s, this, "asyncId") THEN ${call} ELSE NodeRefuseReceiver(s)` : call}`,
+    ];
   };
   return Object.entries(members).flatMap((entry) => {
     const node = entry[1];
@@ -114,6 +117,7 @@ const getArms = (binding: string, members: Record<string, BindingNode>) => {
     if (node.kind === "function") return getArm(entry[0], [operator], "(s, this, a)");
     if (node.kind !== "class") return [];
     const inherited = bases.get(`${binding}_${entry[0]}`) ?? [];
+    const isSigned = inherited.includes("Async");
     return [
       ...getArm(
         entry[0],
@@ -126,16 +130,24 @@ const getArms = (binding: string, members: Record<string, BindingNode>) => {
               `${entry[0]}.${method[0]}`,
               [`${operator}_${method[0]}`, ...inherited.map((base) => `Node${base}_${method[0]}`)],
               "(s, this, a)",
+              isSigned,
             )
           : method[1].kind === "accessor"
-            ? getArm(
-                `${entry[0]}.${method[0]}`,
-                [
-                  `${operator}_${method[0]}_get`,
-                  ...inherited.map((base) => `Node${base}_${method[0]}_get`),
-                ],
-                "(s, this)",
-              )
+            ? [
+                ...getArm(
+                  `${entry[0]}.${method[0]}`,
+                  [
+                    `${operator}_${method[0]}_get`,
+                    ...inherited.map((base) => `Node${base}_${method[0]}_get`),
+                  ],
+                  "(s, this)",
+                  isSigned,
+                ),
+                ...inherited
+                  .map((base) => `Node${base}_${method[0]}_set`)
+                  .filter((setter) => implemented.has(setter))
+                  .map((setter) => `m = "${entry[0]}.${method[0]}=" -> ${setter}(s, this, a[1])`),
+              ]
             : [],
       ),
     ];

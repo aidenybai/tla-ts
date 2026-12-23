@@ -142,6 +142,13 @@ NodeMayCompile(s) ==
   IF s.realmId \in NodeState(s).silent \/ (s.realmId = 1 /\ NodeFlag(s, N("--disallow-code-generation-from-strings")) = True) THEN ThrowValue(made.s, made.v) ELSE Ok(s, Undefined)
 NodeMayEval(s, code, x) == NodeMayCompile(s)
 NodeMayMakeFunction(s, kind, strings, body, args) == NodeMayCompile(s)
-NodeCodeOf(s, v) == v
+\* With --allow-natives-syntax a call of an engine function, such as %OptimizeFunctionOnNextCall(f), only evaluates what it gets.
+NodeCodeOf(s, v) == IF ~IsString(v) THEN v ELSE IF WebHasNone(v.value, {37}) THEN v ELSE IF NodeHasEngineFlag(s, N("--allow-natives-syntax")) THEN Str(NodeLessNatives(v.value, <<>>)) ELSE v
+NodeLessNatives(units, done) ==
+  LET at == WebFind(units, {37}, 1)
+      end == WebSkip(units, at + 1, WebAsciiAlpha)
+      name == SubSeq(units, at + 1, end - 1)
+      isCall == name \in {N("PrepareFunctionForOptimization"), N("OptimizeFunctionOnNextCall"), N("NeverOptimizeFunction")}
+  IN IF at > Len(units) THEN done \o units ELSE NodeLessNatives(SubSeq(units, IF isCall THEN end ELSE at + 1, Len(units)), done \o SubSeq(units, 1, at - 1) \o (IF isCall THEN N("void ") ELSE <<37>>))
 NodeKnowCode(s) == s
 NodeKnowDirect(s, ctx) == s

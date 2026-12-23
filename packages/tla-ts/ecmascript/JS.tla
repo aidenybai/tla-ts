@@ -6078,7 +6078,7 @@ OrdinaryHasProperty(s, v, k) ==
   ELSE IF Val(r) # Absent THEN Ok(r.s, True)
   ELSE LET p == GetPrototypeOf(r.s, v) IN
        IF IsAbrupt(p) THEN p
-       ELSE IF Val(p) = Null THEN Ok(p.s, False)
+       ELSE IF Val(p) = Null \/ HostIsPrivate(k) THEN Ok(p.s, False)
        ELSE HasProperty(p.s, Val(p), k)
 GetV(s, v, k, receiver) ==
   LET o == O(s, v) IN
@@ -6095,7 +6095,7 @@ OrdinaryGet(s, v, k, receiver) ==
   IF d = Absent THEN
     LET p == GetPrototypeOf(r.s, v) IN
     IF IsAbrupt(p) THEN p
-    ELSE IF Val(p) = Null THEN Ok(p.s, Undefined)
+    ELSE IF Val(p) = Null \/ HostIsPrivate(k) THEN Ok(p.s, Undefined)
     ELSE GetV(p.s, Val(p), k, receiver)
   ELSE IF IsDataDescriptor(d) THEN Ok(r.s, d.value)
   ELSE IF d.get # Undefined THEN Call(r.s, d.get, receiver, <<>>)

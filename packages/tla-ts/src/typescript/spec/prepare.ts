@@ -196,12 +196,11 @@ const getModuleTexts = (library: Library, realm: RuntimeRealm) => [
 ];
 
 const prepareModules = (
-  texts: readonly (readonly [string, string])[],
+  modules: readonly PreparedModule[],
   extended: readonly PreparedModule[] = [],
   program = EMPTY_PROGRAM,
   overrides = "",
 ): PreparedModule[] => {
-  const modules = texts.map((entry) => prepare(entry[0], entry[1]));
   const config = parseConfig(`${CONFIG}\n${overrides}`);
   const levels = new Map<Module, (OperatorLevels | undefined)[]>();
   let warning: string | undefined;
@@ -318,7 +317,7 @@ export const prepareWeb = (given: WebSources, runtime: JsTlaRuntime): WebRuntime
     },
     text,
     modules: prepareModules(
-      texts.map((moduleText, index) => [names[index], moduleText]),
+      texts.map((moduleText, index) => ({ ...prepare(names[index], moduleText), tokens: [] })),
       runtime.whole,
       EMPTY_PROGRAM.replace("EXTENDS ESRuntime", `EXTENDS ESRuntime, ${names.join(", ")}`),
       given.config,
@@ -409,12 +408,18 @@ const getLibraryParts = (
 };
 
 const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => {
-  const modules = prepareModules(getModuleTexts(library, realm));
+  const modules = prepareModules(
+    getModuleTexts(library, realm).map((entry) => prepare(entry[0], entry[1])),
+  );
   let extensions: PreparedModule[] | undefined;
   return {
     modules,
     getExtensions: () =>
-      (extensions ??= prepareModules(EXTENSION_TEXTS, modules, EXTENSIONS_PROGRAM)),
+      (extensions ??= prepareModules(
+        EXTENSION_TEXTS.map((entry) => prepare(entry[0], entry[1])),
+        modules,
+        EXTENSIONS_PROGRAM,
+      )),
     ...getLibraryParts(library, realm, modules[modules.length - 1]),
   };
 };

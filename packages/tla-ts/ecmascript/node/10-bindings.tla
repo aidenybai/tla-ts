@@ -56,7 +56,8 @@ NodeClass(s, family, path, key, shape) ==
         IN [s |-> setter.s, o |-> PutProp(got.o, member[1], IF member[2].k = "accessor" THEN AccessorDesc(made.v, setter.v, TRUE, TRUE) ELSE DataDesc(made.v, TRUE, TRUE, TRUE))]
       filled == WebFold(Step, [s |-> f.s, o |-> PutProp(MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [none |-> TRUE]), SV("constructor"), DataDesc(f.v, TRUE, FALSE, TRUE))], shape.methods)
       prototype == Alloc(filled.s, filled.o)
-  IN [s |-> SetO(prototype.s, f.v, PutProp(O(prototype.s, f.v), SV("prototype"), DataDesc(prototype.v, TRUE, FALSE, FALSE))), v |-> f.v]
+      own == NodeMembers(prototype.s, family, path \o ".", shape.statics)
+  IN [s |-> SetO(own.s, f.v, WithDataProps(PutProp(O(own.s, f.v), SV("prototype"), DataDesc(prototype.v, TRUE, FALSE, FALSE)), own.pairs)), v |-> f.v]
 NodeTyped(s, name, length) ==
   LET size == ElementSize(NodeTypeOf(name))
       buffer == StreamBuffer(s, ZeroBlock(length * size))
@@ -75,6 +76,7 @@ WebNodeHostBuiltin(s, f, m, this, a, nt) ==
   CASE m = "getInternalBinding" -> NodeBinding(s, a[1])
     [] m = "getLinkedBinding" -> NodeThrow(s, "Error", N("ERR_INVALID_MODULE"), N("No such binding: ") \o a[1].value)
     [] m = "process" -> Ok(s, this)
+    [] m = "gc" -> NodeCollect(s, Arg(a, 1))
 
 \* Errors that the native side makes, of a code (node_errors.h).
 NodeError(s, class, code, message) ==

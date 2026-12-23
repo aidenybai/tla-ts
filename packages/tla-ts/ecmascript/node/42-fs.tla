@@ -103,7 +103,7 @@ NodeFsStatLink(s, a) ==
 NodeFsStatFd(s, a) ==
   LET file == NodeOpened(s, NodeFsFd(a))
       own == [i \in 1 .. 18 |-> IF i = 2 THEN NumFromInt(33188) ELSE PosZero]
-  IN IF file = Absent /\ NodeFsFd(a) \in 0 .. 2 THEN [NodeDid(s, Absent) EXCEPT !.fields = own]
+  IN IF file = Absent /\ NodeIsStd(s, NodeFsFd(a)) THEN [NodeDid(s, Absent) EXCEPT !.fields = own]
      ELSE IF file = Absent THEN NodeFailed(s, "EBADF")
      ELSE IF NodeInodeAt(s, file.at).kind = "file" /\ ~NodeInodeAt(s, file.at).isGiven THEN NodeAskFile(file.names)
      ELSE [NodeDid(s, Absent) EXCEPT !.fields = NodeStatFields(s, file.at)]
@@ -131,7 +131,7 @@ NodeFsTemporary(s, a, isFile) ==
       text == NodePathValue(made.s, path, Arg(a, 2))
       pair == CreateArrayFromList(text.s, <<text.v, made.value>>)
   IN IF made.error # "" THEN made ELSE IF isFile THEN NodeDid(pair.s, Val(pair)) ELSE NodeDid(text.s, text.v)
-NodeFsSync(s, a) == IF NodeIsOpen(s, NodeFsFd(a)) \/ NodeFsFd(a) \in 0 .. 2 THEN NodeDid(s, Undefined) ELSE NodeFailed(s, "EBADF")
+NodeFsSync(s, a) == IF NodeIsOpen(s, NodeFsFd(a)) \/ NodeIsStd(s, NodeFsFd(a)) THEN NodeDid(s, Undefined) ELSE NodeFailed(s, "EBADF")
 NodeFsDo(s, name, a) ==
   CASE name = "access" -> NodeFsAccess(s, a)
     [] name = "open" -> NodeFsOpen(s, a)

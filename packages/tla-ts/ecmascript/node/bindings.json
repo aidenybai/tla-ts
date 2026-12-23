@@ -13977,6 +13977,2124 @@
           }
         ]
       ]
+    },
+    "crypto.getHashes": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "value",
+          "value": "RSA-MD5"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-RIPEMD160"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA1"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA1-2"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA224"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA3-224"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA3-256"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA3-384"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA3-512"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA512"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA512/224"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SHA512/256"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-SM3"
+        },
+        {
+          "kind": "value",
+          "value": "blake2b512"
+        },
+        {
+          "kind": "value",
+          "value": "blake2s256"
+        },
+        {
+          "kind": "value",
+          "value": "id-rsassa-pkcs1-v1_5-with-sha3-224"
+        },
+        {
+          "kind": "value",
+          "value": "id-rsassa-pkcs1-v1_5-with-sha3-256"
+        },
+        {
+          "kind": "value",
+          "value": "id-rsassa-pkcs1-v1_5-with-sha3-384"
+        },
+        {
+          "kind": "value",
+          "value": "id-rsassa-pkcs1-v1_5-with-sha3-512"
+        },
+        {
+          "kind": "value",
+          "value": "md5"
+        },
+        {
+          "kind": "value",
+          "value": "md5-sha1"
+        },
+        {
+          "kind": "value",
+          "value": "md5WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "ripemd"
+        },
+        {
+          "kind": "value",
+          "value": "ripemd160"
+        },
+        {
+          "kind": "value",
+          "value": "ripemd160WithRSA"
+        },
+        {
+          "kind": "value",
+          "value": "rmd160"
+        },
+        {
+          "kind": "value",
+          "value": "sha1"
+        },
+        {
+          "kind": "value",
+          "value": "sha1WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "sha224"
+        },
+        {
+          "kind": "value",
+          "value": "sha224WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "sha256"
+        },
+        {
+          "kind": "value",
+          "value": "sha256WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "sha3-224"
+        },
+        {
+          "kind": "value",
+          "value": "sha3-256"
+        },
+        {
+          "kind": "value",
+          "value": "sha3-384"
+        },
+        {
+          "kind": "value",
+          "value": "sha3-512"
+        },
+        {
+          "kind": "value",
+          "value": "sha384"
+        },
+        {
+          "kind": "value",
+          "value": "sha384WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "sha512"
+        },
+        {
+          "kind": "value",
+          "value": "sha512-224"
+        },
+        {
+          "kind": "value",
+          "value": "sha512-224WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "sha512-256"
+        },
+        {
+          "kind": "value",
+          "value": "sha512-256WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "sha512WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "shake128"
+        },
+        {
+          "kind": "value",
+          "value": "shake256"
+        },
+        {
+          "kind": "value",
+          "value": "sm3"
+        },
+        {
+          "kind": "value",
+          "value": "sm3WithRSAEncryption"
+        },
+        {
+          "kind": "value",
+          "value": "ssl3-md5"
+        },
+        {
+          "kind": "value",
+          "value": "ssl3-sha1"
+        },
+        {
+          "kind": "value",
+          "value": "sha3-512"
+        },
+        {
+          "kind": "value",
+          "value": "sha512-256"
+        },
+        {
+          "kind": "value",
+          "value": "sha2-512/256"
+        },
+        {
+          "kind": "value",
+          "value": "sha-512/256"
+        },
+        {
+          "kind": "value",
+          "value": "sha224"
+        },
+        {
+          "kind": "value",
+          "value": "sha2-224"
+        },
+        {
+          "kind": "value",
+          "value": "sha-224"
+        },
+        {
+          "kind": "value",
+          "value": "sha1"
+        },
+        {
+          "kind": "value",
+          "value": "sha-1"
+        },
+        {
+          "kind": "value",
+          "value": "ssl3-sha1"
+        },
+        {
+          "kind": "value",
+          "value": "sha3-224"
+        },
+        {
+          "kind": "value",
+          "value": "sha3-384"
+        },
+        {
+          "kind": "value",
+          "value": "ripemd160"
+        },
+        {
+          "kind": "value",
+          "value": "ripemd-160"
+        },
+        {
+          "kind": "value",
+          "value": "ripemd"
+        },
+        {
+          "kind": "value",
+          "value": "rmd160"
+        },
+        {
+          "kind": "value",
+          "value": "sha512"
+        },
+        {
+          "kind": "value",
+          "value": "sha2-512"
+        },
+        {
+          "kind": "value",
+          "value": "sha-512"
+        },
+        {
+          "kind": "value",
+          "value": "sha512-224"
+        },
+        {
+          "kind": "value",
+          "value": "sha2-512/224"
+        },
+        {
+          "kind": "value",
+          "value": "sha-512/224"
+        },
+        {
+          "kind": "value",
+          "value": "shake256"
+        },
+        {
+          "kind": "value",
+          "value": "shake-256"
+        },
+        {
+          "kind": "value",
+          "value": "sha384"
+        },
+        {
+          "kind": "value",
+          "value": "sha2-384"
+        },
+        {
+          "kind": "value",
+          "value": "sha-384"
+        },
+        {
+          "kind": "value",
+          "value": "sm3"
+        },
+        {
+          "kind": "value",
+          "value": "sha3-256"
+        },
+        {
+          "kind": "value",
+          "value": "md5"
+        },
+        {
+          "kind": "value",
+          "value": "ssl3-md5"
+        },
+        {
+          "kind": "value",
+          "value": "blake2s256"
+        },
+        {
+          "kind": "value",
+          "value": "blake2s-256"
+        },
+        {
+          "kind": "value",
+          "value": "sha256"
+        },
+        {
+          "kind": "value",
+          "value": "sha2-256"
+        },
+        {
+          "kind": "value",
+          "value": "sha-256"
+        },
+        {
+          "kind": "value",
+          "value": "blake2b512"
+        },
+        {
+          "kind": "value",
+          "value": "blake2b-512"
+        },
+        {
+          "kind": "value",
+          "value": "md5-sha1"
+        },
+        {
+          "kind": "value",
+          "value": "shake128"
+        },
+        {
+          "kind": "value",
+          "value": "shake-128"
+        },
+        {
+          "kind": "value",
+          "value": "sha2-256/192"
+        },
+        {
+          "kind": "value",
+          "value": "sha-256/192"
+        },
+        {
+          "kind": "value",
+          "value": "sha256-192"
+        },
+        {
+          "kind": "value",
+          "value": "keccak-224"
+        },
+        {
+          "kind": "value",
+          "value": "keccak-256"
+        },
+        {
+          "kind": "value",
+          "value": "keccak-384"
+        },
+        {
+          "kind": "value",
+          "value": "keccak-512"
+        },
+        {
+          "kind": "value",
+          "value": "keccak-kmac-128"
+        },
+        {
+          "kind": "value",
+          "value": "keccak-kmac128"
+        },
+        {
+          "kind": "value",
+          "value": "keccak-kmac-256"
+        },
+        {
+          "kind": "value",
+          "value": "keccak-kmac256"
+        }
+      ]
+    },
+    "crypto.getCachedAliases": {
+      "kind": "object",
+      "isBare": true,
+      "members": {
+        "KECCAK-KMAC256": {
+          "kind": "value",
+          "value": 25
+        },
+        "KECCAK-KMAC128": {
+          "kind": "value",
+          "value": 24
+        },
+        "KECCAK-512": {
+          "kind": "value",
+          "value": 23
+        },
+        "KECCAK-224": {
+          "kind": "value",
+          "value": 20
+        },
+        "KECCAK-384": {
+          "kind": "value",
+          "value": 22
+        },
+        "SHA-256/192": {
+          "kind": "value",
+          "value": 19
+        },
+        "SHAKE256": {
+          "kind": "value",
+          "value": 18
+        },
+        "SHAKE-128": {
+          "kind": "value",
+          "value": 17
+        },
+        "RSA-SHA512/224": {
+          "kind": "value",
+          "value": 11
+        },
+        "SHAKE-256": {
+          "kind": "value",
+          "value": 18
+        },
+        "sha512WithRSAEncryption": {
+          "kind": "value",
+          "value": 10
+        },
+        "sha512-256WithRSAEncryption": {
+          "kind": "value",
+          "value": 12
+        },
+        "sha384WithRSAEncryption": {
+          "kind": "value",
+          "value": 9
+        },
+        "id-rsassa-pkcs1-v1_5-with-sha3-512": {
+          "kind": "value",
+          "value": 8
+        },
+        "sm3WithRSAEncryption": {
+          "kind": "value",
+          "value": 13
+        },
+        "RSA-SHA224": {
+          "kind": "value",
+          "value": 3
+        },
+        "2.16.840.1.101.3.4.2.2": {
+          "kind": "value",
+          "value": 9
+        },
+        "id-rsassa-pkcs1-v1_5-with-sha3-256": {
+          "kind": "value",
+          "value": 6
+        },
+        "1.3.6.1.4.1.1722.12.2.2.8": {
+          "kind": "value",
+          "value": 15
+        },
+        "2.16.840.1.101.3.4.2.7": {
+          "kind": "value",
+          "value": 5
+        },
+        "BLAKE2s256": {
+          "kind": "value",
+          "value": 15
+        },
+        "KECCAK-256": {
+          "kind": "value",
+          "value": 21
+        },
+        "BLAKE2B-512": {
+          "kind": "value",
+          "value": 14
+        },
+        "1.3.6.1.4.1.1722.12.2.1.16": {
+          "kind": "value",
+          "value": 14
+        },
+        "BLAKE2S-256": {
+          "kind": "value",
+          "value": 15
+        },
+        "BLAKE2b512": {
+          "kind": "value",
+          "value": 14
+        },
+        "RSA-SHA3-512": {
+          "kind": "value",
+          "value": 8
+        },
+        "sha512-224WithRSAEncryption": {
+          "kind": "value",
+          "value": 11
+        },
+        "1.2.156.10197.1.401": {
+          "kind": "value",
+          "value": 13
+        },
+        "2.16.840.1.101.3.4.2.12": {
+          "kind": "value",
+          "value": 18
+        },
+        "SHA-384": {
+          "kind": "value",
+          "value": 9
+        },
+        "SHA2-512/256": {
+          "kind": "value",
+          "value": 12
+        },
+        "2.16.840.1.101.3.4.2.6": {
+          "kind": "value",
+          "value": 12
+        },
+        "SHA512-256": {
+          "kind": "value",
+          "value": 12
+        },
+        "SHA-512/224": {
+          "kind": "value",
+          "value": 11
+        },
+        "SHA512": {
+          "kind": "value",
+          "value": 10
+        },
+        "ripemd160WithRSA": {
+          "kind": "value",
+          "value": 1
+        },
+        "KECCAK-KMAC-128": {
+          "kind": "value",
+          "value": 24
+        },
+        "SHA512-224": {
+          "kind": "value",
+          "value": 11
+        },
+        "RMD160": {
+          "kind": "value",
+          "value": 1
+        },
+        "SHA256-192": {
+          "kind": "value",
+          "value": 19
+        },
+        "2.16.840.1.101.3.4.2.3": {
+          "kind": "value",
+          "value": 10
+        },
+        "SHA3-224": {
+          "kind": "value",
+          "value": 5
+        },
+        "RSA-SHA3-384": {
+          "kind": "value",
+          "value": 7
+        },
+        "2.16.840.1.101.3.4.2.11": {
+          "kind": "value",
+          "value": 17
+        },
+        "RSA-RIPEMD160": {
+          "kind": "value",
+          "value": 1
+        },
+        "SHA-1": {
+          "kind": "value",
+          "value": 2
+        },
+        "2.16.840.1.101.3.4.2.9": {
+          "kind": "value",
+          "value": 7
+        },
+        "SHA2-256/192": {
+          "kind": "value",
+          "value": 19
+        },
+        "SHA2-512/224": {
+          "kind": "value",
+          "value": 11
+        },
+        "SHA3-384": {
+          "kind": "value",
+          "value": 7
+        },
+        "RSA-SHA1-2": {
+          "kind": "value",
+          "value": 2
+        },
+        "RSA-SHA3-256": {
+          "kind": "value",
+          "value": 6
+        },
+        "SHA2-384": {
+          "kind": "value",
+          "value": 9
+        },
+        "sha224WithRSAEncryption": {
+          "kind": "value",
+          "value": 3
+        },
+        "SHA3-512": {
+          "kind": "value",
+          "value": 8
+        },
+        "SHA3-256": {
+          "kind": "value",
+          "value": 6
+        },
+        "id-rsassa-pkcs1-v1_5-with-sha3-224": {
+          "kind": "value",
+          "value": 5
+        },
+        "RSA-SHA256": {
+          "kind": "value",
+          "value": 4
+        },
+        "RSA-SHA3-224": {
+          "kind": "value",
+          "value": 5
+        },
+        "RSA-SHA512/256": {
+          "kind": "value",
+          "value": 12
+        },
+        "SHA-256": {
+          "kind": "value",
+          "value": 4
+        },
+        "SHA2-256": {
+          "kind": "value",
+          "value": 4
+        },
+        "RSA-SHA384": {
+          "kind": "value",
+          "value": 9
+        },
+        "RSA-SM3": {
+          "kind": "value",
+          "value": 13
+        },
+        "2.16.840.1.101.3.4.2.8": {
+          "kind": "value",
+          "value": 6
+        },
+        "SHA256": {
+          "kind": "value",
+          "value": 4
+        },
+        "MD5-SHA1": {
+          "kind": "value",
+          "value": 16
+        },
+        "RIPEMD-160": {
+          "kind": "value",
+          "value": 1
+        },
+        "SSL3-MD5": {
+          "kind": "value",
+          "value": 0
+        },
+        "RSA-SHA1": {
+          "kind": "value",
+          "value": 2
+        },
+        "2.16.840.1.101.3.4.2.1": {
+          "kind": "value",
+          "value": 4
+        },
+        "sha256WithRSAEncryption": {
+          "kind": "value",
+          "value": 4
+        },
+        "SSL3-SHA1": {
+          "kind": "value",
+          "value": 2
+        },
+        "1.3.14.3.2.26": {
+          "kind": "value",
+          "value": 2
+        },
+        "2.16.840.1.101.3.4.2.4": {
+          "kind": "value",
+          "value": 3
+        },
+        "1.3.36.3.2.1": {
+          "kind": "value",
+          "value": 1
+        },
+        "id-rsassa-pkcs1-v1_5-with-sha3-384": {
+          "kind": "value",
+          "value": 7
+        },
+        "2.16.840.1.101.3.4.2.5": {
+          "kind": "value",
+          "value": 11
+        },
+        "SHA-224": {
+          "kind": "value",
+          "value": 3
+        },
+        "RIPEMD160": {
+          "kind": "value",
+          "value": 1
+        },
+        "2.16.840.1.101.3.4.2.10": {
+          "kind": "value",
+          "value": 8
+        },
+        "SHA1": {
+          "kind": "value",
+          "value": 2
+        },
+        "sha1WithRSAEncryption": {
+          "kind": "value",
+          "value": 2
+        },
+        "SHA-512/256": {
+          "kind": "value",
+          "value": 12
+        },
+        "KECCAK-KMAC-256": {
+          "kind": "value",
+          "value": 25
+        },
+        "SHA2-224": {
+          "kind": "value",
+          "value": 3
+        },
+        "SHA2-512": {
+          "kind": "value",
+          "value": 10
+        },
+        "SM3": {
+          "kind": "value",
+          "value": 13
+        },
+        "RSA-SHA512": {
+          "kind": "value",
+          "value": 10
+        },
+        "RSA-MD5": {
+          "kind": "value",
+          "value": 0
+        },
+        "SHA224": {
+          "kind": "value",
+          "value": 3
+        },
+        "SHAKE128": {
+          "kind": "value",
+          "value": 17
+        },
+        "RIPEMD": {
+          "kind": "value",
+          "value": 1
+        },
+        "md5WithRSAEncryption": {
+          "kind": "value",
+          "value": 0
+        },
+        "SHA384": {
+          "kind": "value",
+          "value": 9
+        },
+        "1.2.840.113549.2.5": {
+          "kind": "value",
+          "value": 0
+        },
+        "SHA-512": {
+          "kind": "value",
+          "value": 10
+        },
+        "MD5": {
+          "kind": "value",
+          "value": 0
+        }
+      }
+    },
+    "crypto.getCiphers": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "value",
+          "value": "aes-128-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-cbc-cts"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-gcm-siv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-ocb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-siv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-wrap-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-wrap-pad-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-128-xts"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-cbc-cts"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-gcm-siv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-ocb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-siv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-wrap-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "aes-192-wrap-pad-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-cbc-cts"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-gcm-siv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-ocb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-siv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-wrap-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-wrap-pad-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes-256-xts"
+        },
+        {
+          "kind": "value",
+          "value": "aes128"
+        },
+        {
+          "kind": "value",
+          "value": "aes128-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "aes128-wrap-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes128-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "aes128-wrap-pad-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes192"
+        },
+        {
+          "kind": "value",
+          "value": "aes192-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "aes192-wrap-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes192-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "aes192-wrap-pad-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes256"
+        },
+        {
+          "kind": "value",
+          "value": "aes256-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "aes256-wrap-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aes256-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "aes256-wrap-pad-inv"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "aria-128-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "aria-192-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "aria-256-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "aria128"
+        },
+        {
+          "kind": "value",
+          "value": "aria192"
+        },
+        {
+          "kind": "value",
+          "value": "aria256"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-128-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-128-cbc-cts"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-128-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-128-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-128-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-128-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-128-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-128-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-192-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-192-cbc-cts"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-192-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-192-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-192-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-192-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-192-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-192-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-256-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-256-cbc-cts"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-256-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-256-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-256-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-256-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-256-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia-256-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "camellia128"
+        },
+        {
+          "kind": "value",
+          "value": "camellia192"
+        },
+        {
+          "kind": "value",
+          "value": "camellia256"
+        },
+        {
+          "kind": "value",
+          "value": "chacha20"
+        },
+        {
+          "kind": "value",
+          "value": "chacha20-poly1305"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede3"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede3-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede3-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede3-cfb1"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede3-cfb8"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede3-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "des-ede3-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "des3"
+        },
+        {
+          "kind": "value",
+          "value": "des3-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes128-CCM"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes128-GCM"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes128-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes128-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes128-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes128-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes192-CCM"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes192-GCM"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes192-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes192-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes192-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes192-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes256-CCM"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes256-GCM"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes256-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes256-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes256-wrap"
+        },
+        {
+          "kind": "value",
+          "value": "id-aes256-wrap-pad"
+        },
+        {
+          "kind": "value",
+          "value": "id-smime-alg-CMS3DESwrap"
+        },
+        {
+          "kind": "value",
+          "value": "id-smime-alg-cms3deswrap"
+        },
+        {
+          "kind": "value",
+          "value": "sm4"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-cbc"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-ccm"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-cfb"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-cfb128"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-ctr"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-ecb"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-gcm"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-ofb"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-ofb128"
+        },
+        {
+          "kind": "value",
+          "value": "sm4-xts"
+        }
+      ]
+    },
+    "crypto.getSSLCiphers": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "value",
+          "value": "TLS_AES_256_GCM_SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "TLS_CHACHA20_POLY1305_SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "TLS_AES_128_GCM_SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-ECDSA-AES256-GCM-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-RSA-AES256-GCM-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-RSA-AES256-GCM-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-ECDSA-CHACHA20-POLY1305"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-RSA-CHACHA20-POLY1305"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-RSA-CHACHA20-POLY1305"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-ECDSA-AES128-GCM-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-RSA-AES128-GCM-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-RSA-AES128-GCM-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-ECDSA-AES256-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-RSA-AES256-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-RSA-AES256-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-ECDSA-AES128-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-RSA-AES128-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-RSA-AES128-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-ECDSA-AES256-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-RSA-AES256-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-RSA-AES256-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-ECDSA-AES128-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-RSA-AES128-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-RSA-AES128-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-PSK-AES256-GCM-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-PSK-AES256-GCM-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-PSK-CHACHA20-POLY1305"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-PSK-CHACHA20-POLY1305"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-PSK-CHACHA20-POLY1305"
+        },
+        {
+          "kind": "value",
+          "value": "AES256-GCM-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "PSK-AES256-GCM-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "PSK-CHACHA20-POLY1305"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-PSK-AES128-GCM-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-PSK-AES128-GCM-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "AES128-GCM-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "PSK-AES128-GCM-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "AES256-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "AES128-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-PSK-AES256-CBC-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-PSK-AES256-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "SRP-RSA-AES-256-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "SRP-AES-256-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-PSK-AES256-CBC-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-PSK-AES256-CBC-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-PSK-AES256-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-PSK-AES256-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "AES256-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "PSK-AES256-CBC-SHA384"
+        },
+        {
+          "kind": "value",
+          "value": "PSK-AES256-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-PSK-AES128-CBC-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "ECDHE-PSK-AES128-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "SRP-RSA-AES-128-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "SRP-AES-128-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-PSK-AES128-CBC-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-PSK-AES128-CBC-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "RSA-PSK-AES128-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "DHE-PSK-AES128-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "AES128-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "PSK-AES128-CBC-SHA256"
+        },
+        {
+          "kind": "value",
+          "value": "PSK-AES128-CBC-SHA"
+        },
+        {
+          "kind": "value",
+          "value": "tls_aes_256_gcm_sha384"
+        },
+        {
+          "kind": "value",
+          "value": "tls_chacha20_poly1305_sha256"
+        },
+        {
+          "kind": "value",
+          "value": "tls_aes_128_gcm_sha256"
+        },
+        {
+          "kind": "value",
+          "value": "tls_aes_128_ccm_8_sha256"
+        },
+        {
+          "kind": "value",
+          "value": "tls_aes_128_ccm_sha256"
+        }
+      ]
+    },
+    "crypto.getCurves": {
+      "kind": "array",
+      "items": [
+        {
+          "kind": "value",
+          "value": "secp112r1"
+        },
+        {
+          "kind": "value",
+          "value": "secp112r2"
+        },
+        {
+          "kind": "value",
+          "value": "secp128r1"
+        },
+        {
+          "kind": "value",
+          "value": "secp128r2"
+        },
+        {
+          "kind": "value",
+          "value": "secp160k1"
+        },
+        {
+          "kind": "value",
+          "value": "secp160r1"
+        },
+        {
+          "kind": "value",
+          "value": "secp160r2"
+        },
+        {
+          "kind": "value",
+          "value": "secp192k1"
+        },
+        {
+          "kind": "value",
+          "value": "secp224k1"
+        },
+        {
+          "kind": "value",
+          "value": "secp224r1"
+        },
+        {
+          "kind": "value",
+          "value": "secp256k1"
+        },
+        {
+          "kind": "value",
+          "value": "secp384r1"
+        },
+        {
+          "kind": "value",
+          "value": "secp521r1"
+        },
+        {
+          "kind": "value",
+          "value": "prime192v1"
+        },
+        {
+          "kind": "value",
+          "value": "prime192v2"
+        },
+        {
+          "kind": "value",
+          "value": "prime192v3"
+        },
+        {
+          "kind": "value",
+          "value": "prime239v1"
+        },
+        {
+          "kind": "value",
+          "value": "prime239v2"
+        },
+        {
+          "kind": "value",
+          "value": "prime239v3"
+        },
+        {
+          "kind": "value",
+          "value": "prime256v1"
+        },
+        {
+          "kind": "value",
+          "value": "sect113r1"
+        },
+        {
+          "kind": "value",
+          "value": "sect113r2"
+        },
+        {
+          "kind": "value",
+          "value": "sect131r1"
+        },
+        {
+          "kind": "value",
+          "value": "sect131r2"
+        },
+        {
+          "kind": "value",
+          "value": "sect163k1"
+        },
+        {
+          "kind": "value",
+          "value": "sect163r1"
+        },
+        {
+          "kind": "value",
+          "value": "sect163r2"
+        },
+        {
+          "kind": "value",
+          "value": "sect193r1"
+        },
+        {
+          "kind": "value",
+          "value": "sect193r2"
+        },
+        {
+          "kind": "value",
+          "value": "sect233k1"
+        },
+        {
+          "kind": "value",
+          "value": "sect233r1"
+        },
+        {
+          "kind": "value",
+          "value": "sect239k1"
+        },
+        {
+          "kind": "value",
+          "value": "sect283k1"
+        },
+        {
+          "kind": "value",
+          "value": "sect283r1"
+        },
+        {
+          "kind": "value",
+          "value": "sect409k1"
+        },
+        {
+          "kind": "value",
+          "value": "sect409r1"
+        },
+        {
+          "kind": "value",
+          "value": "sect571k1"
+        },
+        {
+          "kind": "value",
+          "value": "sect571r1"
+        },
+        {
+          "kind": "value",
+          "value": "c2pnb163v1"
+        },
+        {
+          "kind": "value",
+          "value": "c2pnb163v2"
+        },
+        {
+          "kind": "value",
+          "value": "c2pnb163v3"
+        },
+        {
+          "kind": "value",
+          "value": "c2pnb176v1"
+        },
+        {
+          "kind": "value",
+          "value": "c2tnb191v1"
+        },
+        {
+          "kind": "value",
+          "value": "c2tnb191v2"
+        },
+        {
+          "kind": "value",
+          "value": "c2tnb191v3"
+        },
+        {
+          "kind": "value",
+          "value": "c2pnb208w1"
+        },
+        {
+          "kind": "value",
+          "value": "c2tnb239v1"
+        },
+        {
+          "kind": "value",
+          "value": "c2tnb239v2"
+        },
+        {
+          "kind": "value",
+          "value": "c2tnb239v3"
+        },
+        {
+          "kind": "value",
+          "value": "c2pnb272w1"
+        },
+        {
+          "kind": "value",
+          "value": "c2pnb304w1"
+        },
+        {
+          "kind": "value",
+          "value": "c2tnb359v1"
+        },
+        {
+          "kind": "value",
+          "value": "c2pnb368w1"
+        },
+        {
+          "kind": "value",
+          "value": "c2tnb431r1"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls1"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls3"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls4"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls5"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls6"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls7"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls8"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls9"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls10"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls11"
+        },
+        {
+          "kind": "value",
+          "value": "wap-wsg-idm-ecid-wtls12"
+        },
+        {
+          "kind": "value",
+          "value": "Oakley-EC2N-3"
+        },
+        {
+          "kind": "value",
+          "value": "Oakley-EC2N-4"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP160r1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP160t1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP192r1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP192t1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP224r1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP224t1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP256r1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP256t1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP320r1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP320t1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP384r1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP384t1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP512r1"
+        },
+        {
+          "kind": "value",
+          "value": "brainpoolP512t1"
+        },
+        {
+          "kind": "value",
+          "value": "SM2"
+        }
+      ]
+    },
+    "crypto.getOpenSSLSecLevelCrypto": {
+      "kind": "value",
+      "value": 2
     }
   },
   "bindings": {
@@ -14478,7 +16596,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "SocketAddress": {
         "kind": "class",
@@ -14496,7 +16615,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "AF_INET": {
         "kind": "value",
@@ -16581,7 +18701,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "GetNameInfoReqWrap": {
         "kind": "class",
@@ -16603,7 +18724,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "QueryReqWrap": {
         "kind": "class",
@@ -16625,7 +18747,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "ChannelWrap": {
         "kind": "class",
@@ -16719,7 +18842,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "cjs_lexer": {
@@ -18585,7 +20709,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "compileFunction": {
         "kind": "function",
@@ -18739,7 +20864,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kKeyVariantAES_CTR_128": {
         "kind": "value",
@@ -18825,7 +20951,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "CipherBase": {
         "kind": "class",
@@ -18855,7 +20982,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "getSSLCiphers": {
         "kind": "function",
@@ -18929,7 +21057,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "DiffieHellmanGroup": {
         "kind": "class",
@@ -18967,7 +21096,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "DhKeyPairGenJob": {
         "kind": "class",
@@ -18993,7 +21123,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "DHBitsJob": {
         "kind": "class",
@@ -19019,7 +21150,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "DsaKeyPairGenJob": {
         "kind": "class",
@@ -19045,7 +21177,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "ECDH": {
         "kind": "class",
@@ -19075,7 +21208,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "ECDHConvertKey": {
         "kind": "function",
@@ -19109,7 +21243,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "OPENSSL_EC_NAMED_CURVE": {
         "kind": "value",
@@ -19131,7 +21266,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "getHashes": {
         "kind": "function",
@@ -19169,7 +21305,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "HKDFJob": {
         "kind": "class",
@@ -19195,7 +21332,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "Hmac": {
         "kind": "class",
@@ -19213,7 +21351,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "HmacJob": {
         "kind": "class",
@@ -19239,7 +21378,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "NamedKeyPairGenJob": {
         "kind": "class",
@@ -19265,7 +21405,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "SecretKeyGenJob": {
         "kind": "class",
@@ -19291,7 +21432,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "KeyObjectHandle": {
         "kind": "class",
@@ -19357,7 +21499,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kWebCryptoKeyFormatRaw": {
         "kind": "value",
@@ -19455,7 +21598,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "getMacs": {
         "kind": "function",
@@ -19513,7 +21657,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "parsePKCS12": {
         "kind": "function",
@@ -19547,7 +21692,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "RandomPrimeJob": {
         "kind": "class",
@@ -19573,7 +21719,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "CheckPrimeJob": {
         "kind": "class",
@@ -19599,7 +21746,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "RsaKeyPairGenJob": {
         "kind": "class",
@@ -19625,7 +21773,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "RSACipherJob": {
         "kind": "class",
@@ -19651,7 +21800,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kKeyVariantRSA_SSA_PKCS1_v1_5": {
         "kind": "value",
@@ -19792,6 +21942,28 @@
           "_external": {
             "kind": "accessor"
           }
+        },
+        "statics": {
+          "kTicketKeyReturnIndex": {
+            "kind": "value",
+            "value": 0
+          },
+          "kTicketKeyHMACIndex": {
+            "kind": "value",
+            "value": 1
+          },
+          "kTicketKeyAESIndex": {
+            "kind": "value",
+            "value": 2
+          },
+          "kTicketKeyNameIndex": {
+            "kind": "value",
+            "value": 3
+          },
+          "kTicketKeyIVIndex": {
+            "kind": "value",
+            "value": 4
+          }
         }
       },
       "getBundledRootCertificates": {
@@ -19838,7 +22010,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "SignJob": {
         "kind": "class",
@@ -19864,7 +22037,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kSignJobModeSign": {
         "kind": "value",
@@ -19958,7 +22132,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "createX509CertificateClass": {
         "kind": "function",
@@ -20028,7 +22203,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kTypeArgon2d": {
         "kind": "value",
@@ -20066,7 +22242,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "KEMDecapsulateJob": {
         "kind": "class",
@@ -20092,7 +22269,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kKEMEncapsulate": {
         "kind": "value",
@@ -20126,7 +22304,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "ScryptJob": {
         "kind": "class",
@@ -20152,7 +22331,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "TurboShakeJob": {
         "kind": "class",
@@ -20178,7 +22358,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "KangarooTwelveJob": {
         "kind": "class",
@@ -20204,7 +22385,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "diagnostics_channel": {
@@ -20558,7 +22740,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "StatWatcher": {
         "kind": "class",
@@ -20600,7 +22783,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "legacyMainResolve": {
         "kind": "function",
@@ -20634,7 +22818,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "WriteFileJob": {
         "kind": "class",
@@ -20660,7 +22845,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "FSReqCallback": {
         "kind": "class",
@@ -20686,7 +22872,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "FileHandle": {
         "kind": "class",
@@ -20779,7 +22966,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kUsePromises": {
         "kind": "symbol",
@@ -20843,7 +23031,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "ffi": {
@@ -20894,7 +23083,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "toString": {
         "kind": "function",
@@ -21080,7 +23270,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "heap_utils": {
@@ -21303,7 +23494,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "Http2Session": {
         "kind": "class",
@@ -21393,7 +23585,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "nameForErrorCode": {
         "kind": "array",
@@ -22540,6 +24733,100 @@
             "kind": "function",
             "length": 0
           }
+        },
+        "statics": {
+          "REQUEST": {
+            "kind": "value",
+            "value": 1
+          },
+          "RESPONSE": {
+            "kind": "value",
+            "value": 2
+          },
+          "kOnMessageBegin": {
+            "kind": "value",
+            "value": 0
+          },
+          "kOnHeaders": {
+            "kind": "value",
+            "value": 1
+          },
+          "kOnHeadersComplete": {
+            "kind": "value",
+            "value": 2
+          },
+          "kOnBody": {
+            "kind": "value",
+            "value": 3
+          },
+          "kOnMessageComplete": {
+            "kind": "value",
+            "value": 4
+          },
+          "kOnExecute": {
+            "kind": "value",
+            "value": 5
+          },
+          "kOnTimeout": {
+            "kind": "value",
+            "value": 6
+          },
+          "HPE_PAUSED": {
+            "kind": "value",
+            "value": 21
+          },
+          "kLenientNone": {
+            "kind": "value",
+            "value": 0
+          },
+          "kLenientHeaders": {
+            "kind": "value",
+            "value": 1
+          },
+          "kLenientChunkedLength": {
+            "kind": "value",
+            "value": 2
+          },
+          "kLenientKeepAlive": {
+            "kind": "value",
+            "value": 4
+          },
+          "kLenientTransferEncoding": {
+            "kind": "value",
+            "value": 8
+          },
+          "kLenientVersion": {
+            "kind": "value",
+            "value": 16
+          },
+          "kLenientDataAfterClose": {
+            "kind": "value",
+            "value": 32
+          },
+          "kLenientOptionalLFAfterCR": {
+            "kind": "value",
+            "value": 64
+          },
+          "kLenientOptionalCRLFAfterChunk": {
+            "kind": "value",
+            "value": 128
+          },
+          "kLenientOptionalCRBeforeLF": {
+            "kind": "value",
+            "value": 256
+          },
+          "kLenientSpacesAfterChunkSize": {
+            "kind": "value",
+            "value": 512
+          },
+          "kLenientHeaderValueRelaxed": {
+            "kind": "value",
+            "value": 1024
+          },
+          "kLenientAll": {
+            "kind": "value",
+            "value": 1023
+          }
         }
       },
       "ConnectionsList": {
@@ -22562,7 +24849,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "methods": {
         "kind": "array",
@@ -23100,7 +25388,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "MainThreadConnection": {
         "kind": "class",
@@ -23114,7 +25403,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "ipc_serdes": {
@@ -23223,7 +25513,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "locks": {
@@ -23252,7 +25543,8 @@
       "MessageChannel": {
         "kind": "class",
         "length": 0,
-        "methods": {}
+        "methods": {},
+        "statics": {}
       },
       "MessagePort": {
         "kind": "class",
@@ -23266,6 +25558,14 @@
             "kind": "function",
             "length": 0
           },
+          "close": {
+            "kind": "function",
+            "length": 0
+          },
+          "hasRef": {
+            "kind": "function",
+            "length": 0
+          },
           "ref": {
             "kind": "function",
             "length": 0
@@ -23274,79 +25574,24 @@
             "kind": "function",
             "length": 0
           },
-          "hasRef": {
-            "kind": "class",
-            "length": 0,
-            "methods": {}
-          },
-          "onmessage": {
-            "kind": "accessor"
-          },
-          "onmessageerror": {
-            "kind": "accessor"
-          },
-          "close": {
-            "kind": "class",
-            "length": 1,
-            "methods": {}
-          },
-          "setMaxListeners": {
-            "kind": "function",
-            "length": 1
-          },
-          "getMaxListeners": {
+          "getAsyncId": {
             "kind": "function",
             "length": 0
           },
-          "eventNames": {
+          "asyncReset": {
             "kind": "function",
             "length": 0
           },
-          "listenerCount": {
+          "getAsyncContextFrameForDebuggingOnly": {
             "kind": "function",
-            "length": 1
+            "length": 0
           },
-          "off": {
+          "getProviderType": {
             "kind": "function",
-            "length": 3
-          },
-          "removeListener": {
-            "kind": "function",
-            "length": 3
-          },
-          "on": {
-            "kind": "function",
-            "length": 2
-          },
-          "addListener": {
-            "kind": "function",
-            "length": 2
-          },
-          "emit": {
-            "kind": "function",
-            "length": 2
-          },
-          "once": {
-            "kind": "function",
-            "length": 2
-          },
-          "removeAllListeners": {
-            "kind": "function",
-            "length": 1
-          },
-          "addEventListener": {
-            "kind": "function",
-            "length": 2
-          },
-          "removeEventListener": {
-            "kind": "function",
-            "length": 2
-          },
-          "dispatchEvent": {
-            "kind": "function",
-            "length": 1
+            "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "exposeLazyDOMExceptionProperty": {
         "kind": "function",
@@ -23393,6 +25638,108 @@
           "code": {
             "kind": "accessor"
           },
+          "INDEX_SIZE_ERR": {
+            "kind": "value",
+            "value": 1
+          },
+          "DOMSTRING_SIZE_ERR": {
+            "kind": "value",
+            "value": 2
+          },
+          "HIERARCHY_REQUEST_ERR": {
+            "kind": "value",
+            "value": 3
+          },
+          "WRONG_DOCUMENT_ERR": {
+            "kind": "value",
+            "value": 4
+          },
+          "INVALID_CHARACTER_ERR": {
+            "kind": "value",
+            "value": 5
+          },
+          "NO_DATA_ALLOWED_ERR": {
+            "kind": "value",
+            "value": 6
+          },
+          "NO_MODIFICATION_ALLOWED_ERR": {
+            "kind": "value",
+            "value": 7
+          },
+          "NOT_FOUND_ERR": {
+            "kind": "value",
+            "value": 8
+          },
+          "NOT_SUPPORTED_ERR": {
+            "kind": "value",
+            "value": 9
+          },
+          "INUSE_ATTRIBUTE_ERR": {
+            "kind": "value",
+            "value": 10
+          },
+          "INVALID_STATE_ERR": {
+            "kind": "value",
+            "value": 11
+          },
+          "SYNTAX_ERR": {
+            "kind": "value",
+            "value": 12
+          },
+          "INVALID_MODIFICATION_ERR": {
+            "kind": "value",
+            "value": 13
+          },
+          "NAMESPACE_ERR": {
+            "kind": "value",
+            "value": 14
+          },
+          "INVALID_ACCESS_ERR": {
+            "kind": "value",
+            "value": 15
+          },
+          "VALIDATION_ERR": {
+            "kind": "value",
+            "value": 16
+          },
+          "TYPE_MISMATCH_ERR": {
+            "kind": "value",
+            "value": 17
+          },
+          "SECURITY_ERR": {
+            "kind": "value",
+            "value": 18
+          },
+          "NETWORK_ERR": {
+            "kind": "value",
+            "value": 19
+          },
+          "ABORT_ERR": {
+            "kind": "value",
+            "value": 20
+          },
+          "URL_MISMATCH_ERR": {
+            "kind": "value",
+            "value": 21
+          },
+          "QUOTA_EXCEEDED_ERR": {
+            "kind": "value",
+            "value": 22
+          },
+          "TIMEOUT_ERR": {
+            "kind": "value",
+            "value": 23
+          },
+          "INVALID_NODE_TYPE_ERR": {
+            "kind": "value",
+            "value": 24
+          },
+          "DATA_CLONE_ERR": {
+            "kind": "value",
+            "value": 25
+          }
+        },
+        "statics": {
           "INDEX_SIZE_ERR": {
             "kind": "value",
             "value": 1
@@ -23614,7 +25961,8 @@
             "kind": "value",
             "value": 25
           }
-        }
+        },
+        "statics": {}
       }
     },
     "mksnapshot": {
@@ -23701,7 +26049,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "setImportModuleDynamicallyCallback": {
         "kind": "function",
@@ -24108,6 +26457,12 @@
             "kind": "function",
             "length": 0
           }
+        },
+        "statics": {
+          "import": {
+            "kind": "function",
+            "length": 0
+          }
         }
       },
       "SlidingWindowHistogram": {
@@ -24122,7 +26477,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "setupObservers": {
         "kind": "function",
@@ -24424,7 +26780,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "PipeConnectWrap": {
         "kind": "class",
@@ -24446,7 +26803,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "constants": {
         "kind": "object",
@@ -24600,7 +26958,8 @@
       "resetStdioForTesting": {
         "kind": "class",
         "length": 0,
-        "methods": {}
+        "methods": {},
+        "statics": {}
       }
     },
     "process_wrap": {
@@ -24648,7 +27007,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "getEnvPairs": {
         "kind": "function",
@@ -24852,7 +27212,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "Deserializer": {
         "kind": "class",
@@ -24890,7 +27251,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "signal_wrap": {
@@ -24938,7 +27300,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "spawn_sync": {
@@ -25020,7 +27383,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "Statement": {
         "kind": "class",
@@ -25074,7 +27438,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "Session": {
         "kind": "class",
@@ -25092,7 +27457,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "constants": {
         "kind": "object",
@@ -25283,7 +27649,8 @@
       "backup": {
         "kind": "class",
         "length": 2,
-        "methods": {}
+        "methods": {},
+        "statics": {}
       }
     },
     "stream_pipe": {
@@ -25323,7 +27690,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "stream_wrap": {
@@ -25347,7 +27715,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "WriteWrap": {
         "kind": "class",
@@ -25369,7 +27738,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kReadBytesOrError": {
         "kind": "value",
@@ -25781,7 +28151,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "TCPConnectWrap": {
         "kind": "class",
@@ -25803,7 +28174,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "constants": {
         "kind": "object",
@@ -26127,7 +28499,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "trace_events": {
@@ -26159,7 +28532,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "isTraceCategoryEnabled": {
         "kind": "function",
@@ -26305,7 +28679,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "types": {
@@ -26550,7 +28925,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "SendWrap": {
         "kind": "class",
@@ -26572,7 +28948,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "constants": {
         "kind": "object",
@@ -26672,7 +29049,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "util": {
@@ -26924,7 +29302,8 @@
       "isDataView": {
         "kind": "class",
         "length": 1,
-        "methods": {}
+        "methods": {},
+        "statics": {}
       },
       "isDate": {
         "kind": "function",
@@ -26965,12 +29344,14 @@
       "isTypedArray": {
         "kind": "class",
         "length": 1,
-        "methods": {}
+        "methods": {},
+        "statics": {}
       },
       "isUint8Array": {
         "kind": "class",
         "length": 1,
-        "methods": {}
+        "methods": {},
+        "statics": {}
       },
       "isAnyArrayBuffer": {
         "kind": "function",
@@ -26981,7 +29362,8 @@
       "errname": {
         "kind": "class",
         "length": 0,
-        "methods": {}
+        "methods": {},
+        "statics": {}
       },
       "UV_E2BIG": {
         "kind": "value",
@@ -27581,7 +29963,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "detailLevel": {
         "kind": "object",
@@ -27787,7 +30170,8 @@
             "kind": "function",
             "length": 2
           }
-        }
+        },
+        "statics": {}
       }
     },
     "wasm_web_api": {
@@ -27841,7 +30225,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       }
     },
     "webstorage": {
@@ -27872,7 +30257,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "kConstructorKey": {
         "kind": "symbol",
@@ -27983,7 +30369,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "getEnvMessagePort": {
         "kind": "function",
@@ -28055,7 +30442,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "BrotliEncoder": {
         "kind": "class",
@@ -28101,7 +30489,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "BrotliDecoder": {
         "kind": "class",
@@ -28147,7 +30536,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "ZstdCompress": {
         "kind": "class",
@@ -28193,7 +30583,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "ZstdDecompress": {
         "kind": "class",
@@ -28239,7 +30630,8 @@
             "kind": "function",
             "length": 0
           }
-        }
+        },
+        "statics": {}
       },
       "crc32": {
         "kind": "function",

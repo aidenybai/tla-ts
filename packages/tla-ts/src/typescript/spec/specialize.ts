@@ -949,13 +949,14 @@ const getFunctionKey = (
   ) {
     return undefined;
   }
+  const isHidden = (object: ts.Node) =>
+    !isObjectLiteralExpression(object) ||
+    (!isPassed(object) && !isReflected(object, escaping, onCheckEscaping));
   const named =
-    isFunctionDeclaration(node) || isMethodDeclaration(node)
+    isFunctionDeclaration(node) || (isMethodDeclaration(node) && isHidden(node.parent))
       ? node.name
       : (isFunctionExpression(node) || isArrowFunction(node)) &&
-          ((isPropertyAssignment(node.parent) &&
-            !isPassed(node.parent.parent) &&
-            !isReflected(node.parent.parent, escaping, onCheckEscaping)) ||
+          ((isPropertyAssignment(node.parent) && isHidden(node.parent.parent)) ||
             isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name

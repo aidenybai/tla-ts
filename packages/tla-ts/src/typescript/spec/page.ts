@@ -1,3 +1,4 @@
+import { parseCommonJs } from "./cjs-lexer";
 import type { CodeDefinition } from "./code-tree";
 import type { AgentEntry, LearnedSource } from "./eval-code";
 import { getUnitsOf } from "./units";
@@ -189,12 +190,18 @@ const getOctets = (source: Uint8Array) =>
     ? getUnitsOf(Buffer.from(source).toString("latin1"))
     : `<<${source.join(", ")}>>`;
 
+const getCommonJsNames = (path: string, source: Uint8Array) => {
+  if (!/\.c?js$/.test(path)) return "";
+  const analysis = parseCommonJs(Buffer.from(source).toString("utf8"));
+  return `, exports |-> ${getStrings(analysis.exports)}, reexports |-> ${getStrings(analysis.reexports)}`;
+};
+
 const getNodeDefinition = (program: NodeProgram): CodeDefinition => {
   const files = program.files.map(
     (file) =>
       `[path |-> ${getUnitsOf(file.path)}, kind |-> ${
         file.source instanceof Uint8Array
-          ? `"file", data |-> ${getOctets(file.source)}`
+          ? `"file", data |-> ${getOctets(file.source)}${getCommonJsNames(file.path, file.source)}`
           : `"directory", data |-> ${getStrings(file.source)}`
       }]`,
   );

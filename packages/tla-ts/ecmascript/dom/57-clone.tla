@@ -5,7 +5,10 @@
 WebCloneStart(s) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>]
 WebCloneAt(n) == [type |-> "clone", at |-> n]
 WebCloneWith(r, completed) == [r EXCEPT !.s = completed.s, !.c = completed.c]
-WebCloneError(r) == WebCloneWith(r, WebThrow(r.s, "DataCloneError"))
+WebCloneError(r, v) == WebCloneWith(r, WebThrow(r.s, "DataCloneError"))
+\* What a host does with a value of its own, or Absent, and the object that it makes of the record: [d, v].
+WebHostClone(r, v) == Absent
+WebHostRestore(d, at, record) == Assert(FALSE, "tla-ts can't restore this clone")
 WebCloneAdd(r, v, record) ==
   LET n == Len(r.records) + 1 IN
   [r EXCEPT !.known = (v.id :> n) @@ @, !.records = Append(@, record), !.c = NormalCompletion(WebCloneAt(n))]
@@ -13,16 +16,18 @@ WebErrorNames ==
   [Error |-> SV("Error"), EvalError |-> SV("EvalError"), RangeError |-> SV("RangeError"), ReferenceError |-> SV("ReferenceError"),
    SyntaxError |-> SV("SyntaxError"), TypeError |-> SV("TypeError"), URIError |-> SV("URIError")]
 WebSerialize(r, v) ==
-  IF v.type = "symbol" THEN WebCloneError(r)
+  IF v.type = "symbol" THEN WebCloneError(r, v)
   ELSE IF v.type # "object" THEN [r EXCEPT !.c = NormalCompletion(v)]
   ELSE IF v.id \in DOMAIN r.known THEN [r EXCEPT !.c = NormalCompletion(WebCloneAt(r.known[v.id]))]
   ELSE LET o == O(r.s, v)
            slots == o.slots
-       IN CASE "iface" \in DOMAIN slots -> WebSerializePlatform(r, v, slots)
+           hosted == WebHostClone(r, v)
+       IN CASE hosted # Absent -> hosted
+            [] "iface" \in DOMAIN slots -> WebSerializePlatform(r, v, slots)
             [] o.class \in {"boolean", "number", "bigint", "string", "date"} -> WebCloneAdd(r, v, [kind |-> o.class, data |-> slots.data])
             [] o.class = "regexp" -> WebCloneAdd(r, v, [kind |-> "regexp", source |-> slots.source, flags |-> slots.flags])
             [] o.class = "arrayBuffer" ->
-                 IF slots.shared \/ slots.detached THEN WebCloneError(r)
+                 IF slots.shared \/ slots.detached THEN WebCloneError(r, v)
                  ELSE WebCloneAdd(r, v, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max])
             [] o.class \in {"typedArray", "dataView"} -> WebSerializeView(r, v, o)
             [] o.class = "map" -> WebSerializeMap(WebCloneAdd(r, v, [kind |-> "map", entries |-> <<>>]), Len(r.records) + 1, MapData(r.s, v), 1, <<>>)
@@ -31,7 +36,7 @@ WebSerialize(r, v) ==
             [] o.class = "array" ->
                  WebSerializeOwn(WebCloneAdd(r, v, [kind |-> "array", length |-> OrdinaryGetOwnProperty(o, SV("length")).value, entries |-> <<>>]),
                                  Len(r.records) + 1, v)
-            [] IsCallable(r.s, v) \/ o.class \notin {"ordinary", "immutableProto"} -> WebCloneError(r)
+            [] IsCallable(r.s, v) \/ o.class \notin {"ordinary", "immutableProto"} -> WebCloneError(r, v)
             [] OTHER -> WebSerializeOwn(WebCloneAdd(r, v, [kind |-> "object", entries |-> <<>>]), Len(r.records) + 1, v)
 WebCloneEntries(r, n, entries) == [r EXCEPT !.records[n].entries = entries, !.c = NormalCompletion(WebCloneAt(n))]
 WebSerializeView(r, v, o) ==
@@ -41,7 +46,7 @@ WebSerializeView(r, v, o) ==
       end == slots.byteOffset + (IF slots.byteLength = Empty THEN 0 ELSE slots.byteLength)
       buffer == WebSerialize(r, slots.buffer)
       isOutside == IF isTyped THEN IsTypedArrayOutOfBounds(r.s, v) ELSE IsDetachedBuffer(r.s, slots.buffer) \/ slots.byteOffset > size \/ end > size
-  IN IF isOutside THEN WebCloneError(r) ELSE IF IsAbrupt(buffer) THEN buffer
+  IN IF isOutside THEN WebCloneError(r, v) ELSE IF IsAbrupt(buffer) THEN buffer
      ELSE WebCloneAdd(buffer, v, [kind |-> o.class, slots |-> slots, buffer |-> Val(buffer)])
 WebSerializeMap(r, n, data, i, acc) ==
   IF i > Len(data) THEN WebCloneEntries(r, n, acc)
@@ -80,7 +85,7 @@ WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileLis
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
       plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
-  IN IF slots.iface \notin WebSerializables THEN WebCloneError(r)
+  IN IF slots.iface \notin WebSerializables THEN WebCloneError(r, v)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
   IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE
@@ -125,6 +130,7 @@ WebDeserialize(d, v) ==
             [] record.kind = "object" -> WebDeserializeOwn(Of(OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))), record.entries, 1)
             [] record.kind = "platform" ->
                  WebDeserializeSlots(WebMade(d, v.at, WebAlloc(s, record.slots.iface, record.slots)), record.entries)
+            [] record.kind = "host" -> WebHostRestore(d, v.at, record)
 WebDeserializeMap(r, entries, i, acc) ==
   IF i > Len(entries) THEN [r EXCEPT !.d.s = SetMapData(@, r.v, acc)] ELSE
   LET key == WebDeserialize(r.d, entries[i][1])
