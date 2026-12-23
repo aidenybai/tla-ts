@@ -4823,6 +4823,98 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs everyday expressions natively, as Node runs them", () => {
+    const source = `
+      type Task = { id: number; name: string; tags: string[] };
+      let tasks: Task[] = [{ id: 1, name: "a", tags: [] }];
+      let counts: Record<string, number> = {};
+      let label = "";
+      export const add = (id: 2 | 3) => {
+        if (tasks.length < 2) tasks = tasks.concat({ id, name: \`t\${id}\`, tags: [] });
+      };
+      export const rename = (id: 1 | 2) => {
+        const at = tasks.findIndex((task) => task.id === id);
+        if (at !== -1) tasks[at] = { ...tasks[at], name: tasks[at].name < "b" ? "b" : "a" };
+      };
+      export const count = (key: "x" | "toString") => {
+        if (counts[key] === undefined) counts = { ...counts, [key]: 1 };
+      };
+      export const show = () => {
+        const { name, tags } = tasks[0];
+        const sum = tasks.reduce((total, { id }) => total + id, 0);
+        label = \`\${name}\${sum}:\${tasks.at(-1)?.name}\${tags.length}\`;
+      };
+      export const list = () => {
+        const [first, second = "none"] = tasks.map((task) => task.name);
+        label = first + second + Object.keys(counts).join("/");
+      };
+      export const isShort = () => label.length < 9;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["findIndex that counts from one", "LBail ELSE IntV(i - 1)", "LBail ELSE IntV(i)"],
+      [
+        "a read that misses an inherited method",
+        "ELSE IF i.value \\in inherited THEN LBail",
+        "ELSE IF FALSE THEN LBail",
+      ],
+      ["strings compared backwards", "LexLess(a.value, b.value)", "LexLess(b.value, a.value)"],
+      [
+        "a template that loses its first part",
+        "Str(ConcatMap(parts, PrimitiveToUnits))",
+        "Str(ConcatMap(Tail(parts), PrimitiveToUnits))",
+      ],
+      ["reduce that skips an element", "step(first, start)", "step(first + 1, start)"],
+      [
+        "a pattern that takes the wrong element",
+        "THEN v.elems[i] ELSE Undefined",
+        "THEN v.elems[1] ELSE Undefined",
+      ],
+    ])("tells %s", async (_name, from, to) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("splices, inserts and walks a Map as Node does", async () => {
+      const moving = `
+        let xs = [1, 2, 3];
+        const seen = new Map([["a", 1]]);
+        let total = 0;
+        export const move = (from: 0 | 1 | 2) => {
+          const [taken] = xs.splice(from, 1);
+          xs.unshift(taken);
+        };
+        export const see = (key: "a" | "b") => {
+          seen.set(key, xs.indexOf(3));
+          let sum = 0;
+          for (const [, value] of seen) sum += value;
+          total = sum;
+        };
+        export const isSmall = () => total < 5;
+      `;
+      const explored = await exploreInNode(moving, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(moving, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+      const wrong = await checkModel(moving, "spec.ts", "native", [
+        "!.elems = args \\o @",
+        "!.elems = @ \\o args",
+      ]);
+      expect(wrong.message).toContain("differs from JS.tla's");
+    });
+  });
+
   describe("runs an array's methods with an arrow function natively, as JS.tla runs them", () => {
     const source = `
       let cells = [false, false, false];
