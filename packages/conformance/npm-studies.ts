@@ -241708,23 +241708,73 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       "`new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(30, 'h')` gave `2000-01-01 06:00:00`. The correct date is `2000-01-02 06:00:00`. `setOffset(24, 'h')` did not move the date at all.",
     example:
-      "The [setOffset documentation](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/src/CalDate.js#L131-L133) lists days (`d`), hours (`h`) and minutes (`m`) without specifying an upper limit. An offset of 48 hours left the date unchanged. Expressing 30 hours in minutes with `setOffset(1800, 'm')` gave the expected `2000-01-02 06:00:00`.",
+      "The [setOffset documentation](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/src/CalDate.js#L131-L133) lists days (`d`), hours (`h`) and minutes (`m`) without specifying an upper limit. Expressing 30 hours in minutes with `setOffset(1800, 'm')` gave the expected `2000-01-02 06:00:00`. The [fractional hour test](https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/test/CalDate.mocha.js#L189-L194) also checks the time down to the second.",
     cause:
-      "`setOffset` calculated the hour count as `(number % 24) | 0`. For an offset in days, the method had already counted whole days and converted only the remainder to hours. For an offset in hours, the same calculation discarded every complete day. The patch uses `number | 0`, preserving the behavior for offsets in days.",
+      "For hours, `setOffset` kept the remainder after division by 24 and discarded the whole days. The patch adds `Math.trunc(number / 24)` to the day count and leaves the clock calculation alone. Subtracting all 30 hours before converting the fraction in `30.2` loses a second to rounding. The existing calculation still truncates some fractional offsets.",
     action: "checkHourOffset()",
-    observation: "thirtyHours",
+    observation: "result",
     actual: "2000-01-01 06:00:00",
     expected: "2000-01-02 06:00:00",
     invariant: "keepsWholeDays",
     property:
-      "Both checks start at midnight on January 1, 2000, in local time. `checkHourOffset` adds 30 hours with `setOffset`, and `checkDayOffset` adds one day. `keepsWholeDays` requires `2000-01-02 06:00:00` for the hour offset and `2000-01-02 00:00:00` for the day offset.",
+      "Each check starts at midnight on January 1, 2000. Adding 30 hours should give 06:00 the next day. Adding 30.2 hours should give 06:12, just like adding 1,812 minutes. Subtracting 30.2 hours should give 17:48 on December 30. The controls preserve the one-day offset and the package’s existing result of 12:33:17 for 12.555 hours.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ thirtyHours = ""\n/\\ oneDay = ""\n\nState 2: <checkHourOffset>\n/\\ tested = TRUE\n/\\ thirtyHours = "2000-01-01 06:00:00"\n/\\ oneDay = ""',
-    states: 4,
-    model:
-      'import { CalDate } from "./package/src/CalDate.js";\n\nlet tested = false;\nlet thirtyHours = "";\nlet oneDay = "";\n\nexport const checkHourOffset = () => {\n  tested = true;\n  thirtyHours = new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(30, "h").toString();\n};\n\nexport const checkDayOffset = () => {\n  oneDay = new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(1, "d").toString();\n};\n\nexport const keepsWholeDays = () =>\n  (!tested || thirtyHours === "2000-01-02 06:00:00") &&\n  (oneDay === "" || oneDay === "2000-01-02 00:00:00");\n',
-    patch:
-      "diff --git a/src/CalDate.js b/src/CalDate.js\nindex 4ed36d0..28f60fa 100644\n--- a/src/CalDate.js\n+++ b/src/CalDate.js\n@@ -156,7 +156,7 @@ export class CalDate {\n         number -= o.hour * 60\n       }\n       if (unit === 'd' || unit === 'h') {\n-        o.hour = (number % 24) | 0\n+        o.hour = number | 0\n         number -= o.hour\n         number *= 60\n       }\n",
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkHourOffset>\n/\\ result = "2000-01-01 06:00:00"\n/\\ expected = "2000-01-02 06:00:00"',
+    states: 6,
+    model: `import { CalDate } from "./package/src/CalDate.js";
+
+const start = () => new CalDate({ year: 2000, month: 1, day: 1 });
+
+let result = "";
+let expected = "";
+
+export const checkHourOffset = () => {
+  result = start().setOffset(30, "h").toString();
+  expected = "2000-01-02 06:00:00";
+};
+
+export const checkDayOffset = () => {
+  result = start().setOffset(1, "d").toString();
+  expected = "2000-01-02 00:00:00";
+};
+
+export const fractionalHours = () => {
+  result = start().setOffset(30.2, "h").toString();
+  expected = "2000-01-02 06:12:00";
+};
+
+export const negativeHours = () => {
+  result = start().setOffset(-30.2, "h").toString();
+  expected = "1999-12-30 17:48:00";
+};
+
+export const wholeMinutes = () => {
+  result = start().setOffset(1812, "m").toString();
+  expected = "2000-01-02 06:12:00";
+};
+
+export const partialDay = () => {
+  result = start().setOffset(12.555, "h").toString();
+  expected = "2000-01-01 12:33:17";
+};
+
+export const keepsWholeDays = () => result === expected;
+`,
+    patch: `diff --git a/src/CalDate.js b/src/CalDate.js
+index 4ed36d0..65ac199 100644
+--- a/src/CalDate.js
++++ b/src/CalDate.js
+@@ -150,6 +150,9 @@ export class CalDate {
+         o.day = number | 0
+         number -= o.day
+         number *= 24
++      } else if (unit === 'h') {
++        // Subtracting whole days here can change how seconds truncate.
++        o.day = Math.trunc(number / 24)
+       }
+       if (unit === 'm') {
+         o.hour = (number / 60) | 0
+`,
   },
   {
     name: "cbor-js",
@@ -243362,11 +243412,11 @@ index 522fef7..1c14766 100644
     project: "node-html-parser",
     title: "replaceWith left the same node in two list positions",
     summary:
-      "For `parse('<ul><li>a</li><li>b</li></ul>')`, using `replaceWith` to replace the first `li` with the second produced `<ul><li>b</li><li>b</li></ul>`. The expected result was `<ul><li>b</li></ul>`.",
+      "The maintainers fixed `replaceWith` after node-html-parser 9.0.22. For `parse('<ul><li>a</li><li>b</li></ul>')`, using `replaceWith` to replace the first `li` with the second produced `<ul><li>b</li><li>b</li></ul>`. The expected result was `<ul><li>b</li></ul>`.",
     example:
       'Both entries in `childNodes` point to the same object, so a later `remove()` deletes both entries. The README says `replaceWith` should "Replace current element with other node(s)". `before`, `after`, `prepend` and `append` already detach a node from its old parent. [Issue #171](https://github.com/taoqf/node-html-parser/issues/171) covered the same problem in `appendChild`.',
     cause:
-      "`replaceWith` changes the node's parent but leaves the node in its old child list. [Issue #381](https://github.com/taoqf/node-html-parser/issues/381) reports the duplication. [Pull request #383](https://github.com/taoqf/node-html-parser/pull/383) proposes a fix for the same case.\n\nThe patch below collects the nodes and their current parents and filters each parent's child list once. It then finds the target among the remaining siblings and inserts the replacements in order. If you pass the same node twice, it still appears twice.",
+      "`replaceWith` changes the node's parent but leaves the node in its old child list. [Issue #381](https://github.com/taoqf/node-html-parser/issues/381) reports the duplication. [Pull request #383](https://github.com/taoqf/node-html-parser/pull/383) fixed this case on the main branch. The pinned 9.0.22 release still duplicates the node.\n\nThe proposal below was tested against 9.0.22. It collects the nodes and their current parents and filters each parent's child list once. It then finds the target among the remaining siblings and inserts the replacements in order. If you pass the same node twice, it still appears twice.",
     action: "checkReplaceWith()",
     observation: "html",
     actual: "<ul><li>b</li><li>b</li></ul>",
@@ -247053,23 +247103,81 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`wcmatch('**/**/*.js')('src/index.js')` returned `false`. It should return `true`, as `wcmatch('**/*.js')('src/index.js')` does.",
     example:
-      "The README says a whole `**` segment matches any number of segments, and the tests allow a leading `**` to match zero. Yet `**/**` and `**/**/*.js` require a leading separator for nonempty paths, so `/src/index.js` matches the second pattern. `wcmatch('**/**')('foo')` returns `false` while `wcmatch('**')('foo')` returns `true`. The pattern `**/**` also matches an empty string.",
+      "A file search for `**/**/*.js` skips `src/index.js` but finds `/src/index.js`. The [pattern syntax](https://github.com/axtgr/wildcard-match/blob/a33212e42b8d054c8322b15167c6a8dbadb04b51/README.md#L140) allows each whole `**` segment to match zero or more segments. The two leading globstars should work like one. A [trailing separator](https://github.com/axtgr/wildcard-match/blob/a33212e42b8d054c8322b15167c6a8dbadb04b51/README.md#L199-L209) still requires at least one separator at the end of the path.",
     cause:
-      "`transform` emits nothing for a `**` segment followed by another `**`. It sees the second `**` at index 1 and requires a separator before it in `**/**/*.js`. When the second `**` ends the pattern, the expression also allows the end of the input. The patch omits the separator when all preceding segments are `**`.",
+      "The matcher skips the first globstar and treats the second as a later segment. That adds a required slash before the filename. The patch combines consecutive leading globstars before it builds the pattern. If only separators follow them, the match must include a separator. The separate pattern `**/` still accepts an empty string, as it did before.",
     action: "checkDoubleGlobstar()",
-    observation: "matched",
+    observation: "result",
     actual: "false",
     expected: "true",
     invariant: "leadingGlobstarsMatch",
     property:
-      "`checkDoubleGlobstar` matches `src/index.js` against `**/**/*.js` and stores the result as text. `checkSingleGlobstar` does the same with `**/*.js`. `leadingGlobstarsMatch` requires `true` in both cases.",
+      "`checkDoubleGlobstar` and `checkSingleGlobstar` should both match `src/index.js`. For `**/**/` the matcher should accept `src/` and reject both `src` and the empty string. The last check keeps the existing match between `**/**` and an empty string.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ matched = ""\n\nState 2: <checkDoubleGlobstar>\n/\\ tested = TRUE\n/\\ matched = "false"',
-    states: 2,
-    model:
-      'import wcmatch from "./module.js";\n\nlet tested = false;\nlet matched = "";\n\nexport const checkDoubleGlobstar = () => {\n  tested = true;\n  matched = String(wcmatch("**/**/*.js")("src/index.js"));\n};\n\nexport const checkSingleGlobstar = () => {\n  tested = true;\n  matched = String(wcmatch("**/*.js")("src/index.js"));\n};\n\nexport const leadingGlobstarsMatch = () => !tested || matched === "true";',
-    patch:
-      "diff --git a/src/transform.ts b/src/transform.ts\nindex f30fc61..7680a3b 100644\n--- a/src/transform.ts\n+++ b/src/transform.ts\n@@ -91,6 +91,7 @@ function transform(\n \n   let segments = separator ? pattern.split(separatorSplitter) : [pattern]\n   let result = ''\n+  let isLeadingGlobstar = true\n \n   for (let s = 0; s < segments.length; s++) {\n     let segment = segments[s]\n@@ -114,7 +115,7 @@ function transform(\n     if (separator && segment === '**') {\n       if (currentSeparator) {\n         result +=\n-          s === 0\n+          isLeadingGlobstar\n             ? ''\n             : s === segments.length - 1\n             ? `(?:${requiredSeparator}|$)`\n@@ -124,6 +125,8 @@ function transform(\n       continue\n     }\n \n+    isLeadingGlobstar = false\n+\n     for (let c = 0; c < segment.length; c++) {\n       let char = segment[c]\n \n",
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkDoubleGlobstar>\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 8,
+    model: `import wcmatch from "./module.js";
+
+let result = "";
+let expected = "";
+
+export const checkDoubleGlobstar = () => {
+  result = String(wcmatch("**/**/*.js")("src/index.js"));
+  expected = "true";
+};
+
+export const checkSingleGlobstar = () => {
+  result = String(wcmatch("**/*.js")("src/index.js"));
+  expected = "true";
+};
+
+export const emptyDirectory = () => {
+  result = String(wcmatch("**/**/")(""));
+  expected = "false";
+};
+
+export const namedDirectory = () => {
+  result = String(wcmatch("**/**/")("src/"));
+  expected = "true";
+};
+
+export const missingSlash = () => {
+  result = String(wcmatch("**/**/")("src"));
+  expected = "false";
+};
+
+export const zeroSegments = () => {
+  result = String(wcmatch("**/**")(""));
+  expected = "true";
+};
+
+export const leadingGlobstarsMatch = () => result === expected;
+`,
+    patch: `diff --git a/src/transform.ts b/src/transform.ts
+index f30fc61..6b14e1d 100644
+--- a/src/transform.ts
++++ b/src/transform.ts
+@@ -90,6 +90,19 @@ function transform(
+   let optionalSeparator = separator ? \`\${separatorMatcher}*?\` : ''
+\x20
+   let segments = separator ? pattern.split(separatorSplitter) : [pattern]
++
++  // Collapse consecutive leading globstars before deciding where a separator is needed.
++  if (segments[0] === '**' && segments[1] === '**') {
++    let last = 1
++    while (segments[last + 1] === '**') last++
++    segments = segments.slice(last)
++
++    // A trailing separator still requires at least one separator in the sample.
++    if (segments.length > 1 && !segments.slice(1).some(Boolean)) {
++      return \`(?:\${wildcard}*?\${requiredSeparator})+?\`
++    }
++  }
++
+   let result = ''
+\x20
+   for (let s = 0; s < segments.length; s++) {
+`,
   },
 ];
 
@@ -252764,21 +252872,75 @@ index b0ed47e..d85d239 100644
     example:
       "A label measuring 60 by 40 pixels fits beside a button measuring 120 by 32 pixels. Both centers sit at `y = 116`. The [limiter documentation](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L183-L190) says the limiter prevents detachment. Using the reference width to start limiting earlier, as in the [positive offset example](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L276-L302), moves the label entirely below the button even though it fits on screen.",
     cause:
-      "For a label on the right, the limiter acts along the vertical axis. An offset of 120 raises the minimum to 180 and lowers the maximum to 12. The first comparison moves the label to 180. When the limits cross, the patch uses the coordinate where they meet, `y = 96`, keeping the centers aligned.",
+      "For a label to the right of the button, the limiter adjusts the vertical position. An offset of 120 raises the minimum to 180 and lowers the maximum to 12. The first comparison moves the label to 180, leaving a gap of 48 pixels.\n\nWhen the limits cross, the proposed fix falls back to the default attachment limits. It keeps the position chosen by `shift` if the label already touches the button. Centering the label would hide the top 20 pixels of a 100-pixel label beside a 60-pixel button at the top of the screen.",
     action: "byReferenceWidth()",
     observation: "result",
     actual: "48",
     expected: "0",
-    invariant: "labelTouchesButton",
+    invariant: "visibleAndAttached",
     property:
-      "Both actions call `limitShift` and apply the returned limiter to a centered label. `byReferenceWidth` uses the documented callback and `fivePixels` uses a smaller positive offset. `labelTouchesButton` requires a vertical gap of zero.",
+      "`byReferenceWidth` and `fivePixels` apply the limiter to a centered label with offsets of 120 and 5 pixels. In `topEdge`, the label starts at the top of the viewport after [the shift middleware](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L54-L61) moves it into view. `scrolledButton` moves the button 10 pixels above the viewport while the label still fits. `visibleAndAttached` requires zero pixels of vertical separation and zero pixels outside the viewport.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <byReferenceWidth>\n/\\ tested = TRUE\n/\\ result = "48"\n/\\ expected = "0"',
     states: 2,
-    model:
-      'import { limitShift, detectOverflow } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction place(byWidth: boolean) {\n  const reference = { x: 100, y: 100, width: 120, height: 32 };\n  const floating = { x: 0, y: 0, width: 60, height: 40 };\n  const rects = { reference, floating };\n  const platform = {\n    getElementRects: ({ reference, floating }) => ({ reference, floating }),\n    getClippingRect: () => ({ x: 0, y: 0, width: 640, height: 480 }),\n    getDimensions: ({ width, height }) => ({ width, height }),\n    detectOverflow\n  };\n  const x = reference.x + reference.width;\n  const y = reference.y + (reference.height - floating.height) / 2;\n  const limiter = limitShift({\n    offset: byWidth ? ({ rects }) => rects.reference.width : 5\n  });\n  const box = limiter.fn({\n    x, y, rects, elements: rects, platform, middlewareData: {},\n    initialPlacement: "right", placement: "right", strategy: "absolute"\n  });\n  tested = true;\n  result = String(Math.max(0, box.y - reference.y - reference.height,\n    reference.y - box.y - floating.height));\n  expected = "0";\n}\n\nexport const byReferenceWidth = () => place(true);\nexport const fivePixels = () => place(false);\nexport const labelTouchesButton = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/packages/core/src/middleware/shift.ts b/packages/core/src/middleware/shift.ts\nindex e55b37e..245c2e7 100644\n--- a/packages/core/src/middleware/shift.ts\n+++ b/packages/core/src/middleware/shift.ts\n@@ -171,7 +171,12 @@ export const limitShift = (\n       const limitMax =\n         rects.reference[mainAxis] + rects.reference[len] - mainAxisOffset;\n \n-      if (mainAxisCoord < limitMin) {\n+      if (limitMin > limitMax) {\n+        // The requested limits cross. Stop at the center before they reverse.\n+        mainAxisCoord =\n+          rects.reference[mainAxis] +\n+          (rects.reference[len] - rects.floating[len]) / 2;\n+      } else if (mainAxisCoord < limitMin) {\n         mainAxisCoord = limitMin;\n       } else if (mainAxisCoord > limitMax) {\n         mainAxisCoord = limitMax;\n",
+    model: `import { limitShift, detectOverflow } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+function place(byWidth: boolean, atTop = false, scrolled = false) {
+  const reference = { x: 100, y: scrolled ? -10 : atTop ? 0 : 100, width: 120, height: atTop ? 60 : 32 };
+  const floating = { x: 0, y: 0, width: 60, height: atTop ? 100 : 40 };
+  const rects = { reference, floating };
+  const platform = {
+    getElementRects: ({ reference, floating }) => ({ reference, floating }),
+    getClippingRect: () => ({ x: 0, y: 0, width: 640, height: 480 }),
+    getDimensions: ({ width, height }) => ({ width, height }),
+    detectOverflow
+  };
+  const x = reference.x + reference.width;
+  const y = atTop ? 0 : reference.y + (reference.height - floating.height) / 2;
+  const limiter = limitShift({
+    offset: byWidth ? ({ rects }) => rects.reference.width : 5
+  });
+  const box = limiter.fn({
+    x, y, rects, elements: rects, platform, middlewareData: {},
+    initialPlacement: "right", placement: "right", strategy: "absolute"
+  });
+  tested = true;
+  result = String(Math.max(0, box.y - reference.y - reference.height,
+    reference.y - box.y - floating.height, -box.y, box.y + floating.height - 480));
+  expected = "0";
+}
+
+export const byReferenceWidth = () => place(true);
+export const fivePixels = () => place(false);
+export const topEdge = () => place(true, true);
+export const scrolledButton = () => place(true, true, true);
+export const visibleAndAttached = () => !tested || result === expected;
+`,
+    patch: `diff --git a/packages/core/src/middleware/shift.ts b/packages/core/src/middleware/shift.ts
+index e55b37e..8ef6785 100644
+--- a/packages/core/src/middleware/shift.ts
++++ b/packages/core/src/middleware/shift.ts
+@@ -171,7 +171,14 @@ export const limitShift = (
+       const limitMax =
+         rects.reference[mainAxis] + rects.reference[len] - mainAxisOffset;
+\x20
+-      if (mainAxisCoord < limitMin) {
++      if (limitMin > limitMax) {
++        // The requested offset cannot fit. Limit only enough to prevent a gap.
++        mainAxisCoord = clamp(
++          rects.reference[mainAxis] - rects.floating[len],
++          mainAxisCoord,
++          rects.reference[mainAxis] + rects.reference[len],
++        );
++      } else if (mainAxisCoord < limitMin) {
+         mainAxisCoord = limitMin;
+       } else if (mainAxisCoord > limitMax) {
+         mainAxisCoord = limitMax;
+`,
   },
   {
     name: "@formulajs/formulajs",
@@ -262695,21 +262857,75 @@ const STUDIES_39: NpmStudy[] = [
     example:
       "A lab excludes readings that strictly match a reference list. Two failed readings both have the value `NaN`, but [`StrictEqualityComparer`](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/README.md#L209-L218) treats them as unequal. Under the [`except` contract](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/types/IEnumerable.ts#L189-L197), passing that comparer should give the same result as passing `(a, b) => a === b`. The [default comparison](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/tests/unittests/tests/Except.ts#L35-L38) still treats `NaN` as equal to itself when you omit the comparer.",
     cause:
-      "The default argument hid whether the caller explicitly passed `StrictEqualityComparer`. Both cases used a `Set`, which treats `NaN` as equal to itself. The patch keeps the `Set`. With explicit strict equality, it yields `NaN` even if the set already contains it.",
+      "The default argument hid whether the caller passed `StrictEqualityComparer`. Both cases used a `Set`, which treats `NaN` as equal to itself. The patch defaults the comparer to `undefined` and keeps the set lookup. When a caller requests strict equality, each `NaN` passes through. The default also keeps the [bound method](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/initializer/bindLinq.ts#L103-L114) at one required argument. Otherwise [`selectMany`](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/sync/_private/selectMany.ts#L17-L23) would pass the index as a comparer.",
     action: "exportedComparer()",
     observation: "result",
     actual: "2",
     expected: "NaN,2",
     invariant: "strictDifference",
     property:
-      "`exportedComparer` and `inlineComparer` compare the same readings against the same reference list using two implementations of strict equality. `strictDifference` requires both results to be `[NaN, 2]`.",
+      "`exportedComparer` and `inlineComparer` use two implementations of strict equality. Both should return `[NaN, 2]`. With no comparer, `defaultComparer` should return `[2]`. In `boundMethod`, each list removes different numbers from the same inventory. `strictDifference` checks the complete result in each case.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <exportedComparer>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "NaN,2"',
-    states: 2,
-    model:
-      'import { from, StrictEqualityComparer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const exportedComparer = () => {\n  tested = true;\n  result = from([NaN, 2]).except([NaN], StrictEqualityComparer).toArray().join(",");\n  expected = "NaN,2";\n};\n\nexport const inlineComparer = () => {\n  tested = true;\n  result = from([NaN, 2]).except([NaN], (a, b) => a === b).toArray().join(",");\n  expected = "NaN,2";\n};\n\nexport const strictDifference = () => !tested || result === expected;\n',
-    patch:
-      'diff --git a/src/sync/_private/except.ts b/src/sync/_private/except.ts\nindex 7b21d61..014a7db 100644\n--- a/src/sync/_private/except.ts\n+++ b/src/sync/_private/except.ts\n@@ -5,14 +5,14 @@ import { BasicEnumerable } from "../BasicEnumerable"\n export const except = <TSource>(\n     first: Iterable<TSource>,\n     second: Iterable<TSource>,\n-    comparer: IEqualityComparer<TSource> = StrictEqualityComparer): IEnumerable<TSource> => {\n+    comparer?: IEqualityComparer<TSource>): IEnumerable<TSource> => {\n \n     function *iterator() {\n-        if (comparer === StrictEqualityComparer) {\n+        if (comparer === undefined || comparer === StrictEqualityComparer) {\n             // Hash fast path: O(n + m)\n             const seen = new Set(second)\n             for (const firstItem of first) {\n-                if (!seen.has(firstItem)) {\n+                if (!seen.has(firstItem) || (comparer && Number.isNaN(firstItem))) {\n                     seen.add(firstItem)\n                     yield firstItem\n                 }\n',
+    states: 4,
+    model: `import { from, StrictEqualityComparer } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const exportedComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN], StrictEqualityComparer).toArray().join(",");
+  expected = "NaN,2";
+};
+
+export const inlineComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN], (a, b) => a === b).toArray().join(",");
+  expected = "NaN,2";
+};
+
+export const defaultComparer = () => {
+  tested = true;
+  result = from([NaN, 2]).except([NaN]).toArray().join(",");
+  expected = "2";
+};
+
+export const boundMethod = () => {
+  const inventory = from([1, 2, 3]);
+  const remaining: (omit: number[]) => Iterable<number> =
+    inventory.except.bind(inventory);
+  tested = true;
+  result = from([[2], [1, 3]]).selectMany(remaining).toArray().join(",");
+  expected = "1,3,2";
+};
+
+export const strictDifference = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/sync/_private/except.ts b/src/sync/_private/except.ts
+index 7b21d61..558f1a0 100644
+--- a/src/sync/_private/except.ts
++++ b/src/sync/_private/except.ts
+@@ -5,14 +5,14 @@ import { BasicEnumerable } from "../BasicEnumerable"
+ export const except = <TSource>(
+     first: Iterable<TSource>,
+     second: Iterable<TSource>,
+-    comparer: IEqualityComparer<TSource> = StrictEqualityComparer): IEnumerable<TSource> => {
++    comparer: IEqualityComparer<TSource> | undefined = undefined): IEnumerable<TSource> => {
+\x20
+     function *iterator() {
+-        if (comparer === StrictEqualityComparer) {
++        if (comparer === undefined || comparer === StrictEqualityComparer) {
+             // Hash fast path: O(n + m)
+             const seen = new Set(second)
+             for (const firstItem of first) {
+-                if (!seen.has(firstItem)) {
++                if (!seen.has(firstItem) || (comparer && Number.isNaN(firstItem))) {
+                     seen.add(firstItem)
+                     yield firstItem
+                 }
+`,
   },
   {
     name: "lunar-typescript",
@@ -277622,21 +277838,85 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "Two timestamps in microseconds since the Unix epoch differ by a quarter of a microsecond. Both fit exactly in a JavaScript number. The [variance documentation](https://github.com/jasondavies/science.js/blob/6e540a972157a60b1ee7644d78e19847f512b93d/README.md#L99-L107) promises accuracy even when the values are large compared with their spread. Each reading lies 0.125 microseconds from the midpoint. With two readings, the sample variance is the sum of their squared deviations. Reversing the readings gives `0.0625`, twice that sum. Subtracting the common timestamp first gives the correct result.",
     cause:
-      "The running mean rounds the midpoint to the lower timestamp. When that timestamp comes second, the algorithm multiplies the difference by zero. The patch subtracts the first scaled reading from every reading before updating the mean. The first centered value is zero, so the loop starts with the second reading.",
+      "The running mean rounds the midpoint to the lower timestamp. When that timestamp comes second, the algorithm multiplies the difference by zero. For two readings with a finite difference no larger in magnitude than either reading, subtraction is exact. Each reading lies half that difference from the midpoint, so the sample variance is the difference squared divided by two. The patch halves the difference before multiplying to avoid an intermediate overflow. Other pairs and all longer samples keep the original algorithm. Rounding of the running mean can still affect longer samples.",
     action: "laterFirst()",
     observation: "result",
     actual: "0",
     expected: "0.03125",
     invariant: "varianceMatchesSpread",
     property:
-      "`laterFirst` and `earlierFirst` pass the same two timestamps in opposite orders. `relativeTimes` subtracts the common offset. `varianceMatchesSpread` requires all three results to equal `0.03125`.",
+      "`laterFirst` and `earlierFirst` pass the same two timestamps in opposite orders. `relativeTimes` subtracts their common offset. `varianceMatchesSpread` requires all three results to equal `0.03125`. The `largeOutlier` action uses one reading of `4.644600910557094e154` followed by eleven zeros. Its sample variance is the square of that reading divided by 12. The result rounds to `1.7976931348623157e+308`, the largest finite JavaScript number. The `tinySpread` action uses three readings with variance three quarters of the smallest positive JavaScript number. It must round to `5e-324`. The `threeReadings` action checks that the sample variance of `[1, 2, 3]` stays equal to 1.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <laterFirst>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "0.03125"',
-    states: 2,
-    model:
-      'import { variance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const laterFirst = () => {\n  const t = 1700000000000000;\n  tested = true;\n  result = String(variance([t + 0.25, t]));\n  expected = "0.03125";\n};\n\nexport const earlierFirst = () => {\n  const t = 1700000000000000;\n  tested = true;\n  result = String(variance([t, t + 0.25]));\n  expected = "0.03125";\n};\n\nexport const relativeTimes = () => {\n  tested = true;\n  result = String(variance([0.25, 0]));\n  expected = "0.03125";\n};\n\nexport const varianceMatchesSpread = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/stats/summary.js b/src/stats/summary.js\nindex 0beb6ce..d25280c 100644\n--- a/src/stats/summary.js\n+++ b/src/stats/summary.js\n@@ -40,10 +40,12 @@ export function variance(values) {\n }\n \n function welford(values, scale) {\n+  // Center the observations so a large offset cannot round away small mean updates.\n+  const origin = values[0] / scale;\n   let m = 0,\n       s = 0;\n-  for (let i = 0; i < values.length; i++) {\n-    const x = values[i] / scale,\n+  for (let i = 1; i < values.length; i++) {\n+    const x = values[i] / scale - origin,\n           d = x - m;\n     m += d / (i + 1);\n     s += d * (x - m);\n",
+    states: 5,
+    model: `import { variance } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const laterFirst = () => {
+  const t = 1700000000000000;
+  tested = true;
+  result = String(variance([t + 0.25, t]));
+  expected = "0.03125";
+};
+
+export const earlierFirst = () => {
+  const t = 1700000000000000;
+  tested = true;
+  result = String(variance([t, t + 0.25]));
+  expected = "0.03125";
+};
+
+export const relativeTimes = () => {
+  tested = true;
+  result = String(variance([0.25, 0]));
+  expected = "0.03125";
+};
+
+export const largeOutlier = () => {
+  tested = true;
+  result = String(variance([4.644600910557094e154, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  expected = "1.7976931348623157e+308";
+};
+
+export const tinySpread = () => {
+  const x = 2 ** -486;
+  const y = x + 3 * 2 ** -538;
+  tested = true;
+  result = String(variance([y, x, y]));
+  expected = "5e-324";
+};
+
+export const threeReadings = () => {
+  tested = true;
+  result = String(variance([1, 2, 3]));
+  expected = "1";
+};
+
+export const varianceMatchesSpread = () => !tested || result === expected;
+`,
+    patch: `diff --git a/src/stats/summary.js b/src/stats/summary.js
+index 0beb6ce..f5e03e0 100644
+--- a/src/stats/summary.js
++++ b/src/stats/summary.js
+@@ -31,6 +31,14 @@ export function variance(values) {
+   const n = values.length;
+   if (n < 2) return NaN;
+   for (let i = 0; i < n; i++) requireNumber(values[i]);
++  // For two nearby readings the difference is exact, but the midpoint may round
++  // to one of them. Use the sample variance d² / 2 without forming the midpoint.
++  if (n === 2) {
++    const a = values[0], b = values[1], d = a - b;
++    if (Number.isFinite(d) && Math.abs(d) <= Math.min(Math.abs(a), Math.abs(b))) {
++      return (d / 2) * d;
++    }
++  }
+   const v = welford(values, 1);
+   if (Number.isFinite(v) || !allFinite(values)) return v;
+   let max = 0;
+`,
   },
   {
     name: "sort-array",
@@ -278016,6 +278296,38 @@ const STUDIES_62: NpmStudy[] = [
   },
 ];
 
+const STUDIES_63: NpmStudy[] = [
+  {
+    name: "path-intersection",
+    version: "4.2.1",
+    slug: "path-intersection-plus-sign-dropped-line",
+    file: "intersect.js",
+    line: 23,
+    project: "path-intersection",
+    title: "A leading plus sign hid an SVG line crossing",
+    summary:
+      '`intersect("M0,20h+40", "M20,0V40", true)` returned `0` instead of `1`. The two lines cross at `(20, 20)`.',
+    example:
+      "A diagram exporter writes a positive horizontal offset as `h+40`. The [SVG path grammar](https://www.w3.org/TR/SVG11/paths.html#PathDataBNF) allows a plus or minus sign before a coordinate. Both `h+40` and `h40` draw a line from `(0, 20)` to `(40, 20)` here. The [intersection API](https://github.com/bpmn-io/path-intersection/blob/ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754/intersect.d.ts#L2-L16) counts crossings with a vertical line at `x = 20`. With the plus sign, [parsePath](https://github.com/bpmn-io/path-intersection/blob/ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754/intersect.d.ts#L44-L68) returned only the initial move. The [scientific notation fix](https://github.com/bpmn-io/path-intersection/pull/19) addressed exponents.",
+    cause:
+      "The pattern that reads each command accepts a leading minus but skips the command's arguments at a leading plus. The horizontal segment disappears before the intersection calculation. The patch accepts either sign at the start of numbers in the command, coordinate and arc patterns. The arc flag rules stay the same.",
+    action: "signedDistance()",
+    observation: "result",
+    actual: 0,
+    expected: 1,
+    invariant: "crossesOnce",
+    property:
+      "`signedDistance` and `unsignedDistance` count the crossings of the same two lines. Only the first action writes the horizontal offset with a plus sign. Each stores the returned count. `crossesOnce` requires that count to equal one.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = -1\n\nState 2: <signedDistance>\n/\\ tested = TRUE\n/\\ result = 0",
+    states: 2,
+    model:
+      'import intersect from "./package/intersect.js";\n\nlet tested = false;\nlet result = -1;\n\nexport const signedDistance = () => {\n  tested = true;\n  result = intersect("M0,20h+40", "M20,0V40", true);\n};\n\nexport const unsignedDistance = () => {\n  tested = true;\n  result = intersect("M0,20h40", "M20,0V40", true);\n};\n\nexport const crossesOnce = () => !tested || result === 1;\n',
+    patch:
+      "diff --git a/intersect.js b/intersect.js\nindex 12eaf4c..6a5846d 100644\n--- a/intersect.js\n+++ b/intersect.js\n@@ -20,13 +20,13 @@ var p2s = /,?([a-z]),?/gi,\n     mmax = math.max,\n     pow = math.pow,\n     abs = math.abs,\n-    pathCommand = /([a-z])[\\s,]*((-?\\d*\\.?\\d*(?:e[-+]?\\d+)?[\\s]*,?[\\s]*)+)/ig,\n-    pathValues = /(-?\\d*\\.?\\d*(?:e[-+]?\\d+)?)[\\s]*,?[\\s]*/ig,\n+    pathCommand = /([a-z])[\\s,]*(([-+]?\\d*\\.?\\d*(?:e[-+]?\\d+)?[\\s]*,?[\\s]*)+)/ig,\n+    pathValues = /([-+]?\\d*\\.?\\d*(?:e[-+]?\\d+)?)[\\s]*,?[\\s]*/ig,\n \n     // arc parameters: flags are single digits and may adjoin numbers\n     // (`A 5 5 0 10 10 10` ≡ `A 5 5 0 1 0 10 10`);\n     // numbers match greedily (atomically), mirroring reference SVG parsers\n-    arcNumber = '-?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:[eE][-+]?\\\\d+)?',\n+    arcNumber = '[-+]?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:[eE][-+]?\\\\d+)?',\n     arcSeparator = '[\\\\s]*,?[\\\\s]*',\n     arcValues = new RegExp(\n       '(?=(' + arcNumber + '))\\\\1' + arcSeparator +\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -278079,6 +278391,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_60,
   ...STUDIES_61,
   ...STUDIES_62,
+  ...STUDIES_63,
   {
     name: "iconv-lite",
     version: "0.7.3",

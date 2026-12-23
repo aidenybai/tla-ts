@@ -846,6 +846,36 @@ describe.each([undefined, 1])("with coverage %s", (coverage) => {
   );
 });
 
+it.each([
+  ["WF_x(y' # y)", ["[b |-> {1}, a |-> 0]", '[a |-> 2, b |-> "c"]', '[a |-> 2, b |-> "c"]']],
+  [
+    "[](x = 1 => <>(y.b # {1}))",
+    ["[b |-> {1}, a |-> 0]", '[b |-> "c", a |-> 2]', '[a |-> 2, b |-> "c"]'],
+  ],
+])(
+  "prints the records of a behavior as written after the state where PROPERTY %s fails to evaluate, as TLC's LiveCheck1 fingerprints one state at a time",
+  (property, expected) => {
+    const states: string[] = [];
+    simulate({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = [b |-> {1}, a |-> 0]\nNext == x' = x + 1 /\\ y' = [a |-> 2, b |-> "c"]\nProp == ${property}\n====`,
+      config: "INIT Init\nNEXT Next\nPROPERTY Prop",
+      seed: 1n,
+      traceDepth: 2,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: (output) => {
+        if (output.kind !== "behavior") return;
+        states.push(
+          ...output.printedStates.map((state) => state.slice(state.indexOf("y = ") + 4).trim()),
+        );
+      },
+    });
+    expect(states).toEqual(expected);
+  },
+);
+
 // Deviation from TLC: Tool#getNextStates in -generate throws an UnsupportedOperationException at a CASE.
 it("takes the arm of a CASE in -generate as the model checker does", () => {
   const traces: string[][] = [];

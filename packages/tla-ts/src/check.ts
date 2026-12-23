@@ -198,7 +198,7 @@ export interface CheckOptions {
   isViewPrinted?: boolean;
   /** TLC's -maxSetSize: the most elements TLC enumerates into a set, or states into a list of them. */
   maxSetSize?: number;
-  /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile. */
+  /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile, which gets a long one as bytes. */
   dump?: StateDump;
   /** Receives the state graph, which the check of a service's calls reads after the search. */
   stateGraph?: StateGraph;
@@ -1144,8 +1144,8 @@ const searchStates = (
               BigInt.asIntN(32, runtime.getFingerprint(successor.state)),
             )),
           getLevel: (index) => depths[index],
-          chargeComparison:
-            coverage && ((left, right) => void isEqualState(left, right, search.getTlcOrder())),
+          isChargedSame:
+            coverage && ((left, right) => isEqualState(left, right, search.getTlcOrder())),
           forEachActionSuccessors: (sourceState, onSuccessors, replay) => {
             const state = sourceState.state;
             const generated: State[] = [];
@@ -1578,7 +1578,8 @@ const searchStates = (
     nextActions,
     tracedSteps,
     isTraceRebuilt,
-    isTraceEffectFree: search.isTraceEffectFree,
+    // With a VIEW, TLC first evaluates a filter in a state's variables when it prints the state.
+    isTraceEffectFree: search.isTraceEffectFree && !(search.isViewed && search.isTraceRebuildShown),
     hasExcludedState: () => hasExcludedState,
     hasPostconditions,
     captureOutput,
