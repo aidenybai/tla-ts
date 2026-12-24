@@ -7773,7 +7773,9 @@ const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElemen
     case "MixedSet":
       return set.enumerated
         ? searchLikeTlc(element, set.enumerated.elements).isFound
-        : isElementOfLikeTlc(element, set.elements);
+        : isTypedModelValueCreated || isObservedLambda(element) || isCacheableSet(element)
+          ? isElementOfLikeTlc(element, set.elements)
+          : computeLikeTlcOnFailure(isInWrittenElements, isElementOfLikeTlc, element, set.elements);
     case "Interval":
       if (typeof element === "number") return element >= set.low && element <= set.high;
       if (set.low <= set.high && (!isModelValue(element) || element.type !== undefined)) {
