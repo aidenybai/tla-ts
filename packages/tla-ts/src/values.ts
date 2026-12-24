@@ -7285,7 +7285,7 @@ const getSequenceDomainLength = (value: LazyFunctionValue) => {
     if (domain.high < domain.low) return 0;
     return domain.low === 1 ? domain.high : undefined;
   }
-  const keys = toFiniteSet(domain).elements;
+  const keys = convertArgumentSet(domain).elements;
   return isSequenceDomain(keys) ? keys.length : undefined;
 };
 

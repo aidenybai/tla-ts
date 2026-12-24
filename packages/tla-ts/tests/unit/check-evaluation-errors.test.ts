@@ -1394,11 +1394,21 @@ describe("evaluation errors match TLC", () => {
         "Line 6, column 16 to line 6, column 36 in M",
       ],
     ],
+    [
+      "<<1, 2>> = [e \\in ({1} \\X {2}) \\cup {0} |-> 1]",
+      undefined,
+      ["Line 6, column 8 to line 6, column 53 in M", "Line 6, column 8 to line 6, column 15 in M"],
+    ],
+    [
+      "[e \\in ({1} \\X {2}) \\cup {0} |-> 1] \\in Seq({1})",
+      undefined,
+      ["Line 6, column 8 to line 6, column 55 in M"],
+    ],
   ])(
     "blames only the sets that TLC sizes or opens for the failed comparison in %s with -coverage %s",
     async (invariant, coverage, callStack) => {
       const result = await check({
-        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = x\nInv == ${invariant}\n====`,
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == x' = x\nInv == ${invariant}\n====`,
         config: "INIT Init\nNEXT Next\nINVARIANT Inv",
         coverage,
       });
