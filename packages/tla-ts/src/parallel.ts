@@ -114,6 +114,7 @@ export const checkWithClock = async (
 ): Promise<CheckResult> => {
   const startedAt = clock.now();
   const print = options.onPrint ?? console.log;
+  const reportProgress = options.onProgress;
   let printedCount = 0;
   const getKey = (progress: CheckProgress) =>
     [
@@ -153,7 +154,7 @@ export const checkWithClock = async (
           if (count <= (reported.get(key) ?? 0)) return;
           reported.set(key, count);
         }
-        options.onProgress?.(progress);
+        reportProgress?.(progress);
       },
     };
   };
@@ -275,8 +276,9 @@ export const checkWithClock = async (
       return { kind: "missing", keys: hostKeys };
     }
   };
-  const checkLearning = async (firstOptions: CheckOptions & CliSettings): Promise<CheckResult> => {
-    const attemptOptions = { ...firstOptions };
+  const checkLearning = async (
+    attemptOptions: CheckOptions & CliSettings,
+  ): Promise<CheckResult> => {
     for (;;) {
       const outcome = await checkOnce(attemptOptions);
       if (outcome.kind === "checked") return outcome.result;

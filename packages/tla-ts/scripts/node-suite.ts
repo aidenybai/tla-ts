@@ -42,6 +42,12 @@ interface NodeStop {
 
 type NodeRun = NodeExit | NodeStop;
 
+interface MissingResource {
+  kind: "missing";
+  address: string;
+  reason: string;
+}
+
 interface NodeRecord {
   id: string;
   outcome: "passed" | "failed" | "stopped";
@@ -404,13 +410,13 @@ const createRunner = () => {
     for (const lazy of LAZY_SCRIPTS.get(url) ?? []) learnScript(scripts, `node:${lazy}`);
     return true;
   };
-  const runProgram = async (
+  const tryProgram = async (
     id: string,
     scripts: Map<string, PageResource>,
     files: Map<string, ProgramFile>,
     known: Set<string>,
     learned: LearnedSource[],
-  ): Promise<NodeRun> => {
+  ): Promise<NodeRun | MissingResource> => {
     const path = `${PROGRAM_ROOT}/${id}`;
     const source = readFileSync(getHostPath(path), "utf8");
     const page: Page = {
@@ -440,20 +446,22 @@ const createRunner = () => {
     const prints: string[] = [];
     let reason = "no report";
     try {
-      const spec = compileToJsTla("", "page.js", runtime, {
-        isModule: false,
-        learned: [...learned],
-        learnedHost: startingKeys,
-        model: {
-          steps: REPORT_STEPS,
-          entries: [],
-          extensions: web.modules.map((prepared) => prepared.name),
-          reads: web.text,
-          web: { ...web.library, page },
-        },
-      });
       const result = await check({
-        ...addWeb(spec, learned),
+        ...addWeb(
+          compileToJsTla("", "page.js", runtime, {
+            isModule: false,
+            learned: [...learned],
+            learnedHost: startingKeys,
+            model: {
+              steps: REPORT_STEPS,
+              entries: [],
+              extensions: web.modules.map((prepared) => prepared.name),
+              reads: web.text,
+              web: { ...web.library, page },
+            },
+          }),
+          learned,
+        ),
         isSanyAccepted: isAccepted,
         onPrint: (text) => {
           prints.push(text);
@@ -480,15 +488,9 @@ const createRunner = () => {
     }
     const missing = /a fetch of (\S+), which/.exec(reason)?.[1];
     if (process.argv.includes("--show")) console.error(`${id} needs ${missing}`);
-    if (missing === undefined || known.has(missing)) return { kind: "stopped", id, reason };
-    known.add(missing);
-    if (!missing.startsWith("file:") && !learnScript(scripts, missing))
-      return { kind: "stopped", id, reason };
-    if (missing.startsWith("file:")) {
-      const file = missing.slice("file:".length);
-      files.set(file, getProgramFile(file));
-    }
-    return runProgram(id, scripts, files, known, learned);
+    return missing === undefined || known.has(missing)
+      ? { kind: "stopped", id, reason }
+      : { kind: "missing", address: missing, reason };
   };
   return async (id: string) => {
     const scripts = new Map<string, PageResource>();
@@ -517,7 +519,17 @@ const createRunner = () => {
       if (!used.pattern.test(source)) continue;
       for (const script of used.scripts) learnScript(scripts, `node:${script}`);
     }
-    return runProgram(id, scripts, files, known, learned);
+    for (;;) {
+      const run = await tryProgram(id, scripts, files, known, learned);
+      if (run.kind !== "missing") return run;
+      known.add(run.address);
+      if (run.address.startsWith("file:")) {
+        const file = run.address.slice("file:".length);
+        files.set(file, getProgramFile(file));
+      } else if (!learnScript(scripts, run.address)) {
+        return { kind: "stopped", id, reason: run.reason };
+      }
+    }
   };
 };
 
