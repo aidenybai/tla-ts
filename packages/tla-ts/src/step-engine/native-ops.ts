@@ -11149,6 +11149,12 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("BindingValue", ["state", "raw"], "result", (_state: unknown, name: Value) =>
     readModelBinding(unitsToString(name)),
   );
+  const hasRethrow = getTlaDefinition(program, "ModelRethrow@ProgramCode") !== undefined;
+  const rethrowModel = (): Slot => {
+    const rethrow = getFragment(natives, "ModelRethrow@ProgramCode");
+    if (rethrow === null) throw new TlaStepEngineFallback("ModelRethrow that doesn't compile");
+    return runFragment(rethrow, []);
+  };
   const settleModel = (result: Slot): Slot => {
     if (result instanceof NObj && heap().getClass(result.id) === "promise") {
       throw new TlaStepEngineFallback("a model call that returns a promise");
@@ -11156,10 +11162,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
     const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
+    const rethrown = settled === ABRUPT || !hasRethrow ? settled : rethrowModel();
     if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a checked call that exits");
     }
-    return settled === ABRUPT ? ABRUPT : result;
+    return rethrown === ABRUPT ? ABRUPT : result;
   };
   define("SettleModel", ["result"], "result", settleModel);
   define(
