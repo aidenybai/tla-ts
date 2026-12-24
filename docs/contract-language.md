@@ -1,403 +1,269 @@
-# Proposal: a contract language for TypeScript
+# The contract language
 
-Status: proposal. No part of it is implemented. This document describes a language for contracts that TLA-ts can both check and prove, how each construct becomes TLA+, and the order to build it in.
+You write a contract in a `.tla.ts` file next to the TypeScript module it describes. The module doesn't import anything from tla-ts and doesn't change. The contract file imports one name, `TLA`, and tla-ts translates its formulas to TLA+. It never runs them.
 
-The proposal adds one import, `tla/contract`. Its functions are ordinary TypeScript to the editor and the type checker, and TLA-ts reads them as logic. You state what a function needs, what it guarantees and what it leaves alone. You quantify over every integer or every account, and TLA-ts turns each statement into an obligation for Z3, Zenon, Isabelle or LS4.
+The same language also writes a whole TLA+ specification that has no TypeScript module. The [last section](#write-a-specification-without-a-module) covers that.
 
-## What you can state today
+## Write a contract
 
-Today a rule is an exported function that returns a boolean and writes nothing. `src/typescript/proof.ts` calls it an invariant and puts it in `Inv`:
-
-```ts
-let balance = 0;
-let log = 0;
-
-export const withdraw = (amount: number) => {
-  balance -= amount;
-  log += 1;
-};
-
-export const isSolvent = () => balance >= 0;
-```
-
-`prove` fails this program at the step for `withdraw`, because `amount` ranges over every integer. The failure is correct. The problem is that you can't say what you meant, which is that a caller must pass an amount between 1 and the balance. You can only change the code to return early.
-
-A boolean function describes one state of the whole program. These statements need more:
-
-| Statement                                     | Why a boolean function can't state it                                      |
-| --------------------------------------------- | -------------------------------------------------------------------------- |
-| "The caller passes a positive amount"         | It concerns a call, not a state                                            |
-| "The balance drops by `amount`"               | It compares two states and reads a parameter                               |
-| "No other account changes"                    | It needs a list of what the function may write                             |
-| "`sum` is never negative while the loop runs" | It holds in the middle of a function, which no invariant sees              |
-| "Every integer has a larger one"              | JavaScript can loop over a list, but not over every integer                |
-| "The loop ends"                               | It needs a value that gets smaller, not a value that is true               |
-| "Every waiting client is served"              | It concerns a whole run. `check` has tags for this, and `prove` lacks them |
-
-Three results from the current code show the effect. I ran each program through `prove` at the commit before this proposal:
-
-- `withdraw` above fails, and no annotation can fix it.
-- A loop that adds up `invoices: number[]` stops with `TLAPS has no sum over a collection, so write the loop with a literal bound`. `proof-loops.ts` looks for a closed form of the loop, and this loop has none.
-- A function tagged `@eventually` is proved as an invariant. `proof.ts` never reads the tags, so `prove` asks whether the job is done in every state, and fails on the first one.
-
-## Which style to use
-
-I compared four ways to write the same precondition and postcondition.
-
-### JSDoc tags
+This module keeps account balances:
 
 ```ts
-/**
- * @requires amount > 0 && amount <= balance
- * @ensures balance === old(balance) - amount
- */
-export const withdraw = (amount: number) => {
-```
+// ledger.ts
+export type Account = "alice" | "bob" | "carol";
 
-TLA-ts already reads tags such as `@fair` and `@leadsTo`. A tag works well when it is one word. It works badly for a formula: TypeScript doesn't type check a comment, a rename doesn't update it, and TLA-ts would need its own parser and its own error positions.
+export const balances: Record<Account, number> = { alice: 0, bob: 0, carol: 0 };
 
-### TLA+ in a comment or a template string
+export let transfers = 0;
 
-```ts
-tla`withdraw_ensures(amount) == balance' = balance - amount`;
-```
-
-This has all of TLA+, including what TypeScript can't express. It also asks you to know how TLA-ts names a variable and how it represents an array. The names break when you rename a variable. A person who reads only TypeScript can't review it.
-
-### A separate contract object
-
-```ts
-contract(withdraw, { requires: (amount) => amount > 0, ensures: … });
-```
-
-This keeps the contract out of the function, which suits code you don't own. It repeats the parameters, and it has no place for a loop invariant.
-
-### Clauses inside the function
-
-```ts
-export const withdraw = (amount: number) => {
-  requires(() => amount > 0 && amount <= balance);
-  ensures(() => balance === old(balance) - amount);
-```
-
-The parameters and the state are in scope. TypeScript checks the formula, and rename and "go to definition" work. A loop invariant goes in the loop. The program now imports a module, and that module must cost nothing when the program runs.
-
-### Recommendation
-
-Use clauses inside the function for formulas, and keep the JSDoc tags that name one word, such as `@fair`. For a specification that TypeScript can't express, keep `@refines ./Bank.tla`, which points at a TLA+ file. That gives each kind of statement one place:
-
-| Statement                                     | Where it goes                                          |
-| --------------------------------------------- | ------------------------------------------------------ |
-| A rule about one state                        | An exported boolean function, as today                 |
-| A rule about a call, a loop or a write        | A clause from `tla/contract`                           |
-| Fairness of an action, bounds of the search   | A JSDoc tag, as today                                  |
-| A temporal rule about one or two functions    | A JSDoc tag, as today                                  |
-| A temporal rule with nesting or quantifiers   | `property` from `tla/contract`                         |
-| An abstract specification of the whole system | A `.tla` file named by `@refines`, as today in `check` |
-
-Existing files keep working. An exported boolean function stays an invariant.
-
-## The language
-
-### The rules for clauses
-
-Every clause takes an arrow function. The functions in `tla/contract` have empty bodies, so a clause never evaluates its formula when your program runs. `old` and `forall` appear only inside clauses, so they never run either.
-
-A formula is an expression in this subset of TypeScript:
-
-- Literals, parameters, constants and state variables.
-- Property reads, index reads, array and object literals.
-- Arithmetic, comparison, `===`, `!`, `&&`, `||` and the conditional operator.
-- `every`, `some`, `includes`, `has`, `length` and `size`.
-- Calls of functions that write nothing.
-- The functions of `tla/contract` in the next sections.
-
-A formula that writes state, awaits, throws or calls an unknown function is a compile error that names the expression. TLA-ts never drops a clause that it can't translate.
-
-The meaning of a formula is the TLA+ expression it translates to. `proof-translate.ts` already defines that translation for this subset, and `proof-domains.ts` defines the set for each type: `number` is `Int`, `T[]` is `Seq(T)`, and a union of literals is a finite set. The contract language adds operators to that translation and leaves the rest of it as it is.
-
-### Preconditions and postconditions
-
-```ts
-import { ensures, old, requires } from "tla/contract";
-
-export const withdraw = (amount: number) => {
-  requires(() => amount > 0 && amount <= balance);
-  ensures(() => balance === old(balance) - amount);
-  balance -= amount;
-  log += 1;
+export const deposit = (id: Account, amount: number) => {
+  if (amount <= 0) throw new RangeError("A deposit must be positive");
+  balances[id] += amount;
 };
 ```
 
-- `requires(() => P)` states what must be true when the function is called.
-- `ensures(() => Q)` states what is true when it returns. Take a parameter to name the returned value: `ensures((result) => result >= 0)`.
-- `old(e)` is the value of `e` when the function was called.
-
-The parameters in `ensures` have the values the caller passed. A function that assigns to a parameter named in a clause is a compile error.
-
-The clauses become definitions, and `old` becomes the absence of a prime:
-
-```tla
-withdraw_requires(amount) == amount > 0 /\ amount <= balance
-withdraw(amount) ==
-  /\ withdraw_requires(amount)
-  /\ balance' = balance - amount
-  /\ log' = log + 1
-withdraw_ensures(amount) == balance' = balance - amount
-
-THEOREM ASSUME Inv, NEW amount \in Int, withdraw(amount)
-        PROVE  withdraw_ensures(amount)
-```
-
-The proof of `isSolvent` now succeeds, because the action includes its precondition.
-
-An exported action is called by the outside world, so nothing in the file proves its precondition. TLA-ts reports each such precondition as an assumption, as described in [What a proof depends on](#what-a-proof-depends-on). For a call inside the file, the caller must prove it.
-
-### Quantifiers
-
-`forall` and `exists` have two forms:
+The contract file states what the module starts as, what each function does, and what is always true:
 
 ```ts
-forall((id: Account) => balances[id] >= 0);
-forall(orders, (order) => order.total > 0);
-exists((n: number) => n > limit);
+// ledger.tla.ts
+import * as ledger from "./ledger";
+import { TLA } from "tla";
+
+type State = typeof ledger;
+
+export const Init = (state: State) =>
+  TLA.forall(TLA.domain(state.balances), (id) => state.balances[id] === 0) && state.transfers === 0;
+
+export const Deposit = TLA.contract(ledger.deposit, ([id, amount], pre: State, post: State, exit) =>
+  amount > 0
+    ? exit.ok &&
+      TLA.eq(post, { ...pre, balances: { ...pre.balances, [id]: pre.balances[id] + amount } })
+    : !exit.ok && exit.error instanceof RangeError && TLA.eq(post, pre),
+);
+
+export const Solvent = (state: State) =>
+  TLA.forall(TLA.domain(state.balances), (id) => state.balances[id] >= 0);
 ```
 
-The first form takes its domain from the type of the parameter. `number` means every integer. The second form takes the members of an array or a `Set`. They become `\A id \in Account : …` and `\A order \in Range(orders) : …`, and `exists` becomes `\E`.
+Run `tla ledger.tla.ts` to prove it. tla-ts proves that the code of each function meets its contract, and that the contracts keep each invariant. It also runs the module and evaluates the contracts on every step that it reaches.
 
-`check` can't try every integer. It uses the finite set that `check` uses for that type today, which is -3 to 3 for `number`, and it prints that the result covers only that set. `prove` uses the unbounded set.
+## What a contract file contains
 
-`===` on two objects compares identity in JavaScript, and `prove` rejects it today. The module adds `equals(a, b)`, which compares contents and becomes `=` in TLA+.
+| Definition                               | Meaning                                                                     |
+| ---------------------------------------- | --------------------------------------------------------------------------- |
+| `type State` or `interface State`        | The state. Use `typeof module` for the module's exported variables          |
+| `Init`                                   | What the state starts as. tla-ts proves it from the initial values          |
+| `TLA.contract(fn, formula)`              | What one call of an exported function does                                  |
+| An exported formula                      | An invariant, or a property if it has a temporal operator. tla-ts proves it |
+| A formula or a value that isn't exported | A helper for the other formulas                                             |
+| `Fairness`                               | `TLA.WF` and `TLA.SF` of contracts, which liveness properties assume        |
+| `TLA.loopInvariant(fn, formula)`         | A fact about a loop that tla-ts can't infer                                 |
 
-There is no `implies` function. Write `order === null || order.isPaid`. TypeScript narrows `order` across `||`, and it can't do that across the arguments of a function.
+An invariant takes a state, or reads the module directly. `(state: State) => state.count >= 0` and `() => counter.count >= 0` are the same invariant.
 
-### Frame conditions
+## How a contract reads one call
 
-A postcondition says what changed. The reader also has to know what didn't:
+The formula takes `(args, pre, post, exit)`. TypeScript infers `args` and `exit` from the signature of the function.
+
+- **`args`**: the tuple of arguments. Destructure it to name them.
+- **`pre`**: the state before the call. `pre.count` is `count` in TLA+.
+- **`post`**: the state after the call. `post.count` is `count'`.
+- **`exit`**: `{ ok: true, value }` when the function returns, and `{ ok: false, error }` when it throws.
+
+### What didn't change
+
+A contract must say what every variable does. `TLA.eq(post, { ...pre, count: 1 })` sets `count` and becomes `count' = 1 /\ UNCHANGED other`. If a contract leaves a variable open, a caller can't assume anything about it, and an invariant that needs it fails.
+
+### Preconditions
+
+A precondition is a disjunct at the top of the formula that reads neither `post` nor `exit`:
 
 ```ts
-export const transfer = (from: Account, to: Account, amount: number) => {
-  requires(() => from !== to && amount > 0 && balances[from] >= amount);
-  ensures(() => balances[from] === old(balances[from]) - amount);
-  ensures(() => balances[to] === old(balances[to]) + amount);
-  modifies(() => [balances[from], balances[to]]);
-  balances[from] -= amount;
-  balances[to] += amount;
-};
+export const Largest = TLA.contract(
+  subject.largest,
+  ([values], _pre, _post, exit) =>
+    !(values.length > 0) ||
+    (exit.ok &&
+      values.every((value) => value <= exit.value) &&
+      values.some((value) => value === exit.value)),
+);
 ```
 
-`modifies` lists every place the function may write. TLA-ts proves that everything else keeps its value:
+This is the implication `Len(values) > 0 => …`. A function in the module that calls `largest` must prove `values.length > 0`. Nothing in the module proves it for calls from outside, so tla-ts prints `assumed: Every caller of largest establishes values.length > 0`.
 
-```tla
-transfer_modifies(from, to, amount) ==
-  /\ fees' = fees
-  /\ \A id \in Account \ {from, to} : balances'[id] = balances[id]
+### Exceptions
+
+If the function can throw where the contract doesn't mention `exit`, the proof fails with `deposit can throw where its contract doesn't mention exit`. `exit.error instanceof RangeError` compares the class of the error, and is also true for a class that extends `RangeError`.
+
+### Callbacks
+
+In `args`, a callback is the sequence of the calls that the function made to it. Each call is `{ args, exit }`:
+
+```ts
+export const WithLock = TLA.contract(
+  lock.withLock,
+  ([task, attempt], pre: State, post: State, exit) =>
+    pre.isHeld
+      ? !exit.ok && exit.error instanceof lock.LockHeldError && post.isHeld
+      : !post.isHeld && TLA.eq(task, [{ args: [attempt], exit }]),
+);
 ```
 
-The frame condition carries the proof that a caller needs. I wrote this module by hand and proved it with `tla tlapm`. From the two postconditions and the frame condition, `Inv'` proves. When I removed the frame condition, `Inv'` failed, because the postconditions say nothing about the third account.
+The last line says that `withLock` calls `task` once, with `attempt`, and exits the way `task` did. tla-ts proves this for every value that `task` returns and every error that it throws. A function may call its callback at most once.
 
-A function without `modifies` gets the list that `proof.ts` computes today from the assignments it finds. `modifies(() => [])` states that a function writes nothing. `unchanged(place)` is a formula for one place, and means `equals(place, old(place))`.
+### Calls between functions
 
-### Calls use the contract
+When `transfer` calls `withdraw`, tla-ts uses the contract of `withdraw` and doesn't read its body. If the contract of `withdraw` doesn't hold, tla-ts reports `transfer` as `blocked: it relies on withdraw`. A function without a contract has its body followed at the call.
 
-A function with a contract is proved once. At each call, TLA-ts uses the contract and doesn't look at the body:
+### Ghost state
 
-1. The caller proves the precondition.
-2. The places in `modifies` get new, unknown values.
-3. The caller may assume the postcondition about those values.
+A ghost is a field of `State` that the module doesn't export:
 
-Today `proof-translate.ts` copies the body of a function into each caller, and it rejects a function that calls itself. With a contract, a recursive function has a meaning at the call, and the size of a proof doesn't grow with the depth of the calls.
+```ts
+type State = typeof ledger & { readonly held: number };
+```
+
+`Init` gives it a value, and each contract says what it becomes. No code sets a ghost, so a contract that doesn't mention it leaves it open.
 
 ### Loops
 
-A loop needs a statement that is true before and after every iteration, and a value that proves the loop ends:
+tla-ts guesses what a loop keeps true from the loop's condition and the contract. It then proves each guess, and drops the ones it can't prove. The loop in `largest` needs nothing from you. It proves that a loop ends by the distance between the two sides of its condition, so the condition must compare a counter with `<`, `<=`, `>` or `>=`.
+
+A sum needs a formula that is in neither place. State it with `TLA.loopInvariant`:
 
 ```ts
-export const settle = (invoices: number[]) => {
-  let sum = 0;
-  for (let index = 0; index < invoices.length; index++) {
-    invariant(() => index <= invoices.length && sum >= 0);
-    decreases(() => invoices.length - index);
-    if (invoices[index] > 0) sum += invoices[index];
-  }
-  paid = sum;
-};
-```
-
-TLA-ts adds the types of the variables that the loop changes, so you don't write `sum` is an integer. The loop becomes three obligations:
-
-- The invariant holds before the first iteration.
-- If the invariant and the loop's condition hold, one iteration restores the invariant, and `decreases` gets smaller and stays at or above 0.
-- After the loop, the code may use the invariant and the negated condition, and nothing else about the loop.
-
-```tla
-settle(invoices) ==
-  \E index, sum : /\ settle_loop(invoices, index, sum)
-                  /\ ~(index < Len(invoices))
-                  /\ paid' = sum
-```
-
-`prove` rejects this loop today. I wrote the three obligations by hand, and `tla tlapm` proves all of them. When I removed `sum >= 0` from the invariant, the last one failed.
-
-This form of the action allows more results than the code has. A proof about it holds for the code. A failed proof may mean that the invariant is too weak, so the message must say "couldn't prove" and not "violated". A loop without an `invariant` keeps today's treatment, a closed form or an unrolled loop.
-
-### Hints for a prover
-
-`assert(() => P)` inside a function is a step on the way. TLA-ts proves `P` at that point and then uses it for the rest of the function. It becomes a numbered step in the TLA+ proof, so each prover sees two smaller obligations.
-
-### Ghost state and spec functions
-
-Some rules need a value that the program doesn't keep, such as everything that was ever deposited:
-
-```ts
-const deposited = ghost(0);
-
-export const deposit = (amount: number) => {
-  requires(() => amount > 0);
-  ghostly(() => {
-    deposited.value += amount;
-  });
-  balance += amount;
-};
-
-export const isBacked = () => balance <= deposited.value;
-```
-
-A ghost variable becomes a TLA+ variable. Only `ghostly` blocks may write it, and only clauses, invariants and `ghostly` blocks may read it. TLA-ts reports any other read as an error. That rule makes the program behave the same without its ghost code. `ghostly` never calls its function when your program runs.
-
-A spec function defines a value for formulas:
-
-```ts
-const total = spec((amounts: readonly number[]): number => {
-  decreases(() => amounts.length);
-  return amounts.length === 0 ? 0 : amounts[0] + total(amounts.slice(1));
-});
-```
-
-It writes nothing, and `decreases` proves that its recursion ends. It becomes a recursive TLA+ function. tlapm rejects the `RECURSIVE` keyword, so the translation must define the function on a set and generate the proof that the definition holds. This is the part of the proposal I'm least sure of, and I haven't proved an example.
-
-### Temporal properties
-
-The tags cover a rule about one or two functions. `property` covers the rest:
-
-```ts
-export const isServed = property(() =>
-  forall((client: Client) => leadsTo(isWaiting(client), granted === client)),
+TLA.loopInvariant(
+  subject.triangle,
+  (_args, _pre, _post, locals: { total: number; index: number }) =>
+    2 * locals.total === locals.index * (locals.index - 1),
 );
 ```
 
-Each form is one TLA+ operator:
+`locals` names the variables of the function. The formula must hold each time the loop tests its condition. If a function has several loops, write one call for each, in order. When a proof fails, tla-ts prints the facts that it knows about the loop.
 
-| Tag today           | In `property`                     | TLA+         |
-| ------------------- | --------------------------------- | ------------ |
-| An exported boolean | `always(P)`                       | `[]P`        |
-| `@always`           | `always(P)`, where `P` has `old`  | `[][P]_vars` |
-| `@eventually`       | `eventually(P)`                   | `<>P`        |
-| `@alwaysEventually` | `always(eventually(P))`           | `[]<>P`      |
-| `@eventuallyAlways` | `eventually(always(P))`           | `<>[]P`      |
-| `@leadsTo other`    | `leadsTo(P, Q)`                   | `P ~> Q`     |
-| `@fair`             | None. Fairness belongs to actions | `WF_vars(A)` |
-| `@strongFair`       | None                              | `SF_vars(A)` |
+## State liveness
 
-`check` gives these to the liveness checker, as it does for the tags. `prove` needs an argument for why progress happens. For `leadsTo`, that is the fair action that makes the step:
+`Fairness` says which functions keep being called. `TLA.WF(Start)` means that something calls `start` again and again while it can change the state:
 
 ```ts
-/** @fair */
-export const finish = () => {
-  if (status === "running") status = "done";
-};
+export const Fairness = () => TLA.WF(Start) && TLA.WF(Finish);
 
-export const isFinished = property(() =>
-  leadsTo(status === "running", status === "done", { by: finish }),
-);
+export const Finishes = () => TLA.leadsTo(job.status === "running", job.status === "done");
+export const Completes = () => TLA.eventually((state: State) => state.status === "done");
 ```
 
-TLA-ts generates the three premises of TLA+'s WF1 rule, and LS4 joins them:
+Fairness is about callers, not about your code, so tla-ts prints it as an assumption.
 
-```tla
-<1>1. TypeOK /\ status = "running" /\ [Next]_vars => status' = "running" \/ status' = "done"
-<1>2. TypeOK /\ status = "running" /\ <<finish>>_vars => status' = "done"
-<1>3. TypeOK /\ status = "running" => ENABLED <<finish>>_vars
-<1>. QED BY <1>1, <1>2, <1>3, Invariance, PTL DEF Spec
+## How TypeScript becomes TLA+
+
+A formula has the meaning of the TLA+ it becomes. Where JavaScript gives an expression another meaning, tla-ts rejects it and names the form to write.
+
+| TypeScript                           | TLA+                                             |
+| ------------------------------------ | ------------------------------------------------ |
+| `true`, `false`, `"a"`, `12`, `0xff` | `TRUE`, `FALSE`, `"a"`, `12`, `255`              |
+| `a && b`, `a \|\| b`, `!a`           | `a /\ b`, `a \/ b`, `~a`                         |
+| `!a \|\| b`                          | `a => b`                                         |
+| `a === b`, `a !== b` for primitives  | `a = b`, `~(a = b)`                              |
+| `c ? a : b`                          | `IF c THEN a ELSE b`                             |
+| `a + b`, `a - b`, `a * b`, `a ** b`  | `a + b`, `a - b`, `a * b`, `a ^ b`               |
+| `a < b`, `a <= b`, `a > b`, `a >= b` | The same operators, for numbers                  |
+| `const x = e; return f;`             | `LET x == e IN f`                                |
+| `[a, b]`                             | `<<a, b>>`                                       |
+| `xs[i]`                              | `xs[i + 1]`                                      |
+| `xs.length`                          | `Len(xs)`                                        |
+| `[...xs, a]`, `[...xs, ...ys]`       | `Append(xs, a)`, `xs \o ys`                      |
+| `xs.slice(1)`                        | `SubSeq(xs, 2, Len(xs))`                         |
+| `xs.map(f)`                          | `[i \in 1..Len(xs) \|-> f(xs[i])]`               |
+| `xs.filter(f)`                       | `SelectSeq(xs, f)`                               |
+| `xs.every(f)`, `xs.some(f)`          | `\A i \in 1..Len(xs) : …`, `\E i \in …`          |
+| `xs.includes(a)` for primitives      | `\E i \in 1..Len(xs) : xs[i] = a`                |
+| `{ x: a, y: b }`                     | `[x \|-> a, y \|-> b]`                           |
+| `r.x`, `f[k]`                        | `r.x`, `f[k]`                                    |
+| `{ ...f, [k]: e }`                   | `[f EXCEPT ![k] = e]`                            |
+| `post.x`                             | `x'`                                             |
+| `TLA.eq(post.x, pre.x)`              | `UNCHANGED x`                                    |
+| `(x) => e` as an argument            | `LAMBDA x : e`                                   |
+| `const F = (x) => e`                 | `F(x) == e`, with `RECURSIVE` if it calls itself |
+
+These differences decide most of the rejections:
+
+- **Equality**: JavaScript compares objects by reference and TLA+ compares them by value. `===` works on numbers, strings and booleans. Write `TLA.eq(a, b)` for everything else.
+- **Division**: JavaScript's `/` gives a fraction, and `%` can be negative. Write `TLA.div`, `TLA.mod` or `TLA.divide`.
+- **Truth**: TLA+ has no truthy values. `!count` is an error, and so is `count && other`.
+- **Indexes**: an array starts at 0 in both files, and tla-ts adds 1 in TLA+. Negative indexes, `slice(-1)` and `slice(a, b)` are errors. Write `TLA.SubSeq(xs, first, last)`, which counts from 1.
+- **Keys**: `{ ...f, [k]: e }` adds a key in JavaScript, and `EXCEPT` doesn't. tla-ts accepts it when the type shows that `f` has the key.
+- **Missing values**: `xs[9]` of a shorter array is `undefined` in JavaScript and an unspecified value in TLA+. In a contract, tla-ts proves that the index is in range. TLC stops with an error.
+- **Calls**: a formula can call other formulas and `TLA.*`. `Date.now()`, `new`, `await`, `xs.push(1)` and assignments are errors.
+
+## The operators of `TLA`
+
+Each one is the TLA+ operator in the second column. `TLA.contract` and `TLA.loopInvariant` attach a formula to code instead.
+
+| `TLA.*`                                                 | TLA+                                       |
+| ------------------------------------------------------- | ------------------------------------------ |
+| `forall(S, (x) => P)`, `exists(S, (x) => P)`            | `\A x \in S : P`, `\E x \in S : P`         |
+| `forall((x) => P)`, `exists((x) => P)`                  | `\A x : P`, `\E x : P`                     |
+| `choose(S, (x) => P)`, `choose((x) => P)`               | `CHOOSE x \in S : P`, `CHOOSE x : P`       |
+| `eq(a, b)`                                              | `a = b`                                    |
+| `Nat`, `Int`, `Real`, `BOOLEAN`, `STRING`               | The same sets                              |
+| `Set(a, b)`, `range(a, b)`                              | `{a, b}`, `a..b`                           |
+| `Record({ x: S })`, `Tuple(S, T)`                       | `[x : S]`, `S \X T`                        |
+| `Seq(S)`, `Fn(S, T)`                                    | `Seq(S)`, `[S -> T]`                       |
+| `SUBSET(S)`, `UNION(S)`                                 | `SUBSET S`, `UNION S`                      |
+| `isIn(x, S)`, `isSubset(S, T)`                          | `x \in S`, `S \subseteq T`                 |
+| `union(S, T)`, `intersection(S, T)`, `difference(S, T)` | `S \cup T`, `S \cap T`, `S \ T`            |
+| `filter(S, (x) => P)`, `map(S, (x) => e)`               | `{x \in S : P}`, `{e : x \in S}`           |
+| `Cardinality(S)`, `IsFiniteSet(S)`                      | The same operators                         |
+| `mapsTo(S, (x) => e)`, `apply(f, x)`                    | `[x \in S \|-> e]`, `f[x]`                 |
+| `domain(f)`                                             | `DOMAIN f`, which starts at 0 for an array |
+| `except(f, x, e)`                                       | `[f EXCEPT ![x] = e]`                      |
+| `SubSeq(xs, m, n)`                                      | `SubSeq(xs, m, n)`                         |
+| `div(a, b)`, `mod(a, b)`, `divide(a, b)`                | `a \div b`, `a % b`, `a / b`               |
+| `enabled((post) => A)`                                  | `ENABLED A`                                |
+| `always(P)`, `always(A, v)`                             | `[]P`, `[][A]_v`                           |
+| `eventually(P)`, `eventually(A, v)`                     | `<>P`, `<><<A>>_v`                         |
+| `leadsTo(P, Q)`                                         | `P ~> Q`                                   |
+| `WF(A, v)`, `SF(A, v)`                                  | `WF_v(A)`, `SF_v(A)`                       |
+| `whilePlus(F, G)`                                       | `F -+-> G`                                 |
+| `cdot(A, B)`                                            | `A \cdot B`                                |
+| `EE((hidden: { x: T }) => F)`, `AA(…)`                  | `\EE x : F`, `\AA x : F`                   |
+| `INSTANCE(Module, { N: e })`                            | `INSTANCE Module WITH N <- e`              |
+| `assume(F)`, `theorem(F)`, `label("P", F)`              | `ASSUME F`, `THEOREM F`, `P:: F`           |
+
+A set carries the TypeScript type of its elements, so `(n) => …` in `TLA.forall(TLA.Nat, (n) => …)` takes a number. `v` is the whole state unless you pass a function of the state.
+
+A contract can't use temporal operators, `enabled`, `EE`, `AA`, `INSTANCE`, `Real` or `divide`, because it describes one call. Use them in properties and specifications.
+
+## Write a specification without a module
+
+A `.tla.ts` file without `TLA.contract` is a TLA+ module. An action takes `(pre, post)`, a constant is a `declare const`, and `import` stands for `EXTENDS` or `INSTANCE`:
+
+```ts
+// DieHard.tla.ts
+export interface State {
+  readonly big: number;
+  readonly small: number;
+}
+
+export const FillSmallJug = (pre: State, post: State) => post.small === 3 && post.big === pre.big;
 ```
 
-I wrote this proof by hand. `tla tlapm` and TLAPS 1.6.0-pre both prove its 16 obligations, with SMT for the first two steps and LS4 for the last. A rule that needs many steps of progress takes a `decreases` option, which becomes a proof by induction over that value.
+Run `tla DieHard.tla.ts` to check it. tla-ts writes the TLA+ module and checks it with `DieHard.cfg`, as TLC does. A trace names the lines of the generated module, not of the `.tla.ts` file.
 
-### How this connects to TLA+
+## What you can't write
 
-Every construct is a TLA+ expression, so the generated module is one you can read, and TLAPS can prove it without TLA-ts. Two paths connect a program to a specification that you write in TLA+:
+- **Proofs**: the language has no `BY` or `QED`. Write the proof in a `.tla` file that extends the generated module.
+- **Selectors**: TLA+ can name a part of a formula, as `F!1` or by its label. Give the part a name of its own.
+- **Your own infix symbols**: TLA+ can define `a \prec b`. Write a function with a name.
+- **TLC's operators with effects**: `Print`, `TLCGet`, `TLCSet`, `RandomElement` and `JavaTime` have no form here, because they aren't mathematics.
 
-- `@refines ./Bank.tla` works in `check` today. For `prove`, it becomes two obligations: each initial state maps to an initial state of `Bank`, and each step maps to a step of `Bank` or to no change.
-- `prove(options)` takes a `.tla` module. A project can keep its hard theorems there, and use TypeScript for the rest.
+## What a proof assumes
 
-## What a proof depends on
+tla-ts prints each assumption that applies to the module:
 
-A proof is worth as much as the statements it takes for granted. The language keeps that list short and always reports it:
+- Numbers are integers, and no result passes 2^53.
+- Only the module's exported functions change its state.
+- Every caller from outside establishes each precondition.
+- Something keeps calling each function that `Fairness` names.
 
-- **Exported preconditions**: the outside world must meet them.
-- **Trusted contracts**: `trusted()` in a function marks a contract whose body TLA-ts doesn't prove, such as a wrapper around `fetch`.
-- **Types**: an exported action receives values of its declared types.
-
-`ProveResult` gets a field named `assumptions` that lists each one with its position in the source.
-
-A precondition that nothing can meet makes every postcondition true. For each `requires`, TLA-ts asks the first backend to prove `FALSE` from `Inv` and the precondition. If it succeeds, the run fails with "no call can meet this precondition". A solver that doesn't answer isn't proof that the precondition is possible, so `check` also reports an action that no explored state enables.
-
-Reading `xs[10]` from a shorter array gives an unspecified value in TLA+ and `undefined` in JavaScript. A formula that reads an index gets one more obligation, that the index is in range at that point.
-
-## What each clause does in `check` and `prove`
-
-| Clause      | In `check`                                                                    | In `prove`                                                           |
-| ----------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `requires`  | An exported action skips the call. An internal call that fails is a violation | A fact in the function. An obligation at each internal call          |
-| `ensures`   | A violation if false when the function returns                                | An obligation in the function. A fact after each call                |
-| `modifies`  | A violation if another place changed                                          | An obligation in the function. The other places keep values at calls |
-| `invariant` | A violation at the iteration that breaks it                                   | Two obligations, and a fact after the loop                           |
-| `decreases` | A violation if it doesn't get smaller, or is below 0                          | Part of the obligation for one iteration                             |
-| `assert`    | A violation if false                                                          | An obligation, then a fact                                           |
-| `property`  | A temporal property for the liveness checker                                  | An invariance or a WF1 proof                                         |
-
-`check` finds the counterexample, and `prove` covers the values that `check` can't try. Running `check` first is the faster way to find a wrong contract, because it prints a trace.
-
-A failed obligation names the clause and its position in the TypeScript file. The message could read:
-
-```text
-bank.ts:9:3 couldn't prove ensures: balances[to] === old(balances[to]) + amount
-  smt timed out after 5 s, zenon exited with code 12, isabelle exited with code 1
-```
-
-## Where the code goes
-
-- `src/contract.ts` holds the functions that `tla/contract` exports. They have types and empty bodies.
-- `src/typescript/contracts.ts` reads the clauses from the TypeScript syntax tree and returns a list of values with a `kind`. It rejects a clause in the wrong place. `check` and `prove` both use it, so a clause has one meaning.
-- `src/typescript/spec/frame.ts` and `model.ts` turn the list into invariants, action properties and assertions for `check`.
-- `src/typescript/proof.ts` turns the list into definitions and proof steps. `proof-translate.ts` gets the new operators, and `proof-loops.ts` gets the loop rule.
-- `src/obligations` and `src/prover` don't change. A contract is ordinary TLA+ when it reaches them, so every backend works from the first phase.
-
-[#2402](https://github.com/aidenybai/tla-ts/pull/2402) replaces `proof.ts` with a proof about the module that `compile` gives to `check`. The list of clauses doesn't depend on either translator. If that pull request merges first, its step generator takes the place of `proof.ts` above.
-
-## The order to build it
-
-Each phase works without the next one. Each one ends with programs that must prove, and the same programs with a bug that must fail.
-
-1. **Tags in `prove`.** Read the tags that `prove` ignores today. Prove `@always` as a step property, and report `@eventually`, `@leadsTo` and the others as unsupported. This fixes the wrong reading of `@eventually` before any new syntax exists.
-2. **Preconditions and postconditions.** Add `requires`, `ensures`, `old`, `forall`, `exists` and `equals` on exported actions, in `check` and `prove`, with the `assumptions` field and the test for a precondition that nothing meets. `withdraw` must prove.
-3. **Frames and calls.** Add `modifies`, `unchanged` and `trusted`, and use contracts at calls. `transfer` must prove, and must fail if it also writes `fees`.
-4. **Loops.** Add `invariant`, `decreases` and `assert`. `settle` must prove, and must fail without `sum >= 0`.
-5. **Ghost state and spec functions.** Add `ghost`, `ghostly` and `spec`. A ledger must prove that the balances add up to a constant.
-6. **Liveness and refinement.** Add `property`, prove `leadsTo` with a fair action, and prove `@refines`.
-
-Phases 2 to 4 cover the gap in the review. Phases 5 and 6 each depend on an open problem: recursive functions in tlapm, and the choice of the action that makes progress.
-
-## Decisions for the reviewer
-
-- **The skipped call.** `check` skips a call of an exported action whose precondition is false. The alternative is to report a violation, which would make every precondition fail, because `check` tries every value of the type. The risk is a precondition that hides a bug, and the reported assumptions are the answer to it.
-- **The import.** `tla/contract` makes `tla` a runtime dependency of the code that uses it. A build step that removes the clauses would avoid that. I'd measure the cost of the empty calls first.
-
-## What this leaves out
-
-- **Async functions.** A clause on an async function needs a rule for what other actions may do at each `await`. This proposal accepts clauses only on functions that run without a break.
-- **Exceptions.** `prove` rejects a function that throws. A clause for the state after an exception can come later.
-- **Fractions.** `number` stays `Int` in `prove`, which rejects a fraction today.
-- **Triggers.** SMT solvers let you name the terms that activate a quantifier. The tlapm encoding has none, and `assert` covers part of the need.
-
-The core idea is that a contract is TLA+ written in TypeScript. TypeScript checks its names and types, TLA+ gives it a meaning, and an installed solver proves it. A boolean function stays the way to state a rule about one state, and it stops being the only way to state a rule.
+tla-ts doesn't prove async functions, a callback that a loop calls, state in a `Map` or a `Set`, or liveness of a module with a callback. It rejects each of them with an error.
