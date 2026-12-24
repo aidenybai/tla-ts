@@ -5551,6 +5551,41 @@ export const small = () => count < 2;
       ]);
     });
 
+    it("calls functions declared inside a function", async () => {
+      await expectNative(
+        `
+          let queue: { id: number; isDone: boolean }[] = [];
+          let depth = 0;
+          const outer = (value: number) => value + 5;
+          const countDown = function outer(value: number): number {
+            return value <= 0 ? 0 : outer(value - 1);
+          };
+          export const add = (id: 1 | 2) => {
+            const isMine = (item: { id: number }) => item.id === id;
+            if (!queue.some(isMine)) queue.push({ id, isDone: false });
+          };
+          export const finish = (id: 1 | 2) => {
+            bump();
+            const mark = (item: { id: number; isDone: boolean }) => {
+              if (item.id === id) item.isDone = !item.isDone;
+            };
+            for (const item of queue) mark(item);
+            function bump() {
+              depth = (depth + 1) % 3;
+            }
+          };
+          export const measure = (id: 1 | 2) => {
+            const walk = (value: number): number => (value === 0 ? id : walk(value - 1));
+            depth = walk(queue.length);
+          };
+          export const reset = () => {
+            depth = countDown(2) + outer(1) - 6;
+          };
+        `,
+        ["add(id)", "finish(id)", "measure(id)"],
+      );
+    });
+
     it("changes a draft before it stores it, and after", async () => {
       await expectNative(
         `
