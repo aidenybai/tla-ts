@@ -8133,6 +8133,34 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "[e \\in {1, 2} |-> {<<1>>, 0}][5]",
+      "In applying the function\n[e \\in {1, 2} |-> <expression line 5, col 32 to line 5, col 41 of module M>],\nthe first argument is:\n5\nwhich is not in its domain.\n",
+    ],
+    [
+      "[e, g \\in {1} |-> {<<1>>, 0}][5]",
+      "In applying the function\n[e \\in {1} |-> <expression line 5, col 32 to line 5, col 41 of module M>],\nthe argument list is:\n5\nwhich does not match its formal parameter.\n",
+    ],
+    [
+      "<<[e \\in {3, 4} |-> {<<1>>, 0}]>>[5]",
+      "Attempted to access index 5 of tuple\n<<[e \\in {3, 4} |-> <expression line 5, col 34 to line 5, col 43 of module M>]>>\nwhich is out of bounds.",
+    ],
+    [
+      "[e \\in {3} |-> [g \\in {3} |-> {<<1>>, 0}]][5]",
+      "In applying the function\n(3 :> [g \\in {3} |-> <expression line 5, col 44 to line 5, col 53 of module M>]),\nthe first argument is:\n5\nwhich is not in its domain.\n",
+    ],
+  ])(
+    "shows the lazy form of a function whose values can't be printed in the error of %s, without the text TLC leaves before it",
+    async (value, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(`${UNEXPECTED_EXCEPTION}${message}`);
+    },
+  );
+
+  it.each([
+    [
       "{{<<1>>, 0}}.q",
       [
         "Line 5, column 9 to line 5, column 27 in M",
