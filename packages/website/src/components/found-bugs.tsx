@@ -143,7 +143,7 @@ export const BugDetails = (props: BugProps) => (
           <Table.Cell label="Patch">
             <FixLink bug={props.bug} />
           </Table.Cell>
-          <Table.Cell label="Found by">
+          <Table.Cell label="Found by" className="sm:whitespace-nowrap">
             <FinderLink finder={props.bug.finder} />
           </Table.Cell>
         </Table.Row>
