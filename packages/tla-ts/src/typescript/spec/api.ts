@@ -53,6 +53,7 @@ interface JsTlaCompiled extends CompiledSpec {
 interface ProgramSources {
   library?: Library;
   system?: ProgramSystem;
+  isLoopNative?: boolean;
 }
 
 export const compileJsTla = (
@@ -67,7 +68,12 @@ export const compileJsTla = (
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model =
     getScriptEntry(sourceFile) ??
-    compileModelToJsTla(options.source, fileName, runtime, { library, system, heldExports });
+    compileModelToJsTla(options.source, fileName, runtime, {
+      library,
+      system,
+      heldExports,
+      isLoopNative: sources.isLoopNative,
+    });
   const isScriptFile = model.isScript;
   const spec = isScriptFile
     ? compileToJsTla(options.source, fileName, runtime, {
