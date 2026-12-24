@@ -11,8 +11,8 @@ interface Invariant {
 }
 
 export interface Induction {
-  isProved: (claim: Term) => boolean;
-  isStepProved: (path: string, claim: Term) => boolean;
+  isProved: (claim: Term) => Promise<boolean>;
+  isStepProved: (path: string, claim: Term) => Promise<boolean>;
 }
 
 const MOST_ROUNDS = 3;
@@ -32,21 +32,32 @@ const joinPairs = (pairs: readonly (readonly [Term, Term])[]) => {
   return new Map(Array.from(parents.keys(), (term) => [term, find(term)]));
 };
 
-export const createInduction = (
+const filterProved = async <Candidate>(
+  candidates: readonly Candidate[],
+  isProved: (candidate: Candidate) => Promise<boolean>,
+) => {
+  const proved: Candidate[] = [];
+  for (const candidate of candidates) if (await isProved(candidate)) proved.push(candidate);
+  return proved;
+};
+
+export const createInduction = async (
   terms: Terms,
   loops: readonly LoopRecord[],
   input: Input,
   roots: readonly Term[],
   solve: Solve,
-): Induction => {
+): Promise<Induction> => {
   const paths = [...new Set(loops.map((loop) => loop.path))];
   const samples = sampleLoops(loops, input, roots);
   const ZERO = terms.literal("Num", 0);
   const implies = (test: Term, claim: Term) => terms.not(terms.and(test, terms.not(claim)));
 
-  const isImpossible = (claims: readonly Term[]) =>
-    claims.includes(terms.FALSE) ||
-    solve(claims.filter((claim) => claim !== terms.TRUE)).kind === "impossible";
+  const isImpossible = async (claims: readonly Term[]) => {
+    if (claims.includes(terms.FALSE)) return true;
+    const answer = await solve(claims.filter((claim) => claim !== terms.TRUE));
+    return answer.kind === "impossible";
+  };
 
   const keepSampled = <Candidate>(
     path: string,
@@ -100,7 +111,7 @@ export const createInduction = (
   let finalSame: ReadonlyMap<Term, Term> = new Map();
   let finalFacts: readonly Term[] = [];
 
-  const findInvariant = (path: string): Invariant => {
+  const findInvariant = async (path: string): Promise<Invariant> => {
     const variables = loops
       .filter((loop) => loop.path === path)
       .flatMap((loop) => loop.variables)
@@ -116,14 +127,17 @@ export const createInduction = (
       isImpossible([...outer, terms.not(terms.substitute(claim, toInitial))]);
     const getEquality = (pair: readonly [LoopVariable, LoopVariable]) =>
       terms.apply("equal", pair[0].current, pair[1].current);
-    let pairs = keepSampled(path, getPairs(variables), getEquality).filter((pair) =>
+    let pairs = await filterProved(keepSampled(path, getPairs(variables), getEquality), (pair) =>
       isTrueAtStart(getEquality(pair)),
     );
     const getSame = () =>
       joinPairs(pairs.map((pair) => [pair[0].current, pair[1].current] as const));
     const guesses = new Set(guessFacts(variables));
     guesses.delete(terms.TRUE);
-    let facts = keepSampled(path, [...guesses], (fact) => fact).filter(isTrueAtStart);
+    let facts = await filterProved(
+      keepSampled(path, [...guesses], (fact) => fact),
+      isTrueAtStart,
+    );
     for (;;) {
       const same = getSame();
       const kept = [...new Set(facts.map((fact) => terms.substitute(fact, same)))];
@@ -137,13 +151,13 @@ export const createInduction = (
       const answer =
         goals.length === 0
           ? { kind: "impossible" as const }
-          : solve([...held, terms.not(terms.and(...goals))]);
+          : await solve([...held, terms.not(terms.and(...goals))]);
       const broken = new Set(
         answer.kind === "possible" ? findBroken(held, goals, answer.assignment) : [],
       );
       if (answer.kind !== "impossible" && broken.size === 0) {
         for (const goal of goals) {
-          if (!isImpossible([...held, terms.not(goal)])) broken.add(goal);
+          if (!(await isImpossible([...held, terms.not(goal)]))) broken.add(goal);
         }
       }
       if (broken.size === 0) return { same, facts: kept };
@@ -161,7 +175,7 @@ export const createInduction = (
   for (let round = 0; round < MOST_ROUNDS; round++) {
     const known = finalSame.size + finalFacts.length;
     for (const path of paths) {
-      invariants.set(path, findInvariant(path));
+      invariants.set(path, await findInvariant(path));
       const found = [...invariants.values()];
       finalSame = new Map(
         found.flatMap((invariant) =>

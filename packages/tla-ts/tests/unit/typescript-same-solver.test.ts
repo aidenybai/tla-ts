@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vite-plus/test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
+import { TlaComparisonError } from "../../src/errors";
 import { createSolver } from "../../src/typescript/same/solve";
 import {
   createTerms,
@@ -9,6 +13,8 @@ import {
   type Sort,
   type Term,
 } from "../../src/typescript/same/terms";
+import { ANSWERS_WITHOUT_PROOF } from "./same-solver-answers";
+import { createSameHarness } from "./same-harness";
 
 const NUMBERS = [
   0,
@@ -202,11 +208,30 @@ const getSort = (constant: Constant, operator: Operator): Sort =>
         ? "Int"
         : "Num";
 
+const startSolver = (workLimit: number) => {
+  const solver = createSolver(workLimit, "can't compare");
+  onTestFinished(solver.close);
+  return solver.solve;
+};
+
+const setFakeZ3 = (script: string | undefined) => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-same-z3-"));
+  const originalPath = process.env.PATH;
+  onTestFinished(() => {
+    process.env.PATH = originalPath;
+    rmSync(directory, { recursive: true });
+  });
+  process.env.PATH = directory;
+  if (script === undefined) return;
+  writeFileSync(join(directory, "z3"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  process.env.PATH = [directory, "/usr/bin", "/bin"].join(delimiter);
+};
+
 describe("the operators as the solver knows them", () => {
   for (const checked of CHECKED) {
-    it(`${checked.operator} gives what JavaScript gives`, () => {
+    it(`${checked.operator} gives what JavaScript gives`, async () => {
       const terms = createTerms();
-      const solve = createSolver(20_000_000);
+      const solve = startSolver(20_000_000);
       const given: ReturnType<typeof terms.createSymbol>[] = [];
       const results = checked.inputs.map((input) => {
         const symbols = input.map(() => terms.createSymbol(checked.sort));
@@ -222,12 +247,14 @@ describe("the operators as the solver knows them", () => {
       const bound = given.map((symbol, index) =>
         terms.apply("equal", symbol, terms.literal(checked.sort, constants[index])),
       );
-      expect(solve(bound).kind).toBe("possible");
-      expect(solve([...bound, terms.not(terms.and(...results))]).kind).toBe("impossible");
+      expect(await solve(bound)).toMatchObject({ kind: "possible" });
+      expect(await solve([...bound, terms.not(terms.and(...results))])).toEqual({
+        kind: "impossible",
+      });
     });
   }
 
-  it("gives up after the same amount of work every time", () => {
+  it("gives up after the same amount of work every time", async () => {
     const terms = createTerms();
     const [left, right, last] = [1, 2, 3].map(() => terms.createSymbol("Num"));
     const claim = terms.not(
@@ -240,8 +267,9 @@ describe("the operators as the solver knows them", () => {
     const open = terms.not(
       terms.apply("equal", terms.apply("divide", left, right), terms.apply("divide", right, last)),
     );
-    expect(createSolver(1000)([claim]).kind).toBe("impossible");
-    expect([1, 2].map(() => createSolver(1000)([open]).kind)).toEqual(["unknown", "unknown"]);
+    expect(await startSolver(1000)([claim])).toEqual({ kind: "impossible" });
+    expect(await startSolver(1000)([open])).toEqual({ kind: "unknown" });
+    expect(await startSolver(1000)([open])).toEqual({ kind: "unknown" });
   });
 
   it("simplifies terms without changing their values", () => {
@@ -329,5 +357,65 @@ describe("the operators as the solver knows them", () => {
       const values = evaluateTerms(ordered, picked);
       for (const entry of traced) expect(values.get(entry.term)).toBe(entry.compute(picked));
     }
+  });
+});
+
+describe("answers from Z3 that prove nothing", () => {
+  const ask = () => {
+    const terms = createTerms();
+    return startSolver(1000)([terms.createSymbol("Bool")]);
+  };
+
+  for (const answer of ANSWERS_WITHOUT_PROOF) {
+    it(answer.title, async () => {
+      setFakeZ3(answer.script);
+      await expect(ask()).rejects.toThrow(TlaComparisonError);
+      await expect(ask()).rejects.toThrow(`can't compare: ${answer.reason}`);
+    });
+  }
+
+  it("unknown", async () => {
+    setFakeZ3("echo unknown; echo '(:rlimit 1)'");
+    expect(await ask()).toEqual({ kind: "unknown" });
+  });
+
+  it("a Z3 that isn't installed", async () => {
+    setFakeZ3(undefined);
+    await expect(ask()).rejects.toThrow(
+      "can't compare: Z3 is not installed. Get it from https://github.com/Z3Prover/z3/releases and put it on the PATH.",
+    );
+  });
+
+  it("a Z3 that can't start", async () => {
+    setFakeZ3(undefined);
+    writeFileSync(join(process.env.PATH ?? "", "z3"), "#!/no-such-shell\n", { mode: 0o755 });
+    await expect(ask()).rejects.toThrow("can't compare: it can't run Z3");
+  });
+});
+
+describe("functions that need a proof", () => {
+  const harness = createSameHarness();
+  const source = `
+    export const first = (value: number) => value * 2;
+    export const second = (value: number) => value + value;`;
+
+  it("are the same once Z3 proves it", async () => {
+    expect(await harness.compare(source, "first", "second")).toMatchObject({ kind: "same" });
+  });
+
+  it("aren't different where Z3 gives an input that shows no difference", async () => {
+    setFakeZ3(
+      `echo sat; echo '(:rlimit 1)'; for file; do :; done; sed -n 's/^(get-value (\\(.*\\)))$/((\\1 (_ NaN 11 53)))/p' "$file"`,
+    );
+    await expect(harness.compare(source, "first", "second")).rejects.toThrow(
+      "it found no proof and no input where they differ",
+    );
+  });
+
+  it("aren't the same where Z3 is missing", async () => {
+    setFakeZ3(undefined);
+    await expect(harness.compare(source, "first", "second")).rejects.toThrow(
+      "tla-ts can't compare first and second: Z3 is not installed.",
+    );
   });
 });

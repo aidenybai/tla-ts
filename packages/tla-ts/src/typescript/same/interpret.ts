@@ -6,13 +6,7 @@ import type { Loops } from "./loops";
 import { joinStates, type Machine } from "./machine";
 import { createOperators } from "./operators";
 import type { Term } from "./terms";
-import {
-  getSymbol,
-  isAssignment,
-  isExported,
-  isOnlyRead,
-  isReassigned,
-} from "./top-level";
+import { getSymbol, isAssignment, isExported, isOnlyRead, isReassigned } from "./top-level";
 import { chooseValue, type HeapObject, type Property, type Scope, type Value } from "./values";
 
 const Kind = ts.SyntaxKind;

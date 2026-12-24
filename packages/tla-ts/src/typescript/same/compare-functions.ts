@@ -208,7 +208,7 @@ const formatInput = (translation: Translation, assignment: Assignment) => {
   return translation.input.given.map((value) => formatLiteral(getObject(value))).join(", ");
 };
 
-const prove = (pair: FunctionPair, translation: Translation, solve: Solve) => {
+const prove = async (pair: FunctionPair, translation: Translation, solve: Solve) => {
   const terms = translation.terms;
   const comparison = translation.comparison;
   const roots = [
@@ -218,32 +218,38 @@ const prove = (pair: FunctionPair, translation: Translation, solve: Solve) => {
       loop.variables.flatMap((variable) => [variable.initial, variable.next]),
     ),
   ];
-  const induction = createInduction(terms, translation.loops, translation.input, roots, solve);
+  const induction = await createInduction(
+    terms,
+    translation.loops,
+    translation.input,
+    roots,
+    solve,
+  );
   for (const gap of translation.gaps) {
     const claim = terms.not(gap.guard);
     const isAvoided =
       gap.loopPath === undefined
-        ? induction.isProved(claim)
-        : induction.isStepProved(gap.loopPath, claim);
+        ? await induction.isProved(claim)
+        : await induction.isStepProved(gap.loopPath, claim);
     if (!isAvoided) return new TlaComparisonError(`${pair.subject}: ${gap.reason}`, gap.node);
   }
-  const isProved =
-    induction.isProved(comparison.same) &&
-    comparison.steps.every((step) =>
-      induction.isStepProved(step.path, terms.not(terms.and(step.guard, terms.not(step.claim)))),
-    );
-  return isProved
-    ? undefined
-    : new TlaComparisonError(`${pair.subject}: it found no proof and no input where they differ`);
+  const failure = new TlaComparisonError(
+    `${pair.subject}: it found no proof and no input where they differ`,
+  );
+  if (!(await induction.isProved(comparison.same))) return failure;
+  for (const step of comparison.steps) {
+    const claim = terms.not(terms.and(step.guard, terms.not(step.claim)));
+    if (!(await induction.isStepProved(step.path, claim))) return failure;
+  }
+  return undefined;
 };
 
-export const compareFunctions = async (
+const comparePair = async (
   left: FunctionReference,
   right: FunctionReference,
-  workLimit = DEFAULT_WORK_LIMIT,
+  pair: FunctionPair,
+  solve: Solve,
 ): Promise<FunctionComparison> => {
-  const pair = getPair(left, right, `tla-ts can't compare ${left.label} and ${right.label}`);
-  const solve = createSolver(workLimit);
   const names = pair.parameters.map((parameter) => parameter.node.name.getText());
 
   const confirm = async (translation: Translation, assignment: Assignment) => {
@@ -274,16 +280,16 @@ export const compareFunctions = async (
     if (found !== undefined) return confirm(translation, found);
   }
 
-  const proveWith = (lengths: Lengths) => {
+  const proveWith = async (lengths: Lengths) => {
     try {
       const translation = translate(pair, lengths);
-      return { translation, failure: prove(pair, translation, solve) };
+      return { translation, failure: await prove(pair, translation, solve) };
     } catch (error) {
       if (error instanceof TlaComparisonError) return { translation: undefined, failure: error };
       throw error;
     }
   };
-  const unknown = proveWith({ kind: "unknown" });
+  const unknown = await proveWith({ kind: "unknown" });
   if (unknown.translation !== undefined && unknown.failure === undefined) {
     return { kind: "same", assumptions: unknown.translation.machine.assumptions };
   }
@@ -294,19 +300,36 @@ export const compareFunctions = async (
   for (let most = 0; most <= (hasArrays ? MOST_ELEMENTS : 0); most++) {
     const translation = translate(pair, { kind: "bounded", most });
     const conditions = translation.input.conditions;
-    const answer = solve([...conditions, translation.terms.not(getClaim(translation))]);
+    const answer = await solve([...conditions, translation.terms.not(getClaim(translation))]);
     if (answer.kind === "possible") {
       const isReal = evaluateTerms(getSubterms([getClaim(translation)]), answer.assignment);
       if (isReal.get(getClaim(translation)) === false) {
         return confirm(translation, answer.assignment);
       }
     }
-    isBoundedProved &&=
-      answer.kind === "impossible" &&
-      translation.gaps.every((gap) => solve([...conditions, gap.guard]).kind === "impossible");
+    isBoundedProved &&= answer.kind === "impossible";
+    for (const gap of translation.gaps) {
+      if (!isBoundedProved) break;
+      const reached = await solve([...conditions, gap.guard]);
+      isBoundedProved = reached.kind === "impossible";
+    }
   }
   if (!isBoundedProved && unknown.failure !== undefined) throw unknown.failure;
   throw new TlaComparisonError(
     `tla-ts can't tell whether ${left.label} and ${right.label} are the same: they do the same for every array of up to ${MOST_ELEMENTS} elements, but it found no proof for longer ones`,
   );
+};
+
+export const compareFunctions = async (
+  left: FunctionReference,
+  right: FunctionReference,
+  workLimit = DEFAULT_WORK_LIMIT,
+): Promise<FunctionComparison> => {
+  const pair = getPair(left, right, `tla-ts can't compare ${left.label} and ${right.label}`);
+  const solver = createSolver(workLimit, pair.subject);
+  try {
+    return await comparePair(left, right, pair, solver.solve);
+  } finally {
+    solver.close();
+  }
 };

@@ -1,6 +1,9 @@
-import { TlaInvariantError } from "../../errors";
+import { TlaComparisonError, TlaInvariantError, TlaProverError } from "../../errors";
 import { getPresent } from "../../get-present";
-import { runSmtlibScript } from "../../prover/smt/solver/smtlib-script";
+import { getMissingMessage } from "../../prover/backends";
+import { findSolvers } from "../../prover/find-solvers";
+import { openWorkspace, runPipeline } from "../../prover/run-process";
+import { describeFailure, getCommands } from "../../prover/solve";
 import {
   evaluateTerms,
   formatScript,
@@ -17,9 +20,11 @@ export type Answer =
   | { kind: "possible"; assignment: Assignment }
   | { kind: "unknown" };
 
-export type Solve = (claims: readonly Term[]) => Answer;
+export type Solve = (claims: readonly Term[]) => Promise<Answer>;
 
 export const DEFAULT_WORK_LIMIT = 20_000_000;
+
+const STATUS = /^(sat|unsat|unknown)\r?\n\(:rlimit (\d+)\)\r?\n/;
 
 const readFloat = (text: string) => {
   if (text.includes("NaN")) return NaN;
@@ -54,30 +59,9 @@ const readConstant = (term: Term, text: string): Constant =>
             String.fromCharCode(Number.parseInt(digits, 16)),
           );
 
-const runQuery = (
-  claims: readonly Term[],
-  terms: readonly Term[],
-  limit: number,
-  isExact: boolean,
-): { answer: Answer; work: number } => {
-  const symbols = terms.filter((term) => term.kind === "symbol");
-  const printed: string[] = [];
-  const script = [
-    "(set-option :encoding bmp)",
-    `(set-option :rlimit ${limit})`,
-    formatScript(terms, isExact),
-    ...claims.map((claim) => `(assert ${getName(claim)})`),
-    "(check-sat)",
-    "(get-info :rlimit)",
-    ...symbols.map((symbol) => `(get-value (${getName(symbol)}))`),
-  ].join("\n");
-  runSmtlibScript(script, { timeLimitMs: Infinity }, (line) => printed.push(line));
-  const status = printed[0];
-  if (status !== "unsat" && status !== "sat") return { answer: { kind: "unknown" }, work: limit };
-  const work = Number(getPresent(/^\(:rlimit (\d+)\)$/.exec(printed[1]))[1]);
-  if (status === "unsat") return { answer: { kind: "impossible" }, work };
-  const values = printed.slice(2).join("\n").split(/^\(\(/m).slice(1);
-  const assignment = new Map(
+const readAssignment = (output: string, symbols: readonly Term[]) => {
+  const values = output.split(/^\(\(/m).slice(1);
+  return new Map(
     symbols.map((symbol, index) => {
       const text = getPresent(values[index])
         .trimEnd()
@@ -85,21 +69,67 @@ const runQuery = (
       return [symbol, readConstant(symbol, text)];
     }),
   );
-  return { answer: { kind: "possible", assignment }, work };
 };
 
-export const createSolver = (workLimit: number): Solve => {
+export const createSolver = (workLimit: number, subject: string) => {
   let workLeft = workLimit;
-  const run = (claims: readonly Term[], terms: readonly Term[], isExact: boolean): Answer => {
-    if (workLeft <= 0) return { kind: "unknown" };
-    const result = runQuery(claims, terms, workLeft, isExact);
-    workLeft -= result.work;
-    return result.answer;
+  const z3 = findSolvers(process.env).z3;
+  const workspace = openWorkspace(undefined);
+
+  const runZ3 = async (script: string, isReadingValues: boolean) => {
+    if (z3.kind === "missing") {
+      throw new TlaComparisonError(`${subject}: ${getMissingMessage("z3")}`);
+    }
+    const commands = getCommands(z3, workspace.writeFile("query.smt2", script));
+    const result = await runPipeline(commands, { signal: workspace.signal }).catch(
+      (error: unknown) => {
+        if (!(error instanceof TlaProverError)) throw error;
+        throw new TlaComparisonError(`${subject}: it can't run Z3: ${error.message}`);
+      },
+    );
+    const found = STATUS.exec(result.output);
+    if (result.ending !== "complete" || result.failure !== undefined || found === null) {
+      throw new TlaComparisonError(
+        `${subject}: Z3 ${result.failure === undefined ? "stopped before the end of its answer" : describeFailure(result)}`,
+      );
+    }
+    const rest = result.output.slice(found[0].length);
+    if (!isReadingValues && rest !== "") {
+      throw new TlaComparisonError(`${subject}: Z3 wrote more than its answer`);
+    }
+    return { status: found[1], work: Number(found[2]), rest };
   };
-  return (claims) => {
+
+  const run = async (
+    claims: readonly Term[],
+    terms: readonly Term[],
+    isExact: boolean,
+  ): Promise<Answer> => {
+    if (workLeft <= 0) return { kind: "unknown" };
+    const script = [
+      "(set-option :encoding bmp)",
+      `(set-option :rlimit ${workLeft})`,
+      formatScript(terms, isExact),
+      ...claims.map((claim) => `(assert ${getName(claim)})`),
+      "(check-sat)",
+      "(get-info :rlimit)\n",
+    ].join("\n");
+    const checked = await runZ3(script, false);
+    workLeft -= checked.work;
+    if (checked.status === "unsat") return { kind: "impossible" };
+    if (checked.status === "unknown") return { kind: "unknown" };
+    const symbols = terms.filter((term) => term.kind === "symbol");
+    const reads = symbols.map((symbol) => `(get-value (${getName(symbol)}))\n`);
+    const valued = await runZ3(script + reads.join(""), true);
+    return valued.status === "sat"
+      ? { kind: "possible", assignment: readAssignment(valued.rest, symbols) }
+      : { kind: "unknown" };
+  };
+
+  const solve: Solve = async (claims) => {
     const terms = getSubterms(claims);
     if (hasCostlyTerms(terms)) {
-      const answer = run(claims, terms, false);
+      const answer = await run(claims, terms, false);
       if (answer.kind === "impossible") return answer;
       if (answer.kind === "possible") {
         const values = evaluateTerms(terms, answer.assignment);
@@ -108,4 +138,6 @@ export const createSolver = (workLimit: number): Solve => {
     }
     return run(claims, terms, true);
   };
+
+  return { solve, close: workspace.close };
 };
