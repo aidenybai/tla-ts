@@ -109,6 +109,29 @@ const hasChoice = (shape: Shape): boolean =>
   shape.kind === "choice" ||
   (shape.kind === "record" && shape.fields.some((field) => hasChoice(field.shape)));
 
+export interface Scalar {
+  term: string;
+  keys: readonly string[];
+}
+
+/** Lists the parts of a shape whose value TLA+ writes as the program does. */
+export const listScalars = (
+  shape: Shape,
+  term: string,
+  keys: readonly string[] = [],
+): Scalar[] => {
+  if (shape.kind === "record") {
+    return shape.fields.flatMap((field) =>
+      listScalars(field.shape, `${term}.${field.name}`, [...keys, field.name]),
+    );
+  }
+  const isScalar =
+    shape.kind === "primitive" ||
+    (shape.kind === "choice" &&
+      getCodes(shape).every((code, index) => code === shape.members[index].value));
+  return isScalar ? [{ term, keys }] : [];
+};
+
 const getField = (origin: Origin, name: string): Origin => ({
   owner: origin.owner,
   path: `${origin.path}.${name}`,
