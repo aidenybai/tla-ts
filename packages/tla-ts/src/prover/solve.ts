@@ -18,7 +18,7 @@ interface SolveRequest {
   file: string;
   text: string;
   timeLimitMs: number;
-  isIsolated: boolean;
+  rlimit: number | undefined;
   signal: AbortSignal;
 }
 
@@ -37,7 +37,7 @@ const getCommands = (launch: SolverLaunch, path: string): Command[] =>
       }));
 
 const getSession = (request: SolveRequest): Command | undefined => {
-  if (request.launch.kind === "shell" || request.isIsolated) return undefined;
+  if (request.launch.kind === "shell") return undefined;
   const args = SOLVERS[request.launch.solver].sessionArguments;
   return args && { path: request.launch.paths[0], args };
 };
@@ -69,7 +69,7 @@ export const startSolving = (options: SolvingOptions) => {
           getCommands(request.launch, workspace.writeFile(request.file, request.text)),
           processOptions,
         )
-      : askPool(session, request.text.replace(/\(exit\)\n$/, ""), processOptions);
+      : askPool(session, request.rlimit, request.text.replace(/\(exit\)\n$/, ""), processOptions);
   };
   const solve = async (request: SolveRequest): Promise<Decision> => {
     const result = await run(request);
