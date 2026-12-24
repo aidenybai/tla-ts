@@ -286712,7 +286712,7 @@ index e10ecfa9c..9aa3f6757 100644
     expected: false,
     invariant: "releasesJob",
     property:
-      "`interruptWorkers` interrupts two workers on SQLite, the second after each number of steps from 1,990 to 2,049. `releasesJob` requires each job to be handled or delivered again. It also requires a delivery after an interrupt.",
+      "`interruptWorkers` interrupts two workers on SQLite, the second after each number of steps from 2,010 to 2,039. It repeats this with 1 to 4 pauses after the job arrives. `releasesJob` requires each job to be handled or delivered again. It also requires a delivery after an interrupt.",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ isStuck = FALSE
@@ -286746,14 +286746,14 @@ const layer = PersistedQueue.layer.pipe(
   ),
   Layer.provide(SqliteClient.layer({ filename: ":memory:" })),
 );
-const interruptTake = Effect.fnUntraced(function* (steps) {
+const interruptTake = Effect.fnUntraced(function* (pauses, steps) {
   const queue = yield* PersistedQueue.make({ name: "jobs", schema: Schema.String });
   let isHandled = false;
   const take = queue.take(() => Effect.sync(() => (isHandled = true)));
   const first = yield* Effect.forkChild(take);
   yield* Effect.sleep(1);
   yield* queue.offer("job");
-  yield* Effect.yieldNow;
+  for (let pause = 0; pause < pauses; pause++) yield* Effect.yieldNow;
   const second = yield* Effect.forkChild(
     Effect.gen(function* () {
       for (let step = 0; step < steps; step++) yield* Effect.sync(() => step);
@@ -286769,8 +286769,10 @@ const interruptTake = Effect.fnUntraced(function* (steps) {
 }, Effect.provide(layer));
 
 const outcomes = new Set();
-for (let steps = 1990; steps < 2050 && !outcomes.has("lost"); steps++) {
-  outcomes.add(await Effect.runPromise(interruptTake(steps)));
+for (let pauses = 1; pauses <= 4; pauses++) {
+  for (let steps = 2010; steps < 2040 && !outcomes.has("lost"); steps++) {
+    outcomes.add(await Effect.runPromise(interruptTake(pauses, steps)));
+  }
 }
 console.log(
   JSON.stringify({ isStuck: outcomes.has("lost"), keepsOthers: outcomes.has("redelivered") }),
