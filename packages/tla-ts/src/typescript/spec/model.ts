@@ -169,7 +169,7 @@ DriverCall(s, helper, args) ==
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) ==
   LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
-${getClockRuns("ActionCall(t, call.name, call.args)", "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
+${getClockRuns("IF call = <<>> THEN ApplyTo(RunProgram, t) ELSE ActionCall(t, call.name, call.args)", "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -232,7 +232,8 @@ HeapKept(before, h, mark, Kept(_, _)) ==
        h.pages[p] = before.pages[p]
        \/ \A i \in 1..(IF p * HeapPageSize > mark THEN mark - (p - 1) * HeapPageSize ELSE HeapPageSize) : Kept(before.pages[p][i], h.pages[p][i])
 \* Whether a check's call left the object o, which existed before it, as it was, or only added
-\* entries to a WeakMap or a WeakSet under keys that it made, objects above mark.
+\* entries to a WeakMap or a WeakSet under keys that it made, objects above mark, or only wrote
+\* RegExp's last match, which no model reads, as ModelCallBuiltin stops there.
 WeakKept(o, after, mark) ==
   \/ o = after
   \/ /\ o.class = "weakMap"
@@ -243,6 +244,9 @@ WeakKept(o, after, mark) ==
      /\ [after EXCEPT !.slots.weakSetData = o.slots.weakSetData] = o
      /\ o.slots.weakSetData \subseteq after.slots.weakSetData
      /\ \A k \in after.slots.weakSetData \ o.slots.weakSetData : IsObject(k) /\ k.id > mark
+  \/ /\ o.class = "builtin"
+     /\ o.slots.id = <<"RegExp", "constructor">>
+     /\ [after EXCEPT !.slots.data = o.slots.data] = o
 \* Whether a check's call, from s to t, left every object, environment and other part of the state
 \* that existed as it started as it was, but for the entries WeakKept allows: what it made is then
 \* reachable from nothing that existed, so no check or later call can read what it wrote.
@@ -3132,6 +3136,13 @@ const planModel = (
     .join("")}{}`;
   const isLoadingInstance =
     lowered !== undefined && loweredInstance !== undefined && choose.length > 0;
+  const initialSet = [
+    // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
+    thrownInstances.length === 0
+      ? "InitialSet == ApplyTo(InitialStates, InitialState)"
+      : 'InitialOutcomes == ApplyTo(InitialStates, InitialState)\nConstructedFaults == {o \\in InitialOutcomes : "fault" \\in DOMAIN o}\nInitialSet == InitialOutcomes \\ ConstructedFaults',
+    `Init == ${variable} \\in InitialSet${idleInit}`,
+  ];
   const getLoadedChoice = () =>
     `LET s0 == a[1]${choose
       .map(
@@ -3140,24 +3151,21 @@ const planModel = (
       )
       .join("")}${
       choose.length === 0
-        ? "\n      s == ModelLoad(s0)"
-        : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      s == ModelLoad(g.s)`
+        ? "\n      runs == ModelLoads(s0)"
+        : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      runs == ModelLoads(g.s)`
     }`;
   const initialSteps = [
-    `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n     ELSE {${isLoadingInstance ? "ChosenModel" : "StepEnd"}(s)}`,
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {${isLoadingInstance ? "ChosenModel" : "StepEnd"}(s)}`,
+    `InitialChoice(a) ==\n  ${getLoadedChoice()}\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
     ...(isLoadingInstance
       ? [
-          `LoadChosen(a) ==\n  ${getLoadedChoice()}\n  IN s`,
+          `LoadChosen(a) ==\n  ${getLoadedChoice()}\n  IN runs`,
           `ChosenArguments == {<<${choose.map((choice) => choice.bound).join(", ")}>> : ${choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
-          `ChosenRun(s) == IF \\A arguments \\in ChosenArguments : IsExiting(ApplyTo(LoadChosen, <<s>> \\o arguments)) THEN LowerStop("a class whose every constructor call throws") ELSE ApplyTo(LoadChosen, <<s>> \\o CHOOSE arguments \\in ChosenArguments : ~IsExiting(ApplyTo(LoadChosen, <<s>> \\o arguments)))`,
+          `ChosenRun(s) == IF \\A arguments \\in ChosenArguments : \\A run \\in ApplyTo(LoadChosen, <<s>> \\o arguments) : IsExiting(run) THEN LowerStop("a class whose every constructor call throws") ELSE CHOOSE run \\in ApplyTo(LoadChosen, <<s>> \\o CHOOSE arguments \\in ChosenArguments : \\E run \\in ApplyTo(LoadChosen, <<s>> \\o arguments) : ~IsExiting(run)) : ~IsExiting(run)`,
         ]
       : []),
-    // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
-    thrownInstances.length === 0
-      ? "InitialSet == ApplyTo(InitialStates, InitialState)"
-      : 'InitialOutcomes == ApplyTo(InitialStates, InitialState)\nConstructedFaults == {o \\in InitialOutcomes : "fault" \\in DOMAIN o}\nInitialSet == InitialOutcomes \\ ConstructedFaults',
-    `Init == ${variable} \\in InitialSet${idleInit}`,
+    ...initialSet,
   ];
   const mounts = [...today.components].map((name) => {
     const definition = definitions.get(name);
@@ -3240,7 +3248,7 @@ const planModel = (
           "ASSUME ModuleRuns",
         ]
       : lowered !== undefined && !isLoadingInstance
-        ? [...loweredInitialSteps, ...initialSteps.slice(2)]
+        ? [...loweredInitialSteps, ...initialSet]
         : isMounting
           ? [
               ...resolvedInitialSteps.slice(0, -1),
@@ -3428,8 +3436,11 @@ const planModel = (
     ];
     const modelLoad = [
       ...(options.isService === true
-        ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)"]
-        : ["ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s"]),
+        ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)", "ModelLoads(s) == {ModelLoad(s)}"]
+        : [
+            "ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s",
+            "ModelLoads(s) == {Completed(r).s : r \\in ClockRuns(<<>>, s)}",
+          ]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
     ];
     const modelStartState =
