@@ -6752,14 +6752,19 @@ export const compileToJsTla = (
     ...(program.evals === undefined && !isRunningAgents && !isWeb ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined
       ? []
-      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned, isWeb)),
+      : getEvalDefinitions(
+          program.evals.entries,
+          program.evals.functions,
+          learned,
+          model.web?.page,
+        )),
     ...(isRunningAgents || isWeb
       ? getAgentDefinitions(
           model.web === undefined
             ? program.agents
             : getInlineEntries(model.web.page, program.agents),
           learned,
-          isWeb,
+          model.web?.page,
         )
       : []),
     ...(model.web === undefined ? [] : getPageDefinitions(model.web.page, program.agents)),
@@ -7592,6 +7597,9 @@ export const compileToJsTla = (
           "CONSTANT BottomFrames <- WebBottomFrames",
           `CONSTANT WalkUnshown <- ${model.web?.page.node === undefined ? "Web" : "Node"}WalkUnshown`,
           "CONSTANT UnknownStackName <- WebUnknownStackName",
+          ...(viewed.has("UnsureConstructorName")
+            ? ["CONSTANT UnsureConstructorName <- WebUnsureConstructorName"]
+            : []),
           ...(viewed.has("StackHeader") ? ["CONSTANT StackHeader <- WebStackHeader"] : []),
         ]
       : []),

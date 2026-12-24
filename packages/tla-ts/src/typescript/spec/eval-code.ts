@@ -4,6 +4,7 @@ import { applyFunction, getNormalizedSetElements, type Value } from "../../value
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
 import { getUnitsOf, getUnitsText } from "./units";
+import type { Page } from "./page";
 
 const SK = ts.SyntaxKind;
 const forEachChild = ts.forEachChild;
@@ -714,11 +715,24 @@ export const LEARN_EVAL: CodeDefinition = {
   text: "LearnEval(key, message) == Assert(FALSE, message)",
 };
 
+export const getRefusalText = (page: Page, source: string, isModule: boolean) => {
+  const refusal = page.getRefusal?.(source, isModule);
+  return refusal === undefined
+    ? "Absent"
+    : `[message |-> ${getUnitsOf(refusal.message)}, place |-> ${refusal.place === undefined ? "Absent" : `[line |-> ${refusal.place.line}, column |-> ${refusal.place.column}, end |-> ${refusal.place.end}]`}]`;
+};
+
+const getRefused = (page: Page | undefined, source: string, isModule: boolean) =>
+  page === undefined
+    ? "[ok |-> FALSE]"
+    : `[ok |-> FALSE, refusal |-> ${getRefusalText(page, source, isModule)}]`;
+
 export const getAgentDefinitions = (
   agents: readonly AgentEntry[],
   learned: readonly LearnedSource[],
-  isPage: boolean,
+  page: Page | undefined,
 ): CodeDefinition[] => {
+  const isPage = page !== undefined;
   const compiled = agents.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
   const scripts = compiled.filter((entry) => !entry.isModule);
   const modules = compiled.filter((entry) => entry.isModule);
@@ -729,7 +743,7 @@ export const getAgentDefinitions = (
       ? []
       : `(${getAgentKey(entry)} :> ${
           entry.kind === "rejected"
-            ? "[ok |-> FALSE]"
+            ? getRefused(page, entry.source, entry.isModule)
             : `[ok |-> TRUE, code |-> ${(entry.isModule ? modules : scripts).indexOf(entry) + 1}]`
         })`,
   );
@@ -754,7 +768,7 @@ export const getAgentDefinitions = (
       text: `AgentScript(s, source) ==
   LET key == [goal |-> "agent", source |-> source] IN
   IF key \\notin DOMAIN AgentParses THEN ${getAgentMiss("$262.agent.start")}
-  ELSE IF ~AgentParses[key].ok THEN ThrowError(s, "SyntaxError")
+  ELSE IF ~AgentParses[key].ok THEN ${isPage ? "RefuseSource(s, AgentParses[key], <<>>)" : `ThrowError(s, "SyntaxError")`}
   ELSE AgentRun(s, AgentParses[key].code)`,
     },
     ...(isPage
@@ -765,7 +779,7 @@ export const getAgentDefinitions = (
             text: `PageParseScript(s, source) ==
   LET key == [goal |-> "agent", source |-> source] IN
   IF key \\notin DOMAIN AgentParses THEN ${getAgentMiss("a script")}
-  ELSE IF ~AgentParses[key].ok THEN ThrowError(s, "SyntaxError") ELSE Ok(s, Undefined)`,
+  ELSE IF ~AgentParses[key].ok THEN RefuseSource(s, AgentParses[key], <<>>) ELSE Ok(s, Undefined)`,
           },
           {
             name: "PageModuleNode",
@@ -787,7 +801,7 @@ export const getAgentDefinitions = (
             text: `PageParseModule(s, source) ==
   LET key == [goal |-> "module", source |-> source] IN
   IF key \\notin DOMAIN AgentParses THEN ${getAgentMiss("a module script")}
-  ELSE IF ~AgentParses[key].ok THEN ThrowError(s, "SyntaxError")
+  ELSE IF ~AgentParses[key].ok THEN RefuseSource(s, AgentParses[key], <<>>)
   ELSE Ok(s, PageModuleNode(AgentParses[key].code))`,
           },
         ]
@@ -832,8 +846,9 @@ export const getEvalDefinitions = (
   entries: readonly EvalEntry[],
   functions: readonly FunctionEntry[],
   learned: readonly LearnedSource[],
-  isPage: boolean,
+  page: Page | undefined,
 ): CodeDefinition[] => {
+  const isPage = page !== undefined;
   const known = isPage ? "(IF direct THEN WebKnowDirect(s, ctx) ELSE WebKnowCode(s))" : "s";
   const state = isPage ? "given" : "s";
   const getCheck = (check: string) =>
@@ -853,7 +868,11 @@ export const getEvalDefinitions = (
       ? []
       : `(${getFunctionKey(entry.key)} :> ${
           entry.kind === "rejected"
-            ? "[ok |-> FALSE]"
+            ? getRefused(
+                page,
+                `(function anonymous(${entry.key.params}\n) {\n${entry.key.body}\n})`,
+                false,
+              )
             : `[ok |-> TRUE, production |-> "${entry.production}", code |-> ${compiledFunctions.indexOf(entry) + 1}]`
         })`,
   );
@@ -862,7 +881,7 @@ export const getEvalDefinitions = (
       ? []
       : `(${getKey(entry.key)} :> ${
           entry.kind === "rejected"
-            ? "[ok |-> FALSE]"
+            ? getRefused(page, entry.key.source, false)
             : `[ok |-> TRUE, strict |-> ${getBool(entry.isStrict)}, hasBody |-> ${getBool(entry.hasBody)}, containsArguments |-> ${getBool(entry.containsArguments)}, code |-> ${compiled.indexOf(entry) + 1}]`
         })`,
   );
@@ -901,7 +920,7 @@ export const getEvalDefinitions = (
     learned,
   )}
   ELSE LET parsed == EvalParses[key] IN
-  IF ~parsed.ok THEN ThrowError(s, "SyntaxError")
+  IF ~parsed.ok THEN ${isPage ? "RefuseSource(s, parsed, IF direct THEN WebState(s).evalSite ELSE <<>>)" : `ThrowError(s, "SyntaxError")`}
   ELSE IF ~parsed.hasBody THEN Ok(s, Undefined)
   ELSE IF inFunction /\\ fn.initializerName # Empty /\\ parsed.containsArguments THEN ThrowError(s, "SyntaxError")
   ELSE
@@ -951,7 +970,7 @@ export const getEvalDefinitions = (
     learned,
   )}
   ELSE LET parsed == FunctionParses[key] IN
-  IF ~parsed.ok THEN ThrowError(body.s, "SyntaxError") ELSE
+  IF ~parsed.ok THEN ${isPage ? "RefuseSource(body.s, parsed, <<>>)" : `ThrowError(body.s, "SyntaxError")`} ELSE
   LET fallback == CASE kind = "normal" -> "FunctionPrototype"
                     [] kind = "generator" -> "GeneratorFunctionPrototype"
                     [] kind = "async" -> "AsyncFunctionPrototype"

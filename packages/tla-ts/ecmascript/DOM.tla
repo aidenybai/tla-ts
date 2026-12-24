@@ -1538,6 +1538,7 @@ RECURSIVE WebRunTasks(_)
 RECURSIVE WebBottomFrames(_, _, _, _)
 RECURSIVE WebWalkUnshown(_, _, _, _, _)
 RECURSIVE WebUnknownStackName(_)
+RECURSIVE WebUnsureConstructorName(_, _, _, _)
 RECURSIVE WebStackHeader(_, _, _)
 RECURSIVE WebRunJob(_, _)
 RECURSIVE WebCustomState(_, _)
@@ -7927,7 +7928,7 @@ RECURSIVE ScriptOwner(_, _)
 RECURSIVE ScriptCaller(_, _)
 RECURSIVE ScriptSite(_, _)
 RECURSIVE WebKnowCode(_)
-RECURSIVE WebEvalFrom(_, _)
+RECURSIVE WebEvalFrom(_, _, _)
 RECURSIVE WebKnowDirect(_, _)
 RECURSIVE ScriptHost(_, _, _)
 RECURSIVE ScriptIsLoose(_)
@@ -31488,7 +31489,7 @@ UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLi
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
   [grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, evalSite |-> <<>>, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 WebPageStart ==
@@ -46188,6 +46189,7 @@ WebRunTasks(s) ==
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, pos, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
+WebUnsureConstructorName(s, o, a, b) == IF "madeBy" \in DOMAIN O(s, o).slots THEN b ELSE a
 WebStackHeader(s, error, t) ==
   LET Write(there) ==
         LET prepare == Get(there, Intrinsic(there, "Error"), SV("prepareStackTrace")) IN
@@ -72939,7 +72941,7 @@ WebKnowCode(s) ==
       scripts == WebState(s).scripts
       host == CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key] [] OTHER -> ScriptHostOf(s, WebState(s).script)
   IN SetWebState(s, [parsed |-> (s.evalCount + 1 :> host) @@ WebState(s).parsed])
-WebEvalFrom(r, file) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file])]
+WebEvalFrom(r, file, site) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file, evalSite |-> site])]
 WebKnowDirect(s, ctx) == SetWebState(s, [parsed |-> (s.evalCount + 1 :> ScriptHost(s, ctx, WebState(s).evalFile)) @@ WebState(s).parsed])
 ScriptHost(s, ctx, file) ==
   LET owner == ScriptOwner(s, ctx.lex)

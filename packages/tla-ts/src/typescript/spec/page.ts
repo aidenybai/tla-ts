@@ -1,6 +1,6 @@
 import { parseCommonJs } from "./cjs-lexer";
 import type { CodeDefinition } from "./code-tree";
-import type { AgentEntry, LearnedSource } from "./eval-code";
+import { getRefusalText, type AgentEntry, type LearnedSource } from "./eval-code";
 import { getUnitsOf } from "./units";
 
 export interface PageResource {
@@ -35,6 +35,18 @@ export interface NodeProgram {
   lazyRoot?: string;
 }
 
+interface SourcePlace {
+  line: number;
+  column: number;
+  end: number;
+}
+
+/** An engine's error for a source, with the place where the engine tells it. */
+export interface SourceRefusal {
+  message: string;
+  place: SourcePlace | undefined;
+}
+
 export interface Page {
   url: string;
   /** The page's media type, text/html by default. */
@@ -49,6 +61,8 @@ export interface Page {
   server?: readonly CodeDefinition[];
   /** What the messages of the engine's own errors read as, without which a page stops where it reads one. */
   hostMessage?: string;
+  /** The engine's own error for a source that it refuses, without which a page stops where it reads the message. */
+  getRefusal?: (source: string, isModule: boolean) => SourceRefusal | undefined;
   /** When the page opens, in ms since 1970, after which only its timers move its clock. Without it a page stops where it reads a date. */
   timeOrigin?: number;
   /** A seed from 1 to 2147483646 for random values, without which a page stops where it reads one. */
@@ -230,7 +244,7 @@ export const getPageDefinitions = (
       entry?.kind === "compiled"
         ? `${entry.name}(WebKnowScript(s, ${entry.fileId}))`
         : entry?.kind === "rejected"
-          ? `ThrowError(s, "SyntaxError")`
+          ? `RefuseSource(s, [refusal |-> ${getRefusalText(page, script.source, false)}], <<>>)`
           : `Assert(FALSE, "tla-ts can't parse a script of this page")`
     }`;
   });

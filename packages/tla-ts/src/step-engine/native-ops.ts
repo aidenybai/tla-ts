@@ -132,7 +132,7 @@ import {
   type NativeValue,
   type NKey,
 } from "./native-values";
-import { createTypedArrays } from "./typed-arrays";
+import { createTypedArrays, NBuffer } from "./typed-arrays";
 
 type Result = NativeValue | typeof ABRUPT;
 
@@ -637,6 +637,12 @@ const isShownStackBuiltin = (builtin: string, method: string): boolean => {
       return method === "forEach";
     case "Object":
       return STACK_SHOWN_OBJECT_METHODS.has(method);
+    case "Global":
+      return method === "eval";
+    case "Function":
+      return method === "constructor";
+    case "Generator":
+      return method === "generator" || method === "async" || method === "asyncGenerator";
     default:
       return false;
   }
@@ -6265,6 +6271,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const bufSlots = heap().getSlots(first.id);
       if (getFieldOf(bufSlots, FIELD_DETACHED) === true) return NONE;
+      if (!(bufSlots instanceof NBuffer) && getField(bufSlots, FIELDS.owner) !== undefined) {
+        return NONE;
+      }
       const bufLen = getNumber(getFieldOf(getFieldOf(bufSlots, FIELDS.data), FIELDS.size));
       if (offset > bufLen) return NONE;
       const isFixed = isEmptyModel(getFieldOf(bufSlots, FIELD_MAX));

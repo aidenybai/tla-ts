@@ -2905,6 +2905,7 @@ export const specialize = (
                   ? apply("WebEvalFrom", [
                       "a",
                       numeral(getFileId(currentSourceFile ?? node.getSourceFile())),
+                      site,
                     ])
                   : "a",
                 "ctx",

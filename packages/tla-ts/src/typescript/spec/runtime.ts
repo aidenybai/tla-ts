@@ -118,6 +118,13 @@ const DEFINITIONS = [
   LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
+  `RefuseSource(s, parsed, site) ==
+  LET refusal == parsed.refusal
+      f == Intrinsic(s, "SyntaxError")
+      made == Construct(s, f, <<Str(refusal.message)>>, f)
+      trace == O(made.s, Val(made)).slots.trace
+      from == IF site = <<>> THEN trace ELSE [at |-> site, callers |-> trace.callers.next] @@ trace
+  IN IF refusal = Absent THEN ThrowError(s, "SyntaxError") ELSE ThrowValue(SetSlots(made.s, Val(made), [refusal |-> refusal, trace |-> from]), Val(made))`,
   `CallDepthLimit == 0`,
   `HasCallers(callers, count) == count = 0 \\/ (callers # Null /\\ HasCallers(callers.next, count - 1))`,
   `IsTooDeep(s) == CallDepthLimit # 0 /\\ HasCallers(s.callers, CallDepthLimit)`,
@@ -1556,6 +1563,7 @@ const STACK_DEFINITIONS = [
   {<<"String", "replace">>, <<"String", "replaceAll">>, <<"String", "constructor">>, <<"Number", "constructor">>,
    <<"JSON", "parse">>, <<"JSON", "stringify">>, <<"Promise", "constructor">>, <<"Promise", "resolve">>,
    <<"Map", "forEach">>, <<"Set", "forEach">>, <<"Map", "groupBy">>,
+   <<"Global", "eval">>, <<"Function", "constructor">>, <<"Generator", "generator">>, <<"Generator", "async">>, <<"Generator", "asyncGenerator">>,
    <<"Object", "assign">>, <<"Object", "keys">>, <<"Object", "fromEntries">>, <<"Object", "groupBy">>}`,
   // The methods of a generator that run its body, whose frame V8 shows above theirs.
   `GeneratorResumes == {<<"Generator", "next">>, <<"Generator", "return">>, <<"Generator", "throw">>}`,
@@ -1720,7 +1728,8 @@ const STACK_DEFINITIONS = [
   `ConstructorName(s, o) ==
   LET a == ChainConstructorName(s, o, o)
       b == MapConstructorName(s, o)
-  IN IF b = <<>> \\/ b = a THEN a ELSE UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
+  IN IF b = <<>> \\/ b = a THEN a ELSE UnsureConstructorName(s, o, a, b)`,
+  `UnsureConstructorName(s, o, a, b) == UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
   `MapConstructorName(s, o) ==
   LET obj == O(s, o) IN
   CASE "madeBy" \\in DOMAIN obj.slots -> IF SfiNameOf(s, obj.slots.madeBy) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.madeBy)

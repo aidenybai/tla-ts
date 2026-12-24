@@ -269,6 +269,8 @@ WebRunTasks(s) ==
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, pos, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
+\* V8 takes the function that made an object, where new.target was that function, and else what the chain says (GetConstructorHelper, js-objects.cc).
+WebUnsureConstructorName(s, o, a, b) == IF "madeBy" \in DOMAIN O(s, o).slots THEN b ELSE a
 \* The first line of a stack, which the realm that made the error writes.
 WebStackHeader(s, error, t) ==
   LET Write(there) ==
