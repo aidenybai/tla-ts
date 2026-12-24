@@ -4779,7 +4779,11 @@ export const getSubsetBaseSize = (
   if (typeof base === "object" && base.kind === "Function" && base.functionClass !== "record") {
     forgetWrittenOrder(base);
   }
-  return getCardinality(base, version, charges);
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const size = getCardinality(base, version, charges);
+  sets?.pop();
+  return size;
 };
 
 // TLC's SubsetValue#elements sizes S before it converts it.
@@ -5268,12 +5272,18 @@ const convertSet = (
   return set;
 };
 
-// TLC's toSetEnum frames S \cup T, S \cap T, S \ T and UNION S only as their elements() opens them.
-const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
-  if (typeof value === "object" && (value.kind === "SetOperation" || value.kind === "Union")) {
+// TLC's toSetEnum frames a set only as its elements() opens it, which for [S -> T] sorts S.
+export const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
+  if (
+    typeof value === "object" &&
+    (value.kind === "SetOperation" ||
+      value.kind === "Union" ||
+      value.kind === "RecordSet" ||
+      value.kind === "ProductSet")
+  ) {
     return setTrace.sets !== undefined && !value.enumerated
-      ? convertSet(value, value, true)
-      : toFiniteSet(value);
+      ? convertSet(value, value, true, isSortedRead)
+      : toFiniteSet(value, isSortedRead);
   }
   return toFiniteSet(value, isSortedRead);
 };
