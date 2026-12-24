@@ -279525,21 +279525,21 @@ const STUDIES_59: NpmStudy[] = [
     example:
       "A teacher tracks the last two quiz scores with a [rolling average](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/indicators/src/statistics/MovingAverage.ts#L3-L8). The teacher calls [the clear method](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/core/src/WindowSeries.ts#L5-L14) between terms. The [window store](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/core/src/WindowSeriesStore.ts#L49-L53) removes the old score of 80. The window now holds only 90 and 100, but the reported average exceeds both scores.",
     cause:
-      "The inherited `clear()` empties the buffer and resets the count. Only `reset()` clears the running sum, so the next average divides 270 by 2. The patch moves the sum reset into a `clear()` override that also clears the buffer. Both methods then start a fresh window.",
+      "The inherited `clear()` empties the buffer but leaves 80 in the running sum. The next two scores bring the sum to 270, so the average is 135. The patch clears the sum with the buffer and counts each score once whether the caller uses `add()` or `update()`.",
     action: "clearWindow()",
     observation: "result",
     actual: "135",
     expected: "95",
     invariant: "averageUsesCurrentWindow",
     property:
-      "`clearWindow` calls `clear()` and `resetWindow` calls `reset()` between the two terms. Both actions read `average` after the same two new scores. `averageUsesCurrentWindow` requires 95 in both cases.",
+      "`clearWindow` and `resetWindow` start a new window with `clear()` and `reset()` respectively. Both record 90 and 100 with `update()`. In `mixedScores`, the first 90 is cleared. The next two scores arrive through `add()` and `update()`. The old sum happened to offset the missing addition. `averageUsesCurrentWindow` requires 95 in all three cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clearWindow>\n/\\ tested = TRUE\n/\\ result = "135"\n/\\ expected = "95"',
     states: 2,
     model:
-      'import { MovingAverage } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clearWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.clear();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const resetWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.reset();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const averageUsesCurrentWindow = () => !tested || result === expected;\n',
+      'import { MovingAverage } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clearWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.clear();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const resetWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.reset();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const mixedScores = () => {\n  const scores = new MovingAverage(2);\n  scores.update(90);\n  scores.clear();\n  scores.add(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const averageUsesCurrentWindow = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/packages/indicators/src/statistics/MovingAverage.ts b/packages/indicators/src/statistics/MovingAverage.ts\nindex 060325d..4605098 100644\n--- a/packages/indicators/src/statistics/MovingAverage.ts\n+++ b/packages/indicators/src/statistics/MovingAverage.ts\n@@ -18,6 +18,10 @@ export class MovingAverage extends WindowSeriesStore {\n \n   reset(): void {\n     this.clear();\n+  }\n+\n+  override clear(): void {\n+    super.clear();\n     this.sum = 0;\n   }\n \n",
+      "diff --git a/packages/indicators/src/statistics/MovingAverage.ts b/packages/indicators/src/statistics/MovingAverage.ts\n--- a/packages/indicators/src/statistics/MovingAverage.ts\n+++ b/packages/indicators/src/statistics/MovingAverage.ts\n@@ -13,11 +13,19 @@\n \n   update(value: number): void {\n     this.add(value);\n+  }\n+\n+  override add(value: number): void {\n+    super.add(value);\n     this.sum += value;\n   }\n \n   reset(): void {\n     this.clear();\n+  }\n+\n+  override clear(): void {\n+    super.clear();\n     this.sum = 0;\n   }\n \n",
   },
   {
     name: "@rc-component/pagination",
@@ -280540,21 +280540,21 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "To mix equal amounts of black and white light, use the [documented gamma of 2.2](https://github.com/romgrk/color-bits/blob/11f289cfd412a7fe87ff11dbe1aa72e6f41c16b5/src/operations/blend.ts#L4-L11). The midpoint has half the light intensity of white. Encoding this intensity gives `Math.round(255 * 0.5 ** (1 / 2.2))`, or 186 per channel. The blend produced 55 per channel, even darker than the uncorrected midpoint of 128.",
     cause:
-      "`blend` raises each channel to the reciprocal of gamma and the weighted sum to gamma. The patch reverses these exponents so the weighted average uses linear light. Both exponents stay at one for the default blend.",
+      "`blend` raises each channel to the reciprocal of gamma and the weighted sum to gamma. The patch reverses those exponents to average the channels in linear light. For gamma above 128 it scales the channels before taking powers, since `255 ** 129` exceeds the largest finite JavaScript number.",
     action: "gammaBlend()",
     observation: "result",
     actual: "#373737",
     expected: "#bababa",
     invariant: "midpointMatchesGamma",
     property:
-      "`gammaBlend` and `defaultBlend` combine opaque black and white in equal proportions. `midpointMatchesGamma` checks the formatted RGB value against `#bababa` for gamma 2.2 and `#808080` for the default.",
+      "`gammaBlend` and `defaultBlend` mix opaque black and white in equal amounts. `midpointMatchesGamma` expects `#bababa` at gamma 2.2 and `#808080` at the default gamma of 1. As a check against overflow, `whiteOnWhite` must stay `#ffffff` at gamma 129.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <gammaBlend>\n/\\ tested = TRUE\n/\\ result = "#373737"\n/\\ expected = "#bababa"',
-    states: 3,
+    states: 4,
     model:
-      'import { blend, formatHEX, newColor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const gammaBlend = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(0, 0, 0, 255), newColor(255, 255, 255, 255), 0.5, 2.2));\n  expected = "#bababa";\n};\n\nexport const defaultBlend = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(0, 0, 0, 255), newColor(255, 255, 255, 255), 0.5));\n  expected = "#808080";\n};\n\nexport const midpointMatchesGamma = () => !tested || result === expected;\n',
+      'import { blend, formatHEX, newColor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const gammaBlend = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(0, 0, 0, 255), newColor(255, 255, 255, 255), 0.5, 2.2));\n  expected = "#bababa";\n};\n\nexport const defaultBlend = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(0, 0, 0, 255), newColor(255, 255, 255, 255), 0.5));\n  expected = "#808080";\n};\n\nexport const whiteOnWhite = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(255, 255, 255, 255), newColor(255, 255, 255, 255), 0.5, 129));\n  expected = "#ffffff";\n};\n\nexport const midpointMatchesGamma = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/src/operations/blend.ts b/src/operations/blend.ts\nindex bbd913f..8799e9f 100644\n--- a/src/operations/blend.ts\n+++ b/src/operations/blend.ts\n@@ -10,7 +10,7 @@ import { getBlue, getGreen, getRed, newColor } from '../core/bits'\n  */\n export function blend(background: ColorBits, overlay: ColorBits, opacity: number, gamma = 1.0): ColorBits {\n   const blendChannel = (b: number, o: number) =>\n-    Math.round((b ** (1 / gamma) * (1 - opacity) + o ** (1 / gamma) * opacity) ** gamma)\n+    Math.round((b ** gamma * (1 - opacity) + o ** gamma * opacity) ** (1 / gamma))\n \n   const r = blendChannel(getRed(background), getRed(overlay))\n   const g = blendChannel(getGreen(background), getGreen(overlay))\n",
+      "diff --git a/src/operations/blend.ts b/src/operations/blend.ts\n--- a/src/operations/blend.ts\n+++ b/src/operations/blend.ts\n@@ -9,8 +9,16 @@\n  * @param [gamma=1.0] Gamma correction coefficient. `1.0` to match browser behavior, `2.2` for gamma-corrected blending.\n  */\n export function blend(background: ColorBits, overlay: ColorBits, opacity: number, gamma = 1.0): ColorBits {\n-  const blendChannel = (b: number, o: number) =>\n-    Math.round((b ** (1 / gamma) * (1 - opacity) + o ** (1 / gamma) * opacity) ** gamma)\n+  const blendChannel = (b: number, o: number) => {\n+    if (opacity === 0 || b === o) return b\n+    if (opacity === 1) return o\n+    if (gamma === 1) return Math.round(b * (1 - opacity) + o * opacity)\n+\n+    // 255 ** 128 is finite. Scale larger powers to avoid overflow without changing ordinary rounding.\n+    const scale = gamma > 128 ? Math.max(b, o) : 1\n+    const linear = (b / scale) ** gamma * (1 - opacity) + (o / scale) ** gamma * opacity\n+    return Math.round(scale * linear ** (1 / gamma))\n+  }\n \n   const r = blendChannel(getRed(background), getRed(overlay))\n   const g = blendChannel(getGreen(background), getGreen(overlay))\n",
   },
   {
     name: "colorizr",
