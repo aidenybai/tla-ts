@@ -4668,24 +4668,36 @@ export const createEnvironment = (
     const result: StartupDefinition[] = [];
     const deferredIds: number[] = [];
     const eagerEntries: StartupDefinition[] = [];
-    let ownDefs: Set<Definition> | undefined;
-    const isOwnModuleDefinition = (definition: Definition): boolean => {
-      const modDefs = linked.module.definitions;
-      const lazyMeta = getLazyDefinitionList(modDefs);
+    const definedIn = new Map<Module, Set<Definition>>();
+    const isDefinedIn = (module: Module, definition: Definition): boolean => {
+      const lazyMeta = getLazyDefinitionList(module.definitions);
       if (lazyMeta !== undefined) {
         return (
           getLazyBodiesGroup(definition) === lazyMeta.lazyBodies ||
           lazyMeta.extraDefs.includes(definition)
         );
       }
-      return (ownDefs ??= new Set(modDefs)).has(definition);
+      const known = definedIn.get(module) ?? new Set(module.definitions);
+      definedIn.set(module, known);
+      return known.has(definition);
     };
-    const canOrderOwnEager =
-      linked.module.instances.length === 0 &&
-      linked.module.modules.length === 0 &&
-      linked.module.theorems.length === 0 &&
-      linked.module.assumptions.every((assumption) => assumption.name === undefined);
-    let canOrderMultipleEager = canOrderOwnEager;
+    const canOrderDefinitions = (module: Module) =>
+      module.instances.length === 0 &&
+      module.modules.length === 0 &&
+      module.theorems.length === 0 &&
+      module.assumptions.every((assumption) => assumption.name === undefined);
+    let canOrderMultipleEager = canOrderDefinitions(linked.module);
+    let extendedOrigin: LinkedModule | undefined;
+    const isDefinedInOrigin = (definition: Definition) => {
+      extendedOrigin ??= linked.extended.find((extended) =>
+        isDefinedIn(extended.module, definition),
+      );
+      return (
+        extendedOrigin !== undefined &&
+        canOrderDefinitions(extendedOrigin.module) &&
+        isDefinedIn(extendedOrigin.module, definition)
+      );
+    };
     const processEntry = (
       key: string,
       definition: Definition,
@@ -4733,7 +4745,7 @@ export const createEnvironment = (
             isOverride ||
             isInherited ||
             definition.isRecursive ||
-            !isOwnModuleDefinition(definition)
+            !(isDefinedIn(linked.module, definition) || isDefinedInOrigin(definition))
           ) {
             canOrderMultipleEager = false;
           }
@@ -4981,8 +4993,12 @@ export const createEnvironment = (
       if (!canOrderMultipleEager) return undefined;
       for (let index = 0; index < eagerEntries.length; index++) {
         const name = eagerEntries[index].definition.name;
+        const isInherited = isDefinedInOrigin(eagerEntries[index].definition);
         if (
-          linked.extended.some((ext) => ext.exported.has(name)) ||
+          linked.extended.some(
+            (ext) => !(isInherited && ext === extendedOrigin) && ext.exported.has(name),
+          ) ||
+          (isInherited && extendedOrigin?.extended.some((ext) => ext.exported.has(name))) ||
           builtins.has(name) ||
           getStandardModule(name) !== undefined
         ) {
@@ -4990,13 +5006,17 @@ export const createEnvironment = (
         }
       }
       if (eagerEntries.length > 1) {
-        eagerEntries.sort((left, right) =>
-          isBefore(left.definition.location, right.definition.location)
+        eagerEntries.sort((left, right) => {
+          const isLeftInherited = isDefinedInOrigin(left.definition);
+          if (isLeftInherited !== isDefinedInOrigin(right.definition)) {
+            return isLeftInherited ? -1 : 1;
+          }
+          return isBefore(left.definition.location, right.definition.location)
             ? -1
             : isBefore(right.definition.location, left.definition.location)
               ? 1
-              : 0,
-        );
+              : 0;
+        });
       }
     }
     const allEagers: StartupDefinition[] = [];
