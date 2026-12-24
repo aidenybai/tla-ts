@@ -1,0 +1,282 @@
+import ts from "@typescript/typescript6";
+
+export interface WrittenType {
+  term: string;
+  written: string;
+}
+
+interface CheckedParameter extends WrittenType {
+  name: string;
+  line: number;
+  index: number;
+  isRest: boolean;
+}
+
+interface CheckedFunction {
+  name: string;
+  file: string;
+  returnLine: number;
+  parameters: CheckedParameter[];
+  returned: WrittenType | undefined;
+}
+
+interface CheckedCast extends WrittenType {
+  file: string;
+  line: number;
+}
+
+export interface FileTypeChecks {
+  functions: Map<number, number>;
+  returnLines: Map<number, number>;
+  casts: Map<number, number>;
+}
+
+export interface TypeChecks {
+  definitions: string[];
+  functions: CheckedFunction[];
+  casts: CheckedCast[];
+  files: Map<string, FileTypeChecks>;
+}
+
+export interface ProgramTypeChecks {
+  files: ReadonlyMap<string, FileTypeChecks>;
+  prelude: string[];
+}
+
+export const TYPE_CHECK_FAMILY = { name: "TypeCheck", group: "" };
+
+interface TypeCheckOptions {
+  sourceFiles: readonly ts.SourceFile[];
+  getPath: (fileName: string) => string;
+  getWrittenType: (node: ts.TypeNode, isOptional: boolean) => WrittenType | undefined;
+  getElementType: (node: ts.TypeNode) => WrittenType | undefined;
+  getReturned: (node: ts.SignatureDeclaration) => WrittenType | undefined;
+}
+
+export const getFunctionPosition = (node: ts.Node, sourceFile: ts.SourceFile) =>
+  ts.isArrowFunction(node)
+    ? node.equalsGreaterThanToken.getStart(sourceFile)
+    : ts.isFunctionLike(node) && "body" in node && node.body !== undefined
+      ? node.body.getStart(sourceFile)
+      : undefined;
+
+const CAST_KEY_BASE = 2 ** 26;
+
+export const getCastKey = (start: number, end: number) => start * CAST_KEY_BASE + end;
+
+const isCast = (node: ts.Node): node is ts.AsExpression | ts.TypeAssertion =>
+  ts.isAsExpression(node) || ts.isTypeAssertionExpression(node);
+
+const getCastExpression = (node: ts.Expression): ts.Expression =>
+  isCast(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)
+    ? getCastExpression(node.expression)
+    : node;
+
+const getOwnName = (node: ts.Node): string => {
+  const name = ts.isFunctionLike(node) ? node.name : undefined;
+  if (name !== undefined) {
+    const owner = node.parent;
+    return ts.isClassLike(owner) && owner.name !== undefined
+      ? `${owner.name.text}.${name.getText()}`
+      : name.getText();
+  }
+  if (ts.isConstructorDeclaration(node)) return `new ${node.parent.name?.text ?? "a class"}`;
+  const parent = node.parent;
+  return ts.isVariableDeclaration(parent) ||
+    ts.isPropertyAssignment(parent) ||
+    ts.isPropertyDeclaration(parent)
+    ? parent.name.getText()
+    : "a function";
+};
+
+export const collectTypeChecks = (options: TypeCheckOptions): TypeChecks => {
+  const checks: TypeChecks = {
+    definitions: [],
+    functions: [],
+    casts: [],
+    files: new Map(),
+  };
+  for (const sourceFile of options.sourceFiles) {
+    const file: FileTypeChecks = { functions: new Map(), returnLines: new Map(), casts: new Map() };
+    const fileName = sourceFile.fileName.slice(sourceFile.fileName.lastIndexOf("/") + 1);
+    const getLine = (position: number) =>
+      sourceFile.getLineAndCharacterOfPosition(position).line + 1;
+    const addReturns = (node: ts.Node): void => {
+      if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+      if (ts.isReturnStatement(node)) {
+        file.returnLines.set(node.getStart(sourceFile), getLine(node.getStart(sourceFile)));
+      }
+      ts.forEachChild(node, addReturns);
+    };
+    const addFunction = (node: ts.SignatureDeclaration, position: number, body: ts.Node) => {
+      const parameters = node.parameters
+        .filter((parameter) => parameter.name.getText(sourceFile) !== "this")
+        .flatMap((parameter, index) => {
+          const type = parameter.type ?? ts.getJSDocType(parameter);
+          if (type === undefined) return [];
+          const isRest = parameter.dotDotDotToken !== undefined;
+          const isOptional =
+            parameter.questionToken !== undefined || parameter.initializer !== undefined;
+          const written = isRest
+            ? options.getElementType(type)
+            : options.getWrittenType(type, isOptional);
+          return written === undefined
+            ? []
+            : [
+                {
+                  ...written,
+                  name: parameter.name.getText(sourceFile),
+                  line: getLine(parameter.getStart(sourceFile)),
+                  index: index + 1,
+                  isRest,
+                },
+              ];
+        });
+      const returned = options.getReturned(node);
+      if (parameters.length === 0 && returned === undefined) return;
+      const isAsync =
+        ts.canHaveModifiers(node) &&
+        ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) ===
+          true;
+      checks.functions.push({
+        name: getOwnName(node),
+        file: fileName,
+        returnLine: getLine(
+          isAsync
+            ? node.getStart(sourceFile)
+            : ts.isBlock(body)
+              ? body.end - 1
+              : body.getStart(sourceFile),
+        ),
+        parameters,
+        returned,
+      });
+      file.functions.set(position, checks.functions.length);
+      const isGenerator = "asteriskToken" in node && node.asteriskToken !== undefined;
+      if (returned !== undefined && !isAsync && !isGenerator) addReturns(body);
+    };
+    const visit = (node: ts.Node): void => {
+      const position = getFunctionPosition(node, sourceFile);
+      if (position !== undefined && ts.isFunctionLike(node) && "body" in node && node.body) {
+        addFunction(node, position, node.body);
+      }
+      if (isCast(node) && !ts.isConstTypeReference(node.type)) {
+        const expression = getCastExpression(node.expression);
+        const key = getCastKey(expression.getStart(sourceFile), expression.end);
+        const written = file.casts.has(key) ? undefined : options.getWrittenType(node.type, false);
+        if (written !== undefined) {
+          checks.casts.push({
+            ...written,
+            file: fileName,
+            line: getLine(node.getStart(sourceFile)),
+          });
+          file.casts.set(key, checks.casts.length);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    checks.files.set(options.getPath(sourceFile.fileName), file);
+  }
+  return checks;
+};
+
+const getTypeRecord = (type: WrittenType) =>
+  `type |-> ${type.term}, written |-> ${JSON.stringify(type.written)}`;
+
+export const moveTypeChecks = (
+  checks: TypeChecks,
+  path: string,
+  fileName: string,
+  getMoved: (position: number) => number,
+): TypeChecks => {
+  const file = checks.files.get(path);
+  if (file === undefined) return checks;
+  const move = (map: ReadonlyMap<number, number>) =>
+    new Map([...map].map((entry) => [getMoved(entry[0]), entry[1]] as const));
+  const moved = {
+    functions: move(file.functions),
+    returnLines: move(file.returnLines),
+    casts: new Map(
+      [...file.casts].map((entry) => [
+        getCastKey(
+          getMoved(Math.floor(entry[0] / CAST_KEY_BASE)),
+          getMoved(entry[0] % CAST_KEY_BASE),
+        ),
+        entry[1],
+      ]),
+    ),
+  };
+  return { ...checks, files: new Map([...checks.files, [path, moved], [fileName, moved]]) };
+};
+
+export const getTypeCheckSteps = (checks: TypeChecks) => [
+  ...checks.definitions,
+  `FunctionTypes == <<${checks.functions
+    .map(
+      (checked) =>
+        `[name |-> ${JSON.stringify(checked.name)}, file |-> ${JSON.stringify(checked.file)}, returnLine |-> ${checked.returnLine}, parameters |-> <<${checked.parameters
+          .map(
+            (parameter) =>
+              `[name |-> ${JSON.stringify(parameter.name)}, line |-> ${parameter.line}, index |-> ${parameter.index}, isRest |-> ${parameter.isRest ? "TRUE" : "FALSE"}, ${getTypeRecord(parameter)}]`,
+          )
+          .join(
+            ", ",
+          )}>>, returned |-> <<${checked.returned === undefined ? "" : `[${getTypeRecord(checked.returned)}]`}>>]`,
+    )
+    .join(",\n  ")}>>`,
+  `CastTypes == <<${checks.casts
+    .map(
+      (cast) => `[at |-> ${JSON.stringify(`${cast.file}:${cast.line}`)}, ${getTypeRecord(cast)}]`,
+    )
+    .join(",\n  ")}>>`,
+  String.raw`\* Whether Shown can print v: a primitive, or an array or object that holds only such values.
+RECURSIVE IsPrinted(_, _, _)
+IsPrinted(s, v, depth) ==
+  IF ~IsObject(v) THEN v.type \notin {"symbol", "bigint"}
+  ELSE depth < 8 /\ O(s, v).class \in {"array", "ordinary"} /\ \A k \in Range(OwnKeysOf(O(s, v))) :
+    LET d == OrdinaryGetOwnProperty(O(s, v), k) IN IsDataDescriptor(d) /\ IsPrinted(s, d.value, depth + 1)
+\* How a failure names v, a value outside the type whose term is t, and the part of it that is wrong.
+PrintedText(s, v, t) ==
+  (IF IsObject(v) /\ IsPrinted(s, v, 0) THEN ToString(Shown(s, v, 0)) ELSE ReturnedText(s, v)) \o StrayText(s, v, t, "")
+PrintedArguments(s, args) == [i \in DOMAIN args |-> IF IsPrinted(s, args[i], 0) THEN Shown(s, args[i], 0) ELSE ReturnedText(s, args[i])]
+\* The line of the compiled code that made the innermost call, or that of parameter p of the function checked where a built-in or the check itself made it.
+CalledLine(s, checked, p) ==
+  LET site == IF s.callers = Null THEN <<>> ELSE s.callers.site
+  IN IF site = <<>> THEN checked.file \o ":" \o ToString(p.line) ELSE ProgramFileName(PositionFile(site)) \o ":" \o ToString(site[3])
+\* The program's state where args hold the types that function id writes for its parameters.
+ArgumentsChecked(s, args, id) ==
+  LET checked == FunctionTypes[id]
+      IsHeld(p, i) == IsOfType(s, Arg(args, i), p.type)
+      lies == {<<j, i>> \in (DOMAIN checked.parameters) \X (1..Len(args)) :
+                 LET p == checked.parameters[j] IN (i = p.index \/ (p.isRest /\ i > p.index)) /\ ~IsHeld(p, i)}
+             \cup {<<j, checked.parameters[j].index>> : j \in {k \in DOMAIN checked.parameters :
+                 LET p == checked.parameters[k] IN ~p.isRest /\ p.index > Len(args) /\ ~IsHeld(p, p.index)}}
+  IN IF lies = {} THEN s ELSE
+     LET lie == CHOOSE l \in lies : \A other \in lies : l[2] <= other[2]
+         p == checked.parameters[lie[1]]
+     IN Assert(FALSE, <<checked.name \o " is called with " \o PrintedText(s, Arg(args, lie[2]), p.type) \o (IF p.isRest THEN ", outside the type of an element of " \o p.written \o ", its parameter " ELSE ", outside the type " \o p.written \o " of its parameter ") \o p.name,
+          [function |-> checked.name, arguments |-> PrintedArguments(s, args), at |-> CalledLine(s, checked, p)]>>)
+\* What a call of function id with args returns, r, where it holds the function's return type.
+ReturnChecked(r, args, id) ==
+  LET checked == FunctionTypes[id]
+      v == IF r.c.type = "return" THEN r.c.value ELSE Undefined
+      line == IF r.c.type = "return" /\ r.c.target # Empty THEN r.c.target[1] ELSE checked.returnLine
+  IN IF checked.returned = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, v, checked.returned[1].type) THEN r ELSE
+     Assert(FALSE, <<checked.name \o " returns " \o PrintedText(r.s, v, checked.returned[1].type) \o ", outside its return type " \o checked.returned[1].written,
+       [function |-> checked.name, arguments |-> PrintedArguments(r.s, args), at |-> checked.file \o ":" \o ToString(line)]>>)
+\* The result r of a call of the async function id with args, whose promise a reaction checks once it is fulfilled. The reaction leaves an unhandled rejection unhandled.
+SettledChecked(r, args, id) ==
+  IF FunctionTypes[id].returned = <<>> \/ r.c.type = "throw" \/ IsExiting(r.s) THEN r ELSE
+  LET check == CreateBuiltinFunction(r.s, <<"TypeCheck", "settled">>, 1, <<>>, [id |-> id, args |-> args])
+      reacted == AddPromiseReactions(check.s, r.c.value, Val(check), Undefined, Empty)
+  IN [r EXCEPT !.s = SetSlots(reacted.s, r.c.value, [isHandled |-> Slots(r.s, r.c.value).isHandled])]
+TypeCheckBuiltin(s, f, m, this, args, nt) ==
+  LET call == O(s, f).slots.data IN
+  Ok(ReturnChecked(Abrupt(s, Completion("return", Arg(args, 1), Empty)), call.args, call.id).s, Undefined)
+\* The value r of the expression that cast id casts, where it holds the type that the cast writes.
+CastChecked(r, id) ==
+  LET cast == CastTypes[id] IN
+  IF IsOfType(r.s, Val(r), cast.type) THEN r ELSE
+  Assert(FALSE, <<PrintedText(r.s, Val(r), cast.type) \o " is cast to " \o cast.written \o ", a type that it is outside", [at |-> cast.at]>>)`,
+];

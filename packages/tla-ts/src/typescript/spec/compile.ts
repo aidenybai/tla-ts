@@ -108,6 +108,7 @@ import {
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
+import { TYPE_CHECK_FAMILY, type ProgramTypeChecks } from "./type-checks";
 import { BUFFER_BINDING, BUFFER_BINDING_PRIMORDIALS } from "./buffer-binding";
 import {
   type EvalKey,
@@ -215,6 +216,7 @@ interface JsTlaSteps {
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
+  typeChecks?: ProgramTypeChecks;
   domTables?: DomTables;
   /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
@@ -6069,6 +6071,7 @@ export const compileToJsTla = (
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   const canUseProgramImage =
     system.isHost &&
+    model.typeChecks === undefined &&
     areModuleUnitsEnabled() &&
     globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
     learned.length === 0 &&
@@ -6210,7 +6213,12 @@ export const compileToJsTla = (
       internalKeys,
       getTrackedEnv,
       getRuntimeAllGlobals(runtime),
-      { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
+      {
+        hasFrameLocals: !isRunningAgents,
+        getNativePath: system.getNativePath,
+        typeChecks: model.typeChecks,
+        scriptOffset: model.isStrict === true ? STRICT_WRAPPER[0].length : 0,
+      },
     );
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
@@ -6231,7 +6239,22 @@ export const compileToJsTla = (
     return {
       files: activeFiles,
       moduleKeys,
-      program: specialized,
+      program:
+        model.typeChecks === undefined
+          ? specialized
+          : {
+              ...specialized,
+              bases: [
+                ...specialized.bases,
+                `ProgramFileName(file) == CASE ${activeFiles
+                  .map(
+                    (file, index) =>
+                      `file = ${getModuleId(moduleKeys[index])} -> ${JSON.stringify(file.path.slice(file.path.lastIndexOf("/") + 1))}`,
+                  )
+                  .join(" [] ")}`,
+                ...model.typeChecks.prelude,
+              ],
+            },
       typelessModules: [...typeless.values()],
     };
   });
@@ -6679,7 +6702,10 @@ export const compileToJsTla = (
       arity: 6,
       text: getCallBuiltin(
         "CallBuiltin",
-        runtime.families.filter((family) => !leftOut.has(family.group)),
+        [
+          ...runtime.families.filter((family) => !leftOut.has(family.group)),
+          ...(model.typeChecks === undefined ? [] : [TYPE_CHECK_FAMILY]),
+        ],
         LOCALE_METHODS,
       ),
     },
