@@ -35,6 +35,7 @@ import {
   type JsTlaScript,
   SKIPPED_EXPORT,
   UNKNOWN_VALUES,
+  VALUE_KINDS,
 } from "./frame";
 import { foldNames } from "./library";
 import { getNumber } from "./code-store";
@@ -813,11 +814,16 @@ const PROMISED = "$tlaTsPromised";
 const isExpression = (node: object): node is Expression =>
   "kind" in node && typeof node.kind === "string";
 
-const isTagged = (domain: Expression, field: string) =>
+const getTag = (domain: Expression) =>
   domain.kind === "SetMap" &&
   domain.expression.kind === "Record" &&
-  domain.expression.fields.length === 1 &&
-  domain.expression.fields[0].name === field;
+  domain.expression.fields.length === 1
+    ? domain.expression.fields[0].name
+    : undefined;
+
+const isTagged = (domain: Expression, field: string) => getTag(domain) === field;
+
+const MEMBER_TAG = new RegExp(`^(?:number|string|(?:${VALUE_KINDS.join("|")})\\d+)$`);
 
 const getConstructed = (domain: Expression) => {
   const record =
@@ -1544,12 +1550,12 @@ const planModel = (
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
     if (isTagged(domain, "bigint")) return plain("BigInt(BigIntFromInt(x.bigint))");
-    const kind = ["number", "string"].find((candidate) => isTagged(domain, candidate));
-    if (kind !== undefined && domain.kind === "SetMap") {
+    const tag = getTag(domain);
+    if (tag !== undefined && MEMBER_TAG.test(tag) && domain.kind === "SetMap") {
       const inner = getConverter(domain.bounds[0].set);
       return lowerAs(
-        define("Convert", (name) => `${name}(s, x) == ${inner.name}(s, x.${kind})`),
-        inner.lowered === undefined ? undefined : `${inner.lowered}(x.${kind})`,
+        define("Convert", (name) => `${name}(s, x) == ${inner.name}(s, x.${tag})`),
+        inner.lowered === undefined ? undefined : `${inner.lowered}(x.${tag})`,
       );
     }
     if (isTagged(domain, "unknown")) {

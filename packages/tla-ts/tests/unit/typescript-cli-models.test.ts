@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
@@ -2578,6 +2578,109 @@ export const measure = (box: Box) => {
       const result = runCli(directory, ["-strictThrows", "model.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain('"check throws: [1]"\n');
+    });
+
+    it.each([
+      ['["a"] | { 1: "a" }', '["a"], { 1: "a" }'],
+      ["[1, 1] | { 1: 1; 2: 1 }", "[1, 1], { 1: 1, 2: 1 }"],
+      ["[] | { a?: 1 }", "[], {}, { a: 1 }, { a: undefined }"],
+      ['Map<1, "a"> | ["a"]', 'new Map(), new Map([[1, "a"]]), ["a"]'],
+      ['Map<"a", 1> | { a: 1 }', 'new Map(), new Map([["a", 1]]), { a: 1 }'],
+      [
+        'Map<"record", Map<"a", 1>> | Record<string, 1>',
+        `new Map(), new Map([["record", new Map()]]), new Map([["record", new Map([["a", 1]])]]),
+          ...[[], ["a"], ["b"], [""], ["a", "b"], ["", "a"], ["", "b"], ["", "a", "b"]]
+            .map((keys) => Object.fromEntries(keys.map((key) => [key, 1])))`,
+      ],
+      [
+        "Record<string, 1> | Map<string, 1>",
+        `...[[], ["a"], ["b"], [""], ["a", "b"], ["", "a"], ["", "b"], ["", "a", "b"]].flatMap(
+          (keys) => [Object.fromEntries(keys.map((key) => [key, 1])), new Map(keys.map((key) => [key, 1]))],
+        )`,
+      ],
+      ['Set<["a"]> | Set<{ 1: "a" }>', 'new Set(), new Set([["a"]]), new Set([{ 1: "a" }])'],
+      [
+        "((key: 1) => 1) | { callback: Map<1, 1> }",
+        "() => 1, { callback: new Map() }, { callback: new Map([[1, 1]]) }",
+      ],
+      ["bigint | { a: 1 }", "-3n, -2n, -1n, 0n, 1n, 2n, 3n, { a: 1 }"],
+      ["bigint | { bigint: 1 }", "-3n, -2n, -1n, 0n, 1n, 2n, 3n, { bigint: 1 }"],
+      [
+        '{ x: ["a"] } | { x: { 1: "a" } } | { b: 1 } | null',
+        '{ x: ["a"] }, { x: { 1: "a" } }, { b: 1 }, null',
+      ],
+    ])("passes every value of %s", (union, values) => {
+      const directory = copyFixtures("passing");
+      const model = `const describe = (value) =>
+  value instanceof Map || value instanceof Set
+    ? \`\${value.constructor.name}\${describe([...value].sort())}\`
+    : Array.isArray(value)
+      ? \`[\${value.map(describe).join()}]\`
+      : typeof value === "object" && value !== null
+        ? \`{\${describe(Object.entries(value).sort())}}\`
+        : typeof value === "function"
+          ? "function"
+          : String(value);
+let last = "none";
+export const read = (value) => { last = describe(value); };
+`;
+      writeFileSync(
+        join(directory, "model.ts"),
+        model
+          .replace("describe = (value)", "describe = (value: unknown): string")
+          .replace("read = (value)", `read = (value: ${union})`),
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `${model}console.log(JSON.stringify([...new Set([${values}].map((value) => (read(value), last)))]));`,
+        ],
+        { encoding: "utf8" },
+      ).stdout.trim();
+      appendFileSync(
+        join(directory, "model.ts"),
+        `export const isPassedInNode = (): boolean => last === "none" || ${node}.includes(last);\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(` ${JSON.parse(node).length + 1} distinct states found`);
+    });
+
+    it.each([
+      '["a"] | { 1: "a" } | "a"',
+      "bigint | [1]",
+      '{ a: 1 } | { a: "a" }',
+      "{ a: bigint } | { a: 1 }",
+      '{ a: ["a"] | { 1: "a" } } | { a: ["b"] }',
+      '"a" | 1',
+      'null | "a" | 1',
+    ])("calls no function on %s, whose values TLC can't compare", (union) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const one = (): number => 1;\nexport const read = (value: ${union}): boolean => value === undefined;\n`,
+      );
+      const stdout = runCli(directory, ["model.ts"]).stdout;
+      expect(stdout).toContain("tla-ts calls no read: its parameter value ");
+      expect(stdout).toContain("TLC can't compare");
+    });
+
+    it("calls no function on unions nested 12 levels deep whose members share types", () => {
+      const levels = Array.from(
+        { length: 12 },
+        (_value, level) =>
+          `type Left${level + 1} = { next: Left${level} } | { next: Right${level} };\ntype Right${level + 1} = { next: Left${level} } | { next: Right${level} };\n`,
+      );
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `type Left0 = { left: 1 } | { right: 1 };\ntype Right0 = { left: 1 } | { right: 1 };\n${levels.join("")}export const one = (): number => 1;\nexport const read = (value: Left12): boolean => value === undefined;\n`,
+      );
+      const stdout = runCli(directory, ["model.ts"]).stdout;
+      expect(stdout).toContain("tla-ts calls no read: its parameter value ");
+      expect(stdout).toContain("its type nests more than 24 types");
     });
 
     it("passes each numeric key its own value", () => {
