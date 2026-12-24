@@ -406,6 +406,13 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
+  const printMissingConstant = async (message: string | undefined) => {
+    if (compiled === undefined || message === undefined) return;
+    const note = await (
+      await import("./typescript")
+    ).getMissingConstantNote(message, compiled.path);
+    if (note !== undefined) console.error(note);
+  };
   const counted =
     compiled?.exportCounts === undefined
       ? undefined
@@ -611,6 +618,7 @@ const checkSpec = async (
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
         workers: args.workers,
+        shouldDeferWorkers: !args.hasWorkersOption,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
         // TLC 1.7.4 has no strategy named off, so it checks liveness as by default.
         livenessCheck:
@@ -804,7 +812,10 @@ const checkSpec = async (
         return { growths: limited.growths, states: result.distinctStates };
       }
       const nodeExit = result.failure && getScriptExit(result.failure.message);
-      if (nodeExit !== undefined) return nodeExit;
+      if (nodeExit !== undefined) {
+        await printMissingConstant(stopMessage);
+        return nodeExit;
+      }
       const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
       if (exportLines?.uncalled !== undefined) {
         console.log(exportLines.uncalled);
@@ -830,6 +841,7 @@ const checkSpec = async (
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
+      await printMissingConstant(stopMessage);
       const isCutShort =
         result.status === "success" && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
       return isCutShort ||
@@ -847,10 +859,15 @@ const checkSpec = async (
           : innerError;
       if (!(error instanceof TlaError)) throw error;
       const nodeExit = getScriptExit(error.message);
-      if (nodeExit !== undefined) return nodeExit;
+      if (nodeExit !== undefined) {
+        await printMissingConstant(error.message);
+        return nodeExit;
+      }
       if (error instanceof TlaSyntaxError) console.log(formatSanyErrors(error, fileName));
       if (!timing.isParsed) printCheckProgress(printer, { kind: "parsed" }, timing, directory);
-      return printFailure(error);
+      const exitCode = printFailure(error);
+      await printMissingConstant(error.message);
+      return exitCode;
     }
   };
   return checkParsedSpec(

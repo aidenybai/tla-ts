@@ -403,7 +403,32 @@ Shown(s, v, depth) ==
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
-ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownOr(Shown(v.s, Val(v), 0), InspectedText(v.s, Val(v), {}))
+\* Whether Shown keeps the elements of each Set and the keys of each Map in v apart, as NaN and "NaN" have one TLA+ value.
+RECURSIVE IsShownApart(_, _, _)
+IsShownApart(s, v, depth) ==
+  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
+  IF v.type # "object" THEN TRUE ELSE
+  LET o == O(s, v)
+      data(k) == o.props[PropBucket(k)][k].value
+      apart(values) == \A i \in DOMAIN values : IsShownApart(s, values[i], depth + 1)
+      distinct(values) == Cardinality({Shown(s, values[i], depth + 1) : i \in DOMAIN values}) = Len(values)
+  IN CASE o.class = "array" ->
+            \A i \in 1..NumToInt(data(SV("length")).value) :
+              LET key == Str(NumToString(NumFromInt(i - 1))) IN HasProp(o, key) => IsShownApart(s, data(key), depth + 1)
+       [] o.class = "set" ->
+            LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty) IN distinct(elements) /\ apart(elements)
+       [] o.class = "map" ->
+            LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+                keys == [i \in DOMAIN entries |-> entries[i].key]
+            IN distinct(keys) /\ apart(keys) /\ apart([i \in DOMAIN entries |-> entries[i].value])
+       [] o.class \in {"function", "builtin", "bound"} -> TRUE
+       [] OTHER ->
+            LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
+            IN \A i \in DOMAIN keys : data(keys[i]) = Absent \/ IsShownApart(s, data(keys[i]), depth + 1)
+ShownValue(s, v) ==
+  ShownOr(IF IsShownApart(s, v, 0) THEN Shown(s, v, 0) ELSE Assert(FALSE, "tla-ts can't show values apart that have one TLA+ value"),
+          InspectedText(s, v, {}))
+ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownValue(v.s, Val(v))
 \* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
 \* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==
@@ -3047,8 +3072,9 @@ const planModel = (
     lowered: getConverter(choice.domain).lowered,
     set: printExpression(rewriteGuards(choice.domain)),
   }));
-  const settle =
-    "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
+  const settle = isDriven
+    ? `ModelRethrow(s) == LET g == GetValue(s, Val(ResolveBinding(s, ModelContext(s), ${getUnitsOf(DRIVER.rethrow)}, TRUE))) IN IF IsAbrupt(g) THEN g ELSE Call(g.s, Val(g), Undefined, <<>>) ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE LET e == ModelRethrow(t.s) IN IF IsAbrupt(e) THEN e ELSE [e EXCEPT !.c = r.c]`
+    : "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
   const isChoiceLowered = !useTlcSymmetry && choose.every((choice) => choice.lowered !== undefined);
   const loweredInitialSteps = [
     `InitialModel(a) ==\n  LET s0 == ModelBase${choose
@@ -3375,12 +3401,13 @@ const planModel = (
           ? "<<>>"
           : `[n \\in {${addedNames.map(getBinding).join(", ")}} |-> CASE ${addedNames.map((name) => `n = ${getBinding(name)} -> ${JSON.stringify(getShownName(name))}`).join(" [] ")}]`
       }`,
-      settle,
+      ...(isDriven ? [] : [settle]),
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`
         : isCommonJs
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(${commonJsScope})`
           : "ModelContext(s) == ScriptContext(s)",
+      ...(isDriven ? [settle] : []),
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
     ];
