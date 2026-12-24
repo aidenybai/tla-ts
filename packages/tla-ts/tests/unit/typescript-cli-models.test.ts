@@ -1905,6 +1905,29 @@ export const check = (signal: AbortSignal) => {
   });
 
   // Node exits with 0 once the jobs run out, though a promise is still pending.
+  describe("writes every entry of a Map to -dumpTrace json", () => {
+    it.each([
+      ["NaN alone", "[[NaN, 1]]", { NaN: 1 }],
+      ["NaN and another string", '[[NaN, 1], ["a", 2]]', { NaN: 1, a: 2 }],
+      ["NaN and its text", '[[NaN, 1], ["NaN", 2]]', "Map(2) { NaN => 1, 'NaN' => 2 }"],
+    ])("with the keys %s", (_keys, entries, dumped) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "seen.ts"),
+        `const entries: [unknown, number][] = ${entries};
+const seen = new Map<unknown, number>();
+export const fill = () => {
+  for (const [key, value] of entries) seen.set(key, value);
+};
+export const isEmpty = () => seen.size === 0;
+`,
+      );
+      expect(runCli(directory, ["-dumpTrace", "json", "seen.json", "seen.ts"]).status).toBe(12);
+      const trace = JSON.parse(readFileSync(join(directory, "seen.json"), "utf8"));
+      expect(trace.counterexample.state.at(-1)[1].seen).toEqual(dumped);
+    });
+  });
+
   it("succeeds where a script runs to its end with a promise pending, as Node does", () => {
     const directory = copyFixtures("passing");
     const script =

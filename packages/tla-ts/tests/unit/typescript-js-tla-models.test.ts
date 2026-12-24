@@ -1867,6 +1867,60 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         'value.set("b", [2, null])',
         false,
       ],
+      [
+        "a Map with the keys NaN and its text",
+        "new Map<unknown, number>([[NaN, 1]])",
+        'value.set("NaN", 2)',
+        false,
+      ],
+      [
+        "a Map with the keys 1.5 and its text",
+        "new Map<unknown, number>([[1.5, 1]])",
+        'value.set("1.5", 2)',
+        false,
+      ],
+      [
+        "a Map with the keys 1 and its text",
+        "new Map<unknown, number>([[1, 1]])",
+        'value.set("1", 2)',
+        false,
+      ],
+      [
+        "a Map with the keys true and its text",
+        "new Map<unknown, number>([[true, 1]])",
+        'value.set("true", 2)',
+        false,
+      ],
+      [
+        "a Map with the keys 1 and 1n",
+        "new Map<unknown, number>([[1, 1]])",
+        "value.set(1n, 2)",
+        false,
+      ],
+      [
+        "a Map with two equal objects as keys",
+        "new Map<unknown, number>([[{ a: 1 }, 1]])",
+        "value.set({ a: 1 }, 2)",
+        false,
+      ],
+      [
+        "a Set of Infinity and its text",
+        "new Set<unknown>([Infinity])",
+        'value.add("Infinity")',
+        false,
+      ],
+      [
+        "a Set of -1.5 and its text in an object in an array",
+        "[] as unknown[]",
+        'value.push({ seen: new Set<unknown>([-1.5, "-1.5"]) })',
+        false,
+      ],
+      [
+        "a Map value that holds NaN and its text",
+        'new Map<unknown, unknown>([["a", 1]])',
+        'value.set("b", new Set<unknown>([NaN, "NaN"]))',
+        false,
+      ],
       ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)", false],
       [
         "a BigInt five levels deep",
@@ -1957,6 +2011,26 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         expect(result.trace?.at(-1)).toEqual({ value: JSON.stringify(inspected), count: "1" });
       },
     );
+
+    it.each([
+      [
+        "undefined and its text",
+        'new Map<unknown, number>([[undefined, 1], ["undefined", 2]])',
+        '(Undefined :> 1 @@ "undefined" :> 2)',
+      ],
+      [
+        "null and its text",
+        'new Map<unknown, number>([[null, 1], ["null", 2]])',
+        '(Null :> 1 @@ "null" :> 2)',
+      ],
+      ["-0 and 0", "new Map<unknown, number>([[-0, 1], [0, 2]])", "(0 :> 2)"],
+      ["NaN alone", "new Map<unknown, number>([[NaN, 1]])", "[NaN |-> 1]"],
+    ])("shows a Map with the keys %s as a TLA+ function", async (_keys, value, shown) => {
+      const result = await checkModel(
+        `const value = ${value};\nexport const clear = () => {\n  value.clear();\n};\nexport const isEmpty = () => value.size === 0;\n`,
+      );
+      expect(result.trace).toEqual([{ value: shown }]);
+    });
 
     it("shows an object that holds itself in a trace, and the state's other variables as before", async () => {
       const result = await checkModel(
@@ -4391,6 +4465,36 @@ export const small = () => count < 2;
         "[c |-> [c EXCEPT !.elems = SubSeq(@, 1, Len(@) - 1)], v |-> Head(c.elems)]",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
+  describe("reports what an argument throws in a native call", () => {
+    it.each([
+      ["never reads it", "orders = addOrder(orders, users[orders].address!.city);"],
+      ["reads it on one branch", "orders = addLarge(orders, users[orders].address!.city);"],
+      ["changes the state", "record(users[orders].address!.city);"],
+      ["reads another property", "orders = addTo({ orders, city: users[orders].address!.city });"],
+      ["is a Math function", "orders = Math.abs(orders + 1, users[orders].address!.city);"],
+    ])("where the function %s", async (_title, call) => {
+      const source = `
+        const users: { address?: { city: number } }[] = [{ address: { city: 7 } }, {}];
+        let orders = 0;
+        const addOrder = (count: number, _city: number) => count + 1;
+        const addLarge = (count: number, city: number) => (count > 5 ? city : count + 1);
+        const record = (_city: number) => {
+          orders += 1;
+        };
+        const addTo = (order: { orders: number; city: number }) => order.orders + 1;
+        export const order = () => {
+          if (orders === 2) return;
+          ${call}
+        };
+        export const isBounded = () => orders <= 2;
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.message).toContain("Cannot read properties of undefined (reading 'city')");
+      expectCounts(result).toEqual(["error", 2, 2]);
+      expect((await exploreInNode(source, "spec.ts")).status).toBe("error");
     });
   });
 
