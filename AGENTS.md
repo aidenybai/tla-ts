@@ -4,7 +4,7 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 ## tla-ts rules
 
-- Match TLC's semantics. When behavior is unclear, run the spec through TLC and compare.
+- Match TLC's semantics. When behavior is unclear, run the spec through TLC and compare. `pnpm --filter @tla-ts/conformance compare <spec or folder> [TLC options]` runs both on your current `src` and caches TLC's output.
 - Match SANY and tlapm the same way. Read the reference source at the commit the port tracks, and compare output byte for byte.
 - Never copy a reference bug. Where the reference gives a wrong answer, crashes or hangs, keep tla-ts correct, add a one-line `// Deviation from <tool>: …` comment and a test, and list the deviation in the PR. Any other difference from the reference is a bug to fix.
 - Never port unsound reference behavior, such as tlapm's equality of sets that checks only the first inclusion.
