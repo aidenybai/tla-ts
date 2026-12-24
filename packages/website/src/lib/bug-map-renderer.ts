@@ -24,6 +24,7 @@ export interface Frame {
   pitch: number;
   scale: number;
   top: number;
+  left: number;
   ignition: number;
   ripple: { place: Place; age: number };
   head: { place: Place; at: number; power: number };
@@ -186,7 +187,7 @@ export const createRenderer = (
       Math.cos(frame.pitch),
       Math.sin(frame.pitch),
     );
-    gl.uniform2f(locate("frame"), frame.scale, frame.top);
+    gl.uniform3f(locate("frame"), frame.scale, frame.top, frame.left);
     gl.uniform1f(locate("ignition"), frame.ignition);
     gl.uniform4f(locate("ripple"), ...frame.ripple.place, frame.ripple.age);
     gl.uniform4f(locate("head"), ...frame.head.place, frame.head.power);

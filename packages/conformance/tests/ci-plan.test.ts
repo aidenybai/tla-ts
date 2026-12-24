@@ -216,7 +216,7 @@ describe("npm CI plans", () => {
   it("runs the whole corpus in one job when an engine change requires the full suite", () => {
     const plan = getPlan(["packages/tla-ts/src/evaluate.ts"]);
     const jobs = JSON.parse(plan.get("test-jobs") ?? "");
-    expect(jobs).toHaveLength(6);
+    expect(jobs).toHaveLength(9);
     expect(jobs).toContainEqual({
       task: "test corpus 1/1",
       command:
@@ -231,7 +231,7 @@ describe("npm CI plans", () => {
     ]);
     expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
       {
-        task: "test cli",
+        task: "test cli 1/2",
         command:
           "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/typescript-cli.test.ts",
       },

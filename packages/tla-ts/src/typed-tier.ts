@@ -146,6 +146,8 @@ import {
   type SetValue,
   type UnionValue,
   type Value,
+  isCartesianProduct,
+  type IntervalValue,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -309,6 +311,7 @@ interface TypedCheck {
   constraints: Expression[];
   actionConstraints: Expression[];
   holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
+  acceptsInitialState: (state: Value[]) => boolean;
   actionProperties: TypedActionProperty[];
   init: Expression;
   initPredicates: ReadonlyMap<Expression, Expression>;
@@ -1297,8 +1300,9 @@ const getSize = (value: Value): number => {
       break;
     case "SetOperation":
       if (
-        value.operator === "\\cup" &&
-        Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+        value.operator === "\\cup"
+          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+          : isEnumerable(value.left) && getSize(value.left) > getMaximumSetSize()
       ) {
         throw UNSUPPORTED;
       }
@@ -1306,6 +1310,23 @@ const getSize = (value: Value): number => {
   }
   if (isEnumerable(value)) return toFiniteSet(value).elements.length;
   throw UNSUPPORTED;
+};
+
+const getStreamedSize = (value: Value): number => {
+  if (typeof value !== "object") return 0;
+  switch (value.kind) {
+    case "FilteredSet":
+      return getStreamedSize(value.base);
+    case "SetOperation":
+      return (
+        getStreamedSize(value.left) +
+        (value.operator === "\\cup" ? getStreamedSize(value.right) : 0)
+      );
+    case "Union":
+      return getElements(value.base).reduce<number>((size, set) => size + getStreamedSize(set), 0);
+    default:
+      return getSize(value);
+  }
 };
 
 const getConstantElements = (value: Value) => {
@@ -3190,6 +3211,10 @@ interface SetLoop {
   getSetCode?: () => string | undefined;
 }
 
+interface NamedSetLoop extends SetLoop {
+  name: string;
+}
+
 interface StateFunctionBindings {
   variables: string[];
   names: LazyDefinition[];
@@ -3771,7 +3796,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
             bounds: definition.bounds,
             body: definition.body,
             location: definition.location,
-            isRecursive: definition.isSelfReferential,
+            definition,
           },
           { ...frame, scope: new Map() },
         ),
@@ -3960,6 +3985,9 @@ const compileInitialBound = (
     return compileBound(program, setExpression, frame);
   }
   const isStreamed = isUnenumeratedSet(value) && value.isCached !== true;
+  if (isStreamed && isCartesianProduct(value) && getSize(value) > MAXIMUM_CONSTANT_SET) {
+    return getStreamedBound(program, value);
+  }
   const union = isStreamed && value.kind === "Union" ? getUnionBound(program, value) : undefined;
   if (union) return union;
   const definition = isStreamed ? getConstantDefinition(program, setExpression, frame) : undefined;
@@ -3974,6 +4002,7 @@ const compileInitialBound = (
     );
   }
   if (isFiltered) throw UNSUPPORTED;
+  if (getStreamedSize(value) > getMaximumSetSize()) throw DEOPT;
   return getConstantBound(program, getStreamedElements(value), false);
 };
 
@@ -4069,6 +4098,102 @@ const getSequenceLoop = (program: Program, name: string, elements: string, limit
   return `for (let ${items} = ${elements}, ${positions} = H.odometer(${items}, ${limits}), ${name}; ${positions} !== undefined && ((${name} = H.pick(${items}, ${positions})), true); ${positions} = H.advance(${positions}, ${items}.length))`;
 };
 
+const getRecordHeader = (
+  program: Program,
+  element: Type,
+  fieldNames: string[],
+  loops: NamedSetLoop[],
+  name: string,
+) => {
+  const resolved = resolveType(element);
+  if (resolved.kind !== "Rec") throw UNSUPPORTED;
+  const shape = getShapeIndex(resolved, fieldNames);
+  const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
+  const record = resolved.shapes.length === 1 ? values : [shape, ...values];
+  const nested = fieldNames
+    .toSorted((left, right) => compareValues(left, right))
+    .map((field) => loops[fieldNames.indexOf(field)]);
+  return getNestedHeader(program, nested, name, `[${record.join(", ")}]`);
+};
+
+const getNestedHeader = (
+  program: Program,
+  loops: NamedSetLoop[],
+  name: string,
+  element: string,
+) => {
+  const pass = getName(program, "o");
+  return `${loops.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = ${element}, ${pass} = true; ${pass}; ${pass} = false)`;
+};
+
+const getIntervalBound = (program: Program, interval: IntervalValue): SetLoop => {
+  const end = interval.low + getIntervalSize(interval.low, interval.high);
+  return {
+    element: createInt(),
+    header: (name) => {
+      if (interval.low < end) program.intRanges.set(name, [interval.low, end - 1]);
+      return `for (let ${name} = ${interval.low}; ${name} < ${end}; ${name}++)`;
+    },
+    isBounded: end - interval.low <= getMaximumSetSize(),
+    domain: interval,
+  };
+};
+
+const getStreamedBound = (program: Program, value: Value): SetLoop => {
+  if (typeof value !== "object") throw UNSUPPORTED;
+  if (value.kind === "Interval") return getIntervalBound(program, value);
+  if (getSize(value) <= MAXIMUM_CONSTANT_SET) {
+    return getConstantBound(program, getStreamedElements(value), false);
+  }
+  if (value.kind === "Subset") return getSubsetBound(program, compileConstant(program, value.base));
+  if (value.kind === "ProductSet") {
+    const loops = value.factors.map((factor) => ({
+      name: getName(program, "q"),
+      ...getStreamedBound(program, factor),
+    }));
+    const element = createSequenceType(
+      program,
+      loops.map((loop) => loop.element),
+    );
+    return {
+      element,
+      header: (name) =>
+        getNestedHeader(
+          program,
+          loops,
+          name,
+          writeSequence(program, element, `[${loops.map((loop) => loop.name).join(", ")}]`),
+        ),
+      isBounded: false,
+    };
+  }
+  if (value.kind !== "RecordSet") throw UNSUPPORTED;
+  const fields = value.names
+    .map((name, index) => ({ name, set: value.sets[index] }))
+    .sort((left, right) => (left.name < right.name ? -1 : 1));
+  const fieldNames = fields.map((field) => field.name);
+  const loops = fields.map((field) => ({
+    name: getName(program, "q"),
+    ...getStreamedBound(program, field.set),
+  }));
+  const element = createRecord(
+    fieldNames,
+    loops.map((loop) => loop.element),
+  );
+  return {
+    element,
+    header: (name) => getRecordHeader(program, element, fieldNames, loops, name),
+    isBounded: false,
+  };
+};
+
+const createSequenceType = (program: Program, types: Type[]): Type => {
+  if (program.plains.isTupled && types.length > 0) return createTupleType(types);
+  const element: Type = createVar();
+  unifyElements(types, element);
+  return { kind: "Seq", element };
+};
+
 const compileBound = (program: Program, setExpression: Expression, frame: Frame): SetLoop => {
   if (
     !(program.isRunOnce && setExpression.kind === "FunctionSet") &&
@@ -4076,16 +4201,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   ) {
     const value = evaluateConstant(program, setExpression, frame.scope);
     if (typeof value === "object" && value.kind === "Interval") {
-      const end = value.low + getIntervalSize(value.low, value.high);
-      return {
-        element: createInt(),
-        header: (name) => {
-          if (value.low < end) program.intRanges.set(name, [value.low, end - 1]);
-          return `for (let ${name} = ${value.low}; ${name} < ${end}; ${name}++)`;
-        },
-        isBounded: end - value.low <= getMaximumSetSize(),
-        domain: value,
-      };
+      return getIntervalBound(program, value);
     }
     if (
       typeof value === "object" &&
@@ -4136,18 +4252,9 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       fieldNames,
       loops.map((loop) => loop.element),
     );
-    const nested = fieldNames
-      .toSorted((left, right) => compareValues(left, right))
-      .map((name) => loops[fieldNames.indexOf(name)]);
     return {
       element,
       header: (name) => {
-        const resolved = resolveType(element);
-        if (resolved.kind !== "Rec") throw UNSUPPORTED;
-        const shape = getShapeIndex(resolved, fieldNames);
-        const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
-        const record = resolved.shapes.length === 1 ? values : [shape, ...values];
-        const innerOnce = getName(program, "o");
         const counted = getName(program, "o");
         const sizes = loops.map((loop) => {
           if (loop.domain !== undefined) return String(getSize(loop.domain));
@@ -4156,7 +4263,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
           return `(() => { let ${count} = 0; ${loop.header(getName(program, "e"))} ${count}++; return ${count}; })()`;
         });
         // TLC's Tool#contexts builds a set of records with toSetEnum, which fails past -maxSetSize before any record is tried.
-        return `for (let ${counted} = ${sizes.join(" * ")} <= ${getMaximumSetSize()} || H.deopt(); ${counted}; ${counted} = false) ${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${innerOnce} = true; ${innerOnce}; ${innerOnce} = false)`;
+        return `for (let ${counted} = ${sizes.join(" * ")} <= ${getMaximumSetSize()} || H.deopt(); ${counted}; ${counted} = false) ${getRecordHeader(program, element, fieldNames, loops, name)}`;
       },
       isBounded: false,
     };
@@ -7361,13 +7468,10 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         };
       }
       const elements = expression.elements.map((inner) => compileValue(program, inner, frame));
-      const types = elements.map((inner) => inner.type);
-      const element: Type = createVar();
-      if (!program.plains.isTupled || elements.length === 0) unifyElements(types, element);
-      const type: Type =
-        program.plains.isTupled && elements.length > 0
-          ? createTupleType(types)
-          : { kind: "Seq", element };
+      const type = createSequenceType(
+        program,
+        elements.map((inner) => inner.type),
+      );
       return {
         type,
         emit: () =>
@@ -11291,7 +11395,7 @@ const search = (
         environment,
         (state) => {
           isStateVisited = true;
-          if (check.holdsInitialPredicates?.(state) === false) throw DEOPT;
+          if (!check.acceptsInitialState(state)) throw DEOPT;
           pushWord(initialStarts, initialBytes.size);
           for (let index = 0; index < state.length; index++) {
             const value = state[index];
@@ -11624,13 +11728,13 @@ const search = (
     },
   );
   const level = { depth: 1, end: statistics.distinct };
-  const depthEnds: number[] = [];
+  const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
     let low = 0;
-    let high = depthEnds.length;
+    let high = depthEnds.size;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (index >= depthEnds[middle]) low = middle + 1;
+      if (index >= depthEnds.data[middle]) low = middle + 1;
       else high = middle;
     }
     return low + 1;
@@ -11897,7 +12001,7 @@ const search = (
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
         if (index === level.end) {
-          depthEnds.push(level.end);
+          pushWord(depthEnds, level.end);
           level.depth++;
           level.end = statistics.distinct;
         }
@@ -12026,7 +12130,7 @@ const search = (
     const fpWords = stateFingerprinter.words;
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
-        depthEnds.push(level.end);
+        pushWord(depthEnds, level.end);
         level.depth++;
         level.end = statistics.distinct;
       }
@@ -12100,7 +12204,7 @@ const search = (
   } else {
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
-        depthEnds.push(level.end);
+        pushWord(depthEnds, level.end);
         level.depth++;
         level.end = statistics.distinct;
       }

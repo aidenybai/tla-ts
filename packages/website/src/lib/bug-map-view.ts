@@ -1,6 +1,7 @@
 import { createLight } from "./bug-map-light";
 import { createRenderer } from "./bug-map-renderer";
 import {
+  type BugLayout,
   type BugScene,
   createBugScene,
   DRIFT_RADIANS,
@@ -8,7 +9,6 @@ import {
   getFeaturedBugs,
   type Place,
   placeLabels,
-  places,
   projectBugs,
 } from "./bug-map";
 import type { BugPreview } from "./site-data";
@@ -29,8 +29,6 @@ interface BugMapState {
   plot: BugScene;
   featured: BugPreview[];
   hovered: BugPreview | undefined;
-  zoom: number;
-  isRotating: boolean;
   isInView: boolean;
   isReduced: boolean;
 }
@@ -43,11 +41,13 @@ interface Turn {
 export const createBugMapView = (
   canvas: HTMLCanvasElement,
   labels: Map<BugPreview, HTMLAnchorElement>,
+  layout: BugLayout,
   initial: BugMapState,
 ) => {
   const gl = canvas.getContext("webgl2");
   if (!gl) return;
 
+  const places = layout.places;
   let state = initial;
   const whole = createBugScene();
   const stops = getFeaturedBugs(whole).flatMap((bug) => whole.markers.get(bug) ?? []);
@@ -99,7 +99,7 @@ export const createBugMapView = (
     const focus = state.hovered && state.plot.markers.get(state.hovered);
     const now = light.getLight(clock);
     render({
-      ...projectBugs(state.plot.points, { width, height, rotation, zoom: state.zoom }),
+      ...projectBugs(state.plot.points, { layout, width, height, rotation }),
       ...rotation,
       width,
       height,
@@ -133,7 +133,7 @@ export const createBugMapView = (
     request = requestAnimationFrame(function step(now) {
       const seconds = Math.min(0.05, Math.max(0, now - previous) / 1000);
       previous = now;
-      const isTurning = state.isRotating && state.isInView && !state.hovered;
+      const isTurning = state.isInView && !isDragging && !state.hovered;
       const isIgniting = state.isInView && clock * IGNITION_SPEED < 2.4;
       const isGliding = !isDragging && Math.hypot(glide.yaw, glide.pitch) > 0.01;
       pace += (Number(isTurning) - pace) * (1 - Math.exp(-seconds * (isTurning ? 3 : 6)));

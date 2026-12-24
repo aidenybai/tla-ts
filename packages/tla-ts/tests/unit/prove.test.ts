@@ -12,7 +12,7 @@ const DIRECTORY = join(import.meta.dirname, "../fixtures/prove");
 const loadModule = getModuleLoader("prove");
 
 const proveFixture = (name: string, options: Partial<ProveOptions> = {}) =>
-  prove({ source: loadModule(name) ?? "", loadModule, ...options });
+  prove({ cache: false, source: loadModule(name) ?? "", loadModule, ...options });
 
 const getCommands = (script: string) =>
   script
@@ -40,6 +40,7 @@ const encodeFixture = (name: string, obligationId: number) => {
 describe("prove follows tlapm's default method", () => {
   it("reads prover pragmas and locations in a module with CR line endings", async () => {
     const result = await prove({
+      cache: false,
       source: [
         "---- MODULE Newlines ----",
         'Zen == TRUE (*{ by (prover:"zenon") }*)',
@@ -56,6 +57,7 @@ describe("prove follows tlapm's default method", () => {
 
   it("fails the Zenon attempt on a numeral too large to write as successors", async () => {
     const result = await prove({
+      cache: false,
       source: [
         "---- MODULE Numeral ----",
         'Zen == TRUE (*{ by (prover:"zenon") }*)',
@@ -68,6 +70,7 @@ describe("prove follows tlapm's default method", () => {
 
   it("rejects a false membership claim whose left operand is a nonfix equality", async () => {
     const result = await prove({
+      cache: false,
       source: String.raw`---- MODULE Nonfix ----
 THEOREM =(FALSE, FALSE) \in {} OBVIOUS
 ====`,
@@ -77,6 +80,7 @@ THEOREM =(FALSE, FALSE) \in {} OBVIOUS
 
   it("rejects a cited fact that changes the second CASE arm of an assumption", async () => {
     const result = await prove({
+      cache: false,
       source: `---- MODULE CaseArms ----
 THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] OTHER -> FALSE)
         PROVE  (CASE FALSE -> FALSE [] TRUE -> FALSE [] OTHER -> FALSE)
@@ -93,6 +97,7 @@ THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] OTHER -> FALSE)
     ["TRUE -> TRUE [] FALSE -> FALSE", "proved"],
   ])("checks all CASE arms in LevelComparison with %s", async (arms, status) => {
     const result = await prove({
+      cache: false,
       source: `---- MODULE CaseLevels ----
 EXTENDS TLAPS
 THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] FALSE -> FALSE)
@@ -170,6 +175,29 @@ THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
     await expect(proving).rejects.toThrow(controller.signal.reason);
   });
 
+  it("doesn't bound an SMT query by the budget of the one before it", async () => {
+    const result = await prove({
+      cache: false,
+      workers: 1,
+      loadModule,
+      source: [
+        "---- MODULE Budgets ----",
+        "EXTENDS Integers",
+        'Small == TRUE (*{ by (prover:"smt3"; timeout:"r0.0001") }*)',
+        'Unbounded == TRUE (*{ by (prover:"smt3") }*)',
+        "THEOREM \\A x, y \\in Int : x > y => 2 * x > 2 * y BY Small",
+        "THEOREM \\A x, y \\in Int : x > y => 3 * x > 3 * y BY Unbounded",
+        "====",
+      ].join("\n"),
+    });
+    expect(result.obligations.map((obligation) => obligation.status)).toEqual([
+      "failed",
+      "trivial",
+      "proved",
+      "trivial",
+    ]);
+  });
+
   it("fails only the obligation whose method is malformed", async () => {
     const result = await proveFixture("smt_rlimit_bad_test");
     expect(result.obligations.map((obligation) => [obligation.id, obligation.status])).toEqual([
@@ -183,6 +211,7 @@ describe("Isabelle strings keep different values apart", () => {
   const getStatus = async (theorem: string) =>
     (
       await prove({
+        cache: false,
         source: `---- MODULE Strings ----\nEXTENDS TLAPS\nTHEOREM ${theorem} BY Isa\n====\n`,
       })
     ).obligations[0].status;
@@ -208,6 +237,7 @@ describe("Isabelle strings keep different values apart", () => {
 describe("SMT-LIB names keep different TLA+ values apart", () => {
   const getStatus = async (theorem: string, method: string) => {
     const result = await prove({
+      cache: false,
       source: `---- MODULE Names ----\nEXTENDS TLAPS\nTHEOREM ${theorem} BY ${method}\n====\n`,
     });
     return result.obligations[0].status;

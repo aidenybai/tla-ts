@@ -127,10 +127,10 @@ const runTscOutput = (directory: string) => {
   );
   if (project === undefined) throw new Error("no project");
   expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
-  const shown = getExit(runNode(directory, "out/main.js")).map((part) =>
+  const shown = getWarnedExit(runNode(directory, "out/main.js")).map((part) =>
     typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
   );
-  return [shown, getExit(runCli(directory, ["main.ts"]))];
+  return [shown, getWarnedExit(runCli(directory, ["main.ts"]))];
 };
 
 describe("the CLI with TypeScript files", () => {
@@ -929,18 +929,21 @@ registerHooks({
   describe("compiles TypeScript that Node can't strip as tsc does, where the project allows it", () => {
     const getSource = (expected: string) =>
       `enum Color {\n    Red,\n    Green = 4,\n    Blue\n}\nnamespace Shapes {\n    export const sides = 3;\n}\nclass Point {\n    constructor(public x: number, private readonly y: number) { }\n    sum() {\n        return this.x + this.y;\n    }\n}\nconst total = Color.Blue + Shapes.sides + new Point(1, 2).sum();\nif (total !== ${expected}) {\n    throw new Error("total " + total);\n}\nexport {};\n`;
-    const write = (expected: string, options: string) => {
+    const write = (expected: string, options: string, manifest: string) => {
       const directory = join(copyFixtures("passing"), "app");
       mkdirSync(directory);
-      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(join(directory, "package.json"), manifest);
       writeFileSync(
         join(directory, "tsconfig.json"),
-        `{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "outDir": "out"${options} } }\n`,
+        `{ "compilerOptions": { "target": "esnext", "strict": true, "outDir": "out", ${options} } }\n`,
       );
       writeFileSync(join(directory, "main.ts"), getSource(expected));
       return directory;
     };
-    const getRun = (expected: string) => runTscOutput(write(expected, ""));
+    const getRun = (expected: string) =>
+      runTscOutput(write(expected, '"module": "nodenext"', '{ "type": "module" }\n'));
+    const getTypelessRun = (expected: string) =>
+      runTscOutput(write(expected, '"module": "esnext", "moduleResolution": "bundler"', "{}\n"));
 
     it("agrees with Node running tsc's output", () => {
       const [node, cli] = getRun("11");
@@ -955,8 +958,26 @@ registerHooks({
       expect(cli).toEqual(node);
     });
 
+    it("agrees with Node where package.json names no type", () => {
+      const [node, cli] = getTypelessRun("11");
+      expect(node[0]).toBe(0);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result where package.json names no type", () => {
+      const [node, cli] = getTypelessRun("12");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: total 11");
+      expect(cli).toEqual(node);
+    });
+
     it("stops as Node does where the project sets erasableSyntaxOnly", () => {
-      const directory = write("11", ', "erasableSyntaxOnly": true');
+      const directory = write(
+        "11",
+        '"module": "nodenext", "erasableSyntaxOnly": true',
+        '{ "type": "module" }\n',
+      );
       expect(runNode(directory, "main.ts").stderr).toContain(
         "TypeScript enum is not supported in strip-only mode",
       );
@@ -988,6 +1009,195 @@ registerHooks({
       expect(cli).toEqual(node);
     },
   );
+
+  describe("runs a file that tsc compiles as the ES module it writes", () => {
+    const write = (options: string, source: string, manifest = "{}\n") => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), manifest);
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { ${options}, "moduleResolution": "bundler", "strict": true, "outDir": "out" } }\n`,
+      );
+      writeFileSync(join(directory, "main.ts"), source);
+      return directory;
+    };
+    const getSource = (isExpected: boolean) =>
+      `class Box {\n    value?: number;\n}\nconst box: Record<string, unknown> = Object.freeze({ ...new Box() });\nlet isStrict = false;\ntry {\n    box.size = 1;\n}\ncatch {\n    isStrict = true;\n}\nif (isStrict !== ${isExpected}) {\n    throw new Error("strict " + isStrict);\n}\nexport {};\n`;
+
+    describe.each([
+      ["module set to esnext", '"module": "esnext", "target": "es2020"'],
+      ["module left out", '"target": "es2020"'],
+    ])("where package.json names no type, with %s", (_name, options) => {
+      it("agrees with Node running tsc's output", () => {
+        const [node, cli] = runTscOutput(write(options, getSource(true)));
+        expect(node[0]).toBe(0);
+        expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = runTscOutput(write(options, getSource(false)));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: strict true");
+        expect(cli).toEqual(node);
+      });
+    });
+
+    describe.each([
+      ["in a CommonJS package", '{ "type": "commonjs" }\n'],
+      ["where package.json names no type", "{}\n"],
+    ])("keeps an import that calls require %s", (_place, manifest) => {
+      it.each([
+        ["agrees", "main.ts", 0],
+        ["rejects another result", "lib.ts", 1],
+      ])("%s", (_name, base, status) => {
+        const directory = write(
+          '"module": "esnext", "target": "es2020"',
+          `import path = require("node:path");\nclass Box {\n    value?: number;\n}\nnew Box();\nif (path.basename("/app/main.ts") !== "${base}") {\n    throw new Error("another base");\n}\n`,
+          manifest,
+        );
+        const run = runCli(directory, ["main.ts"]);
+        expect(run.status).toBe(status);
+        expect(`${run.stdout}${run.stderr}`.includes("Error: another base")).toBe(status === 1);
+      });
+    });
+  });
+
+  describe("names a constant that the project only declares", () => {
+    const getRuns = (declaration: string, source: string, files: Record<string, string> = {}) => {
+      const directory = writeBundlerProject({
+        "src/env.d.ts": declaration,
+        "main.ts": source,
+        ...files,
+      });
+      return { node: runNode(directory, "main.ts"), cli: runCli(directory, ["main.ts"]) };
+    };
+    const NOTE =
+      "src/env.d.ts:2 only declares __DEV__. If your build sets it, set it on globalThis in a file that is imported first.\n";
+    const CONSTANT = "// Set by the build.\ndeclare const __DEV__: boolean;\n";
+
+    describe.each([
+      ["declare const", CONSTANT],
+      ["declare var", "// Set by the build.\ndeclare var __DEV__: boolean;\n"],
+      ["declare global", "declare global {\n    var __DEV__: boolean;\n}\nexport {};\n"],
+    ])("with %s", (_name, declaration) => {
+      it("after Node's own report of a script", () => {
+        const runs = getRuns(declaration, 'console.log(__DEV__ ? "dev" : "prod");\n');
+        expect(runs.node.status).toBe(1);
+        expect(runs.cli.status).toBe(1);
+        expect(runs.cli.stderr.endsWith(NOTE)).toBe(true);
+        expect(getExit({ ...runs.cli, stderr: runs.cli.stderr.slice(0, -NOTE.length) })).toEqual(
+          getExit(runs.node),
+        );
+      });
+
+      it.each([
+        [
+          "while a module loads",
+          'const mode = __DEV__ ? "dev" : "prod";\nexport const getMode = (isOn: boolean) => (isOn ? mode : "");\n',
+          1,
+        ],
+        [
+          "in a call",
+          'export const getMode = (isOn: boolean) => (isOn && __DEV__ ? "dev" : "");\n',
+          0,
+        ],
+      ])("where it throws %s", (_place, source, status) => {
+        const runs = getRuns(declaration, source);
+        expect(runs.node.status).toBe(status);
+        expect(runs.cli.status).toBe(10);
+        expect(runs.cli.stdout).toContain("__DEV__ is not defined");
+        expect(runs.cli.stdout).not.toContain("env.d.ts");
+        expect(runs.cli.stderr).toBe(NOTE);
+      });
+    });
+
+    it.each([
+      [
+        "a step throws",
+        "throws: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = (by: 1 | 2) => {\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + by;\n};\n",
+      ],
+      [
+        "a step throws under -strictThrows",
+        "throws: __DEV__",
+        ["-strictThrows"],
+        "let count = 0;\nexport const add = () => {\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + 1;\n};\n",
+      ],
+      [
+        "an async step rejects",
+        "rejects: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = async () => {\n    await null;\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + 1;\n};\n",
+      ],
+      [
+        "a step leaves a promise rejected",
+        "no handler: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = () => {\n    if (count < 2) count++;\n    else void Promise.resolve().then(() => __DEV__);\n};\n",
+      ],
+    ])("where %s", (_name, shown, args, source) => {
+      const directory = writeBundlerProject({ "src/env.d.ts": CONSTANT, "main.ts": source });
+      const plain = runCli(directory, [...args, "main.ts"]);
+      const tool = runCli(directory, ["-tool", ...args, "main.ts"]);
+      expect(plain.stdout).toContain(`${shown} is not defined`);
+      expect([plain.status, plain.stderr]).toEqual([14, NOTE]);
+      expect([tool.status, tool.stderr]).toEqual([14, NOTE]);
+      expect(plain.stdout + tool.stdout).not.toContain("only declares");
+    });
+
+    it.each([
+      [
+        "a caught error",
+        'let mode = "none";\ntry {\n    mode = __DEV__ ? "dev" : "prod";\n}\ncatch { }\nexport const getMode = (isOn: boolean) => (isOn ? mode : "");\n',
+        {},
+      ],
+      [
+        "typeof",
+        'export const getMode = (isOn: boolean) => (isOn && typeof __DEV__ !== "undefined" ? "dev" : "");\n',
+        {},
+      ],
+      [
+        "a constant that an earlier import sets",
+        'import "./setup.ts";\nexport const getMode = (isOn: boolean) => (isOn && __DEV__ ? "dev" : "");\n',
+        { "setup.ts": "Object.assign(globalThis, { __DEV__: true });\n" },
+      ],
+    ])("prints nothing for %s", (_name, source, files) => {
+      const runs = getRuns(CONSTANT, source, files);
+      expect([runs.node.status, runs.cli.status, runs.cli.stderr]).toEqual([0, 0, ""]);
+    });
+
+    it("prints nothing where the program throws an error of its own", () => {
+      const runs = getRuns(
+        "declare const size: number;\n",
+        'export const add = (by: 0 | 1) => {\n    if (by) throw new Error("size is not defined");\n    return by;\n};\n',
+      );
+      expect([runs.node.status, runs.cli.status, runs.cli.stderr]).toEqual([0, 0, ""]);
+    });
+
+    it("prints a note that is still true where the program sets the name and throws the same text", () => {
+      const directory = writeBundlerProject({
+        "src/env.d.ts": "declare const size: number;\n",
+        "setup.ts": "Object.assign(globalThis, { size: 1 });\n",
+        "main.ts":
+          'import "./setup.ts";\nlet count = 0;\nexport const add = () => {\n    if (count + size > 2) throw new Error("size is not defined");\n    count++;\n};\n',
+      });
+      const run = runCli(directory, ["-strictThrows", "main.ts"]);
+      expect(run.stdout).toContain("add throws: size is not defined");
+      expect([run.status, run.stderr]).toEqual([
+        14,
+        "src/env.d.ts:1 only declares size. If your build sets it, set it on globalThis in a file that is imported first.\n",
+      ]);
+    });
+
+    it("prints nothing for a name that no file declares", () => {
+      const runs = getRuns(CONSTANT, "console.log(missing);\n");
+      expect(getExit(runs.node)[0]).toBe(1);
+      expect(getExit(runs.cli)).toEqual(getExit(runs.node));
+    });
+  });
 
   describe("runs an angle-bracket type assertion as tsc compiles it in a project", () => {
     const getRun = (file: "main.ts" | "lib.ts", expected: number) => {
@@ -1162,7 +1372,7 @@ registerHooks({
     ["an invalid compiler option", '{"compilerOptions":{"jsx":"invalid"}}'],
     ["invalid JSON", '{"compilerOptions":{"jsx":"react"'],
   ])("reports TypeScript's config diagnostic for %s", (_value, config) => {
-    const directory = join(copyFixtures("passing"), "app");
+    const directory = join(realpathSync(copyFixtures("passing")), "app");
     mkdirSync(directory);
     writeFileSync(join(directory, "main.tsx"), "const value = 1;\n");
     const configPath = join(directory, "tsconfig.json");

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
@@ -24,19 +24,18 @@ import { Link } from "@/components/ui/link";
 import { bugsHead, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
-const SearchableBugMap = lazy(() =>
-  import("@/components/bug-map-search").then((loaded) => ({ default: loaded.SearchableBugMap })),
+const BugMap = lazy(() =>
+  import("@/components/bug-map").then((loaded) => ({ default: loaded.BugMap })),
 );
 
 const HomeBugMap = () => {
   const frame = useRef<HTMLElement>(null);
   const shouldLoad = useInView(frame, { amount: 0, isOnce: true });
-  const [isRotating, setIsRotating] = useState(true);
   return (
     <BugMapFrame ref={frame}>
       {shouldLoad && (
         <Suspense fallback={<Spinner className="m-auto size-5 text-faint" />}>
-          <SearchableBugMap isRotating={isRotating} setIsRotating={setIsRotating} />
+          <BugMap />
         </Suspense>
       )}
     </BugMapFrame>

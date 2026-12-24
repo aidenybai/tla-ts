@@ -11,7 +11,8 @@
     "skipLibCheck": true,
     "types": ["vite-plus/client", "node"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "tla": ["../tla-ts/src/index.ts"]
     }
   },
   "include": ["src", "scripts", "vite.config.ts"]
