@@ -8247,6 +8247,110 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["Nat :> {<<1>>, 0}", "TLC has found a state in which the value of a variable contains Nat"],
+    [
+      "Seq({1}) :> {<<1>>, 0}",
+      "TLC has found a state in which the value of a variable contains Seq({1})",
+    ],
+    [
+      "[e \\in Nat |-> e] :> {<<1>>, 0}",
+      "Attempted to compute the number of elements in the overridden value Nat.",
+    ],
+  ])(
+    "blames the key of %s before its value, as TLC's FcnRcdValue#fingerPrint does",
+    async (value, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(`${UNEXPECTED_EXCEPTION}${message}`);
+    },
+  );
+
+  it.each([
+    [
+      "[{{<<1>>, 0}} -> {{<<1>>, 0}}]",
+      [
+        "line 5, col 14 to line 5, col 43 of module M",
+        "line 5, col 32 to line 5, col 41 of module M",
+      ],
+    ],
+    [
+      "[{e \\in {{<<1>>, 0}} : TRUE} -> {e \\in {{<<1>>, 0}} : TRUE}]",
+      [
+        "line 5, col 14 to line 5, col 73 of module M",
+        "line 5, col 54 to line 5, col 63 of module M",
+      ],
+    ],
+    [
+      "[[{1} -> {{<<1>>, 0}}] -> [{1} -> {{<<1>>, 0}}]]",
+      [
+        "line 5, col 14 to line 5, col 61 of module M",
+        "line 5, col 49 to line 5, col 58 of module M",
+      ],
+    ],
+  ])(
+    "blames the range of %s before its domain, as TLC's FcnRcdValue#deepNormalize does",
+    async (value, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
+    [
+      "{e \\in {{<<1>>, 0}} : TRUE} \\cup [{1} -> {{<<1>>, 0}}]",
+      [
+        "line 5, col 14 to line 5, col 67 of module M",
+        "line 5, col 22 to line 5, col 31 of module M",
+      ],
+    ],
+    [
+      "[{1} -> {{<<1>>, 0}}] \\cup [a : {{<<1>>, 0}}]",
+      [
+        "line 5, col 14 to line 5, col 58 of module M",
+        "line 5, col 23 to line 5, col 32 of module M",
+      ],
+    ],
+    [
+      "(SUBSET {{<<1>>, 0}}) \\X (SUBSET {{<<1>>, 0}})",
+      [
+        "line 5, col 14 to line 5, col 59 of module M",
+        "line 5, col 48 to line 5, col 57 of module M",
+      ],
+    ],
+    [
+      "[SUBSET {{<<1>>, 0}} -> SUBSET {{<<1>>, 0}}]",
+      [
+        "line 5, col 14 to line 5, col 57 of module M",
+        "line 5, col 46 to line 5, col 55 of module M",
+      ],
+    ],
+    [
+      "{e \\in {3, 4} : e > 3} \\cup SUBSET {{<<1>>, 0}}",
+      [
+        "line 5, col 14 to line 5, col 60 of module M",
+        "line 5, col 50 to line 5, col 59 of module M",
+      ],
+    ],
+  ])(
+    "normalizes the elements of %s before it sorts them, as TLC's convertAndCache does",
+    async (value, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatFingerprintLines(result)).toEqual(sources);
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compare integer 0 with non-integer:\n<<1>>`,
+      );
+    },
+  );
+
   const checkSetBound = (next: string, invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == ${invariant}\n====`,

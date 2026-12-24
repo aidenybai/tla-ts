@@ -269,8 +269,8 @@ export const getCoverageEnvironment = (
     hiddenFrames: [],
     nextState: "given",
     isMember,
-    convertCharged: (set, convert, isSortedRead) =>
-      convertCharged(coverage, set, convert, isSortedRead),
+    convertCharged: (set, convert, isSortedRead, isCached) =>
+      convertCharged(coverage, set, convert, isSortedRead, isCached),
     chargeIsEmpty: (set) => chargeIsEmpty(coverage, set),
     isFinite: (set) => chargeIsFinite(coverage, set),
   };
@@ -1780,19 +1780,20 @@ const convertCharged = (
   set: CostedSetValue,
   convert: (value: Value, isSortedRead: boolean) => SetValue,
   isSortedRead: boolean,
+  isCached: boolean,
 ) => {
   if (set.kind === "Subset") {
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
     if (getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
       set.enumerated = toFiniteSet(convertSubsetBase(set, coverage));
     }
-    const converted = convert(set, isSortedRead);
     const node = set.cost?.node;
-    if (node !== undefined) coverage.secondary[node] += converted.elements.length;
-    return converted;
+    // TLC charges the subsets before it normalizes them, which can fail.
+    if (node !== undefined) coverage.secondary[node] += toFiniteSet(set).elements.length;
+    return convert(set, isSortedRead);
   }
   if (
-    drainChargedSet(coverage, set, true) !== undefined ||
+    drainChargedSet(coverage, set, true, isCached) !== undefined ||
     (isCartesianProduct(set)
       ? computeOnFailure(chargeSetEnumeration, chargeFailedConversion, coverage, set)
       : chargeSetEnumeration(coverage, set))
