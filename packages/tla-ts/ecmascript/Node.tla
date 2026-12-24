@@ -10583,7 +10583,7 @@ NodeAddTool(s, handle, links, tool, fields) ==
       agent == Alloc(s, MakeObject(Null, "cell", [node |-> [self |-> n] @@ fields @@ NodeStart] @@ WebAgentStart @@ WebPageStart))
       realm == [s.realm EXCEPT !["WebAgent"] = agent.v.id]
       held == [NodeHeldOf(NodeInitialState) EXCEPT !.realm = realm, !.globalEnv = s.globalEnv, !.realms = <<[intrinsics |-> realm, globalEnv |-> s.globalEnv]>>]
-      member == [NodeMemberStart EXCEPT !.state = "new", !.held = held, !.parent = NodeSelf(s), !.handle = handle, !.links = links, !.tool = tool]
+      member == [NodeMemberStart EXCEPT !.state = "new", !.held = held, !.parent = NodeSelf(s), !.process = n, !.handle = handle, !.links = links, !.tool = tool]
   IN [s |-> SetNode(agent.s, [family |-> Append(NodeState(s).family, member)]), n |-> n]
 NodeToolOf(s) == NodeMember(s, NodeSelf(s)).tool
 NodeSetTool(s, fields) == NodeSetMember(s, NodeSelf(s), [tool |-> fields @@ NodeToolOf(s)])
