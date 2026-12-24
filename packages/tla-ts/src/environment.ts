@@ -4687,6 +4687,8 @@ export const createEnvironment = (
       module.theorems.length === 0 &&
       module.assumptions.every((assumption) => assumption.name === undefined);
     let canOrderMultipleEager = canOrderDefinitions(linked.module);
+    const isExportedByAny = (modules: readonly LinkedModule[], name: string) =>
+      modules.some((module) => module.exported.has(name));
     let extendedOrigin: LinkedModule | undefined;
     const isDefinedInOrigin = (definition: Definition) => {
       extendedOrigin ??= linked.extended.find((extended) =>
@@ -4998,7 +5000,9 @@ export const createEnvironment = (
           linked.extended.some(
             (ext) => !(isInherited && ext === extendedOrigin) && ext.exported.has(name),
           ) ||
-          (isInherited && extendedOrigin?.extended.some((ext) => ext.exported.has(name))) ||
+          (isInherited &&
+            extendedOrigin !== undefined &&
+            isExportedByAny(extendedOrigin.extended, name)) ||
           builtins.has(name) ||
           getStandardModule(name) !== undefined
         ) {

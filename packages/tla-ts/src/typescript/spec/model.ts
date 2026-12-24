@@ -702,8 +702,8 @@ const getLoweredSteps = (
   const getFields = (state: string, environment: string) =>
     instance === undefined ? "" : `fields == InstanceFields(InstanceOf(${state}, ${environment})) `;
   const runEnv = isModule ? "ModelRawEnv" : "ModelEnv";
-  const getBase = (state: string, env: string) =>
-    `CanonicalState([${withoutFields(state, `E(${state}, ${env})`)} EXCEPT !.envs = HeapSet(@, ${env}, ${reset(`E(${state}, ${env})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`;
+  const getBase = (state: string, environment: string) =>
+    `CanonicalState([${withoutFields(state, `E(${state}, ${environment})`)} EXCEPT !.envs = HeapSet(@, ${environment}, ${reset(`E(${state}, ${environment})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`;
   const last = `v${names.length}`;
   const written = `[${last}.s EXCEPT !.envs = HeapSet(@, ModelEnv, ${bound.length === 0 ? "E(ModelBase, ModelEnv)" : `[E(${last}.s, ModelEnv) EXCEPT ${bound.map((name) => `!.b[${getKey(name)}].value = v${names.indexOf(name) + 1}.v`).join(", ")}]`})]`;
   return [
