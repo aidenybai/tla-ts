@@ -4394,6 +4394,39 @@ export const small = () => count < 2;
     });
   });
 
+  describe("reports what an argument throws in a native call", () => {
+    it.each([
+      ["never reads it", "orders = addOrder(orders, users[orders].address!.city);"],
+      ["reads it on one branch", "orders = addLarge(orders, users[orders].address!.city);"],
+      ["changes the state", "record(users[orders].address!.city);"],
+      ["reads another property", "orders = addTo({ orders, city: users[orders].address!.city });"],
+      [
+        "is a Math function",
+        "orders = Math.abs(orders + 1, users[orders].address!.city);",
+      ],
+    ])("where the function %s", async (_title, call) => {
+      const source = `
+        const users: { address?: { city: number } }[] = [{ address: { city: 7 } }, {}];
+        let orders = 0;
+        const addOrder = (count: number, _city: number) => count + 1;
+        const addLarge = (count: number, city: number) => (count > 5 ? city : count + 1);
+        const record = (_city: number) => {
+          orders += 1;
+        };
+        const addTo = (order: { orders: number; city: number }) => order.orders + 1;
+        export const order = () => {
+          if (orders === 2) return;
+          ${call}
+        };
+        export const isBounded = () => orders <= 2;
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.message).toContain("Cannot read properties of undefined (reading 'city')");
+      expectCounts(result).toEqual(["error", 2, 2]);
+      expect((await exploreInNode(source, "spec.ts")).status).toBe("error");
+    });
+  });
+
   describe("drops a native call's writes where it bails, and runs the call on JS.tla", () => {
     const source = `
       let count = 0;
