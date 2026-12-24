@@ -4935,6 +4935,9 @@ function* badOperand(): Generator<unknown, void, unknown> {
   const operand: any = 1;
   yield* operand;
 }
+const poke = (iterator: Iterator<unknown>) => {
+  iterator.next();
+};
 const ready = { value: "ready", done: false };
 const fixed = { [Symbol.iterator]: () => fixed, next: () => ready };
 function* hold(first: number): Generator<unknown, number, unknown> {
@@ -5049,15 +5052,15 @@ export const step = (n: 0 | 1) => {
     expect(getGeneratorCrossings(native)).toEqual([]);
   });
 
-  it("keeps a block's variables where a delegate returns an object it already had", async () => {
+  it("keeps a block's variables where nothing is allocated before the caller returns", async () => {
     const native = await checkNative(
       `ready.done = false;
 const iterator = hold(4);
-const first = advance(iterator);
+poke(iterator);
 const others = [1, 2].map((value) => advance(add(value))[0]);
 ready.done = true;
-return JSON.stringify([first, others, advance(iterator)]);`,
-      '[["ready",false],[1,2],[5,true]]',
+return JSON.stringify([others, advance(iterator)]);`,
+      "[[1,2],[5,true]]",
     );
     expect(getNativeFallbacks(native)).toEqual([]);
     expect(getGeneratorCrossings(native)).toEqual([]);
@@ -5077,6 +5080,7 @@ return JSON.stringify([first, others, advance(iterator)]);`,
       `const run = (next: () => any) => fails(() => advance(over(next)));
 return JSON.stringify([
   run(() => ({ done: true, value: 7 })),
+  run(() => ({ done: 1, value: 8 })),
   run(() => broken("next")),
   run(() => 1),
   run(() => ({ get done() { return broken("done"); } })),
@@ -5085,7 +5089,7 @@ return JSON.stringify([
   run(() => ({})),
   fails(() => advance(yieldBroken())),
 ]);`,
-      '[[[7],true],"Error: next","TypeError","Error: done","Error: inner value","Error: outer value",[null,null],"Error: operand"]',
+      '[[[7],true],[[8],true],"Error: next","TypeError","Error: done","Error: inner value","Error: outer value",[null,null],"Error: operand"]',
     );
     expect(getNativeFallbacks(native)).toEqual([]);
     expect(getGeneratorCrossings(native)).toEqual([]);
