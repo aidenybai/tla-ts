@@ -7318,10 +7318,9 @@ const getDomainTest = (value: LazyFunctionValue) => {
 
 // TLC's FcnLambdaValue#toTuple applies the function at 1, 2, ... until a key breaks the run, and caches nothing.
 const getAppliedSequenceElements = (value: LazyFunctionValue) => {
-  const charged = getChargedSet(value.domain);
-  if (charged) stopFirstAttempt();
-  const keys = toArgumentSet(value.domain, charged).elements;
   const isMember = getDomainTest(value);
+  if (isMember !== isElementOf) stopFirstAttempt();
+  const keys = toArgumentSet(value.domain, getChargedSet(value.domain)).elements;
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
@@ -10626,16 +10625,10 @@ export const formatState = (
     .join("");
 };
 
-// TLC's StatePrinter fingerprints a state right after it prints it, which sorts the records that later states and the trace spec share with it.
-export const formatFingerprintedState = (
-  state: Record<string, Value>,
-  previous: Record<string, Value> | undefined,
-  fingerprinted: Value[],
-  level: number,
-) => {
-  const text = formatState(state, previous, level);
-  for (const item of fingerprinted) markNormalized(item);
-  return text;
+// TLC's StatePrinter fingerprints a state right after it prints it, which enumerates its lazy sets again and sorts the records that later states and the trace spec share with it.
+export const markFingerprinted = (value: Value) => {
+  getFingerprintError(value);
+  markNormalized(value);
 };
 
 export const formatInitialState = (state: Record<string, Value>) =>
