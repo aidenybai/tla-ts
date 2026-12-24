@@ -7,7 +7,6 @@ import {
 } from "./library";
 
 const DEFINITIONS = [
-  `CountStop == Assert(FALSE, "tla-ts can't read a counter that it proves nothing reads")`,
   `IsCount(v) == v.type = "number" /\\ "host" \\in DOMAIN v /\\ v.host = "count"`,
   `CountIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ IsCount(values[i])`,
   `CountMoved(v, by) == [type |-> "number", host |-> "count", by |-> v.by + by]`,
@@ -16,15 +15,10 @@ const DEFINITIONS = [
   CASE op = "+" /\\ IsCount(lval) /\\ CountStep(rval) -> Ok(s, CountMoved(lval, NumToInt(rval.value)))
     [] op = "+" /\\ IsCount(rval) /\\ CountStep(lval) -> Ok(s, CountMoved(rval, NumToInt(lval.value)))
     [] op = "-" /\\ IsCount(lval) /\\ CountStep(rval) -> Ok(s, CountMoved(lval, -NumToInt(rval.value)))
-    [] OTHER -> CountStop`,
+    [] OTHER -> HostValueStop(<<lval, rval>>)`,
 ];
 
 const PATCHES: DefinitionPatch[] = [
-  {
-    name: "HostValueStop",
-    from: "IF ClockIn(values) THEN",
-    to: "IF CountIn(values) THEN CountStop ELSE IF ClockIn(values) THEN",
-  },
   {
     name: "ApplyStringOrNumericBinaryOperator",
     from: "ApplyStringOrNumericBinaryOperator(s, lval, op, rval) ==\n",
