@@ -4834,8 +4834,8 @@ export const small = () => count < 2;
     it.each([
       ["a loop that loses the locals it assigns", ", l |-> <<", ", l |-> <<Undefined, "],
       ["a loop that ends the function it's in", '.type # "nvLoop', '.type = "nvLoop'],
-    ])("tells %s", async (_name, from, to) => {
-      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
       expect(result.message).toContain("differs from JS.tla's");
     });
 
@@ -4942,8 +4942,8 @@ export const small = () => count < 2;
         "THEN v.elems[i] ELSE Undefined",
         "THEN v.elems[1] ELSE Undefined",
       ],
-    ])("tells %s", async (_name, from, to) => {
-      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
       expect(result.message).toContain("differs from JS.tla's");
     });
 
@@ -5039,8 +5039,8 @@ export const small = () => count < 2;
         'CASE v.type = "undefined" -> Str(<<',
         'CASE v.type = "undefined" -> Str(<<120, ',
       ],
-    ])("tells %s", async (_name, from, to) => {
-      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
       expect(result.message).toContain("differs from JS.tla's");
     });
 
@@ -5301,8 +5301,8 @@ export const small = () => count < 2;
       ],
       ["a search that gives the first index", "LBail ELSE IntV(i - 1)", "LBail ELSE IntV(0)"],
       ["an index that gives the first item", "v.elems[i.value.i + 1]", "v.elems[1]"],
-    ])("tells %s", async (_name, from, to) => {
-      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
       expect(result.message).toContain("differs from JS.tla's");
     });
 
@@ -5366,8 +5366,8 @@ export const small = () => count < 2;
         "NumberOperation(a.value, op, b.value)",
         "NumberOperation(b.value, op, a.value)",
       ],
-    ])("tells %s", async (_name, from, to) => {
-      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
       expect(result.message).toContain("differs from JS.tla's");
     });
   });
@@ -5423,8 +5423,8 @@ export const small = () => count < 2;
       ["a shift that takes the last item", "v |-> Head(c.elems)]", "v |-> c.elems[Len(c.elems)]]"],
       ["a splice that keeps the item", "SubSeq(@, 1, k) \\o SubSeq(args", "@ \\o SubSeq(args"],
       ["a Set that keeps a number twice", '(m = "addOwned" /\\ LIsPrimitive(a))', "FALSE"],
-    ])("tells %s", async (_name, from, to) => {
-      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
       expect(result.message).toContain("differs from JS.tla's");
     });
 
@@ -5494,8 +5494,8 @@ export const small = () => count < 2;
         "LPlus(v) == IF LNumber(v) THEN v",
         "LPlus(v) == IF LNumber(v) THEN Num(NumUnaryMinus(v.value))",
       ],
-    ])("tells %s", async (_name, from, to) => {
-      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+    ])("tells %s", async (_name, from, into) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, into]);
       expect(result.message).toContain("differs from JS.tla's");
     });
   });
