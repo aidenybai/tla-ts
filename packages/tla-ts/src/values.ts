@@ -8553,6 +8553,7 @@ export const getDomainLikeTlc = (functionValue: FunctionValue | LazyFunctionValu
       return createProductSet(domains, {
         node: undefined,
         charges: functionValue.costModel.charges,
+        isConverted: false,
       });
     }
   }

@@ -933,7 +933,11 @@ const visitAssignment = (
     expression.operator !== "\\subseteq"
       ? value
       : replay.coverage
-        ? { kind: "Subset", base: value, cost: { node, charges: replay.coverage } }
+        ? {
+            kind: "Subset",
+            base: value,
+            cost: { node, charges: replay.coverage, isConverted: false },
+          }
         : { kind: "Subset", base: value, cost: undefined };
   if (typeof set === "object" && set !== value) replay.callStack?.sources.set(set, source);
   if (assigned !== undefined) {
