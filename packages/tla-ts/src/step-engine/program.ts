@@ -162,13 +162,14 @@ export const callOperatorCode = (
 
 export const callTla = (program: Program, key: string, args: Value[]): Value => {
   const environment = program.context.environment;
-  const definition = environment.definitions.get(key);
+  const target = environment.substitutions.get(key) ?? key;
+  const definition = environment.definitions.get(target);
   if (definition?.kind === "Operator") {
     if (definition.params.some((param) => param.arity > 0))
       throw new TlaStepEngineFallback(`${key} of an operator`);
     return callOperatorCode(definition, program.context, args);
   }
-  const builtin = environment.builtins.get(key);
+  const builtin = environment.builtins.get(target);
   if (builtin === undefined) throw new TlaStepEngineFallback(`no definition of ${key}`);
   return builtin.evaluate(args, program.context);
 };

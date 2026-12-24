@@ -90,7 +90,9 @@ BucketIndexKeys(bucket, b) ==
                                            ELSE prefix \o <<48 + ((i - 1) \div 10), 48 + ((i - 1) % 10)>>)]
   IN SelectSeq(candidates, LAMBDA k : k \in DOMAIN bucket)
 OwnIndexKeys(o) == ConcatMap(SortInts(DOMAIN o.props \ {NamedBucket}), LAMBDA b : BucketIndexKeys(o.props[b], b))
-OwnKeysOf(o) == OwnIndexKeys(o) \o SelectSeq(o.keys, IsString) \o SelectSeq(o.keys, IsSymbol)
+\* Whether a key is a symbol of the host's own, which no list of keys shows and no proxy traps.
+HostIsPrivate(k) == FALSE
+OwnKeysOf(o) == OwnIndexKeys(o) \o SelectSeq(o.keys, IsString) \o SelectSeq(o.keys, LAMBDA k : IsSymbol(k) /\ ~HostIsPrivate(k))
 
 \* Ordinary internal methods (§10.1).
 OrdinaryGetOwnProperty(o, k) == IF HasProp(o, k) THEN o.props[PropBucket(k)][k] ELSE Absent
@@ -193,6 +195,7 @@ DefineOwnProperty(s, v, k, d) ==
 HasProperty(s, v, k) ==
   LET o == O(s, v) IN
   CASE o.class = "proxy" -> ProxyHasProperty(s, v, k)
+    [] o.class = "exotic" /\ "isIntercepted" \in DOMAIN o.slots -> CallBuiltin(s, v, <<"WebExotic", "has">>, v, <<k>>, Undefined)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> Ok(s, Bool(IsValidIntegerIndex(s, v, CanonicalIndex(k))))
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceHasProperty(s, v, k)
     [] OTHER -> OrdinaryHasProperty(s, v, k)
@@ -203,12 +206,13 @@ OrdinaryHasProperty(s, v, k) ==
   ELSE IF Val(r) # Absent THEN Ok(r.s, True)
   ELSE LET p == GetPrototypeOf(r.s, v) IN
        IF IsAbrupt(p) THEN p
-       ELSE IF Val(p) = Null THEN Ok(p.s, False)
+       ELSE IF Val(p) = Null \/ HostIsPrivate(k) THEN Ok(p.s, False)
        ELSE HasProperty(p.s, Val(p), k)
 
 GetV(s, v, k, receiver) ==
   LET o == O(s, v) IN
   CASE o.class = "proxy" -> ProxyGet(s, v, k, receiver)
+    [] o.class = "exotic" /\ "isIntercepted" \in DOMAIN o.slots -> CallBuiltin(s, v, <<"WebExotic", "get">>, v, <<k, receiver>>, Undefined)
     [] o.class = "arguments" -> ArgumentsGet(s, v, k, receiver)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> Ok(s, TypedArrayGetElement(s, v, CanonicalIndex(k)))
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceGet(s, v, k)
@@ -221,7 +225,7 @@ OrdinaryGet(s, v, k, receiver) ==
   IF d = Absent THEN
     LET p == GetPrototypeOf(r.s, v) IN
     IF IsAbrupt(p) THEN p
-    ELSE IF Val(p) = Null THEN Ok(p.s, Undefined)
+    ELSE IF Val(p) = Null \/ HostIsPrivate(k) THEN Ok(p.s, Undefined)
     ELSE GetV(p.s, Val(p), k, receiver)
   ELSE IF IsDataDescriptor(d) THEN Ok(r.s, d.value)
   ELSE IF d.get # Undefined THEN Call(r.s, d.get, receiver, <<>>)

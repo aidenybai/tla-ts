@@ -36,9 +36,9 @@ ChaTurn(state, places) ==
       nextB == WebWhole(DigestShift(DigestXor(b, nextC), 25, TRUE))
   IN WebWhole([state EXCEPT ![places[1]] = nextA, ![places[2]] = nextB, ![places[3]] = nextC, ![places[4]] = nextD])
 ChaPlaces == <<<<1, 5, 9, 13>>, <<2, 6, 10, 14>>, <<3, 7, 11, 15>>, <<4, 8, 12, 16>>, <<1, 6, 11, 16>>, <<2, 7, 12, 13>>, <<3, 8, 9, 14>>, <<4, 5, 10, 15>>>>
-ChaBlock(key, iv, count) ==
-  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)]
-               \o <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)]
+ChaBlock(key, iv, count) == ChaBlockFrom(key, <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)])
+ChaBlockFrom(key, counters) ==
+  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)] \o counters
       done == WebFold(LAMBDA state, i : ChaTurn(state, ChaPlaces[((i - 1) % 8) + 1]), start, [i \in 1..80 |-> i])
   IN ConcatMap([i \in 1..16 |-> DigestSum(<<start[i], done[i]>>)], ChaOctets)
 ChaCover(key, iv, octets) ==
@@ -123,11 +123,13 @@ BlakeMix(sums, words, count, isLast) ==
         IN BlakeTurn(state, ChaPlaces[at + 1], LAMBDA x, y, z : DigestSum(<<x, y, z>>), words[order[2 * at + 1]], words[order[2 * at + 2]])
       done == WebFold(Step, start, [i \in 1..96 |-> i])
   IN WebWhole([i \in 1..8 |-> WebWhole(DigestXor(DigestXor(sums[i], done[i]), done[i + 8]))])
-BlakeOf(octets, size) ==
+BlakeOf(octets, size) == BlakeFrom(octets, size, <<size, 0, 1, 1>> \o Repeat(0, 60))
+\* The 64 octets asked are the parameters (RFC 7693, §2.5): the sizes of the digest and of a key, a salt and more.
+BlakeFrom(octets, size, asked) ==
   LET mixed == DigestWords(DigestStart, 4, 1, 4)
       count == IF octets = <<>> THEN 1 ELSE (Len(octets) + 127) \div 128
       filled == octets \o Repeat(0, 128 * count - Len(octets))
-      start == [mixed EXCEPT ![1] = WebWhole(DigestXor(@, <<0, 0, 257, size>>))]
+      start == [i \in 1..8 |-> WebWhole(DigestXor(mixed[i], SpongeLane(asked, 8 * i - 7)))]
       Step(sums, i) == BlakeMix(sums, [j \in 1..16 |-> SpongeLane(filled, 128 * (i - 1) + 8 * j - 7)], IF i = count THEN Len(octets) ELSE 128 * i, i = count)
   IN SubSeq(SpongeLanes(WebFold(Step, start, [i \in 1..count |-> i]), 64), 1, size)
 

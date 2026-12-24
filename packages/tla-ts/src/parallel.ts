@@ -99,6 +99,10 @@ interface Attempt {
   onProgress: (progress: CheckProgress) => void;
 }
 
+type AttemptOutcome =
+  | { kind: "checked"; result: CheckResult }
+  | { kind: "missing"; keys: readonly (Value | undefined)[] };
+
 /** Model checks a spec as TLC does. It runs one check at a time, so a callback must not start another check. */
 export const check = (options: CheckOptions & CliSettings): Promise<CheckResult> =>
   // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
@@ -110,6 +114,7 @@ export const checkWithClock = async (
 ): Promise<CheckResult> => {
   const startedAt = clock.now();
   const print = options.onPrint ?? console.log;
+  const reportProgress = options.onProgress;
   let printedCount = 0;
   const getKey = (progress: CheckProgress) =>
     [
@@ -149,7 +154,7 @@ export const checkWithClock = async (
           if (count <= (reported.get(key) ?? 0)) return;
           reported.set(key, count);
         }
-        options.onProgress?.(progress);
+        reportProgress?.(progress);
       },
     };
   };
@@ -210,9 +215,7 @@ export const checkWithClock = async (
       },
     });
   };
-  const checkLearning = async (
-    learnedOptions: CheckOptions & CliSettings,
-  ): Promise<CheckResult> => {
+  const checkOnce = async (learnedOptions: CheckOptions & CliSettings): Promise<AttemptOutcome> => {
     const attemptOptions =
       learnedOptions.preparedModules !== undefined &&
       isProgramReplaced(
@@ -227,8 +230,8 @@ export const checkWithClock = async (
             getWorkerProgram: undefined,
           }
         : learnedOptions;
-    const learnKeys = attemptOptions.learnKeys;
-    if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
+    if (attemptOptions.learnKeys === undefined)
+      return { kind: "checked", result: await checkAttempt(attemptOptions, []) };
     const hostKeys: Value[] = [];
     const answerHost = attemptOptions.answerHost;
     const natives = attemptOptions.natives;
@@ -263,14 +266,24 @@ export const checkWithClock = async (
             },
         hostKeys,
       );
-      if (hostKeys.length === 0) return result;
+      return hostKeys.length === 0
+        ? { kind: "checked", result }
+        : { kind: "missing", keys: hostKeys };
     } catch (error) {
-      if (error instanceof TlaEvalSourceError) {
-        return checkLearning({ ...attemptOptions, ...(await learnKeys([...hostKeys, error.key])) });
-      }
+      if (error instanceof TlaEvalSourceError)
+        return { kind: "missing", keys: [...hostKeys, error.key] };
       if (hostKeys.length === 0) throw error;
+      return { kind: "missing", keys: hostKeys };
     }
-    return checkLearning({ ...attemptOptions, ...(await learnKeys(hostKeys)) });
+  };
+  const checkLearning = async (
+    attemptOptions: CheckOptions & CliSettings,
+  ): Promise<CheckResult> => {
+    for (;;) {
+      const outcome = await checkOnce(attemptOptions);
+      if (outcome.kind === "checked") return outcome.result;
+      Object.assign(attemptOptions, await attemptOptions.learnKeys?.(outcome.keys));
+    }
   };
   const natives =
     options.natives === undefined && options.preparedModules !== undefined

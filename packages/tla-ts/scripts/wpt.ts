@@ -586,9 +586,11 @@ const createRunner = () => {
   const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
   const web = prepareWeb(
     {
-      dom: readFileSync(join(ECMASCRIPT_DIRECTORY, "DOM.tla"), "utf8"),
-      worker: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.tla"), "utf8"),
-      workerConfig: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.cfg"), "utf8"),
+      layers: ["DOM", "Worker"].map((name) => ({
+        name,
+        source: readFileSync(join(ECMASCRIPT_DIRECTORY, `${name}.tla`), "utf8"),
+      })),
+      config: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.cfg"), "utf8"),
     },
     runtime,
   );

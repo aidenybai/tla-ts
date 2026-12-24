@@ -64,7 +64,7 @@ SvgKeywordsOf(s, element, name) ==
 SvgLengthUnits == <<<<>>, <<37>>, N("em"), N("ex"), N("px"), N("cm"), N("mm"), N("in"), N("pt"), N("pc")>>
 SvgAngleUnits == <<<<>>, N("deg"), N("rad"), N("grad")>>
 SvgOtherUnits == {N("ch"), N("rem"), N("cap"), N("ic"), N("lh"), N("rlh"), N("vw"), N("vh"), N("vmin"), N("vmax"), N("q")}
-SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
+SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, NoChunks).v
 SvgMeasure(token, known) ==
   LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v) IN
   IF token.t \notin {"number", "dimension", "percentage"} THEN Absent

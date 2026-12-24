@@ -137,7 +137,8 @@ PerformAwait(s, owner, frames, v) ==
   ELSE LET data == [owner |-> owner, frames |-> frames]
            onFulfilled == CreateBuiltinFunction(p.s, <<"Await", "fulfilled">>, 1, <<>>, data)
            onRejected == CreateBuiltinFunction(onFulfilled.s, <<"Await", "rejected">>, 1, <<>>, data)
-       IN Ok(AddPromiseReactions(onRejected.s, Val(p), Val(onFulfilled), Val(onRejected), Empty).s, Undefined)
+           cap == HostAwaitCapability(onRejected.s, Val(p))
+       IN Ok(AddPromiseReactions(cap.s, Val(p), Val(onFulfilled), Val(onRejected), Val(cap)).s, Undefined)
 
 \* The closures Await passes to then, which resume the body with the settled value.
 AwaitBuiltin(s, f, m, this, args, nt) ==
@@ -222,7 +223,8 @@ AsyncGeneratorAwaitReturn(s, gen) ==
   IF IsAbrupt(p) THEN AsyncGeneratorDrainQueue(AsyncGeneratorCompleteStep(p.s, gen, p.c, TRUE), gen)
   ELSE LET onFulfilled == CreateBuiltinFunction(p.s, <<"AsyncGenerator", "returnFulfilled">>, 1, <<>>, gen)
            onRejected == CreateBuiltinFunction(onFulfilled.s, <<"AsyncGenerator", "returnRejected">>, 1, <<>>, gen)
-       IN Ok(AddPromiseReactions(onRejected.s, Val(p), Val(onFulfilled), Val(onRejected), Empty).s, Undefined)
+           cap == HostAwaitCapability(onRejected.s, Val(p))
+       IN Ok(AddPromiseReactions(cap.s, Val(p), Val(onFulfilled), Val(onRejected), Val(cap)).s, Undefined)
 
 \* AsyncGeneratorDrainQueue (§27.6.3.10).
 AsyncGeneratorDrainQueue(s, gen) ==

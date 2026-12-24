@@ -35,10 +35,14 @@ WebFold(Step(_, _), start, list) ==
         LET result[i \in 0..size] ==
               IF i = 0 THEN begun ELSE LET before == result[i - 1] IN IF Len(<<before>>) = 1 THEN Step(before, list[from + i]) ELSE start
         IN result[size]
-      \* In runs of 64, so that a list of thousands doesn't nest as deep.
-      runs[k \in 0..(Len(list) \div 64)] == IF k = 0 THEN start ELSE LET before == runs[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRun(before, 64 * (k - 1), 64) ELSE start
-      last == Len(list) \div 64
-  IN IF Len(list) <= 64 THEN FoldRun(start, 0, Len(list)) ELSE FoldRun(runs[last], 64 * last, Len(list) % 64)
+      \* In runs of 64, and those in runs of 4096, so that a list of thousands doesn't nest as deep.
+      FoldRuns(begun, from, size) ==
+        LET runs[k \in 0..(size \div 64)] == IF k = 0 THEN begun ELSE LET before == runs[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRun(before, from + 64 * (k - 1), 64) ELSE start
+            last == size \div 64
+        IN FoldRun(runs[last], from + 64 * last, size % 64)
+      parts[k \in 0..(Len(list) \div 4096)] == IF k = 0 THEN start ELSE LET before == parts[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRuns(before, 4096 * (k - 1), 4096) ELSE start
+      whole == Len(list) \div 4096
+  IN IF Len(list) <= 64 THEN FoldRun(start, 0, Len(list)) ELSE FoldRuns(parts[whole], 4096 * whole, Len(list) % 4096)
 GeometryMakeAll(s, iface, list) ==
   WebFold(LAMBDA acc, slots : LET made == WebAlloc(acc.s, iface, slots) IN [s |-> made.s, v |-> Append(acc.v, made.v)], [s |-> s, v |-> <<>>], list)
 GeometryQuadSlots(s, points) == LET made == GeometryMakeAll(s, "DOMPoint", points) IN [s |-> made.s, v |-> [points |-> made.v]]
@@ -212,7 +216,7 @@ MatrixFunction(token) ==
             [] name = N("skewy") -> MatrixSkew(PosZero, v[1])
             [] name = N("perspective") -> IF NumLess(v[1], PosZero) THEN Absent ELSE [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]
 MatrixParse(units) ==
-  LET tokens == SelectSeq(CssTokens(CssPrepared(units), 1, 0, <<>>).v, LAMBDA x : x.t # "space")
+  LET tokens == SelectSeq(CssTokens(CssPrepared(units), 1, 0, NoChunks).v, LAMBDA x : x.t # "space")
       list == [i \in DOMAIN tokens |-> MatrixFunction(tokens[i])]
       isFlat == \A i \in DOMAIN list : list[i].is2D
       product == WebFold(LAMBDA acc, x : MatrixTimes(acc, x), MatrixIdentity, list)

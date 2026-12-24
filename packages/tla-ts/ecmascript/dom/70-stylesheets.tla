@@ -2,7 +2,7 @@
 \* declarations, from which CssMake makes the rule's object. Positions are in the sheet's text, so that a
 \* custom property keeps its own.
 CssScan(in, i, end, stops) == IF i > end THEN end + 1 ELSE IF in[i] \in stops THEN i ELSE CssScan(in, CssToken(in, i).i, end, stops)
-CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, <<>>).v
+CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, NoChunks).v
 \* The position after the block at i, and the last one in it.
 CssBlockAt(in, i, end) == LET after == CssToken(in, i).i IN [i |-> after, to |-> IF after - 1 > i /\ in[after - 1] = 125 THEN after - 2 ELSE after - 1]
 CssRuleOf(k, fields) == fields @@ [k |-> k, rules |-> <<>>, block |-> <<>>]
@@ -285,7 +285,7 @@ CssFeatureValues(in, i, end, acc) ==
       body == CssBlockAt(in, stop, end)
       kind == WebLower(token.v.v)
       Entry(text) ==
-        LET one == CssDeclaration(CssTokens(text, 1, 0, <<>>).v, text)
+        LET one == CssDeclaration(CssTokens(text, 1, 0, NoChunks).v, text)
             list == CssFeatureList(kind, CssNoSpace(one.value))
         IN IF one = Absent THEN <<>> ELSE IF one.isImportant \/ list = Absent THEN <<>> ELSE <<[name |-> one.name, values |-> list]>>
       parts == WebSplitOn(SubSeq(in, stop + 1, body.to), 59)

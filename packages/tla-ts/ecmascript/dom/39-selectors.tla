@@ -78,8 +78,8 @@ CssToken(in, i) ==
   LET c == in[i]
       name == CssName(in, IF c \in {35, 64} THEN i + 1 ELSE i, <<>>)
       isUrl == WebLower(name.v) = N("url") /\ CssAt(in, CssSkipSpace(in, name.i + 1)) \notin {34, 39}
-      args == CssTokens(in, name.i + 1, 41, <<>>)
-      block == CssTokens(in, i + 1, CssClosers[c], <<>>)
+      args == CssTokens(in, name.i + 1, 41, NoChunks)
+      block == CssTokens(in, i + 1, CssClosers[c], NoChunks)
       string == CssString(in, i + 1, c, <<>>)
       written == SubSeq(in, i, string.i - 1)
       Ended(read, token) == [i |-> read.i, v |-> IF "isOpen" \in DOMAIN read THEN [isOpen |-> TRUE] @@ token ELSE token]
@@ -100,14 +100,16 @@ CssToken(in, i) ==
        [] OTHER -> Ended(args, [t |-> "function", v |-> name.v, args |-> args.v])
 \* Reads tokens up to a closing character, or 0 for the end.
 CssTokens(in, i, end, acc) ==
-  IF i > Len(in) THEN IF end = 0 THEN [i |-> i, v |-> acc] ELSE [i |-> i, v |-> acc, isOpen |-> TRUE] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> acc]
-  ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE Append(acc, token.v))
+  IF i > Len(in) THEN IF end = 0 THEN [i |-> i, v |-> ChunkValues(acc)] ELSE [i |-> i, v |-> ChunkValues(acc), isOpen |-> TRUE] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> ChunkValues(acc)]
+  ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE ChunkAppend(acc, token.v))
 CssPrepared(units) ==
-  LET lines == WebReplaceCrLf(units, 1, <<>>) IN IF \A i \in DOMAIN units : units[i] < 55296 /\ units[i] \notin {0, 12, 13} THEN units ELSE WebScalars(lines)
-WebReplaceCrLf(units, i, acc) ==
-  IF i > Len(units) THEN acc
-  ELSE IF units[i] = 13 /\ i < Len(units) /\ units[i + 1] = 10 THEN WebReplaceCrLf(units, i + 1, acc)
-  ELSE WebReplaceCrLf(units, i + 1, Append(acc, CASE units[i] = 0 -> 65533 [] units[i] \in {12, 13} -> 10 [] OTHER -> units[i]))
+  LET lines == WebReplaceCrLf(units) IN IF \A i \in DOMAIN units : units[i] < 55296 /\ units[i] \notin {0, 12, 13} THEN units ELSE WebScalars(lines)
+WebReplaceCrLf(units) ==
+  FoldLeftSeq([i \in DOMAIN units |->
+    CASE units[i] = 0 -> <<65533>>
+      [] units[i] = 13 -> IF (IF i < Len(units) THEN units[i + 1] = 10 ELSE FALSE) THEN <<>> ELSE <<10>>
+      [] units[i] = 12 -> <<10>>
+      [] OTHER -> <<units[i]>>])
 
 \* Selectors (Selectors §3 and §18). A parsed complex selector is a sequence of compound ones, each
 \* [comb, simple] with the combinator before it, a character. A simple selector has kind k. A parser's
@@ -332,7 +334,7 @@ CssAnB(tokens) ==
        [] name = <<110, 45>> /\ Len(rest) = 1 /\ IsInteger(1, FALSE) -> <<a, 0 - rest[1].value>>
        [] Len(name) > 2 /\ SubSeq(name, 1, 2) = <<110, 45>> /\ rest = <<>> /\ Range(digits) \subseteq WebAsciiDigits -> <<a, 0 - CssInteger(digits)>>
        [] OTHER -> Absent
-CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, <<>>).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
+CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, NoChunks).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
 
 \* Matching. A selector's scope is an element, or a document fragment or a shadow root, which only
 \* :scope matches.

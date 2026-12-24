@@ -1240,6 +1240,7 @@ RECURSIVE WebExoticKeys(_, _)
 RECURSIVE WebWindowGetOwn(_, _, _)
 RECURSIVE WebWindowOwn(_, _, _)
 RECURSIVE WebExoticSetProto(_, _, _)
+RECURSIVE WebHostedExotic(_, _, _, _)
 RECURSIVE WebExoticBuiltin(_, _, _, _, _, _)
 RECURSIVE WebItemOr(_, _, _)
 RECURSIVE WebSame(_, _, _, _, _)
@@ -1535,9 +1536,11 @@ RECURSIVE WebLoadLater(_, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
 RECURSIVE WebBottomFrames(_, _, _, _)
-RECURSIVE WebWalkUnshown(_, _, _, _)
+RECURSIVE WebWalkUnshown(_, _, _, _, _)
 RECURSIVE WebUnknownStackName(_)
+RECURSIVE WebUnsureConstructorName(_, _, _, _)
 RECURSIVE WebStackHeader(_, _, _)
+RECURSIVE WebRunJob(_, _)
 RECURSIVE WebCustomState(_, _)
 RECURSIVE WebIsValue(_, _)
 RECURSIVE WebDefinitionAt(_, _, _, _)
@@ -2168,7 +2171,7 @@ RECURSIVE CssUrl(_, _, _)
 RECURSIVE CssToken(_, _)
 RECURSIVE CssTokens(_, _, _, _)
 RECURSIVE CssPrepared(_)
-RECURSIVE WebReplaceCrLf(_, _, _)
+RECURSIVE WebReplaceCrLf(_)
 RECURSIVE CssIsChar(_, _, _)
 RECURSIVE CssIsType(_, _, _)
 RECURSIVE CssPast(_, _)
@@ -3757,7 +3760,9 @@ RECURSIVE Window_set_opener(_, _, _)
 RECURSIVE WebCloneStart(_)
 RECURSIVE WebCloneAt(_)
 RECURSIVE WebCloneWith(_, _)
-RECURSIVE WebCloneError(_)
+RECURSIVE WebCloneError(_, _)
+RECURSIVE WebHostClone(_, _)
+RECURSIVE WebHostRestore(_, _, _)
 RECURSIVE WebCloneAdd(_, _, _)
 RECURSIVE WebSerialize(_, _)
 RECURSIVE WebCloneEntries(_, _, _)
@@ -4242,7 +4247,7 @@ RECURSIVE MimeWrite(_)
 RECURSIVE MimeEssence(_)
 RECURSIVE MimeEncoding(_)
 RECURSIVE BlobType(_)
-RECURSIVE BlobNewlines(_, _, _)
+RECURSIVE BlobNewlines(_)
 RECURSIVE BlobPart(_, _, _)
 RECURSIVE BlobParts(_, _, _)
 RECURSIVE Blob_new(_, _, _)
@@ -7915,6 +7920,7 @@ RECURSIVE NaviSide(_, _, _, _)
 RECURSIVE Navigation_back(_, _, _)
 RECURSIVE Navigation_forward(_, _, _)
 RECURSIVE Navigation_traverseTo(_, _, _)
+RECURSIVE WebParseScript(_, _)
 RECURSIVE WebParseModule(_, _)
 RECURSIVE ScriptHostOf(_, _)
 RECURSIVE WebKnowScript(_, _)
@@ -7922,7 +7928,7 @@ RECURSIVE ScriptOwner(_, _)
 RECURSIVE ScriptCaller(_, _)
 RECURSIVE ScriptSite(_, _)
 RECURSIVE WebKnowCode(_)
-RECURSIVE WebEvalFrom(_, _)
+RECURSIVE WebEvalFrom(_, _, _)
 RECURSIVE WebKnowDirect(_, _)
 RECURSIVE ScriptHost(_, _, _)
 RECURSIVE ScriptIsLoose(_)
@@ -7989,6 +7995,8 @@ RECURSIVE DigestOctets(_, _)
 RECURSIVE DigestOldSchedule(_)
 RECURSIVE DigestOldRound(_, _, _)
 RECURSIVE DigestOld(_)
+RECURSIVE DigestHostOf(_, _)
+RECURSIVE DigestHostPrefix(_)
 RECURSIVE DigestOf(_, _)
 RECURSIVE IntegrityItems(_)
 RECURSIVE IntegrityBare(_)
@@ -8408,6 +8416,7 @@ RECURSIVE PackSpaceFrom(_, _, _)
 RECURSIVE PackSymbol(_, _, _)
 RECURSIVE PackSymbolFrom(_, _, _, _, _)
 RECURSIVE PackBad(_, _)
+RECURSIVE BrotliBad(_, _, _)
 RECURSIVE PackHeap(_)
 RECURSIVE PackCopy(_, _, _)
 RECURSIVE PackPutAll(_, _, _, _)
@@ -8494,6 +8503,7 @@ RECURSIVE GaloisCover(_, _)
 RECURSIVE GaloisTag(_, _, _, _)
 RECURSIVE WrapSteps(_, _)
 RECURSIVE WrapCount(_, _)
+RECURSIVE WrapRun(_, _, _, _, _)
 RECURSIVE WrapKey(_, _)
 RECURSIVE UnwrapKey(_, _)
 RECURSIVE MacPad(_, _)
@@ -8640,12 +8650,18 @@ RECURSIVE CurveTimesFrom(_, _, _, _, _)
 RECURSIVE CurveTimes(_, _, _)
 RECURSIVE CurvePlain(_, _)
 RECURSIVE CurveRight(_, _)
+RECURSIVE BigRootFrom(_, _, _, _, _)
+RECURSIVE BigSquaresToOne(_, _, _, _)
+RECURSIVE BigNonSquare(_, _)
+RECURSIVE BigRoot(_, _)
 RECURSIVE CurveHas(_, _, _)
 RECURSIVE CurveRead(_, _)
 RECURSIVE CurveWrite(_, _)
 RECURSIVE CurveDigest(_, _)
+RECURSIVE CurveSignature(_, _, _, _)
 RECURSIVE CurveSign(_, _, _, _)
 RECURSIVE CurveVerify(_, _, _, _)
+RECURSIVE CurveAccepts(_, _, _, _, _)
 RECURSIVE LadderOf(_)
 RECURSIVE LadderSecret(_, _)
 RECURSIVE LadderFrom(_, _, _, _, _, _)
@@ -8676,9 +8692,44 @@ RECURSIVE RsaMask(_, _, _)
 RECURSIVE DigestHexOctets(_)
 RECURSIVE RsaSigned(_, _, _)
 RECURSIVE RsaSalted(_, _, _, _)
+RECURSIVE RsaSaltedBy(_, _, _, _, _)
 RECURSIVE RsaIsSalted(_, _, _, _, _)
+RECURSIVE RsaSaltOf(_, _, _, _, _)
 RECURSIVE RsaHidden(_, _, _, _, _)
+RECURSIVE RsaHiddenBy(_, _, _, _, _, _)
 RECURSIVE RsaShown(_, _, _)
+RECURSIVE RsaShownBy(_, _, _, _)
+RECURSIVE SlhRow(_)
+RECURSIVE SlhIsSponge(_)
+RECURSIVE SlhWord(_)
+RECURSIVE SlhPlace(_, _, _, _, _, _)
+RECURSIVE SlhHash(_, _, _, _, _)
+RECURSIVE SlhChain(_, _, _, _, _, _, _, _, _, _)
+RECURSIVE SlhSecret(_, _, _, _, _, _, _, _)
+RECURSIVE SlhLeafOf(_, _, _, _, _, _, _)
+RECURSIVE SlhLeaf(_, _, _, _, _, _, _)
+RECURSIVE SlhDigits(_)
+RECURSIVE SlhKit(_, _, _)
+RECURSIVE SlhNode(_, _, _, _, _)
+RECURSIVE SlhTwigSecret(_, _, _, _)
+RECURSIVE SlhTwig(_, _, _, _, _)
+RECURSIVE SlhOther(_, _)
+RECURSIVE SlhClimb(_, _, _, _, _, _, _, _, _)
+RECURSIVE SlhSlice(_, _, _)
+RECURSIVE SlhInner(_)
+RECURSIVE SlhLayerSize(_)
+RECURSIVE SlhLeafSign(_, _, _, _, _)
+RECURSIVE SlhLeafRoot(_, _, _, _, _, _)
+RECURSIVE SlhLayers(_, _, _, _, _)
+RECURSIVE SlhLayersRoot(_, _, _, _, _, _)
+RECURSIVE SlhChoice(_, _)
+RECURSIVE SlhMessage(_, _, _, _)
+RECURSIVE SlhWithContext(_, _)
+RECURSIVE SlhTwigRoots(_, _, _)
+RECURSIVE SlhKey(_, _)
+RECURSIVE SlhSignatureSize(_)
+RECURSIVE SlhSign(_, _, _, _, _)
+RECURSIVE SlhVerify(_, _, _, _, _)
 RECURSIVE LatticeShift(_, _, _, _)
 RECURSIVE LatticeTimes(_, _, _)
 RECURSIVE LatticeTurned(_, _)
@@ -8751,6 +8802,7 @@ RECURSIVE ChaWord(_, _)
 RECURSIVE ChaOctets(_)
 RECURSIVE ChaTurn(_, _)
 RECURSIVE ChaBlock(_, _, _)
+RECURSIVE ChaBlockFrom(_, _)
 RECURSIVE ChaCover(_, _, _)
 RECURSIVE PolyTag(_, _)
 RECURSIVE ChaTag(_, _, _, _)
@@ -8763,6 +8815,7 @@ RECURSIVE OcbStart(_, _, _)
 RECURSIVE OcbRun(_, _, _, _, _, _)
 RECURSIVE BlakeMix(_, _, _, _)
 RECURSIVE BlakeOf(_, _)
+RECURSIVE BlakeFrom(_, _, _)
 RECURSIVE ArgonLow(_)
 RECURSIVE ArgonSum(_, _, _)
 RECURSIVE ArgonMix(_, _)
@@ -31483,7 +31536,7 @@ UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLi
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
   [grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+   isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, evalSite |-> <<>>, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 WebPageStart ==
@@ -33386,10 +33439,14 @@ WebFold(Step(_, _), start, list) ==
         LET result[i \in 0..size] ==
               IF i = 0 THEN begun ELSE LET before == result[i - 1] IN IF Len(<<before>>) = 1 THEN Step(before, list[from + i]) ELSE start
         IN result[size]
-      \* In runs of 64, so that a list of thousands doesn't nest as deep.
-      runs[k \in 0..(Len(list) \div 64)] == IF k = 0 THEN start ELSE LET before == runs[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRun(before, 64 * (k - 1), 64) ELSE start
-      last == Len(list) \div 64
-  IN IF Len(list) <= 64 THEN FoldRun(start, 0, Len(list)) ELSE FoldRun(runs[last], 64 * last, Len(list) % 64)
+      \* In runs of 64, and those in runs of 4096, so that a list of thousands doesn't nest as deep.
+      FoldRuns(begun, from, size) ==
+        LET runs[k \in 0..(size \div 64)] == IF k = 0 THEN begun ELSE LET before == runs[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRun(before, from + 64 * (k - 1), 64) ELSE start
+            last == size \div 64
+        IN FoldRun(runs[last], from + 64 * last, size % 64)
+      parts[k \in 0..(Len(list) \div 4096)] == IF k = 0 THEN start ELSE LET before == parts[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRuns(before, 4096 * (k - 1), 4096) ELSE start
+      whole == Len(list) \div 4096
+  IN IF Len(list) <= 64 THEN FoldRun(start, 0, Len(list)) ELSE FoldRuns(parts[whole], 4096 * whole, Len(list) % 4096)
 MatrixNames ==
   [a |-> 1, b |-> 2, c |-> 5, d |-> 6, e |-> 13, f |-> 14, m11 |-> 1, m12 |-> 2, m13 |-> 3, m14 |-> 4, m21 |-> 5, m22 |-> 6, m23 |-> 7, m24 |-> 8,
    m31 |-> 9, m32 |-> 10, m33 |-> 11, m34 |-> 12, m41 |-> 13, m42 |-> 14, m43 |-> 15, m44 |-> 16]
@@ -34105,6 +34162,7 @@ DigestRoots64 == DigestWords(DigestRoots, 4, 1, 4)
 DigestRoots32 == DigestWords(DigestRoots, 2, 1, 4)
 DigestCounts32 == <<<<2, 13, 22>>, <<6, 11, 25>>, <<7, 18, 3>>, <<17, 19, 10>>>>
 DigestCounts64 == <<<<28, 34, 39>>, <<14, 18, 41>>, <<1, 8, 7>>, <<19, 61, 6>>>>
+DigestHostSizes == <<>>
 IntegrityNames == <<"SHA-256", "SHA-384", "SHA-512">>
 ReportSeen == {N("permissions-policy-violation"), N("potential-permissions-policy-violation"), N("csp-violation"), N("deprecation"), N("intervention"), N("test")}
 TrustThen(s, home, type, v, sink, Run(_, _)) == LET got == TrustString(s, home, type, v, sink) IN IF IsAbrupt(got) THEN got ELSE Run(got.s, Val(got))
@@ -34361,7 +34419,7 @@ CipherUnplaces == [i \in 1..16 |-> ((i - 1 + 12 * ((i - 1) % 4)) % 16) + 1]
 GaloisRests == [i \in 1..16 |-> WebFold(LAMBDA sum, j : IF ((i - 1) \div 2 ^ j) % 2 = 1 THEN BitwiseInt("xor", sum, 57600 \div 2 ^ (3 - j)) ELSE sum, 0, <<0, 1, 2, 3>>)]
 GaloisHalves(block) == WebWhole([i \in 1..8 |-> LET At(j) == IF j > Len(block) THEN 0 ELSE block[j] IN At(2 * i - 1) * 256 + At(2 * i)])
 WrapStart == Repeat(166, 8)
-DigestSizes == [x \in {"SHA-1", "SHA-256", "SHA-384", "SHA-512"} |-> CASE x = "SHA-1" -> <<64, 20>> [] x = "SHA-256" -> <<64, 32>> [] x = "SHA-384" -> <<128, 48>> [] OTHER -> <<128, 64>>]
+DigestSizes == [x \in {"SHA-1", "SHA-256", "SHA-384", "SHA-512"} |-> CASE x = "SHA-1" -> <<64, 20>> [] x = "SHA-256" -> <<64, 32>> [] x = "SHA-384" -> <<128, 48>> [] OTHER -> <<128, 64>>] @@ DigestHostSizes
 CryptoText ==
   ("RSASSA-PKCS1-v1_5" :> N("RSASSA-PKCS1-v1_5")) @@ ("RSA-PSS" :> N("RSA-PSS")) @@ ("RSA-OAEP" :> N("RSA-OAEP")) @@ ("ECDSA" :> N("ECDSA")) @@ ("ECDH" :> N("ECDH"))
   @@ ("Ed25519" :> N("Ed25519")) @@ ("X25519" :> N("X25519")) @@ ("Ed448" :> N("Ed448")) @@ ("X448" :> N("X448")) @@ ("AES-CTR" :> N("AES-CTR")) @@ ("AES-CBC" :> N("AES-CBC"))
@@ -34440,7 +34498,8 @@ RsaPrefixes ==
   [x \in DOMAIN DigestSizes |->
      LET Of(tail) == DigestHexOctets(tail) IN
      CASE x = "SHA-1" -> Of(N("3021300906052b0e03021a05000414")) [] x = "SHA-256" -> Of(N("3031300d060960864801650304020105000420"))
-       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] OTHER -> Of(N("3051300d060960864801650304020305000440"))]
+       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] x = "SHA-512" -> Of(N("3051300d060960864801650304020305000440"))
+       [] OTHER -> Of(DigestHostPrefix(x))]
 KemPrime == 3329
 DsaPrime == 8380417
 KemRoots == LET powers == LatticePowers(17, 128, KemPrime) IN WebWhole([i \in 1..128 |-> powers[LatticeTurned(i - 1, 7) + 1]])
@@ -44970,8 +45029,10 @@ WebExoticSetProto(s, v, proto) ==
       isFixed == IF "isWindowProperties" \in DOMAIN O(s, v).slots THEN TRUE ELSE O(s, v).slots.iface \in {"Window", "Location"}
   IN IF SameValue(proto, Val(now)) THEN Ok(s, True) ELSE IF isFixed \/ ~O(s, v).ext THEN Ok(s, False)
      ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False) ELSE Ok(SetO(s, v, [O(s, v) EXCEPT !.proto = proto]), True)
+WebHostedExotic(s, m, this, args) == Assert(FALSE, "tla-ts can't use a host's exotic object without the host")
 WebExoticBuiltin(s, f, m, this, args, nt) ==
   CASE m = "setProto" -> WebExoticSetProto(s, this, args[1])
+    [] "isHosted" \in DOMAIN O(s, this).slots -> WebHostedExotic(s, m, this, args)
     [] "isWindowProperties" \in DOMAIN O(s, this).slots ->
          CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
            [] m = "keys" -> Ok(s, OwnKeysOf(O(s, this)))
@@ -45130,7 +45191,9 @@ WebSplitOn(units, separator) ==
   IF end > Len(units) THEN <<units>> ELSE <<SubSeq(units, 1, end - 1)>> \o WebSplitOn(WebFrom(units, end + 1), separator)
 WebUtf8Encode(units) ==
   IF \A i \in DOMAIN units : units[i] < 128 THEN units
-  ELSE LET points == StringToCodePoints(units, 0, <<>>) IN ConcatMap(points, UTF8Encode)
+  ELSE LET IsPair(i) == IF i \notin 1..(Len(units) - 1) THEN FALSE ELSE units[i] \in 55296..56319 /\ units[i + 1] \in 56320..57343
+       IN FoldLeftSeq([i \in DOMAIN units |-> IF units[i] < 128 THEN <<units[i]>> ELSE IF IsPair(i) THEN UTF8Encode((units[i] - 55296) * 1024 + units[i + 1] - 56320 + 65536)
+                                              ELSE IF IsPair(i - 1) THEN <<>> ELSE UTF8Encode(units[i])])
 WebUtf8Need(byte) ==
   CASE byte \in 194..223 -> 1 [] byte \in 224..239 -> 2 [] byte \in 240..244 -> 3 [] OTHER -> 0
 WebUtf8Range(byte) ==
@@ -45140,14 +45203,14 @@ WebUtf8Taken(bytes, i, count, need) ==
   ELSE IF bytes[i + count + 1] \notin (IF count = 0 THEN WebUtf8Range(bytes[i]) ELSE 128..191) THEN count
   ELSE WebUtf8Taken(bytes, i, count + 1, need)
 WebUtf8From(bytes, i, points) ==
-  IF i > Len(bytes) THEN points
-  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, Append(points, bytes[i]))
+  IF i > Len(bytes) THEN ChunkValues(points)
+  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, ChunkAppend(points, bytes[i]))
   ELSE LET need == WebUtf8Need(bytes[i])
            taken == WebUtf8Taken(bytes, i, 0, need)
            point == IF need = 0 \/ taken < need THEN 65533 ELSE UTF8Decode(bytes[i], SubSeq(bytes, i + 1, i + need))
-       IN WebUtf8From(bytes, i + taken + 1, Append(points, point))
+       IN WebUtf8From(bytes, i + taken + 1, ChunkAppend(points, point))
 WebUtf8Decode(bytes) ==
-  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, <<>>))
+  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, NoChunks))
 WebPercentEncode(units, set) ==
   IF \A i \in DOMAIN units : units[i] < 127 /\ units[i] \notin set THEN units
   ELSE LET bytes == WebUtf8Encode(units)
@@ -45998,7 +46061,7 @@ WebRunJobs(s) ==
              [] OTHER ->
                   LET handler == IF job.kind = "reaction" THEN job.reaction.handler ELSE job.then
                       s2 == IF handler = Empty THEN s1 ELSE SetWebState(s1, [scriptPage |-> WebPageOfCallback(s1, handler)])
-                      ran == RunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
+                      ran == WebRunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
                   IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE SetWebState(@, [scriptPage |-> WebState(s1).scriptPage]), s1)]
   IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
 WebContinue(s, from) == IF "contextFrame" \in DOMAIN s /\ "contextFrame" \in DOMAIN from THEN [s EXCEPT !.contextFrame = from.contextFrame] ELSE s
@@ -46177,14 +46240,16 @@ WebRunTasks(s) ==
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
      IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
-WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
+WebWalkUnshown(s, t, e, pos, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
+WebUnsureConstructorName(s, o, a, b) == IF "madeBy" \in DOMAIN O(s, o).slots THEN b ELSE a
 WebStackHeader(s, error, t) ==
   LET Write(there) ==
         LET prepare == Get(there, Intrinsic(there, "Error"), SV("prepareStackTrace")) IN
         IF IsAbrupt(prepare) THEN prepare
         ELSE IF IsCallable(prepare.s, Val(prepare)) THEN WebStopWhere("a program's Error.prepareStackTrace") ELSE ErrorBuiltin(prepare.s, Undefined, "toString", error, <<>>, Undefined)
   IN WebInPage(s, t.realm, Write)
+WebRunJob(s, job) == RunJob(s, job)
 WebCustomState(s, element) == LET slots == O(s, element).slots IN IF "state" \in DOMAIN slots THEN slots.state ELSE "undefined"
 WebIsValue(s, element) == LET slots == O(s, element).slots IN IF "is" \in DOMAIN slots THEN slots.is ELSE Absent
 WebDefinitionAt(s, registry, local, is) ==
@@ -48215,8 +48280,8 @@ CssToken(in, i) ==
   LET c == in[i]
       name == CssName(in, IF c \in {35, 64} THEN i + 1 ELSE i, <<>>)
       isUrl == WebLower(name.v) = N("url") /\ CssAt(in, CssSkipSpace(in, name.i + 1)) \notin {34, 39}
-      args == CssTokens(in, name.i + 1, 41, <<>>)
-      block == CssTokens(in, i + 1, CssClosers[c], <<>>)
+      args == CssTokens(in, name.i + 1, 41, NoChunks)
+      block == CssTokens(in, i + 1, CssClosers[c], NoChunks)
       string == CssString(in, i + 1, c, <<>>)
       written == SubSeq(in, i, string.i - 1)
       Ended(read, token) == [i |-> read.i, v |-> IF "isOpen" \in DOMAIN read THEN [isOpen |-> TRUE] @@ token ELSE token]
@@ -48236,14 +48301,16 @@ CssToken(in, i) ==
        [] isUrl -> CssUrl(in, CssSkipSpace(in, name.i + 1), <<>>)
        [] OTHER -> Ended(args, [t |-> "function", v |-> name.v, args |-> args.v])
 CssTokens(in, i, end, acc) ==
-  IF i > Len(in) THEN IF end = 0 THEN [i |-> i, v |-> acc] ELSE [i |-> i, v |-> acc, isOpen |-> TRUE] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> acc]
-  ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE Append(acc, token.v))
+  IF i > Len(in) THEN IF end = 0 THEN [i |-> i, v |-> ChunkValues(acc)] ELSE [i |-> i, v |-> ChunkValues(acc), isOpen |-> TRUE] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> ChunkValues(acc)]
+  ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE ChunkAppend(acc, token.v))
 CssPrepared(units) ==
-  LET lines == WebReplaceCrLf(units, 1, <<>>) IN IF \A i \in DOMAIN units : units[i] < 55296 /\ units[i] \notin {0, 12, 13} THEN units ELSE WebScalars(lines)
-WebReplaceCrLf(units, i, acc) ==
-  IF i > Len(units) THEN acc
-  ELSE IF units[i] = 13 /\ i < Len(units) /\ units[i + 1] = 10 THEN WebReplaceCrLf(units, i + 1, acc)
-  ELSE WebReplaceCrLf(units, i + 1, Append(acc, CASE units[i] = 0 -> 65533 [] units[i] \in {12, 13} -> 10 [] OTHER -> units[i]))
+  LET lines == WebReplaceCrLf(units) IN IF \A i \in DOMAIN units : units[i] < 55296 /\ units[i] \notin {0, 12, 13} THEN units ELSE WebScalars(lines)
+WebReplaceCrLf(units) ==
+  FoldLeftSeq([i \in DOMAIN units |->
+    CASE units[i] = 0 -> <<65533>>
+      [] units[i] = 13 -> IF (IF i < Len(units) THEN units[i + 1] = 10 ELSE FALSE) THEN <<>> ELSE <<10>>
+      [] units[i] = 12 -> <<10>>
+      [] OTHER -> <<units[i]>>])
 CssIsChar(ts, i, c) == i <= Len(ts) /\ ts[i].t = "char" /\ ts[i].v = c
 CssIsType(ts, i, type) == i <= Len(ts) /\ ts[i].t = type
 CssPast(ts, i) == IF CssIsType(ts, i, "space") THEN CssPast(ts, i + 1) ELSE i
@@ -48424,7 +48491,7 @@ CssAnB(tokens) ==
        [] name = <<110, 45>> /\ Len(rest) = 1 /\ IsInteger(1, FALSE) -> <<a, 0 - rest[1].value>>
        [] Len(name) > 2 /\ SubSeq(name, 1, 2) = <<110, 45>> /\ rest = <<>> /\ Range(digits) \subseteq WebAsciiDigits -> <<a, 0 - CssInteger(digits)>>
        [] OTHER -> Absent
-CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, <<>>).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
+CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, NoChunks).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
 CssMatches(s, list, node, scope) == \E i \in DOMAIN list : CssMatchesFrom(s, list[i], Len(list[i]), node, scope)
 CssMatchesFrom(s, parts, k, node, scope) ==
   LET part == parts[k]
@@ -49913,7 +49980,7 @@ ElementInternals_get_form(s, this) == WebOnAssociated(s, this, Ok(s, WebFormOwne
 ElementInternals_setValidity(s, this, a) ==
   LET target == WebTargetOf(s, this)
       flaws == {name \in WebFlawNames : a[1][name] = True}
-      message == IF a[2] = Absent THEN <<>> ELSE BlobNewlines(a[2].value, 1, <<>>)
+      message == IF a[2] = Absent THEN <<>> ELSE BlobNewlines(a[2].value)
       isInside == a[3] = Absent \/ (IF a[3] = Absent THEN TRUE ELSE a[3] # target /\ WebIsIncludingAncestor(s, target, a[3]))
   IN WebOnAssociated(s, this,
        IF flaws # {} /\ message = <<>> THEN ThrowTypeError(s) ELSE IF ~isInside THEN WebThrow(s, "NotFoundError")
@@ -54084,7 +54151,7 @@ CssAreWellVars(ts) ==
     (ts[i].t = "function" /\ WebLower(ts[i].v) \in {N("var"), N("attr"), N("inherit"), N("ident")} => CssIsWellVar(ts[i])) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("if") => CssIsWellIf(ts[i].args)) /\ (CssIsCall(ts[i]) => CssIsWellCall(ts[i].args)) /\ (ts[i].t = "function" /\ WebLower(ts[i].v) = N("random-item") => CssIsWellItem(ts[i].args)) /\ CssAreWellVars(ts[i].args)
 CssHasSubstitution(ts) == \E i \in DOMAIN ts : ts[i].t \in {"function", "block"} /\ ((ts[i].t = "function" /\ WebLower(ts[i].v) \in CssSubstitutions) \/ CssIsCall(ts[i]) \/ CssHasSubstitution(ts[i].args))
 CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> value]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> value]]
-CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
+CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, NoChunks).v
 CssInitially(name) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> CssInitialOf(name)]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> CssInitialOf(style.longhands[i])]]
 CssInitialOf(name) == WebLower(WebStyles[name].initial)
 WebStyleValue(name, tokens) ==
@@ -54412,7 +54479,7 @@ CssQuirkRead(tokens) ==
 WebStyleParse(in, i, isQuirky, acc) ==
   LET start == IF i > Len(in) THEN i ELSE CssSkipSpace(in, i)
       end == IF in[start] = 64 THEN WebAtEnd(in, start) ELSE WebStyleEnd(in, start)
-      read == CssTokens(SubSeq(in, i, end - 1), 1, 0, <<>>).v
+      read == CssTokens(SubSeq(in, i, end - 1), 1, 0, NoChunks).v
   IN IF start > Len(in) THEN acc ELSE WebStyleParse(in, end + 1, isQuirky, WebStyleRead(IF isQuirky THEN CssQuirkRead(read) ELSE read, SubSeq(in, i, end - 1), acc))
 WebStyleRead(tokens, text, acc) ==
   LET one == CssDeclaration(tokens, text)
@@ -54980,7 +55047,7 @@ WebMoveObject(o, offset, id) ==
                  [] "stackGet" \in DOMAIN slots -> [stackGet |-> WebMoveValue(slots.stackGet, offset), stackSet |-> WebMoveValue(slots.stackSet, offset)]
                  [] OTHER -> slots
   IN [o EXCEPT !.proto = WebMoveValue(@, offset), !.slots = moved,
-               !.props = [bucket \in DOMAIN @ |-> [key \in DOMAIN @[bucket] |-> WebMoveDesc(@[bucket][key], offset)]]]
+               !.props = [bucket \in DOMAIN @ |-> [key \in DOMAIN @[bucket] |-> WebMoveDesc(@[bucket][key], offset)] @@ <<>>] @@ <<>>]
 WebMovePages(s, pages, offset, id) ==
   IF pages = <<>> THEN s
   ELSE WebMovePages([s EXCEPT !.objs = HeapAppendFrom(@, [i \in DOMAIN Head(pages) |-> WebMoveObject(Head(pages)[i], offset, id)], 1)], Tail(pages), offset, id)
@@ -55094,21 +55161,25 @@ Window_set_opener(s, this, v) ==
 WebCloneStart(s) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>]
 WebCloneAt(n) == [type |-> "clone", at |-> n]
 WebCloneWith(r, completed) == [r EXCEPT !.s = completed.s, !.c = completed.c]
-WebCloneError(r) == WebCloneWith(r, WebThrow(r.s, "DataCloneError"))
+WebCloneError(r, v) == WebCloneWith(r, WebThrow(r.s, "DataCloneError"))
+WebHostClone(r, v) == Absent
+WebHostRestore(d, at, record) == Assert(FALSE, "tla-ts can't restore this clone")
 WebCloneAdd(r, v, record) ==
   LET n == Len(r.records) + 1 IN
   [r EXCEPT !.known = (v.id :> n) @@ @, !.records = Append(@, record), !.c = NormalCompletion(WebCloneAt(n))]
 WebSerialize(r, v) ==
-  IF v.type = "symbol" THEN WebCloneError(r)
+  IF v.type = "symbol" THEN WebCloneError(r, v)
   ELSE IF v.type # "object" THEN [r EXCEPT !.c = NormalCompletion(v)]
   ELSE IF v.id \in DOMAIN r.known THEN [r EXCEPT !.c = NormalCompletion(WebCloneAt(r.known[v.id]))]
   ELSE LET o == O(r.s, v)
            slots == o.slots
-       IN CASE "iface" \in DOMAIN slots -> WebSerializePlatform(r, v, slots)
+           hosted == WebHostClone(r, v)
+       IN CASE hosted # Absent -> hosted
+            [] "iface" \in DOMAIN slots -> WebSerializePlatform(r, v, slots)
             [] o.class \in {"boolean", "number", "bigint", "string", "date"} -> WebCloneAdd(r, v, [kind |-> o.class, data |-> slots.data])
             [] o.class = "regexp" -> WebCloneAdd(r, v, [kind |-> "regexp", source |-> slots.source, flags |-> slots.flags])
             [] o.class = "arrayBuffer" ->
-                 IF slots.shared \/ slots.detached THEN WebCloneError(r)
+                 IF slots.shared \/ slots.detached THEN WebCloneError(r, v)
                  ELSE WebCloneAdd(r, v, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max])
             [] o.class \in {"typedArray", "dataView"} -> WebSerializeView(r, v, o)
             [] o.class = "map" -> WebSerializeMap(WebCloneAdd(r, v, [kind |-> "map", entries |-> <<>>]), Len(r.records) + 1, MapData(r.s, v), 1, <<>>)
@@ -55117,7 +55188,7 @@ WebSerialize(r, v) ==
             [] o.class = "array" ->
                  WebSerializeOwn(WebCloneAdd(r, v, [kind |-> "array", length |-> OrdinaryGetOwnProperty(o, SV("length")).value, entries |-> <<>>]),
                                  Len(r.records) + 1, v)
-            [] IsCallable(r.s, v) \/ o.class \notin {"ordinary", "immutableProto"} -> WebCloneError(r)
+            [] IsCallable(r.s, v) \/ o.class \notin {"ordinary", "immutableProto"} -> WebCloneError(r, v)
             [] OTHER -> WebSerializeOwn(WebCloneAdd(r, v, [kind |-> "object", entries |-> <<>>]), Len(r.records) + 1, v)
 WebCloneEntries(r, n, entries) == [r EXCEPT !.records[n].entries = entries, !.c = NormalCompletion(WebCloneAt(n))]
 WebSerializeView(r, v, o) ==
@@ -55127,7 +55198,7 @@ WebSerializeView(r, v, o) ==
       end == slots.byteOffset + (IF slots.byteLength = Empty THEN 0 ELSE slots.byteLength)
       buffer == WebSerialize(r, slots.buffer)
       isOutside == IF isTyped THEN IsTypedArrayOutOfBounds(r.s, v) ELSE IsDetachedBuffer(r.s, slots.buffer) \/ slots.byteOffset > size \/ end > size
-  IN IF isOutside THEN WebCloneError(r) ELSE IF IsAbrupt(buffer) THEN buffer
+  IN IF isOutside THEN WebCloneError(r, v) ELSE IF IsAbrupt(buffer) THEN buffer
      ELSE WebCloneAdd(buffer, v, [kind |-> o.class, slots |-> slots, buffer |-> Val(buffer)])
 WebSerializeMap(r, n, data, i, acc) ==
   IF i > Len(data) THEN WebCloneEntries(r, n, acc)
@@ -55160,7 +55231,7 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
       plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
-  IN IF slots.iface \notin WebSerializables THEN WebCloneError(r)
+  IN IF slots.iface \notin WebSerializables THEN WebCloneError(r, v)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
   IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE
@@ -55202,6 +55273,7 @@ WebDeserialize(d, v) ==
             [] record.kind = "object" -> WebDeserializeOwn(Of(OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))), record.entries, 1)
             [] record.kind = "platform" ->
                  WebDeserializeSlots(WebMade(d, v.at, WebAlloc(s, record.slots.iface, record.slots)), record.entries)
+            [] record.kind = "host" -> WebHostRestore(d, v.at, record)
 WebDeserializeMap(r, entries, i, acc) ==
   IF i > Len(entries) THEN [r EXCEPT !.d.s = SetMapData(@, r.v, acc)] ELSE
   LET key == WebDeserialize(r.d, entries[i][1])
@@ -57038,12 +57110,10 @@ MimeWrite(mime) ==
 MimeEssence(mime) == mime.type \o <<47>> \o mime.subtype
 MimeEncoding(text) == LET charset == MimeParameter(MimeParse(text), N("charset")) IN IF charset = Absent THEN Absent ELSE EncodingGet(charset)
 BlobType(units) == IF \E i \in DOMAIN units : units[i] \notin 32..126 THEN <<>> ELSE WebLower(units)
-BlobNewlines(units, i, acc) ==
-  IF i > Len(units) THEN acc
-  ELSE IF units[i] = 13 THEN BlobNewlines(units, IF i < Len(units) /\ units[i + 1] = 10 THEN i + 2 ELSE i + 1, Append(acc, 10))
-  ELSE BlobNewlines(units, i + 1, Append(acc, units[i]))
+BlobNewlines(units) ==
+  FoldLeftSeq([i \in DOMAIN units |-> IF units[i] # 13 THEN <<units[i]>> ELSE IF (IF i < Len(units) THEN units[i + 1] = 10 ELSE FALSE) THEN <<>> ELSE <<10>>])
 BlobPart(s, part, isNative) ==
-  CASE part.type = "string" -> WebUtf8Encode(IF isNative THEN BlobNewlines(part.value, 1, <<>>) ELSE part.value)
+  CASE part.type = "string" -> WebUtf8Encode(IF isNative THEN BlobNewlines(part.value) ELSE part.value)
     [] WebIs(s, part, "Blob") -> O(s, part).slots.bytes
     [] OTHER -> WebSourceBytes(s, part)
 BlobParts(s, parts, options) == LET isNative == options["endings"].value = N("native") IN ConcatMap(parts, LAMBDA part : BlobPart(s, part, isNative))
@@ -57429,7 +57499,7 @@ MatrixFunction(token) ==
             [] name = N("skewy") -> MatrixSkew(PosZero, v[1])
             [] name = N("perspective") -> IF NumLess(v[1], PosZero) THEN Absent ELSE [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]
 MatrixParse(units) ==
-  LET tokens == SelectSeq(CssTokens(CssPrepared(units), 1, 0, <<>>).v, LAMBDA x : x.t # "space")
+  LET tokens == SelectSeq(CssTokens(CssPrepared(units), 1, 0, NoChunks).v, LAMBDA x : x.t # "space")
       list == [i \in DOMAIN tokens |-> MatrixFunction(tokens[i])]
       isFlat == \A i \in DOMAIN list : list[i].is2D
       product == WebFold(LAMBDA acc, x : MatrixTimes(acc, x), MatrixIdentity, list)
@@ -57546,7 +57616,7 @@ SvgInitial(s, element, name) ==
      ELSE IF "." \o name \in DOMAIN SvgInitials THEN SvgInitials["." \o name] ELSE N("0")
 SvgKeywordsOf(s, element, name) ==
   LET key == O(s, element).slots.iface \o "." \o name IN IF key \in DOMAIN SvgKeywords THEN SvgKeywords[key] ELSE SvgKeywords["." \o name]
-SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
+SvgTokens(units) == CssTokens(CssPrepared(units), 1, 0, NoChunks).v
 SvgMeasure(token, known) ==
   LET unit == IF token.t = "percentage" THEN <<37>> ELSE WebLower(token.v) IN
   IF token.t \notin {"number", "dimension", "percentage"} THEN Absent
@@ -58228,7 +58298,7 @@ PathStrokes(pieces, style) ==
       Cut(subpath) == PathDashed(SelectSeq(IF subpath.isClosed THEN PathLoop(subpath) ELSE PathEdges(subpath), PathIsLong), style.dashes, first.k, first.left, <<>>, <<>>)
   IN IF NumIsZero(total) THEN subpaths ELSE ConcatMap(subpaths, Cut)
 CssScan(in, i, end, stops) == IF i > end THEN end + 1 ELSE IF in[i] \in stops THEN i ELSE CssScan(in, CssToken(in, i).i, end, stops)
-CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, <<>>).v
+CssPieces(in, from, to) == CssTokens(SubSeq(in, from, to), 1, 0, NoChunks).v
 CssBlockAt(in, i, end) == LET after == CssToken(in, i).i IN [i |-> after, to |-> IF after - 1 > i /\ in[after - 1] = 125 THEN after - 2 ELSE after - 1]
 CssRuleOf(k, fields) == fields @@ [k |-> k, rules |-> <<>>, block |-> <<>>]
 CssFlushed(st) == IF st.run = <<>> THEN st ELSE [st EXCEPT !.rules = Append(@, CssRuleOf(st.k, [block |-> st.run])), !.run = <<>>]
@@ -58488,7 +58558,7 @@ CssFeatureValues(in, i, end, acc) ==
       body == CssBlockAt(in, stop, end)
       kind == WebLower(token.v.v)
       Entry(text) ==
-        LET one == CssDeclaration(CssTokens(text, 1, 0, <<>>).v, text)
+        LET one == CssDeclaration(CssTokens(text, 1, 0, NoChunks).v, text)
             list == CssFeatureList(kind, CssNoSpace(one.value))
         IN IF one = Absent THEN <<>> ELSE IF one.isImportant \/ list = Absent THEN <<>> ELSE <<[name |-> one.name, values |-> list]>>
       parts == WebSplitOn(SubSeq(in, stop + 1, body.to), 59)
@@ -72897,6 +72967,7 @@ Navigation_traverseTo(s, this, a) ==
   LET list == NaviGet(s, this, "list")
       found == {i \in DOMAIN list : NaviUuid(NaviGet(s, list[i], "entry").key) = a[1].value}
   IN IF found = {} THEN NaviError(s, "InvalidStateError") ELSE NaviTraverse(s, this, NaviGet(s, list[CHOOSE i \in found : TRUE], "entry").key, a[2])
+WebParseScript(s, source) == Assert(FALSE, "tla-ts can't parse a script without the page")
 WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script without the page")
 ScriptHostOf(s, script) ==
   [base |-> IF script.isMuted THEN WebParseUrl(N("about:blank"), Empty).url ELSE IF script.base # Absent THEN script.base ELSE IF script.url = Absent THEN WebBaseUrl(s, WebPage(s).document) ELSE WebParseUrl(script.url, Empty).url,
@@ -72923,7 +72994,7 @@ WebKnowCode(s) ==
       scripts == WebState(s).scripts
       host == CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key] [] OTHER -> ScriptHostOf(s, WebState(s).script)
   IN SetWebState(s, [parsed |-> (s.evalCount + 1 :> host) @@ WebState(s).parsed])
-WebEvalFrom(r, file) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file])]
+WebEvalFrom(r, file, site) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file, evalSite |-> site])]
 WebKnowDirect(s, ctx) == SetWebState(s, [parsed |-> (s.evalCount + 1 :> ScriptHost(s, ctx, WebState(s).evalFile)) @@ WebState(s).parsed])
 ScriptHost(s, ctx, file) ==
   LET owner == ScriptOwner(s, ctx.lex)
@@ -73222,12 +73293,15 @@ DigestOld(bytes) ==
             run == WebFold(LAMBDA v, i : DigestOldRound(v, i, words[i]), state, [i \in 1..80 |-> i])
         IN [i \in 1..5 |-> DigestSum(<<state[i], run[i]>>)]
   IN WebFold(Step, <<<<26437, 8961>>, <<61389, 43913>>, <<39098, 56574>>, <<4146, 21622>>, <<50130, 57840>>>>, [i \in 1..(Len(padded) \div 64) |-> i])
+DigestHostOf(name, bytes) == Assert(FALSE, "tla-ts has no such digest")
+DigestHostPrefix(name) == <<>>
 DigestOf(name, bytes) ==
   CASE name = "SHA-1" -> DigestOctets(DigestOld(bytes), 20)
     [] name = "SHA-224" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStartNext, 2, 3, 4), DigestRoots32, DigestCounts32), 28)
     [] name = "SHA-256" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStart, 2, 1, 4), DigestRoots32, DigestCounts32), 32)
     [] name = "SHA-384" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStartNext, 4, 1, 4), DigestRoots64, DigestCounts64), 48)
     [] name = "SHA-512" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStart, 4, 1, 4), DigestRoots64, DigestCounts64), 64)
+    [] OTHER -> DigestHostOf(name, bytes)
 IntegrityItems(units) ==
   LET words == WebSplit(units, 1, 1, <<>>)
       Rank(word) == CASE FetchStarts(word, N("sha256-")) -> 1 [] FetchStarts(word, N("sha384-")) -> 2 [] FetchStarts(word, N("sha512-")) -> 3 [] OTHER -> 0
@@ -75078,6 +75152,7 @@ PackSymbolFrom(input, at, code, size, value) ==
            row == code.rows[size]
        IN IF next - row.first < Len(row.symbols) THEN [v |-> row.symbols[next - row.first + 1], at |-> at + 1] ELSE PackSymbolFrom(input, at + 1, code, size + 1, next)
 PackBad(d, at) == [d EXCEPT !.mode = "bad", !.at = at]
+BrotliBad(d, at, fault) == [d EXCEPT !.mode = "bad", !.at = at, !.fault = fault]
 PackHeap(octets) == [size |-> Len(octets), pages |-> [i \in 1..((Len(octets) + HeapPageSize - 1) \div HeapPageSize) |-> FetchAt(octets, HeapPageSize * (i - 1) + 1, HeapPageSize)]]
 PackCopy(out, distance, count) == IF out.size >= 0 /\ count = 0 THEN out ELSE PackCopy(HeapAppend(out, HeapGet(out, out.size - distance + 1)), distance, count - 1)
 PackPutAll(d, octets, at, mode) == [d EXCEPT !.out = HeapAppendFrom(@, octets, 1), !.at = at, !.mode = mode]
@@ -75094,7 +75169,7 @@ PackCrc(out, i, high, low) ==
 PackDistanceExtra(symbol) == IF symbol < 4 THEN 0 ELSE symbol \div 2 - 1
 PackStart(format) ==
   [format |-> format, at |-> 0, mode |-> IF format = "deflate-raw" THEN "block" ELSE "head", out |-> [size |-> 0, pages |-> <<>>], isLast |-> FALSE, literals |-> <<>>, distances |-> <<>>, left |-> 0,
-   window |-> 0, isLarge |-> FALSE, recent |-> <<4, 11, 15, 16>>, meta |-> Absent, insert |-> 0, copy |-> 0, isSame |-> FALSE]
+   window |-> 0, isLarge |-> FALSE, recent |-> <<4, 11, 15, 16>>, meta |-> Absent, insert |-> 0, copy |-> 0, isSame |-> FALSE, takesLarge |-> FALSE, shared |-> <<>>, fault |-> ""]
 PackStep(d, input) ==
   LET at == d.at
       Bits(offset, count) == PackBits(input, at + offset, count)
@@ -75201,15 +75276,16 @@ BrotliCode(input, at, size) ==
       isRight == Cardinality(Range(symbols)) = count /\ \A i \in 1..count : symbols[i] < size
       inner == BrotliSizes(input, at + 2, kind + 1, Repeat(0, 18), 32, 0)
       read == BrotliLengths(input, inner.at, inner.v, size, [acc |-> <<>>, last |-> 8, repeated |-> 0, of |-> 0, space |-> 32768])
-  IN IF kind = 1 THEN [v |-> IF ~isRight THEN Absent ELSE IF count = 1 THEN [only |-> symbols[1], rows |-> <<>>] ELSE PackCode([i \in 1..size |-> Size(i - 1)]), at |-> IF count = 4 THEN end + 1 ELSE end]
-     ELSE IF inner.v = Absent THEN inner ELSE [v |-> IF read.v = Absent THEN Absent ELSE PackCode(read.v), at |-> read.at]
+  IN IF kind = 1 THEN [v |-> IF ~isRight THEN Absent ELSE IF count = 1 THEN [only |-> symbols[1], rows |-> <<>>] ELSE PackCode([i \in 1..size |-> Size(i - 1)]), at |-> IF count = 4 THEN end + 1 ELSE end,
+          fault |-> IF \E i \in 1..count : symbols[i] >= size THEN "SIMPLE_HUFFMAN_ALPHABET" ELSE "SIMPLE_HUFFMAN_SAME"]
+     ELSE IF inner.v = Absent THEN inner ELSE [v |-> IF read.v = Absent THEN Absent ELSE PackCode(read.v), at |-> read.at, fault |-> "HUFFMAN_SPACE"]
 BrotliSizes(input, at, i, sizes, space, count) ==
   LET v == PackBits(input, at, 4)
       size == CASE v % 4 = 0 -> <<0, 2>> [] v % 4 = 2 -> <<3, 2>> [] v % 4 = 1 -> <<4, 2>> [] v % 8 = 3 -> <<2, 3>> [] v = 7 -> <<1, 4>> [] OTHER -> <<5, 4>>
       symbol == BrotliSizeOrder[i]
   IN IF i <= 18 /\ space > 0
      THEN BrotliSizes(input, at + size[2], i + 1, [sizes EXCEPT ![symbol + 1] = size[1]], IF size[1] = 0 THEN space ELSE space - 32 \div PackPowers[size[1]], IF size[1] = 0 THEN count ELSE count + 1)
-     ELSE [v |-> CASE count = 1 -> [only |-> (CHOOSE place \in 1..18 : sizes[place] > 0) - 1, rows |-> <<>>] [] space = 0 -> PackCode(sizes) [] OTHER -> Absent, at |-> at]
+     ELSE [v |-> CASE count = 1 -> [only |-> (CHOOSE place \in 1..18 : sizes[place] > 0) - 1, rows |-> <<>>] [] space = 0 -> PackCode(sizes) [] OTHER -> Absent, at |-> at, fault |-> "CL_SPACE"]
 BrotliLengths(input, at, code, size, r) ==
   LET symbol == PackSymbol(input, at, code)
       extra == symbol.v - 14
@@ -75217,7 +75293,7 @@ BrotliLengths(input, at, code, size, r) ==
       old == IF r.of = of THEN r.repeated ELSE 0
       repeated == (IF old > 0 THEN (old - 2) * PackPowers[extra] ELSE 0) + PackBits(input, symbol.at, extra) + 3
       added == repeated - old
-  IN CASE Len(r.acc) >= size \/ r.space <= 0 -> [v |-> IF r.space = 0 THEN r.acc \o Repeat(0, size - Len(r.acc)) ELSE Absent, at |-> at]
+  IN CASE Len(r.acc) >= size \/ r.space = 0 -> [v |-> IF r.space = 0 THEN r.acc \o Repeat(0, size - Len(r.acc)) ELSE Absent, at |-> at]
        [] symbol.v < 0 -> [v |-> Absent, at |-> symbol.at]
        [] symbol.v < 16 ->
             BrotliLengths(input, symbol.at, code, size, [r EXCEPT !.acc = Append(@, symbol.v), !.repeated = 0, !.last = IF symbol.v = 0 THEN @ ELSE symbol.v, !.space = IF symbol.v = 0 THEN @ ELSE @ - PackPowers[15 - symbol.v]])
@@ -75237,7 +75313,7 @@ BrotliBlocks(input, at) ==
   IN CASE types.v = 1 -> [v |-> blocks, at |-> types.at]
        [] kinds.v = Absent -> kinds
        [] counts.v = Absent -> counts
-       [] first.v < 0 -> [v |-> Absent, at |-> first.at]
+       [] first.v < 0 -> [v |-> Absent, at |-> first.at, fault |-> "BLOCK_SWITCH"]
        [] OTHER -> [v |-> [blocks EXCEPT !.kinds = kinds.v, !.counts = counts.v, !.left = first.v], at |-> first.at]
 BrotliNext(input, at, blocks) ==
   LET symbol == PackSymbol(input, at, blocks.kinds)
@@ -75254,8 +75330,8 @@ BrotliMap(input, at, size) ==
       read == BrotliMapFrom(input, code.at, code.v, runs, size, <<>>)
       isMoved == PackBits(input, read.at, 1) = 1
   IN CASE trees.v = 1 -> [v |-> Repeat(0, size), trees |-> 1, at |-> trees.at]
-       [] code.v = Absent -> [v |-> Absent, trees |-> 1, at |-> code.at]
-       [] read.v = Absent -> [v |-> Absent, trees |-> 1, at |-> read.at]
+       [] code.v = Absent -> [v |-> Absent, trees |-> 1, at |-> code.at, fault |-> code.fault]
+       [] read.v = Absent -> [v |-> Absent, trees |-> 1, at |-> read.at, fault |-> "CONTEXT_MAP_REPEAT"]
        [] OTHER -> [v |-> IF isMoved THEN BrotliUnmove(read.v, 1, [i \in 1..trees.v |-> i - 1], <<>>) ELSE read.v, trees |-> trees.v, at |-> read.at + 1]
 BrotliMapFrom(input, at, code, runs, size, acc) ==
   LET symbol == PackSymbol(input, at, code)
@@ -75285,14 +75361,14 @@ BrotliHead(d, input, start) ==
       distanceCodes == BrotliCodes(input, commandCodes.at, 16 + direct + (IF d.isLarge THEN 124 ELSE 48) * PackPowers[postfix], distanceMap.trees, <<>>)
       meta == [literals |-> literals.v, commands |-> commands.v, distances |-> distances.v, postfix |-> postfix, direct |-> direct, modes |-> modes, literalMap |-> literalMap.v, distanceMap |-> distanceMap.v,
                literalCodes |-> literalCodes.v, commandCodes |-> commandCodes.v, distanceCodes |-> distanceCodes.v]
-  IN CASE literals.v = Absent -> PackBad(d, literals.at)
-       [] commands.v = Absent -> PackBad(d, commands.at)
-       [] distances.v = Absent -> PackBad(d, distances.at)
-       [] literalMap.v = Absent -> PackBad(d, literalMap.at)
-       [] distanceMap.v = Absent -> PackBad(d, distanceMap.at)
-       [] literalCodes.v = Absent -> PackBad(d, literalCodes.at)
-       [] commandCodes.v = Absent -> PackBad(d, commandCodes.at)
-       [] distanceCodes.v = Absent -> PackBad(d, distanceCodes.at)
+  IN CASE literals.v = Absent -> BrotliBad(d, literals.at, literals.fault)
+       [] commands.v = Absent -> BrotliBad(d, commands.at, commands.fault)
+       [] distances.v = Absent -> BrotliBad(d, distances.at, distances.fault)
+       [] literalMap.v = Absent -> BrotliBad(d, literalMap.at, literalMap.fault)
+       [] distanceMap.v = Absent -> BrotliBad(d, distanceMap.at, distanceMap.fault)
+       [] literalCodes.v = Absent -> BrotliBad(d, literalCodes.at, literalCodes.fault)
+       [] commandCodes.v = Absent -> BrotliBad(d, commandCodes.at, commandCodes.fault)
+       [] distanceCodes.v = Absent -> BrotliBad(d, distanceCodes.at, distanceCodes.fault)
        [] OTHER -> [d EXCEPT !.mode = "command", !.meta = meta, !.at = distanceCodes.at]
 BrotliStep(d, input) ==
   LET at == d.at
@@ -75304,7 +75380,8 @@ BrotliStep(d, input) ==
               [] Bits(1, 3) # 0 -> Window(17 + Bits(1, 3), 4)
               [] Bits(4, 3) = 0 -> Window(17, 7)
               [] Bits(4, 3) > 1 -> Window(8 + Bits(4, 3), 7)
-              [] Bits(7, 1) = 1 \/ Bits(8, 6) \notin 10..30 -> PackBad(d, at + 14)
+              [] ~d.takesLarge -> BrotliBad(d, at + 7, "WINDOW_BITS")
+              [] Bits(7, 1) = 1 \/ Bits(8, 6) \notin 10..30 -> BrotliBad(d, at + 14, "WINDOW_BITS")
               [] OTHER -> [Window(Bits(8, 6), 14) EXCEPT !.isLarge = TRUE]
        [] d.mode = "meta" ->
             LET isLast == Bits(0, 1) = 1
@@ -75315,13 +75392,13 @@ BrotliStep(d, input) ==
                 skip == Bits(start + 3, 2)
                 filled == at + start + 5 + 8 * skip
                 next == [d EXCEPT !.isLast = isLast, !.left = size]
-            IN CASE d.isLast -> IF IsClear(at) THEN [d EXCEPT !.mode = "done", !.at = PackAlign(at)] ELSE PackBad(d, PackAlign(at))
+            IN CASE d.isLast -> IF IsClear(at) THEN [d EXCEPT !.mode = "done", !.at = PackAlign(at)] ELSE BrotliBad(d, PackAlign(at), "PADDING_2")
                  [] isLast /\ Bits(1, 1) = 1 -> [d EXCEPT !.isLast = TRUE, !.at = at + 2]
                  [] nibbles = 7 ->
-                      IF Bits(start + 2, 1) = 1 \/ ~IsClear(filled) \/ (skip > 1 /\ Bits(start + 5 + 8 * (skip - 1), 8) = 0) THEN PackBad(d, PackAlign(filled))
-                      ELSE [next EXCEPT !.mode = "skip", !.left = IF skip = 0 THEN 0 ELSE Bits(start + 5, 8 * skip) + 1, !.at = PackAlign(filled)]
-                 [] nibbles > 4 /\ Bits(after - 4, 4) = 0 -> PackBad(d, at + after)
-                 [] ~isLast /\ Bits(after, 1) = 1 -> IF IsClear(at + after + 1) THEN [next EXCEPT !.mode = "stored", !.at = PackAlign(at + after + 1)] ELSE PackBad(d, PackAlign(at + after + 1))
+                      IF Bits(start + 2, 1) = 1 THEN BrotliBad(d, at + start + 3, "RESERVED") ELSE IF skip > 1 /\ Bits(start + 5 + 8 * (skip - 1), 8) = 0 THEN BrotliBad(d, filled, "EXUBERANT_META_NIBBLE")
+                      ELSE IF ~IsClear(filled) THEN BrotliBad(d, PackAlign(filled), "PADDING_1") ELSE [next EXCEPT !.mode = "skip", !.left = IF skip = 0 THEN 0 ELSE Bits(start + 5, 8 * skip) + 1, !.at = PackAlign(filled)]
+                 [] nibbles > 4 /\ Bits(after - 4, 4) = 0 -> BrotliBad(d, at + after, "EXUBERANT_NIBBLE")
+                 [] ~isLast /\ Bits(after, 1) = 1 -> IF IsClear(at + after + 1) THEN [next EXCEPT !.mode = "stored", !.at = PackAlign(at + after + 1)] ELSE BrotliBad(d, PackAlign(at + after + 1), "PADDING_1")
                  [] OTHER -> BrotliHead(next, input, IF isLast THEN at + after ELSE at + after + 1)
        [] d.mode = "skip" -> [d EXCEPT !.mode = "meta", !.at = at + 8 * d.left]
        [] d.mode = "command" -> BrotliCommand(d, input)
@@ -75336,9 +75413,7 @@ BrotliCommand(d, input) ==
       insert == BrotliInsertBases[inserted] + PackBits(input, symbol.at, BrotliInsertExtras[inserted])
       middle == symbol.at + BrotliInsertExtras[inserted]
       end == middle + BrotliCopyExtras[copied]
-  IN CASE blocks.v = Absent -> PackBad(d, blocks.at)
-       [] symbol.v < 0 -> PackBad(d, symbol.at)
-       [] insert > d.left -> PackBad(d, end)
+  IN CASE blocks.v = Absent \/ symbol.v < 0 -> BrotliBad(d, blocks.at, "BLOCK_SWITCH")
        [] OTHER -> [d EXCEPT !.mode = "literal", !.meta.commands = blocks.v, !.insert = insert, !.copy = BrotliCopyBases[copied] + PackBits(input, middle, BrotliCopyExtras[copied]), !.isSame = symbol.v < 128, !.at = end]
 BrotliLiteral(d, input) ==
   LET blocks == BrotliNext(input, d.at, d.meta.literals)
@@ -75349,9 +75424,8 @@ BrotliLiteral(d, input) ==
       Signed(octet) == CASE octet = 0 -> 0 [] octet < 16 -> 1 [] octet < 64 -> 2 [] octet < 128 -> 3 [] octet < 192 -> 4 [] octet < 240 -> 5 [] octet < 255 -> 6 [] OTHER -> 7
       context == CASE mode = 0 -> last % 64 [] mode = 1 -> last \div 4 [] mode = 2 -> BitwiseInt("or", BrotliText[last + 1], BrotliTextBefore[before + 1]) [] OTHER -> 8 * Signed(last) + Signed(before)
       symbol == PackSymbol(input, blocks.at, d.meta.literalCodes[d.meta.literalMap[64 * blocks.v.type + context + 1] + 1])
-  IN CASE d.insert = 0 -> [d EXCEPT !.mode = IF d.left = 0 THEN "meta" ELSE "distance"]
-       [] blocks.v = Absent -> PackBad(d, blocks.at)
-       [] symbol.v < 0 -> PackBad(d, symbol.at)
+  IN CASE d.insert = 0 -> IF d.left < 0 THEN BrotliBad(d, d.at, "BLOCK_LENGTH_2") ELSE [d EXCEPT !.mode = IF d.left = 0 THEN "meta" ELSE "distance"]
+       [] blocks.v = Absent \/ symbol.v < 0 -> BrotliBad(d, blocks.at, "BLOCK_SWITCH")
        [] OTHER -> [d EXCEPT !.out = HeapAppend(@, symbol.v), !.at = symbol.at, !.insert = @ - 1, !.left = @ - 1, !.meta.literals = blocks.v]
 BrotliDistance(d, input) ==
   LET meta == d.meta
@@ -75370,16 +75444,18 @@ BrotliDistance(d, input) ==
                     [] OTHER -> ((2 + (high % 2)) * PackPowers[extra] - 4 + PackBits(input, symbol.at, extra)) * PackPowers[meta.postfix] + (far % PackPowers[meta.postfix]) + meta.direct + 1
       end == IF code >= 16 + meta.direct THEN symbol.at + extra ELSE symbol.at
       most == IF d.window < d.out.size THEN d.window ELSE d.out.size
-      word == BrotliWord(d.copy, distance - most - 1)
-      next == [d EXCEPT !.mode = "command", !.meta.distances = blocks.v, !.at = end]
-      Went(gone, count) == IF count > d.left THEN PackBad(d, end) ELSE [gone EXCEPT !.left = @ - count, !.mode = IF d.left = count THEN "meta" ELSE "command"]
-  IN CASE blocks.v = Absent -> PackBad(d, blocks.at)
-       [] code < 0 -> PackBad(d, symbol.at)
-       [] code >= 16 + meta.direct /\ extra + meta.postfix > 28 -> PackBad(d, end)
-       [] distance <= 0 -> PackBad(d, end)
-       [] distance <= most -> IF d.copy > d.left THEN PackBad(d, end) ELSE Went([next EXCEPT !.out = PackCopy(@, distance, d.copy), !.recent = IF code = 0 THEN @ ELSE <<distance>> \o SubSeq(@, 1, 3)], d.copy)
-       [] word = Absent -> PackBad(d, end)
-       [] OTHER -> Went([next EXCEPT !.out = HeapAppendFrom(@, word, 1)], Len(word))
+      size == Len(d.shared)
+      past == distance - most - 1
+      word == BrotliWord(d.copy, past - size)
+      next == [d EXCEPT !.mode = "command", !.meta.distances = blocks.v, !.at = end, !.recent = IF code = 0 THEN @ ELSE <<distance>> \o SubSeq(@, 1, 3)]
+      Went(gone, count) == IF count > d.left THEN BrotliBad(d, end, "BLOCK_LENGTH_2") ELSE [gone EXCEPT !.left = @ - count, !.mode = IF d.left = count THEN "meta" ELSE "command"]
+  IN CASE blocks.v = Absent \/ code < 0 -> BrotliBad(d, blocks.at, "BLOCK_SWITCH")
+       [] (code >= 16 + meta.direct /\ extra + meta.postfix > 28) \/ distance <= 0 -> BrotliBad(d, end, "DISTANCE")
+       [] distance <= most -> Went([next EXCEPT !.out = IF d.copy > d.left THEN @ ELSE PackCopy(@, distance, d.copy)], d.copy)
+       [] past < size -> IF d.copy > past + 1 THEN BrotliBad(d, end, "COMPOUND_DICTIONARY") ELSE Went([next EXCEPT !.out = HeapAppendFrom(@, SubSeq(d.shared, size - past, size - past + d.copy - 1), 1)], d.copy)
+       [] d.copy \notin 4..24 -> BrotliBad(d, end, "DICTIONARY")
+       [] (IF word = Absent THEN TRUE ELSE word = <<>> /\ distance <= 120) -> BrotliBad(d, end, "TRANSFORM")
+       [] OTHER -> Went([next EXCEPT !.out = HeapAppendFrom(@, word, 1), !.recent = d.recent], Len(word))
 BrotliWord(size, id) ==
   LET depth == BrotliDepths[size]
       from == BrotliOffsets[size] + (id % PackPowers[depth]) * size
@@ -75581,25 +75657,20 @@ GaloisCover(start, bytes) == CipherCounter(start.keys, CipherCount(start.first, 
 GaloisTag(start, extra, bytes, size) == SubSeq(DigestXor(CipherBlock(start.keys, start.first), GaloisOctets(GaloisHash(start.table, extra, bytes))), 1, size)
 WrapSteps(bytes, isBack) == LET size == Len(bytes) \div 8 IN [i \in 1..(6 * size) |-> IF isBack THEN 6 * size + 1 - i ELSE i]
 WrapCount(head, step) == [i \in 1..8 |-> CASE i = 8 -> BitwiseInt("xor", head[8], step % 256) [] i = 7 -> BitwiseInt("xor", head[7], (step \div 256) % 256) [] OTHER -> head[i]]
-WrapKey(key, bytes) ==
-  LET keys == CipherKeys(key)
-      size == Len(bytes) \div 8
+WrapRun(keys, head, bytes, isBack, isInverse) ==
+  LET size == Len(bytes) \div 8
+      Turned(block) == IF isBack = isInverse THEN CipherBlock(keys, block) ELSE CipherUnblock(keys, block)
       Step(acc, step) ==
         LET i == ((step - 1) % size) + 1
-            block == CipherBlock(keys, acc.head \o acc.parts[i])
-        IN [head |-> WrapCount(SubSeq(block, 1, 8), step), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
-      done == WebFold(Step, [head |-> WrapStart, parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, FALSE))
-  IN done.head \o CipherJoined(done.parts)
+            block == Turned((IF isBack THEN WrapCount(acc.head, step) ELSE acc.head) \o acc.parts[i])
+            first == SubSeq(block, 1, 8)
+        IN [head |-> IF isBack THEN first ELSE WrapCount(first, step), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
+      done == WebFold(Step, [head |-> head, parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, isBack))
+  IN [head |-> done.head, body |-> CipherJoined(done.parts)]
+WrapKey(key, bytes) == LET done == WrapRun(CipherKeys(key), WrapStart, bytes, FALSE, FALSE) IN done.head \o done.body
 UnwrapKey(key, wrapped) ==
-  LET keys == CipherKeys(key)
-      bytes == SubSeq(wrapped, 9, Len(wrapped))
-      size == Len(bytes) \div 8
-      Step(acc, step) ==
-        LET i == ((step - 1) % size) + 1
-            block == CipherUnblock(keys, WrapCount(acc.head, step) \o acc.parts[i])
-        IN [head |-> SubSeq(block, 1, 8), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
-      done == WebFold(Step, [head |-> SubSeq(wrapped, 1, 8), parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, TRUE))
-  IN IF Len(wrapped) < 24 \/ Len(wrapped) % 8 # 0 THEN Empty ELSE IF done.head # WrapStart THEN Empty ELSE CipherJoined(done.parts)
+  LET done == WrapRun(CipherKeys(key), SubSeq(wrapped, 1, 8), SubSeq(wrapped, 9, Len(wrapped)), TRUE, FALSE)
+  IN IF Len(wrapped) < 24 \/ Len(wrapped) % 8 # 0 THEN Empty ELSE IF done.head # WrapStart THEN Empty ELSE done.body
 MacPad(name, key) == LET size == DigestSizes[name][1]
                          short == IF Len(key) > size THEN DigestOf(name, key) ELSE key
                      IN short \o Repeat(0, size - Len(short))
@@ -76353,8 +76424,10 @@ CurveDouble(ring, one) ==
       delta == Times(one.z, one.z)
       gamma == Times(one.y, one.y)
       beta == Times(one.x, gamma)
-      slope == Times(Minus(one.x, delta), Plus(one.x, delta))
-      alpha == Plus(Plus(slope, slope), slope)
+      isPlain == "a" \notin DOMAIN ring
+      slope == IF isPlain THEN Times(Minus(one.x, delta), Plus(one.x, delta)) ELSE Times(one.x, one.x)
+      triple == Plus(Plus(slope, slope), slope)
+      alpha == IF isPlain THEN triple ELSE Plus(triple, Times(ring.a, Times(delta, delta)))
       twice == Plus(beta, beta)
       four == Plus(twice, twice)
       x == Minus(Times(alpha, alpha), Plus(four, four))
@@ -76394,13 +76467,30 @@ CurvePlain(curve, point) ==
       square == BigTimes(curve.ring, inverse, inverse)
   IN [x |-> BigTimes(curve.ring, point.x, square), y |-> BigTimes(curve.ring, point.y, BigTimes(curve.ring, inverse, square)), z |-> <<1>>]
 CurveRight(curve, x) ==
-  LET ring == curve.ring IN BigPlus(ring, BigTimes(ring, x, BigMinus(ring, BigTimes(ring, x, x), <<3>>)), curve.b)
+  LET ring == curve.ring
+      square == BigTimes(ring, x, x)
+  IN BigPlus(ring, BigTimes(ring, x, IF "a" \in DOMAIN ring THEN BigPlus(ring, square, ring.a) ELSE BigMinus(ring, square, <<3>>)), curve.b)
+BigRootFrom(ring, count, factor, rest, root) ==
+  LET turns == BigSquaresToOne(ring, rest, 0, count)
+      step == WebFold(LAMBDA sum, i : BigTimes(ring, sum, sum), factor, [i \in 1..(count - turns - 1) |-> i])
+      square == BigTimes(ring, step, step)
+  IN IF rest = <<1>> \/ rest = <<>> \/ turns >= count THEN root ELSE BigRootFrom(ring, turns, square, BigTimes(ring, rest, square), BigTimes(ring, root, step))
+BigSquaresToOne(ring, x, i, limit) == IF x = <<1>> \/ i >= limit THEN i ELSE BigSquaresToOne(ring, BigTimes(ring, x, x), i + 1, limit)
+BigNonSquare(ring, x) == IF BigPower(<<x>>, BNShiftRight(ring.modulus, 1), ring.modulus) = <<1>> THEN BigNonSquare(ring, x + 1) ELSE <<x>>
+BigRoot(ring, square) ==
+  LET prime == ring.modulus
+      less == BNSub(prime, <<1>>)
+      twos == BNTrailingZeros(less)
+      odd == BNShiftRight(less, twos)
+      Raised(base, exponent) == BigPower(base, exponent, prime)
+  IN IF twos = 1 THEN Raised(square, BNShiftRight(BNAdd(prime, <<1>>), 2))
+     ELSE BigRootFrom(ring, twos, Raised(BigNonSquare(ring, 2), odd), Raised(square, odd), Raised(square, BNShiftRight(BNAdd(odd, <<1>>), 1)))
 CurveHas(curve, x, y) == BigLess(x, curve.ring.modulus) /\ BigLess(y, curve.ring.modulus) /\ BigTimes(curve.ring, y, y) = CurveRight(curve, x)
 CurveRead(curve, octets) ==
   LET size == curve.size
       x == BigFrom(FetchAt(octets, 2, size))
       y == BigFrom(FetchAt(octets, size + 2, size))
-      root == BigPower(CurveRight(curve, x), BNShiftRight(BNAdd(curve.ring.modulus, <<1>>), 2), curve.ring.modulus)
+      root == BigRoot(curve.ring, CurveRight(curve, x))
       signed == IF BNIsOdd(root) = (octets[1] = 3) THEN root ELSE BigMinus(curve.ring, <<>>, root)
       Whole(at) == IF CurveHas(curve, x, at) THEN [x |-> x, y |-> at, z |-> <<1>>] ELSE Empty
   IN CASE Len(octets) = 2 * size + 1 /\ octets[1] = 4 -> Whole(y)
@@ -76411,19 +76501,20 @@ CurveDigest(curve, digest) ==
   LET bits == curve.order.bits
       number == BigFrom(digest)
   IN BigRest(IF 8 * Len(digest) > bits THEN BNShiftRight(number, 8 * Len(digest) - bits) ELSE number, curve.order.modulus)
-CurveSign(curve, secret, digest, once) ==
+CurveSignature(curve, secret, digest, once) ==
   LET ring == curve.order
       first == BigRest(CurvePlain(curve, CurveTimes(curve, once, curve.start)).x, ring.modulus)
       second == BigTimes(ring, BigOver(ring, once), BigPlus(ring, CurveDigest(curve, digest), BigTimes(ring, first, secret)))
-  IN IF first = <<>> \/ second = <<>> THEN Empty ELSE BigTo(first, curve.size) \o BigTo(second, curve.size)
+  IN IF first = <<>> \/ second = <<>> THEN Empty ELSE <<first, second>>
+CurveSign(curve, secret, digest, once) == LET pair == CurveSignature(curve, secret, digest, once) IN IF pair = Empty THEN Empty ELSE BigTo(pair[1], curve.size) \o BigTo(pair[2], curve.size)
 CurveVerify(curve, point, digest, signature) ==
+  IF Len(signature) # 2 * curve.size THEN FALSE ELSE CurveAccepts(curve, point, digest, BigFrom(SubSeq(signature, 1, curve.size)), BigFrom(SubSeq(signature, curve.size + 1, 2 * curve.size)))
+CurveAccepts(curve, point, digest, first, second) ==
   LET ring == curve.order
-      first == BigFrom(FetchAt(signature, 1, curve.size))
-      second == BigFrom(FetchAt(signature, curve.size + 1, curve.size))
       IsIn(x) == x # <<>> /\ BigLess(x, ring.modulus)
       inverse == BigOver(ring, second)
       sum == CurveAdd(curve.ring, CurveTimes(curve, BigTimes(ring, CurveDigest(curve, digest), inverse), curve.start), CurveTimes(curve, BigTimes(ring, first, inverse), point))
-  IN IF Len(signature) # 2 * curve.size THEN FALSE ELSE IF ~IsIn(first) \/ ~IsIn(second) THEN FALSE ELSE IF sum.z = <<>> THEN FALSE
+  IN IF ~IsIn(first) \/ ~IsIn(second) THEN FALSE ELSE IF sum.z = <<>> THEN FALSE
      ELSE BigRest(CurvePlain(curve, sum).x, ring.modulus) = first
 LadderOf(name) ==
   IF name = "X25519" THEN [size |-> 32, bits |-> 255, ring |-> BigRing(BNSub(BNPow2(255), <<19>>)), factor |-> BNFromInt(121665), start |-> <<9>> \o Repeat(0, 31)]
@@ -76507,7 +76598,7 @@ EdwardsSecret(name, octets) ==
   ELSE LET whole == SpongeOf("SHAKE256", octets, 114) IN [number |-> BigFromLow(LadderSecret("X448", SubSeq(whole, 1, 56))), prefix |-> SubSeq(whole, 58, 114)]
 EdwardsPublic(name, octets) == LET curve == EdwardsOf(name) IN EdwardsWrite(curve, EdwardsTimes(curve, EdwardsSecret(name, octets).number, curve.start))
 EdwardsHash(name, context, bytes) ==
-  BigFromLow(IF name = "Ed25519" THEN DigestOf("SHA-512", bytes) ELSE SpongeOf("SHAKE256", N("SigEd448") \o <<0, Len(context)>> \o context \o bytes, 114))
+  BigFromLow(IF name = "Ed25519" THEN DigestOf("SHA-512", (IF context = <<>> THEN <<>> ELSE N("SigEd25519 no Ed25519 collisions") \o <<0, Len(context)>> \o context) \o bytes) ELSE SpongeOf("SHAKE256", N("SigEd448") \o <<0, Len(context)>> \o context \o bytes, 114))
 EdwardsSign(name, secret, public, context, bytes) ==
   LET curve == EdwardsOf(name)
       ring == curve.order
@@ -76565,38 +76656,144 @@ RsaMask(name, seed, size) ==
 DigestHexOctets(units) == [i \in 1..(Len(units) \div 2) |-> ParseHexOctet(units, 2 * i - 1)]
 RsaSigned(name, bytes, size) ==
   LET tail == RsaPrefixes[name] \o DigestOf(name, bytes) IN IF size < Len(tail) + 11 THEN Empty ELSE <<0, 1>> \o Repeat(255, size - Len(tail) - 3) \o <<0>> \o tail
-RsaSalted(name, bytes, salt, bits) ==
+RsaSalted(name, bytes, salt, bits) == RsaSaltedBy(name, name, bytes, salt, bits)
+RsaSaltedBy(name, mask, bytes, salt, bits) ==
   LET size == (bits + 7) \div 8
       count == DigestSizes[name][2]
       hash == DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o salt)
       block == Repeat(0, size - Len(salt) - count - 2) \o <<1>> \o salt
-      masked == DigestXor(block, RsaMask(name, hash, size - count - 1))
+      masked == DigestXor(block, RsaMask(mask, hash, size - count - 1))
   IN IF size < count + Len(salt) + 2 THEN Empty ELSE [masked EXCEPT ![1] = @ % 2 ^ (8 - (8 * size - bits))] \o hash \o <<188>>
-RsaIsSalted(name, bytes, encoded, saltSize, bits) ==
+RsaIsSalted(name, bytes, encoded, saltSize, bits) == LET salt == RsaSaltOf(name, name, bytes, encoded, bits) IN IF salt = Empty THEN FALSE ELSE Len(salt) = saltSize
+RsaSaltOf(name, mask, bytes, encoded, bits) ==
   LET size == Len(encoded)
       count == DigestSizes[name][2]
       rest == size - count - 1
       hash == SubSeq(encoded, rest + 1, size - 1)
       top == 2 ^ (8 - (8 * size - bits))
-      block == [DigestXor(SubSeq(encoded, 1, rest), RsaMask(name, hash, rest)) EXCEPT ![1] = @ % top]
-      zeros == rest - saltSize - 1
-  IN IF size < count + saltSize + 2 THEN FALSE ELSE IF encoded[size] # 188 \/ encoded[1] >= top THEN FALSE
-     ELSE IF (\E i \in 1..zeros : block[i] # 0) \/ block[zeros + 1] # 1 THEN FALSE
-     ELSE hash = DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o SubSeq(block, zeros + 2, rest))
-RsaHidden(name, bytes, label, seed, size) ==
+      block == [DigestXor(SubSeq(encoded, 1, rest), RsaMask(mask, hash, rest)) EXCEPT ![1] = @ % top]
+      mark == WebFirstOf(block, 1..255, 1)
+      salt == SubSeq(block, mark + 1, rest)
+  IN IF size < count + 2 THEN Empty ELSE IF encoded[size] # 188 \/ encoded[1] >= top \/ mark > rest THEN Empty
+     ELSE IF block[mark] # 1 THEN Empty ELSE IF hash = DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o salt) THEN salt ELSE Empty
+RsaHidden(name, bytes, label, seed, size) == RsaHiddenBy(name, name, bytes, label, seed, size)
+RsaHiddenBy(name, mask, bytes, label, seed, size) ==
   LET count == DigestSizes[name][2]
       block == DigestOf(name, label) \o Repeat(0, size - Len(bytes) - 2 * count - 2) \o <<1>> \o bytes
-      masked == DigestXor(block, RsaMask(name, seed, size - count - 1))
-  IN IF Len(bytes) > size - 2 * count - 2 THEN Empty ELSE <<0>> \o DigestXor(seed, RsaMask(name, masked, count)) \o masked
-RsaShown(name, encoded, label) ==
+      masked == DigestXor(block, RsaMask(mask, seed, size - count - 1))
+  IN IF Len(bytes) > size - 2 * count - 2 THEN Empty ELSE <<0>> \o DigestXor(seed, RsaMask(mask, masked, count)) \o masked
+RsaShown(name, encoded, label) == RsaShownBy(name, name, encoded, label)
+RsaShownBy(name, mask, encoded, label) ==
   LET count == DigestSizes[name][2]
       size == Len(encoded)
       masked == SubSeq(encoded, count + 2, size)
-      seed == DigestXor(SubSeq(encoded, 2, count + 1), RsaMask(name, masked, count))
-      block == DigestXor(masked, RsaMask(name, seed, size - count - 1))
+      seed == DigestXor(SubSeq(encoded, 2, count + 1), RsaMask(mask, masked, count))
+      block == DigestXor(masked, RsaMask(mask, seed, size - count - 1))
       mark == WebFirstOf(block, 1..255, count + 1)
   IN IF size < 2 * count + 2 THEN Empty ELSE IF encoded[1] # 0 \/ SubSeq(block, 1, count) # DigestOf(name, label) \/ mark > Len(block) THEN Empty
      ELSE IF block[mark] # 1 THEN Empty ELSE SubSeq(block, mark + 1, Len(block))
+SlhRow(name) ==
+  CASE name \in {"SLH-DSA-SHA2-128s", "SLH-DSA-SHAKE-128s"} -> [size |-> 16, height |-> 63, layers |-> 7, depth |-> 12, trees |-> 14, digest |-> 30]
+    [] name \in {"SLH-DSA-SHA2-128f", "SLH-DSA-SHAKE-128f"} -> [size |-> 16, height |-> 66, layers |-> 22, depth |-> 6, trees |-> 33, digest |-> 34]
+    [] name \in {"SLH-DSA-SHA2-192s", "SLH-DSA-SHAKE-192s"} -> [size |-> 24, height |-> 63, layers |-> 7, depth |-> 14, trees |-> 17, digest |-> 39]
+    [] name \in {"SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-192f"} -> [size |-> 24, height |-> 66, layers |-> 22, depth |-> 8, trees |-> 33, digest |-> 42]
+    [] name \in {"SLH-DSA-SHA2-256s", "SLH-DSA-SHAKE-256s"} -> [size |-> 32, height |-> 64, layers |-> 8, depth |-> 14, trees |-> 22, digest |-> 47]
+    [] OTHER -> [size |-> 32, height |-> 68, layers |-> 17, depth |-> 9, trees |-> 35, digest |-> 49]
+SlhIsSponge(name) == name \in {"SLH-DSA-SHAKE-128s", "SLH-DSA-SHAKE-128f", "SLH-DSA-SHAKE-192s", "SLH-DSA-SHAKE-192f", "SLH-DSA-SHAKE-256s", "SLH-DSA-SHAKE-256f"}
+SlhWord(number) == <<number \div 16777216, (number \div 65536) % 256, (number \div 256) % 256, number % 256>>
+SlhPlace(layer, tree, type, pair, one, two) == <<0, 0, 0, layer, 0, 0, 0, 0>> \o BigTo(tree, 8) \o <<0, 0, 0, type>> \o SlhWord(pair) \o SlhWord(one) \o SlhWord(two)
+SlhHash(size, isSponge, seed, place, octets) ==
+  LET short == <<place[4]>> \o SubSeq(place, 9, 16) \o <<place[20]>> \o SubSeq(place, 21, 32)
+      isWide == size > 16 /\ Len(octets) > size
+  IN IF isSponge THEN SpongeOf("SHAKE256", seed \o place \o octets, size)
+     ELSE SubSeq(DigestOf(IF isWide THEN "SHA-512" ELSE "SHA-256", seed \o Repeat(0, (IF isWide THEN 128 ELSE 64) - size) \o short \o octets), 1, size)
+SlhChain(size, isSponge, seed, layer, tree, pair, chain, value, from, count) ==
+  IF count = 0 THEN value ELSE SlhChain(size, isSponge, seed, layer, tree, pair, chain, SlhHash(size, isSponge, seed, SlhPlace(layer, tree, 0, pair, chain, from), value), from + 1, count - 1)
+SlhSecret(size, isSponge, seed, secret, layer, tree, pair, chain) == SlhHash(size, isSponge, seed, SlhPlace(layer, tree, 5, pair, chain, 0), secret)
+SlhLeafOf(size, isSponge, seed, layer, tree, pair, ends) == SlhHash(size, isSponge, seed, SlhPlace(layer, tree, 1, pair, 0, 0), FoldLeftSeq(ends))
+SlhLeaf(size, isSponge, seed, secret, layer, tree, pair) ==
+  SlhLeafOf(size, isSponge, seed, layer, tree, pair, [i \in 1..(2 * size + 3) |-> SlhChain(size, isSponge, seed, layer, tree, pair, i - 1, SlhSecret(size, isSponge, seed, secret, layer, tree, pair, i - 1), 0, 15)])
+SlhDigits(octets) ==
+  LET digits == ConcatMap(octets, LAMBDA octet : <<octet \div 16, octet % 16>>)
+      sum == WebFold(LAMBDA total, digit : total + 15 - digit, 0, digits)
+  IN digits \o <<sum \div 256, (sum \div 16) % 16, sum % 16>>
+SlhKit(name, seed, secret) == SlhRow(name) @@ [isSponge |-> SlhIsSponge(name), seed |-> seed, secret |-> secret]
+SlhNode(kit, layer, tree, i, height) ==
+  IF height = 0 THEN SlhLeaf(kit.size, kit.isSponge, kit.seed, kit.secret, layer, tree, i)
+  ELSE SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(layer, tree, 2, 0, height, i), SlhNode(kit, layer, tree, 2 * i, height - 1) \o SlhNode(kit, layer, tree, 2 * i + 1, height - 1))
+SlhTwigSecret(kit, tree, pair, i) == SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(0, tree, 6, pair, 0, i), kit.secret)
+SlhTwig(kit, tree, pair, i, height) ==
+  SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(0, tree, 3, pair, height, i),
+          IF height = 0 THEN SlhTwigSecret(kit, tree, pair, i) ELSE SlhTwig(kit, tree, pair, 2 * i, height - 1) \o SlhTwig(kit, tree, pair, 2 * i + 1, height - 1))
+SlhOther(i, height) == LET at == i \div 2 ^ height IN IF at % 2 = 0 THEN at + 1 ELSE at - 1
+SlhClimb(kit, layer, tree, type, pair, i, height, node, others) ==
+  LET other == SubSeq(others, 1, kit.size)
+      both == IF i % 2 = 0 THEN node \o other ELSE other \o node
+  IN IF others = <<>> THEN node
+     ELSE SlhClimb(kit, layer, tree, type, pair, i \div 2, height + 1, SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(layer, tree, type, pair, height + 1, i \div 2), both), SubSeq(others, kit.size + 1, Len(others)))
+SlhSlice(octets, size, i) == SubSeq(octets, size * (i - 1) + 1, size * i)
+SlhInner(kit) == kit.height \div kit.layers
+SlhLayerSize(kit) == (2 * kit.size + 3 + SlhInner(kit)) * kit.size
+SlhLeafSign(kit, layer, tree, pair, octets) ==
+  LET digits == SlhDigits(octets)
+      Part(i) == SlhChain(kit.size, kit.isSponge, kit.seed, layer, tree, pair, i - 1, SlhSecret(kit.size, kit.isSponge, kit.seed, kit.secret, layer, tree, pair, i - 1), 0, digits[i])
+  IN FoldLeftSeq([i \in DOMAIN digits |-> Part(i)]) \o FoldLeftSeq([i \in 1..SlhInner(kit) |-> SlhNode(kit, layer, tree, SlhOther(pair, i - 1), i - 1)])
+SlhLeafRoot(kit, layer, tree, pair, octets, signature) ==
+  LET digits == SlhDigits(octets)
+      head == Len(digits) * kit.size
+      ends == [i \in DOMAIN digits |-> SlhChain(kit.size, kit.isSponge, kit.seed, layer, tree, pair, i - 1, SlhSlice(signature, kit.size, i), digits[i], 15 - digits[i])]
+  IN SlhClimb(kit, layer, tree, 2, 0, pair, 0, SlhLeafOf(kit.size, kit.isSponge, kit.seed, layer, tree, pair, ends), SubSeq(signature, head + 1, Len(signature)))
+SlhLayers(kit, layer, tree, pair, octets) ==
+  LET signature == SlhLeafSign(kit, layer, tree, pair, octets)
+      root == SlhLeafRoot(kit, layer, tree, pair, octets, signature)
+  IN IF layer = kit.layers - 1 THEN signature ELSE signature \o SlhLayers(kit, layer + 1, BNShiftRight(tree, SlhInner(kit)), BNToInt(BNLowBits(tree, SlhInner(kit))), root)
+SlhLayersRoot(kit, layer, tree, pair, octets, signature) ==
+  LET size == SlhLayerSize(kit)
+      root == SlhLeafRoot(kit, layer, tree, pair, octets, SubSeq(signature, 1, size))
+  IN IF layer = kit.layers - 1 THEN root ELSE SlhLayersRoot(kit, layer + 1, BNShiftRight(tree, SlhInner(kit)), BNToInt(BNLowBits(tree, SlhInner(kit))), root, SubSeq(signature, size + 1, Len(signature)))
+SlhChoice(kit, digest) ==
+  LET first == (kit.trees * kit.depth + 7) \div 8
+      high == kit.height - SlhInner(kit)
+      second == (high + 7) \div 8
+      bits == BigFrom(SubSeq(digest, 1, first))
+      leaf == BigFrom(SubSeq(digest, first + second + 1, kit.digest))
+  IN [twigs |-> WebWhole([i \in 1..kit.trees |-> BNToInt(BNLowBits(BNShiftRight(bits, 8 * first - i * kit.depth), kit.depth))]), tree |-> BNLowBits(BigFrom(SubSeq(digest, first + 1, first + second)), high), pair |-> BNToInt(BNLowBits(leaf, SlhInner(kit)))]
+SlhMessage(kit, random, root, octets) ==
+  LET name == IF kit.size = 16 THEN "SHA-256" ELSE "SHA-512"
+      head == random \o kit.seed
+  IN IF kit.isSponge THEN SpongeOf("SHAKE256", head \o root \o octets, kit.digest) ELSE RsaMask(name, head \o DigestOf(name, head \o root \o octets), kit.digest)
+SlhWithContext(context, octets) == <<0, Len(context)>> \o context \o octets
+SlhTwigRoots(kit, choice, signature) ==
+  LET size == (kit.depth + 1) * kit.size
+      Root(i) == LET part == SlhSlice(signature, size, i)
+                     at == (i - 1) * 2 ^ kit.depth + choice.twigs[i]
+                     node == SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(0, choice.tree, 3, choice.pair, 0, at), SubSeq(part, 1, kit.size))
+                 IN SlhClimb(kit, 0, choice.tree, 3, choice.pair, at, 0, node, SubSeq(part, kit.size + 1, size))
+  IN SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(0, choice.tree, 4, choice.pair, 0, 0), FoldLeftSeq([i \in 1..kit.trees |-> Root(i)]))
+SlhKey(name, seeds) ==
+  LET size == SlhRow(name).size
+      kit == SlhKit(name, SubSeq(seeds, 2 * size + 1, 3 * size), SubSeq(seeds, 1, size))
+  IN seeds \o SlhNode(kit, kit.layers - 1, <<>>, 0, SlhInner(kit))
+SlhSignatureSize(name) == LET kit == SlhKit(name, <<>>, <<>>) IN kit.size * (1 + kit.trees * (kit.depth + 1)) + kit.layers * SlhLayerSize(kit)
+SlhSign(name, key, context, octets, random) ==
+  LET size == SlhRow(name).size
+      kit == SlhKit(name, SubSeq(key, 2 * size + 1, 3 * size), SubSeq(key, 1, size))
+      message == SlhWithContext(context, octets)
+      other == SubSeq(key, size + 1, 2 * size)
+      mark == IF kit.isSponge THEN SpongeOf("SHAKE256", other \o random \o message, size) ELSE SubSeq(MacOf(IF size = 16 THEN "SHA-256" ELSE "SHA-512", other, random \o message), 1, size)
+      choice == SlhChoice(kit, SlhMessage(kit, mark, SubSeq(key, 3 * size + 1, 4 * size), message))
+      Part(i) == LET at == (i - 1) * 2 ^ kit.depth + choice.twigs[i]
+                 IN SlhTwigSecret(kit, choice.tree, choice.pair, at) \o FoldLeftSeq([j \in 1..kit.depth |-> SlhTwig(kit, choice.tree, choice.pair, SlhOther(at, j - 1), j - 1)])
+      twigs == FoldLeftSeq([i \in 1..kit.trees |-> Part(i)])
+  IN mark \o twigs \o SlhLayers(kit, 0, choice.tree, choice.pair, SlhTwigRoots(kit, choice, twigs))
+SlhVerify(name, public, context, octets, signature) ==
+  LET size == SlhRow(name).size
+      kit == SlhKit(name, SubSeq(public, 1, size), <<>>)
+      root == SubSeq(public, size + 1, 2 * size)
+      head == size * (1 + kit.trees * (kit.depth + 1))
+      choice == SlhChoice(kit, SlhMessage(kit, SubSeq(signature, 1, size), root, SlhWithContext(context, octets)))
+      node == SlhTwigRoots(kit, choice, SubSeq(signature, size + 1, head))
+  IN IF Len(signature) # SlhSignatureSize(name) THEN FALSE ELSE SlhLayersRoot(kit, 0, choice.tree, choice.pair, node, SubSeq(signature, head + 1, Len(signature))) = root
 LatticeShift(high, a, octet, prime) == (((high * 256) % prime) + ((a * octet) % prime)) % prime
 LatticeTimes(a, b, prime) ==
   IF prime = KemPrime THEN (a * b) % prime
@@ -76883,9 +77080,9 @@ ChaTurn(state, places) ==
       nextC == DigestSum(<<c, nextD>>)
       nextB == WebWhole(DigestShift(DigestXor(b, nextC), 25, TRUE))
   IN WebWhole([state EXCEPT ![places[1]] = nextA, ![places[2]] = nextB, ![places[3]] = nextC, ![places[4]] = nextD])
-ChaBlock(key, iv, count) ==
-  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)]
-               \o <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)]
+ChaBlock(key, iv, count) == ChaBlockFrom(key, <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)])
+ChaBlockFrom(key, counters) ==
+  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)] \o counters
       done == WebFold(LAMBDA state, i : ChaTurn(state, ChaPlaces[((i - 1) % 8) + 1]), start, [i \in 1..80 |-> i])
   IN ConcatMap([i \in 1..16 |-> DigestSum(<<start[i], done[i]>>)], ChaOctets)
 ChaCover(key, iv, octets) ==
@@ -76947,11 +77144,12 @@ BlakeMix(sums, words, count, isLast) ==
         IN BlakeTurn(state, ChaPlaces[at + 1], LAMBDA x, y, z : DigestSum(<<x, y, z>>), words[order[2 * at + 1]], words[order[2 * at + 2]])
       done == WebFold(Step, start, [i \in 1..96 |-> i])
   IN WebWhole([i \in 1..8 |-> WebWhole(DigestXor(DigestXor(sums[i], done[i]), done[i + 8]))])
-BlakeOf(octets, size) ==
+BlakeOf(octets, size) == BlakeFrom(octets, size, <<size, 0, 1, 1>> \o Repeat(0, 60))
+BlakeFrom(octets, size, asked) ==
   LET mixed == DigestWords(DigestStart, 4, 1, 4)
       count == IF octets = <<>> THEN 1 ELSE (Len(octets) + 127) \div 128
       filled == octets \o Repeat(0, 128 * count - Len(octets))
-      start == [mixed EXCEPT ![1] = WebWhole(DigestXor(@, <<0, 0, 257, size>>))]
+      start == [i \in 1..8 |-> WebWhole(DigestXor(mixed[i], SpongeLane(asked, 8 * i - 7)))]
       Step(sums, i) == BlakeMix(sums, [j \in 1..16 |-> SpongeLane(filled, 128 * (i - 1) + 8 * j - 7)], IF i = count THEN Len(octets) ELSE 128 * i, i = count)
   IN SubSeq(SpongeLanes(WebFold(Step, start, [i \in 1..count |-> i]), 64), 1, size)
 ArgonLow(number) == BigToLow(number, 4)

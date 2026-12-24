@@ -5933,7 +5933,7 @@ interface SourceOptions {
 
 const MOST_LEARNED_HOST_KEYS = 20_000;
 
-const isHostKey = (key: Value) => {
+export const isHostKey = (key: Value) => {
   const kind = getSequenceElements(key)?.[0];
   return kind === "intl" || kind === "locale";
 };
@@ -6752,14 +6752,19 @@ export const compileToJsTla = (
     ...(program.evals === undefined && !isRunningAgents && !isWeb ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined
       ? []
-      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned, isWeb)),
+      : getEvalDefinitions(
+          program.evals.entries,
+          program.evals.functions,
+          learned,
+          model.web?.page,
+        )),
     ...(isRunningAgents || isWeb
       ? getAgentDefinitions(
           model.web === undefined
             ? program.agents
             : getInlineEntries(model.web.page, program.agents),
           learned,
-          isWeb,
+          model.web?.page,
         )
       : []),
     ...(model.web === undefined ? [] : getPageDefinitions(model.web.page, program.agents)),
@@ -7574,13 +7579,27 @@ export const compileToJsTla = (
             ? []
             : ["CONSTANT RandomCall <- WebRandom"]),
           "CONSTANT HostLoadModuleFrom <- WebLoadImported",
-          ...(viewed.has("ImportMeta") ? ["CONSTANT ImportMeta <- WebImportMeta"] : []),
+          ...(viewed.has("ImportMeta")
+            ? [
+                `CONSTANT ImportMeta <- ${model.web?.page.node === undefined ? "Web" : "Node"}ImportMeta`,
+              ]
+            : []),
           "CONSTANT WebResource <- PageResource",
           "CONSTANT WebServed <- PageServed",
           ...(model.web?.page.server === undefined ? [] : ["CONSTANT WebAnswer <- PageAnswer"]),
+          ...(model.web?.page.node === undefined
+            ? []
+            : [
+                "CONSTANT NodeProgram <- PageProgram",
+                "CONSTANT WebParseScript <- PageParseScript",
+                "CONSTANT NodeModuleFile <- PageModuleFile",
+              ]),
           "CONSTANT BottomFrames <- WebBottomFrames",
-          "CONSTANT WalkUnshown <- WebWalkUnshown",
+          `CONSTANT WalkUnshown <- ${model.web?.page.node === undefined ? "Web" : "Node"}WalkUnshown`,
           "CONSTANT UnknownStackName <- WebUnknownStackName",
+          ...(viewed.has("UnsureConstructorName")
+            ? ["CONSTANT UnsureConstructorName <- WebUnsureConstructorName"]
+            : []),
           ...(viewed.has("StackHeader") ? ["CONSTANT StackHeader <- WebStackHeader"] : []),
         ]
       : []),

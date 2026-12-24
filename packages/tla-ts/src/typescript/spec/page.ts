@@ -1,5 +1,6 @@
+import { parseCommonJs } from "./cjs-lexer";
 import type { CodeDefinition } from "./code-tree";
-import type { AgentEntry, LearnedSource } from "./eval-code";
+import { getRefusalText, type AgentEntry, type LearnedSource } from "./eval-code";
 import { getUnitsOf } from "./units";
 
 export interface PageResource {
@@ -17,6 +18,35 @@ export interface PageResource {
   headers?: readonly (readonly [string, string])[];
 }
 
+export interface ProgramFile {
+  path: string;
+  /** The octets of a file, or the names in a directory, of which those of directories end in a slash. */
+  source: Uint8Array | readonly string[];
+}
+
+/** What a program of Node's has beside its scripts. The page's source is the path of its main file. */
+export interface NodeProgram {
+  flags: readonly string[];
+  args: readonly string[];
+  env: readonly (readonly [string, string])[];
+  directory: string;
+  files: readonly ProgramFile[];
+  /** A directory of which `files` may leave paths out, and where the program stops when it needs one of those. */
+  lazyRoot?: string;
+}
+
+interface SourcePlace {
+  line: number;
+  column: number;
+  end: number;
+}
+
+/** An engine's error for a source, with the place where the engine tells it. */
+export interface SourceRefusal {
+  message: string;
+  place: SourcePlace | undefined;
+}
+
 export interface Page {
   url: string;
   /** The page's media type, text/html by default. */
@@ -31,12 +61,16 @@ export interface Page {
   server?: readonly CodeDefinition[];
   /** What the messages of the engine's own errors read as, without which a page stops where it reads one. */
   hostMessage?: string;
+  /** The engine's own error for a source that it refuses, without which a page stops where it reads the message. */
+  getRefusal?: (source: string, isModule: boolean) => SourceRefusal | undefined;
   /** When the page opens, in ms since 1970, after which only its timers move its clock. Without it a page stops where it reads a date. */
   timeOrigin?: number;
   /** A seed from 1 to 2147483646 for random values, without which a page stops where it reads one. */
   randomSeed?: number;
   /** The name of a global function by which the page's scripts act as its user. Without it no input reaches the page. */
   userFunction?: string;
+  /** The program that Node runs in the page's place. */
+  node?: NodeProgram;
 }
 
 export interface PageScript {
@@ -94,9 +128,12 @@ export const getScriptStarts = (page: Page) =>
 /** The scripts that a page may run, which are more than those that its parser finds. */
 export const getPageScripts = (page: Page): PageScript[] => {
   const scripts = page.resources.filter(isScript);
-  const hasModules = [page, ...page.resources.filter(isText)].some(
-    (resource) => resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
-  );
+  const hasModules =
+    page.node === undefined &&
+    [page, ...page.resources.filter(isText)].some(
+      (resource) =>
+        resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
+    );
   return [
     ...getInlineScripts(page).map((script) => ({
       url: page.url,
@@ -160,6 +197,39 @@ export const getInlineEntries = (page: Page, entries: readonly AgentEntry[]) => 
   );
 };
 
+const getStrings = (texts: readonly string[]) => `<<${texts.map(getUnitsOf).join(", ")}>>`;
+
+const getOctets = (source: Uint8Array) =>
+  source.every((octet) => octet < 128)
+    ? getUnitsOf(Buffer.from(source).toString("latin1"))
+    : `<<${source.join(", ")}>>`;
+
+const getCommonJsNames = (path: string, source: Uint8Array) => {
+  if (!/\.c?js$/.test(path)) return "";
+  const analysis = parseCommonJs(Buffer.from(source).toString("utf8"));
+  return `, exports |-> ${getStrings(analysis.exports)}, reexports |-> ${getStrings(analysis.reexports)}`;
+};
+
+const getNodeDefinition = (program: NodeProgram): CodeDefinition => {
+  const files = program.files.map(
+    (file) =>
+      `[path |-> ${getUnitsOf(file.path)}, kind |-> ${
+        file.source instanceof Uint8Array
+          ? `"file", data |-> ${getOctets(file.source)}${getCommonJsNames(file.path, file.source)}`
+          : `"directory", data |-> ${getStrings(file.source)}`
+      }]`,
+  );
+  const fields = [
+    `flags |-> ${getStrings(program.flags)}`,
+    `args |-> ${getStrings(program.args)}`,
+    `env |-> <<${program.env.map(getStrings).join(", ")}>>`,
+    `directory |-> ${getUnitsOf(program.directory)}`,
+    `files |-> <<${files.join(", ")}>>`,
+    `lazyRoot |-> ${program.lazyRoot === undefined ? "Absent" : getUnitsOf(program.lazyRoot)}`,
+  ];
+  return { name: "PageProgram", arity: 0, text: `PageProgram == [${fields.join(", ")}]` };
+};
+
 export const getPageDefinitions = (
   page: Page,
   entries: readonly AgentEntry[],
@@ -174,7 +244,7 @@ export const getPageDefinitions = (
       entry?.kind === "compiled"
         ? `${entry.name}(WebKnowScript(s, ${entry.fileId}))`
         : entry?.kind === "rejected"
-          ? `ThrowError(s, "SyntaxError")`
+          ? `RefuseSource(s, [refusal |-> ${getRefusalText(page, script.source, false)}], <<>>)`
           : `Assert(FALSE, "tla-ts can't parse a script of this page")`
     }`;
   });
@@ -184,7 +254,11 @@ export const getPageDefinitions = (
       (header) => `<<${header.map(getUnitsOf).join(", ")}>>`,
     );
     const isShown =
-      isText(resource) && !(isScript(resource) && resource.source.length > MOST_SHOWN_UNITS);
+      isText(resource) &&
+      !(
+        isScript(resource) &&
+        (page.node !== undefined || resource.source.length > MOST_SHOWN_UNITS)
+      );
     const fields = [
       `type |-> ${getUnitsOf(resource.type)}`,
       `status |-> ${resource.status ?? 200}`,
@@ -199,6 +273,7 @@ export const getPageDefinitions = (
   });
   return [
     ...(page.server ?? []),
+    ...(page.node === undefined ? [] : [getNodeDefinition(page.node)]),
     {
       name: "PageRunScript",
       arity: 2,

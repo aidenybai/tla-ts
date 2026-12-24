@@ -42,6 +42,13 @@ RejectPromise(s, promise, reason) ==
 HostTrackRejection(s, promise) ==
   IF "WebAgent" \in DOMAIN s.realms[1].intrinsics THEN EnqueueJob(s, [kind |-> "rejection", promise |-> promise, page |-> s.realmId]) ELSE s
 
+\* The same for a promise that gets a handler once it is rejected, which only some hosts report.
+HostTrackHandled(s, promise) == s
+\* What a host adds to the start of a promise, to a promise that then makes from another, and to an await: V8's promise hooks.
+HostPromiseMade(s, promise) == s
+HostPromiseParent(s, c, parent) == s
+HostAwaitCapability(s, promise) == Ok(s, Empty)
+
 \* NewPromiseCapability (§27.2.1.5).
 NewPromiseCapability(s, c) ==
   IF ~IsConstructor(s, c) THEN ThrowTypeError(s) ELSE
@@ -75,14 +82,17 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
               [] slots.state = "fulfilled" ->
                    EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("fulfill", onFulfilled), argument |-> slots.result])
               [] OTHER ->
-                   EnqueueJob(s, [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
+                   EnqueueJob(IF slots.isHandled THEN s ELSE HostTrackHandled(s, promise),
+                              [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
   IN Ok(SetSlots(s1, promise, [isHandled |-> TRUE]), IF cap = Empty THEN Undefined ELSE cap.promise)
 
+\* Whether waits time out once no job is left, which a host with an event loop decides.
+HostTimesOutWaits(s) == \E i \in DOMAIN s.waiters : s.waiters[i].deadline # Empty
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
 RunJobs(s) ==
   IF IsExiting(s) THEN Exited(s)
-  ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
+  ELSE IF s.jobs = <<>> /\ ~HostTimesOutWaits(s) THEN Ok(s, Undefined)
   ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
        IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)
@@ -257,7 +267,7 @@ PromiseBuiltin(s, f, m, this, args, nt) ==
                          [state |-> "pending", result |-> Undefined, fulfillReactions |-> <<>>,
                           rejectReactions |-> <<>>, isHandled |-> FALSE])
               IN IF IsAbrupt(p) THEN p ELSE
-              LET fns == CreateResolvingFunctions(p.s, Val(p))
+              LET fns == CreateResolvingFunctions(HostPromiseMade(p.s, Val(p)), Val(p))
                   r == Call(fns.s, Arg(args, 1), Undefined, <<fns.resolve, fns.reject>>)
               IN IF ~IsAbrupt(r) THEN Ok(r.s, Val(p)) ELSE
                  LET rejected == Call(r.s, fns.reject, Undefined, <<r.c.value>>) IN
@@ -303,7 +313,7 @@ PromiseBuiltin(s, f, m, this, args, nt) ==
          IF ~IsPromise(s, this) THEN ThrowTypeError(s) ELSE
          LET c == SpeciesConstructor(s, this, Intrinsic(s, "Promise")) IN
          IF IsAbrupt(c) THEN c ELSE
-         LET cap == NewPromiseCapability(c.s, Val(c)) IN
+         LET cap == NewPromiseCapability(HostPromiseParent(c.s, Val(c), this), Val(c)) IN
          IF IsAbrupt(cap) THEN cap ELSE AddPromiseReactions(cap.s, this, Arg(args, 1), Arg(args, 2), Val(cap))
     [] m = "catch" -> Invoke(s, this, SV("then"), <<Undefined, Arg(args, 1)>>)
     [] m = "finally" -> PromiseFinally(s, this, Arg(args, 1))

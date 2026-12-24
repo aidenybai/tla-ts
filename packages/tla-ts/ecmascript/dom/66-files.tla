@@ -47,12 +47,10 @@ MimeEncoding(text) == LET charset == MimeParameter(MimeParse(text), N("charset")
 
 \* Blobs and files (File API §3, §4), whose slots hold their octets and their type.
 BlobType(units) == IF \E i \in DOMAIN units : units[i] \notin 32..126 THEN <<>> ELSE WebLower(units)
-BlobNewlines(units, i, acc) ==
-  IF i > Len(units) THEN acc
-  ELSE IF units[i] = 13 THEN BlobNewlines(units, IF i < Len(units) /\ units[i + 1] = 10 THEN i + 2 ELSE i + 1, Append(acc, 10))
-  ELSE BlobNewlines(units, i + 1, Append(acc, units[i]))
+BlobNewlines(units) ==
+  FoldLeftSeq([i \in DOMAIN units |-> IF units[i] # 13 THEN <<units[i]>> ELSE IF (IF i < Len(units) THEN units[i + 1] = 10 ELSE FALSE) THEN <<>> ELSE <<10>>])
 BlobPart(s, part, isNative) ==
-  CASE part.type = "string" -> WebUtf8Encode(IF isNative THEN BlobNewlines(part.value, 1, <<>>) ELSE part.value)
+  CASE part.type = "string" -> WebUtf8Encode(IF isNative THEN BlobNewlines(part.value) ELSE part.value)
     [] WebIs(s, part, "Blob") -> O(s, part).slots.bytes
     [] OTHER -> WebSourceBytes(s, part)
 BlobParts(s, parts, options) == LET isNative == options["endings"].value = N("native") IN ConcatMap(parts, LAMBDA part : BlobPart(s, part, isNative))

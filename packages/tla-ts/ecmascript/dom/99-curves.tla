@@ -35,7 +35,7 @@ BigInverse(a, modulus) == BigInverseFrom(modulus, modulus, BigRest(a, modulus), 
 \* The inverse modulo a prime.
 BigOver(ring, a) == BigPower(a, BNSub(ring.modulus, <<2>>), ring.modulus)
 
-\* The curves y^2 = x^3 - 3x + b, a point of which is [x, y, z] for (x / z^2, y / z^3), and the point at infinity has z = 0.
+\* The curves y^2 = x^3 - 3x + b, or with a in place of -3 where the ring has it, a point of which is [x, y, z] for (x / z^2, y / z^3), and the point at infinity has z = 0.
 BigHex(units) == BigFrom([i \in 1..(Len(units) \div 2) |-> ParseHexOctet(units, 2 * i - 1)])
 CurveNames == {"P-256", "P-384", "P-521"}
 CurveMade(size, prime, b, x, y, order) == [size |-> size, ring |-> BigRing(BigHex(prime)), b |-> BigHex(b), start |-> [x |-> BigHex(x), y |-> BigHex(y), z |-> <<1>>], order |-> BigRing(BigHex(order))]
@@ -66,8 +66,10 @@ CurveDouble(ring, one) ==
       delta == Times(one.z, one.z)
       gamma == Times(one.y, one.y)
       beta == Times(one.x, gamma)
-      slope == Times(Minus(one.x, delta), Plus(one.x, delta))
-      alpha == Plus(Plus(slope, slope), slope)
+      isPlain == "a" \notin DOMAIN ring
+      slope == IF isPlain THEN Times(Minus(one.x, delta), Plus(one.x, delta)) ELSE Times(one.x, one.x)
+      triple == Plus(Plus(slope, slope), slope)
+      alpha == IF isPlain THEN triple ELSE Plus(triple, Times(ring.a, Times(delta, delta)))
       twice == Plus(beta, beta)
       four == Plus(twice, twice)
       x == Minus(Times(alpha, alpha), Plus(four, four))
@@ -109,14 +111,32 @@ CurvePlain(curve, point) ==
       square == BigTimes(curve.ring, inverse, inverse)
   IN [x |-> BigTimes(curve.ring, point.x, square), y |-> BigTimes(curve.ring, point.y, BigTimes(curve.ring, inverse, square)), z |-> <<1>>]
 CurveRight(curve, x) ==
-  LET ring == curve.ring IN BigPlus(ring, BigTimes(ring, x, BigMinus(ring, BigTimes(ring, x, x), <<3>>)), curve.b)
+  LET ring == curve.ring
+      square == BigTimes(ring, x, x)
+  IN BigPlus(ring, BigTimes(ring, x, IF "a" \in DOMAIN ring THEN BigPlus(ring, square, ring.a) ELSE BigMinus(ring, square, <<3>>)), curve.b)
+\* A square root by Shanks's method, or any number where there is none.
+BigRootFrom(ring, count, factor, rest, root) ==
+  LET turns == BigSquaresToOne(ring, rest, 0, count)
+      step == WebFold(LAMBDA sum, i : BigTimes(ring, sum, sum), factor, [i \in 1..(count - turns - 1) |-> i])
+      square == BigTimes(ring, step, step)
+  IN IF rest = <<1>> \/ rest = <<>> \/ turns >= count THEN root ELSE BigRootFrom(ring, turns, square, BigTimes(ring, rest, square), BigTimes(ring, root, step))
+BigSquaresToOne(ring, x, i, limit) == IF x = <<1>> \/ i >= limit THEN i ELSE BigSquaresToOne(ring, BigTimes(ring, x, x), i + 1, limit)
+BigNonSquare(ring, x) == IF BigPower(<<x>>, BNShiftRight(ring.modulus, 1), ring.modulus) = <<1>> THEN BigNonSquare(ring, x + 1) ELSE <<x>>
+BigRoot(ring, square) ==
+  LET prime == ring.modulus
+      less == BNSub(prime, <<1>>)
+      twos == BNTrailingZeros(less)
+      odd == BNShiftRight(less, twos)
+      Raised(base, exponent) == BigPower(base, exponent, prime)
+  IN IF twos = 1 THEN Raised(square, BNShiftRight(BNAdd(prime, <<1>>), 2))
+     ELSE BigRootFrom(ring, twos, Raised(BigNonSquare(ring, 2), odd), Raised(square, odd), Raised(square, BNShiftRight(BNAdd(odd, <<1>>), 1)))
 CurveHas(curve, x, y) == BigLess(x, curve.ring.modulus) /\ BigLess(y, curve.ring.modulus) /\ BigTimes(curve.ring, y, y) = CurveRight(curve, x)
 \* The point that some octets are (SEC 1, §2.3.4), or Empty.
 CurveRead(curve, octets) ==
   LET size == curve.size
       x == BigFrom(FetchAt(octets, 2, size))
       y == BigFrom(FetchAt(octets, size + 2, size))
-      root == BigPower(CurveRight(curve, x), BNShiftRight(BNAdd(curve.ring.modulus, <<1>>), 2), curve.ring.modulus)
+      root == BigRoot(curve.ring, CurveRight(curve, x))
       signed == IF BNIsOdd(root) = (octets[1] = 3) THEN root ELSE BigMinus(curve.ring, <<>>, root)
       Whole(at) == IF CurveHas(curve, x, at) THEN [x |-> x, y |-> at, z |-> <<1>>] ELSE Empty
   IN CASE Len(octets) = 2 * size + 1 /\ octets[1] = 4 -> Whole(y)
@@ -129,19 +149,20 @@ CurveDigest(curve, digest) ==
       number == BigFrom(digest)
   IN BigRest(IF 8 * Len(digest) > bits THEN BNShiftRight(number, 8 * Len(digest) - bits) ELSE number, curve.order.modulus)
 \* An ECDSA signature with the number once, or Empty where another is needed.
-CurveSign(curve, secret, digest, once) ==
+CurveSignature(curve, secret, digest, once) ==
   LET ring == curve.order
       first == BigRest(CurvePlain(curve, CurveTimes(curve, once, curve.start)).x, ring.modulus)
       second == BigTimes(ring, BigOver(ring, once), BigPlus(ring, CurveDigest(curve, digest), BigTimes(ring, first, secret)))
-  IN IF first = <<>> \/ second = <<>> THEN Empty ELSE BigTo(first, curve.size) \o BigTo(second, curve.size)
+  IN IF first = <<>> \/ second = <<>> THEN Empty ELSE <<first, second>>
+CurveSign(curve, secret, digest, once) == LET pair == CurveSignature(curve, secret, digest, once) IN IF pair = Empty THEN Empty ELSE BigTo(pair[1], curve.size) \o BigTo(pair[2], curve.size)
 CurveVerify(curve, point, digest, signature) ==
+  IF Len(signature) # 2 * curve.size THEN FALSE ELSE CurveAccepts(curve, point, digest, BigFrom(SubSeq(signature, 1, curve.size)), BigFrom(SubSeq(signature, curve.size + 1, 2 * curve.size)))
+CurveAccepts(curve, point, digest, first, second) ==
   LET ring == curve.order
-      first == BigFrom(FetchAt(signature, 1, curve.size))
-      second == BigFrom(FetchAt(signature, curve.size + 1, curve.size))
       IsIn(x) == x # <<>> /\ BigLess(x, ring.modulus)
       inverse == BigOver(ring, second)
       sum == CurveAdd(curve.ring, CurveTimes(curve, BigTimes(ring, CurveDigest(curve, digest), inverse), curve.start), CurveTimes(curve, BigTimes(ring, first, inverse), point))
-  IN IF Len(signature) # 2 * curve.size THEN FALSE ELSE IF ~IsIn(first) \/ ~IsIn(second) THEN FALSE ELSE IF sum.z = <<>> THEN FALSE
+  IN IF ~IsIn(first) \/ ~IsIn(second) THEN FALSE ELSE IF sum.z = <<>> THEN FALSE
      ELSE BigRest(CurvePlain(curve, sum).x, ring.modulus) = first
 
 \* X25519 and X448 (RFC 7748, §5), whose octets have the least significant first.
@@ -240,7 +261,7 @@ EdwardsSecret(name, octets) ==
   ELSE LET whole == SpongeOf("SHAKE256", octets, 114) IN [number |-> BigFromLow(LadderSecret("X448", SubSeq(whole, 1, 56))), prefix |-> SubSeq(whole, 58, 114)]
 EdwardsPublic(name, octets) == LET curve == EdwardsOf(name) IN EdwardsWrite(curve, EdwardsTimes(curve, EdwardsSecret(name, octets).number, curve.start))
 EdwardsHash(name, context, bytes) ==
-  BigFromLow(IF name = "Ed25519" THEN DigestOf("SHA-512", bytes) ELSE SpongeOf("SHAKE256", N("SigEd448") \o <<0, Len(context)>> \o context \o bytes, 114))
+  BigFromLow(IF name = "Ed25519" THEN DigestOf("SHA-512", (IF context = <<>> THEN <<>> ELSE N("SigEd25519 no Ed25519 collisions") \o <<0, Len(context)>> \o context) \o bytes) ELSE SpongeOf("SHAKE256", N("SigEd448") \o <<0, Len(context)>> \o context \o bytes, 114))
 EdwardsSign(name, secret, public, context, bytes) ==
   LET curve == EdwardsOf(name)
       ring == curve.order
@@ -307,41 +328,47 @@ RsaPrefixes ==
   [x \in DOMAIN DigestSizes |->
      LET Of(tail) == DigestHexOctets(tail) IN
      CASE x = "SHA-1" -> Of(N("3021300906052b0e03021a05000414")) [] x = "SHA-256" -> Of(N("3031300d060960864801650304020105000420"))
-       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] OTHER -> Of(N("3051300d060960864801650304020305000440"))]
+       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] x = "SHA-512" -> Of(N("3051300d060960864801650304020305000440"))
+       [] OTHER -> Of(DigestHostPrefix(x))]
 DigestHexOctets(units) == [i \in 1..(Len(units) \div 2) |-> ParseHexOctet(units, 2 * i - 1)]
 RsaSigned(name, bytes, size) ==
   LET tail == RsaPrefixes[name] \o DigestOf(name, bytes) IN IF size < Len(tail) + 11 THEN Empty ELSE <<0, 1>> \o Repeat(255, size - Len(tail) - 3) \o <<0>> \o tail
 \* PSS (§9.1), of a modulus one bit longer than bits.
-RsaSalted(name, bytes, salt, bits) ==
+RsaSalted(name, bytes, salt, bits) == RsaSaltedBy(name, name, bytes, salt, bits)
+RsaSaltedBy(name, mask, bytes, salt, bits) ==
   LET size == (bits + 7) \div 8
       count == DigestSizes[name][2]
       hash == DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o salt)
       block == Repeat(0, size - Len(salt) - count - 2) \o <<1>> \o salt
-      masked == DigestXor(block, RsaMask(name, hash, size - count - 1))
+      masked == DigestXor(block, RsaMask(mask, hash, size - count - 1))
   IN IF size < count + Len(salt) + 2 THEN Empty ELSE [masked EXCEPT ![1] = @ % 2 ^ (8 - (8 * size - bits))] \o hash \o <<188>>
-RsaIsSalted(name, bytes, encoded, saltSize, bits) ==
+RsaIsSalted(name, bytes, encoded, saltSize, bits) == LET salt == RsaSaltOf(name, name, bytes, encoded, bits) IN IF salt = Empty THEN FALSE ELSE Len(salt) = saltSize
+\* The salt of an encoding, or Empty for the wrong one.
+RsaSaltOf(name, mask, bytes, encoded, bits) ==
   LET size == Len(encoded)
       count == DigestSizes[name][2]
       rest == size - count - 1
       hash == SubSeq(encoded, rest + 1, size - 1)
       top == 2 ^ (8 - (8 * size - bits))
-      block == [DigestXor(SubSeq(encoded, 1, rest), RsaMask(name, hash, rest)) EXCEPT ![1] = @ % top]
-      zeros == rest - saltSize - 1
-  IN IF size < count + saltSize + 2 THEN FALSE ELSE IF encoded[size] # 188 \/ encoded[1] >= top THEN FALSE
-     ELSE IF (\E i \in 1..zeros : block[i] # 0) \/ block[zeros + 1] # 1 THEN FALSE
-     ELSE hash = DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o SubSeq(block, zeros + 2, rest))
+      block == [DigestXor(SubSeq(encoded, 1, rest), RsaMask(mask, hash, rest)) EXCEPT ![1] = @ % top]
+      mark == WebFirstOf(block, 1..255, 1)
+      salt == SubSeq(block, mark + 1, rest)
+  IN IF size < count + 2 THEN Empty ELSE IF encoded[size] # 188 \/ encoded[1] >= top \/ mark > rest THEN Empty
+     ELSE IF block[mark] # 1 THEN Empty ELSE IF hash = DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o salt) THEN salt ELSE Empty
 \* OAEP (§7.1).
-RsaHidden(name, bytes, label, seed, size) ==
+RsaHidden(name, bytes, label, seed, size) == RsaHiddenBy(name, name, bytes, label, seed, size)
+RsaHiddenBy(name, mask, bytes, label, seed, size) ==
   LET count == DigestSizes[name][2]
       block == DigestOf(name, label) \o Repeat(0, size - Len(bytes) - 2 * count - 2) \o <<1>> \o bytes
-      masked == DigestXor(block, RsaMask(name, seed, size - count - 1))
-  IN IF Len(bytes) > size - 2 * count - 2 THEN Empty ELSE <<0>> \o DigestXor(seed, RsaMask(name, masked, count)) \o masked
-RsaShown(name, encoded, label) ==
+      masked == DigestXor(block, RsaMask(mask, seed, size - count - 1))
+  IN IF Len(bytes) > size - 2 * count - 2 THEN Empty ELSE <<0>> \o DigestXor(seed, RsaMask(mask, masked, count)) \o masked
+RsaShown(name, encoded, label) == RsaShownBy(name, name, encoded, label)
+RsaShownBy(name, mask, encoded, label) ==
   LET count == DigestSizes[name][2]
       size == Len(encoded)
       masked == SubSeq(encoded, count + 2, size)
-      seed == DigestXor(SubSeq(encoded, 2, count + 1), RsaMask(name, masked, count))
-      block == DigestXor(masked, RsaMask(name, seed, size - count - 1))
+      seed == DigestXor(SubSeq(encoded, 2, count + 1), RsaMask(mask, masked, count))
+      block == DigestXor(masked, RsaMask(mask, seed, size - count - 1))
       mark == WebFirstOf(block, 1..255, count + 1)
   IN IF size < 2 * count + 2 THEN Empty ELSE IF encoded[1] # 0 \/ SubSeq(block, 1, count) # DigestOf(name, label) \/ mark > Len(block) THEN Empty
      ELSE IF block[mark] # 1 THEN Empty ELSE SubSeq(block, mark + 1, Len(block))

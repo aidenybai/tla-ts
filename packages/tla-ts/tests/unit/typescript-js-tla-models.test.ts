@@ -133,7 +133,7 @@ const worker = new Worker(
           : line,
       ).replace("\\nEXTENDS ESRuntime, ESCanonical", spec.mode === "compared" ? "\\nEXTENDS ESRuntime, ESCanonical, ESCanonicalPlain" : "\\nEXTENDS ESRuntime, ESCanonical")
         .replace(/^(EXTENDS .*)$/m, (line) => (isOperators ? line + ", ESNativePlain" : line))
-        .replace(/\\n====\\n$/, isOperators ? "\\n" + spec.operators + "\\n====\\n" : "\\n====\\n");
+        .replace(/\\n====\\n$/, (end) => (isOperators ? "\\n" + spec.operators : spec.override ? "\\n" + spec.override.definition : "") + end);
       // The code's text where the test changes it, in place of its tree. The unprepared mode reads
       // ESCanonical and ESNative as the spec's texts rather than as the runtime prepared them.
       const isChanged = changed !== compiled.loadModule("ProgramCode");
@@ -152,7 +152,7 @@ const worker = new Worker(
         // ESCanonicalPlain reads the program's types of its suspended calls' captures as ESCanonical does.
         config: isCompared
           ? compiled.config.replace("CONSTANT CodeArgs <- ProgramCodeArgs", "$&\\nCONSTANT PlainCodeArgs <- ProgramCodeArgs")
-          : compiled.config,
+          : compiled.config + (spec.override ? "\\nCONSTANT " + spec.override.name + " <- Overriding\\n" : ""),
         preparedModules,
         loadModule: (name) =>
           name === "ProgramCode"
@@ -221,6 +221,7 @@ const checkModel = (
   operators?: string,
   isStrict = true,
   calls?: number,
+  override?: OperatorOverride,
 ) =>
   new Promise<ModelResult>((resolve) => {
     worker.postMessage({
@@ -232,6 +233,7 @@ const checkModel = (
       operators,
       isStrict,
       calls,
+      override,
     });
     pending.push(resolve);
   });
@@ -239,6 +241,14 @@ const checkModel = (
 const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
 
 const SERVICE = join(import.meta.dirname, "../fixtures/typescript/cli/service");
+
+interface OperatorOverride {
+  name: string;
+  definition: string;
+}
+
+const checkOverride = (source: string, override: OperatorOverride) =>
+  checkModel(source, "spec.ts", "canonical", undefined, undefined, true, undefined, override);
 
 interface ServiceOptions {
   calls?: number;
@@ -256,6 +266,43 @@ interface NodeRun {
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
 const expectCounts = (result: ModelResult) => expect(getCounts(result), result.message);
+
+describe("runs what a host puts in place of an operator", () => {
+  it("in a call from native code", async () => {
+    const source = "export const isShifted = () => new Date(0).getTimezoneOffset() === -60;\n";
+    const override = {
+      name: "LocalTime",
+      definition: "Overriding(t) == NumAdd(t, NumFromInt(3600000))",
+    };
+    expect((await checkOverride(source, override)).status).toBe("success");
+  });
+
+  it("without the prototype chain for a private key", async () => {
+    const source = `const key = Symbol("private");
+const parent = { [key]: 1, shown: 2 };
+const child = Object.create(parent);
+export const isOwn = () =>
+  parent[key] === 1 && child[key] === undefined && !(key in child) && child.shown === 2;
+`;
+    const override = { name: "HostIsPrivate", definition: "Overriding(k) == IsSymbol(k)" };
+    expect((await checkOverride(source, override)).status).toBe("success");
+  });
+
+  it("with a limit on how deep calls go", async () => {
+    const source = `const getDepth = (depth: number): number => {
+  try {
+    return getDepth(depth + 1) + 0;
+  } catch (error) {
+    if (!(error instanceof RangeError) || error.message !== "Maximum call stack size exceeded") throw error;
+    return depth;
+  }
+};
+export const isLimited = () => getDepth(1) > 40 && getDepth(1) <= 50;
+`;
+    const override = { name: "CallDepthLimit", definition: "Overriding == 50" };
+    expect((await checkOverride(source, override)).status).toBe("success");
+  });
+});
 
 describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("checks the calls of a model without state", () => {

@@ -16,7 +16,9 @@ WebSplitOn(units, separator) ==
 \* starts the next one.
 WebUtf8Encode(units) ==
   IF \A i \in DOMAIN units : units[i] < 128 THEN units
-  ELSE LET points == StringToCodePoints(units, 0, <<>>) IN ConcatMap(points, UTF8Encode)
+  ELSE LET IsPair(i) == IF i \notin 1..(Len(units) - 1) THEN FALSE ELSE units[i] \in 55296..56319 /\ units[i + 1] \in 56320..57343
+       IN FoldLeftSeq([i \in DOMAIN units |-> IF units[i] < 128 THEN <<units[i]>> ELSE IF IsPair(i) THEN UTF8Encode((units[i] - 55296) * 1024 + units[i + 1] - 56320 + 65536)
+                                              ELSE IF IsPair(i - 1) THEN <<>> ELSE UTF8Encode(units[i])])
 WebUtf8Need(byte) ==
   CASE byte \in 194..223 -> 1 [] byte \in 224..239 -> 2 [] byte \in 240..244 -> 3 [] OTHER -> 0
 WebUtf8Range(byte) ==
@@ -27,14 +29,14 @@ WebUtf8Taken(bytes, i, count, need) ==
   ELSE IF bytes[i + count + 1] \notin (IF count = 0 THEN WebUtf8Range(bytes[i]) ELSE 128..191) THEN count
   ELSE WebUtf8Taken(bytes, i, count + 1, need)
 WebUtf8From(bytes, i, points) ==
-  IF i > Len(bytes) THEN points
-  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, Append(points, bytes[i]))
+  IF i > Len(bytes) THEN ChunkValues(points)
+  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, ChunkAppend(points, bytes[i]))
   ELSE LET need == WebUtf8Need(bytes[i])
            taken == WebUtf8Taken(bytes, i, 0, need)
            point == IF need = 0 \/ taken < need THEN 65533 ELSE UTF8Decode(bytes[i], SubSeq(bytes, i + 1, i + need))
-       IN WebUtf8From(bytes, i + taken + 1, Append(points, point))
+       IN WebUtf8From(bytes, i + taken + 1, ChunkAppend(points, point))
 WebUtf8Decode(bytes) ==
-  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, <<>>))
+  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, NoChunks))
 
 \* Percent-encoding (§1.3), whose sets all have each code point above U+007E.
 WebControlSet == 0..31

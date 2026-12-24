@@ -132,7 +132,7 @@ import {
   type NativeValue,
   type NKey,
 } from "./native-values";
-import { createTypedArrays } from "./typed-arrays";
+import { createTypedArrays, NBuffer } from "./typed-arrays";
 
 type Result = NativeValue | typeof ABRUPT;
 
@@ -637,6 +637,12 @@ const isShownStackBuiltin = (builtin: string, method: string): boolean => {
       return method === "forEach";
     case "Object":
       return STACK_SHOWN_OBJECT_METHODS.has(method);
+    case "Global":
+      return method === "eval";
+    case "Function":
+      return method === "constructor";
+    case "Generator":
+      return method === "generator" || method === "async" || method === "asyncGenerator";
     default:
       return false;
   }
@@ -1246,6 +1252,20 @@ export const createNativePorts = (program: Program): NativePorts => {
     crossRecord(program, `${name}@ESRuntime`, reps, args);
   const pure = (name: string, args: NativeValue[]) =>
     callTla(program, `${name}@ESRuntime`, args.map(toTla));
+  const hostIsPrivateKey = program.context.environment.substitutions.get("HostIsPrivate@ESRuntime");
+  const isPrivateKey = (key: NKey) =>
+    hostIsPrivateKey !== undefined &&
+    key instanceof NSym &&
+    callTla(program, hostIsPrivateKey, [toTla(key)]) === true;
+  const findProperty = (nativeHeap: NativeHeap, start: NObj, key: NKey) => {
+    if (!isPrivateKey(key)) return nativeHeap.findOrdinaryProperty(start, key);
+    nativeHeap.resolvedObj = undefined;
+    return nativeHeap.getOwn(start.id, key);
+  };
+  const getShownKeys = (id: number, kind: "all" | "strings" | "symbols") => {
+    const keys = heap().getOwnKeys(id, kind);
+    return hostIsPrivateKey === undefined ? keys : keys.filter((key) => !isPrivateKey(key));
+  };
   const emptyTuple = () => registers.constants.emptyTuple;
   const isUninitialized = (value: NativeValue) => value === EMPTY;
 
@@ -1442,7 +1462,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         const element = typedArrays.read(current.id, Number(key));
         if (element !== undefined) return element;
       }
-      if (objectClass === "proxy") {
+      if (objectClass === "proxy" && !isPrivateKey(key)) {
         const proxySlots = heap().getSlots(current.id);
         const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
         const target = fromTla(getFieldOf(proxySlots, FIELDS.target));
@@ -1531,7 +1551,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return crossing("GetV", ["state", "n", "n", "n"], [STATE, start, key, receiver]);
     }
     const h = registers.nativeHeap;
-    const found = h.findOrdinaryProperty(start, key);
+    const found = findProperty(h, start, key);
     if (found !== undefined) {
       if (found.value !== ABSENT || found.writable !== ABSENT) return found.value;
       if (found.get === undefined || found.get === ABSENT) return undefined;
@@ -1888,7 +1908,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, value: NativeValue, key: NativeValue, position: Value) => {
       if (value instanceof NObj && (typeof key === "string" || key instanceof NSym)) {
         const h = registers.nativeHeap;
-        const found = h.findOrdinaryProperty(value, key);
+        const found = findProperty(h, value, key);
         if (found !== undefined) {
           if (found.value !== ABSENT || found.writable !== ABSENT) return found.value;
           if (found.get === undefined || found.get === ABSENT) return undefined;
@@ -2018,12 +2038,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       : valuesEqual(toTla(left), toTla(right));
   const hasOrdinaryProperty = (start: NObj, key: NKey): boolean | undefined => {
     const h = heap();
-    if (h.findOrdinaryProperty(start, key) !== undefined) return true;
+    if (findProperty(h, start, key) !== undefined) return true;
     return h.resolvedObj === undefined ? false : undefined;
   };
   const hasProperty = (start: NObj, key: NKey, isPureOnly = false): Result | undefined => {
     const h = heap();
-    if (h.findOrdinaryProperty(start, key) !== undefined) return true;
+    if (findProperty(h, start, key) !== undefined) return true;
     if (h.resolvedObj === undefined) return false;
     for (let current = h.resolvedObj; ;) {
       const objectClass = heap().getClass(current.id);
@@ -3478,6 +3498,19 @@ export const createNativePorts = (program: Program): NativePorts => {
             [STATE, environment, stringToUnits(name), value],
           ),
   );
+  define(
+    "BindBlockFunction",
+    ["state", "raw", "units", "n"],
+    "state",
+    (_state: unknown, environment: Value, name: string, value: NativeValue) =>
+      initializeBinding(getNumber(environment), name, value)
+        ? STATE
+        : crossingState(
+            "BindBlockFunction",
+            ["state", "raw", "raw", "n"],
+            [STATE, environment, stringToUnits(name), value],
+          ),
+  );
   define("O", ["state", "n"], "raw", (_state: unknown, value: NativeValue) =>
     heap().getObjectRecord(getId(value)),
   );
@@ -4615,10 +4648,13 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     const callers = h.isCallersRead ? h.callers : h.getCallers();
+    const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+    if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
     const frame =
       framePool.length > 0
         ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
         : new NFrame(func, args, thisValue, site, callers);
+    frame.depth = depth;
     h.callers = frame;
     h.isCallersRead = true;
     if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
@@ -4720,10 +4756,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     site: Value,
   ): Result => {
     const callers = h.isCallersRead ? h.callers : h.getCallers();
+    const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+    if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
     const frame =
       framePool.length > 0
         ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
         : new NFrame(func, args, thisValue, site, callers);
+    frame.depth = depth;
     h.callers = frame;
     h.isCallersRead = true;
     const prevRealmId = h.realmId;
@@ -4891,6 +4930,21 @@ export const createNativePorts = (program: Program): NativePorts => {
   const stackTraceLimitKey =
     program.context.environment.substitutions.get("HostDefaultStackTraceLimit@ESRuntime") ??
     "HostDefaultStackTraceLimit@ESRuntime";
+  const callDepthKey = program.context.environment.substitutions.get("CallDepthLimit@ESRuntime");
+  const callDepthLimit =
+    callDepthKey === undefined ? 0 : getNumber(callTla(program, callDepthKey, []));
+  const getFrameDepth = (callers: NFrame | Value) => {
+    if (callers instanceof NFrame) return callers.depth;
+    let depth = 0;
+    for (
+      let caller = getField(callers, FIELDS.next);
+      caller !== undefined;
+      caller = getField(caller, FIELDS.next)
+    ) {
+      depth++;
+    }
+    return depth;
+  };
   const isModelCallBuiltin = callBuiltinKey.startsWith("ModelCallBuiltin@");
   const isProgramCallBuiltin =
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
@@ -4900,6 +4954,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     program.context.environment.definitions.has("RandomCall@ESRuntime") &&
     !program.context.environment.substitutions.has("RandomCall@ESRuntime");
   const hasFormatStack = program.context.environment.definitions.has("FormatStack@ESRuntime");
+  const isStackHosted = program.context.environment.substitutions.has("FormatStack@ESRuntime");
   const hostFileLocationKey =
     program.context.environment.substitutions.get("HostFileLocation@ESRuntime") ??
     "HostFileLocation@ESRuntime";
@@ -6216,6 +6271,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const bufSlots = heap().getSlots(first.id);
       if (getFieldOf(bufSlots, FIELD_DETACHED) === true) return NONE;
+      if (!(bufSlots instanceof NBuffer) && getField(bufSlots, FIELDS.owner) !== undefined) {
+        return NONE;
+      }
       const bufLen = getNumber(getFieldOf(getFieldOf(bufSlots, FIELDS.data), FIELDS.size));
       if (offset > bufLen) return NONE;
       const isFixed = isEmptyModel(getFieldOf(bufSlots, FIELD_MAX));
@@ -9297,7 +9355,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           case "getOwnPropertySymbols": {
             if (!hasOrdinaryKeys(first)) return NONE;
             const kind = method === "getOwnPropertyNames" ? "strings" : "symbols";
-            return createArrayFromList(heap().getOwnKeys(first.id, kind));
+            return createArrayFromList(getShownKeys(first.id, kind));
           }
           case "getPrototypeOf":
             return first instanceof NObj && heap().getClass(first.id) !== "proxy"
@@ -9316,7 +9374,7 @@ export const createNativePorts = (program: Program): NativePorts => {
               );
             }
             if (!(second instanceof NObj) || !hasOrdinaryKeys(second)) return NONE;
-            const keys = heap().getOwnKeys(second.id);
+            const keys = getShownKeys(second.id, "all");
             const entries: [NKey, NDesc][] = [];
             for (let ki = 0; ki < keys.length; ki++) {
               const k = keys[ki];
@@ -9472,7 +9530,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             if (trace === undefined || getField(trace, FIELD_DROPPED) !== undefined) return NONE;
             const limit = getField(trace, FIELD_LIMIT);
             if (typeof limit === "number" && limit < 0) return undefined;
-            if (typeof limit === "number" && limit >= 0) {
+            if (!isStackHosted && typeof limit === "number" && limit >= 0) {
               const text = formatStackNative(thisValue, trace, limit);
               if (text !== NONE) {
                 heap().setSlots(
@@ -9736,7 +9794,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             : NONE;
         }
         if (method === "ownKeys") {
-          return hasOrdinaryKeys(first) ? createArrayFromList(heap().getOwnKeys(first.id)) : NONE;
+          return hasOrdinaryKeys(first) ? createArrayFromList(getShownKeys(first.id, "all")) : NONE;
         }
         if (method === "defineProperty") {
           const key = toKey(second);
@@ -9866,7 +9924,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!GET_EXOTIC.has(objectClass)) {
       return setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
     }
-    if (objectClass === "proxy") {
+    if (objectClass === "proxy" && !isPrivateKey(key)) {
       const proxySlots = heap().getSlots(target.id);
       const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
       const innerTarget = fromTla(getFieldOf(proxySlots, FIELDS.target));
@@ -9911,7 +9969,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     return crossing("SetV", ["state", "n", "n", "n", "n"], [STATE, target, key, value, receiver]);
   };
   const copyOwnProperties = (target: NObj, source: NObj, mode: "assign" | "spread"): Result => {
-    const keys = heap().getOwnKeys(source.id);
+    const keys = getShownKeys(source.id, "all");
     for (let index = 0; index < keys.length; index++) {
       const key = keys[index];
       const descriptor = heap().getOwn(source.id, key);
@@ -9983,7 +10041,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (objectClass === "builtin") {
       const h = heap();
       const callers = h.getCallers();
+      const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+      if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
       const frame = new NFrame(func, args, newTarget, site, callers, true);
+      frame.depth = depth;
       h.setCallers(frame);
       const prevRealmId = h.realmId;
       const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
@@ -10030,8 +10091,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     const callers = heap().getCallers();
+    const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+    if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
     const realmId = heap().realmId;
-    heap().setCallers(new NFrame(func, args, newTarget, site, callers, true));
+    const frame = new NFrame(func, args, newTarget, site, callers, true);
+    frame.depth = depth;
+    heap().setCallers(frame);
     const result = ordinaryConstruct(func, toList(args), newTarget);
     enterRealm(realmId);
     heap().setCallers(callers);
@@ -10418,7 +10483,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const getChainData = (target: NObj, key: NKey): NativeValue | typeof NONE => {
     const h = heap();
-    const own = h.findOrdinaryProperty(target, key);
+    const own = findProperty(h, target, key);
     if (own !== undefined) return isData(own) ? own.value : NONE;
     return h.resolvedObj === undefined ? undefined : NONE;
   };

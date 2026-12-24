@@ -950,13 +950,14 @@ const getFunctionKey = (
   ) {
     return undefined;
   }
+  const isHidden = (object: ts.Node) =>
+    !isObjectLiteralExpression(object) ||
+    (!isPassed(object) && !isReflected(object, escaping, onCheckEscaping));
   const named =
-    isFunctionDeclaration(node) || isMethodDeclaration(node)
+    isFunctionDeclaration(node) || (isMethodDeclaration(node) && isHidden(node.parent))
       ? node.name
       : (isFunctionExpression(node) || isArrowFunction(node)) &&
-          ((isPropertyAssignment(node.parent) &&
-            !isPassed(node.parent.parent) &&
-            !isReflected(node.parent.parent, escaping, onCheckEscaping)) ||
+          ((isPropertyAssignment(node.parent) && isHidden(node.parent.parent)) ||
             isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
@@ -2904,6 +2905,7 @@ export const specialize = (
                   ? apply("WebEvalFrom", [
                       "a",
                       numeral(getFileId(currentSourceFile ?? node.getSourceFile())),
+                      site,
                     ])
                   : "a",
                 "ctx",
@@ -5882,31 +5884,12 @@ export const specialize = (
           letStep([
             `fb${index + 1}`,
             slot === undefined
-              ? ifThen(
-                  dot(
-                    subscript(dot(apply("E", [`${object}.s`, "ctx.lex"]), "b"), [codeUnits(units)]),
-                    "init",
-                  ),
-                  dot(
-                    apply("SetMutableBinding", [
-                      `${object}.s`,
-                      "ctx.lex",
-                      codeUnits(units),
-                      applyStatic1(TEXT_VAL, object),
-                      "FALSE",
-                    ]),
-                    "s",
-                  ),
-                  dot(
-                    apply("InitializeBinding", [
-                      `${object}.s`,
-                      "ctx.lex",
-                      codeUnits(units),
-                      applyStatic1(TEXT_VAL, object),
-                    ]),
-                    "s",
-                  ),
-                )
+              ? apply("BindBlockFunction", [
+                  `${object}.s`,
+                  "ctx.lex",
+                  codeUnits(units),
+                  applyStatic1(TEXT_VAL, object),
+                ])
               : dot(
                   apply("LocalInitialize", [
                     `${object}.s`,

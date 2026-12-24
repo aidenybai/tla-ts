@@ -194,8 +194,10 @@ LoopRunNext(loop, k, r) == IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop
 \* Deviation from Node: a loop whose 2^k iterations, from the 2^10th on, end in the state they began in stops, where Node runs it forever.
 LoopFrom(s, ctx, loop, v, k) ==
   LET r == LoopRun(s, ctx, loop, v, k) IN
-  IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN Assert(FALSE, LoopRepeatText)
+  IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN LoopForever(loop, r)
   ELSE LoopFromThen(loop, IF IsSuspended(r) THEN 0 ELSE k, r)
+\* What follows a loop that never ends, which a host can replace. r is the iteration that the loop repeats.
+LoopForever(loop, r) == Assert(FALSE, LoopRepeatText)
 LoopRepeatText == "A loop never ends: its iterations repeat a state"
 LoopFromThen(loop, k, r) == IF r.c.type = "iterate" THEN LoopFrom(r.s, r.ctx, loop, Val(r), k + 1) ELSE r
 

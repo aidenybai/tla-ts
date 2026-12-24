@@ -3,6 +3,7 @@
 \* module map, from <<url, type>> to [m, error, ready], where m is the module's number, error its parse error or Empty, and ready the time
 \* when its response was there. importMap is [imports, scopes, integrity], lists of <<key, value>> in the order that they are looked through,
 \* and resolved the page's resolved module set of <<base, specifier, isLoose>>.
+WebParseScript(s, source) == Assert(FALSE, "tla-ts can't parse a script without the page")
 WebParseModule(s, source) == Assert(FALSE, "tla-ts can't parse a module script without the page")
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 ScriptHostOf(s, script) ==
@@ -35,7 +36,7 @@ WebKnowCode(s) ==
       host == CASE owner # Absent -> owner [] key \in DOMAIN scripts /\ (IF key \in DOMAIN scripts THEN scripts[key] # Null ELSE FALSE) -> scripts[key] [] OTHER -> ScriptHostOf(s, WebState(s).script)
   IN SetWebState(s, [parsed |-> (s.evalCount + 1 :> host) @@ WebState(s).parsed])
 \* A direct eval's arguments, for the code of a file.
-WebEvalFrom(r, file) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file])]
+WebEvalFrom(r, file, site) == IF IsAbrupt(r) THEN r ELSE [r EXCEPT !.s = SetWebState(@, [evalFile |-> file, evalSite |-> site])]
 WebKnowDirect(s, ctx) == SetWebState(s, [parsed |-> (s.evalCount + 1 :> ScriptHost(s, ctx, WebState(s).evalFile)) @@ WebState(s).parsed])
 \* The host fields of the active script.
 ScriptHost(s, ctx, file) ==

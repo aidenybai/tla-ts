@@ -1,0 +1,692 @@
+{
+  "async_context_frame": {
+    "members": 2,
+    "implemented": 2,
+    "missing": []
+  },
+  "async_wrap": {
+    "members": 11,
+    "implemented": 11,
+    "missing": []
+  },
+  "blob": {
+    "members": 6,
+    "implemented": 6,
+    "missing": []
+  },
+  "block_list": {
+    "members": 17,
+    "implemented": 17,
+    "missing": []
+  },
+  "buffer": {
+    "members": 38,
+    "implemented": 38,
+    "missing": []
+  },
+  "builtins": {
+    "members": 5,
+    "implemented": 3,
+    "missing": ["getCacheUsage", "importBuiltinSourceTextModule"]
+  },
+  "cares_wrap": {
+    "members": 43,
+    "implemented": 29,
+    "missing": [
+      "ChannelWrap.getHostByAddr",
+      "ChannelWrap.queryA",
+      "ChannelWrap.queryAny",
+      "ChannelWrap.queryAaaa",
+      "ChannelWrap.queryCaa",
+      "ChannelWrap.queryCname",
+      "ChannelWrap.queryMx",
+      "ChannelWrap.queryNaptr",
+      "ChannelWrap.queryNs",
+      "ChannelWrap.queryPtr",
+      "ChannelWrap.querySrv",
+      "ChannelWrap.querySoa",
+      "ChannelWrap.queryTlsa",
+      "ChannelWrap.queryTxt"
+    ]
+  },
+  "cjs_lexer": {
+    "members": 1,
+    "implemented": 1,
+    "missing": []
+  },
+  "config": {
+    "members": 1,
+    "implemented": 1,
+    "missing": []
+  },
+  "constants": {
+    "members": 0,
+    "implemented": 0,
+    "missing": []
+  },
+  "contextify": {
+    "members": 11,
+    "implemented": 11,
+    "missing": []
+  },
+  "credentials": {
+    "members": 13,
+    "implemented": 11,
+    "missing": ["initgroups", "setgroups"]
+  },
+  "crypto": {
+    "members": 296,
+    "implemented": 294,
+    "missing": ["SecureContext.setEngineKey", "SecureContext.setClientCertEngine"]
+  },
+  "diagnostics_channel": {
+    "members": 3,
+    "implemented": 3,
+    "missing": []
+  },
+  "encoding_binding": {
+    "members": 5,
+    "implemented": 5,
+    "missing": []
+  },
+  "errors": {
+    "members": 8,
+    "implemented": 8,
+    "missing": []
+  },
+  "fs": {
+    "members": 104,
+    "implemented": 84,
+    "missing": [
+      "cpSyncCheckPaths",
+      "cpSyncOverrideFile",
+      "cpSyncCopyDir",
+      "CpDirJob",
+      "CpDirJob.run",
+      "CpDirJob.getAsyncId",
+      "CpDirJob.asyncReset",
+      "CpDirJob.getAsyncContextFrameForDebuggingOnly",
+      "CpDirJob.getProviderType",
+      "StatWatcher",
+      "StatWatcher.start",
+      "StatWatcher.close",
+      "StatWatcher.hasRef",
+      "StatWatcher.ref",
+      "StatWatcher.unref",
+      "StatWatcher.getAsyncId",
+      "StatWatcher.asyncReset",
+      "StatWatcher.getAsyncContextFrameForDebuggingOnly",
+      "StatWatcher.getProviderType",
+      "FileHandle._externalStream"
+    ]
+  },
+  "fs_dir": {
+    "members": 9,
+    "implemented": 0,
+    "missing": [
+      "opendir",
+      "opendirSync",
+      "DirHandle",
+      "DirHandle.read",
+      "DirHandle.close",
+      "DirHandle.getAsyncId",
+      "DirHandle.asyncReset",
+      "DirHandle.getAsyncContextFrameForDebuggingOnly",
+      "DirHandle.getProviderType"
+    ]
+  },
+  "ffi": {
+    "members": 38,
+    "implemented": 0,
+    "missing": [
+      "DynamicLibrary",
+      "DynamicLibrary.functions",
+      "DynamicLibrary.close",
+      "DynamicLibrary.getFunction",
+      "DynamicLibrary.toFunction",
+      "DynamicLibrary.getFunctions",
+      "DynamicLibrary.getSymbol",
+      "DynamicLibrary.getSymbols",
+      "DynamicLibrary.registerCallback",
+      "DynamicLibrary.unregisterCallback",
+      "DynamicLibrary.refCallback",
+      "DynamicLibrary.unrefCallback",
+      "toString",
+      "toBuffer",
+      "toArrayBuffer",
+      "exportBytes",
+      "getRawPointer",
+      "getCurrentEventLoop",
+      "getInt8",
+      "getUint8",
+      "getInt16",
+      "getUint16",
+      "getInt32",
+      "getUint32",
+      "getInt64",
+      "getUint64",
+      "getFloat32",
+      "getFloat64",
+      "setInt8",
+      "setUint8",
+      "setInt16",
+      "setUint16",
+      "setInt32",
+      "setUint32",
+      "setInt64",
+      "setUint64",
+      "setFloat32",
+      "setFloat64"
+    ]
+  },
+  "fs_event_wrap": {
+    "members": 12,
+    "implemented": 0,
+    "missing": [
+      "FSEvent",
+      "FSEvent.start",
+      "FSEvent.initialized",
+      "FSEvent.owner",
+      "FSEvent.close",
+      "FSEvent.hasRef",
+      "FSEvent.ref",
+      "FSEvent.unref",
+      "FSEvent.getAsyncId",
+      "FSEvent.asyncReset",
+      "FSEvent.getAsyncContextFrameForDebuggingOnly",
+      "FSEvent.getProviderType"
+    ]
+  },
+  "heap_utils": {
+    "members": 3,
+    "implemented": 0,
+    "missing": ["buildEmbedderGraph", "triggerHeapSnapshot", "createHeapSnapshotStream"]
+  },
+  "http2": {
+    "members": 56,
+    "implemented": 55,
+    "missing": ["Http2Stream._externalStream"]
+  },
+  "http_parser": {
+    "members": 21,
+    "implemented": 21,
+    "missing": []
+  },
+  "icu": {
+    "members": 6,
+    "implemented": 1,
+    "missing": ["icuErrName", "transcode", "getConverter", "decode", "hasConverter"]
+  },
+  "inspector": {
+    "members": 21,
+    "implemented": 6,
+    "missing": [
+      "callAndPauseOnStart",
+      "open",
+      "waitForDebugger",
+      "asyncTaskScheduled",
+      "asyncTaskCanceled",
+      "asyncTaskStarted",
+      "asyncTaskFinished",
+      "emitProtocolEvent",
+      "putNetworkResource",
+      "Connection",
+      "Connection.dispatch",
+      "Connection.disconnect",
+      "MainThreadConnection",
+      "MainThreadConnection.dispatch",
+      "MainThreadConnection.disconnect"
+    ]
+  },
+  "ipc_serdes": {
+    "members": 2,
+    "implemented": 2,
+    "missing": []
+  },
+  "js_stream": {
+    "members": 24,
+    "implemented": 23,
+    "missing": ["JSStream._externalStream"]
+  },
+  "locks": {
+    "members": 2,
+    "implemented": 0,
+    "missing": ["request", "query"]
+  },
+  "messaging": {
+    "members": 30,
+    "implemented": 20,
+    "missing": [
+      "DOMException",
+      "DOMException.name",
+      "DOMException.message",
+      "DOMException.code",
+      "QuotaExceededError",
+      "QuotaExceededError.quota",
+      "QuotaExceededError.requested",
+      "QuotaExceededError.name",
+      "QuotaExceededError.message",
+      "QuotaExceededError.code"
+    ]
+  },
+  "mksnapshot": {
+    "members": 5,
+    "implemented": 3,
+    "missing": ["runEmbedderPreload", "compileSerializeMain"]
+  },
+  "module_wrap": {
+    "members": 18,
+    "implemented": 18,
+    "missing": []
+  },
+  "modules": {
+    "members": 12,
+    "implemented": 9,
+    "missing": ["getRootPackageJSON", "enableCompileCache", "saveCompileCacheEntry"]
+  },
+  "options": {
+    "members": 7,
+    "implemented": 6,
+    "missing": ["parseNodeOptionsEnvVar"]
+  },
+  "os": {
+    "members": 13,
+    "implemented": 13,
+    "missing": []
+  },
+  "performance": {
+    "members": 37,
+    "implemented": 4,
+    "missing": [
+      "Histogram",
+      "Histogram.add",
+      "Histogram.subtract",
+      "Histogram.recordCorrected",
+      "Histogram.countBigInt",
+      "Histogram.exceedsBigInt",
+      "Histogram.minBigInt",
+      "Histogram.maxBigInt",
+      "Histogram.percentileBigInt",
+      "Histogram.percentiles",
+      "Histogram.percentilesBigInt",
+      "Histogram.ksTest",
+      "Histogram.percentilesAt",
+      "Histogram.linearBuckets",
+      "Histogram.logBuckets",
+      "Histogram.meanCI",
+      "Histogram.welchTest",
+      "Histogram.mannWhitneyTest",
+      "Histogram.cohensD",
+      "Histogram.cliffsD",
+      "Histogram.percentileCI",
+      "Histogram.qrde",
+      "Histogram.export",
+      "Histogram.snapshot",
+      "Histogram.diff",
+      "Histogram.resetCount",
+      "SlidingWindowHistogram",
+      "SlidingWindowHistogram.snapshot",
+      "SlidingWindowHistogram.reset",
+      "updateGarbageCollectionTracking",
+      "notify",
+      "createELDHistogram",
+      "uvMetricsInfo"
+    ]
+  },
+  "permission": {
+    "members": 2,
+    "implemented": 1,
+    "missing": ["drop"]
+  },
+  "pipe_wrap": {
+    "members": 37,
+    "implemented": 36,
+    "missing": ["Pipe._externalStream"]
+  },
+  "process_methods": {
+    "members": 30,
+    "implemented": 23,
+    "missing": [
+      "_debugProcess",
+      "causeSegfault",
+      "getActiveResourcesInfo",
+      "dlopen",
+      "dlopenBinary",
+      "execve",
+      "resetStdioForTesting"
+    ]
+  },
+  "process_wrap": {
+    "members": 12,
+    "implemented": 12,
+    "missing": []
+  },
+  "profiler": {
+    "members": 6,
+    "implemented": 0,
+    "missing": [
+      "setCoverageDirectory",
+      "setSourceMapCacheGetter",
+      "startCoverage",
+      "takeCoverage",
+      "stopCoverage",
+      "endCoverage"
+    ]
+  },
+  "report": {
+    "members": 20,
+    "implemented": 18,
+    "missing": ["writeReport", "getReport"]
+  },
+  "sea": {
+    "members": 7,
+    "implemented": 4,
+    "missing": ["getAsset", "getAssetKeys", "getMainCode"]
+  },
+  "serdes": {
+    "members": 19,
+    "implemented": 19,
+    "missing": []
+  },
+  "signal_wrap": {
+    "members": 11,
+    "implemented": 11,
+    "missing": []
+  },
+  "spawn_sync": {
+    "members": 1,
+    "implemented": 1,
+    "missing": []
+  },
+  "sqlite": {
+    "members": 36,
+    "implemented": 0,
+    "missing": [
+      "Database",
+      "Database.open",
+      "Database.close",
+      "Database.prepare",
+      "Database.exec",
+      "Database.function",
+      "Database.createTagStore",
+      "Database.location",
+      "Database.aggregate",
+      "Database.createSession",
+      "Database.applyChangeset",
+      "Database.enableLoadExtension",
+      "Database.enableDefensive",
+      "Database.loadExtension",
+      "Database.serialize",
+      "Database.deserialize",
+      "Database.setAuthorizer",
+      "Database.createModule",
+      "Statement",
+      "Statement.iterate",
+      "Statement.all",
+      "Statement.get",
+      "Statement.run",
+      "Statement.columns",
+      "Statement.stat",
+      "Statement.resetStats",
+      "Statement.setAllowBareNamedParameters",
+      "Statement.setAllowUnknownNamedParameters",
+      "Statement.setReadBigInts",
+      "Statement.setReturnArrays",
+      "Statement.close",
+      "Session",
+      "Session.changeset",
+      "Session.patchset",
+      "Session.close",
+      "backup"
+    ]
+  },
+  "stream_pipe": {
+    "members": 9,
+    "implemented": 9,
+    "missing": []
+  },
+  "stream_wrap": {
+    "members": 10,
+    "implemented": 10,
+    "missing": []
+  },
+  "string_decoder": {
+    "members": 2,
+    "implemented": 2,
+    "missing": []
+  },
+  "symbols": {
+    "members": 0,
+    "implemented": 0,
+    "missing": []
+  },
+  "task_queue": {
+    "members": 4,
+    "implemented": 4,
+    "missing": []
+  },
+  "tcp_wrap": {
+    "members": 46,
+    "implemented": 44,
+    "missing": ["TCP.owner", "TCP._externalStream"]
+  },
+  "timers": {
+    "members": 5,
+    "implemented": 5,
+    "missing": []
+  },
+  "tls_wrap": {
+    "members": 66,
+    "implemented": 65,
+    "missing": ["TLSWrap._externalStream"]
+  },
+  "trace_events": {
+    "members": 9,
+    "implemented": 6,
+    "missing": ["CategorySet", "CategorySet.enable", "CategorySet.disable"]
+  },
+  "tty_wrap": {
+    "members": 30,
+    "implemented": 0,
+    "missing": [
+      "isTTY",
+      "TTY",
+      "TTY.getWindowSize",
+      "TTY.setRawMode",
+      "TTY.writeQueueSize",
+      "TTY.setBlocking",
+      "TTY.hasPendingRead",
+      "TTY.fd",
+      "TTY._externalStream",
+      "TTY.bytesRead",
+      "TTY.bytesWritten",
+      "TTY.readStart",
+      "TTY.readStop",
+      "TTY.shutdown",
+      "TTY.useUserBuffer",
+      "TTY.writev",
+      "TTY.writeBuffer",
+      "TTY.writeAsciiString",
+      "TTY.writeUtf8String",
+      "TTY.writeUcs2String",
+      "TTY.writeLatin1String",
+      "TTY.onread",
+      "TTY.close",
+      "TTY.hasRef",
+      "TTY.ref",
+      "TTY.unref",
+      "TTY.getAsyncId",
+      "TTY.asyncReset",
+      "TTY.getAsyncContextFrameForDebuggingOnly",
+      "TTY.getProviderType"
+    ]
+  },
+  "types": {
+    "members": 26,
+    "implemented": 26,
+    "missing": []
+  },
+  "udp_wrap": {
+    "members": 39,
+    "implemented": 39,
+    "missing": []
+  },
+  "url": {
+    "members": 8,
+    "implemented": 8,
+    "missing": []
+  },
+  "url_pattern": {
+    "members": 12,
+    "implemented": 0,
+    "missing": [
+      "URLPattern",
+      "URLPattern.protocol",
+      "URLPattern.username",
+      "URLPattern.password",
+      "URLPattern.hostname",
+      "URLPattern.port",
+      "URLPattern.pathname",
+      "URLPattern.search",
+      "URLPattern.hash",
+      "URLPattern.hasRegExpGroups",
+      "URLPattern.exec",
+      "URLPattern.test"
+    ]
+  },
+  "util": {
+    "members": 33,
+    "implemented": 32,
+    "missing": ["getExternalValue"]
+  },
+  "uv": {
+    "members": 3,
+    "implemented": 2,
+    "missing": ["getErrorMessage"]
+  },
+  "v8": {
+    "members": 17,
+    "implemented": 0,
+    "missing": [
+      "cachedDataVersionTag",
+      "setHeapSnapshotNearHeapLimit",
+      "setHeapProfileNearHeapLimit",
+      "updateHeapStatisticsBuffer",
+      "updateHeapCodeStatisticsBuffer",
+      "getCppHeapStatistics",
+      "updateHeapSpaceStatisticsBuffer",
+      "setFlagsFromString",
+      "startCpuProfile",
+      "stopCpuProfile",
+      "startHeapProfile",
+      "stopHeapProfile",
+      "isStringOneByteRepresentation",
+      "getHashSeed",
+      "GCProfiler",
+      "GCProfiler.start",
+      "GCProfiler.stop"
+    ]
+  },
+  "wasi": {
+    "members": 47,
+    "implemented": 0,
+    "missing": [
+      "WASI",
+      "WASI.args_get",
+      "WASI.args_sizes_get",
+      "WASI.clock_res_get",
+      "WASI.clock_time_get",
+      "WASI.environ_get",
+      "WASI.environ_sizes_get",
+      "WASI.fd_advise",
+      "WASI.fd_allocate",
+      "WASI.fd_close",
+      "WASI.fd_datasync",
+      "WASI.fd_fdstat_get",
+      "WASI.fd_fdstat_set_flags",
+      "WASI.fd_fdstat_set_rights",
+      "WASI.fd_filestat_get",
+      "WASI.fd_filestat_set_size",
+      "WASI.fd_filestat_set_times",
+      "WASI.fd_pread",
+      "WASI.fd_prestat_get",
+      "WASI.fd_prestat_dir_name",
+      "WASI.fd_pwrite",
+      "WASI.fd_read",
+      "WASI.fd_readdir",
+      "WASI.fd_renumber",
+      "WASI.fd_seek",
+      "WASI.fd_sync",
+      "WASI.fd_tell",
+      "WASI.fd_write",
+      "WASI.path_create_directory",
+      "WASI.path_filestat_get",
+      "WASI.path_filestat_set_times",
+      "WASI.path_link",
+      "WASI.path_open",
+      "WASI.path_readlink",
+      "WASI.path_remove_directory",
+      "WASI.path_rename",
+      "WASI.path_symlink",
+      "WASI.path_unlink_file",
+      "WASI.poll_oneoff",
+      "WASI.proc_exit",
+      "WASI.proc_raise",
+      "WASI.random_get",
+      "WASI.sched_yield",
+      "WASI.sock_accept",
+      "WASI.sock_recv",
+      "WASI.sock_send",
+      "WASI.sock_shutdown"
+    ]
+  },
+  "wasm_web_api": {
+    "members": 1,
+    "implemented": 1,
+    "missing": []
+  },
+  "watchdog": {
+    "members": 11,
+    "implemented": 0,
+    "missing": [
+      "TraceSigintWatchdog",
+      "TraceSigintWatchdog.start",
+      "TraceSigintWatchdog.stop",
+      "TraceSigintWatchdog.close",
+      "TraceSigintWatchdog.hasRef",
+      "TraceSigintWatchdog.ref",
+      "TraceSigintWatchdog.unref",
+      "TraceSigintWatchdog.getAsyncId",
+      "TraceSigintWatchdog.asyncReset",
+      "TraceSigintWatchdog.getAsyncContextFrameForDebuggingOnly",
+      "TraceSigintWatchdog.getProviderType"
+    ]
+  },
+  "webstorage": {
+    "members": 7,
+    "implemented": 7,
+    "missing": []
+  },
+  "worker": {
+    "members": 21,
+    "implemented": 15,
+    "missing": [
+      "Worker.takeHeapSnapshot",
+      "Worker.getHeapStatistics",
+      "Worker.startCpuProfile",
+      "Worker.stopCpuProfile",
+      "Worker.startHeapProfile",
+      "Worker.stopHeapProfile"
+    ]
+  },
+  "zlib": {
+    "members": 57,
+    "implemented": 57,
+    "missing": []
+  },
+  "internal_only_v8": {
+    "members": 1,
+    "implemented": 0,
+    "missing": ["queryObjects"]
+  }
+}
