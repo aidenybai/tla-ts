@@ -278752,7 +278752,7 @@ const STUDIES_58: NpmStudy[] = [
     example:
       "A clinic opens only on Mondays. It sets [working weekdays](https://github.com/reediculous456/dayjs-business-days/blob/1190a7367d4a5f5391e9ecca317e4ed44aa8cd81/README.md#L216-L222) to `[1]` and uses [nextBusinessDay](https://github.com/reediculous456/dayjs-business-days/blob/1190a7367d4a5f5391e9ecca317e4ed44aa8cd81/README.md#L158-L165) to schedule a follow-up. From Monday, January 6, the plugin offers Sunday, January 12. Starting one day later gives the correct Monday, January 13.",
     cause:
-      "Both searches start counting at one and stop before seven. If the next six days are closed, the forward search returns the sixth day anyway. The backward search makes the same mistake. The patch checks the seventh day and allows another week per holiday. This covers any weekly schedule with a working day if each holiday marks a single date.",
+      "Both searches check at most six days. When only Mondays are open, the forward search from Monday returns Sunday and the backward search returns Tuesday. The patch checks the seventh day and allows another week per holiday.\n\nSeven steps can miss a weekday when a time zone skips a date. [Apia skipped Friday, December 30, 2011](https://www.timeanddate.com/time/change/samoa/apia?year=2011). With Fridays as the only working days and no holidays, the patched search from December 23 returns Saturday, December 31. The next Friday was January 6, 2012.",
     action: "fromMonday()",
     observation: "result",
     actual: "2025-01-12",
