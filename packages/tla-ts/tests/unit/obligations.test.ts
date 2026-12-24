@@ -516,6 +516,27 @@ describe("pruned obligations", () => {
     const [sequent] = getPruned("CONSTANT a\nTHEOREM ASSUME a = 2 PROVE a = 1 OBVIOUS");
     expect(sequent.context.length).toBeGreaterThan(0);
   });
+
+  it("states no obligation for a citation that a fact states or for a method's name", () => {
+    const sequents = getPruned(
+      [
+        "CONSTANT a",
+        'Method == TRUE (*{ by (prover:"smt3") }*)',
+        "Named == TRUE",
+        "THEOREM ASSUME a = 1 PROVE a # 2",
+        "<1>1. a \\in {1}",
+        "  OBVIOUS",
+        "<1> QED",
+        "  BY <1>1, a = 1, Method, Named",
+      ].join("\n"),
+    );
+    expect(sequents).toHaveLength(2);
+  });
+
+  it("states an obligation for a citation that no fact states", () => {
+    const sequents = getPruned("CONSTANT a\nTHEOREM ASSUME a = 2 PROVE a # 3\n  BY a = 1");
+    expect(sequents.map((sequent) => sequent.context.length > 0)).toEqual([true, true]);
+  });
 });
 
 describe("context maps", () => {

@@ -1,7 +1,7 @@
 import { TlapmBugError, TlaProofError, TlaProverError } from "../../errors";
 import { expandActionOperators, lambdify } from "../../obligations/action";
 import { createAnonymizer } from "../../obligations/anonymize";
-import { isEqualExpr } from "../../obligations/equality";
+import { isEqualExpr, isEqualExprShifted } from "../../obligations/equality";
 import {
   getHypLevelInfoFlat,
   LEVEL_FLAG_EXCEPT,
@@ -152,6 +152,33 @@ const isTemporalBuiltin = (builtin: string) =>
 let scanHasTemporal = false;
 let scanHasExcept = false;
 
+const scanExprList = (items: Expr[]): Expr[] => {
+  let out: Expr[] | undefined;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const mapped = scanAndNormalizeLet(item);
+    if (mapped !== item) {
+      if (out === undefined) out = items.slice();
+      out[i] = mapped;
+    }
+  }
+  return out ?? items;
+};
+
+const scanBounds = (bounds: Bound[]): Bound[] => {
+  let out: Bound[] | undefined;
+  for (let i = 0; i < bounds.length; i++) {
+    const b = bounds[i];
+    if (b.domain.kind !== "Domain") continue;
+    const mapped = scanAndNormalizeLet(b.domain.expression);
+    if (mapped !== b.domain.expression) {
+      if (out === undefined) out = bounds.slice();
+      out[i] = { ...b, domain: { kind: "Domain", expression: mapped } };
+    }
+  }
+  return out ?? bounds;
+};
+
 const scanAndNormalizeLet = (expression: Expr): Expr => {
   switch (expression.kind) {
     case "Ix":
@@ -161,20 +188,91 @@ const scanAndNormalizeLet = (expression: Expr): Expr => {
     case "Num":
     case "At":
       return expression;
+    case "Apply": {
+      const op = expression.operator;
+      if (op.kind === "Internal") {
+        if (isTemporalBuiltin(op.builtin)) scanHasTemporal = true;
+        const args = scanExprList(expression.args);
+        return args === expression.args ? expression : { ...expression, args };
+      }
+      const mappedOp = scanAndNormalizeLet(op);
+      const args = scanExprList(expression.args);
+      return mappedOp === op && args === expression.args
+        ? expression
+        : { ...expression, operator: mappedOp, args };
+    }
+    case "FcnApp": {
+      const fn = scanAndNormalizeLet(expression.function);
+      const args = scanExprList(expression.args);
+      return fn === expression.function && args === expression.args
+        ? expression
+        : { ...expression, function: fn, args };
+    }
+    case "List": {
+      const items = scanExprList(expression.items);
+      return items === expression.items ? expression : { ...expression, items };
+    }
+    case "SetEnum":
+    case "Tuple": {
+      const elements = scanExprList(expression.elements);
+      return elements === expression.elements ? expression : { ...expression, elements };
+    }
+    case "Dot":
+    case "Parens":
+    case "With": {
+      const inner = scanAndNormalizeLet(expression.expression);
+      return inner === expression.expression ? expression : { ...expression, expression: inner };
+    }
+    case "Arrow": {
+      const domain = scanAndNormalizeLet(expression.domain);
+      const range = scanAndNormalizeLet(expression.range);
+      return domain === expression.domain && range === expression.range
+        ? expression
+        : { ...expression, domain, range };
+    }
+    case "If": {
+      const condition = scanAndNormalizeLet(expression.condition);
+      const consequent = scanAndNormalizeLet(expression.consequent);
+      const alternative = scanAndNormalizeLet(expression.alternative);
+      return condition === expression.condition &&
+        consequent === expression.consequent &&
+        alternative === expression.alternative
+        ? expression
+        : { ...expression, condition, consequent, alternative };
+    }
+    case "Quant":
+    case "Fcn": {
+      const bounds = scanBounds(expression.bounds);
+      const body = scanAndNormalizeLet(expression.body);
+      return bounds === expression.bounds && body === expression.body
+        ? expression
+        : { ...expression, bounds, body };
+    }
+    case "SetSt": {
+      const domain = scanAndNormalizeLet(expression.domain);
+      const body = scanAndNormalizeLet(expression.body);
+      return domain === expression.domain && body === expression.body
+        ? expression
+        : { ...expression, domain, body };
+    }
+    case "SetOf": {
+      const bounds = scanBounds(expression.bounds);
+      const element = scanAndNormalizeLet(expression.element);
+      return bounds === expression.bounds && element === expression.element
+        ? expression
+        : { ...expression, bounds, element };
+    }
+    case "Lambda":
+    case "Tquant": {
+      const body = scanAndNormalizeLet(expression.body);
+      return body === expression.body ? expression : { ...expression, body };
+    }
     case "Tsub":
     case "Fair":
       scanHasTemporal = true;
       return mapChildren(expression, scanAndNormalizeLet);
     case "Except":
       scanHasExcept = true;
-      return mapChildren(expression, scanAndNormalizeLet);
-    case "Apply":
-      if (
-        expression.operator.kind === "Internal" &&
-        isTemporalBuiltin(expression.operator.builtin)
-      ) {
-        scanHasTemporal = true;
-      }
       return mapChildren(expression, scanAndNormalizeLet);
     case "Let": {
       const definition = expression.definitions[0];
@@ -403,6 +501,7 @@ export interface DeferredHiddenTable {
   rawExprs: (Expr | undefined)[];
   exprs: (ExprCore | undefined)[];
   outToOrig: Int32Array;
+  factTags: Uint8Array;
   isAllNonTemporal: boolean;
 }
 
@@ -491,40 +590,108 @@ export const materializeDeferredHyp = (
   return mapped;
 };
 
-const isSequentOrIxToSequent = (
-  expr: Expr,
-  index: number,
+// 1-byte structural tag for fast O(1) rejection of deferred Hidden Facts in isTrivial.
+// 0 = unknown/fallback (must run isEqualDeferred).
+const FACT_TAG_UNKNOWN = 0;
+const FACT_TAG_SEQUENT = 1;
+const FACT_TAG_LIST = 2;
+const FACT_TAG_QUANT = 3;
+const FACT_TAG_APPLY_EQ = 4;
+const FACT_TAG_APPLY_MEM = 5;
+const FACT_TAG_APPLY_NEG = 6;
+const FACT_TAG_APPLY_CONJ = 7;
+const FACT_TAG_APPLY_DISJ = 8;
+const FACT_TAG_APPLY_IMPLIES = 9;
+const FACT_TAG_APPLY_EQUIV = 10;
+const FACT_TAG_APPLY_INTERNAL_OTHER = 11;
+const FACT_TAG_APPLY_NON_INTERNAL = 12;
+const FACT_TAG_IX = 13;
+const FACT_TAG_INTERNAL = 14;
+const FACT_TAG_OTHER = 15;
+
+const getExpandedExprTag = (expr: Expr): number => {
+  while (expr.kind === "Parens") expr = expr.expression;
+  switch (expr.kind) {
+    case "Sequent":
+      return FACT_TAG_SEQUENT;
+    case "List":
+      return FACT_TAG_LIST;
+    case "Quant":
+      return FACT_TAG_QUANT;
+    case "Ix":
+      return FACT_TAG_IX;
+    case "Internal":
+      return FACT_TAG_INTERNAL;
+    case "Apply":
+      if (expr.operator.kind === "Internal") {
+        switch (expr.operator.builtin) {
+          case "Eq":
+            return FACT_TAG_APPLY_EQ;
+          case "Mem":
+            return FACT_TAG_APPLY_MEM;
+          case "Neg":
+            return FACT_TAG_APPLY_NEG;
+          case "Conj":
+            return FACT_TAG_APPLY_CONJ;
+          case "Disj":
+            return FACT_TAG_APPLY_DISJ;
+          case "Implies":
+            return FACT_TAG_APPLY_IMPLIES;
+          case "Equiv":
+            return FACT_TAG_APPLY_EQUIV;
+          default:
+            return FACT_TAG_APPLY_INTERNAL_OTHER;
+        }
+      }
+      return FACT_TAG_APPLY_NON_INTERNAL;
+    default:
+      return FACT_TAG_OTHER;
+  }
+};
+
+const getRawFactTag = (
+  rawExpr: Expr,
+  origIdx: number,
   rawExprs: readonly (Expr | undefined)[],
-): boolean => {
-  if (expr.kind === "Sequent") return true;
-  if (expr.kind === "Ix") {
-    let cur: Expr | undefined = expr;
-    let curIndex = index;
-    while (cur !== undefined && cur.kind === "Ix") {
-      const slot: number = curIndex - cur.index;
-      if (slot < 0) return false;
-      cur = rawExprs[slot];
+): number => {
+  let expr: Expr | undefined = rawExpr;
+  let curIndex = origIdx;
+  for (;;) {
+    while (expr.kind === "Parens") expr = expr.expression;
+    if (expr.kind === "Let" || expr.kind === "Except") return FACT_TAG_UNKNOWN;
+    if (expr.kind === "Ix") {
+      const slot: number = curIndex - expr.index;
+      if (slot < 0) return FACT_TAG_IX;
+      const next: Expr | undefined = rawExprs[slot];
+      if (next === undefined) return FACT_TAG_IX;
+      expr = next;
       curIndex = slot;
+      continue;
     }
-    return cur !== undefined && cur.kind === "Sequent";
-  }
-  if (expr.kind === "Apply" && expr.operator.kind === "Ix") {
-    let cur: Expr | undefined = expr.operator;
-    let curIndex = index;
-    while (cur !== undefined && cur.kind === "Ix") {
-      const slot: number = curIndex - cur.index;
-      if (slot < 0) return false;
-      cur = rawExprs[slot];
-      curIndex = slot;
+    if (expr.kind === "Apply") {
+      if (expr.args.length === 0) return FACT_TAG_UNKNOWN;
+      if (expr.operator.kind === "Internal") return getExpandedExprTag(expr);
+      if (expr.operator.kind === "Ix") {
+        let cur: Expr | undefined = expr.operator;
+        let opIdx = curIndex;
+        while (cur !== undefined && cur.kind === "Ix") {
+          const slot: number = opIdx - cur.index;
+          if (slot < 0) return FACT_TAG_APPLY_NON_INTERNAL;
+          cur = rawExprs[slot];
+          opIdx = slot;
+        }
+        if (cur === undefined) return FACT_TAG_APPLY_NON_INTERNAL;
+        if (cur.kind === "Lambda" && cur.params.length === expr.args.length) {
+          let body = cur.body;
+          while (body.kind === "Parens") body = body.expression;
+          if (body.kind === "Sequent") return FACT_TAG_SEQUENT;
+        }
+        return FACT_TAG_UNKNOWN;
+      }
+      return FACT_TAG_UNKNOWN;
     }
-    return (
-      cur !== undefined &&
-      cur.kind === "Lambda" &&
-      cur.params.length === expr.args.length &&
-      cur.body.kind === "Sequent"
-    );
+    return getExpandedExprTag(expr);
   }
-  return false;
 };
 
 let lastFastKeys: readonly Hyp[] = [];
@@ -535,6 +702,7 @@ const fastOutLens: number[] = [];
 const fastIdentities: boolean[] = [];
 const fastHyps: (Hyp | undefined)[] = [];
 const fastDeferred: number[] = [];
+const fastFactTags: number[] = [];
 const fastNonTemporal: boolean[] = [];
 const fastHasExcept: number[] = [];
 const fastExceptHyps: (Hyp | undefined)[] = [];
@@ -553,12 +721,14 @@ const normalizeExpandFast = (sequent: Sequent): Sequent => {
   fastIdentities.length = count;
   fastHyps.length = count;
   fastDeferred.length = count;
+  fastFactTags.length = count;
   fastNonTemporal.length = count;
   fastHasExcept.length = count;
   fastExceptHyps.length = count;
 
   const context: Hyp[] = [];
   const outToOrigBuf = new Int32Array(count);
+  const factTagsBuf = new Uint8Array(count);
   let outLen = 0;
   let isIdentity = true;
   let isContextNonTemporal = true;
@@ -571,6 +741,7 @@ const normalizeExpandFast = (sequent: Sequent): Sequent => {
       context.push(hyp);
       if (defFlag === 1) {
         outToOrigBuf[outLen] = index;
+        factTagsBuf[outLen] = fastFactTags[index];
         hasAnyDeferred = true;
       } else if (defFlag === 2) {
         outToOrigBuf[outLen] = -index - 2;
@@ -621,15 +792,15 @@ const normalizeExpandFast = (sequent: Sequent): Sequent => {
       fastHasExcept[index] = 0;
       fastExceptHyps[index] = undefined;
     } else if (
-      (hyp.kind === "Fact" &&
-        hyp.visibility === "Hidden" &&
-        isSequentOrIxToSequent(hyp.expression, index, fastRawExprs)) ||
+      (hyp.kind === "Fact" && hyp.visibility === "Hidden") ||
       (hyp.kind === "Defn" && hyp.visibility === "Hidden" && hyp.definition.kind === "Operator")
     ) {
+      const fTag = hyp.kind === "Fact" ? getRawFactTag(hyp.expression, index, fastRawExprs) : 0;
       fastOutPos[index] = outLen;
       fastRawExprs[index] = undefined;
       fastExprs[index] = undefined;
       outToOrigBuf[outLen] = index;
+      factTagsBuf[outLen] = fTag;
       context.push(hyp);
       outLen++;
       fastOutLens[index] = outLen;
@@ -637,6 +808,7 @@ const normalizeExpandFast = (sequent: Sequent): Sequent => {
       fastNonTemporal[index] = isContextNonTemporal;
       fastHyps[index] = hyp;
       fastDeferred[index] = 1;
+      fastFactTags[index] = fTag;
       fastHasExcept[index] = 0;
       fastExceptHyps[index] = undefined;
       hasAnyDeferred = true;
@@ -717,6 +889,7 @@ const normalizeExpandFast = (sequent: Sequent): Sequent => {
       rawExprs: fastRawExprs.slice(0, count),
       exprs: fastExprs.slice(0, count),
       outToOrig: outToOrigBuf.subarray(0, outLen),
+      factTags: factTagsBuf.subarray(0, outLen),
       isAllNonTemporal,
     });
   }
@@ -745,47 +918,684 @@ export const normalizeExpand = (
   );
 };
 
+// Tri-state zero-allocation structural comparison of an unexpanded deferred Hidden Fact
+// against an already-expanded active goal: 0 = definitely not equal, 1 = equal, -1 = fallback.
+const isEqualDeferredList = (
+  left: Expr[],
+  rawInLen: number,
+  deferred: DeferredHiddenTable,
+  outIndex: number,
+  right: Expr[],
+  activeDelta: number,
+  depth: number,
+): number => {
+  const len = left.length;
+  if (len !== right.length) return 0;
+  let result = 1;
+  for (let i = 0; i < len; i++) {
+    const r = isEqualDeferred(left[i], rawInLen, deferred, outIndex, right[i], activeDelta, depth);
+    if (r === 0) return 0;
+    if (r === -1) result = -1;
+  }
+  return result;
+};
+
+const isEqualDeferredBounds = (
+  left: Bound[],
+  rawInLen: number,
+  deferred: DeferredHiddenTable,
+  outIndex: number,
+  right: Bound[],
+  activeDelta: number,
+  depth: number,
+): number => {
+  const len = left.length;
+  if (len !== right.length) return 0;
+  let result = 1;
+  for (let i = 0; i < len; i++) {
+    const lb = left[i];
+    const rb = right[i];
+    if (lb.level !== rb.level || lb.domain.kind !== rb.domain.kind) return 0;
+    if (lb.domain.kind === "Domain") {
+      if (rb.domain.kind !== "Domain") return 0;
+      const r = isEqualDeferred(
+        lb.domain.expression,
+        rawInLen,
+        deferred,
+        outIndex,
+        rb.domain.expression,
+        activeDelta,
+        depth,
+      );
+      if (r === 0) return 0;
+      if (r === -1) result = -1;
+    }
+  }
+  return result;
+};
+
+const isEqualDeferred = (
+  rawExpr: Expr,
+  rawInLen: number,
+  deferred: DeferredHiddenTable,
+  outIndex: number,
+  active: Expr,
+  activeDelta: number,
+  depth: number,
+): number => {
+  let left = rawExpr;
+  while (left.kind === "Parens") left = left.expression;
+  let right = active;
+  while (right.kind === "Parens") right = right.expression;
+  switch (left.kind) {
+    case "Let":
+      return -1;
+    case "Except":
+      return right.kind === "Except" ||
+        right.kind === "Record" ||
+        right.kind === "Dot" ||
+        right.kind === "FcnApp"
+        ? -1
+        : 0;
+    case "Ix": {
+      if (left.index <= depth) {
+        return right.kind === "Ix" && right.index === left.index ? 1 : 0;
+      }
+      const idx = left.index - depth;
+      const slot = rawInLen - idx;
+      if (slot < 0) {
+        if (right.kind !== "Ix") return 0;
+        const rIdx = right.index > depth ? right.index + activeDelta : right.index;
+        return rIdx === idx + (outIndex - rawInLen) + depth ? 1 : 0;
+      }
+      const pos = deferred.outPos[slot];
+      if (pos >= 0) {
+        if (right.kind !== "Ix") return 0;
+        const rIdx = right.index > depth ? right.index + activeDelta : right.index;
+        return rIdx === outIndex - pos + depth ? 1 : 0;
+      }
+      if (depth !== 0) return -1;
+      const rawDef = deferred.rawExprs[slot];
+      if (rawDef === undefined) return -1;
+      return isEqualDeferred(rawDef, slot, deferred, outIndex, right, activeDelta, 0);
+    }
+    case "Internal":
+      return right.kind === "Internal" && left.builtin === right.builtin ? 1 : 0;
+    case "Opaque":
+      return right.kind === "Opaque" && left.name === right.name ? 1 : 0;
+    case "String":
+      return right.kind === "String" && left.value === right.value ? 1 : 0;
+    case "Num":
+      return right.kind === "Num" &&
+        left.integer === right.integer &&
+        left.fraction === right.fraction
+        ? 1
+        : 0;
+    case "At":
+      return right.kind === "At" && left.isExcept === right.isExcept ? 1 : 0;
+    case "Apply": {
+      const op = left.operator;
+      if (left.args.length === 0) return -1;
+      if (op.kind === "Internal") {
+        if (
+          right.kind !== "Apply" ||
+          right.operator.kind !== "Internal" ||
+          right.operator.builtin !== op.builtin ||
+          right.args.length !== left.args.length
+        ) {
+          return 0;
+        }
+        return isEqualDeferredList(
+          left.args,
+          rawInLen,
+          deferred,
+          outIndex,
+          right.args,
+          activeDelta,
+          depth,
+        );
+      }
+      if (op.kind === "Ix") {
+        if (op.index > depth) {
+          const slot = rawInLen - (op.index - depth);
+          if (slot >= 0 && deferred.outPos[slot] < 0) {
+            // Visible Defn application: check if it expands to a Sequent when active isn't Sequent.
+            const rawDef = deferred.rawExprs[slot];
+            if (
+              rawDef !== undefined &&
+              rawDef.kind === "Lambda" &&
+              rawDef.params.length === left.args.length
+            ) {
+              let body = rawDef.body;
+              while (body.kind === "Parens") body = body.expression;
+              if (body.kind === "Sequent" && right.kind !== "Sequent") return 0;
+            }
+            return -1;
+          }
+        }
+        if (right.kind !== "Apply" || right.args.length !== left.args.length) return 0;
+        const rOp = isEqualDeferred(
+          op,
+          rawInLen,
+          deferred,
+          outIndex,
+          right.operator,
+          activeDelta,
+          depth,
+        );
+        if (rOp === 0) return 0;
+        const rArgs = isEqualDeferredList(
+          left.args,
+          rawInLen,
+          deferred,
+          outIndex,
+          right.args,
+          activeDelta,
+          depth,
+        );
+        if (rArgs === 0) return 0;
+        return rOp === -1 || rArgs === -1 ? -1 : 1;
+      }
+      return -1;
+    }
+    case "List":
+      if (right.kind !== "List" || left.bullet !== right.bullet) return 0;
+      return isEqualDeferredList(
+        left.items,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.items,
+        activeDelta,
+        depth,
+      );
+    case "SetEnum":
+    case "Tuple":
+      if (right.kind !== left.kind) return 0;
+      return isEqualDeferredList(
+        left.elements,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.elements,
+        activeDelta,
+        depth,
+      );
+    case "Product":
+      if (right.kind !== "Product") return 0;
+      return isEqualDeferredList(
+        left.factors,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.factors,
+        activeDelta,
+        depth,
+      );
+    case "Dot":
+      if (right.kind !== "Dot" || left.field !== right.field) return 0;
+      return isEqualDeferred(
+        left.expression,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.expression,
+        activeDelta,
+        depth,
+      );
+    case "With":
+      if (right.kind !== "With") return 0;
+      return isEqualDeferred(
+        left.expression,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.expression,
+        activeDelta,
+        depth,
+      );
+    case "FcnApp": {
+      if (right.kind !== "FcnApp" || left.args.length !== right.args.length) return 0;
+      const rFn = isEqualDeferred(
+        left.function,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.function,
+        activeDelta,
+        depth,
+      );
+      if (rFn === 0) return 0;
+      const rArgs = isEqualDeferredList(
+        left.args,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.args,
+        activeDelta,
+        depth,
+      );
+      if (rArgs === 0) return 0;
+      return rFn === -1 || rArgs === -1 ? -1 : 1;
+    }
+    case "Arrow": {
+      if (right.kind !== "Arrow") return 0;
+      const rD = isEqualDeferred(
+        left.domain,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.domain,
+        activeDelta,
+        depth,
+      );
+      if (rD === 0) return 0;
+      const rR = isEqualDeferred(
+        left.range,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.range,
+        activeDelta,
+        depth,
+      );
+      if (rR === 0) return 0;
+      return rD === -1 || rR === -1 ? -1 : 1;
+    }
+    case "If": {
+      if (right.kind !== "If") return 0;
+      const r0 = isEqualDeferred(
+        left.condition,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.condition,
+        activeDelta,
+        depth,
+      );
+      if (r0 === 0) return 0;
+      const r1 = isEqualDeferred(
+        left.consequent,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.consequent,
+        activeDelta,
+        depth,
+      );
+      if (r1 === 0) return 0;
+      const r2 = isEqualDeferred(
+        left.alternative,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.alternative,
+        activeDelta,
+        depth,
+      );
+      if (r2 === 0) return 0;
+      return r0 === -1 || r1 === -1 || r2 === -1 ? -1 : 1;
+    }
+    case "Quant": {
+      if (right.kind !== "Quant" || left.quantifier !== right.quantifier) return 0;
+      const rB = isEqualDeferredBounds(
+        left.bounds,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.bounds,
+        activeDelta,
+        depth,
+      );
+      if (rB === 0) return 0;
+      const rBody = isEqualDeferred(
+        left.body,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.body,
+        activeDelta,
+        depth + left.bounds.length,
+      );
+      if (rBody === 0) return 0;
+      return rB === -1 || rBody === -1 ? -1 : 1;
+    }
+    case "Fcn": {
+      if (right.kind !== "Fcn") return 0;
+      const rB = isEqualDeferredBounds(
+        left.bounds,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.bounds,
+        activeDelta,
+        depth,
+      );
+      if (rB === 0) return 0;
+      const rBody = isEqualDeferred(
+        left.body,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.body,
+        activeDelta,
+        depth + left.bounds.length,
+      );
+      if (rBody === 0) return 0;
+      return rB === -1 || rBody === -1 ? -1 : 1;
+    }
+    case "SetOf": {
+      if (right.kind !== "SetOf") return 0;
+      const rB = isEqualDeferredBounds(
+        left.bounds,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.bounds,
+        activeDelta,
+        depth,
+      );
+      if (rB === 0) return 0;
+      const rEl = isEqualDeferred(
+        left.element,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.element,
+        activeDelta,
+        depth + left.bounds.length,
+      );
+      if (rEl === 0) return 0;
+      return rB === -1 || rEl === -1 ? -1 : 1;
+    }
+    case "SetSt": {
+      if (right.kind !== "SetSt") return 0;
+      const rD = isEqualDeferred(
+        left.domain,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.domain,
+        activeDelta,
+        depth,
+      );
+      if (rD === 0) return 0;
+      const rB = isEqualDeferred(
+        left.body,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.body,
+        activeDelta,
+        depth + 1,
+      );
+      if (rB === 0) return 0;
+      return rD === -1 || rB === -1 ? -1 : 1;
+    }
+    case "Choose": {
+      if (right.kind !== "Choose") return 0;
+      if ((left.domain === undefined) !== (right.domain === undefined)) return 0;
+      let rD = 1;
+      if (left.domain !== undefined && right.domain !== undefined) {
+        rD = isEqualDeferred(
+          left.domain,
+          rawInLen,
+          deferred,
+          outIndex,
+          right.domain,
+          activeDelta,
+          depth,
+        );
+        if (rD === 0) return 0;
+      }
+      const rB = isEqualDeferred(
+        left.body,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.body,
+        activeDelta,
+        depth + 1,
+      );
+      if (rB === 0) return 0;
+      return rD === -1 || rB === -1 ? -1 : 1;
+    }
+    case "Lambda":
+      if (right.kind !== "Lambda" || left.params.length !== right.params.length) return 0;
+      return isEqualDeferred(
+        left.body,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.body,
+        activeDelta,
+        depth + left.params.length,
+      );
+    case "Tquant": {
+      if (
+        right.kind !== "Tquant" ||
+        left.quantifier !== right.quantifier ||
+        left.names.length !== right.names.length
+      )
+        return 0;
+      for (let i = 0; i < left.names.length; i++) {
+        if (left.names[i] !== right.names[i]) return 0;
+      }
+      return isEqualDeferred(
+        left.body,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.body,
+        activeDelta,
+        depth + left.names.length,
+      );
+    }
+    case "Sub":
+    case "Tsub": {
+      if (right.kind !== left.kind || left.modal !== right.modal) return 0;
+      const rA = isEqualDeferred(
+        left.action,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.action,
+        activeDelta,
+        depth,
+      );
+      if (rA === 0) return 0;
+      const rS = isEqualDeferred(
+        left.subscript,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.subscript,
+        activeDelta,
+        depth,
+      );
+      if (rS === 0) return 0;
+      return rA === -1 || rS === -1 ? -1 : 1;
+    }
+    case "Fair": {
+      if (right.kind !== "Fair" || left.fairness !== right.fairness) return 0;
+      const rS = isEqualDeferred(
+        left.subscript,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.subscript,
+        activeDelta,
+        depth,
+      );
+      if (rS === 0) return 0;
+      const rA = isEqualDeferred(
+        left.action,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.action,
+        activeDelta,
+        depth,
+      );
+      if (rA === 0) return 0;
+      return rS === -1 || rA === -1 ? -1 : 1;
+    }
+    case "Sequent": {
+      if (right.kind !== "Sequent") return 0;
+      const lc = left.sequent.context;
+      const rc = right.sequent.context;
+      const len = lc.length;
+      if (len !== rc.length) return 0;
+      // Fast header check before recursing into expressions
+      for (let i = 0; i < len; i++) {
+        const lh = lc[i];
+        const rh = rc[i];
+        if (lh.kind !== rh.kind) return 0;
+        if (lh.kind === "Fresh" && rh.kind === "Fresh") {
+          if (
+            lh.level !== rh.level ||
+            lh.shape !== rh.shape ||
+            (lh.domain === undefined) !== (rh.domain === undefined)
+          )
+            return 0;
+        } else if (lh.kind === "Defn" && rh.kind === "Defn") {
+          if (lh.isLocal !== rh.isLocal || lh.definition.kind !== rh.definition.kind) return 0;
+        }
+      }
+      // Check active first (most discriminating!)
+      let res = isEqualDeferred(
+        left.sequent.active,
+        rawInLen,
+        deferred,
+        outIndex,
+        right.sequent.active,
+        activeDelta,
+        depth + len,
+      );
+      if (res === 0) return 0;
+      for (let i = 0; i < len; i++) {
+        const lh = lc[i];
+        const rh = rc[i];
+        if (lh.kind === "Fact" && rh.kind === "Fact") {
+          const r = isEqualDeferred(
+            lh.expression,
+            rawInLen,
+            deferred,
+            outIndex,
+            rh.expression,
+            activeDelta,
+            depth + i,
+          );
+          if (r === 0) return 0;
+          if (r === -1) res = -1;
+        } else if (lh.kind === "Fresh" && rh.kind === "Fresh") {
+          if (lh.domain !== undefined && rh.domain !== undefined) {
+            const r = isEqualDeferred(
+              lh.domain,
+              rawInLen,
+              deferred,
+              outIndex,
+              rh.domain,
+              activeDelta,
+              depth + i,
+            );
+            if (r === 0) return 0;
+            if (r === -1) res = -1;
+          }
+        } else if (lh.kind === "Defn" && rh.kind === "Defn") {
+          if (
+            (lh.definition.kind === "Operator" || lh.definition.kind === "Bpragma") &&
+            rh.definition.kind === lh.definition.kind
+          ) {
+            const r = isEqualDeferred(
+              lh.definition.body,
+              rawInLen,
+              deferred,
+              outIndex,
+              rh.definition.body,
+              activeDelta,
+              depth + i,
+            );
+            if (r === 0) return 0;
+            if (r === -1) res = -1;
+          } else {
+            res = -1;
+          }
+        }
+      }
+      return res;
+    }
+    default:
+      return right.kind === left.kind ? -1 : 0;
+  }
+};
+
 export const isTrivial = (sequent: Sequent) => {
-  const active = sequent.active;
+  let active = sequent.active;
+  while (active.kind === "Parens") active = active.expression;
   if (active.kind === "Internal" && active.builtin === "TRUE") return true;
   const deferred = deferredHiddenMap.get(sequent);
   const context = sequent.context;
   const count = context.length;
+  const activeTag = getExpandedExprTag(active);
+  const factTags = deferred?.factTags;
+  const outToOrig = deferred?.outToOrig;
+  const activeKind = active.kind;
+  const activeArgsLen = activeKind === "Apply" ? active.args.length : -1;
+  const activeOpKind = activeKind === "Apply" ? active.operator.kind : undefined;
+  const activeOpBuiltin =
+    activeKind === "Apply" && active.operator.kind === "Internal"
+      ? active.operator.builtin
+      : undefined;
   const isMemActive =
-    active.kind === "Apply" &&
-    active.operator.kind === "Internal" &&
-    active.operator.builtin === "Mem" &&
-    active.args.length === 2 &&
-    active.args[0].kind === "Ix";
-  const memIx = isMemActive && active.args[0].kind === "Ix" ? active.args[0].index : -1;
+    activeOpBuiltin === "Mem" &&
+    activeArgsLen === 2 &&
+    (active as Extract<Expr, { kind: "Apply" }>).args[0].kind === "Ix";
+  const memIx = isMemActive
+    ? ((active as Extract<Expr, { kind: "Apply" }>).args[0] as Extract<Expr, { kind: "Ix" }>).index
+    : -1;
   for (let index = 0; index < count; index++) {
     const hyp = context[index];
     if (hyp.kind === "Fact") {
-      if (deferred !== undefined && hyp.visibility === "Hidden" && deferred.outToOrig[index] >= 0) {
-        if (active.kind !== "Sequent") continue;
+      if (deferred !== undefined && hyp.visibility === "Hidden" && outToOrig![index] >= 0) {
+        const tag = factTags![index];
+        if (tag !== 0 && tag !== activeTag) continue;
+        const cmp = isEqualDeferred(
+          hyp.expression,
+          outToOrig![index],
+          deferred,
+          index,
+          active,
+          index - count,
+          0,
+        );
+        if (cmp === 0) continue;
+        if (cmp === 1) return true;
         const mat = materializeDeferredHyp(deferred, index, hyp);
-        if (
-          mat.kind === "Fact" &&
-          mat.expression.kind === active.kind &&
-          isEqualExpr(mat.expression, shiftExpr(index - count, active))
-        ) {
-          return true;
+        if (mat.kind === "Fact") {
+          let mExpr = mat.expression;
+          while (mExpr.kind === "Parens") mExpr = mExpr.expression;
+          if (mExpr.kind === activeKind && isEqualExprShifted(mExpr, active, index - count, 0)) {
+            return true;
+          }
         }
         continue;
       }
-      if (hyp.expression.kind === active.kind) {
+      let hExpr = hyp.expression;
+      while (hExpr.kind === "Parens") hExpr = hExpr.expression;
+      if (hExpr.kind === activeKind) {
         if (
-          active.kind === "Apply" &&
-          hyp.expression.kind === "Apply" &&
-          (hyp.expression.args.length !== active.args.length ||
-            hyp.expression.operator.kind !== active.operator.kind ||
-            (hyp.expression.operator.kind === "Internal" &&
-              active.operator.kind === "Internal" &&
-              hyp.expression.operator.builtin !== active.operator.builtin))
+          activeKind === "Apply" &&
+          hExpr.kind === "Apply" &&
+          (hExpr.args.length !== activeArgsLen ||
+            hExpr.operator.kind !== activeOpKind ||
+            (activeOpBuiltin !== undefined &&
+              hExpr.operator.kind === "Internal" &&
+              hExpr.operator.builtin !== activeOpBuiltin))
         ) {
           continue;
         }
-        if (isEqualExpr(hyp.expression, shiftExpr(index - count, active))) {
+        if (isEqualExprShifted(hExpr, active, index - count, 0)) {
           return true;
         }
       }
@@ -796,7 +1606,12 @@ export const isTrivial = (sequent: Sequent) => {
       hyp.kind === "Fresh" &&
       hyp.domain !== undefined &&
       memIx === count - index &&
-      isEqualExpr(shiftExpr(1, hyp.domain), shiftExpr(index + 1 - count, active.args[1]))
+      isEqualExprShifted(
+        hyp.domain,
+        (active as Extract<Expr, { kind: "Apply" }>).args[1],
+        index - count,
+        0,
+      )
     ) {
       return true;
     }
