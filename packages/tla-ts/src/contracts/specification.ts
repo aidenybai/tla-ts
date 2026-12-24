@@ -1,16 +1,19 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
-import { getConstant, simple, type Value } from "../typescript/proof-values";
+import { EQUAL, getAnd, getBinary, getOr, simple, type Value } from "../typescript/proof-values";
+import type { ContractFormulas } from "./contract-formula";
 import { getValueDomain } from "./domains";
 import type { Claim } from "./execute";
-import { getEqual, type Lowering, type Scope } from "./lower";
+import { getImplication, getState, type Lowering, type Scope, type Term } from "./lower";
+import { createWriter } from "./module-writer";
 import {
   type Contract,
   type ContractModule,
+  getOperatorName,
   getValueSymbol,
+  type OperatorDefinition,
   skipWrappers,
-  type SpecFormula,
 } from "./program";
 
 export interface Section {
@@ -18,9 +21,15 @@ export interface Section {
   claim?: Claim;
 }
 
+export type BoundSource =
+  | { kind: "argument"; position: number }
+  | { kind: "calls" }
+  | { kind: "ok" | "value" | "error" };
+
 export interface Bound {
   name: string;
   domain: string | undefined;
+  source: BoundSource;
 }
 
 export interface Action {
@@ -53,137 +62,129 @@ export const assumeBounds = (bounds: readonly Bound[]) =>
     (bound) => `NEW ${bound.name}${bound.domain === undefined ? "" : ` \\in ${bound.domain}`}`,
   );
 
-const hasOperator = (lowering: Lowering, formula: SpecFormula, operator: string) => {
-  const visit = (node: ts.Node): boolean => {
-    if (ts.isCallExpression(node)) {
-      if (lowering.getOperator(node) === operator) return true;
-      const called = lowering.getFormula(node.expression);
-      if (called !== undefined && visit(called.body)) return true;
-    }
-    return ts.forEachChild(node, visit) ?? false;
-  };
-  return visit(formula.body);
-};
-
 export const createSpecification = (
   contractModule: ContractModule,
-  lowering: Lowering,
-  isErasingGhosts: boolean,
+  formulas: ContractFormulas,
+  erasedGhosts?: ReadonlySet<string>,
 ): Specification => {
   const checker = contractModule.checker;
   const variables = contractModule.variables.filter(
-    (variable) => !isErasingGhosts || !variable.isGhost,
+    (variable) => erasedGhosts?.has(variable.field) !== true,
   );
-  const definitions: string[] = [];
   const names: string[] = [];
-  const defined = new Set<SpecFormula>();
-  const createScope = (hasNext: boolean): Scope => ({
-    kind: "formula",
-    state: new Map(variables.map((variable) => [variable.symbol, simple(variable.name)])),
-    next: hasNext
-      ? new Map(variables.map((variable) => [variable.symbol, simple(`${variable.name}'`)]))
-      : undefined,
-    locals: new Map(),
-    names: contractModule.createLocalNames(),
-    onFormula: define,
-    isErasingGhosts,
-  });
   const defineAs = (name: string, parameters: readonly string[], body: string) => {
     names.push(name);
-    definitions.push(
+    moduleWriter.addSection(
       `${name}${parameters.length === 0 ? "" : `(${parameters.join(", ")})`} ==${body.startsWith("\n") ? "" : "\n  "}${body}`,
     );
   };
-  const declareParameters = (formula: SpecFormula, scope: Scope) =>
-    formula.node.parameters.map((parameter) => ({
-      symbol: lowering.getParameterSymbol(parameter),
-      name: scope.names.getFresh(parameter.name.getText()),
-      type: checker.getTypeAtLocation(parameter),
-      node: parameter,
-    }));
-  const define = (formula: SpecFormula) => {
-    if (defined.has(formula)) return;
-    defined.add(formula);
-    const scope = createScope(true);
-    const parameters = declareParameters(formula, scope);
-    const body = lowering.applyFormula(
-      formula,
-      parameters.map((parameter) => simple(parameter.name)),
-      scope,
-    );
-    defineAs(
-      formula.name,
-      parameters.map((parameter) => parameter.name),
-      body.text,
-    );
-  };
+  const moduleWriter = createWriter({
+    program: contractModule,
+    specFile: contractModule.main,
+    variables,
+    erasedGhosts,
+    getStepName: (definition) => {
+      throw new TlaTypeScriptError(
+        "A contract's name stands for its step only in Fairness",
+        definition.node,
+      );
+    },
+  });
   const defineAction = (contract: Contract): Action => {
-    const formula = contract.formula;
     const subject = contract.subject;
-    const scope = createScope(true);
-    const parameters = declareParameters(formula, scope);
-    const isThrowing = hasOperator(lowering, formula, "throws");
-    const isCalling = hasOperator(lowering, formula, "calls");
-    if (isCalling && contractModule.liveness.length > 0) {
+    const callbacks = formulas.get(contract).callbacks;
+    if (callbacks.size > 0 && contractModule.liveness.length > 0) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove liveness of a module with a callback: other steps can run while ${subject.name} waits for it`,
-        formula.node,
+        contract.definition.node,
       );
     }
+    const scope = moduleWriter.createScope();
     const signature = getPresent(checker.getSignatureFromDeclaration(subject.node));
-    const body = lowering.applyFormula(
-      formula,
-      parameters.map((parameter) => simple(parameter.name)),
+    let argumentCount = 0;
+    const args = subject.node.parameters.map((parameter, index): Bound => ({
+      name: scope.names.getFresh(parameter.name.getText()),
+      domain: callbacks.has(index)
+        ? undefined
+        : getValueDomain(checker, checker.getTypeAtLocation(parameter), parameter),
+      source: callbacks.has(index)
+        ? { kind: "calls" }
+        : { kind: "argument", position: (argumentCount += 1) },
+    }));
+    const ok: Bound = {
+      name: scope.names.getFresh("exitOk"),
+      domain: "BOOLEAN",
+      source: { kind: "ok" },
+    };
+    const value: Bound = {
+      name: scope.names.getFresh("exitValue"),
+      domain: getValueDomain(checker, signature.getReturnType(), subject.node),
+      source: { kind: "value" },
+    };
+    const error: Bound = {
+      name: scope.names.getFresh("exitError"),
+      domain: undefined,
+      source: { kind: "error" },
+    };
+    const bound = formulas.bindContract(
+      contract,
+      scope,
+      args.map((argument) => simple(argument.name)),
+      { pre: moduleWriter.writer.current, post: moduleWriter.writer.next },
       {
-        ...scope,
-        outcome: {
-          completion: isThrowing ? simple("completion") : getConstant("return", formula.node),
-          result: simple("result"),
-        },
-        callback: isCalling
-          ? { args: simple("called"), outcome: simple("outcome"), reply: simple("reply") }
-          : undefined,
+        isReturned: simple(ok.name),
+        value: simple(value.name),
+        error: simple(error.name),
       },
     );
+    const precondition = formulas.lowerPreconditions(contract, bound);
+    const promise = formulas.lowerPromise(contract, bound);
+    const getConstrained = (symbols: ReadonlySet<ts.Symbol>) =>
+      formulas.getContractConstrained(contract, symbols, bound);
+    const body =
+      erasedGhosts === undefined
+        ? getAnd(precondition, promise)
+        : getImplication(
+            precondition,
+            args.reduce<Value>(
+              (joined, argument, index) => {
+                const callback = callbacks.get(index);
+                return callback === undefined
+                  ? joined
+                  : getAnd(
+                      joined,
+                      getOr(
+                        getBinary(EQUAL, simple(argument.name), simple("<<>>")),
+                        getConstrained(callback),
+                      ),
+                    );
+              },
+              getAnd(getOr(simple(ok.name), getConstrained(formulas.get(contract).exit)), promise),
+            ),
+          );
     const usedNames = new Set(body.text.split(/\W+/));
-    const hidden: Bound[] = [
-      { name: "completion", domain: '{"return", "throw"}' },
-      {
-        name: "result",
-        domain: isThrowing
-          ? undefined
-          : getValueDomain(checker, signature.getReturnType(), subject.node),
-      },
-      { name: "outcome", domain: '{"return", "throw"}' },
-      { name: "called", domain: undefined },
-      { name: "reply", domain: undefined },
-    ].filter((bound) => usedNames.has(bound.name));
     const bounds = [
-      ...parameters
-        .filter((parameter) => parameter.type.getCallSignatures().length === 0)
-        .map((parameter) => ({
-          name: parameter.name,
-          domain: getValueDomain(checker, parameter.type, parameter.node),
-        })),
-      ...hidden,
+      ...args.filter(
+        (argument) => argument.source.kind === "argument" || usedNames.has(argument.name),
+      ),
+      ...[ok, value, error].filter((hidden) => usedNames.has(hidden.name)),
     ];
+    const name = contract.definition.name;
     defineAs(
-      formula.name,
-      bounds.map((bound) => bound.name),
+      name,
+      bounds.map((hidden) => hidden.name),
       body.text,
     );
     return {
       contract,
       bounds,
       call:
-        bounds.length === 0
-          ? formula.name
-          : `${formula.name}(${bounds.map((bound) => bound.name).join(", ")})`,
+        bounds.length === 0 ? name : `${name}(${bounds.map((hidden) => hidden.name).join(", ")})`,
     };
   };
   if (variables.length > 0) {
     defineAs(
-      "TypeOK",
+      contractModule.generated.typeOk,
       [],
       joinTerms(
         "/\\",
@@ -197,29 +198,85 @@ export const createSpecification = (
       ),
     );
   }
-  if (contractModule.init !== undefined) define(contractModule.init);
-  for (const invariant of contractModule.invariants) {
-    if (!isErasingGhosts) define(invariant);
-  }
   const actions = [...contractModule.contracts.values()].map(defineAction);
-  return { definitions: definitions.join("\n\n"), names, actions };
+  if (erasedGhosts === undefined) {
+    for (const definition of [contractModule.init, ...contractModule.invariants]) {
+      if (definition !== undefined) moduleWriter.writer.define(definition);
+    }
+  } else if (
+    contractModule.init !== undefined &&
+    formulas.isReplayable(contractModule.init.lambda.body, erasedGhosts)
+  ) {
+    moduleWriter.writer.define(contractModule.init);
+  }
+  return {
+    definitions: moduleWriter.getSections().join("\n\n"),
+    names: [...names, ...moduleWriter.getDefinedNames()],
+    actions,
+  };
 };
 
-export const claimInitialState = (contractModule: ContractModule, lowering: Lowering): Claim[] => {
+export const lowerPredicate = (
+  lowering: Lowering,
+  definition: OperatorDefinition,
+  state: Term,
+  scope: Scope,
+) =>
+  lowering.lowerBody(definition.lambda.body, {
+    ...scope,
+    locals: lowering.bindParameters(
+      definition.lambda.parameters,
+      definition.lambda.parameters.map(() => state),
+    ),
+    moduleState: state,
+  });
+
+export const claimInitialState = (
+  contractModule: ContractModule,
+  lowering: Lowering,
+  formulas: ContractFormulas,
+): Claim[] => {
   const init = contractModule.init;
   if (init === undefined) return [];
   const names = contractModule.createLocalNames();
-  const state = new Map<ts.Symbol, Value>();
+  const state = new Map<ts.Symbol, Term>();
+  const fields = new Map<string, Term>();
   for (const variable of contractModule.variables) {
-    state.set(
-      variable.symbol,
-      lowering.lower(variable.initial, {
-        kind: variable.isGhost ? "formula" : "code",
-        state,
-        locals: new Map(),
-        names,
-      }),
+    const source = variable.source;
+    if (source === undefined) continue;
+    const value = lowering.lower(getPresent(source.initializer), {
+      kind: "code",
+      state,
+      locals: new Map(),
+      names,
+    });
+    state.set(getPresent(getValueSymbol(contractModule.checker, source.name)), value);
+    fields.set(variable.field, value);
+  }
+  const symbols = formulas.getStateSymbols(init);
+  for (const variable of contractModule.variables) {
+    if (variable.source !== undefined) continue;
+    const current = getState(fields, "current");
+    const entered = lowering.enterBody(init.lambda.body, {
+      kind: "formula",
+      locals: lowering.bindParameters(init.lambda.parameters, [current]),
+      moduleState: current,
+      names,
+    });
+    const value = formulas.getWitness(
+      entered.result,
+      variable.field,
+      symbols,
+      entered.scope,
+      undefined,
     );
+    if (value === undefined) {
+      throw new TlaTypeScriptError(
+        `${init.name} doesn't say what ${variable.field} starts at, and no code does: add ${variable.field} === …`,
+        init.node,
+      );
+    }
+    fields.set(variable.field, value);
   }
   return [
     {
@@ -227,9 +284,8 @@ export const claimInitialState = (contractModule: ContractModule, lowering: Lowe
       message: `The module starts in a state that ${init.name} doesn't allow`,
       node: init.node,
       assumptions: [],
-      goal: lowering.applyFormula(init, [], {
+      goal: lowerPredicate(lowering, init, getState(fields, "current"), {
         kind: "formula",
-        state,
         locals: new Map(),
         names,
       }),
@@ -237,146 +293,50 @@ export const claimInitialState = (contractModule: ContractModule, lowering: Lowe
   ];
 };
 
-export const getInitText = (contractModule: ContractModule, lowering: Lowering) => {
-  const names = contractModule.createLocalNames();
-  return joinTerms("/\\", [
-    "TypeOK",
-    getPresent(contractModule.init).name,
-    ...contractModule.variables
-      .filter((variable) => variable.isGhost)
-      .map(
-        (variable) =>
-          getEqual(
-            simple(variable.name),
-            lowering.lower(variable.initial, {
-              kind: "formula",
-              state: new Map(),
-              locals: new Map(),
-              names,
-            }),
-          ).text,
-      ),
-  ]);
-};
-
-export const getOpenVariables = (
-  contractModule: ContractModule,
-  lowering: Lowering,
-  formula: SpecFormula,
-  isStep: boolean,
-) => {
-  const collect = (node: ts.Node, isRead: boolean): ReadonlySet<ts.Symbol> => {
-    const recur = (child: ts.Node) => collect(child, isRead);
-    if (ts.isIdentifier(node)) {
-      const symbol = getValueSymbol(contractModule.checker, node);
-      return new Set(isRead && symbol !== undefined ? [symbol] : []);
-    }
-    if (ts.isConditionalExpression(node)) {
-      return recur(node.whenTrue).intersection(recur(node.whenFalse));
-    }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
-      return recur(node.left).intersection(recur(node.right));
-    }
-    if (ts.isCallExpression(node)) {
-      const operator = lowering.getOperator(node);
-      if (operator === "implies" || operator === "requires") return new Set();
-      if (operator === "next" || operator === "unchanged") {
-        return node.arguments.reduce<ReadonlySet<ts.Symbol>>(
-          (joined, argument) => joined.union(collect(argument, true)),
-          new Set(),
-        );
-      }
-      const called = lowering.getFormula(node.expression);
-      if (called !== undefined) return recur(called.body);
-    }
-    let joined: ReadonlySet<ts.Symbol> = new Set();
-    ts.forEachChild(node, (child) => {
-      joined = joined.union(recur(child));
-    });
-    return joined;
-  };
-  const decided = collect(formula.body, !isStep);
-  return contractModule.variables.filter(
-    (variable) => !decided.has(variable.symbol) && (isStep || !variable.isGhost),
-  );
-};
-
 export const readTemporal = (
   contractModule: ContractModule,
   lowering: Lowering,
-  formula: SpecFormula,
+  definition: OperatorDefinition,
 ) => {
-  const call = skipWrappers(formula.body);
-  const kind = ts.isCallExpression(call) ? lowering.getOperator(call) : undefined;
+  const body = definition.lambda.body;
+  const call = ts.isBlock(body) ? undefined : skipWrappers(body);
+  const kind =
+    call !== undefined && ts.isCallExpression(call)
+      ? getOperatorName(contractModule, call.expression)
+      : undefined;
   if (
+    call === undefined ||
     !ts.isCallExpression(call) ||
     (kind !== "always" && kind !== "eventually" && kind !== "leadsTo")
   ) {
     throw new TlaTypeScriptError(
-      "Write a temporal property as always(…), eventually(…) or leadsTo(…, …)",
-      formula.body,
+      "tla-ts proves a temporal property of a module as TLA.always(…), TLA.eventually(…) or TLA.leadsTo(…, …)",
+      body,
     );
   }
+  const current = getState(
+    new Map(contractModule.variables.map((variable) => [variable.field, simple(variable.name)])),
+    "current",
+  );
   const scope: Scope = {
     kind: "formula",
-    state: new Map(
-      contractModule.variables.map((variable) => [variable.symbol, simple(variable.name)]),
-    ),
     locals: new Map(),
+    moduleState: current,
     names: contractModule.createLocalNames(),
   };
-  return { kind, terms: call.arguments.map((argument) => lowering.lower(argument, scope).text) };
-};
-
-export const isReplayable = (
-  contractModule: ContractModule,
-  lowering: Lowering,
-  formula: SpecFormula,
-) => {
-  const ghosts = new Set(
-    contractModule.variables
-      .filter((variable) => variable.isGhost)
-      .map((variable) => variable.symbol),
-  );
-  const isGhost = (node: ts.Node) => {
-    const symbol = getValueSymbol(contractModule.checker, node);
-    return symbol !== undefined && ghosts.has(symbol);
-  };
-  const visit = (node: ts.Node): boolean => {
-    if (ts.isIdentifier(node)) {
-      const symbol = getValueSymbol(contractModule.checker, node);
-      return (
-        symbol !== undefined &&
-        !ghosts.has(symbol) &&
-        !(
-          symbol.valueDeclaration?.getSourceFile() === contractModule.languageFile &&
-          (symbol.name === "Int" || symbol.name === "Nat")
-        )
+  const terms = call.arguments.map((outer) => {
+    const node = skipWrappers(outer);
+    if (contractModule.checker.getTypeAtLocation(node).getCallSignatures().length === 0) {
+      return lowering.lower(node, scope).text;
+    }
+    const callable = lowering.getCallable(node, scope);
+    if (callable.names.length > 1) {
+      throw new TlaTypeScriptError(
+        "tla-ts proves a temporal property of a module over one state at a time: state the step in the contracts",
+        node,
       );
     }
-    if (ts.isCallExpression(node)) {
-      const operator = lowering.getOperator(node);
-      if (operator === "unchanged") {
-        return node.arguments.every((argument) => isGhost(argument) || visit(argument));
-      }
-      const called = lowering.getFormula(node.expression);
-      if (called !== undefined && !visit(called.body)) return false;
-    }
-    if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
-    ) {
-      const isUpdate = (side: ts.Expression) => {
-        const inner = skipWrappers(side);
-        return (
-          ts.isCallExpression(inner) &&
-          lowering.getOperator(inner) === "next" &&
-          isGhost(skipWrappers(inner.arguments[0]))
-        );
-      };
-      if (isUpdate(node.left) || isUpdate(node.right)) return true;
-    }
-    return !(ts.forEachChild(node, (child) => !visit(child)) ?? false);
-  };
-  return visit(formula.body);
+    return callable.apply(callable.names.map(() => current)).text;
+  });
+  return { kind, terms };
 };

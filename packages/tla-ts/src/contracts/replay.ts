@@ -1,14 +1,13 @@
 import type { Violation } from "../check";
 import { check } from "../parallel";
 import { compile } from "../compile";
+import { getPresent } from "../get-present";
 import { getParentDirectory } from "../paths";
-import { getAnd, simple, TRUE } from "../typescript/proof-values";
 import { applyFunction, formatValue, type Value } from "../values";
 import { isOpaqueType } from "./domains";
-import { getRequirements } from "./execute";
-import { getImplication, type Lowering } from "./lower";
+import type { ContractFormulas } from "./contract-formula";
 import type { Contract, ContractModule } from "./program";
-import { createSpecification, isReplayable } from "./specification";
+import { type BoundSource, createSpecification } from "./specification";
 
 interface Counterexample {
   owner: string;
@@ -30,6 +29,12 @@ const HARNESS_VARIABLES = ["contractCall", "contractDepth"];
 
 const describeValue = (value: Value) => formatValue(value).replace(/\s+/g, " ");
 
+const describeExit = (exit: Value) => {
+  const isReturned = describeValue(applyFunction(exit, "ok")) === "TRUE";
+  const value = describeValue(applyFunction(exit, isReturned ? "value" : "error"));
+  return `${isReturned ? "returns" : "throws"} ${value.replace(/^"undefined"$/, "undefined")}`;
+};
+
 const describeCounterexample = (violation: Violation): Counterexample => {
   const calls = violation.trace.flatMap((step) => {
     if (step.state === undefined) return [];
@@ -41,7 +46,7 @@ const describeCounterexample = (violation: Violation): Counterexample => {
       : [
           {
             name,
-            text: `${name}(${getField("args").slice(2, -2).trim()}) ${getField("completion") === '"throw"' ? "throws" : "returns"} ${getField("result").replace(/^"undefined"$/, "undefined")}`,
+            text: `${name}(${getField("args").slice(2, -2).trim()}) ${describeExit(applyFunction(call, "exit"))}`,
           },
         ];
   });
@@ -51,25 +56,42 @@ const describeCounterexample = (violation: Violation): Counterexample => {
     : { owner: last.name, text: calls.map((call) => call.text).join(", then ") };
 };
 
+const getObserved = (source: BoundSource) => {
+  if (source.kind === "calls") return "contractCall'.calls";
+  return source.kind === "argument"
+    ? `contractCall'.args[${source.position}]`
+    : `contractCall'.exit.${source.kind}`;
+};
+
 export const replayContracts = async (
   contractModule: ContractModule,
-  lowering: Lowering,
+  formulas: ContractFormulas,
 ): Promise<Replay> => {
   const checker = contractModule.checker;
   const subjectFile = contractModule.subjectFile;
   const init = contractModule.init;
   const contracts = [...contractModule.contracts.values()];
+  const ghosts = new Set(
+    contractModule.variables.flatMap((variable) =>
+      variable.source === undefined ? [variable.field] : [],
+    ),
+  );
   const canReplay = (contract: Contract) =>
-    isReplayable(contractModule, lowering, contract.formula) &&
-    (!contract.subject.isWriting || getRequirements(contract, lowering).length === 0);
+    formulas.isReplayable(contract.definition.lambda.body, ghosts) &&
+    formulas.get(contract).callbacks.size <= 1 &&
+    (!contract.subject.isWriting || formulas.get(contract).preconditions.length === 0);
   const replayed = contracts.filter(canReplay);
   const names = replayed.map((contract) => contract.subject.name);
   const skipped = contracts
     .map((contract) => contract.subject.name)
     .filter((name) => !names.includes(name));
   if (replayed.length === 0) return { names, skipped, states: 0 };
-  const specification = createSpecification(contractModule, lowering, true);
-  const variables = contractModule.variables.filter((variable) => !variable.isGhost);
+  const specification = createSpecification(contractModule, formulas, ghosts);
+  const variables = contractModule.variables.flatMap((variable) =>
+    variable.source === undefined
+      ? []
+      : [{ name: variable.name, exported: variable.source.name.getText() }],
+  );
   const baseName = subjectFile.fileName.slice(subjectFile.fileName.lastIndexOf("/") + 1);
   const wrappers = replayed.map((contract, contractIndex) => {
     const name = contract.subject.name;
@@ -81,17 +103,15 @@ export const replayContracts = async (
         ? { name: `argument${index}`, declared: `argument${index}: ${type}`, isCallback: false }
         : {
             name: "callback",
-            declared: `kind: "return" | "throw", answer: ${isOpaqueType(signature.getReturnType()) ? "number" : `ReturnType<${type}>`}`,
+            declared: `isReturning: boolean, answer: ${isOpaqueType(signature.getReturnType()) ? "number" : `ReturnType<${type}>`}`,
             isCallback: true,
           };
     });
     const callback = parameters.some((parameter) => parameter.isCallback)
       ? `
   const callback = (...args: readonly unknown[]) => {
-    called = args;
-    outcome = kind;
-    reply = answer;
-    if (kind === "throw") throw answer;
+    calls = [{ args, exit: isReturning ? { ok: true, value: answer } : { ok: false, error: answer } }];
+    if (!isReturning) throw answer;
     return answer;
   };`
       : "";
@@ -102,62 +122,32 @@ export const replayContracts = async (
   });
   const harness = `import * as subject from "./${baseName}";
 let contractDepth = 0;
-let called: readonly unknown[] = [];
-let outcome = "none";
-let reply: unknown = 0;
-let contractCall: object = { name: "", args: [], completion: "", result: "", called: [], outcome: "", reply: 0 };
+let calls: readonly object[] = [];
+let contractCall: object = { name: "", args: [], exit: {}, calls: [] };
 const getErrorValue = (error: unknown) => (error instanceof Error ? error.constructor.name : error);
 const run = (name: string, args: readonly unknown[], body: () => unknown) => {
   if (contractDepth === ${getCallLimit(replayed)}) return;
   contractDepth += 1;
-  let completion = "return";
-  let result: unknown;
+  let exit: object;
   try {
-    result = body();
+    const value = body();
+    exit = { ok: true, value: value === undefined ? "undefined" : value };
   } catch (error) {
-    completion = "throw";
-    result = getErrorValue(error);
+    exit = { ok: false, error: getErrorValue(error) };
   }
-  contractCall = { name, args, completion, result: result === undefined ? "undefined" : result, called, outcome, reply };
-  called = [];
-  outcome = "none";
-  reply = 0;
+  contractCall = { name, args, exit, calls };
+  calls = [];
 };
 ${wrappers.join("\n")}
 /** @refines ./TlaTsContract.tla ContractSpec */
-export const contract = () => ({ contractCall, contractDepth${variables.map((variable) => `, ${variable.name}: subject.${variable.symbol.name}`).join("")} });
+export const contract = () => ({ contractCall, contractDepth${variables.map((variable) => `, ${variable.name}: subject.${variable.exported}`).join("")} });
 `;
   const steps = replayed.map((contract) => {
-    const action = specification.actions.find((found) => found.contract === contract);
-    let argumentCount = 0;
-    const args = (action?.bounds ?? []).map((bound) => {
-      if (["completion", "result", "called", "outcome", "reply"].includes(bound.name)) {
-        return `contractCall'.${bound.name}`;
-      }
-      argumentCount += 1;
-      return `contractCall'.args[${argumentCount}]`;
-    });
-    const isThrowing = args.includes("contractCall'.completion");
-    const requirement = getRequirements(contract, lowering).reduce(
-      (joined, node) =>
-        getAnd(
-          joined,
-          lowering.lower(node, {
-            kind: "formula",
-            state: new Map(variables.map((variable) => [variable.symbol, simple(variable.name)])),
-            locals: lowering.bindParameters(
-              contract.formula.node.parameters,
-              contract.formula.node.parameters.map((_parameter, index) => simple(args[index])),
-            ),
-            names: contractModule.createLocalNames(),
-          }),
-        ),
-      TRUE,
-    );
-    const step = `${isThrowing ? "" : `contractCall'.completion = "return" /\\ `}${contract.formula.name}${args.length === 0 ? "" : `(${args.join(", ")})`}`;
-    return `contractCall'.name = "${contract.subject.name}" -> ${getImplication(requirement, { text: `(${step})`, precedence: 0 }).text}`;
+    const action = getPresent(specification.actions.find((found) => found.contract === contract));
+    const args = action.bounds.map((bound) => getObserved(bound.source));
+    return `contractCall'.name = "${contract.subject.name}" -> ${contract.definition.name}${args.length === 0 ? "" : `(${args.join(", ")})`}`;
   });
-  const isInitChecked = init !== undefined && isReplayable(contractModule, lowering, init);
+  const isInitChecked = init !== undefined && formulas.isReplayable(init.lambda.body, ghosts);
   const abstract = `---- MODULE TlaTsContract ----
 EXTENDS Integers, Sequences, FiniteSets
 VARIABLES ${[...HARNESS_VARIABLES, ...variables.map((variable) => variable.name)].join(", ")}

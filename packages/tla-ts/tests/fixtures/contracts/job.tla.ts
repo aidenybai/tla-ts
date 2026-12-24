@@ -1,28 +1,28 @@
 import * as job from "./job";
-import { eventually, leadsTo, next, prove, unchanged, wf } from "tla-ts";
+import { TLA } from "tla";
 
-export const Init = () => job.status === "queued" && job.runs === 0;
+type State = typeof job;
 
-export const Start = () =>
-  job.status === "queued"
-    ? next(job.status) === "running" && next(job.runs) === job.runs + 1
-    : unchanged(job.status, job.runs);
+export const Init = (state: State) => state.status === "queued" && state.runs === 0;
 
-export const Finish = () =>
-  job.status === "running"
-    ? next(job.status) === "done" && unchanged(job.runs)
-    : unchanged(job.status, job.runs);
+export const Start = TLA.contract(job.start, (_args, pre: State, post: State) =>
+  pre.status === "queued"
+    ? TLA.eq(post, { ...pre, status: "running", runs: pre.runs + 1 })
+    : TLA.eq(post, pre),
+);
 
-export const RunsOnce = () => job.runs === (job.status === "queued" ? 0 : 1);
+export const Finish = TLA.contract(job.finish, (_args, pre: State, post: State) =>
+  pre.status === "running" ? TLA.eq(post, { ...pre, status: "done" }) : TLA.eq(post, pre),
+);
 
-export const Starts = () => leadsTo(job.status === "queued", job.status === "running");
-export const Finishes = () => leadsTo(job.status === "running", job.status === "done");
-export const Completes = () => eventually(job.status === "done");
+export const Fairness = () => TLA.WF(Start) && TLA.WF(Finish);
 
-prove(job, {
-  init: Init,
-  actions: { start: Start, finish: Finish },
-  invariants: [RunsOnce],
-  fairness: [wf(Start), wf(Finish)],
-  liveness: [Starts, Finishes, Completes],
-});
+export const RunsOnce = (state: State) => state.runs === (state.status === "queued" ? 0 : 1);
+
+export const Starts = () =>
+  TLA.leadsTo(
+    (state: State) => state.status === "queued",
+    (state: State) => state.status === "running",
+  );
+export const Finishes = () => TLA.leadsTo(job.status === "running", job.status === "done");
+export const Completes = () => TLA.eventually((state: State) => state.status === "done");

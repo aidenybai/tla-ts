@@ -1,22 +1,56 @@
 import ts from "@typescript/typescript6";
-import { relative } from "node:path";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeSpecModules } from "../contracts/module-writer";
 import { EXIT_STATUS } from "../exit-codes";
+import {
+  LANGUAGE_MODULE,
+  readContractModule,
+  readSpecProgram,
+  type SpecProgram,
+} from "../contracts/program";
 import { fileSystem } from "../file-system";
 
-export const isContractFile = (path: string) =>
+const LANGUAGE_PATH = fileURLToPath(new URL("../src/contracts/language.ts", import.meta.url));
+
+export const isLanguageFile = (path: string) =>
   path.endsWith(".tla.ts") &&
   fileSystem.existsSync(path) &&
   ts
     .preProcessFile(fileSystem.readFileSync(path, "utf8"))
-    .importedFiles.some((file) => file.fileName === "tla-ts");
+    .importedFiles.some((file) => file.fileName === LANGUAGE_MODULE);
 
-export const checkContracts = async (path: string, workers: number | undefined) => {
+export const readLanguageFile = (path: string) =>
+  readSpecProgram(fileSystem.realpathSync(path), LANGUAGE_PATH);
+
+export const checkSpecification = async <Result>(
+  program: SpecProgram,
+  configPath: string,
+  check: (specPath: string) => Promise<Result>,
+) => {
+  const directory = fileSystem.mkdtempSync(
+    join(fileSystem.realpathSync(tmpdir()), "tla-ts-specification-"),
+  );
+  try {
+    for (const [name, text] of writeSpecModules(program)) {
+      fileSystem.writeFileSync(join(directory, `${name}.tla`), text);
+    }
+    const specPath = join(directory, `${program.main.moduleName}.tla`);
+    if (fileSystem.existsSync(configPath)) {
+      fileSystem.copyFileSync(configPath, specPath.replace(/\.tla$/, ".cfg"));
+    }
+    return await check(specPath);
+  } finally {
+    fileSystem.rmSync(directory, { recursive: true, force: true });
+  }
+};
+
+export const checkContracts = async (program: SpecProgram, workers: number | undefined) => {
   const report = await (
     await import("../contracts/verify")
   ).verifyContracts({
-    path: fileSystem.realpathSync(path),
-    languagePath: fileURLToPath(new URL("../src/contracts/language.ts", import.meta.url)),
+    contractModule: readContractModule(program),
     workers,
   });
   for (const result of report.results) {

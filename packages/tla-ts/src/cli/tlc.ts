@@ -1016,9 +1016,27 @@ export const checkSpecs = async (
           }
           if (path.endsWith(".tla.ts")) {
             const contracts = await import("./contracts");
-            if (contracts.isContractFile(path)) {
+            if (contracts.isLanguageFile(path)) {
               if (held !== undefined) releaseHeldOutput(held);
-              return contracts.checkContracts(path, parsed.workers);
+              const program = contracts.readLanguageFile(path);
+              if ((await import("../contracts/program")).isContractProgram(program)) {
+                return contracts.checkContracts(program, parsed.workers);
+              }
+              return contracts.checkSpecification(
+                program,
+                parsed.configPath ?? path.replace(/\.tla\.ts$/, ".cfg"),
+                async (specPath) =>
+                  Number(
+                    await checkSpec(
+                      specPath,
+                      { ...drawSeeds(parsed, 1), isTraceSpecDisabled: true },
+                      dump,
+                      java,
+                      printer,
+                      undefined,
+                    ),
+                  ),
+              );
             }
           }
           if (

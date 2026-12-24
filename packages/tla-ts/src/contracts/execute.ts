@@ -5,7 +5,9 @@ import type { Names } from "../typescript/names";
 import { isBooleanType, isPrimitiveType } from "../typescript/proof-domains";
 import {
   AT_LEAST,
+  AT_MOST,
   atom,
+  type BinaryOperator,
   FALSE,
   getAnd,
   getApplication,
@@ -13,35 +15,40 @@ import {
   getConstant,
   getNot,
   getNumber,
-  getTuple,
   LESS,
   MINUS,
   PLUS,
   simple,
   TIMES,
+  TRUE,
   type Value,
 } from "../typescript/proof-values";
+import { type ContractFormulas, describePrecondition, lowerPrecondition } from "./contract-formula";
 import { getValueDomain, isObjectType } from "./domains";
 import {
-  type CallbackCall,
   getEqual,
   getImplication,
+  getKnownTuple,
+  getRecord,
+  getState,
   type Lowering,
-  type Outcome,
   type Scope,
-  type Values,
+  type Term,
+  type Terms,
 } from "./lower";
 import {
   type Contract,
   type ContractModule,
+  getConjuncts,
   getValueSymbol,
   isAssignment,
   isPush,
   isUpdate,
   type ModuleFunction,
-  type SpecFormula,
+  type OperatorDefinition,
   skipWrappers,
 } from "./program";
+import { lowerPredicate } from "./specification";
 
 export interface Claim {
   owner: string;
@@ -50,31 +57,56 @@ export interface Claim {
   assumptions: readonly string[];
   goal: Value;
   isEnabledness?: boolean;
+  guess?: string;
 }
 
-type Completion = { kind: "return" | "throw"; value: Value } | { kind: "break" | "continue" };
+type Completion = { kind: "return" | "throw"; value: Term } | { kind: "break" | "continue" };
+
+type State = ReadonlyMap<string, Term>;
+
+interface CallbackCall {
+  index: number;
+  call: Term;
+}
 
 interface Path {
   assumptions: readonly string[];
-  state: Values;
-  locals: Values;
+  state: State;
+  locals: Terms;
   callback: CallbackCall | undefined;
   completion: Completion | undefined;
 }
 
 interface Evaluation {
   path: Path;
-  value: Value;
+  value: Term;
+}
+
+interface LoopFact {
+  guess: string | undefined;
+  text: string;
+  node: ts.Node;
+  lower: (path: Path) => Value;
+}
+
+interface ContractProofOptions {
+  contractModule: ContractModule;
+  lowering: Lowering;
+  formulas: ContractFormulas;
+  contract: Contract;
+  stepName: string;
+  droppedGuesses: ReadonlySet<string>;
 }
 
 export interface ContractProof {
   claims: readonly Claim[];
   dependencies: ReadonlySet<ModuleFunction>;
+  guesses: ReadonlySet<string> | undefined;
 }
 
 const MAX_PATHS = 256;
 
-const UNDEFINED: Value = { ...simple('"undefined"'), constant: "undefined" };
+const UNDEFINED: Term = { ...simple('"undefined"'), constant: "undefined" };
 
 const COMPOUND_OPERATORS = new Map([
   [ts.SyntaxKind.PlusEqualsToken, PLUS],
@@ -82,20 +114,24 @@ const COMPOUND_OPERATORS = new Map([
   [ts.SyntaxKind.AsteriskEqualsToken, TIMES],
 ]);
 
-const getConjuncts = (outer: ts.Expression): ts.Expression[] => {
-  const node = skipWrappers(outer);
-  return ts.isBinaryExpression(node) &&
-    node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
-    ? [...getConjuncts(node.left), ...getConjuncts(node.right)]
-    : [node];
-};
-
-export const getRequirements = (contract: Contract, lowering: Lowering) =>
-  getConjuncts(contract.formula.body).flatMap((node) =>
-    ts.isCallExpression(node) && lowering.getOperator(node) === "requires"
-      ? [node.arguments[0]]
-      : [],
-  );
+const LOOP_CONDITIONS = new Map<
+  ts.SyntaxKind,
+  { isRising: boolean; isStrict: boolean; relaxed: BinaryOperator; symbol: string }
+>([
+  [ts.SyntaxKind.LessThanToken, { isRising: true, isStrict: true, relaxed: AT_MOST, symbol: "<=" }],
+  [
+    ts.SyntaxKind.LessThanEqualsToken,
+    { isRising: true, isStrict: false, relaxed: AT_MOST, symbol: "<=" },
+  ],
+  [
+    ts.SyntaxKind.GreaterThanToken,
+    { isRising: false, isStrict: true, relaxed: AT_LEAST, symbol: ">=" },
+  ],
+  [
+    ts.SyntaxKind.GreaterThanEqualsToken,
+    { isRising: false, isStrict: false, relaxed: AT_LEAST, symbol: ">=" },
+  ],
+]);
 
 const getLoops = (body: ts.Node) => {
   const loops: ts.IterationStatement[] = [];
@@ -112,36 +148,42 @@ const complete = (path: Path, completion: Completion | undefined): Path => ({
   completion,
 });
 
-export const proveContract = (
-  contractModule: ContractModule,
-  lowering: Lowering,
-  contract: Contract,
-  stepName: string,
-): ContractProof => {
+export const proveContract = (options: ContractProofOptions): ContractProof => {
+  const contractModule = options.contractModule;
+  const lowering = options.lowering;
+  const formulas = options.formulas;
+  const contract = options.contract;
   const checker = contractModule.checker;
   const subject = contract.subject;
-  const formula = contract.formula;
+  const formula = formulas.get(contract);
   const names: Names = contractModule.createLocalNames();
   const claims: Claim[] = [];
+  const guesses = new Set<string>();
   const dependencies = new Set<ModuleFunction>();
-  const start: Values = new Map(
-    contractModule.variables.map((variable) => [variable.symbol, simple(variable.name)]),
+  const start: State = new Map(
+    contractModule.variables.map((variable) => [variable.field, simple(variable.name)]),
+  );
+  const sourceVariables = new Map(
+    contractModule.variables.flatMap((variable) =>
+      variable.source === undefined
+        ? []
+        : [[getPresent(getValueSymbol(checker, variable.source.name)), variable]],
+    ),
   );
   const loops = subject.node.body === undefined ? [] : getLoops(subject.node.body);
-  if (loops.length !== contract.loops.length) {
+  if (contract.loops.length > loops.length) {
     throw new TlaTypeScriptError(
-      `${subject.name} has ${loops.length} loops, and prove() gives it ${contract.loops.length} loop invariants`,
-      loops[contract.loops.length] ?? subject.node,
+      `${subject.name} has ${loops.length} loops, and ${contract.loops.length} TLA.loopInvariant calls`,
+      contract.loops[loops.length],
     );
   }
-  const loopInvariants = new Map(loops.map((loop, index) => [loop, contract.loops[index]]));
 
   const addClaim = (
     path: Path,
     message: string,
     node: ts.Node,
     goal: Value,
-    isEnabledness = false,
+    kind: Pick<Claim, "isEnabledness" | "guess"> = {},
   ) => {
     if (goal.constant === true) return;
     claims.push({
@@ -150,7 +192,7 @@ export const proveContract = (
       node,
       assumptions: path.assumptions,
       goal,
-      isEnabledness,
+      ...kind,
     });
   };
 
@@ -173,7 +215,7 @@ export const proveContract = (
     };
   };
 
-  const nameValue = (path: Path, base: string, value: Value, domain: string | undefined) => {
+  const nameValue = (path: Path, base: string, value: Term, domain: string | undefined) => {
     if (value.isSimple) return { path, value };
     const declared = declareName(path, base, domain);
     return { value: declared.value, path: assume(declared.path, getEqual(declared.value, value)) };
@@ -181,27 +223,45 @@ export const proveContract = (
 
   const getScope = (path: Path): Scope => ({
     kind: "code",
-    state: path.state,
+    state: new Map(
+      Array.from(sourceVariables, ([symbol, variable]) => [
+        symbol,
+        getPresent(path.state.get(variable.field)),
+      ]),
+    ),
     locals: path.locals,
     names,
     onIndex: (claim, node) =>
       addClaim(path, `${node.parent.getText()} can read outside the array`, node, claim),
   });
 
+  const formulaScope: Scope = { kind: "formula", locals: new Map(), names };
+
   const getContractScope = (
-    before: Values,
-    after: Values,
-    outcome: Outcome,
-    callback: CallbackCall | undefined,
-  ): Scope => ({
-    kind: "formula",
-    state: before,
-    next: after,
-    locals: new Map(),
-    outcome,
-    callback,
-    names,
-  });
+    bound: Contract,
+    args: readonly Term[],
+    before: State,
+    after: State,
+    completion: { kind: "return" | "throw"; value: Term },
+  ) =>
+    formulas.bindContract(
+      bound,
+      formulaScope,
+      args,
+      { pre: getState(before, "current"), post: getState(after, "next") },
+      {
+        isReturned: completion.kind === "return" ? TRUE : FALSE,
+        value: completion.value,
+        error: completion.value,
+      },
+    );
+
+  const getContractArguments = (values: readonly Term[], callback: CallbackCall | undefined) =>
+    values.map((value, index) =>
+      formula.callbacks.has(index)
+        ? getKnownTuple(callback?.index === index ? [callback.call] : [])
+        : value,
+    );
 
   const hasCallback = (moduleFunction: ModuleFunction) =>
     moduleFunction.node.parameters.some(
@@ -255,8 +315,8 @@ export const proveContract = (
   const evaluateAll = (
     nodes: readonly ts.Expression[],
     path: Path,
-  ): { path: Path; values: readonly Value[] }[] =>
-    nodes.reduce<{ path: Path; values: readonly Value[] }[]>(
+  ): { path: Path; values: readonly Term[] }[] =>
+    nodes.reduce<{ path: Path; values: readonly Term[] }[]>(
       (results, node) =>
         results.flatMap((result) =>
           result.path.completion === undefined
@@ -373,15 +433,16 @@ export const proveContract = (
     );
   };
 
-  const write = (outer: ts.Expression, value: Value, path: Path): Evaluation[] => {
+  const write = (outer: ts.Expression, value: Term, path: Path): Evaluation[] => {
     const target = skipWrappers(outer);
     if (ts.isIdentifier(target)) {
       const symbol = getPresent(getValueSymbol(checker, target));
       const named = nameValue(path, target.text, value, getDomainOf(target));
-      if (path.state.has(symbol)) {
+      const variable = sourceVariables.get(symbol);
+      if (variable !== undefined) {
         return [
           {
-            path: { ...named.path, state: new Map([...path.state, [symbol, named.value]]) },
+            path: { ...named.path, state: new Map([...path.state, [variable.field, named.value]]) },
             value: named.value,
           },
         ];
@@ -429,7 +490,7 @@ export const proveContract = (
       );
       return {
         ...declared.path,
-        state: new Map([...current.state, [variable.symbol, declared.value]]),
+        state: new Map([...current.state, [variable.field, declared.value]]),
       };
     }, path);
 
@@ -437,6 +498,7 @@ export const proveContract = (
     node: ts.CallExpression,
     parameter: ts.Expression,
     path: Path,
+    index: number,
   ): Evaluation[] => {
     if (path.callback !== undefined) {
       throw new TlaTypeScriptError(
@@ -447,14 +509,18 @@ export const proveContract = (
     for (const argument of node.arguments) checkSharing(argument);
     return evaluateAll(node.arguments, path).flatMap((called): Evaluation[] => {
       if (called.path.completion !== undefined) return [{ path: called.path, value: UNDEFINED }];
-      const args = getTuple(called.values);
-      const getInvariant = (invariant: SpecFormula, state: Values) =>
-        lowering.applyFormula(invariant, [], {
-          kind: "formula",
-          state,
-          locals: new Map(),
-          names,
-        });
+      const args = getKnownTuple(called.values);
+      const getInvariant = (invariant: OperatorDefinition, state: State) =>
+        lowerPredicate(lowering, invariant, getState(state, "current"), formulaScope);
+      const createCall = (exit: ReadonlyMap<string, Term>): CallbackCall => ({
+        index,
+        call: getRecord(
+          new Map([
+            ["args", args],
+            ["exit", getRecord(exit)],
+          ]),
+        ),
+      });
       for (const invariant of contractModule.invariants) {
         addClaim(
           called.path,
@@ -473,14 +539,24 @@ export const proveContract = (
         {
           path: {
             ...replied.path,
-            callback: { args, outcome: getConstant("return", node), reply: replied.value },
+            callback: createCall(
+              new Map([
+                ["ok", TRUE],
+                ["value", replied.value],
+              ]),
+            ),
           },
           value: replied.value,
         },
         {
           path: {
             ...thrown.path,
-            callback: { args, outcome: getConstant("throw", node), reply: thrown.value },
+            callback: createCall(
+              new Map([
+                ["ok", FALSE],
+                ["error", thrown.value],
+              ]),
+            ),
             completion: { kind: "throw", value: thrown.value },
           },
           value: UNDEFINED,
@@ -492,17 +568,20 @@ export const proveContract = (
   const evaluateContractedCall = (
     node: ts.CallExpression,
     callee: Contract,
-    args: readonly Value[],
+    args: readonly Term[],
     path: Path,
   ): Evaluation[] => {
     dependencies.add(callee.subject);
-    const locals = lowering.bindParameters(callee.formula.node.parameters, args);
-    for (const requirement of getRequirements(callee, lowering)) {
+    const required = getContractScope(callee, args, path.state, path.state, {
+      kind: "return",
+      value: UNDEFINED,
+    });
+    for (const precondition of formulas.get(callee).preconditions) {
       addClaim(
         path,
-        `This call of ${callee.subject.name} doesn't establish ${requirement.getText()}, which it requires`,
+        `This call of ${callee.subject.name} doesn't establish ${describePrecondition(precondition)}, without which its contract promises nothing`,
         node,
-        lowering.lower(requirement, { kind: "formula", state: path.state, locals, names }),
+        lowerPrecondition(lowering, precondition, required),
       );
     }
     const settle = (kind: "return" | "throw"): Evaluation[] => {
@@ -512,18 +591,17 @@ export const proveContract = (
         kind === "return" ? `${callee.subject.name}_result` : "error",
         kind === "return" ? getDomainOf(node) : undefined,
       );
-      const outcome = { completion: getConstant(kind, node), result: settled.value };
-      const scope = {
-        ...getContractScope(path.state, changed.state, outcome, undefined),
-        locals,
-      };
-      const promise = lowering.lower(callee.formula.body, scope);
-      const undocumented =
+      const scope = getContractScope(callee, args, path.state, changed.state, {
+        kind,
+        value: settled.value,
+      });
+      const promise = formulas.lowerPromise(callee, scope);
+      const documented =
         kind === "throw"
-          ? lowering.lower(callee.formula.body, { ...scope, omitted: "throws" })
-          : FALSE;
-      if (!isReachable(promise) || undocumented.constant === true) return [];
-      const promised = assume(assume(settled.path, promise), getNot(undocumented));
+          ? formulas.getContractConstrained(callee, formulas.get(callee).exit, scope)
+          : TRUE;
+      if (!isReachable(promise) || !isReachable(documented)) return [];
+      const promised = assume(assume(settled.path, promise), documented);
       return [
         kind === "return"
           ? { path: promised, value: settled.value }
@@ -563,7 +641,12 @@ export const proveContract = (
       ts.isParameter(symbol.valueDeclaration) &&
       symbol.valueDeclaration.parent === subject.node
     ) {
-      return evaluateCallback(node, node.expression, path);
+      return evaluateCallback(
+        node,
+        node.expression,
+        path,
+        subject.node.parameters.indexOf(symbol.valueDeclaration),
+      );
     }
     const callee = symbol === undefined ? undefined : contractModule.functions.get(symbol);
     if (symbol === undefined || callee === undefined) {
@@ -589,7 +672,7 @@ export const proveContract = (
     if (calleeContract === undefined && callee.isWriting && callee.isExported) {
       addClaim(
         path,
-        `${subject.name} calls ${callee.name}, which changes the state and has no contract: add ${callee.name} to prove()'s actions`,
+        `${subject.name} calls ${callee.name}, which changes the state and has no contract: export const … = TLA.contract(${callee.name}, …)`,
         node,
         FALSE,
       );
@@ -602,7 +685,7 @@ export const proveContract = (
       }
       if (callee.node.body !== undefined && getLoops(callee.node.body).length > 0) {
         throw new TlaTypeScriptError(
-          `${callee.name} has a loop: export it and give it a contract and a loop invariant`,
+          `${callee.name} has a loop: export it and give it a contract`,
           node,
         );
       }
@@ -626,7 +709,7 @@ export const proveContract = (
 
   const executeFunction = (
     moduleFunction: ModuleFunction,
-    args: readonly Value[],
+    args: readonly Term[],
     path: Path,
   ): Path[] => {
     const node = moduleFunction.node;
@@ -694,49 +777,153 @@ export const proveContract = (
     });
   };
 
-  const executeLoop = (node: ts.IterationStatement, path: Path): Path[] => {
-    if (!ts.isWhileStatement(node) && !ts.isForStatement(node)) {
-      throw new TlaTypeScriptError(
-        "tla-ts proves while loops and for loops with an index, which a loop invariant can name",
-        node,
-      );
-    }
-    const loop = getPresent(loopInvariants.get(node));
-    const call = skipWrappers(loop.body);
-    if (!ts.isCallExpression(call) || lowering.getOperator(call) !== "loopInvariant") {
-      throw new TlaTypeScriptError("Write this as loopInvariant(invariant, decreases)", loop.body);
-    }
-    const [invariant, measure] = call.arguments;
-    const getLoopScope = (current: Path): Scope => {
-      const visible = new Map(Array.from(current.locals, (entry) => [entry[0].name, entry[1]]));
-      const args = loop.node.parameters.map((parameter) => {
-        const value = visible.get(parameter.name.getText());
-        if (value === undefined) {
-          throw new TlaTypeScriptError(
-            `${subject.name} has no variable ${parameter.name.getText()} at this loop`,
-            parameter,
-          );
-        }
-        return value;
-      });
-      return {
-        kind: "formula",
-        state: start,
-        next: current.state,
-        locals: lowering.bindParameters(loop.node.parameters, args),
-        names,
-      };
+  const lowerAt = (node: ts.Expression, path: Path) =>
+    lowering.lower(node, { ...getScope(path), onIndex: undefined });
+
+  const getBounds = (condition: ts.Expression | undefined) =>
+    condition === undefined
+      ? []
+      : getConjuncts(condition).flatMap((node) => {
+          const comparison = ts.isBinaryExpression(node)
+            ? LOOP_CONDITIONS.get(node.operatorToken.kind)
+            : undefined;
+          return comparison === undefined || !ts.isBinaryExpression(node) || hasEffect(node)
+            ? []
+            : [{ ...comparison, node, left: node.left, right: node.right }];
+        });
+
+  type LoopBound = ReturnType<typeof getBounds>[number];
+
+  const lowerLimit = (bound: LoopBound, path: Path) => {
+    const right = lowerAt(bound.right, path);
+    return bound.isStrict ? right : getBinary(bound.isRising ? PLUS : MINUS, right, getNumber(1n));
+  };
+
+  const lowerDistance = (bound: LoopBound, path: Path) => {
+    const left = lowerAt(bound.left, path);
+    const limit = lowerLimit(bound, path);
+    return bound.isRising ? getBinary(MINUS, limit, left) : getBinary(MINUS, left, limit);
+  };
+
+  const describeLimit = (bound: LoopBound) =>
+    `${bound.right.getText()}${bound.isStrict ? "" : bound.isRising ? " + 1" : " - 1"}`;
+
+  const getCounterFacts = (loop: ts.IterationStatement, entry: Path) => {
+    const steps = new Map<ts.Symbol, Set<number>>();
+    const visit = (node: ts.Node) => {
+      const target = isAssignment(node) ? node.left : isUpdate(node) ? node.operand : undefined;
+      const symbol =
+        target === undefined ? undefined : getValueSymbol(checker, skipWrappers(target));
+      if (symbol !== undefined && entry.locals.has(symbol)) {
+        const isAdding = isUpdate(node)
+          ? node.operator === ts.SyntaxKind.PlusPlusToken
+          : isAssignment(node) && node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken;
+        const isCounting =
+          isUpdate(node) ||
+          (isAssignment(node) &&
+            ts.isNumericLiteral(node.right) &&
+            (isAdding || node.operatorToken.kind === ts.SyntaxKind.MinusEqualsToken));
+        const known = steps.get(symbol) ?? new Set();
+        steps.set(symbol, known.add(isCounting ? (isAdding ? 1 : -1) : 0));
+      }
+      ts.forEachChild(node, visit);
     };
-    const claimInvariant = (current: Path, when: string) => {
-      for (const conjunct of getConjuncts(invariant)) {
-        addClaim(
-          current,
-          `The loop invariant ${conjunct.getText()} ${when}`,
-          conjunct,
-          lowering.lower(conjunct, getLoopScope(current)),
+    visit(loop);
+    return Array.from(steps).flatMap(([symbol, directions]): LoopFact[] => {
+      const [direction] = directions;
+      if (directions.size > 1 || direction === 0) return [];
+      const first = getPresent(entry.locals.get(symbol));
+      const isRising = direction === 1;
+      return [
+        {
+          guess: symbol.name,
+          text: `${symbol.name} ${isRising ? ">=" : "<="} ${first.text}`,
+          node: loop,
+          lower: (path) =>
+            getBinary(isRising ? AT_LEAST : AT_MOST, getPresent(path.locals.get(symbol)), first),
+        },
+      ];
+    });
+  };
+
+  const getPromiseFacts = (
+    loop: ts.IterationStatement,
+    bounds: readonly LoopBound[],
+  ): LoopFact[] => {
+    const siblings = ts.isBlock(loop.parent) ? loop.parent.statements : undefined;
+    const next = siblings?.[siblings.indexOf(loop) + 1];
+    const returned =
+      next !== undefined && ts.isReturnStatement(next) && next.expression !== undefined
+        ? next.expression
+        : undefined;
+    const isKnown = next === undefined || (returned !== undefined && !hasEffect(returned));
+    if (formula.promises.length !== 1) return [];
+    return getConjuncts(formula.promises[0])
+      .filter((node) => isKnown || !formulas.mentions(node, formula.exit))
+      .map((node) => ({
+        guess: node.getText(),
+        text: `${node.getText()} so far`,
+        node: loop,
+        lower: (path) => {
+          const scope = getContractScope(
+            contract,
+            getContractArguments(args, path.callback),
+            start,
+            path.state,
+            { kind: "return", value: returned === undefined ? UNDEFINED : lowerAt(returned, path) },
+          );
+          const prefix = bounds
+            .filter((bound) => bound.isRising && bound.isStrict)
+            .map((bound) => ({
+              length: lowerAt(bound.right, path).text,
+              end: lowerAt(bound.left, path),
+            }))
+            .find((found) => found.length.startsWith("Len("));
+          return lowering.lower(node, { ...lowering.enterBody(formula.body, scope).scope, prefix });
+        },
+      }));
+  };
+
+  const getWrittenFacts = (invariant: ts.ArrowFunction | undefined, entry: Path): LoopFact[] => {
+    if (invariant === undefined || ts.isBlock(invariant.body)) return [];
+    const getVisible = (path: Path) =>
+      new Map(Array.from(path.locals, ([symbol, value]) => [symbol.name, value]));
+    const locals = invariant.parameters.at(3);
+    const visible = getVisible(entry);
+    for (const property of locals === undefined
+      ? []
+      : checker.getTypeAtLocation(locals).getProperties()) {
+      if (!visible.has(property.name)) {
+        throw new TlaTypeScriptError(
+          `${subject.name} has no variable ${property.name} at this loop`,
+          locals ?? invariant,
         );
       }
-    };
+    }
+    return getConjuncts(invariant.body).map((node) => ({
+      guess: undefined,
+      text: node.getText(),
+      node,
+      lower: (path) =>
+        lowering.lower(node, {
+          ...formulaScope,
+          locals: lowering.bindParameters(
+            invariant.parameters,
+            [
+              getKnownTuple(getContractArguments(args, path.callback)),
+              getState(start, "current"),
+              getState(path.state, "next"),
+              getRecord(getVisible(path)),
+            ].slice(0, invariant.parameters.length),
+          ),
+        }),
+    }));
+  };
+
+  const executeLoop = (node: ts.IterationStatement, path: Path): Path[] => {
+    if (!ts.isWhileStatement(node) && !ts.isForStatement(node)) {
+      throw new TlaTypeScriptError("tla-ts proves while loops and for loops with an index", node);
+    }
     const initializer = ts.isForStatement(node) ? node.initializer : undefined;
     const entries =
       initializer === undefined
@@ -749,6 +936,15 @@ export const proveContract = (
             )
           : evaluate(initializer, path).map((evaluation) => evaluation.path);
     const condition = ts.isForStatement(node) ? node.condition : node.expression;
+    const bounds = getBounds(condition);
+    const measure = bounds.at(0);
+    if (measure === undefined) {
+      throw new TlaTypeScriptError(
+        "tla-ts proves that a loop ends by the distance between the two sides of its condition: compare a counter with <, <=, > or >=",
+        condition ?? node,
+      );
+    }
+    const loopIndex = loops.indexOf(node);
     const written = new Set<ts.Symbol>();
     let isChangingState = false;
     const visit = (child: ts.Node) => {
@@ -786,8 +982,36 @@ export const proveContract = (
           throw new TlaTypeScriptError("tla-ts can't prove a callback that a loop calls", node);
         }
       }
-      claimInvariant(entry, "can be false when the loop starts");
-      const changed = isChangingState || [...written].some((symbol) => entry.state.has(symbol));
+      const facts: LoopFact[] = [
+        ...getWrittenFacts(contract.loops[loopIndex], entry),
+        ...[
+          ...getCounterFacts(node, entry),
+          ...bounds.map((bound) => ({
+            guess: bound.node.getText(),
+            text: `${bound.left.getText()} ${bound.symbol} ${describeLimit(bound)}`,
+            node: bound.node,
+            lower: (path: Path) =>
+              getBinary(bound.relaxed, lowerAt(bound.left, path), lowerLimit(bound, path)),
+          })),
+          ...getPromiseFacts(node, bounds),
+        ]
+          .map((fact) => ({ ...fact, guess: `${loopIndex} ${fact.guess}` }))
+          .filter((fact) => !options.droppedGuesses.has(fact.guess)),
+      ];
+      const claimFacts = (current: Path, when: string) => {
+        for (const fact of facts) {
+          if (fact.guess !== undefined) guesses.add(fact.text);
+          addClaim(
+            current,
+            `The loop invariant ${fact.text} ${when}`,
+            fact.node,
+            fact.lower(current),
+            { guess: fact.guess },
+          );
+        }
+      };
+      claimFacts(entry, "can be false when the loop starts");
+      const changed = isChangingState || [...written].some((symbol) => sourceVariables.has(symbol));
       let head = changed ? declareState(entry) : entry;
       for (const [symbol] of entry.locals) {
         if (!written.has(symbol)) continue;
@@ -801,8 +1025,8 @@ export const proveContract = (
           locals: new Map([...head.locals, [symbol, declared.value]]),
         };
       }
-      head = assume(head, lowering.lower(invariant, getLoopScope(head)));
-      const bound = lowering.lower(measure, getLoopScope(head));
+      head = facts.reduce((current, fact) => assume(current, fact.lower(head)), head);
+      const distance = lowerDistance(measure, head);
       const tested =
         condition === undefined
           ? [{ path: head, value: getConstant(true, node) }]
@@ -831,14 +1055,14 @@ export const proveContract = (
             exits.push(repeated);
             continue;
           }
-          claimInvariant(repeated, "can become false in an iteration");
+          claimFacts(repeated, "can become false in an iteration");
           addClaim(
             repeated,
-            `${measure.getText()} may not decrease towards 0 in an iteration, so the loop may not end`,
-            measure,
+            `${measure.isRising ? `${describeLimit(measure)} - ${measure.left.getText()}` : `${measure.left.getText()} - ${describeLimit(measure)}`} may not decrease towards 0 in an iteration, so the loop may not end`,
+            measure.node,
             getAnd(
-              getBinary(AT_LEAST, bound, getNumber(0n)),
-              getBinary(LESS, lowering.lower(measure, getLoopScope(repeated)), bound),
+              getBinary(AT_LEAST, distance, getNumber(0n)),
+              getBinary(LESS, lowerDistance(measure, repeated), distance),
             ),
           );
         }
@@ -847,7 +1071,7 @@ export const proveContract = (
     });
   };
 
-  const lowerError = (outer: ts.Expression, path: Path): Value => {
+  const lowerError = (outer: ts.Expression, path: Path): Term => {
     const node = skipWrappers(outer);
     if (!ts.isNewExpression(node)) {
       if (isPrimitiveType(checker.getTypeAtLocation(node))) {
@@ -942,25 +1166,33 @@ export const proveContract = (
     throw new TlaTypeScriptError(`tla-ts can't follow this statement yet`, node);
   };
 
-  const claimContract = (path: Path, args: readonly Value[]) => {
+  const claimContract = (path: Path) => {
     const completion = path.completion;
     if (completion?.kind !== "return" && completion?.kind !== "throw") return;
-    const outcome = {
-      completion: getConstant(completion.kind, formula.body),
-      result: completion.value,
-    };
-    const locals = lowering.bindParameters(formula.node.parameters, args);
+    const values = getContractArguments(args, path.callback);
     const after = new Map(path.state);
     for (const variable of contractModule.variables) {
-      if (!variable.isGhost) continue;
-      const kept = getPresent(start.get(variable.symbol));
-      const update = lowering.getGhostUpdate(formula.body, variable, {
-        ...getContractScope(start, after, outcome, path.callback),
-        locals,
-      });
-      after.set(variable.symbol, update ?? kept);
+      if (variable.source !== undefined) continue;
+      const kept = getPresent(start.get(variable.field));
+      const scope = getContractScope(contract, values, start, after, completion);
+      const entered = lowering.enterBody(formula.body, scope);
+      for (const promise of formula.promises) {
+        const witness = formulas.getWitness(
+          promise,
+          variable.field,
+          formula.post,
+          entered.scope,
+          kept,
+        );
+        if (witness === undefined) continue;
+        after.set(variable.field, witness);
+        break;
+      }
     }
-    const scope = { ...getContractScope(start, after, outcome, path.callback), locals };
+    const scope = lowering.enterBody(
+      formula.body,
+      getContractScope(contract, values, start, after, completion),
+    ).scope;
     const ending = completion.kind === "throw" ? "throws" : "returns";
     const claimPart = (outer: ts.Expression, guard: Value): void => {
       const node = skipWrappers(outer);
@@ -975,7 +1207,6 @@ export const proveContract = (
         for (const conjunct of conjuncts) claimPart(conjunct, guard);
         return;
       }
-      if (ts.isCallExpression(node) && lowering.getOperator(node) === "requires") return;
       addClaim(
         path,
         `${subject.name} can break ${node.getText()} when it ${ending}`,
@@ -983,54 +1214,56 @@ export const proveContract = (
         getImplication(guard, lowering.lower(node, scope)),
       );
     };
-    claimPart(formula.body, getConstant(true, formula.body));
+    if (formula.promises.length === 1) claimPart(formula.promises[0], TRUE);
+    else {
+      addClaim(
+        path,
+        `${subject.name} can break ${formula.promises.map((node) => node.getText()).join(" || ")} when it ${ending}`,
+        formula.promises[0],
+        formulas.lowerPromise(contract, scope),
+      );
+    }
     if (completion.kind === "throw") {
       addClaim(
         path,
-        `${subject.name} can throw where its contract has no throws(…)`,
-        formula.body,
-        getNot(lowering.lower(formula.body, { ...scope, omitted: "throws" })),
+        `${subject.name} can throw where its contract doesn't mention exit`,
+        contract.definition.lambda.body,
+        formulas.getContractConstrained(contract, formula.exit, scope),
       );
     }
     if (path.callback !== undefined) {
+      const index = path.callback.index;
+      const name = subject.node.parameters[index].name.getText();
       addClaim(
         path,
-        `${subject.name} can call its callback where its contract has no calls(…)`,
-        formula.body,
-        getNot(lowering.lower(formula.body, { ...scope, omitted: "calls" })),
+        `${subject.name} can call ${name} where its contract doesn't mention ${name}`,
+        contract.definition.lambda.body,
+        formulas.getContractConstrained(contract, getPresent(formula.callbacks.get(index)), scope),
       );
     }
-    const isFair = contractModule.fairness.some((fairness) => fairness.contract === contract);
-    if (isFair) {
-      const isSame = contractModule.variables.reduce<Value>(
-        (joined, variable) =>
-          getAnd(
-            joined,
-            getEqual(
-              getPresent(after.get(variable.symbol)),
-              getPresent(start.get(variable.symbol)),
-            ),
-          ),
-        getConstant(true, formula.body),
-      );
+    if (contractModule.fairness.some((fairness) => fairness.contract === contract)) {
+      const isSame = getEqual(getState(after, "next"), getState(start, "current"));
       addClaim(
         path,
         `${subject.name} can leave the state as it was where its contract lets it change, so fairness wouldn't make it progress`,
-        formula.body,
-        getImplication(isSame, getNot(atom(`ENABLED <<${stepName}>>_vars`))),
-        true,
+        contract.definition.lambda.body,
+        getImplication(
+          isSame,
+          getNot(atom(`ENABLED <<${options.stepName}>>_${contractModule.generated.vars}`)),
+        ),
+        { isEnabledness: true },
       );
     }
   };
 
   let path: Path = {
-    assumptions: contractModule.variables.length === 0 ? [] : ["TypeOK"],
+    assumptions: contractModule.variables.length === 0 ? [] : [contractModule.generated.typeOk],
     state: start,
     locals: new Map(),
     callback: undefined,
     completion: undefined,
   };
-  const args = subject.node.parameters.map((parameter) => {
+  const args = subject.node.parameters.map((parameter): Term => {
     const type = checker.getTypeAtLocation(parameter);
     if (type.getCallSignatures().length > 0) return simple("callback");
     if (contractModule.isMutatingObjects && isObjectType(type)) {
@@ -1047,19 +1280,16 @@ export const proveContract = (
     path = declared.path;
     return declared.value;
   });
-  if (formula.node.parameters.length !== subject.node.parameters.length) {
-    throw new TlaTypeScriptError(
-      `Give ${formula.name} the parameters of ${subject.name}`,
-      formula.node,
-    );
-  }
-  const locals = lowering.bindParameters(formula.node.parameters, args);
-  for (const node of getRequirements(contract, lowering)) {
-    path = assume(path, lowering.lower(node, { kind: "formula", state: start, locals, names }));
+  const entry = getContractScope(contract, getContractArguments(args, undefined), start, start, {
+    kind: "return",
+    value: UNDEFINED,
+  });
+  for (const node of formula.preconditions) {
+    path = assume(path, lowerPrecondition(lowering, node, entry));
   }
   if (hasCallback(subject)) {
     for (const invariant of contractModule.invariants) path = assume(path, simple(invariant.name));
   }
-  for (const ended of executeFunction(subject, args, path)) claimContract(ended, args);
-  return { claims, dependencies };
+  for (const ended of executeFunction(subject, args, path)) claimContract(ended);
+  return { claims, dependencies, guesses: loops.length === 0 ? undefined : guesses };
 };

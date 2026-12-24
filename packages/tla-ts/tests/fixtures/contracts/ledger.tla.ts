@@ -1,52 +1,55 @@
 import * as ledger from "./ledger";
 import type { Account } from "./ledger";
-import { domain, forall, ghost, next, prove, returns, throws, unchanged } from "tla-ts";
+import { TLA } from "tla";
 
-export const held = ghost(0);
+type State = typeof ledger & { readonly held: number };
 
-const Total = () => ledger.balances.alice + ledger.balances.bob + ledger.balances.carol;
-
-const Credited = (id: Account, amount: number) => ({
-  ...ledger.balances,
-  [id]: ledger.balances[id] + amount,
+const credit = (state: State, id: Account, amount: number) => ({
+  ...state.balances,
+  [id]: state.balances[id] + amount,
 });
 
-export const Init = () =>
-  forall(domain(ledger.balances), (id) => ledger.balances[id] === 0) && ledger.transfers === 0;
+export const Init = (state: State) =>
+  TLA.forall(TLA.domain(state.balances), (id) => state.balances[id] === 0) &&
+  state.transfers === 0 &&
+  state.held === 0;
 
-export const Deposit = (id: Account, amount: number) =>
+export const Deposit = TLA.contract(ledger.deposit, ([id, amount], pre: State, post: State, exit) =>
   amount > 0
-    ? next(ledger.balances) === Credited(id, amount) &&
-      next(held) === held + amount &&
-      unchanged(ledger.transfers) &&
-      returns()
-    : throws(RangeError) && unchanged(ledger.balances, ledger.transfers, held);
+    ? exit.ok &&
+      TLA.eq(post, { ...pre, balances: credit(pre, id, amount), held: pre.held + amount })
+    : !exit.ok && exit.error instanceof RangeError && TLA.eq(post, pre),
+);
 
-export const Withdraw = (id: Account, amount: number) =>
-  amount > 0 && ledger.balances[id] >= amount
-    ? next(ledger.balances) === Credited(id, -amount) &&
-      next(held) === held - amount &&
-      unchanged(ledger.transfers) &&
-      returns(true)
-    : returns(false) && unchanged(ledger.balances, ledger.transfers, held);
+export const Withdraw = TLA.contract(
+  ledger.withdraw,
+  ([id, amount], pre: State, post: State, exit) =>
+    amount > 0 && pre.balances[id] >= amount
+      ? exit.ok &&
+        exit.value &&
+        TLA.eq(post, { ...pre, balances: credit(pre, id, -amount), held: pre.held - amount })
+      : exit.ok && !exit.value && TLA.eq(post, pre),
+);
 
-export const Transfer = (from: Account, to: Account, amount: number) =>
-  from !== to && amount > 0 && ledger.balances[from] >= amount
-    ? next(ledger.balances[from]) === ledger.balances[from] - amount &&
-      next(ledger.balances[to]) === ledger.balances[to] + amount &&
-      forall(domain(ledger.balances), (id) =>
-        id === from || id === to ? true : unchanged(ledger.balances[id]),
-      ) &&
-      next(ledger.transfers) === ledger.transfers + 1 &&
-      unchanged(held) &&
-      returns(true)
-    : returns(false) && unchanged(ledger.balances, ledger.transfers, held);
+export const Transfer = TLA.contract(
+  ledger.transfer,
+  ([from, to, amount], pre: State, post: State, exit) =>
+    from !== to && amount > 0 && pre.balances[from] >= amount
+      ? exit.ok &&
+        exit.value &&
+        post.balances[from] === pre.balances[from] - amount &&
+        post.balances[to] === pre.balances[to] + amount &&
+        TLA.forall(
+          TLA.domain(pre.balances),
+          (id) => id === from || id === to || post.balances[id] === pre.balances[id],
+        ) &&
+        post.transfers === pre.transfers + 1 &&
+        post.held === pre.held
+      : exit.ok && !exit.value && TLA.eq(post, pre),
+);
 
-export const Solvent = () => forall(domain(ledger.balances), (id) => ledger.balances[id] >= 0);
-export const Backed = () => Total() === held;
+export const Solvent = (state: State) =>
+  TLA.forall(TLA.domain(state.balances), (id) => state.balances[id] >= 0);
 
-prove(ledger, {
-  init: Init,
-  actions: { deposit: Deposit, withdraw: Withdraw, transfer: Transfer },
-  invariants: [Solvent, Backed],
-});
+export const Backed = (state: State) =>
+  state.balances.alice + state.balances.bob + state.balances.carol === state.held;

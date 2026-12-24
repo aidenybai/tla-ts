@@ -1,14 +1,17 @@
 import * as counter from "./counter";
-import { next, prove } from "tla-ts";
+import { TLA } from "tla";
 
-export const Init = () => counter.count === 0;
-export const Increment = (n: number) =>
-  n > 0 ? next(counter.count) === counter.count + n : next(counter.count) === counter.count;
-export const Reset = () => next(counter.count) === 0;
+type State = typeof counter;
+
+export const Init = (state: State) => state.count === 0;
+
+export const Increment = TLA.contract(counter.increment, ([n], pre: State, post: State) =>
+  n > 0 ? post.count === pre.count + n : post.count === pre.count,
+);
+
+export const Reset = TLA.contract(
+  counter.reset,
+  (_args, _pre: State, post: State) => post.count === 0,
+);
+
 export const NonNegative = () => counter.count >= 0;
-
-prove(counter, {
-  init: Init,
-  actions: { increment: Increment, reset: Reset },
-  invariants: [NonNegative],
-});

@@ -1,16 +1,16 @@
 import type ts from "@typescript/typescript6";
 import { TlaInvariantError } from "../errors";
 import { prove, type ProofObligation } from "../prover/prove";
-import { type Claim, getRequirements, proveContract } from "./execute";
-import { createLowering } from "./lower";
-import { type ContractModule, readContractModule, type SpecFormula } from "./program";
-import { type Replay, replayContracts } from "./replay";
 import {
-  claimInitialState,
-  createSpecification,
-  getOpenVariables,
-  type Section,
-} from "./specification";
+  type ContractFormulas,
+  createContractFormulas,
+  describePrecondition,
+} from "./contract-formula";
+import { type Claim, proveContract } from "./execute";
+import { createLowering } from "./lower";
+import { type ContractModule } from "./program";
+import { type Replay, replayContracts } from "./replay";
+import { claimInitialState, createSpecification, type Section } from "./specification";
 import { getStepNames, proveLiveness, proveSafety } from "./theorems";
 
 export interface ContractFailure {
@@ -34,8 +34,7 @@ export interface ContractReport {
 }
 
 export interface VerifyOptions {
-  path: string;
-  languagePath: string;
+  contractModule: ContractModule;
   workers?: number;
 }
 
@@ -82,19 +81,18 @@ const getFailureAt = (message: string, node: ts.Node): ContractFailure => {
   };
 };
 
-const getAssumptions = (
-  contractModule: ContractModule,
-  lowering: ReturnType<typeof createLowering>,
-) => [
+const getAssumptions = (contractModule: ContractModule, formulas: ContractFormulas) => [
   "Numbers are integers, and no result passes 2^53",
-  ...(contractModule.variables.some((variable) => !variable.isGhost)
+  ...(contractModule.variables.some((variable) => variable.source !== undefined)
     ? ["Only this module's exported functions change its state"]
     : []),
   ...[...contractModule.contracts.values()].flatMap((contract) =>
-    getRequirements(contract, lowering).map(
-      (requirement) =>
-        `Every caller of ${contract.subject.name} establishes ${requirement.getText()}`,
-    ),
+    formulas
+      .get(contract)
+      .preconditions.map(
+        (node) =>
+          `Every caller of ${contract.subject.name} establishes ${describePrecondition(node)}`,
+      ),
   ),
   ...contractModule.fairness.map(
     (fairness) =>
@@ -103,23 +101,49 @@ const getAssumptions = (
 ];
 
 export const verifyContracts = async (options: VerifyOptions): Promise<ContractReport> => {
-  const contractModule = readContractModule(options.path, options.languagePath);
+  const contractModule = options.contractModule;
   const lowering = createLowering(contractModule);
-  const specification = createSpecification(contractModule, lowering, false);
+  const formulas = createContractFormulas(contractModule, lowering);
+  const specification = createSpecification(contractModule, formulas);
   const stepNames = getStepNames(specification);
   const contracts = [...contractModule.contracts.values()];
-  const proofs = contracts.map((contract) => ({
-    contract,
-    ...proveContract(contractModule, lowering, contract, stepNames.get(contract) ?? ""),
-  }));
-  const sections = proveSafety(MODULE_NAME, contractModule, lowering, specification, [
-    ...claimInitialState(contractModule, lowering),
-    ...proofs.flatMap((proof) => proof.claims),
+  const droppedGuesses = new Map(contracts.map((contract) => [contract, new Set<string>()]));
+  const createProofs = () =>
+    contracts.map((contract) => ({
+      contract,
+      ...proveContract({
+        contractModule,
+        lowering,
+        formulas,
+        contract,
+        stepName: stepNames.get(contract) ?? "",
+        droppedGuesses: droppedGuesses.get(contract) ?? new Set(),
+      }),
+    }));
+  const inferInvariants = async (first: ReturnType<typeof createProofs>) => {
+    for (let proofs = first; ; proofs = createProofs()) {
+      const failed = await proveSections(
+        proveSafety(MODULE_NAME, contractModule, specification, [
+          ...claimInitialState(contractModule, lowering, formulas),
+          ...proofs.flatMap((proof) => proof.claims),
+        ]),
+        options.workers,
+      );
+      const wrong = failed.filter((claim) => claim.guess !== undefined);
+      if (wrong.length === 0) return { proofs, failed };
+      for (const claim of wrong) {
+        const contract = contracts.find((found) => found.subject.name === claim.owner);
+        if (contract !== undefined && claim.guess !== undefined) {
+          droppedGuesses.get(contract)?.add(claim.guess);
+        }
+      }
+    }
+  };
+  const [attempt, replay] = await Promise.all([
+    inferInvariants(createProofs()),
+    replayContracts(contractModule, formulas),
   ]);
-  const [safety, replay] = await Promise.all([
-    proveSections(sections, options.workers),
-    replayContracts(contractModule, lowering),
-  ]);
+  const proofs = attempt.proofs;
   const failures = new Map<string, ContractFailure[]>();
   const addFailure = (owner: string, failure: ContractFailure) => {
     const found = failures.get(owner) ?? [];
@@ -128,22 +152,43 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
     );
     if (!isRepeated) failures.set(owner, [...found, failure]);
   };
-  for (const claim of safety) addFailure(claim.owner, getFailureAt(claim.message, claim.node));
-  const addOpenVariables = (owner: string, formula: SpecFormula, isStep: boolean) => {
-    for (const variable of getOpenVariables(contractModule, lowering, formula, isStep)) {
+  for (const claim of attempt.failed) {
+    addFailure(claim.owner, getFailureAt(claim.message, claim.node));
+  }
+  for (const proof of proofs) {
+    const name = proof.contract.subject.name;
+    if (proof.guesses === undefined || !failures.has(name)) continue;
+    addFailure(
+      name,
+      getFailureAt(
+        `tla-ts knows only this about the loop: ${[...proof.guesses].join(", ") || "nothing"}. Add what is missing with TLA.loopInvariant(${name}, …)`,
+        proof.contract.subject.node,
+      ),
+    );
+  }
+  const init = contractModule.init;
+  if (init !== undefined) {
+    for (const variable of formulas.getOpenVariables(
+      [init.lambda.body],
+      formulas.getStateSymbols(init),
+    )) {
       addFailure(
-        owner,
-        getFailureAt(
-          `${formula.name} doesn't say what ${variable.name} ${isStep ? "becomes in every case: add next(…) === … or unchanged(…)" : "starts at"}`,
-          formula.node,
-        ),
+        "init",
+        getFailureAt(`${init.name} doesn't say what ${variable.field} starts at`, init.node),
       );
     }
-  };
-  if (contractModule.init !== undefined) addOpenVariables("init", contractModule.init, false);
+  }
   for (const contract of contracts) {
-    if (contract.subject.isWriting) {
-      addOpenVariables(contract.subject.name, contract.formula, true);
+    if (!contract.subject.isWriting) continue;
+    const formula = formulas.get(contract);
+    for (const variable of formulas.getOpenVariables(formula.promises, formula.post)) {
+      addFailure(
+        contract.subject.name,
+        getFailureAt(
+          `${contract.definition.name} doesn't say what ${variable.field} becomes in every case: say what post.${variable.field} is`,
+          contract.definition.node,
+        ),
+      );
     }
   }
   const counterexample = replay.counterexample;
@@ -152,7 +197,7 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
     addFailure(
       counterexample.owner,
       getFailureAt(
-        `A run of the module breaks ${(broken?.formula ?? contractModule.init)?.name}: ${counterexample.text}`,
+        `A run of the module breaks ${(broken?.definition ?? init)?.name}: ${counterexample.text}`,
         broken?.subject.node ?? contractModule.subjectFile,
       ),
     );
@@ -167,7 +212,7 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
     addFailure(
       moduleFunction.name,
       getFailureAt(
-        `${moduleFunction.name} changes the state and has no contract: add it to prove()'s actions`,
+        `${moduleFunction.name} changes the state and has no contract: export const … = TLA.contract(${moduleFunction.name}, …)`,
         moduleFunction.node,
       ),
     );
@@ -184,7 +229,7 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
       blockers,
     });
   };
-  if (contractModule.init !== undefined) addResult("init", "init", []);
+  if (init !== undefined) addResult("init", "init", []);
   for (const moduleFunction of uncovered) addResult(moduleFunction.name, "action", []);
   const pending = new Set(proofs);
   while (pending.size > 0) {
@@ -238,7 +283,7 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
   }
   return {
     results: [...results.values()],
-    assumptions: getAssumptions(contractModule, lowering),
+    assumptions: getAssumptions(contractModule, formulas),
     replay,
   };
 };

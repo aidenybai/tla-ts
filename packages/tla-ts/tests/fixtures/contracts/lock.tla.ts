@@ -1,15 +1,14 @@
 import * as lock from "./lock";
-import { calls, next, prove, returns, throws, unchanged } from "tla-ts";
+import { TLA } from "tla";
 
-export const Init = () => lock.isHeld === false;
+type State = typeof lock;
 
-export const WithLock = (task: (attempt: number) => unknown, attempt: number) =>
-  lock.isHeld
-    ? throws(lock.LockHeldError) && unchanged(lock.isHeld)
-    : next(lock.isHeld) === false &&
-      calls(task, [attempt], {
-        returns: (value) => returns(value),
-        throws: (error) => throws(error),
-      });
+export const Init = (state: State) => !state.isHeld;
 
-prove(lock, { init: Init, actions: { withLock: WithLock } });
+export const WithLock = TLA.contract(
+  lock.withLock,
+  ([task, attempt], pre: State, post: State, exit) =>
+    pre.isHeld
+      ? !exit.ok && exit.error instanceof lock.LockHeldError && post.isHeld
+      : !post.isHeld && TLA.eq(task, [{ args: [attempt], exit }]),
+);

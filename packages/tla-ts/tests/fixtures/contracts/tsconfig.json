@@ -6,6 +6,6 @@
     "strict": true,
     "noEmit": true,
     "types": [],
-    "paths": { "tla-ts": ["../../../src/contracts/language.ts"] }
+    "paths": { "tla": ["../../../src/contracts/language.ts"] }
   }
 }
