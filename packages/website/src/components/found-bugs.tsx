@@ -5,6 +5,7 @@ import { featuredBugs, npmBugCount, npmHighlights } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
 import { Link } from "@/components/ui/link";
+import { Table } from "@/components/ui/table";
 import { type BugListing, type BugPreview, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
@@ -113,18 +114,42 @@ export const Contributors = (props: ContributorsProps) => {
   );
 };
 
-export const BugSource = (props: BugProps) => (
-  <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-    <span className="flex items-center gap-2 text-foreground">
-      <ProjectLogo bug={props.bug} className="h-4 w-6" />
-      {props.bug.project}
-    </span>
-    <ProjectStats bug={props.bug} />
-    <FixLink bug={props.bug} />
-    <span className="text-faint">
-      Found by <FinderLink finder={props.bug.finder} />
-    </span>
-  </p>
+export const BugDetails = (props: BugProps) => (
+  <div className="mt-6">
+    <Table.Root>
+      <Table.Head>
+        <Table.HeadCell>Project</Table.HeadCell>
+        {props.bug.stars > 0 && <Table.HeadCell>Stars</Table.HeadCell>}
+        {props.bug.downloads > 0 && <Table.HeadCell>Downloads</Table.HeadCell>}
+        <Table.HeadCell>Patch</Table.HeadCell>
+        <Table.HeadCell>Found by</Table.HeadCell>
+      </Table.Head>
+      <Table.Body>
+        <Table.Row>
+          <Table.Cell>
+            <span className="flex items-center gap-2">
+              <ProjectLogo bug={props.bug} className="size-4" />
+              {props.bug.project}
+            </span>
+          </Table.Cell>
+          {props.bug.stars > 0 && (
+            <Table.Cell label="Stars">{COUNT_FORMAT.format(props.bug.stars)}</Table.Cell>
+          )}
+          {props.bug.downloads > 0 && (
+            <Table.Cell label="Downloads">
+              {COUNT_FORMAT.format(props.bug.downloads)}/week
+            </Table.Cell>
+          )}
+          <Table.Cell label="Patch">
+            <FixLink bug={props.bug} />
+          </Table.Cell>
+          <Table.Cell label="Found by">
+            <FinderLink finder={props.bug.finder} />
+          </Table.Cell>
+        </Table.Row>
+      </Table.Body>
+    </Table.Root>
+  </div>
 );
 
 export const BugName = (props: BugNameProps) => (
