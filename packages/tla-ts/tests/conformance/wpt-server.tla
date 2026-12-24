@@ -325,6 +325,8 @@ PageAnswer(request, store) ==
        [] FetchStarts(path, N("/workers/")) -> ServerWorkers(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
        [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)
+       [] path = N("/wasm/webapi/status.py") -> ServerReply(store, ServerNumber(ServerFirst(q, N("status"), N("200"))), <<<<N("Content-Type"), N("application/wasm")>>>>, <<0, 97, 115, 109, 1, 0, 0, 0>>)
+       [] path = N("/wasm/webapi/webapi/status.py") -> ServerReply(store, 404, open, <<>>)
        [] path = N("/reporting/resources/report.py") -> ServerReport(request, store, q)
        [] path = N("/beacon/resources/beacon.py") -> ServerBeacon(request, store, q)
        [] path = N("/beacon/resources/content-type-and-body.py") -> ServerStash(request, store, q, ServerHeader(request, N("content-type"), <<>>) \o N(": ") \o request.body)

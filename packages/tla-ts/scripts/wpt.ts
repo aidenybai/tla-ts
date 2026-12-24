@@ -5,6 +5,8 @@ import { isUtf8 } from "node:buffer";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { basename, extname, join, relative } from "node:path";
+import { getHeapStatistics } from "node:v8";
+import { parentPort, Worker } from "node:worker_threads";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import { compileToJsTla, type JsTlaSpec } from "../src/typescript/spec/compile";
@@ -44,6 +46,7 @@ type WptRun = WptReport | { kind: "stopped"; id: string; reason: string };
 const getOrigin = (id: string) =>
   /\.https\./.test(id) ? "https://web-platform.test:8443" : "http://web-platform.test:8000";
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
+const STACK_MB = 64;
 const STATUS_NAMES = ["PASS", "FAIL", "TIMEOUT", "NOTRUN", "PRECONDITION_FAILED"];
 
 const getGlobalScript = (isWindow: boolean) => `
@@ -213,6 +216,7 @@ const BINARY_TYPES = new Map([
   [".ico", "image/x-icon"],
   [".jpg", "image/jpeg"],
   [".png", "image/png"],
+  [".wasm", "application/wasm"],
   [".webp", "image/webp"],
 ]);
 
@@ -372,7 +376,7 @@ const getNamedPaths = (text: string, url: string) =>
   [
     ...text.matchAll(/\b(?:src|href)\s*=\s*["']?([^"'\s>]+)/g),
     ...text.matchAll(
-      /["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|js|json|mjs|png|svg|txt|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g,
+      /["'`]([^"'`\s<>]+\.(?:asis|avif|bin|bmp|css|gif|html?|ico|idl|jpg|js|json|mjs|png|svg|txt|wasm|webp|xhtml|xml))\b[^"'`\s<>]*["'`]/g,
     ),
     ...text.matchAll(/url\(\s*["'`]?([^"'`\s<>)]+\.css)/g),
   ]
@@ -469,7 +473,7 @@ const getPageCharset = (id: string) =>
 
 const getMarkup = (id: string, query: string) => {
   const file = getTestFile(id);
-  const source = readSource(file, getPageCharset(file));
+  const source = readSource(file, getPageCharset(file), new URL(`${getOrigin(id)}/${file}`));
   const globals = `<script>${getGlobalScript(true)}</script>`;
   if (isTreeTest(id)) return getWrapper("", globals, [], `<script>${getTreeScript(id)}</script>`);
   if (extname(file) !== ".js") return source;
@@ -775,11 +779,22 @@ const runFiles = async (ids: readonly string[], jobs: number) => {
 
 const isTentative = (id: string) => /[./]tentative([./]|$)/.test(id);
 
-if (process.argv.includes("--worker")) {
+if (parentPort !== null) {
   const runTest = createRunner();
-  process.on("message", (id: string) => {
-    void runTest(id).then((run) => process.send?.(run));
+  parentPort.on("message", (id: string) => {
+    void runTest(id).then((run) => parentPort?.postMessage(run));
   });
+} else if (process.argv.includes("--worker")) {
+  const thread = new Worker(new URL(import.meta.url), {
+    argv: process.argv.slice(2),
+    resourceLimits: {
+      stackSizeMb: STACK_MB,
+      maxOldGenerationSizeMb: Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20),
+    },
+  });
+  thread.on("message", (run: WptRun) => process.send?.(run));
+  process.on("message", (id: string) => thread.postMessage(id));
+  process.on("disconnect", () => void thread.terminate());
 } else {
   const values = new Set([getOption("--wpt"), getOption("--jobs")]);
   const prefixes = process.argv
