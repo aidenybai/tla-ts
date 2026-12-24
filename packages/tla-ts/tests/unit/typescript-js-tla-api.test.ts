@@ -660,7 +660,7 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
   });
 
   describe("a refinement whose abstract module is edited", () => {
-    const getEditedOutcome = (text: string, module?: SpecEdit["module"]) =>
+    const getEditedOutcome = (text: string, specEdit?: SpecEdit) =>
       getOutcome(
         `let total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\n/** @refines ./Abstract.tla */\nexport const refines = () => ({ total });\n`,
         "model.tla.ts",
@@ -672,7 +672,7 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
         },
         false,
         undefined,
-        { module },
+        specEdit,
       );
     const module = { name: "Abstract", edit: ["total < 2", "total < 1"] satisfies TextEdit };
 
@@ -681,12 +681,20 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
     });
 
     it("is violated where the check compiles the program once", async () => {
-      const outcome = await getEditedOutcome(`"1.234,5"`, module);
+      const outcome = await getEditedOutcome(`"1.234,5"`, { module });
       expect(outcome).toMatchObject({ status: "liveness-violation" });
     });
 
     it("stops where the check compiles the program again", async () => {
-      expect(await getEditedOutcome(HOST_ANSWER, module)).toEqual(RECOMPILED_ERROR);
+      expect(await getEditedOutcome(HOST_ANSWER, { module })).toEqual(RECOMPILED_ERROR);
+    });
+
+    it("stops where the source adds an invariant that names a string of the runtime", async () => {
+      const outcome = await getEditedOutcome(HOST_ANSWER, {
+        source: ["\n====", '\nIsShallow == TLCGet("level") < 9\n===='],
+        config: ["SPECIFICATION", "INVARIANT IsShallow\nSPECIFICATION"],
+      });
+      expect(outcome).toEqual(RECOMPILED_ERROR);
     });
   });
 });
