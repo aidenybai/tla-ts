@@ -281887,7 +281887,7 @@ index 09a65aa..5aa9221 100644
     file: "ranges/outside.js",
     line: 55,
     project: "semver",
-    title: "gtr missed versions above a range with one exact version",
+    title: "A range with one exact version broke gtr and ltr",
     summary:
       '`gtr("2.0.0", "1.0.0 - 1.0.0")` returned `false`, although `2.0.0` is greater than every version in the range.',
     example:
@@ -282012,7 +282012,7 @@ index ca74421..4219dee 100644
     file: "classes/comparator.js",
     line: 85,
     project: "semver",
-    title: "intersects said an empty range overlaps with every version",
+    title: "An empty range overlapped with every version",
     summary:
       '`intersects("<0.0.0", "*")` returned `true`. No version is below `0.0.0`, so the two ranges share nothing.',
     example:
@@ -282503,9 +282503,10 @@ index e6e2a83..90e51e0 100644
     line: 248,
     project: "yaml",
     title: "A string that starts with a space didn't parse back",
-    summary: '`stringify("  a\\n  b")` wrote YAML that `parse` can\'t read back to the same text.',
+    summary:
+      "`stringify` wrote a string with spaces at the start in a form that `parse` read back with fewer spaces.",
     example:
-      "The output was `|1-` followed by `  a` and `  b`. The `1` tells a parser that each line has one space of indentation, but `stringify` added none. `parse` then removed one real space from each line and returned ` a\\n b`. The same string inside an object came back unchanged.",
+      "Take the lines `a` and `b` with two spaces before each. The output was a block with the header `|1-`. The `1` tells a parser that each line has one space of indentation, but `stringify` added none. `parse` then removed one real space from each line. The same string inside an object came back unchanged.",
     cause:
       "At the root, `blockString` wrote an indentation indicator of `1` without indenting the lines. The patch indents the block by two spaces and writes `2`, which is what it already does inside an object. One upstream test expected the old output, which doesn't parse back to its input. The patch corrects it.",
     action: "roundTrip()",
@@ -282773,7 +282774,7 @@ index b173464..b1d7476 100644
     summary:
       "A double quoted string with a line that holds only a space came back with a `\\` on that line.",
     example:
-      '`stringify({ note: "Dear Ada: your order has shipped.\\n \\nThanks for waiting." }, { blockQuote: false })` wrote a string that parses to `Dear Ada: your order has shipped.\\n\\\\\\nThanks for waiting.`. The space was gone and a backslash took its place. The same happens by default to strings inside a flow collection.',
+      '`stringify({ note: "Dear Ada: your order has shipped.\\n \\nThanks for waiting." }, { blockQuote: false })` wrote a string that `parse` reads differently. The space on the second line was gone and a backslash took its place. The same happens by default to strings inside a flow collection.',
     cause:
       "`doubleQuotedString` escapes a space after a newline, and also a space before a newline. A single space between two newlines got both escapes, `\\\\ `, which reads as one backslash. The patch adds the first escape only when no newline follows the space.",
     action: "roundTrip()",
@@ -283090,7 +283091,7 @@ index a40eb35..2cd547f 100644
     summary:
       "`v7` replaced its random suffix with timestamp bytes when `random` and the output shared a buffer.",
     example:
-      "With `random` at byte 0 and the output at byte 8 of the same buffer, the UUID ended in `17e568007000`. Those bytes are part of its own timestamp and version. With a separate `random` array it ends in `16bbccddeeff`. [The upstream report](https://github.com/uuidjs/uuid/issues/992) describes the overlap.",
+      "With `random` at byte 0 and the output at byte 8 of the same buffer, the UUID ended in `e568007000`. Those five bytes repeat its own timestamp and version. With a separate `random` array it ends in `bbccddeeff`. [The upstream report](https://github.com/uuidjs/uuid/issues/992) describes the overlap.",
     cause:
       "`v7` wrote the timestamp first and read the last six random bytes afterwards. By then the timestamp had replaced them. The patch reads those bytes before the first write.",
     action: "writeId()",
@@ -284840,7 +284841,7 @@ index 4c49fbc5..b5a2b003 100644
     summary:
       "Text after an open `<div>` in a list item became part of the item, although it isn't indented.",
     example:
-      "In `- <div>\\n  x\\npara`, only the first two lines belong to the item. CommonMark puts `para` in its own paragraph after the list. marked kept it inside the `<li>`. [The upstream report](https://github.com/markedjs/marked/issues/4423) has the same input.",
+      "The input has three lines: `- <div>`, then `x` with two spaces before it, then `para`. Only the first two belong to the item. CommonMark puts `para` in its own paragraph after the list. marked kept it inside the `<li>`. [The upstream report](https://github.com/markedjs/marked/issues/4423) has the same input.",
     cause:
       "A line without indentation may continue a paragraph in a list item. marked allowed this after an open HTML block too, where no paragraph exists. The patch tracks the HTML block that an item leaves open and ends the item there. On 150,000 generated inputs, it fixed 2,879 results and broke none against commonmark.js.",
     action: "renderList()",
@@ -285027,7 +285028,7 @@ index 4c49fbc5..a5bc8d1b 100644
     summary:
       "Two links next to each other became one. The text of the first link was a code span that holds a backtick.",
     example:
-      "The input is ``[`` ` ``](https://a.test/)[\\`](https://b.test/)``. CommonMark gives a link to `a.test` and a link to `b.test`. marked returned one link to `b.test`, and `https://a.test/` appeared inside its text.",
+      "The first link text is a backtick inside a code span with two backticks on each side. The second link text is an escaped backtick. CommonMark gives a link to `a.test` and a link to `b.test`. marked returned one link to `b.test`, and `https://a.test/` appeared inside its text.",
     cause:
       "The pattern for link text paired backtick runs of different lengths. It therefore read past the end of the first link. A code span closes only at a run of the same length. The patch uses that rule to find the end of the link text. [An open pull request](https://github.com/markedjs/marked/pull/4433) has the same fix.",
     action: "renderLinks()",
