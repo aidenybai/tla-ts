@@ -1859,7 +1859,10 @@ export const getNativeFunctions = (
     }
     const mover = getMover(functionNode, taker, given);
     if (mover === undefined) return undefined;
-    return `LValue(${mover}(${[scope.m, scope.w, ...args].join(", ")}))`;
+    return passArguments(
+      args,
+      (passed) => `LValue(${mover}(${[scope.m, scope.w, ...passed].join(", ")}))`,
+    );
   };
 
   const chooseText = (condition: string, whenTrue: string, whenFalse: string) => {
