@@ -71,6 +71,7 @@ RECURSIVE SmallBitwise(_, _, _, _)
 RECURSIVE TwosComplement(_, _)
 RECURSIVE BigIntBitwise(_, _, _)
 RECURSIVE IntegerMax(_, _)
+RECURSIVE BigIntDigits(_)
 RECURSIVE BigIntOperationResult(_, _, _, _)
 RECURSIVE BigIntToString(_, _)
 RECURSIVE BigNatDigits(_, _, _)
@@ -2066,6 +2067,10 @@ ChunkSize == 64
 NoChunks == [chunks |-> <<>>, chunk |-> <<>>]
 HeapPageSize == 256
 BigIntZero == BigIntOf(FALSE, <<>>)
+MostBigIntBits == 1073741824
+MostFactorBits == 983025
+BigIntFactorText == "tla-ts can't multiply two BigInts of more than 983,025 bits"
+BigIntEdgeText == "tla-ts can't tell whether V8 has room for a BigInt this close to 2^30 bits"
 EmptyDesc ==
   [value |-> Absent, writable |-> Absent, get |-> Absent, set |-> Absent,
    enumerable |-> Absent, configurable |-> Absent]
@@ -5810,6 +5815,10 @@ BigIntBitwise(a, op, b) ==
       r == BNNorm([i \in 1..limbs |-> SmallBitwise(op, BNLimb(x, i), BNLimb(y, i), 1)])
   IN IF BNTestBit(r, width - 1) THEN BigIntOf(TRUE, BNSub(BNPow2(width), r)) ELSE BigIntOf(FALSE, r)
 IntegerMax(x, y) == IF x > y THEN x ELSE y
+\* A BigInt in V8 has at most 2^30 bits in digits of 64: kMaxLengthBits and kMaxLength in
+\* src/objects/bigint.h of V8 14.6, which BigInt::Exponentiate, LeftShiftByAbsolute and Multiply check.
+BigIntDigits(bits) == (bits + 63) \div 64
+\* The bits of the smaller factor up to which each column sum of BNMul fits an integer.
 \* The BigInt operators of ApplyStringOrNumericBinaryOperator, with their RangeErrors.
 BigIntOperationResult(s, a, op, b) ==
   CASE op \in {"/", "%"} /\ BigIntIsZero(b) -> ThrowError(s, "RangeError")
@@ -5817,15 +5826,30 @@ BigIntOperationResult(s, a, op, b) ==
     [] op = "**" ->
          IF BigIntIsZero(b) THEN Ok(s, BigInt(BigIntFromInt(1)))
          ELSE IF a.mag \in {<<>>, <<1>>} THEN Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), a.mag)))
-         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > 1000000 THEN ThrowError(s, "RangeError")
-         ELSE Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), BNPow(a.mag, BNToInt(b.mag)))))
+         ELSE IF ~BNFits(b.mag) THEN ThrowError(s, "RangeError")
+         ELSE LET power == BNToInt(b.mag)
+                  bits == BNBitLength(a.mag)
+              IN IF bits - 1 > (MostBigIntBits - 1) \div power THEN ThrowError(s, "RangeError")
+                 ELSE IF a.mag # <<2>> /\ power > 1 /\ bits > MostFactorBits \div (power \div 2)
+                 THEN Assert(FALSE, BigIntFactorText)
+                 ELSE Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag),
+                                            IF a.mag = <<2>> THEN BNPow2(power) ELSE BNPow(a.mag, power))))
     [] op = ">>>" -> ThrowTypeError(s)
     [] op \in {"<<", ">>"} ->
-         IF ~BNFits(b.mag) THEN
-           IF (op = "<<") = ~b.neg THEN ThrowError(s, "RangeError")
-           ELSE Ok(s, BigInt(IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
-         ELSE LET k == IF b.neg THEN -BNToInt(b.mag) ELSE BNToInt(b.mag) IN
-              Ok(s, BigInt(BigIntShift(a, IF op = "<<" THEN k ELSE -k)))
+         IF BigIntIsZero(a) \/ BigIntIsZero(b) THEN Ok(s, BigInt(a))
+         ELSE IF (op = "<<") = b.neg THEN
+           Ok(s, BigInt(IF BNFits(b.mag) THEN BigIntShift(a, -BNToInt(b.mag))
+                        ELSE IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
+         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > MostBigIntBits - BNBitLength(a.mag) THEN ThrowError(s, "RangeError")
+         ELSE Ok(s, BigInt(BigIntShift(a, BNToInt(b.mag))))
+    [] op = "*" /\ ~BigIntIsZero(a) /\ ~BigIntIsZero(b)
+         /\ BigIntDigits(BNBitLength(a.mag)) + BigIntDigits(BNBitLength(b.mag)) > MostBigIntBits \div 64 ->
+         ThrowError(s, "RangeError")
+    [] op = "*" /\ BNBitLength(a.mag) > MostFactorBits /\ BNBitLength(b.mag) > MostFactorBits ->
+         Assert(FALSE, BigIntFactorText)
+    [] op \in {"+", "-", "&", "^"}
+         /\ IntegerMax(BNBitLength(a.mag), BNBitLength(b.mag)) > MostBigIntBits - 64 ->
+         Assert(FALSE, BigIntEdgeText)
     [] OTHER ->
          Ok(s, BigInt(CASE op = "*" -> BigIntMul(a, b)
                         [] op = "/" -> BigIntDiv(a, b)

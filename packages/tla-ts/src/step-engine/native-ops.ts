@@ -427,6 +427,8 @@ const TEXT_ENCODER_GET = createTuple(["Module", "textEncoderGet"]);
 const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder")]]);
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
+const MOST_NATIVE_LIMBS = 71_000_000;
+const MOST_FACTOR_BITS = 983_025;
 const DATA_BLOCK_PAGE_SIZE = 256;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
@@ -443,6 +445,9 @@ const isBigInt = (value: NativeValue): value is Value =>
 const getBigInt = (value: Value) => {
   const bigint = getFieldOf(value, FIELDS.value);
   const limbs = getList(getFieldOf(bigint, FIELDS.mag));
+  if (limbs.length > MOST_NATIVE_LIMBS) {
+    throw new TlaStepEngineFallback("a BigInt close to V8's size limit");
+  }
   let magnitude = 0n;
   for (let index = limbs.length - 1; index >= 0; index--) {
     magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
@@ -482,6 +487,8 @@ const bigIntToTla = (value: bigint) => {
   return constants.makeTyped(["bigint", constants.makeBigInt([isNegative, createTuple(limbs)])]);
 };
 
+const isLargeFactor = (value: bigint) => BigInt.asIntN(MOST_FACTOR_BITS, value) !== value;
+
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
     case "+":
@@ -489,7 +496,7 @@ const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | type
     case "-":
       return bigIntToTla(left - right);
     case "*":
-      return bigIntToTla(left * right);
+      return isLargeFactor(left) && isLargeFactor(right) ? NONE : bigIntToTla(left * right);
     case "/":
       return right === 0n ? NONE : bigIntToTla(left / right);
     case "%":

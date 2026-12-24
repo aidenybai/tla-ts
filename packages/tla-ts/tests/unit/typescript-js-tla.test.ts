@@ -2218,6 +2218,80 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("computes BigInts up to the size that V8 allows", () => {
+    const getSource = (expected: string) => `
+      const top = 2n ** 30n;
+      const huge = 2n ** 70n;
+      const text = [
+        () => 2n ** top,
+        () => (-2n) ** top,
+        () => 3n ** (top - 1n),
+        () => 0n ** huge,
+        () => 1n ** huge,
+        () => (-1n) ** (huge + 1n),
+        () => 1n << top,
+        () => -1n << top,
+        () => 3n << (top - 1n),
+        () => 1n << huge,
+        () => 0n << top,
+        () => 0n << huge,
+        () => 1n >> -top,
+        () => 0n >> -huge,
+        () => 5n >> top,
+        () => -5n >> top,
+        () => 5n >> huge,
+        () => -5n >> huge,
+        () => 5n << -huge,
+        () => -5n << -huge,
+        () => (2n ** 100000n) % 1000007n,
+        () => (1n << 100000n) % 1000007n,
+        () => (-2n) ** 100001n % 1000007n,
+        () => (1n << 100000n) * 0n,
+        () => ((1n << 1000000n) * 3n) >> 999999n,
+        () => 2n ** 2000000n >> 1999999n,
+      ]
+        .map((run) => {
+          try {
+            return String(run());
+          } catch (error) {
+            return error.name;
+          }
+        })
+        .join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected =
+      "RangeError,RangeError,RangeError,0,1,-1,RangeError,RangeError,RangeError,RangeError,0,0,RangeError,0,0,-1,0,-1,0,-1,351226,351226,-702452,0,6,2";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("RangeError,RangeError", "0,RangeError");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+
+    it.each(["3n ** 1000001n", "4n ** 1000000n", "(1n << 1000000n) * (1n << 1000000n)"])(
+      "stops at %s, which Node computes",
+      async (expression) => {
+        const source = `
+        try {
+          if (${expression} === 0n) throw new Error("zero");
+        } catch {
+          throw new Error("unreachable");
+        }
+      `;
+        expect(() => runInNewContext(source)).not.toThrow();
+        expect((await checkScript(source)).message).toContain(
+          "tla-ts can't multiply two BigInts of more than 983,025 bits",
+        );
+      },
+    );
+  });
+
   describe("compares values of different types as unequal", () => {
     const getSource = (expected: string) => `
       const values: unknown[] = [null, true, "", 0];
