@@ -3234,6 +3234,10 @@ const planModel = (
       const name = bindings.get(innerVariable.name) ?? innerVariable.name;
       return { name, value: `ShownBinding(s, ${getUnitsOf(name)})` };
     }),
+    ...today.shownInstances.map((name) => ({
+      name,
+      value: `ShownOr(ShownBinding(s, ${getUnitsOf(name)}), "tla-ts can't show this instance")`,
+    })),
     ...(options.isService === true
       ? [
           { name: "openRequests", value: "IoLabels(s)" },
@@ -3248,7 +3252,7 @@ const planModel = (
         ]
       : []),
   ];
-  const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
+  const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
