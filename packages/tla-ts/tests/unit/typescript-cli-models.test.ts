@@ -2458,6 +2458,8 @@ export const read = (value) => { last = describe(value); };
       '{ a: 1 } | { a: "a" }',
       "{ a: bigint } | { a: 1 }",
       '{ a: ["a"] | { 1: "a" } } | { a: ["b"] }',
+      '"a" | 1',
+      'null | "a" | 1',
     ])("calls no function on %s, whose values TLC can't compare", (union) => {
       const directory = copyFixtures("passing");
       writeFileSync(

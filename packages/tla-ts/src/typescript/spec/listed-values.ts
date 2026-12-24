@@ -115,7 +115,6 @@ const getMembers = (values: ListedValues): readonly ListedValues[] =>
 
 export const areComparable = (values: readonly ListedValues[]): boolean => {
   const members = new Set(values.flatMap(getMembers));
-  if (members.size === 1) return true;
   let kinds = 0;
   const elements: ListedValues[] = [];
   const maps: MapValues[] = [];
@@ -126,11 +125,11 @@ export const areComparable = (values: readonly ListedValues[]): boolean => {
     else if (member.kind === "map") maps.push(member);
     else if (member.kind === "function") functions.push(member);
   }
-  const hasFunctions = maps.length + functions.length > 0;
+  const functionCount = maps.length + functions.length;
   if ((kinds & (kinds - 1)) !== 0) return false;
-  if (kinds !== 0 && (elements.length > 0 || hasFunctions)) return false;
-  if (elements.length > 0) return !hasFunctions && areComparable(elements);
-  if (!hasFunctions) return true;
+  if (kinds !== 0 && elements.length + functionCount > 0) return false;
+  if (elements.length + functionCount < 2) return true;
+  if (elements.length > 0) return functionCount === 0 && areComparable(elements);
   if (!areComparable([...maps, ...functions].map(getKeys))) return false;
   if (maps.length > 0 && !areComparable(maps.map((map) => map.value))) return false;
   const shared = new Map<string, ListedValues[]>();

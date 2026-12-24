@@ -35,3 +35,21 @@ describe("compares nested unions whose members share types without walking each 
     expect(areComparable([strings, getNested(getPrimitives(["1"]))])).toBe(false);
   });
 });
+
+it("finds values that TLC can't compare inside one member of a union", () => {
+  const other = getTable(['"b"'], getPrimitives(["1"]));
+  const mixed = getTable(['"a"'], getUnionValues([getPrimitives(["1"]), getPrimitives(['"a"'])]));
+  const numbers = getTable(['"a"'], getPrimitives(["1", "2"]));
+  expect(areComparable([mixed, other])).toBe(false);
+  expect(areComparable([numbers, other])).toBe(true);
+});
+
+it("adds null to an object with a numeric and a named key", () => {
+  const values = getTable(["1", '"a"'], getPrimitives(["1"]));
+  expect(areComparable([getPrimitives(["Null"]), values])).toBe(true);
+});
+
+it("finds literals that TLC can't compare in one member", () => {
+  expect(areComparable([getPrimitives(['"a"', "1"])])).toBe(false);
+  expect(areComparable([getPrimitives(['"a"', '"b"', "Null"])])).toBe(true);
+});
