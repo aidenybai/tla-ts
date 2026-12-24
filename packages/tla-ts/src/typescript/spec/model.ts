@@ -21,7 +21,8 @@ import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
-import { compileToJsTla, type JsTlaSpec } from "./compile";
+import { compileToJsTla, getRuntimeAllGlobals, type JsTlaSpec } from "./compile";
+import { hasEvalOrFunctionCalls } from "./eval-code";
 import {
   ANY_TERM,
   frameModel,
@@ -31,6 +32,7 @@ import {
   SKIPPED_EXPORT,
   UNKNOWN_VALUES,
 } from "./frame";
+import { getFileGlobalUse, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
 import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
@@ -924,16 +926,12 @@ const planModel = (
   const text =
     compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
   const file = text === written ? parsed : parseFile(fileName, text);
-  const identifiers = new Set<string>();
-  const collect = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) identifiers.add(node.text);
-    ts.forEachChild(node, collect);
-  };
-  collect(file);
-  const hostGlobals = [
+  const hostGlobals = new Set([
     ...runtime.realm.scriptGlobals.map((global) => global.name),
     ...runtime.realm.moduleGlobals.map((global) => global.name),
-  ];
+  ]);
+  const allGlobals = getRuntimeAllGlobals(runtime);
+  const globalUse = getFileGlobalUse(file, (name) => allGlobals.has(name));
   const commonJs = getCommonJsExports(file);
   const moduleFormat = getModuleFormat(fileName, text, system);
   const isCommonJs =
@@ -959,7 +957,9 @@ const planModel = (
     (isModuleFormat &&
       (hasTopLevelAwait(file) ||
         findTimerValue(file) !== undefined ||
-        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+        [...hostGlobals].some((name) => name !== "process" && isNamingGlobal(globalUse, name)) ||
+        isReadingAnyGlobal(globalUse, () => false) ||
+        hasEvalOrFunctionCalls(file) ||
         isReadingImportMeta(file)));
   const today = frameModel(source, fileName, {
     library: options.library,

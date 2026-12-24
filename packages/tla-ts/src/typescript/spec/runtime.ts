@@ -560,6 +560,16 @@ const DEFINITIONS = [
       traps == AllowTraps(DefineTraps(construct.s, Val(handler), Val(trap), CommonJsTraps), Val(handler),
                           <<[trap |-> SV("construct"), method |-> "hostConstruct"], [trap |-> SV("get"), method |-> "hostGet"]>>)
   IN DefineHostWith([traps EXCEPT !.hostHandler = Val(handler)], Val(handler), properties)`,
+  // Node's setTimeout is enumerable, and the realm's isn't.
+  `DefineEveryGlobal(s, properties, order) ==
+  LET global == Intrinsic(s, "GlobalObject")
+      timer == OrdinaryGetOwnProperty(O(s, global), SV("setTimeout"))
+      listed == DefinePropertyOrThrow(s, global, SV("setTimeout"), DataDesc(timer.value, TRUE, TRUE, TRUE))
+      host == DefineHost(listed.s, properties)
+      keys == O(host.s, global).keys
+  IN IF IsAbrupt(host) THEN host
+     ELSE Ok(SetO(host.s, global, [O(host.s, global) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
+                                                                     SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), Empty)`,
   `DefineHostWith(s, handler, properties) ==
   IF properties = <<>> THEN Ok(s, Empty) ELSE
   LET p == Head(properties)
