@@ -427,6 +427,7 @@ RenameSlots(o, number, r) ==
                 [o.slots EXCEPT !.data.onFinally = RenameValue(@, number, r), !.data.c = RenameValue(@, number, r)]
            [] o.slots.id = AsyncFromSyncClose -> [o.slots EXCEPT !.data = RenameIterator(@, number, r)]
            [] OTHER -> o.slots
+    [] OTHER -> ModelStop("an object of class " \o o.class)
 RenameObject(o, number, r) ==
   [o EXCEPT !.proto = RenameMaybe(@, number, r),
             !.props = [b \in {c \in DOMAIN @ : DOMAIN @[c] # {}} |-> [k \in DOMAIN @[b] |-> RenameDescriptor(@[b][k], number, r)]],

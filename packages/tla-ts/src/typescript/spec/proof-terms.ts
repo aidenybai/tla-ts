@@ -487,7 +487,8 @@ export const nameHeapWrite = (
     getWrittenChange(operator, args, terms),
     terms,
   );
-  if (!terms.heaps.has(result)) terms.heaps.set(result, written);
+  const isNamed = written.isClosed || hasSymbols(terms.symbols, result);
+  if (isNamed && !terms.heaps.has(result)) terms.heaps.set(result, written);
   return written;
 };
 
@@ -750,7 +751,7 @@ export const addInstance = (
         body: substitute(familyState.body),
         value: inner,
         previous: familyState.previous,
-        isClosed: isOverClosed(familyState.previous) && !hasSymbols(terms.symbols, inner),
+        isClosed: familyState.isClosed,
         heaps,
       };
       terms.byValue.set(inner, state);
