@@ -5418,6 +5418,60 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs only the step that catches an error on JS.tla, as Node runs it", () => {
+    const source = `
+      let waiting: number[] = [];
+      let done: number[] = [];
+      let reason = "";
+      const complete = (id: number) => {
+        if (id > 2) throw new RangeError("too big");
+        done.push(id);
+      };
+      export const add = (id: 1 | 2 | 3) => {
+        if (waiting.length + done.length < 3) waiting.push(id);
+      };
+      export const finish = () => {
+        const id = waiting.shift();
+        if (id === undefined) return;
+        try {
+          complete(id);
+        } catch (error) {
+          reason = error instanceof RangeError ? (error as Error).message : "other";
+        }
+      };
+      export const isSmall = () => done.every((id) => id < 3);
+    `;
+    const checkInNode = async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      return [explored.status, explored.distinctStates, explored.generatedStates];
+    };
+
+    it("runs the other steps natively, with Node's states", async () => {
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("add(id) == model' \\in ApplyTo(Native");
+      expect(result.code).toContain("finish == model' \\in ApplyTo(Step");
+      expectCounts(result).toEqual(await checkInNode());
+    });
+
+    it("tells a caught step whose changes get lost", async () => {
+      const result = await checkModel(source, "spec.ts", "canonical", [
+        "StepEnd(s) == LowerModel(s)",
+        'StepEnd(s) == [LowerModel(s) EXCEPT !.done = [type |-> "larray", elems |-> <<>>]]',
+      ]);
+      expect(result.message).toBeUndefined();
+      expectCounts(result).not.toEqual(await checkInNode());
+    });
+
+    it("stops at an error that a variable keeps", async () => {
+      const kept = source
+        .replace('reason = ""', "reason: unknown = null")
+        .replace(/reason = error instanceof .*/, "reason = error;");
+      const result = await checkModel(kept, "spec.ts", "canonical");
+      expect(result.message).toContain("tla-ts can't keep an object of class error");
+    });
+  });
+
   describe("lowers a model whose starting values come from its functions, as Node starts it", () => {
     it("starts from the board that a function makes and from what another variable holds", async () => {
       const source = `
