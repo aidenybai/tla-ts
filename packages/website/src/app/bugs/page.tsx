@@ -50,8 +50,7 @@ const Page = (props: PageProps) => {
               </Docs.Title>
               <Docs.Summary>
                 <p className="text-pretty">
-                  {bugsHead.summary} Help find more with your coding agent, and get credit for each
-                  one.
+                  {bugsHead.summary} Help find more with your coding agent and get credit.
                 </p>
               </Docs.Summary>
             </div>
