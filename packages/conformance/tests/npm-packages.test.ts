@@ -30,10 +30,16 @@ afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 describe.concurrent("npm packages", () => {
   it.each([
     ["date-fns-months.ts", 10],
+    ["decimal-total.ts", 20],
+    ["eventemitter3-once.ts", 6],
     ["immer-patches.ts", 42],
     ["lodash-camel-case.ts", 5],
     ["lodash-merge.ts", 34],
     ["lodash-sets.ts", 150],
+    ["luxon-months.ts", 32],
+    ["path-to-regexp-routes.ts", 36],
+    ["semver-releases.ts", 27],
+    ["superjson-map.ts", 13],
     ["zod-parse.ts", 18],
     ["zustand-store.ts", 68],
     ["zustand-volume.ts", 23],
@@ -47,6 +53,8 @@ describe.concurrent("npm packages", () => {
   it.each([
     ["date-fns-round-trip.ts", ["setDay(31)"], "doesSubtractingUndoAdding"],
     ["lodash-union-objects.ts", ["addUser(1)", "addUser(1)"], "isEveryUserUnique"],
+    ["path-to-regexp-slash.ts", ['visit("/users/ada/")'], "isPathCanonical"],
+    ["semver-prerelease.ts", ['install("2.0.0-beta.1")'], "isEveryNewVersionAllowed"],
     ["zod-coerce-boolean.ts", ['readFlag("false")'], "isEnabledOnlyByTrue"],
     ["zustand-nested-state.ts", ['setColor("red")'], "isSizeKept"],
   ])("finds the steps that break %s, as Node does", async (file, steps, invariant) => {
@@ -77,9 +85,19 @@ describe.concurrent("npm packages", () => {
   });
 
   it.each([
+    ["ajv-reading.ts", 30],
+    ["cron-parser-quarters.ts", 22],
     ["date-fns-units.ts", 49],
+    ["decimal-total.ts", 22],
+    ["eventemitter3-once.ts", 39],
     ["immer-stock.ts", 58],
     ["lodash-clamp.ts", 39],
+    ["luxon-months.ts", 22],
+    ["path-to-regexp-routes.ts", 49],
+    ["qs-filters.ts", 22],
+    ["semver-releases.ts", 22],
+    ["superjson-map.ts", 22],
+    ["uuid-ids.ts", 76],
     ["zod-order.ts", 30],
     ["zustand-ledger.ts", 58],
     ["zustand-volume.ts", 31],
@@ -95,6 +113,15 @@ describe.concurrent("npm packages", () => {
       "isEveryMemberPositive(-3)",
       "(\\A value \\in Int : isEveryMemberPositive(value))'",
     ],
+    ["path-to-regexp-slash.ts", 'visit("/users/ada/")', "isPathCanonical()", "isPathCanonical'"],
+    ["qs-empty-list.ts", "removeTag()", "isListKept()", "isListKept'"],
+    [
+      "semver-prerelease.ts",
+      'install("2.0.0-beta.1")',
+      "isEveryNewVersionAllowed()",
+      "isEveryNewVersionAllowed'",
+    ],
+    ["uuid-time-order.ts", "createNext()", "isSortedByTime()", "isSortedByTime'"],
   ])(
     "leaves the step that breaks %s unproved, as Node does",
     async (file, step, invariant, goal) => {
