@@ -591,7 +591,7 @@ const getRoot = (node: ts.Expression): ts.Expression =>
     ? getRoot(node.expression)
     : node;
 
-const getWritten = (node: ts.Node) => {
+export const getWritten = (node: ts.Node) => {
   if (
     isBinaryExpression(node) &&
     node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
