@@ -1655,6 +1655,12 @@ const hasRequireSyntax = (sourceFile: ts.SourceFile) =>
       (isExportAssignment(statement) && statement.isExportEquals === true),
   );
 
+const DECORATOR_TEXT =
+  /^(?!\s*(?:\/\/(?!.*\*\/)|\*(?!\/|.*(?:\*\/|[(,]\s*@))|\/\*(?:(?!\*\/).)*(?:\*\/\s*)?$))(?:.*[^'"`])?@/m;
+
+const hasDecorator = (node: ts.Node): boolean =>
+  isDecorator(node) || (ts.forEachChild(node, hasDecorator) ?? false);
+
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
@@ -1671,32 +1677,48 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
     (options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2022;
   const hasAssignedField =
     !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
-  if (!isElidable && !hasAssignedField && options.erasableSyntaxOnly === true) return text;
+  const isDecorated =
+    /\bclass\b/.test(text) && DECORATOR_TEXT.test(text) && hasDecorator(getParsed());
+  const isCompiled = hasAssignedField || isDecorated;
+  if (!isElidable && !isCompiled && options.erasableSyntaxOnly === true) return text;
   const isStrippable = !NON_ERASABLE_TEXT.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
-  if (isStrippable && !isElidable && !hasAssignedField) return text;
+  if (isStrippable && !isElidable && !isCompiled) return text;
+  const getModule = () =>
+    isWritingEsModules(options) && !hasRequireSyntax(getParsed())
+      ? ts.ModuleKind.ESNext
+      : ts.ModuleKind.Preserve;
+  const isWritingMetadata =
+    isDecorated &&
+    options.experimentalDecorators === true &&
+    options.emitDecoratorMetadata === true;
   if (
     options.isolatedModules !== true &&
     options.verbatimModuleSyntax !== true &&
-    hasCrossFileExport(getParsed())
+    (isWritingMetadata || hasCrossFileExport(getParsed()))
   ) {
-    return emitInProject(path, options, system);
+    return emitInProject(
+      path,
+      isWritingMetadata ? { ...options, module: getModule() } : options,
+      system,
+    );
   }
-  return isStrippable && !hasAssignedField && !isElided(getParsed(), path, text)
+  return isStrippable && !isCompiled && !isElided(getParsed(), path, text)
     ? text
     : emit(
         path,
         text,
         {
-          target: ts.ScriptTarget.ESNext,
-          module:
-            isWritingEsModules(options) && !hasRequireSyntax(getParsed())
-              ? ts.ModuleKind.ESNext
-              : ts.ModuleKind.Preserve,
+          target:
+            isDecorated && options.target !== ts.ScriptTarget.ESNext
+              ? ts.ScriptTarget.LatestStandard
+              : ts.ScriptTarget.ESNext,
+          module: getModule(),
           verbatimModuleSyntax: options.verbatimModuleSyntax,
           useDefineForClassFields: isDefiningFields,
           experimentalDecorators: options.experimentalDecorators,
+          emitDecoratorMetadata: options.emitDecoratorMetadata,
         },
         system,
       );
