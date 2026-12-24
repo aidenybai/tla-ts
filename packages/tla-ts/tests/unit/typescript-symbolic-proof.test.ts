@@ -1130,6 +1130,13 @@ export const isPositive = () => count < 1 || (!isSame(count, 0) && !isSame(-0, c
     expect(source).toContain("isPositive ==\n  count < 1 \\/ count # 0\n");
   });
 
+  it("compares a known number with the state by Object.is", () => {
+    const source = compileProgram(
+      `${COUNTER}export const isStarted = () => !Object.is(0, count);\n`,
+    );
+    expect(source).toContain("isStarted(isNegativeZero) ==\n  count # 0 \\/ isNegativeZero\n");
+  });
+
   it("makes an invariant that throws false", () => {
     const source = compileProgram(`${COUNTER}export const isCounted = (): boolean => {
   if (count < 0) throw new RangeError("negative");
