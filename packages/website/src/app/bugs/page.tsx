@@ -6,6 +6,7 @@ import { Article } from "@/components/article";
 import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
+import { BugGuide } from "@/components/bug-guide";
 import { BugIndex } from "@/components/bug-index";
 import { BugSource } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
@@ -62,6 +63,7 @@ const Page = (props: PageProps) => {
               <p>{bugsHead.summary}</p>
             </Docs.Summary>
             <Docs.Body>
+              <BugGuide />
               <BugIndex.Root bugs={listings}>
                 <BugIndex.Map />
                 <div className="@container">
