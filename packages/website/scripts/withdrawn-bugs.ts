@@ -691,6 +691,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "node-fetch-request-redirect",
   "notepack-encode-large-integer-zero",
   "npm-package-arg-scp-name",
+  "number-precision",
   "numbro-thousands-exponent",
   "nunjucks-loader-sibling",
   "nunjucks-urlize-escape",
