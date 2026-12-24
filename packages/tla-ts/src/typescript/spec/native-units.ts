@@ -3,6 +3,7 @@ import { hasModifier } from "../context";
 import { getAssignedTarget } from "../early-errors";
 import { parseFile } from "../program";
 import type { ProgramSystem } from "../system";
+import { getWritten, getWrittenRoots } from "./frame";
 import { createModuleResolver } from "./resolve";
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
@@ -22,7 +23,7 @@ interface ImportedName {
 interface UnitFile {
   unit: NativeUnit;
   source: ts.SourceFile;
-  variables: ReadonlySet<string>;
+  names: ReadonlySet<string>;
   imports: ReadonlyMap<string, ImportedName>;
   exports: ReadonlyMap<string, string>;
   forwarded: ReadonlyMap<string, ImportedName>;
@@ -75,14 +76,14 @@ const getFileNames = (file: ts.SourceFile) => {
 };
 
 const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
-  const names = getFileNames(file);
+  const { declared, written } = getFileNames(file);
   const functions = new Map<string, FunctionNode>();
   const constants = new Map<string, ts.Expression>();
   const imports = new Map<string, ImportedName>();
   const exports = new Map<string, string>();
   const forwarded = new Map<string, ImportedName>();
   const stars: ts.StringLiteralLike[] = [];
-  const variables = new Set<string>();
+  const names = new Set<string>();
   for (const statement of file.statements) {
     const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
     if (ts.isImportDeclaration(statement) && ts.isStringLiteralLike(statement.moduleSpecifier)) {
@@ -112,7 +113,8 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
     }
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
       if (statement.body === undefined) continue;
-      if (isEntry || !names.written.has(statement.name.text)) {
+      names.add(statement.name.text);
+      if (isEntry || !written.has(statement.name.text)) {
         functions.set(statement.name.text, statement);
       }
       if (isExported && !hasModifier(statement, ts.SyntaxKind.DefaultKeyword)) {
@@ -125,7 +127,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
       if (!ts.isIdentifier(declaration.name)) continue;
       const name = declaration.name.text;
       const initializer = declaration.initializer;
-      if (!isConst) variables.add(name);
+      names.add(name);
       if (isExported) exports.set(name, name);
       if (initializer === undefined || !(isConst || isEntry)) continue;
       if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) {
@@ -136,9 +138,9 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
     }
   }
   return {
-    unit: { functions, constants, declared: names.declared, isEntry },
+    unit: { functions, constants, declared, isEntry },
     source: file,
-    variables,
+    names,
     imports,
     exports,
     forwarded,
@@ -233,10 +235,13 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     };
     const visit = (node: ts.Node) => {
       const file = getFile(node);
-      const target = getAssignedTarget(node);
-      if (target !== undefined && file !== entryFile && ts.isIdentifier(target)) {
-        isChanging ||= file.variables.has(target.text);
+      const target = getAssignedTarget(node) ?? getWritten(node);
+      if (target !== undefined && file !== entryFile && !ts.isVariableDeclarationList(target)) {
+        isChanging ||= getWrittenRoots(target).some(
+          (root) => ts.isIdentifier(root) && file.names.has(root.text),
+        );
       }
+      isChanging ||= ts.isIdentifier(node) && node.text === "eval" && file !== entryFile;
       if (ts.isIdentifier(node) && isReference(node)) reach(findLocal(file, node.text, new Set()));
       if (ts.isStatement(node)) {
         const specifier = getRuntimeSpecifier(node);
