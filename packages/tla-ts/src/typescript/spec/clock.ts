@@ -8,11 +8,14 @@ import {
 
 export const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, whose time each run reads anew")`;
 
+export const CLOCK_FORK_STOP =
+  "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step or a load, which alone take each way";
+
 const MOST_CLOCK_FORKS = 16;
 
 const DEFINITIONS = String.raw`ClockStop == ${CLOCK_STOP}
-ClockForkStop == Assert(FALSE, "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way")
-ClockForksStop == Assert(FALSE, "tla-ts can't take each way of a step whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times")
+ClockForkStop == Assert(FALSE, "${CLOCK_FORK_STOP}")
+ClockForksStop == Assert(FALSE, "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times")
 ClockRangeStop == Assert(FALSE, "tla-ts can't bound how Node rounds a sum of a time the host's clock gives beyond 2^45 ms")
 ClockLostStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to the times it adds")
 ClockBlindStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to a time other than 0 where the comparison changes what the step does")

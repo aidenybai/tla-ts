@@ -334,6 +334,32 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("starts a model each way a comparison of the host's times goes as it loads", () => {
+    const getSource = (excluded: number) => `
+      let last = 0;
+      let way = 0;
+      let turns = 0;
+      const load = () => {
+        const stamp = Date.now();
+        way = 16 - (stamp - last) > 0 ? 1 : 2;
+        last = stamp;
+      };
+      load();
+      export const turn = () => {
+        turns = (turns + 1) % 3;
+      };
+      export const isOther = () => way !== ${excluded};
+    `;
+
+    it("starts once for each way", async () => {
+      expectCounts(await checkModel(getSource(0))).toEqual(["success", 6, 8]);
+    });
+
+    it.each([1, 2])("rejects an invariant that way %i breaks", async (way) => {
+      expect((await checkModel(getSource(way))).status).toBe("invariant-violation");
+    });
+  });
+
   describe("calls an export that a call builds, by its inferred type's signature", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-built-exports-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
