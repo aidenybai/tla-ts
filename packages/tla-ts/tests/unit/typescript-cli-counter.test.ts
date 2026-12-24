@@ -9,7 +9,7 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const check = (source: string, workers: number) => {
   writeFileSync(join(directory, "spec.ts"), source);
-  const result = runCli(directory, ["-workers", String(workers), "spec.ts"]);
+  const result = runCli(directory, ["-strictThrows", "-workers", String(workers), "spec.ts"]);
   return {
     status: result.status,
     stderr: result.stderr,
