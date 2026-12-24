@@ -177,16 +177,16 @@ const getUnknownState = (state: Value[], counter: Counter): Value[] => {
   );
   const counted = getAt(state[counter.variable], counter.path);
   if (counted === undefined) throw UNPROVED;
-  const start = getOffset(counted);
-  if (start === undefined) {
+  const counterOffset = getOffset(counted);
+  if (counterOffset === undefined) {
     if (copies.length > 0 || getInteger(counted) === undefined) throw UNPROVED;
     return replaceAt(state, counter.variable, counter.path, createCount(0));
   }
-  if (start === 0) return state;
-  // A copy keeps its distance from the counter, so two equal copies and two different ones are never the same state.
+  if (counterOffset === 0) return state;
   return copies.reduce((moved, copy) => {
-    const offset = getOffset(getAt(state[copy.variable], copy.path) ?? 0) ?? 0;
-    return replaceAt(moved, copy.variable, copy.path, createCount(offset - start));
+    const copyOffset = getOffset(getAt(state[copy.variable], copy.path) ?? 0) ?? 0;
+    const distanceFromCounter = copyOffset - counterOffset;
+    return replaceAt(moved, copy.variable, copy.path, createCount(distanceFromCounter));
   }, state);
 };
 
