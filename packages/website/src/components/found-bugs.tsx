@@ -138,13 +138,17 @@ export const FoundBugs = () => (
 
 interface BugMapFrameProps {
   ref?: Ref<HTMLElement>;
+  className?: string;
   children: ReactNode;
 }
 
 export const BugMapFrame = (props: BugMapFrameProps) => (
   <figure
     ref={props.ref}
-    className="relative ml-[calc(50%-min(50vw,430px))] flex h-[min(65vw+2rem,clamp(25rem,60svh,37rem))] w-[min(100vw,860px)] flex-col font-sans text-sm"
+    className={cn(
+      "relative ml-[calc(50%-min(50vw,430px))] flex h-[min(65vw+2rem,clamp(25rem,60svh,37rem))] w-[min(100vw,860px)] flex-col font-sans text-sm",
+      props.className,
+    )}
   >
     {props.children}
   </figure>

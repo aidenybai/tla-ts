@@ -61,7 +61,7 @@ const BugIndexSearch = () => {
 const BugIndexMap = () => {
   const index = bugIndexContext.useParts();
   return (
-    <BugMapFrame>
+    <BugMapFrame className="lg:sticky lg:top-0 lg:z-40 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:ml-0 lg:h-svh lg:w-full">
       {index.matches.length ? (
         <BugMap matches={index.matches} />
       ) : (

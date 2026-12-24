@@ -811,7 +811,7 @@ const PAGE_SUMMARY = "%PAGE_SUMMARY%";
 const PAGE_PATH = "%PAGE_PATH%";
 const BUGS_HEAD = {
   title: "Bugs found",
-  summary: "An open index of bugs that TLA-ts found in JavaScript and TypeScript projects.",
+  summary: "An open index of JavaScript and TypeScript bugs found by TLA-ts.",
 };
 
 const escapeHtml = (text: string) =>
