@@ -24,6 +24,7 @@ interface UnitFile {
   unit: NativeUnit;
   source: ts.SourceFile;
   names: ReadonlySet<string>;
+  functionNames: ReadonlySet<string>;
   imports: ReadonlyMap<string, ImportedName>;
   exports: ReadonlyMap<string, string>;
   forwarded: ReadonlyMap<string, ImportedName>;
@@ -84,6 +85,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
   const forwarded = new Map<string, ImportedName>();
   const stars: ts.StringLiteralLike[] = [];
   const names = new Set<string>();
+  const functionNames = new Set<string>();
   for (const statement of file.statements) {
     const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
     if (ts.isImportDeclaration(statement) && ts.isStringLiteralLike(statement.moduleSpecifier)) {
@@ -114,6 +116,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
       if (statement.body === undefined) continue;
       names.add(statement.name.text);
+      functionNames.add(statement.name.text);
       if (isEntry || !fileNames.written.has(statement.name.text)) {
         functions.set(statement.name.text, statement);
       }
@@ -144,6 +147,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
     unit: { functions, constants, declared: fileNames.declared, isEntry },
     source: file,
     names,
+    functionNames,
     imports,
     exports,
     forwarded,
@@ -237,12 +241,13 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
       reached.add(node);
       pending.push(node);
     };
-    const visit = (node: ts.Node) => {
+    const visit = (node: ts.Node, isLoading: boolean) => {
       const file = getFile(node);
       const target = getAssignedTarget(node) ?? getWritten(node);
       if (target !== undefined && file !== entryFile && !ts.isVariableDeclarationList(target)) {
         isChanging ||= getWrittenRoots(target).some(
-          (root) => ts.isIdentifier(root) && file.names.has(root.text),
+          (root) =>
+            ts.isIdentifier(root) && (isLoading ? file.functionNames : file.names).has(root.text),
         );
       }
       isChanging ||= ts.isIdentifier(node) && node.text === "eval" && file !== entryFile;
@@ -254,10 +259,10 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
       ts.forEachChild(node, (child) => {
         const isUnreached =
           file !== entryFile && [...file.unit.functions.values()].some((inner) => inner === child);
-        if (!isUnreached) visit(child);
+        if (!isUnreached) visit(child, isLoading && !ts.isFunctionLike(child));
       });
     };
-    for (const node of pending) visit(node);
+    for (const node of pending) visit(node, ts.isSourceFile(node));
     return isChanging;
   };
   return {

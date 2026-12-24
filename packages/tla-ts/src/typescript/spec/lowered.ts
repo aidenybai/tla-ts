@@ -141,6 +141,7 @@ const TLA_WORDS = new Set(
 );
 
 const HEAP_NAMES = new Set([
+  "Proxy",
   "Error",
   "AggregateError",
   "EvalError",
@@ -307,6 +308,10 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     ts.isCatchClause(node) ||
     ts.isRegularExpressionLiteral(node) ||
     (ts.isIdentifier(node) && HEAP_NAMES.has(node.text) && !isThrown(node)) ||
+    (ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      imported.has(node.expression.text) &&
+      !isThrown(node.expression)) ||
     (forEachChild(node, isUsingHeap) ?? false);
   if (isUsingHeap(file)) return undefined;
   const isCalled = (node: ts.Node) =>
@@ -373,7 +378,11 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
                   ? ts.isPropertyAccessExpression(node.expression) &&
                     ELEMENT_METHODS.has(node.expression.name.text) &&
                     isSharing(node.expression.expression)
-                  : ts.isIdentifier(node) && names.has(node.text) && !primitives.has(node.text);
+                  : ts.isNewExpression(node)
+                    ? (node.arguments ?? []).some(
+                        (argument) => ts.isArrayLiteralExpression(argument) && isSharing(argument),
+                      )
+                    : ts.isIdentifier(node) && names.has(node.text) && !primitives.has(node.text);
   const isReadingSymbol = (node: ts.Node): boolean =>
     (ts.isIdentifier(node) && node.text === "Symbol") ||
     (forEachChild(node, isReadingSymbol) ?? false);
@@ -413,12 +422,20 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
                     node.expression.expression.text === "Object" &&
                     HEAP_OBJECT_CALLS.has(node.expression.name.text)
                   : ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+  const isGenerator = (body: ts.Node) => {
+    const node = ts.isVariableDeclaration(body) ? body.initializer : body;
+    return (
+      node !== undefined &&
+      (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) &&
+      node.asteriskToken !== undefined
+    );
+  };
   const made = new Set<ts.Node>();
   const isMakingFunctions = (node: ts.Node): boolean => {
     const body = ts.isIdentifier(node) && isCalled(node) ? bodies.get(node.text) : undefined;
     if (body !== undefined && !made.has(body)) {
       made.add(body);
-      if (isHoldingFunctions(body)) return true;
+      if (isGenerator(body) || isHoldingFunctions(body)) return true;
     }
     return forEachChild(node, isMakingFunctions) ?? false;
   };
