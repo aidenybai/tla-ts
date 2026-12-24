@@ -333,6 +333,7 @@ NodeRunTask(s, task) ==
     [] task.kind = "stream" -> NodeRunStream(s, task.handle)
     [] task.kind = "tls" -> NodeTlsLater(s, task)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
+    [] task.kind = "zlib" -> NodeRunZlib(s, task)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)
     [] task.kind = "woken" -> NodeRunWoken(s, task)
     [] task.kind = "cpuUsage" -> NodeTellUsage(s, task.taker)

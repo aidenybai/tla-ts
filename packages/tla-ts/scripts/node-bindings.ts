@@ -10,6 +10,7 @@ export type BindingNode =
   | { kind: "symbol"; text: string }
   | { kind: "bigint"; text: string }
   | { kind: "undefined" }
+  | { kind: "infinity" }
   | { kind: "value"; value: string | number | boolean | null }
   | { kind: "array"; items: BindingNode[] }
   | { kind: "map"; entries: [BindingNode, BindingNode][] }
@@ -26,5 +27,7 @@ export interface NodeInventory {
   platform: string;
   /** What the functions of the bindings that take nothing and always return the same answer with. */
   results: Record<string, BindingNode>;
+  /** The members of bindings and their objects that can't be written, by path, and whether they can be configured. */
+  readOnly: Record<string, boolean>;
   bindings: Record<string, Record<string, BindingNode>>;
 }

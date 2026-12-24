@@ -27,14 +27,16 @@ NodeMake(s, family, path, key, shape) ==
     [] shape.k = "own" -> NodeOwnValue(s, shape.name)
     [] shape.k = "class" -> NodeClass(s, family, path, key, shape)
     [] OTHER -> LET made == NodeMembers(s, family, "", shape.members) IN
-                Alloc(made.s, WithDataProps(MakeObject(IF shape.isBare THEN Null ELSE Intrinsic(s, "ObjectPrototype"), "ordinary", [none |-> TRUE]), made.pairs))
+                Alloc(made.s, WebFold(NodeGiveMember, MakeObject(IF shape.isBare THEN Null ELSE Intrinsic(s, "ObjectPrototype"), "ordinary", [none |-> TRUE]), made.pairs))
+\* A member that can't be written has a third part, whether it can be configured.
+NodeGiveMember(o, pair) == PutProp(o, pair[1], IF Len(pair) = 2 THEN DataDesc(pair[2], TRUE, TRUE, TRUE) ELSE DataDesc(pair[2], FALSE, TRUE, pair[3]))
 NodeItems(s, family, path, items) ==
   LET Step(got, item) == LET made == NodeMake(got.s, family, path, EmptyStr, item) IN [s |-> made.s, list |-> Append(got.list, made.v)]
   IN WebFold(Step, [s |-> s, list |-> <<>>], items)
 NodeMembers(s, family, prefix, members) ==
   LET Step(got, member) ==
         LET made == NodeMake(got.s, family, prefix \o NodeNameOf(member[1]), member[1], member[2])
-        IN [s |-> made.s, pairs |-> Append(got.pairs, <<member[1], made.v>>)]
+        IN [s |-> made.s, pairs |-> Append(got.pairs, [member EXCEPT ![2] = made.v])]
   IN WebFold(Step, [s |-> s, pairs |-> <<>>], members)
 NodeNameOf(key) == WebText(key.value)
 NodeFunction(s, id, key, length) == LET made == CreateBuiltinFunction(s, id, length, key.value, Empty) IN [s |-> made.s, v |-> Val(made)]

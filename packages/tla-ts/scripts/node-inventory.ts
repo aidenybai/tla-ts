@@ -152,6 +152,7 @@ const readNode = (path: string, value: unknown, seen: ReadonlySet<object>): Bind
   if (typeof value === "symbol") return { kind: "symbol", text: value.description ?? "" };
   if (typeof value === "bigint") return { kind: "bigint", text: String(value) };
   if (value === undefined) return { kind: "undefined" };
+  if (value === Infinity) return { kind: "infinity" };
   if (typeof value !== "object" || value === null) {
     return { kind: "value", value: value === null ? null : Object(value).valueOf() };
   }
@@ -182,6 +183,17 @@ const readNode = (path: string, value: unknown, seen: ReadonlySet<object>): Bind
     members: readMembers(path, value, inner),
   };
 };
+
+const getReadOnly = (path: string, value: object): [string, boolean][] =>
+  Object.entries(Object.getOwnPropertyDescriptors(value)).flatMap((entry) => {
+    const member = `${path}.${entry[0]}`;
+    const inner: unknown = entry[1].value;
+    const isBare =
+      !types.isProxy(inner) && Object.prototype.toString.call(inner) === "[object Object]";
+    const ownFlag: [string, boolean][] =
+      entry[1].writable === false ? [[member, entry[1].configurable === true]] : [];
+    return isBare ? [...ownFlag, ...getReadOnly(member, Object(inner))] : ownFlag;
+  });
 
 const VARIABLES = Object.entries(process.config.variables).filter(
   (entry) => !/\/|_sources$/.test(JSON.stringify(entry)),
@@ -314,6 +326,9 @@ writeFileSync(
           new Set(),
         ),
       },
+      readOnly: Object.fromEntries(
+        BINDINGS.flatMap((name) => getReadOnly(name, internalBinding(name))),
+      ),
       bindings: {
         ...Object.fromEntries(
           BINDINGS.map((name) => {

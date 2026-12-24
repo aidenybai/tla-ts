@@ -46,6 +46,14 @@ const getValue = (value: string | number | boolean | null) => {
     : `Num(StrToNum(${getUnits(String(value))}))`;
 };
 
+const readOnly = new Map(
+  Object.entries(inventory.readOnly).map((entry) => [entry[0].replaceAll(".", "_"), entry[1]]),
+);
+const getFlag = (path: string) => {
+  const isConfigurable = readOnly.get(path);
+  return isConfigurable === undefined ? "" : `, ${isConfigurable ? "TRUE" : "FALSE"}`;
+};
+
 const getMembers = (path: string, members: Record<string, BindingNode>) =>
   `<<${Object.entries(members)
     .map(
@@ -54,7 +62,7 @@ const getMembers = (path: string, members: Record<string, BindingNode>) =>
           entry[1].kind === "symbol" && !implemented.has(`NodeValue_${path}_${entry[0]}`)
             ? `[k |-> "symbol", name |-> "${entry[0]}"]`
             : getShape(`${path}_${entry[0]}`, entry[1])
-        }>>`,
+        }${getFlag(`${path}_${entry[0]}`)}>>`,
     )
     .join(", ")}>>`;
 
@@ -71,6 +79,8 @@ const getShape = (path: string, node: BindingNode): string => {
       throw new SpecificationError(`${path} is a symbol outside an object`);
     case "value":
       return `[k |-> "value", v |-> ${getValue(node.value)}]`;
+    case "infinity":
+      return `[k |-> "value", v |-> Num(PosInf)]`;
     case "bigint":
       return `[k |-> "value", v |-> StringToBigInt(N("${node.text}"))]`;
     case "undefined":

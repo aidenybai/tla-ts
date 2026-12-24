@@ -1,14 +1,23 @@
 import { createCipheriv, createECDH, createHash, pbkdf2Sync, scryptSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  brotliCompressSync,
+  brotliDecompressSync,
+  deflateRawSync,
+  deflateSync,
+  gzipSync,
+  zstdCompressSync,
+  zstdDecompressSync,
+} from "node:zlib";
 import { describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
 import { natives } from "../../src/js-tla-native";
 import { foldNames } from "../../src/typescript/spec/library";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../../ecmascript");
-const DEFINITION_RE = /^(?=[A-Z]\w*(?:\([^=\n]*\))? *==)/m;
-const HEAD_RE = /^([A-Z]\w*)(\((?:[^()]|\([^()]*\))*\))?/;
+const DEFINITION_RE = /^(?=(?:[A-Z]\w*(?:\([^=\n]*\))?|x \\o\w+ y) *==)/m;
+const HEAD_RE = /^(?:x (?=\\))?([A-Z]\w*|\\o\w+)(\((?:[^()]|\([^()]*\))*\))?/;
 const PARAMETER_RE = /\w+(\([^()]*\))?/g;
 
 const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, name), "utf8");
@@ -38,7 +47,7 @@ const getNames = (text: string) =>
   text
     .replaceAll(/"[^"]*"/g, "")
     .replaceAll(/\\\*.*$/gm, "")
-    .match(/\b[A-Z]\w*/g) ?? [];
+    .match(/\b[A-Z]\w*|\\o(?:plus|minus|times|slash)\b/g) ?? [];
 
 const getUsedDefinitions = (text: string, used = new Set<string>()): string[] =>
   getNames(text).flatMap((name) => {
@@ -51,7 +60,7 @@ const getUsedDefinitions = (text: string, used = new Set<string>()): string[] =>
 const getDeclaration = (text: string) => {
   const head = HEAD_RE.exec(text);
   const parameters = head?.[2];
-  return parameters?.includes("(_") === true
+  return text.startsWith("x ") || parameters?.includes("(_") === true
     ? ""
     : `RECURSIVE ${head?.[1]}${parameters?.replaceAll(PARAMETER_RE, "_") ?? ""}\n`;
 };
@@ -467,5 +476,85 @@ describe("the operators of Node's crypto binding", () => {
       true,
     );
     expect(results).toEqual([[...Buffer.from(kind.text)]]);
+  });
+});
+
+const STREAM_TEXT = Buffer.from("A stream of text, a stream of words, and a stream of text again.");
+const LONG_TEXT = Buffer.from(
+  Array.from({ length: 90 }, (_value, index) => `${index * index} words of text. `).join(""),
+);
+const DAMAGED_FRAME =
+  "KLUv/WAsAG0HAKaQNCQwrzYHoM8ntFpIH5NUSxOxZf0VpDYhanz5yFGkDuwSlFQQfAIsACYAKQDQn4UD1MOWjDJehXRJSR0WWOCld6H3Qf3RBO+y0927SVLmVUAmBAgRiIEblYm28HmP7C3J7vjU+1VF5n1/TO0uChlS41cR44bB1P7uuWHqb0UBhrib/LTlZx3dYPRpifFxYvXGYUkd5NcuTfPlqsRqFdFq6ZBOfXxuVAKOY8YzuYtV9wVGg8MDABF+JhWm9QOlHm5ZcTIsHilSLKfYcXyHJYkk1E53KwgAWE1aaLiSCY2a+AEDgD786Jg42g5UFA==";
+
+const getStart = (mode: string, params: string) =>
+  `[mode |-> "${mode}", isUnzip |-> FALSE, params |-> ${params}, pledged |-> Absent, level |-> 6, bits |-> 15, memory |-> 8, strategy |-> 0, rejects |-> FALSE, dictionary |-> <<>>, stream |-> Absent, error |-> 0, flush |-> 0, isComplete |-> TRUE, hasOutput |-> FALSE, sniffed |-> 0, out |-> <<>>, left |-> 0, room |-> 0]`;
+
+const runStream = async (mode: string, octets: Uint8Array, finish: number, params = "<<>>") => {
+  const lists = await evaluate(
+    [
+      `ZlibWork(${getStart(mode, params)}, ${getSequence(octets)}, 4000, ${finish}).out`,
+      `LET fault == ZlibFault(ZlibWork(${getStart(mode, params)}, ${getSequence(octets)}, 4000, ${finish})) IN IF fault = Absent THEN 0 ELSE fault.number`,
+    ],
+    false,
+    "ESNode",
+  );
+  return { out: Buffer.from(lists[0]), fault: lists[1][0] };
+};
+
+describe("the compression streams of Node", () => {
+  it.each([
+    {
+      mode: "deflate raw",
+      finish: 4,
+      params: "<<>>",
+      wanted: "c1QoLilKTcxVyE9TKEmtKNFRSEQSKc8vSinWUUjMS0ERBilUSExPzMzTAwA=",
+    },
+    {
+      mode: "gzip",
+      finish: 4,
+      params: "<<>>",
+      wanted:
+        "H4sIAAAAAAAAE3NUKC4pSk3MVchPUyhJrSjRUUhEEinPL0op1lFIzEtBEQYpVEhMT8zM0wMAdR+jfUAAAAA=",
+    },
+    {
+      mode: "brotli encode",
+      finish: 2,
+      params: "1 :> 3",
+      wanted: "Gz8AAEDdlurox9BNcfArBn/QgaZAQUFVVHV2XJ3gRg0ovgzU+Or4NTC9pPgCJ1c2",
+    },
+  ])("write the octets that Node does for $mode", async (kind) => {
+    const did = await runStream(kind.mode, STREAM_TEXT, kind.finish, kind.params);
+    expect(did.out.toString("base64")).toBe(kind.wanted);
+  });
+
+  it.each([
+    { mode: "inflate", finish: 4, octets: deflateSync(LONG_TEXT) },
+    { mode: "inflate raw", finish: 4, octets: deflateRawSync(LONG_TEXT, { level: 1 }) },
+    { mode: "gunzip", finish: 4, octets: gzipSync(LONG_TEXT) },
+    { mode: "brotli decode", finish: 2, octets: brotliCompressSync(LONG_TEXT) },
+    { mode: "zstd decompress", finish: 2, octets: zstdCompressSync(LONG_TEXT) },
+    {
+      mode: "zstd decompress",
+      finish: 2,
+      octets: zstdCompressSync(LONG_TEXT, { params: { 100: 19, 201: 1 } }),
+    },
+  ])("read what Node writes for $mode", async (kind) => {
+    const did = await runStream(kind.mode, kind.octets, kind.finish);
+    expect(did.out.toString()).toBe(LONG_TEXT.toString());
+  });
+
+  it.each([
+    { mode: "brotli encode", params: "1 :> 9", decode: brotliDecompressSync },
+    { mode: "zstd compress", params: "<<>>", decode: zstdDecompressSync },
+    { mode: "zstd compress", params: "(100 :> 19) @@ (201 :> 1)", decode: zstdDecompressSync },
+  ])("write what Node reads for $mode with $params", async (kind) => {
+    const did = await runStream(kind.mode, LONG_TEXT, 2, kind.params);
+    expect(did.out.length).toBeLessThan(LONG_TEXT.length / 2);
+    expect(kind.decode(did.out).toString()).toBe(LONG_TEXT.toString());
+  });
+
+  it("refuse a Zstandard stream that doesn't end with its last symbol", async () => {
+    const did = await runStream("zstd decompress", Buffer.from(DAMAGED_FRAME, "base64"), 2);
+    expect(did).toEqual({ out: Buffer.alloc(0), fault: 20 });
   });
 });
