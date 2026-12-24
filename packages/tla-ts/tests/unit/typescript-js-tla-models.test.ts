@@ -6899,7 +6899,7 @@ export const small = () => count < 2;
       export const spell = (text: "" | "abcabd" | "/a//b/") => {
         path = \`\${text.split("").length}/\${text.split("/").join("-")}/\${text.split("ab").join("+")}\`;
       };
-      export const isPath = () => path.split("/").length <= 3;
+      export const isPath = () => path.split("/").length <= 7;
     `;
 
     it.each([
