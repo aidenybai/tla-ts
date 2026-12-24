@@ -5174,6 +5174,80 @@ export const small = () => count < 2;
     });
   });
 
+  describe("changes an item that a function finds natively, as Node changes it", () => {
+    const source = `
+      interface Account { id: number; balance: number; notes: string[] }
+      let accounts: Account[] = [
+        { id: 1, balance: 2, notes: [] },
+        { id: 2, balance: 0, notes: [] },
+      ];
+      let seen = 0;
+      export const transfer = (from: 1 | 2, to: 1 | 2) => {
+        const source = accounts.find((account) => account.id === from);
+        const target = accounts.find((account) => account.id === to);
+        if (!source || !target || source.balance === 0) return;
+        source.balance -= 1;
+        target.balance += 1;
+        seen = source.balance * 10 + target.balance;
+      };
+      export const note = (index: 0 | 1) => {
+        const account = accounts[index];
+        if (account.notes.length < 2) account.notes.push("n" + index);
+        seen = account.notes.length;
+      };
+      export const audit = () => {
+        for (const account of accounts) {
+          if (account.notes.length === 0) continue;
+          account.notes = account.notes.slice(1);
+          seen = account.id;
+        }
+      };
+      export const swap = (id: 1 | 2) => {
+        const account = accounts.find((entry) => entry.id === id);
+        accounts = [accounts[1], accounts[0]];
+        if (account) account.notes = [];
+      };
+      export const isWhole = () => accounts[0].balance + accounts[1].balance === 2;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["a found item that is read from the start of the list", "ELSE LIndex(v, i)", "ELSE v.elems[1]"],
+      ["a search that gives the first index", "LBail ELSE IntV(i - 1)", "LBail ELSE IntV(0)"],
+      ["an index that gives the first item", "v.elems[i.value.i + 1]", "v.elems[1]"],
+    ])("tells %s", async (_name, from, to) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("stops at the TypeError that Node throws when it finds nothing", async () => {
+      const missing = `
+        let items = [{ id: 1, count: 0 }];
+        export const add = (id: 1 | 2) => {
+          const item = items.find((entry) => entry.id === id)!;
+          item.count = 1;
+        };
+        export const isWhole = () => items.length === 1;
+      `;
+      expect((await exploreInNode(missing, "spec.ts")).status).toBe("error");
+      const heap = await checkModel(missing, "spec.ts", "raw");
+      expect(heap.message).toContain("add throws: ");
+      expect(await checkModel(missing, "spec.ts", "native")).toMatchObject({
+        status: heap.status,
+        distinct: heap.distinct,
+        generated: heap.generated,
+        message: heap.message,
+      });
+    });
+  });
+
   describe("runs an array's methods with an arrow function natively, as JS.tla runs them", () => {
     const source = `
       let cells = [false, false, false];

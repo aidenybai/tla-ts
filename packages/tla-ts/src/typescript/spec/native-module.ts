@@ -340,6 +340,8 @@ LFind(c, F(_, _)) ==
   LET rs == LResults(c.elems, F)
       i == LFirst(rs, LAMBDA r : ~LTruthy(r))
   IN IF i = 0 THEN Undefined ELSE IF rs[i].type = "bail" THEN LBail ELSE c.elems[i]
+\* The element that find gives of an array, at the index that findIndex gives.
+LFound(v, i) == IF i = IntV(-1) THEN Undefined ELSE LIndex(v, i)
 LFindIndex(c, F(_, _)) ==
   IF c.type # "larray" THEN LBail ELSE
   LET rs == LResults(c.elems, F)
