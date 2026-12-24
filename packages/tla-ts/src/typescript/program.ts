@@ -2169,6 +2169,7 @@ export const createProgram = (
     sourceFile,
     sourceFiles: program.getSourceFiles().filter((file) => !file.isDeclarationFile),
     checker,
+    sourceFiles: program.getSourceFiles(),
     options: program.getCompilerOptions(),
   };
 };
