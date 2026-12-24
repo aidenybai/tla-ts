@@ -581,7 +581,11 @@ for (const size of [1, 2]) {
 
   describe("keep the unit cache for its owner only", () => {
     const withModel = (
-      run: (units: string, check: () => ReturnType<typeof spawnSync>, directory: string) => void,
+      run: (
+        units: string,
+        checkModel: () => ReturnType<typeof spawnSync>,
+        directory: string,
+      ) => void,
     ) => {
       const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-owner-"));
       const units = join(directory, "units");
@@ -616,8 +620,8 @@ for (const size of [1, 2]) {
     const getMode = (path: string) => statSync(path).mode & 0o777;
 
     it("creates directories and files that no other user can open", () => {
-      withModel((units, check) => {
-        const result = check();
+      withModel((units, checkModel) => {
+        const result = checkModel();
         expect([result.status, result.stderr]).toEqual([0, ""]);
         const entries = readdirSync(units, { recursive: true, withFileTypes: true });
         const getModes = (isFile: boolean) =>
@@ -631,10 +635,10 @@ for (const size of [1, 2]) {
 
     it.each(["755", "770", "701"])("writes nothing to a directory of mode %s", (digits) => {
       const mode = Number.parseInt(digits, 8);
-      withModel((units, check) => {
+      withModel((units, checkModel) => {
         mkdirSync(units);
         chmodSync(units, mode);
-        const result = check();
+        const result = checkModel();
         expect([result.status, result.stderr]).toEqual([0, ""]);
         expect(readdirSync(units)).toEqual([]);
         expect(getMode(units)).toBe(mode);
@@ -642,11 +646,11 @@ for (const size of [1, 2]) {
     });
 
     it("writes nothing through a symbolic link", () => {
-      withModel((units, check, directory) => {
+      withModel((units, checkModel, directory) => {
         const target = join(directory, "target");
         mkdirSync(target, { mode: 0o700 });
         symlinkSync(target, units);
-        const result = check();
+        const result = checkModel();
         expect([result.status, result.stderr]).toEqual([0, ""]);
         expect(readdirSync(target)).toEqual([]);
       });
