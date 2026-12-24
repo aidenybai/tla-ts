@@ -124,7 +124,10 @@ describe("reads Node's globals through the global object as Node does", () => {
         "destructuring with a default",
         '(() => { const { "fetch": value = null } = globalThis; return value !== null; })()',
       ],
-      ["a descriptor", 'Object.getOwnPropertyDescriptor(globalThis, "setTimeout").enumerable'],
+      [
+        "a descriptor",
+        'Object.getOwnPropertyDescriptor(globalThis, "setTimeout").enumerable === true',
+      ],
       ["a constant", "globalThis[named] !== undefined"],
       ["an imported constant", "globalThis[shared] !== undefined"],
       ["a constant of an imported namespace", "globalThis[keys.shared] !== undefined"],
