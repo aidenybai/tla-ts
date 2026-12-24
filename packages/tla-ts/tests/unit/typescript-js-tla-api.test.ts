@@ -112,7 +112,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       process.getBuiltinModule = getBuiltinModule;
       // The website checks a spec again, as it is, where its search passes the states it graphs.
       const getEditedConfig = (edit) => {
-        const [first, second] = spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm);
+        const [first, second] = spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm) ?? [];
         return spec.config.replace(...edit).replace("FirstCode", first).replace("SecondCode", second);
       };
       const { config, source, module } = request.specEdit ?? {};
@@ -522,7 +522,7 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
     describe(title, () => {
       const getEditedOutcome = (specEdit?: SpecEdit) =>
         getOutcome(
-          `${declaration}let total = 0;\nexport const add = () => {\n  if (total === 0) total = ${text}.length;\n};\nexport const isRight = () => total === 0 || total === 7;\nexport const isLow = () => total < 1;\n`,
+          `${declaration}let total = 0;\nexport const add = () => {\n  if (total === 0) {\n    total = 1;\n    total = ${text}.length;\n  }\n};\nexport const isRight = () => total === 0 || total === 7;\nexport const isLow = () => total < 1;\n`,
           "model.ts",
           false,
           true,
