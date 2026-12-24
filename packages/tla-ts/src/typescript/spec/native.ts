@@ -1282,8 +1282,7 @@ export const getNativeFunctions = (
     };
   };
 
-  const getComputedStep = (key: ts.Expression) =>
-    isIdentifier(key) ? `[${key.text}` : undefined;
+  const getComputedStep = (key: ts.Expression) => (isIdentifier(key) ? `[${key.text}` : undefined);
 
   const getStep = (node: ts.Expression) =>
     isPropertyAccessExpression(node) && node.questionDotToken === undefined
@@ -1468,7 +1467,9 @@ export const getNativeFunctions = (
     }
     if (isElementAccessExpression(node)) {
       const key = compileExpression(node.argumentExpression, scope);
-      return key === undefined ? undefined : compileRead(node, (object) => readKey(object, key.text), scope);
+      return key === undefined
+        ? undefined
+        : compileRead(node, (object) => readKey(object, key.text), scope);
     }
     if (isTemplateExpression(node)) {
       const parts = node.templateSpans.map((span) => compileExpression(span.expression, scope));
@@ -1806,8 +1807,7 @@ export const getNativeFunctions = (
         if (
           change === "any" ||
           (change !== undefined &&
-            (root === undefined ||
-              (change.root === root && change.depth >= depth)))
+            (root === undefined || (change.root === root && change.depth >= depth)))
         ) {
           return true;
         }
@@ -1994,7 +1994,8 @@ export const getNativeFunctions = (
         spot !== undefined &&
         spot.keys.length > 0 &&
         isIdentifier(target) &&
-        getFate(scope.body, scope.body, declaration.getEnd(), spot.root, spot.keys.length) === "written"
+        getFate(scope.body, scope.body, declaration.getEnd(), spot.root, spot.keys.length) ===
+          "written"
       ) {
         const keys = spot.keys.map((key, index) => {
           const keyName = fresh("k");
@@ -2116,7 +2117,9 @@ export const getNativeFunctions = (
     };
     const element = fresh("l");
     const taken =
-      loop.element === undefined ? undefined : bindName(loop.element.declaration.name, element, true, inner);
+      loop.element === undefined
+        ? undefined
+        : bindName(loop.element.declaration.name, element, true, inner);
     if (loop.element !== undefined && taken === undefined) return undefined;
     const place = loop.element?.place;
     const bodyScope: Scope = {
@@ -2213,13 +2216,15 @@ export const getNativeFunctions = (
         },
       },
       node,
-      { ...scope, locals: new Map([...scope.locals, ...keys.map(([name]) => [name, name] as const)]) },
+      {
+        ...scope,
+        locals: new Map([...scope.locals, ...keys.map(([name]) => [name, name] as const)]),
+      },
       next,
       state,
     );
     const isLocal = isIdentifier(node.expression) && scope.locals.has(node.expression.text);
-    const elements =
-      value.isFresh || isLocal || path !== undefined ? "LIterated" : "LSpreadElems";
+    const elements = value.isFresh || isLocal || path !== undefined ? "LIterated" : "LSpreadElems";
     return loop === undefined
       ? undefined
       : `LET ${[...keys.map(([name, key]) => `${name} == ${key}`), `${list} == ${elements}(${value.text})`].join("\n      ")} IN IF ${keys.map(([name]) => `${name}.type = "bail" \\/ `).join("")}Len(${list}) > ${LOOP_LIMIT} \\/ (Len(${list}) = 1 /\\ ${list}[1].type = "bail") THEN LBail ELSE\n  ${loop}`;
@@ -2299,9 +2304,7 @@ export const getNativeFunctions = (
     if (isThrowStatement(statement)) return "LBail";
     if (isBreakStatement(statement) || isContinueStatement(statement)) {
       const exit = isBreakStatement(statement) ? scope.exits?.onBreak : scope.exits?.onContinue;
-      return statement.label === undefined
-        ? exit?.(scope.m, scope.w, scope.locals)
-        : undefined;
+      return statement.label === undefined ? exit?.(scope.m, scope.w, scope.locals) : undefined;
     }
     if (isForOfStatement(statement)) return compileForOf(statement, scope, next, state);
     if (isSwitchStatement(statement)) return compileSwitch(statement, scope, next, state);
@@ -2416,8 +2419,7 @@ export const getNativeFunctions = (
 
   const isChangingCall = (node: ts.CallExpression, scope: Scope) =>
     isPropertyAccessExpression(node.expression)
-      ? node.expression.questionDotToken === undefined &&
-        TAKERS.has(node.expression.name.text)
+      ? node.expression.questionDotToken === undefined && TAKERS.has(node.expression.name.text)
       : getCallee(node.expression, scope)?.isPure === false;
 
   const getFirstCall = (node: ts.Expression, scope: Scope): ts.CallExpression | undefined => {
@@ -2576,10 +2578,7 @@ export const getNativeFunctions = (
       const target = node.operand;
       if (isIdentifier(target)) {
         if (scope.assignable?.has(target.text)) {
-          return assignLocal(
-            target.text,
-            `LIncrement(${scope.locals.get(target.text)}, ${delta})`,
-          );
+          return assignLocal(target.text, `LIncrement(${scope.locals.get(target.text)}, ${delta})`);
         }
         if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
         const name = fresh("v");
@@ -2883,10 +2882,7 @@ export const getNativeFunctions = (
     if (twins.has(functionNode)) return twins.get(functionNode);
     twins.set(functionNode, undefined);
     const generic = compiled.get(functionNode);
-    if (
-      generic === undefined ||
-      compiling.some((entry) => entry.node === functionNode)
-    ) {
+    if (generic === undefined || compiling.some((entry) => entry.node === functionNode)) {
       return undefined;
     }
     const fields = functionNode.parameters.map((_parameter, index) =>
@@ -2943,10 +2939,7 @@ export const getNativeFunctions = (
     }
     if (compiling.some((entry) => entry.node === functionNode)) return undefined;
     compiled.set(functionNode, undefined);
-    if (
-      functionNode.asteriskToken !== undefined ||
-      hasModifier(functionNode, SK.AsyncKeyword)
-    ) {
+    if (functionNode.asteriskToken !== undefined || hasModifier(functionNode, SK.AsyncKeyword)) {
       return undefined;
     }
     const usesThis = (node: ts.Node): boolean =>
