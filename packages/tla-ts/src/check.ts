@@ -623,12 +623,16 @@ const searchStates = (
             loadedClasses.set(name, bytes);
             return bytes;
           },
-          onPlainModule: (module, record) => {
-            if (module === laidOut) recordPlain = record;
-          },
-          onLocalFacts: (local) => {
-            localFacts = local;
-          },
+          onPlainModule: options.isSanyAccepted
+            ? undefined
+            : (module, record) => {
+                if (module === laidOut) recordPlain = record;
+              },
+          onLocalFacts: options.isSanyAccepted
+            ? undefined
+            : (local) => {
+                localFacts = local;
+              },
         },
     output.print,
   );
@@ -658,6 +662,7 @@ const searchStates = (
                 isTool: options.isTool,
                 traceSpec: options.traceSpec,
                 isSanyReported: options.isSanyReported,
+                isSanyAccepted: options.isSanyAccepted,
                 isWarningEnabled: options.isWarningEnabled,
                 version: options.version,
                 moduleOperators: options.moduleOperators,
