@@ -6374,7 +6374,7 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         );
         expect(inlineTypeResult.message).toBeUndefined();
         expectCounts(inlineTypeResult).toEqual(["deadlock", 2, 2]);
-        expect(inlineTypeResult.code).not.toContain("ModelRawEnv");
+        expect(inlineTypeResult.code).toContain("ModelRawEnv");
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -6469,6 +6469,168 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
       );
       expect(impureShallowForOf.message).toBeUndefined();
       expectCounts(impureShallowForOf).toEqual(["deadlock", 2, 2]);
+    });
+  });
+
+  describe("lowers a model whose imports reach only pure code, as JS.tla and Node run it", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-reached-imports-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    writeFileSync(join(directory, "package.json"), '{ "type": "module" }');
+    const write = (name: string, text: string) => {
+      const path = join(directory, name);
+      writeFileSync(path, text);
+      return path;
+    };
+    write(
+      "state.ts",
+      `let calls = 0;\nexport const count = (size: number) => {\n  calls += 1;\n  return size + calls;\n};\n`,
+    );
+    write(
+      "zones.ts",
+      `import { count } from "./state.ts";
+const formats = new Map<string, Intl.DateTimeFormat>();
+let last = "";
+export const getFormat = (zone: string) => {
+  try {
+    last = zone;
+    return formats.get(zone);
+  } catch {
+    return count(last.length);
+  }
+};
+export class Zone {
+  static first = new Date(0);
+}
+`,
+    );
+    write("patch.ts", `Math.max = () => 3;\nexport const patched = true;\n`);
+    write(
+      "cycle.ts",
+      `import { count } from "./state.ts";\nimport { grow } from "./cyclic.ts";\nexport const back = (size: number): number => (size < 0 ? grow(size) : count(size));\n`,
+    );
+    const body = `let size = 0;
+let sizes: { size: number }[] = [];
+export const step = () => {
+  if (sizes.length >= 4) return;
+  size = grow(size);
+  sizes = [...sizes, { size }];
+};
+export const isGrowing = () => sizes.every((item) => item.size <= size);
+`;
+    const checkInNode = async (library: string) => {
+      const explored = await exploreInNode(
+        `${library.replace(/^import .*\n/gm, "").replaceAll("export ", "")}${body}`,
+        "spec.ts",
+      );
+      expect(explored.error).toBeUndefined();
+      return [explored.status, explored.distinctStates, explored.generatedStates];
+    };
+    const source = (name: string) => `import { grow } from "./${name}";\n${body}`;
+
+    write(
+      "mixed.ts",
+      `import { getFormat, Zone } from "./zones.ts";
+let shown = 0;
+const cache = new Map<string, number>();
+const STEP = 1;
+export const show = (zone: string) => {
+  shown += 1;
+  cache.set(zone, shown);
+  return [getFormat(zone), Zone.first];
+};
+const add = (left: number, right: number) => left + right;
+export const grow = (size: number) => add(size, STEP);
+`,
+    );
+    const counted = ["deadlock", 5, 5];
+
+    it("runs a function whose module holds state, and imports more, that the model can't reach", async () => {
+      expect(await checkInNode("const grow = (size: number) => size + 1;\n")).toEqual(counted);
+      const path = write("mixed-model.ts", source("mixed.ts"));
+      for (const mode of ["native", "lowered", "compared"] as const) {
+        expectCounts(await checkModel(source("mixed.ts"), path, mode)).toEqual(counted);
+      }
+    });
+
+    it("runs that function natively", async () => {
+      const path = write("mixed-native.ts", source("mixed.ts"));
+      const result = await checkModel(source("mixed.ts"), path, "canonical", [
+        "ModelState(m) ==\n",
+        'ModelState(m) ==\n  IF m.size = IntV(1) THEN Assert(FALSE, "the step runs on JS.tla") ELSE\n',
+      ]);
+      expectCounts(result).toEqual(counted);
+    });
+
+    it("lowers a model that imports, and never calls, a function that changes its module's state", async () => {
+      write(
+        "unused.ts",
+        `let calls = 0;\nexport const call = () => {\n  calls += 1;\n  return calls;\n};\nexport const grow = (size: number) => size + 1;\n`,
+      );
+      const text = `import { call, grow } from "./unused.ts";\n${body}`;
+      const result = await checkModel(text, write("unused-model.ts", text), "native");
+      expectCounts(result).toEqual(counted);
+      expect(result.code).toContain("ModelRawEnv");
+    });
+
+    const plain = "export function grow(size: number) {\n  return size + 1;\n}\n";
+    it.each([
+      ["assigns the function", `${plain}grow = (size) => size + 3;\n`],
+      [
+        "assigns the function in a call",
+        `${plain}const setUp = () => {\n  [grow] = [(size: number) => size + 3];\n};\nsetUp();\n`,
+      ],
+      ["assigns the function in a loop", `${plain}for (grow of [(size: number) => size + 3]);\n`],
+      ["assigns the function in eval", `${plain}eval("grow = (size) => size + 3");\n`],
+      [
+        "assigns a function that the function calls",
+        "function add(size: number) {\n  return size + 1;\n}\nadd = (size) => size + 3;\nexport const grow = (size: number) => add(size);\n",
+      ],
+      [
+        "declares its own Math",
+        "const Math = { max: (size: number, _least: number) => size + 2 };\nexport const grow = (size: number) => Math.max(size, 1);\n",
+      ],
+      [
+        "changes an object",
+        "const total = { calls: 0 };\nexport const grow = (size: number) => {\n  total.calls += 1;\n  return size + total.calls;\n};\n",
+      ],
+    ])("runs the function on JS.tla where its module %s", async (_title, library) => {
+      write("reached.ts", library);
+      const path = write("reached-model.ts", source("reached.ts"));
+      const result = await checkModel(source("reached.ts"), path);
+      expectCounts(result).toEqual(await checkInNode(library));
+      expect(result.code).not.toContain("ModelRawEnv");
+    });
+
+    it("runs a function on JS.tla that reaches another module's state through a cycle", async () => {
+      write(
+        "cyclic.ts",
+        `import { back } from "./cycle.ts";\nexport const grow = (size: number): number => back(size);\n`,
+      );
+      const path = write("cyclic-model.ts", source("cyclic.ts"));
+      const result = await checkModel(source("cyclic.ts"), path);
+      expectCounts(result).toEqual(
+        await checkInNode(
+          "let calls = 0;\nconst grow = (size: number) => {\n  calls += 1;\n  return size + calls;\n};\n",
+        ),
+      );
+      expect(result.code).not.toContain("ModelRawEnv");
+    });
+
+    it.each([
+      ["itself", "Math.max = () => 3;\n"],
+      [
+        "through another name",
+        "const { max: _max, ...rest } = Math;\nconst patch = (target: typeof Math) => {\n  target.max = () => 3;\n};\npatch(Math);\nexport { rest };\n",
+      ],
+      ["in a module it imports", 'import { patched } from "./patch.ts";\nexport { patched };\n'],
+    ])("stops where an imported module changes a built-in object %s", async (_title, setup) => {
+      write(
+        "patching.ts",
+        `${setup}export const grow = (size: number) => Math.max(size + 1, 0);\n`,
+      );
+      const path = write("patching-model.ts", source("patching.ts"));
+      const result = await checkModel(source("patching.ts"), path);
+      expect(result.message).toContain("tla-ts can't keep a change to a built-in object");
     });
   });
 });
