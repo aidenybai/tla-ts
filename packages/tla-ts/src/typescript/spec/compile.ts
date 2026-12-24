@@ -6309,7 +6309,10 @@ export const compileToJsTla = (
     ? undefined
     : (runtime.realm.scriptGlobals.find(
         (global) => program.identifiers.has(global.name) && global.record === undefined,
-      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+      )?.name ??
+      runtime.realm.builtInProperties.find(
+        (property) => property.key !== "captureStackTrace" && words.has(property.key),
+      )?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -6333,6 +6336,9 @@ export const compileToJsTla = (
     : [
         ...runtime.realm.scriptGlobals.flatMap((global) =>
           words.has(global.name) && global.record !== undefined ? [global.record] : [],
+        ),
+        ...runtime.realm.builtInProperties.flatMap((property) =>
+          words.has(property.key) && property.record !== undefined ? [property.record] : [],
         ),
         ...(model.hasProcess !== true || !program.identifiers.has("process")
           ? []

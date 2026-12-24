@@ -113,9 +113,9 @@ export const combineSets = (
         const rightSet = toFiniteSet(finiteRight);
         const merged = merge(leftSet, rightSet);
         if (operator === "\\cup") {
+          const written = getWrittenElements(leftSet);
           // TLC's SetEnumValue#cup and IntervalValue#cup enumerate the right operand, which sorts it in place.
           markSortedSet(finiteRight);
-          const written = getWrittenElements(leftSet);
           const added = getSortedDifference(rightSet, leftSet).elements;
           const isSorted =
             written === leftSet.elements &&

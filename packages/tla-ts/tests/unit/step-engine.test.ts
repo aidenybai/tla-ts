@@ -568,6 +568,65 @@ describe("captures the script context before installing global declarations", ()
   });
 });
 
+describe("stops where V8 may throw RangeError for an array longer than 2^27", () => {
+  const LIMIT_TEXT =
+    "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements";
+  const checkStop = async (source: string) => {
+    const native = await checkTest262Script(source, "differential");
+    expect(native.message).toContain(LIMIT_TEXT);
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  };
+
+  it("stops before Array.from stores an array-like's elements, where Node throws after 11184812", () =>
+    checkStop("Array.from({ length: 2 ** 27 + 1 }, (_value, index) => index);"));
+
+  it("stops before fill stores an array's elements, where Node throws after 11184812", () =>
+    checkStop("new Array(2 ** 27 + 1).fill(0);"));
+
+  for (const length of ["2 ** 31 - 1", "2 ** 31", "2 ** 31 + 1", "2 ** 32 - 1"]) {
+    it(`stops before fill stores the elements of an array of length ${length}`, () =>
+      checkStop(`const items = []; items.length = ${length}; items.fill(0);`));
+  }
+
+  for (const [name, statement] of [
+    ["store", "items[2 ** 27] = 0;"],
+    ["length", "items.length = 2 ** 27 + 1;"],
+    ["push", "items.length = 2 ** 27; items.push(0);"],
+  ]) {
+    it(`stops before a ${name} past 2^27 into 83886 index buckets`, async () => {
+      const source = `const items = [];
+        for (let index = 0; index < 83886; index++) items[index * 100] = 0;
+        ${statement}`;
+      expect((await checkTest262Script(source, "on")).message).toContain(LIMIT_TEXT);
+    });
+  }
+
+  const getSparseSource = (expected: string) => `
+    const keyless = [];
+    keyless.length = 2 ** 27 + 1;
+    const filled = new Array(2 ** 27 + 1).fill(1, 0, 3);
+    const last = [0, 1];
+    last[4294967294] = 2;
+    const result = [Object.keys(keyless).length, filled[2], filled[3], last[4294967294]].join();
+    if (result !== "${expected}") throw new Error(result);
+  `;
+
+  it("runs the sparse arrays past 2^27 that Node runs", async () => {
+    const source = getSparseSource("0,1,,2");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin", "DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("rejects another result for the sparse arrays", async () => {
+    const source = getSparseSource("0,1,1,2");
+    expect(() => runInNewContext(source)).toThrow("0,1,,2");
+    expect((await checkTest262Script(source, "differential")).status).toBe("error");
+  });
+});
+
 describe("runs a script's typed array operations on the native heap", () => {
   const checkScript = async (source: string) => {
     expect(() => runInNewContext(source)).not.toThrow();
@@ -4491,9 +4550,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 893, col 19 to line 893, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 898, col 19 to line 898, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 889, column 3 to line 892, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 894, column 3 to line 897, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
@@ -4593,6 +4652,7 @@ describe("transfers a long string's code units as a tuple", () => {
     getStandardOperators("Sequences", () => undefined, createRuntime(false), {
       readFile: undefined,
       writeFile: undefined,
+      appendFile: undefined,
       makeDirectory: undefined,
     });
 
