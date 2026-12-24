@@ -1,12 +1,16 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
-import { getBoundNames, hasModifier, isImportOrExport } from "../context";
+import { isNodeModule } from "../common-js";
+import { getBoundNames, hasModifier } from "../context";
 import { parseFile } from "../program";
-import { createModuleResolver } from "../spec/resolve";
+import { parseCommonJs } from "../spec/cjs-lexer";
+import { createModuleResolver, getModuleFormat } from "../spec/resolve";
 import type { ProgramSystem } from "../system";
-import type { Binding, Heap } from "./heap";
+import type { Realm } from "./builtins";
+import type { Heap } from "./heap";
 import type { createInterpreter, Scope } from "./interpreter";
+import { createDataProperty, JsObject, type Binding, type JsValue } from "./values";
 
 const Kind = ts.SyntaxKind;
 
@@ -22,13 +26,32 @@ interface ForwardedExport {
   name: string | undefined;
 }
 
-interface Module {
+interface EcmaModule {
+  kind: "module";
   file: ts.SourceFile;
   scope: Scope;
   exports: Map<string, LocalExport | ForwardedExport>;
   /** The modules whose exports this one gives too. */
   stars: Module[];
+  isExecuted: boolean;
 }
+
+interface CommonJsModule {
+  kind: "commonjs";
+  path: string;
+  /** The module object, whose exports property holds what the module gives. */
+  object: JsObject;
+  /** What an import binds of the module, which Node reads once the module has run. */
+  bindings: Map<string, Binding>;
+  isExecuted: boolean;
+}
+
+interface HostModule {
+  kind: "host";
+  object: JsObject;
+}
+
+type Module = EcmaModule | CommonJsModule | HostModule;
 
 const getSpecifier = (statement: ts.Statement) => {
   const specifier =
@@ -40,58 +63,195 @@ const getSpecifier = (statement: ts.Statement) => {
   return specifier !== undefined && ts.isStringLiteral(specifier) ? specifier : undefined;
 };
 
+const createRequireLiteral = (path: string, specifier: string) => {
+  const statement = ts.createSourceFile(
+    path,
+    `require(${JSON.stringify(specifier)})`,
+    ts.ScriptTarget.ESNext,
+    true,
+  ).statements[0];
+  const call = ts.isExpressionStatement(statement) ? statement.expression : undefined;
+  const literal = call !== undefined && ts.isCallExpression(call) ? call.arguments[0] : undefined;
+  return getPresent(literal !== undefined && ts.isStringLiteral(literal) ? literal : undefined);
+};
+
 /** Runs a program's module and every module that it imports, and gives the entry's exports. */
 export const runModules = (
   entry: ts.SourceFile,
   system: ProgramSystem,
   heap: Heap,
+  realm: Realm,
   interpreter: ReturnType<typeof createInterpreter>,
 ) => {
   const resolveModule = createModuleResolver(entry.fileName, system);
   const modules = new Map<string, Module>();
-  const ordered: Module[] = [];
+  let pending: EcmaModule[] = [];
 
   const readFile = (path: string, literal: ts.StringLiteral) => {
     const text = system.readFile(path);
-    if (text === undefined || /\.(?:json|node|wasm)$/.test(path)) {
+    if (text === undefined || /\.(?:node|wasm)$/.test(path)) {
       throw new TlaTypeScriptError(`tla-ts can't prove an import of ${literal.text}`, literal);
     }
-    const file = parseFile(path, text);
-    if (!file.statements.some(isImportOrExport)) {
-      throw new TlaTypeScriptError(
-        `tla-ts can't prove an import of ${literal.text}, which isn't an ES module`,
-        literal,
-      );
-    }
-    return file;
+    return text;
   };
 
-  const getImported = (literal: ts.StringLiteral) => {
-    const path = resolveModule(literal, false).file;
-    if (path === undefined) {
+  const addHostModule = (literal: ts.StringLiteral): HostModule => {
+    const object = realm.getHostModule(literal.text);
+    if (object === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't load the module ${literal.text}`, literal);
     }
-    return modules.get(path) ?? load(path, readFile(path, literal));
+    return { kind: "host", object };
   };
 
-  const load = (path: string, file: ts.SourceFile): Module => {
-    const module: Module = {
+  const getModule = (literal: ts.StringLiteral, isRequire: boolean): Module | undefined => {
+    if (isNodeModule(literal.text)) return addHostModule(literal);
+    const resolved = resolveModule(literal, isRequire);
+    const path = resolved.file;
+    if (path === undefined) {
+      if (isRequire && resolved.failure !== undefined) return undefined;
+      throw new TlaTypeScriptError(`tla-ts can't load the module ${literal.text}`, literal);
+    }
+    const known = modules.get(path);
+    if (known !== undefined) return known;
+    const text = readFile(path, literal);
+    return !path.endsWith(".json") && getModuleFormat(path, text, system) === "module"
+      ? load(path, parseFile(path, text))
+      : addCommonJs(path);
+  };
+
+  const getImported = (literal: ts.StringLiteral) => getPresent(getModule(literal, false));
+
+  const getCommonJsNames = (path: string, seen = new Set<string>()): string[] => {
+    if (seen.has(path) || path.endsWith(".json")) return [];
+    seen.add(path);
+    const analysis = parseCommonJs(system.readFile(path) ?? "");
+    return [
+      ...analysis.exports,
+      ...analysis.reexports.flatMap((specifier) => {
+        const target = isNodeModule(specifier)
+          ? undefined
+          : resolveModule(createRequireLiteral(path, specifier), true).file;
+        return target === undefined ? [] : getCommonJsNames(target, seen);
+      }),
+    ];
+  };
+
+  const addCommonJs = (path: string): CommonJsModule => {
+    const names = new Set(["default", "module.exports", ...getCommonJsNames(path)]);
+    const module: CommonJsModule = {
+      kind: "commonjs",
+      path,
+      object: heap.createPlain([
+        ["id", path],
+        ["path", path.slice(0, path.lastIndexOf("/"))],
+        ["exports", heap.createPlain()],
+        ["filename", path],
+        ["loaded", false],
+        ["children", heap.createArray([])],
+      ]),
+      bindings: new Map([...names].map((name) => [name, heap.createBinding(name, "constant")])),
+      isExecuted: false,
+    };
+    modules.set(path, module);
+    return module;
+  };
+
+  const createRequire = (path: string) => {
+    const require = heap.createFunction("require", 1, (_receiver, args) => {
+      if (typeof args[0] !== "string") throw heap.refuse("a require of a computed name");
+      const literal = createRequireLiteral(path, args[0]);
+      const node = heap.node;
+      const module = getModule(literal, true);
+      if (module === undefined) {
+        const missing = heap.createError("Error", `Cannot find module '${args[0]}'`);
+        heap.set(missing.value, "code", "MODULE_NOT_FOUND");
+        throw missing;
+      }
+      if (module.kind === "module") {
+        linkPending();
+        executeGraph(module, new Set());
+      } else if (module.kind === "commonjs") executeCommonJs(module);
+      heap.node = node;
+      return getRequired(module);
+    });
+    for (const name of ["cache", "resolve", "extensions"]) {
+      require.properties.set(name, {
+        kind: "accessor",
+        get: heap.createFunction(name, 0, () => {
+          throw heap.refuse(`a read of require.${name}`);
+        }),
+        set: undefined,
+        isEnumerable: true,
+        isConfigurable: true,
+      });
+    }
+    require.properties.set("main", createDataProperty(undefined));
+    return require;
+  };
+
+  const getRequired = (module: Module): JsValue => {
+    if (module.kind === "host") return module.object;
+    if (module.kind === "commonjs") return heap.get(module.object, "exports");
+    const whole = resolveExport(module, "module.exports");
+    if (whole !== undefined) return interpreter.readBinding(whole);
+    const names = getExportNames(module);
+    return names.includes("default") && !names.includes("__esModule")
+      ? createNamespace(module, [["__esModule", true]])
+      : heap.resolve(createNamespaceBinding(module, "namespace").value);
+  };
+
+  const executeCommonJs = (module: CommonJsModule) => {
+    if (module.isExecuted) return;
+    module.isExecuted = true;
+    const text = getPresent(system.readFile(module.path));
+    if (module.path.endsWith(".json")) {
+      heap.set(module.object, "exports", realm.fromHost(JSON.parse(text)));
+    } else {
+      const initial = heap.get(module.object, "exports");
+      const require = createRequire(module.path);
+      if (initial instanceof JsObject) {
+        interpreter.executeCommonJs(parseFile(module.path, text), initial, [
+          ["exports", initial],
+          ["require", require],
+          ["module", module.object],
+          ["__filename", module.path],
+          ["__dirname", module.path.slice(0, module.path.lastIndexOf("/"))],
+        ]);
+      }
+    }
+    heap.set(module.object, "loaded", true);
+    const exports = heap.get(module.object, "exports");
+    for (const [name, binding] of module.bindings) {
+      binding.value =
+        name === "default" || name === "module.exports"
+          ? exports
+          : exports instanceof JsObject && heap.getOwn(exports, name) !== undefined
+            ? heap.get(exports, name)
+            : undefined;
+      binding.isInitialized = true;
+    }
+  };
+
+  const load = (path: string, file: ts.SourceFile): EcmaModule => {
+    const module: EcmaModule = {
+      kind: "module",
       file,
       scope: interpreter.createModuleScope(),
       exports: new Map(),
       stars: [],
+      isExecuted: false,
     };
     modules.set(path, module);
+    pending.push(module);
     interpreter.declareModule(file, module.scope);
     for (const statement of file.statements) {
       const specifier = getSpecifier(statement);
       if (specifier !== undefined) getImported(specifier);
     }
-    ordered.push(module);
     return module;
   };
 
-  const addExports = (module: Module) => {
+  const addExports = (module: EcmaModule) => {
     const addLocal = (name: string, local = name) =>
       module.exports.set(name, { kind: "local", name: local });
     for (const statement of module.file.statements) {
@@ -130,12 +290,26 @@ export const runModules = (
     }
   };
 
+  const createValueBinding = (name: string, value: JsValue) => {
+    const binding = heap.createBinding(name, "constant");
+    binding.value = value;
+    binding.isInitialized = true;
+    return binding;
+  };
+
   const resolveExport = (
     module: Module,
     name: string,
     seen: ReadonlySet<Module> = new Set(),
   ): Binding | undefined => {
     if (seen.has(module)) return undefined;
+    if (module.kind === "commonjs") return module.bindings.get(name);
+    if (module.kind === "host") {
+      if (name === "default") return createValueBinding(name, module.object);
+      return heap.getOwn(module.object, name) === undefined
+        ? undefined
+        : createValueBinding(name, heap.get(module.object, name));
+    }
     const found = module.exports.get(name);
     if (found?.kind === "local") return module.scope.bindings.get(found.name);
     if (found !== undefined) {
@@ -153,12 +327,39 @@ export const runModules = (
   const getExportNames = (module: Module, seen = new Set<Module>()): string[] => {
     if (seen.has(module)) return [];
     seen.add(module);
+    if (module.kind === "commonjs") return [...module.bindings.keys()];
+    if (module.kind === "host") return ["default", ...Object.keys(module.object.host ?? {})];
     return [
       ...module.exports.keys(),
       ...module.stars.flatMap((star) =>
-        getExportNames(star, seen).filter((name) => name !== "default"),
+        getExportNames(star, seen).filter(
+          (name) => name !== "default" && !(star.kind === "commonjs" && name === "module.exports"),
+        ),
       ),
     ];
+  };
+
+  const createNamespace = (module: Module, extras: readonly [string, JsValue][]) => {
+    const namespace = heap.createObject("Object", null);
+    const names = new Set([...getExportNames(module), ...extras.map((extra) => extra[0])]);
+    const added = new Map(extras);
+    for (const exported of [...names].sort()) {
+      if (!added.has(exported) && resolveExport(module, exported) === undefined) continue;
+      namespace.properties.set(exported, {
+        kind: "accessor",
+        get: heap.createFunction(exported, 0, () => {
+          if (added.has(exported)) return added.get(exported);
+          const target = resolveExport(module, exported);
+          return target === undefined ? undefined : interpreter.readBinding(target);
+        }),
+        set: undefined,
+        isEnumerable: true,
+        isConfigurable: false,
+      });
+    }
+    heap.defineHidden(namespace, Symbol.toStringTag, "Module");
+    namespace.isExtensible = false;
+    return namespace;
   };
 
   const namespaceBindings = new Map<Module, Binding>();
@@ -166,27 +367,13 @@ export const runModules = (
   const createNamespaceBinding = (module: Module, name: string): Binding => {
     const known = namespaceBindings.get(module);
     if (known !== undefined) return known;
-    const binding = heap.createBinding(name, true);
+    const binding = createValueBinding(name, undefined);
     namespaceBindings.set(module, binding);
-    const namespace = heap.createObject("Object", null);
-    for (const exported of [...new Set(getExportNames(module))].sort()) {
-      const target = resolveExport(module, exported);
-      if (target === undefined) continue;
-      namespace.properties.set(exported, {
-        kind: "accessor",
-        get: heap.createFunction(exported, 0, () => interpreter.readBinding(target)),
-        set: undefined,
-        isEnumerable: true,
-        isConfigurable: false,
-      });
-    }
-    namespace.isExtensible = false;
-    binding.value = namespace;
-    binding.isInitialized = true;
+    binding.value = createNamespace(module, []);
     return binding;
   };
 
-  const linkImports = (module: Module) => {
+  const linkImports = (module: EcmaModule) => {
     for (const statement of module.file.statements) {
       if (!ts.isImportDeclaration(statement)) continue;
       const specifier = getSpecifier(statement);
@@ -215,10 +402,36 @@ export const runModules = (
     }
   };
 
+  const linkPending = () => {
+    const added = pending;
+    pending = [];
+    for (const module of added) addExports(module);
+    for (const module of added) linkImports(module);
+  };
+
+  const executeModule = (module: Module) => {
+    if (module.kind === "commonjs") executeCommonJs(module);
+    else if (module.kind === "module" && !module.isExecuted) {
+      module.isExecuted = true;
+      interpreter.executeModule(module.file, module.scope);
+    }
+  };
+
+  const executeGraph = (module: Module, seen: Set<Module>) => {
+    if (seen.has(module)) return;
+    seen.add(module);
+    if (module.kind === "module" && !module.isExecuted) {
+      for (const statement of module.file.statements) {
+        const specifier = getSpecifier(statement);
+        if (specifier !== undefined) executeGraph(getImported(specifier), seen);
+      }
+    }
+    executeModule(module);
+  };
+
   const main = load(entry.fileName, entry);
-  for (const module of ordered) addExports(module);
-  for (const module of ordered) linkImports(module);
-  for (const module of ordered) interpreter.executeModule(module.file, module.scope);
+  linkPending();
+  executeGraph(main, new Set());
   return new Map(
     [...new Set(getExportNames(main))].flatMap((name): [string, Binding][] => {
       const binding = resolveExport(main, name);

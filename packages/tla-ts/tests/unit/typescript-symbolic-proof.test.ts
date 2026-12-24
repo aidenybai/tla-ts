@@ -527,6 +527,179 @@ catch (error) {
     "splits text",
     `return "a,b".split(",").length === 2 && "abc".slice(1) === "bc" && "Ab".toLowerCase() === "ab" && "ab"[1] === "b" && "ab".length === 2;`,
   ],
+  [
+    "makes typed arrays",
+    `const bytes = Uint8Array.of(1, 2, 300);
+const view = bytes.subarray(1);
+view[0] = 9;
+const words = new Uint32Array(2);
+words[0] = -1;
+return bytes.join() === "1,9,44" && words[0] === 4294967295 && words[2] === undefined && new Uint8Array(16).length === 16 &&
+    Uint8Array.from("123", Number).join() === "1,2,3" && Object.prototype.toString.call(bytes) === "[object Uint8Array]" &&
+    bytes instanceof Uint8Array && ArrayBuffer.isView(bytes) && [...bytes.slice(0, 2)].join() === "1,9";`,
+  ],
+  [
+    "encodes text",
+    `let isRefused = false;
+try {
+    encodeURIComponent("\\ud800");
+}
+catch (error) {
+    isRefused = error instanceof URIError;
+}
+return isRefused && encodeURIComponent("a b/\u00e9") === "a%20b%2F%C3%A9" && decodeURIComponent("%C3%A9") === "\u00e9" &&
+    new TextEncoder().encode("\u00e9").join() === "195,169";`,
+  ],
+  [
+    "executes patterns",
+    `const pattern = /(?<key>[a-z])(\\d)?/dg;
+const first = pattern.exec("a1b");
+const position = pattern.lastIndex;
+const second = pattern.exec("a1b");
+return first.index === 0 && first[2] === "1" && first.groups.key === "a" && first.input === "a1b" && first.length === 3 &&
+    position === 2 && second[2] === undefined && pattern.exec("a1b") === null && pattern.lastIndex === 0;`,
+  ],
+  [
+    "replaces matches",
+    `const seen = [];
+const text = "a1b2".replace(/([a-z])(\\d)/g, (match, letter, digit, offset, whole) => {
+    seen.push([match, offset, whole].join(":"));
+    return digit + letter;
+});
+return text === "1a2b" && seen.join() === "a1:0:a1b2,b2:2:a1b2" && "aa".replace("a", "[$&]") === "[a]a" &&
+    "x-y".replaceAll("-", () => "+") === "x+y" && [..."a1b2".matchAll(/\\d/g)].map((match) => match[0]).join() === "1,2" &&
+    "a, b".split(/,\\s*/).join("|") === "a|b" && "ab".match(/c/) === null && "abc".search(/c/) === 2;`,
+  ],
+  [
+    "keeps members private",
+    `class Counter {
+    #count = 0;
+    static #made = 0;
+    static get made() {
+        return Counter.#made;
+    }
+    get #next() {
+        return this.#count + 1;
+    }
+    #store(value) {
+        this.#count = value;
+    }
+    constructor() {
+        Counter.#made += 1;
+    }
+    step() {
+        this.#store(this.#next);
+        return this.#count;
+    }
+    static has(value) {
+        return #count in value;
+    }
+}
+const counter = new Counter();
+let isRefused = false;
+try {
+    counter.step.call({});
+}
+catch (error) {
+    isRefused = error instanceof TypeError;
+}
+return counter.step() === 1 && counter.step() === 2 && Counter.made === 1 && Counter.has(counter) && !Counter.has({}) &&
+    isRefused && Object.keys(counter).length === 0;`,
+  ],
+  [
+    "reads and writes JSON",
+    `const value = JSON.parse('{"a":[1,{"b":null}],"__proto__":2}', (key, inner) => (key === "b" ? "seen" : inner));
+let isRefused = false;
+try {
+    JSON.parse("{");
+}
+catch (error) {
+    isRefused = error instanceof SyntaxError;
+}
+return isRefused && JSON.stringify(value) === '{"a":[1,{"b":"seen"}],"__proto__":2}' &&
+    JSON.stringify({ a: undefined, b: () => 1, c: [undefined], d: { toJSON: () => NaN }, e: new Date(0) }) ===
+        '{"c":[null],"d":null,"e":"1970-01-01T00:00:00.000Z"}' && JSON.stringify([1], null, 2) === "[\\n  1\\n]" &&
+    JSON.stringify({ a: 1, b: 2 }, ["b"]) === '{"b":2}';`,
+  ],
+  [
+    "computes dates",
+    `const date = new Date(Date.UTC(2024, 1, 29, 12));
+date.setUTCFullYear(2025);
+return date.toISOString() === "2025-03-01T12:00:00.000Z" && Number.isNaN(new Date("no").getTime()) &&
+    new Date(date) - date === 0 && date > new Date(0) && Object.prototype.toString.call(date) === "[object Date]";`,
+  ],
+  [
+    "edits arrays",
+    `const list = [3, 1, , 2];
+const cut = [1, 2, 3, 4, 5];
+const removed = cut.splice(1, 2, 9);
+return list.length === 4 && !(2 in list) && [3, 1, 2].sort().join() === "1,2,3" && [3, 1, 10].sort().join() === "1,10,3" &&
+    [3, 1, 10].toSorted((left, right) => left - right).join() === "1,3,10" && removed.join() === "2,3" && cut.join() === "1,9,4,5" &&
+    [1, [2, [3]]].flat().length === 3 && [1, 2].flatMap((value) => [value, value]).join() === "1,1,2,2" &&
+    [1, 2, 3].findLast((value) => value < 3) === 2 && new Array(3).fill(0).join() === "0,0,0" && [1, 2, 3].at(-1) === 3;`,
+  ],
+  [
+    "computes BigInts",
+    `let isRefused = false;
+try {
+    1n + 1;
+}
+catch (error) {
+    isRefused = error instanceof TypeError;
+}
+let count = 1n;
+count++;
+return isRefused && count === 2n && 2n ** 64n === 18446744073709551616n && -7n / 2n === -3n && (5n & 3n) === 1n && 2n > 1 &&
+    BigInt.asUintN(8, 257n) === 1n && typeof count === "bigint" && \`\${count}\` === "2";`,
+  ],
+  [
+    "tags templates",
+    `const read = (strings, ...values) => strings.raw.join("|") + values.join() + strings.length;
+const again = () => ((strings) => strings)\`a\`;
+return read\`a\${1}\\n\${2}\` === "a|\\\\n|1,23" && String.raw\`\\n\${1}\` === "\\\\n1" && again() === again();`,
+  ],
+  [
+    "makes functions from text",
+    `const add = new Function("left", "right = 2", "return left + right + (typeof add === 'undefined' ? 1 : 0)");
+let isRefused = false;
+try {
+    new Function("return (");
+}
+catch (error) {
+    isRefused = error instanceof SyntaxError;
+}
+return add(1) === 4 && add.name === "anonymous" && isRefused && add.toString().startsWith("function anonymous(left,right = 2");`,
+  ],
+  [
+    "reads the prototype by name",
+    `const parent = { size: 1 };
+const child = {};
+child.__proto__ = parent;
+return [].__proto__ === Array.prototype && child.size === 1 && Object.keys(child).length === 0 && "__proto__" in {};`,
+  ],
+  [
+    "binds arguments",
+    `const bound = ((left, right, last) => left + right + last).bind(null, 1);
+return bound(2, 3) === 6 && bound.length === 2 && String(bound) === "function () { [native code] }";`,
+  ],
+  [
+    "divides by zero",
+    `return 1 / 0 === Infinity && -1 / 0 === -Infinity && Number.isNaN(0 / 0) && Number.isNaN(1 % 0) && Math.max() === -Infinity;`,
+  ],
+  [
+    "formats with Intl",
+    `const format = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });
+return format.format(new Date(0)) === "19" && format.resolvedOptions().timeZone === "America/New_York" &&
+    new Intl.NumberFormat("en-US").format(1234.5) === "1,234.5";`,
+  ],
+  [
+    "encodes buffers",
+    `const buffer = Buffer.from("h\u00e9");
+const copy = Buffer.concat([buffer, Buffer.alloc(1)]);
+copy.writeUInt8(33, 3);
+return buffer.toString("hex") === "68c3a9" && copy.toString() === "h\u00e9!" && Buffer.isBuffer(copy) && !Buffer.isBuffer(new Uint8Array(1)) &&
+    Buffer.byteLength("\u00e9") === 2 && copy instanceof Uint8Array && Buffer.from("aGk=", "base64").toString() === "hi";`,
+  ],
 ];
 
 const FORMULAS: [string, string][] = [
@@ -582,6 +755,133 @@ export const step = () => {
 };
 `;
 
+const LISTED: [string, string, number][] = [
+  [
+    "text of a number",
+    `let count = 0;
+export const step = () => {
+  count = (count + 1) % 12;
+};
+export const isShort = () => \`${"$"}{count}\`.length === (count < 10 ? 1 : 2);
+`,
+    12,
+  ],
+  [
+    "the length of a text",
+    `let text = "";
+export const add = (letter: "a" | "b") => {
+  if (text.length < 2) text += letter;
+};
+export const isShort = () => text.length <= 2 && "ab".repeat(2).length === 4;
+`,
+    7,
+  ],
+  [
+    "text that TLA+ has no string for",
+    `let text: "a" | "\u00e9" | "" = "a";
+export const set = (next: "a" | "\u00e9" | "") => {
+  text = next;
+};
+export const isRead = () => decodeURIComponent(encodeURIComponent(text)) === text;
+`,
+    3,
+  ],
+  [
+    "a cache that a step fills",
+    `const known = new Map<number, number>();
+export const add = (key: 1 | 2) => {
+  if (!known.has(key)) known.set(key, known.size);
+};
+export const isFilled = () => known.size <= 2 && [...known.values()].every((value) => value < 2);
+`,
+    5,
+  ],
+  [
+    "an array that a step changes in place",
+    `const list = [0, 0];
+export const grow = (index: 0 | 1) => {
+  list[index] = Math.min(list[index] + 1, 2);
+};
+export const isSmall = () => list.every((value) => value <= 2) && list.length === 2;
+`,
+    9,
+  ],
+  [
+    "a typed array that a step fills",
+    `const bytes = new Uint8Array(1);
+export const grow = () => {
+  bytes[0] += 64;
+};
+export const isWrapped = () => bytes[0] % 64 === 0 && bytes[0] < 256;
+`,
+    4,
+  ],
+  [
+    "an array of a length that the state gives",
+    `let size = 0;
+export const grow = () => {
+  size = (size + 1) % 4;
+};
+export const isLong = () => new Array(size).length === size && Array.from({ length: size }).length === size;
+`,
+    4,
+  ],
+  [
+    "fractions",
+    `let size = 1;
+export const halve = () => {
+  if (size > 0.25) size /= 2;
+};
+export const isSized = () => size === 1 || size === 0.5 || size === 0.25;
+`,
+    3,
+  ],
+  [
+    "values of several types",
+    `let last: string | number | undefined | null;
+export const set = (next: "1" | 1 | null | undefined) => {
+  last = next;
+};
+export const isKept = () => (typeof last === "string" ? last === "1" : (last ?? 1) === 1);
+`,
+    4,
+  ],
+  [
+    "an object that a step compares by identity",
+    `const first = { size: 1 };
+let current = first;
+export const swap = () => {
+  current = current === first ? { size: 2 } : first;
+};
+export const isSwapped = () => (current === first) === (current.size === 1);
+`,
+    2,
+  ],
+  [
+    "private members and dates",
+    `class Clock {
+  #date = new Date(Date.UTC(2024, 11, 30));
+  tick() {
+    if (this.#date.getUTCFullYear() < 2025) this.#date.setUTCDate(this.#date.getUTCDate() + 1);
+  }
+  get text() {
+    return this.#date.toISOString().slice(0, 10);
+  }
+}
+const clock = new Clock();
+export const tick = () => clock.tick();
+export const isTimed = () => ["2024-12-30", "2024-12-31", "2025-01-01"].includes(clock.text);
+`,
+    3,
+  ],
+];
+
+const checkModule = (module: string) =>
+  check({
+    source: `${module.slice(0, module.indexOf("THEOREM Invariance")).replace(", TLAPS", "")}====\n`,
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv\n",
+  });
+
 describe("the proof of a program that runs its packages' code", () => {
   it.each(FEATURES)("runs code that %s as Node does", (_name, body) => {
     expect(new Function(`"use strict";\n${body}`)()).toBe(true);
@@ -614,6 +914,66 @@ Matches ==
     expect(result.status).toBe("success");
   });
 
+  it.each(LISTED)("lists each value of %s", async (_name, source, states) => {
+    const result = await checkModule(compileProgram(source));
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(states);
+  });
+
+  it.each([
+    [
+      "a cache",
+      `const known = new Map<number, number>();
+export const add = (key: 1 | 2) => {
+  known.set(key, key);
+};
+export const isFilled = () => known.size < 2;
+`,
+    ],
+    [
+      "an array that a step changes in place",
+      `const list = [0];
+export const grow = () => {
+  if (list.length < 3) list.push(list.length);
+};
+export const isSmall = () => list.join() !== "0,1,2";
+`,
+    ],
+    [
+      "a clock",
+      `let start = 0;
+let count = 0;
+export const step = () => {
+  const now = Date.now();
+  if (now - start > 1000) count = Math.min(count + 1, 2);
+  start = now;
+};
+export const isWaiting = () => count < 2;
+`,
+    ],
+  ])("finds the state of %s that breaks an invariant", async (_name, source) => {
+    const result = await checkModule(compileProgram(source));
+    expect(result.status).toBe("invariant-violation");
+  });
+
+  it("lets a test of the time or of a random value go either way", () => {
+    const source = compileProgram(`let count = 0;
+let last = 0;
+export const step = () => {
+  const now = Date.now();
+  if (now - last > 5) count += 1;
+  last = now;
+};
+export const isLucky = () => Math.random() < 0.5 || count >= 0;
+`);
+    expect(source).toContain(`step(isChosen_2) ==
+  /\\ count' = IF isChosen_2 THEN count + 1 ELSE count
+`);
+    expect(source).toContain("isLucky(isChosen_1) ==\n  isChosen_1 \\/ count >= 0\n");
+    expect(source).toContain("/\\ \\A isChosen_1 \\in BOOLEAN : isLucky(isChosen_1)");
+  });
+
   it("keeps the state that a package's closure holds", () => {
     const proof = compileSymbolicProofSpec({
       source: `import { createStore } from "store";
@@ -644,6 +1004,70 @@ Inv == /\\ TypeOK
        /\\ isWithinLimit`);
   });
 
+  it("runs CommonJS packages, whose modules import each other", async () => {
+    const files = {
+      "/node_modules/counter/package.json":
+        '{"name":"counter","version":"2.0.0","exports":"./index.js","types":"index.d.ts"}',
+      "/node_modules/counter/index.js": `var limits = require("./limits.js");
+exports.version = require("./package.json").version;
+exports.isLoaded = limits.isEarly() === undefined;
+function Counter() {
+  if (!(this instanceof Counter)) return new Counter();
+  this.count = 0;
+}
+Counter.prototype.step = function () {
+  this.count = limits.wrap(this.count + 1);
+};
+exports.Counter = Counter;
+if (true) {
+  function getGlobal() { return this; }
+}
+exports.isSloppy = getGlobal() === globalThis;
+`,
+      "/node_modules/counter/limits.js": `var counter = require("./index.js");
+var early = counter.version;
+module.exports = { wrap: function (value) { return value % 3; }, isEarly: function () { return early; } };
+`,
+      "/node_modules/counter/index.d.ts": `export declare const version: string;
+export declare const isLoaded: boolean;
+export declare const isSloppy: boolean;
+export declare const Counter: () => { count: number; step: () => void };
+`,
+    };
+    const proof = compileSymbolicProofSpec({
+      source: `import counters, { Counter, isLoaded, isSloppy, version } from "counter";
+const counter = Counter();
+export const step = () => counter.step();
+export const isWrapped = () => counter.count < 3 && isLoaded && isSloppy && version === "2.0.0" && counters.Counter === Counter;
+`,
+      fileName: "/spec.ts",
+      files: new Map(Object.entries(files)),
+    });
+    expect(proof.source).toContain("isWrapped ==\n  count < 3\n");
+    const result = await checkModule(proof.source);
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+  });
+
+  it("rejects a require of a module that it can't tell is missing", () => {
+    expect(() =>
+      compileSymbolicProofSpec({
+        source: `import { limit } from "counter";
+export const isLimited = () => limit === 3;
+`,
+        fileName: "/spec.ts",
+        files: new Map([
+          ["/node_modules/counter/package.json", '{"name":"counter","exports":"./index.js"}'],
+          [
+            "/node_modules/counter/index.js",
+            'try { exports.limit = require("./limits"); } catch { exports.limit = 3; }',
+          ],
+          ["/node_modules/counter/limits.js", "module.exports = 4;"],
+        ]),
+      }),
+    ).toThrow("tla-ts can't load the module ./limits");
+  });
+
   it("lets a step that throws reach any state", () => {
     const source = compileProgram(`let count = 0;
 export const set = (value: number) => {
@@ -656,6 +1080,22 @@ export const isCounted = () => count >= 0;
   \\/ value < 0
   \\/ /\\ count' = IF value < 0 THEN count ELSE value
 `);
+  });
+
+  it("tells a number of the state apart from a string that TLA+ can't write", () => {
+    const source =
+      compileProgram(`${COUNTER}const isMark = (value: unknown) => value === "\u{1f600}";
+export const isUnmarked = () => !isMark(count);
+`);
+    expect(source).toContain("isUnmarked ==\n  TRUE\n");
+  });
+
+  it("compares numbers as an Object.is of a package's own does", () => {
+    const source = compileProgram(`${COUNTER}const isSame = (left: number, right: number) =>
+  left === right ? left !== 0 || 1 / left === 1 / right : left !== left && right !== right;
+export const isPositive = () => count < 1 || (!isSame(count, 0) && !isSame(-0, count) && isSame(0, 0));
+`);
+    expect(source).toContain("isPositive ==\n  count < 1 \\/ count # 0\n");
   });
 
   it("makes an invariant that throws false", () => {
@@ -703,7 +1143,7 @@ export const swap = () => {
 };
 export const isGrown = () => second.size > 0;
 `,
-      "a write into an object that the state or a parameter holds, which another reference may share: replace the object",
+      "a place of the state that takes more than 200 values, each of which the program's code needs",
     ],
     [
       "a write into an object that another step freezes",
@@ -730,19 +1170,37 @@ export const step = () => {
 };
 export const isFirst = () => state === first || state.count > 0;
 `,
-      "a comparison by identity of an object that the state holds",
+      "a place of the state that takes more than 200 values, each of which the program's code needs",
     ],
     [
-      "a cache that a step fills",
-      `const known = new Map<number, number>();
-let count = 0;
-export const step = () => {
-  known.set(1, 2);
-  count += 1;
+      "one object that a step leaves in two parts of the state",
+      `let first = [1];
+let second = [2];
+export const share = (value: 1 | 2) => {
+  first = [value];
+  second = first;
 };
-export const isCounted = () => count >= 0;
+export const grow = () => {
+  if (first.length < 3) first.push(1);
+};
+export const isFilled = () => second.length > 0;
 `,
-      "an action that changes the shape of one Map in place: replace it with a new one, or call a function that fills a cache once as the module loads",
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
+      "a function that a step makes in the state",
+      `let read = () => 0;
+export const step = (value: 1 | 2) => {
+  read = () => value;
+};
+export const isRead = () => read() >= 0;
+`,
+      "a function that a step makes in the state",
+    ],
+    [
+      "text that depends on a free parameter",
+      `${COUNTER}export const isShort = (value: number) => String(value).length < 9 || count > 0;\n`,
+      "text that depends on the state",
     ],
     [
       "a step that suspends",
@@ -750,14 +1208,14 @@ export const isCounted = () => count >= 0;
       "a call of step, which suspends",
     ],
     [
-      "a call of a clock",
+      "a state that holds only the time",
       "let time = 0;\nexport const step = () => {\n  time = Date.now();\n};\nexport const isTimed = () => time >= 0;\n",
-      "a call of the host's now",
+      "a state that holds only times and random values, which the host picks",
     ],
     [
-      "a fraction in the state",
-      "let size = 0;\nexport const step = () => {\n  size = 0.5;\n};\nexport const isSized = () => size >= 0;\n",
-      "0.5 in a value of the state that changes",
+      "text of a random value",
+      `${COUNTER}export const isLong = () => String(Math.random()).length > 1 && count >= 0;\n`,
+      "a use of a time or a random value that the host picks",
     ],
     [
       "a loop whose length the state gives",
@@ -781,9 +1239,9 @@ export const isCounted = () => count >= 0;
       "calls that nest more than 400 deep",
     ],
     [
-      "text made of the state",
+      "text made of a state without a bound",
       `${COUNTER}export const isShort = () => \`${"$"}{count}\`.length < 9;\n`,
-      "text that depends on the state",
+      "a place of the state that takes more than 200 values, each of which the program's code needs",
     ],
     [
       "the message of an error that JavaScript makes",
