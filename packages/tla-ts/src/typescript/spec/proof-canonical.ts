@@ -111,13 +111,16 @@ LEMMA JsFolded == \A K : \A q \in Seq(Seq(K)) : JsDomain_FoldLeftSeq(q) /\ FoldL
     <2> TAKE q \in Seq(Seq(K))
     <2>1. Len(q) \in Nat /\ P(Len(q)) BY <1>4
     <2> QED BY <2>1 DEF P
-LEMMA JsFoldedEmpty == \A n \in Nat : \A f : (\A i \in 1..n : f[i] = <<>>) => FoldLeftSeq([i \in 1..n |-> f[i]]) = <<>>
-  <1> SUFFICES ASSUME NEW n \in Nat, NEW f, \A i \in 1..n : f[i] = <<>> PROVE FoldLeftSeq([i \in 1..n |-> f[i]]) = <<>> OBVIOUS
-  <1>1. [i \in 1..n |-> f[i]] \in Seq(Seq({}))
-    <2>1. \A i \in 1..n : f[i] \in Seq({}) OBVIOUS
-    <2> QED BY <2>1, IsASeq
-  <1>2. FoldLeftSeq([i \in 1..n |-> f[i]]) \in Seq({}) BY <1>1, JsFolded
-  <1> QED BY <1>2
+LEMMA JsEmptySeq == \A s \in Seq({}) : s = <<>>
+  <1> SUFFICES ASSUME NEW s \in Seq({}), s # <<>> PROVE FALSE OBVIOUS
+  <1>1. Len(s) \in Nat /\ Len(s) # 0 OBVIOUS
+  <1>2. 1 \in 1..Len(s) BY <1>1
+  <1>3. s[1] \in {} BY <1>2
+  <1> QED BY <1>3
+LEMMA JsFoldedEmpty == \A q \in Seq(Seq({})) : FoldLeftSeq(q) = <<>>
+  <1> SUFFICES ASSUME NEW q \in Seq(Seq({})) PROVE FoldLeftSeq(q) = <<>> OBVIOUS
+  <1>1. FoldLeftSeq(q) \in Seq({}) BY JsFolded
+  <1> QED BY <1>1, JsEmptySeq
 LEMMA JsPlainRefs == \A S : \A e \in Seq(S) : \A r : (\A v \in S : v.type # "object") /\ r.clocks = FALSE => ValueRefs(e, r) = <<>>
   <1> SUFFICES ASSUME NEW S, NEW e \in Seq(S), NEW r, \A v \in S : v.type # "object", r.clocks = FALSE PROVE ValueRefs(e, r) = <<>> OBVIOUS
   <1> DEFINE f == [i \in DOMAIN e |-> MaybeRef(e[i], r)]
@@ -126,9 +129,9 @@ LEMMA JsPlainRefs == \A S : \A e \in Seq(S) : \A r : (\A v \in S : v.type # "obj
     <2>1. \A i \in 1..Len(e) : e[i] \in S OBVIOUS
     <2> QED BY <1>1, <2>1, JsPlainKept, Zenon
   <1>3. ValueRefs(e, r) = FoldLeftSeq(f) BY DEF ValueRefs, ConcatMap
-  <1>4. f = [i \in 1..Len(e) |-> f[i]] BY <1>1
+  <1>4. f \in Seq(Seq({})) BY <1>1, <1>2
   <1> HIDE DEF f
-  <1> QED BY <1>1, <1>2, <1>3, <1>4, JsFoldedEmpty
+  <1> QED BY <1>3, <1>4, JsFoldedEmpty
 LEMMA JsPlainRenamed == \A S : \A e \in Seq(S) : \A number, r : (\A v \in S : v.type # "object") /\ r.clocks = FALSE => RenameValues(e, number, r) = e
   <1> SUFFICES ASSUME NEW S, NEW e \in Seq(S), NEW number, NEW r, \A v \in S : v.type # "object", r.clocks = FALSE PROVE RenameValues(e, number, r) = e OBVIOUS
   <1>1. \A i \in DOMAIN e : RenameMaybe(e[i], number, r) = e[i] BY JsPlainKept
@@ -156,8 +159,7 @@ JsBareObject(o, r, number) ==
   /\ {"proto", "props", "privs", "slots"} \subseteq DOMAIN o /\ o = [jsField \in DOMAIN o |-> o[jsField]]
 LEMMA JsNoneFolded == FoldLeftSeq(<<>>) = <<>> /\ <<>> \o <<>> = <<>>
   <1>1. <<>> \in Seq(Seq({})) OBVIOUS
-  <1>2. FoldLeftSeq(<<>>) \in Seq({}) BY <1>1, JsFolded
-  <1> QED BY <1>2
+  <1> QED BY <1>1, JsFoldedEmpty
 LEMMA JsSetRefs == \A S : \A e \in Seq(S) : \A o, r, number :
     /\ JsBareObject(o, r, number) /\ (\A v \in S : v.type # "object")
     /\ o.class = "set" /\ o.props = <<>> /\ o.keys = <<>> /\ o.slots = [setData |-> e]
@@ -346,10 +348,12 @@ LEMMA JsArrayRefs == \A S : \A e \in Seq(S) : \A o, r, number, n, k :
   <1>4. \A i \in 1..Len(q) : f[i] = <<>>
     <2> HIDE DEF q, K
     <2> QED BY <1>1, <1>2, <1>3
-  <1>5. f = [i \in 1..Len(q) |-> f[i]] BY <1>3
+  <1>5. f \in Seq(Seq({}))
+    <2> HIDE DEF q
+    <2> QED BY <1>3, <1>4
   <1>6. FoldLeftSeq(f) = <<>>
     <2> HIDE DEF f, q
-    <2> QED BY <1>3, <1>4, <1>5, JsFoldedEmpty
+    <2> QED BY <1>5, JsFoldedEmpty
   <1>7. SlotRefs(o, r) = <<>> BY JsSMT DEF SlotRefs, PlainClasses
   <1>8. ObjectRefs(o, r) = MaybeRef(o.proto, r) \o FoldLeftSeq(f) \o FoldLeftSeq(<<>>) \o SlotRefs(o, r)
     BY DEF ObjectRefs, ConcatMap, JsBareObject
