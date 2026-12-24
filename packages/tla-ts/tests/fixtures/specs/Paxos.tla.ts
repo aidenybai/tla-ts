@@ -10,9 +10,9 @@ type Message =
   | { type: "2b"; acc: string; bal: number; val: string };
 
 interface State {
-  maxBal: TLA.Fn<string, number>;
-  maxVBal: TLA.Fn<string, number>;
-  maxVal: TLA.Fn<string, string>;
+  maxBal: TLA.Function<string, number>;
+  maxVBal: TLA.Function<string, number>;
+  maxVal: TLA.Function<string, string>;
   msgs: TLA.Set<Message>;
 }
 

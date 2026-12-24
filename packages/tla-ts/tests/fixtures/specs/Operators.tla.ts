@@ -11,8 +11,9 @@ export declare const Weight: (worker: string) => number;
 export const One = (_worker: string) => 1;
 
 export const Colors = TLA.Set("red", "green");
+export const Nested = { inner: { x: 1, y: 2 }, list: [1, 2] };
 export const Square = TLA.mapsTo(TLA.range(1, 3), (value) => value * value);
-export const Factorial: TLA.Fn<number, number> = TLA.mapsTo(TLA.Nat, (value) =>
+export const Factorial: TLA.Function<number, number> = TLA.mapsTo(TLA.Nat, (value) =>
   value === 0 ? 1 : value * Factorial[value - 1],
 );
 export const Sum = (values: readonly number[]): number =>
@@ -20,17 +21,17 @@ export const Sum = (values: readonly number[]): number =>
 export const Twice = (apply: (value: number) => number, value: number) => apply(apply(value));
 
 export const Logic = TLA.assume(
-  !(true && false) &&
-    (true || false) &&
-    TLA.forall(TLA.BOOLEAN, (left, right) => (!left || right) === (left ? right : true)) &&
+  TLA.forall(TLA.BOOLEAN, (left, right) => (!left || right) === (left ? right : true)) &&
+    TLA.forall(TLA.BOOLEAN, (left, right) => !(left && right) === (!left || right === false)) &&
     TLA.exists(TLA.range(1, 9), (value) => value === 3) &&
     TLA.choose(TLA.range(1, 9), (value) => value * value === 49) === 7,
 );
 
 export const Numbers = TLA.assume(
-  7 - 2 * 3 + 1 === 2 &&
-    2 ** 5 === 32 &&
-    -3 < 0 &&
+  TLA.forall(
+    TLA.range(1, 3),
+    (value) => value * 3 - value + 1 > value && 2 ** value >= 2 && -value < 0,
+  ) &&
     TLA.div(-7, 2) === -4 &&
     TLA.mod(-7, 2) === 1 &&
     TLA.isIn(5, TLA.Nat) &&
@@ -66,7 +67,7 @@ export const Functions = TLA.assume(
 );
 
 export const Records = TLA.assume(
-  TLA.eq({ ...{ x: 1, y: 2 }, x: 3 }, { x: 3, y: 2 }) &&
+  TLA.eq({ ...Nested.inner, x: 3 }, { x: 3, y: 2 }) &&
     { x: 1, y: 2 }.y === 2 &&
     TLA.isIn({ x: 1, y: "red" }, TLA.Record({ x: TLA.Nat, y: TLA.STRING })) &&
     TLA.eq(TLA.domain({ x: 1, y: 2 }), TLA.Set("x", "y")),
@@ -76,7 +77,7 @@ export const Sequences = TLA.assume(
   [4, 5, 6][1] === 5 &&
     [4, 5, 6].length === 3 &&
     TLA.eq([4, 5, 6].slice(1), [5, 6]) &&
-    TLA.eq([...[4, 5], ...[6], 7], [4, 5, 6, 7]) &&
+    TLA.eq([...Nested.list, ...Nested.list, 7], [1, 2, 1, 2, 7]) &&
     TLA.eq(
       [4, 5, 6].map((value) => value + 1),
       [5, 6, 7],
@@ -101,7 +102,6 @@ export const Definitions = TLA.assume(
     TLA.forall(Workers, (worker) => Weight(worker) === 1),
 );
 
-export const Nested = { inner: { x: 1, y: 2 }, list: [1, 2] };
 export const Table = TLA.mapsTo(TLA.Tuple(TLA.range(1, 2), TLA.range(1, 2)), ([row, column]) =>
   row > column ? "above" : row === column ? "on" : "below",
 );

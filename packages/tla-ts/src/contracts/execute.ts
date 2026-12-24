@@ -114,10 +114,18 @@ const COMPOUND_OPERATORS = new Map([
   [ts.SyntaxKind.AsteriskEqualsToken, TIMES],
 ]);
 
-const LOOP_CONDITIONS = new Map<
-  ts.SyntaxKind,
-  { isRising: boolean; isStrict: boolean; relaxed: BinaryOperator; symbol: string }
->([
+interface LoopCondition {
+  isRising: boolean;
+  isStrict: boolean;
+  relaxed: BinaryOperator;
+  symbol: string;
+}
+
+interface LoopBound extends LoopCondition {
+  node: ts.BinaryExpression;
+}
+
+const LOOP_CONDITIONS = new Map<ts.SyntaxKind, LoopCondition>([
   [ts.SyntaxKind.LessThanToken, { isRising: true, isStrict: true, relaxed: AT_MOST, symbol: "<=" }],
   [
     ts.SyntaxKind.LessThanEqualsToken,
@@ -224,9 +232,9 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
   const getScope = (path: Path): Scope => ({
     kind: "code",
     state: new Map(
-      Array.from(sourceVariables, ([symbol, variable]) => [
-        symbol,
-        getPresent(path.state.get(variable.field)),
+      Array.from(sourceVariables, (entry) => [
+        entry[0],
+        getPresent(path.state.get(entry[1].field)),
       ]),
     ),
     locals: path.locals,
@@ -783,30 +791,28 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
   const getBounds = (condition: ts.Expression | undefined) =>
     condition === undefined
       ? []
-      : getConjuncts(condition).flatMap((node) => {
+      : getConjuncts(condition).flatMap((node): LoopBound[] => {
           const comparison = ts.isBinaryExpression(node)
             ? LOOP_CONDITIONS.get(node.operatorToken.kind)
             : undefined;
           return comparison === undefined || !ts.isBinaryExpression(node) || hasEffect(node)
             ? []
-            : [{ ...comparison, node, left: node.left, right: node.right }];
+            : [{ ...comparison, node }];
         });
 
-  type LoopBound = ReturnType<typeof getBounds>[number];
-
   const lowerLimit = (bound: LoopBound, path: Path) => {
-    const right = lowerAt(bound.right, path);
+    const right = lowerAt(bound.node.right, path);
     return bound.isStrict ? right : getBinary(bound.isRising ? PLUS : MINUS, right, getNumber(1n));
   };
 
   const lowerDistance = (bound: LoopBound, path: Path) => {
-    const left = lowerAt(bound.left, path);
+    const left = lowerAt(bound.node.left, path);
     const limit = lowerLimit(bound, path);
     return bound.isRising ? getBinary(MINUS, limit, left) : getBinary(MINUS, left, limit);
   };
 
   const describeLimit = (bound: LoopBound) =>
-    `${bound.right.getText()}${bound.isStrict ? "" : bound.isRising ? " + 1" : " - 1"}`;
+    `${bound.node.right.getText()}${bound.isStrict ? "" : bound.isRising ? " + 1" : " - 1"}`;
 
   const getCounterFacts = (loop: ts.IterationStatement, entry: Path) => {
     const steps = new Map<ts.Symbol, Set<number>>();
@@ -829,9 +835,10 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
       ts.forEachChild(node, visit);
     };
     visit(loop);
-    return Array.from(steps).flatMap(([symbol, directions]): LoopFact[] => {
-      const [direction] = directions;
-      if (directions.size > 1 || direction === 0) return [];
+    return Array.from(steps).flatMap((counter): LoopFact[] => {
+      const symbol = counter[0];
+      const direction = counter[1].values().next().value;
+      if (counter[1].size > 1 || direction === 0) return [];
       const first = getPresent(entry.locals.get(symbol));
       const isRising = direction === 1;
       return [
@@ -875,8 +882,8 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
           const prefix = bounds
             .filter((bound) => bound.isRising && bound.isStrict)
             .map((bound) => ({
-              length: lowerAt(bound.right, path).text,
-              end: lowerAt(bound.left, path),
+              length: lowerAt(bound.node.right, path).text,
+              end: lowerAt(bound.node.left, path),
             }))
             .find((found) => found.length.startsWith("Len("));
           return lowering.lower(node, { ...lowering.enterBody(formula.body, scope).scope, prefix });
@@ -887,7 +894,7 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
   const getWrittenFacts = (invariant: ts.ArrowFunction | undefined, entry: Path): LoopFact[] => {
     if (invariant === undefined || ts.isBlock(invariant.body)) return [];
     const getVisible = (path: Path) =>
-      new Map(Array.from(path.locals, ([symbol, value]) => [symbol.name, value]));
+      new Map(Array.from(path.locals, (local) => [local[0].name, local[1]]));
     const locals = invariant.parameters.at(3);
     const visible = getVisible(entry);
     for (const property of locals === undefined
@@ -988,10 +995,14 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
           ...getCounterFacts(node, entry),
           ...bounds.map((bound) => ({
             guess: bound.node.getText(),
-            text: `${bound.left.getText()} ${bound.symbol} ${describeLimit(bound)}`,
+            text: `${bound.node.left.getText()} ${bound.symbol} ${describeLimit(bound)}`,
             node: bound.node,
-            lower: (path: Path) =>
-              getBinary(bound.relaxed, lowerAt(bound.left, path), lowerLimit(bound, path)),
+            lower: (current: Path) =>
+              getBinary(
+                bound.relaxed,
+                lowerAt(bound.node.left, current),
+                lowerLimit(bound, current),
+              ),
           })),
           ...getPromiseFacts(node, bounds),
         ]
@@ -1058,7 +1069,7 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
           claimFacts(repeated, "can become false in an iteration");
           addClaim(
             repeated,
-            `${measure.isRising ? `${describeLimit(measure)} - ${measure.left.getText()}` : `${measure.left.getText()} - ${describeLimit(measure)}`} may not decrease towards 0 in an iteration, so the loop may not end`,
+            `${measure.isRising ? `${describeLimit(measure)} - ${measure.node.left.getText()}` : `${measure.node.left.getText()} - ${describeLimit(measure)}`} may not decrease towards 0 in an iteration, so the loop may not end`,
             measure.node,
             getAnd(
               getBinary(AT_LEAST, distance, getNumber(0n)),

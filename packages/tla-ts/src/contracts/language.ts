@@ -76,7 +76,7 @@ export interface Language {
   readonly Fn: <Key, Value>(
     domain: TLA.Set<Key>,
     range: TLA.Set<Value>,
-  ) => TLA.Set<TLA.Fn<Key, Value>>;
+  ) => TLA.Set<TLA.Function<Key, Value>>;
   readonly SUBSET: <Value>(values: TLA.Set<Value>) => TLA.Set<TLA.Set<Value>>;
   readonly UNION: <Value>(sets: TLA.Set<TLA.Set<Value>>) => TLA.Set<Value>;
   /** `x \in S` */
@@ -115,16 +115,16 @@ export interface Language {
   readonly mapsTo: <Key, Value>(
     domain: TLA.Set<Key>,
     getValue: (key: Key) => Value,
-  ) => TLA.Fn<Key, Value>;
+  ) => TLA.Function<Key, Value>;
   /** `f[x]`, for a key that isn't a string or a number. */
-  readonly apply: <Key, Value>(fn: TLA.Mapping<Key, Value>, key: NoInfer<Key>) => Value;
+  readonly apply: <Key, Value>(mapping: TLA.Mapping<Key, Value>, key: NoInfer<Key>) => Value;
   /** `[f EXCEPT ![x] = e]`, which leaves f as it is when x isn't in its domain. */
   readonly except: {
     <Key, Value>(
-      fn: TLA.Mapping<Key, Value>,
+      mapping: TLA.Mapping<Key, Value>,
       key: NoInfer<Key>,
       value: NoInfer<Value>,
-    ): TLA.Fn<Key, Value>;
+    ): TLA.Function<Key, Value>;
     <Value>(values: readonly Value[], index: number, value: NoInfer<Value>): readonly Value[];
   };
   /** `SubSeq(s, m, n)`, which counts from 1. */
@@ -135,7 +135,7 @@ export interface Language {
   ) => readonly Value[];
   /** `DOMAIN f`. An array's domain is its indexes, from 0. */
   readonly domain: {
-    <Key>(fn: TLA.Mapping<Key, unknown>): TLA.Set<Key>;
+    <Key>(mapping: TLA.Mapping<Key, unknown>): TLA.Set<Key>;
     (values: readonly unknown[]): TLA.Set<number>;
     <Key extends string>(record: Readonly<Record<Key, unknown>>): TLA.Set<Key>;
   };
@@ -187,7 +187,6 @@ export interface Language {
 }
 
 export declare namespace TLA {
-  /** A TLA+ set. It is a value: two sets with the same elements are equal. */
   interface Set<out Value> {
     readonly [element]: Value;
   }
@@ -195,19 +194,16 @@ export declare namespace TLA {
   interface Mapping<in out Key, out Value> {
     readonly [mapping]: (key: Key) => readonly [Key, Value];
   }
-  /** A TLA+ function. `f[x]` applies it to a string or a number. */
-  type Fn<Key, Value> = [Key] extends [string | number]
+  type Function<Key, Value> = [Key] extends [string | number]
     ? Mapping<Key, Value> & { readonly [Name in Key]: Value }
     : Mapping<Key, Value>;
   type Exit<Result> =
     | { readonly ok: true; readonly value: Result }
     | { readonly ok: false; readonly error: unknown };
-  /** One call that a function made to its callback. */
   interface Call<Parameters, Result> {
     readonly args: Parameters;
     readonly exit: Exit<Result>;
   }
-  /** A callback's argument is the sequence of the calls made to it. */
   type Args<Parameters extends readonly unknown[]> = {
     readonly [Index in keyof Parameters]: Parameters[Index] extends (
       ...args: infer CallbackParameters

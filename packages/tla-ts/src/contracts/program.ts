@@ -487,6 +487,9 @@ const readFairness = (
   contracts: readonly Contract[],
 ) => {
   const body = definition.lambda.body;
+  const contractsBySymbol = new Map(
+    contracts.map((contract) => [contract.definition.symbol, contract]),
+  );
   return (ts.isBlock(body) ? [] : getConjuncts(body)).map((node): Fairness => {
     const operator = ts.isCallExpression(node)
       ? getOperatorName(program, node.expression)
@@ -498,7 +501,7 @@ const readFairness = (
       );
     }
     const symbol = getValueSymbol(program.checker, node.arguments[0]);
-    const contract = contracts.find((found) => found.definition.symbol === symbol);
+    const contract = symbol === undefined ? undefined : contractsBySymbol.get(symbol);
     if (
       contract === undefined ||
       contract.subject.node.parameters.length > 0 ||

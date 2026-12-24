@@ -13,8 +13,8 @@ export const QuorumAssumption = TLA.assume(
 export const Ballot = TLA.Nat;
 
 export interface State {
-  votes: TLA.Fn<string, TLA.Set<readonly [ballot: number, value: string]>>;
-  maxBal: TLA.Fn<string, number>;
+  votes: TLA.Function<string, TLA.Set<readonly [ballot: number, value: string]>>;
+  maxBal: TLA.Function<string, number>;
 }
 
 export const TypeOK = (s: State) =>

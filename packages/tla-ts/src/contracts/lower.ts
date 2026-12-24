@@ -205,9 +205,9 @@ export const getEqual = (left: Term, right: Term): Term => {
   if (leftParts === undefined || rightParts === undefined || leftParts.size === 0) {
     return getPlainEqual(left, right);
   }
-  const pairs = Array.from(leftParts).flatMap(([name, part]): [Term, Term][] => {
-    const other = rightParts.get(name);
-    return other === undefined ? [] : [[part, other]];
+  const pairs = Array.from(leftParts).flatMap((entry): [Term, Term][] => {
+    const other = rightParts.get(entry[0]);
+    return other === undefined ? [] : [[entry[1], other]];
   });
   if (pairs.length < Math.max(leftParts.size, rightParts.size)) return FALSE;
   const kept = pairs.filter((pair) => isPrimeOf(pair[0], pair[1]));
@@ -238,7 +238,7 @@ const getPosition = (index: Term): Term => {
 };
 
 export const getRecord = (fields: ReadonlyMap<string, Term>): Term => ({
-  ...atom(`[${Array.from(fields, ([name, value]) => `${name} |-> ${value.text}`).join(", ")}]`),
+  ...atom(`[${Array.from(fields, (field) => `${field[0]} |-> ${field[1].text}`).join(", ")}]`),
   fields,
 });
 
@@ -520,7 +520,7 @@ export const createLowering = (program: SpecProgram) => {
   const freeze = (scope: Scope, isStale: (term: Term) => boolean): Scope => ({
     ...scope,
     locals: new Map(
-      Array.from(scope.locals, ([symbol, term]) => [symbol, getStaleTerm(term, isStale(term))]),
+      Array.from(scope.locals, (local) => [local[0], getStaleTerm(local[1], isStale(local[1]))]),
     ),
   });
 
@@ -693,7 +693,9 @@ export const createLowering = (program: SpecProgram) => {
         if (fields === undefined) {
           throw new TlaTypeScriptError("Write the record as { name: set }", args[0]);
         }
-        return atom(`[${Array.from(fields, ([name, set]) => `${name} : ${set.text}`).join(", ")}]`);
+        return atom(
+          `[${Array.from(fields, (field) => `${field[0]} : ${field[1].text}`).join(", ")}]`,
+        );
       }
       case "Tuple":
         return {
@@ -757,7 +759,7 @@ export const createLowering = (program: SpecProgram) => {
         const callable = getCallable(args[1], scope);
         const variable = bindVariable(callable, scope);
         const result = callable.apply([variable.term]);
-        // `{x \in S : y \in T}` would be a filter.
+        // SANY reads {x \in S : y \in T} as a filter.
         const text = result.operator === MEMBER.token ? wrap(result, ATOM) : result.text;
         return atom(`{${text} : ${variable.text} \\in ${lower(args[0], scope).text}}`);
       }
@@ -897,11 +899,11 @@ export const createLowering = (program: SpecProgram) => {
     const atCurrent: Scope = {
       ...freeze(scope, (term) => term.moment === "current" || term.reads !== undefined),
       locals: new Map(
-        Array.from(scope.locals, ([symbol, term]) => [
-          symbol,
-          term.moment === "next"
+        Array.from(scope.locals, (local) => [
+          local[0],
+          local[1].moment === "next"
             ? writer.current
-            : getStaleTerm(term, term.moment === "current" || term.reads !== undefined),
+            : getStaleTerm(local[1], local[1].moment === "current" || local[1].reads !== undefined),
         ]),
       ),
     };

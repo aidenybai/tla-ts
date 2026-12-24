@@ -173,9 +173,10 @@ export const createWriter = (options: WriterOptions) => {
         `${definition.kind === "assume" ? "ASSUME" : "THEOREM"} ${name} == ${lowerStatement(formula).text}`,
       );
     } else if (definition.kind === "operator") {
-      const { names, body } = lowerOperator(definition, createScope());
+      const operator = lowerOperator(definition, createScope());
+      const names = operator.names;
       const head = names.length === 0 ? name : `${name}(${names.join(", ")})`;
-      sections.push(`${head} ==\n  ${body.text}`);
+      sections.push(`${head} ==\n  ${operator.body.text}`);
       if (recursive.has(definition)) {
         sections.splice(
           start,
@@ -221,8 +222,8 @@ export const createWriter = (options: WriterOptions) => {
       [...specFile.definitions.values()].some((definition) => definition.name === name);
     const bound = [...new Set(instance.bound)].filter((name) => !isTopLevel(name));
     const substitutions = [...instance.constants, ...instance.variables]
-      .filter(([name, value]) => name !== value.text)
-      .map(([name, value]) => `${name} <- ${value.text}`);
+      .filter((entry) => entry[0] !== entry[1].text)
+      .map((entry) => `${entry[0]} <- ${entry[1].text}`);
     const args = bound.length === 0 ? "" : `(${bound.join(", ")})`;
     const body = `INSTANCE ${target.moduleName}${substitutions.length === 0 ? "" : ` WITH ${substitutions.join(", ")}`}`;
     const key = `${instance.name}${args} == ${body}`;
@@ -248,8 +249,8 @@ export const createWriter = (options: WriterOptions) => {
       ),
     getSections: (): readonly string[] => sections,
     getConstants: () =>
-      Array.from(constants, ([name, symbol]) =>
-        formatOperator(name, checker.getTypeOfSymbol(symbol)),
+      Array.from(constants, (constant) =>
+        formatOperator(constant[0], checker.getTypeOfSymbol(constant[1])),
       ),
     getInstancedFiles: (): ReadonlySet<SpecFile> => instancedFiles,
     isUsingReals: () => isUsingReals,

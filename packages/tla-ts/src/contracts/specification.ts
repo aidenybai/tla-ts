@@ -111,7 +111,7 @@ export const createSpecification = (
         ? { kind: "calls" }
         : { kind: "argument", position: (argumentCount += 1) },
     }));
-    const ok: Bound = {
+    const outcome: Bound = {
       name: scope.names.getFresh("exitOk"),
       domain: "BOOLEAN",
       source: { kind: "ok" },
@@ -132,7 +132,7 @@ export const createSpecification = (
       args.map((argument) => simple(argument.name)),
       { pre: moduleWriter.writer.current, post: moduleWriter.writer.next },
       {
-        isReturned: simple(ok.name),
+        isReturned: simple(outcome.name),
         value: simple(value.name),
         error: simple(error.name),
       },
@@ -159,7 +159,10 @@ export const createSpecification = (
                       ),
                     );
               },
-              getAnd(getOr(simple(ok.name), getConstrained(formulas.get(contract).exit)), promise),
+              getAnd(
+                getOr(simple(outcome.name), getConstrained(formulas.get(contract).exit)),
+                promise,
+              ),
             ),
           );
     const usedNames = new Set(body.text.split(/\W+/));
@@ -167,7 +170,7 @@ export const createSpecification = (
       ...args.filter(
         (argument) => argument.source.kind === "argument" || usedNames.has(argument.name),
       ),
-      ...[ok, value, error].filter((hidden) => usedNames.has(hidden.name)),
+      ...[outcome, value, error].filter((hidden) => usedNames.has(hidden.name)),
     ];
     const name = contract.definition.name;
     defineAs(

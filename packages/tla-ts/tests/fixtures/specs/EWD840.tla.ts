@@ -5,8 +5,8 @@ import { N } from "./SyncTerminationDetection.tla";
 export const NAssumption = TLA.assume(TLA.isIn(N, TLA.difference(TLA.Nat, TLA.Set(0))));
 
 interface State {
-  active: TLA.Fn<number, boolean>;
-  color: TLA.Fn<number, "white" | "black">;
+  active: TLA.Function<number, boolean>;
+  color: TLA.Function<number, "white" | "black">;
   tpos: number;
   tcolor: "white" | "black";
 }

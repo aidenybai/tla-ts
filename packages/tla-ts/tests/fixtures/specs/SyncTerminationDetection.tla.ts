@@ -7,7 +7,7 @@ export const NAssumption = TLA.assume(TLA.isIn(N, TLA.difference(TLA.Nat, TLA.Se
 export const Node = TLA.range(0, N - 1);
 
 export interface State {
-  active: TLA.Fn<number, boolean>;
+  active: TLA.Function<number, boolean>;
   terminationDetected: boolean;
 }
 

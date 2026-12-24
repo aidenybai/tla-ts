@@ -8,7 +8,7 @@ import {
 } from "./contract-formula";
 import { type Claim, proveContract } from "./execute";
 import { createLowering } from "./lower";
-import { type ContractModule } from "./program";
+import type { ContractModule } from "./program";
 import { type Replay, replayContracts } from "./replay";
 import { claimInitialState, createSpecification, type Section } from "./specification";
 import { getStepNames, proveLiveness, proveSafety } from "./theorems";
@@ -107,7 +107,9 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
   const specification = createSpecification(contractModule, formulas);
   const stepNames = getStepNames(specification);
   const contracts = [...contractModule.contracts.values()];
-  const droppedGuesses = new Map(contracts.map((contract) => [contract, new Set<string>()]));
+  const droppedGuesses = new Map(
+    contracts.map((contract) => [contract.subject.name, new Set<string>()]),
+  );
   const createProofs = () =>
     contracts.map((contract) => ({
       contract,
@@ -117,7 +119,7 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
         formulas,
         contract,
         stepName: stepNames.get(contract) ?? "",
-        droppedGuesses: droppedGuesses.get(contract) ?? new Set(),
+        droppedGuesses: droppedGuesses.get(contract.subject.name) ?? new Set(),
       }),
     }));
   const inferInvariants = async (first: ReturnType<typeof createProofs>) => {
@@ -132,10 +134,7 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
       const wrong = failed.filter((claim) => claim.guess !== undefined);
       if (wrong.length === 0) return { proofs, failed };
       for (const claim of wrong) {
-        const contract = contracts.find((found) => found.subject.name === claim.owner);
-        if (contract !== undefined && claim.guess !== undefined) {
-          droppedGuesses.get(contract)?.add(claim.guess);
-        }
+        if (claim.guess !== undefined) droppedGuesses.get(claim.owner)?.add(claim.guess);
       }
     }
   };
@@ -265,8 +264,8 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
       proved,
     );
     let claim: Claim | undefined;
-    for (const attempt of attempts) {
-      claim = (await proveSections(attempt, options.workers)).at(0);
+    for (const sections of attempts) {
+      claim = (await proveSections(sections, options.workers)).at(0);
       if (claim === undefined) break;
     }
     if (claim !== undefined || attempts.length === 0) {

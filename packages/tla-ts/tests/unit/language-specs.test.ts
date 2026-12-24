@@ -157,6 +157,9 @@ describe("every operator of TLA+ has a form in TypeScript", () => {
       Colors ==
         {"red", "green"}
 
+      Nested ==
+        [inner |-> [x |-> 1, y |-> 2], list |-> <<1, 2>>]
+
       Square ==
         [value \\in 1 .. 3 |-> value * value]
 
@@ -171,22 +174,19 @@ describe("every operator of TLA+ has a form in TypeScript", () => {
       Twice(apply(_), value) ==
         apply(apply(value))
 
-      ASSUME Logic == (\\A left, right \\in BOOLEAN : (left => right) = (~left \\/ right)) /\\ (\\E value \\in 1 .. 9 : value = 3) /\\ (CHOOSE value_1 \\in 1 .. 9 : value_1 * value_1 = 49) = 7
+      ASSUME Logic == (\\A left, right \\in BOOLEAN : (left => right) = (~left \\/ right)) /\\ (\\A left_1, right_1 \\in BOOLEAN : (~(left_1 /\\ right_1)) = (left_1 => right_1 = FALSE)) /\\ (\\E value \\in 1 .. 9 : value = 3) /\\ (CHOOSE value_1 \\in 1 .. 9 : value_1 * value_1 = 49) = 7
 
-      ASSUME Numbers == 2 ^ 5 = 32 /\\ -3 < 0 /\\ (-7) \\div 2 = -4 /\\ (-7) % 2 = 1 /\\ 5 \\in Nat /\\ -5 \\in Int
+      ASSUME Numbers == (\\A value \\in 1 .. 3 : value * 3 - value + 1 > value /\\ 2 ^ value >= 2 /\\ -value < 0) /\\ (-7) \\div 2 = -4 /\\ (-7) % 2 = 1 /\\ 5 \\in Nat /\\ -5 \\in Int
 
       ASSUME Sets == {1} \\cup {2} = 1 .. 2 /\\ 1 .. 3 \\cap 2 .. 5 = 2 .. 3 /\\ 1 .. 3 \\ {2} = {1, 3} /\\ {"red"} \\subseteq Colors /\\ {value \\in 1 .. 6 : value % 3 = 0} = {3, 6} /\\ {value_1 * 2 : value_1 \\in 1 .. 3} = {2, 4, 6} /\\ UNION (SUBSET (1 .. 3)) = 1 .. 3 /\\ Cardinality(SUBSET (1 .. 3)) = 8 /\\ IsFiniteSet(1 .. 3)
 
       ASSUME Functions == Square[3] = 9 /\\ Square[2] = 4 /\\ Factorial[5] = 120 /\\ DOMAIN Square = 1 .. 3 /\\ [Square EXCEPT ![2] = 0][2] = 0 /\\ Square \\in [1 .. 3 -> Nat] /\\ Cardinality([Colors -> BOOLEAN]) = 4
 
-      ASSUME Records == [x |-> 1, y |-> "red"] \\in [x : Nat, y : STRING] /\\ DOMAIN [x |-> 1, y |-> 2] = {"x", "y"}
+      ASSUME Records == [Nested.inner EXCEPT !["x"] = 3] = [x |-> 3, y |-> 2] /\\ [x |-> 1, y |-> "red"] \\in [x : Nat, y : STRING] /\\ DOMAIN [x |-> 1, y |-> 2] = {"x", "y"}
 
-      ASSUME Sequences == SubSeq(<<4, 5, 6>>, 2, Len(<<4, 5, 6>>)) = <<5, 6>> /\\ Append((<<4, 5>> \\o <<6>>), 7) = <<4, 5, 6, 7>> /\\ [position \\in 1 .. 3 |-> <<4, 5, 6>>[position] + 1] = <<5, 6, 7>> /\\ SelectSeq(<<4, 5, 6>>, LAMBDA value : ~(value = 5)) = <<4, 6>> /\\ (\\A position_1 \\in 1 .. 3 : <<4, 5, 6>>[position_1] = position_1 - 1 + 4) /\\ (\\E position_2 \\in 1 .. 3 : <<4, 5, 6>>[position_2] > 5) /\\ (\\E position_3 \\in 1 .. Len(<<4, 5, 6>>) : <<4, 5, 6>>[position_3] = 6) /\\ SubSeq(<<4, 5, 6>>, 1, 2) = <<4, 5>> /\\ [<<4, 5, 6>> EXCEPT ![1] = 9] = <<9, 5, 6>> /\\ 0 .. Len(<<4, 5, 6>>) - 1 = 0 .. 2 /\\ <<4, 5>> \\in Seq(Nat) /\\ <<1, "red">> \\in Nat \\X Colors
+      ASSUME Sequences == SubSeq(<<4, 5, 6>>, 2, Len(<<4, 5, 6>>)) = <<5, 6>> /\\ Append((Nested.list \\o Nested.list), 7) = <<1, 2, 1, 2, 7>> /\\ [position \\in 1 .. 3 |-> <<4, 5, 6>>[position] + 1] = <<5, 6, 7>> /\\ SelectSeq(<<4, 5, 6>>, LAMBDA value : ~(value = 5)) = <<4, 6>> /\\ (\\A position_1 \\in 1 .. 3 : <<4, 5, 6>>[position_1] = position_1 - 1 + 4) /\\ (\\E position_2 \\in 1 .. 3 : <<4, 5, 6>>[position_2] > 5) /\\ (\\E position_3 \\in 1 .. Len(<<4, 5, 6>>) : <<4, 5, 6>>[position_3] = 6) /\\ SubSeq(<<4, 5, 6>>, 1, 2) = <<4, 5>> /\\ [<<4, 5, 6>> EXCEPT ![1] = 9] = <<9, 5, 6>> /\\ 0 .. Len(<<4, 5, 6>>) - 1 = 0 .. 2 /\\ <<4, 5>> \\in Seq(Nat) /\\ <<1, "red">> \\in Nat \\X Colors
 
       ASSUME Definitions == Sum(<<1, 2, 3>>) = 6 /\\ Twice(LAMBDA value : value + 2, 1) = 5 /\\ (\\A worker \\in Workers : Weight(worker) = 1)
-
-      Nested ==
-        [inner |-> [x |-> 1, y |-> 2], list |-> <<1, 2>>]
 
       Table ==
         [<<row, column>> \\in (1 .. 2) \\X (1 .. 2) |-> IF row > column THEN "above" ELSE IF row = column THEN "on" ELSE "below"]

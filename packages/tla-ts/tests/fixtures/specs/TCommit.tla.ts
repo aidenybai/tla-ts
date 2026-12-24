@@ -5,7 +5,7 @@ type ResourceState = "working" | "prepared" | "committed" | "aborted";
 export declare const RM: TLA.Set<string>;
 
 export interface State {
-  rmState: TLA.Fn<string, ResourceState>;
+  rmState: TLA.Function<string, ResourceState>;
 }
 
 export const TCTypeOK = (s: State) =>
