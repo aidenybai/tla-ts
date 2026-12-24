@@ -995,6 +995,29 @@ export const getNativeFunctions = (
         ? undefined
         : { text: `LMath("${node.expression.name.text}", ${args[0]})`, isFresh: false };
     }
+    if (
+      isPropertyAccessExpression(node.expression) &&
+      isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "Math" &&
+      isRealmGlobal("Math", scope) &&
+      (node.expression.name.text === "min" || node.expression.name.text === "max")
+    ) {
+      const parts = node.arguments.map((argument) => {
+        const value = compileBorrowed(
+          isSpreadElement(argument) ? argument.expression : argument,
+          scope,
+        );
+        return (
+          value && (isSpreadElement(argument) ? `LArrayElems(${value.text})` : `<<${value.text}>>`)
+        );
+      });
+      return parts.length === 0 || parts.some((part) => part === undefined)
+        ? undefined
+        : {
+            text: `LExtreme("${node.expression.name.text}", ${parts.join(" \\o ")})`,
+            isFresh: true,
+          };
+    }
     const objectFunction =
       isPropertyAccessExpression(node.expression) &&
       isIdentifier(node.expression.expression) &&

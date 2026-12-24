@@ -5376,6 +5376,39 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs Math.min and Math.max natively, as Node runs them", () => {
+    const source = `
+      let level = 0;
+      let bids: number[] = [];
+      let shown = "";
+      const clamp = (value: number, low: number, high: number) =>
+        Math.min(Math.max(value, low), high);
+      export const move = (step: -3 | 2) => {
+        level = clamp(level + step, -2, 4);
+      };
+      export const bid = (amount: 1 | 2) => {
+        if (bids.length < 2) bids.push(amount + Math.max(0, ...bids));
+      };
+      export const show = () => {
+        shown = [Math.min(...bids), Math.max(NaN, level), 1 / Math.min(0, -0), Math.max(0.5)].join();
+      };
+      export const isHighest = () => bids.length === 0 || bids.at(-1) === Math.max(...bids);
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it("tells a minimum that gives the maximum", async () => {
+      const result = await checkModel(source, "spec.ts", "native", ['IF m = "min"', 'IF m # "min"']);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+  });
+
   describe("runs an array's methods with an arrow function natively, as JS.tla runs them", () => {
     const source = `
       let cells = [false, false, false];
@@ -6520,6 +6553,9 @@ ASSUME \A v \in Pool :
   /\ PoolCallbacks(v, LAMBDA x, i : PoolBail)
   /\ PoolCallbacks(v, LAMBDA x, i : IF i = PoolInt(1) THEN PoolBail ELSE [type |-> "boolean", value |-> i = PoolInt(0)])
 ASSUME \A a \in PoolNumbers, b \in PoolNumbers, op \in PoolBitwise : LArith(op, a, b) = PlainLArith(op, a, b)
+PoolExtremes == PoolNumbers \cup {PoolBail, [type |-> "string", value |-> <<55>>], [type |-> "null"]}
+ASSUME \A a \in PoolExtremes, b \in PoolExtremes, m \in {"min", "max"} :
+  \A list \in {<<>>, <<a>>, <<a, b>>, <<PoolInt(1), a, b>>} : LExtreme(m, list) = PlainLExtreme(m, list)
 PoolInherited == {<<98>>, <<45, 49>>, <<53>>}
 PoolArrays == {[type |-> "larray", elems |-> elems] : elems \in {
   <<PoolInt(2), PoolInt(-7), PoolInt(1)>>, <<PoolInt(1), PoolInt(1), PoolInt(0), PoolInt(2)>>,

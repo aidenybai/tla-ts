@@ -912,6 +912,18 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         ? createBail(shapes)
         : shapes.array(["larray", args[0]]);
     }),
+    defineValues("LExtreme", 2, (args) => {
+      const elements = getList(args[1]);
+      if (elements === undefined || elements.length === 0) return undefined;
+      const isMinimum = args[0] === "min";
+      let extreme = isMinimum ? Infinity : -Infinity;
+      for (let index = 0; index < elements.length; index++) {
+        const int = getInt(elements[index]);
+        if (int === undefined) return undefined;
+        if (isMinimum ? int < extreme : int > extreme) extreme = int;
+      }
+      return createInt(shapes, extreme);
+    }),
     defineValues("LSlice", 3, (args) => {
       const type = getType(args[0]);
       if (type === "string") return undefined;

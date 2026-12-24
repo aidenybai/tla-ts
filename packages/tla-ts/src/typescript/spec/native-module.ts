@@ -370,6 +370,11 @@ LKeys(v) ==
     [] OTHER -> LBail
 \* A Math function of one Number, which ToNumber gives back as it is.
 LMath(m, a) == IF LNumber(a) THEN Num(MathOf(m, a.value)) ELSE LBail
+\* Math.min or Math.max of a list of Numbers.
+LExtreme(m, list) ==
+  IF \E i \in DOMAIN list : ~LNumber(list[i]) THEN LBail
+  ELSE LET numbers == [i \in DOMAIN list |-> list[i].value] IN
+       Num(IF m = "min" THEN MathMin(numbers) ELSE MathMax(numbers))
 \* Object.values of an ordinary object: its data properties' values in its keys' order.
 LObjectValues(o) == IF o.type = "lobject" THEN LArray([i \in DOMAIN o.keys |-> o.vals[o.keys[i]]]) ELSE LBail
 LObjectKeys(o) == IF o.type = "lobject" THEN LArray([i \in DOMAIN o.keys |-> Str(o.keys[i])]) ELSE LBail
