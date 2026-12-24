@@ -4870,6 +4870,51 @@ export const small = () => count < 2;
     });
   });
 
+  describe("reads the innermost variable that has the name of a parameter", () => {
+    const source = `
+      let total = 0;
+      let label = "";
+
+      const sum = (item: { price: number }) => {
+        const prices = [{ price: 7 }, { price: 5 }].map((item) => item.price);
+        return prices[0] + prices[1] + item.price;
+      };
+      const name = (item: { tag: string }) => {
+        if (item.tag === "a") {
+          const item = { tag: "b" };
+          return item.tag;
+        }
+        return item.tag;
+      };
+
+      export const add = (price: 1 | 2) => {
+        total = sum({ price });
+      };
+
+      export const rename = (tag: "a" | "c") => {
+        label = name({ tag });
+      };
+
+      export const isRight = () =>
+        [0, 13, 14].includes(total) && (label === "" || label === "b" || label === "c");
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expect(counts[0]).toBe("success");
+      expectCounts(await checkModel(source, "spec.ts")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
+    });
+
+    it("finds the invariant that the parameter's field would satisfy", async () => {
+      const wrong = source.replace("[0, 13, 14].includes(total)", "total < 7");
+      expect((await exploreInNode(wrong, "spec.ts")).status).toBe("invariant-violation");
+      expect((await checkModel(wrong, "spec.ts")).status).toBe("invariant-violation");
+    });
+  });
+
   describe("evaluates every field of an object literal passed to a twin", () => {
     const source = `
       let box: { n: number } | null = { n: 1 };
@@ -5687,6 +5732,28 @@ export const small = () => count < 2;
         export const isSafe = () => !failed;
       `);
       expect(result.status).toBe("invariant-violation");
+    });
+  });
+
+  describe("calls a named function expression by its own name, as Node does", () => {
+    it("calls itself where the module has another function of that name", async () => {
+      const source = `
+        let depth = 0;
+        const step = (value: number) => value + 5;
+        const countDown = function step(value: number): number {
+          return value <= 0 ? 0 : step(value - 1);
+        };
+        export const turn = (by: 1 | 2) => {
+          depth = countDown(by) + step(1) - 6;
+        };
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source)).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 
@@ -6730,6 +6797,10 @@ export const grow = (size: number) => add(size, STEP);
       [
         "assigns a function that the function calls",
         "function add(size: number) {\n  return size + 1;\n}\nadd = (size) => size + 3;\nexport const grow = (size: number) => add(size);\n",
+      ],
+      [
+        "names a function expression as another function",
+        "const add = (size: number) => size + 3;\nexport const grow = function add(size: number): number {\n  return size > 3 ? 1 : add(size * 2 + 1);\n};\n",
       ],
       [
         "declares its own Math",
