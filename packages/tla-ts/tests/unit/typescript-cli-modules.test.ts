@@ -2239,6 +2239,59 @@ registerHooks({
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
   });
 
+  describe("prints an engine error in an imported file as Node does", () => {
+    const LIBRARY = "export const tags = { first: 1 };\n";
+
+    it.each([
+      ["an undeclared name", "dep.mjs", "export const mode = isDev ? 1 : 2;\n"],
+      [
+        "a property of undefined",
+        "dep.mjs",
+        'import { tags } from "./tags.mjs";\n\n// é\n\texport const size = "é" + tags.second.size;\n',
+      ],
+      ["a call of a number", "dep.cjs", "const one = 1;\nexports.value = one();\n"],
+      [
+        "a name in TypeScript",
+        "dep.ts",
+        "interface Tags {\n  size: number;\n}\nexport const size: Tags['size'] = missing;\n",
+      ],
+    ])("for %s", (_name, file, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(join(directory, "tags.mjs"), LIBRARY);
+      writeFileSync(join(directory, file), source);
+      writeFileSync(join(directory, "main.mjs"), `import "./${file}";\n`);
+      const node = runNode(directory, "main.mjs");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(`${file}:`);
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+    });
+
+    it("where a function of the file throws", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dep.mjs"), "export const read = (tags) =>\n  tags.first;\n");
+      writeFileSync(
+        join(directory, "main.mjs"),
+        'import { read } from "./dep.mjs";\nread({ first: 1 });\nread(undefined);\n',
+      );
+      const node = runNode(directory, "main.mjs");
+      expect(node.stderr).toContain("dep.mjs:2");
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+    });
+
+    it("where a module has nothing to check", () => {
+      const directory = writeBundlerProject({
+        "env.d.ts": "declare const __DEV__: boolean;\n",
+        "lib.ts": 'export const mode = __DEV__ ? "dev" : "prod";\n',
+        "main.ts": 'import { mode } from "./lib.ts";\nexport class Box {\n    mode = mode;\n}\n',
+      });
+      const node = runNode(directory, "main.ts");
+      expect(node.stderr).toContain("lib.ts:1");
+      expect(node.stderr).toContain("__DEV__ is not defined");
+      expect(getExit(runCli(directory, ["main.ts"]))).toEqual(getExit(node));
+    });
+  });
+
   it.each([
     ["a require", "main.mjs", { "main.mjs": "require;\nexport {};\n" }],
     ["a module in a function", "main.mjs", { "main.mjs": "const read = () => module;\nread();\n" }],
