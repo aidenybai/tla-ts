@@ -151,17 +151,20 @@ LSpread(o, a, replaced) ==
   IF a.type = "lobject" /\ \E i \in DOMAIN a.keys : a.keys[i] \notin replaced /\ IsLComposite(a.vals[a.keys[i]]) THEN LBail
   ELSE LSpreadOwned(o, a)
 LArray(list) == IF \E i \in DOMAIN list : list[i].type = "bail" THEN LBail ELSE [type |-> "larray", elems |-> list]
-\* The elements that a spread of an array or a Set gives an array literal, in the order their
-\* iterators give them, which must be primitives, or <<LBail>>.
+\* The entries that a Map's iterator gives, each a new array of a key and its value.
+LPairs(v) == [i \in DOMAIN v.keys |-> LArray(<<v.keys[i], v.vals[i]>>)]
+LEntriesOf(v) == IF v.type = "lmap" THEN v ELSE LBail
+\* The elements that a spread of an array, a Set or a Map gives an array literal, in the order their
+\* iterators give them, which must hold no object that the source holds, or <<LBail>>.
 LSpreadElems(v) ==
-  IF v.type \in {"larray", "lset"} /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems
+  IF v.type = "lmap" THEN IF \A i \in DOMAIN v.vals : ~IsLComposite(v.vals[i]) THEN LPairs(v) ELSE <<LBail>>
+  ELSE IF v.type \in {"larray", "lset"} /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems
   ELSE <<LBail>>
-\* The elements of an array or a Set that the array that takes them replaces, so that each
-\* object among them still has one holder.
-LSpreadElemsOwned(v) == IF v.type \in {"larray", "lset"} THEN v.elems ELSE <<LBail>>
-\* The elements that a for...of statement gives of a value that nothing changes while it runs.
-LIterated(v) ==
-  IF v.type = "lmap" THEN [i \in DOMAIN v.keys |-> LArray(<<v.keys[i], v.vals[i]>>)] ELSE LSpreadElemsOwned(v)
+\* The elements of an array, a Set or a Map that the array that takes them replaces, so that each
+\* object among them still has one holder, or that a for...of statement gives of a value that
+\* nothing changes while it runs.
+LSpreadElemsOwned(v) ==
+  IF v.type \in {"larray", "lset"} THEN v.elems ELSE IF v.type = "lmap" THEN LPairs(v) ELSE <<LBail>>
 \* The place of a Map's entry of the key k, which LIndex and LAssign take.
 LEntryKey(k) == IF LIsPrimitive(k) THEN [type |-> "lkey", key |-> k] ELSE LBail
 \* The values that forEach passes its callback, and each value with its key or index and its place,
@@ -495,6 +498,30 @@ LNewSet(v) ==
   CASE v.type \in {"undefined", "null"} -> LSet(<<>>)
     [] v.type \in {"larray", "lset"} /\ LPrimitives(v) -> LSet(LDistinct(v.elems, <<>>))
     [] OTHER -> LBail
+\* The entries that new Map and Object.fromEntries take of v: arrays of a primitive key and a value,
+\* which is a primitive too unless the new collection is to hold it alone, or <<LBail>>.
+LTakenEntries(v, isOwned) ==
+  LET list == LSpreadElemsOwned(v) IN
+  IF \A i \in DOMAIN list :
+       /\ list[i].type = "larray"
+       /\ Len(list[i].elems) = 2
+       /\ ~IsLComposite(list[i].elems[1])
+       /\ isOwned \/ ~IsLComposite(list[i].elems[2])
+  THEN list ELSE <<LBail>>
+RECURSIVE LMapPut(_, _)
+LMapPut(c, list) ==
+  IF list = <<>> THEN c
+  ELSE IF Head(list).type = "bail" THEN LBail
+  ELSE LMapPut(LMethod(c, "setOwned", Head(list).elems).c, Tail(list))
+LNewMap(v, isOwned) ==
+  LMapPut([type |-> "lmap", keys |-> <<>>, vals |-> <<>>],
+          IF v.type \in {"undefined", "null"} THEN <<>> ELSE LTakenEntries(v, isOwned))
+RECURSIVE LEntriesPut(_, _)
+LEntriesPut(o, list) ==
+  IF list = <<>> THEN o
+  ELSE IF Head(list).type = "bail" THEN LBail
+  ELSE LEntriesPut(LPutKey(o, Head(list).elems[1], Head(list).elems[2]), Tail(list))
+LFromEntries(v, isOwned) == LEntriesPut(LEmptyObject, LTakenEntries(v, isOwned))
 \* Set.prototype's methods that take another Set (§24.2.4), of primitives: each iterates the
 \* smaller Set where the specification lets the sizes decide, which intersection's order shows.
 LSetMethod(c, m, o) ==

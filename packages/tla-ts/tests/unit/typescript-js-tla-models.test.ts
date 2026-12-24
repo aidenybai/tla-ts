@@ -6494,6 +6494,99 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs new Map and Object.fromEntries natively, as Node runs the same module", () => {
+    const TASKS = `
+      let tasks = new Map<string, { votes: number }>();
+      export const add = (id: "a" | "b") => {
+        tasks = new Map([...tasks, [id, { votes: 0 }] as const].sort((left, right) => (left[0] < right[0] ? -1 : 1)));
+      };
+      export const vote = (id: "a" | "b") => {
+        tasks = new Map(
+          [...tasks].map(([key, task]) => [
+            key,
+            key === id && task.votes < 2 ? { ...task, votes: task.votes + 1 } : task,
+          ]),
+        );
+      };
+      export const remove = (id: "a" | "b") => {
+        tasks = new Map([...tasks.entries()].filter(([key]) => key !== id));
+      };
+      export const isBounded = () => tasks.size <= 2;
+    `;
+    const PRICES = `
+      let prices: Record<string, { cents: number }> = { pen: { cents: 1 }, ink: { cents: 2 } };
+      export const raise = (name: "pen" | "ink") => {
+        prices = Object.fromEntries(
+          Object.entries(prices).map(([key, price]) => [
+            key === "pen" ? "pen" : key,
+            key === name && price.cents < 4 ? { ...price, cents: price.cents + 1 } : price,
+          ]),
+        );
+      };
+      export const drop = (name: "pen" | "ink") => {
+        prices = Object.fromEntries(Object.entries(prices).filter(([key]) => key !== name));
+      };
+      export const isBounded = () => Object.keys(prices).length <= 2;
+    `;
+    const KEYS = `
+      let text = "";
+      export const write = (key: 0 | 1 | 2) => {
+        const names = new Map<number, string>([[-0, "zero"], [1, "one"], [key, "last"]]);
+        text = [...names].map(([code, name]) => \`\${1 / code} \${name}\`).join();
+      };
+      export const isWritten = () => text === "" || text.startsWith("Infinity");
+    `;
+
+    it.each([
+      ["a Map rebuilt from its entries", TASKS, ["add(id)", "vote(id)", "remove(id)"]],
+      ["a record rebuilt from its entries", PRICES, ["raise(name)", "drop(name)"]],
+      ["equal keys and -0", KEYS, ["write(key)"]],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("tells a Map that puts an equal key's entry last", async () => {
+      const result = await checkModel(KEYS, "spec.ts", "native", [
+        'ELSE LMapPut(LMethod(c, "setOwned", Head(list).elems).c, Tail(list))',
+        'ELSE LMapPut(LMethod(LMethod(c, "delete", <<Head(list).elems[1]>>).c, "setOwned", Head(list).elems).c, Tail(list))',
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("stops where a copied Map shares its objects", async () => {
+      const source = `
+        let live = new Map([["a", { votes: 0 }]]);
+        let saved = new Map<string, { votes: number }>();
+        export const save = () => {
+          saved = new Map(live);
+        };
+        export const vote = () => {
+          const task = live.get("a");
+          if (task !== undefined && task.votes < 2) task.votes += 1;
+        };
+        export const isShared = () => saved.size === 0 || saved.get("a") === live.get("a");
+      `;
+      expect((await checkModel(source)).message).toContain(
+        "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      );
+      const copied = await checkModel(source, "spec.ts", "canonical", [
+        "isOwned \\/ ~IsLComposite(list[i].elems[2])",
+        "TRUE",
+      ]);
+      expect(copied.status).toBe("invariant-violation");
+    });
+  });
+
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
     const source = `
       const bits = (x: number, bit: number): number =>
