@@ -552,7 +552,8 @@ LEMMA JsRealmSame == \A s, t, initial, count :
   <1>6. [i \in DOMAIN JsAll |-> JsChanged(s, JsAll[i])] = [i \in DOMAIN JsAll |-> JsChanged(t, JsAll[i])]
     <2> HIDE DEF JsChanged
     <2> QED BY <1>4
-  <1> QED BY <1>5, <1>6`;
+  <1> HIDE DEF JsChanged, JsAll
+  <1> QED BY Zenon, <1>5, <1>6`;
 
 export const REJECTION_LEMMA = String.raw`LEMMA JsUnrejected == \A s :
     (\A jsEntry \in 1..s.objs.size : ~JsRejected(HeapGet(s.objs, jsEntry))) =>

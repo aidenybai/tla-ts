@@ -32,10 +32,31 @@ const isRequired = (hyp: Hyp) => {
   return hyp.kind !== "Fact" || hyp.visibility === "Visible";
 };
 
-const isStated = (sequent: Sequent) => {
+const isTrueName = (hyp: Hyp) =>
+  hyp.kind === "Defn" &&
+  (hyp.definition.kind === "Operator" || hyp.definition.kind === "Bpragma") &&
+  hyp.definition.body.kind === "Internal" &&
+  hyp.definition.body.builtin === "TRUE";
+
+/** Whether a fact states the goal, or the goal names TRUE, as the name of a proof method does. */
+export const isStated = (sequent: Sequent) => {
   const goal = sequent.active;
-  const count = sequent.context.length;
-  return sequent.context.some(
+  const context = sequent.context;
+  const count = context.length;
+  if (goal.kind === "Ix") {
+    const named = count - goal.index;
+    for (let position = named + 1; position < count; position++) {
+      const hyp = context[position];
+      if (
+        hyp.kind === "Fact" &&
+        hyp.expression.kind === "Ix" &&
+        position - hyp.expression.index === named
+      )
+        return true;
+    }
+    return isTrueName(context[named]);
+  }
+  return context.some(
     (hyp, position) =>
       hyp.kind === "Fact" &&
       hyp.expression.kind === goal.kind &&
