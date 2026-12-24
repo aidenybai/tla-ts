@@ -45,6 +45,11 @@ LIsPrimitive(v) == v.type \in {"undefined", "null", "boolean", "number", "string
 LOwn(v) == IF IsLComposite(v) THEN LBail ELSE v
 \* structuredClone. Nothing else holds a copy, and a value here has no identity, so it is the value.
 LClone(v) == v
+\* A write of the host's console, which JS.tla stops at an object after a string with a format.
+LWrite(args) ==
+  IF \E i \in DOMAIN args : args[i].type = "bail" THEN LBail
+  ELSE IF (\E i \in DOMAIN args : IsLComposite(args[i])) /\ args[1].type = "string" /\ 37 \in Range(args[1].value) THEN LBail
+  ELSE Undefined
 LTruthy(v) == IF IsLComposite(v) THEN TRUE ELSE ToBooleanValue(v)
 LNot(v) == IF v.type = "bail" THEN v ELSE Bool(~LTruthy(v))
 LIsNullish(v) == IF v.type = "bail" THEN v ELSE Bool(v.type \in {"undefined", "null"})

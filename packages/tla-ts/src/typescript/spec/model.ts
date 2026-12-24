@@ -952,6 +952,8 @@ interface ModelOptions {
   isBounded?: boolean;
 }
 
+const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
+
 const planModel = (
   written: string,
   fileName: string,
@@ -1007,11 +1009,16 @@ const planModel = (
     isModuleFormat &&
     (hasTopLevelAwait(file) ||
       findTimerValue(file) !== undefined ||
-      hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      hostGlobals.some(
+        (name) => name !== "process" && !STATELESS_GLOBALS.has(name) && identifiers.has(name),
+      ) ||
       isReadingImportMeta(file));
-  const isModuleFile = moduleReasons.length > 0 || isHostModule;
-  const isImportingOnly =
-    moduleReasons.length > 0 &&
+  const isModuleFile =
+    moduleReasons.length > 0 ||
+    isHostModule ||
+    (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
+  const isPlainModule =
+    isModuleFile &&
     moduleReasons.every((statement) => ts.isImportDeclaration(statement)) &&
     !isHostModule;
   const today = frameModel(source, fileName, {
@@ -2160,7 +2167,7 @@ const planModel = (
   );
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
   const isLowerableModule =
-    isImportingOnly &&
+    isPlainModule &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
   const instance = builtInstances[0];
