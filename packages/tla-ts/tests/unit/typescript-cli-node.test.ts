@@ -1022,7 +1022,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "namespace.mts"),
-        'import * as all from "node:process";\nimport { env } from "node:process";\nif (typeof all.cpuUsage === typeof env.toString) throw new Error("cpuUsage");\n',
+        'import * as all from "node:process";\nimport { env } from "node:process";\nif (typeof all.cpuUsage === "function") throw new Error("cpuUsage");\n',
       );
       expect(runNode(directory, "namespace.mts").status).toBe(1);
       const result = runCli(directory, ["namespace.mts"]);
