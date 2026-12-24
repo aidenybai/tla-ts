@@ -248826,23 +248826,23 @@ export const leafHasPosition = () =>
     summary:
       '`extractIBAN("FI2112345600000785").accountNumber` returned `F`, the first letter of the country code.',
     example:
-      "A payment form that reads `accountNumber` would display the first letter of the country code. The [`extractIBAN` example](https://github.com/Simplify/ibantools/blob/1307a672a86055227d6c693077373997a65cc50b/src/ibantools.ts#L280-L286) shows `accountNumber` as the account portion of an IBAN. When the registry provides no domestic account number example, as for Bulgaria or Lithuania, the result omits `accountNumber`.",
+      "A payment form that reads `accountNumber` would display the first letter of the country code. The [`extractIBAN` example](https://github.com/Simplify/ibantools/blob/1307a672a86055227d6c693077373997a65cc50b/src/ibantools.ts#L280-L286) shows `accountNumber` as the account portion of an IBAN. The [maintainer explains when the field is available](https://github.com/Simplify/ibantools/issues/77#issuecomment-1763162232).",
     cause:
-      "The registry's domestic account number example for Finland is empty. The builder finds the empty string at index `0` and generates `account_indentifier: '0-0'`. `extractIBAN` treats both endpoints as inclusive, so it takes the first character, `F`. The patch removes the Finnish range so the result omits `accountNumber`.\n\nThe patch changes the published table. The registry builder still suggests `0-0` for an empty example. Running it again can reintroduce that range if you copy the suggestion into the table.",
+      "The [snapshot bundled with IBANTools](https://github.com/Simplify/ibantools/blob/1307a672a86055227d6c693077373997a65cc50b/script/registry.txt#L3-L7) has no domestic account example for Finland. The [range builder](https://github.com/Simplify/ibantools/blob/1307a672a86055227d6c693077373997a65cc50b/script/builder.rb#L61-L67) finds the empty string at index 0 and suggests `0-0`. The Finnish table entry uses that range. Both endpoints count, so the function reads the first letter of the country code.\n\nThe patch drops the Finnish range and skips empty examples when generating suggestions. This removes the same suggestion for Turkey, whose runtime entry already omits the range. The patch leaves the Finnish bank identifier and domestic number (`bban`) intact.",
     action: "extractFinnishAccount()",
     observation: "account",
     actual: "F",
     expected: "none",
     invariant: "accountNumberIsNotCountryLetter",
     property:
-      "`extractFinnishAccount` calls `extractIBAN` on the registry example for Finland and stores `accountNumber`, or `none` when the result has no account number. `extractDutchAccount` does the same for the Dutch IBAN from the JSDoc. `accountNumberIsNotCountryLetter` requires `none` for Finland and `0417164300` for the Dutch IBAN.",
+      "The model checks one fallback for a missing range. `extractFinnishAccount` calls `extractIBAN` on the bundled example and records `none` when the result omits `accountNumber`. `extractDutchAccount` reads the Dutch example from the documentation. `accountNumberIsNotCountryLetter` requires `none` for Finland and `0417164300` for the Netherlands.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ account = ""\n\nState 2: <extractFinnishAccount>\n/\\ tested = TRUE\n/\\ wanted = "none"\n/\\ account = "F"',
     states: 3,
     model:
       'import { extractIBAN } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet account = "";\n\nexport const extractFinnishAccount = () => {\n  tested = true;\n  wanted = "none";\n  account = extractIBAN("FI2112345600000785").accountNumber ?? "none";\n};\n\nexport const extractDutchAccount = () => {\n  tested = true;\n  wanted = "0417164300";\n  account = extractIBAN("NL91 ABNA 0417 1643 00").accountNumber ?? "none";\n};\n\nexport const accountNumberIsNotCountryLetter = () => !tested || account === wanted;\n',
     patch:
-      "diff --git a/src/ibantools.ts b/src/ibantools.ts\nindex f565bdd..32aaa4c 100755\n--- a/src/ibantools.ts\n+++ b/src/ibantools.ts\n@@ -1173,7 +1173,6 @@ export const countrySpecs: CountryMapInternal = {\n     IBANRegistry: true,\n     SEPA: true,\n     bank_identifier: '0-2',\n-    account_indentifier: '0-0',\n   },\n   FJ: {},\n   FK: {\n",
+      "diff --git a/src/ibantools.ts b/src/ibantools.ts\nindex f565bdd..32aaa4c 100755\n--- a/src/ibantools.ts\n+++ b/src/ibantools.ts\n@@ -1173,7 +1173,6 @@ export const countrySpecs: CountryMapInternal = {\n     IBANRegistry: true,\n     SEPA: true,\n     bank_identifier: '0-2',\n-    account_indentifier: '0-0',\n   },\n   FJ: {},\n   FK: {\ndiff --git a/script/builder.rb b/script/builder.rb\n--- a/script/builder.rb\n+++ b/script/builder.rb\n@@ -60,6 +60,8 @@\n \n   def find_account_position(data)\n     data.each do |spec|\n+      next if spec[:account_example].empty?\n+\n       pos = spec[:iban_example].index(spec[:account_example])\n       spec[:account_indentifier] = [pos, pos + spec[:account_example].length].join('-') if pos\n     end\ndiff --git a/script/iban_spec.js b/script/iban_spec.js\n--- a/script/iban_spec.js\n+++ b/script/iban_spec.js\n@@ -199,7 +199,6 @@\n     IBANRegistry: true,\n     SEPA: true,\n     bank_identifier: '0-2',\n-    account_indentifier: '0-0',\n   },\n   FK: {\n     chars: 18,\n@@ -657,7 +656,6 @@\n     bban_regexp: '^[0-9]{5}[0-9]{1}[A-Z0-9]{16}$',\n     IBANRegistry: true,\n     SEPA: false,\n-    account_indentifier: '0-0',\n   },\n   UA: {\n     chars: 29,\ndiff --git a/test/ibantools_test.js b/test/ibantools_test.js\n--- a/test/ibantools_test.js\n+++ b/test/ibantools_test.js\n@@ -751,6 +751,13 @@\n     it('branchIdentifier should be 330', function() {\n       return expect(ext.branchIdentifier).to.equal('330');\n     });\n+  });\n+\n+  it('omits the account number when Finland has no account range', function () {\n+    var ext = iban.extractIBAN('FI2112345600000785');\n+    expect(ext.valid).to.equal(true);\n+    expect(ext.bban).to.equal('12345600000785');\n+    expect(ext.accountNumber).to.equal(undefined);\n   });\n \n   describe('When calling extractIBAN() with valid German IBAN', function () {\n",
   },
   {
     name: "ibantools",
@@ -259348,7 +259348,7 @@ const STUDIES_28: NpmStudy[] = [
     expected: "1587,1607,32,1605,1575,1607,1607,32,113,32,121,121,121,121",
     invariant: "patternMatchesPeriod",
     property:
-      "`quarter` reads the Persian quarter pattern and `month` reads the month pattern. `patternMatchesPeriod` checks for the year and the corresponding numeric token in each pattern. The model stores each string as comma-separated UTF-16 code units.",
+      "`quarter` reads the Persian quarter pattern and `month` reads the month pattern. `patternMatchesPeriod` compares both strings with the proposed quarter pattern and the existing month pattern. The model stores each string as comma-separated UTF-16 code units.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <quarter>\n/\\ tested = TRUE\n/\\ result = "1587,1607,32,1605,1575,1607,1607,32,121,121,121,121"\n/\\ expected = "1587,1607,32,1605,1575,1607,1607,32,113,32,121,121,121,121"',
     states: 3,
@@ -259696,7 +259696,7 @@ diff --git a/src/date-picker/src/DatePicker.tsx b/src/date-picker/src/DatePicker
     example:
       "The picker groups [ten consecutive calendar years](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/YearPanel/index.tsx#L25-L32) such as 2020 through 2029. Its [decade button](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/YearPanel/index.tsx#L75-L87) takes its accessible name from the [public locale export](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/README.md#L89-L95). The Khmer label used [អាយុ, meaning age](https://en.wiktionary.org/wiki/%E1%9E%A2%E1%9E%B6%E1%9E%99%E1%9E%BB). Unicode CLDR gives [ទសវត្សរ៍ for decade and ឆ្នាំ for year](https://github.com/unicode-org/cldr/blob/release-48/common/main/km.xml#L7054-L7060).",
     cause:
-      "The Khmer `decadeSelect` entry pairs the verb for selecting with the noun for age. The patch keeps the verb used by the month and year controls and replaces `អាយុ` with `ទសវត្សរ៍`.",
+      "The Khmer `decadeSelect` entry pairs the verb for selecting with the noun for age. The patch keeps the verb used by the month and year controls and replaces `អាយុ` with `ទសវត្សរ៍`. This changes the accessible name. The button still shows the same range of years.",
     action: "read_decadeSelect()",
     observation: "decodeURIComponent(result)",
     actual: "ជ្រើសរើសអាយុ",
@@ -260580,7 +260580,7 @@ const STUDIES_30: NpmStudy[] = [
     example:
       "A clinic in Cairo displays appointment dates using [React Suite's Egyptian Arabic locale](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/docs/pages/guide/i18n/en-US/index.md#L20-L24). The [DatePicker default](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/DatePicker/DatePicker.tsx#L337) takes the short date pattern from this locale. [Unicode CLDR's Egyptian Gregorian formats](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/ar-EG/ca-gregorian.json#L313-L318) place the day before the month. An appointment on 5 April appears to be on 4 May when read in that order.",
     cause:
-      "The short date pattern puts the month first. The patch uses `dd/MM/yyyy`, keeping two digits each for day and month, slashes and a four-digit year. Explicit formats, the separate `ar-SA` date adapter and the locale code stay unchanged.",
+      "The short date pattern puts the month first. The patch uses `dd/MM/yyyy`, keeping two digits each for day and month, slashes and a four-digit year. This also changes how controls that use the default read pasted dates. To keep month-first input, set the format to `MM/dd/yyyy`.",
     action: "shortDate()",
     observation: "result",
     actual: "MM/dd/yyyy",
@@ -263157,7 +263157,7 @@ export const endsAtLastVertex = () => !tested || result === expected;
     example:
       "A diagram editor can use the edge offsets to place a label relative to its source. The [stepped path documentation](https://github.com/xyflow/xyflow/blob/fc211d90dcdf7cf41d5380d568c09343cd34a4d4/packages/system/src/utils/edges/smoothstep-edge.ts#L240-L254) defines those offsets as the absolute differences between the source and label coordinates. With 20 pixels at each end, the step sits a quarter of the way along the remaining 160 pixels. Using the reported offset places the label 40 pixels below that step.",
     cause:
-      "The function computed offsets by taking half the difference between endpoints before routing the edge. Moving the bend changed the label position without changing those offsets. The patch computes both differences from the final label coordinates.",
+      "The function computed offsets by taking half the difference between endpoints before routing the edge. Moving the bend changed the label position without changing those offsets. The patch computes both differences from the final label coordinates. The path and label coordinates stay the same. The built-in React and Svelte components use those coordinates directly.",
     action: "quarterStep()",
     observation: "result",
     actual: "60/100",
@@ -268533,7 +268533,7 @@ const STUDIES_44: NpmStudy[] = [
     example:
       "A price label sets [`maximumFractionDigits`](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/src/numbers.d.ts#L36-L51) to zero to show whole dollars. Kendo rounds the price to thirteen dollars but still displays two decimal places. The [currency shorthand `c0`](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/test/numbers.test.js#L272-L288) produces the intended label.",
     cause:
-      "Kendo rounded to the requested maximum but padded the result to the default minimum of two decimal places for USD. The patch caps the default minimum at the specified maximum. It preserves an explicit minimum.",
+      "Kendo rounded to the requested maximum but padded the result to the default minimum of two decimal places for USD. The patch caps the default minimum at the specified maximum. If you specify both bounds, the patch leaves them alone.",
     action: "zeroMaximum()",
     observation: "result",
     actual: "$13.00",
@@ -275012,9 +275012,9 @@ const STUDIES_53: NpmStudy[] = [
     summary:
       '`slSI["MM/DD/YYYY"]` returned `MM.DD.YYYY`. If you followed that prompt and entered `03.07.2026` for March 7, Schedule-X read it as July 3.',
     example:
-      "The [placeholder tests](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/date-picker/src/components/__test__/app-input/display.spec.tsx#L38-L49) check that the date picker shows the localized format. The [Slovenian export](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/translations/src/index.ts#L187-L195) puts the month first, but [the Slovenian input rule](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/shared/src/utils/stateless/time/format-conversion/date-format/date-format-localized-rules.ts#L60-L66) and [the parser](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/shared/src/utils/stateless/time/format-conversion/date-format/to-date-string.ts#L50-L54) read the day first. [Unicode's Slovenian short date](https://www.unicode.org/cldr/charts/48/summary/sl.html#57dac0d1b36c1261) also puts the day first. The [translation](https://github.com/schedule-x/schedule-x/pull/886) and [input rules](https://github.com/schedule-x/schedule-x/pull/984) came from separate pull requests.",
+      "With `hasPlaceholder: true`, the picker shows a date prompt. The [placeholder tests](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/date-picker/src/components/__test__/app-input/display.spec.tsx#L38-L49) check that the date picker shows the localized format. The [Slovenian export](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/translations/src/index.ts#L187-L195) puts the month first, but [the Slovenian input rule](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/shared/src/utils/stateless/time/format-conversion/date-format/date-format-localized-rules.ts#L60-L66) and [the parser](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/shared/src/utils/stateless/time/format-conversion/date-format/to-date-string.ts#L50-L54) read the day first. [Unicode's Slovenian short date](https://www.unicode.org/cldr/charts/48/summary/sl.html#57dac0d1b36c1261) also puts the day first. The [translation](https://github.com/schedule-x/schedule-x/pull/886) and [input rules](https://github.com/schedule-x/schedule-x/pull/984) came from separate pull requests.",
     cause:
-      "The Slovenian placeholder changes the separators in the source key while retaining US field order. The patch switches the first two fields so March 7 is entered as `07.03.2026`.",
+      "The prompt puts the month first. The patch changes it to `DD.MM.YYYY`, so March 7 appears as `07.03.2026`. It leaves the parser alone. The picker needs a rebuild to include the updated translation.",
     action: "datePattern()",
     observation: "result",
     actual: "MM.DD.YYYY",
@@ -276487,16 +276487,16 @@ export const oneSlotPerVariable = () => !tested || result === expected;
     summary:
       'Reading `ar.vueform.dateFormats.time12` from `@vueform/vueform/locales/ar` returned `"hh:mm ص/م"`. With Moment\'s Arabic locale, both 09:00 and 21:00 formatted as `٠٩:٠٠ ص/م`.',
     example:
-      "A customer booking a 9 p.m. appointment sees the same time as someone booking 9 a.m. The [DateElement documentation](https://vueform.com/reference/date-element#displayformat) defines the display format, and the [default format test](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/tests/features/dateFormat.js#L179-L195) selects `time12` for a 12-hour clock without a date or seconds. [Unicode's Arabic day periods](https://github.com/unicode-org/cldr/blob/release-48/common/main/ar.xml#L1944-L1948) use `ص` for AM and `م` for PM. The [Arabic locale](https://github.com/vueform/vueform/pull/336) already distinguishes the two periods in its [picker labels](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/locales/ar/index.mjs#L161-L164).",
+      "A customer booking a 9 p.m. appointment sees the same time as someone booking 9 a.m. The [DateElement documentation](https://vueform.com/reference/date-element#option-display-format) defines the display format, and the [default format test](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/tests/features/dateFormat.js#L179-L195) selects `time12` for a 12-hour clock without a date or seconds. [Unicode's Arabic day periods](https://github.com/unicode-org/cldr/blob/release-48/common/main/ar.xml#L1944-L1948) use `ص` for AM and `م` for PM. The [Arabic locale](https://github.com/vueform/vueform/pull/336) already distinguishes the two periods in its [picker labels](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/locales/ar/index.mjs#L161-L164).",
     cause:
-      "The [datepicker wrapper](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/src/components/wrappers/DatepickerWrapper.js#L180-L187) passes the format to Moment. Four 12-hour formats include literal Arabic text for both periods. The patch uses the [`a` token from Vueform's 12-hour data formats](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/src/composables/elements/useDateFormat.js#L69-L79) so Moment selects the marker for the time and active language.",
+      "The [datepicker wrapper](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/src/components/wrappers/DatepickerWrapper.js#L180-L187) passes the format to Moment. Four 12-hour formats include literal Arabic text for both periods. The patch uses the [`a` token from Vueform's 12-hour data formats](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/src/composables/elements/useDateFormat.js#L69-L79) so Moment selects the marker for the time and active language. With Arabic active in Moment, the marker is `ص` or `م`. With English active, it is `am` or `pm`. Choosing Arabic in Vueform alone does not set the Moment locale.",
     action: "twelveHour()",
     observation: "result",
     actual: "hh:mm [1589]/[1605]",
     expected: "hh:mm a",
     invariant: "clockFormatMatchesMode",
     property:
-      "`twelveHour` and `withSeconds` read the public Arabic locale's 12-hour time and date-time formats. `twentyFourHour` reads the 24-hour format as a control. `clockFormatMatchesMode` checks the format strings and requires a day period token for each 12-hour mode. The trace shows non-ASCII characters as decimal UTF-16 values in brackets.",
+      "`twelveHour` and `withSeconds` read the public Arabic locale's 12-hour time and date-time formats. `twentyFourHour` reads the 24-hour format as a control. `clockFormatMatchesMode` checks the proposed 12-hour patterns and the unchanged 24-hour pattern. The trace shows non-ASCII characters as decimal UTF-16 values in brackets.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveHour>\n/\\ tested = TRUE\n/\\ result = "hh:mm [1589]/[1605]"\n/\\ expected = "hh:mm a"',
     states: 4,
@@ -276906,7 +276906,7 @@ export const labelMatchesExtremum = () => !tested || result === expected;
     example:
       "For [a duration of 4,160 ms](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/format.ts#L192-L211), the Danish display should read `4,16 s` with the [Danish symbol for seconds](https://www.retsinformation.dk/api/pdf/222733#page=5). The [unit format contract](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/format.ts#L91-L100) names the numeric argument `value`, so the [message formatter](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/i18n.ts#L137-L144) left the unknown `{værdi}` in place. For the [da locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L13), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the template that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.",
     cause:
-      "The Danish translation changed the placeholder from `{value}` to `{værdi}`. The patch restores `{value}` and keeps the space and unit symbol.",
+      "The Danish translation changed the placeholder from `{value}` to `{værdi}`. The [duration formatter](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/format.ts#L138-L140) supplies the number under the key `value`. The patch restores that key and keeps the space and unit symbol.",
     action: "seconds()",
     observation: "result",
     actual: "123,118,230,114,100,105,125,32,115",
@@ -279073,7 +279073,7 @@ const STUDIES_58: NpmStudy[] = [
     example:
       "A service tracks usage credits to eight decimal places. The [rounding guarantee](https://github.com/Storepass/money/blob/c95c596586378808d2dcfb10a9f518a02f2e4837/README.md#L228-L237) rounds 2.5 minor units to 3. The [creation example](https://github.com/Storepass/money/blob/c95c596586378808d2dcfb10a9f518a02f2e4837/README.md#L42-L50) uses decimal values, and the [conversion tests](https://github.com/Storepass/money/blob/c95c596586378808d2dcfb10a9f518a02f2e4837/tests/money-conversion.test.ts#L128-L135) treat 1.005 as a decimal tie. With credits, a charge of 0.000000025 rounds to the same amount as 0.00000002.",
     cause:
-      "JavaScript writes the input as `2.5e-8`. For numbers with an exponent, the library requests 17 significant digits and gets `2.4999999999999999e-8`. This puts the amount below the midpoint. The patch passes the shortest decimal string to the existing exponent parser.",
+      "JavaScript writes the input as `2.5e-8`. For numbers with an exponent, the library requests 17 significant digits and gets `2.4999999999999999e-8`. This puts the amount below the midpoint. The patch makes `fromNumber` pass `2.5e-8` directly to the decimal parser. It leaves the conversion helper used in percentage calculations alone.",
     action: "halfUnit()",
     observation: "result",
     actual: "2",
@@ -279087,7 +279087,7 @@ const STUDIES_58: NpmStudy[] = [
     model:
       'import { Money, defineCurrency } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfUnit = () => {\n  tested = true;\n  result = String(Money.fromNumber(defineCurrency("CREDIT", 8), 0.000000025).toMinor());\n  expected = "3";\n};\n\nexport const wholeUnits = () => {\n  tested = true;\n  result = String(Money.fromNumber(defineCurrency("CREDIT", 8), 0.00000002).toMinor());\n  expected = "2";\n};\n\nexport const minorUnitsMatch = () => !tested || result === expected;\n',
     patch:
-      'diff --git a/src/money.ts b/src/money.ts\nindex ed771e3..8bc3b89 100644\n--- a/src/money.ts\n+++ b/src/money.ts\n@@ -41,8 +41,7 @@ const INTERNAL_SCALE = 10n ** BigInt(INTERNAL_PRECISION);\n \n /**\n  * Converts a number to a decimal string representation.\n- * Uses toString() which often gives cleaner results (e.g., 1.005 stays "1.005"),\n- * but falls back to toPrecision for edge cases with very small/large numbers.\n+ * Keep the shortest decimal even in scientific notation. The parser handles exponents.\n  */\n function numberToDecimalString(n: number): string {\n \t// Handle special cases\n@@ -51,15 +50,7 @@ function numberToDecimalString(n: number): string {\n \t}\n \tif (n === 0) return "0";\n \n-\t// toString() often gives the cleanest representation\n-\tconst str = n.toString();\n-\n-\t// If it\'s in scientific notation, use toPrecision for more digits\n-\tif (str.includes("e") || str.includes("E")) {\n-\t\treturn n.toPrecision(17);\n-\t}\n-\n-\treturn str;\n+\treturn n.toString();\n }\n \n function parseDecimalStringToScaled(str: string): bigint {\n',
+      "diff --git a/src/money.ts b/src/money.ts\n--- a/src/money.ts\n+++ b/src/money.ts\n@@ -247,8 +247,11 @@\n \t\t\t);\n \t\t}\n \n-\t\t// Convert to string to preserve decimal representation\n-\t\tconst valueStr = numberToDecimalString(value);\n+\t\t// The parser accepts exponents, so keep the shortest decimal spelling.\n+\t\tif (!Number.isFinite(value)) {\n+\t\t\tthrow new Error(`Cannot convert ${value} to decimal string`);\n+\t\t}\n+\t\tconst valueStr = value.toString();\n \t\tconst scaledValue = parseDecimalStringToScaled(valueStr);\n \n \t\t// For strict mode, check if value can be exactly represented\n",
   },
   {
     name: "strip-indent",
@@ -279160,9 +279160,9 @@ const STUDIES_58: NpmStudy[] = [
     summary:
       'Reading `vi.i.datepicker.startTime` returned `"Ngày bắt đầu"` ("Start date"). The patch changes the heading to `"Giờ bắt đầu"`.',
     example:
-      'When you set a meeting for 09:00 to 10:30, the [time range picker](https://github.com/view-design/ViewUIPlus/blob/23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b/types/time-picker.d.ts#L3-L12) asks for hours and minutes. Its [two headings](https://github.com/view-design/ViewUIPlus/blob/23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b/src/components/date-picker/panel/Time/time-range.vue#L4-L34) use the [start and end time messages](https://github.com/view-design/ViewUIPlus/blob/23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b/src/locale/lang/en-US.js#L19-L25). In Vietnamese they read "Ngày bắt đầu" and "Ngày kết thúc", meaning "Start date" and "End date".',
+      'When you set a meeting for 09:00 to 10:30, the [time range picker](https://github.com/view-design/ViewUIPlus/blob/23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b/types/time-picker.d.ts#L3-L12) asks for hours and minutes with `showDate` off. Its [two headings](https://github.com/view-design/ViewUIPlus/blob/23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b/src/components/date-picker/panel/Time/time-range.vue#L4-L34) use the [start and end time messages](https://github.com/view-design/ViewUIPlus/blob/23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b/src/locale/lang/en-US.js#L19-L25). In Vietnamese they read "Ngày bắt đầu" and "Ngày kết thúc", meaning "Start date" and "End date".',
     cause:
-      'The [Vietnamese date picker dictionary](https://github.com/view-design/ViewUIPlus/blob/23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b/src/locale/lang/vi-VN.js#L19-L25) distinguishes "ngày" (day) from "giờ" (time) in its selection prompts. Both time range headings use the word for day. The patch changes "Ngày" to "Giờ" in both headings.',
+      'The [Vietnamese date picker dictionary](https://github.com/view-design/ViewUIPlus/blob/23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b/src/locale/lang/vi-VN.js#L19-L25) distinguishes "ngày" (day) from "giờ" (time) in its selection prompts. Both time range headings use the word for day. The patch changes "Ngày" to "Giờ" in both headings. The date headings stay the same.',
     action: "startTime()",
     observation: "result",
     actual: "78-103-224-121-32-98-7855-116-32-273-7847-117",
@@ -279195,7 +279195,7 @@ const STUDIES_59: NpmStudy[] = [
     example:
       "Select the first of four rows. The [Dutch menu label](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/components/locale/nl_NL.ts#L28-L31) suggests the last row will move to the top. The [table command](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/components/table/hooks/useSelection.tsx#L271-L300) leaves the order intact. It clears the first checkbox and checks the other three, as the [row selection test](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/components/table/__tests__/Table.rowSelection.test.js#L239-L262) illustrates. Dutch distinguishes [volgorde for order](https://github.com/GNOME/gimp/blob/087270b31bef2743754fe1ec6b1390bbe09e8f5e/po/nl.po#L26214-L26215) from [selectie for selection](https://github.com/GNOME/gimp/blob/087270b31bef2743754fe1ec6b1390bbe09e8f5e/po/nl.po#L15310-L15313).",
     cause:
-      "Both [Dutch locales](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/site/src/vueDocs/i18n.en-US.md#L84-L85) use `volgorde` for the selection command. The patch changes that noun to `selectie` in both table menus. The adjacent command for clearing the selection already uses this noun.",
+      "Both [Dutch locales](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/site/src/vueDocs/i18n.en-US.md#L84-L85) use `volgorde` for the selection command. The patch changes that noun to `selectie` in both table menus. The adjacent command for clearing the selection already uses this noun. The command still toggles the checkboxes for selectable rows on the current page.",
     action: "invertSelection()",
     observation: "result",
     actual: "Keer volgorde om",
@@ -280358,7 +280358,7 @@ const STUDIES_60: NpmStudy[] = [
     example:
       "A meeting starts in New York at 9 PM on Saturday, January 6. In Tehran it's already 5:30 AM on Sunday. The [weekday API](https://github.com/webilix/jalali-date-time/blob/7cbe658529d08824b6c63865b4eda8953d076658/README.md#L416-L429) accepts a time zone and counts from Saturday. The [calendar object](https://github.com/webilix/jalali-date-time/blob/7cbe658529d08824b6c63865b4eda8953d076658/src/script/date.ts#L130-L135) reads the weekday in that zone. The [Sunday test](https://github.com/webilix/jalali-date-time/blob/7cbe658529d08824b6c63865b4eda8953d076658/src/test/lib.test.ts#L65-L67) confirms that Sunday is 1. On a UTC server, an app grouping meetings by `dayOfWeek` would put this meeting under Sunday in both cities.",
     cause:
-      "The function finds the end of the day in the requested zone. It then converts that instant to a JavaScript date and reads the weekday in the host zone. By the end of Saturday in New York, UTC has reached Sunday. The patch reads the weekday directly from the zoned Moment and keeps Saturday at index 0.",
+      "The function finds the end of the day in the requested zone. It then converts that instant to a JavaScript date and reads the weekday in the host zone. By the end of Saturday in New York, UTC has reached Sunday. The patch reads the weekday directly from the zoned Moment and keeps Saturday at index 0. The original failure depends on the host. A host in New York still sees Saturday at the end of that local day.",
     action: "newYork()",
     observation: "result",
     actual: 1,
@@ -281579,9 +281579,9 @@ index 0beb6ce..f5e03e0 100644
     summary:
       '`uq.max.format("dd/MM/yyyy")` threw `Error` instead of returning `"30/12/1500"`. The same error affected the two preceding dates.',
     example:
-      "A date picker cannot display its upper limit with the [documented day, month and year mask](https://github.com/umalqura/umalqura/blob/5e74fbe91d1b8b9ec35ff6298dcf6410b8987ab4/README.md#L119-L135). The [maximum date](https://github.com/umalqura/umalqura/blob/5e74fbe91d1b8b9ec35ff6298dcf6410b8987ab4/README.md#L142-L147) is [30 Dhu al-Hijjah 1500](https://github.com/umalqura/umalqura/blob/5e74fbe91d1b8b9ec35ff6298dcf6410b8987ab4/src/UmAlQuraStatic.ts#L7-L11). The formatter prints `27/12/1500` for the preceding Saturday, then fails on Sunday through Tuesday.",
+      "A date picker cannot display its upper limit with the [documented day, month and year mask](https://github.com/umalqura/umalqura/blob/5e74fbe91d1b8b9ec35ff6298dcf6410b8987ab4/README.md#L119-L135). The [maximum date](https://github.com/umalqura/umalqura/blob/5e74fbe91d1b8b9ec35ff6298dcf6410b8987ab4/README.md#L142-L147) is [30 Dhu al-Hijjah 1500](https://github.com/umalqura/umalqura/blob/5e74fbe91d1b8b9ec35ff6298dcf6410b8987ab4/src/UmAlQuraStatic.ts#L7-L11). In UTC the formatter prints `27/12/1500` for the preceding Saturday, then fails on Sunday through Tuesday.",
     cause:
-      "Formatting always computes the week number. The calculation moves the date to the weekday on which the Hijri year began. The final Tuesday moves to a Friday beyond the calendar table. The patch applies the weekday offset to a day count instead. It keeps the existing rule that a week whose reference day falls in the next year counts as week one.",
+      "Formatting always computes the week number. The calculation moves the date to the weekday on which the Hijri year began. The final Tuesday moves to a Friday beyond the calendar table. The patch applies the weekday offset to a day count instead. It keeps the existing rule that a week whose reference day falls in the next year counts as week one. Week numbers can also change across daylight saving transitions. The model checks the date text in UTC.",
     action: "lastDate()",
     observation: "result",
     actual: "Error",
