@@ -72,6 +72,7 @@ describe("npm CI plans", () => {
   it.each([
     "packages/conformance/npm-repositories.json",
     "packages/conformance/npm-notes.json",
+    "packages/conformance/study-revisions.ts",
     "packages/conformance/scripts/npm-corpus.ts",
     "packages/conformance/scripts/npm-conformance.ts",
     "packages/conformance/scripts/npm-options.ts",
@@ -80,10 +81,13 @@ describe("npm CI plans", () => {
     "packages/conformance/scripts/check-npm-studies.ts",
     "packages/conformance/scripts/generate-bug-models.ts",
     "packages/conformance/scripts/npm-study.ts",
+    "packages/conformance/scripts/study-revision.ts",
     "packages/conformance/tests/bug-models.test.ts",
     "packages/conformance/tests/npm-corpus.test.ts",
     "packages/conformance/tests/npm-report.test.ts",
+    "packages/conformance/tests/study-revision.test.ts",
     "packages/conformance/npm-entries/entry-basic-ftp.mjs",
+    "packages/conformance/npm-entries/entry-ajv-esm-require.ts",
     "packages/conformance/featured-studies/effect.json",
   ])("checks %s without rechecking unrelated TLA recordings", (path) => {
     expectNpmChecks(getPlan([path]));
@@ -290,6 +294,29 @@ describe("npm CI plans", () => {
       "packages/tla-ts/src/typescript/spec/frame.ts",
     ]);
     expectFullConformance(plan);
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
+  it.each(["packages/conformance/package.json", "packages/conformance/vite.config.ts"])(
+    "checks %s without the reference tools, whose recordings it can't change",
+    (path) => {
+      const plan = getPlan([path]);
+      expect(plan.get("test-jobs")).toContain("--shard=2/2");
+      expectFullConformance(plan);
+      expect(plan.get("tlc-shards")).toBe("[]");
+      expect(plan.get("tlapm-shards")).toBe("[]");
+    },
+  );
+
+  it.each([
+    ".github/CODEOWNERS",
+    ".github/ISSUE_TEMPLATE/bug.yml",
+    ".github/workflows/outside-pr.yml",
+  ])("skips tests and conformance for %s", (path) => {
+    const plan = getPlan([path]);
+    expect(plan.get("test-jobs")).toBe("[]");
+    expect(plan.get("conformance-shards")).toBe("[]");
     expect(plan.get("tlc-shards")).toBe("[]");
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
