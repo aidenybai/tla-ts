@@ -1786,10 +1786,10 @@ const convertCharged = (
     if (getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
       set.enumerated = toFiniteSet(convertSubsetBase(set, coverage));
     }
-    const converted = convert(set, isSortedRead);
     const node = set.cost?.node;
-    if (node !== undefined) coverage.secondary[node] += converted.elements.length;
-    return converted;
+    // TLC charges the subsets before it normalizes them, which can fail.
+    if (node !== undefined) coverage.secondary[node] += toFiniteSet(set).elements.length;
+    return convert(set, isSortedRead);
   }
   if (
     drainChargedSet(coverage, set, true) !== undefined ||

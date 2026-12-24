@@ -24318,6 +24318,33 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "SUBSET {{<<1>>, 0}}",
+      [
+        "line 5, col 9 to line 5, col 31 of module M: 2",
+        "|line 5, col 9 to line 5, col 27 of module M: 2:4",
+        "||line 5, col 16 to line 5, col 27 of module M: 2",
+        "line 5, col 36 to line 5, col 41 of module M: 0",
+      ],
+    ],
+    [
+      "SUBSET SUBSET {{<<1>>, 0}}",
+      [
+        "line 5, col 9 to line 5, col 38 of module M: 2",
+        "|line 5, col 9 to line 5, col 34 of module M: 2:8",
+        "||line 5, col 16 to line 5, col 34 of module M: 2:4",
+        "|||line 5, col 23 to line 5, col 34 of module M: 2",
+        "line 5, col 43 to line 5, col 48 of module M: 0",
+      ],
+    ],
+  ])(
+    "counts the subsets %s enumerates before it fails to sort them, as TLC's SubsetValue#toSetEnum does",
+    async (value, lines) => {
+      expect(await getNextCoverageLines(`${value} = 1 /\\ x' = x`)).toEqual(lines);
+    },
+  );
+
   it("counts a recursive function of an instance of an instance at its definition once", async () => {
     const lines = await getCoverageLines(
       "---- MODULE G ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES a, b\nD == \\E e \\in {0, K % 4} : a' = e /\\ b' = b\nRf[n \\in 0..2] == IF n = 0 THEN K ELSE Rf[n - 1] + (a % 2)\n====\n---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT L\nVARIABLES p, q\nII == INSTANCE Inner WITH K <- L + 1, a <- p, b <- q\n====\nMd == INSTANCE Mid WITH L <- 1, p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == Md!II!D\nInv == Md!II!Rf[2] > 0\n====",
