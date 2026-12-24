@@ -48,9 +48,9 @@ import { getOptimisticProbability, getActualProbability } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
   formatErrorState,
-  formatFingerprintedState,
   formatInitialState,
   formatState,
+  markFingerprinted,
   getSetBound,
   isSameValue,
   type Value,
@@ -460,16 +460,14 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         output({
           kind: "state",
           number: index + 1,
-          text: isInvariant
-            ? formatFingerprintedState(
-                record,
-                options.isDiffTrace ? records[index - 1] : undefined,
-                Object.values(record),
-                index + 1,
-              )
-            : formatState(record, undefined, index + 1),
+          text: formatState(
+            record,
+            isInvariant && options.isDiffTrace ? records[index - 1] : undefined,
+            index + 1,
+          ),
           isInvariant,
         });
+        if (isInvariant) for (const item of Object.values(record)) markFingerprinted(item);
       }
     } catch (error) {
       // TLC's DFIDWorker drops an exception it raises printing a trace, since its error state is already set.

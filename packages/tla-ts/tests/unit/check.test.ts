@@ -12079,6 +12079,40 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "|||line 5, col 28 to line 5, col 31 of module M: 2",
       ],
     ],
+    [
+      "x' = LET t[n \\in Nat] == [e \\in {{}, {1}} |-> IF n = 0 THEN e + 1 ELSE t[n - 1][e]] IN t[1]",
+      [
+        "line 5, col 9 to line 5, col 99 of module M: 0",
+        "|line 5, col 18 to line 5, col 91 of module M: 2",
+        "||line 5, col 34 to line 5, col 91 of module M: 2",
+        "|||line 5, col 55 to line 5, col 90 of module M: 2",
+        "||||line 5, col 58 to line 5, col 62 of module M: 2",
+        "||||line 5, col 69 to line 5, col 73 of module M: 1",
+        "||||line 5, col 80 to line 5, col 90 of module M: 1",
+        "|||line 5, col 41 to line 5, col 49 of module M: 2:1",
+        "||||line 5, col 42 to line 5, col 43 of module M: 2",
+        "||||line 5, col 46 to line 5, col 48 of module M: 2",
+        "||line 5, col 26 to line 5, col 28 of module M: 2",
+        "|line 5, col 96 to line 5, col 99 of module M: 2",
+      ],
+    ],
+    [
+      "x' = LET t[n \\in Nat] == [e, f \\in {{}, {1}} |-> IF n = 0 THEN e + f ELSE t[n - 1][e, f]] IN t[2]",
+      [
+        "line 5, col 9 to line 5, col 105 of module M: 0",
+        "|line 5, col 18 to line 5, col 97 of module M: 2",
+        "||line 5, col 34 to line 5, col 97 of module M: 3",
+        "|||line 5, col 58 to line 5, col 96 of module M: 3",
+        "||||line 5, col 61 to line 5, col 65 of module M: 3",
+        "||||line 5, col 72 to line 5, col 76 of module M: 1",
+        "||||line 5, col 83 to line 5, col 96 of module M: 2",
+        "|||line 5, col 44 to line 5, col 52 of module M: 3:3",
+        "||||line 5, col 45 to line 5, col 46 of module M: 3",
+        "||||line 5, col 49 to line 5, col 51 of module M: 3",
+        "||line 5, col 26 to line 5, col 28 of module M: 2",
+        "|line 5, col 102 to line 5, col 105 of module M: 2",
+      ],
+    ],
   ])(
     "charges the domain elements TLC's toFcnRcd draws before %s fails under -coverage",
     async (next, expected) => {
@@ -13249,6 +13283,20 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       expect(await getNextCoverageLines(next)).toEqual(expected);
     },
   );
+
+  it("counts an action passed as an operator's argument at the argument's expressions", async () => {
+    expect(
+      await getNextCoverageLines(
+        "LET Both(A) == A /\\ TRUE IN Both(TRUE \\/ x > 0) /\\ x' = (x + 1) % 3",
+      ),
+    ).toEqual([
+      "line 5, col 24 to line 5, col 32 of module M: 5",
+      "line 5, col 42 to line 5, col 45 of module M: 3",
+      "line 5, col 50 to line 5, col 54 of module M: 2",
+      "|line 5, col 50 to line 5, col 50 of module M: 3",
+      "line 5, col 60 to line 5, col 75 of module M: 5",
+    ]);
+  });
 
   it.each([
     [
@@ -24437,6 +24485,39 @@ Next == /\\ x = 0
         "INIT Init\nNEXT Next\nINVARIANT Inv",
       );
       expect(coverage?.at(-1)).toEqual(lines);
+    },
+  );
+
+  it.each([
+    [
+      "UNION {1..2, {3}}",
+      "<<1, 2>> # [v \\in x |-> v]",
+      [
+        "line 4, col 9 to line 4, col 29 of module M: 1",
+        "|line 4, col 13 to line 4, col 29 of module M: 1",
+        "||line 4, col 19 to line 4, col 29 of module M: 1:15",
+        "|||line 4, col 20 to line 4, col 23 of module M: 1",
+        "|||line 4, col 26 to line 4, col 28 of module M: 1:2",
+      ],
+    ],
+    [
+      "UNION {1..2}",
+      "<<1, 2>> = [v \\in x |-> v]",
+      [
+        "line 4, col 9 to line 4, col 24 of module M: 1",
+        "|line 4, col 13 to line 4, col 24 of module M: 1",
+        "||line 4, col 19 to line 4, col 24 of module M: 1:8",
+        "|||line 4, col 20 to line 4, col 23 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the tests against %s once when %s converts the function to a tuple, as TLC's FcnLambdaValue#toTuple does",
+    async (set, invariant, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = ${set}\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(coverage?.[0]).toEqual(lines);
     },
   );
 

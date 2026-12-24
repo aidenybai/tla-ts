@@ -990,6 +990,41 @@ it.each(
   },
 );
 
+it.each([
+  ["", false, "line 4, col 22 to line 4, col 34 of module M: 1:8"],
+  ["", true, "line 4, col 22 to line 4, col 34 of module M: 1:8"],
+  ["\nVIEW View", false, "line 4, col 22 to line 4, col 34 of module M: 1:24"],
+  ["\nALIAS Alias", false, "line 4, col 22 to line 4, col 34 of module M: 1:24"],
+])(
+  "expands a set of a deadlocked behavior again as TLC's StatePrinter does after it prints the state, with config %j and -difftrace %s",
+  (config, isDiffTrace, expected) => {
+    const reports: (string | undefined)[] = [];
+    simulate({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nView == x\nAlias == [z |-> y]\n====",
+      config: `INIT Init\nNEXT Next${config}`,
+      seed: 4n,
+      traceDepth: 5,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      coverage: 1,
+      isDiffTrace,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        const expression = output.coverage.relations
+          .flatMap((relation) => relation.expressions)
+          .find((item) => item.location.startsWith("line 4, col 22 to"));
+        reports.push(
+          expression && `${expression.location}: ${expression.count}:${expression.cost}`,
+        );
+      },
+    });
+    expect(reports.at(-1)).toBe(expected);
+  },
+);
+
 const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
   const outputs: string[] = [];
   const status = simulate({

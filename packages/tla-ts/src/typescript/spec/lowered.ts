@@ -373,6 +373,9 @@ const getAssignedNames = (file: ts.SourceFile) => {
   return assigned;
 };
 
+export const hasOtherName = (node: ts.Node, name: string) =>
+  ts.isFunctionExpression(node) && node.name !== undefined && node.name.text !== name;
+
 const isPlainFunction = (node: ts.Node): node is PureFunctionNode =>
   (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
   node.body !== undefined &&
@@ -426,7 +429,12 @@ const readModuleFile = (id: string, path: string, content: string): ModuleFile =
         if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) continue;
         const name = declaration.name.text;
         const constant = evalPureConstant(declaration.initializer, constants);
-        if (isPlainFunction(declaration.initializer)) functions.set(name, declaration.initializer);
+        if (
+          isPlainFunction(declaration.initializer) &&
+          !hasOtherName(declaration.initializer, name)
+        ) {
+          functions.set(name, declaration.initializer);
+        }
         if (constant !== undefined) constants.set(name, constant);
         if (isExported) exported.set(name, name);
       }

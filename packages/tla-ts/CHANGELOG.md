@@ -1,5 +1,17 @@
 # tla-ts
 
+## 0.0.25
+
+### Patch Changes
+
+- a336b2a: Checks more of real TypeScript. Each public method of an exported class now runs as a step of one instance (#2322). If such a check passes 1,000 states, tla-ts stops it, names the class and exits with code 75 (#2715, #2757). This includes a class whose states end after more than 1,000. To check all of them, add a `@constraint` method to the class that always returns `true`. Timers with a delay run where no other task is ready (#2113), Node's `buffer` (#2360) and `diagnostics_channel` (#2435) modules run, and `-calls` sets how many calls of each function a service runs at once (#2650). Projects load relative imports without an extension under Node10 resolution (#2664), workspace packages through tsconfig `paths` (#2678) and files of referenced projects (#2625). TypeScript files check on Windows (#2497). Values are checked against return types in native code, which takes 34% less CPU on Effect's `Chunk.ts` and 20% less on `Option.ts` (#2671). A fault in an action's trace now names the action, its arguments and its line (#2252), and a stopped check names the export (#2697). The compile cache on disk is off by default; set `TLA_TS_MODULE_UNITS=1` to turn it on (#2597). The release also has fixes for coverage, liveness, `-dfid`, `-generate`, symmetry, traces and the prover that match TLC and Z3 in more cases.
+- 27fbbd9: `tla tlapm` and `prove()` now run the solvers installed on your machine instead of solvers written in TypeScript. They look for Z3, cvc5, veriT, Yices, Zenon, Isabelle, LS4, SPASS, E and Zipperposition in TLAPS's directory and then on the `PATH`. By default they try an SMT solver, Zenon and Isabelle in that order, as TLAPS does. `--method` and the new `backends` option choose other solvers and time limits, and `"tlapm"` gives the whole module to TLAPS. An obligation whose solver isn't installed reports which one to install. Checking a model with `tla` still needs no solver.
+
+  `prove()` keeps each solver's results in `.tla-proofs` and reuses them on the next run. The new `cache` option sets another directory, and `cache: false` keeps nothing. Z3 and cvc5 stay running between obligations, and a later solver starts early when a core is idle.
+
+- 3746113: Fixes a wrong state count for a function expression with its own name, such as `const count = function step() { … step() … }`. Where the module had another function `step`, the check called that one.
+- 8a80cf2: Fixes a wrong answer in models where an inner variable has the name of an object parameter around it. Inside `(item: { tag: string }) => …`, `const item = { tag: "b" }; return item.tag;` in a block read the tag of the outer `item`.
+
 ## 0.0.24
 
 ### Patch Changes
