@@ -15,6 +15,11 @@ import {
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
+import {
+  getInstanceDefinitions,
+  getLoweredInstance,
+  type LoweredInstance,
+} from "./lowered-instance";
 import { getClockRuns } from "./clock";
 import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
@@ -670,12 +675,32 @@ const filterStaticBlocks = (
   );
 };
 
-const getLoweredSteps = (names: string[], isModule: boolean, loweredText = LOWERED_DEFINITIONS) => {
+const getLoweredSteps = (
+  names: string[],
+  isModule: boolean,
+  instance: LoweredInstance | undefined,
+  loweredText = LOWERED_DEFINITIONS,
+) => {
+  const fields = instance?.fields.map((field) => field.name) ?? [];
+  const bound = names.filter((name) => !fields.includes(name));
   const reset = (environment: string) =>
-    `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
+    bound.length === 0
+      ? environment
+      : `[${environment} EXCEPT ${bound.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
+  const withoutFields = (state: string, environment: string) =>
+    instance === undefined ? state : `WithoutInstanceFields(${state}, ${environment})`;
+  const getHeld = (name: string, environment: string) =>
+    fields.includes(name)
+      ? `fields[${fields.indexOf(name) + 1}]`
+      : `${environment}.b[${getUnitsOf(name)}].value`;
+  const getFields = (state: string, environment: string) =>
+    instance === undefined ? "" : `fields == InstanceFields(InstanceOf(${state}, ${environment})) `;
   const runEnv = isModule ? "ModelRawEnv" : "ModelEnv";
+  const last = `v${names.length}`;
+  const written = `[${last}.s EXCEPT !.envs = HeapSet(@, ModelEnv, ${bound.length === 0 ? "E(ModelBase, ModelEnv)" : `[E(${last}.s, ModelEnv) EXCEPT ${bound.map((name) => `!.b[${getUnitsOf(name)}].value = v${names.indexOf(name) + 1}.v`).join(", ")}]`})]`;
   return [
     loweredText,
+    ...(instance === undefined ? [] : getInstanceDefinitions(instance)),
     "ModelRun == ApplyTo(ModelStart, InitialState)",
     ...(isModule
       ? [
@@ -683,11 +708,11 @@ const getLoweredSteps = (names: string[], isModule: boolean, loweredText = LOWER
           "ModelRawEnv == EntryEnvironment(ModelRun)",
         ]
       : ["ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec"]),
-    `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ${runEnv}, ${reset(`E(ModelRun, ${runEnv})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
+    `ModelBase == CanonicalState([${withoutFields("ModelRun", `E(ModelRun, ${runEnv})`)} EXCEPT !.envs = HeapSet(@, ${runEnv}, ${reset(`E(ModelRun, ${runEnv})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
     ...(isModule ? ["ModelEnv == EntryEnvironment(ModelBase)"] : []),
-    `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ${runEnv}).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isModule ? 'ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that another module holds") ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
-    `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN [v${names.length}.s EXCEPT !.envs = HeapSet(@, ModelEnv, [E(v${names.length}.s, ModelEnv) EXCEPT ${names.map((name, index) => `!.b[${getUnitsOf(name)}].value = v${index + 1}.v`).join(", ")}])]`,
-    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnitsOf(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isModule ? '\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that another module holds")' : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, ${getHeld(name, `E(ModelRun, ${runEnv})`)}, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isModule ? 'ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that another module holds") ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN ${instance === undefined ? written : `WithInstanceFields(${bound.length === 0 ? `${last}.s` : written}, E(ModelBase, ModelEnv), <<${fields.map((name) => `v${names.indexOf(name) + 1}.v`).join(", ")}>>)`}`,
+    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isModule ? '\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that another module holds")' : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, ${withoutFields("s", "env")}, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     "StepEnd(s) == LowerModel(s)",
     "StartState(s) == ModelStart(s)",
   ];
@@ -2119,11 +2144,26 @@ const planModel = (
       : [],
   );
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
-  const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const isLowerableModule =
     isImportingOnly &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
+  const instance = builtInstances[0];
+  const loweredInstance =
+    builtInstances.length === 1 &&
+    instance.parameters.length === 0 &&
+    choices.length === 0 &&
+    config.actionConstraints.length === 0 &&
+    config.properties.length === 0 &&
+    config.view === undefined
+      ? getLoweredInstance(file, instance.name, instance.instance)
+      : undefined;
+  const loweredFile = loweredInstance?.file ?? file;
+  const isRenamed = today.variables.some(
+    (stateVariable) =>
+      bindings.has(stateVariable.name) &&
+      bindings.get(stateVariable.name) !== loweredInstance?.binding,
+  );
   const lowered =
     (isModule && !isLowerableModule) ||
     isCommonJs ||
@@ -2132,9 +2172,9 @@ const planModel = (
     isRenamed ||
     isDriven ||
     today.prevConstBindings.length > 0 ||
-    (isModule && createNativeUnits(file, system).isChangingImport())
+    (isModule && createNativeUnits(loweredFile, system).isChangingImport())
       ? undefined
-      : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
+      : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
     const condition = getExitCondition(statement);
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
@@ -2187,7 +2227,7 @@ const planModel = (
     return false;
   });
   const eligibleSymmetric =
-    lowered === undefined
+    lowered === undefined || loweredInstance !== undefined
       ? today.symmetric.filter((type) => type.explicit === true)
       : today.symmetric;
   const canUseTlcSymmetry =
@@ -2216,7 +2256,9 @@ const planModel = (
   const useViewSymmetry = canUseViewSymmetry && symmetric.length > 0;
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
-    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered, system);
+    lowered === undefined || useTlcSymmetry
+      ? undefined
+      : getNativeFunctions(loweredFile, lowered, system);
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
     return definitions.has(term)
@@ -2265,6 +2307,12 @@ const planModel = (
     );
     return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
   };
+  const getNativeOperator = (name: string) => {
+    const method = today.methods.get(bindings.get(name) ?? "");
+    if (method === undefined) return native?.getOperator(name);
+    const methodName = loweredInstance?.methods.get(method.name);
+    return methodName === undefined ? undefined : native?.getOperator(methodName);
+  };
   const getNativeCall = (
     name: string,
     model: string,
@@ -2274,7 +2322,7 @@ const planModel = (
     const operator =
       hasRest(argumentsOf) || today.callSites.has(argumentsOf)
         ? undefined
-        : native?.getOperator(name);
+        : getNativeOperator(name);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
       const guard = guardChoices.get(argumentsOf)?.get(index);
@@ -3386,7 +3434,7 @@ const planModel = (
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, isModule, "").slice(1),
+            ...getLoweredSteps(lowered, isModule, loweredInstance, "").slice(1),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ];
@@ -3418,7 +3466,7 @@ const planModel = (
         ? loweredTail
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, isModule, filteredLowered),
+            ...getLoweredSteps(lowered, isModule, loweredInstance, filteredLowered),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),
