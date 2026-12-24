@@ -186,11 +186,13 @@ LCopied(v) == IF v.type = "larray" /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.
 LArrayElems(v) == IF v.type = "larray" THEN v.elems ELSE <<LBail>>
 LConcatPart(v) == IF v.type = "larray" THEN v.elems ELSE <<v>>
 \* PutValue of a property: an ordinary object's own data property or a new one that no prototype
-\* sets, or an array's element within it or just after it.
+\* sets, or an array's element within it or just after it, or a length that keeps or cuts its elements.
 LAssign(c, k, v) ==
   CASE v.type = "bail" -> LBail
     [] c.type = "lobject" /\ k.type = "string" ->
          IF k.value \in DOMAIN c.vals \/ (~IsArrayIndexUnits(k.value) /\ k.value # N("__proto__")) THEN LPut(c, k.value, v) ELSE LBail
+    [] c.type = "larray" /\ k.type = "string" /\ k.value = N("length") /\ LIsIndex(c, v, Len(c.elems) + 1) ->
+         [c EXCEPT !.elems = SubSeq(@, 1, v.value.i)]
     [] c.type = "larray" /\ LIsIndex(c, k, Len(c.elems) + 1) ->
          IF k.value.i = Len(c.elems) THEN [c EXCEPT !.elems = Append(@, v)] ELSE [c EXCEPT !.elems[k.value.i + 1] = v]
     [] c.type = "lmap" /\ k.type = "lkey" ->

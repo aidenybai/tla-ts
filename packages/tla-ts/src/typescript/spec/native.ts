@@ -3134,11 +3134,27 @@ export const getNativeFunctions = (
   };
 
   const getAssigning = (node: ts.Expression): ts.BinaryExpression | undefined =>
-    isParenthesizedExpression(node) || isNonNullExpression(node)
+    isParenthesizedExpression(node) ||
+    isNonNullExpression(node) ||
+    isPropertyAccessExpression(node) ||
+    isElementAccessExpression(node)
       ? getAssigning(node.expression)
       : isBinaryExpression(node) && LOGICAL.has(node.operatorToken.kind)
         ? node
         : undefined;
+
+  const getReceiver = (node: ts.Expression) =>
+    isCallExpression(node) && node.questionDotToken === undefined
+      ? isPropertyAccessExpression(node.expression)
+        ? node.expression.expression
+        : undefined
+      : isBinaryExpression(node) && isAssignment(node.operatorToken.kind)
+        ? node.left
+        : isStepping(node) && (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node))
+          ? node.operand
+          : isDeleteExpression(node)
+            ? node.expression
+            : undefined;
 
   const isReassignable = (target: ts.Identifier, scope: Scope) =>
     isBinding(target.text, scope)
@@ -3198,12 +3214,33 @@ export const getNativeFunctions = (
         : `LET ${name} == ${text} IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
     };
     if (isParenthesizedExpression(node)) return compileEffect(node.expression, scope, next, state);
+    const receiver = getReceiver(node);
+    const assigning = receiver && getAssigning(receiver);
+    if (assigning !== undefined && scope.settled !== assigning) {
+      return compileEffect(
+        assigning,
+        scope,
+        (mName, wName, locals) =>
+          compileEffect(
+            node,
+            { ...scope, m: mName, w: wName, locals, settled: assigning },
+            next,
+            state,
+          ),
+        state,
+      );
+    }
     const isAnd =
       isBinaryExpression(node) && node.operatorToken.kind === SK.AmpersandAmpersandToken;
     if (
       isConditionalExpression(node) ||
       (isBinaryExpression(node) && (isAnd || node.operatorToken.kind === SK.BarBarToken))
     ) {
+      const test = isConditionalExpression(node) ? node.condition : node.left;
+      const call = getFirstCall(test, scope);
+      if (call !== undefined && call !== scope.taken?.call) {
+        return compileTaken(call, scope, (inner) => compileEffect(node, inner, next, state), state);
+      }
       const compileBranch = (branch: ts.Expression) => (rest: Rest) =>
         compileEffect(branch, scope, rest, state);
       const skip = (rest: Rest) => rest(scope.m, scope.w, scope.locals);
@@ -3214,7 +3251,7 @@ export const getNativeFunctions = (
           : { whenTrue: skip, whenFalse: compileBranch(node.right) };
       return compileChoice(
         node,
-        compileExpression(isConditionalExpression(node) ? node.condition : node.left, scope),
+        compileExpression(test, scope),
         { ...branches, isJoined: true },
         scope,
         next,
@@ -3346,23 +3383,6 @@ export const getNativeFunctions = (
       const functionNode = getCalleeNode(node.expression, scope);
       if (callee !== undefined && functionNode !== undefined) {
         return compileInvocation(node, callee, functionNode, scope, state, carryOn);
-      }
-      const receiver = isPropertyAccessExpression(node.expression)
-        ? getAssigning(node.expression.expression)
-        : undefined;
-      if (receiver !== undefined && scope.settled !== receiver) {
-        return compileEffect(
-          receiver,
-          scope,
-          (mName, wName, locals) =>
-            compileEffect(
-              node,
-              { ...scope, m: mName, w: wName, locals, settled: receiver },
-              next,
-              state,
-            ),
-          state,
-        );
       }
       const changed = compileMutation(node, scope, state, carryOn);
       if (changed !== undefined) return changed;

@@ -9,6 +9,6 @@ Runs more of a TypeScript model's functions on the fast path:
 - `forEach`, `for...in`, labelled `break` and `condition && change()`
 - objects and arrays that a function builds step by step before it stores them
 - default parameters, rest patterns, `delete`, `??=`, `||=`, `&&=` and swaps such as `[a, b] = [b, a]`
-- string methods such as `padStart`, and `flatMap`, `reverse`, `clear` and `Number.parseInt`
+- `list.length = 0`, `flatMap`, `reverse`, `clear`, `Number.parseInt` and string methods such as `padStart`
 
 A task tracker with 86,445 states takes 22 s of CPU time instead of 405 s.
