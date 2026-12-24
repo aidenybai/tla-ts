@@ -13,6 +13,7 @@ import {
   TlaEvaluationError,
   TlaFileError,
   TlaSetBoundError,
+  isStackOverflow,
   TlaStackOverflowError,
   TlaUnsupportedError,
 } from "./errors";
@@ -24,23 +25,27 @@ import { isEvalException } from "./tlc/messages";
 import { createTlcRecord } from "./tlc/tlcext-operators";
 import {
   applyFunction,
-  createRecord,
   createTuple,
+  dropFingerprint,
   formatValue,
-  getSequenceElements,
   getPrintedPairs,
-  isFunctionValue,
+  getSequenceElements,
+  isSortedSequenceDomain,
   isTlcEnumerable,
-  toFiniteFunction,
-  toFiniteSet,
-  type FunctionValue,
-  type Value,
+  markTrace,
   rankString,
+  toChargedFiniteSet,
+  toFiniteFunction,
+  toTlcRecord,
+  type FunctionValue,
+  type TraceMark,
+  type Value,
 } from "./values";
 
 export interface FileSystem {
   readFile: ((path: string) => Uint8Array | undefined) | undefined;
   writeFile: ((path: string, content: string | Uint8Array) => void) | undefined;
+  appendFile: ((path: string, content: string) => void) | undefined;
   makeDirectory: ((path: string) => void) | undefined;
 }
 
@@ -63,16 +68,10 @@ const UTF_8_NAMES = new Set(["utf-8", "utf8", "unicode-1-1-utf-8"]);
 
 const STANDARD_CHARSETS = new Set(["us-ascii", "iso-8859-1", "utf-16", "utf-16be", "utf-16le"]);
 
-const toRecord = (value: Value) => {
-  if (!isFunctionValue(value)) return undefined;
-  const functionValue = toFiniteFunction(value);
-  const fields = functionValue.domain.flatMap((key, index): [string, Value][] =>
-    typeof key === "string" ? [[key, functionValue.range[index]]] : [],
-  );
-  return fields.length === functionValue.domain.length ? createRecord(fields) : undefined;
-};
+export const toRecord = (value: Value) =>
+  getJavaClassName(value) === "RecordValue" ? toFiniteFunction(value) : toTlcRecord(value);
 
-const createValueCastError = (value: Value, javaClass: string) =>
+export const createValueCastError = (value: Value, javaClass: string) =>
   createClassCastError(
     `tlc2.value.impl.${getJavaClassName(value)}`,
     `tlc2.value.impl.${javaClass}`,
@@ -98,8 +97,9 @@ const toObjectJson = (functionValue: FunctionValue) =>
 
 const toFunctionJson = (value: Value) => {
   const functionValue = toFiniteFunction(value);
-  const elements = getSequenceElements(functionValue);
-  return elements ? toArrayJson(elements) : toObjectJson(functionValue);
+  return isSortedSequenceDomain(functionValue.domain)
+    ? toArrayJson(functionValue.range)
+    : toObjectJson(functionValue);
 };
 
 const isFunctionClass = (className: string) =>
@@ -118,7 +118,7 @@ const toJsonArray = (value: Value) => {
   const className = getJavaClassName(value);
   if (className === "TupleValue") return toArrayJson(toFiniteFunction(value).range);
   if (isFunctionClass(className)) return toFunctionJson(value);
-  if (isTlcEnumerable(value)) return toArrayJson(toFiniteSet(value).elements);
+  if (isTlcEnumerable(value)) return toArrayJson(toChargedFiniteSet(value).elements);
   throw createUnsupportedError(value);
 };
 
@@ -186,6 +186,15 @@ export const getPath = (value: Value) => {
   return value;
 };
 
+export const getFlag = (value: Value) => {
+  if (typeof value !== "boolean") {
+    throw new TlaEvaluationError(
+      `Cannot cast tlc2.value.impl.${getJavaClassName(value)} to tlc2.value.impl.BoolValue`,
+    );
+  }
+  return value;
+};
+
 const toStringValue = (value: Value) => {
   if (typeof value !== "string") throw createValueCastError(value, "StringValue");
   return value;
@@ -203,10 +212,10 @@ const getFileOptions = (options: Value) => {
   return { charset, names: toFiniteFunction(openOptions).range.map(toStringValue) };
 };
 
-const checkCharset = (charset: string) => {
+const checkCharset = (charset: string, name: string) => {
   if (UTF_8_NAMES.has(charset.toLowerCase())) return;
   if (STANDARD_CHARSETS.has(charset.toLowerCase())) {
-    throw new TlaUnsupportedError(`IOUtils!Serialize does not support the charset ${charset}`);
+    throw new TlaUnsupportedError(`IOUtils!${name} does not support the charset ${charset}`);
   }
   throw new TlaEvaluationError(
     /^[a-zA-Z\d][\w.:+-]*$/.test(charset)
@@ -230,12 +239,13 @@ const getJavaExceptionClass = (error: TlaEvaluationError) => {
 const formatJavaException = (error: TlaEvaluationError) =>
   `${getJavaExceptionClass(error)}: ${error.message}`;
 
+export const getNioMessage = (error: TlaFileError) =>
+  error.code === "ENOENT" || error.code === "EACCES"
+    ? error.path
+    : `${error.path}: ${error.reason}`;
+
 export const getNioException = (error: TlaFileError) =>
-  error.code === "ENOENT"
-    ? `java.nio.file.NoSuchFileException: ${error.path}`
-    : error.code === "EACCES"
-      ? `java.nio.file.AccessDeniedException: ${error.path}`
-      : `java.nio.file.FileSystemException: ${error.path}: ${error.reason}`;
+  `java.nio.file.${error.code === "ENOENT" ? "NoSuchFile" : error.code === "EACCES" ? "AccessDenied" : "FileSystem"}Exception: ${getNioMessage(error)}`;
 
 const openLikeNio = <Result>(open: () => Result) => {
   try {
@@ -290,10 +300,14 @@ export const makeParentDirectory = (files: FileSystem, path: string) => {
   if (slashPath.includes("/")) files.makeDirectory?.(getParentDirectory(slashPath));
 };
 
-const readText = (files: FileSystem, path: string) => {
+export const readBytes = (files: FileSystem, path: string) => {
   const bytes = files.readFile?.(path);
   if (bytes === undefined) throw new TlaEvaluationError(`${path} (No such file or directory)`);
-  return decodeJavaUtf8(bytes);
+  return bytes;
+};
+
+const readText = (files: FileSystem, path: string) => {
+  return decodeJavaUtf8(readBytes(files, path));
 };
 
 export const createJsonOperators = (files: FileSystem, javaClass: string): Builtin[] => [
@@ -373,7 +387,7 @@ export const serializeNdJson = (files: FileSystem, args: Value[]) => {
     throw createModuleArgumentError("second", "ndJsonSerialize", "sequence", path);
   }
   const fileOptions = getFileOptions(options);
-  checkCharset(fileOptions.charset);
+  checkCharset(fileOptions.charset, "Serialize");
   writeConverted(
     openWithOptions(files, path, fileOptions.names),
     elements,
@@ -390,42 +404,117 @@ const createProcessResult = (exitValue: number, stdout: string, stderr: string) 
     ["stderr", rankString(stderr)],
   ]);
 
-const createSerializeFailure = (cause: string) =>
-  createProcessResult(1, "", `Serialize error ${cause}`);
+interface TextOperator<Parameters> {
+  name: string;
+  fileStage: string;
+  getOptions: () => Value;
+  getParameters: (options: Value) => Parameters;
+  run: (parameters: Parameters) => string;
+}
 
-const getTextParameters = (args: Value[]) => {
-  const options = getThunk(args, 2, "Serialize")();
-  if (getJavaClassName(options) !== "RecordValue") {
-    throw createValueCastError(options, "RecordValue");
+const getParameterFailureCause = (error: unknown) => {
+  if (isStackOverflow(error) || error instanceof TlaStackOverflowError) {
+    return "java.lang.StackOverflowError";
+  }
+  if (error instanceof TlaEvaluationError) return formatJavaException(error);
+  throw error;
+};
+
+const swallowParameterFailure = (name: string, error: unknown, mark: TraceMark | undefined) => {
+  const cause = getParameterFailureCause(error);
+  dropFingerprint(mark);
+  return createProcessResult(1, "", `${name} error invalid parameters: ${cause}`);
+};
+
+const evaluateText = <Parameters>(operator: TextOperator<Parameters>) => {
+  const mark = markTrace();
+  let options: Value;
+  try {
+    options = operator.getOptions();
+    if (getJavaClassName(options) !== "RecordValue") {
+      throw createValueCastError(options, "RecordValue");
+    }
+  } catch (error) {
+    return swallowParameterFailure(operator.name, error, mark);
   }
   if (getStringOption(options, "format") !== "TXT") return undefined;
-  const payload = toStringValue(getThunk(args, 0, "Serialize")());
-  const path = toStringValue(getThunk(args, 1, "Serialize")());
-  return { payload, path, ...getFileOptions(options) };
+  let parameters: Parameters;
+  try {
+    parameters = operator.getParameters(options);
+  } catch (error) {
+    return swallowParameterFailure(operator.name, error, mark);
+  }
+  try {
+    return createProcessResult(0, operator.run(parameters), "");
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    return createProcessResult(
+      1,
+      "",
+      `${operator.name} error ${operator.fileStage}: ${error.message}`,
+    );
+  }
 };
 
-// TLC's IOUtils#textSerialize catches each Exception, but not a StackOverflowError, which is an Error.
-const isJavaException = (error: unknown): error is TlaEvaluationError =>
-  error instanceof TlaEvaluationError && !(error instanceof TlaStackOverflowError);
+export const serializeText = (files: FileSystem, args: Value[]) =>
+  evaluateText({
+    name: "Serialize",
+    fileStage: "writing to the file",
+    getOptions: getThunk(args, 2, "Serialize"),
+    getParameters: (options) => ({
+      payload: toStringValue(getThunk(args, 0, "Serialize")()),
+      path: toStringValue(getThunk(args, 1, "Serialize")()),
+      ...getFileOptions(options),
+    }),
+    run: (parameters) => {
+      checkCharset(parameters.charset, "Serialize");
+      openWithOptions(files, parameters.path, parameters.names)(parameters.payload);
+      return "Finish writing to the file with success!";
+    },
+  });
 
-export const serializeText = (files: FileSystem, args: Value[]) => {
-  let parameters: ReturnType<typeof getTextParameters>;
+const createMalformedInputError = (length: number) =>
+  new TlaEvaluationError(`java.nio.charset.MalformedInputException: Input length = ${length}`);
+
+const readLikeNio = (files: FileSystem, path: string) => {
   try {
-    parameters = getTextParameters(args);
+    return files.readFile?.(path);
   } catch (error) {
-    if (!isJavaException(error)) throw error;
-    return createSerializeFailure(`invalid parameters: ${formatJavaException(error)}`);
+    throw error instanceof TlaFileError && error.code === "EISDIR"
+      ? new TlaEvaluationError(`java.io.IOException: ${error.reason}`)
+      : error;
   }
-  if (parameters === undefined) return undefined;
-  try {
-    checkCharset(parameters.charset);
-    openWithOptions(files, parameters.path, parameters.names)(parameters.payload);
-  } catch (error) {
-    if (!isJavaException(error)) throw error;
-    return createSerializeFailure(`writing to the file: ${error.message}`);
-  }
-  return createProcessResult(0, "Finish writing to the file with success!", "");
 };
+
+export const deserializeText = (files: FileSystem, args: Value[]) =>
+  evaluateText({
+    name: "Deserialize",
+    fileStage: "reading from the file",
+    getOptions: getThunk(args, 1, "Deserialize"),
+    getParameters: (options) => ({
+      path: toStringValue(getThunk(args, 0, "Deserialize")()),
+      charset: getStringOption(options, "charset"),
+    }),
+    run: (parameters) => {
+      checkCharset(parameters.charset, "Deserialize");
+      const bytes = openLikeNio(() => readLikeNio(files, parameters.path));
+      if (bytes === undefined) {
+        throw new TlaEvaluationError(`java.nio.file.NoSuchFileException: ${parameters.path}`);
+      }
+      return decodeJavaUtf8(bytes, createMalformedInputError);
+    },
+  });
+
+const TEXT_PARAMETERS =
+  "tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel";
+
+export const createDeserializeOperator = (
+  evaluate: (args: Value[], context: Context | undefined) => Value,
+) =>
+  overrideWithJava(
+    { ...defineLazyOperator("Deserialize", 2, evaluate), isStateLevel: false },
+    `public static synchronized tlc2.value.impl.Value tlc2.overrides.IOUtils.textDeserialize(${TEXT_PARAMETERS})`,
+  );
 
 export const createSerializeOperator = (
   javaClass: string,
@@ -433,7 +522,7 @@ export const createSerializeOperator = (
 ) =>
   overrideWithJava(
     { ...defineLazyOperator("Serialize", 3, evaluate), isStateLevel: false },
-    `public static synchronized tlc2.value.impl.Value ${javaClass}.textSerialize(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel)`,
+    `public static synchronized tlc2.value.impl.Value ${javaClass}.textSerialize(${TEXT_PARAMETERS})`,
   );
 
 export const createIoUtilsOperators = (

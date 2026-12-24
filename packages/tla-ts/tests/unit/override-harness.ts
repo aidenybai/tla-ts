@@ -1,7 +1,7 @@
 import { check } from "../../src/parallel";
 import { getModuleLoader } from "./check-harness";
 
-const OVERRIDDEN_MODULES = [
+export const OVERRIDDEN_MODULES = [
   "BagsExt",
   "Combinatorics",
   "DyadicRationals",
@@ -18,7 +18,7 @@ const loadCommunityModule = getModuleLoader("community-overrides");
 export const createJavaError = (signature: string, message: string) =>
   `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.${signature},\nbut it produced the following error:\n${message}`;
 
-const checkOverridden = async (
+export const checkOverridden = async (
   modules: string,
   definitions: string,
   config: string,

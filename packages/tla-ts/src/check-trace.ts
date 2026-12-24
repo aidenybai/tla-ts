@@ -8,6 +8,7 @@ import { getDefinitionNameTable } from "./lazy-body";
 import { isImpure, type Environment, type State } from "./evaluate";
 import { fingerprintModelState, getStateHash, isSameState } from "./fingerprints";
 import { isSkippedComparison, type LiveSource } from "./liveness-checker";
+import { runWithScratchFiles } from "./scratch-files";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
 import type { Successor } from "./successors";
@@ -40,6 +41,7 @@ interface TraceOptions {
   isSuccessorWritten?: boolean;
   isSearchPath?: boolean;
   specAction?: SpecAction;
+  onAliased?: () => OutputLine[];
 }
 
 interface RebuiltState {
@@ -672,7 +674,8 @@ export const createTraceBuilder = (context: TraceContext) => {
           );
     const aliases = inTurnAliases ?? getAliases();
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
-    // TLC's LiveWorker#printTrace rebuilds the lasso and evaluates each ALIAS before it prints the first state.
+    // TLC's LiveWorker#printTrace rebuilds the lasso, evaluates each ALIAS and finds the violated properties before it prints the first state.
+    const aliasedOutput = (isLasso && traceOptions.onAliased?.()) || [];
     const lassoOutputs = isLasso
       ? printed.map((_step, position) => [
           ...printState(position, aliases[position]?.result).lines,
@@ -781,6 +784,7 @@ export const createTraceBuilder = (context: TraceContext) => {
             .slice(loopPosition + 1)
             .flatMap((lines, offset) => [lines, getAliasOutput(loopPosition + offset)]),
           getAliasOutput(last),
+          aliasedOutput,
         ].flat()
       : rebuilt > 0
         ? [initialOutput, ...outputs.slice(1, rebuilt), prefix.seedOutput].flat()
@@ -866,7 +870,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const registers = new Map(runtime.registers);
     const namedRegisters = new Map(runtime.namedRegisters);
     const properties = new Map(runtime.properties);
-    const steps = runtime.runWithNewRandom(() => {
+    const rebuildSteps = () => {
       const rebuiltInitial = captureOutput(() =>
         isReducing || isImpure(environment)
           ? runtime.runWithCurrentState(undefined, () =>
@@ -897,7 +901,8 @@ export const createTraceBuilder = (context: TraceContext) => {
         innerSteps.push(successor);
       }
       return innerSteps;
-    });
+    };
+    const steps = runWithScratchFiles(runtime.files, () => runtime.runWithNewRandom(rebuildSteps));
     runtime.registers = registers;
     runtime.namedRegisters = namedRegisters;
     runtime.properties = properties;

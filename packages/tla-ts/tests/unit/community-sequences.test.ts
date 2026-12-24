@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createJavaError, getNextCoverage, printOverridden } from "./override-harness";
+import { check } from "../../src/parallel";
+import {
+  checkOverridden,
+  createJavaError,
+  getNextCoverage,
+  OVERRIDDEN_MODULES,
+  printOverridden,
+} from "./override-harness";
 
 const MODULES = "FiniteSetsExt, SequencesExt, Functions, TLC, Integers, Sequences, FiniteSets";
 
@@ -121,6 +128,7 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
 
   it("reports a NullPointerException of an override as an EvalException, as TLC's MethodValue#eval does", async () => {
     const result = await checkOverridden(
+      MODULES,
       'VARIABLE x\nInit == x = 0\nNext == x\' = IsPrefix(<<1>>, "")',
       "INIT Init\nNEXT Next",
       OVERRIDDEN_MODULES,
