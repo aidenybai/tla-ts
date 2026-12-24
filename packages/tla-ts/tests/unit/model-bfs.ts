@@ -464,10 +464,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
               return found.apply(target, args);
             };
           }
-          if (
-            ITERATING.has(key) &&
-            (target instanceof Map || target instanceof Set || Array.isArray(target))
-          ) {
+          if (ITERATING.has(key) && (target instanceof Map || target instanceof Set)) {
             return (...args: unknown[]) => {
               const result = found.apply(
                 target,
@@ -480,7 +477,10 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
               return isIterator(result) ? Iterator.from(result).map(watch) : result;
             };
           }
-          return found.bind(target);
+          if (Array.isArray(target)) return found.bind(proxy);
+          return target instanceof Map && key === "get"
+            ? (...args: unknown[]) => watch(found.apply(target, args))
+            : found.bind(target);
         },
         set: (target, key, innerValue) => {
           didWrite = true;

@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { hasModifier } from "../context";
 import { parseFile } from "../program";
 import type { ClassInstance } from "./instances";
+import { isReference } from "./locals";
 import { getUnitsOf } from "./units";
 
 const SK = ts.SyntaxKind;
@@ -88,9 +89,33 @@ const isPlainMember = (member: ts.ClassElement) =>
   ) &&
   (!ts.canHaveDecorators(member) || ts.getDecorators(member) === undefined);
 
+type HeldInstance = Pick<ClassInstance, "name" | "instance" | "parameters">;
+
+export const getModuleInstance = (file: ts.SourceFile): HeldInstance | undefined => {
+  const instances = file.statements.flatMap((statement) => {
+    if (
+      !ts.isVariableStatement(statement) ||
+      statement.declarationList.declarations.length !== 1 ||
+      (statement.declarationList.flags & ts.NodeFlags.BlockScoped) !== ts.NodeFlags.Const
+    ) {
+      return [];
+    }
+    const declaration = statement.declarationList.declarations[0];
+    const value = declaration.initializer;
+    return ts.isIdentifier(declaration.name) &&
+      value !== undefined &&
+      ts.isNewExpression(value) &&
+      ts.isIdentifier(value.expression) &&
+      !(value.expression.text === "Map" || value.expression.text === "Set")
+      ? [{ name: value.expression.text, instance: declaration.name.text, parameters: [] }]
+      : [];
+  });
+  return instances.length === 1 ? instances[0] : undefined;
+};
+
 export const getLoweredInstance = (
   file: ts.SourceFile,
-  instance: ClassInstance,
+  instance: HeldInstance,
 ): LoweredInstance | undefined => {
   const classes = file.statements.filter(ts.isClassDeclaration);
   const declaration = classes[0];
@@ -157,7 +182,11 @@ export const getLoweredInstance = (
   }
   const isColliding = (node: ts.Node): boolean =>
     (ts.isIdentifier(node) &&
-      (node.text.startsWith("this_") || (node.text === instance.name && isBinding(node)))) ||
+      (node.text.startsWith("this_") ||
+        (node.text === instance.name && isBinding(node)) ||
+        (node.text === instance.instance &&
+          isBinding(node) &&
+          node.parent.parent.parent.parent !== file))) ||
     (ts.forEachChild(node, isColliding) ?? false);
   const generated = [
     ...names.values(),
@@ -165,13 +194,16 @@ export const getLoweredInstance = (
   ];
   if (new Set(generated).size !== generated.length || isColliding(file)) return undefined;
 
-  const rewrite = (area: ts.Node): string | undefined => {
+  const isInstance = (node: ts.Node) =>
+    ts.isIdentifier(node) && node.text === instance.instance && isReference(node);
+
+  const rewrite = (area: ts.Node, isOutside = false): string | undefined => {
     const edits: { start: number; end: number; text: string }[] = [];
     const isRewritten = (node: ts.Node, isInner: boolean): boolean => {
-      if (node.kind === SK.ThisKeyword) {
+      if (node.kind === SK.ThisKeyword || isInstance(node)) {
         const access = node.parent;
         if (
-          isInner ||
+          (isInner && node.kind === SK.ThisKeyword) ||
           !ts.isPropertyAccessExpression(access) ||
           access.expression !== node ||
           access.questionDotToken !== undefined ||
@@ -216,7 +248,7 @@ export const getLoweredInstance = (
       const isOwning = isInner || isOwningThis(node);
       return !(ts.forEachChild(node, (child) => !isRewritten(child, isOwning)) ?? false);
     };
-    if (!isRewritten(area, false)) return undefined;
+    if (!isRewritten(area, isOutside)) return undefined;
     const start = area.getStart(file);
     return edits.reduceRight(
       (text, edit) => text.slice(0, edit.start - start) + edit.text + text.slice(edit.end - start),
@@ -236,7 +268,7 @@ export const getLoweredInstance = (
   }
   const kept = new Map<string, string>();
   for (const entry of functions) {
-    const parameters = entry.node.parameters.map(rewrite);
+    const parameters = entry.node.parameters.map((parameter) => rewrite(parameter));
     const body = entry.node.body && rewrite(entry.node.body);
     const name = names.get(entry.key);
     if (
@@ -269,7 +301,10 @@ export const getLoweredInstance = (
     binding: instance.instance,
     file: parseFile(
       file.fileName,
-      [...others.map((statement) => statement.getText(file)), ...lines].join("\n"),
+      [
+        ...others.map((statement) => rewrite(statement, true) ?? statement.getText(file)),
+        ...lines,
+      ].join("\n"),
     ),
     fields: properties.map((property) => property.field),
     parameters,

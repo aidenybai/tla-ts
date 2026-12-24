@@ -18,6 +18,7 @@ import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./low
 import {
   getInstanceDefinitions,
   getLoweredInstance,
+  getModuleInstance,
   type LoweredInstance,
 } from "./lowered-instance";
 import { getClockRuns } from "./clock";
@@ -783,7 +784,7 @@ type CheckKind =
   | "AssumedOf";
 
 const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
-  const changed = String.raw`IF n.w /\ n.m # a[1] THEN {n.m} ELSE {}`;
+  const changed = String.raw`IF ~n.w THEN {} ELSE IF n.m = a[1] THEN ${operator}(a) ELSE {n.m}`;
   const settled = (rest: string) =>
     `IF n.v = False THEN Assert(FALSE, UnsettledText(${name})) ELSE ${rest}`;
   const outcomes: Record<CheckKind, string> = {
@@ -796,7 +797,7 @@ const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
     SettledStepOf: settled(changed),
     AwaitedSettledOf: `${operator}(a)`,
     AwaitedSettledStepOf: `${operator}(a)`,
-    AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1], returned |-> ""]`,
+    AssumedOf: String.raw`IF n.w /\ n.m = a[1] THEN ${operator}(a) ELSE [thrown |-> <<>>, changed |-> n.w, returned |-> ""]`,
   };
   return outcomes[kind];
 };
@@ -2170,9 +2171,10 @@ const planModel = (
     isPlainModule &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
-  const instance = builtInstances[0];
+  const instance = builtInstances.length === 0 ? getModuleInstance(file) : builtInstances[0];
   const loweredInstance =
-    builtInstances.length === 1 &&
+    instance !== undefined &&
+    builtInstances.length <= 1 &&
     choices.every((choice) =>
       instance.parameters.some(
         (parameter) => parameter.binding === (bindings.get(choice.name) ?? choice.name),
