@@ -6,7 +6,7 @@ You are helping someone find a bug in an npm package, audit a bug in the index, 
 
 ## Read the index
 
-- https://tla-ts.com/bugs.json lists every bug with its `slug`, `project`, source `file`, `title`, `summary` and links.
+- https://tla-ts.com/bugs.json lists every bug with its `slug`, `project`, source `file`, `title`, `summary` and links. It's about 500 KB, so download it and search the file.
 - `https://tla-ts.com/bugs/[slug].json` holds one report: the bug, the model, the failing steps and the patch.
 - `https://tla-ts.com/bugs/[slug]` is the same report as a web page.
 
