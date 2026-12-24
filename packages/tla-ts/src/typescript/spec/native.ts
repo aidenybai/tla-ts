@@ -226,6 +226,8 @@ const MATH_FUNCTIONS = new Set(
   ),
 );
 
+const UNFAILING_ARGUMENT = /^(?:(?:LOwn|LCopied)\()?\w+(?:\.\w+)*\)?$/;
+
 const ARITHMETIC = new Map([
   [SK.PlusToken, "+"],
   [SK.MinusToken, "-"],
@@ -1060,6 +1062,24 @@ export const getNativeFunctions = (
         };
   };
 
+  const passArguments = (
+    args: readonly string[],
+    call: (passed: readonly string[]) => string,
+  ): string => {
+    const lines: string[] = [];
+    const bails: string[] = [];
+    const passed = args.map((text) => {
+      if (UNFAILING_ARGUMENT.test(text)) return text;
+      const name = fresh("a");
+      lines.push(`${name} == ${text}`);
+      bails.push(`${name}.type = "bail"`);
+      return name;
+    });
+    return lines.length === 0
+      ? call(passed)
+      : `(LET ${lines.join("\n      ")}\n  IN IF ${bails.join(" \\/ ")} THEN LBail ELSE ${call(passed)})`;
+  };
+
   const compileTwinCall = (
     node: ts.CallExpression,
     functionNode: FunctionNode,
@@ -1071,7 +1091,6 @@ export const getNativeFunctions = (
     if (twin === undefined) return undefined;
     const lets: string[] = [];
     const bails: string[] = [];
-    const calleeArgs = [...padded];
     const twinArgs: string[] = [];
     for (let index = 0; index < functionNode.parameters.length; index++) {
       const read = twin.fields[index];
@@ -1082,7 +1101,6 @@ export const getNativeFunctions = (
       }
       if (argument === undefined || !isObjectLiteralExpression(argument)) return undefined;
       const locals = new Map<string, string>();
-      let literal = "LEmptyObject";
       for (const property of argument.properties) {
         const isPlain =
           isPropertyAssignment(property) ||
@@ -1102,16 +1120,14 @@ export const getNativeFunctions = (
         const local = fresh("f");
         lets.push(`LET ${local} == ${value.text} IN`);
         bails.push(`${local}.type = "bail"`);
-        literal = `LPut(${literal}, ${getKey(key)}, ${local})`;
         locals.set(key, local);
       }
       const fields = read.map((field) => locals.get(field));
       if (fields.some((field) => field === undefined)) return undefined;
-      calleeArgs[index] = literal;
       twinArgs.push(...fields.map((field) => field ?? ""));
     }
     return {
-      text: `(${lets.join(" ")} IF ${bails.join(" \\/ ")} THEN LValue(${callee.operator}(${[scope.m, scope.w, ...calleeArgs].join(", ")})) ELSE LValue(${twin.operator}(${[scope.m, scope.w, ...twinArgs].join(", ")})))`,
+      text: `(${lets.join(" ")} IF ${bails.join(" \\/ ")} THEN LBail ELSE ${passArguments(twinArgs, (passed) => `LValue(${twin.operator}(${[scope.m, scope.w, ...passed].join(", ")}))`)})`,
       isFresh: callee.isFresh && twin.isFresh,
     };
   };
@@ -1207,7 +1223,11 @@ export const getNativeFunctions = (
       ];
       return (
         compileTwinCall(node, functionNode, callee, padded, scope) ?? {
-          text: `LValue(${callee.operator}(${[scope.m, scope.w, ...padded, ...captured].join(", ")}))`,
+          text: passArguments(
+            padded,
+            (passed) =>
+              `LValue(${callee.operator}(${[scope.m, scope.w, ...passed, ...captured].join(", ")}))`,
+          ),
           isFresh: callee.isFresh,
           isCopy: callee.isCopy,
         }
@@ -1266,7 +1286,7 @@ export const getNativeFunctions = (
       node.expression.expression.text === "Math" &&
       isRealmGlobal("Math", scope) &&
       MATH_FUNCTIONS.has(node.expression.name.text) &&
-      node.arguments.length >= 1
+      node.arguments.length === 1
     ) {
       const args = compileArguments(node.arguments, scope, false);
       return args === undefined
@@ -1894,7 +1914,10 @@ export const getNativeFunctions = (
     }
     const mover = getMover(functionNode, taker, given);
     if (mover === undefined) return undefined;
-    return `LValue(${mover}(${[scope.m, scope.w, ...args].join(", ")}))`;
+    return passArguments(
+      args,
+      (passed) => `LValue(${mover}(${[scope.m, scope.w, ...passed].join(", ")}))`,
+    );
   };
 
   const chooseText = (condition: string, whenTrue: string, whenFalse: string) => {
@@ -4415,7 +4438,11 @@ export const getNativeFunctions = (
     );
     return body === undefined
       ? undefined
-      : `LET ${name} == ${callee.operator}(${[scope.m, scope.w, ...args, ...captured].join(", ")}) IN IF ${overlaps.join("")}${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
+      : passArguments(
+          args,
+          (passed) =>
+            `LET ${name} == ${callee.operator}(${[scope.m, scope.w, ...passed, ...captured].join(", ")}) IN IF ${overlaps.join("")}${name}.type = "bail" THEN LBail ELSE\n  ${body}`,
+        );
   };
 
   const openParameters = (
