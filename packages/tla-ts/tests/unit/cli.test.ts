@@ -3553,6 +3553,29 @@ describe("the CLI reruns a failed Init for TLC's positions without keeping each 
   });
 });
 
+describe("the CLI checks a spec with one state on each of millions of levels in a small heap", () => {
+  it("counts the states and the depth", () => {
+    const directory = mkdtempSync(join(tmpdir(), "many-levels-"));
+    writeFileSync(
+      join(directory, "Chain.tla"),
+      "---- MODULE Chain ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 3000000 /\\ x' = x + 1\n====\n",
+    );
+    writeFileSync(join(directory, "Chain.cfg"), "INIT Init\nNEXT Next\n");
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=32", DIST_CLI, "-deadlock", "-workers", "1", "Chain.tla"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stdout]).toEqual([
+      0,
+      expect.stringContaining(
+        "\n3000001 states generated, 3000001 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 3000001.\n",
+      ),
+    ]);
+  });
+});
+
 describe("the CLI prints a file it parses through a link or an unnormalized path, as TLC's ParseUnit#parseFile does", () => {
   const ODD_DIRECTORY = "dir with space%é\u00a0#";
   const createFiles = () => {
