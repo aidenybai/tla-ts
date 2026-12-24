@@ -4907,14 +4907,16 @@ export const getFunctionBuilder = (
   const coverage = environment.coverage;
   let drawn = 0;
   let isNormalizing = false;
-  const body = coverage
+  const body =
+    coverage && environment.runtime.version === "1.7.4"
+      ? (context: Context) => evaluateUnreported(coverage, evaluateBody, context)
+      : evaluateBody;
+  const evaluateDrawn = coverage
     ? (context: Context) => {
         drawn++;
-        return environment.runtime.version === "1.7.4"
-          ? evaluateUnreported(coverage, evaluateBody, context)
-          : evaluateBody(context);
+        return body(context);
       }
-    : evaluateBody;
+    : body;
   const bounds = expression.bounds;
   const bound = bounds[0];
   const isSingleName = bounds.length === 1 && bound.pattern.kind === "Name";
@@ -4926,7 +4928,7 @@ export const getFunctionBuilder = (
     if (isSingleName && bound.pattern.kind === "Name") {
       const name = bound.pattern.name;
       const evaluateAt = (key: Value) =>
-        body(withScope(context, bindValue(context.scope, name, key)));
+        evaluateDrawn(withScope(context, bindValue(context.scope, name, key)));
       // TLC's FcnLambdaValue#toFcnRcd sizes its domain first, which sorts a set literal in place.
       getCardinality(domain);
       // TLC evaluates the body at each element of a domain too large to hold.
@@ -4959,7 +4961,7 @@ export const getFunctionBuilder = (
         bounds.length === 1
           ? (getBoundValue(bound.pattern, scope) ?? false)
           : createTuple(bounds.map((item) => getBoundValue(item.pattern, scope) ?? false));
-      pairs.push([key, body(withScope(context, scope))]);
+      pairs.push([key, evaluateDrawn(withScope(context, scope))]);
       return false;
     });
     isNormalizing = true;
