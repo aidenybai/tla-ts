@@ -362,7 +362,6 @@ export const findIteration = (
     : undefined;
 };
 
-/** The places whose values a record holds as the proof runs. */
 export const getFields = (places: Places) =>
   places.found.flatMap((place) =>
     place.field === undefined ? [] : [{ ...place, field: place.field }],
@@ -609,7 +608,6 @@ export const getEmptinessFacts = (places: Places, emptiness: readonly Emptiness[
     return entry.isEmptyAtStart ? `(${term} = Empty) = (${count} <= 0)` : `${term} # Empty`;
   });
 
-/** A place that the iteration after parameter ones adds slope * parameter + offset to. */
 export interface ClosedForm {
   place: Place;
   start: Linear;
@@ -617,7 +615,6 @@ export interface ClosedForm {
   offset: number;
 }
 
-/** The closed form of what iteration adds up in place, where only the number of iterations decides it. */
 export const findClosedForm = (
   symbols: Symbols,
   places: Places,
@@ -635,7 +632,6 @@ export const findClosedForm = (
     : undefined;
 };
 
-/** What the place of form holds after count iterations. */
 export const getClosedTotal = (form: ClosedForm, count: number) =>
   addLinear(
     form.start,
@@ -643,7 +639,6 @@ export const getClosedTotal = (form: ClosedForm, count: number) =>
     1,
   );
 
-/** The formula of twice what the place of form holds after count iterations, which JsSquare keeps linear. */
 export const getClosedFact = (places: Places, form: ClosedForm, count: string) =>
   `2 * ${substituteText(form.place.term, places.parameter, count)} = 2 * (${getLinearText(form.start)}) + (${2 * form.offset - form.slope}) * (${count}) + (${form.slope}) * JsSquare(${count})`;
 

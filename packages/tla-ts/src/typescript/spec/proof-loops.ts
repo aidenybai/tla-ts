@@ -150,7 +150,6 @@ export interface LoopSummary {
   isVarying: boolean;
   /** The parts of the state that nothing reads, with when each is JS.tla's Empty. */
   emptiness: Emptiness[];
-  /** What the places add up, where that takes only the number of iterations and the loop makes a known one. */
   closed: ClosedLoop | undefined;
 }
 
@@ -263,7 +262,7 @@ const findClosed = (
   const isCounting = (linear: Linear) =>
     linear.terms.every((term) => term.variable === parameter) &&
     bounds.some((bound) => isSameLinear(bound, linear));
-  const [iteration] = iterations;
+  const iteration = iterations[0];
   if (
     iterations.length !== 1 ||
     !iteration.path.decisions.every(
@@ -925,7 +924,6 @@ const writeGrowthStart = (
   ];
 };
 
-/** A lemma of what the places add up as the loop ends, by induction on its iterations. */
 const writeClosedLemma = (summary: LoopSummary, premises: readonly string[]) => {
   const closed = summary.closed;
   if (closed === undefined) return [];

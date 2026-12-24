@@ -153,12 +153,10 @@ const writeFieldReads = (body: Expression): Expression => {
 interface NamedUpdate {
   application: string;
   update: string;
-  /** The update, with the fields it replaces read from the state. */
   reads: string;
   params: string[];
 }
 
-/** Names the updates of several fields that read what they replace, which only their field reads equal by more than the definitions. */
 const nameUpdates = (
   expression: Expression,
   locals: ReadonlySet<string>,
