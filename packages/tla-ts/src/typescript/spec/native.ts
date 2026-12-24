@@ -511,10 +511,10 @@ export const getNativeFunctions = (
     captures: string[];
     isRecursive: boolean;
   }[] = [];
-  let count = 0;
+  let freshCount = 0;
   const fresh = (prefix: string) => {
-    count += 1;
-    return `${prefix === "Native" ? prefix : `nv${prefix}`}${count}`;
+    freshCount += 1;
+    return `${prefix === "Native" ? prefix : `nv${prefix}`}${freshCount}`;
   };
   const isStateName = (name: string, node: ts.Node) =>
     bindings.has(name) && units.getUnit(node).isEntry;
@@ -3735,10 +3735,10 @@ export const getNativeFunctions = (
       );
     }
     if (isIfStatement(statement)) {
-      const compileBranch = (branch: ts.Statement | undefined) => (rest: Rest) =>
+      const compileBranch = (branch: ts.Statement | undefined) => (follow: Rest) =>
         branch === undefined
-          ? rest(scope.m, scope.w, scope.locals)
-          : compileStatements([branch], scope, rest, state);
+          ? follow(scope.m, scope.w, scope.locals)
+          : compileStatements([branch], scope, follow, state);
       return compileChoice(
         statement,
         compileExpression(statement.expression, scope),
