@@ -24,7 +24,7 @@ import {
   TlaTypeScriptError,
   type TypelessModule,
 } from "../errors";
-import { getClockRuns } from "../typescript/spec/clock";
+import { CLOCK_FORK_STOP, getClockRuns } from "../typescript/spec/clock";
 import { isProgramPath } from "./shared";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
@@ -227,9 +227,10 @@ export const isEndlessStop = (message: string, endless: EndlessClasses) =>
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);
   return (
-    text !== undefined &&
-    text.startsWith("tla-ts can't keep ") &&
-    text.endsWith(" in a model's lowered state yet")
+    text === CLOCK_FORK_STOP ||
+    (text !== undefined &&
+      text.startsWith("tla-ts can't keep ") &&
+      text.endsWith(" in a model's lowered state yet"))
   );
 };
 

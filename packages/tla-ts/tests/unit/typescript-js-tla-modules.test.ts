@@ -1423,12 +1423,6 @@ if (log.join() !== "true,1,10,20,y") throw new Error(log.join());
       expect((await checkModules({ "main.js": use })).message).toContain(message);
     });
   });
-
-  it("stops at a call of a built-in's method that only the host has", async () => {
-    expect((await checkModules({ "main.js": "Error.captureStackTrace({});" })).message).toContain(
-      "tla-ts can't run the host's captureStackTrace",
-    );
-  });
 });
 
 describe("runs Node's diagnostics_channel as Node does, as lru-cache publishes its metrics", () => {

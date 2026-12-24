@@ -10,7 +10,7 @@ interface CopyPromptProps {
   text: string;
 }
 
-export const CopyPrompt = (props: CopyPromptProps) => {
+const CopyPrompt = (props: CopyPromptProps) => {
   const copy = useCopy(props.text);
   return (
     <>
@@ -27,9 +27,14 @@ export const CopyPrompt = (props: CopyPromptProps) => {
   );
 };
 
-export const ProjectLinks = () => (
+interface ProjectLinksProps {
+  /** What the copy button copies. The default is the prompt that sets up TLA-ts. */
+  text?: string;
+}
+
+export const ProjectLinks = (props: ProjectLinksProps) => (
   <div className="flex flex-wrap gap-2">
-    <CopyPrompt text={prompt} />
+    <CopyPrompt text={props.text ?? prompt} />
     <a href="https://github.com/aidenybai/tla-ts" className={buttonVariants()}>
       <IconBrandGithub aria-hidden data-icon="inline-start" className="size-4" />
       GitHub

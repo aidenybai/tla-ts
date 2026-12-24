@@ -1702,14 +1702,20 @@ export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value)
 };
 
 const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator | undefined => {
-  if (
+  const sets = setTrace.sets;
+  sets?.push(set);
+  const isOperation =
     typeof set === "object" &&
     (set.kind === "SetOperation" || set.kind === "Union") &&
-    set.cost?.charges !== undefined
-  )
-    return createOperationEnumerator(coverage, set, undefined);
-  const size = getKnownSize(set);
-  return size === undefined ? undefined : createEnumerator(coverage, set, size, false);
+    set.cost?.charges !== undefined;
+  const size = isOperation ? undefined : getKnownSize(set);
+  const enumerator = isOperation
+    ? createOperationEnumerator(coverage, set, undefined)
+    : size === undefined
+      ? undefined
+      : createEnumerator(coverage, set, size, false);
+  sets?.pop();
+  return enumerator;
 };
 
 const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
@@ -1771,6 +1777,16 @@ const chargeNormalizingDraws = (coverage: ChargeTable, set: Value) => {
 };
 
 const chargeFailedConversion = (coverage: Coverage, set: CostedSetValue) => {
+  if (set.kind === "FunctionSet") {
+    const domain = getChargedSet(set.domain);
+    if (domain) {
+      const sets = setTrace.sets;
+      sets?.push(set);
+      isChargedEmpty(coverage, set);
+      chargeSetEnumeration(coverage, domain);
+      sets?.pop();
+    }
+  }
   chargeNormalizingDraws(coverage, set);
   return true;
 };
@@ -1785,7 +1801,7 @@ const convertCharged = (
   if (set.kind === "Subset") {
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
     if (getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
-      set.enumerated = toFiniteSet(convertSubsetBase(set, coverage));
+      set.enumerated = toFiniteSet(shareSubsetBase(set, coverage));
     }
     const node = set.cost?.node;
     // TLC charges the subsets before it normalizes them, which can fail.

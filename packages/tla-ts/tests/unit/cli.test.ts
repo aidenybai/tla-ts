@@ -4092,6 +4092,30 @@ describe("the CLI reports a trace state longer than V8's strings and keeps the v
   });
 });
 
+describe("the CLI stops at a state of a lasso that it can't print, as TLC's LiveCheck#check does", () => {
+  it("prints the states before it and the error, and exits 1 without a summary", () => {
+    const directory = mkdtempSync(join(tmpdir(), "unprintable-lasso-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x\' = 1\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(x = 7)\nAl == [x |-> IF x = 0 THEN 0 ELSE {{"a"}, {2}}]\n====\n',
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      "SPECIFICATION Spec\nPROPERTY Prop\nALIAS Al\nCHECK_DEADLOCK FALSE\n",
+    );
+    const result = spawnSync(
+      process.execPath,
+      [DIST_CLI, "M.tla", "-noGenerateSpecTE", "-metadir", join(directory, "states")],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stderr]).toEqual([1, ""]);
+    expect(result.stdout.slice(result.stdout.indexOf("State 1:")).trimEnd()).toBe(
+      'State 1: <Initial predicate>\nx = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 2 with non-integer:\n"a"',
+    );
+  });
+});
+
 describe("the CLI checks with -workers as TLC does with one worker", () => {
   it.each([
     ["Admitted", "Admitted", 1, 0],
