@@ -27,6 +27,7 @@ jobs:
       conformance-run: ${{ steps.studies.outputs.reports || steps.reuse.outputs.reports }}
       conformance-shards: ${{ steps.plan.outputs.conformance-shards }}
       conformance-filters: ${{ steps.plan.outputs.conformance-filters }}
+      is-package-affected: ${{ steps.plan.outputs.is-package-affected }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -115,7 +116,8 @@ jobs:
 
   windows:
     name: package on Windows
-    needs: checks
+    needs: [plan, checks]
+    if: needs.plan.outputs.is-package-affected == 'true'
     runs-on: windows-latest
     timeout-minutes: 10
     defaults:
