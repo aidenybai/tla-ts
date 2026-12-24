@@ -328556,4 +328556,105 @@ rmSync(base, { recursive: true, force: true })
     patch:
       'diff --git a/packages/core/src/schedules/cron.ts b/packages/core/src/schedules/cron.ts\nindex 9fc2179d..c2e56a0b 100644\n--- a/packages/core/src/schedules/cron.ts\n+++ b/packages/core/src/schedules/cron.ts\n@@ -234,8 +234,12 @@ export function nextCron(\n   timeZone = "UTC",\n ): Date | undefined {\n   const from = after.getTime();\n+  const second = Math.floor(from / 1000) * 1000;\n+  // Just after the clocks jump, times they skipped are still to come, shifted: go on from the skipped time.\n+  const unshifted = second + offsetAt(from - DAY_MS, timeZone);\n+  const isShifted = instantOf(unshifted, timeZone) === second;\n   // Whole seconds: the next one strictly after `from`.\n-  let wall = wallClock(from, timeZone) + 1000;\n+  let wall = (isShifted ? unshifted : wallClock(from, timeZone)) + 1000;\n   for (;;) {\n     const found = nextWall(cron, wall);\n     if (found === undefined) return undefined;\n',
   },
+  {
+    name: "@brickkit/core",
+    version: "0.17.2",
+    slug: "brickkit-crud-impossible-date",
+    file: "packages/core/src/crud/codec.ts",
+    line: 69,
+    project: "Brick",
+    finder: "Chandraprakash-Darji",
+    title: "Brick saved 30 February as 2 March",
+    summary:
+      "A CRUD route accepted `2026-02-30T00:00:00Z` for a date column and stored 2 March 2026.",
+    example:
+      'A client creates a row with the due date `2026-02-30T00:00:00Z`. The route answers 200 and stores `2026-03-02`. A filter on 30 February then finds the row of 2 March. The [comment on `columnValue`](https://github.com/get-brickkit/brick/blob/e0f69ecc709c94e5e46e6765b9a34e793023b666/packages/core/src/crud/codec.ts#L60-L65) says that it returns `undefined` "when the string can\'t be a value of the column", and the route answers 400 in that case. It does so for `2026-02-32`.',
+    cause:
+      "`columnValue` calls `new Date(value)` and refuses only an invalid date. For days 29 to 31, `new Date` moves a day that the month doesn't have into the next month. The patch compares the day of the month with the text.",
+    action: 'storeDate("2026-02-30")',
+    observation: "stored",
+    actual: "2026-03-02",
+    expected: "refused",
+    invariant: "keepsTheDate",
+    property:
+      "The record calls `columnValue` for a Drizzle timestamp column with four dates. `storeDate` picks one. `keepsTheDate` requires the stored date to equal the date in the request, or a refusal. The dates 28 February 2026 and 29 February 2028 exist and must be stored.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ sent = ""\n/\\ stored = ""\n\nState 2: <storeDate("2026-02-30")>\n/\\ sent = "2026-02-30"\n/\\ stored = "2026-03-02"',
+    states: 5,
+    bundle: "node",
+    dependencies: ["drizzle-orm@1.0.0-rc.6", "effect@4.2.1"],
+    model:
+      'import { outputs } from "./outputs.ts";\n\ntype Day = "2026-02-28" | "2026-02-30" | "2026-04-31" | "2028-02-29";\n\nlet sent = "";\nlet stored = "";\n\nexport const storeDate = (day: Day) => {\n  sent = day;\n  stored = outputs[day];\n};\n\nconst exists = () => sent === "2026-02-28" || sent === "2028-02-29";\n\nexport const keepsTheDate = () => stored === (sent === "" || exists() ? sent : "refused");\n',
+    record:
+      'import { integer, sqliteTable } from "drizzle-orm/sqlite-core";\nimport { columnValue } from "./module.js";\n\nconst tasks = sqliteTable("tasks", { due: integer("due", { mode: "timestamp" }) });\n\nconst storeDate = (day) =>\n  columnValue(tasks.due, `${day}T00:00:00Z`)?.toISOString().slice(0, 10) ?? "refused";\n\nconsole.log(\n  JSON.stringify(\n    Object.fromEntries(\n      ["2026-02-28", "2026-02-30", "2026-04-31", "2028-02-29"].map((day) => [day, storeDate(day)]),\n    ),\n  ),\n);\n',
+    patch:
+      'diff --git a/packages/core/src/crud/codec.ts b/packages/core/src/crud/codec.ts\nindex 72c7c9f3..4fd04bbe 100644\n--- a/packages/core/src/crud/codec.ts\n+++ b/packages/core/src/crud/codec.ts\n@@ -67,6 +67,13 @@ export function columnValue(column: Column, value: unknown): unknown {\n   if (typeof value !== "string") return value;\n   if (kindOf(column) === "date") {\n     const date = new Date(value);\n+    // `new Date` moves a day the month does not have, such as 30 February, into the next month.\n+    const day = value.slice(0, 10);\n+    if (\n+      isoPattern.test(value) &&\n+      new Date(day).getUTCDate() !== Number(day.slice(8))\n+    )\n+      return undefined;\n     return Number.isNaN(date.getTime()) ? undefined : date;\n   }\n   if (kindOf(column) === "bigint")\n',
+  },
+  {
+    name: "@brickkit/core",
+    version: "0.17.2",
+    slug: "brickkit-crud-contains-uuid",
+    file: "packages/core/src/crud/where.ts",
+    line: 103,
+    project: "Brick",
+    finder: "Chandraprakash-Darji",
+    title: "Brick accepted a contains filter that Postgres cannot run",
+    summary:
+      "A CRUD resource with `contains` on a Postgres `uuid`, `numeric` or `date` column started, and every query with that filter then answered 500.",
+    example:
+      'A service allows `filter: ["contains"]` on a `uuid` column. The [docs](https://github.com/get-brickkit/brick/blob/e0f69ecc709c94e5e46e6765b9a34e793023b666/www/content/docs/%28docs%29/resources-and-crud.mdx#L108) say that Brick "checks the operators against the column when the service starts" and that `contains` on an integer column throws. The service starts without an error. Each query with the filter answers 500, because Postgres has no `LIKE` for a `uuid`: `operator does not exist: uuid ~~ text`.',
+    cause:
+      "`checkFilters` refuses a text operator when `kindOf` isn't `string`. Drizzle gives `uuid`, `numeric` and `date` columns string values, so `kindOf` returns `string` for them. The patch allows text operators on the Postgres types `text`, `varchar` and `char` only. SQLite has `LIKE` for each string column and keeps its behavior.",
+    action: 'startService("date")',
+    observation: "result",
+    actual: "started",
+    expected: "refused",
+    invariant: "refusesTextFilters",
+    property:
+      "The record calls `checkFilters` with `contains` for six Drizzle column types. `startService` picks one. `refusesTextFilters` requires an error for each type without `LIKE`. The `text` and `varchar` columns must start, and `integer` is refused before the patch too.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ column = ""\n/\\ result = ""\n\nState 2: <startService("date")>\n/\\ column = "date"\n/\\ result = "started"',
+    states: 7,
+    bundle: "node",
+    dependencies: ["drizzle-orm@1.0.0-rc.6", "effect@4.2.1"],
+    model:
+      'import { outputs } from "./outputs.ts";\n\ntype ColumnType = "text" | "varchar" | "integer" | "uuid" | "numeric" | "date";\n\nlet column = "";\nlet result = "";\n\nexport const startService = (type: ColumnType) => {\n  column = type;\n  result = outputs[type];\n};\n\nconst hasLike = () => column === "text" || column === "varchar";\n\nexport const refusesTextFilters = () =>\n  column === "" || result === (hasLike() ? "started" : "refused");\n',
+    record:
+      'import { date, integer, numeric, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";\nimport { checkFilters } from "./module.js";\n\nconst columns = pgTable("orders", {\n  text: text("text"),\n  varchar: varchar("varchar"),\n  integer: integer("integer"),\n  uuid: uuid("uuid"),\n  numeric: numeric("numeric"),\n  date: date("date"),\n});\n\nconst startService = (type) => {\n  try {\n    checkFilters(type, columns[type], ["contains"]);\n    return "started";\n  } catch {\n    return "refused";\n  }\n};\n\nconsole.log(\n  JSON.stringify(\n    Object.fromEntries(\n      ["text", "varchar", "integer", "uuid", "numeric", "date"].map((type) => [\n        type,\n        startService(type),\n      ]),\n    ),\n  ),\n);\n',
+    patch:
+      'diff --git a/packages/core/src/crud/where.ts b/packages/core/src/crud/where.ts\nindex aa38b0fd..094a57b3 100644\n--- a/packages/core/src/crud/where.ts\n+++ b/packages/core/src/crud/where.ts\n@@ -92,6 +92,12 @@ const operator = (name: string): Operator | undefined =>\n     ? OPERATORS[name as FilterOperator]\n     : undefined;\n \n+/** Whether the database has LIKE for the column: Postgres has it for text types only. */\n+const hasLike = (column: Column): boolean =>\n+  kindOf(column) === "string" &&\n+  (!column.columnType.startsWith("Pg") ||\n+    ["PgText", "PgVarchar", "PgChar"].includes(column.columnType));\n+\n export function checkFilters(\n   key: string,\n   column: Column,\n@@ -100,7 +106,7 @@ export function checkFilters(\n   for (const name of operators) {\n     const op = operator(name);\n     if (!op) throw new Error(`Unknown filter operator \'${name}\'`);\n-    if (op.text && kindOf(column) !== "string")\n+    if (op.text && !hasLike(column))\n       throw new Error(\n         `Text filter \'${name}\' requires a string column \'${key}\'`,\n       );\n',
+  },
+  {
+    name: "@brickkit/core",
+    version: "0.17.2",
+    slug: "brickkit-socket-close-on-error",
+    file: "packages/core/src/client/socket.ts",
+    line: 113,
+    project: "Brick",
+    finder: "Chandraprakash-Darji",
+    title: "Brick reconnected a socket that the app closed in onError",
+    summary:
+      "When an app called `close()` in its `onError` listener, the socket client went back to `reconnecting` and kept trying.",
+    example:
+      'An app closes its socket when the token request fails, for example after a sign-out. The [docs](https://github.com/get-brickkit/brick/blob/e0f69ecc709c94e5e46e6765b9a34e793023b666/www/content/docs/client/sockets.mdx#L134) say that after `close()` "the client does not reconnect". The client asked for a new token after each delay instead. After a lost connection it connected again, with the app\'s listeners removed.',
+    cause:
+      "When a connection ends, `dropped` reports the error first. The listener calls `close()`, which sets the status to `closed`. `dropped` then sets it to `reconnecting` and starts a timer. The patch makes `closed` final in `setStatus`, so the timer doesn't start.",
+    action: 'closeIn("onError")',
+    observation: "status",
+    actual: "reconnecting",
+    expected: "closed",
+    invariant: "staysClosed",
+    property:
+      "The record connects with a token function that throws, and calls `close()` in `onError` or in `onStatus`. `closeIn` picks the listener. `staysClosed` requires the status `closed` and one call of the token function. `onStatus` works before the patch too.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ status = "closed"\n/\\ isRetried = FALSE\n\nState 2: <closeIn("onError")>\n/\\ status = "reconnecting"\n/\\ isRetried = TRUE',
+    states: 1,
+    bundle: "node",
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet status = "closed";\nlet isRetried = false;\n\nexport const closeIn = (listener: "onError" | "onStatus") => {\n  status = outputs[listener].status;\n  isRetried = outputs[listener].isRetried;\n};\n\nexport const staysClosed = () => status === "closed" && !isRetried;\n',
+    record:
+      'import { connectSocket } from "./module.js";\n\nconst closeIn = async (listener) => {\n  let tokenCalls = 0;\n  const client = connectSocket(\n    "http://localhost",\n    { config: { path: "/live" }, output: {} },\n    {\n      token: async () => {\n        tokenCalls += 1;\n        throw new Error("Signed out");\n      },\n      reconnect: { minDelayMs: 1, maxDelayMs: 1, jitter: 0 },\n    },\n  );\n  client[listener](() => client.close());\n  await new Promise((resolve) => setTimeout(resolve, 200));\n  return { status: client.status, isRetried: tokenCalls > 1 };\n};\n\nconsole.log(\n  JSON.stringify({ onError: await closeIn("onError"), onStatus: await closeIn("onStatus") }),\n);\nprocess.exit(0);\n',
+    patch:
+      'diff --git a/packages/core/src/client/socket.ts b/packages/core/src/client/socket.ts\nindex 77ba0ca0..b7caed5f 100644\n--- a/packages/core/src/client/socket.ts\n+++ b/packages/core/src/client/socket.ts\n@@ -111,7 +111,8 @@ export function connectSocket(\n     for (const listener of errors) listener(error);\n   };\n   const setStatus = (next: BrickSocketStatus) => {\n-    if (status === next) return;\n+    // A listener may have closed the client: that is final.\n+    if (status === next || status === "closed") return;\n     status = next;\n     for (const listener of statuses) listener(next);\n   };\n',
+  },
 ];
