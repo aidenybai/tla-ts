@@ -56,6 +56,7 @@ import {
   getSubsetBaseSize,
   isCartesianProduct,
   isChargedEmpty,
+  convertArgumentSet,
   convertSubsetBase,
   shareSubsetBase,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
@@ -229,9 +230,14 @@ export const getCoverageEnvironment = (
       });
       return isElement;
     } finally {
-      const enumerator = createEnumerator(coverage, isSubset ? element : set.base, drawn, false);
-      for (let index = 0; index < drawn; index++) enumerator.next();
-      if (isElement === isSubset) enumerator.next();
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        const enumerator = createEnumerator(coverage, isSubset ? element : set.base, drawn, false);
+        for (let index = 0; index < drawn; index++) enumerator.next();
+        if (isElement === isSubset) enumerator.next();
+      } finally {
+        if (setTrace.sets) setTrace.sets.length = depth;
+      }
     }
   };
   const coverage: Coverage = {
@@ -1439,7 +1445,9 @@ const getKnownSize = (set: Value): number | undefined => {
       // TLC's SetOfFcnsValue#size and its enumerators never read the range when the domain is empty.
       if (domainSize === 0) return 1;
       const draws = domainSize === undefined ? undefined : getComponentDrawCount(set.range);
-      return draws === undefined ? undefined : draws ** getCardinality(set.domain);
+      return draws === undefined
+        ? undefined
+        : draws ** convertArgumentSet(set.domain).elements.length;
     }
     case "RecordSet":
     case "ProductSet": {

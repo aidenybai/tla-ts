@@ -1082,49 +1082,59 @@ const searchStates = (
             : undefined;
         const actions = coverage ? coverageActions : nextActions;
         if (actions.some(isLiteralAction)) return;
+        const callStack = tracing.callStack.expressions;
         for (let actionIndex = 0; actionIndex < actions.length; actionIndex++) {
           const action = actions[actionIndex];
-          const successors = getReplayedSuccessors(action, state, tracing);
-          for (let position = 0; position < successors.length; position++) {
-            const next = successors[position];
-            const addFingerprint = () => {
-              const replayed = addReplayed(next);
-              if (coverage && replayed.isUnseen)
-                coverage.secondary[coverageActions[actionIndex].node]++;
-              if (sourceState) {
-                stateWriter?.writeSuccessor(
-                  sourceState,
-                  getGraphState(next, depths[index] + 1),
-                  !replayed.isUnseen,
-                  isNamingEdges ? getGraphAction(action) : undefined,
-                );
-              }
-              addLiveSuccessor?.(next, search.toTlcFingerprint(replayed.fingerprintState));
-              return replayed.isUnseen;
-            };
-            const distinctStates = runtime.distinctStates;
-            const isGoingOn = search.checkReplayedSuccessor(
-              state,
-              next,
-              tracing,
-              addFingerprint,
-              (violation) => {
-                if (!options.isContinued) return false;
-                output.getCapturedLines()?.push({
-                  kind: "violation",
-                  status: violation.status,
-                  violation: {
-                    name: violation.name,
-                    ...getViolationTrace(index, { state: next, action: action.name }, true),
-                    loopStart: undefined,
-                  },
-                });
-                return true;
-              },
-            );
-            if (!isGoingOn) throw STOP_REPLAY;
-            runtime.queueSize += runtime.distinctStates - distinctStates;
-          }
+          const checkSuccessors = (successors: Value[][]) => {
+            for (let position = 0; position < successors.length; position++) {
+              const next = successors[position];
+              const addFingerprint = () => {
+                const replayed = addReplayed(next);
+                if (coverage && replayed.isUnseen)
+                  coverage.secondary[coverageActions[actionIndex].node]++;
+                if (sourceState) {
+                  stateWriter?.writeSuccessor(
+                    sourceState,
+                    getGraphState(next, depths[index] + 1),
+                    !replayed.isUnseen,
+                    isNamingEdges ? getGraphAction(action) : undefined,
+                  );
+                }
+                addLiveSuccessor?.(next, search.toTlcFingerprint(replayed.fingerprintState));
+                return replayed.isUnseen;
+              };
+              const distinctStates = runtime.distinctStates;
+              const isGoingOn = search.checkReplayedSuccessor(
+                state,
+                next,
+                tracing,
+                addFingerprint,
+                (violation) => {
+                  if (!options.isContinued) return false;
+                  output.getCapturedLines()?.push({
+                    kind: "violation",
+                    status: violation.status,
+                    violation: {
+                      name: violation.name,
+                      ...getViolationTrace(index, { state: next, action: action.name }, true),
+                      loopStart: undefined,
+                    },
+                  });
+                  return true;
+                },
+              );
+              if (!isGoingOn) throw STOP_REPLAY;
+              runtime.queueSize += runtime.distinctStates - distinctStates;
+            }
+          };
+          checkSuccessors(
+            getReplayedSuccessors(action, state, tracing, (successors) => {
+              const frames = callStack.splice(0);
+              checkSuccessors(successors);
+              callStack.push(...frames);
+              successors.length = 0;
+            }),
+          );
         }
       }),
     );

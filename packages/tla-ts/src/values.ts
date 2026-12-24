@@ -1928,7 +1928,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
   compareWithItself(
     charged &&
       (literalSort !== "none" || charged.kind === "SetOperation" || charged.kind === "Union")
-      ? toChargedSet(charged, true, toFiniteSet)
+      ? toFramedSet(charged, true, toFiniteSet)
       : toFiniteSet(value),
     isEquality,
   );
@@ -2000,9 +2000,7 @@ export const compareValues = (left: Value, right: Value): number => {
       }
       const leftCharged = leftKind === "Set" ? undefined : getChargedSet(left);
       const rightCharged = rightKind === "Set" ? undefined : getChargedSet(right);
-      const leftSet = leftCharged
-        ? toChargedSet(leftCharged, true, toFiniteSet)
-        : toFiniteSet(left);
+      const leftSet = leftCharged ? toFramedSet(leftCharged, true, toFiniteSet) : toFiniteSet(left);
       cacheSet(left);
       normalizeCachedSet(left);
       return compareSets(leftSet, toArgumentSet(right, rightCharged));
@@ -3150,7 +3148,7 @@ const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean)
   ) {
     const charged = getChargedSet(left);
     return compareSetLikeTlc(
-      charged ? toChargedSet(charged, true, toCachedSet) : toCachedSet(left),
+      charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(left),
       right,
       false,
     );
@@ -3161,7 +3159,7 @@ const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean)
   }
   if (!isEnumeratedSet(left)) {
     const charged = getChargedSet(left);
-    const set = charged ? toChargedSet(charged, true, toCachedSet) : toCachedSet(left);
+    const set = charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(left);
     return compareSetLikeTlc(set, right, isEquality);
   }
   if (!isSetValue(right)) {
@@ -4781,7 +4779,11 @@ export const getSubsetBaseSize = (
   if (typeof base === "object" && base.kind === "Function" && base.functionClass !== "record") {
     forgetWrittenOrder(base);
   }
-  return getCardinality(base, version, charges);
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const size = getCardinality(base, version, charges);
+  sets?.pop();
+  return size;
 };
 
 // TLC's SubsetValue#elements sizes S before it converts it.
@@ -5270,12 +5272,18 @@ const convertSet = (
   return set;
 };
 
-// TLC's toSetEnum frames S \cup T, S \cap T, S \ T and UNION S only as their elements() opens them.
-const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
-  if (typeof value === "object" && (value.kind === "SetOperation" || value.kind === "Union")) {
+// TLC's toSetEnum frames a set only as its elements() opens it, which for [S -> T] sorts S.
+export const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
+  if (
+    typeof value === "object" &&
+    (value.kind === "SetOperation" ||
+      value.kind === "Union" ||
+      value.kind === "RecordSet" ||
+      value.kind === "ProductSet")
+  ) {
     return setTrace.sets !== undefined && !value.enumerated
-      ? convertSet(value, value, true)
-      : toFiniteSet(value);
+      ? convertSet(value, value, true, isSortedRead)
+      : toFiniteSet(value, isSortedRead);
   }
   return toFiniteSet(value, isSortedRead);
 };
@@ -5361,7 +5369,7 @@ export const toChargedFiniteSet = (value: Value) => {
   const charged = getChargedSet(value);
   if (!charged) return toFiniteSet(value);
   const cost = charged.cost;
-  const set = toChargedSet(charged, false, toFiniteSet);
+  const set = toFramedSet(charged, false, toFiniteSet);
   if (cost?.node !== undefined) cost.charges?.values.set(set, cost.node);
   return set;
 };
@@ -5372,8 +5380,21 @@ export const convertAndCacheSet = (value: Value) => {
   if (typeof value === "object" && value.kind === "FilteredSet" && value.charges) {
     drainChargedSet(value.charges, value, true);
   }
-  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
+  const set = charged ? toFramedSet(charged, true, toFiniteSet) : toFiniteSet(value);
   cacheSet(value);
+  return set;
+};
+
+// TLC frames a set as it sizes, compares or fingerprints it, but not as toSetEnum converts it.
+const toFramedSet = (
+  value: CostedSetValue,
+  isCached: boolean,
+  convert: (value: Value, isSortedRead?: boolean) => SetValue,
+) => {
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const set = toChargedSet(value, isCached, convert);
+  sets?.pop();
   return set;
 };
 
@@ -6493,8 +6514,9 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
   if (drained === undefined) return undefined;
   const sets = setTrace.sets;
   sets?.push(value);
-  const elements = drainChargedStream(charges, openChargedPart(charges, drained));
+  const stream = openChargedPart(charges, drained);
   sets?.pop();
+  const elements = drainChargedStream(charges, stream);
   if (node !== undefined) charges.secondary[node] += elements.length;
   const sorted =
     isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
@@ -6987,7 +7009,7 @@ export const getCardinality = (
     case "SetOperation":
     case "Union":
       return charges
-        ? toChargedSet(value, true, toCachedSet).elements.length
+        ? toFramedSet(value, true, toCachedSet).elements.length
         : toCachedSet(value).elements.length;
     default:
       markSortedSet(value);
@@ -7263,7 +7285,7 @@ const getSequenceDomainLength = (value: LazyFunctionValue) => {
     if (domain.high < domain.low) return 0;
     return domain.low === 1 ? domain.high : undefined;
   }
-  const keys = toFiniteSet(domain).elements;
+  const keys = convertArgumentSet(domain).elements;
   return isSequenceDomain(keys) ? keys.length : undefined;
 };
 
@@ -7931,32 +7953,33 @@ export const describeMissingArgument = (
   argument: Value,
   version?: TlcVersion,
 ) => {
-  const shown = prettyPrint(formatValue(functionValue));
-  const shownArgument = prettyPrint(formatValue(argument));
+  // TLC sorts the sets inside a value as it formats it, so formatting a function that the message leaves out can fail.
+  const showFunction = () => prettyPrint(formatValue(functionValue));
+  const showArgument = () => prettyPrint(formatValue(argument));
   const is174 = version === "1.7.4";
   switch (getFunctionClass(functionValue)) {
     case "lambda":
-      return `In applying the function\n${shown},\nthe first argument is:\n${shownArgument}\nwhich is not in its domain.\n`;
+      return `In applying the function\n${showFunction()},\nthe first argument is:\n${showArgument()}\nwhich is not in its domain.\n`;
     case "tuple":
       if (typeof argument !== "number") {
         return is174
           ? "Attempted to apply tuple to a non-integer argument."
-          : `Attempted to access tuple at a non integral index: ${shownArgument}`;
+          : `Attempted to access tuple at a non integral index: ${showArgument()}`;
       }
       return is174
-        ? `Attempted to apply tuple\n${shown}\nto integer ${argument} which is out of domain.`
-        : `Attempted to access index ${argument} of tuple\n${shown}\nwhich is out of bounds.`;
+        ? `Attempted to apply tuple\n${showFunction()}\nto integer ${argument} which is out of domain.`
+        : `Attempted to access index ${argument} of tuple\n${showFunction()}\nwhich is out of bounds.`;
     case "record":
       if (typeof argument !== "string") {
         return is174
-          ? `Attempted to apply record to a non-string value ${shownArgument}.`
-          : `Attempted to access record by a non-string argument: ${shownArgument}`;
+          ? `Attempted to apply record to a non-string value ${showArgument()}.`
+          : `Attempted to access record by a non-string argument: ${showArgument()}`;
       }
       return is174
-        ? `Attempted to apply the record\n${shown}\nto nonexistent record field ${argument}.`
-        : `Attempted to access nonexistent field '${argument}' of record\n${shown}`;
+        ? `Attempted to apply the record\n${showFunction()}\nto nonexistent record field ${argument}.`
+        : `Attempted to access nonexistent field '${argument}' of record\n${showFunction()}`;
     default:
-      return `Attempted to apply function:\n${shown}\nto argument ${shownArgument}, which is not in the domain of the function.`;
+      return `Attempted to apply function:\n${showFunction()}\nto argument ${showArgument()}, which is not in the domain of the function.`;
   }
 };
 

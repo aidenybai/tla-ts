@@ -10,7 +10,6 @@ import {
   formatRange,
   TlaBoundValueError,
   TlaEvaluationError,
-  TlaTooManyStatesError,
   TlaUnassignedError,
   TlaUncodedError,
 } from "../errors";
@@ -93,6 +92,7 @@ import {
   setTrace,
   someStreamedElement,
   type Value,
+  getSetBound,
 } from "../values";
 import {
   getActionPredicate,
@@ -1550,16 +1550,18 @@ export const getReplayedSuccessors = (
   action: ReplayAction,
   state: Value[],
   environment: Environment,
-  bound = Infinity,
+  onFull: (successors: Value[][]) => void,
 ): Value[][] => {
   const successors: Value[][] = [];
+  let count = 0;
   const node = action.node ?? -1;
   walkSuccessors(action, node, state, environment, (next) => {
-    if (successors.length === bound) throw new TlaTooManyStatesError();
+    if (successors.length === getSetBound()) onFull(successors);
     successors.push(next);
+    count++;
   });
   const coverage = environment.coverage;
-  if (coverage && node !== -1) coverage.primary[node] += successors.length;
+  if (coverage && node !== -1) coverage.primary[node] += count;
   return successors;
 };
 

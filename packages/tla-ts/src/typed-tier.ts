@@ -131,7 +131,6 @@ import {
   getIntervalSize,
   getMaximumSetSize,
   getStreamedElements,
-  someStreamedElement,
   isEnumerable,
   isSameValue,
   isOverriddenSet,
@@ -312,6 +311,7 @@ interface TypedCheck {
   constraints: Expression[];
   actionConstraints: Expression[];
   holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
+  acceptsInitialState: (state: Value[]) => boolean;
   actionProperties: TypedActionProperty[];
   init: Expression;
   initPredicates: ReadonlyMap<Expression, Expression>;
@@ -1300,8 +1300,9 @@ const getSize = (value: Value): number => {
       break;
     case "SetOperation":
       if (
-        value.operator === "\\cup" &&
-        Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+        value.operator === "\\cup"
+          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+          : isEnumerable(value.left) && getSize(value.left) > getMaximumSetSize()
       ) {
         throw UNSUPPORTED;
       }
@@ -1309,6 +1310,23 @@ const getSize = (value: Value): number => {
   }
   if (isEnumerable(value)) return toFiniteSet(value).elements.length;
   throw UNSUPPORTED;
+};
+
+const getStreamedSize = (value: Value): number => {
+  if (typeof value !== "object") return 0;
+  switch (value.kind) {
+    case "FilteredSet":
+      return getStreamedSize(value.base);
+    case "SetOperation":
+      return (
+        getStreamedSize(value.left) +
+        (value.operator === "\\cup" ? getStreamedSize(value.right) : 0)
+      );
+    case "Union":
+      return getElements(value.base).reduce<number>((size, set) => size + getStreamedSize(set), 0);
+    default:
+      return getSize(value);
+  }
 };
 
 const getConstantElements = (value: Value) => {
@@ -3984,13 +4002,8 @@ const compileInitialBound = (
     );
   }
   if (isFiltered) throw UNSUPPORTED;
-  const elements: Value[] = [];
-  const isLarge = someStreamedElement(
-    value,
-    (element) => elements.push(element) > getMaximumSetSize(),
-  );
-  if (isLarge) throw DEOPT;
-  return getConstantBound(program, elements, false);
+  if (getStreamedSize(value) > getMaximumSetSize()) throw DEOPT;
+  return getConstantBound(program, getStreamedElements(value), false);
 };
 
 const getUnionBound = (program: Program, union: UnionValue): SetLoop | undefined => {
@@ -11382,7 +11395,7 @@ const search = (
         environment,
         (state) => {
           isStateVisited = true;
-          if (check.holdsInitialPredicates?.(state) === false) throw DEOPT;
+          if (!check.acceptsInitialState(state)) throw DEOPT;
           pushWord(initialStarts, initialBytes.size);
           for (let index = 0; index < state.length; index++) {
             const value = state[index];

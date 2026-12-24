@@ -807,22 +807,22 @@ index ea734fb..c7486e8 100644
     expected: "1.01KB",
     invariant: "trimsZeros",
     property:
-      "`format` converts 1,024, 1,034 and 1,126 bytes to kilobytes. `trimsZeros` checks that a fractional part never ends in zero.",
-    trace: String.raw`State 1: <Initial predicate>
-text = ""
-
-State 2: <format(1034)>
-text = "1.010KB"`,
+      "`format` requests up to three decimal places with `fixedDecimals` off. For 1,024, 1,034 and 1,126 bytes, `trimsZeros` requires the complete strings `1KB`, `1.01KB` and `1.1KB`, respectively. The zero inside `1.01KB` must stay.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ expected = ""\n\nState 2: <format(1034)>\n/\\ text = "1.010KB"\n/\\ expected = "1.01KB"',
     states: 4,
     model: `import bytes from "./package/index.js";
 
 let text = "";
+let expected = "";
 
 export const format = (size: 1024 | 1034 | 1126) => {
   text = bytes.format(size, { decimalPlaces: 3, fixedDecimals: false });
+  expected = size === 1024 ? "1KB" : size === 1034 ? "1.01KB" : "1.1KB";
 };
 
-export const trimsZeros = () => !text.includes(".") || !text.endsWith("0KB");`,
+export const trimsZeros = () => text === expected;
+`,
     patch: `diff --git a/index.js b/index.js
 index 6f2d0f8..6d0cdad 100644
 --- a/index.js
@@ -1491,17 +1491,15 @@ index d5f7975..d5c8816 100644
     expected: true,
     invariant: "ordersSeconds",
     property:
-      "The model uses the `formatMinimum` comparator to check consecutive seconds across midnight UTC on January 1, 1970. Each timestamp must sort before the next one.",
-    trace: String.raw`State 1: <Initial predicate>
-isEarlier = TRUE
-
-State 2: <compare(1)>
-isEarlier = FALSE`,
-    states: 1,
+      "`compare` calls the `date-time` comparator used by `formatMinimum` on four pairs of consecutive seconds around midnight UTC on January 1, 1970. Each comparison must return a negative number. Two pairs include the Unix epoch. The other two lie entirely before or after it.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isEarlier = FALSE\n\nState 2: <compare(1)>\n/\\ tested = TRUE\n/\\ isEarlier = FALSE",
+    states: 2,
     bundle: "browser",
     model: `import { fullFormats } from "./module.js";
 
-let isEarlier = true;
+let tested = false;
+let isEarlier = false;
 
 export const compare = (index: 0 | 1 | 2 | 3) => {
   const times = [
@@ -1512,9 +1510,10 @@ export const compare = (index: 0 | 1 | 2 | 3) => {
     "1970-01-01T00:00:02Z",
   ];
   isEarlier = fullFormats["date-time"].compare(times[index], times[index + 1]) < 0;
+  tested = true;
 };
 
-export const ordersSeconds = () => isEarlier;`,
+export const ordersSeconds = () => !tested || isEarlier;`,
     patch: `diff --git a/src/formats.ts b/src/formats.ts
 index d3cde9b..41ca768 100644
 --- a/src/formats.ts
@@ -1646,32 +1645,30 @@ index ae07eae..e7d03b1 100755
     expected: 1,
     invariant: "keepsOneChoice",
     property:
-      'The model checks sets containing `1`, `"1"` or both. Each conversion must produce a set containing only the number `1`.',
-    trace: String.raw`State 1: <Initial predicate>
-/\ size = 1
-/\ hasNumber = TRUE
-
-State 2: <convert(TRUE,FALSE)>
-/\ size = 2
-/\ hasNumber = TRUE`,
-    states: 1,
+      '`convert` asks Superstruct to convert the elements of a set to numbers. It starts with `1`, `"1"` or both in either order. After each conversion, `keepsOneChoice` checks that the set has exactly one element and contains the number `1`. This also checks that a set containing only the number stays unchanged.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ size = 0\n/\\ hasNumber = FALSE\n\nState 2: <convert(TRUE,FALSE)>\n/\\ tested = TRUE\n/\\ size = 2\n/\\ hasNumber = TRUE",
+    states: 2,
     bundle: "browser",
     entry: "src/index.ts",
     model: `import { coerce, create, number, set, string } from "./module.js";
 
-let size = 1;
-let hasNumber = true;
+let tested = false;
+let size = 0;
+let hasNumber = false;
 
 export const convert = (hasString: boolean, hasBoth: boolean) => {
   const input = new Set([hasString ? "1" : 1]);
   if (hasBoth) input.add(hasString ? 1 : "1");
   const choice = coerce(number(), string(), Number);
   const result = create(input, set(choice));
+  tested = true;
   size = result.size;
   hasNumber = result.has(1);
 };
 
-export const keepsOneChoice = () => size === 1 && hasNumber;`,
+export const keepsOneChoice = () => !tested || (size === 1 && hasNumber);
+`,
     patch: `diff --git a/src/utils.ts b/src/utils.ts
 index 5c05d1e..63473ba 100644
 --- a/src/utils.ts
@@ -1839,12 +1836,29 @@ index 32d3fe4..135447c 100644
     expected: "double-quoted-scalar",
     invariant: "keepsText",
     property:
-      "`save` calls `createScalarToken` for `name` with or without a leading `U+FEFF`, as a value or an implicit mapping key. For text starting with `U+FEFF`, `keepsText` requires a token type other than `scalar` (plain text). The model checks the token type because the parser consumes `U+FEFF` as a byte order mark at the start of the stream.",
+      "`save` asks `createScalarToken` to write `name` as a value or an implicit mapping key. With no byte order mark, `keepsText` requires a plain `scalar` containing exactly `name`. With a leading `U+FEFF`, it checks the proposed fix's `double-quoted-scalar` token and requires the opening quote, `U+FEFF`, `name` and the closing quote in that order. The opening quote keeps the parser from consuming the mark at the start of the stream.",
     trace:
-      'State 1: <Initial predicate>\n/\\ style = "scalar"\n/\\ hasByteOrderMark = FALSE\n\nState 2: <save(TRUE,FALSE)>\n/\\ style = "scalar"\n/\\ hasByteOrderMark = TRUE',
-    states: 2,
-    model:
-      'import { createScalarToken } from "./module.js";\n\nlet style = "scalar";\nlet hasByteOrderMark = false;\n\nexport const save = (hasMark: boolean, isKey: boolean) => {\n  const text = hasMark ? "\\uFEFFname" : "name";\n  style = createScalarToken(text, { implicitKey: isKey, indent: 0, type: "PLAIN" }).type;\n  hasByteOrderMark = hasMark;\n};\n\nexport const keepsText = () => !hasByteOrderMark || style !== "scalar";\n',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ style = ""\n/\\ hasByteOrderMark = FALSE\n/\\ matchesSource = FALSE\n\nState 2: <save(TRUE,FALSE)>\n/\\ tested = TRUE\n/\\ style = "scalar"\n/\\ hasByteOrderMark = TRUE\n/\\ matchesSource = FALSE',
+    states: 3,
+    model: `import { createScalarToken } from "./module.js";
+
+let tested = false;
+let style = "";
+let hasByteOrderMark = false;
+let matchesSource = false;
+
+export const save = (hasMark: boolean, isKey: boolean) => {
+  const text = hasMark ? "\\uFEFFname" : "name";
+  const token = createScalarToken(text, { implicitKey: isKey, indent: 0, type: "PLAIN" });
+  tested = true;
+  style = token.type;
+  hasByteOrderMark = hasMark;
+  matchesSource = token.source === (hasMark ? '"\\uFEFFname"' : "name");
+};
+
+export const keepsText = () =>
+  !tested || (matchesSource && style === (hasByteOrderMark ? "double-quoted-scalar" : "scalar"));
+`,
     patch:
       "diff --git a/src/stringify/stringifyString.ts b/src/stringify/stringifyString.ts\nindex dbbc023..0c90c42 100644\n--- a/src/stringify/stringifyString.ts\n+++ b/src/stringify/stringifyString.ts\n@@ -289,4 +289,5 @@ function plainString(\n   const { actualString, implicitKey, indent, indentStep, inFlow } = ctx\n   if (\n+    value.startsWith('\\uFEFF') ||\n     (implicitKey && value.includes('\\n')) ||\n     (inFlow && /[[\\]{},]/.test(value))\n",
   },
@@ -5008,7 +5022,7 @@ index 8e5e333..562c4e7 100644
     expected: "64",
     invariant: "keepsSelection",
     property:
-      "The model selects one or two notes at either of two starting positions. The copy must keep the selected notes in order.",
+      '`copy` selects one or two notes starting at the first or second byte. `keepsSelection` requires the copy to contain exactly those notes in order. `copyAll` clones a `DataView` over the entire buffer and expects `"60,64,67"`.',
     trace: String.raw`State 1: <Initial predicate>
 /\ notes = ""
 /\ expected = ""
@@ -5016,7 +5030,7 @@ index 8e5e333..562c4e7 100644
 State 2: <copy(FALSE,1)>
 /\ notes = "60,64,67"
 /\ expected = "64"`,
-    states: 5,
+    states: 6,
     model: `import { klona } from "./package/src/index.js";
 
 let notes = "";
@@ -5031,7 +5045,15 @@ export const copy = (fromFirst: boolean, length: 1 | 2) => {
   expected = row.slice(start, start + length).join(",");
 };
 
-export const keepsSelection = () => notes === expected;`,
+export const copyAll = () => {
+  const row = new Uint8Array([60, 64, 67]);
+  const clone = klona(new DataView(row.buffer));
+  notes = new Uint8Array(clone.buffer, clone.byteOffset, clone.byteLength).join(",");
+  expected = "60,64,67";
+};
+
+export const keepsSelection = () => notes === expected;
+`,
     patch: `diff --git a/src/full.js b/src/full.js
 index b5f86c3..9a7df37 100644
 --- a/src/full.js
@@ -5366,26 +5388,33 @@ index 75d9726..71040bb 100644
     expected: "",
     invariant: "leavesGap",
     property:
-      "The model formats a number and then `NaN`. The second label must stay empty for each scale.",
-    trace: String.raw`State 1: <Initial predicate>
-text = ""
-
-State 2: <label(1000)>
-text = "k"`,
-    states: 4,
+      'The model uses `.2s` to format a number and then `NaN`. With `nan: ""`, `leavesGap` requires a blank second label after 1,000, 1,000,000 and 1,000,000,000. The control sets `nan: "N/A"` and requires exactly `N/A` after 1,000.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ expected = ""\n\nState 2: <label(1000)>\n/\\ text = "k"\n/\\ expected = ""',
+    states: 5,
     bundle: "browser",
     entry: "src/index.js",
     model: `import { formatLocale } from "./module.js";
 
 let text = "";
+let expected = "";
 
 export const label = (value: 1000 | 1000000 | 1000000000) => {
+  expected = "";
   const format = formatLocale({ nan: "" }).format(".2s");
   format(value);
   text = format(NaN);
 };
 
-export const leavesGap = () => text === "";`,
+export const labelUnavailable = () => {
+  expected = "N/A";
+  const format = formatLocale({ nan: "N/A" }).format(".2s");
+  format(1000);
+  text = format(NaN);
+};
+
+export const leavesGap = () => text === expected;
+`,
     patch: `diff --git a/src/locale.js b/src/locale.js
 index 7a40df5..6c195dd 100644
 --- a/src/locale.js
@@ -5483,7 +5512,7 @@ index cc0dac2..a15e7d2 100644
     expected: "gray",
     invariant: "matchesMap",
     property:
-      "The model sets a color for missing values, then reads it back on the original scale or a copy. The getter must return the color the scale uses for a missing value.",
+      '`read` sets the missing color to `"gray"` or `"black"` on a quantize scale. `matchesMap` requires `unknown()` on the original or a copy to return the color the original uses for `null`. The control copies a scale set to `"gray"`, then changes the original to `"black"`. The copy must still map `null` to `"gray"`.',
     trace: String.raw`State 1: <Initial predicate>
 /\ color = ""
 /\ expected = ""
@@ -5514,7 +5543,16 @@ export const read = (copy: boolean, dark: boolean) => {
   expected = scale(null);
 };
 
-export const matchesMap = () => color === expected;`,
+export const mapMissingOnCopy = () => {
+  const scale = scaleQuantize().unknown("gray");
+  const legend = scale.copy();
+  scale.unknown("black");
+  color = legend(null);
+  expected = "gray";
+};
+
+export const matchesMap = () => color === expected;
+`,
     patch: `diff --git a/src/quantize.js b/src/quantize.js
 index 0f54003..cf4a9c4 100644
 --- a/src/quantize.js
@@ -5546,29 +5584,26 @@ index 0f54003..cf4a9c4 100644
     expected: 50,
     invariant: "keepsOpacity",
     property:
-      "The model converts a blue layer to gray at three opacity levels. The opacity must stay the same.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ opacity = 100
-/\ expected = 100
-
-State 2: <convert(50)>
-/\ opacity = 100
-/\ expected = 50`,
-    states: 3,
+      "`convert` calls `grayscale` on a blue layer at 50%, 75% or 100% opacity. It reads the result with `alpha()` and multiplies by 100. The percentage must match the input, including 100% for the opaque layer.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ opacity = -1\n/\\ expected = 100\n\nState 2: <convert(50)>\n/\\ tested = TRUE\n/\\ opacity = 100\n/\\ expected = 50",
+    states: 4,
     bundle: "browser",
     dependencies: ["color-convert@3.1.3", "color-string@2.1.4"],
     model: `import Color from "./module.js";
 
-let opacity = 100;
+let tested = false;
+let opacity = -1;
 let expected = 100;
 
 export const convert = (percent: 50 | 75 | 100) => {
   const blue = Color.rgb(20, 80, 140, percent / 100);
   opacity = blue.grayscale().alpha() * 100;
   expected = percent;
+  tested = true;
 };
 
-export const keepsOpacity = () => opacity === expected;`,
+export const keepsOpacity = () => !tested || opacity === expected;`,
     patch: `diff --git a/index.js b/index.js
 index 5a3e268..4564036 100644
 --- a/index.js
@@ -5745,14 +5780,14 @@ index e52a3d5..09f7401 100644
     example:
       "A stopwatch displays hundredths of a second. The [format table](https://github.com/taylorhakes/fecha/blob/2aa169dea2746dca03187abbfcceecf9002f9dd4/README.md#L290-L305) limits `SS` to 0 through 99 and `S` to 0 through 9. At 995 milliseconds, the stopwatch showed `100` for hundredths and `10` for tenths.",
     cause:
-      "The formatter rounded the fraction on its own, leaving the seconds field unchanged. The patch takes the first one or two digits of the milliseconds. It updates the source and both module builds. The minified build and source maps need regeneration before release.",
+      "The formatter rounded the fraction without changing the seconds. The patch takes the first one or two digits of the milliseconds. That also changes fractions that fit the field. For example, `S` at 150 milliseconds becomes `1` instead of `2`. The documentation specifies the field ranges and leaves the rounding rule open. The patch updates the source and both module builds. The minified build and source maps still need regeneration.",
     action: "show(995, false)",
     observation: "display",
     actual: "00.100",
     expected: "00.99",
     invariant: "keepsDigits",
     property:
-      "The model formats three times near the end of a second. For each time, `S` must match the first digit of `SSS` and `SS` must match the first two.",
+      "At 995, 998 and 999 milliseconds, `show` compares each short fraction with the start of `ss.SSS`. The seconds must match, and `S` and `SS` must keep the first one and two fractional digits, respectively. At 40 milliseconds, `showFourHundredths` requires `ss.SS` to print `00.04`, including the leading zero in the fraction.",
     trace: String.raw`State 1: <Initial predicate>
 /\ display = ""
 /\ expected = ""
@@ -5760,7 +5795,7 @@ index e52a3d5..09f7401 100644
 State 2: <show(995,FALSE)>
 /\ display = "00.100"
 /\ expected = "00.99"`,
-    states: 3,
+    states: 4,
     bundle: "browser",
     model: `import { format } from "./module.js";
 
@@ -5773,7 +5808,13 @@ export const show = (milliseconds: 995 | 998 | 999, tenths: boolean) => {
   expected = format(time, "ss.SSS").slice(0, tenths ? 4 : 5);
 };
 
-export const keepsDigits = () => display === expected;`,
+export const showFourHundredths = () => {
+  display = format(new Date(40), "ss.SS");
+  expected = "00.04";
+};
+
+export const keepsDigits = () => display === expected;
+`,
     patch: `diff --git a/lib/fecha.js b/lib/fecha.js
 index db93109..ee57995 100644
 --- a/lib/fecha.js
@@ -6263,12 +6304,35 @@ index bd00d42..79eaeb1 100644
     expected: false,
     invariant: "respectsKeys",
     property:
-      "`compare` calls `isEqual` on a map and a copy. The copy may swap a key with its value, reverse the insertion order or do both. `respectsKeys` requires `false` exactly when the key and value were swapped.",
+      "`compare` calls `isEqual` on two maps. It expects `true` when both maps contain the same entries, even in reverse insertion order. Swapping the key `red` and its value `blue` in one map must give `false` in either order.",
     trace:
-      'State 1: <Initial predicate>\n/\\ isEqual = [function |-> "isEqual"]\n/\\ isEqualMap = TRUE\n/\\ swapped = FALSE\n\nState 2: <compare(TRUE,FALSE)>\n/\\ isEqual = [function |-> "isEqual"]\n/\\ isEqualMap = TRUE\n/\\ swapped = TRUE',
-    states: 2,
-    model:
-      'import {} from "node:path";\n\nObject.defineProperty(globalThis, "Buffer", { value: undefined, configurable: true, writable: true });\nObject.defineProperty(globalThis, "process", { value: undefined, configurable: true, writable: true });\n\nconst { default: isEqual } = await import("./module.js");\n\nlet isEqualMap = true;\nlet swapped = false;\n\nexport const compare = (swap: boolean, reverse: boolean) => {\n  const original = new Map([\n    ["red", "blue"],\n    ["gold", "green"],\n  ]);\n  const pair: [string, string] = swap ? ["blue", "red"] : ["red", "blue"];\n  const entries: [string, string][] = [pair, ["gold", "green"]];\n  swapped = swap;\n  isEqualMap = isEqual(original, new Map(reverse ? entries.reverse() : entries));\n};\n\nexport const respectsKeys = () => isEqualMap === !swapped;\n',
+      'State 1: <Initial predicate>\n/\\ isEqual = [function |-> "isEqual"]\n/\\ tested = FALSE\n/\\ isEqualMap = FALSE\n/\\ swapped = FALSE\n\nState 2: <compare(TRUE,FALSE)>\n/\\ isEqual = [function |-> "isEqual"]\n/\\ tested = TRUE\n/\\ isEqualMap = TRUE\n/\\ swapped = TRUE',
+    states: 3,
+    model: `import {} from "node:path";
+
+Object.defineProperty(globalThis, "Buffer", { value: undefined, configurable: true, writable: true });
+Object.defineProperty(globalThis, "process", { value: undefined, configurable: true, writable: true });
+
+const { default: isEqual } = await import("./module.js");
+
+let tested = false;
+let isEqualMap = false;
+let swapped = false;
+
+export const compare = (swap: boolean, reverse: boolean) => {
+  const original = new Map([
+    ["red", "blue"],
+    ["gold", "green"],
+  ]);
+  const pair: [string, string] = swap ? ["blue", "red"] : ["red", "blue"];
+  const entries: [string, string][] = [pair, ["gold", "green"]];
+  swapped = swap;
+  isEqualMap = isEqual(original, new Map(reverse ? entries.reverse() : entries));
+  tested = true;
+};
+
+export const respectsKeys = () => !tested || isEqualMap === !swapped;
+`,
     patch:
       "diff --git a/_equalByTag.js b/_equalByTag.js\nindex 71919e8..d440e26 100644\n--- a/_equalByTag.js\n+++ b/_equalByTag.js\n@@ -94,9 +94,10 @@ function equalByTag(object, other, tag, bitmask, customizer, equalFunc, stack) {\n         return stacked == other;\n       }\n-      bitmask |= COMPARE_UNORDERED_FLAG;\n-\n       // Recursively compare objects (susceptible to call stack limits).\n       stack.set(object, other);\n-      var result = equalArrays(convert(object), convert(other), bitmask, customizer, equalFunc, stack);\n+      var result = equalArrays(convert(object), convert(other),\n+        bitmask | COMPARE_UNORDERED_FLAG, customizer, function(value, otherValue) {\n+          return equalFunc(value, otherValue, bitmask, customizer, stack);\n+        }, stack);\n       stack['delete'](object);\n       return result;\ndiff --git a/lodash.js b/lodash.js\nindex 8634cab..555c404 100644\n--- a/lodash.js\n+++ b/lodash.js\n@@ -5832,9 +5832,10 @@\n             return stacked == other;\n           }\n-          bitmask |= COMPARE_UNORDERED_FLAG;\n-\n           // Recursively compare objects (susceptible to call stack limits).\n           stack.set(object, other);\n-          var result = equalArrays(convert(object), convert(other), bitmask, customizer, equalFunc, stack);\n+          var result = equalArrays(convert(object), convert(other),\n+            bitmask | COMPARE_UNORDERED_FLAG, customizer, function(value, otherValue) {\n+              return equalFunc(value, otherValue, bitmask, customizer, stack);\n+            }, stack);\n           stack['delete'](object);\n           return result;\n",
   },
@@ -6345,21 +6409,53 @@ index 6e14711..0307909 100644
     example:
       "A reminder starts on January 1. Adding `dayjs.duration({ weeks: 1 })` should move it to January 8. It stayed on January 1. Passing seven days instead moved it to January 8.",
     cause:
-      "The duration plugin stores weeks separately from days. Its date arithmetic read the days and skipped the weeks. The patch adds seven days for each explicit week. It leaves durations already expressed in days alone.\n\nThe patch uses the sign Day.js stores. Its parser already reads `-P1W` as positive and `P-1W` as negative. With the patch, adding the first moves a date forward seven days. Adding the second moves it back seven days.",
+      'The duration plugin stores weeks separately from days. Its date arithmetic read the days and skipped the weeks. The patch adds seven days for each explicit week. It converts the existing day count to a number before adding the weeks. This keeps seven days at seven even when the input contains the string `"7"`. The examples cover whole weeks. Day.js rounds fractional days when it adds them.\n\nThe patch uses the sign Day.js stores. Its parser already reads `-P1W` as positive and `P-1W` as negative. With the patch, adding the first moves a date forward seven days. Adding the second moves it back seven days.',
     action: "move(false, false)",
     observation: "days",
     actual: 0,
     expected: 7,
     invariant: "movesOneWeek",
     property:
-      "The action adds or subtracts a one-week duration built from an object or the ISO 8601 string `P1W`. It counts how many days the date moved. The model installs the plugin on a factory that never reads the clock. The invariant requires a change of seven days.",
+      "The model installs the duration plugin on a factory that never reads the clock. Starting on January 1, 2024, `move` adds or subtracts a duration of `{ weeks: 1 }` or `P1W`. The difference in days must be `7` for addition and `-7` for subtraction. As a control, `addSevenDays` adds `{ days: 7 }` to the same date and requires `7`.",
     trace:
       "State 1: <Initial predicate>\n/\\ days = 0\n/\\ expected = 0\n\nState 2: <move(FALSE,FALSE)>\n/\\ days = 0\n/\\ expected = 7",
     states: 3,
-    model:
-      'import duration from "./module.js";\nimport dayjs from "dayjs";\n\nconst clockless = Object.assign((date?: string) => dayjs(date === undefined ? 0 : date), dayjs);\nduration(undefined, dayjs(0).constructor, clockless);\n\nlet days = 0;\nlet expected = 0;\n\nexport const move = (iso: boolean, subtract: boolean) => {\n  const start = dayjs("2024-01-01");\n  const week = iso ? clockless.duration("P1W") : clockless.duration({ weeks: 1 });\n  days = (subtract ? start.subtract(week) : start.add(week)).diff(start, "day");\n  expected = subtract ? -7 : 7;\n};\n\nexport const movesOneWeek = () => days === expected;\n',
-    patch:
-      "diff --git a/src/plugin/duration/index.js b/src/plugin/duration/index.js\nindex 5aaacee..d7ef041 100644\n--- a/src/plugin/duration/index.js\n+++ b/src/plugin/duration/index.js\n@@ -262,5 +262,5 @@ const manipulateDuration = (date, duration, k) =>\n   date.add(duration.years() * k, 'y')\n     .add(duration.months() * k, 'M')\n-    .add(duration.days() * k, 'd')\n+    .add((duration.days() + (duration.$d.weeks || 0) * 7) * k, 'd')\n     .add(duration.hours() * k, 'h')\n     .add(duration.minutes() * k, 'm')\n",
+    model: `import duration from "./module.js";
+import dayjs from "dayjs";
+
+const clockless = Object.assign((date?: string) => dayjs(date === undefined ? 0 : date), dayjs);
+duration(undefined, dayjs(0).constructor, clockless);
+
+let days = 0;
+let expected = 0;
+
+export const move = (iso: boolean, subtract: boolean) => {
+  const start = dayjs("2024-01-01");
+  const week = iso ? clockless.duration("P1W") : clockless.duration({ weeks: 1 });
+  days = (subtract ? start.subtract(week) : start.add(week)).diff(start, "day");
+  expected = subtract ? -7 : 7;
+};
+
+export const addSevenDays = () => {
+  const start = dayjs("2024-01-01");
+  days = start.add(clockless.duration({ days: 7 })).diff(start, "day");
+  expected = 7;
+};
+
+export const movesOneWeek = () => days === expected;
+`,
+    patch: `diff --git a/src/plugin/duration/index.js b/src/plugin/duration/index.js
+index 5aaacee..8e79919 100644
+--- a/src/plugin/duration/index.js
++++ b/src/plugin/duration/index.js
+@@ -262,5 +262,5 @@ const manipulateDuration = (date, duration, k) =>
+   date.add(duration.years() * k, 'y')
+     .add(duration.months() * k, 'M')
+-    .add(duration.days() * k, 'd')
++    .add((Number(duration.days()) + (duration.$d.weeks || 0) * 7) * k, 'd')
+     .add(duration.hours() * k, 'h')
+     .add(duration.minutes() * k, 'm')
+`,
   },
   {
     name: "dayjs",
@@ -6542,7 +6638,7 @@ index 5aaacee..a55a3b2 100644
     expected: "2.0.0",
     invariant: "findsRelease",
     property:
-      "The model puts an empty interval before or after a single release. Whichever order it uses, that release must be the minimum.",
+      "`choose` puts the empty interval `>1.0.0 <1.0.1` before or after the single release `2.0.0` or `3.0.0`. In either order, `minVersion` must return that release. `includeEndpoint` uses `2.0.0 || >1.0.0 <=1.0.1`, so `findsRelease` requires the lower release `1.0.1`.",
     trace: String.raw`State 1: <Initial predicate>
 /\ minimum = ""
 /\ expected = ""
@@ -6550,7 +6646,7 @@ index 5aaacee..a55a3b2 100644
 State 2: <choose(FALSE,FALSE)>
 /\ minimum = "none"
 /\ expected = "2.0.0"`,
-    states: 9,
+    states: 23,
     model: `import minVersion from "./package/ranges/min-version.js";
 
 let minimum = "";
@@ -6563,7 +6659,13 @@ export const choose = (reverse: boolean, newer: boolean) => {
   minimum = minVersion(range)?.version ?? "none";
 };
 
-export const findsRelease = () => minimum === expected;`,
+export const includeEndpoint = () => {
+  expected = "1.0.1";
+  minimum = minVersion("2.0.0 || >1.0.0 <=1.0.1")?.version ?? "none";
+};
+
+export const findsRelease = () => minimum === expected;
+`,
     patch: `diff --git a/ranges/min-version.js b/ranges/min-version.js
 index 09a65aa..95c30b2 100644
 --- a/ranges/min-version.js
@@ -6809,12 +6911,37 @@ index 82dde68..adb0711 100644
     expected: "2024-01-02",
     invariant: "keepsDate",
     property:
-      "`apply` builds a duration of one month minus 30 days or its negative. It saves the duration with `toISOString` and reloads it with `moment.duration`. It applies each version separately to January 1 or February 1, 2024. `keepsDate` requires both versions to produce the same date.",
+      "`apply` adds one month minus 30 days or its negative to January 1 or February 1, 2024. It repeats the calculation after saving the duration with `toISOString` and reloading it with `moment.duration`. `keepsDate` requires both results to match the expected calendar date. `applyMinus29Days` adds one month and subtracts 29 days from January 1, expecting `2024-01-03` both times.",
     trace:
-      'State 1: <Initial predicate>\n/\\ original = ""\n/\\ restored = ""\n\nState 2: <apply(FALSE,FALSE)>\n/\\ original = "2024-01-02"\n/\\ restored = "2024-01-01"',
-    states: 8,
-    model:
-      'import moment from "./module.js";\n\nlet original = "";\nlet restored = "";\n\nexport const apply = (february: boolean, reverse: boolean) => {\n  const sign = reverse ? -1 : 1;\n  const delta = moment.duration({ months: sign, days: -30 * sign });\n  const saved = moment.duration(delta.toISOString());\n  const start = moment.utc([2024, february ? 1 : 0, 1]);\n  original = start.clone().add(delta).format("YYYY-MM-DD");\n  restored = start.clone().add(saved).format("YYYY-MM-DD");\n};\n\nexport const keepsDate = () => original === restored;',
+      'State 1: <Initial predicate>\n/\\ original = ""\n/\\ restored = ""\n/\\ expected = ""\n\nState 2: <apply(FALSE,FALSE)>\n/\\ original = "2024-01-02"\n/\\ restored = "2024-01-01"\n/\\ expected = "2024-01-02"',
+    states: 10,
+    model: `import moment from "./module.js";
+
+let original = "";
+let restored = "";
+let expected = "";
+
+export const apply = (february: boolean, reverse: boolean) => {
+  expected = february ? "2024-01-31" : reverse ? "2023-12-31" : "2024-01-02";
+  const sign = reverse ? -1 : 1;
+  const delta = moment.duration({ months: sign, days: -30 * sign });
+  const saved = moment.duration(delta.toISOString());
+  const start = moment.utc([2024, february ? 1 : 0, 1]);
+  original = start.clone().add(delta).format("YYYY-MM-DD");
+  restored = start.clone().add(saved).format("YYYY-MM-DD");
+};
+
+export const applyMinus29Days = () => {
+  expected = "2024-01-03";
+  const delta = moment.duration({ months: 1, days: -29 });
+  const saved = moment.duration(delta.toISOString());
+  const start = moment.utc([2024, 0, 1]);
+  original = start.clone().add(delta).format("YYYY-MM-DD");
+  restored = start.clone().add(saved).format("YYYY-MM-DD");
+};
+
+export const keepsDate = () => original === restored && restored === expected;
+`,
     patch:
       "diff --git a/src/lib/duration/iso-string.js b/src/lib/duration/iso-string.js\nindex 5fd2166..2e2cf05 100644\n--- a/src/lib/duration/iso-string.js\n+++ b/src/lib/duration/iso-string.js\n@@ -25,5 +25,5 @@ export function toISOString() {\n         years,\n         s,\n-        total = this.asSeconds(),\n+        total = this.asSeconds() || this._months || this._days || this._milliseconds,\n         totalSign,\n         ymSign,\n",
   },
@@ -7290,7 +7417,7 @@ index 2e0d682..904cba9 100755
     expected: 3,
     invariant: "interpolatesLastPair",
     property:
-      "The model checks both `[2, 4]` and `[4, 2]`. It requires `3` for the 50th percentile and `3.5` for the 75th. After applying the patch, run `make jstat.js` in the jStat checkout to rebuild the module.",
+      "For both `[2, 4]` and `[4, 2]`, `score` expects `3` at the 50th percentile and `3.5` at the 75th. `scoreMiddlePair` checks that the 50th percentile of `[1, 2, 3, 4]` is `2.5`. After applying the patch, run `make jstat.js` in the jStat checkout to rebuild the module.",
     trace: String.raw`State 1: <Initial predicate>
 /\ percentile = 0
 /\ expected = 0
@@ -7298,7 +7425,7 @@ index 2e0d682..904cba9 100755
 State 2: <score(50,FALSE)>
 /\ percentile = 2
 /\ expected = 3`,
-    states: 3,
+    states: 4,
     model: `import jStat from "./package/dist/jstat.js";
 
 let percentile = 0;
@@ -7309,7 +7436,13 @@ export const score = (rank: 50 | 75, reverse: boolean) => {
   expected = 2 + 2 * rank / 100;
 };
 
-export const interpolatesLastPair = () => percentile === expected;`,
+export const scoreMiddlePair = () => {
+  percentile = jStat.percentile([1, 2, 3, 4], 0.5);
+  expected = 2.5;
+};
+
+export const interpolatesLastPair = () => percentile === expected;
+`,
     patch: `diff --git a/src/vector.js b/src/vector.js
 --- a/src/vector.js
 +++ b/src/vector.js
@@ -8901,12 +9034,34 @@ index 75ff163..3fad56b 100644
     expected: "0",
     invariant: "keepsInstant",
     property:
-      "On a machine set to UTC, the model applies an offset of +2 or -5 hours to the Unix epoch. It then formats the result with `X` or `x`. The invariant requires `0` for both seconds and milliseconds.",
+      "On a machine set to UTC, `display` applies a `+02:00` or `-05:00` offset to the Unix epoch. Both `X` (seconds) and `x` (milliseconds) must print `0`. At zero offset, `displayUTC` formats the instant 1234 milliseconds after the epoch with `X x` and requires `1 1234`.",
     trace:
-      'State 1: <Initial predicate>\nstamp = "0"\n\nState 2: <display(FALSE,FALSE)>\nstamp = "7200"',
-    states: 3,
-    model:
-      'import advancedFormat from "./module.js";\nimport dayjs from "dayjs";\nimport utc from "dayjs/plugin/utc.js";\n\ndayjs.extend(utc);\ndayjs.extend(advancedFormat);\n\nlet stamp = "0";\n\nexport const display = (west: boolean, milliseconds: boolean) => {\n  stamp = dayjs(0)\n    .utcOffset(west ? -5 : 2)\n    .format(milliseconds ? "x" : "X");\n};\n\nexport const keepsInstant = () => stamp === "0";\n',
+      'State 1: <Initial predicate>\n/\\ stamp = "0"\n/\\ expected = "0"\n\nState 2: <display(FALSE,FALSE)>\n/\\ stamp = "7200"\n/\\ expected = "0"',
+    states: 4,
+    model: `import advancedFormat from "./module.js";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc.js";
+
+dayjs.extend(utc);
+dayjs.extend(advancedFormat);
+
+let stamp = "0";
+let expected = "0";
+
+export const display = (west: boolean, milliseconds: boolean) => {
+  expected = "0";
+  stamp = dayjs(0)
+    .utcOffset(west ? -5 : 2)
+    .format(milliseconds ? "x" : "X");
+};
+
+export const displayUTC = () => {
+  expected = "1 1234";
+  stamp = dayjs(1234).utcOffset(0).format("X x");
+};
+
+export const keepsInstant = () => stamp === expected;
+`,
     patch:
       "diff --git a/src/plugin/advancedFormat/index.js b/src/plugin/advancedFormat/index.js\nindex 7794af9..c06d5c2 100644\n--- a/src/plugin/advancedFormat/index.js\n+++ b/src/plugin/advancedFormat/index.js\n@@ -35,7 +35,7 @@ export default (o, c) => { // locale needed later\n           return utils.s(String(this.$H === 0 ? 24 : this.$H), match === 'k' ? 1 : 2, '0')\n         case 'X':\n-          return Math.floor(this.$d.getTime() / 1000)\n+          return this.unix()\n         case 'x':\n-          return this.$d.getTime()\n+          return this.valueOf()\n         case 'z':\n           return `[${this.offsetName()}]`\n",
   },
@@ -13067,19 +13222,47 @@ console.log(
     example:
       "The matcher recognized the wide names in Kurdish script. The parser then looked for English prefixes (`su`, `m`, `tu`, `w`, `th`, `f`, `sa`), so it couldn't assign a weekday.",
     cause:
-      "The fix uses Kurdish initials (`ی`, `د`, `س`, `چ`, `پ`, `ه`, `ش`) to identify all seven wide names (`EEEE`). Some abbreviated, short and narrow names still fail to parse.",
+      "The fix uses Kurdish initials (`ی`, `د`, `س`, `چ`, `پ`, `ه`, `ش`) to identify all seven wide names (`EEEE`). Some abbreviated, short and narrow names still fail to parse. The diff covers the source. Before submitting it, run `pnpm run locale-snapshots` in UTC and commit the [updated locale snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/index.ts#L59-L68).",
     action: "checkKurdishWeekday()",
     observation: "parsedValue",
     actual: -1,
     expected: 4,
     invariant: "keepsWeekday",
     property:
-      "With `TZ=UTC`, `checkKurdishWeekday` formats a Thursday in Central Kurdish with `EEEE` and parses the result with the same pattern. `keepsWeekday` requires weekday index `4` for Thursday.",
+      "In UTC, `checkKurdishWeekday` formats Thursday in Central Kurdish with `EEEE` and parses `پێنج شەمە` against `2000-01-01`. The expected date is `1999-12-30`. The control `checkKurdishDate` uses `EEEE yyyy-MM-dd` and expects `پێنج شەمە 2023-01-05` to parse as `2023-01-05`. For both patterns, `keepsWeekday` checks the full text, midnight UTC on the expected date and weekday index `4`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n\nState 2: <checkKurdishWeekday>\n/\\ tested = TRUE\n/\\ usedPattern = "EEEE"\n/\\ parsedValue = -1',
-    states: 2,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { ckb } from "./package/pkgs/core/src/locale/ckb/index.ts";\n\nlet tested = false;\nlet usedPattern = "";\nlet parsedValue = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(0);\n  reference.setUTCFullYear(2000, 0, 1);\n  const date = new Date(0);\n  date.setUTCFullYear(2023, 0, day);\n  const written = format(date, pattern, { locale: ckb });\n  const back = parse(written, pattern, reference, { locale: ckb });\n  tested = true;\n  usedPattern = pattern;\n  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const checkKurdishWeekday = () => readWeekday("EEEE", 5);\n\nexport const keepsWeekday = () => !tested || parsedValue === 4;',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ usedPattern = ""\n/\\ parsedValue = 0\n/\\ matchesDate = FALSE\n\nState 2: <checkKurdishWeekday>\n/\\ tested = TRUE\n/\\ usedPattern = "EEEE"\n/\\ parsedValue = -1\n/\\ matchesDate = FALSE',
+    states: 3,
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { parse } from "./package/pkgs/core/src/parse/index.ts";
+import { ckb } from "./package/pkgs/core/src/locale/ckb/index.ts";
+
+let tested = false;
+let usedPattern = "";
+let parsedValue = 0;
+let matchesDate = false;
+
+const readWeekday = (pattern: string, day: number, expectedText: string, expectedTime: number) => {
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 0, 1);
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 0, day);
+  const written = format(date, pattern, { locale: ckb });
+  const back = parse(written, pattern, reference, { locale: ckb });
+  tested = true;
+  matchesDate = written === expectedText && back.getTime() === expectedTime;
+  usedPattern = pattern;
+  parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();
+};
+
+export const checkKurdishWeekday = () =>
+  readWeekday("EEEE", 5, "پێنج شەمە", Date.UTC(1999, 11, 30));
+
+export const checkKurdishDate = () =>
+  readWeekday("EEEE yyyy-MM-dd", 5, "پێنج شەمە 2023-01-05", Date.UTC(2023, 0, 5));
+
+export const keepsWeekday = () => !tested || (parsedValue === 4 && matchesDate);
+`,
     patch:
       "diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts\n--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts\n@@ -74,8 +74,8 @@\n   wide: /^(یەک شەمە|دوو شەمە|سێ شەمە|چوار شەمە|پێنج شەمە|هەینی|شەمە)/i,\n };\n const parseDayPatterns = {\n-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,\n-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,\n+  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,\n+  any: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,\n };\n \n const matchDayPeriodPatterns = {\n",
   },
@@ -13097,17 +13280,17 @@ console.log(
     example:
       "The parser checked English prefixes (`su`, `m`, `tu`, `w`, `th`, `f`, `sa`) against Croatian names. Only `subota` matched a prefix, `su`, which selected Sunday. It found no match for `nedjelja`, `ponedjeljak`, `utorak`, `srijeda`, `četvrtak` or `petak`.",
     cause:
-      "The patch identifies weekdays by their Croatian prefixes. Both `četvrtak` and `cetvrtak` select Thursday, and `su` selects Saturday. For single letters, the parser picks the first matching weekday, so `P` gives Monday and `S` gives Wednesday.",
+      "The patch identifies weekdays by their Croatian prefixes. Both `četvrtak` and `cetvrtak` select Thursday, and `su` selects Saturday. For single letters, the parser picks the first matching weekday, so `P` gives Monday and `S` gives Wednesday. The diff covers the source. Before submitting it, run `pnpm run locale-snapshots` in UTC and commit the [updated locale snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/index.ts#L59-L68).",
     action: "checkCroatianWeekday()",
     observation: "parsedValue",
     actual: -1,
     expected: 0,
     invariant: "keepsWeekday",
     property:
-      "In UTC, `checkCroatianWeekday` formats a Sunday in Croatian with `EEEE` and parses the result with the same pattern. `keepsWeekday` requires `0`, the weekday index for Sunday.",
+      "In UTC, `checkCroatianWeekday` formats Sunday in Croatian with `EEEE` and parses `nedjelja` against `2000-01-01`. The expected date is `2000-01-02`. The control `checkCroatianDate` uses `EEEE yyyy-MM-dd` and expects `nedjelja 2023-01-01` to parse as `2023-01-01`. For both patterns, `keepsWeekday` checks the full text, midnight UTC on the expected date and weekday index `0`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedValue = 0\n\nState 2: <checkCroatianWeekday>\n/\\ tested = TRUE\n/\\ text = "nedjelja"\n/\\ parsedValue = -1',
-    states: 2,
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedValue = 0\n/\\ matchesDate = FALSE\n\nState 2: <checkCroatianWeekday>\n/\\ tested = TRUE\n/\\ text = "nedjelja"\n/\\ parsedValue = -1\n/\\ matchesDate = FALSE',
+    states: 3,
     model: `import { format } from "./package/pkgs/core/src/format/index.ts";
 import { parse } from "./package/pkgs/core/src/parse/index.ts";
 import { hr } from "./package/pkgs/core/src/locale/hr/index.ts";
@@ -13115,8 +13298,9 @@ import { hr } from "./package/pkgs/core/src/locale/hr/index.ts";
 let tested = false;
 let text = "";
 let parsedValue = 0;
+let matchesDate = false;
 
-const readWeekday = (pattern: string, day: number) => {
+const readWeekday = (pattern: string, day: number, expectedText: string, expectedTime: number) => {
   const reference = new Date(0);
   reference.setUTCFullYear(2000, 0, 1);
   const date = new Date(0);
@@ -13124,13 +13308,19 @@ const readWeekday = (pattern: string, day: number) => {
   const written = format(date, pattern, { locale: hr });
   const back = parse(written, pattern, reference, { locale: hr });
   tested = true;
+  matchesDate = written === expectedText && back.getTime() === expectedTime;
   text = written;
   parsedValue = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();
 };
 
-export const checkCroatianWeekday = () => readWeekday("EEEE", 1);
+export const checkCroatianWeekday = () =>
+  readWeekday("EEEE", 1, "nedjelja", Date.UTC(2000, 0, 2));
 
-export const keepsWeekday = () => !tested || parsedValue === 0;`,
+export const checkCroatianDate = () =>
+  readWeekday("EEEE yyyy-MM-dd", 1, "nedjelja 2023-01-01", Date.UTC(2023, 0, 1));
+
+export const keepsWeekday = () => !tested || (parsedValue === 0 && matchesDate);
+`,
     patch: `diff --git a/pkgs/core/src/locale/hr/_lib/match/index.ts b/pkgs/core/src/locale/hr/_lib/match/index.ts
 --- a/pkgs/core/src/locale/hr/_lib/match/index.ts
 +++ b/pkgs/core/src/locale/hr/_lib/match/index.ts
@@ -20135,23 +20325,58 @@ console.log(
     project: "date-fns",
     title: "formatDuration threw when formatting weeks in Kannada",
     summary:
-      "`formatDuration({ weeks: 3 }, { locale: kn })` threw an exception instead of returning `3 ವಾರಗಳು`.",
+      "The Kannada locale formatted three days as `3 ದಿನಗಳು`. For three weeks, `formatDuration` threw a `TypeError`.",
     example:
-      "`formatDuration` asks the locale to format each unit separately. Three days produced text, but three weeks made the formatter read `one` from `undefined`.",
+      "The [Kannada snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/kn/snapshot.md#L520-L522) already lists weeks as unsupported. The [snapshot generator](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/renderFormatDuration/index.ts#L19-L27) uses that label when the formatter throws. A caller that passes `{ weeks: 3 }` gets the exception.",
     cause:
-      "The Kannada distance table omitted `aboutXWeeks` and `xWeeks`. The patch adds both entries and removes the type that allowed the table to omit them.",
+      "The [locale type](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L91-L110) includes `xWeeks` and `aboutXWeeks`. The Kannada table omitted both. The formatter tried to read `one` from the missing entry. The patch adds both entries and proposes `3 ವಾರಗಳು` for three weeks. A Kannada speaker should review the wording. The diff covers the source. Run `pnpm run locale-snapshots` in UTC and commit the [updated snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/index.ts#L59-L68) with the change.",
     action: "checkKannadaWeeks()",
     observation: "textLength",
     actual: -1,
     expected: 8,
     invariant: "rendersWeeks",
     property:
-      "`checkKannadaWeeks` calls `formatDuration` for three weeks in Kannada. It records the length of the text or `-1` if the call throws. `checkKannadaDays` repeats the test for three days. `rendersWeeks` requires the formatter to return text.",
+      "`checkKannadaWeeks` expects the patch to return `3 ವಾರಗಳು` for three weeks. `checkKannadaDays` checks that the formatter still returns `3 ದಿನಗಳು` for three days. Both strings have eight UTF-16 code units, so `rendersWeeks` checks each code unit as well as the length. If the formatter throws, the model records a length of `-1`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ unit = ""\n/\\ textLength = 0\n\nState 2: <checkKannadaWeeks>\n/\\ tested = TRUE\n/\\ unit = "weeks"\n/\\ textLength = -1',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ unit = ""\n/\\ textLength = 0\n/\\ codeUnits = ""\n\nState 2: <checkKannadaWeeks>\n/\\ tested = TRUE\n/\\ unit = "weeks"\n/\\ textLength = -1\n/\\ codeUnits = ""',
     states: 3,
-    model:
-      'import { formatDuration } from "./package/pkgs/core/src/formatDuration/index.ts";\nimport { kn } from "./package/pkgs/core/src/locale/kn/index.ts";\n\nlet tested = false;\nlet unit = "";\nlet textLength = 0;\n\nconst readLength = (duration: { weeks?: number; days?: number }) => {\n  try {\n    return formatDuration(duration, { locale: kn }).length;\n  } catch {\n    return -1;\n  }\n};\n\nexport const checkKannadaWeeks = () => {\n  tested = true;\n  unit = "weeks";\n  textLength = readLength({ weeks: 3 });\n};\n\nexport const checkKannadaDays = () => {\n  tested = true;\n  unit = "days";\n  textLength = readLength({ days: 3 });\n};\n\nexport const rendersWeeks = () => !tested || textLength > 0;',
+    model: `import { formatDuration } from "./package/pkgs/core/src/formatDuration/index.ts";
+import { kn } from "./package/pkgs/core/src/locale/kn/index.ts";
+
+let tested = false;
+let unit = "";
+let textLength = 0;
+let codeUnits = "";
+
+const readDuration = (duration: { weeks?: number; days?: number }) => {
+  try {
+    const text = formatDuration(duration, { locale: kn });
+    textLength = text.length;
+    codeUnits = text.split("").map((letter) => letter.charCodeAt(0)).join(",");
+  } catch {
+    textLength = -1;
+    codeUnits = "";
+  }
+};
+
+export const checkKannadaWeeks = () => {
+  tested = true;
+  unit = "weeks";
+  readDuration({ weeks: 3 });
+};
+
+export const checkKannadaDays = () => {
+  tested = true;
+  unit = "days";
+  readDuration({ days: 3 });
+};
+
+export const rendersWeeks = () =>
+  !tested ||
+  (textLength === 8 &&
+    ((unit === "weeks" && codeUnits === "51,32,3253,3262,3248,3223,3251,3265") ||
+      (unit === "days" && codeUnits === "51,32,3238,3263,3240,3223,3251,3265")));
+`,
     patch:
       'diff --git a/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts b/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n--- a/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n@@ -15,13 +15,7 @@\n   other: Tense;\n };\n \n-// note: no implementation for weeks\n-type FormatDistanceLocaleNoWeeks = Omit<\n-  FormatDistanceLocale<FormatDistanceTokenValue>,\n-  "aboutXWeeks" | "xWeeks"\n->;\n-\n-const formatDistanceLocale: FormatDistanceLocaleNoWeeks = {\n+const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   lessThanXSeconds: {\n     one: {\n       default: "1 ಸೆಕೆಂಡ್‌ಗಿಂತ ಕಡಿಮೆ",\n@@ -121,11 +115,31 @@\n     },\n   },\n \n-  // TODO\n-  // aboutXWeeks: {},\n+  aboutXWeeks: {\n+    one: {\n+      default: "ಸುಮಾರು 1 ವಾರ",\n+      future: "ಸುಮಾರು 1 ವಾರದಲ್ಲಿ",\n+      past: "ಸುಮಾರು 1 ವಾರದ ಹಿಂದೆ",\n+    },\n+    other: {\n+      default: "ಸುಮಾರು {{count}} ವಾರಗಳು",\n+      future: "ಸುಮಾರು {{count}} ವಾರಗಳಲ್ಲಿ",\n+      past: "ಸುಮಾರು {{count}} ವಾರಗಳ ಹಿಂದೆ",\n+    },\n+  },\n \n-  // TODO\n-  // xWeeks: {},\n+  xWeeks: {\n+    one: {\n+      default: "1 ವಾರ",\n+      future: "1 ವಾರದಲ್ಲಿ",\n+      past: "1 ವಾರದ ಹಿಂದೆ",\n+    },\n+    other: {\n+      default: "{{count}} ವಾರಗಳು",\n+      future: "{{count}} ವಾರಗಳಲ್ಲಿ",\n+      past: "{{count}} ವಾರಗಳ ಹಿಂದೆ",\n+    },\n+  },\n \n   aboutXMonths: {\n     one: {\n',
   },
@@ -238916,23 +239141,33 @@ export const eightBitsMakeOneByte = () => bits === expected && bytes === expecte
     expected: "0.000352777778 m",
     invariant: "pointStaysLength",
     property:
-      "The action converts one pint to base units, then one point. The invariant requires the point to convert to 0.000352777778 m.",
+      "Both actions first call `toBase()` on one pint and require `0.000473176473 m3`. Then `checkPoint` converts one point and requires `0.000352777778 m`. The control `checkPointPerSecond` converts one point per second and requires `0.000352777778 m/s`. The denominator gives the rate a separate cache entry.",
     trace:
-      'State 1: <Initial predicate>\n/\\ pint = ""\n/\\ point = ""\n/\\ didCheckPoint = FALSE\n\nState 2: <checkPoint>\n/\\ pint = "0.000473176473 m3"\n/\\ point = "0.000473176473 m3"\n/\\ didCheckPoint = TRUE',
-    states: 3,
+      'State 1: <Initial predicate>\n/\\ pint = ""\n/\\ point = ""\n/\\ didCheckPoint = FALSE\n/\\ expectedPoint = ""\n\nState 2: <checkPoint>\n/\\ pint = "0.000473176473 m3"\n/\\ point = "0.000473176473 m3"\n/\\ didCheckPoint = TRUE\n/\\ expectedPoint = "0.000352777778 m"',
+    states: 10,
     model: `import Qty from "./module.js";
 
 let pint = "";
 let point = "";
 let didCheckPoint = false;
+let expectedPoint = "";
 
 export const checkPoint = () => {
   didCheckPoint = true;
   pint = Qty("1 pint").toBase().toString();
   point = Qty("1 point").toBase().toString();
+  expectedPoint = "0.000352777778 m";
 };
 
-export const pointStaysLength = () => !didCheckPoint || point === "0.000352777778 m";
+export const checkPointPerSecond = () => {
+  didCheckPoint = true;
+  pint = Qty("1 pint").toBase().toString();
+  point = Qty("1 point/s").toBase().toString();
+  expectedPoint = "0.000352777778 m/s";
+};
+
+export const pointStaysLength = () =>
+  !didCheckPoint || (pint === "0.000473176473 m3" && point === expectedPoint);
 `,
     patch:
       'diff --git a/src/quantities/conversion.js b/src/quantities/conversion.js\nindex 0a46ec1..0be1813 100644\n--- a/src/quantities/conversion.js\n+++ b/src/quantities/conversion.js\n@@ -86,10 +86,11 @@ assign(Qty.prototype, {\n       return toTempK(this);\n     }\n \n-    var cached = baseUnitCache[this.units()];\n+    var cacheKey = this.numerator.join("*") + "/" + this.denominator.join("*");\n+    var cached = baseUnitCache[cacheKey];\n     if (!cached) {\n       cached = toBaseUnits(this.numerator,this.denominator);\n-      baseUnitCache[this.units()] = cached;\n+      baseUnitCache[cacheKey] = cached;\n     }\n     return cached.mul(this.scalar);\n   },\n',
@@ -242293,13 +242528,14 @@ export const countsDecimalPlaces = () =>
     expected: 9,
     invariant: "listsNineYears",
     property:
-      "The model fixes `Date.now` and sets the schedule to UTC. `checkYearlyDates` calls `sendAt(9)` for 1 January each year and records the date count or error message. `listsNineYears` requires nine dates and no error.",
+      "The model fixes `Date.now` in June 2025 and schedules 1 January each year in UTC. `checkYearlyDates` calls `sendAt(9)` and records the date count or the first line of the error. The control calls `sendAt(8)` on the same schedule. `listsNineYears` requires the requested number of dates and no error in either case.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ count = 0\n/\\ error = ""\n\nState 2: <checkYearlyDates>\n/\\ tested = TRUE\n/\\ count = 0\n/\\ error = "Something went wrong. No execution date was found in the next 8 years."',
-    states: 2,
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ requested = 0\n/\\ count = 0\n/\\ error = ""\n\nState 2: <checkYearlyDates>\n/\\ tested = TRUE\n/\\ requested = 9\n/\\ count = 0\n/\\ error = "Something went wrong. No execution date was found in the next 8 years."',
+    states: 3,
     model: `import { CronTime } from "./module.js";
 
 let tested = false;
+let requested = 0;
 let count = 0;
 let error = "";
 
@@ -242307,6 +242543,9 @@ Date.now = () => 1750000000000;
 
 export const checkYearlyDates = () => {
   tested = true;
+  requested = 9;
+  count = 0;
+  error = "";
   try {
     count = new CronTime("0 0 1 1 *", "UTC").sendAt(9).length;
   } catch (caught) {
@@ -242315,7 +242554,14 @@ export const checkYearlyDates = () => {
   }
 };
 
-export const listsNineYears = () => !tested || (count === 9 && error === "");
+export const checkEightYears = () => {
+  tested = true;
+  requested = 8;
+  error = "";
+  count = new CronTime("0 0 1 1 *", "UTC").sendAt(8).length;
+};
+
+export const listsNineYears = () => !tested || (count === requested && error === "");
 `,
     patch:
       "diff --git a/src/time.ts b/src/time.ts\nindex 69af87f..1734f46 100644\n--- a/src/time.ts\n+++ b/src/time.ts\n@@ -298,7 +298,7 @@ export class CronTime {\n \t\t * next matching time will be 29 February 2104\n \t\t * source: https://github.com/cronie-crond/cronie/blob/0d669551680f733a4bdd6bab082a0b3d6d7f089c/src/cronnext.c#L401-L403\n \t\t */\n-\t\tconst maxMatch = DateTime.now().plus({ years: 8 });\n+\t\tconst maxMatch = date.plus({ years: 8 });\n \t\t// determine next date\n \t\t// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition\n \t\twhile (true) {\n",
@@ -242370,7 +242616,7 @@ export const listsNineYears = () => !tested || (count === 9 && error === "");
     expected: "[ 8, 13, 60-80 ]",
     invariant: "addKeepsRangesSorted",
     property:
-      "`checkAddOrder` runs the README example `DiscontinuousRange(13).add(8).add(60, 80)` and stores its text. `checkBridgingAdd` runs a four-step add sequence and stores the length. `addKeepsRangesSorted` requires `[ 8, 13, 60-80 ]` and length 36.",
+      "`checkAddOrder` runs the README example `DiscontinuousRange(13).add(8).add(60, 80)` and requires `[ 8, 13, 60-80 ]`. `checkBridgingAdd` adds `1-5`, `30-40` and `18-32` to `10-20` and requires a length of `36`. The control `checkOrderedAdds` swaps the first two inputs in each sequence and requires the same text and length.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ bridgedLength = -1\n/\\ didCheckBridgingAdd = FALSE\n\nState 2: <checkAddOrder>\n/\\ tested = TRUE\n/\\ text = "[ 13, 8, 60-80 ]"\n/\\ bridgedLength = -1\n/\\ didCheckBridgingAdd = FALSE',
     states: 4,
@@ -242389,6 +242635,13 @@ export const checkAddOrder = () => {
 export const checkBridgingAdd = () => {
   didCheckBridgingAdd = true;
   bridgedLength = DiscontinuousRange(10, 20).add(1, 5).add(30, 40).add(18, 32).length;
+};
+
+export const checkOrderedAdds = () => {
+  tested = true;
+  text = DiscontinuousRange(8).add(13).add(60, 80).toString();
+  didCheckBridgingAdd = true;
+  bridgedLength = DiscontinuousRange(1, 5).add(10, 20).add(30, 40).add(18, 32).length;
 };
 
 export const addKeepsRangesSorted = () =>
@@ -242479,12 +242732,30 @@ export const addKeepsRangesSorted = () =>
     expected: "51 deg 31' 00.0\"",
     invariant: "secondsStayBelowSixty",
     property:
-      "`checkWholeMinute` converts `51.516666666666666` with `decimalToSexagesimal` and stores the text with the degree sign written as ` deg`. `secondsStayBelowSixty` requires `51 deg 31' 00.0\"`.",
+      "Both actions call `decimalToSexagesimal` and replace the degree sign with ` deg`. For `51.516666666666666`, `checkWholeMinute` requires `51 deg 31' 00.0\"`. For `51.516975`, `checkFractionalSeconds` requires `51 deg 31' 01.11\"`, including the leading zero in the seconds.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkWholeMinute>\n/\\ tested = TRUE\n/\\ text = "51 deg 30\' 60.0\\""',
-    states: 2,
-    model:
-      'import decimalToSexagesimal from "./module.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkWholeMinute = () => {\n  tested = true;\n  text = decimalToSexagesimal(51.516666666666666).replace("\\u00b0", " deg");\n};\n\nexport const secondsStayBelowSixty = () => !tested || text === "51 deg 31\' 00.0\\"";\n',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ expected = ""\n\nState 2: <checkWholeMinute>\n/\\ tested = TRUE\n/\\ text = "51 deg 30\' 60.0\\""\n/\\ expected = "51 deg 31\' 00.0\\""',
+    states: 3,
+    model: `import decimalToSexagesimal from "./module.js";
+
+let tested = false;
+let text = "";
+let expected = "";
+
+export const checkWholeMinute = () => {
+  tested = true;
+  text = decimalToSexagesimal(51.516666666666666).replace("\\u00b0", " deg");
+  expected = "51 deg 31' 00.0\\"";
+};
+
+export const checkFractionalSeconds = () => {
+  tested = true;
+  text = decimalToSexagesimal(51.516975).replace("\\u00b0", " deg");
+  expected = "51 deg 31' 01.11\\"";
+};
+
+export const secondsStayBelowSixty = () => !tested || text === expected;
+`,
     patch:
       "diff --git a/src/decimalToSexagesimal.ts b/src/decimalToSexagesimal.ts\nindex 68be5ee..d3c7814 100644\n--- a/src/decimalToSexagesimal.ts\n+++ b/src/decimalToSexagesimal.ts\n@@ -8,12 +8,14 @@ const imprecise = (number: number, decimals: number = 4) => {\n const decimalToSexagesimal = (decimal: number) => {\n     const [pre, post] = decimal.toString().split('.');\n \n-    const deg = Math.abs(Number(pre));\n     const min0 = Number('0.' + (post || 0)) * 60;\n     const sec0 = min0.toString().split('.');\n \n-    const min = Math.floor(min0);\n-    const sec = imprecise(Number('0.' + (sec0[1] || 0)) * 60).toString();\n+    const sec1 = imprecise(Number('0.' + (sec0[1] || 0)) * 60);\n+    const min1 = Math.floor(min0) + (sec1 >= 60 ? 1 : 0);\n+    const deg = Math.abs(Number(pre)) + (min1 >= 60 ? 1 : 0);\n+    const min = min1 % 60;\n+    const sec = (sec1 >= 60 ? sec1 - 60 : sec1).toString();\n \n     const [secPreDec, secDec = '0'] = sec.split('.');\n \n",
   },
@@ -242566,39 +242837,67 @@ export const addKeepsRangesSorted = () =>
     example:
       "`bigDecimal.round('-3.5', 0, RoundingModes.CEILING)` returns `-3` for the exact quotient. The [rounding rules](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L141) specify that `CEILING` rounds toward positive infinity and `FLOOR` toward negative infinity. The [documentation for `divide`](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L275) supports both modes.",
     cause:
-      "`divide` removed the signs, rounded the positive quotient and then restored the minus sign. That reversed the two rounding directions for `-3.5`. The patch applies the sign before rounding. At zero decimal places, `FLOOR` for `-1 / 1000` still gives zero.",
+      "`divide` removed the signs, rounded the positive quotient and then restored the minus sign. That reversed the two rounding directions for `-3.5`. For negative quotients, the patch applies the sign before rounding with `CEILING` or `FLOOR`. The other modes keep their previous handling of signed zero. At zero decimal places, `FLOOR` for `-1 / 1000` still gives zero.",
     action: "checkNegativeCeiling()",
     observation: "ceiling",
     actual: "-4",
     expected: "-3",
     invariant: "directedModesRespectSign",
     property:
-      "`checkNegativeCeiling` and `checkNegativeFloor` divide `-7` by `2` at zero decimal places and store the results as strings. `directedModesRespectSign` requires `-3` for `CEILING` and `-4` for `FLOOR`.",
+      'The model checks the last string that `bigDecimal.divide` returned for each rounding mode at zero decimal places. For `-7 / 2`, `checkNegativeCeiling` requires `"-3"` and `checkNegativeFloor` requires `"-4"`. For `7 / 2`, `checkPositiveRounding` requires `"4"` for `CEILING` and `"3"` for `FLOOR`.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ceiling = ""\n/\\ floor = ""\n/\\ didCheckNegativeFloor = FALSE\n\nState 2: <checkNegativeCeiling>\n/\\ tested = TRUE\n/\\ ceiling = "-4"\n/\\ floor = ""\n/\\ didCheckNegativeFloor = FALSE',
-    states: 4,
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ceiling = ""\n/\\ floor = ""\n/\\ didCheckNegativeFloor = FALSE\n/\\ expectedCeiling = ""\n/\\ didCheckPositiveFloor = FALSE\n\nState 2: <checkNegativeCeiling>\n/\\ tested = TRUE\n/\\ ceiling = "-4"\n/\\ floor = ""\n/\\ didCheckNegativeFloor = FALSE\n/\\ expectedCeiling = "-3"\n/\\ didCheckPositiveFloor = FALSE',
+    states: 7,
     model: `import bigDecimal from "./module.js";
 
 let tested = false;
 let ceiling = "";
 let floor = "";
 let didCheckNegativeFloor = false;
+let expectedCeiling = "";
+let didCheckPositiveFloor = false;
 
 export const checkNegativeCeiling = () => {
   tested = true;
+  expectedCeiling = "-3";
   ceiling = bigDecimal.divide("-7", "2", 0, bigDecimal.RoundingModes.CEILING);
 };
 
 export const checkNegativeFloor = () => {
   didCheckNegativeFloor = true;
+  didCheckPositiveFloor = false;
   floor = bigDecimal.divide("-7", "2", 0, bigDecimal.RoundingModes.FLOOR);
 };
 
+export const checkPositiveRounding = () => {
+  tested = true;
+  expectedCeiling = "4";
+  didCheckNegativeFloor = false;
+  didCheckPositiveFloor = true;
+  ceiling = bigDecimal.divide("7", "2", 0, bigDecimal.RoundingModes.CEILING);
+  floor = bigDecimal.divide("7", "2", 0, bigDecimal.RoundingModes.FLOOR);
+};
+
 export const directedModesRespectSign = () =>
-  (!tested || ceiling === "-3") && (!didCheckNegativeFloor || floor === "-4");
+  (!tested || ceiling === expectedCeiling) &&
+  (!didCheckNegativeFloor || floor === "-4") &&
+  (!didCheckPositiveFloor || floor === "3");
 `,
-    patch:
-      "diff --git a/src/divide.ts b/src/divide.ts\nindex a668d28..0b06c68 100644\n--- a/src/divide.ts\n+++ b/src/divide.ts\n@@ -91,5 +91,5 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H\n         }\n     }\n \n-    return ((neg == 1) ? '-' : '') + trim(roundOff(quotent, precission - 2, mode));\n+    return trim(roundOff(((neg == 1) ? '-' : '') + trim(quotent), precission - 2, mode));\n }\n\\ No newline at end of file\n",
+    patch: `diff --git a/src/divide.ts b/src/divide.ts
+index a668d28..1a39b8f 100644
+--- a/src/divide.ts
++++ b/src/divide.ts
+@@ -91,5 +91,8 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H
+         }
+     }
+\x20
++    if (neg == 1 && (mode === RoundingModes.CEILING || mode === RoundingModes.FLOOR)) {
++        return trim(roundOff('-' + trim(quotent), precission - 2, mode));
++    }
+     return ((neg == 1) ? '-' : '') + trim(roundOff(quotent, precission - 2, mode));
+ }
+\\ No newline at end of file
+`,
   },
   {
     name: "js-sdsl",
@@ -243621,19 +243920,47 @@ export const validatesNumberDigits = () =>
     example:
       "At `width: 100`, the result is `['one two three four five six', '', 'second paragraph here']`. At `width: 10`, it becomes `['one two', 'three four', 'five six', 'second', 'paragraph', 'here']`. With `'aaa bbb ccc\\n\\nddd'` at `width: 3`, the empty string moves to index 1, between `aaa` and `bbb`. Version 5.1.0 preserved the blank line as the [test for existing line breaks](https://github.com/75lb/wordwrapjs/blob/a7555f4d13f16ee3babd2113ade130c41a77ee2d/test/test.mjs#L89-L98) requires, but 5.1.1 introduced the regression.",
     cause:
-      "The final filter uses the index of each wrapped line to check whether the corresponding input line was empty. Once a line wraps, the indexes no longer match and the filter keeps or removes the wrong empty strings. The patch filters each input line before combining the results and keeps one empty string per blank input line.",
+      "The final filter uses the index of each wrapped line to check whether the corresponding input line was empty. Once a line wraps, the indexes no longer match and the filter keeps or removes the wrong empty strings. The patch filters each input line before combining the results and keeps one empty string per blank input line. The diff changes the ES module. Rebuild the CommonJS bundle before publishing.",
     action: "wrapParagraphs()",
     observation: "lineCount",
     actual: 6,
     expected: 7,
     invariant: "keepsParagraphBreak",
     property:
-      "`wrapParagraphs` calls `wordwrap.lines` at `width: 10` on two paragraphs separated by a blank line. It records the line count and the line at index 3. `keepsParagraphBreak` requires seven lines with an empty string at index 3.",
+      "Both actions call `wordwrap.lines` with `width: 10` and a blank line before `second paragraph here`. `wrapParagraphs` requires seven lines with an empty string at index 3. Shortening the first paragraph to `one two` leaves five lines with an empty string at index 1. `keepsParagraphBreak` checks the complete array in each case.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ lineCount = 0\n/\\ fourthLine = ""\n\nState 2: <wrapParagraphs>\n/\\ tested = TRUE\n/\\ lineCount = 6\n/\\ fourthLine = "second"',
-    states: 2,
-    model:
-      'import wordwrap from "./package/index.js";\n\nlet tested = false;\nlet lineCount = 0;\nlet fourthLine = "";\n\nexport const wrapParagraphs = () => {\n  tested = true;\n  const lines = wordwrap.lines("one two three four five six\\n\\nsecond paragraph here", { width: 10 });\n  lineCount = lines.length;\n  fourthLine = lines[3];\n};\n\nexport const keepsParagraphBreak = () => !tested || (lineCount === 7 && fourthLine === "");\n',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ lineCount = 0\n/\\ fourthLine = ""\n/\\ shortFirstParagraph = FALSE\n/\\ output = ""\n\nState 2: <wrapParagraphs>\n/\\ tested = TRUE\n/\\ lineCount = 6\n/\\ fourthLine = "second"\n/\\ shortFirstParagraph = FALSE\n/\\ output = "[\\"one two\\",\\"three four\\",\\"five six\\",\\"second\\",\\"paragraph\\",\\"here\\"]"',
+    states: 3,
+    model: `import wordwrap from "./package/index.js";
+
+let tested = false;
+let lineCount = 0;
+let fourthLine = "";
+let shortFirstParagraph = false;
+let output = "";
+
+export const wrapParagraphs = () => {
+  tested = true;
+  shortFirstParagraph = false;
+  const lines = wordwrap.lines("one two three four five six\\n\\nsecond paragraph here", { width: 10 });
+  lineCount = lines.length;
+  fourthLine = lines[3];
+  output = JSON.stringify(lines);
+};
+
+export const wrapShortFirstParagraph = () => {
+  tested = true;
+  shortFirstParagraph = true;
+  const lines = wordwrap.lines("one two\\n\\nsecond paragraph here", { width: 10 });
+  lineCount = lines.length;
+  fourthLine = lines[3];
+  output = JSON.stringify(lines);
+};
+
+export const keepsParagraphBreak = () => !tested || (shortFirstParagraph
+  ? lineCount === 5 && fourthLine === "paragraph" && output === '["one two","","second","paragraph","here"]'
+  : lineCount === 7 && fourthLine === "" && output === '["one two","three four","five six","","second","paragraph","here"]');
+`,
     patch:
       "diff --git a/index.js b/index.js\nindex 76e82a8..f4128db 100644\n--- a/index.js\n+++ b/index.js\n@@ -60,7 +60,7 @@ class Wordwrap {\n           return lineWords\n         }\n \n-        return lineWords\n+        const wrapped = lineWords\n           .reduce((lines, word) => {\n             const currentLine = lines[lines.length - 1]\n             if (replaceAnsi(word).length + replaceAnsi(currentLine).length > this.options.width) {\n@@ -70,18 +70,18 @@ class Wordwrap {\n             }\n             return lines\n           }, [''])\n-      })\n-      .flat()\n \n-      /* trim the wrapped lines */\n-      .map(line => (line === EMPTY_LINE ? '' : trimLine.call(this, line)))\n+          /* trim the wrapped lines and drop the ones left empty */\n+          .map(trimLine, this)\n+          .filter(line => line !== '')\n \n-      /* filter out empty lines except those that were originally empty */\n-      .filter((line, idx) => {\n-        return line !== ''\n-          || this._lines[idx] === ''\n-          || (typeof this._lines[idx] !== 'undefined' && this._lines[idx].match(/^\\s*$/))\n+        /* a line holding only whitespace stays as one empty line */\n+        return wrapped.length ? wrapped : ['']\n       })\n+      .flat()\n+\n+      /* output each originally empty line as an empty string */\n+      .map(line => (line === EMPTY_LINE ? '' : line))\n   }\n \n   wrap () {\n",
   },
@@ -243809,12 +244136,34 @@ export const resultIsSorted = () =>
     expected: "3,-5",
     invariant: "arrayAcceptsNegative",
     property:
-      "`checkNegative` parses `--offset 3 --offset -5` with `--offset` declared as `[Number]`. It records the values joined by a comma or the error code. `arrayAcceptsNegative` requires `3,-5`.",
+      "Both actions declare `--offset` as `[Number]`. `checkNegative` parses `--offset 3 --offset -5` and records the values joined by a comma or the error code. The control `inlineNegative` parses `--offset 3 --offset=-7`. `arrayAcceptsNegative` requires `3,-5` for the separate value and `3,-7` for the inline value.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkNegative>\n/\\ tested = TRUE\n/\\ result = "ARG_MISSING_REQUIRED_LONGARG"',
-    states: 2,
-    model:
-      'import arg from "./package/index.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkNegative = () => {\n  tested = true;\n  try {\n    result = arg({ "--offset": [Number] }, { argv: ["--offset", "3", "--offset", "-5"] })["--offset"].join(",");\n  } catch (error) {\n    result = String(error.code);\n  }\n};\n\nexport const arrayAcceptsNegative = () => !tested || result === "3,-5";',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkNegative>\n/\\ tested = TRUE\n/\\ result = "ARG_MISSING_REQUIRED_LONGARG"\n/\\ expected = "3,-5"',
+    states: 3,
+    model: `import arg from "./package/index.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const checkNegative = () => {
+  tested = true;
+  expected = "3,-5";
+  try {
+    result = arg({ "--offset": [Number] }, { argv: ["--offset", "3", "--offset", "-5"] })["--offset"].join(",");
+  } catch (error) {
+    result = String(error.code);
+  }
+};
+
+export const inlineNegative = () => {
+  tested = true;
+  result = arg({ "--offset": [Number] }, { argv: ["--offset", "3", "--offset=-7"] })["--offset"].join(",");
+  expected = "3,-7";
+};
+
+export const arrayAcceptsNegative = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/index.js b/index.js\nindex 3f60f4c..b67c84a 100644\n--- a/index.js\n+++ b/index.js\n@@ -58,6 +58,7 @@ function arg(\n \t\t}\n \n \t\tlet type = opts[key];\n+\t\tlet valueType = type;\n \t\tlet isFlag = false;\n \n \t\tif (\n@@ -66,6 +67,7 @@ function arg(\n \t\t\ttypeof type[0] === 'function'\n \t\t) {\n \t\t\tconst [fn] = type;\n+\t\t\tvalueType = fn;\n \t\t\ttype = (value, name, prev = []) => {\n \t\t\t\tprev.push(fn(value, name, prev[prev.length - 1]));\n \t\t\t\treturn prev;\n@@ -87,7 +89,7 @@ function arg(\n \t\t\t);\n \t\t}\n \n-\t\thandlers[key] = [type, isFlag];\n+\t\thandlers[key] = [type, isFlag, valueType];\n \t}\n \n \tfor (let i = 0, len = argv.length; i < len; i++) {\n@@ -136,7 +138,7 @@ function arg(\n \t\t\t\t\t}\n \t\t\t\t}\n \n-\t\t\t\tconst [type, isFlag] = handlers[argName];\n+\t\t\t\tconst [type, isFlag, valueType] = handlers[argName];\n \n \t\t\t\tif (!isFlag && j + 1 < separatedArguments.length) {\n \t\t\t\t\tthrow new ArgError(\n@@ -154,9 +156,9 @@ function arg(\n \t\t\t\t\t\t\targv[i + 1][0] === '-' &&\n \t\t\t\t\t\t\t!(\n \t\t\t\t\t\t\t\targv[i + 1].match(/^-?\\d*(\\.(?=\\d))?\\d*$/) &&\n-\t\t\t\t\t\t\t\t(type === Number ||\n+\t\t\t\t\t\t\t\t(valueType === Number ||\n \t\t\t\t\t\t\t\t\t// eslint-disable-next-line no-undef\n-\t\t\t\t\t\t\t\t\t(typeof BigInt !== 'undefined' && type === BigInt))\n+\t\t\t\t\t\t\t\t\t(typeof BigInt !== 'undefined' && valueType === BigInt))\n \t\t\t\t\t\t\t))\n \t\t\t\t\t) {\n \t\t\t\t\t\tconst extended =\n",
   },
@@ -243839,18 +244188,48 @@ export const resultIsSorted = () =>
     expected: "[136,191,77,7.5e-7]",
     invariant: "readsGeneratedRgb",
     property:
-      "`checkExponentAlpha` calls `to.rgb` with alpha `7.5e-7`, parses the generated string with `get.rgb` and stores both the string and the parsed value as JSON. `readsGeneratedRgb` requires the parsed value to be `[136,191,77,7.5e-7]`.",
+      "Both actions pass the output of `to.rgb` to `get.rgb`. `checkExponentAlpha` expects `rgba(136, 191, 77, 7.5e-7)` and the parsed array `[136,191,77,7.5e-7]`. The control `checkDecimalAlpha` expects `rgba(136, 191, 77, 0.000001)` and `[136,191,77,0.000001]`. `readsGeneratedRgb` checks the exact string and the JSON representation of all four channels.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ generated = ""\n/\\ parsed = ""\n\nState 2: <checkExponentAlpha>\n/\\ tested = TRUE\n/\\ generated = "rgba(136, 191, 77, 7.5e-7)"\n/\\ parsed = "null"',
-    states: 2,
-    model:
-      'import colorString from "./package/index.js";\n\nlet tested = false;\nlet generated = "";\nlet parsed = "";\n\nexport const checkExponentAlpha = () => {\n  tested = true;\n  generated = colorString.to.rgb(136, 191, 77, 7.5e-7);\n  parsed = JSON.stringify(colorString.get.rgb(generated));\n};\n\nexport const readsGeneratedRgb = () => !tested || parsed === "[136,191,77,7.5e-7]";',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ generated = ""\n/\\ parsed = ""\n/\\ expectedGenerated = ""\n/\\ expectedParsed = ""\n\nState 2: <checkExponentAlpha>\n/\\ tested = TRUE\n/\\ generated = "rgba(136, 191, 77, 7.5e-7)"\n/\\ parsed = "null"\n/\\ expectedGenerated = "rgba(136, 191, 77, 7.5e-7)"\n/\\ expectedParsed = "[136,191,77,7.5e-7]"',
+    states: 3,
+    model: `import colorString from "./package/index.js";
+
+let tested = false;
+let generated = "";
+let parsed = "";
+let expectedGenerated = "";
+let expectedParsed = "";
+
+export const checkExponentAlpha = () => {
+  tested = true;
+  generated = colorString.to.rgb(136, 191, 77, 7.5e-7);
+  parsed = JSON.stringify(colorString.get.rgb(generated));
+  expectedGenerated = "rgba(136, 191, 77, 7.5e-7)";
+  expectedParsed = "[136,191,77,7.5e-7]";
+};
+
+export const checkDecimalAlpha = () => {
+  tested = true;
+  generated = colorString.to.rgb(136, 191, 77, 0.000001);
+  parsed = JSON.stringify(colorString.get.rgb(generated));
+  expectedGenerated = "rgba(136, 191, 77, 0.000001)";
+  expectedParsed = "[136,191,77,0.000001]";
+};
+
+export const readsGeneratedRgb = () => !tested || (generated === expectedGenerated && parsed === expectedParsed);
+`,
     patch:
       "diff --git a/index.js b/index.js\nindex 05047ab..03efb1c 100644\n--- a/index.js\n+++ b/index.js\n@@ -52,7 +52,7 @@ cs.get.rgb = function (string) {\n \n \tconst abbr = /^#([a-f\\d]{3,4})$/i;\n \tconst hex = /^#([a-f\\d]{6})([a-f\\d]{2})?$/i;\n-\tconst rgba = /^rgba?\\(\\s*([+-]?(?:\\d*\\.)?\\d+(?:e\\d+)?)(?=[\\s,])\\s*(?:,\\s*)?([+-]?(?:\\d*\\.)?\\d+(?:e\\d+)?)(?=[\\s,])\\s*(?:,\\s*)?([+-]?(?:\\d*\\.)?\\d+(?:e\\d+)?)\\s*(?:[\\s,|/]\\s*([+-]?(?:\\d*\\.)?\\d+(?:e\\d+)?)(%?)\\s*)?\\)$/i;\n+\tconst rgba = /^rgba?\\(\\s*([+-]?(?:\\d*\\.)?\\d+(?:e[+-]?\\d+)?)(?=[\\s,])\\s*(?:,\\s*)?([+-]?(?:\\d*\\.)?\\d+(?:e[+-]?\\d+)?)(?=[\\s,])\\s*(?:,\\s*)?([+-]?(?:\\d*\\.)?\\d+(?:e[+-]?\\d+)?)\\s*(?:[\\s,|/]\\s*([+-]?(?:\\d*\\.)?\\d+(?:e[+-]?\\d+)?)(%?)\\s*)?\\)$/i;\n \tconst per = /^rgba?\\(\\s*([+-]?[\\d.]+)%\\s*,?\\s*([+-]?[\\d.]+)%\\s*,?\\s*([+-]?[\\d.]+)%\\s*(?:[\\s,|/]\\s*([+-]?[\\d.]+)(%?)\\s*)?\\)$/i;\n \tconst keyword = /^(\\w+)$/;\n \n",
   },
   {
     name: "concat-stream",
-    dependencies: ["readable-stream", "inherits", "buffer-from", "typedarray", "buffer"],
+    dependencies: [
+      "readable-stream@3.6.2",
+      "inherits@2.0.4",
+      "buffer-from@1.1.2",
+      "typedarray@0.0.6",
+      "buffer@6.0.3",
+    ],
     bundle: "browser",
     entry: "index.js",
     version: "2.0.0",
@@ -243871,12 +244250,51 @@ export const resultIsSorted = () =>
     expected: ["abcd", "x%E2%82%AC"],
     invariant: "holds",
     property:
-      "`check` uses the `buffer` package for the global `Buffer` because TLA-ts doesn't model Node's implementation. One stream receives a buffer then a string, and another receives a string then `€` split across two buffers. The model records each `getBody` result or error name and percent-encodes the second result. `holds` requires `abcd` and `x€` (`x%E2%82%AC`), respectively.",
+      "The model uses the `buffer` package because TLA-ts doesn't model Node's `Buffer`. The browser bundle looks for warning preferences in `localStorage`. The model runs without that storage. Each action records two `getBody` results or error names and percent-encodes the second. For `check`, `holds` expects `abcd` from a buffer then a string, and `x%E2%82%AC` from `x` then two buffers that split `€`. The control `stringFirstAndBuffersOnly` puts the string first for `abcd` and joins the buffers alone for `%E2%82%AC`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ bufferThenString = ""\n/\\ splitCharacter = ""\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ bufferThenString = "threw TypeError"\n/\\ splitCharacter = "x%EF%BF%BD%EF%BF%BD%EF%BF%BD"',
-    states: 2,
-    model:
-      'import buffer from "./node_modules/buffer/index.js";\n\nObject.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, writable: true, configurable: true });\n\nconst concat = (await import("./module.js")).default;\n\nlet tested = false;\nlet bufferThenString = "";\nlet splitCharacter = "";\n\nconst collect = (parts) => {\n  const stream = concat({ encoding: "string" });\n  for (const part of parts) stream.body.push(part);\n  try {\n    return stream.getBody();\n  } catch (error) {\n    return "threw " + error.name;\n  }\n};\n\nexport const check = () => {\n  tested = true;\n  const euro = buffer.Buffer.from("\\u20AC");\n  bufferThenString = collect([buffer.Buffer.from("ab"), "cd"]);\n  splitCharacter = encodeURIComponent(collect(["x", euro.subarray(0, 1), euro.subarray(1)]));\n};\n\nexport const holds = () => !tested || (bufferThenString === "abcd" && splitCharacter === "x%E2%82%AC");',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ bufferThenString = ""\n/\\ splitCharacter = ""\n/\\ expectedSplit = ""\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ bufferThenString = "threw TypeError"\n/\\ splitCharacter = "x%EF%BF%BD%EF%BF%BD%EF%BF%BD"\n/\\ expectedSplit = "x%E2%82%AC"',
+    states: 3,
+    model: `import buffer from "./node_modules/buffer/index.js";
+
+Object.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, writable: true, configurable: true });
+
+Object.defineProperty(globalThis, "localStorage", { value: undefined, configurable: true });
+
+const concat = (await import("./module.js")).default;
+
+let tested = false;
+let bufferThenString = "";
+let splitCharacter = "";
+let expectedSplit = "";
+
+const collect = (parts) => {
+  const stream = concat({ encoding: "string" });
+  for (const part of parts) stream.body.push(part);
+  try {
+    return stream.getBody();
+  } catch (error) {
+    return "threw " + error.name;
+  }
+};
+
+export const check = () => {
+  tested = true;
+  const euro = buffer.Buffer.from("\\u20AC");
+  bufferThenString = collect([buffer.Buffer.from("ab"), "cd"]);
+  splitCharacter = encodeURIComponent(collect(["x", euro.subarray(0, 1), euro.subarray(1)]));
+  expectedSplit = "x%E2%82%AC";
+};
+
+export const stringFirstAndBuffersOnly = () => {
+  tested = true;
+  const euro = buffer.Buffer.from("\\u20AC");
+  bufferThenString = collect(["ab", buffer.Buffer.from("cd")]);
+  splitCharacter = encodeURIComponent(collect([euro.subarray(0, 1), euro.subarray(1)]));
+  expectedSplit = "%E2%82%AC";
+};
+
+export const holds = () => !tested || (bufferThenString === "abcd" && splitCharacter === expectedSplit);
+`,
     patch:
       "diff --git a/index.js b/index.js\nindex dd672a7..445e9c3 100644\n--- a/index.js\n+++ b/index.js\n@@ -80,26 +80,27 @@ function isBufferish (p) {\n \n function stringConcat (parts) {\n   var strings = []\n-  var needsToString = false\n+  var pending = []\n+  function flush () {\n+    if (pending.length) strings.push(Buffer.concat(pending).toString('utf8'))\n+    pending = []\n+  }\n   for (var i = 0; i < parts.length; i++) {\n     var p = parts[i]\n     if (typeof p === 'string') {\n+      flush()\n       strings.push(p)\n     } else if (Buffer.isBuffer(p)) {\n-      strings.push(p)\n+      pending.push(p)\n     } else if (isBufferish(p)) {\n-      strings.push(bufferFrom(p))\n+      pending.push(bufferFrom(p))\n     } else {\n-      strings.push(bufferFrom(String(p)))\n+      flush()\n+      strings.push(String(p))\n     }\n   }\n-  if (Buffer.isBuffer(parts[0])) {\n-    strings = Buffer.concat(strings)\n-    strings = strings.toString('utf8')\n-  } else {\n-    strings = strings.join('')\n-  }\n-  return strings\n+  flush()\n+  return strings.join('')\n }\n \n function bufferConcat (parts) {\n",
   },
@@ -243900,12 +244318,34 @@ export const resultIsSorted = () =>
     expected: "error: should be a parseable JSON Object",
     invariant: "objectAccessorRejectsNumber",
     property:
-      '`checkNumber` calls `asJsonObject()` on the string `"42"` and stores the return value or error message. `objectAccessorRejectsNumber` requires the error `"should be a parseable JSON Object"`.',
+      '`checkNumber` passes the string `"42"` to `asJsonObject` and records the return value or error message. The accessor must throw `"should be a parseable JSON Object"`. The control `checkObject` passes `{"answer":42}` as JSON text and requires the serialized result `value: {"answer":42}`.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkNumber>\n/\\ tested = TRUE\n/\\ result = "value: 42"',
-    states: 2,
-    model:
-      'import asJsonObject from "./package/lib/accessors/json-object.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkNumber = () => {\n  tested = true;\n  try {\n    result = "value: " + JSON.stringify(asJsonObject("42"));\n  } catch (error) {\n    result = "error: " + error.message;\n  }\n};\n\nexport const objectAccessorRejectsNumber = () =>\n  !tested || result === "error: should be a parseable JSON Object";',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkNumber>\n/\\ tested = TRUE\n/\\ result = "value: 42"\n/\\ expected = "error: should be a parseable JSON Object"',
+    states: 3,
+    model: `import asJsonObject from "./package/lib/accessors/json-object.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const checkNumber = () => {
+  tested = true;
+  expected = "error: should be a parseable JSON Object";
+  try {
+    result = "value: " + JSON.stringify(asJsonObject("42"));
+  } catch (error) {
+    result = "error: " + error.message;
+  }
+};
+
+export const checkObject = () => {
+  tested = true;
+  expected = 'value: {"answer":42}';
+  result = "value: " + JSON.stringify(asJsonObject('{"answer":42}'));
+};
+
+export const objectAccessorRejectsNumber = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/lib/accessors/json-object.js b/lib/accessors/json-object.js\nindex 27fdae6..512954c 100644\n--- a/lib/accessors/json-object.js\n+++ b/lib/accessors/json-object.js\n@@ -5,7 +5,7 @@ const asJson = require('./json')\n module.exports = function asJsonObject (value) {\n   var ret = asJson(value)\n \n-  if (Array.isArray(ret)) {\n+  if (typeof ret !== 'object' || ret === null || Array.isArray(ret)) {\n     throw new Error('should be a parseable JSON Object')\n   }\n \n",
   },
@@ -243999,12 +244439,64 @@ export const holds = () => fromFirst === expected && fromSecond === expected;
     expected: ["first,third", "first"],
     invariant: "holds",
     property:
-      "`check` registers `first`, `second` and `third` for `ping`, with `once: true` on `third`. The `first` listener removes `second`. `check` dispatches `ping` twice and records the calls. `holds` requires `first,third` on the first dispatch and `first` on the second.",
+      "Both actions register `first`, `second` and `third` for `ping`, with `once: true` on `third`, then dispatch `ping` twice. In `check`, `first` removes `second`, so the calls must be `first,third` and then `first`. In `checkWithoutRemoval`, the calls must be `first,second,third` and then `first,second`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ firstDispatch = ""\n/\\ secondDispatch = ""\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ firstDispatch = "first,threw TypeError"\n/\\ secondDispatch = "first,third"',
-    states: 2,
-    model:
-      'import { EventTarget, Event } from "./module.js";\n\nlet tested = false;\nlet firstDispatch = "";\nlet secondDispatch = "";\n\nexport const check = () => {\n  tested = true;\n  const target = new EventTarget();\n  let calls = [];\n  const second = () => calls.push("second");\n  const first = () => {\n    calls.push("first");\n    target.removeEventListener("ping", second);\n  };\n  const third = () => calls.push("third");\n  target.addEventListener("ping", first);\n  target.addEventListener("ping", second);\n  target.addEventListener("ping", third, { once: true });\n  const dispatch = () => {\n    calls = [];\n    try {\n      target.dispatchEvent(new Event("ping"));\n    } catch (error) {\n      calls.push("threw " + error.name);\n    }\n    return calls.join(",");\n  };\n  firstDispatch = dispatch();\n  secondDispatch = dispatch();\n};\n\nexport const holds = () => !tested || (firstDispatch === "first,third" && secondDispatch === "first");',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ removesSecond = FALSE\n/\\ firstDispatch = ""\n/\\ secondDispatch = ""\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ removesSecond = TRUE\n/\\ firstDispatch = "first,threw TypeError"\n/\\ secondDispatch = "first,third"',
+    states: 3,
+    model: `import { EventTarget, Event } from "./module.js";
+
+let tested = false;
+let removesSecond = false;
+let firstDispatch = "";
+let secondDispatch = "";
+
+export const check = () => {
+  tested = true;
+  removesSecond = true;
+  const target = new EventTarget();
+  let calls = [];
+  const second = () => calls.push("second");
+  const first = () => {
+    calls.push("first");
+    target.removeEventListener("ping", second);
+  };
+  const third = () => calls.push("third");
+  target.addEventListener("ping", first);
+  target.addEventListener("ping", second);
+  target.addEventListener("ping", third, { once: true });
+  const dispatch = () => {
+    calls = [];
+    try {
+      target.dispatchEvent(new Event("ping"));
+    } catch (error) {
+      calls.push("threw " + error.name);
+    }
+    return calls.join(",");
+  };
+  firstDispatch = dispatch();
+  secondDispatch = dispatch();
+};
+
+export const checkWithoutRemoval = () => {
+  tested = true;
+  removesSecond = false;
+  const target = new EventTarget();
+  let calls = [];
+  target.addEventListener("ping", () => calls.push("first"));
+  target.addEventListener("ping", () => calls.push("second"));
+  target.addEventListener("ping", () => calls.push("third"), { once: true });
+  target.dispatchEvent(new Event("ping"));
+  firstDispatch = calls.join(",");
+  calls = [];
+  target.dispatchEvent(new Event("ping"));
+  secondDispatch = calls.join(",");
+};
+
+export const holds = () =>
+  !tested || (removesSecond
+    ? firstDispatch === "first,third" && secondDispatch === "first"
+    : firstDispatch === "first,second,third" && secondDispatch === "first,second");
+`,
     patch:
       "diff --git a/src/lib/event-target.ts b/src/lib/event-target.ts\nindex d08ec5c..fd66853 100644\n--- a/src/lib/event-target.ts\n+++ b/src/lib/event-target.ts\n@@ -249,10 +249,20 @@ export class EventTarget<\n                 }\n \n                 // Remove this listener if has the `once` flag.\n-                if (isOnce(listener) && removeListenerAt(list, i, !cow)) {\n-                    // Because this listener was removed, the next index is the\n-                    // same as the current value.\n-                    i -= 1\n+                if (isOnce(listener)) {\n+                    // A listener may have replaced `list.listeners` with a\n+                    // copy, so look the listener up in the current array.\n+                    const isIterating = list.listeners === listeners\n+                    const index = list.listeners.indexOf(listener)\n+                    if (\n+                        index !== -1 &&\n+                        removeListenerAt(list, index, !cow) &&\n+                        isIterating\n+                    ) {\n+                        // Because this listener was removed, the next index is the\n+                        // same as the current value.\n+                        i -= 1\n+                    }\n                 }\n \n                 // Call this listener with the `passive` flag.\n",
   },
@@ -244028,12 +244520,37 @@ export const holds = () => fromFirst === expected && fromSecond === expected;
     expected: ["string: ", "string:\t"],
     invariant: "valueKeepsSpace",
     property:
-      '`checkSeparator` calls `getopts` on `--separator " " --indent=<tab>` and records the type and text of each value. `valueKeepsSpace` requires a string containing one space for `separator` and a string containing one tab for `indent`.',
+      'Both actions record the type and value of each option that `getopts` returns. For `--separator " " --indent=<tab>`, `checkSeparator` requires two strings containing one space and one tab, respectively. For `--separator "a b" --indent=2`, `checkMixedValues` requires the string `"a b"` and the number `2`.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ separator = ""\n/\\ indent = ""\n\nState 2: <checkSeparator>\n/\\ tested = TRUE\n/\\ separator = "number:0"\n/\\ indent = "number:0"',
-    states: 2,
-    model:
-      'import getopts from "./package/index.js";\n\nlet tested = false;\nlet separator = "";\nlet indent = "";\n\nexport const checkSeparator = () => {\n  tested = true;\n  const options = getopts(["--separator", " ", "--indent=\\t"]);\n  separator = typeof options.separator + ":" + options.separator;\n  indent = typeof options.indent + ":" + options.indent;\n};\n\nexport const valueKeepsSpace = () => !tested || (separator === "string: " && indent === "string:\\t");',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ separator = ""\n/\\ indent = ""\n/\\ mixedValues = FALSE\n\nState 2: <checkSeparator>\n/\\ tested = TRUE\n/\\ separator = "number:0"\n/\\ indent = "number:0"\n/\\ mixedValues = FALSE',
+    states: 4,
+    model: `import getopts from "./package/index.js";
+
+let tested = false;
+let separator = "";
+let indent = "";
+let mixedValues = false;
+
+export const checkSeparator = () => {
+  tested = true;
+  mixedValues = false;
+  const options = getopts(["--separator", " ", "--indent=\\t"]);
+  separator = typeof options.separator + ":" + options.separator;
+  indent = typeof options.indent + ":" + options.indent;
+};
+
+export const checkMixedValues = () => {
+  tested = true;
+  mixedValues = true;
+  const options = getopts(["--separator", "a b", "--indent=2"]);
+  separator = typeof options.separator + ":" + options.separator;
+  indent = typeof options.indent + ":" + options.indent;
+};
+
+export const valueKeepsSpace = () => !tested || (mixedValues
+  ? separator === "string:a b" && indent === "number:2"
+  : separator === "string: " && indent === "string:\\t");
+`,
     patch:
       'diff --git a/index.js b/index.js\nindex e15c70f..a7be025 100644\n--- a/index.js\n+++ b/index.js\n@@ -3,7 +3,7 @@ const SHORTSPLIT = /$|[!-@[-`{-~][\\s\\S]*/g\n const isArray = Array.isArray\n \n const parseValue = function (any) {\n-  if (any === "") return ""\n+  if (/^\\s*$/.test(any)) return any\n   if (any === "false") return false\n   const maybe = +any\n   return maybe * 0 === 0 ? maybe : any\n',
   },
@@ -244347,12 +244864,42 @@ index a1f9c0d..69e808d 100644
     expected: ["true,true", "3"],
     invariant: "quotesEverySpecialSegment",
     property:
-      "`walkDashedPath` records whether `forEach` reports each key in `first-name.last-name` as quoted. It then records the result or exception from the compiled safe getter on an object with `3` at that path. `quotesEverySpecialSegment` requires both keys to be quoted and the getter to return `3`.",
+      '`walkDashedPath` records the quoting flags from `forEach` for `first-name.last-name` and the result or exception from the compiled safe getter. `quotesEverySpecialSegment` requires `"true,true"` for that path and `"true,false"` for `first-name.last` in `walkSingleDash`. Both getters must return `3`.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ quoted = ""\n/\\ value = ""\n\nState 2: <walkDashedPath>\n/\\ tested = TRUE\n/\\ quoted = "true,false"\n/\\ value = "ReferenceError: name is not defined"',
-    states: 2,
-    model:
-      'import expr from "./package/index.js";\nimport compiler from "./package/compiler.js";\n\nlet tested = false;\nlet quoted = "";\nlet value = "";\n\nexport const walkDashedPath = () => {\n  tested = true;\n  const flags = [];\n  expr.forEach("first-name.last-name", (part, isBracket) => flags.push(isBracket));\n  quoted = flags.join(",");\n  try {\n    value = String(compiler.getter("first-name.last-name", true)({ "first-name": { "last-name": 3 } }));\n  } catch (error) {\n    value = String(error);\n  }\n};\n\nexport const quotesEverySpecialSegment = () => !tested || (quoted === "true,true" && value === "3");',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ quoted = ""\n/\\ value = ""\n/\\ expectedFlags = ""\n\nState 2: <walkDashedPath>\n/\\ tested = TRUE\n/\\ quoted = "true,false"\n/\\ value = "ReferenceError: name is not defined"\n/\\ expectedFlags = "true,true"',
+    states: 7,
+    model: `import expr from "./package/index.js";
+import compiler from "./package/compiler.js";
+
+let tested = false;
+let quoted = "";
+let value = "";
+let expectedFlags = "";
+
+export const walkDashedPath = () => {
+  expectedFlags = "true,true";
+  tested = true;
+  const flags = [];
+  expr.forEach("first-name.last-name", (part, isBracket) => flags.push(isBracket));
+  quoted = flags.join(",");
+  try {
+    value = String(compiler.getter("first-name.last-name", true)({ "first-name": { "last-name": 3 } }));
+  } catch (error) {
+    value = String(error);
+  }
+};
+
+export const walkSingleDash = () => {
+  expectedFlags = "true,false";
+  tested = true;
+  const flags = [];
+  expr.forEach("first-name.last", (part, isBracket) => flags.push(isBracket));
+  quoted = flags.join(",");
+  value = String(compiler.getter("first-name.last", true)({ "first-name": { last: 3 } }));
+};
+
+export const quotesEverySpecialSegment = () => !tested || (quoted === expectedFlags && value === "3");
+`,
     patch:
       "diff --git a/index.js b/index.js\nindex 7903e46..dacef32 100644\n--- a/index.js\n+++ b/index.js\n@@ -24,7 +24,7 @@ Cache.prototype.set = function (key, value) {\n var SPLIT_REGEX = /[^.^\\]^[]+|(?=\\[\\]|\\.\\.)/g,\n   DIGIT_REGEX = /^\\d+$/,\n   LEAD_DIGIT_REGEX = /^\\d/,\n-  SPEC_CHAR_REGEX = /[~`!#$%\\^&*+=\\-\\[\\]\\\\';,/{}|\\\\\":<>\\?]/g,\n+  SPEC_CHAR_REGEX = /[~`!#$%\\^&*+=\\-\\[\\]\\\\';,/{}|\\\\\":<>\\?]/,\n   CLEAN_QUOTES_REGEX = /^\\s*(['\"]?)(.*?)(\\1)\\s*$/,\n   MAX_CACHE_SIZE = 512\n \n",
   },
@@ -244376,12 +244923,47 @@ index a1f9c0d..69e808d 100644
     expected: ["entering", false, true],
     invariant: "holds",
     property:
-      "`check` subscribes to `enter` and `entering`, then calls `unsubscribe('enter')`. It publishes both topics with `publishSync` and records the deliveries and return values. `holds` requires delivery only for `entering`.",
+      "Both actions start with fresh subscriptions to `enter` and `entering`. After `unsubscribe('enter')`, `check` expects one delivery for `entering` alone. After `unsubscribe('entering')`, `removeEntering` expects one delivery for `enter` alone. In both cases, `holds` checks the deliveries and requires `publishSync` to return `true` for the remaining topic and `false` for the removed topic.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ calls = ""\n/\\ enterPublished = FALSE\n/\\ enteringPublished = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ calls = ""\n/\\ enterPublished = FALSE\n/\\ enteringPublished = FALSE',
-    states: 2,
-    model:
-      'import PubSub from "./package/src/pubsub.js";\n\nlet tested = false;\nlet calls = "";\nlet enterPublished = false;\nlet enteringPublished = false;\n\nexport const check = () => {\n  if (tested) return;\n  tested = true;\n  const received = [];\n  PubSub.subscribe("enter", (topic) => received.push(topic));\n  PubSub.subscribe("entering", (topic) => received.push(topic));\n  PubSub.unsubscribe("enter");\n  enterPublished = PubSub.publishSync("enter", 1);\n  enteringPublished = PubSub.publishSync("entering", 2);\n  calls = received.join(",");\n};\n\nexport const holds = () => !tested || (calls === "entering" && enteringPublished === true && enterPublished === false);',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ testedEntering = FALSE\n/\\ calls = ""\n/\\ enterPublished = FALSE\n/\\ enteringPublished = FALSE\n/\\ expected = ""\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ testedEntering = FALSE\n/\\ calls = ""\n/\\ enterPublished = FALSE\n/\\ enteringPublished = FALSE\n/\\ expected = "entering"',
+    states: 5,
+    model: `import PubSub from "./package/src/pubsub.js";
+
+let tested = false;
+let testedEntering = false;
+let calls = "";
+let enterPublished = false;
+let enteringPublished = false;
+let expected = "";
+
+const publishAfterRemoval = (topic: string) => {
+  PubSub.clearAllSubscriptions();
+  const received = [];
+  PubSub.subscribe("enter", (topic) => received.push(topic));
+  PubSub.subscribe("entering", (topic) => received.push(topic));
+  PubSub.unsubscribe(topic);
+  enterPublished = PubSub.publishSync("enter", 1);
+  enteringPublished = PubSub.publishSync("entering", 2);
+  calls = received.join(",");
+};
+
+export const check = () => {
+  if (tested) return;
+  tested = true;
+  expected = "entering";
+  publishAfterRemoval("enter");
+};
+
+export const removeEntering = () => {
+  if (testedEntering) return;
+  testedEntering = true;
+  expected = "enter";
+  publishAfterRemoval("entering");
+};
+
+export const holds = () => (!tested && !testedEntering) ||
+  (calls === expected && enterPublished === (expected === "enter") && enteringPublished === (expected === "entering"));
+`,
     patch:
       "diff --git a/src/pubsub.js b/src/pubsub.js\nindex d4b311b..b7af4c7 100644\n--- a/src/pubsub.js\n+++ b/src/pubsub.js\n@@ -242,7 +242,7 @@\n     PubSub.clearSubscriptions = function clearSubscriptions(topic){\n         var m;\n         for (m in messages){\n-            if (Object.prototype.hasOwnProperty.call(messages, m) && m.indexOf(topic) === 0){\n+            if (Object.prototype.hasOwnProperty.call(messages, m) && (m === topic || m.indexOf(topic + '.') === 0)){\n                 delete messages[m];\n             }\n         }\n@@ -313,7 +313,7 @@\n         var descendantTopicExists = function(topic) {\n                 var m;\n                 for ( m in messages ){\n-                    if ( Object.prototype.hasOwnProperty.call(messages, m) && m.indexOf(topic) === 0 ){\n+                    if ( Object.prototype.hasOwnProperty.call(messages, m) && m.indexOf(topic + '.') === 0 ){\n                         // a descendant of the topic exists:\n                         return true;\n                     }\n",
   },
@@ -244406,12 +244988,30 @@ index a1f9c0d..69e808d 100644
     expected: 'say "hi" now',
     invariant: "splitUnescapesBoth",
     property:
-      '`checkQuotes` calls `split` on `echo "say \\\\"hi\\\\" now"` and stores the second word. `splitUnescapesBoth` requires `say "hi" now`.',
+      'Both actions call `split` and store the second word. For `echo "say \\"hi\\" now"`, `checkQuotes` expects `say "hi" now`. For `foo "bar\\" baz"`, `checkOneQuote` expects `bar" baz`. `splitUnescapesBoth` checks the entire word, including the spaces and literal quotes.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ word = ""\n\nState 2: <checkQuotes>\n/\\ tested = TRUE\n/\\ word = "say \\"hi\\\\\\" now"',
-    states: 2,
-    model:
-      'import { split } from "./module.js";\n\nlet tested = false;\nlet word = "";\n\nexport const checkQuotes = () => {\n  tested = true;\n  word = split(\'echo "say \\\\"hi\\\\" now"\')[1];\n};\n\nexport const splitUnescapesBoth = () => !tested || word === \'say "hi" now\';',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ word = ""\n/\\ expected = ""\n\nState 2: <checkQuotes>\n/\\ tested = TRUE\n/\\ word = "say \\"hi\\\\\\" now"\n/\\ expected = "say \\"hi\\" now"',
+    states: 3,
+    model: `import { split } from "./module.js";
+
+let tested = false;
+let word = "";
+let expected = "";
+
+export const checkQuotes = () => {
+  tested = true;
+  expected = 'say "hi" now';
+  word = split('echo "say \\\\"hi\\\\" now"')[1];
+};
+
+export const checkOneQuote = () => {
+  tested = true;
+  expected = 'bar" baz';
+  word = split('foo "bar\\\\" baz"')[1];
+};
+
+export const splitUnescapesBoth = () => !tested || word === expected;
+`,
     patch: `diff --git a/src/shellwords.ts b/src/shellwords.ts
 --- a/src/shellwords.ts
 +++ b/src/shellwords.ts
@@ -244513,12 +245113,49 @@ export const sliceKeepsBold = () => slice === expected;
     expected: "<!-- a -|MATCH|b",
     invariant: "holds",
     property:
-      "`check` uses the `buffer` package for the global `Buffer` because TLA-ts doesn't model Node's `Buffer`. It searches the chunks `<!-- a --` and `->b` for `-->`, joins the callback data and marks each match. `holds` requires `<!-- a -`, then a match, then `b`.",
+      "The model uses the `buffer` package for the global `Buffer` because TLA-ts doesn't model Node's `Buffer`. Both actions search for `-->` across two chunks and join the callback data with a marker for each match. With `<!-- a --` and `->b`, `check` must preserve the first buffered hyphen and produce `<!-- a -|MATCH|b`. With `<!-- a --` and `>b`, both buffered hyphens belong to the match, so `checkAligned` must produce `<!-- a |MATCH|b`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ parts = ""\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ parts = "<!-- a |MATCH|b"',
-    states: 2,
-    model:
-      'import StreamSearch from "./package/lib/sbmh.js";\nimport buffer from "./node_modules/buffer/index.js";\n\nObject.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, writable: true, configurable: true });\n\nlet tested = false;\nlet parts = "";\n\nexport const check = () => {\n  tested = true;\n  const pieces = [];\n  let text = "";\n  const search = new StreamSearch(buffer.Buffer.from("-->"), (isMatch, data, start, end) => {\n    if (data) text += data.toString("latin1", start, end);\n    if (isMatch) {\n      pieces.push(text, "MATCH");\n      text = "";\n    }\n  });\n  for (const chunk of ["<!-- a --", "->b"]) search.push(buffer.Buffer.from(chunk));\n  search.destroy();\n  pieces.push(text);\n  parts = pieces.join("|");\n};\n\nexport const holds = () => !tested || parts === "<!-- a -|MATCH|b";',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ parts = ""\n/\\ expected = ""\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ parts = "<!-- a |MATCH|b"\n/\\ expected = "<!-- a -|MATCH|b"',
+    states: 3,
+    model: `import StreamSearch from "./package/lib/sbmh.js";
+import buffer from "./node_modules/buffer/index.js";
+
+Object.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, writable: true, configurable: true });
+
+let tested = false;
+let parts = "";
+let expected = "";
+
+const searchChunks = (second: string) => {
+  const pieces = [];
+  let text = "";
+  const search = new StreamSearch(buffer.Buffer.from("-->"), (isMatch, data, start, end) => {
+    if (data) text += data.toString("latin1", start, end);
+    if (isMatch) {
+      pieces.push(text, "MATCH");
+      text = "";
+    }
+  });
+  for (const chunk of ["<!-- a --", second]) search.push(buffer.Buffer.from(chunk));
+  search.destroy();
+  pieces.push(text);
+  parts = pieces.join("|");
+};
+
+export const check = () => {
+  tested = true;
+  expected = "<!-- a -|MATCH|b";
+  searchChunks("->b");
+};
+
+export const checkAligned = () => {
+  tested = true;
+  expected = "<!-- a |MATCH|b";
+  searchChunks(">b");
+};
+
+export const holds = () => !tested || parts === expected;
+`,
     patch:
       "diff --git a/lib/sbmh.js b/lib/sbmh.js\nindex 510cae2..434e2c4 100644\n--- a/lib/sbmh.js\n+++ b/lib/sbmh.js\n@@ -150,10 +150,11 @@ function feed(self, data) {\n \n       if (ch === lastNeedleChar\n           && matchNeedle(self, data, pos, lastNeedleCharPos)) {\n+        const lbSize = self._lookbehindSize;\n         self._lookbehindSize = 0;\n         ++self.matches;\n-        if (pos > -self._lookbehindSize)\n-          self._cb(true, lookbehind, 0, self._lookbehindSize + pos, false);\n+        if (pos > -lbSize)\n+          self._cb(true, lookbehind, 0, lbSize + pos, false);\n         else\n           self._cb(true, undefined, 0, 0, true);\n \n",
   },
@@ -244545,12 +245182,37 @@ export const sliceKeepsBold = () => slice === expected;
     expected: "````",
     invariant: "fenceIsLongerThanCodeRun",
     property:
-      "`checkIndentedFence` calls `turndown` on the block with two spaces before the three backticks. It stores the first line of the Markdown. `fenceIsLongerThanCodeRun` requires four backticks on that line.",
+      "Both actions call `turndown` on a code block with a line of three backticks between `a` and `b`. `checkIndentedFence` puts two spaces before the backticks. `checkUnindentedFence` starts them at the first column. `fenceIsLongerThanCodeRun` requires four backticks on each outer fence and all three code lines unchanged, including indentation.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ openingFence = ""\n\nState 2: <checkIndentedFence>\n/\\ tested = TRUE\n/\\ openingFence = "```"',
-    states: 2,
-    model:
-      'import TurndownService from "./module.js";\n\nlet tested = false;\nlet openingFence = "";\n\nexport const checkIndentedFence = () => {\n  tested = true;\n  const service = new TurndownService({ codeBlockStyle: "fenced" });\n  openingFence = service.turndown("<pre><code>a\\n  ```\\nb</code></pre>").split("\\n")[0];\n};\n\nexport const fenceIsLongerThanCodeRun = () => !tested || openingFence === "````";',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ openingFence = ""\n/\\ markdown = ""\n/\\ expectedMarkdown = ""\n\nState 2: <checkIndentedFence>\n/\\ tested = TRUE\n/\\ openingFence = "```"\n/\\ markdown = "```\\na\\n  ```\\nb\\n```"\n/\\ expectedMarkdown = "````\\na\\n  ```\\nb\\n````"',
+    states: 3,
+    model: `import TurndownService from "./module.js";
+
+let tested = false;
+let openingFence = "";
+let markdown = "";
+let expectedMarkdown = "";
+
+export const checkIndentedFence = () => {
+  tested = true;
+  const service = new TurndownService({ codeBlockStyle: "fenced" });
+  expectedMarkdown = "\`\`\`\`\\na\\n  \`\`\`\\nb\\n\`\`\`\`";
+  markdown = service.turndown("<pre><code>a\\n  \`\`\`\\nb</code></pre>");
+  openingFence = markdown.split("\\n")[0];
+};
+
+export const checkUnindentedFence = () => {
+  tested = true;
+  const service = new TurndownService({ codeBlockStyle: "fenced" });
+  expectedMarkdown = "\`\`\`\`\\na\\n\`\`\`\\nb\\n\`\`\`\`";
+  markdown = service.turndown("<pre><code>a\\n\`\`\`\\nb</code></pre>");
+  openingFence = markdown.split("\\n")[0];
+};
+
+export const fenceIsLongerThanCodeRun = () => !tested || (
+  openingFence === "\`\`\`\`" && markdown === expectedMarkdown
+);
+`,
     patch:
       "diff --git a/src/commonmark-rules.js b/src/commonmark-rules.js\nindex 8591f7f..1094628 100644\n--- a/src/commonmark-rules.js\n+++ b/src/commonmark-rules.js\n@@ -113,12 +113,12 @@ rules.fencedCodeBlock = {\n \n     const fenceChar = options.fence.charAt(0)\n     let fenceSize = 3\n-    const fenceInCodeRegex = new RegExp('^' + fenceChar + '{3,}', 'gm')\n+    const fenceInCodeRegex = new RegExp('^ {0,3}(' + fenceChar + '{3,})', 'gm')\n \n     let match\n     while ((match = fenceInCodeRegex.exec(code))) {\n-      if (match[0].length >= fenceSize) {\n-        fenceSize = match[0].length + 1\n+      if (match[1].length >= fenceSize) {\n+        fenceSize = match[1].length + 1\n       }\n     }\n \n",
   },
@@ -244574,12 +245236,37 @@ export const sliceKeepsBold = () => slice === expected;
     expected: [3, '"a"'],
     invariant: "countsSurrogatePairOnce",
     property:
-      "`checkStringLength` evaluates `string-length` and `substring(…, 2, 1)` on `U+1F600` followed by `ab`. It stores the length and the JSON text of the substring. `countsSurrogatePairOnce` requires a length of 3 and `a` as the second character.",
+      "Both actions evaluate `string-length` and `substring(…, 2, 1)` and store the length and the JSON text of the substring. For `U+1F600` followed by `ab`, `countsSurrogatePairOnce` requires a length of `3` and `a` as the second character. For `ab` alone, it requires a length of `2` and `b` as the second character.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ length = 0\n/\\ second = ""\n\nState 2: <checkStringLength>\n/\\ tested = TRUE\n/\\ length = 4\n/\\ second = "\\"\\\\ude00\\""',
-    states: 2,
-    model:
-      'import xpath from "./package/xpath.js";\n\nlet tested = false;\nlet length = 0;\nlet second = "";\n\nexport const checkStringLength = () => {\n  tested = true;\n  const text = String.fromCodePoint(0x1f600) + "ab";\n  length = xpath.parse(\'string-length("\' + text + \'")\').evaluateNumber();\n  second = JSON.stringify(xpath.parse(\'substring("\' + text + \'", 2, 1)\').evaluateString());\n};\n\nexport const countsSurrogatePairOnce = () => !tested || (length === 3 && second === \'"a"\');',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ length = 0\n/\\ second = ""\n/\\ hasSurrogatePair = FALSE\n\nState 2: <checkStringLength>\n/\\ tested = TRUE\n/\\ length = 4\n/\\ second = "\\"\\\\ude00\\""\n/\\ hasSurrogatePair = TRUE',
+    states: 3,
+    model: `import xpath from "./package/xpath.js";
+
+let tested = false;
+let length = 0;
+let second = "";
+let hasSurrogatePair = false;
+
+export const checkStringLength = () => {
+  tested = true;
+  hasSurrogatePair = true;
+  const text = String.fromCodePoint(0x1f600) + "ab";
+  length = xpath.parse('string-length("' + text + '")').evaluateNumber();
+  second = JSON.stringify(xpath.parse('substring("' + text + '", 2, 1)').evaluateString());
+};
+
+export const checkAsciiLength = () => {
+  tested = true;
+  hasSurrogatePair = false;
+  const text = "ab";
+  length = xpath.parse('string-length("' + text + '")').evaluateNumber();
+  second = JSON.stringify(xpath.parse('substring("' + text + '", 2, 1)').evaluateString());
+};
+
+export const countsSurrogatePairOnce = () => !tested || (hasSurrogatePair
+  ? length === 3 && second === '"a"'
+  : length === 2 && second === '"b"');
+`,
     patch:
       'diff --git a/xpath.js b/xpath.js\nindex 8d3403b..70a1d5e 100644\n--- a/xpath.js\n+++ b/xpath.js\n@@ -194,6 +194,11 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n \r\n     function toString(x) { return x.toString(); }\r\n     var join = function (s, xs) { return xs.join(s); };\r\n+\r\n+    // A surrogate pair is a single XPath character (XPath 1.0 3.6).\r\n+    var toCharacters = function (s) {\r\n+        return s.match(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[\\s\\S]/g) || [];\r\n+    };\r\n     var wrap = function (pref, suf, str) { return pref + str + suf; };\r\n \r\n     var prototypeConcat = Array.prototype.concat;\r\n@@ -3975,7 +3980,7 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n         if (!(arguments.length == 3 || arguments.length == 4)) {\r\n             throw new Error("Function substring expects (string, number, number?)");\r\n         }\r\n-        var s = arguments[1].evaluate(c).stringValue();\r\n+        var s = toCharacters(arguments[1].evaluate(c).stringValue());\r\n         var start = Math.round(arguments[2].evaluate(c).numberValue());\r\n         var end = arguments.length == 4 ? start + Math.round(arguments[3].evaluate(c).numberValue()) : Infinity;\r\n         // Characters at 1-based position p with start <= p < end (XPath 1.0 4.2). A NaN\r\n@@ -3985,7 +3990,7 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n         }\r\n         var from = Math.max(start, 1) - 1;\r\n         var to = Math.min(end, s.length + 1) - 1;\r\n-        return new XString(from < to ? s.substring(from, to) : "");\r\n+        return new XString(from < to ? s.slice(from, to).join("") : "");\r\n     };\r\n \r\n     Functions.stringLength = function () {\r\n@@ -3998,7 +4003,7 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n         } else {\r\n             throw new Error("Function string-length expects (string?)");\r\n         }\r\n-        return new XNumber(s.length);\r\n+        return new XNumber(toCharacters(s).length);\r\n     };\r\n \r\n     Functions.normalizeSpace = function () {\r\n@@ -4039,9 +4044,9 @@ var xpath = (typeof exports === \'undefined\') ? {} : exports;\n             throw new Error("Function translate expects (string, string, string)");\r\n         }\r\n \r\n-        var value = eValue.evaluate(c).stringValue();\r\n-        var from = eFrom.evaluate(c).stringValue();\r\n-        var to = eTo.evaluate(c).stringValue();\r\n+        var value = toCharacters(eValue.evaluate(c).stringValue());\r\n+        var from = toCharacters(eFrom.evaluate(c).stringValue());\r\n+        var to = toCharacters(eTo.evaluate(c).stringValue());\r\n \r\n         var cMap = reduce(function (acc, ch, i) {\r\n             if (!(ch in acc)) {\r\n',
   },
@@ -244636,12 +245323,43 @@ const STUDIES_15: NpmStudy[] = [
     expected: "(?:-0[1-9]|-10)",
     invariant: "strictPatternMatchesBounds",
     property:
-      "`checkPaddedNegatives` calls `toRegexRange('-10', '-01', { relaxZeros: false })`, stores the pattern and tests `-10`, `-01` and `-010` against it. `strictPatternMatchesBounds` requires both bounds to match and `-010` to fail.",
+      "With `relaxZeros: false`, `toRegexRange` must return `(?:-0[1-9]|-10)` for `-10` through `-01` and `(?:0[1-9]|10)` for `01` through `10`. `strictPatternMatchesBounds` checks each pattern and requires it to match both bounds. The negative pattern must reject `-010`, and the positive pattern must reject `010`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ source = ""\n/\\ matchesMin = FALSE\n/\\ matchesMax = FALSE\n/\\ matchesWider = FALSE\n\nState 2: <checkPaddedNegatives>\n/\\ tested = TRUE\n/\\ source = "(?:-00[1-9]|-010)"\n/\\ matchesMin = FALSE\n/\\ matchesMax = FALSE\n/\\ matchesWider = TRUE',
-    states: 2,
-    model:
-      'import toRegexRange from "./package/index.js";\n\nlet tested = false;\nlet source = "";\nlet matchesMin = false;\nlet matchesMax = false;\nlet matchesWider = false;\n\nexport const checkPaddedNegatives = () => {\n  if (tested) return;\n  tested = true;\n  source = toRegexRange("-10", "-01", { relaxZeros: false });\n  const regex = new RegExp("^" + source + "$");\n  matchesMin = regex.test("-10");\n  matchesMax = regex.test("-01");\n  matchesWider = regex.test("-010");\n};\n\nexport const strictPatternMatchesBounds = () => !tested || (matchesMin && matchesMax && !matchesWider);',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ source = ""\n/\\ expectedSource = ""\n/\\ matchesMin = FALSE\n/\\ matchesMax = FALSE\n/\\ matchesWider = FALSE\n\nState 2: <checkPaddedNegatives>\n/\\ tested = TRUE\n/\\ source = "(?:-00[1-9]|-010)"\n/\\ expectedSource = "(?:-0[1-9]|-10)"\n/\\ matchesMin = FALSE\n/\\ matchesMax = FALSE\n/\\ matchesWider = TRUE',
+    states: 7,
+    model: `import toRegexRange from "./package/index.js";
+
+let tested = false;
+let source = "";
+let expectedSource = "";
+let matchesMin = false;
+let matchesMax = false;
+let matchesWider = false;
+
+export const checkPaddedNegatives = () => {
+  tested = true;
+  expectedSource = "(?:-0[1-9]|-10)";
+  source = toRegexRange("-10", "-01", { relaxZeros: false });
+  const regex = new RegExp("^" + source + "$");
+  matchesMin = regex.test("-10");
+  matchesMax = regex.test("-01");
+  matchesWider = regex.test("-010");
+};
+
+export const checkPaddedPositives = () => {
+  tested = true;
+  expectedSource = "(?:0[1-9]|10)";
+  source = toRegexRange("01", "10", { relaxZeros: false });
+  const regex = new RegExp("^" + source + "$");
+  matchesMin = regex.test("01");
+  matchesMax = regex.test("10");
+  matchesWider = regex.test("010");
+};
+
+export const strictPatternMatchesBounds = () => !tested || (
+  source === expectedSource && matchesMin && matchesMax && !matchesWider
+);
+`,
     patch: `diff --git a/index.js b/index.js
 index 77fbace..5717c67 100644
 --- a/index.js
@@ -246044,12 +246762,35 @@ export const roundsIntegerToNearestMultiple = () =>
     expected: "0.03410942312636123",
     invariant: "instanceMatchesStatic",
     property:
-      "`runInstanceAnova` calls the instance method if it exists and the static `jStat.anovaftest` on the same two groups. It stores both p-values as text. `instanceMatchesStatic` requires the two strings to match.",
+      '`runInstanceAnova` compares the instance and static forms of `anovaftest` on `[1, 2, 3]` and `[4, 5, 7]`. It records `"missing"` if the instance method is absent. `runInstanceScore` compares both forms of `anovafscore` on the same groups. `instanceMatchesStatic` requires matching text for each result, `"0.03410942312636123"` for the p-value and `"10"` for the F statistic.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ instance = ""\n/\\ fromStatic = ""\n\nState 2: <runInstanceAnova>\n/\\ tested = TRUE\n/\\ instance = "missing"\n/\\ fromStatic = "0.03410942312636123"',
-    states: 2,
-    model:
-      'import jStat from "./package/dist/jstat.js";\n\nlet tested = false;\nlet instance = "";\nlet fromStatic = "";\n\nexport const runInstanceAnova = () => {\n  tested = true;\n  const groups = jStat([[1, 2, 3], [4, 5, 7]]);\n  instance = typeof groups.anovaftest === "function" ? String(groups.anovaftest()) : "missing";\n  fromStatic = String(jStat.anovaftest([1, 2, 3], [4, 5, 7]));\n};\n\nexport const instanceMatchesStatic = () => !tested || instance === fromStatic;\n',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ instance = ""\n/\\ fromStatic = ""\n/\\ expected = ""\n\nState 2: <runInstanceAnova>\n/\\ tested = TRUE\n/\\ instance = "missing"\n/\\ fromStatic = "0.03410942312636123"\n/\\ expected = "0.03410942312636123"',
+    states: 3,
+    model: `import jStat from "./package/dist/jstat.js";
+
+let tested = false;
+let instance = "";
+let fromStatic = "";
+let expected = "";
+
+export const runInstanceAnova = () => {
+  expected = "0.03410942312636123";
+  tested = true;
+  const groups = jStat([[1, 2, 3], [4, 5, 7]]);
+  instance = typeof groups.anovaftest === "function" ? String(groups.anovaftest()) : "missing";
+  fromStatic = String(jStat.anovaftest([1, 2, 3], [4, 5, 7]));
+};
+
+export const runInstanceScore = () => {
+  expected = "10";
+  tested = true;
+  const groups = jStat([[1, 2, 3], [4, 5, 7]]);
+  instance = String(groups.anovafscore());
+  fromStatic = String(jStat.anovafscore([1, 2, 3], [4, 5, 7]));
+};
+
+export const instanceMatchesStatic = () => !tested || (instance === fromStatic && instance === expected);
+`,
     patch:
       "diff --git a/dist/jstat.js b/dist/jstat.js\nindex 13feb88..7bc8db1 100644\n--- a/dist/jstat.js\n+++ b/dist/jstat.js\n@@ -4518,7 +4518,7 @@ jStat.extend(jStat.fn, {\n     return jStat.anovafscore(this.toArray());\n   },\n \n-  anovaftes: function anovaftes() {\n+  anovaftest: function anovaftest() {\n     var n = 0;\n     var i;\n     for (i = 0; i < this.length; i++) {\n@@ -4528,6 +4528,8 @@ jStat.extend(jStat.fn, {\n   }\n });\n \n+jStat.fn.anovaftes = jStat.fn.anovaftest;\n+\n // Tukey's range test\n jStat.extend({\n   // 2 parameter lists\ndiff --git a/src/test.js b/src/test.js\nindex a3f1d4d..343e394 100644\n--- a/src/test.js\n+++ b/src/test.js\n@@ -182,7 +182,7 @@ jStat.extend(jStat.fn, {\n     return jStat.anovafscore(this.toArray());\n   },\n \n-  anovaftes: function anovaftes() {\n+  anovaftest: function anovaftest() {\n     var n = 0;\n     var i;\n     for (i = 0; i < this.length; i++) {\n@@ -192,6 +192,8 @@ jStat.extend(jStat.fn, {\n   }\n });\n \n+jStat.fn.anovaftes = jStat.fn.anovaftest;\n+\n // Tukey's range test\n jStat.extend({\n   // 2 parameter lists\n",
   },
@@ -247644,19 +248385,45 @@ diff --git a/src/render.ts b/src/render.ts
     example:
       "In a CSV column, `csvParse(text, autoType)` replaces season labels like `2019-20` and codes like `2018-13-01` with `Invalid Date`. It correctly converts `2019-12` to December 2019. The [conversion rules](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-dsv.md?plain=1#L307) specify that date and date-time strings become `Date` objects, but month `20` falls outside the referenced ECMAScript format. [Pull request 118](https://github.com/d3/d3-dsv/pull/118) proposes a fix.",
     cause:
-      "The date pattern in `autoType` checks how many digits the month has without checking its range. `autoType` then assigns `new Date(value)` without checking whether the conversion succeeded. The patch preserves the original field when the constructor returns an invalid date.",
+      "The date pattern in `autoType` checks how many digits the month has without checking its range. `autoType` then assigns `new Date(value)` without checking whether the conversion succeeded. The patch preserves the original field when the constructor returns an invalid date. JavaScript still normalizes some dates. For example, it reads `2024-02-30` as March 1.",
     action: "readSeason()",
     observation: "season",
     actual: "Invalid Date",
     expected: "2019-20",
     invariant: "seasonIsNotInvalidDate",
     property:
-      "`readSeason` runs `autoType` on a row with season `2019-20` and records the resulting field as text. `readMonth` uses `2019-12` and records the ISO date in UTC. `seasonIsNotInvalidDate` rejects `Invalid Date`.",
+      "`seasonIsNotInvalidDate` checks the type and value of the field after each call to `autoType`. For `readSeason`, the field must remain the string `2019-20`. For `readMonth`, `2019-12` must become a `Date` whose UTC timestamp is `2019-12-01T00:00:00.000Z`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ season = ""\n\nState 2: <readSeason>\n/\\ tested = TRUE\n/\\ season = "Invalid Date"',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ season = ""\n/\\ expected = ""\n/\\ hasExpectedType = FALSE\n\nState 2: <readSeason>\n/\\ tested = TRUE\n/\\ season = "Invalid Date"\n/\\ expected = "2019-20"\n/\\ hasExpectedType = FALSE',
     states: 3,
-    model:
-      'import autoType from "./package/src/autoType.js";\n\nlet tested = false;\nlet season = "";\n\nconst describe = (value: unknown) =>\n  value instanceof Date ? (Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()) : String(value);\n\nexport const readSeason = () => {\n  tested = true;\n  season = describe(autoType({ season: "2019-20" }).season);\n};\n\nexport const readMonth = () => {\n  tested = true;\n  season = describe(autoType({ season: "2019-12" }).season);\n};\n\nexport const seasonIsNotInvalidDate = () => !tested || season !== "Invalid Date";',
+    model: `import autoType from "./package/src/autoType.js";
+
+let tested = false;
+let season = "";
+let expected = "";
+let hasExpectedType = false;
+
+const describe = (value: unknown) =>
+  value instanceof Date ? (Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()) : String(value);
+
+export const readSeason = () => {
+  const value = autoType({ season: "2019-20" }).season;
+  tested = true;
+  season = describe(value);
+  expected = "2019-20";
+  hasExpectedType = typeof value === "string";
+};
+
+export const readMonth = () => {
+  const value = autoType({ season: "2019-12" }).season;
+  tested = true;
+  season = describe(value);
+  expected = "2019-12-01T00:00:00.000Z";
+  hasExpectedType = value instanceof Date;
+};
+
+export const seasonIsNotInvalidDate = () => !tested || (hasExpectedType && season === expected);
+`,
     patch:
       'diff --git a/src/autoType.js b/src/autoType.js\nindex 13864f5..32cc763 100644\n--- a/src/autoType.js\n+++ b/src/autoType.js\n@@ -9,6 +9,7 @@ export default function autoType(object) {\n     else if (m = value.match(/^([-+]\\d{2})?\\d{4}(-\\d{2}(-\\d{2})?)?(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{3})?)?(Z|[-+]\\d{2}:\\d{2})?)?$/)) {\n       if (fixtz && !!m[4] && !m[7]) value = value.replace(/-/g, "/").replace(/T/, " ");\n       value = new Date(value);\n+      if (isNaN(value.getTime())) continue;\n     }\n     else continue;\n     object[key] = value;\n',
   },
@@ -247780,12 +248547,34 @@ diff --git a/src/render.ts b/src/render.ts
     expected: "M0.333,0.667L1.333,1.667",
     invariant: "lineHasThreeDigits",
     property:
-      "`drawLineAfterCoarsePoint` creates a generator with `digits(1)` and then a default generator. It draws a point with the first and a line with a third, newly created default generator. `lineHasThreeDigits` requires `M0.333,0.667L1.333,1.667`.",
+      "Both actions create a `geoPath()` generator with `digits(1)`, create a default generator, then draw a point with the first. `drawLineAfterCoarsePoint` draws a line with a new default generator. The control draws the same line with the default generator created before the point. `lineHasThreeDigits` requires `M0.333,0.667L1.333,1.667` in both cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ drawn = ""\n\nState 2: <drawLineAfterCoarsePoint>\n/\\ tested = TRUE\n/\\ drawn = "M0.3,0.7L1.3,1.7"',
     states: 2,
-    model:
-      'import { geoPath } from "./module.js";\n\nlet tested = false;\nlet drawn = "";\n\nexport const drawLineAfterCoarsePoint = () => {\n  tested = true;\n  const coarse = geoPath().digits(1);\n  const fine = geoPath();\n  coarse({ type: "Point", coordinates: [1 / 3, 2 / 3] });\n  drawn = geoPath()({ type: "LineString", coordinates: [[1 / 3, 2 / 3], [4 / 3, 5 / 3]] });\n};\n\nexport const lineHasThreeDigits = () => !tested || drawn === "M0.333,0.667L1.333,1.667";',
+    model: `import { geoPath } from "./module.js";
+
+let tested = false;
+let drawn = "";
+
+const drawLine = (reuse: boolean) => {
+  tested = true;
+  const coarse = geoPath().digits(1);
+  const fine = geoPath();
+  coarse({ type: "Point", coordinates: [1 / 3, 2 / 3] });
+  const path = reuse ? fine : geoPath();
+  drawn = path({ type: "LineString", coordinates: [[1 / 3, 2 / 3], [4 / 3, 5 / 3]] });
+};
+
+export const drawLineAfterCoarsePoint = () => {
+  drawLine(false);
+};
+
+export const drawLineWithExistingGenerator = () => {
+  drawLine(true);
+};
+
+export const lineHasThreeDigits = () => !tested || drawn === "M0.333,0.667L1.333,1.667";
+`,
     patch:
       'diff --git a/src/path/string.js b/src/path/string.js\nindex d9efbfc..740374b 100644\n--- a/src/path/string.js\n+++ b/src/path/string.js\n@@ -1,5 +1,5 @@\n // Simple caching for constant-radius points.\n-let cacheDigits, cacheAppend, cacheRadius, cacheCircle;\n+let cacheDigits, cacheAppend, cacheRadius, cacheCircleAppend, cacheCircle;\n \n export default class PathString {\n   constructor(digits) {\n@@ -37,13 +37,13 @@ export default class PathString {\n       }\n       default: {\n         this._append`M${x},${y}`;\n-        if (this._radius !== cacheRadius || this._append !== cacheAppend) {\n+        if (this._radius !== cacheRadius || this._append !== cacheCircleAppend) {\n           const r = this._radius;\n           const s = this._;\n           this._ = ""; // stash the old string so we can cache the circle path fragment\n           this._append`m0,${r}a${r},${r} 0 1,1 0,${-2 * r}a${r},${r} 0 1,1 0,${2 * r}z`;\n           cacheRadius = r;\n-          cacheAppend = this._append;\n+          cacheCircleAppend = this._append;\n           cacheCircle = this._;\n           this._ = s;\n         }\n',
   },
@@ -247809,12 +248598,52 @@ diff --git a/src/render.ts b/src/render.ts
     expected: "100",
     invariant: "leafHasPosition",
     property:
-      "`packLeaves` packs two leaves into a 200 by 100 layout. Both leaves have value 4 in one case and 0 in the other. `leafHasPosition` rejects `NaN` in the first leaf's `x` coordinate, recorded as text.",
+      "`packLeaves` packs two leaves into a 200 by 100 layout. `leafHasPosition` checks each circle's center and radius. With both values at 4, the root stays at `(100, 50)` with radius 50. The leaves keep their centers at `(75, 50)` and `(125, 50)`, each with radius 25. When both values are zero, the check follows the proposed fix. All three circles have radius 0 at `(100, 50)`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ leafX = ""\n\nState 2: <packLeaves(FALSE)>\n/\\ tested = TRUE\n/\\ leafX = "NaN"',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ positive = FALSE\n/\\ rootX = ""\n/\\ rootY = ""\n/\\ rootRadius = ""\n/\\ leafX = ""\n/\\ leafY = ""\n/\\ leafRadius = ""\n/\\ secondX = ""\n/\\ secondY = ""\n/\\ secondRadius = ""\n\nState 2: <packLeaves(FALSE)>\n/\\ tested = TRUE\n/\\ positive = FALSE\n/\\ rootX = "100"\n/\\ rootY = "50"\n/\\ rootRadius = "NaN"\n/\\ leafX = "NaN"\n/\\ leafY = "NaN"\n/\\ leafRadius = "NaN"\n/\\ secondX = "NaN"\n/\\ secondY = "NaN"\n/\\ secondRadius = "NaN"',
     states: 3,
-    model:
-      'import { hierarchy, pack } from "./package/src/index.js";\n\nlet tested = false;\nlet leafX = "";\n\nexport const packLeaves = (hasValues: boolean) => {\n  tested = true;\n  const count = hasValues ? 4 : 0;\n  const root = hierarchy({ children: [{ value: count }, { value: count }] }).sum((d) => d.value || 0);\n  pack().size([200, 100])(root);\n  leafX = String(root.children[0].x);\n};\n\nexport const leafHasPosition = () => !tested || leafX !== "NaN";',
+    model: `import { hierarchy, pack } from "./package/src/index.js";
+
+let tested = false;
+let positive = false;
+let rootX = "";
+let rootY = "";
+let rootRadius = "";
+let leafX = "";
+let leafY = "";
+let leafRadius = "";
+let secondX = "";
+let secondY = "";
+let secondRadius = "";
+
+const measure = (value: unknown) => typeof value === "number" ? String(value) : "";
+
+export const packLeaves = (hasValues: boolean) => {
+  const count = hasValues ? 4 : 0;
+  const root = hierarchy({ children: [{ value: count }, { value: count }] }).sum((d) => d.value || 0);
+  pack().size([200, 100])(root);
+  tested = true;
+  positive = hasValues;
+  rootX = measure(root.x);
+  rootY = measure(root.y);
+  rootRadius = measure(root.r);
+  leafX = measure(root.children[0].x);
+  leafY = measure(root.children[0].y);
+  leafRadius = measure(root.children[0].r);
+  secondX = measure(root.children[1].x);
+  secondY = measure(root.children[1].y);
+  secondRadius = measure(root.children[1].r);
+};
+
+export const leafHasPosition = () =>
+  !tested ||
+  (rootX === "100" && rootY === "50" && leafY === "50" && secondY === "50" &&
+    (positive
+      ? rootRadius === "50" && leafX === "75" && secondX === "125" &&
+        leafRadius === "25" && secondRadius === "25"
+      : rootRadius === "0" && leafX === "100" && secondX === "100" &&
+        leafRadius === "0" && secondRadius === "0"));
+`,
     patch:
       "diff --git a/src/pack/index.js b/src/pack/index.js\nindex 8b710b3..39c6f1d 100644\n--- a/src/pack/index.js\n+++ b/src/pack/index.js\n@@ -24,7 +24,7 @@ export default function() {\n       root.eachBefore(radiusLeaf(defaultRadius))\n           .eachAfter(packChildrenRandom(constantZero, 1, random))\n           .eachAfter(packChildrenRandom(padding, root.r / Math.min(dx, dy), random))\n-          .eachBefore(translateChild(Math.min(dx, dy) / (2 * root.r)));\n+          .eachBefore(translateChild(root.r === 0 ? 1 : Math.min(dx, dy) / (2 * root.r)));\n     }\n     return root;\n   }\n",
   },
@@ -251659,12 +252488,71 @@ const STUDIES_21: NpmStudy[] = [
     expected: 1,
     invariant: "childSelectorListsChildren",
     property:
-      'The graph contains `g`, `a`, `b` and the edge `a → b`. `putAInGroup`, `putBInGroup`, `takeAOut` and `takeBOut` use `node.move()` to move `a` and `b` into or out of `g`. Both counts start at zero as placeholders until the first move. After each of two moves, `childSelectorListsChildren` requires the number of children of `g` to equal the length of `cy.$("[^collapsed] > node")`.',
+      "The graph starts with nodes `g`, `a` and `b`, the edge `a → b` and both counts at zero. The model calls `node.move()` up to twice to put `a` or `b` in `g` or take either out. Each move queries `[^collapsed] > node` except `putAInGroupByNode`, which puts `a` in `g` and queries `node > node`. After each move, `childSelectorListsChildren` requires the match count to equal the number of direct children of `g`.",
     trace:
       "State 1: <Initial predicate>\n/\\ steps = 0\n/\\ childrenInGroup = 0\n/\\ childrenListed = 0\n\nState 2: <putAInGroup>\n/\\ steps = 1\n/\\ childrenInGroup = 1\n/\\ childrenListed = 3",
     states: 17,
-    model:
-      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "g" } },\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "ab", source: "a", target: "b" } },\n  ],\n});\nlet steps = 0;\nlet childrenInGroup = 0;\nlet childrenListed = 0;\n\nconst list = () => {\n  steps += 1;\n  childrenInGroup = cy.getElementById("g").children().length;\n  childrenListed = cy.$("[^collapsed] > node").length;\n};\n\nexport const putAInGroup = () => {\n  if (steps >= 2) return;\n  cy.getElementById("a").move({ parent: "g" });\n  list();\n};\n\nexport const putBInGroup = () => {\n  if (steps >= 2) return;\n  cy.getElementById("b").move({ parent: "g" });\n  list();\n};\n\nexport const takeAOut = () => {\n  if (steps >= 2) return;\n  cy.getElementById("a").move({ parent: null });\n  list();\n};\n\nexport const takeBOut = () => {\n  if (steps >= 2) return;\n  cy.getElementById("b").move({ parent: null });\n  list();\n};\n\nexport const childSelectorListsChildren = () => childrenListed === childrenInGroup;\n',
+    model: `import "node:path";
+
+const hostConsole = console;
+Object.defineProperty(globalThis, "console", {
+  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },
+  configurable: true,
+  writable: true,
+});
+const cytoscape = (await import("./module.js")).default;
+
+const cy = cytoscape({
+  headless: true,
+  elements: [
+    { data: { id: "g" } },
+    { data: { id: "a" } },
+    { data: { id: "b" } },
+    { data: { id: "ab", source: "a", target: "b" } },
+  ],
+});
+let steps = 0;
+let childrenInGroup = 0;
+let childrenListed = 0;
+
+const list = (selector: string) => {
+  steps += 1;
+  childrenInGroup = cy.getElementById("g").children().length;
+  childrenListed = cy.$(selector).length;
+};
+
+export const putAInGroup = () => {
+  if (steps >= 2) return;
+  cy.getElementById("a").move({ parent: "g" });
+  list("[^collapsed] > node");
+};
+
+export const putBInGroup = () => {
+  if (steps >= 2) return;
+  cy.getElementById("b").move({ parent: "g" });
+  list("[^collapsed] > node");
+};
+
+export const takeAOut = () => {
+  if (steps >= 2) return;
+  cy.getElementById("a").move({ parent: null });
+  list("[^collapsed] > node");
+};
+
+export const takeBOut = () => {
+  if (steps >= 2) return;
+  cy.getElementById("b").move({ parent: null });
+  list("[^collapsed] > node");
+};
+
+export const putAInGroupByNode = () => {
+  if (steps >= 2) return;
+  cy.getElementById("a").move({ parent: "g" });
+  list("node > node");
+};
+
+export const childSelectorListsChildren = () => childrenListed === childrenInGroup;
+`,
     patch:
       "diff --git a/src/selector/query-type-match.mjs b/src/selector/query-type-match.mjs\nindex 8f0377767..4654790d9 100644\n--- a/src/selector/query-type-match.mjs\n+++ b/src/selector/query-type-match.mjs\n@@ -11,6 +11,9 @@ export const match = [];\n  * @param ele The element to compare against\n */\n export const matches = (query, ele) => {\n+  // a missing parent, source or target is an empty collection, and it matches nothing\n+  if( ele.length === 0 ){ return false; }\n+\n   return query.checks.every( chk => match[chk.type](chk, ele) );\n };\n \n",
   },
@@ -255895,12 +256783,33 @@ const STUDIES_25: NpmStudy[] = [
     expected: 2,
     invariant: "fitsCounter",
     property:
-      "`threeDigitCount` and `twoDigitCount` format 100 and 99 under the same limit. `fitsCounter` checks the returned label length against two, regardless of which marker the formatter chooses.",
+      '`threeDigitCount` and `twoDigitCount` format 100 and 99 with `truncate: 2`. The documentation limits the whole label to two characters. The patch uses `".."` when the usual three dots would exceed that limit. For these two calls, `fitsCounter` checks for exactly two characters and expects `".."` for 100 and `"99"` for 99.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <threeDigitCount>\n/\\ tested = TRUE\n/\\ label = "..."\n/\\ result = 3\n/\\ expected = 2',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n/\\ result = 0\n/\\ expectedLabel = ""\n\nState 2: <threeDigitCount>\n/\\ tested = TRUE\n/\\ label = "..."\n/\\ result = 3\n/\\ expectedLabel = ".."',
     states: 3,
-    model:
-      'import { format } from "./module.js";\n\nlet tested = false;\nlet label = "";\nlet result = 0;\nlet expected = 0;\n\nexport const threeDigitCount = () => {\n  tested = true;\n  label = format(100, {truncate: 2});\n  result = label.length;\n  expected = 2;\n};\n\nexport const twoDigitCount = () => {\n  tested = true;\n  label = format(99, {truncate: 2});\n  result = label.length;\n  expected = 2;\n};\n\nexport const fitsCounter = () => !tested || result <= expected;\n',
+    model: `import { format } from "./module.js";
+
+let tested = false;
+let label = "";
+let result = 0;
+let expectedLabel = "";
+
+export const threeDigitCount = () => {
+  tested = true;
+  label = format(100, { truncate: 2 });
+  result = label.length;
+  expectedLabel = "..";
+};
+
+export const twoDigitCount = () => {
+  tested = true;
+  label = format(99, { truncate: 2 });
+  result = label.length;
+  expectedLabel = "99";
+};
+
+export const fitsCounter = () => !tested || (result === 2 && label === expectedLabel);
+`,
     patch:
       "diff --git a/src/utils/string.js b/src/utils/string.js\nindex 710c5df..11ff690 100644\n--- a/src/utils/string.js\n+++ b/src/utils/string.js\n@@ -55,6 +55,9 @@ export function format (value, options) {\n   const result = _format(value, options)\n   if (options && typeof options === 'object' && 'truncate' in options &&\n       result.length > options.truncate) {\n+    if (options.truncate < 3) {\n+      return '...'.substring(0, options.truncate)\n+    }\n     return result.substring(0, options.truncate - 3) + '...'\n   }\n   return result\n",
   },
@@ -259188,7 +260097,7 @@ const STUDIES_29: NpmStudy[] = [
     example:
       "A meeting starts in about two hours. The [locale contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) assigns `1` to the future and `-1` to the past. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/ta.xml#L3458-L3468) distinguishes the future hour ending from the past marker. The [Tamil formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts#L79-L103) used the correct direction for exact hours and for about one hour, but reversed it for about two hours.",
     cause:
-      "The plural `aboutXHours` entry stores the past phrase under `in` and the future phrase under `ago`. The patch swaps those two strings.",
+      "The plural `aboutXHours` entry stores the past phrase under `in` and the future phrase under `ago`. The patch swaps those two strings. The diff covers the source. Before submitting it, run `pnpm run locale-snapshots` in UTC and commit the [updated locale snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/index.ts#L59-L68).",
     action: "upcomingMeeting()",
     observation: "result",
     actual:
@@ -259197,12 +260106,36 @@ const STUDIES_29: NpmStudy[] = [
       "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021",
     invariant: "hourDirectionMatches",
     property:
-      "`upcomingMeeting` and `previousMeeting` ask for about two hours with opposite comparison signs. `hourDirectionMatches` checks the full Tamil phrase for the selected direction. The model stores complete strings as comma-separated UTF-16 code units.",
+      "`upcomingMeeting` and `previousMeeting` request the Tamil phrase for about two hours with comparisons `1` (future) and `-1` (past). The control `meetingInOneHour` keeps the future comparison and expects `சுமார் 1 மணி நேரத்தில்` for about one hour. `hourDirectionMatches` compares each complete phrase as comma-separated UTF-16 code units.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <upcomingMeeting>\n/\\ tested = TRUE\n/\\ result = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009"\n/\\ expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021"',
-    states: 3,
-    model:
-      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const upcomingMeeting = () => {\n  tested = true;\n  result = formatDistance("aboutXHours", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021";\n};\n\nexport const previousMeeting = () => {\n  tested = true;\n  result = formatDistance("aboutXHours", 2, { addSuffix: true, comparison: -1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009";\n};\n\nexport const hourDirectionMatches = () => !tested || result === expected;\n',
+    states: 4,
+    model: `import { formatDistance } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const upcomingMeeting = () => {
+  tested = true;
+  result = formatDistance("aboutXHours", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");
+  expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021";
+};
+
+export const previousMeeting = () => {
+  tested = true;
+  result = formatDistance("aboutXHours", 2, { addSuffix: true, comparison: -1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");
+  expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009";
+};
+
+export const meetingInOneHour = () => {
+  tested = true;
+  result = formatDistance("aboutXHours", 1, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");
+  expected = "2970,3009,2990,3006,2992,3021,32,49,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021";
+};
+
+export const hourDirectionMatches = () => !tested || result === expected;
+`,
     patch:
       'diff --git a/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\nindex 448eeb4..c45ff39 100644\n--- a/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\n@@ -84,8 +84,8 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n     },\n     other: {\n       default: "சுமார் {{count}} மணி நேரம்",\n-      in: "சுமார் {{count}} மணி நேரத்திற்கு முன்பு",\n-      ago: "சுமார் {{count}} மணி நேரத்தில்",\n+      in: "சுமார் {{count}} மணி நேரத்தில்",\n+      ago: "சுமார் {{count}} மணி நேரத்திற்கு முன்பு",\n     },\n   },\n \n',
   },
@@ -261981,12 +262914,36 @@ const STUDIES_33: NpmStudy[] = [
     expected: "2,4",
     invariant: "endsAtLastVertex",
     property:
-      "`threeEdges` and `twoEdges` sample different routes to `(2, 4)` at fraction 1. `endsAtLastVertex` checks both coordinates of the result.",
+      "At fraction `1`, `endsAtLastVertex` checks both coordinates returned by `polylinePointAt`. The routes in `threeEdges` and `twoEdges` both end at `(2, 4)`. The control `exactFractions` uses edges covering `1/4`, `1/2` and `1/4` of the route and expects `(5, 3)`.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeEdges>\n/\\ tested = TRUE\n/\\ result = "null"\n/\\ expected = "2,4"',
-    states: 2,
-    model:
-      'import { polylinePointAt } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const threeEdges = () => {\n  tested = true;\n  result = (() => { const p = polylinePointAt([[0, 0], [1, 0], [1, 4], [2, 4]], 1); return p === null ? "null" : p.x + "," + p.y; })();\n  expected = "2,4";\n};\n\nexport const twoEdges = () => {\n  tested = true;\n  result = (() => { const p = polylinePointAt([[0, 0], [2, 0], [2, 4]], 1); return p === null ? "null" : p.x + "," + p.y; })();\n  expected = "2,4";\n};\n\nexport const endsAtLastVertex = () => !tested || result === expected;\n',
+    states: 3,
+    model: `import { polylinePointAt } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const threeEdges = () => {
+  tested = true;
+  result = (() => { const p = polylinePointAt([[0, 0], [1, 0], [1, 4], [2, 4]], 1); return p === null ? "null" : p.x + "," + p.y; })();
+  expected = "2,4";
+};
+
+export const twoEdges = () => {
+  tested = true;
+  result = (() => { const p = polylinePointAt([[0, 0], [2, 0], [2, 4]], 1); return p === null ? "null" : p.x + "," + p.y; })();
+  expected = "2,4";
+};
+
+export const exactFractions = () => {
+  tested = true;
+  result = (() => { const p = polylinePointAt([[3, 1], [4, 1], [4, 3], [5, 3]], 1); return p === null ? "null" : p.x + "," + p.y; })();
+  expected = "5,3";
+};
+
+export const endsAtLastVertex = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/packages/g-math/src/segments.ts b/packages/g-math/src/segments.ts\nindex 13ff93d..b3cf0bf 100644\n--- a/packages/g-math/src/segments.ts\n+++ b/packages/g-math/src/segments.ts\n@@ -45,6 +45,10 @@ export function pointAtSegments(points: PointTuple[], t: number): Point | null {\n   if (t > 1 || t < 0 || points.length < 2) {\n     return null;\n   }\n+  if (t === 1) {\n+    const last = points[points.length - 1];\n+    return { x: last[0], y: last[1] };\n+  }\n   const { segments, totalLength } = analyzePoints(points);\n   // 多个点有可能重合\n   if (totalLength === 0) {\n",
   },
@@ -277100,12 +278057,36 @@ export const keepsEnglishFormats = () => !tested || result === expected;
     expected: "2,2,2",
     invariant: "cornersTouchSphere",
     property:
-      "`sphereInput` passes a sphere to `inscribedAABB`. `centerAndRadius` passes a different center and a radius as separate arguments. `cornersTouchSphere` checks the three side lengths against those of a cube whose diagonal equals the sphere's diameter.",
+      "`cornersTouchSphere` checks all three side lengths of the cube returned by `inscribedAABB`. Its diagonal must equal the sphere's diameter. `sphereInput` passes a sphere and expects `[2, 2, 2]`, while `centerAndRadius` passes separate arguments and expects `[4, 4, 4]`. The control `zeroRadius` checks the degenerate case where all three lengths must be zero.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sphereInput>\n/\\ tested = TRUE\n/\\ result = "2.4494897427831783,2.4494897427831783,2.4494897427831783"\n/\\ expected = "2,2,2"',
-    states: 3,
-    model:
-      'import { inscribedAABB, sphere } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sphereInput = () => {\n  tested = true;\n  result = String(inscribedAABB(sphere([0, 0, 0], Math.sqrt(3))).size);\n  expected = "2,2,2";\n};\n\nexport const centerAndRadius = () => {\n  tested = true;\n  result = String(inscribedAABB([4, 6, 8], 2 * Math.sqrt(3)).size);\n  expected = "4,4,4";\n};\n\nexport const cornersTouchSphere = () => !tested || result === expected;\n',
+    states: 4,
+    model: `import { inscribedAABB, sphere } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const sphereInput = () => {
+  tested = true;
+  result = String(inscribedAABB(sphere([0, 0, 0], Math.sqrt(3))).size);
+  expected = "2,2,2";
+};
+
+export const centerAndRadius = () => {
+  tested = true;
+  result = String(inscribedAABB([4, 6, 8], 2 * Math.sqrt(3)).size);
+  expected = "4,4,4";
+};
+
+export const zeroRadius = () => {
+  tested = true;
+  result = String(inscribedAABB(sphere([4, 6, 8], 0)).size);
+  expected = "0,0,0";
+};
+
+export const cornersTouchSphere = () => !tested || result === expected;
+`,
     patch:
       'diff --git a/packages/geom/src/aabb.ts b/packages/geom/src/aabb.ts\nindex 9321f42..78c7b5f 100644\n--- a/packages/geom/src/aabb.ts\n+++ b/packages/geom/src/aabb.ts\n@@ -1,5 +1,5 @@\n // SPDX-License-Identifier: Apache-2.0\n-import { SQRT2_2 } from "@thi.ng/math/api";\n+import { SQRT3 } from "@thi.ng/math/api";\n import { add3 } from "@thi.ng/vectors/add";\n import { ZERO3, type ReadonlyVec, type Vec } from "@thi.ng/vectors/api";\n import { maddN3 } from "@thi.ng/vectors/maddn";\n@@ -97,6 +97,6 @@ export function inscribedAABB(...args: any[]) {\n \t} else {\n \t\t[pos, r] = args;\n \t}\n-\tr *= SQRT2_2;\n+\tr /= SQRT3;\n \treturn aabb(subN3([], pos, r), r * 2);\n }\n',
   },
@@ -290800,19 +291781,45 @@ console.log(JSON.stringify({ matches: back.getDay() === 1 }));
     example:
       "The formatter writes `subota` for Saturday. The parser tested the English prefixes `Su`, `M`, `Tu`, `W`, `Th`, `F` and `Sa` in order. The first entry matched `subota` without regard to case. None matched `nedelja`.",
     cause:
-      "The parser used English weekday prefixes for Serbian names. The patch uses `ne`, `po`, `ut`, `sr`, `če` (or `ce`), `pe` and `su` in Sunday-first order. The narrow table uses `n`, `p`, `u`, `s`, `č`, `p` and `s`, so some initials still represent two days.",
+      "The parser used English weekday prefixes for Serbian names. The patch uses `ne`, `po`, `ut`, `sr`, `če` (or `ce`), `pe` and `su` in Sunday-first order. The narrow table uses `n`, `p`, `u`, `s`, `č`, `p` and `s`, so some initials still represent two days. The diff covers the source. Before submitting it, run `pnpm run locale-snapshots` in UTC and commit the [updated locale snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/index.ts#L59-L68).",
     action: "parseSaturday()",
     observation: "parsedDay",
     actual: 0,
     expected: 6,
     invariant: "readsSaturday",
     property:
-      "With `TZ=UTC`, `parseSaturday` formats a Saturday in the Serbian Latin locale with `EEEE` and parses the result with the same pattern. `readsSaturday` requires weekday `6` for Saturday.",
+      "In UTC, `parseSaturday` formats Saturday in Serbian Latin with `EEEE` and parses `subota` against `2000-01-01`. The expected date is `2000-01-01`. The control `parseSaturdayWithDate` uses `EEEE yyyy-MM-dd` and expects `subota 2023-01-07` to parse as `2023-01-07`. For both patterns, `readsSaturday` checks the full text, midnight UTC on the expected date and weekday index `6`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedDay = 0\n\nState 2: <parseSaturday>\n/\\ tested = TRUE\n/\\ text = "subota"\n/\\ parsedDay = 0',
-    states: 2,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { parse } from "./package/pkgs/core/src/parse/index.ts";\nimport { srLatn } from "./package/pkgs/core/src/locale/sr-Latn/index.ts";\n\nlet tested = false;\nlet text = "";\nlet parsedDay = 0;\n\nconst readWeekday = (pattern: string, day: number) => {\n  const reference = new Date(Date.UTC(2000, 0, 1, 12));\n  const date = new Date(Date.UTC(2023, 0, day, 12));\n  const written = format(date, pattern, { locale: srLatn });\n  const back = parse(written, pattern, reference, { locale: srLatn });\n  tested = true;\n  text = written;\n  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();\n};\n\nexport const parseSaturday = () => readWeekday("EEEE", 7);\n\nexport const readsSaturday = () => !tested || parsedDay === 6;',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ parsedDay = 0\n/\\ matchesDate = FALSE\n\nState 2: <parseSaturday>\n/\\ tested = TRUE\n/\\ text = "subota"\n/\\ parsedDay = 0\n/\\ matchesDate = FALSE',
+    states: 3,
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { parse } from "./package/pkgs/core/src/parse/index.ts";
+import { srLatn } from "./package/pkgs/core/src/locale/sr-Latn/index.ts";
+
+let tested = false;
+let text = "";
+let parsedDay = 0;
+let matchesDate = false;
+
+const readWeekday = (pattern: string, day: number, expectedText: string, expectedTime: number) => {
+  const reference = new Date(Date.UTC(2000, 0, 1, 12));
+  const date = new Date(Date.UTC(2023, 0, day, 12));
+  const written = format(date, pattern, { locale: srLatn });
+  const back = parse(written, pattern, reference, { locale: srLatn });
+  tested = true;
+  matchesDate = written === expectedText && back.getTime() === expectedTime;
+  text = written;
+  parsedDay = Number.isNaN(back.getTime()) ? -1 : back.getUTCDay();
+};
+
+export const parseSaturday = () =>
+  readWeekday("EEEE", 7, "subota", Date.UTC(2000, 0, 1));
+
+export const parseSaturdayWithDate = () =>
+  readWeekday("EEEE yyyy-MM-dd", 7, "subota 2023-01-07", Date.UTC(2023, 0, 7));
+
+export const readsSaturday = () => !tested || (parsedDay === 6 && matchesDate);
+`,
     patch:
       "diff --git a/pkgs/core/src/locale/sr-Latn/_lib/match/index.ts b/pkgs/core/src/locale/sr-Latn/_lib/match/index.ts\n--- a/pkgs/core/src/locale/sr-Latn/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/sr-Latn/_lib/match/index.ts\n@@ -69,4 +69,4 @@\n const parseDayPatterns = {\n-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,\n-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,\n+  narrow: [/^n/i, /^p/i, /^u/i, /^s/i, /^č/i, /^p/i, /^s/i] as const,\n+  any: [/^ne/i, /^po/i, /^ut/i, /^sr/i, /^(č|c)e/i, /^pe/i, /^su/i] as const,\n };\n",
   },
@@ -291497,19 +292504,47 @@ console.log(JSON.stringify({ matches }));
     example:
       "The full labels were `第一刻鐘`, `第二刻鐘`, `第三刻鐘` and `第四刻鐘`. The abbreviations ended in `刻` instead of `季`. Both `zh-CN` and `zh-HK` use `第一季` for the abbreviated name and `第一季度` for the full name. [Issue #2889](https://github.com/date-fns/date-fns/issues/2889) reports the same error, and [PR #2890](https://github.com/date-fns/date-fns/pull/2890) and [PR #3057](https://github.com/date-fns/date-fns/pull/3057) propose those names for `zh-TW`.",
     cause:
-      "The quarter table used the term for a quarter of an hour. The patch uses `第一季` through `第四季` for abbreviations and `第一季度` through `第四季度` for full names. The parser accepts the new names and keeps the old `刻` and `刻鐘` forms.",
+      "The quarter table used the term for a quarter of an hour. The patch uses `第一季` through `第四季` for abbreviations and `第一季度` through `第四季度` for full names. The parser accepts the new names and keeps the old `刻` and `刻鐘` forms. The diff covers the source. Before submitting it, run `pnpm run locale-snapshots` in UTC and commit the [updated locale snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/index.ts#L59-L68).",
     action: "formatQuarters()",
     observation: "quarterNames",
     actual: "7b2c 4e00 523b 9418 / 7b2c 56db 523b 9418",
     expected: "7b2c 4e00 5b63 5ea6 / 7b2c 56db 5b63 5ea6",
     invariant: "namesQuarters",
     property:
-      "`formatQuarters` formats dates in the first and fourth quarters with `QQQQ` in `zh-TW`. It stores the UTF-16 code units in hexadecimal so the model can represent the Chinese text. `namesQuarters` requires the codes for `第一季度` and `第四季度`.",
+      "For January and October in `zh-TW`, `formatQuarters` expects `QQQQ` to produce `第一季度` and `第四季度`. The control `formatNarrowQuarters` uses `QQQQQ` on the same dates and expects `1` and `4`. `namesQuarters` checks both complete labels in order as hexadecimal UTF-16 code units.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ quarterNames = ""\n\nState 2: <formatQuarters>\n/\\ tested = TRUE\n/\\ quarterNames = "7b2c 4e00 523b 9418 / 7b2c 56db 523b 9418"',
-    states: 2,
-    model:
-      'import { format } from "./package/pkgs/core/src/format/index.ts";\nimport { zhTW } from "./package/pkgs/core/src/locale/zh-TW/index.ts";\n\nlet tested = false;\nlet quarterNames = "";\n\nconst toCodePoints = (value: string) => {\n  let result = "";\n  for (let index = 0; index < value.length; index++) {\n    result += (index === 0 ? "" : " ") + value.charCodeAt(index).toString(16);\n  }\n  return result;\n};\n\nexport const formatQuarters = () => {\n  tested = true;\n  const first = format(new Date(Date.UTC(2023, 0, 15, 12)), "QQQQ", { locale: zhTW });\n  const fourth = format(new Date(Date.UTC(2023, 9, 15, 12)), "QQQQ", { locale: zhTW });\n  quarterNames = toCodePoints(first) + " / " + toCodePoints(fourth);\n};\n\nexport const namesQuarters = () => !tested || quarterNames === "7b2c 4e00 5b63 5ea6 / 7b2c 56db 5b63 5ea6";',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ quarterNames = ""\n/\\ expected = ""\n\nState 2: <formatQuarters>\n/\\ tested = TRUE\n/\\ quarterNames = "7b2c 4e00 523b 9418 / 7b2c 56db 523b 9418"\n/\\ expected = "7b2c 4e00 5b63 5ea6 / 7b2c 56db 5b63 5ea6"',
+    states: 3,
+    model: `import { format } from "./package/pkgs/core/src/format/index.ts";
+import { zhTW } from "./package/pkgs/core/src/locale/zh-TW/index.ts";
+
+let tested = false;
+let quarterNames = "";
+let expected = "";
+
+const toCodePoints = (value: string) => {
+  let result = "";
+  for (let index = 0; index < value.length; index++) {
+    result += (index === 0 ? "" : " ") + value.charCodeAt(index).toString(16);
+  }
+  return result;
+};
+
+const readQuarters = (pattern: string, labels: string) => {
+  expected = labels;
+  tested = true;
+  const first = format(new Date(Date.UTC(2023, 0, 15, 12)), pattern, { locale: zhTW });
+  const fourth = format(new Date(Date.UTC(2023, 9, 15, 12)), pattern, { locale: zhTW });
+  quarterNames = toCodePoints(first) + " / " + toCodePoints(fourth);
+};
+
+export const formatQuarters = () =>
+  readQuarters("QQQQ", "7b2c 4e00 5b63 5ea6 / 7b2c 56db 5b63 5ea6");
+
+export const formatNarrowQuarters = () => readQuarters("QQQQQ", "31 / 34");
+
+export const namesQuarters = () => !tested || quarterNames === expected;
+`,
     patch:
       'diff --git a/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts b/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts\nindex ce08d1680..d0af20186 100644\n--- a/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts\n+++ b/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts\n@@ -9,8 +9,8 @@ const eraValues = {\n \n const quarterValues = {\n   narrow: ["1", "2", "3", "4"] as const,\n-  abbreviated: ["第一刻", "第二刻", "第三刻", "第四刻"] as const,\n-  wide: ["第一刻鐘", "第二刻鐘", "第三刻鐘", "第四刻鐘"] as const,\n+  abbreviated: ["第一季", "第二季", "第三季", "第四季"] as const,\n+  wide: ["第一季度", "第二季度", "第三季度", "第四季度"] as const,\n };\n \n const monthValues = {\ndiff --git a/pkgs/core/src/locale/zh-TW/_lib/match/index.ts b/pkgs/core/src/locale/zh-TW/_lib/match/index.ts\nindex 1f7c214f8..f4cc8ad11 100644\n--- a/pkgs/core/src/locale/zh-TW/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/zh-TW/_lib/match/index.ts\n@@ -17,8 +17,8 @@ const parseEraPatterns = {\n \n const matchQuarterPatterns = {\n   narrow: /^[1234]/i,\n-  abbreviated: /^第[一二三四]刻/i,\n-  wide: /^第[一二三四]刻鐘/i,\n+  abbreviated: /^第[一二三四][季刻]/i,\n+  wide: /^第[一二三四](季度|刻鐘)/i,\n };\n const parseQuarterPatterns = {\n   any: [/(1|一)/i, /(2|二)/i, /(3|三)/i, /(4|四)/i] as const,\n',
   },
