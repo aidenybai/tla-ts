@@ -328525,4 +328525,35 @@ rmSync(base, { recursive: true, force: true })
            );
 `,
   },
+  {
+    name: "@brickkit/core",
+    version: "0.17.2",
+    slug: "brickkit-cron-skipped-hour",
+    file: "packages/core/src/schedules/cron.ts",
+    line: 238,
+    project: "Brick",
+    finder: "Chandraprakash-Darji",
+    title: "Brick ran only the first of several cron times in a skipped hour",
+    summary: "On the night the clocks go forward, `*/15 2 * * *` ran once instead of four times.",
+    example:
+      "A New York service schedules a job with `*/15 2 * * *`. On 8 March 2026 the clocks jump from 02:00 to 03:00. The [docs](https://github.com/get-brickkit/brick/blob/e0f69ecc709c94e5e46e6765b9a34e793023b666/www/content/docs/%28docs%29/schedules.mdx#L63) say that a skipped time runs once, shifted by the gap, so the job should run at 03:00, 03:15, 03:30 and 03:45. It ran at 03:00 and then not until the next night. A process that first started at 03:05 also missed a `30 2 * * *` run due at 03:30. [Upstream pull request #306](https://github.com/get-brickkit/brick/pull/306) fixes it.",
+    cause:
+      "`nextCron` searched from the wall-clock time of the last run. After the run at 03:00 that search began past 02:15, 02:30 and 02:45, although their shifted times were still to come. The patch searches from the skipped wall-clock time while the last run is inside the shifted hour.",
+    action: 'runAtTwo("0,30", true)',
+    observation: "runs",
+    actual: 1,
+    expected: 2,
+    invariant: "runsEveryDueTime",
+    property:
+      "The record calls `nextCron` in a loop for four expressions in the 02:00 hour, on the night of the clock change and on the next night. `runAtTwo` picks one of the eight results. `runsEveryDueTime` requires one run for each minute in the expression.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ runs = 0\n/\\ due = 0\n\nState 2: <runAtTwo("0,30",TRUE)>\n/\\ tested = TRUE\n/\\ runs = 1\n/\\ due = 2',
+    states: 4,
+    model:
+      'import { outputs } from "./outputs.ts";\n\ntype Minutes = "0" | "30" | "0,30" | "*/15";\n\nlet tested = false;\nlet runs = 0;\nlet due = 0;\n\nexport const runAtTwo = (minutes: Minutes, isClockChange: boolean) => {\n  const night = isClockChange ? outputs.clockChange : outputs.ordinary;\n  tested = true;\n  runs = night[minutes].runs;\n  due = night[minutes].due;\n};\n\nexport const runsEveryDueTime = () => !tested || runs === due;\n',
+    record:
+      'import { nextCron, parseCron } from "./package/packages/core/src/schedules/cron.ts";\n\nconst countRuns = (day) =>\n  Object.fromEntries(\n    ["0", "30", "0,30", "*/15"].map((minutes) => {\n      const cron = parseCron(`${minutes} 2 * * *`);\n      const end = new Date(Date.UTC(2026, 2, day, 16));\n      let at = nextCron(cron, new Date(Date.UTC(2026, 2, day, 5)), "America/New_York");\n      let runs = 0;\n      while (at < end) {\n        runs += 1;\n        at = nextCron(cron, at, "America/New_York");\n      }\n      return [minutes, { runs, due: cron.minutes.size }];\n    }),\n  );\n\nconsole.log(JSON.stringify({ clockChange: countRuns(8), ordinary: countRuns(9) }));\n',
+    patch:
+      'diff --git a/packages/core/src/schedules/cron.ts b/packages/core/src/schedules/cron.ts\nindex 9fc2179d..c2e56a0b 100644\n--- a/packages/core/src/schedules/cron.ts\n+++ b/packages/core/src/schedules/cron.ts\n@@ -234,8 +234,12 @@ export function nextCron(\n   timeZone = "UTC",\n ): Date | undefined {\n   const from = after.getTime();\n+  const second = Math.floor(from / 1000) * 1000;\n+  // Just after the clocks jump, times they skipped are still to come, shifted: go on from the skipped time.\n+  const unshifted = second + offsetAt(from - DAY_MS, timeZone);\n+  const isShifted = instantOf(unshifted, timeZone) === second;\n   // Whole seconds: the next one strictly after `from`.\n-  let wall = wallClock(from, timeZone) + 1000;\n+  let wall = (isShifted ? unshifted : wallClock(from, timeZone)) + 1000;\n   for (;;) {\n     const found = nextWall(cron, wall);\n     if (found === undefined) return undefined;\n',
+  },
 ];
