@@ -42,6 +42,7 @@ describe.concurrent("npm packages", () => {
     ["superjson-map.ts", 13],
     ["zod-parse.ts", 18],
     ["zustand-store.ts", 68],
+    ["zustand-stores.ts", 15],
     ["zustand-volume.ts", 23],
   ])("checks every state of %s", async (file, states) => {
     const result = await checkNpmFile(DIRECTORY, file);
@@ -56,6 +57,7 @@ describe.concurrent("npm packages", () => {
     ["path-to-regexp-slash.ts", ['visit("/users/ada/")'], "isPathCanonical"],
     ["semver-prerelease.ts", ['install("2.0.0-beta.1")'], "isEveryNewVersionAllowed"],
     ["zod-coerce-boolean.ts", ['readFlag("false")'], "isEnabledOnlyByTrue"],
+    ["zustand-equality.ts", ["turn(1)"], "isShown"],
     ["zustand-nested-state.ts", ['setColor("red")'], "isSizeKept"],
   ])("finds the steps that break %s, as Node does", async (file, steps, invariant) => {
     const result = await checkNpmFile(DIRECTORY, file);
@@ -102,6 +104,7 @@ describe.concurrent("npm packages", () => {
     ["uuid-ids.ts", 76],
     ["zod-order.ts", 30],
     ["zustand-ledger.ts", 58],
+    ["zustand-stores.ts", 59],
     ["zustand-volume.ts", 31],
   ])("proves every obligation of %s", async (file, obligations) => {
     expect(await proveNpmFile(file)).toContain(`[INFO]: All ${obligations} obligations proved.\n`);
@@ -125,6 +128,7 @@ describe.concurrent("npm packages", () => {
       "isEveryNewVersionAllowed'",
     ],
     ["uuid-time-order.ts", "createNext()", "isSortedByTime()", "isSortedByTime'"],
+    ["zustand-equality.ts", "turn(1)", "isShown()", "isShown'"],
   ])(
     "leaves the step that breaks %s unproved, as Node does",
     async (file, step, invariant, goal) => {

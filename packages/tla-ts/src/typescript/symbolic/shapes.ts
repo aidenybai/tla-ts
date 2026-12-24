@@ -115,11 +115,7 @@ export interface Scalar {
 }
 
 /** Lists the parts of a shape whose value TLA+ writes as the program does. */
-export const listScalars = (
-  shape: Shape,
-  term: string,
-  keys: readonly string[] = [],
-): Scalar[] => {
+export const listScalars = (shape: Shape, term: string, keys: readonly string[] = []): Scalar[] => {
   if (shape.kind === "record") {
     return shape.fields.flatMap((field) =>
       listScalars(field.shape, `${term}.${field.name}`, [...keys, field.name]),
