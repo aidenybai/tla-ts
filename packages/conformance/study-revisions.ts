@@ -112,15 +112,38 @@ export const STUDY_REVISIONS = new Map<string, StudyRevision>([
       changes: {
         file: "packages/core/src/util/misc/vectors.ts",
         patch: `diff --git a/packages/core/src/util/misc/vectors.ts b/packages/core/src/util/misc/vectors.ts
+index 1f2c89e..84e8420 100644
 --- a/packages/core/src/util/misc/vectors.ts
 +++ b/packages/core/src/util/misc/vectors.ts
-@@ -96,5 +96,6 @@
+@@ -96,5 +96,28 @@
    const AxB = crossProduct(a, b);
    const AxT = crossProduct(a, t);
    const BxT = crossProduct(b, t);
 -  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);
 +  if (AxB >= 0) return AxT >= 0 && BxT <= 0;
-+  return (t.x !== 0 || t.y !== 0) && (AxT >= 0 || BxT <= 0);
++  if (!(AxT <= 0 && BxT >= 0)) return true;
++
++  // A cross product can round to zero just outside the sector. Compare
++  // the signed components in lowest terms only on a possible boundary.
++  const onRay = (v: Point) => {
++    if (Math.sign(t.x) !== Math.sign(v.x) || Math.sign(t.y) !== Math.sign(v.y))
++      return false;
++    if (v.x === 0 || v.y === 0) return true;
++    const divisor = (p: Point) => {
++      let x = Math.abs(p.x);
++      let y = Math.abs(p.y);
++      while (y) [x, y] = [y, x % y];
++      return x;
++    };
++    const d = divisor(t);
++    const e = divisor(v);
++    const x = t.x / d;
++    const y = t.y / d;
++    return (
++      Number.isFinite(x) && Number.isFinite(y) && x === v.x / e && y === v.y / e
++    );
++  };
++  return (AxT === 0 && onRay(a)) || (BxT === 0 && onRay(b));
  };
 `,
       },

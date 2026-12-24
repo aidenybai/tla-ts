@@ -255519,30 +255519,52 @@ const STUDIES_24: NpmStudy[] = [
     example:
       "A drawing tool uses unit vectors to mark the edges of a 270° sector. Move the cursor along the starting ray to the right of the center. The [angle test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.ts#L85-L99) accepts the cursor at one unit and rejects it at two. The [upstream tests](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.spec.ts#L19-L64) cover both endpoints and vectors of different lengths.",
     cause:
-      "The equality check accepts a vector on a boundary ray only if its length matches the boundary vector's length. For angles over 180°, the cross product test then excludes the smaller sector and both boundary rays. The patch includes nonzero vectors on either ray. It keeps the zero vector outside a reflex angle.\n\nThe patch below targets `ce64f45`. Fabric moved the [angle test at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/util/misc/vectors.ts#L96-L100) to `packages/core/src/util/misc/vectors.ts`.",
+      "The test first compares both coordinates. A vector twice as long as the boundary vector fails that check. For a sector wider than 180°, the next test excludes both boundary rays along with the smaller sector.\n\nSimply including every zero cross product admits points just outside the sector. For a possible boundary, the patch divides each vector’s coordinates by their greatest common divisor. The signed pairs match when the vectors point in the same direction. The zero vector stays outside.\n\nThe check assumes the cross product identifies the sector as wider than 180° and the reduced coordinates fit in finite numbers. Rounding can still exclude interior points near a boundary.\n\nThe patch below targets `ce64f45`. Fabric moved the [angle test at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/util/misc/vectors.ts#L96-L100) to `packages/core/src/util/misc/vectors.ts`.",
     action: "longerVector()",
     observation: "result",
     actual: "false",
     expected: "true",
     invariant: "includesStartingRay",
     property:
-      "`longerVector` and `unitVector` test points two units and one unit along the initial ray. `includesStartingRay` requires both to be included.",
+      "The starting ray includes both the one-unit and two-unit vectors. The third test checks a point just outside a different sector. Its cross product is −1, but the two products round to the same number. The point must stay outside.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <longerVector>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
-    states: 2,
+    states: 3,
     model:
-      'import { createVector, isBetweenVectors } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (length: number) => {\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: length, y: 0 });\n  const a = createVector(origin, { x: 1, y: 0 });\n  const b = createVector(origin, { x: 0, y: -1 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "true";\n};\n\nexport const longerVector = () => check(2);\nexport const unitVector = () => check(1);\nexport const includesStartingRay = () => !tested || result === expected;\n',
+      'import { createVector, isBetweenVectors } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (length: number) => {\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: length, y: 0 });\n  const a = createVector(origin, { x: 1, y: 0 });\n  const b = createVector(origin, { x: 0, y: -1 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "true";\n};\n\nexport const longerVector = () => check(2);\nexport const unitVector = () => check(1);\n\nexport const outsideSector = () => {\n  const n = 134217728;\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: n, y: n - 1 });\n  const a = createVector(origin, { x: n + 1, y: n });\n  const b = createVector(origin, { x: 1, y: 0 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "false";\n};\n\nexport const includesStartingRay = () => !tested || result === expected;\n',
     patch: `diff --git a/src/util/misc/vectors.ts b/src/util/misc/vectors.ts
-index b0ed47e..d85d239 100644
+index b0ed47e..ca93eb3 100644
 --- a/src/util/misc/vectors.ts
 +++ b/src/util/misc/vectors.ts
-@@ -96,5 +96,6 @@ export const isBetweenVectors = (t: Point, a: Point, b: Point): boolean => {
+@@ -96,5 +96,28 @@
    const AxB = crossProduct(a, b),
      AxT = crossProduct(a, t),
      BxT = crossProduct(b, t);
 -  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);
 +  if (AxB >= 0) return AxT >= 0 && BxT <= 0;
-+  return (t.x !== 0 || t.y !== 0) && (AxT >= 0 || BxT <= 0);
++  if (!(AxT <= 0 && BxT >= 0)) return true;
++
++  // A cross product can round to zero just outside the sector. Compare
++  // the signed components in lowest terms only on a possible boundary.
++  const onRay = (v: Point) => {
++    if (Math.sign(t.x) !== Math.sign(v.x) || Math.sign(t.y) !== Math.sign(v.y))
++      return false;
++    if (v.x === 0 || v.y === 0) return true;
++    const divisor = (p: Point) => {
++      let x = Math.abs(p.x);
++      let y = Math.abs(p.y);
++      while (y) [x, y] = [y, x % y];
++      return x;
++    };
++    const d = divisor(t);
++    const e = divisor(v);
++    const x = t.x / d;
++    const y = t.y / d;
++    return (
++      Number.isFinite(x) && Number.isFinite(y) && x === v.x / e && y === v.y / e
++    );
++  };
++  return (AxT === 0 && onRay(a)) || (BxT === 0 && onRay(b));
  };
 `,
   },
