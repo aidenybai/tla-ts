@@ -6258,8 +6258,12 @@ export const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): 
 };
 
 const isEmptyLikeTlc = (charges: ChargeTable, value: Value) => {
+  const sets = setTrace.sets;
+  sets?.push(value);
   charges.chargeIsEmpty(value);
-  return isEmptySet(value);
+  const isEmpty = isEmptySet(value);
+  sets?.pop();
+  return isEmpty;
 };
 
 const hasChargedEmptySet = (charges: ChargeTable, sets: Value[]) => {
