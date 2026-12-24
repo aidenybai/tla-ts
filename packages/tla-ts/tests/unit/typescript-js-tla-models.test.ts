@@ -5057,7 +5057,11 @@ export const small = () => count < 2;
     const imports = `import { createOrder, getDefault, getTotal, isFull, note, type Order } from "./library.ts";`;
     const exploreTogether = (source: string, imported = library) =>
       exploreInNode(imported.replaceAll("export ", "") + source, "spec.ts");
-    const checkImporting = (source: string, mode: "native" | "lowered" | "raw", imported = library) => {
+    const checkImporting = (
+      source: string,
+      mode: "native" | "lowered" | "raw",
+      imported = library,
+    ) => {
       writeFileSync(join(directory, "library.ts"), imported);
       return checkModel(imports + source, path, mode);
     };
@@ -5118,7 +5122,9 @@ export const small = () => count < 2;
       `;
       expect((await checkImporting(limited, "native")).status).toBe("success");
       expect((await exploreTogether(limited, replacing)).status).toBe("invariant-violation");
-      expect((await checkImporting(limited, "native", replacing)).status).toBe("invariant-violation");
+      expect((await checkImporting(limited, "native", replacing)).status).toBe(
+        "invariant-violation",
+      );
     });
 
     it("runs no built-in method natively that a module replaces", async () => {
@@ -5224,7 +5230,11 @@ export const small = () => count < 2;
     });
 
     it.each([
-      ["a found item that is read from the start of the list", "ELSE LIndex(v, i)", "ELSE v.elems[1]"],
+      [
+        "a found item that is read from the start of the list",
+        "ELSE LIndex(v, i)",
+        "ELSE v.elems[1]",
+      ],
       ["a search that gives the first index", "LBail ELSE IntV(i - 1)", "LBail ELSE IntV(0)"],
       ["an index that gives the first item", "v.elems[i.value.i + 1]", "v.elems[1]"],
     ])("tells %s", async (_name, from, to) => {
@@ -5287,7 +5297,11 @@ export const small = () => count < 2;
 
     it.each([
       ["a complement that only negates", "NumBitwiseNOT(v.value)", "NumUnaryMinus(v.value)"],
-      ["operands that change places", "NumberOperation(a.value, op, b.value)", "NumberOperation(b.value, op, a.value)"],
+      [
+        "operands that change places",
+        "NumberOperation(a.value, op, b.value)",
+        "NumberOperation(b.value, op, a.value)",
+      ],
     ])("tells %s", async (_name, from, to) => {
       const result = await checkModel(source, "spec.ts", "native", [from, to]);
       expect(result.message).toContain("differs from JS.tla's");
@@ -5344,11 +5358,7 @@ export const small = () => count < 2;
     it.each([
       ["a shift that takes the last item", "v |-> Head(c.elems)]", "v |-> c.elems[Len(c.elems)]]"],
       ["a splice that keeps the item", "SubSeq(@, 1, k) \\o SubSeq(args", "@ \\o SubSeq(args"],
-      [
-        "a Set that keeps a number twice",
-        '(m = "addOwned" /\\ LIsPrimitive(a))',
-        "FALSE",
-      ],
+      ["a Set that keeps a number twice", '(m = "addOwned" /\\ LIsPrimitive(a))', "FALSE"],
     ])("tells %s", async (_name, from, to) => {
       const result = await checkModel(source, "spec.ts", "native", [from, to]);
       expect(result.message).toContain("differs from JS.tla's");
@@ -5410,8 +5420,16 @@ export const small = () => count < 2;
     });
 
     it.each([
-      ["a string that adds a separator", "Str(ConcatMap(parts, PrimitiveToUnits))", "Str(<<44>> \\o ConcatMap(parts, PrimitiveToUnits))"],
-      ["a number turned round", "LPlus(v) == IF LNumber(v) THEN v", "LPlus(v) == IF LNumber(v) THEN Num(NumUnaryMinus(v.value))"],
+      [
+        "a string that adds a separator",
+        "Str(ConcatMap(parts, PrimitiveToUnits))",
+        "Str(<<44>> \\o ConcatMap(parts, PrimitiveToUnits))",
+      ],
+      [
+        "a number turned round",
+        "LPlus(v) == IF LNumber(v) THEN v",
+        "LPlus(v) == IF LNumber(v) THEN Num(NumUnaryMinus(v.value))",
+      ],
     ])("tells %s", async (_name, from, to) => {
       const result = await checkModel(source, "spec.ts", "native", [from, to]);
       expect(result.message).toContain("differs from JS.tla's");
@@ -5548,7 +5566,10 @@ export const small = () => count < 2;
     });
 
     it("tells a minimum that gives the maximum", async () => {
-      const result = await checkModel(source, "spec.ts", "native", ['IF m = "min"', 'IF m # "min"']);
+      const result = await checkModel(source, "spec.ts", "native", [
+        'IF m = "min"',
+        'IF m # "min"',
+      ]);
       expect(result.message).toContain("differs from JS.tla's");
     });
   });

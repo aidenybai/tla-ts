@@ -323,8 +323,8 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     ((ts.isIdentifier(node) &&
       (chosen.has(node.text) ||
         ((functions.has(node.text) || imported.has(node.text)) && !isCalled(node)))) ||
-    ts.isClassLike(node) ||
-    (forEachChild(node, isReading) ?? false));
+      ts.isClassLike(node) ||
+      (forEachChild(node, isReading) ?? false));
   const names = new Set(bindings.map((binding) => binding.name));
   const primitives = new Set<string>();
   const isPrimitive = (node: ts.Expression): boolean =>
@@ -365,9 +365,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
         : ts.isBinaryExpression(node) && PASSING_OPERATORS.has(node.operatorToken.kind)
           ? isSharing(node.left) || isSharing(node.right)
           : ts.isPropertyAccessExpression(node)
-            ? node.name.text !== "length" &&
-              node.name.text !== "size" &&
-              isSharing(node.expression)
+            ? node.name.text !== "length" && node.name.text !== "size" && isSharing(node.expression)
             : ts.isArrayLiteralExpression(node)
               ? node.elements.some(isSharing)
               : ts.isObjectLiteralExpression(node)

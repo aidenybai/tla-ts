@@ -670,11 +670,7 @@ const filterStaticBlocks = (
   );
 };
 
-const getLoweredSteps = (
-  names: string[],
-  isModule: boolean,
-  loweredText = LOWERED_DEFINITIONS,
-) => {
+const getLoweredSteps = (names: string[], isModule: boolean, loweredText = LOWERED_DEFINITIONS) => {
   const reset = (environment: string) =>
     `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
   const runEnv = isModule ? "ModelRawEnv" : "ModelEnv";
