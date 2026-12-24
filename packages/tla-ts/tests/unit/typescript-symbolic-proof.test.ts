@@ -524,6 +524,10 @@ catch (error) {
     `return Object.is(-0, -(+0)) && !Object.is(0, -0) && 1 / -0 === -Infinity && [NaN].includes(NaN) && [NaN].indexOf(NaN) === -1;`,
   ],
   [
+    "reads the host's navigator",
+    `return navigator.userAgent.startsWith("Node.js/") && typeof navigator.language === "string" && navigator.missing === undefined;`,
+  ],
+  [
     "splits text",
     `return "a,b".split(",").length === 2 && "abc".slice(1) === "bc" && "Ab".toLowerCase() === "ab" && "ab"[1] === "b" && "ab".length === 2;`,
   ],

@@ -1,4 +1,5 @@
 import { getPresent } from "../../get-present";
+import { getLiveHostNavigator } from "../host-env";
 import { getApplication } from "../proof-values";
 import {
   createUnknownTest,
@@ -1110,6 +1111,9 @@ export const createGlobals = (
   });
   heap.bindHost(hostProcess, process);
   heap.defineHidden(globals, "process", hostProcess);
+  const hostNavigator = heap.createPlain(Object.entries(getLiveHostNavigator()));
+  heap.bindHost(hostNavigator, navigator);
+  heap.defineHidden(globals, "navigator", hostNavigator);
 
   const createArguments = (
     args: readonly JsValue[],
