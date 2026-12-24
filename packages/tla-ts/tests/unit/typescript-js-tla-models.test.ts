@@ -6743,6 +6743,134 @@ export const small = () => count < 2;
     });
   });
 
+  describe("moves the old state's parts into a reducer's result natively, as Node runs the same module", () => {
+    const CART = `
+      interface Item { id: number; count: number }
+      interface Cart { items: Item[]; coupon: string; step: "cart" | "paid" }
+      type Action = { type: "add"; id: number } | { type: "remove"; id: number } | { type: "coupon"; code: string } | { type: "pay" };
+      let cart: Cart = { items: [], coupon: "", step: "cart" };
+      const reduce = (current: Cart, action: Action): Cart => {
+        switch (action.type) {
+          case "add": {
+            const found = current.items.find((item) => item.id === action.id);
+            if (found === undefined) return { ...current, items: [...current.items, { id: action.id, count: 1 }] };
+            if (found.count >= 2) return current;
+            return {
+              ...current,
+              items: current.items.map((item) => {
+                if (item.id !== action.id) return item;
+                return { ...item, count: item.count + 1 };
+              }),
+            };
+          }
+          case "remove":
+            return { ...current, items: current.items.filter((item) => item.id !== action.id) };
+          case "coupon":
+            return { ...current, coupon: action.code };
+          default: {
+            const next: Cart = { ...current, step: "paid" };
+            return current.items.length === 0 ? current : next;
+          }
+        }
+      };
+      export const add = (id: 1 | 2) => {
+        cart = reduce(cart, { type: "add", id });
+      };
+      export const remove = (id: 1 | 2) => {
+        cart = reduce(cart, { type: "remove", id });
+      };
+      export const coupon = (code: "A" | "") => {
+        cart = reduce(cart, { type: "coupon", code });
+      };
+      export const pay = () => {
+        cart = reduce(cart, { type: "pay" });
+      };
+      export const isBounded = () => cart.items.every((item) => item.count <= 2);
+    `;
+    const BOARD = `
+      interface Card { votes: number }
+      interface Board { cards: Card[]; names: Record<string, Card>; turn: number }
+      let board: Board = { cards: [{ votes: 0 }], names: {}, turn: 0 };
+      const reduceCards = (cards: Card[], card: Card) => (cards.length < 2 ? [...cards, card] : cards);
+      const reduceNames = (names: Record<string, Card>, name: string) => ({
+        ...names,
+        [name]: { votes: ((names[name]?.votes ?? 0) + 1) % 2 },
+      });
+      const reduce = (current: Board, name: string, votes: number): Board => ({
+        cards: reduceCards(current.cards, { votes }),
+        names: reduceNames(current.names, name),
+        turn: (current.turn + 1) % 2,
+      });
+      export const play = (name: "a" | "b", votes: 0 | 1) => {
+        const next = reduce(board, name, votes);
+        if (next.turn === 0 && votes === 1) return;
+        board = next;
+      };
+      export const isBounded = () => board.cards.length <= 2;
+    `;
+    const GAME = `
+      interface Game { rows: { score: number }[]; last: number }
+      let game: Game = { rows: [{ score: 0 }], last: 0 };
+      const advance = (current: Game): Game => {
+        const next = { ...current };
+        next.rows[0].score = (next.rows[0].score + 1) % 3;
+        next.last = current.rows[0].score;
+        return next;
+      };
+      export const play = () => {
+        game = advance(game);
+      };
+      export const isSeen = () => game.last === game.rows[0].score;
+    `;
+    const SAVED = `
+      interface State { cards: { votes: number }[]; turn: number }
+      let state: State = { cards: [{ votes: 0 }], turn: 0 };
+      let saved: State[] = [];
+      const reduce = (current: State): State => ({ ...current, turn: 1 });
+      export const save = (isKept: boolean) => {
+        const next = reduce(state);
+        if (isKept) state = next;
+        else if (saved.length === 0) saved.push(next);
+      };
+      export const vote = () => {
+        state.cards[0].votes = 1;
+      };
+      export const isShared = () => saved.length === 0 || saved[0].cards[0] === state.cards[0];
+    `;
+
+    it.each([
+      ["a cart", CART, ["add(id)", "remove(id)", "coupon(code)", "pay"]],
+      ["reducers that call reducers", BOARD, ["play(name, votes)"]],
+      ["a reducer that writes into its copy", GAME, []],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("tells a moved state that loses its parts", async () => {
+      const result = await checkModel(CART, "spec.ts", "native", [
+        "IF o.keys = <<>> THEN a\n",
+        "IF o.keys = <<>> THEN o\n",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("stops where the result is stored in one branch and kept elsewhere in another", async () => {
+      expect((await checkModel(SAVED)).message).toContain(
+        "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      );
+    });
+  });
+
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
     const source = `
       const bits = (x: number, bit: number): number =>
