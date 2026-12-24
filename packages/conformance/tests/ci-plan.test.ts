@@ -83,6 +83,9 @@ describe("npm CI plans", () => {
     "packages/conformance/tests/bug-models.test.ts",
     "packages/conformance/tests/npm-corpus.test.ts",
     "packages/conformance/tests/npm-report.test.ts",
+    "packages/conformance/scripts/study-revision.ts",
+    "packages/conformance/study-revisions.ts",
+    "packages/conformance/npm-entries/entry-ajv-esm-require.ts",
     "packages/conformance/npm-entries/entry-basic-ftp.mjs",
     "packages/conformance/featured-studies/effect.json",
   ])("checks %s without rechecking unrelated TLA recordings", (path) => {
@@ -304,6 +307,22 @@ describe("npm CI plans", () => {
       expect(plan.get("tlapm-shards")).toBe("[0,1]");
     },
   );
+
+  it("reruns conformance but no reference tool when the harness's packages change", () => {
+    const plan = getPlan(["packages/conformance/package.json"]);
+    expect(plan.get("test-jobs")).toContain("--shard=2/2");
+    expectFullConformance(plan);
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
+  it("runs the unit tests without conformance when their Vitest config changes", () => {
+    const plan = getPlan(["packages/conformance/vite.config.ts"]);
+    expect(plan.get("test-jobs")).toContain("--shard=2/2");
+    expect(plan.get("conformance-shards")).toBe("[]");
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
 
   it("checks the website and both recording directories when a study and recordings change", () => {
     const plan = getPlan([

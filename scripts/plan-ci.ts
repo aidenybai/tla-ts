@@ -29,6 +29,8 @@ const NPM_TOOL_PATHS = new Set([
   "packages/conformance/scripts/check-npm-studies.ts",
   "packages/conformance/scripts/generate-bug-models.ts",
   "packages/conformance/scripts/npm-study.ts",
+  "packages/conformance/scripts/study-revision.ts",
+  "packages/conformance/study-revisions.ts",
   "packages/conformance/tests/bug-models.test.ts",
   "packages/conformance/tests/npm-corpus.test.ts",
   "packages/conformance/tests/npm-report.test.ts",
@@ -143,7 +145,7 @@ const getChangedPaths = (base: string | undefined) => {
 
 const isNpmTool = (path: string) =>
   NPM_TOOL_PATHS.has(path) ||
-  (path.startsWith("packages/conformance/npm-entries/") && path.endsWith(".mjs")) ||
+  (path.startsWith("packages/conformance/npm-entries/") && !path.endsWith(".md")) ||
   (path.startsWith("packages/conformance/featured-studies/") && path.endsWith(".json"));
 
 const isBugModel = (path: string) => /^packages\/website\/bug-models\/[^/]+\.json$/.test(path);
@@ -179,7 +181,10 @@ const getEffects = (path: string): Effects => {
     RECORDING_SCRIPT.test(path)
   )
     return { isTesting: true, isConforming: false, isRecording: false };
-  if (path === TLA_TS_BASELINE) return { isTesting: true, isConforming: true, isRecording: false };
+  if (path === "packages/conformance/vite.config.ts")
+    return { isTesting: true, isConforming: false, isRecording: false };
+  if (path === TLA_TS_BASELINE || path === "packages/conformance/package.json")
+    return { isTesting: true, isConforming: true, isRecording: false };
   if (path.startsWith("packages/conformance/") || path === "scripts/plan-ci.ts")
     return { isTesting: true, isConforming: true, isRecording: true };
   return { isTesting: true, isConforming: true, isRecording: false };
