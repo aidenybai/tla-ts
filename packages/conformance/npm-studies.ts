@@ -281674,11 +281674,12 @@ const STUDIES_63: NpmStudy[] = [
     file: "ranges/min-version.js",
     line: 10,
     project: "semver",
+    finder: "spokodev",
     title: "minVersion skipped the prereleases a range allows",
     summary:
       '`minVersion(">1.2.3", { includePrerelease: true })` returned `1.2.4`. The range also allows `1.2.4-0`, which is lower.',
     example:
-      'The README says `minVersion` returns the lowest version that can match the range. `satisfies("1.2.4-0", ">1.2.3", { includePrerelease: true })` returns `true`, so `1.2.4` is not the lowest. The same gap affects `*` with `includePrerelease`, which returned `0.0.0` instead of `0.0.0-0`. It also affects `>=0.0.0-alpha <1.0.0`, which returned `0.0.0` instead of `0.0.0-alpha`.',
+      'The README says `minVersion` returns the lowest version that can match the range. `satisfies("1.2.4-0", ">1.2.3", { includePrerelease: true })` returns `true`, so `1.2.4` is not the lowest. The same gap affects `*` with `includePrerelease`, which returned `0.0.0` instead of `0.0.0-0`. It also affects `>=0.0.0-alpha <1.0.0`, which returned `0.0.0` instead of `0.0.0-alpha`. [The first upstream pull request](https://github.com/npm/node-semver/pull/890) describes the same failure.',
     cause:
       '`minVersion` tried `0.0.0` before `0.0.0-0`, and moved a `>1.2.3` bound straight to `1.2.4`. The patch tries the prerelease first. It falls back to the release when the range doesn\'t allow prereleases, so `minVersion(">1.2.3")` still returns `1.2.4`.',
     action: "findMinimum()",
@@ -281799,11 +281800,12 @@ index 09a65aa..5aa9221 100644
     file: "ranges/outside.js",
     line: 55,
     project: "semver",
+    finder: "Prafyl",
     title: "A range with one exact version broke gtr and ltr",
     summary:
       '`gtr("2.0.0", "1.0.0 - 1.0.0")` returned `false`, although `2.0.0` is greater than every version in the range.',
     example:
-      'The README says `gtr` returns `true` if the version is greater than all the versions possible in the range. The range `1.0.0 - 1.0.0` allows only `1.0.0`. `ltr` has the same fault: `ltr("0.5.0", "<=1.0.0 >=1.0.0")` returned `false`. A redundant bound breaks it the other way. `gtr("1.5.0", ">1.0.0 >=2.0.0 <3.0.0")` returned `true` for a version below the range.',
+      'The README says `gtr` returns `true` if the version is greater than all the versions possible in the range. The range `1.0.0 - 1.0.0` allows only `1.0.0`. `ltr` has the same fault: `ltr("0.5.0", "<=1.0.0 >=1.0.0")` returned `false`. A redundant bound breaks it the other way. `gtr("1.5.0", ">1.0.0 >=2.0.0 <3.0.0")` returned `true` for a version below the range. [The first upstream report](https://github.com/npm/node-semver/issues/904) describes the same failure.',
     cause:
       "`outside` kept the comparator with the highest version and the one with the lowest version. When two comparators share a version, it kept only the first and never saw the upper bound. The patch checks every comparator. A version is above a set only if the set has an upper bound. The version must also be past every lower bound.",
     action: "compareToRange()",
@@ -281924,11 +281926,12 @@ index ca74421..4219dee 100644
     file: "classes/comparator.js",
     line: 85,
     project: "semver",
+    finder: "nestharus",
     title: "An empty range overlapped with every version",
     summary:
       '`intersects("<0.0.0", "*")` returned `true`. No version is below `0.0.0`, so the two ranges share nothing.',
     example:
-      "`intersects` returns `true` if two ranges have a version in common. It already returned `false` for `<0.0.0` against `>=0.0.0`, which allows the same versions as `*`. Only the wildcard gave the wrong answer.",
+      "`intersects` returns `true` if two ranges have a version in common. It already returned `false` for `<0.0.0` against `>=0.0.0`, which allows the same versions as `*`. Only the wildcard gave the wrong answer. [The first upstream report](https://github.com/npm/node-semver/issues/909) describes the same failure.",
     cause:
       "`Comparator.intersects` returned `true` for `*` before it reached the check for `<0.0.0`. The patch moves the wildcard check below it. It covers only `<0.0.0`. Other ranges that match nothing, such as `>1.0.0 <1.0.1`, still intersect `*`.",
     action: "compareRanges()",
@@ -282013,11 +282016,12 @@ index 647c1f0..1ceba9d 100644
     file: "ranges/simplify.js",
     line: 12,
     project: "semver",
+    finder: "ibondarenko1",
     title: "simplifyRange reordered the array you passed to it",
     summary:
       "`simplifyRange(versions, range)` sorted `versions` in place, so the caller's list came back in a different order.",
     example:
-      'With `versions` set to `["2.0.0", "1.0.0", "1.5.0"]`, one call to `simplifyRange(versions, "1.0.0 || 1.5.0")` left it as `["1.0.0", "1.5.0", "2.0.0"]`. A frozen array throws a `TypeError`. The README documents a return value and no change to the input. `semver.sort` is the function documented to sort in place.',
+      'With `versions` set to `["2.0.0", "1.0.0", "1.5.0"]`, one call to `simplifyRange(versions, "1.0.0 || 1.5.0")` left it as `["1.0.0", "1.5.0", "2.0.0"]`. A frozen array throws a `TypeError`. The README documents a return value and no change to the input. `semver.sort` is the function documented to sort in place. [The first upstream pull request](https://github.com/npm/node-semver/pull/960) describes the same failure.',
     cause: "`simplifyRange` called `versions.sort` on the argument. The patch sorts a copy.",
     action: "simplify()",
     observation: "order",
@@ -282079,11 +282083,12 @@ index 262732e..e48301e 100644
     file: "src/utils.js",
     line: 24,
     project: "Day.js",
+    finder: "yfwmaniish",
     title: "The month difference to an invalid date was zero",
     summary:
       '`dayjs("nope").diff("2024-01-31", "month")` returned `0`, so an invalid date looked like the same month.',
     example:
-      "For the same two dates, `diff` returns `NaN` in days, hours and milliseconds. Months, quarters and years returned `0`. Code that checks a difference with `Number.isNaN` therefore missed the invalid date in those three units.",
+      "For the same two dates, `diff` returns `NaN` in days, hours and milliseconds. Months, quarters and years returned `0`. Code that checks a difference with `Number.isNaN` therefore missed the invalid date in those three units. [The first upstream report](https://github.com/iamkun/dayjs/issues/3186) describes the same failure.",
     cause:
       "`monthDiff` ended with `|| 0` to turn `-0` into `0`, and that also turned `NaN` into `0`. The patch replaces only a zero result, so `NaN` reaches the caller.",
     action: "compareDates()",
@@ -282157,11 +282162,12 @@ index 324bc5e..68481d3 100644
     file: "src/index.js",
     line: 72,
     project: "Day.js",
+    finder: "benj-dobs",
     title: "Half a second was read as five milliseconds",
     summary:
       '`dayjs("2020-01-01T00:00:00.5")` set the milliseconds to `5`. Half a second is `500`.',
     example:
-      'ISO 8601 reads the digits after the point as a decimal fraction, so `.5` and `.500` are the same time. `new Date("2020-01-01T00:00:00.5")` gives `500`, and so does Day.js when the text ends in `Z`. Without the `Z`, `.5` became `5` and `.12` became `12`.',
+      'ISO 8601 reads the digits after the point as a decimal fraction, so `.5` and `.500` are the same time. `new Date("2020-01-01T00:00:00.5")` gives `500`, and so does Day.js when the text ends in `Z`. Without the `Z`, `.5` became `5` and `.12` became `12`. [The first upstream report](https://github.com/iamkun/dayjs/issues/1923) describes the same failure.',
     cause:
       "`parseDate` passed the first three digits to the `Date` constructor as a whole number of milliseconds. The patch pads short fractions with zeros on the right first.",
     action: "readFraction()",
@@ -282414,11 +282420,12 @@ index e6e2a83..90e51e0 100644
     file: "src/stringify/stringifyString.ts",
     line: 248,
     project: "yaml",
+    finder: "Bolt4243",
     title: "A string that starts with a space didn't parse back",
     summary:
       "`stringify` wrote a string with spaces at the start in a form that `parse` read back with fewer spaces.",
     example:
-      "Take the lines `a` and `b` with two spaces before each. The output was a block with the header `|1-`. The `1` tells a parser that each line has one space of indentation, but `stringify` added none. `parse` then removed one real space from each line. The same string inside an object came back unchanged.",
+      "Take the lines `a` and `b` with two spaces before each. The output was a block with the header `|1-`. The `1` tells a parser that each line has one space of indentation, but `stringify` added none. `parse` then removed one real space from each line. The same string inside an object came back unchanged. [The first upstream report](https://github.com/eemeli/yaml/issues/692) describes the same failure.",
     cause:
       "At the root, `blockString` wrote an indentation indicator of `1` without indenting the lines. The patch indents the block by two spaces and writes `2`, which is what it already does inside an object. One upstream test expected the old output, which doesn't parse back to its input. The patch corrects it.",
     action: "roundTrip()",
@@ -282557,11 +282564,12 @@ index a75aad5..40dd9ed 100644
     file: "src/stringify/foldFlowLines.ts",
     line: 124,
     project: "yaml",
+    finder: "KyleAMathews",
     title: "A narrow line width wrote the word undefined into a string",
     summary:
       "`stringify` with `lineWidth: 20` put the word `undefined` in a nested string. `parse` then returned it as part of the value.",
     example:
-      'Put `"Dear Ada,\\nyour order shipped"` five objects deep and call `stringify` with `{ collectionStyle: "flow", lineWidth: 20 }`. `parse` returned `Dear Ada,\\nyour order shippeundefined order shipped`. Double quoted text in block style needs ten levels at the same width. In 400,000 random cases, widths of 30 and more were safe with the default `minContentWidth`.',
+      'Put `"Dear Ada,\\nyour order shipped"` five objects deep and call `stringify` with `{ collectionStyle: "flow", lineWidth: 20 }`. `parse` returned `Dear Ada,\\nyour order shippeundefined order shipped`. Double quoted text in block style needs ten levels at the same width. In 400,000 random cases, widths of 30 and more were safe with the default `minContentWidth`. [The first upstream report](https://github.com/eemeli/yaml/issues/743) describes the same failure.',
     cause:
       "When a word is too long for the line, `foldFlowLines` folds right before it. With a narrow width it could pick a position at or before the last fold. It then read a character before the start of the text, which is `undefined`. The patch leaves the string on one line when no later fold position exists. It also keeps folds out of escape sequences.",
     action: "roundTrip()",
@@ -282682,11 +282690,12 @@ index b173464..b1d7476 100644
     file: "src/stringify/stringifyString.ts",
     line: 126,
     project: "yaml",
+    finder: "KyleAMathews",
     title: "A line with one space gained a backslash",
     summary:
       "A double quoted string with a line that holds only a space came back with a `\\` on that line.",
     example:
-      '`stringify({ note: "Dear Ada: your order has shipped.\\n \\nThanks for waiting." }, { blockQuote: false })` wrote a string that `parse` reads differently. The space on the second line was gone and a backslash took its place. The same happens by default to strings inside a flow collection.',
+      '`stringify({ note: "Dear Ada: your order has shipped.\\n \\nThanks for waiting." }, { blockQuote: false })` wrote a string that `parse` reads differently. The space on the second line was gone and a backslash took its place. The same happens by default to strings inside a flow collection. [The first upstream report](https://github.com/eemeli/yaml/issues/743) describes the same failure.',
     cause:
       "`doubleQuotedString` escapes a space after a newline, and also a space before a newline. A single space between two newlines got both escapes, `\\\\ `, which reads as one backslash. The patch adds the first escape only when no newline follows the space.",
     action: "roundTrip()",
@@ -283194,6 +283203,7 @@ index f821948..f603450 100644
     file: "lib/vocabularies/code.ts",
     line: 61,
     project: "Ajv",
+    finder: "maximilliangrand",
     title: "A required property named toString was never missing",
     summary:
       '`{ required: ["toString"] }` accepted `{}`, because every JavaScript object inherits a `toString` method.',
@@ -283347,6 +283357,7 @@ index 92cdd5b0..f66ab243 100644
     file: "lib/compile/codegen/scope.ts",
     line: 204,
     project: "Ajv",
+    finder: "cjscheller",
     title: "Standalone ES modules crashed on require",
     summary:
       "With `code: { esm: true }`, Ajv generated an ES module that calls `require`. Node threw `ReferenceError` when it loaded the file.",
@@ -283775,6 +283786,7 @@ index 4b1c13e7..d10e32a6 100644
     file: "library/src/actions/multipleOf/multipleOf.ts",
     line: 159,
     project: "Valibot",
+    finder: "esdmr",
     title: "multipleOf rejected 0.3 as a multiple of 0.1",
     summary:
       "`multipleOf(0.1)` rejected `0.3`, and `multipleOf(0.01)` rejected `3`. A price field with two decimals fails for ordinary amounts.",
@@ -283877,6 +283889,7 @@ index 9d543a89..da9eab7a 100644
     file: "library/src/schemas/record/record.ts",
     line: 217,
     project: "Valibot",
+    finder: "yslpn",
     title: "A trimmed key replaced the prototype of a record",
     summary:
       '`record(pipe(string(), trim()), any())` turned the key `" __proto__ "` into `__proto__` and set the prototype of its output.',
@@ -283966,11 +283979,12 @@ index 19d4a3ac..99ee2f3a 100644
     file: "library/src/schemas/object/object.ts",
     line: 110,
     project: "Valibot",
+    finder: "mahirhir",
     title: "An optional field named toString rejected an empty object",
     summary:
       '`object({ toString: optional(string(), "none") })` rejected `{}` instead of using the default.',
     example:
-      "The input has no `toString` of its own, so the default applies. Valibot found the method that every object inherits and reported that it expected a string but received a function. The same happens with `constructor` and `valueOf`. [The upstream report](https://github.com/open-circle/valibot/issues/1625) shows it with `constructor`.",
+      "The input has no `toString` of its own, so the default applies. Valibot found the method that every object inherits and reported that it expected a string but received a function. The same happens with `constructor` and `valueOf`. [The upstream report](https://github.com/open-circle/valibot/issues/1625) describes the same failure.",
     cause:
       "The object schemas used `key in input`, which also finds members of `Object.prototype`. The patch ignores those members unless the input defines its own. Getters on a class still count as input. It changes all eight object schemas.",
     action: "parseEmpty()",
@@ -284353,10 +284367,11 @@ index ec844534..5fe427b1 100644
     file: "src/Tokenizer.ts",
     line: 1381,
     project: "marked",
+    finder: "tats-u",
     title: "Italic text lost its style around a bold word",
     summary: "`*Quoted **bold**quoted*` printed the outer asterisks instead of italic text.",
     example:
-      "CommonMark gives `<em>Quoted <strong>bold</strong>quoted</em>`. marked returned `*Quoted <strong>bold</strong>quoted*`. It happens when a letter follows the closing `**` directly.",
+      "CommonMark gives `<em>Quoted <strong>bold</strong>quoted</em>`. marked returned `*Quoted <strong>bold</strong>quoted*`. It happens when a letter follows the closing `**` directly. [The first upstream report](https://github.com/markedjs/marked/issues/4438) describes the same failure.",
     cause:
       "CommonMark has a rule against pairing two runs of asterisks whose lengths add up to a multiple of three. marked applied it between the outer `*` and the inner `**`, although the inner `**` already had a partner. The patch skips the rule for a closer that matches the nearest open run. On 379,114 generated inputs, it fixed 52 results and broke none against commonmark.js.",
     action: "renderItalic()",
@@ -284445,6 +284460,7 @@ index 8556bed7..4376d615 100644
     file: "src/Lexer.ts",
     line: 647,
     project: "marked",
+    finder: "pmwoz",
     title: "An email address lost its first underscore",
     summary:
       "`_designer@example.com` linked to `designer@example.com`, which is a different address.",
@@ -284558,6 +284574,7 @@ index 29b104f0..d2b9c5a6 100644
     file: "src/Lexer.ts",
     line: 604,
     project: "marked",
+    finder: "mdabydeen",
     title: "An escaped underscore was cut from an email link",
     summary: "`\\_john@example.com` linked to `john@example.com`, which is a different address.",
     example:
@@ -284660,6 +284677,7 @@ index 8556bed7..06150bc3 100644
     file: "src/rules.ts",
     line: 688,
     project: "marked",
+    finder: "ChitkulLakshya",
     title: "A domain that GitHub rejects became a link",
     summary:
       "marked turned `www.foo_bar.com` into a link, although GitHub Flavored Markdown doesn't allow an underscore there.",
@@ -284745,6 +284763,7 @@ index 4c49fbc5..b5a2b003 100644
     file: "src/Tokenizer.ts",
     line: 748,
     project: "marked",
+    finder: "eureka618",
     title: "A paragraph after HTML in a list stayed inside the list",
     summary:
       "Text after an open `<div>` in a list item became part of the item, although it isn't indented.",
@@ -284932,11 +284951,12 @@ index 4c49fbc5..a5bc8d1b 100644
     file: "src/Tokenizer.ts",
     line: 1196,
     project: "marked",
+    finder: "veyalla",
     title: "A code span with a backtick joined two links into one",
     summary:
       "Two links next to each other became one. The text of the first link was a code span that holds a backtick.",
     example:
-      "The first link text is a backtick inside a code span with two backticks on each side. The second link text is an escaped backtick. CommonMark gives a link to `a.test` and a link to `b.test`. marked returned one link to `b.test`, and `https://a.test/` appeared inside its text.",
+      "The first link text is a backtick inside a code span with two backticks on each side. The second link text is an escaped backtick. CommonMark gives a link to `a.test` and a link to `b.test`. marked returned one link to `b.test`, and `https://a.test/` appeared inside its text. [The first upstream report](https://github.com/markedjs/marked/issues/4176) describes the same failure.",
     cause:
       "The pattern for link text paired backtick runs of different lengths. It therefore read past the end of the first link. A code span closes only at a run of the same length. The patch uses that rule to find the end of the link text. [An open pull request](https://github.com/markedjs/marked/pull/4433) has the same fix.",
     action: "renderLinks()",
