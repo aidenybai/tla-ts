@@ -98,7 +98,7 @@ LObjectPut(o, keys, values) ==
   ELSE LObjectPut(LPut(o, Head(keys), Head(values)), Tail(keys), Tail(values))
 LObject(keys, values) ==
   IF Len(keys) # Len(values) \/ \E i \in DOMAIN values : values[i].type = "bail" THEN LBail
-  ELSE LObjectPut(LEmptyObject, keys, values)
+  ELSE LObjectPut([type |-> "lobject", keys |-> <<>>, vals |-> <<>>], keys, values)
 RECURSIVE LCopyKeys(_, _, _)
 LCopyKeys(o, a, keys) == IF keys = <<>> THEN o ELSE LCopyKeys(LPut(o, Head(keys), LOwn(a.vals[Head(keys)])), a, Tail(keys))
 RECURSIVE LCopyKeysOwned(_, _, _)
