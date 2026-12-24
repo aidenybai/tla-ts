@@ -3092,6 +3092,13 @@ const planModel = (
       return `LET e${index + 1} == Get(s, Intrinsic(s, "GlobalObject"), Str(${getUnitsOf(instance.thrown)}))\n         ${thrown} == ThrowValue(s, Val(e${index + 1}))\n     IN IF ~IsAbrupt(e${index + 1}) /\\ Val(e${index + 1}) # Undefined THEN IF ${isStrict ? "TRUE" : `IsFault(${thrown}, {${documented.join(", ")}})`} THEN {[fault |-> [text |-> ${thrownText}(${thrown}), shown |-> ${JSON.stringify(`${shown} throws: `)} \\o ${thrownText}(${thrown}), call |-> [function |-> ${JSON.stringify(shown)}, arguments |-> ${chosen.length === 0 ? "<<>>" : chosen.join(" \\o ")}]]]} ELSE {}\n     ELSE `;
     })
     .join("")}{}`;
+  const initialSet = [
+    // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
+    thrownInstances.length === 0
+      ? "InitialSet == ApplyTo(InitialStates, InitialState)"
+      : 'InitialOutcomes == ApplyTo(InitialStates, InitialState)\nConstructedFaults == {o \\in InitialOutcomes : "fault" \\in DOMAIN o}\nInitialSet == InitialOutcomes \\ ConstructedFaults',
+    `Init == ${variable} \\in InitialSet${idleInit}`,
+  ];
   const initialSteps = [
     `InitialEnd(s) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {StepEnd(s)}`,
     `InitialChoice(a) ==\n  LET s0 == a[1]${choose
@@ -3105,11 +3112,7 @@ const planModel = (
         : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      runs == ModelLoads(g.s)`
     }\n  IN UNION {ApplyTo(InitialEnd, s) : s \\in runs}`,
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
-    // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
-    thrownInstances.length === 0
-      ? "InitialSet == ApplyTo(InitialStates, InitialState)"
-      : 'InitialOutcomes == ApplyTo(InitialStates, InitialState)\nConstructedFaults == {o \\in InitialOutcomes : "fault" \\in DOMAIN o}\nInitialSet == InitialOutcomes \\ ConstructedFaults',
-    `Init == ${variable} \\in InitialSet${idleInit}`,
+    ...initialSet,
   ];
   const mounts = [...today.components].map((name) => {
     const definition = definitions.get(name);
@@ -3192,7 +3195,7 @@ const planModel = (
           "ASSUME ModuleRuns",
         ]
       : lowered !== undefined
-        ? [...loweredInitialSteps, ...initialSteps.slice(2)]
+        ? [...loweredInitialSteps, ...initialSet]
         : isMounting
           ? [
               ...resolvedInitialSteps.slice(0, -1),
