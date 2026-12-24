@@ -28,14 +28,17 @@ import {
   countShapeMembers,
   createShapes,
   isConstantShape,
+  listScalars,
   Overflow,
   type Origin,
+  type Scalar,
   type Shape,
 } from "./shapes";
 import { createSnapshots } from "./snapshots";
 import {
   Choice,
   createDataProperty,
+  isPrimitive,
   isSame,
   isSameProperty,
   JsObject,
@@ -89,6 +92,13 @@ interface ProgramFunction {
   value: JsObject;
   parameters: (Parameter & { type: ts.Type })[];
   isBoolean: boolean;
+}
+
+/** A variable that no invariant reads, and a part of the state that may always equal it. */
+interface Link {
+  cell: PartCell;
+  place: Place;
+  scalar: Scalar;
 }
 
 interface News {
@@ -191,6 +201,14 @@ const joinPaths = (
   );
 };
 
+const getInvariantText = (paths: readonly Path[]) =>
+  formatValue(
+    joinPaths(paths, (outcome) =>
+      outcome === undefined ? FALSE : getBoolean(getTruth(outcome.result)),
+    ),
+    2,
+  );
+
 const createExplorer = (entry: ts.SourceFile) => {
   let decisions: Decision[] | undefined;
   let position = 0;
@@ -220,6 +238,13 @@ const createExplorer = (entry: ts.SourceFile) => {
     return decisions[position++].isTaken !== test.isNegated;
   };
 
+  const isKnownTrue = (test: JsValue) =>
+    test === true ||
+    (test instanceof Symbolic &&
+      decisions?.some(
+        (decision) => decision.key === test.key && decision.isTaken !== test.isNegated,
+      ) === true);
+
   const explore = (run: () => Outcome): Path[] => {
     const paths: Path[] = [];
     decisions = [];
@@ -244,7 +269,7 @@ const createExplorer = (entry: ts.SourceFile) => {
     return paths;
   };
 
-  return { decide, explore };
+  return { decide, explore, isKnownTrue };
 };
 
 const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | undefined => {
@@ -627,37 +652,48 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return joined === undefined ? changes : joinChanges(changes, opened);
     };
 
+    const openPlaces = (news?: News) => {
+      const opened: Opened[] = [];
+      for (const place of places) {
+        const choices: Choice[] = [];
+        const shape = place === news?.place ? news.shape : place.shape;
+        const value = shapes.open(shape, place.name, getOrigin(place.cell), choices);
+        opened.push({ cell: place.cell, value, choices });
+        if (place.cell.kind !== "joint") {
+          writeCell(place.cell, value);
+          continue;
+        }
+        for (const [index, cell] of parts.entries()) {
+          const part = new Choice(() => snapshots.copyValue(getPart(value, index)));
+          opened.push({ cell, value: part, choices: [part] });
+          writeCell(cell, part);
+        }
+      }
+      return opened;
+    };
+
+    const callFunction = (programFunction: ProgramFunction) =>
+      heap.call(
+        programFunction.value,
+        undefined,
+        programFunction.parameters.map((parameter, index) =>
+          heap.resolve(
+            openParameter(
+              parameter.type,
+              parameter.name,
+              { owner: programFunction.value, path: `argument ${index}` },
+              programFunction.node,
+            ),
+          ),
+        ),
+      );
+
     const run = (programFunction: ProgramFunction, news?: News) =>
       explorer.explore(() => {
-        const opened: Opened[] = [];
         heap.node = programFunction.node;
         try {
-          for (const place of places) {
-            const choices: Choice[] = [];
-            const shape = place === news?.place ? news.shape : place.shape;
-            const value = shapes.open(shape, place.name, getOrigin(place.cell), choices);
-            opened.push({ cell: place.cell, value, choices });
-            if (place.cell.kind !== "joint") {
-              writeCell(place.cell, value);
-              continue;
-            }
-            for (const [index, cell] of parts.entries()) {
-              const part = new Choice(() => snapshots.copyValue(getPart(value, index)));
-              opened.push({ cell, value: part, choices: [part] });
-              writeCell(cell, part);
-            }
-          }
-          const args = programFunction.parameters.map((parameter, index) =>
-            heap.resolve(
-              openParameter(
-                parameter.type,
-                parameter.name,
-                { owner: programFunction.value, path: `argument ${index}` },
-                programFunction.node,
-              ),
-            ),
-          );
-          const result = heap.call(programFunction.value, undefined, args);
+          const opened = openPlaces(news);
+          const result = callFunction(programFunction);
           if (programFunction.isBoolean)
             return { result: heap.test(getTruth(result)), changes: getChanges(opened) };
           return { result, changes: getChanges(opened) };
@@ -668,6 +704,70 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           heap.restore();
         }
       });
+
+    const readScalar = (link: Link) =>
+      link.scalar.keys.reduce<JsValue>(
+        (value, key) => (value instanceof JsObject ? heap.get(value, key) : undefined),
+        heap.resolve(readCell(link.place.cell)),
+      );
+
+    const isLinkHeld = (link: Link) => {
+      const left = heap.resolve(readCell(link.cell));
+      const right = readScalar(link);
+      if (isSame(left, right)) return true;
+      const isComparable = [left, right].every(
+        (value) => value instanceof Symbolic || isPrimitive(value),
+      );
+      return isComparable && explorer.isKnownTrue(heap.equals(left, right));
+    };
+
+    const isLinkKept = (link: Link) =>
+      isLinkHeld(link) &&
+      functions.every((programFunction) => {
+        if (programFunction.isBoolean) return true;
+        let isKept = true;
+        explorer.explore(() => {
+          heap.node = programFunction.node;
+          try {
+            openPlaces();
+            writeCell(link.cell, readScalar(link));
+            callFunction(programFunction);
+            if (!isLinkHeld(link)) isKept = false;
+          } catch (error) {
+            if (!(error instanceof Thrown)) throw error;
+            isKept = false;
+          } finally {
+            heap.restore();
+          }
+          return undefined;
+        });
+        return isKept;
+      });
+
+    const findLinks = (runs: ReadonlyMap<ProgramFunction, readonly Path[]>) => {
+      const read = [...runs].flatMap(([programFunction, paths]) =>
+        programFunction.isBoolean ? [getInvariantText(paths)] : [],
+      );
+      const isRead = (place: Place) => read.some((text) => mentions(text, place.name));
+      const links = new Map<Place, string>();
+      for (const place of places) {
+        const cell = place.cell;
+        if (cell.kind === "joint" || isRead(place)) continue;
+        if (listScalars(place.shape, place.name).every((scalar) => scalar.keys.length > 0)) continue;
+        const scalar = places
+          .filter(isRead)
+          .flatMap((other) =>
+            listScalars(other.shape, other.name).map((innerScalar) => ({
+              cell,
+              place: other,
+              scalar: innerScalar,
+            })),
+          )
+          .find(isLinkKept)?.scalar;
+        if (scalar !== undefined) links.set(place, scalar.term);
+      }
+      return links;
+    };
 
     const widenPlaces = (paths: readonly Path[]) => {
       const news: News[] = [];
@@ -730,7 +830,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
     const runs = runAll();
-    return isStale ? undefined : { runs, places, parts, shapes, findPlace, readCell };
+    const links = findLinks(runs);
+    return isStale ? undefined : { runs, places, parts, links, shapes, findPlace, readCell };
   };
 
   const proof = (() => {
@@ -795,10 +896,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           programFunction.node,
         );
       }
-      const holds = joinPaths(paths, (outcome) =>
-        outcome === undefined ? FALSE : getBoolean(getTruth(outcome.result)),
-      );
-      const body = formatValue(holds, 2);
+      const body = getInvariantText(paths);
       const invariant = createOperator(programFunction, body);
       invariants.push(invariant);
       invariantDefinitions.push({
@@ -831,7 +929,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       name: getModuleName(fileName),
       variables: variables.map((place) => ({
         name: place.name,
-        domain: shapes.getDomain(place.shape),
+        domain: proof.links.has(place)
+          ? `{${proof.links.get(place)}}`
+          : shapes.getDomain(place.shape),
         init: `${place.name} = ${shapes.getTerm(place.shape, proof.readCell(place.cell), "", getOrigin(place.cell)).text}`,
       })),
       definitions: [],
