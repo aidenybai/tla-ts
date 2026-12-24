@@ -361,21 +361,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   });
 
   describe("takes a check that leaves a RegExp's lastIndex as it was as one that changes nothing", () => {
-    const getSource = (check: string) => `
+    const getSource = (read: string) => `
       const words = /[a-z]+/g;
       let text = "";
       export const setText = (value: "one two" | "three") => {
         text = value;
       };
-      const read = () => ${check};
+      const read = () => ${read};
       export const isRead = () => read() !== "none";
     `;
 
     it.each(['text.replace(words, "x")', '(words.test(text), (words.lastIndex = 0), "read")'])(
       "agrees with Node on %s",
-      async (check) => {
-        expectCounts(await checkModel(getSource(check))).toEqual(["success", 3, 7]);
-        expectCounts(await checkModel(getSource(check), "spec.ts", "raw")).toEqual([
+      async (read) => {
+        expectCounts(await checkModel(getSource(read))).toEqual(["success", 3, 7]);
+        expectCounts(await checkModel(getSource(read), "spec.ts", "raw")).toEqual([
           "success",
           3,
           7,
