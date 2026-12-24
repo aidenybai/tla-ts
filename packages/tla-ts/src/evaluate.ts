@@ -3674,7 +3674,7 @@ const getSetCost = (
   return node !== undefined ||
     hasSetCosts(coverage, sets) ||
     (domain !== undefined && isCostedSet(coverage, domain))
-    ? { node, charges: coverage }
+    ? { node, charges: coverage, isConverted: false }
     : undefined;
 };
 
@@ -4539,7 +4539,9 @@ const compileCoveredBuiltin = (
         return set;
       }
       // TLC's SetEnumValue#cup builds its result without a cost model, but the sets inside keep theirs.
-      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
+      return markStreamedSet(
+        createUnion(union.base, { node, charges: coverage, isConverted: false }),
+      );
     };
   }
   if (isSetOperator(builtin.name) && args.length === 2) {

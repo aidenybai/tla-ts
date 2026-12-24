@@ -22678,6 +22678,74 @@ Next == /\\ x = 0
     expect(lines?.[0]).toEqual(["line 4, col 9 to line 4, col 51 of module M: 1"]);
   });
 
+  it.each([
+    [
+      "= compares",
+      "SPECIFICATION Spec",
+      "[b : [a : {1}] \\ {}]",
+      "y = y /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 1",
+        "|line 4, col 22 to line 4, col 41 of module M: 1:2",
+        "||line 4, col 27 to line 4, col 40 of module M: 1",
+        "|||line 4, col 27 to line 4, col 35 of module M: 1:5",
+        "||||line 4, col 28 to line 4, col 34 of module M: 1:10",
+        "|||line 4, col 39 to line 4, col 40 of module M: 1",
+      ],
+    ],
+    [
+      "= compares with a converted union in it",
+      "SPECIFICATION Spec",
+      "[b : UNION {[a : {1}]}]",
+      "y = y /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:2",
+        "||line 4, col 27 to line 4, col 43 of module M: 1",
+        "|||line 4, col 33 to line 4, col 43 of module M: 1:15",
+        "||||line 4, col 34 to line 4, col 42 of module M: 1:5",
+        "|||||line 4, col 35 to line 4, col 41 of module M: 1:10",
+      ],
+    ],
+    [
+      "Cardinality sizes",
+      "SPECIFICATION Spec",
+      "[b : [a : {1}] \\ {}]",
+      "Cardinality(y) = 1 /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 1",
+        "|line 4, col 22 to line 4, col 41 of module M: 1:2",
+        "||line 4, col 27 to line 4, col 40 of module M: 1",
+        "|||line 4, col 27 to line 4, col 35 of module M: 1:4",
+        "||||line 4, col 28 to line 4, col 34 of module M: 1:8",
+        "|||line 4, col 39 to line 4, col 40 of module M: 1",
+      ],
+    ],
+    [
+      "a liveness check compares",
+      "SPECIFICATION Spec\nPROPERTY Prop",
+      "[b : [a : {1}] \\ {}]",
+      "x' = 0",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 1",
+        "|line 4, col 22 to line 4, col 41 of module M: 1:2",
+        "||line 4, col 27 to line 4, col 40 of module M: 1",
+        "|||line 4, col 27 to line 4, col 35 of module M: 1:5",
+        "||||line 4, col 28 to line 4, col 34 of module M: 1:10",
+        "|||line 4, col 39 to line 4, col 40 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the emptiness checks of a set of records that %s after a fingerprint converted it",
+    async (_title, config, set, step, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLES x, y\nInit == x = 0 /\\ y = ${set}\nNext == ${step} /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nProp == []<>(x = 0)\n====`,
+        config,
+      );
+      expect(lines?.at(0)).toEqual(expected);
+    },
+  );
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",
