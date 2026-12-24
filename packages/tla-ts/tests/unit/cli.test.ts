@@ -3563,7 +3563,7 @@ describe("the CLI checks a spec with one state on each of millions of levels in 
     writeFileSync(join(directory, "Chain.cfg"), "INIT Init\nNEXT Next\n");
     const result = spawnSync(
       process.execPath,
-      ["--max-old-space-size=32", DIST_CLI, "-deadlock", "-workers", "1", "Chain.tla"],
+      ["--max-old-space-size=24", DIST_CLI, "-deadlock", "-workers", "1", "Chain.tla"],
       { cwd: directory, encoding: "utf8" },
     );
     rmSync(directory, { recursive: true });
