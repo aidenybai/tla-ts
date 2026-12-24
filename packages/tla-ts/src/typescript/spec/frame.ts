@@ -28,6 +28,7 @@ import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { hasIdentifier, readStepGuards, type StepGuard } from "./guards";
 import { getOuterParts } from "./locals";
+import { createStateWrites } from "./state-writes";
 import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
@@ -969,10 +970,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       )
     : [];
   const changed = new Set<ts.Symbol>();
-  const findChanged = (node: ts.Node): void => {
-    const written = getWritten(node);
-    if (written !== undefined && ts.findAncestor(node, isFunctionLike) !== undefined) {
-      for (const root of getWrittenRoots(written)) {
+  const findWrites = createStateWrites(getSymbol, getWritten);
+  const findChanged = (node: ts.Node, isInFunction: boolean): void => {
+    if (isInFunction) {
+      const written = getWritten(node);
+      const roots = written === undefined ? [] : getWrittenRoots(written);
+      const owners = findWrites(node).map((owner) => owner.name);
+      for (const root of [...roots, ...owners]) {
         const found =
           isIdentifier(root) && (isService || declaredNames.has(root.text))
             ? getSymbol(root)
@@ -984,10 +988,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         if (symbol !== undefined && isLiteralObject(symbol)) changed.add(symbol);
       }
     }
-    ts.forEachChild(node, findChanged);
+    ts.forEachChild(node, (child) => findChanged(child, isInFunction || isFunctionLike(node)));
   };
-  findChanged(sourceFile);
-  for (const serviceFile of serviceFiles) findChanged(serviceFile);
+  findChanged(sourceFile, false);
+  for (const serviceFile of serviceFiles) findChanged(serviceFile, false);
   const isValueVariable = (node: ts.Node | undefined): node is ts.VariableDeclaration => {
     if (node === undefined || !isVariableDeclaration(node)) return false;
     const initializer = node.initializer === undefined ? undefined : skipCasts(node.initializer);
@@ -1105,6 +1109,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               isIdentifier(candidate) && isStateReference(candidate, new Set()),
           );
     if (root !== undefined) return root;
+    const owner = findWrites(node)
+      .map((found) => found.name)
+      .filter(isIdentifier)
+      .find((name) => isStateReference(name, new Set()));
+    if (owner !== undefined) return owner;
     if (isCallExpression(node)) {
       const callee = node.expression;
       const calleeName = isIdentifier(callee)
