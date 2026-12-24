@@ -11,5 +11,5 @@ export default () => {
   if (hasPreparedRuntime) options.push("--no-clean");
   execFileSync("pnpm", ["exec", "vp", "pack", ...options], { cwd, stdio: "ignore" });
   if (!hasPreparedRuntime)
-    execFileSync("bun", ["scripts/dist-runtime.ts"], { cwd, stdio: "ignore" });
+    execFileSync("pnpm", ["exec", "vp", "run", "runtime"], { cwd, stdio: "ignore" });
 };

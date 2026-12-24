@@ -27,6 +27,18 @@ const SLOW_TESTS =
   "tests/unit/{compile,ecmascript-elements,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,step-engine-strings,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-program-proof,typescript-projects,typescript-proof-slice,typescript-proof-trace,typescript-prove,typescript-prove-array-writes,typescript-prove-callbacks,typescript-prove-conditions,typescript-prove-for-of,typescript-prove-heap,typescript-prove-loop,typescript-prove-parameters,typescript-prove-sets,typescript-react,typescript-react-components,typescript-react-dom,typescript-react-events,typescript-react-hooks,typescript-react-props,typescript-react-trees}.test.ts";
 
 export default defineConfig({
+  run: {
+    tasks: {
+      runtime: {
+        command: [
+          "bun build scripts/js-tla-runtime.ts --target=node --packages=external --outdir .scripts",
+          // The task cache doesn't track the Node binary, and the runtime records that Node's realm.
+          `TLA_TS_NODE=${process.version} node --stack-size=4000 .scripts/js-tla-runtime.js dist`,
+        ],
+        cache: { env: ["TZ", "LANG", "LANGUAGE", "LC_*"] },
+      },
+    },
+  },
   pack: {
     banner: licenseBanner,
     clean: true,
