@@ -5289,6 +5289,93 @@ export const small = () => count < 2;
     });
   });
 
+  describe("moves an item that a function takes off a list natively, as Node moves it", () => {
+    const source = `
+      interface Job { id: number; tries: number }
+      let waiting: Job[] = [{ id: 1, tries: 0 }, { id: 2, tries: 0 }];
+      let running: Job | null = null;
+      let done: Job[] = [];
+      const failed = new Map<number, Job>();
+      const seen = new Set<number>();
+      const take = () => {
+        if (waiting.length === 0) return;
+        return waiting.shift();
+      };
+      const put = (job: Job) => {
+        waiting.push(job);
+      };
+      export const start = () => {
+        if (running !== null) return;
+        running = take() ?? null;
+        if (running) seen.add(running.id);
+        seen.add(1);
+      };
+      export const finish = (isDone: boolean) => {
+        if (running === null) return;
+        const job = { id: running.id, tries: Math.min(running.tries + 1, 2) };
+        running = null;
+        if (isDone) done.push(job);
+        else if (job.tries < 2) put(job);
+        else failed.set(job.id, job);
+      };
+      export const requeue = () => {
+        const [job] = done.splice(-1);
+        if (!job) return;
+        const { id } = job;
+        if (waiting.push(job) > 1) seen.delete(id);
+      };
+      export const isWhole = () =>
+        waiting.length + done.length + failed.size + (running ? 1 : 0) === 2 && seen.size <= 2;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["a shift that takes the last item", "v |-> Head(c.elems)]", "v |-> c.elems[Len(c.elems)]]"],
+      ["a splice that keeps the item", "SubSeq(@, 1, k) \\o SubSeq(args", "@ \\o SubSeq(args"],
+      [
+        "a Set that keeps a number twice",
+        'm = "addOwned" /\\ IsLComposite(a) ->',
+        'm = "addOwned" ->',
+      ],
+    ])("tells %s", async (_name, from, to) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("keeps no item in two places", async () => {
+      const shared = `
+        let items = [{ count: 0 }];
+        let kept: { count: number }[] = [];
+        export const share = () => {
+          const item = items.shift();
+          if (!item) return;
+          kept = [item];
+          items.push(item);
+        };
+        export const raise = () => {
+          if (kept.length > 0) kept[0].count = 1;
+        };
+        export const isShared = () => kept.length === 0 || kept[0].count === items[0].count;
+      `;
+      const explored = await exploreInNode(shared, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const stopped = await checkModel(shared);
+      expect(stopped.message).toContain("an object that two places hold");
+      expectCounts(await checkModel(shared, "spec.ts", "raw")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("runs an array's methods with an arrow function natively, as JS.tla runs them", () => {
     const source = `
       let cells = [false, false, false];

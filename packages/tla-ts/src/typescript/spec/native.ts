@@ -75,6 +75,7 @@ const getIdentifierText = (node: ts.Node) => {
 };
 
 const MUTATORS = new Set(["push", "pop", "shift", "unshift", "splice", "add", "delete", "set"]);
+const TAKERS = new Set(["push", "pop", "shift", "unshift", "splice", "delete"]);
 const METHODS = new Set([...MUTATORS, "includes", "indexOf", "at", "join", "has", "get"]);
 
 const getComparatorOrder = (node: ts.Expression) => {
@@ -292,6 +293,14 @@ interface Scope {
   exits?: Exits;
   fields?: ReadonlyMap<string, ReadonlyMap<string, string>>;
   places?: ReadonlyMap<ts.Node, Place>;
+  taken?: Taken;
+  params?: ReadonlySet<string>;
+  isStoring?: boolean;
+}
+
+interface Taken {
+  call: ts.CallExpression;
+  value: Value;
 }
 
 interface Place {
@@ -720,6 +729,8 @@ export const getNativeFunctions = (
       assignable: undefined,
       movable: undefined,
       exits: undefined,
+      fresh: new Set<string>(),
+      params: undefined,
     };
     return { params, inner, bound };
   };
@@ -1200,7 +1211,7 @@ export const getNativeFunctions = (
         text =
           isReplacing && property === first
             ? `LFields(${value.text})`
-            : isBorrowed
+            : isBorrowed || value.isFresh
               ? `LSpreadShared(${text}, ${value.text})`
               : `LSpread(${text}, ${value.text}, ${getReplacedNames(node.properties.slice(node.properties.indexOf(property) + 1))})`;
         continue;
@@ -1421,6 +1432,7 @@ export const getNativeFunctions = (
   };
 
   const compileExpression = (node: ts.Expression, scope: Scope): Value | undefined => {
+    if (scope.taken?.call === node) return scope.taken.value;
     if (
       isParenthesizedExpression(node) ||
       isAsExpression(node) ||
@@ -1433,22 +1445,25 @@ export const getNativeFunctions = (
     if (isNumericLiteral(node)) {
       return {
         text: getConstant(`Num(${printCode(getNumber(Number(node.text)))})`),
-        isFresh: false,
+        isFresh: true,
       };
     }
     if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
-      return { text: getConstant(`Str(${getUnitsOf(node.text)})`), isFresh: false };
+      return { text: getConstant(`Str(${getUnitsOf(node.text)})`), isFresh: true };
     }
-    if (node.kind === SK.TrueKeyword) return { text: "True", isFresh: false };
-    if (node.kind === SK.FalseKeyword) return { text: "False", isFresh: false };
-    if (node.kind === SK.NullKeyword) return { text: "Null", isFresh: false };
+    if (node.kind === SK.TrueKeyword) return { text: "True", isFresh: true };
+    if (node.kind === SK.FalseKeyword) return { text: "False", isFresh: true };
+    if (node.kind === SK.NullKeyword) return { text: "Null", isFresh: true };
     if (isIdentifier(node)) {
       const local = scope.locals.get(node.text);
       if (local !== undefined) {
         const place = getPlace(node, scope);
         return {
           text: place === undefined || place.m === scope.m ? local : readPlace(place, scope),
-          isFresh: false,
+          isFresh:
+            (scope.fresh.has(local) ||
+              (scope.isStoring === true && scope.params?.has(local) === true)) &&
+            !isUsedLater(node, scope.body),
         };
       }
       if (isBinding(node.text, scope)) {
@@ -1456,7 +1471,7 @@ export const getNativeFunctions = (
       }
       if (node.text === "undefined") {
         return isRealmGlobal("undefined", scope)
-          ? { text: "Undefined", isFresh: false }
+          ? { text: "Undefined", isFresh: true }
           : undefined;
       }
       const constant = units.findDeclaration(node, node.text);
@@ -1493,7 +1508,7 @@ export const getNativeFunctions = (
             : [getConstant(`Str(${getUnitsOf(part)})`)]
           : [part?.text ?? ""],
       );
-      return { text: `LTemplate(<<${texts.join(", ")}>>)`, isFresh: false };
+      return { text: `LTemplate(<<${texts.join(", ")}>>)`, isFresh: true };
     }
     if (isPrefixUnaryExpression(node)) {
       const operand = compileExpression(node.operand, scope);
@@ -1506,7 +1521,7 @@ export const getNativeFunctions = (
       ]).get(node.operator);
       return operator === undefined
         ? undefined
-        : { text: `${operator}(${operand.text})`, isFresh: false };
+        : { text: `${operator}(${operand.text})`, isFresh: true };
     }
     if (isTypeOfExpression(node)) {
       const operand = compileBorrowed(node.expression, scope);
@@ -1535,11 +1550,11 @@ export const getNativeFunctions = (
       if (left === undefined || right === undefined) return undefined;
       const arithmetic = ARITHMETIC.get(kind);
       if (arithmetic !== undefined) {
-        return { text: `LArith("${arithmetic}", ${left.text}, ${right.text})`, isFresh: false };
+        return { text: `LArith("${arithmetic}", ${left.text}, ${right.text})`, isFresh: true };
       }
       const relation = RELATIONS.get(kind);
       if (relation !== undefined) {
-        return { text: `LRelation("${relation}", ${left.text}, ${right.text})`, isFresh: false };
+        return { text: `LRelation("${relation}", ${left.text}, ${right.text})`, isFresh: true };
       }
       const equality = new Map([
         [SK.EqualsEqualsEqualsToken, `LStrict(${left.text}, ${right.text})`],
@@ -1547,7 +1562,7 @@ export const getNativeFunctions = (
         [SK.EqualsEqualsToken, `LLoose(${left.text}, ${right.text})`],
         [SK.ExclamationEqualsToken, `LNot(LLoose(${left.text}, ${right.text}))`],
       ]).get(kind);
-      if (equality !== undefined) return { text: equality, isFresh: false };
+      if (equality !== undefined) return { text: equality, isFresh: true };
       const name = fresh("c");
       const isFresh = left.isFresh && right.isFresh;
       if (kind === SK.AmpersandAmpersandToken || kind === SK.BarBarToken) {
@@ -1579,7 +1594,7 @@ export const getNativeFunctions = (
       const source = node.arguments?.[0];
       const values =
         source === undefined
-          ? { text: "Undefined", isFresh: false }
+          ? { text: "Undefined", isFresh: true }
           : (compileIterator(source, scope) ?? compileExpression(source, scope));
       return values === undefined ? undefined : { text: `LNewSet(${values.text})`, isFresh: true };
     }
@@ -1827,11 +1842,33 @@ export const getNativeFunctions = (
     return isChanged(area);
   };
 
-  const isReadAfter = (body: ts.Node, position: number, name: string) => {
-    const isRead = (node: ts.Node): boolean =>
-      (isIdentifier(node) && node.text === name && node.getStart() >= position) ||
-      (forEachChild(node, isRead) ?? false);
-    return isRead(body);
+  const isUsedLater = (local: ts.Identifier, body: ts.Node): boolean => {
+    const isChanged = isChangedAfter(body, body, local.getEnd(), undefined, 0);
+    const isUse = (node: ts.Node): boolean =>
+      (isIdentifier(node) &&
+        node.text === local.text &&
+        (isChanged ||
+          !isPropertyAccessExpression(node.parent) ||
+          node.parent.expression !== node)) ||
+      (forEachChild(node, isUse) ?? false);
+    for (let node: ts.Node = local; node !== body; node = node.parent) {
+      const parent = node.parent;
+      if (
+        (isIfStatement(parent) && node === parent.thenStatement) ||
+        (isConditionalExpression(parent) && node === parent.whenTrue)
+      ) {
+        continue;
+      }
+      const later: ts.Node[] = [];
+      forEachChild(parent, (child) => {
+        if (child.pos >= node.end) later.push(child);
+      });
+      for (const child of later) {
+        if (isUse(child)) return true;
+        if (isReturnStatement(child) || isThrowStatement(child)) return false;
+      }
+    }
+    return false;
   };
 
   const isDeclaredOnce = (body: ts.Node, name: string) => {
@@ -1956,7 +1993,7 @@ export const getNativeFunctions = (
         !isChangedAfter(scope.body, scope.body, declaration.getEnd(), undefined, 0);
       const value: Value | undefined =
         initializer === undefined
-          ? { text: "Undefined", isFresh: false }
+          ? { text: "Undefined", isFresh: true }
           : isReading
             ? compileBorrowed(initializer, inner)
             : compileExpression(initializer, inner);
@@ -2027,7 +2064,21 @@ export const getNativeFunctions = (
       if (bound === undefined) return undefined;
       lines.push(...bound.lines);
       names.push(name, ...bound.names);
-      for (const [text, local] of bound.locals) locals.set(text, local);
+      for (const [text, local] of bound.locals) {
+        locals.set(text, local);
+        if (
+          value.isFresh &&
+          isArrayBindingPattern(target) &&
+          target.elements.every(
+            (element) =>
+              isOmittedExpression(element) ||
+              (isIdentifier(element.name) && element.initializer === undefined),
+          ) &&
+          isDeclaredOnce(scope.body, text)
+        ) {
+          held.add(local);
+        }
+      }
     }
     const body = rest({ ...scope, locals, assignable, places, fresh: held });
     return body === undefined
@@ -2053,6 +2104,7 @@ export const getNativeFunctions = (
       m: mName,
       w: wName,
       fresh: new Set(),
+      params: undefined,
       locals: new Map([...scope.locals.keys()].map((name) => [name, fresh("p")])),
       fields:
         scope.fields &&
@@ -2250,6 +2302,16 @@ export const getNativeFunctions = (
   ): string | undefined => {
     if (statements.length === 0) return rest(scope.m, scope.w, scope.locals);
     const statement = statements[0];
+    const head = getHead(statement);
+    const call = head && getFirstCall(head, scope);
+    if (call !== undefined && call !== scope.taken?.call) {
+      return compileTaken(
+        call,
+        scope,
+        (inner) => compileStatements(statements, inner, rest, state),
+        state,
+      );
+    }
     const after = statements.slice(1);
     const next: Rest = (mName, wName, locals) =>
       compileStatements(
@@ -2302,16 +2364,11 @@ export const getNativeFunctions = (
     if (isReturnStatement(statement)) {
       const value =
         statement.expression === undefined
-          ? { text: "Undefined", isFresh: false }
+          ? { text: "Undefined", isFresh: true }
           : compileExpression(statement.expression, scope);
       if (value === undefined) return undefined;
-      const local =
-        statement.expression !== undefined && isIdentifier(statement.expression)
-          ? scope.locals.get(statement.expression.text)
-          : undefined;
-      const isGiven = local !== undefined && scope.fresh.has(local);
-      if (!value.isFresh && !isGiven) state.isFresh = false;
-      if (!value.isFresh && !isGiven && value.isCopy !== true) state.isCopy = false;
+      if (!value.isFresh) state.isFresh = false;
+      if (!value.isFresh && value.isCopy !== true) state.isCopy = false;
       const name = fresh("v");
       return `LET ${name} == ${value.text} IN IF ${name}.type = "bail" THEN LBail ELSE ${result(scope.m, scope.w, name)}`;
     }
@@ -2347,6 +2404,129 @@ export const getNativeFunctions = (
     return undefined;
   };
 
+  const compileMutation = (
+    node: ts.CallExpression,
+    scope: Scope,
+    rest: (mName: string, result: string) => string | undefined,
+  ): string | undefined => {
+    if (
+      !isPropertyAccessExpression(node.expression) ||
+      !isIdentifier(node.expression.name) ||
+      !MUTATORS.has(node.expression.name.text)
+    ) {
+      return undefined;
+    }
+    const method = node.expression.name.text;
+    const path = getPath(node.expression.expression, scope);
+    const values = node.arguments.map((argument) =>
+      compileExpression(argument, { ...scope, isStoring: true }),
+    );
+    if (path === undefined) return undefined;
+    const args: string[] = [];
+    for (const value of values) {
+      if (value === undefined) return undefined;
+      args.push(getOwned(value, scope));
+    }
+    const isOwned =
+      (method === "set" && values.length === 2 && values[1]?.isFresh === true) ||
+      (method === "add" && values.length === 1 && values[0]?.isFresh === true);
+    return updatePath(
+      path,
+      scope,
+      (object) =>
+        `LMethod(${object}, "${isOwned ? `${method}Owned` : method}", <<${args.join(", ")}>>)`,
+      rest,
+    );
+  };
+
+  const isChangingCall = (node: ts.CallExpression, scope: Scope) =>
+    isPropertyAccessExpression(node.expression)
+      ? node.expression.questionDotToken === undefined &&
+        TAKERS.has(node.expression.name.text)
+      : getCallee(node.expression, scope)?.isPure === false;
+
+  const getFirstCall = (node: ts.Expression, scope: Scope): ts.CallExpression | undefined => {
+    if (
+      isParenthesizedExpression(node) ||
+      isNonNullExpression(node) ||
+      isAsExpression(node) ||
+      isSatisfiesExpression(node) ||
+      isPropertyAccessExpression(node) ||
+      isElementAccessExpression(node)
+    ) {
+      return getFirstCall(node.expression, scope);
+    }
+    if (isPrefixUnaryExpression(node)) return getFirstCall(node.operand, scope);
+    if (isConditionalExpression(node)) return getFirstCall(node.condition, scope);
+    if (isBinaryExpression(node)) {
+      return getFirstCall(isNamedAssignment(node) ? node.right : node.left, scope);
+    }
+    if (!isCallExpression(node) || node.questionDotToken !== undefined) return undefined;
+    if (isChangingCall(node, scope)) return node;
+    return isPropertyAccessExpression(node.expression)
+      ? getFirstCall(node.expression.expression, scope)
+      : undefined;
+  };
+
+  const isNamedAssignment = (node: ts.Expression) =>
+    isBinaryExpression(node) &&
+    node.operatorToken.kind === SK.EqualsToken &&
+    isIdentifier(node.left);
+
+  const getHead = (statement: ts.Statement): ts.Expression | undefined => {
+    if (isVariableStatement(statement)) {
+      return statement.declarationList.declarations[0].initializer;
+    }
+    if (
+      isReturnStatement(statement) ||
+      isIfStatement(statement) ||
+      isSwitchStatement(statement) ||
+      isForOfStatement(statement)
+    ) {
+      return statement.expression;
+    }
+    return isExpressionStatement(statement) && isNamedAssignment(statement.expression)
+      ? statement.expression
+      : undefined;
+  };
+
+  const compileTaken = (
+    call: ts.CallExpression,
+    scope: Scope,
+    rest: (inner: Scope) => string | undefined,
+    state: FunctionState,
+  ): string | undefined => {
+    state.isPure = false;
+    const callee = getCallee(call.expression, scope);
+    const functionNode = getCalleeNode(call.expression, scope);
+    if (callee === undefined || functionNode === undefined) {
+      return compileMutation(call, scope, (mName, result) =>
+        rest({
+          ...scope,
+          m: mName,
+          w: "TRUE",
+          taken: { call, value: { text: result, isFresh: true } },
+        }),
+      );
+    }
+    const args = compileArguments(call.arguments, { ...scope, isStoring: true }, true);
+    if (args === undefined || args.length > functionNode.parameters.length) return undefined;
+    const padded = [...args, ...functionNode.parameters.slice(args.length).map(() => "Undefined")];
+    const name = fresh("r");
+    const body = rest({
+      ...scope,
+      m: `${name}.m`,
+      w: `${name}.w`,
+      taken: {
+        call,
+        value: { text: `${name}.v`, isFresh: callee.isFresh, isCopy: callee.isCopy },
+      },
+    });
+    return body === undefined
+      ? undefined
+      : `LET ${name} == ${callee.operator}(${[scope.m, scope.w, ...padded].join(", ")}) IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
+  };
+
   const compileEffect = (
     node: ts.Expression,
     scope: Scope,
@@ -2369,21 +2549,17 @@ export const getNativeFunctions = (
       const kind = node.operatorToken.kind;
       const operator = COMPOUND.get(kind);
       if (kind !== SK.EqualsToken && operator === undefined) return undefined;
-      const value = compileExpression(node.right, scope);
       const target = node.left;
+      const isLocal = isIdentifier(target) && scope.assignable?.has(target.text) === true;
+      const storing = { ...scope, isStoring: !isLocal };
+      const value = compileExpression(node.right, storing);
       if (value === undefined) return undefined;
-      const local = isIdentifier(node.right) ? scope.locals.get(node.right.text) : undefined;
-      const isGiven =
-        local !== undefined &&
-        isIdentifier(node.right) &&
-        scope.fresh.has(local) &&
-        !isReadAfter(scope.body, node.getEnd(), node.right.text);
       const replaced = operator === undefined ? getNamedPath(target) : undefined;
       const owned =
-        (replaced === undefined ? undefined : compileReplacement(node.right, replaced, scope)) ??
-        (isGiven ? value.text : getOwned(value, scope));
+        (replaced === undefined ? undefined : compileReplacement(node.right, replaced, storing)) ??
+        getOwned(value, scope);
       if (isIdentifier(target)) {
-        if (scope.assignable?.has(target.text)) {
+        if (isLocal) {
           return assignLocal(
             target.text,
             operator === undefined
@@ -2453,7 +2629,11 @@ export const getNativeFunctions = (
       const callee = getCallee(node.expression, scope);
       const functionNode = getCalleeNode(node.expression, scope);
       if (callee !== undefined && functionNode !== undefined) {
-        const args = compileArguments(node.arguments, scope, !callee.isPure);
+        const args = compileArguments(
+          node.arguments,
+          { ...scope, isStoring: !callee.isPure },
+          !callee.isPure,
+        );
         if (args === undefined || args.length > functionNode.parameters.length) return undefined;
         const padded = [
           ...args,
@@ -2466,29 +2646,8 @@ export const getNativeFunctions = (
           ? undefined
           : `LET ${name} == ${callee.operator}(${[scope.m, scope.w, ...padded].join(", ")}) IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
       }
-      if (isPropertyAccessExpression(node.expression) && isIdentifier(node.expression.name)) {
-        const method = node.expression.name.text;
-        const path = getPath(node.expression.expression, scope);
-        const values = node.arguments.map((argument) => compileExpression(argument, scope));
-        const args = values.some((value) => value === undefined)
-          ? undefined
-          : values.map((value) =>
-              value === undefined ? "" : getOwned(value, scope),
-            );
-        const owned =
-          (method === "set" && values.length === 2 && values[1]?.isFresh === true) ||
-          (method === "add" && values.length === 1 && values[0]?.isFresh === true)
-            ? `${method}Owned`
-            : method;
-        if (MUTATORS.has(method) && path !== undefined && args !== undefined) {
-          return updatePath(
-            path,
-            scope,
-            (object) => `LMethod(${object}, "${owned}", <<${args.join(", ")}>>)`,
-            (mName) => written(mName),
-          );
-        }
-      }
+      const changed = compileMutation(node, scope, (mName) => written(mName));
+      if (changed !== undefined) return changed;
     }
     const value = compileExpression(node, scope);
     if (value === undefined) return undefined;
@@ -2724,21 +2883,24 @@ export const getNativeFunctions = (
       return compileStatements(
         body.statements,
         scope,
-        (mName, wName) => {
-          state.isFresh = false;
-          state.isCopy = false;
-          return result(mName, wName, "Undefined");
-        },
+        (mName, wName) => result(mName, wName, "Undefined"),
         state,
       );
     }
-    const value = compileExpression(body, scope);
+    const call = getFirstCall(body, scope);
+    return call === undefined || isNamedAssignment(body)
+      ? compileValue(body, scope, state)
+      : compileTaken(call, scope, (inner) => compileValue(body, inner, state), state);
+  };
+
+  const compileValue = (node: ts.Expression, scope: Scope, state: FunctionState) => {
+    const value = compileExpression(node, scope);
     const vName = fresh("v");
     if (value?.isFresh !== true) state.isFresh = false;
     if (value?.isFresh !== true && value?.isCopy !== true) state.isCopy = false;
     return value === undefined
       ? undefined
-      : `LET ${vName} == ${value.text} IN IF ${vName}.type = "bail" THEN LBail ELSE ${result("m", "w", vName)}`;
+      : `LET ${vName} == ${value.text} IN IF ${vName}.type = "bail" THEN LBail ELSE ${result(scope.m, scope.w, vName)}`;
   };
 
   const twins = new Map<FunctionNode, Twin | undefined>();
@@ -2843,6 +3005,7 @@ export const getNativeFunctions = (
           params[index],
         ]),
       ),
+      params: new Set(params),
     };
     const state: FunctionState = { isPure: true, isFresh: true, isCopy: true, loops: [] };
     const text = compileBody(functionNode, scope, state);
