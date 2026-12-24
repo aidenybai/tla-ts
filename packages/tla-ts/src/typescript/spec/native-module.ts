@@ -70,17 +70,21 @@ LInheritedNames(s) ==
   LET names(prototype) == SelectSeq(OwnKeysOf(O(s, Intrinsic(s, prototype))), IsString)
       keys == names("ObjectPrototype") \o names("ArrayPrototype")
   IN {keys[i].value : i \in DOMAIN keys}
+\* ToPropertyKey of a string or of a number, which leaves any other value as it is.
+LPropertyKey(k) == IF k.type = "number" THEN Str(NumToString(k.value)) ELSE k
 LIsIndex(v, i, n) == i.type = "number" /\ i.value.k = "int" /\ i.value.i >= 0 /\ i.value.i < n
 LIndex(v, i) ==
   CASE v.type = "larray" /\ LIsIndex(v, i, Len(v.elems)) -> v.elems[i.value.i + 1]
     [] v.type = "lobject" /\ i.type = "string" -> IF i.value \in DOMAIN v.vals THEN v.vals[i.value] ELSE LBail
     [] v.type = "lmap" /\ i.type = "lkey" -> LET k == KeyIndex(v.keys, i.key) IN IF k = 0 THEN LBail ELSE v.vals[k]
+    [] v.type = "lobject" /\ i.type = "number" -> LGet(v, NumToString(i.value))
     [] OTHER -> LBail
 \* [[Get]] of a property that v may not have, which reads undefined where nothing v inherits from
 \* has it either, or of one of a string's code units.
 LRead(v, i, inherited) ==
-  CASE v.type = "lobject" /\ i.type = "string" ->
-         IF i.value \in DOMAIN v.vals THEN v.vals[i.value] ELSE IF i.value \in inherited THEN LBail ELSE Undefined
+  CASE v.type = "lobject" /\ i.type \in {"string", "number"} ->
+         LET k == LPropertyKey(i).value
+         IN IF k \in DOMAIN v.vals THEN v.vals[k] ELSE IF k \in inherited THEN LBail ELSE Undefined
     [] v.type = "larray" /\ LIsIndex(v, i, Len(v.elems)) -> v.elems[i.value.i + 1]
     [] v.type = "larray" /\ i.type = "number" /\ i.value.k = "int" ->
          IF NumToString(i.value) \in inherited THEN LBail ELSE Undefined
@@ -122,14 +126,20 @@ LPlus(v) == IF LNumber(v) THEN v ELSE LBail
 LBitwiseNot(v) == IF LNumber(v) THEN Num(NumBitwiseNOT(v.value)) ELSE LBail
 LIncrement(v, d) == IF LNumber(v) THEN Num(NumAdd(v.value, NumFromInt(d))) ELSE LBail
 LEmptyObject == [type |-> "lobject", keys |-> <<>>, vals |-> <<>>]
-\* CreateDataProperty on an ordinary object, which keeps a key where it was, or adds it last.
+\* The keys of an ordinary object with a new one: an index goes among the indices, which come first
+\* in ascending order, and any other key goes last.
+LAddKey(keys, k) ==
+  IF ~IsArrayIndexUnits(k) THEN Append(keys, k)
+  ELSE LET n == Cardinality({i \in DOMAIN keys : IsArrayIndexUnits(keys[i]) /\ DigitsBelow(keys[i], k)})
+       IN SubSeq(keys, 1, n) \o <<k>> \o SubSeq(keys, n + 1, Len(keys))
+\* CreateDataProperty on an ordinary object, which keeps a key where it was, or adds it.
 LPut(o, k, v) ==
   IF o.type # "lobject" \/ v.type = "bail" THEN LBail
   ELSE IF k \in DOMAIN o.vals THEN [o EXCEPT !.vals[k] = v]
-  ELSE [o EXCEPT !.keys = Append(@, k), !.vals = @ @@ (k :> v)]
+  ELSE [o EXCEPT !.keys = LAddKey(@, k), !.vals = @ @@ (k :> v)]
 \* LPut of a computed key.
 LPutKey(o, k, v) ==
-  IF k.type = "string" /\ ~IsArrayIndexUnits(k.value) /\ k.value # N("__proto__") THEN LPut(o, k.value, v) ELSE LBail
+  IF k.type \in {"string", "number"} /\ LPropertyKey(k).value # N("__proto__") THEN LPut(o, LPropertyKey(k).value, v) ELSE LBail
 \* An object literal of names and their values.
 RECURSIVE LObjectPut(_, _, _)
 LObjectPut(o, keys, values) ==
@@ -147,7 +157,6 @@ LSpreadOwned(o, a) ==
     [] a.type \in {"undefined", "null", "boolean", "number"} -> o
     [] a.type = "lobject" ->
          IF o.keys = <<>> THEN a
-         ELSE IF \E i \in DOMAIN a.keys : IsArrayIndexUnits(a.keys[i]) THEN LBail
          ELSE LCopyKeys(o, a, a.keys)
     [] OTHER -> LBail
 LSpread(o, a, replaced) ==
@@ -157,10 +166,11 @@ LSpread(o, a, replaced) ==
 LAssigned(o, a, isOwned) ==
   IF a.type = "lobject" /\ N("__proto__") \in DOMAIN a.vals THEN LBail
   ELSE IF isOwned THEN LSpreadOwned(o, a) ELSE LSpread(o, a, {})
-LHasOwn(o, k) == IF o.type = "lobject" /\ k.type = "string" THEN Bool(k.value \in DOMAIN o.vals) ELSE LBail
+LHasOwn(o, k) ==
+  IF o.type = "lobject" /\ k.type \in {"string", "number"} THEN Bool(LPropertyKey(k).value \in DOMAIN o.vals) ELSE LBail
 LIn(o, k, inherited) ==
-  IF o.type = "lobject" /\ k.type = "string" /\ (k.value \in DOMAIN o.vals \/ k.value \notin inherited)
-  THEN LHasOwn(o, k) ELSE LBail
+  LET has == LHasOwn(o, k)
+  IN IF has = False /\ LPropertyKey(k).value \in inherited THEN LBail ELSE has
 LArray(list) == IF \E i \in DOMAIN list : list[i].type = "bail" THEN LBail ELSE [type |-> "larray", elems |-> list]
 \* The entries that a Map's iterator gives, each a new array of a key and its value.
 LPairs(v) == [i \in DOMAIN v.keys |-> LArray(<<v.keys[i], v.vals[i]>>)]
@@ -207,8 +217,9 @@ LConcatPart(v) == IF v.type = "larray" THEN v.elems ELSE <<v>>
 \* sets, or an array's element within it or just after it, or a length that keeps or cuts its elements.
 LAssign(c, k, v) ==
   CASE v.type = "bail" -> LBail
-    [] c.type = "lobject" /\ k.type = "string" ->
-         IF k.value \in DOMAIN c.vals \/ (~IsArrayIndexUnits(k.value) /\ k.value # N("__proto__")) THEN LPut(c, k.value, v) ELSE LBail
+    [] c.type = "lobject" /\ k.type \in {"string", "number"} ->
+         LET key == LPropertyKey(k).value
+         IN IF key \in DOMAIN c.vals \/ key # N("__proto__") THEN LPut(c, key, v) ELSE LBail
     [] c.type = "larray" /\ k.type = "string" /\ k.value = N("length") /\ LIsIndex(c, v, Len(c.elems) + 1) ->
          [c EXCEPT !.elems = SubSeq(@, 1, v.value.i)]
     [] c.type = "larray" /\ LIsIndex(c, k, Len(c.elems) + 1) ->
@@ -218,14 +229,15 @@ LAssign(c, k, v) ==
     [] OTHER -> LBail
 \* A delete of an ordinary object's own data property, or of one that it lacks, which writes nothing.
 LDelete(c, k) ==
-  IF c.type # "lobject" \/ k.type # "string" THEN [c |-> LBail, v |-> LBail, w |-> FALSE]
-  ELSE IF k.value \notin DOMAIN c.vals THEN [c |-> c, v |-> True, w |-> FALSE]
-  ELSE [c |-> [c EXCEPT !.keys = SelectSeq(@, LAMBDA key : key # k.value),
-                        !.vals = [key \in DOMAIN @ \ {k.value} |-> @[key]]],
+  IF c.type # "lobject" \/ k.type \notin {"string", "number"} THEN [c |-> LBail, v |-> LBail, w |-> FALSE]
+  ELSE LET name == LPropertyKey(k).value IN
+  IF name \notin DOMAIN c.vals THEN [c |-> c, v |-> True, w |-> FALSE]
+  ELSE [c |-> [c EXCEPT !.keys = SelectSeq(@, LAMBDA key : key # name),
+                        !.vals = [key \in DOMAIN @ \ {name} |-> @[key]]],
         v |-> True, w |-> TRUE]
 \* Whether one of two paths of keys leads through the other's end, as two that reach one object do.
 LSameKey(a, b) ==
-  IF a.type # b.type THEN FALSE ELSE IF a.type = "lkey" THEN KeyIndex(<<a.key>>, b.key) # 0 ELSE a = b
+  IF a.type = "lkey" /\ b.type = "lkey" THEN KeyIndex(<<a.key>>, b.key) # 0 ELSE LPropertyKey(a) = LPropertyKey(b)
 LIsWithin(a, b) == \A i \in 1..(IF Len(a) < Len(b) THEN Len(a) ELSE Len(b)) : LSameKey(a[i], b[i])
 \* Whether a method takes its argument at an index as a composite: push its elements, a Map's set
 \* its value and a Set's add its element where the lowering knows the composite just made, which

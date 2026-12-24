@@ -7320,6 +7320,83 @@ export const small = () => count < 2;
     });
   });
 
+  describe("reads and writes an object's number keys natively, as Node does", () => {
+    const getSource = (body: string) => `
+      let table: Record<string, number> = { b: 1, 5: 2 };
+      const rows: Record<number, { size: number }> = {};
+      let text = "";
+      let turns = 0;
+      const swap = (from: { size: number }, to: { size: number }) => {
+        from.size += 5;
+        to.size *= 2;
+      };
+      export const step = (group: 2 | 10, name: 1 | 5) => {
+        if (turns >= 2) return;
+        turns += 1;
+        ${body}
+      };
+      export const isShort = () => text.length < 99;
+    `;
+
+    it.each([
+      ["a sum at each key", `table[group] = (table[group] ?? 0) + name;`],
+      [
+        "indices in ascending order before the names",
+        `table[group] = name;
+        table["z" + name] = 1;
+        table[name] = group;
+        text = Object.keys(table).join();`,
+      ],
+      [
+        "numbers that aren't array indices in insertion order",
+        `table[-name] = group;
+        table[name + 4294967294] = 1;
+        table[group / 4] = 2;
+        table[1e21] = 3;
+        table[4294967294] = 4;
+        text = Object.keys(table).join();`,
+      ],
+      [
+        "a number and its string as one key",
+        `table[group] = name;
+        table[String(group)] = (table[group] ?? 0) + 1;`,
+      ],
+      [
+        "a function that changes one object through a number and its string",
+        `rows[2] ??= { size: 1 };
+        rows[10] ??= { size: 1 };
+        swap(rows[group]!, rows[String(name * 2) as never]!);
+        text = String(rows[2].size);`,
+      ],
+      [
+        "a delete and in",
+        `if (group in table) delete table[group];
+        else table[group] = name;`,
+      ],
+      [
+        "a new object at a key",
+        `(rows[group] ??= { size: 0 }).size += name;
+        text = String(rows[group].size);`,
+      ],
+      [
+        "a spread among an object literal's keys",
+        `table = { a: group, ...table, 7: name, 1: 0 };
+        text = Object.keys(table).join();`,
+      ],
+    ])("with %s", async (_title, body) => {
+      const source = getSource(body);
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("step(group, name) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
     const source = `
       const bits = (x: number, bit: number): number =>
@@ -7963,12 +8040,13 @@ PoolPrimitives == PoolNumbers \cup PoolStrings \cup {[type |-> "undefined"], [ty
 PoolComposites == {[type |-> "lobject", keys |-> <<>>, vals |-> <<>>],
   [type |-> "lobject", keys |-> <<<<97>>>>, vals |-> <<97>> :> PoolInt(1)],
   [type |-> "lobject", keys |-> <<<<97>>, <<98>>>>, vals |-> (<<97>> :> PoolInt(1)) @@ (<<98>> :> [type |-> "lobject", keys |-> <<>>, vals |-> <<>>])],
+  [type |-> "lobject", keys |-> <<<<53>>, <<97>>>>, vals |-> (<<53>> :> PoolInt(1)) @@ (<<97>> :> PoolInt(2))],
   [type |-> "larray", elems |-> <<>>], [type |-> "larray", elems |-> <<PoolInt(1), PoolInt(0)>>],
   [type |-> "larray", elems |-> <<[type |-> "string", value |-> <<97>>], [type |-> "null"], PoolInt(2)>>],
   [type |-> "lset", elems |-> <<PoolInt(1)>>], [type |-> "lmap", keys |-> <<PoolInt(1)>>, vals |-> <<PoolInt(2)>>]}
 PoolBail == [type |-> "bail"]
 Pool == PoolPrimitives \cup PoolComposites \cup {PoolBail}
-PoolKeys == {<<97>>, <<98>>, <<99>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>,
+PoolKeys == {<<97>>, <<98>>, <<99>>, <<49>>, <<48, 49>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>,
   <<116, 111, 83, 116, 114, 105, 110, 103>>, <<99, 111, 110, 115, 116, 114, 117, 99, 116, 111, 114>>}
 PoolArithmetic == {"+", "-", "*", "/", "%", "**"}
 PoolBitwise == {"&", "|", "^", "<<", ">>", ">>>"}

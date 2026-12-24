@@ -1074,7 +1074,9 @@ export const getNativeFunctions = (
             (mName, wName) => result(mName, wName, "Undefined"),
             state,
           );
-          return text === undefined ? undefined : { text: `LValue(${text})`, isFresh: state.isFresh };
+          return text === undefined
+            ? undefined
+            : { text: `LValue(${text})`, isFresh: state.isFresh };
         })()
       : compileExpression(node.body, inner);
     return body === undefined || !state.isPure || state.loops.length > 0
@@ -1647,11 +1649,11 @@ export const getNativeFunctions = (
           ? compileExpression(name.expression, scope)
           : undefined;
       const key =
-        name !== undefined && (isIdentifier(name) || isStringLiteral(name)) ? name.text : undefined;
-      if (
-        (key === undefined && computed === undefined) ||
-        (key !== undefined && (key === "__proto__" || isIndexKey(key)))
-      ) {
+        name !== undefined &&
+        (isIdentifier(name) || isStringLiteral(name) || isNumericLiteral(name))
+          ? name.text
+          : undefined;
+      if ((key === undefined && computed === undefined) || key === "__proto__") {
         return undefined;
       }
       const put =

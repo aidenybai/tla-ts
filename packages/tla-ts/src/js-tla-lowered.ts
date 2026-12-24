@@ -217,7 +217,7 @@ const getPropBucketForUnitsValue = (unitsVal: Value): number | undefined => {
   return units === undefined ? undefined : getPropBucketForUnits(units);
 };
 
-const isArrayIndexUnitsValue = (unitsVal: Value): boolean | undefined => {
+export const isArrayIndexUnitsValue = (unitsVal: Value): boolean | undefined => {
   const length = getUnitsLength(unitsVal);
   if (length === undefined) return undefined;
   if (length === 0 || length > INDEX_LIMIT.length) return false;
