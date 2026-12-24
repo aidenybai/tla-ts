@@ -102,29 +102,25 @@ GaloisTag(start, extra, bytes, size) == SubSeq(DigestXor(CipherBlock(start.keys,
 WrapStart == Repeat(166, 8)
 WrapSteps(bytes, isBack) == LET size == Len(bytes) \div 8 IN [i \in 1..(6 * size) |-> IF isBack THEN 6 * size + 1 - i ELSE i]
 WrapCount(head, step) == [i \in 1..8 |-> CASE i = 8 -> BitwiseInt("xor", head[8], step % 256) [] i = 7 -> BitwiseInt("xor", head[7], (step \div 256) % 256) [] OTHER -> head[i]]
-WrapKey(key, bytes) ==
-  LET keys == CipherKeys(key)
-      size == Len(bytes) \div 8
+\* The steps for some keys, whose blocks an inverse form turns the other way.
+WrapRun(keys, head, bytes, isBack, isInverse) ==
+  LET size == Len(bytes) \div 8
+      Turned(block) == IF isBack = isInverse THEN CipherBlock(keys, block) ELSE CipherUnblock(keys, block)
       Step(acc, step) ==
         LET i == ((step - 1) % size) + 1
-            block == CipherBlock(keys, acc.head \o acc.parts[i])
-        IN [head |-> WrapCount(SubSeq(block, 1, 8), step), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
-      done == WebFold(Step, [head |-> WrapStart, parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, FALSE))
-  IN done.head \o CipherJoined(done.parts)
+            block == Turned((IF isBack THEN WrapCount(acc.head, step) ELSE acc.head) \o acc.parts[i])
+            first == SubSeq(block, 1, 8)
+        IN [head |-> IF isBack THEN first ELSE WrapCount(first, step), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
+      done == WebFold(Step, [head |-> head, parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, isBack))
+  IN [head |-> done.head, body |-> CipherJoined(done.parts)]
+WrapKey(key, bytes) == LET done == WrapRun(CipherKeys(key), WrapStart, bytes, FALSE, FALSE) IN done.head \o done.body
 \* Empty where the wrapped key isn't whole.
 UnwrapKey(key, wrapped) ==
-  LET keys == CipherKeys(key)
-      bytes == SubSeq(wrapped, 9, Len(wrapped))
-      size == Len(bytes) \div 8
-      Step(acc, step) ==
-        LET i == ((step - 1) % size) + 1
-            block == CipherUnblock(keys, WrapCount(acc.head, step) \o acc.parts[i])
-        IN [head |-> SubSeq(block, 1, 8), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
-      done == WebFold(Step, [head |-> SubSeq(wrapped, 1, 8), parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, TRUE))
-  IN IF Len(wrapped) < 24 \/ Len(wrapped) % 8 # 0 THEN Empty ELSE IF done.head # WrapStart THEN Empty ELSE CipherJoined(done.parts)
+  LET done == WrapRun(CipherKeys(key), SubSeq(wrapped, 1, 8), SubSeq(wrapped, 9, Len(wrapped)), TRUE, FALSE)
+  IN IF Len(wrapped) < 24 \/ Len(wrapped) % 8 # 0 THEN Empty ELSE IF done.head # WrapStart THEN Empty ELSE done.body
 
 \* Digests by name, with the octets of a block and of a result.
-DigestSizes == [x \in {"SHA-1", "SHA-256", "SHA-384", "SHA-512"} |-> CASE x = "SHA-1" -> <<64, 20>> [] x = "SHA-256" -> <<64, 32>> [] x = "SHA-384" -> <<128, 48>> [] OTHER -> <<128, 64>>]
+DigestSizes == [x \in {"SHA-1", "SHA-256", "SHA-384", "SHA-512"} |-> CASE x = "SHA-1" -> <<64, 20>> [] x = "SHA-256" -> <<64, 32>> [] x = "SHA-384" -> <<128, 48>> [] OTHER -> <<128, 64>>] @@ DigestHostSizes
 MacPad(name, key) == LET size == DigestSizes[name][1]
                          short == IF Len(key) > size THEN DigestOf(name, key) ELSE key
                      IN short \o Repeat(0, size - Len(short))

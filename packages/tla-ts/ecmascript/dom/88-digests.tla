@@ -74,13 +74,17 @@ DigestOld(bytes) ==
             run == WebFold(LAMBDA v, i : DigestOldRound(v, i, words[i]), state, [i \in 1..80 |-> i])
         IN [i \in 1..5 |-> DigestSum(<<state[i], run[i]>>)]
   IN WebFold(Step, <<<<26437, 8961>>, <<61389, 43913>>, <<39098, 56574>>, <<4146, 21622>>, <<50130, 57840>>>>, [i \in 1..(Len(padded) \div 64) |-> i])
-\* The digest of some bytes, by the algorithm's name.
+\* The digest of some bytes, by the algorithm's name. A host adds others with their sizes and DER prefixes.
+DigestHostOf(name, bytes) == Assert(FALSE, "tla-ts has no such digest")
+DigestHostSizes == <<>>
+DigestHostPrefix(name) == <<>>
 DigestOf(name, bytes) ==
   CASE name = "SHA-1" -> DigestOctets(DigestOld(bytes), 20)
     [] name = "SHA-224" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStartNext, 2, 3, 4), DigestRoots32, DigestCounts32), 28)
     [] name = "SHA-256" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStart, 2, 1, 4), DigestRoots32, DigestCounts32), 32)
     [] name = "SHA-384" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStartNext, 4, 1, 4), DigestRoots64, DigestCounts64), 48)
     [] name = "SHA-512" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStart, 4, 1, 4), DigestRoots64, DigestCounts64), 64)
+    [] OTHER -> DigestHostOf(name, bytes)
 
 \* Integrity metadata, as the items of its strongest algorithm, each [rank, value].
 IntegrityNames == <<"SHA-256", "SHA-384", "SHA-512">>

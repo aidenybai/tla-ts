@@ -1,4 +1,4 @@
-import { createHash, pbkdf2Sync } from "node:crypto";
+import { createCipheriv, createHash, pbkdf2Sync, scryptSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -15,7 +15,11 @@ const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, nam
 
 const DEFINITIONS = new Map(
   [
-    ...readdirSync(join(ECMASCRIPT_DIRECTORY, "dom")).map((name) => `dom/${name}`),
+    ...["dom", "node"].flatMap((folder) =>
+      readdirSync(join(ECMASCRIPT_DIRECTORY, folder))
+        .filter((name) => name.endsWith(".tla"))
+        .map((name) => `${folder}/${name}`),
+    ),
     "JS.tla",
     "ESNumber.tla",
     "ESBigNat.tla",
@@ -51,20 +55,24 @@ const getDeclaration = (text: string) => {
     : `RECURSIVE ${head?.[1]}${parameters?.replaceAll(PARAMETER_RE, "_") ?? ""}\n`;
 };
 
-const evaluate = async (expressions: readonly string[], isNative: boolean) => {
+const evaluate = async (
+  expressions: readonly string[],
+  isNative: boolean,
+  module: "ESDom" | "ESNode" = "ESDom",
+) => {
   const definitions = getUsedDefinitions(expressions.join(" "));
-  const library = `---- MODULE ESDom ----
+  const library = `---- MODULE ${module} ----
 EXTENDS Integers, Sequences, FiniteSets, TLC
 ${definitions.map(getDeclaration).join("")}${definitions.join("\n")}
 ====`;
   const printed: string[] = [];
   const result = await check({
     source: `---- MODULE Digests ----
-EXTENDS ESDom
+EXTENDS ${module}
 ${foldNames(expressions.map((expression) => `ASSUME PrintT(${expression})`).join("\n"))}
 ====`,
     config: "",
-    loadModule: (name) => (name === "ESDom" ? library : undefined),
+    loadModule: (name) => (name === module ? library : undefined),
     natives: isNative ? natives : undefined,
     onPrint: (text) => printed.push(text),
   });
@@ -97,6 +105,7 @@ describe.each([
     title: "the native operators",
     isNative: true,
     sizes: [0, 55, 56, 111, 112, 135, 136, 300],
+    scrypt: { N: 1024, r: 8, p: 2 },
     argonSizes: "2, 1100, 2",
     argonKeys: [
       "33d9bef1cfc3aaa71d9aaa9bb920e3148efd335bac7552fc32fc8fc38024da4c",
@@ -108,6 +117,7 @@ describe.each([
     title: "the TLA+ definitions",
     isNative: false,
     sizes: [3],
+    scrypt: { N: 4, r: 2, p: 2 },
     argonSizes: "1, 8, 1",
     argonKeys: [
       "c519e603ac603ec1aeb5b71ec44a6179e3f3975b14c0c97e3914c79e6363e178",
@@ -161,6 +171,17 @@ describe.each([
     expect(results).toEqual([toList(kind.argonKeys[argon.type])]);
   });
 
+  it("fill the memory of scrypt like Node", async () => {
+    const results = await evaluate(
+      [
+        `ScryptOf(N("password"), N("somesalt"), ${kind.scrypt.N}, ${kind.scrypt.r}, ${kind.scrypt.p}, 40)`,
+      ],
+      kind.isNative,
+      "ESNode",
+    );
+    expect(results).toEqual([[...scryptSync(PASSWORD, NONCE, 40, kind.scrypt)]]);
+  });
+
   it("raise numbers to a power", async () => {
     const modulus = 2n ** 521n - 1n;
     const base = 3n ** 200n;
@@ -175,5 +196,42 @@ describe.each([
       kind.isNative,
     );
     expect(octets).toEqual([...toOctets(power)]);
+  });
+});
+
+describe("the operators of Node's crypto binding", () => {
+  it.each([
+    { name: "MD5", digest: "md5" },
+    { name: "RIPEMD-160", digest: "ripemd160" },
+    { name: "SM3", digest: "sm3" },
+    { name: "BLAKE2s", digest: "blake2s256" },
+    { name: "SHA-512/224", digest: "sha512-224" },
+    { name: "SHA-512/256", digest: "sha512-256" },
+  ])("digest with $name like Node", async (kind) => {
+    const inputs = [0, 55, 64, 130].map(getOctets);
+    const results = await evaluate(
+      inputs.map((octets) => `NodeDigestOf("${kind.name}", ${getSequence(octets)})`),
+      true,
+      "ESNode",
+    );
+    expect(results).toEqual(
+      inputs.map((octets) => toList(createHash(kind.digest).update(octets).digest("hex"))),
+    );
+  });
+
+  it.each([
+    { cipher: "des-ede3-cbc", family: "des", keySize: 24, blockSize: 8 },
+    { cipher: "sm4-cbc", family: "sm4", keySize: 16, blockSize: 16 },
+    { cipher: "aes-192-cbc", family: "aes", keySize: 24, blockSize: 16 },
+  ])("chain blocks of $cipher both ways like Node", async (kind) => {
+    const key = getOctets(kind.keySize);
+    const start = getOctets(kind.blockSize);
+    const octets = getOctets(48);
+    const cipher = createCipheriv(kind.cipher, key, start).setAutoPadding(false);
+    const covered = cipher.update(octets);
+    const run = (input: Uint8Array, isBack: string) =>
+      `NodeChain([family |-> "${kind.family}", mode |-> "cbc"], NodeBlockKeys([family |-> "${kind.family}"], ${getSequence(key)}), ${getSequence(start)}, ${getSequence(input)}, ${isBack}).out`;
+    const results = await evaluate([run(octets, "FALSE"), run(covered, "TRUE")], true, "ESNode");
+    expect(results).toEqual([[...covered], [...octets]]);
   });
 });

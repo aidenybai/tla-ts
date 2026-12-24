@@ -153,7 +153,8 @@ NodeCallTold(s, resource, this, callback, args, id, trigger, frame) ==
      ELSE [r EXCEPT !.s = NodeAfterCall([left EXCEPT !.contextFrame = outer])]
 NodeClearFailed(s, frame) == [(IF NodeReadInt(s, NodeHooks(s), NodeHookStack) > 0 THEN NodeClearStack(s) ELSE s) EXCEPT !.contextFrame = frame]
 NodeDeepen(s, by) == SetNode(s, [async |-> [NodeState(s).async EXCEPT !.depth = @ + by]])
-NodeAfterCall(s) == LET s1 == NodeDeepen(s, 0 - 1) IN IF IsExiting(s) \/ NodeState(s1).async.depth > 0 THEN s1 ELSE NodeTicks(s1)
+\* A scope counts as open until its ticks ran, so a callback that one of them makes doesn't run more ticks.
+NodeAfterCall(s) == NodeDeepen(IF IsExiting(s) \/ NodeState(s).async.depth > 1 THEN s ELSE NodeTicks(s), 0 - 1)
 NodeTicks(s) ==
   LET info == NodeField(s, "task_queue", N("tickInfo"))
       s1 == IF NodeReadInt(s, info, 0) = 0 THEN RunJobs(s).s ELSE s

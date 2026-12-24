@@ -7995,6 +7995,8 @@ RECURSIVE DigestOctets(_, _)
 RECURSIVE DigestOldSchedule(_)
 RECURSIVE DigestOldRound(_, _, _)
 RECURSIVE DigestOld(_)
+RECURSIVE DigestHostOf(_, _)
+RECURSIVE DigestHostPrefix(_)
 RECURSIVE DigestOf(_, _)
 RECURSIVE IntegrityItems(_)
 RECURSIVE IntegrityBare(_)
@@ -8500,6 +8502,7 @@ RECURSIVE GaloisCover(_, _)
 RECURSIVE GaloisTag(_, _, _, _)
 RECURSIVE WrapSteps(_, _)
 RECURSIVE WrapCount(_, _)
+RECURSIVE WrapRun(_, _, _, _, _)
 RECURSIVE WrapKey(_, _)
 RECURSIVE UnwrapKey(_, _)
 RECURSIVE MacPad(_, _)
@@ -8757,6 +8760,7 @@ RECURSIVE ChaWord(_, _)
 RECURSIVE ChaOctets(_)
 RECURSIVE ChaTurn(_, _)
 RECURSIVE ChaBlock(_, _, _)
+RECURSIVE ChaBlockFrom(_, _)
 RECURSIVE ChaCover(_, _, _)
 RECURSIVE PolyTag(_, _)
 RECURSIVE ChaTag(_, _, _, _)
@@ -34111,6 +34115,7 @@ DigestRoots64 == DigestWords(DigestRoots, 4, 1, 4)
 DigestRoots32 == DigestWords(DigestRoots, 2, 1, 4)
 DigestCounts32 == <<<<2, 13, 22>>, <<6, 11, 25>>, <<7, 18, 3>>, <<17, 19, 10>>>>
 DigestCounts64 == <<<<28, 34, 39>>, <<14, 18, 41>>, <<1, 8, 7>>, <<19, 61, 6>>>>
+DigestHostSizes == <<>>
 IntegrityNames == <<"SHA-256", "SHA-384", "SHA-512">>
 ReportSeen == {N("permissions-policy-violation"), N("potential-permissions-policy-violation"), N("csp-violation"), N("deprecation"), N("intervention"), N("test")}
 TrustThen(s, home, type, v, sink, Run(_, _)) == LET got == TrustString(s, home, type, v, sink) IN IF IsAbrupt(got) THEN got ELSE Run(got.s, Val(got))
@@ -34367,7 +34372,7 @@ CipherUnplaces == [i \in 1..16 |-> ((i - 1 + 12 * ((i - 1) % 4)) % 16) + 1]
 GaloisRests == [i \in 1..16 |-> WebFold(LAMBDA sum, j : IF ((i - 1) \div 2 ^ j) % 2 = 1 THEN BitwiseInt("xor", sum, 57600 \div 2 ^ (3 - j)) ELSE sum, 0, <<0, 1, 2, 3>>)]
 GaloisHalves(block) == WebWhole([i \in 1..8 |-> LET At(j) == IF j > Len(block) THEN 0 ELSE block[j] IN At(2 * i - 1) * 256 + At(2 * i)])
 WrapStart == Repeat(166, 8)
-DigestSizes == [x \in {"SHA-1", "SHA-256", "SHA-384", "SHA-512"} |-> CASE x = "SHA-1" -> <<64, 20>> [] x = "SHA-256" -> <<64, 32>> [] x = "SHA-384" -> <<128, 48>> [] OTHER -> <<128, 64>>]
+DigestSizes == [x \in {"SHA-1", "SHA-256", "SHA-384", "SHA-512"} |-> CASE x = "SHA-1" -> <<64, 20>> [] x = "SHA-256" -> <<64, 32>> [] x = "SHA-384" -> <<128, 48>> [] OTHER -> <<128, 64>>] @@ DigestHostSizes
 CryptoText ==
   ("RSASSA-PKCS1-v1_5" :> N("RSASSA-PKCS1-v1_5")) @@ ("RSA-PSS" :> N("RSA-PSS")) @@ ("RSA-OAEP" :> N("RSA-OAEP")) @@ ("ECDSA" :> N("ECDSA")) @@ ("ECDH" :> N("ECDH"))
   @@ ("Ed25519" :> N("Ed25519")) @@ ("X25519" :> N("X25519")) @@ ("Ed448" :> N("Ed448")) @@ ("X448" :> N("X448")) @@ ("AES-CTR" :> N("AES-CTR")) @@ ("AES-CBC" :> N("AES-CBC"))
@@ -34446,7 +34451,8 @@ RsaPrefixes ==
   [x \in DOMAIN DigestSizes |->
      LET Of(tail) == DigestHexOctets(tail) IN
      CASE x = "SHA-1" -> Of(N("3021300906052b0e03021a05000414")) [] x = "SHA-256" -> Of(N("3031300d060960864801650304020105000420"))
-       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] OTHER -> Of(N("3051300d060960864801650304020305000440"))]
+       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] x = "SHA-512" -> Of(N("3051300d060960864801650304020305000440"))
+       [] OTHER -> Of(DigestHostPrefix(x))]
 KemPrime == 3329
 DsaPrime == 8380417
 KemRoots == LET powers == LatticePowers(17, 128, KemPrime) IN WebWhole([i \in 1..128 |-> powers[LatticeTurned(i - 1, 7) + 1]])
@@ -73240,12 +73246,15 @@ DigestOld(bytes) ==
             run == WebFold(LAMBDA v, i : DigestOldRound(v, i, words[i]), state, [i \in 1..80 |-> i])
         IN [i \in 1..5 |-> DigestSum(<<state[i], run[i]>>)]
   IN WebFold(Step, <<<<26437, 8961>>, <<61389, 43913>>, <<39098, 56574>>, <<4146, 21622>>, <<50130, 57840>>>>, [i \in 1..(Len(padded) \div 64) |-> i])
+DigestHostOf(name, bytes) == Assert(FALSE, "tla-ts has no such digest")
+DigestHostPrefix(name) == <<>>
 DigestOf(name, bytes) ==
   CASE name = "SHA-1" -> DigestOctets(DigestOld(bytes), 20)
     [] name = "SHA-224" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStartNext, 2, 3, 4), DigestRoots32, DigestCounts32), 28)
     [] name = "SHA-256" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStart, 2, 1, 4), DigestRoots32, DigestCounts32), 32)
     [] name = "SHA-384" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStartNext, 4, 1, 4), DigestRoots64, DigestCounts64), 48)
     [] name = "SHA-512" -> DigestOctets(DigestBlocks(bytes, DigestWords(DigestStart, 4, 1, 4), DigestRoots64, DigestCounts64), 64)
+    [] OTHER -> DigestHostOf(name, bytes)
 IntegrityItems(units) ==
   LET words == WebSplit(units, 1, 1, <<>>)
       Rank(word) == CASE FetchStarts(word, N("sha256-")) -> 1 [] FetchStarts(word, N("sha384-")) -> 2 [] FetchStarts(word, N("sha512-")) -> 3 [] OTHER -> 0
@@ -75599,25 +75608,20 @@ GaloisCover(start, bytes) == CipherCounter(start.keys, CipherCount(start.first, 
 GaloisTag(start, extra, bytes, size) == SubSeq(DigestXor(CipherBlock(start.keys, start.first), GaloisOctets(GaloisHash(start.table, extra, bytes))), 1, size)
 WrapSteps(bytes, isBack) == LET size == Len(bytes) \div 8 IN [i \in 1..(6 * size) |-> IF isBack THEN 6 * size + 1 - i ELSE i]
 WrapCount(head, step) == [i \in 1..8 |-> CASE i = 8 -> BitwiseInt("xor", head[8], step % 256) [] i = 7 -> BitwiseInt("xor", head[7], (step \div 256) % 256) [] OTHER -> head[i]]
-WrapKey(key, bytes) ==
-  LET keys == CipherKeys(key)
-      size == Len(bytes) \div 8
+WrapRun(keys, head, bytes, isBack, isInverse) ==
+  LET size == Len(bytes) \div 8
+      Turned(block) == IF isBack = isInverse THEN CipherBlock(keys, block) ELSE CipherUnblock(keys, block)
       Step(acc, step) ==
         LET i == ((step - 1) % size) + 1
-            block == CipherBlock(keys, acc.head \o acc.parts[i])
-        IN [head |-> WrapCount(SubSeq(block, 1, 8), step), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
-      done == WebFold(Step, [head |-> WrapStart, parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, FALSE))
-  IN done.head \o CipherJoined(done.parts)
+            block == Turned((IF isBack THEN WrapCount(acc.head, step) ELSE acc.head) \o acc.parts[i])
+            first == SubSeq(block, 1, 8)
+        IN [head |-> IF isBack THEN first ELSE WrapCount(first, step), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
+      done == WebFold(Step, [head |-> head, parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, isBack))
+  IN [head |-> done.head, body |-> CipherJoined(done.parts)]
+WrapKey(key, bytes) == LET done == WrapRun(CipherKeys(key), WrapStart, bytes, FALSE, FALSE) IN done.head \o done.body
 UnwrapKey(key, wrapped) ==
-  LET keys == CipherKeys(key)
-      bytes == SubSeq(wrapped, 9, Len(wrapped))
-      size == Len(bytes) \div 8
-      Step(acc, step) ==
-        LET i == ((step - 1) % size) + 1
-            block == CipherUnblock(keys, WrapCount(acc.head, step) \o acc.parts[i])
-        IN [head |-> SubSeq(block, 1, 8), parts |-> [acc.parts EXCEPT ![i] = SubSeq(block, 9, 16)]]
-      done == WebFold(Step, [head |-> SubSeq(wrapped, 1, 8), parts |-> [i \in 1..size |-> SubSeq(bytes, 8 * i - 7, 8 * i)]], WrapSteps(bytes, TRUE))
-  IN IF Len(wrapped) < 24 \/ Len(wrapped) % 8 # 0 THEN Empty ELSE IF done.head # WrapStart THEN Empty ELSE CipherJoined(done.parts)
+  LET done == WrapRun(CipherKeys(key), SubSeq(wrapped, 1, 8), SubSeq(wrapped, 9, Len(wrapped)), TRUE, FALSE)
+  IN IF Len(wrapped) < 24 \/ Len(wrapped) % 8 # 0 THEN Empty ELSE IF done.head # WrapStart THEN Empty ELSE done.body
 MacPad(name, key) == LET size == DigestSizes[name][1]
                          short == IF Len(key) > size THEN DigestOf(name, key) ELSE key
                      IN short \o Repeat(0, size - Len(short))
@@ -76901,9 +76905,9 @@ ChaTurn(state, places) ==
       nextC == DigestSum(<<c, nextD>>)
       nextB == WebWhole(DigestShift(DigestXor(b, nextC), 25, TRUE))
   IN WebWhole([state EXCEPT ![places[1]] = nextA, ![places[2]] = nextB, ![places[3]] = nextC, ![places[4]] = nextD])
-ChaBlock(key, iv, count) ==
-  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)]
-               \o <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)]
+ChaBlock(key, iv, count) == ChaBlockFrom(key, <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)])
+ChaBlockFrom(key, counters) ==
+  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)] \o counters
       done == WebFold(LAMBDA state, i : ChaTurn(state, ChaPlaces[((i - 1) % 8) + 1]), start, [i \in 1..80 |-> i])
   IN ConcatMap([i \in 1..16 |-> DigestSum(<<start[i], done[i]>>)], ChaOctets)
 ChaCover(key, iv, octets) ==

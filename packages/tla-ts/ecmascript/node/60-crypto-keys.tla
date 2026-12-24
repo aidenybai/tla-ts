@@ -7,7 +7,7 @@ NodeHiddenClass(s, id, callback) ==
 WebNodeHiddenBuiltin(s, f, m, this, a, nt) ==
   LET slots == IF m = "certificate" THEN <<>> ELSE IF m = "key" THEN [keyHandle |-> a[1]]
                ELSE [cryptoHandle |-> a[1], algorithm |-> a[2], usages |-> Arg(a, 3), isExtractable |-> Arg(a, 4), secondary |-> Arg(a, 5), seed |-> Arg(a, 6)]
-  IN IF m = "capture" THEN NodeCaptureTrace(s, Arg(a, 1), Arg(a, 2)) ELSE IF m = "globalConstructor" THEN Ok(s, Undefined) ELSE IF m = "asyncGraph" THEN EsmAsyncGraph(s, this)
+  IN IF m \in NodeBlobMethods THEN NodeBlobCall(s, m, this, a) ELSE IF m = "capture" THEN NodeCaptureTrace(s, Arg(a, 1), Arg(a, 2)) ELSE IF m = "globalConstructor" THEN Ok(s, Undefined) ELSE IF m = "asyncGraph" THEN EsmAsyncGraph(s, this)
      ELSE IF m = "certificate" THEN Assert(FALSE, "tla-ts can't run Node's crypto.X509Certificate yet") ELSE OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", slots)
 Node_crypto_createNativeKeyObjectClass(s, this, a) == NodeHiddenClass(s, "key", a[1])
 Node_crypto_createCryptoKeyClass(s, this, a) == NodeHiddenClass(s, "cryptoKey", a[1])

@@ -178,9 +178,9 @@ NodeReceiveHost(got, i, record) ==
   LET s == got.s
       buffer == Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer", [data |-> record.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> record.max]))
       port == NodeNewPort(s, record.port)
-      shared == NodeShareHandle(s, record.slots)
       file == NodeFileHandle(s, record.fd)
       lost == NodeThrow(s, "Error", N("ERR_MESSAGE_TARGET_CONTEXT_UNAVAILABLE"), N("A message object could not be deserialized successfully in the target vm.Context"))
+      shared == IF s.realmId # 1 /\ "entries" \in DOMAIN record.slots THEN lost ELSE NodeShareHandle(s, record.slots)
       object == IF s.realmId # 1 THEN lost ELSE Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
       memory == NodeShareBuffer(s, record.owner)
       Made(state, v) == [got EXCEPT !.s = state, !.made = (i :> v) @@ @]

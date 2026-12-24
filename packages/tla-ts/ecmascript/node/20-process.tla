@@ -316,6 +316,8 @@ NodeRunTask(s, task) ==
     [] task.kind = "closeHandle" -> NodeRunCloseHandle(s, task)
     [] task.kind = "readFile" -> NodeRunReadFile(s, task)
     [] task.kind = "writeFile" -> NodeRunWriteFile(s, task)
+    [] task.kind = "pullBlob" -> NodeRunPullBlob(s, task)
+    [] task.kind = "cryptoJob" -> NodeRunCryptoJob(s, task)
     [] task.kind = "stream" -> NodeRunStream(s, task.handle)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)

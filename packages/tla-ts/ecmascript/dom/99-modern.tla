@@ -36,9 +36,9 @@ ChaTurn(state, places) ==
       nextB == WebWhole(DigestShift(DigestXor(b, nextC), 25, TRUE))
   IN WebWhole([state EXCEPT ![places[1]] = nextA, ![places[2]] = nextB, ![places[3]] = nextC, ![places[4]] = nextD])
 ChaPlaces == <<<<1, 5, 9, 13>>, <<2, 6, 10, 14>>, <<3, 7, 11, 15>>, <<4, 8, 12, 16>>, <<1, 6, 11, 16>>, <<2, 7, 12, 13>>, <<3, 8, 9, 14>>, <<4, 5, 10, 15>>>>
-ChaBlock(key, iv, count) ==
-  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)]
-               \o <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)]
+ChaBlock(key, iv, count) == ChaBlockFrom(key, <<<<count \div 65536, count % 65536>>>> \o [i \in 1..3 |-> ChaWord(iv, 4 * i - 3)])
+ChaBlockFrom(key, counters) ==
+  LET start == <<<<24944, 30821>>, <<13088, 25710>>, <<31074, 11570>>, <<27424, 25972>>>> \o [i \in 1..8 |-> ChaWord(key, 4 * i - 3)] \o counters
       done == WebFold(LAMBDA state, i : ChaTurn(state, ChaPlaces[((i - 1) % 8) + 1]), start, [i \in 1..80 |-> i])
   IN ConcatMap([i \in 1..16 |-> DigestSum(<<start[i], done[i]>>)], ChaOctets)
 ChaCover(key, iv, octets) ==

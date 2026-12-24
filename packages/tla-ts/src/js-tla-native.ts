@@ -63,6 +63,7 @@ import {
 } from "./values";
 
 import { ARGON_HALVES, fillArgon, getBlake } from "./web-argon";
+import { fillScrypt } from "./node-scrypt";
 import { getDigest, stretchDigest } from "./web-digests";
 import { runSponge } from "./web-sponge";
 
@@ -2855,6 +2856,19 @@ const createBlock = (halves: Uint32Array) =>
     }),
   );
 
+const createNodeOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = createDefine(callReplaced);
+  return [
+    define("ScryptFill", 2, (args) => {
+      const octets = getOctets(getValue(args[0]));
+      const count = getValue(args[1]);
+      return octets === undefined || typeof count !== "number"
+        ? undefined
+        : createTuple([...fillScrypt(octets, count)]);
+    }),
+  ];
+};
+
 const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
@@ -2948,6 +2962,7 @@ export const natives: Natives = {
     if (name === "ESNumber") return createEsNumberOperators(callReplaced);
     if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced);
     if (name === "ESDom") return createWebOperators(callReplaced);
+    if (name === "ESNode") return createNodeOperators(callReplaced);
     if (name === "ProgramCode") {
       return createJsTlaProgramOperators(callReplaced, definitionNames, learner);
     }

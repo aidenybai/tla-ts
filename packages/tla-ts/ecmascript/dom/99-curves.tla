@@ -307,7 +307,8 @@ RsaPrefixes ==
   [x \in DOMAIN DigestSizes |->
      LET Of(tail) == DigestHexOctets(tail) IN
      CASE x = "SHA-1" -> Of(N("3021300906052b0e03021a05000414")) [] x = "SHA-256" -> Of(N("3031300d060960864801650304020105000420"))
-       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] OTHER -> Of(N("3051300d060960864801650304020305000440"))]
+       [] x = "SHA-384" -> Of(N("3041300d060960864801650304020205000430")) [] x = "SHA-512" -> Of(N("3051300d060960864801650304020305000440"))
+       [] OTHER -> Of(DigestHostPrefix(x))]
 DigestHexOctets(units) == [i \in 1..(Len(units) \div 2) |-> ParseHexOctet(units, 2 * i - 1)]
 RsaSigned(name, bytes, size) ==
   LET tail == RsaPrefixes[name] \o DigestOf(name, bytes) IN IF size < Len(tail) + 11 THEN Empty ELSE <<0, 1>> \o Repeat(255, size - Len(tail) - 3) \o <<0>> \o tail

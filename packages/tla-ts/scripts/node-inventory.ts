@@ -195,11 +195,45 @@ const PURE_CALLS = [
   { binding: "uv", name: "getErrorMap" },
   { binding: "crypto", name: "getHashes" },
   { binding: "crypto", name: "getCachedAliases" },
+  { binding: "crypto", name: "getMacs" },
+  { binding: "crypto", name: "getCachedMacAliases" },
   { binding: "crypto", name: "getCiphers" },
   { binding: "crypto", name: "getSSLCiphers" },
   { binding: "crypto", name: "getCurves" },
   { binding: "crypto", name: "getOpenSSLSecLevelCrypto" },
 ];
+
+const crypto = Object(internalBinding("crypto"));
+const UNLOADED_LEGACY_CIPHERS = [
+  ...["bf", "cast5", "idea", "rc2", "seed"].flatMap((name) =>
+    ["cbc", "cfb", "ecb", "ofb"].map((mode) => `${name}-${mode}`),
+  ),
+  ...["cbc", "cfb", "cfb1", "cfb8", "ecb", "ofb"].map((mode) => `des-${mode}`),
+  "desx-cbc",
+  "rc2-40-cbc",
+  "rc2-64-cbc",
+  "rc4",
+  "rc4-40",
+  "rc4-hmac-md5",
+];
+const HIGHEST_CIPHER_ARCS = Object.entries({
+  "2.16.840.1.101.3.4.1": 48,
+  "1.3.111.2.1619.0.1": 2,
+  "1.2.840.113549.3": 7,
+  "1.2.410.200046.1.1": 39,
+  "0.3.4401.5.3.1.9": 49,
+  "1.2.392.200011.61.1.1.1": 4,
+  "1.2.840.113549.1.9.16.3": 6,
+  "1.3.14.3.2": 17,
+  "1.2.156.10197.1.104": 10,
+});
+const cipherNames: string[] = [
+  ...crypto.getCiphers(),
+  ...UNLOADED_LEGACY_CIPHERS,
+  ...HIGHEST_CIPHER_ARCS.flatMap((entry) =>
+    Array.from({ length: entry[1] }, (_value, index) => `${entry[0]}.${index + 1}`),
+  ),
+].filter((name) => crypto.getCipherInfo(name) !== undefined);
 
 writeFileSync(
   join(import.meta.dirname, "../ecmascript/node/bindings.json"),
@@ -211,16 +245,23 @@ writeFileSync(
       variables: Object.fromEntries(VARIABLES),
       arch: process.arch,
       platform: process.platform,
-      results: Object.fromEntries(
-        PURE_CALLS.map((call) => [
-          `${call.binding}.${call.name}`,
-          readNode(
+      results: {
+        ...Object.fromEntries(
+          PURE_CALLS.map((call) => [
             `${call.binding}.${call.name}`,
-            Reflect.apply(Reflect.get(internalBinding(call.binding), call.name), undefined, []),
-            new Set(),
-          ),
-        ]),
-      ),
+            readNode(
+              `${call.binding}.${call.name}`,
+              Reflect.apply(Reflect.get(internalBinding(call.binding), call.name), undefined, []),
+              new Set(),
+            ),
+          ]),
+        ),
+        "crypto.getCipherInfo": readNode(
+          "crypto.getCipherInfo",
+          cipherNames.map((name) => [name, crypto.getCipherInfo(name)]),
+          new Set(),
+        ),
+      },
       bindings: {
         ...Object.fromEntries(
           BINDINGS.map((name) => {

@@ -976,6 +976,7 @@ RECURSIVE Node_block_list_SocketAddress_detail(_, _, _)
 RECURSIVE Node_block_list_SocketAddress_flowlabel(_, _, _)
 RECURSIVE Node_block_list_SocketAddress_legacyDetail(_, _, _)
 RECURSIVE NodeShareHandle(_, _)
+RECURSIVE NodeShareObject(_, _)
 RECURSIVE Node_block_list_BlockList_new(_, _, _)
 RECURSIVE NodeRules(_, _)
 RECURSIVE NodeSetRules(_, _, _)
@@ -1225,6 +1226,201 @@ RECURSIVE Node_report_shouldReportOnSignal(_, _, _)
 RECURSIVE Node_report_setReportOnSignal(_, _, _)
 RECURSIVE Node_report_shouldReportOnUncaughtException(_, _, _)
 RECURSIVE Node_report_setReportOnUncaughtException(_, _, _)
+RECURSIVE NodeDigestAt(_)
+RECURSIVE NodeDigestNamed(_)
+RECURSIVE NodeLeft(_, _)
+RECURSIVE NodeOr(_, _)
+RECURSIVE NodeLowWords(_, _)
+RECURSIVE NodeLowOctets(_)
+RECURSIVE NodeLowPad(_)
+RECURSIVE NodeMd5Round(_, _, _)
+RECURSIVE NodeMd5(_)
+RECURSIVE NodeRipeMix(_, _, _, _)
+RECURSIVE NodeRipeRound(_, _, _, _)
+RECURSIVE NodeRipe(_)
+RECURSIVE NodeSmFold(_, _, _)
+RECURSIVE NodeSmSchedule(_)
+RECURSIVE NodeSmRound(_, _, _)
+RECURSIVE NodeSm(_)
+RECURSIVE NodeBlakeTurn(_, _, _, _)
+RECURSIVE NodeBlake(_)
+RECURSIVE NodeShortStart(_)
+RECURSIVE NodeDigestOf(_, _)
+RECURSIVE NodeDigestSized(_, _, _)
+RECURSIVE NodeDigestPrefix(_)
+RECURSIVE NodeBlobClass(_, _, _, _)
+RECURSIVE NodeBlobCall(_, _, _, _)
+RECURSIVE NodeBlobHandle(_, _)
+RECURSIVE NodeBlobSizes(_)
+RECURSIVE NodeBlobTotal(_, _)
+RECURSIVE NodeBlobPart(_, _, _)
+RECURSIVE NodeBlobParts(_, _, _, _)
+RECURSIVE NodeBlobCut(_, _, _)
+RECURSIVE Node_blob_createBlob(_, _, _)
+RECURSIVE Node_blob_concat(_, _, _)
+RECURSIVE Node_blob_createBlobFromFilePath(_, _, _)
+RECURSIVE NodeBlobMark(_, _)
+RECURSIVE NodeBlobObjects(_)
+RECURSIVE Node_blob_storeDataObject(_, _, _)
+RECURSIVE Node_blob_getDataObject(_, _, _)
+RECURSIVE Node_blob_revokeObjectURL(_, _, _)
+RECURSIVE NodeBlobSteps(_, _)
+RECURSIVE NodeBlobEntrySteps(_)
+RECURSIVE NodeBlobGetReader(_, _)
+RECURSIVE NodeBlobTell(_, _, _, _, _)
+RECURSIVE NodeBlobNext(_, _)
+RECURSIVE NodeBlobEnd(_, _, _)
+RECURSIVE NodeBlobPull(_, _, _)
+RECURSIVE NodeBlobClose(_, _)
+RECURSIVE NodeBlobRefuse(_, _, _)
+RECURSIVE NodeRunPullBlob(_, _)
+RECURSIVE NodeSsl(_, _, _, _)
+RECURSIVE NodeSslEvp(_, _)
+RECURSIVE NodeFault(_, _, _)
+RECURSIVE NodeSslFault(_)
+RECURSIVE NodeFaultError(_, _)
+RECURSIVE NodeThrowFault(_, _)
+RECURSIVE NodeThrowSsl(_, _, _)
+RECURSIVE NodeThrowDigest(_, _)
+RECURSIVE NodeOctets(_, _, _)
+RECURSIVE NodeOctetsOr(_, _)
+RECURSIVE NodeEncoded(_, _, _)
+RECURSIVE NodeHashSize(_)
+RECURSIVE Node_crypto_Hash_new(_, _, _)
+RECURSIVE NodeAddPiece(_, _, _)
+RECURSIVE NodePieces(_, _)
+RECURSIVE Node_crypto_Hash_update(_, _, _)
+RECURSIVE Node_crypto_Hash_digest(_, _, _)
+RECURSIVE Node_crypto_oneShotDigest(_, _, _)
+RECURSIVE Node_crypto_Hmac_new(_, _, _)
+RECURSIVE NodeSecretOf(_, _)
+RECURSIVE Node_crypto_Hmac_init(_, _, _)
+RECURSIVE Node_crypto_Hmac_update(_, _, _)
+RECURSIVE Node_crypto_Hmac_digest(_, _, _)
+RECURSIVE NodeJob(_, _, _, _, _)
+RECURSIVE NodeJobDid(_, _)
+RECURSIVE NodeJobDidBytes(_, _)
+RECURSIVE NodeJobDidFail(_, _)
+RECURSIVE NodeJobDidRefuse(_, _)
+RECURSIVE NodeJobDidNothing(_)
+RECURSIVE NodeJobDidLack(_, _, _)
+RECURSIVE NodeCryptoJob_run(_, _, _)
+RECURSIVE NodeRunCryptoJob(_, _)
+RECURSIVE NodeSettleJob(_, _, _)
+RECURSIVE NodeFailJob(_, _, _)
+RECURSIVE NodeWork(_, _)
+RECURSIVE NodeJobDidMac(_, _, _)
+RECURSIVE Node_crypto_HashJob_new(_, _, _)
+RECURSIVE Node_crypto_TurboShakeJob_new(_, _, _)
+RECURSIVE Node_crypto_KangarooTwelveJob_new(_, _, _)
+RECURSIVE Node_crypto_HmacJob_new(_, _, _)
+RECURSIVE Node_crypto_KmacJob_new(_, _, _)
+RECURSIVE Node_crypto_secureBuffer(_, _, _)
+RECURSIVE Node_crypto_secureHeapUsed(_, _, _)
+RECURSIVE Node_crypto_getFipsCrypto(_, _, _)
+RECURSIVE Node_crypto_testFipsCrypto(_, _, _)
+RECURSIVE Node_crypto_timingSafeEqual(_, _, _)
+RECURSIVE NodeFillOctets(_, _, _, _)
+RECURSIVE Node_crypto_randomFillSync(_, _, _)
+RECURSIVE Node_crypto_RandomBytesJob_new(_, _, _)
+RECURSIVE Node_crypto_SecretKeyGenJob_new(_, _, _)
+RECURSIVE NodeWorkSecret(_, _, _)
+RECURSIVE NodeThrowLength(_)
+RECURSIVE Node_crypto_HKDFJob_new(_, _, _)
+RECURSIVE NodeWorkExpand(_, _)
+RECURSIVE Node_crypto_PBKDF2Job_new(_, _, _)
+RECURSIVE NodeWorkStretch(_, _)
+RECURSIVE Node_crypto_Argon2Job_new(_, _, _)
+RECURSIVE NodeWorkArgon(_, _)
+RECURSIVE ScryptQuarter(_, _)
+RECURSIVE ScryptSalsa(_)
+RECURSIVE ScryptXor(_, _)
+RECURSIVE ScryptMix(_)
+RECURSIVE ScryptRuns(_)
+RECURSIVE ScryptRest(_, _)
+RECURSIVE ScryptFill(_, _)
+RECURSIVE ScryptOf(_, _, _, _, _, _)
+RECURSIVE NodeUintNat(_)
+RECURSIVE ScryptMemory(_, _, _)
+RECURSIVE Node_crypto_ScryptJob_new(_, _, _)
+RECURSIVE NodeIsPrime(_)
+RECURSIVE NodePrimeFrom(_, _, _)
+RECURSIVE NodePrimeStart(_, _, _)
+RECURSIVE Node_crypto_RandomPrimeJob_new(_, _, _)
+RECURSIVE NodeWorkPrime(_, _)
+RECURSIVE Node_crypto_CheckPrimeJob_new(_, _, _)
+RECURSIVE NodeKeyHandle(_, _)
+RECURSIVE Node_crypto_KeyObjectHandle_new(_, _, _)
+RECURSIVE Node_crypto_KeyObjectHandle_init(_, _, _)
+RECURSIVE Node_crypto_KeyObjectHandle_getKeyType(_, _, _)
+RECURSIVE Node_crypto_KeyObjectHandle_getSymmetricKeySize(_, _, _)
+RECURSIVE Node_crypto_KeyObjectHandle_export(_, _, _)
+RECURSIVE Node_crypto_KeyObjectHandle_exportJwk(_, _, _)
+RECURSIVE Node_crypto_KeyObjectHandle_equals(_, _, _)
+RECURSIVE Node_crypto_KeyObjectHandle_keyDetail(_, _, _)
+RECURSIVE NodeCipherNamed(_)
+RECURSIVE NodeCipherTakesIv(_, _)
+RECURSIVE NodeCipherIsSealed(_)
+RECURSIVE NodeCipherTakesTag(_, _)
+RECURSIVE Node_crypto_getMacs(_, _, _)
+RECURSIVE Node_crypto_getCachedMacAliases(_, _, _)
+RECURSIVE Node_crypto_getCipherInfo(_, _, _)
+RECURSIVE DesBits(_)
+RECURSIVE DesTake(_, _)
+RECURSIVE DesXor(_, _)
+RECURSIVE DesKeys(_)
+RECURSIVE DesRound(_, _)
+RECURSIVE DesRun(_, _)
+RECURSIVE DesBlock(_, _, _)
+RECURSIVE SmWords(_)
+RECURSIVE SmBoxed(_)
+RECURSIVE SmMix(_, _, _)
+RECURSIVE SmKeys(_)
+RECURSIVE SmBlock(_, _, _)
+RECURSIVE NodeBlockKeys(_, _)
+RECURSIVE NodeBlockSize(_)
+RECURSIVE NodeBlockTurned(_, _, _, _)
+RECURSIVE NodeBlockParts(_, _)
+RECURSIVE NodeCountLow(_, _)
+RECURSIVE NodeCoverStep(_, _, _, _, _)
+RECURSIVE NodeShiftStep(_, _, _, _, _)
+RECURSIVE NodeCover(_, _)
+RECURSIVE NodeChain(_, _, _, _, _)
+RECURSIVE NodeBlocks(_, _)
+RECURSIVE NodeSteal(_, _)
+RECURSIVE NodeTweakNext(_, _)
+RECURSIVE NodeTweaked(_, _)
+RECURSIVE NodeWrapPadded(_, _)
+RECURSIVE NodeWrapPlain(_, _)
+RECURSIVE NodeWrapDes(_, _)
+RECURSIVE NodeFilled(_)
+RECURSIVE NodeCcm(_, _, _, _, _, _, _)
+RECURSIVE NodeCmac(_, _, _)
+RECURSIVE NodeSivMark(_, _, _, _)
+RECURSIVE NodeSiv(_, _)
+RECURSIVE NodeGcmSiv(_, _)
+RECURSIVE NodeGaloisStart(_, _, _)
+RECURSIVE NodeGaloisTag(_, _)
+RECURSIVE NodeThrowIv(_)
+RECURSIVE NodeThrowTag(_, _)
+RECURSIVE Node_crypto_CipherBase_new(_, _, _)
+RECURSIVE NodeThrowCipher(_, _)
+RECURSIVE NodeCipherLimit(_)
+RECURSIVE NodeExtraOf(_)
+RECURSIVE NodeOcbDone(_, _)
+RECURSIVE Node_crypto_CipherBase_setAAD(_, _, _)
+RECURSIVE Node_crypto_CipherBase_setAutoPadding(_, _, _)
+RECURSIVE Node_crypto_CipherBase_getAuthTag(_, _, _)
+RECURSIVE Node_crypto_CipherBase_setAuthTag(_, _, _)
+RECURSIVE NodeCipherFeed(_, _)
+RECURSIVE Node_crypto_CipherBase_update(_, _, _)
+RECURSIVE NodeCipherEnd(_)
+RECURSIVE Node_crypto_CipherBase_final(_, _, _)
+RECURSIVE NodeJobRefuse(_, _, _, _, _, _)
+RECURSIVE NodeWorkCipher(_, _)
+RECURSIVE NodeCipherWork(_, _, _, _, _, _, _)
+RECURSIVE Node_crypto_AESCipherJob_new(_, _, _)
+RECURSIVE Node_crypto_ChaCha20Poly1305CipherJob_new(_, _, _)
 RECURSIVE NodeMember(_, _)
 RECURSIVE NodeSetMember(_, _, _)
 RECURSIVE NodeSelf(_)
@@ -1393,6 +1589,9 @@ NodeShape_crypto_getCiphers == [k |-> "array", items |-> <<[k |-> "value", v |->
 NodeShape_crypto_getSSLCiphers == [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("TLS_AES_256_GCM_SHA384"))], [k |-> "value", v |-> Str(N("TLS_CHACHA20_POLY1305_SHA256"))], [k |-> "value", v |-> Str(N("TLS_AES_128_GCM_SHA256"))], [k |-> "value", v |-> Str(N("ECDHE-ECDSA-AES256-GCM-SHA384"))], [k |-> "value", v |-> Str(N("ECDHE-RSA-AES256-GCM-SHA384"))], [k |-> "value", v |-> Str(N("DHE-RSA-AES256-GCM-SHA384"))], [k |-> "value", v |-> Str(N("ECDHE-ECDSA-CHACHA20-POLY1305"))], [k |-> "value", v |-> Str(N("ECDHE-RSA-CHACHA20-POLY1305"))], [k |-> "value", v |-> Str(N("DHE-RSA-CHACHA20-POLY1305"))], [k |-> "value", v |-> Str(N("ECDHE-ECDSA-AES128-GCM-SHA256"))], [k |-> "value", v |-> Str(N("ECDHE-RSA-AES128-GCM-SHA256"))], [k |-> "value", v |-> Str(N("DHE-RSA-AES128-GCM-SHA256"))], [k |-> "value", v |-> Str(N("ECDHE-ECDSA-AES256-SHA384"))], [k |-> "value", v |-> Str(N("ECDHE-RSA-AES256-SHA384"))], [k |-> "value", v |-> Str(N("DHE-RSA-AES256-SHA256"))], [k |-> "value", v |-> Str(N("ECDHE-ECDSA-AES128-SHA256"))], [k |-> "value", v |-> Str(N("ECDHE-RSA-AES128-SHA256"))], [k |-> "value", v |-> Str(N("DHE-RSA-AES128-SHA256"))], [k |-> "value", v |-> Str(N("ECDHE-ECDSA-AES256-SHA"))], [k |-> "value", v |-> Str(N("ECDHE-RSA-AES256-SHA"))], [k |-> "value", v |-> Str(N("DHE-RSA-AES256-SHA"))], [k |-> "value", v |-> Str(N("ECDHE-ECDSA-AES128-SHA"))], [k |-> "value", v |-> Str(N("ECDHE-RSA-AES128-SHA"))], [k |-> "value", v |-> Str(N("DHE-RSA-AES128-SHA"))], [k |-> "value", v |-> Str(N("RSA-PSK-AES256-GCM-SHA384"))], [k |-> "value", v |-> Str(N("DHE-PSK-AES256-GCM-SHA384"))], [k |-> "value", v |-> Str(N("RSA-PSK-CHACHA20-POLY1305"))], [k |-> "value", v |-> Str(N("DHE-PSK-CHACHA20-POLY1305"))], [k |-> "value", v |-> Str(N("ECDHE-PSK-CHACHA20-POLY1305"))], [k |-> "value", v |-> Str(N("AES256-GCM-SHA384"))], [k |-> "value", v |-> Str(N("PSK-AES256-GCM-SHA384"))], [k |-> "value", v |-> Str(N("PSK-CHACHA20-POLY1305"))], [k |-> "value", v |-> Str(N("RSA-PSK-AES128-GCM-SHA256"))], [k |-> "value", v |-> Str(N("DHE-PSK-AES128-GCM-SHA256"))], [k |-> "value", v |-> Str(N("AES128-GCM-SHA256"))], [k |-> "value", v |-> Str(N("PSK-AES128-GCM-SHA256"))], [k |-> "value", v |-> Str(N("AES256-SHA256"))], [k |-> "value", v |-> Str(N("AES128-SHA256"))], [k |-> "value", v |-> Str(N("ECDHE-PSK-AES256-CBC-SHA384"))], [k |-> "value", v |-> Str(N("ECDHE-PSK-AES256-CBC-SHA"))], [k |-> "value", v |-> Str(N("SRP-RSA-AES-256-CBC-SHA"))], [k |-> "value", v |-> Str(N("SRP-AES-256-CBC-SHA"))], [k |-> "value", v |-> Str(N("RSA-PSK-AES256-CBC-SHA384"))], [k |-> "value", v |-> Str(N("DHE-PSK-AES256-CBC-SHA384"))], [k |-> "value", v |-> Str(N("RSA-PSK-AES256-CBC-SHA"))], [k |-> "value", v |-> Str(N("DHE-PSK-AES256-CBC-SHA"))], [k |-> "value", v |-> Str(N("AES256-SHA"))], [k |-> "value", v |-> Str(N("PSK-AES256-CBC-SHA384"))], [k |-> "value", v |-> Str(N("PSK-AES256-CBC-SHA"))], [k |-> "value", v |-> Str(N("ECDHE-PSK-AES128-CBC-SHA256"))], [k |-> "value", v |-> Str(N("ECDHE-PSK-AES128-CBC-SHA"))], [k |-> "value", v |-> Str(N("SRP-RSA-AES-128-CBC-SHA"))], [k |-> "value", v |-> Str(N("SRP-AES-128-CBC-SHA"))], [k |-> "value", v |-> Str(N("RSA-PSK-AES128-CBC-SHA256"))], [k |-> "value", v |-> Str(N("DHE-PSK-AES128-CBC-SHA256"))], [k |-> "value", v |-> Str(N("RSA-PSK-AES128-CBC-SHA"))], [k |-> "value", v |-> Str(N("DHE-PSK-AES128-CBC-SHA"))], [k |-> "value", v |-> Str(N("AES128-SHA"))], [k |-> "value", v |-> Str(N("PSK-AES128-CBC-SHA256"))], [k |-> "value", v |-> Str(N("PSK-AES128-CBC-SHA"))], [k |-> "value", v |-> Str(N("tls_aes_256_gcm_sha384"))], [k |-> "value", v |-> Str(N("tls_chacha20_poly1305_sha256"))], [k |-> "value", v |-> Str(N("tls_aes_128_gcm_sha256"))], [k |-> "value", v |-> Str(N("tls_aes_128_ccm_8_sha256"))], [k |-> "value", v |-> Str(N("tls_aes_128_ccm_sha256"))]>>]
 NodeShape_crypto_getCurves == [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("secp112r1"))], [k |-> "value", v |-> Str(N("secp112r2"))], [k |-> "value", v |-> Str(N("secp128r1"))], [k |-> "value", v |-> Str(N("secp128r2"))], [k |-> "value", v |-> Str(N("secp160k1"))], [k |-> "value", v |-> Str(N("secp160r1"))], [k |-> "value", v |-> Str(N("secp160r2"))], [k |-> "value", v |-> Str(N("secp192k1"))], [k |-> "value", v |-> Str(N("secp224k1"))], [k |-> "value", v |-> Str(N("secp224r1"))], [k |-> "value", v |-> Str(N("secp256k1"))], [k |-> "value", v |-> Str(N("secp384r1"))], [k |-> "value", v |-> Str(N("secp521r1"))], [k |-> "value", v |-> Str(N("prime192v1"))], [k |-> "value", v |-> Str(N("prime192v2"))], [k |-> "value", v |-> Str(N("prime192v3"))], [k |-> "value", v |-> Str(N("prime239v1"))], [k |-> "value", v |-> Str(N("prime239v2"))], [k |-> "value", v |-> Str(N("prime239v3"))], [k |-> "value", v |-> Str(N("prime256v1"))], [k |-> "value", v |-> Str(N("sect113r1"))], [k |-> "value", v |-> Str(N("sect113r2"))], [k |-> "value", v |-> Str(N("sect131r1"))], [k |-> "value", v |-> Str(N("sect131r2"))], [k |-> "value", v |-> Str(N("sect163k1"))], [k |-> "value", v |-> Str(N("sect163r1"))], [k |-> "value", v |-> Str(N("sect163r2"))], [k |-> "value", v |-> Str(N("sect193r1"))], [k |-> "value", v |-> Str(N("sect193r2"))], [k |-> "value", v |-> Str(N("sect233k1"))], [k |-> "value", v |-> Str(N("sect233r1"))], [k |-> "value", v |-> Str(N("sect239k1"))], [k |-> "value", v |-> Str(N("sect283k1"))], [k |-> "value", v |-> Str(N("sect283r1"))], [k |-> "value", v |-> Str(N("sect409k1"))], [k |-> "value", v |-> Str(N("sect409r1"))], [k |-> "value", v |-> Str(N("sect571k1"))], [k |-> "value", v |-> Str(N("sect571r1"))], [k |-> "value", v |-> Str(N("c2pnb163v1"))], [k |-> "value", v |-> Str(N("c2pnb163v2"))], [k |-> "value", v |-> Str(N("c2pnb163v3"))], [k |-> "value", v |-> Str(N("c2pnb176v1"))], [k |-> "value", v |-> Str(N("c2tnb191v1"))], [k |-> "value", v |-> Str(N("c2tnb191v2"))], [k |-> "value", v |-> Str(N("c2tnb191v3"))], [k |-> "value", v |-> Str(N("c2pnb208w1"))], [k |-> "value", v |-> Str(N("c2tnb239v1"))], [k |-> "value", v |-> Str(N("c2tnb239v2"))], [k |-> "value", v |-> Str(N("c2tnb239v3"))], [k |-> "value", v |-> Str(N("c2pnb272w1"))], [k |-> "value", v |-> Str(N("c2pnb304w1"))], [k |-> "value", v |-> Str(N("c2tnb359v1"))], [k |-> "value", v |-> Str(N("c2pnb368w1"))], [k |-> "value", v |-> Str(N("c2tnb431r1"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls1"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls3"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls4"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls5"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls6"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls7"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls8"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls9"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls10"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls11"))], [k |-> "value", v |-> Str(N("wap-wsg-idm-ecid-wtls12"))], [k |-> "value", v |-> Str(N("Oakley-EC2N-3"))], [k |-> "value", v |-> Str(N("Oakley-EC2N-4"))], [k |-> "value", v |-> Str(N("brainpoolP160r1"))], [k |-> "value", v |-> Str(N("brainpoolP160t1"))], [k |-> "value", v |-> Str(N("brainpoolP192r1"))], [k |-> "value", v |-> Str(N("brainpoolP192t1"))], [k |-> "value", v |-> Str(N("brainpoolP224r1"))], [k |-> "value", v |-> Str(N("brainpoolP224t1"))], [k |-> "value", v |-> Str(N("brainpoolP256r1"))], [k |-> "value", v |-> Str(N("brainpoolP256t1"))], [k |-> "value", v |-> Str(N("brainpoolP320r1"))], [k |-> "value", v |-> Str(N("brainpoolP320t1"))], [k |-> "value", v |-> Str(N("brainpoolP384r1"))], [k |-> "value", v |-> Str(N("brainpoolP384t1"))], [k |-> "value", v |-> Str(N("brainpoolP512r1"))], [k |-> "value", v |-> Str(N("brainpoolP512t1"))], [k |-> "value", v |-> Str(N("SM2"))]>>]
 NodeShape_crypto_getOpenSSLSecLevelCrypto == [k |-> "value", v |-> IntV(2)]
+NodeShape_crypto_getMacs == [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("blake2bmac"))], [k |-> "value", v |-> Str(N("blake2smac"))], [k |-> "value", v |-> Str(N("cmac"))], [k |-> "value", v |-> Str(N("gmac"))], [k |-> "value", v |-> Str(N("hmac"))], [k |-> "value", v |-> Str(N("kmac-128"))], [k |-> "value", v |-> Str(N("kmac-256"))], [k |-> "value", v |-> Str(N("kmac128"))], [k |-> "value", v |-> Str(N("kmac256"))], [k |-> "value", v |-> Str(N("poly1305"))], [k |-> "value", v |-> Str(N("siphash"))]>>]
+NodeShape_crypto_getCachedMacAliases == [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("2.16.840.1.101.3.4.2.20")), [k |-> "value", v |-> IntV(6)]>>, <<Str(N("POLY1305")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("SIPHASH")), [k |-> "value", v |-> IntV(7)]>>, <<Str(N("KMAC256")), [k |-> "value", v |-> IntV(6)]>>, <<Str(N("2.16.840.1.101.3.4.2.19")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("1.3.6.1.4.1.1722.12.2.1")), [k |-> "value", v |-> IntV(0)]>>, <<Str(N("KMAC128")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("KMAC-256")), [k |-> "value", v |-> IntV(6)]>>, <<Str(N("GMAC")), [k |-> "value", v |-> IntV(3)]>>, <<Str(N("1.0.9797.3.4")), [k |-> "value", v |-> IntV(3)]>>, <<Str(N("KMAC-128")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("HMAC")), [k |-> "value", v |-> IntV(4)]>>, <<Str(N("1.3.6.1.4.1.1722.12.2.2")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("CMAC")), [k |-> "value", v |-> IntV(2)]>>, <<Str(N("BLAKE2SMAC")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("BLAKE2BMAC")), [k |-> "value", v |-> IntV(0)]>>>>]
+NodeShape_crypto_getCipherInfo == [k |-> "array", items |-> <<[k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(419)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-cbc-cts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-cbc-cts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(896)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(421)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(650)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(653)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(904)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(418)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(895)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-gcm-siv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm-siv"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-gcm-siv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-ocb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ocb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-ocb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(958)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(420)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-siv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("siv"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-siv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(788)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-wrap-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-wrap-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(897)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-wrap-pad-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-wrap-pad-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-128-xts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("xts"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-xts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(913)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(423)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-cbc-cts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-cbc-cts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(899)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(425)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(651)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(654)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(905)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(422)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(898)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-gcm-siv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm-siv"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-gcm-siv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-ocb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ocb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-ocb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(959)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(424)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-siv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("siv"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-siv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(48)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(789)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-wrap-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-wrap-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(900)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-192-wrap-pad-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-wrap-pad-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(427)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-cbc-cts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-cbc-cts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(902)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(429)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(652)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(655)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(906)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(426)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(901)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-gcm-siv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm-siv"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-gcm-siv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-ocb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ocb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-ocb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(960)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(428)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-siv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("siv"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-siv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(64)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(790)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-wrap-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-wrap-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(903)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-wrap-pad-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-wrap-pad-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes-256-xts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("xts"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-xts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(914)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(64)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes128"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(419)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes128-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(788)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes128-wrap-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-wrap-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes128-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(897)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes128-wrap-pad-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-wrap-pad-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes192"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(423)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes192-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(789)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes192-wrap-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-wrap-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes192-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(900)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes192-wrap-pad-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-wrap-pad-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes256"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(427)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes256-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(790)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes256-wrap-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-wrap-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes256-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(903)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aes256-wrap-pad-inv"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-wrap-pad-inv"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1066)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1120)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1067)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1080)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1083)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1069)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1065)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1123)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-128-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1068)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1071)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1121)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1072)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1081)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1084)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1074)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1070)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1124)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-192-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1073)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1076)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1122)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1077)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1082)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1085)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1079)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1075)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1125)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria-256-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1078)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria128"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1066)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria192"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1071)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("aria256"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1076)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-128-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(751)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-128-cbc-cts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-cbc-cts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-128-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(757)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-128-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(760)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-128-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(763)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-128-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(963)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-128-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(754)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-128-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(766)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-192-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(752)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-192-cbc-cts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-cbc-cts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-192-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(758)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-192-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(761)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-192-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(764)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-192-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(967)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-192-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(755)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-192-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(767)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-256-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(753)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-256-cbc-cts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-cbc-cts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-256-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(759)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-256-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(762)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-256-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(765)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-256-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(971)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-256-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(756)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia-256-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(768)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia128"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(751)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia192"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(752)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("camellia256"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(753)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("chacha20"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("stream"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("chacha20"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1019)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> Undefined]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("chacha20-poly1305"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("stream"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("chacha20-poly1305"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1018)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> Undefined]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(43)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(60)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(62)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede3"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(33)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede3-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(44)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede3-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(61)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede3-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(658)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede3-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(659)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede3-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(33)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ede3-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(63)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des3"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(44)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des3-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-smime-alg-cms3deswrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(246)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes128-CCM"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(896)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes128-GCM"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(895)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes128-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(896)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes128-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(895)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes128-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(788)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes128-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(897)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes192-CCM"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(899)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes192-GCM"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(898)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes192-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(899)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes192-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(898)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes192-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(789)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes192-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(900)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes256-CCM"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(902)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes256-GCM"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(901)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes256-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(902)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes256-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(901)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes256-wrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(790)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-aes256-wrap-pad"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(903)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-smime-alg-CMS3DESwrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-smime-alg-cms3deswrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(246)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("id-smime-alg-cms3deswrap"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-smime-alg-cms3deswrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(246)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1134)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1134)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-ccm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1137)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-cfb128"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1137)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-ctr"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1139)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1133)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-gcm"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1135)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-ofb128"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1135)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("sm4-xts"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("xts"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-xts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("bf-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("bf-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(91)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("bf-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("bf-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(93)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("bf-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("bf-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(92)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("bf-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("bf-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(94)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("cast5-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("cast5-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(108)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("cast5-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("cast5-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(110)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("cast5-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("cast5-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(109)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("cast5-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("cast5-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(111)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("idea-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("idea-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(34)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("idea-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("idea-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(35)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("idea-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("idea-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(36)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("idea-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("idea-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(46)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc2-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc2-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(37)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc2-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc2-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(39)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc2-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc2-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(38)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc2-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc2-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(40)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("seed-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("seed-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(777)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("seed-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("seed-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(779)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("seed-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("seed-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(776)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("seed-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("seed-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(778)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(31)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-cfb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(30)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-cfb1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-cfb1"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(656)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-cfb8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-cfb8"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(657)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ecb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(29)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("des-ofb"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(45)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("desx-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("desx-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(80)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc2-40-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc2-40-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(98)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc2-64-cbc"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc2-64-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(166)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc4"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("stream"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc4"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> Undefined]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc4-40"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("stream"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc4-40"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(97)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> Undefined]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("rc4-hmac-md5"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("stream"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc4-hmac-md5"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(915)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> Undefined]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(418)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.2"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(419)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.3"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(420)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.4"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(421)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.5"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(788)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.6"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(895)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.7"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(896)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes128-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(897)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.21"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(422)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.22"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(423)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.23"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(424)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.24"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-192-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(425)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.25"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(789)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.26"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(898)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.27"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(899)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.28"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes192-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(900)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.41"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(426)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.42"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(427)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.43"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(428)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.44"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(429)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.45"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-wrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(790)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.46"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(901)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.47"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(902)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("2.16.840.1.101.3.4.1.48"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-aes256-wrap-pad"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(903)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(4)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.3.111.2.1619.0.1.1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("xts"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-128-xts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(913)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.3.111.2.1619.0.1.2"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("xts"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aes-256-xts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(914)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(64)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.840.113549.3.2"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc2-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(37)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.840.113549.3.4"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("stream"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("rc4"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> Undefined]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.840.113549.3.7"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede3-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(44)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1065)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.2"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1066)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.3"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1067)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.4"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1068)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.5"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1069)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.6"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1070)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.7"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1071)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1072)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.9"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1073)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.10"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1074)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.11"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1075)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.12"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1076)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.13"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1077)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.14"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1078)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.15"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1079)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.34"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1123)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.35"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1124)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.36"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1125)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.37"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-128-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1120)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.38"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-192-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1121)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.410.200046.1.1.39"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("aria-256-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1122)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(754)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.3"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(766)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.4"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(757)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.9"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(963)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.21"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(755)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.23"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(767)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.24"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(758)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.29"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(967)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.41"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(756)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.43"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(768)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.44"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(759)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("0.3.4401.5.3.1.9.49"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(971)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.392.200011.61.1.1.1.2"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-128-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(751)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.392.200011.61.1.1.1.3"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-192-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(752)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.392.200011.61.1.1.1.4"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("camellia-256-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(753)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.840.113549.1.9.16.3.6"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("wrap"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("id-smime-alg-cms3deswrap"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(246)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.3.14.3.2.6"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(29)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.3.14.3.2.7"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(31)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.3.14.3.2.8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(45)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.3.14.3.2.9"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(30)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(8)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.3.14.3.2.17"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("des-ede"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.156.10197.1.104.1"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ecb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ecb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1133)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> Undefined]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.156.10197.1.104.2"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cbc"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-cbc"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1134)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.156.10197.1.104.3"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ofb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ofb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1135)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.156.10197.1.104.4"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("cfb"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-cfb"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1137)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.156.10197.1.104.7"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ctr"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ctr"))]>>, <<Str(N("nid")), [k |-> "value", v |-> IntV(1139)]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.156.10197.1.104.8"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("gcm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-gcm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.156.10197.1.104.9"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("ccm"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-ccm"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(12)]>>>>]>>], [k |-> "array", items |-> <<[k |-> "value", v |-> Str(N("1.2.156.10197.1.104.10"))], [k |-> "object", isBare |-> TRUE, members |-> <<<<Str(N("mode")), [k |-> "value", v |-> Str(N("xts"))]>>, <<Str(N("name")), [k |-> "value", v |-> Str(N("sm4-xts"))]>>, <<Str(N("nid")), [k |-> "value", v |-> Undefined]>>, <<Str(N("keyLength")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("blockSize")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("ivLength")), [k |-> "value", v |-> IntV(16)]>>>>]>>]>>]
 NodeShape_async_context_frame == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("getContinuationPreservedEmbedderData")), [k |-> "function", length |-> 0]>>, <<Str(N("setContinuationPreservedEmbedderData")), [k |-> "function", length |-> 1]>>>>]
 NodeShape_async_wrap == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("setupHooks")), [k |-> "function", length |-> 0]>>, <<Str(N("setCallbackTrampoline")), [k |-> "function", length |-> 0]>>, <<Str(N("pushAsyncContext")), [k |-> "function", length |-> 0]>>, <<Str(N("popAsyncContext")), [k |-> "function", length |-> 0]>>, <<Str(N("executionAsyncResource")), [k |-> "function", length |-> 0]>>, <<Str(N("lazyExecutionAsyncResource")), [k |-> "function", length |-> 0]>>, <<Str(N("clearAsyncIdStack")), [k |-> "function", length |-> 0]>>, <<Str(N("queueDestroyAsyncId")), [k |-> "function", length |-> 0]>>, <<Str(N("setPromiseHooks")), [k |-> "function", length |-> 0]>>, <<Str(N("getPromiseHooks")), [k |-> "function", length |-> 0]>>, <<Str(N("registerDestroyHook")), [k |-> "function", length |-> 0]>>, <<Str(N("async_hook_fields")), [k |-> "own", name |-> "async_wrap_async_hook_fields"]>>, <<Str(N("async_id_fields")), [k |-> "own", name |-> "async_wrap_async_id_fields"]>>, <<Str(N("execution_async_resources")), [k |-> "array", items |-> <<>>]>>, <<Str(N("async_ids_stack")), [k |-> "typed", name |-> "Float64Array", length |-> 32]>>, <<Str(N("constants")), [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("kInit")), [k |-> "value", v |-> IntV(0)]>>, <<Str(N("kBefore")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("kAfter")), [k |-> "value", v |-> IntV(2)]>>, <<Str(N("kDestroy")), [k |-> "value", v |-> IntV(3)]>>, <<Str(N("kPromiseResolve")), [k |-> "value", v |-> IntV(4)]>>, <<Str(N("kTotals")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("kCheck")), [k |-> "value", v |-> IntV(6)]>>, <<Str(N("kExecutionAsyncId")), [k |-> "value", v |-> IntV(0)]>>, <<Str(N("kTriggerAsyncId")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("kAsyncIdCounter")), [k |-> "value", v |-> IntV(2)]>>, <<Str(N("kDefaultTriggerAsyncId")), [k |-> "value", v |-> IntV(3)]>>, <<Str(N("kUsesExecutionAsyncResource")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("kStackLength")), [k |-> "value", v |-> IntV(7)]>>, <<Str(N("kLazyScopes")), [k |-> "value", v |-> IntV(9)]>>>>]>>, <<Str(N("Providers")), [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("NONE")), [k |-> "value", v |-> IntV(0)]>>, <<Str(N("DIRHANDLE")), [k |-> "value", v |-> IntV(1)]>>, <<Str(N("DNSCHANNEL")), [k |-> "value", v |-> IntV(2)]>>, <<Str(N("ELDHISTOGRAM")), [k |-> "value", v |-> IntV(3)]>>, <<Str(N("FILEHANDLE")), [k |-> "value", v |-> IntV(4)]>>, <<Str(N("FILEHANDLECLOSEREQ")), [k |-> "value", v |-> IntV(5)]>>, <<Str(N("BLOBREADER")), [k |-> "value", v |-> IntV(6)]>>, <<Str(N("FSEVENTWRAP")), [k |-> "value", v |-> IntV(7)]>>, <<Str(N("FSREQCALLBACK")), [k |-> "value", v |-> IntV(8)]>>, <<Str(N("FSREQPROMISE")), [k |-> "value", v |-> IntV(9)]>>, <<Str(N("GETADDRINFOREQWRAP")), [k |-> "value", v |-> IntV(10)]>>, <<Str(N("GETNAMEINFOREQWRAP")), [k |-> "value", v |-> IntV(11)]>>, <<Str(N("HEAPSNAPSHOT")), [k |-> "value", v |-> IntV(12)]>>, <<Str(N("HTTP2SESSION")), [k |-> "value", v |-> IntV(13)]>>, <<Str(N("HTTP2STREAM")), [k |-> "value", v |-> IntV(14)]>>, <<Str(N("HTTP2PING")), [k |-> "value", v |-> IntV(15)]>>, <<Str(N("HTTP2SETTINGS")), [k |-> "value", v |-> IntV(16)]>>, <<Str(N("HTTPINCOMINGMESSAGE")), [k |-> "value", v |-> IntV(17)]>>, <<Str(N("HTTPCLIENTREQUEST")), [k |-> "value", v |-> IntV(18)]>>, <<Str(N("LOCKS")), [k |-> "value", v |-> IntV(19)]>>, <<Str(N("DTLS_ENDPOINT")), [k |-> "value", v |-> IntV(20)]>>, <<Str(N("DTLS_SESSION")), [k |-> "value", v |-> IntV(21)]>>, <<Str(N("JSSTREAM")), [k |-> "value", v |-> IntV(22)]>>, <<Str(N("MESSAGEPORT")), [k |-> "value", v |-> IntV(23)]>>, <<Str(N("PIPECONNECTWRAP")), [k |-> "value", v |-> IntV(24)]>>, <<Str(N("PIPESERVERWRAP")), [k |-> "value", v |-> IntV(25)]>>, <<Str(N("PIPEWRAP")), [k |-> "value", v |-> IntV(26)]>>, <<Str(N("PROCESSWRAP")), [k |-> "value", v |-> IntV(27)]>>, <<Str(N("PROMISE")), [k |-> "value", v |-> IntV(28)]>>, <<Str(N("QUERYWRAP")), [k |-> "value", v |-> IntV(29)]>>, <<Str(N("QUIC_ENDPOINT")), [k |-> "value", v |-> IntV(30)]>>, <<Str(N("QUIC_LOGSTREAM")), [k |-> "value", v |-> IntV(31)]>>, <<Str(N("QUIC_SESSION")), [k |-> "value", v |-> IntV(32)]>>, <<Str(N("QUIC_STREAM")), [k |-> "value", v |-> IntV(33)]>>, <<Str(N("QUIC_UDP")), [k |-> "value", v |-> IntV(34)]>>, <<Str(N("SHUTDOWNWRAP")), [k |-> "value", v |-> IntV(35)]>>, <<Str(N("SIGNALWRAP")), [k |-> "value", v |-> IntV(36)]>>, <<Str(N("STATWATCHER")), [k |-> "value", v |-> IntV(37)]>>, <<Str(N("STREAMPIPE")), [k |-> "value", v |-> IntV(38)]>>, <<Str(N("TCPCONNECTWRAP")), [k |-> "value", v |-> IntV(39)]>>, <<Str(N("TCPSERVERWRAP")), [k |-> "value", v |-> IntV(40)]>>, <<Str(N("TCPWRAP")), [k |-> "value", v |-> IntV(41)]>>, <<Str(N("TTYWRAP")), [k |-> "value", v |-> IntV(42)]>>, <<Str(N("UDPSENDWRAP")), [k |-> "value", v |-> IntV(43)]>>, <<Str(N("UDPWRAP")), [k |-> "value", v |-> IntV(44)]>>, <<Str(N("SIGINTWATCHDOG")), [k |-> "value", v |-> IntV(45)]>>, <<Str(N("WORKER")), [k |-> "value", v |-> IntV(46)]>>, <<Str(N("WORKERCPUPROFILE")), [k |-> "value", v |-> IntV(47)]>>, <<Str(N("WORKERCPUUSAGE")), [k |-> "value", v |-> IntV(48)]>>, <<Str(N("WORKERHEAPPROFILE")), [k |-> "value", v |-> IntV(49)]>>, <<Str(N("WORKERHEAPSNAPSHOT")), [k |-> "value", v |-> IntV(50)]>>, <<Str(N("WORKERHEAPSTATISTICS")), [k |-> "value", v |-> IntV(51)]>>, <<Str(N("WRITEWRAP")), [k |-> "value", v |-> IntV(52)]>>, <<Str(N("ZLIB")), [k |-> "value", v |-> IntV(53)]>>, <<Str(N("CHECKPRIMEREQUEST")), [k |-> "value", v |-> IntV(54)]>>, <<Str(N("PBKDF2REQUEST")), [k |-> "value", v |-> IntV(55)]>>, <<Str(N("KEYPAIRGENREQUEST")), [k |-> "value", v |-> IntV(56)]>>, <<Str(N("KEYGENREQUEST")), [k |-> "value", v |-> IntV(57)]>>, <<Str(N("KEYEXPORTREQUEST")), [k |-> "value", v |-> IntV(58)]>>, <<Str(N("ARGON2REQUEST")), [k |-> "value", v |-> IntV(59)]>>, <<Str(N("CIPHERREQUEST")), [k |-> "value", v |-> IntV(60)]>>, <<Str(N("DERIVEBITSREQUEST")), [k |-> "value", v |-> IntV(61)]>>, <<Str(N("HASHREQUEST")), [k |-> "value", v |-> IntV(62)]>>, <<Str(N("RANDOMBYTESREQUEST")), [k |-> "value", v |-> IntV(63)]>>, <<Str(N("RANDOMPRIMEREQUEST")), [k |-> "value", v |-> IntV(64)]>>, <<Str(N("SCRYPTREQUEST")), [k |-> "value", v |-> IntV(65)]>>, <<Str(N("SIGNREQUEST")), [k |-> "value", v |-> IntV(66)]>>, <<Str(N("TLSWRAP")), [k |-> "value", v |-> IntV(67)]>>, <<Str(N("VERIFYREQUEST")), [k |-> "value", v |-> IntV(68)]>>>>]>>>>]
 NodeShape_blob == [k |-> "object", isBare |-> FALSE, members |-> <<<<Str(N("createBlob")), [k |-> "function", length |-> 0]>>, <<Str(N("storeDataObject")), [k |-> "function", length |-> 0]>>, <<Str(N("getDataObject")), [k |-> "function", length |-> 0]>>, <<Str(N("revokeObjectURL")), [k |-> "function", length |-> 0]>>, <<Str(N("concat")), [k |-> "function", length |-> 0]>>, <<Str(N("createBlobFromFilePath")), [k |-> "function", length |-> 0]>>>>]
@@ -1627,6 +1826,87 @@ SerViewTags ==
 SerErrorTags == <<<<69, N("EvalError"), "EvalError">>, <<82, N("RangeError"), "RangeError">>, <<70, N("ReferenceError"), "ReferenceError">>, <<83, N("SyntaxError"), "SyntaxError">>,
                   <<84, N("TypeError"), "TypeError">>, <<85, N("URIError"), "URIError">>>>
 SerIpcViews == <<"Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "DataView", "Buffer", "BigInt64Array", "BigUint64Array", "Float16Array">>
+NodeDigestTable ==
+  <<<<"MD5", 64, 16>>, <<"RIPEMD-160", 64, 20>>, <<"SHA-1", 64, 20>>, <<"SHA-224", 64, 28>>, <<"SHA-256", 64, 32>>, <<"SHA3-224", 144, 28>>, <<"SHA3-256", 136, 32>>, <<"SHA3-384", 104, 48>>,
+    <<"SHA3-512", 72, 64>>, <<"SHA-384", 128, 48>>, <<"SHA-512", 128, 64>>, <<"SHA-512/224", 128, 28>>, <<"SHA-512/256", 128, 32>>, <<"SM3", 64, 32>>, <<"BLAKE2b", 128, 64>>, <<"BLAKE2s", 64, 32>>,
+    <<"MD5-SHA1", 64, 36>>, <<"SHAKE128", 168, 0>>, <<"SHAKE256", 136, 0>>, <<"SHA-256/192", 64, 24>>, <<"KECCAK-224", 144, 28>>, <<"KECCAK-256", 136, 32>>, <<"KECCAK-384", 104, 48>>, <<"KECCAK-512", 72, 64>>,
+    <<"KECCAK-KMAC-128", 168, 32>>, <<"KECCAK-KMAC-256", 136, 64>>>>
+NodeDigestSizes == [x \in {NodeDigestTable[i][1] : i \in DOMAIN NodeDigestTable} |-> <<NodeDigestAt(x)[2], NodeDigestAt(x)[3]>>] @@ <<>>
+NodeDigestLong == {"SHAKE128", "SHAKE256", "KECCAK-KMAC-128", "KECCAK-KMAC-256"}
+NodeDigestLegacy == {N("MD4"), N("RSA-MD4"), N("MD4WITHRSAENCRYPTION"), N("MDC2"), N("RSA-MDC2"), N("MDC2WITHRSA"), N("WHIRLPOOL")}
+NodeDigestAliases == LET pairs == NodeShape_crypto_getCachedAliases.members IN [i \in DOMAIN pairs |-> <<WebUpper(pairs[i][1].value), NodeInt(pairs[i][2].v) + 1>>] \o <<<<N("DSS1"), 3>>>>
+NodeDigestBlocks(padded, start, Step(_, _)) == WebFold(Step, start, [i \in 1..(Len(padded) \div 64) |-> 64 * (i - 1) + 1])
+NodeMd5Roots ==
+  DigestWords(DigestHex(N("d76aa478e8c7b756242070dbc1bdceeef57c0faf4787c62aa8304613fd469501698098d88b44f7afffff5bb1895cd7be6b901122fd987193a679438e49b40821") \o
+    N("f61e2562c040b340265e5a51e9b6c7aad62f105d02441453d8a1e681e7d3fbc821e1cde6c33707d6f4d50d87455a14eda9e3e905fcefa3f8676f02d98d2a4c8a") \o
+    N("fffa39428771f6816d9d6122fde5380ca4beea444bdecfa9f6bb4b60bebfbc70289b7ec6eaa127fad4ef308504881d05d9d4d039e6db99e51fa27cf8c4ac5665") \o
+    N("f4292244432aff97ab9423a7fc93a039655b59c38f0ccc92ffeff47d85845dd16fa87e4ffe2ce6e0a30143144e0811a1f7537e82bd3af2352ad7d2bbeb86d391")), 2, 1, 2)
+NodeMd5Turns == <<<<7, 12, 17, 22>>, <<5, 9, 14, 20>>, <<4, 11, 16, 23>>, <<6, 10, 15, 21>>>>
+NodeMd5Start == <<<<26437, 8961>>, <<61389, 43913>>, <<39098, 56574>>, <<4146, 21622>>>>
+NodeRipeWords ==
+  <<<<0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8, 3, 10, 14, 4, 9, 15, 8, 1, 2, 7, 0, 6, 13, 11, 5, 12,
+      1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2, 4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13>>,
+    <<5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12, 6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2, 15, 5, 1, 3, 7, 14, 6, 9, 11, 8, 12, 2, 10, 0, 4, 13,
+      8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14, 12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11>>>>
+NodeRipeTurns ==
+  <<<<11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8, 7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12, 11, 13, 6, 7, 14, 9, 13, 15, 14, 8, 13, 6, 5, 12, 7, 5,
+      11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12, 9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6>>,
+    <<8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6, 9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11, 9, 7, 15, 11, 8, 6, 6, 14, 12, 13, 5, 14, 13, 13, 7, 5,
+      15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8, 8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11>>>>
+NodeRipeRoots ==
+  <<<<<<0, 0>>, <<23170, 31129>>, <<28377, 60321>>, <<36635, 48348>>, <<43347, 64846>>>>, <<<<20642, 35814>>, <<23629, 53540>>, <<28016, 16115>>, <<31341, 30441>>, <<0, 0>>>>>>
+NodeSmStart == DigestWords(DigestHex(N("7380166f4914b2b9172442d7da8a0600a96f30bc163138aae38dee4db0fb0e4e")), 2, 1, 2)
+NodeStart224 == NodeShortStart(N("8c3d37c819544da273e1996689dcd4d61dfab7ae32ff9c82679dd514582f9fcf0f6d2b697bd44da877e36f7304c489423f9d85a86a1d36c81112e6ad91d692a1"))
+NodeStart256 == NodeShortStart(N("22312194fc2bf72c9f555fa3c84c64c22393b86b6f53b151963877195940eabd96283ee2a88effe3be5e1e25538639922b0199fc2c85b8aa0eb72ddc81c52ca2"))
+NodeBlobMethods == {"blobGetReader", "blobSlice", "blobPull", "blobSetWakeup"}
+NodeSslUnsupported == NodeSslEvp(N("0308010C"), N("unsupported"))
+NodeSslNotLong == NodeSslEvp(N("030000B2"), N("not XOF or invalid length"))
+NodeSslNone == [text |-> N("error:00000000:lib(0)::reason(0)"), library |-> Absent, reason |-> Absent, code |-> Absent]
+NodeJobModes == <<"async", "sync", "promise">>
+NodeHashJobDigest(s, units, Do(_)) == LET name == NodeDigestNamed(units) IN IF name = "" THEN NodeThrowDigest(s, units) ELSE Do(name)
+ScryptTurns == <<<<5, 1, 13, 7>>, <<9, 5, 1, 9>>, <<13, 9, 5, 13>>, <<1, 13, 9, 18>>>>
+ScryptColumns == <<<<1, 5, 9, 13>>, <<6, 10, 14, 2>>, <<11, 15, 3, 7>>, <<16, 4, 8, 12>>>>
+ScryptRows == <<<<1, 2, 3, 4>>, <<6, 7, 8, 5>>, <<11, 12, 9, 10>>, <<16, 13, 14, 15>>>>
+NodeCipherModes ==
+  <<<<N("cbc"), "cbc">>, <<N("ccm"), "ccm">>, <<N("cfb"), "cfb">>, <<N("ctr"), "ctr">>, <<N("ecb"), "ecb">>, <<N("gcm"), "gcm">>, <<N("gcm-siv"), "gcm-siv">>, <<N("ocb"), "ocb">>, <<N("ofb"), "ofb">>, <<N("siv"), "siv">>,
+    <<N("wrap"), "wrap">>, <<N("xts"), "xts">>, <<N("stream"), "stream">>>>
+NodeCipherTable ==
+  LET listed == NodeShape_crypto_getCiphers.items
+      known == {listed[i].v.value : i \in DOMAIN listed}
+      Read(item) ==
+        LET pairs == item[2].members
+            Field(name) == LET found == SelectSeq(pairs, LAMBDA pair : pair[1].value = name) IN IF found = <<>> THEN Undefined ELSE found[1][2].v
+            name == Field(N("name")).value
+            Names(part) == FetchFind(name, part, 1) > 0
+            label == Field(N("mode")).value
+        IN [upper |-> WebUpper(item[1].v.value), name |-> name, mode |-> SelectSeq(NodeCipherModes, LAMBDA pair : pair[1] = label)[1][2], nid |-> NodeInt(Field(N("nid"))), keyLength |-> NodeInt(Field(N("keyLength"))),
+            block |-> NodeInt(Field(N("blockSize"))), ivLength |-> NodeInt(Field(N("ivLength"))),
+            family |-> CASE name \notin known -> "legacy" [] Names(N("aes")) -> "aes" [] FetchStarts(name, N("des")) \/ Names(N("3des")) -> "des" [] Names(N("sm4")) -> "sm4" [] Names(N("poly1305")) -> "poly" [] Names(N("chacha")) -> "chacha" [] OTHER -> "other",
+            isStolen |-> Names(N("-cts")), isInverse |-> Names(N("-inv")), isPadded |-> Names(N("-pad")), unit |-> CASE Names(N("cfb1")) -> 1 [] Names(N("cfb8")) -> 8 [] OTHER -> 128]
+      items == NodeShape_crypto_getCipherInfo.items
+  IN [i \in DOMAIN items |-> Read(items[i].items)] @@ <<>>
+DesOctets(bits) == [i \in 1..(Len(bits) \div 8) |-> LET At(j) == bits[8 * (i - 1) + j] * 2 ^ (8 - j) IN At(1) + At(2) + At(3) + At(4) + At(5) + At(6) + At(7) + At(8)]
+DesFirst == [i \in 1..64 |-> LET row == (i - 1) \div 8 IN IF row < 4 THEN 58 + 2 * row - 8 * ((i - 1) % 8) ELSE 57 + 2 * (row - 4) - 8 * ((i - 1) % 8)]
+DesLast == [i \in 1..64 |-> LET column == (i - 1) % 8 IN (IF column % 2 = 0 THEN 40 ELSE 8) + 8 * (column \div 2) - ((i - 1) \div 8)]
+DesWide == [i \in 1..48 |-> ((4 * ((i - 1) \div 6) + ((i - 1) % 6) + 31) % 32) + 1]
+DesSpread == <<16, 7, 20, 21, 29, 12, 28, 17, 1, 15, 23, 26, 5, 18, 31, 10, 2, 8, 24, 14, 32, 27, 3, 9, 19, 13, 30, 6, 22, 11, 4, 25>>
+DesKeyFirst == <<57, 49, 41, 33, 25, 17, 9, 1, 58, 50, 42, 34, 26, 18, 10, 2, 59, 51, 43, 35, 27, 19, 11, 3, 60, 52, 44, 36, 63, 55, 47, 39, 31, 23, 15, 7, 62, 54, 46, 38, 30, 22, 14, 6, 61, 53, 45, 37, 29, 21, 13, 5, 28, 20, 12, 4>>
+DesKeyLast == <<14, 17, 11, 24, 1, 5, 3, 28, 15, 6, 21, 10, 23, 19, 12, 4, 26, 8, 16, 7, 27, 20, 13, 2, 41, 52, 31, 37, 47, 55, 30, 40, 51, 45, 33, 48, 44, 49, 39, 56, 34, 53, 46, 42, 50, 36, 29, 32>>
+DesBoxes ==
+  <<<<14, 4, 13, 1, 2, 15, 11, 8, 3, 10, 6, 12, 5, 9, 0, 7, 0, 15, 7, 4, 14, 2, 13, 1, 10, 6, 12, 11, 9, 5, 3, 8, 4, 1, 14, 8, 13, 6, 2, 11, 15, 12, 9, 7, 3, 10, 5, 0, 15, 12, 8, 2, 4, 9, 1, 7, 5, 11, 3, 14, 10, 0, 6, 13>>,
+    <<15, 1, 8, 14, 6, 11, 3, 4, 9, 7, 2, 13, 12, 0, 5, 10, 3, 13, 4, 7, 15, 2, 8, 14, 12, 0, 1, 10, 6, 9, 11, 5, 0, 14, 7, 11, 10, 4, 13, 1, 5, 8, 12, 6, 9, 3, 2, 15, 13, 8, 10, 1, 3, 15, 4, 2, 11, 6, 7, 12, 0, 5, 14, 9>>,
+    <<10, 0, 9, 14, 6, 3, 15, 5, 1, 13, 12, 7, 11, 4, 2, 8, 13, 7, 0, 9, 3, 4, 6, 10, 2, 8, 5, 14, 12, 11, 15, 1, 13, 6, 4, 9, 8, 15, 3, 0, 11, 1, 2, 12, 5, 10, 14, 7, 1, 10, 13, 0, 6, 9, 8, 7, 4, 15, 14, 3, 11, 5, 2, 12>>,
+    <<7, 13, 14, 3, 0, 6, 9, 10, 1, 2, 8, 5, 11, 12, 4, 15, 13, 8, 11, 5, 6, 15, 0, 3, 4, 7, 2, 12, 1, 10, 14, 9, 10, 6, 9, 0, 12, 11, 7, 13, 15, 1, 3, 14, 5, 2, 8, 4, 3, 15, 0, 6, 10, 1, 13, 8, 9, 4, 5, 11, 12, 7, 2, 14>>,
+    <<2, 12, 4, 1, 7, 10, 11, 6, 8, 5, 3, 15, 13, 0, 14, 9, 14, 11, 2, 12, 4, 7, 13, 1, 5, 0, 15, 10, 3, 9, 8, 6, 4, 2, 1, 11, 10, 13, 7, 8, 15, 9, 12, 5, 6, 3, 0, 14, 11, 8, 12, 7, 1, 14, 2, 13, 6, 15, 0, 9, 10, 4, 5, 3>>,
+    <<12, 1, 10, 15, 9, 2, 6, 8, 0, 13, 3, 4, 14, 7, 5, 11, 10, 15, 4, 2, 7, 12, 9, 5, 6, 1, 13, 14, 0, 11, 3, 8, 9, 14, 15, 5, 2, 8, 12, 3, 7, 0, 4, 10, 1, 13, 11, 6, 4, 3, 2, 12, 9, 5, 15, 10, 11, 14, 1, 7, 6, 0, 8, 13>>,
+    <<4, 11, 2, 14, 15, 0, 8, 13, 3, 12, 9, 7, 5, 10, 6, 1, 13, 0, 11, 7, 4, 9, 1, 10, 14, 3, 5, 12, 2, 15, 8, 6, 1, 4, 11, 13, 12, 3, 7, 14, 10, 15, 6, 8, 0, 5, 9, 2, 6, 11, 13, 8, 1, 4, 10, 7, 9, 5, 0, 15, 14, 2, 3, 12>>,
+    <<13, 2, 8, 4, 6, 15, 11, 1, 10, 9, 3, 14, 5, 0, 12, 7, 1, 15, 13, 8, 10, 3, 7, 4, 12, 5, 6, 11, 0, 14, 9, 2, 7, 11, 4, 1, 9, 12, 14, 2, 0, 6, 10, 13, 15, 3, 5, 8, 2, 1, 14, 7, 4, 10, 8, 13, 15, 12, 9, 0, 3, 5, 6, 11>>>>
+SmBox == DigestHexOctets(
+  N("d690e9fecce13db716b614c228fb2c052b679a762abe04c3aa441326498606999c4250f491ef987a33540b43edcfac62e4b31ca9c908e89580df94fa758f3fa6") \o
+  N("4707a7fcf37317ba83593c19e6854fa8686b81b27164da8bf8eb0f4b70569d351e240e5e6358d1a225227c3b01217887d40046579fd327524c3602e7a0c4c89e") \o
+  N("eabf8ad240c738b5a3f7f2cef96115a1e0ae5da49b341a55ad933230f58cb1e31df6e22e8266ca60c02923ab0d534e6fd5db3745defd8e2f03ff6a726d6c5b51") \o
+  N("8d1baf92bbddbc7f11d95c411f105ad80ac13188a5cd7bbd2d74d012b8e5b4b08969974a0c96777e65b9f109c56ec68418f07dec3adc4d2079ee5f3ed7cb3948")) @@ <<>>
+NodeOnceModes == {"siv", "gcm-siv", "xts", "wrap"}
 NodeOptionAliases == WebFold(LAMBDA known, entry : (entry[1].v.value :> [i \in DOMAIN entry[2].items |-> entry[2].items[i].v.value]) @@ known, <<>>, NodeShape_options_getCLIOptionsInfo.members[2][2].entries)
 NodeEngineFlags ==
   {N("--expose-gc"), N("--allow-natives-syntax"), N("--stack-size"), N("--max-old-space-size"), N("--max-semi-space-size"), N("--abort-on-uncaught-exception"), N("--harmony"), N("--no-harmony"),
@@ -1674,7 +1954,13 @@ WebNode_async_wrapBuiltin(s, f, m, this, a, nt) ==
     [] m = "registerDestroyHook" -> Node_async_wrap_registerDestroyHook(s, this, a)
     [] OTHER -> NodeStop(N("async_wrap"), m)
 WebNode_blobBuiltin(s, f, m, this, a, nt) ==
-  CASE OTHER -> NodeStop(N("blob"), m)
+  CASE m = "createBlob" -> Node_blob_createBlob(s, this, a)
+    [] m = "storeDataObject" -> Node_blob_storeDataObject(s, this, a)
+    [] m = "getDataObject" -> Node_blob_getDataObject(s, this, a)
+    [] m = "revokeObjectURL" -> Node_blob_revokeObjectURL(s, this, a)
+    [] m = "concat" -> Node_blob_concat(s, this, a)
+    [] m = "createBlobFromFilePath" -> Node_blob_createBlobFromFilePath(s, this, a)
+    [] OTHER -> NodeStop(N("blob"), m)
 WebNode_block_listBuiltin(s, f, m, this, a, nt) ==
   CASE m = "BlockList" -> Node_block_list_BlockList_new(s, IF nt = Undefined THEN this ELSE nt, a)
     [] m = "BlockList.addAddress" -> Node_block_list_BlockList_addAddress(s, this, a)
@@ -1805,22 +2091,144 @@ WebNode_credentialsBuiltin(s, f, m, this, a, nt) ==
     [] m = "setuid" -> Node_credentials_setuid(s, this, a)
     [] OTHER -> NodeStop(N("credentials"), m)
 WebNode_cryptoBuiltin(s, f, m, this, a, nt) ==
-  CASE m = "getSSLCiphers" -> Node_crypto_getSSLCiphers(s, this, a)
+  CASE m = "AESCipherJob" -> Node_crypto_AESCipherJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "AESCipherJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "AESCipherJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "AESCipherJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "AESCipherJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "AESCipherJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ChaCha20Poly1305CipherJob" -> Node_crypto_ChaCha20Poly1305CipherJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "ChaCha20Poly1305CipherJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ChaCha20Poly1305CipherJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ChaCha20Poly1305CipherJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ChaCha20Poly1305CipherJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ChaCha20Poly1305CipherJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "CipherBase" -> Node_crypto_CipherBase_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "CipherBase.update" -> Node_crypto_CipherBase_update(s, this, a)
+    [] m = "CipherBase.final" -> Node_crypto_CipherBase_final(s, this, a)
+    [] m = "CipherBase.setAutoPadding" -> Node_crypto_CipherBase_setAutoPadding(s, this, a)
+    [] m = "CipherBase.getAuthTag" -> Node_crypto_CipherBase_getAuthTag(s, this, a)
+    [] m = "CipherBase.setAuthTag" -> Node_crypto_CipherBase_setAuthTag(s, this, a)
+    [] m = "CipherBase.setAAD" -> Node_crypto_CipherBase_setAAD(s, this, a)
+    [] m = "getSSLCiphers" -> Node_crypto_getSSLCiphers(s, this, a)
     [] m = "getCiphers" -> Node_crypto_getCiphers(s, this, a)
+    [] m = "getCipherInfo" -> Node_crypto_getCipherInfo(s, this, a)
     [] m = "getCurves" -> Node_crypto_getCurves(s, this, a)
+    [] m = "Hash" -> Node_crypto_Hash_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "Hash.update" -> Node_crypto_Hash_update(s, this, a)
+    [] m = "Hash.digest" -> Node_crypto_Hash_digest(s, this, a)
     [] m = "getHashes" -> Node_crypto_getHashes(s, this, a)
     [] m = "getCachedAliases" -> Node_crypto_getCachedAliases(s, this, a)
+    [] m = "oneShotDigest" -> Node_crypto_oneShotDigest(s, this, a)
+    [] m = "HashJob" -> Node_crypto_HashJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "HashJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HashJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HashJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HashJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HashJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HKDFJob" -> Node_crypto_HKDFJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "HKDFJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HKDFJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HKDFJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HKDFJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HKDFJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Hmac" -> Node_crypto_Hmac_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "Hmac.init" -> Node_crypto_Hmac_init(s, this, a)
+    [] m = "Hmac.update" -> Node_crypto_Hmac_update(s, this, a)
+    [] m = "Hmac.digest" -> Node_crypto_Hmac_digest(s, this, a)
+    [] m = "HmacJob" -> Node_crypto_HmacJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "HmacJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HmacJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HmacJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HmacJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "HmacJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "SecretKeyGenJob" -> Node_crypto_SecretKeyGenJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "SecretKeyGenJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "SecretKeyGenJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "SecretKeyGenJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "SecretKeyGenJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "SecretKeyGenJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KeyObjectHandle" -> Node_crypto_KeyObjectHandle_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "KeyObjectHandle.init" -> Node_crypto_KeyObjectHandle_init(s, this, a)
+    [] m = "KeyObjectHandle.getKeyType" -> Node_crypto_KeyObjectHandle_getKeyType(s, this, a)
+    [] m = "KeyObjectHandle.getSymmetricKeySize" -> Node_crypto_KeyObjectHandle_getSymmetricKeySize(s, this, a)
+    [] m = "KeyObjectHandle.export" -> Node_crypto_KeyObjectHandle_export(s, this, a)
+    [] m = "KeyObjectHandle.exportJwk" -> Node_crypto_KeyObjectHandle_exportJwk(s, this, a)
+    [] m = "KeyObjectHandle.keyDetail" -> Node_crypto_KeyObjectHandle_keyDetail(s, this, a)
+    [] m = "KeyObjectHandle.equals" -> Node_crypto_KeyObjectHandle_equals(s, this, a)
+    [] m = "getMacs" -> Node_crypto_getMacs(s, this, a)
+    [] m = "getCachedMacAliases" -> Node_crypto_getCachedMacAliases(s, this, a)
     [] m = "createCryptoKeyClass" -> Node_crypto_createCryptoKeyClass(s, this, a)
     [] m = "getCryptoKeySlots" -> Node_crypto_getCryptoKeySlots(s, this, a)
     [] m = "isCryptoKey" -> Node_crypto_isCryptoKey(s, this, a)
     [] m = "createNativeKeyObjectClass" -> Node_crypto_createNativeKeyObjectClass(s, this, a)
     [] m = "getKeyObjectSlots" -> Node_crypto_getKeyObjectSlots(s, this, a)
     [] m = "isKeyObject" -> Node_crypto_isKeyObject(s, this, a)
+    [] m = "PBKDF2Job" -> Node_crypto_PBKDF2Job_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "PBKDF2Job.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "PBKDF2Job.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "PBKDF2Job.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "PBKDF2Job.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "PBKDF2Job.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "randomFillSync" -> Node_crypto_randomFillSync(s, this, a)
+    [] m = "RandomBytesJob" -> Node_crypto_RandomBytesJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "RandomBytesJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomBytesJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomBytesJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomBytesJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomBytesJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomPrimeJob" -> Node_crypto_RandomPrimeJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "RandomPrimeJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomPrimeJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomPrimeJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomPrimeJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "RandomPrimeJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "CheckPrimeJob" -> Node_crypto_CheckPrimeJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "CheckPrimeJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "CheckPrimeJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "CheckPrimeJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "CheckPrimeJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "CheckPrimeJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "startLoadingCertificatesOffThread" -> Node_crypto_startLoadingCertificatesOffThread(s, this, a)
+    [] m = "timingSafeEqual" -> Node_crypto_timingSafeEqual(s, this, a)
+    [] m = "getFipsCrypto" -> Node_crypto_getFipsCrypto(s, this, a)
     [] m = "getFipsCryptoGeneration" -> Node_crypto_getFipsCryptoGeneration(s, this, a)
+    [] m = "testFipsCrypto" -> Node_crypto_testFipsCrypto(s, this, a)
+    [] m = "secureBuffer" -> Node_crypto_secureBuffer(s, this, a)
+    [] m = "secureHeapUsed" -> Node_crypto_secureHeapUsed(s, this, a)
     [] m = "getOpenSSLSecLevelCrypto" -> Node_crypto_getOpenSSLSecLevelCrypto(s, this, a)
     [] m = "createX509CertificateClass" -> Node_crypto_createX509CertificateClass(s, this, a)
     [] m = "isX509Certificate" -> Node_crypto_isX509Certificate(s, this, a)
+    [] m = "Argon2Job" -> Node_crypto_Argon2Job_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "Argon2Job.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Argon2Job.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Argon2Job.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Argon2Job.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Argon2Job.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KmacJob" -> Node_crypto_KmacJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "KmacJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KmacJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KmacJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KmacJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KmacJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ScryptJob" -> Node_crypto_ScryptJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "ScryptJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ScryptJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ScryptJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ScryptJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "ScryptJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TurboShakeJob" -> Node_crypto_TurboShakeJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "TurboShakeJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TurboShakeJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TurboShakeJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TurboShakeJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TurboShakeJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KangarooTwelveJob" -> Node_crypto_KangarooTwelveJob_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "KangarooTwelveJob.run" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeCryptoJob_run(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KangarooTwelveJob.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KangarooTwelveJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KangarooTwelveJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "KangarooTwelveJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
     [] OTHER -> NodeStop(N("crypto"), m)
 WebNode_diagnostics_channelBuiltin(s, f, m, this, a, nt) ==
   CASE m = "linkNativeChannel" -> Node_diagnostics_channel_linkNativeChannel(s, this, a)
@@ -2709,7 +3117,7 @@ NodeCallTold(s, resource, this, callback, args, id, trigger, frame) ==
      ELSE [r EXCEPT !.s = NodeAfterCall([left EXCEPT !.contextFrame = outer])]
 NodeClearFailed(s, frame) == [(IF NodeReadInt(s, NodeHooks(s), NodeHookStack) > 0 THEN NodeClearStack(s) ELSE s) EXCEPT !.contextFrame = frame]
 NodeDeepen(s, by) == SetNode(s, [async |-> [NodeState(s).async EXCEPT !.depth = @ + by]])
-NodeAfterCall(s) == LET s1 == NodeDeepen(s, 0 - 1) IN IF IsExiting(s) \/ NodeState(s1).async.depth > 0 THEN s1 ELSE NodeTicks(s1)
+NodeAfterCall(s) == NodeDeepen(IF IsExiting(s) \/ NodeState(s).async.depth > 1 THEN s ELSE NodeTicks(s), 0 - 1)
 NodeTicks(s) ==
   LET info == NodeField(s, "task_queue", N("tickInfo"))
       s1 == IF NodeReadInt(s, info, 0) = 0 THEN RunJobs(s).s ELSE s
@@ -3018,6 +3426,8 @@ NodeRunTask(s, task) ==
     [] task.kind = "closeHandle" -> NodeRunCloseHandle(s, task)
     [] task.kind = "readFile" -> NodeRunReadFile(s, task)
     [] task.kind = "writeFile" -> NodeRunWriteFile(s, task)
+    [] task.kind = "pullBlob" -> NodeRunPullBlob(s, task)
+    [] task.kind = "cryptoJob" -> NodeRunCryptoJob(s, task)
     [] task.kind = "stream" -> NodeRunStream(s, task.handle)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)
@@ -4924,9 +5334,9 @@ NodeReceiveHost(got, i, record) ==
   LET s == got.s
       buffer == Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer", [data |-> record.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> record.max]))
       port == NodeNewPort(s, record.port)
-      shared == NodeShareHandle(s, record.slots)
       file == NodeFileHandle(s, record.fd)
       lost == NodeThrow(s, "Error", N("ERR_MESSAGE_TARGET_CONTEXT_UNAVAILABLE"), N("A message object could not be deserialized successfully in the target vm.Context"))
+      shared == IF s.realmId # 1 /\ "entries" \in DOMAIN record.slots THEN lost ELSE NodeShareHandle(s, record.slots)
       object == IF s.realmId # 1 THEN lost ELSE Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
       memory == NodeShareBuffer(s, record.owner)
       Made(state, v) == [got EXCEPT !.s = state, !.made = (i :> v) @@ @]
@@ -5604,6 +6014,8 @@ Node_block_list_SocketAddress_flowlabel(s, this, a) == Ok(s, Slots(s, this).flow
 Node_block_list_SocketAddress_legacyDetail(s, this, a) ==
   LET made == NodeRecord(s, <<>>) IN Ok(NodeFillAddress(made.s, Val(made), Slots(s, this).end), Val(made))
 NodeShareHandle(s, slots) ==
+  IF "entries" \in DOMAIN slots THEN NodeBlobHandle(s, slots.entries) ELSE NodeShareObject(s, slots)
+NodeShareObject(s, slots) ==
   LET class == IF "rules" \in DOMAIN slots THEN SV("BlockList") ELSE IF "end" \in DOMAIN slots THEN SV("SocketAddress") ELSE NodeStop(N("messaging"), "a message with a key")
       binding == Call(s, NodeState(s).loaders[1], Undefined, <<SV("block_list")>>)
       f == Get(binding.s, Val(binding), class)
@@ -6286,7 +6698,7 @@ NodeHiddenClass(s, id, callback) ==
 WebNodeHiddenBuiltin(s, f, m, this, a, nt) ==
   LET slots == IF m = "certificate" THEN <<>> ELSE IF m = "key" THEN [keyHandle |-> a[1]]
                ELSE [cryptoHandle |-> a[1], algorithm |-> a[2], usages |-> Arg(a, 3), isExtractable |-> Arg(a, 4), secondary |-> Arg(a, 5), seed |-> Arg(a, 6)]
-  IN IF m = "capture" THEN NodeCaptureTrace(s, Arg(a, 1), Arg(a, 2)) ELSE IF m = "globalConstructor" THEN Ok(s, Undefined) ELSE IF m = "asyncGraph" THEN EsmAsyncGraph(s, this)
+  IN IF m \in NodeBlobMethods THEN NodeBlobCall(s, m, this, a) ELSE IF m = "capture" THEN NodeCaptureTrace(s, Arg(a, 1), Arg(a, 2)) ELSE IF m = "globalConstructor" THEN Ok(s, Undefined) ELSE IF m = "asyncGraph" THEN EsmAsyncGraph(s, this)
      ELSE IF m = "certificate" THEN Assert(FALSE, "tla-ts can't run Node's crypto.X509Certificate yet") ELSE OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", slots)
 Node_crypto_createNativeKeyObjectClass(s, this, a) == NodeHiddenClass(s, "key", a[1])
 Node_crypto_createCryptoKeyClass(s, this, a) == NodeHiddenClass(s, "cryptoKey", a[1])
@@ -6741,6 +7153,880 @@ Node_report_shouldReportOnSignal(s, this, a) == NodeReportingget(s, "onSignal", 
 Node_report_setReportOnSignal(s, this, a) == NodeReportingset(s, "onSignal", a[1])
 Node_report_shouldReportOnUncaughtException(s, this, a) == NodeReportingget(s, "onException", N("--report-uncaught-exception"), False)
 Node_report_setReportOnUncaughtException(s, this, a) == NodeReportingset(s, "onException", a[1])
+NodeDigestAt(name) == NodeDigestTable[CHOOSE i \in DOMAIN NodeDigestTable : NodeDigestTable[i][1] = name]
+NodeDigestNamed(units) ==
+  LET upper == WebUpper(units)
+      found == SelectSeq(NodeDigestAliases, LAMBDA pair : pair[1] = upper)
+  IN IF found # <<>> THEN NodeDigestTable[found[1][2]][1] ELSE IF upper \in NodeDigestLegacy THEN "legacy" ELSE ""
+NodeLeft(word, count) == WebWhole(DigestShift(word, 32 - count, TRUE))
+NodeOr(one, other) == [i \in DOMAIN one |-> BitwiseInt("or", one[i], other[i])]
+NodeLowWords(bytes, at) == [i \in 1..16 |-> LET k == at + 4 * (i - 1) IN <<bytes[k + 3] * 256 + bytes[k + 2], bytes[k + 1] * 256 + bytes[k]>>]
+NodeLowOctets(words) == ConcatMap(words, LAMBDA word : <<word[2] % 256, word[2] \div 256, word[1] % 256, word[1] \div 256>>)
+NodeLowPad(bytes) == LET padded == DigestPad(bytes, 64) IN SubSeq(padded, 1, Len(padded) - 8) \o Reverse(SubSeq(padded, Len(padded) - 7, Len(padded)))
+NodeMd5Round(v, i, words) ==
+  LET turn == i \div 16
+      mixed == CASE turn = 0 -> DigestChoose(v[2], v[3], v[4]) [] turn = 1 -> DigestChoose(v[4], v[2], v[3]) [] turn = 2 -> DigestXor(DigestXor(v[2], v[3]), v[4]) [] OTHER -> DigestXor(v[3], NodeOr(v[2], DigestNot(v[4])))
+      at == CASE turn = 0 -> i [] turn = 1 -> (5 * i + 1) % 16 [] turn = 2 -> (3 * i + 5) % 16 [] OTHER -> (7 * i) % 16
+      sum == DigestSum(<<mixed, v[1], NodeMd5Roots[i + 1], words[at + 1]>>)
+  IN <<v[4], DigestSum(<<v[2], NodeLeft(sum, NodeMd5Turns[turn + 1][(i % 4) + 1])>>), v[2], v[3]>>
+NodeMd5(bytes) ==
+  LET padded == NodeLowPad(bytes)
+      Step(state, at) ==
+        LET words == NodeLowWords(padded, at)
+            run == WebFold(LAMBDA v, i : NodeMd5Round(v, i - 1, words), state, [i \in 1..64 |-> i])
+        IN [i \in 1..4 |-> DigestSum(<<state[i], run[i]>>)]
+  IN NodeLowOctets(NodeDigestBlocks(padded, NodeMd5Start, Step))
+NodeRipeMix(round, x, y, z) ==
+  CASE round = 0 -> DigestXor(DigestXor(x, y), z) [] round = 1 -> DigestChoose(x, y, z) [] round = 2 -> DigestXor(NodeOr(x, DigestNot(y)), z)
+    [] round = 3 -> DigestChoose(z, x, y) [] OTHER -> DigestXor(x, NodeOr(y, DigestNot(z)))
+NodeRipeRound(v, i, words, line) ==
+  LET round == (i - 1) \div 16
+      sum == DigestSum(<<v[1], NodeRipeMix(IF line = 1 THEN round ELSE 4 - round, v[2], v[3], v[4]), words[NodeRipeWords[line][i] + 1], NodeRipeRoots[line][round + 1]>>)
+  IN <<v[5], DigestSum(<<NodeLeft(sum, NodeRipeTurns[line][i]), v[5]>>), v[2], NodeLeft(v[3], 10), v[4]>>
+NodeRipe(bytes) ==
+  LET padded == NodeLowPad(bytes)
+      Step(state, at) ==
+        LET words == NodeLowWords(padded, at)
+            Line(line) == WebFold(LAMBDA v, i : NodeRipeRound(v, i, words, line), state, [i \in 1..80 |-> i])
+            left == Line(1)
+            right == Line(2)
+        IN [i \in 1..5 |-> DigestSum(<<state[(i % 5) + 1], left[((i + 1) % 5) + 1], right[((i + 2) % 5) + 1]>>)]
+  IN NodeLowOctets(NodeDigestBlocks(padded, Append(NodeMd5Start, <<50130, 57840>>), Step))
+NodeSmFold(word, first, second) == WebWhole(DigestXor(DigestXor(word, NodeLeft(word, first)), NodeLeft(word, second)))
+NodeSmSchedule(words) ==
+  LET i == Len(words) + 1
+      mixed == NodeSmFold(DigestXor(DigestXor(words[i - 16], words[i - 9]), NodeLeft(words[i - 3], 15)), 15, 23)
+  IN IF i > 68 THEN words ELSE NodeSmSchedule(Append(words, WebWhole(DigestXor(DigestXor(mixed, NodeLeft(words[i - 13], 7)), words[i - 6]))))
+NodeSmRound(v, i, words) ==
+  LET isEarly == i <= 16
+      top == NodeLeft(v[1], 12)
+      root == IF isEarly THEN <<31180, 17689>> ELSE <<31367, 40330>>
+      turned == IF (i - 1) % 32 = 0 THEN root ELSE NodeLeft(root, (i - 1) % 32)
+      first == NodeLeft(DigestSum(<<top, v[5], turned>>), 7)
+      Plain(x, y, z) == DigestXor(DigestXor(x, y), z)
+      high == DigestSum(<<IF isEarly THEN Plain(v[1], v[2], v[3]) ELSE DigestMajority(v[1], v[2], v[3]), v[4], DigestXor(first, top), DigestXor(words[i], words[i + 4])>>)
+      low == DigestSum(<<IF isEarly THEN Plain(v[5], v[6], v[7]) ELSE DigestChoose(v[5], v[6], v[7]), v[8], first, words[i]>>)
+  IN <<high, v[1], NodeLeft(v[2], 9), v[3], NodeSmFold(low, 9, 17), v[5], NodeLeft(v[6], 19), v[7]>>
+NodeSm(bytes) ==
+  LET padded == DigestPad(bytes, 64)
+      Step(state, at) ==
+        LET words == NodeSmSchedule(DigestBlock(padded, at, 2))
+            run == WebFold(LAMBDA v, i : NodeSmRound(v, i, words), state, [i \in 1..64 |-> i])
+        IN WebWhole([i \in 1..8 |-> WebWhole(DigestXor(state[i], run[i]))])
+  IN DigestOctets(NodeDigestBlocks(padded, NodeSmStart, Step), 32)
+NodeBlakeTurn(v, places, first, second) ==
+  LET Turned(word, other, count) == WebWhole(DigestShift(DigestXor(word, other), count, TRUE))
+      a == DigestSum(<<v[places[1]], v[places[2]], first>>)
+      d == Turned(v[places[4]], a, 16)
+      c == DigestSum(<<v[places[3]], d>>)
+      b == Turned(v[places[2]], c, 12)
+      nextA == DigestSum(<<a, b, second>>)
+      nextD == Turned(d, nextA, 8)
+      nextC == DigestSum(<<c, nextD>>)
+  IN [v EXCEPT ![places[1]] = nextA, ![places[2]] = Turned(b, nextC, 7), ![places[3]] = nextC, ![places[4]] = nextD]
+NodeBlake(bytes) ==
+  LET mixed == DigestWords(DigestStart, 2, 1, 4)
+      count == IF bytes = <<>> THEN 1 ELSE (Len(bytes) + 63) \div 64
+      filled == bytes \o Repeat(0, 64 * count - Len(bytes))
+      Step(sums, at) ==
+        LET words == NodeLowWords(filled, at)
+            isLast == at + 63 = Len(filled)
+            read == IF isLast THEN Len(bytes) ELSE at + 63
+            start == sums \o [i \in 1..8 |-> CASE i = 5 -> DigestXor(mixed[i], <<read \div 65536, read % 65536>>) [] i = 7 /\ isLast -> DigestNot(mixed[i]) [] OTHER -> mixed[i]]
+            Turn(v, i) == LET order == BlakeOrders[((i - 1) \div 8) + 1] IN NodeBlakeTurn(v, ChaPlaces[((i - 1) % 8) + 1], words[order[2 * ((i - 1) % 8) + 1]], words[order[2 * ((i - 1) % 8) + 2]])
+            done == WebFold(Turn, start, [i \in 1..80 |-> i])
+        IN WebWhole([i \in 1..8 |-> WebWhole(DigestXor(DigestXor(sums[i], done[i]), done[i + 8]))])
+  IN NodeLowOctets(NodeDigestBlocks(filled, [mixed EXCEPT ![1] = DigestXor(@, <<257, 32>>)], Step))
+NodeShortStart(units) == DigestWords(DigestHex(units), 4, 1, 4)
+NodeDigestOf(name, bytes) == NodeDigestSized(name, bytes, NodeDigestSizes[name][2])
+NodeDigestSized(name, bytes, size) ==
+  LET Sponge(suffix) == SpongeRun(bytes, NodeDigestSizes[name][1], suffix, 24, size) IN
+  CASE size = 0 -> <<>>
+    [] name = "MD5" -> NodeMd5(bytes)
+    [] name = "MD5-SHA1" -> NodeMd5(bytes) \o DigestOf("SHA-1", bytes)
+    [] name = "RIPEMD-160" -> NodeRipe(bytes)
+    [] name = "SM3" -> NodeSm(bytes)
+    [] name = "BLAKE2b" -> BlakeOf(bytes, 64)
+    [] name = "BLAKE2s" -> NodeBlake(bytes)
+    [] name = "SHA-256/192" -> SubSeq(DigestOf("SHA-256", bytes), 1, 24)
+    [] name = "SHA-512/224" -> DigestOctets(DigestBlocks(bytes, NodeStart224, DigestRoots64, DigestCounts64), 28)
+    [] name = "SHA-512/256" -> DigestOctets(DigestBlocks(bytes, NodeStart256, DigestRoots64, DigestCounts64), 32)
+    [] name \in {"SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512"} -> Sponge(6)
+    [] name \in {"SHAKE128", "SHAKE256"} -> Sponge(31)
+    [] name \in {"KECCAK-224", "KECCAK-256", "KECCAK-384", "KECCAK-512"} -> Sponge(1)
+    [] name \in {"KECCAK-KMAC-128", "KECCAK-KMAC-256"} -> Sponge(4)
+    [] OTHER -> DigestOf(name, bytes)
+NodeDigestPrefix(name) ==
+  CASE name = "MD5" -> N("3020300c06082a864886f70d020505000410")
+    [] name = "RIPEMD-160" -> N("3021300906052b2403020105000414")
+    [] name = "SHA-224" -> N("302d300d06096086480165030402040500041c")
+    [] name = "SHA-512/224" -> N("302d300d06096086480165030402050500041c")
+    [] name = "SHA-512/256" -> N("3031300d060960864801650304020605000420")
+    [] name = "SHA3-224" -> N("302d300d06096086480165030402070500041c")
+    [] name = "SHA3-256" -> N("3031300d060960864801650304020805000420")
+    [] name = "SHA3-384" -> N("3041300d060960864801650304020905000430")
+    [] name = "SHA3-512" -> N("3051300d060960864801650304020a05000440")
+    [] OTHER -> <<>>
+NodeBlobClass(s, key, name, methods) ==
+  LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"WebNodeHidden", key>>, 0, name, TRUE, Empty, s.realmId))
+      prototype == Alloc(f.s, PutProp(MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [none |-> TRUE]), SV("constructor"), DataDesc(f.v, TRUE, FALSE, TRUE)))
+      Step(state, method) == LET made == NodeFunction(state, <<"WebNodeHidden", method[1]>>, method[2], 0) IN SetO(made.s, prototype.v, PutProp(O(made.s, prototype.v), method[2], DataDesc(made.v, TRUE, TRUE, TRUE)))
+      s1 == WebFold(Step, SetO(prototype.s, f.v, PutProp(O(prototype.s, f.v), SV("prototype"), DataDesc(prototype.v, TRUE, FALSE, FALSE))), methods)
+  IN IF NodeKept(s, key) # Absent THEN [s |-> s, v |-> NodeKept(s, key)] ELSE [s |-> NodeKeep(s1, key, f.v).s, v |-> f.v]
+NodeBlobCall(s, m, this, a) ==
+  CASE m = "blobGetReader" -> NodeBlobGetReader(s, this)
+    [] m = "blobSlice" -> NodeBlobHandle(s, NodeBlobPart(Slots(s, this).entries, NodeInt(a[1]), NodeInt(a[2])))
+    [] m = "blobPull" -> NodeBlobPull(s, this, a[1])
+    [] m = "blobSetWakeup" -> Ok(s, Undefined)
+NodeBlobHandle(s, entries) ==
+  LET class == NodeBlobClass(s, "blob", N("Blob"), <<<<"blobGetReader", SV("getReader")>>, <<"blobSlice", SV("slice")>>>>) IN
+  OrdinaryCreateFromConstructor(class.s, class.v, "ObjectPrototype", "ordinary", [isHosted |-> TRUE, mode |-> 2, entries |-> entries])
+NodeBlobSizes(entries) == NodeBlobTotal([i \in DOMAIN entries |-> entries[i].size], 1)
+NodeBlobTotal(sizes, i) == IF i > Len(sizes) THEN 0 ELSE sizes[i] + NodeBlobTotal(sizes, i + 1)
+NodeBlobPart(entries, from, to) ==
+  LET size == NodeBlobSizes(entries)
+      start == IF from > size THEN size ELSE from
+      end == IF to > size THEN size ELSE to
+  IN IF end <= start THEN <<>> ELSE NodeBlobParts(entries, 1, start, end - start)
+NodeBlobParts(entries, i, start, remaining) ==
+  LET entry == entries[i]
+      count == IF remaining < entry.size - start THEN remaining ELSE entry.size - start
+  IN IF remaining = 0 \/ i > Len(entries) THEN <<>> ELSE IF start > entry.size THEN NodeBlobParts(entries, i + 1, start - entry.size, remaining)
+     ELSE <<NodeBlobCut(entry, start, count)>> \o NodeBlobParts(entries, i + 1, 0, remaining - count)
+NodeBlobCut(entry, start, count) ==
+  CASE entry.kind = "queue" -> [kind |-> "queue", size |-> count, entries |-> NodeBlobPart(entry.entries, start, start + count)]
+    [] entry.kind = "bytes" /\ count = 0 -> [kind |-> "empty", size |-> 0]
+    [] entry.kind = "empty" -> entry
+    [] OTHER -> [entry EXCEPT !.from = @ + start, !.size = count]
+Node_blob_createBlob(s, this, a) ==
+  LET sources == Val(CreateListFromArrayLike(s, a[1], "all"))
+      Step(got, v) ==
+        LET isBuffer == O(got.s, v).class = "arrayBuffer"
+            view == StreamViewOf(got.s, v)
+            buffer == IF isBuffer THEN v ELSE view.buffer
+            entry == [kind |-> "bytes", block |-> BufferBlock(got.s, buffer), from |-> IF isBuffer THEN 0 ELSE view.offset, size |-> IF isBuffer THEN BufferBlock(got.s, buffer).size ELSE view.length]
+        IN IF NodeHasSlot(got.s, v, "entries") THEN [got EXCEPT !.entries = Append(@, [kind |-> "queue", size |-> NodeBlobSizes(Slots(got.s, v).entries), entries |-> Slots(got.s, v).entries])]
+           ELSE [s |-> IF StreamCanTransfer(got.s, buffer) THEN DetachArrayBuffer(got.s, buffer) ELSE got.s, entries |-> Append(got.entries, entry)]
+      made == WebFold(Step, [s |-> s, entries |-> <<>>], sources)
+  IN NodeBlobHandle(made.s, made.entries)
+Node_blob_concat(s, this, a) ==
+  LET sources == Val(CreateListFromArrayLike(s, a[1], "all"))
+      Bytes(v) == IF O(s, v).class = "arrayBuffer" THEN BufferBytes(s, v, 0, BufferBlock(s, v).size) ELSE NodeBytesIn(s, v, 0, StreamViewOf(s, v).length)
+      made == StreamBufferOf(s, FoldLeftSeq([i \in DOMAIN sources |-> Bytes(sources[i])]))
+  IN Ok(made.s, made.v)
+Node_blob_createBlobFromFilePath(s, this, a) ==
+  LET path == NodePathOf(s, a[1])
+      found == NodeStatPath(s, path, TRUE)
+      e == NodeUvError(s, found.error, "stat", path, Absent)
+      mark == NodeBlobMark(s, path)
+      made == NodeBlobHandle(s, <<[kind |-> "file", path |-> path, mark |-> mark, from |-> 0, size |-> mark[1]]>>)
+  IN IF found.error # "" THEN ThrowValue(e.s, e.v) ELSE CreateArrayFromList(made.s, <<Val(made), IntV(mark[1])>>)
+NodeBlobMark(s, path) ==
+  LET found == NodeFind(s, path, TRUE)
+      inode == NodeInodeAt(s, found.at)
+  IN IF found.error # "" THEN <<>> ELSE <<Len(inode.bytes), inode.modified>>
+NodeBlobObjects(s) == LET held == NodeKept(s, "blobObjects") IN IF held = Absent THEN <<>> ELSE held
+Node_blob_storeDataObject(s, this, a) == NodeKeep(s, "blobObjects", (a[1].value :> <<a[2], a[3], a[4]>>) @@ NodeBlobObjects(s))
+Node_blob_getDataObject(s, this, a) ==
+  LET objects == NodeBlobObjects(s) IN IF a[1].value \in DOMAIN objects THEN CreateArrayFromList(s, objects[a[1].value]) ELSE Ok(s, Undefined)
+Node_blob_revokeObjectURL(s, this, a) ==
+  LET parsed == WebParseUrl(a[1].value, Empty)
+      parts == WebSplitOn(WebWritePath(parsed.url), 58)
+      objects == NodeBlobObjects(s)
+  IN IF ~parsed.ok THEN Ok(s, Undefined) ELSE IF Len(parts) # 2 THEN Ok(s, Undefined) ELSE NodeKeep(s, "blobObjects", [id \in DOMAIN objects \ {parts[2]} |-> objects[id]])
+NodeBlobSteps(entries, i) == IF i > Len(entries) THEN <<>> ELSE NodeBlobEntrySteps(entries[i]) \o <<[kind |-> "end"]>> \o NodeBlobSteps(entries, i + 1)
+NodeBlobEntrySteps(entry) ==
+  LET inner == NodeBlobSteps(entry.entries, 1) IN
+  CASE entry.kind = "empty" -> <<>> [] entry.kind = "queue" -> SubSeq(inner, 1, Len(inner) - (IF inner = <<>> THEN 0 ELSE 1)) [] OTHER -> <<entry>>
+NodeBlobGetReader(s, this) ==
+  LET class == NodeBlobClass(s, "blobReader", N("BlobReader"), <<<<"blobPull", SV("pull")>>, <<"blobSetWakeup", SV("setWakeup")>>>>)
+      steps == NodeBlobSteps(Slots(s, this).entries, 1)
+  IN NodeWrap(class.s, class.v, N("BLOBREADER"), [steps |-> IF steps = <<>> THEN <<[kind |-> "end"]>> ELSE steps, at |-> 1, fd |-> Absent, position |-> 0])
+NodeBlobTell(s, this, callback, args, status) == LET r == NodeCallWith(s, this, callback, args) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, IntV(status))
+NodeBlobNext(s, this) == SetSlots(s, this, [at |-> Slots(s, this).at + 1])
+NodeBlobEnd(s, this, callback) ==
+  LET status == IF Slots(s, this).at = Len(Slots(s, this).steps) THEN 0 ELSE 1 IN NodeBlobTell(NodeBlobNext(s, this), this, callback, <<IntV(status), Undefined>>, status)
+NodeBlobPull(s, this, callback) ==
+  LET slots == Slots(s, this)
+      step == slots.steps[slots.at]
+      buffer == StreamBufferOf(NodeBlobNext(s, this), BlockBytes(step.block, step.from, step.size))
+      opened == NodeOpenPath(s, step.path, 0, 0)
+      isGood == IF slots.fd # Absent THEN TRUE ELSE IF opened.error # "" THEN FALSE ELSE NodeBlobMark(s, step.path) = step.mark
+      s1 == IF slots.fd # Absent THEN s ELSE SetSlots(opened.s, this, [fd |-> opened.fields[1], position |-> 0])
+  IN IF slots.at > Len(slots.steps) THEN NodeBlobTell(s, this, callback, <<IntV(0)>>, 0)
+     ELSE IF step.kind = "end" THEN NodeBlobEnd(s, this, callback)
+     ELSE IF step.kind = "bytes" THEN NodeBlobTell(buffer.s, this, callback, <<IntV(1), buffer.v>>, 1)
+     ELSE IF ~isGood THEN NodeBlobTell(IF opened.error # "" THEN s ELSE NodeCloseFd(opened.s, opened.fields[1]).s, this, callback, <<IntV(0 - 22), Undefined>>, 0 - 22)
+     ELSE IF NodeBlobMark(s, step.path) # step.mark THEN NodeBlobRefuse(s1, this, callback)
+     ELSE Ok(NodeRequest(s1, [kind |-> "pullBlob", reader |-> this, callback |-> callback]), IntV(3))
+NodeBlobClose(s, this) == NodeBlobNext(SetSlots(NodeCloseFd(s, Slots(s, this).fd).s, this, [fd |-> Absent]), this)
+NodeBlobRefuse(s, this, callback) == NodeBlobTell(NodeBlobClose(s, this), this, callback, <<IntV(0 - 22), Undefined>>, 0 - 22)
+NodeRunPullBlob(s, task) ==
+  LET this == task.reader
+      s0 == NodeRequestCount(s, 0 - 1)
+      slots == Slots(s, this)
+      step == slots.steps[slots.at]
+      left == step.size - slots.position
+      read == NodeReadFd(s0, slots.fd, IF left > 65536 THEN 65536 ELSE left, step.from + slots.position)
+      made == StreamBufferOf(SetSlots(read.s, this, [position |-> slots.position + Len(read.fields)]), read.fields)
+  IN IF NodeBlobMark(s, step.path) # step.mark THEN NodeBlobRefuse(s0, this, task.callback).s
+     ELSE IF read.fields = <<>> THEN NodeBlobEnd(NodeBlobClose(s0, this), this, task.callback).s
+     ELSE NodeBlobTell(made.s, this, task.callback, <<IntV(1), made.v>>, 1).s
+NodeSsl(number, library, short, reason) ==
+  [text |-> N("error:") \o number \o N(":") \o library \o N("::") \o reason, library |-> library, reason |-> reason,
+   code |-> N("ERR_OSSL_") \o short \o WebUpper([i \in DOMAIN reason |-> IF reason[i] = 32 THEN 95 ELSE reason[i]])]
+NodeSslEvp(number, reason) == NodeSsl(number, N("digital envelope routines"), N("EVP_"), reason)
+NodeFault(message, ssl, stack) == [message |-> message, ssl |-> ssl, stack |-> stack]
+NodeSslFault(ssl) == NodeFault(ssl.text, ssl, <<>>)
+NodeFaultError(s, fault) ==
+  LET made == NodePlainError(s, "Error", fault.message)
+      stack == NodeListOf(made.s, fault.stack)
+      s1 == IF fault.stack = <<>> THEN made.s ELSE NodeSet(stack.s, made.v, N("opensslErrorStack"), Val(stack))
+      Given(name, text) == <<<<name, Str(text)>>>>
+  IN IF fault.ssl = Absent THEN [s |-> s1, v |-> made.v]
+     ELSE IF fault.ssl.library = Absent THEN [s |-> NodeGive(s1, made.v, Given(N("code"), fault.ssl.code)), v |-> made.v]
+     ELSE [s |-> NodeGive(s1, made.v, Given(N("library"), fault.ssl.library) \o Given(N("reason"), fault.ssl.reason) \o Given(N("code"), fault.ssl.code)), v |-> made.v]
+NodeThrowFault(s, fault) == LET made == NodeFaultError(s, fault) IN ThrowValue(made.s, made.v)
+NodeThrowSsl(s, ssl, message) == NodeThrowFault(s, IF ssl = Absent THEN NodeFault(message, Absent, <<>>) ELSE NodeSslFault(ssl))
+NodeThrowDigest(s, units) == NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_DIGEST"), N("Invalid digest: ") \o units)
+NodeOctets(s, v, encoding) == IF IsString(v) THEN NodeBytesOf(v.value, encoding) ELSE WebSourceBytes(s, v)
+NodeOctetsOr(s, v) == IF v = Undefined THEN <<>> ELSE WebSourceBytes(s, v)
+NodeEncoded(s, bytes, encoding) == LET made == NodeBuffer(s, bytes) IN IF encoding = NodeRaw THEN Ok(made.s, made.v) ELSE Ok(s, Str(NodeTextOf(bytes, encoding)))
+NodeHashSize(name) == CASE name = "SHAKE128" -> 16 [] name = "SHAKE256" -> 32 [] OTHER -> NodeDigestSizes[name][2]
+Node_crypto_Hash_new(s, nt, a) ==
+  LET original == Slots(s, a[1])
+      isCopy == IsObject(a[1])
+      name == IF isCopy THEN original.digest ELSE NodeDigestNamed(a[1].value)
+      size == IF NodeIsGiven(a, 2) THEN NodeInt(a[2]) ELSE NodeHashSize(name)
+      made == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [digest |-> name, pieces |-> IF isCopy THEN original.pieces ELSE NoChunks, size |-> size, output |-> Absent])
+  IN IF name = "legacy" THEN NodeThrowSsl(s, NodeSslUnsupported, <<>>)
+     ELSE IF name = "" \/ NodeIsGiven(a, 5) \/ NodeIsGiven(a, 6) THEN NodeThrowSsl(s, Absent, N("Digest method not supported"))
+     ELSE IF size # NodeHashSize(name) /\ name \notin NodeDigestLong THEN NodeThrowSsl(s, NodeSslNotLong, <<>>) ELSE made
+NodeAddPiece(s, this, a) == Ok(SetSlots(s, this, [pieces |-> ChunkAppend(Slots(s, this).pieces, NodeOctets(s, a[1], NodeEncodingOf(Arg(a, 2), NodeUtf8)))]), True)
+NodePieces(s, this) == FoldLeftSeq(ChunkValues(Slots(s, this).pieces))
+Node_crypto_Hash_update(s, this, a) == NodeAddPiece(s, this, a)
+Node_crypto_Hash_digest(s, this, a) ==
+  LET slots == Slots(s, this)
+      output == IF slots.output # Absent THEN slots.output ELSE NodeDigestSized(slots.digest, NodePieces(s, this), slots.size)
+  IN NodeEncoded(SetSlots(s, this, [output |-> output]), output, NodeEncodingOf(Arg(a, 1), NodeRaw))
+Node_crypto_oneShotDigest(s, this, a) ==
+  LET name == NodeDigestNamed(a[1].value)
+      size == IF NodeIsGiven(a, 7) THEN NodeInt(a[7]) ELSE NodeHashSize(name)
+      encoding == IF NodeIsGiven(a, 6) THEN NodeInt(a[6]) ELSE NodeEncodingOf(a[5], NodeHex)
+  IN IF name = "legacy" THEN NodeThrowFault(s, NodeFault(NodeSslUnsupported.text, NodeSslUnsupported, <<N("error:03000086:digital envelope routines::initialization error")>>))
+     ELSE IF name = "" THEN NodeThrowSsl(s, Absent, N("Digest method ") \o a[1].value \o N(" is not supported"))
+     ELSE IF size # NodeHashSize(name) /\ name \notin NodeDigestLong THEN NodeThrowSsl(s, Absent, N("Output length ") \o IntUnits(size) \o N(" is invalid for ") \o a[1].value \o N(", which does not support XOF"))
+     ELSE IF NodeIsGiven(a, 8) \/ NodeIsGiven(a, 9) THEN NodeThrowSsl(s, Absent, N("Digest options are not supported"))
+     ELSE NodeEncoded(s, NodeDigestSized(name, NodeOctets(s, a[4], NodeUtf8), size), encoding)
+Node_crypto_Hmac_new(s, nt, a) == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [digest |-> "", key |-> <<>>, pieces |-> NoChunks])
+NodeSecretOf(s, v) == IF NodeHasSlot(s, v, "secret") THEN Slots(s, v).secret ELSE NodeOctets(s, v, NodeUtf8)
+Node_crypto_Hmac_init(s, this, a) ==
+  LET name == NodeDigestNamed(a[1].value) IN
+  IF name = "" THEN NodeThrowDigest(s, a[1].value) ELSE IF name = "legacy" THEN NodeThrowSsl(s, NodeSslUnsupported, <<>>)
+  ELSE IF name \in NodeDigestLong THEN NodeThrowSsl(s, Absent, NodeSslNone.text) ELSE Ok(SetSlots(s, this, [digest |-> name, key |-> NodeSecretOf(s, a[2])]), Undefined)
+Node_crypto_Hmac_update(s, this, a) == IF Slots(s, this).digest = "" THEN Ok(s, False) ELSE NodeAddPiece(s, this, a)
+Node_crypto_Hmac_digest(s, this, a) ==
+  LET slots == Slots(s, this) IN
+  NodeEncoded(SetSlots(s, this, [digest |-> "", pieces |-> NoChunks]), IF slots.digest = "" THEN <<>> ELSE MacOf(slots.digest, slots.key, NodePieces(s, this)), NodeEncodingOf(Arg(a, 1), NodeRaw))
+NodeJob(s, nt, provider, a, work) == NodeWrap(s, nt, provider, [mode |-> NodeJobModes[NodeInt(a[1]) + 1], work |-> work])
+NodeJobDid(s, v) == [s |-> s, fault |-> Absent, v |-> v]
+NodeJobDidBytes(s, bytes) == LET made == StreamBufferOf(s, bytes) IN NodeJobDid(made.s, made.v)
+NodeJobDidFail(s, fault) == [s |-> s, fault |-> fault, v |-> Undefined]
+NodeJobDidRefuse(s, message) == NodeJobDidFail(s, NodeFault(message, Absent, <<>>))
+NodeJobDidNothing(s) == NodeJobDidFail(s, NodeFault(N("Deriving bits failed"), [NodeSslNone EXCEPT !.code = N("ERR_CRYPTO_OPERATION_FAILED")], <<>>))
+NodeJobDidLack(s, message, ssl) == NodeJobDidFail(s, NodeFault(message, ssl, <<ssl.text>>))
+NodeCryptoJob_run(s, this, a) ==
+  LET slots == Slots(s, this)
+      did == NodeWork(s, slots.work)
+      failed == NodeFaultError(did.s, did.fault)
+      promise == StreamNewPromise(s)
+  IN CASE slots.mode = "sync" -> (IF did.fault = Absent THEN CreateArrayFromList(did.s, <<Undefined, did.v>>) ELSE CreateArrayFromList(failed.s, <<failed.v, Undefined>>))
+       [] slots.mode = "async" -> Ok(NodeRequest(s, [kind |-> "cryptoJob", job |-> this, promise |-> Absent]), Undefined)
+       [] OTHER -> Ok(NodeRequest(promise.s, [kind |-> "cryptoJob", job |-> this, promise |-> promise.v]), promise.v)
+NodeRunCryptoJob(s, task) ==
+  LET slots == Slots(s, task.job)
+      did == NodeWork(NodeRequestCount(s, 0 - 1), slots.work)
+      failed == NodeFaultError(did.s, did.fault)
+      args == IF did.fault = Absent THEN <<Undefined, did.v>> ELSE <<failed.v, Undefined>>
+      s1 == IF did.fault = Absent THEN did.s ELSE failed.s
+      Settle(state) == IF did.fault = Absent THEN NodeSettleJob(state, task.promise, did.v) ELSE NodeFailJob(state, task.promise, failed.v)
+      done == IF task.promise = Absent THEN NodeCall(s1, task.job, SV("ondone"), args).s
+              ELSE NodeAfterCall(NodePopAsync(Settle(NodePushAsync(NodeDeepen(s1, 1), slots.asyncId, slots.triggerId, task.job)), slots.asyncId))
+  IN NodeEmitDestroy(done, slots.asyncId)
+NodeSettleJob(s, promise, v) ==
+  LET o == O(s, v)
+      isBare == IF IsObject(v) THEN OrdinaryGetOwnProperty(o, SV("then")) = Absent ELSE FALSE
+      s1 == SetO(s, v, PutProp(o, SV("then"), DataDesc(Undefined, FALSE, FALSE, TRUE)))
+  IN IF ~isBare THEN StreamResolve(s, promise, v) ELSE LET s2 == StreamResolve(s1, promise, v) IN SetO(s2, v, DropProp(O(s2, v), SV("then")))
+NodeFailJob(s, promise, cause) ==
+  LET class == NodeExport(s, N("DOMException"))
+      options == NodeRecord(class.s, <<<<SV("name"), SV("OperationError")>>, <<SV("cause"), cause>>>>)
+      made == Construct(options.s, class.v, <<SV("The operation failed for an operation-specific reason"), Val(options)>>, class.v)
+  IN StreamReject(made.s, promise, Val(made))
+NodeWork(s, work) ==
+  CASE work.kind = "octets" -> NodeJobDidBytes(s, work.octets)
+    [] work.kind = "flag" -> NodeJobDid(s, Bool(work.isTrue))
+    [] work.kind = "hash" -> (IF work.isPlain THEN NodeJobDidBytes(s, NodeDigestSized(work.digest, work.data, work.size)) ELSE NodeJobDidNothing(s))
+    [] work.kind = "hmac" -> NodeJobDidMac(s, work, IF work.digest \in NodeDigestLong \cup {"legacy"} THEN Absent ELSE MacOf(work.digest, work.key, work.data))
+    [] work.kind = "kmac" -> NodeJobDidMac(s, work, IF work.size % 8 # 0 \/ Len(work.key) < 4 THEN Absent ELSE SpongeMac(work.name, work.key, 8 * Len(work.key), work.data, work.custom, work.size))
+    [] work.kind = "random" -> LET octets == CryptoRandom(s, work.size) IN NodeJobDid(IF work.size = 0 THEN s ELSE NodeFillOctets(octets.s, work.buffer, work.from, octets.v), Undefined)
+    [] work.kind = "secret" -> NodeWorkSecret(s, work.bits, work.isCut)
+    [] work.kind = "expand" -> NodeWorkExpand(s, work)
+    [] work.kind = "stretch" -> NodeWorkStretch(s, work)
+    [] work.kind = "scrypt" -> NodeJobDidBytes(s, IF work.size = 0 THEN <<>> ELSE ScryptOf(work.password, work.salt, work.count, work.block, work.lanes, work.size))
+    [] work.kind = "argon" -> NodeWorkArgon(s, work)
+    [] work.kind = "prime" -> NodeWorkPrime(s, work)
+    [] work.kind = "isPrime" -> NodeJobDid(s, Bool(NodeIsPrime(work.number)))
+    [] work.kind = "cipher" -> NodeWorkCipher(s, work)
+NodeJobDidMac(s, work, output) ==
+  IF output = Absent THEN NodeJobDidNothing(s) ELSE IF work.isVerified THEN NodeJobDid(s, Bool(output = work.signature /\ (output # <<>> \/ work.kind = "kmac"))) ELSE NodeJobDidBytes(s, output)
+Node_crypto_HashJob_new(s, nt, a) ==
+  LET name == NodeDigestNamed(a[2].value)
+      own == NodeDigestSizes[name][2]
+      size == IF NodeIsGiven(a, 4) THEN NodeInt(a[4]) \div 8 ELSE own
+  IN IF name = "" THEN NodeThrowDigest(s, a[2].value)
+     ELSE IF size # own /\ name \notin NodeDigestLong THEN NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_DIGEST"), N("Digest method not supported"))
+     ELSE NodeJob(s, nt, N("HASHREQUEST"), a, [kind |-> "hash", digest |-> name, data |-> WebSourceBytes(s, a[3]), size |-> size, isPlain |-> name # "legacy" /\ ~NodeIsGiven(a, 5) /\ ~NodeIsGiven(a, 6)])
+Node_crypto_TurboShakeJob_new(s, nt, a) ==
+  NodeJob(s, nt, N("DERIVEBITSREQUEST"), a, [kind |-> "octets", octets |-> SpongeRun(WebSourceBytes(s, a[5]), IF a[2].value = N("TurboSHAKE128") THEN 168 ELSE 136, NodeInt(a[3]), 12, NodeInt(a[4]))])
+Node_crypto_KangarooTwelveJob_new(s, nt, a) ==
+  NodeJob(s, nt, N("DERIVEBITSREQUEST"), a, [kind |-> "octets", octets |-> SpongeTree(WebSourceBytes(s, a[5]), IF a[2].value = N("KT128") THEN 168 ELSE 136, NodeOctetsOr(s, a[3]), NodeInt(a[4]))])
+Node_crypto_HmacJob_new(s, nt, a) ==
+  LET name == NodeDigestNamed(a[3].value) IN
+  IF name = "" THEN NodeThrowDigest(s, a[3].value)
+  ELSE NodeJob(s, nt, N("SIGNREQUEST"), a, [kind |-> "hmac", digest |-> name, key |-> Slots(s, a[4]).secret, data |-> WebSourceBytes(s, a[5]), isVerified |-> NodeInt(a[2]) = 1, signature |-> NodeOctetsOr(s, Arg(a, 6))])
+Node_crypto_KmacJob_new(s, nt, a) ==
+  NodeJob(s, nt, N("SIGNREQUEST"), a,
+          [kind |-> "kmac", key |-> Slots(s, a[3]).secret, name |-> IF a[4].value = N("KMAC128") THEN "KMAC128" ELSE "KMAC256", custom |-> NodeOctetsOr(s, a[5]), size |-> NodeInt(a[6]), data |-> WebSourceBytes(s, a[7]),
+           isVerified |-> NodeInt(a[2]) = 1, signature |-> NodeOctetsOr(s, Arg(a, 8))])
+Node_crypto_secureBuffer(s, this, a) == LET made == StreamBytes(s, Repeat(0, NodeInt(a[1]))) IN Ok(made.s, made.v)
+Node_crypto_secureHeapUsed(s, this, a) == Ok(s, BigInt(BigIntOf(FALSE, <<>>)))
+Node_crypto_getFipsCrypto(s, this, a) == Ok(s, IntV(0))
+Node_crypto_testFipsCrypto(s, this, a) == Ok(s, False)
+Node_crypto_timingSafeEqual(s, this, a) ==
+  LET Refuse(name) == NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("The \"") \o name \o N("\" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView."))
+      one == WebSourceBytes(s, a[1])
+      other == WebSourceBytes(s, a[2])
+  IN IF ~WebIsSource(s, Arg(a, 1)) THEN Refuse(N("buf1")) ELSE IF ~WebIsSource(s, Arg(a, 2)) THEN Refuse(N("buf2"))
+     ELSE IF Len(one) # Len(other) THEN NodeThrow(s, "RangeError", N("ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH"), N("Input buffers must have the same byte length")) ELSE Ok(s, Bool(one = other))
+NodeFillOctets(s, v, from, octets) == IF O(s, v).class = "arrayBuffer" THEN SetBufferBytes(s, v, from, octets) ELSE NodePutBytes(s, v, from, octets)
+Node_crypto_randomFillSync(s, this, a) == LET octets == CryptoRandom(s, NodeInt(a[3])) IN IF NodeInt(a[3]) = 0 THEN Ok(s, Undefined) ELSE Ok(NodeFillOctets(octets.s, a[1], NodeInt(a[2]), octets.v), Undefined)
+Node_crypto_RandomBytesJob_new(s, nt, a) == NodeJob(s, nt, N("RANDOMBYTESREQUEST"), a, [kind |-> "random", buffer |-> a[2], from |-> NodeInt(a[3]), size |-> NodeInt(a[4])])
+Node_crypto_SecretKeyGenJob_new(s, nt, a) == NodeJob(s, nt, N("KEYGENREQUEST"), a, [kind |-> "secret", bits |-> NodeInt(a[2]), isCut |-> NodeInt(a[1]) = 2])
+NodeWorkSecret(s, bits, isCut) ==
+  LET size == IF isCut THEN (bits + 7) \div 8 ELSE bits \div 8
+      octets == CryptoRandom(s, size)
+      whole == IF size = 0 THEN <<>> ELSE octets.v
+      unused == 8 * size - bits
+      kept == IF ~isCut \/ unused = 0 THEN whole ELSE [whole EXCEPT ![size] = @ - (@ % (2 ^ unused))]
+      made == NodeKeyHandle(octets.s, [type |-> 0, secret |-> kept])
+  IN NodeJobDid(made.s, made.v)
+NodeThrowLength(s) == NodeThrow(s, "RangeError", N("ERR_CRYPTO_INVALID_KEYLEN"), N("Invalid key length"))
+Node_crypto_HKDFJob_new(s, nt, a) ==
+  LET size == NodeInt(a[6])
+      Do(name) == IF name # "legacy" /\ size > 255 * NodeDigestSizes[name][2] THEN NodeThrowLength(s)
+                  ELSE NodeJob(s, nt, N("DERIVEBITSREQUEST"), a, [kind |-> "expand", digest |-> name, key |-> NodeSecretOf(s, a[3]), salt |-> WebSourceBytes(s, a[4]), info |-> WebSourceBytes(s, a[5]), size |-> size])
+  IN NodeHashJobDigest(s, a[2].value, Do)
+NodeWorkExpand(s, work) ==
+  LET message == N("HKDF derivation failed") IN
+  IF work.digest = "legacy" THEN NodeJobDidLack(s, message, NodeSslUnsupported)
+  ELSE IF work.size = 0 \/ work.digest \in NodeDigestLong THEN NodeJobDidRefuse(s, message) ELSE NodeJobDidBytes(s, ExpandKey(work.digest, work.key, work.salt, work.info, work.size))
+Node_crypto_PBKDF2Job_new(s, nt, a) ==
+  LET Do(name) == NodeJob(s, nt, N("PBKDF2REQUEST"), a, [kind |-> "stretch", digest |-> name, key |-> NodeSecretOf(s, a[2]), salt |-> WebSourceBytes(s, a[3]), rounds |-> NodeInt(a[4]), size |-> NodeInt(a[5])])
+  IN NodeHashJobDigest(s, a[6].value, Do)
+NodeWorkStretch(s, work) ==
+  LET message == N("PBKDF2 derivation failed") IN
+  IF work.digest = "legacy" THEN NodeJobDidLack(s, message, NodeSslUnsupported)
+  ELSE IF work.digest \in NodeDigestLong THEN NodeJobDidLack(s, message, NodeSsl(N("1C8000B7"), N("Provider routines"), <<>>, N("xof digests not allowed")))
+  ELSE IF work.size = 0 THEN NodeJobDidRefuse(s, message) ELSE NodeJobDidBytes(s, StretchKey(work.digest, work.key, work.salt, work.rounds, work.size))
+Node_crypto_Argon2Job_new(s, nt, a) ==
+  NodeJob(s, nt, N("ARGON2REQUEST"), a, [kind |-> "argon", key |-> NodeSecretOf(s, a[2]), salt |-> WebSourceBytes(s, a[3]), lanes |-> NodeInt(a[4]), size |-> NodeInt(a[5]), memory |-> NodeInt(a[6]), passes |-> NodeInt(a[7]),
+                                         secret |-> WebSourceBytes(s, a[8]), extra |-> WebSourceBytes(s, a[9]), type |-> NodeInt(a[10])])
+NodeWorkArgon(s, work) ==
+  LET Refuse(number, reason) == LET ssl == NodeSsl(number, N("Provider routines"), <<>>, reason) IN NodeJobDidFail(s, NodeFault(N("Argon2 derivation failed"), ssl, <<ssl.text>>))
+  IN IF work.size = 0 THEN NodeJobDidBytes(s, <<>>) ELSE IF Len(work.salt) < 8 THEN Refuse(N("1C800070"), N("invalid salt length")) ELSE IF work.passes = 0 THEN Refuse(N("1C80007B"), N("invalid iteration count"))
+     ELSE IF work.lanes \notin 1..16777215 THEN Refuse(N("1C8000EA"), N("invalid thread pool size")) ELSE IF work.memory \div 8 < work.lanes THEN Refuse(N("1C8000EB"), N("invalid memory size"))
+     ELSE IF work.size < 4 THEN Refuse(N("1C8000D9"), N("invalid output length"))
+     ELSE NodeJobDidBytes(s, ArgonOf(work.type, work.key, work.salt, work.lanes, work.memory, work.passes, work.secret, work.extra, work.size))
+ScryptQuarter(v, places) ==
+  LET Turn(word, one, other, count) == WebWhole(DigestXor(word, NodeLeft(DigestSum(<<one, other>>), count)))
+      b == Turn(v[places[2]], v[places[1]], v[places[4]], 7)
+      c == Turn(v[places[3]], b, v[places[1]], 9)
+      d == Turn(v[places[4]], c, b, 13)
+  IN [v EXCEPT ![places[1]] = Turn(v[places[1]], d, c, 18), ![places[2]] = b, ![places[3]] = c, ![places[4]] = d]
+ScryptSalsa(words) == LET done == WebFold(ScryptQuarter, words, FoldLeftSeq(Repeat(ScryptColumns \o ScryptRows, 4))) IN WebWhole([i \in 1..16 |-> DigestSum(<<words[i], done[i]>>)])
+ScryptXor(one, other) == WebWhole([i \in DOMAIN one |-> WebWhole(DigestXor(one[i], other[i]))])
+ScryptMix(block) ==
+  LET count == Len(block)
+      Step(done, i) == Append(done, ScryptSalsa(ScryptXor(IF i = 1 THEN block[count] ELSE done[i - 1], block[i])))
+      mixed == WebFold(Step, <<>>, [i \in 1..count |-> i])
+  IN WebWhole([i \in 1..count |-> IF i <= count \div 2 THEN mixed[2 * i - 1] ELSE mixed[2 * i - count]])
+ScryptRuns(octets) == LET words == FoldLeftSeq([i \in 1..(Len(octets) \div 64) |-> <<NodeLowWords(octets, 64 * (i - 1) + 1)>>]) IN WebWhole([i \in DOMAIN words |-> WebWhole([j \in 1..16 |-> WebWhole(words[i][j])])])
+ScryptRest(word, count) == ((word[1] % 32768) * 65536 + word[2]) % count
+ScryptFill(octets, count) ==
+  LET start == ScryptRuns(octets)
+      Grow(state, i) == [kept |-> Append(state.kept, state.block), block |-> ScryptMix(state.block)]
+      grown == WebFold(Grow, [kept |-> <<>>, block |-> start], [i \in 1..count |-> i])
+      Take(block, i) == LET other == grown.kept[ScryptRest(block[Len(block)][1], count) + 1] IN ScryptMix(WebWhole([j \in DOMAIN block |-> ScryptXor(block[j], other[j])]))
+      done == WebFold(Take, grown.block, [i \in 1..count |-> i])
+  IN ConcatMap(done, NodeLowOctets)
+ScryptOf(password, salt, count, block, lanes, size) ==
+  LET octets == StretchKey("SHA-256", password, salt, 1, 128 * block * lanes)
+      mixed == FoldLeftSeq([i \in 1..lanes |-> ScryptFill(SubSeq(octets, 128 * block * (i - 1) + 1, 128 * block * i), count)])
+  IN StretchKey("SHA-256", password, mixed, 1, size)
+NodeUintNat(v) == LET high == MathFloor(NumDivide(v.value, NumFromInt(65536))) IN BNAdd(BNShiftLeft(BNFromInt(NumToInt(high)), 16), BNFromInt(NumToInt(NumSub(v.value, NumMul(high, NumFromInt(65536))))))
+ScryptMemory(count, block, lanes) == BNMul(BNMulSmall(block, 128), BNAdd(lanes, BNAdd(count, <<2>>)))
+Node_crypto_ScryptJob_new(s, nt, a) ==
+  LET count == NodeUintNat(a[4])
+      block == NodeUintNat(a[5])
+      lanes == NodeUintNat(a[6])
+      isPower == BNBitLength(count) > 1 /\ BNPow2(BNBitLength(count) - 1) = count
+      isLarge == BNCompare(BNMul(block, lanes), BNFromInt(16777215)) > 0 \/ (block = <<1>> /\ BNBitLength(count) > 16)
+      isOver == NumLess(a[7].value, BigIntToNumber(BigIntOf(FALSE, ScryptMemory(count, block, lanes))))
+      Refuse(text) == NodeThrow(s, "RangeError", N("ERR_CRYPTO_INVALID_SCRYPT_PARAMS"), N("Invalid scrypt params") \o text)
+  IN IF ~isPower \/ block = <<>> \/ lanes = <<>> THEN Refuse(<<>>)
+     ELSE IF isLarge \/ isOver THEN Refuse(N(": error:030000AC:digital envelope routines::memory limit exceeded"))
+     ELSE NodeJob(s, nt, N("SCRYPTREQUEST"), a, [kind |-> "scrypt", password |-> WebSourceBytes(s, a[2]), salt |-> WebSourceBytes(s, a[3]), count |-> NodeInt(a[4]), block |-> NodeInt(a[5]), lanes |-> NodeInt(a[6]), size |-> NodeInt(a[8])])
+NodeIsPrime(number) ==
+  LET isSmall == BNFits(number) /\ BigLess(number, BNFromInt(4000000))
+      Divides(small) == BNDivModSmall(number, small)[2] = 0
+  IN IF number = <<2>> THEN TRUE ELSE IF ~BNIsOdd(number) \/ number = <<1>> THEN FALSE
+     ELSE IF \E i \in DOMAIN RsaSmall : Divides(RsaSmall[i]) THEN \E i \in DOMAIN RsaSmall : number = <<RsaSmall[i]>>
+     ELSE isSmall \/ (RsaIsPrime(number, <<2>>) /\ RsaIsPrime(number, <<3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37>>))
+NodePrimeFrom(number, step, isSafe) ==
+  IF NodeIsPrime(number) /\ (~isSafe \/ NodeIsPrime(BNShiftRight(number, 1))) THEN number ELSE NodePrimeFrom(BNAdd(number, step), step, isSafe)
+NodePrimeStart(random, bits, isSafe) ==
+  LET low == IF isSafe THEN 4 ELSE 2
+      top == IF bits = 2 THEN <<2>> ELSE BNAdd(BNPow2(bits - 1), BNPow2(bits - 2))
+      free == IF bits <= 3 THEN <<>> ELSE BNShiftLeft(BNShiftRight(BNLowBits(random, bits - 2), IF isSafe THEN 2 ELSE 1), IF isSafe THEN 2 ELSE 1)
+  IN BNAdd(BNAdd(top, free), BNFromInt(IF bits <= 3 THEN 1 ELSE low - 1))
+Node_crypto_RandomPrimeJob_new(s, nt, a) ==
+  LET bits == NodeInt(a[2])
+      add == IF NodeIsGiven(a, 4) THEN BigFrom(WebSourceBytes(s, a[4])) ELSE Absent
+      rem == IF NodeIsGiven(a, 5) THEN BigFrom(WebSourceBytes(s, a[5])) ELSE Absent
+      isLarge == IF add = Absent THEN FALSE ELSE BNBitLength(add) > bits
+      isOver == IF add = Absent \/ rem = Absent THEN FALSE ELSE ~BigLess(rem, add)
+      Refuse(text) == NodeThrow(s, "RangeError", N("ERR_OUT_OF_RANGE"), text)
+  IN IF isLarge THEN Refuse(N("invalid options.add")) ELSE IF isOver THEN Refuse(N("invalid options.rem"))
+     ELSE NodeJob(s, nt, N("RANDOMPRIMEREQUEST"), a, [kind |-> "prime", bits |-> bits, isSafe |-> NodeIsTrue(a[3]), add |-> add, rem |-> rem])
+NodeWorkPrime(s, work) ==
+  LET random == CryptoRandom(s, (work.bits + 7) \div 8)
+      start == NodePrimeStart(BigFrom(random.v), work.bits, work.isSafe)
+      drawn == BNAdd(BNPow2(work.bits - 1), IF work.bits < 3 THEN <<1>> ELSE BNAdd(BNShiftLeft(BNShiftRight(BNLowBits(BigFrom(random.v), work.bits - 1), 1), 1), <<1>>))
+      rem == IF work.rem # Absent THEN work.rem ELSE IF work.isSafe THEN <<3>> ELSE <<1>>
+      based == BNAdd(BNSub(drawn, BigRest(drawn, work.add)), rem)
+      from == IF BNBitLength(based) < work.bits \/ BigLess(based, IF work.isSafe THEN <<5>> ELSE <<3>>) THEN BNAdd(based, work.add) ELSE based
+      found == IF work.add = Absent THEN NodePrimeFrom(start, IF work.isSafe THEN <<4>> ELSE <<2>>, work.isSafe) ELSE NodePrimeFrom(from, work.add, work.isSafe)
+  IN IF work.bits < 2 \/ (work.add = Absent /\ work.isSafe /\ work.bits < 6 /\ work.bits # 3)
+     THEN NodeJobDidFail(s, NodeSslFault(NodeSsl(N("01800076"), N("bignum routines"), N("BN_"), N("bits too small"))))
+     ELSE NodeJobDidBytes(random.s, BigTo(found, BigSize(found)))
+Node_crypto_CheckPrimeJob_new(s, nt, a) ==
+  LET isBuffer == O(s, a[2]).class = "arrayBuffer"
+      over == (IF isBuffer THEN BufferBlock(s, a[2]).size ELSE NodeLengthOf(s, a[2])) - 67108856
+      first == IF over <= 0 THEN <<>> ELSE IF isBuffer THEN BufferBytes(s, a[2], 0, over) ELSE NodeBytesIn(s, a[2], 0, over)
+      isLong == \E i \in DOMAIN first : first[i] # 0
+  IN IF isLong THEN NodeThrowFault(s, NodeSslFault(NodeSsl(N("01800072"), N("bignum routines"), N("BN_"), N("bignum too long"))))
+     ELSE NodeJob(s, nt, N("CHECKPRIMEREQUEST"), a, [kind |-> "isPrime", number |-> BigFrom(WebSourceBytes(s, a[2]))])
+NodeKeyHandle(s, fields) == LET made == Construct(s, NodeField(s, "crypto", N("KeyObjectHandle")), <<>>, NodeField(s, "crypto", N("KeyObjectHandle"))) IN [s |-> SetSlots(made.s, Val(made), fields), v |-> Val(made)]
+Node_crypto_KeyObjectHandle_new(s, nt, a) == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [type |-> 0 - 1])
+Node_crypto_KeyObjectHandle_init(s, this, a) ==
+  LET isJwk == IsNumber(Arg(a, 3)) /\ NodeInt(Arg(a, 3)) = 2
+      given == Get(s, a[2], SV("k"))
+  IN IF NodeInt(a[1]) # 0 THEN NodeStop(N("crypto"), "asymmetric keys")
+     ELSE IF ~isJwk THEN Ok(SetSlots(s, this, [type |-> 0, secret |-> WebSourceBytes(s, a[2])]), Undefined)
+     ELSE IF IsAbrupt(given) THEN given ELSE IF ~IsString(Val(given)) THEN NodeThrow(given.s, "TypeError", N("ERR_CRYPTO_INVALID_JWK"), N("Invalid JWK secret key format"))
+     ELSE Ok(SetSlots(given.s, this, [type |-> 0, secret |-> NodeBytesOf(Val(given).value, NodeBase64)]), Undefined)
+Node_crypto_KeyObjectHandle_getKeyType(s, this, a) == Ok(s, IntV(Slots(s, this).type))
+Node_crypto_KeyObjectHandle_getSymmetricKeySize(s, this, a) == Ok(s, IntV(Len(Slots(s, this).secret)))
+Node_crypto_KeyObjectHandle_export(s, this, a) == NodeEncoded(s, Slots(s, this).secret, NodeRaw)
+Node_crypto_KeyObjectHandle_exportJwk(s, this, a) ==
+  Ok(SetO(s, a[1], PutProp(PutProp(O(s, a[1]), SV("kty"), DataDesc(SV("oct"), TRUE, TRUE, TRUE)), SV("k"), DataDesc(Str(NodeTextOf(Slots(s, this).secret, NodeBase64Url)), TRUE, TRUE, TRUE))), a[1])
+Node_crypto_KeyObjectHandle_equals(s, this, a) == Ok(s, Bool(Slots(s, this).secret = Slots(s, a[1]).secret))
+Node_crypto_KeyObjectHandle_keyDetail(s, this, a) == Ok(NodeSet(s, a[1], N("length"), IntV(8 * Len(Slots(s, this).secret))), a[1])
+NodeCipherNamed(v) ==
+  LET upper == IF IsString(v) THEN WebUpper(v.value) ELSE <<>>
+      found == SelectSeq(NodeCipherTable, LAMBDA one : IF IsString(v) THEN one.upper = upper ELSE one.nid # 0 /\ one.nid = NodeInt(v))
+  IN IF found = <<>> THEN Absent ELSE found[1]
+NodeCipherTakesIv(cipher, size) ==
+  CASE cipher.mode = "ccm" -> size \in 7..13 [] cipher.mode = "gcm" -> size \in 1..128 [] cipher.mode = "ocb" -> size \in 1..15 [] OTHER -> size = cipher.ivLength
+NodeCipherIsSealed(cipher) == cipher.mode \in {"ccm", "gcm", "ocb", "siv", "gcm-siv"} \/ cipher.family = "poly"
+NodeCipherTakesTag(cipher, size) == CASE cipher.mode = "gcm" -> size \in {4, 8} \cup 12..16 [] cipher.mode = "ccm" -> size \in {4, 6, 8, 10, 12, 14, 16} [] cipher.mode \in {"siv", "gcm-siv"} -> size = 16 [] OTHER -> size \in 1..16
+Node_crypto_getMacs(s, this, a) == NodeGiveShape(s, NodeShape_crypto_getMacs)
+Node_crypto_getCachedMacAliases(s, this, a) == NodeGiveShape(s, NodeShape_crypto_getCachedMacAliases)
+Node_crypto_getCipherInfo(s, this, a) ==
+  LET cipher == NodeCipherNamed(a[1])
+      keyLength == IF NodeIsGiven(a, 2) THEN NodeInt(a[2]) ELSE cipher.keyLength
+      ivLength == IF NodeIsGiven(a, 3) THEN NodeInt(a[3]) ELSE cipher.ivLength
+      isIvGood == cipher.mode = "gcm" \/ NodeCipherTakesIv(cipher, ivLength)
+      Known(name, number) == IF number = 0 THEN <<>> ELSE <<<<name, IntV(number)>>>>
+      label == SelectSeq(NodeCipherModes, LAMBDA pair : pair[2] = cipher.mode)[1][1]
+  IN IF cipher = Absent THEN Ok(s, Undefined) ELSE IF keyLength # cipher.keyLength \/ ~isIvGood THEN Ok(s, Undefined)
+     ELSE NodeBare(s, <<<<SV("mode"), Str(label)>>, <<SV("name"), Str(cipher.name)>>>> \o Known(SV("nid"), cipher.nid) \o Known(SV("keyLength"), keyLength) \o Known(SV("blockSize"), cipher.block) \o Known(SV("ivLength"), ivLength))
+DesBits(octets) == [i \in 1..(8 * Len(octets)) |-> (octets[(i + 7) \div 8] \div 2 ^ ((8 - (i % 8)) % 8)) % 2]
+DesTake(bits, table) == WebWhole([i \in DOMAIN table |-> bits[table[i]]])
+DesXor(one, other) == WebWhole([i \in DOMAIN one |-> (one[i] + other[i]) % 2])
+DesKeys(key) ==
+  LET start == DesTake(DesBits(key), DesKeyFirst)
+      Turned(half, count) == [i \in 1..28 |-> half[((i + count - 1) % 28) + 1]]
+      Key(round) == LET count == 2 * round - (CASE round = 1 -> 1 [] round < 9 -> 2 [] round < 16 -> 3 [] OTHER -> 4) IN DesTake(Turned(SubSeq(start, 1, 28), count) \o Turned(SubSeq(start, 29, 56), count), DesKeyLast)
+  IN WebWhole([round \in 1..16 |-> Key(round)])
+DesRound(halves, key) ==
+  LET mixed == DesXor(DesTake(halves[2], DesWide), key)
+      Boxed(i) == LET at == 6 * (i - 1)
+                      box == DesBoxes[i][32 * mixed[at + 1] + 16 * mixed[at + 6] + 8 * mixed[at + 2] + 4 * mixed[at + 3] + 2 * mixed[at + 4] + mixed[at + 5] + 1]
+                  IN <<box \div 8, (box \div 4) % 2, (box \div 2) % 2, box % 2>>
+  IN <<halves[2], DesXor(halves[1], DesTake(ConcatMap(<<1, 2, 3, 4, 5, 6, 7, 8>>, Boxed), DesSpread))>>
+DesRun(bits, keys) == LET done == WebFold(DesRound, <<SubSeq(bits, 1, 32), SubSeq(bits, 33, 64)>>, keys) IN done[2] \o done[1]
+DesBlock(keys, block, isBack) ==
+  LET order == IF isBack THEN <<Reverse(keys[3]), keys[2], Reverse(keys[1])>> ELSE <<keys[1], Reverse(keys[2]), keys[3]>>
+  IN WebWhole(DesOctets(DesTake(WebFold(DesRun, DesTake(DesBits(block), DesFirst), order), DesLast)))
+SmWords(octets) == WebWhole([i \in 1..(Len(octets) \div 4) |-> <<octets[4 * i - 3] * 256 + octets[4 * i - 2], octets[4 * i - 1] * 256 + octets[4 * i]>>])
+SmBoxed(word) == WebWhole([i \in 1..2 |-> SmBox[(word[i] \div 256) + 1] * 256 + SmBox[(word[i] % 256) + 1]])
+SmMix(words, i, key) == SmBoxed(WebWhole(DigestXor(DigestXor(words[i + 1], words[i + 2]), DigestXor(words[i + 3], key))))
+SmKeys(key) ==
+  LET first == SmWords(DigestHexOctets(N("a3b1bac656aa3350677d9197b27022dc")))
+      Fixed(i) == <<((28 * i) % 256) * 256 + ((28 * i + 7) % 256), ((28 * i + 14) % 256) * 256 + ((28 * i + 21) % 256)>>
+      Step(words, i) == Append(words, WebWhole(DigestXor(words[i], NodeSmFold(SmMix(words, i, Fixed(i - 1)), 13, 23))))
+      start == SmWords(key)
+  IN SubSeq(WebFold(Step, WebWhole([i \in 1..4 |-> WebWhole(DigestXor(start[i], first[i]))]), [i \in 1..32 |-> i]), 5, 36)
+SmBlock(keys, block, isBack) ==
+  LET Spread(word) == WebWhole(DigestXor(NodeSmFold(word, 2, 10), WebWhole(DigestXor(NodeLeft(word, 18), NodeLeft(word, 24)))))
+      Step(words, i) == Append(words, WebWhole(DigestXor(words[i], Spread(SmMix(words, i, keys[IF isBack THEN 33 - i ELSE i])))))
+      done == WebFold(Step, SmWords(block), [i \in 1..32 |-> i])
+  IN DigestOctets(<<done[36], done[35], done[34], done[33]>>, 16)
+NodeBlockKeys(cipher, key) ==
+  CASE cipher.family = "aes" -> CipherKeys(key) [] cipher.family = "sm4" -> SmKeys(key)
+    [] cipher.family = "des" -> LET Part(i) == DesKeys(SubSeq(key, 8 * i - 7, 8 * i)) IN <<Part(1), Part(2), Part(IF Len(key) = 24 THEN 3 ELSE 1)>>
+    [] OTHER -> key
+NodeBlockSize(cipher) == CASE cipher.family = "des" -> 8 [] cipher.family \in {"chacha", "poly"} -> 64 [] OTHER -> 16
+NodeBlockTurned(cipher, keys, block, isBack) ==
+  CASE cipher.family = "aes" -> (IF isBack THEN CipherUnblock(keys, block) ELSE CipherBlock(keys, block)) [] cipher.family = "sm4" -> SmBlock(keys, block, isBack) [] OTHER -> DesBlock(keys, block, isBack)
+NodeBlockParts(bytes, size) == [i \in 1..((Len(bytes) + size - 1) \div size) |-> FetchAt(bytes, size * (i - 1) + 1, size)]
+NodeCountLow(block, i) == IF i > 8 THEN block ELSE IF block[i] = 255 THEN NodeCountLow([block EXCEPT ![i] = 0], i + 1) ELSE [block EXCEPT ![i] = @ + 1]
+NodeCoverStep(cipher, keys, isBack, acc, part) ==
+  LET mask == IF cipher.family \in {"chacha", "poly"} THEN ChaBlockFrom(keys, [i \in 1..4 |-> ChaWord(acc.last, 4 * i - 3)]) ELSE NodeBlockTurned(cipher, keys, acc.last, FALSE)
+      out == WebWhole(DigestXor(part, mask))
+      next == CASE cipher.family \in {"chacha", "poly"} -> NodeCountLow(acc.last, 1) [] cipher.mode = "ctr" -> CipherCount(acc.last, 16, 128, 1) [] cipher.mode = "gcm" -> CipherCount(acc.last, 16, 32, 1)
+                [] cipher.mode = "ofb" -> mask [] isBack -> part [] OTHER -> out
+  IN [last |-> IF Len(part) < NodeBlockSize(cipher) THEN acc.last ELSE next, out |-> ChunkAppend(acc.out, out)]
+NodeShiftStep(cipher, keys, isBack, acc, octet) ==
+  LET mask == NodeBlockTurned(cipher, keys, acc.last, FALSE)[1]
+      out == BitwiseInt("xor", octet, mask)
+      Bit(state, i) ==
+        LET cover == NodeBlockTurned(cipher, keys, state.last, FALSE)[1] \div 128
+            given == (octet \div 2 ^ i) % 2
+            made == (given + cover) % 2
+            bits == DesBits(state.last)
+        IN [last |-> WebWhole(DesOctets(Append(Tail(bits), IF isBack THEN given ELSE made))), out |-> 2 * state.out + made]
+      turned == WebFold(Bit, [last |-> acc.last, out |-> 0], <<7, 6, 5, 4, 3, 2, 1, 0>>)
+  IN IF cipher.unit = 1 THEN [last |-> turned.last, out |-> ChunkAppend(acc.out, turned.out)]
+     ELSE [last |-> Append(Tail(acc.last), IF isBack THEN octet ELSE out), out |-> ChunkAppend(acc.out, out)]
+NodeCover(slots, bytes) ==
+  LET cipher == slots.cipher
+      size == NodeBlockSize(cipher)
+      all == slots.left \o bytes
+      start == [last |-> slots.last, out |-> NoChunks]
+      shifted == WebFold(LAMBDA acc, octet : NodeShiftStep(cipher, slots.keys, slots.isBack, acc, octet), start, bytes)
+      done == WebFold(LAMBDA acc, part : NodeCoverStep(cipher, slots.keys, slots.isBack, acc, part), start, NodeBlockParts(all, size))
+      out == FoldLeftSeq(ChunkValues(done.out))
+      whole == Len(all) - (Len(all) % size)
+  IN IF cipher.mode = "cfb" /\ cipher.unit < 128 THEN [out |-> ChunkValues(shifted.out) @@ <<>>, last |-> shifted.last, left |-> <<>>]
+     ELSE [out |-> SubSeq(out, Len(slots.left) + 1, Len(out)), last |-> done.last, left |-> SubSeq(all, whole + 1, Len(all))]
+NodeChain(cipher, keys, last, bytes, isBack) ==
+  LET size == NodeBlockSize(cipher)
+      Step(acc, part) ==
+        LET isChained == cipher.mode # "ecb"
+            out == IF isBack THEN LET plain == NodeBlockTurned(cipher, keys, part, TRUE) IN IF isChained THEN DigestXor(plain, acc.last) ELSE plain ELSE NodeBlockTurned(cipher, keys, IF isChained THEN DigestXor(part, acc.last) ELSE part, FALSE)
+            made == WebWhole(out)
+        IN [last |-> IF isBack THEN part ELSE made, out |-> ChunkAppend(acc.out, made)]
+      done == WebFold(Step, [last |-> last, out |-> NoChunks], NodeBlockParts(bytes, size))
+  IN [last |-> done.last, out |-> FoldLeftSeq(ChunkValues(done.out))]
+NodeBlocks(slots, bytes) ==
+  LET size == NodeBlockSize(slots.cipher)
+      all == slots.left \o bytes
+      isHeld == slots.isBack /\ slots.isPadded /\ Len(all) % size = 0 /\ all # <<>>
+      whole == Len(all) - (Len(all) % size) - (IF isHeld THEN size ELSE 0)
+      done == NodeChain(slots.cipher, slots.keys, slots.last, SubSeq(all, 1, whole), slots.isBack)
+  IN [out |-> done.out, last |-> done.last, left |-> SubSeq(all, whole + 1, Len(all))]
+NodeSteal(slots, bytes) ==
+  LET cipher == slots.cipher
+      Chain(last, part) == NodeChain(cipher, slots.keys, last, part, slots.isBack)
+      size == Len(bytes)
+      over == size % 16
+      rest == IF over = 0 THEN 16 ELSE over
+      isPlain == size = 16 \/ (over = 0 /\ slots.order # "CS3")
+      isSwapped == slots.order # "CS1"
+      head == SubSeq(bytes, 1, size - 16 - rest)
+      tail == SubSeq(bytes, size - 16 - rest + 1, size)
+      begun == Chain(slots.last, head)
+      made == Chain(begun.last, tail \o Repeat(0, 16 - rest)).out
+      short == SubSeq(made, 1, rest)
+      full == SubSeq(made, 17, 32)
+      given == IF isSwapped THEN SubSeq(tail, 17, 16 + rest) ELSE SubSeq(tail, 1, rest)
+      closing == IF isSwapped THEN SubSeq(tail, 1, 16) ELSE SubSeq(tail, rest + 1, rest + 16)
+      opened == WebWhole(NodeBlockTurned(cipher, slots.keys, closing, TRUE))
+      before == given \o SubSeq(opened, rest + 1, 16)
+      plain == Chain(begun.last, before).out \o DigestXor(given, opened)
+  IN IF size < 16 THEN Absent ELSE IF isPlain THEN Chain(slots.last, bytes).out
+     ELSE IF slots.isBack THEN begun.out \o plain ELSE begun.out \o (IF isSwapped THEN full \o short ELSE short \o full)
+NodeTweakNext(tweak, isMirrored) ==
+  IF isMirrored THEN GaloisOctets(GaloisHalf(GaloisHalves(tweak)))
+  ELSE WebWhole([i \in 1..16 |-> LET twice == ((tweak[i] * 2) % 256) + (IF i = 1 THEN 0 ELSE tweak[i - 1] \div 128) IN IF i = 1 /\ tweak[16] >= 128 THEN BitwiseInt("xor", twice, 135) ELSE twice])
+NodeTweaked(slots, bytes) ==
+  LET cipher == slots.cipher
+      size == Len(bytes)
+      over == size % 16
+      whole == size \div 16
+      isMirrored == slots.order = "GB"
+      One(part, tweak) == WebWhole(DigestXor(NodeBlockTurned(cipher, slots.keys, WebWhole(DigestXor(part, tweak)), slots.isBack), tweak))
+      At(i) == SubSeq(bytes, 16 * i - 15, 16 * i)
+      Step(acc, i) == [tweak |-> NodeTweakNext(acc.tweak, isMirrored), out |-> ChunkAppend(acc.out, One(At(i), acc.tweak))]
+      first == NodeBlockTurned(cipher, slots.tweaks, slots.last, FALSE)
+      done == WebFold(Step, [tweak |-> WebWhole(first), out |-> NoChunks], [i \in 1..(IF over = 0 THEN whole ELSE whole - 1) |-> i])
+      after == NodeTweakNext(done.tweak, isMirrored)
+      high == One(At(whole), IF slots.isBack THEN after ELSE done.tweak)
+      low == One(SubSeq(bytes, 16 * whole + 1, size) \o SubSeq(high, over + 1, 16), IF slots.isBack THEN done.tweak ELSE after)
+      out == FoldLeftSeq(ChunkValues(done.out))
+  IN IF size < 16 THEN Absent ELSE IF over = 0 THEN out ELSE out \o low \o SubSeq(high, 1, over)
+NodeWrapPadded(slots, bytes) ==
+  LET size == Len(bytes)
+      filled == bytes \o Repeat(0, (8 - (size % 8)) % 8)
+      head == slots.last \o BigTo(BNFromInt(size), 4)
+      Turned(block) == NodeBlockTurned(slots.cipher, slots.keys, block, slots.isBack # slots.cipher.isInverse)
+      run == WrapRun(slots.keys, head, filled, FALSE, slots.cipher.isInverse)
+      alone == WebWhole(Turned(bytes))
+      back == IF size = 16 THEN [head |-> SubSeq(alone, 1, 8), body |-> SubSeq(alone, 9, 16)] ELSE WrapRun(slots.keys, SubSeq(bytes, 1, 8), SubSeq(bytes, 9, size), TRUE, slots.cipher.isInverse)
+      count == BigFrom(SubSeq(back.head, 5, 8))
+      isCountGood == IF ~BNFits(count) THEN FALSE ELSE BNToInt(count) \in (Len(back.body) - 7)..Len(back.body)
+  IN IF ~slots.isBack THEN (IF size = 0 THEN Absent ELSE IF size <= 8 THEN WebWhole(Turned(head \o filled)) ELSE run.head \o run.body)
+     ELSE IF size < 16 \/ size % 8 # 0 THEN Absent ELSE IF SubSeq(back.head, 1, 4) # slots.last \/ ~isCountGood THEN Absent
+     ELSE IF \E i \in (BNToInt(count) + 1)..Len(back.body) : back.body[i] # 0 THEN Absent ELSE SubSeq(back.body, 1, BNToInt(count))
+NodeWrapPlain(slots, bytes) ==
+  LET size == Len(bytes)
+      run == WrapRun(slots.keys, slots.last, bytes, FALSE, slots.cipher.isInverse)
+      back == WrapRun(slots.keys, SubSeq(bytes, 1, 8), SubSeq(bytes, 9, size), TRUE, slots.cipher.isInverse)
+  IN IF size % 8 # 0 \/ size < (IF slots.isBack THEN 24 ELSE 16) THEN Absent ELSE IF ~slots.isBack THEN run.head \o run.body ELSE IF back.head # slots.last THEN Absent ELSE back.body
+NodeWrapDes(slots, bytes) ==
+  LET size == Len(bytes)
+      Run(iv, part) == NodeChain([slots.cipher EXCEPT !.mode = "cbc"], slots.keys, iv, part, slots.isBack).out
+      fixed == <<74, 221, 162, 44, 121, 232, 33, 5>>
+      sum == SubSeq(DigestOf("SHA-1", bytes), 1, 8)
+      opened == Reverse(Run(fixed, bytes))
+      plain == Run(SubSeq(opened, 1, 8), SubSeq(opened, 9, size))
+      body == SubSeq(plain, 1, size - 16)
+  IN IF size % 8 # 0 \/ (slots.isBack /\ size < 24) THEN Absent ELSE IF ~slots.isBack THEN Run(fixed, Reverse(slots.random \o Run(slots.random, bytes \o sum)))
+     ELSE IF SubSeq(plain, size - 15, size - 8) # SubSeq(DigestOf("SHA-1", body), 1, 8) THEN Absent ELSE body
+NodeFilled(bytes) == bytes \o Repeat(0, (16 - (Len(bytes) % 16)) % 16)
+NodeCcm(cipher, keys, iv, extra, bytes, tagSize, isBack) ==
+  LET width == 15 - Len(iv)
+      count == Len(extra)
+      Counter(i) == <<width - 1>> \o iv \o BigTo(BNFromInt(i), width)
+      cover == NodeCover([cipher |-> [cipher EXCEPT !.mode = "ctr"], keys |-> keys, left |-> <<>>, last |-> Counter(1), isBack |-> FALSE], bytes).out
+      plain == IF isBack THEN cover ELSE bytes
+      first == <<(IF count > 0 THEN 64 ELSE 0) + 4 * (tagSize - 2) + width - 1>> \o iv \o BigTo(BNFromInt(Len(bytes)), width)
+      sized == IF count = 0 THEN <<>> ELSE NodeFilled((IF count < 65280 THEN <<count \div 256, count % 256>> ELSE <<255, 254>> \o BigTo(BNFromInt(count), 4)) \o extra)
+      sum == NodeChain([cipher EXCEPT !.mode = "cbc"], keys, Repeat(0, 16), first \o sized \o NodeFilled(plain), FALSE).last
+  IN [out |-> cover, tag |-> SubSeq(DigestXor(sum, NodeBlockTurned(cipher, keys, Counter(0), FALSE)), 1, tagSize)]
+NodeCmac(cipher, keys, bytes) ==
+  LET first == WebWhole(OcbDouble(NodeBlockTurned(cipher, keys, Repeat(0, 16), FALSE)))
+      count == Len(bytes)
+      isWhole == count > 0 /\ count % 16 = 0
+      from == IF isWhole THEN count - 16 ELSE count - (count % 16)
+      rest == SubSeq(bytes, from + 1, count)
+      last == IF isWhole THEN DigestXor(rest, first) ELSE DigestXor(OcbFilled(rest), WebWhole(OcbDouble(first)))
+  IN NodeChain([cipher EXCEPT !.mode = "cbc"], keys, Repeat(0, 16), SubSeq(bytes, 1, from) \o last, FALSE).last
+NodeSivMark(cipher, keys, extras, plain) ==
+  LET sum == WebFold(LAMBDA acc, part : WebWhole(DigestXor(OcbDouble(acc), NodeCmac(cipher, keys, part))), NodeCmac(cipher, keys, Repeat(0, 16)), extras)
+      from == Len(plain) - 16
+      text == IF from >= 0 THEN SubSeq(plain, 1, from) \o DigestXor(SubSeq(plain, from + 1, from + 16), sum) ELSE DigestXor(WebWhole(OcbDouble(sum)), OcbFilled(plain))
+  IN NodeCmac(cipher, keys, text)
+NodeSiv(slots, bytes) ==
+  LET Cover(mark) == NodeCover([cipher |-> [slots.cipher EXCEPT !.mode = "ctr"], keys |-> slots.tweaks, left |-> <<>>, last |-> [mark EXCEPT ![9] = @ % 128, ![13] = @ % 128], isBack |-> FALSE], bytes).out
+      Mark(plain) == NodeSivMark(slots.cipher, slots.keys, ChunkValues(slots.extra), plain)
+      out == Cover(IF slots.isBack THEN slots.tag ELSE Mark(bytes))
+  IN [out |-> out, tag |-> Mark(IF slots.isBack THEN out ELSE bytes)]
+NodeGcmSiv(slots, bytes) ==
+  LET outer == CipherKeys(slots.key)
+      Half(i) == SubSeq(CipherBlock(outer, <<i, 0, 0, 0>> \o slots.last), 1, 8)
+      table == GaloisTable(GaloisHalf(GaloisHalves(Reverse(Half(0) \o Half(1)))))
+      inner == CipherKeys(ConcatMap([i \in 1..(Len(slots.key) \div 8) |-> i + 1], Half))
+      extra == FoldLeftSeq(ChunkValues(slots.extra))
+      Sum(plain) == GaloisOctets(WebFold(LAMBDA sum, part : GaloisTimes(WebWhole(DigestXor(sum, GaloisHalves(Reverse(part)))), table), Repeat(0, 8),
+                                         NodeBlockParts(NodeFilled(extra) \o NodeFilled(plain) \o BigToLow(BNFromInt(8 * Len(extra)), 8) \o BigToLow(BNFromInt(8 * Len(plain)), 8), 16)))
+      Tag(plain) == LET sum == Reverse(Sum(plain)) IN WebWhole(CipherBlock(inner, [i \in 1..16 |-> IF i <= 12 THEN BitwiseInt("xor", sum[i], slots.last[i]) ELSE IF i = 16 THEN sum[i] % 128 ELSE sum[i]]))
+      Next(block) == LET turned == CipherCount(Reverse(SubSeq(block, 1, 4)), 4, 32, 1) IN Reverse(turned) \o SubSeq(block, 5, 16)
+      Step(acc, part) == [last |-> Next(acc.last), out |-> ChunkAppend(acc.out, WebWhole(DigestXor(part, CipherBlock(inner, acc.last))))]
+      Cover(tag) == FoldLeftSeq(ChunkValues(WebFold(Step, [last |-> [tag EXCEPT ![16] = (@ % 128) + 128], out |-> NoChunks], NodeBlockParts(bytes, 16)).out))
+      own == Tag(bytes)
+      plain == Cover(slots.tag)
+  IN IF slots.isBack THEN [out |-> plain, tag |-> Tag(plain)] ELSE [out |-> Cover(own), tag |-> own]
+NodeGaloisStart(cipher, keys, iv) ==
+  LET table == GaloisTable(GaloisHalves(WebWhole(NodeBlockTurned(cipher, keys, Repeat(0, 16), FALSE))))
+  IN [table |-> table, first |-> WebWhole(IF Len(iv) = 12 THEN iv \o <<0, 0, 0, 1>> ELSE GaloisOctets(GaloisHash(table, <<>>, iv)))]
+NodeGaloisTag(slots, bytes) ==
+  SubSeq(DigestXor(NodeBlockTurned(slots.cipher, slots.keys, slots.first.first, FALSE), GaloisOctets(GaloisHash(slots.first.table, NodeExtraOf(slots), bytes))), 1, slots.tagSize)
+NodeThrowIv(s) == NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_IV"), N("Invalid initialization vector"))
+NodeThrowTag(s, size) == NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_AUTH_TAG"), N("Invalid authentication tag length: ") \o IntUnits(size))
+Node_crypto_CipherBase_new(s, nt, a) ==
+  LET cipher == NodeCipherNamed(a[2])
+      key == NodeSecretOf(s, a[3])
+      iv == IF a[4] = Null THEN <<>> ELSE WebSourceBytes(s, a[4])
+      half == Len(key) \div 2
+      isPaired == cipher.mode \in {"xts", "siv"}
+      given == NodeInt(a[5])
+      tagSize == IF given # 0 - 1 THEN given ELSE IF NodeCipherIsSealed(cipher) /\ cipher.mode \notin {"ccm", "ocb"} THEN 16 ELSE 0
+      order == IF NodeIsGiven(a, 6) THEN a[6].value ELSE IF NodeIsGiven(a, 7) THEN a[7].value ELSE <<>>
+      keys == NodeBlockKeys(cipher, IF isPaired THEN SubSeq(key, 1, half) ELSE key)
+      galois == NodeGaloisStart(cipher, keys, iv)
+      last == CASE cipher.mode = "gcm" -> CipherCount(galois.first, 16, 32, 1) [] cipher.family = "poly" -> <<1, 0, 0, 0>> \o iv [] OTHER -> iv
+      Unoffered(option) == NodeThrow(s, "Error", N("ERR_CRYPTO_UNSUPPORTED_OPERATION"), a[2].value \o N(" does not support the ") \o option \o N(" option"))
+      random == IF cipher.family = "des" /\ cipher.mode = "wrap" THEN CryptoRandom(s, 8) ELSE [s |-> s, v |-> <<>>]
+      made == OrdinaryCreateFromConstructor(random.s, nt, "ObjectPrototype", "ordinary",
+                [cipher |-> cipher, isBack |-> ~NodeIsTrue(a[1]), key |-> key, keys |-> keys, tweaks |-> IF isPaired THEN NodeBlockKeys(cipher, SubSeq(key, half + 1, 2 * half)) ELSE <<>>, last |-> last, iv |-> iv,
+                 left |-> <<>>, isPadded |-> TRUE, isOpen |-> TRUE, isFed |-> FALSE, isBad |-> FALSE, extra |-> NoChunks, body |-> NoChunks, size |-> Absent, tag |-> <<>>, tagSize |-> tagSize, mark |-> "none",
+                 order |-> CASE order = N("CS2") -> "CS2" [] order = N("CS3") -> "CS3" [] order = N("IEEE") -> "IEEE" [] cipher.mode = "xts" /\ cipher.family = "sm4" -> "GB" [] OTHER -> "CS1",
+                 random |-> random.v, first |-> IF cipher.mode = "gcm" THEN galois @@ <<>> ELSE Absent])
+  IN IF cipher = Absent THEN NodeThrow(s, "Error", N("ERR_CRYPTO_UNKNOWN_CIPHER"), N("Unknown cipher"))
+     ELSE IF cipher.family = "other" THEN NodeStop(N("crypto"), "cipher " \o WebText(cipher.name))
+     ELSE IF (iv = <<>> /\ cipher.ivLength # 0) \/ (iv # <<>> /\ ~NodeCipherTakesIv(cipher, Len(iv))) THEN NodeThrowIv(s)
+     ELSE IF NodeIsGiven(a, 6) /\ ~cipher.isStolen THEN Unoffered(N("ctsMode")) ELSE IF NodeIsGiven(a, 7) /\ ~(cipher.mode = "xts" /\ cipher.family = "sm4") THEN Unoffered(N("xtsStandard"))
+     ELSE IF NodeCipherIsSealed(cipher) /\ tagSize = 0 /\ given = 0 - 1 THEN NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_AUTH_TAG"), N("authTagLength required for ") \o a[2].value)
+     ELSE IF NodeCipherIsSealed(cipher) /\ ~NodeCipherTakesTag(cipher, tagSize) THEN NodeThrowTag(s, tagSize)
+     ELSE IF cipher.family = "legacy" THEN NodeThrowCipher(s, NodeSslUnsupported) ELSE IF Len(key) # cipher.keyLength THEN NodeThrowLength(s)
+     ELSE IF cipher.mode = "xts" /\ SubSeq(key, 1, half) = SubSeq(key, half + 1, 2 * half) THEN NodeThrowCipher(s, NodeSsl(N("1C800095"), N("Provider routines"), <<>>, N("xts duplicated keys"))) ELSE made
+NodeThrowCipher(s, ssl) == NodeThrowFault(s, NodeFault(ssl.text, ssl, <<ssl.text>>))
+NodeCipherLimit(slots) == IF slots.cipher.mode # "ccm" THEN 2147483647 ELSE CASE Len(slots.iv) = 12 -> 16777215 [] Len(slots.iv) = 13 -> 65535 [] OTHER -> 2147483647
+NodeExtraOf(slots) == FoldLeftSeq(ChunkValues(slots.extra))
+NodeOcbDone(slots, all) == OcbRun(slots.key, slots.last, NodeExtraOf(slots), all, 8 * slots.tagSize, slots.isBack)
+Node_crypto_CipherBase_setAAD(s, this, a) ==
+  LET slots == Slots(s, this)
+      size == NodeInt(a[2])
+      isOnce == slots.cipher.mode \in {"siv", "gcm-siv"}
+  IN IF ~slots.isOpen \/ ~NodeCipherIsSealed(slots.cipher) THEN Ok(s, False) ELSE IF isOnce /\ slots.isFed THEN Ok(s, False)
+     ELSE IF slots.cipher.mode = "siv" /\ ChunkLen(slots.extra) >= 126 THEN Ok(s, False)
+     ELSE IF slots.cipher.mode = "ccm" /\ size < 0 THEN NodeThrow(s, "TypeError", N("ERR_MISSING_ARGS"), N("options.plaintextLength required for CCM mode with AAD"))
+     ELSE IF slots.cipher.mode = "ccm" /\ size > NodeCipherLimit(slots) THEN NodeThrow(s, "RangeError", N("ERR_CRYPTO_INVALID_MESSAGELEN"), N("Invalid message length"))
+     ELSE IF slots.isFed THEN Ok(s, False) ELSE Ok(SetSlots(s, this, [extra |-> ChunkAppend(slots.extra, WebSourceBytes(s, a[1])), size |-> size]), True)
+Node_crypto_CipherBase_setAutoPadding(s, this, a) == IF Slots(s, this).isOpen THEN Ok(SetSlots(s, this, [isPadded |-> a = <<>> \/ NodeIsTrue(Arg(a, 1))]), True) ELSE Ok(s, False)
+Node_crypto_CipherBase_getAuthTag(s, this, a) == LET slots == Slots(s, this) IN IF slots.isOpen \/ slots.isBack \/ slots.mark # "made" THEN Ok(s, Undefined) ELSE NodeEncoded(s, slots.tag, NodeRaw)
+Node_crypto_CipherBase_setAuthTag(s, this, a) ==
+  LET slots == Slots(s, this)
+      tag == WebSourceBytes(s, a[1])
+  IN IF ~slots.isOpen \/ ~NodeCipherIsSealed(slots.cipher) \/ ~slots.isBack \/ slots.mark # "none" \/ (slots.cipher.mode \in {"siv", "gcm-siv"} /\ slots.isFed) THEN Ok(s, False)
+     ELSE IF Len(tag) # slots.tagSize THEN NodeThrowTag(s, Len(tag)) ELSE Ok(SetSlots(s, this, [tag |-> tag, mark |-> "given"]), True)
+NodeCipherFeed(slots, bytes) ==
+  LET cipher == slots.cipher
+      isOnce == cipher.mode \in NodeOnceModes \/ cipher.isStolen
+      once == CASE cipher.isStolen -> NodeSteal(slots, bytes) [] cipher.mode = "xts" -> NodeTweaked(slots, bytes) [] cipher.family = "des" -> NodeWrapDes(slots, bytes) [] cipher.isPadded -> NodeWrapPadded(slots, bytes) [] OTHER -> NodeWrapPlain(slots, bytes)
+      covered == NodeCover(slots, bytes)
+      blocks == NodeBlocks(slots, bytes)
+      sealed == IF cipher.mode = "siv" THEN NodeSiv(slots, bytes) ELSE IF cipher.mode = "gcm-siv" THEN NodeGcmSiv(slots, bytes) ELSE NodeCcm(cipher, slots.keys, slots.iv, NodeExtraOf(slots), bytes, slots.tagSize, slots.isBack)
+      isBad == slots.isBack /\ (slots.mark # "given" \/ sealed.tag # slots.tag)
+      kept == IF ~slots.isBack THEN covered.out ELSE bytes
+      all == FoldLeftSeq(ChunkValues(slots.body)) \o bytes
+      whole == Len(all) - (Len(all) % 16)
+  IN CASE cipher.mode \in {"siv", "gcm-siv", "ccm"} ->
+            (IF slots.isFed \/ (slots.size # Absent /\ cipher.mode = "ccm" /\ slots.size # Len(bytes)) THEN [out |-> Absent, fields |-> [isFed |-> slots.isFed]]
+             ELSE [out |-> IF isBad THEN <<>> ELSE sealed.out, fields |-> [isFed |-> TRUE, isBad |-> isBad, tag |-> IF slots.isBack THEN slots.tag ELSE sealed.tag]])
+       [] isOnce -> (IF slots.isFed THEN [out |-> Absent, fields |-> [isFed |-> TRUE]] ELSE [out |-> once, fields |-> [isFed |-> once # Absent]])
+       [] cipher.mode = "ocb" -> LET done == NodeOcbDone(slots, SubSeq(all, 1, whole)).octets IN [out |-> SubSeq(done, Len(all) - Len(bytes) - ((Len(all) - Len(bytes)) % 16) + 1, whole), fields |-> [isFed |-> TRUE, body |-> ChunkAppend(NoChunks, all)]]
+       [] cipher.mode \in {"cbc", "ecb"} -> [out |-> blocks.out, fields |-> [last |-> blocks.last, left |-> blocks.left]]
+       [] OTHER -> [out |-> covered.out, fields |-> [last |-> covered.last, left |-> covered.left, isFed |-> slots.isFed \/ bytes # <<>>, body |-> IF NodeCipherIsSealed(cipher) THEN ChunkAppend(slots.body, kept) ELSE slots.body]]
+Node_crypto_CipherBase_update(s, this, a) ==
+  LET slots == Slots(s, this)
+      bytes == NodeOctets(s, a[1], NodeEncodingOf(Arg(a, 2), NodeUtf8))
+      fed == NodeCipherFeed(slots, bytes)
+      Refuse(state) == NodeThrowSsl(state, Absent, N("Trying to add data in unsupported state"))
+  IN IF ~slots.isOpen THEN Refuse(s) ELSE IF Len(bytes) > NodeCipherLimit(slots) THEN NodeThrow(s, "RangeError", N("ERR_CRYPTO_INVALID_MESSAGELEN"), N("Invalid message length"))
+     ELSE IF fed.out = Absent THEN Refuse(s) ELSE NodeEncoded(SetSlots(s, this, fed.fields), fed.out, NodeRaw)
+NodeCipherEnd(slots) ==
+  LET cipher == slots.cipher
+      size == NodeBlockSize(cipher)
+      rest == Len(slots.left)
+      Good(out, tag) == [out |-> out, tag |-> tag, error |-> ""]
+      Bad(error) == [out |-> <<>>, tag |-> <<>>, error |-> error]
+      Checked(out, tag) == IF ~slots.isBack THEN Good(out, tag) ELSE IF slots.mark = "given" /\ tag = slots.tag THEN Good(out, tag) ELSE Bad("state")
+      body == FoldLeftSeq(ChunkValues(slots.body))
+      Chain(bytes) == NodeChain(cipher, slots.keys, slots.last, bytes, slots.isBack).out
+      plain == Chain(slots.left)
+      count == plain[size]
+      sealed == NodeOcbDone(slots, body)
+      empty == NodeCcm(cipher, slots.keys, slots.iv, NodeExtraOf(slots), <<>>, slots.tagSize, FALSE)
+  IN CASE cipher.mode = "ccm" -> (IF slots.isBack THEN (IF slots.isFed /\ ~slots.isBad THEN Good(<<>>, slots.tag) ELSE Bad("state")) ELSE Good(<<>>, IF slots.isFed THEN slots.tag ELSE empty.tag))
+       [] cipher.mode \in NodeOnceModes \/ cipher.isStolen -> (IF ~slots.isFed \/ slots.isBad THEN Bad("state") ELSE Good(<<>>, slots.tag))
+       [] cipher.mode = "ocb" -> Checked(SubSeq(sealed.octets, Len(body) - (Len(body) % 16) + 1, Len(body)), sealed.tag)
+       [] cipher.mode = "gcm" -> Checked(<<>>, NodeGaloisTag(slots, body))
+       [] cipher.family = "poly" -> Checked(<<>>, SubSeq(ChaTag(slots.key, slots.iv, NodeExtraOf(slots), body), 1, slots.tagSize))
+       [] cipher.mode \notin {"cbc", "ecb"} -> Good(<<>>, <<>>)
+       [] ~slots.isPadded -> (IF rest # 0 THEN Bad("length") ELSE Good(<<>>, <<>>))
+       [] ~slots.isBack -> Good(Chain(slots.left \o Repeat(size - rest, size - rest)), <<>>)
+       [] rest # size -> Bad("length")
+       [] count \notin 1..size -> Bad("decrypt")
+       [] \E i \in (size - count + 1)..size : plain[i] # count -> Bad("decrypt")
+       [] OTHER -> Good(SubSeq(plain, 1, size - count), <<>>)
+Node_crypto_CipherBase_final(s, this, a) ==
+  LET slots == Slots(s, this)
+      done == NodeCipherEnd(slots)
+      s1 == SetSlots(s, this, [isOpen |-> FALSE, tag |-> done.tag, mark |-> IF NodeCipherIsSealed(slots.cipher) /\ ~slots.isBack THEN "made" ELSE slots.mark])
+  IN IF ~slots.isOpen THEN NodeThrow(s, "Error", N("ERR_CRYPTO_INVALID_STATE"), N("Invalid state"))
+     ELSE CASE done.error = "" -> NodeEncoded(s1, done.out, NodeRaw)
+            [] done.error = "length" -> NodeThrowCipher(s1, NodeSsl(N("1C80006B"), N("Provider routines"), <<>>, N("wrong final block length")))
+            [] done.error = "decrypt" -> NodeThrowCipher(s1, NodeSsl(N("1C800064"), N("Provider routines"), <<>>, N("bad decrypt")))
+            [] OTHER -> NodeThrowSsl(s1, Absent, IF NodeCipherIsSealed(slots.cipher) THEN N("Unsupported state or unable to authenticate data") ELSE N("Unsupported state"))
+NodeJobRefuse(s, number, library, short, reason, isUpdate) ==
+  LET ssl == NodeSsl(number, library, short, reason) IN NodeJobDidFail(s, NodeFault(ssl.text, ssl, IF isUpdate THEN <<N("error:030000BD:digital envelope routines::update error")>> ELSE <<>>))
+NodeWorkCipher(s, work) ==
+  LET mode == work.mode
+      size == Len(work.data)
+      isBack == work.isBack
+      isSealed == mode \in {"gcm", "ocb", "poly"}
+      from == IF isBack /\ isSealed THEN size - work.tagSize ELSE size
+      data == SubSeq(work.data, 1, from)
+      tag == SubSeq(work.data, from + 1, size)
+      keys == CipherKeys(work.key)
+      start == GaloisStart(work.key, work.iv)
+      ocb == OcbRun(work.key, work.iv, work.extra, data, 8 * work.tagSize, isBack)
+      covered == CASE mode = "gcm" -> GaloisCover(start, data) [] mode = "poly" -> ChaCover(work.key, work.iv, data) [] OTHER -> ocb.octets
+      hidden == IF isBack THEN data ELSE covered
+      sum == CASE mode = "gcm" -> GaloisTag(start, work.extra, hidden, work.tagSize) [] mode = "poly" -> ChaTag(work.key, work.iv, work.extra, hidden) [] OTHER -> ocb.tag
+      blocks == (size + 15) \div 16
+      plain == NodeChain([family |-> "aes", mode |-> "cbc"], keys, SubSeq(work.iv, 1, 16), data, TRUE).out
+      pad == plain[size]
+      rest == 16 - (size % 16)
+      unwrapped == UnwrapKey(work.key, data)
+      Failed == NodeJobDidFail(s, NodeFault(N("Cipher job failed"), Absent, <<>>))
+      Refuse(number, reason, isUpdate) == NodeJobRefuse(s, number, N("Provider routines"), <<>>, reason, isUpdate)
+  IN CASE mode = "poly" /\ Len(work.key) # 32 -> NodeJobDidFail(s, NodeFault(N("Invalid key type"), Absent, <<>>))
+       [] mode \notin {"ctr", "poly"} /\ Len(work.key) # work.keySize /\ (mode # "kw" \/ size >= (IF isBack THEN 24 ELSE 16)) -> NodeJobRefuse(s, N("03000082"), N("digital envelope routines"), N("EVP_"), N("invalid key length"), FALSE)
+       [] mode = "gcm" /\ Len(work.iv) > 128 -> Refuse(N("1C80006D"), N("invalid iv length"), FALSE)
+       [] mode = "gcm" /\ work.tagSize \notin 1..16 -> Refuse(N("1C80006E"), N("invalid tag"), FALSE)
+       [] mode = "ocb" /\ work.tagSize > 16 -> Refuse(N("1C800076"), N("invalid tag length"), FALSE)
+       [] isSealed /\ (from < 0 \/ work.tagSize = 0) -> Failed
+       [] isSealed -> (IF ~isBack THEN NodeJobDidBytes(s, covered \o sum) ELSE IF sum = tag THEN NodeJobDidBytes(s, covered) ELSE Failed)
+       [] mode = "ctr" -> (IF work.tagSize < 30 /\ blocks > 2 ^ work.tagSize THEN Failed ELSE NodeJobDidBytes(s, CipherCounter(CipherKeys(SubSeq(work.key, 1, work.keySize)), work.iv, work.tagSize, data)))
+       [] mode = "kw" -> (IF size < (IF isBack THEN 24 ELSE 16) THEN Failed ELSE IF size % 8 # 0 THEN Refuse(N("1C8000E6"), N("invalid input length"), TRUE)
+                          ELSE IF ~isBack THEN NodeJobDidBytes(s, WrapKey(work.key, data)) ELSE IF unwrapped = Empty THEN Refuse(N("1C800066"), N("cipher operation failed"), TRUE) ELSE NodeJobDidBytes(s, unwrapped))
+       [] ~isBack -> NodeJobDidBytes(s, NodeChain([family |-> "aes", mode |-> "cbc"], keys, SubSeq(work.iv, 1, 16), data \o Repeat(rest, rest), FALSE).out)
+       [] size = 0 \/ size % 16 # 0 -> Refuse(N("1C80006B"), N("wrong final block length"), FALSE)
+       [] pad \notin 1..16 -> Refuse(N("1C800064"), N("bad decrypt"), FALSE)
+       [] \E i \in (size - pad + 1)..size : plain[i] # pad -> Refuse(N("1C800064"), N("bad decrypt"), FALSE)
+       [] OTHER -> NodeJobDidBytes(s, SubSeq(plain, 1, size - pad))
+NodeCipherWork(s, a, mode, keySize, iv, tagSize, extra) ==
+  [kind |-> "cipher", isBack |-> NodeInt(a[2]) = 1, mode |-> mode, key |-> Slots(s, a[3]).secret, keySize |-> keySize, data |-> WebSourceBytes(s, a[4]), iv |-> iv, tagSize |-> tagSize, extra |-> IF WebIsSource(s, extra) THEN WebSourceBytes(s, extra) ELSE <<>>]
+Node_crypto_AESCipherJob_new(s, nt, a) ==
+  LET variant == NodeInt(a[5])
+      mode == <<"ctr", "cbc", "gcm", "kw", "ocb">>[(variant \div 3) + 1]
+      iv == IF mode = "kw" THEN <<>> ELSE WebSourceBytes(s, a[6])
+      size == Arg(a, 7)
+      isCount == IF IsNumber(size) THEN NumLess(NumNeg(OneNum), size.value) /\ NumLess(size.value, NumFromInt(129)) ELSE FALSE
+      isIvGood == CASE mode = "kw" -> TRUE [] mode = "gcm" -> iv # <<>> [] mode = "ocb" -> Len(iv) \in 1..15 [] OTHER -> Len(iv) >= 16
+      isCounter == isCount /\ Len(iv) = 16
+  IN IF mode = "ctr" /\ ~isCounter THEN NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_COUNTER"), N("Invalid counter")) ELSE IF mode = "ctr" /\ NodeInt(size) = 0 THEN NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_COUNTER"), N("Invalid counter"))
+     ELSE IF mode \in {"gcm", "ocb"} /\ ~isCount THEN NodeThrow(s, "RangeError", N("ERR_CRYPTO_INVALID_TAG_LENGTH"), N("Invalid taglength"))
+     ELSE IF ~isIvGood THEN NodeThrowIv(s)
+     ELSE NodeJob(s, nt, N("CIPHERREQUEST"), a, NodeCipherWork(s, a, mode, 16 + 8 * (variant % 3), iv, IF mode \in {"ctr", "gcm", "ocb"} THEN NodeInt(size) ELSE 0, Arg(a, 8)))
+Node_crypto_ChaCha20Poly1305CipherJob_new(s, nt, a) ==
+  LET iv == WebSourceBytes(s, a[5]) IN IF Len(iv) # 12 THEN NodeThrowIv(s) ELSE NodeJob(s, nt, N("CIPHERREQUEST"), a, NodeCipherWork(s, a, "poly", 32, iv, 16, Arg(a, 6)))
 NodeMember(s, n) == NodeState(s).family[n]
 NodeSetMember(s, n, fields) == SetNode(s, [family |-> [NodeState(s).family EXCEPT ![n] = fields @@ @]])
 NodeSelf(s) == NodeState(s).self
