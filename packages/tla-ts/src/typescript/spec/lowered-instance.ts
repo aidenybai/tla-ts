@@ -5,7 +5,7 @@ import type { ClassInstance } from "./instances";
 import { isReference } from "./locals";
 import { getUnitsOf } from "./units";
 
-const SK = ts.SyntaxKind;
+const SyntaxKind = ts.SyntaxKind;
 
 interface InstanceField {
   name: string;
@@ -30,10 +30,10 @@ const isPlainArrow = (node: ts.Expression | undefined): node is ts.ArrowFunction
 const isLiteral = (node: ts.Expression): boolean =>
   ts.isNumericLiteral(node) ||
   ts.isStringLiteral(node) ||
-  node.kind === SK.TrueKeyword ||
-  node.kind === SK.FalseKeyword ||
+  node.kind === SyntaxKind.TrueKeyword ||
+  node.kind === SyntaxKind.FalseKeyword ||
   (ts.isPrefixUnaryExpression(node) &&
-    node.operator === SK.MinusToken &&
+    node.operator === SyntaxKind.MinusToken &&
     ts.isNumericLiteral(node.operand));
 
 const isBinding = (node: ts.Identifier) =>
@@ -50,12 +50,14 @@ const isWritten = (node: ts.Node): boolean => {
   if (ts.isBinaryExpression(parent)) {
     return (
       parent.left === node &&
-      parent.operatorToken.kind >= SK.FirstAssignment &&
-      parent.operatorToken.kind <= SK.LastAssignment
+      parent.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      parent.operatorToken.kind <= SyntaxKind.LastAssignment
     );
   }
   if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
-    return parent.operator === SK.PlusPlusToken || parent.operator === SK.MinusMinusToken;
+    return (
+      parent.operator === SyntaxKind.PlusPlusToken || parent.operator === SyntaxKind.MinusMinusToken
+    );
   }
   if (ts.isForInStatement(parent) || ts.isForOfStatement(parent))
     return parent.initializer === node;
@@ -83,9 +85,12 @@ const isOwningThis = (node: ts.Node) =>
 const isPlainMember = (member: ts.ClassElement) =>
   ts.canHaveModifiers(member) &&
   (ts.getModifiers(member) ?? []).every((modifier) =>
-    [SK.PublicKeyword, SK.PrivateKeyword, SK.ProtectedKeyword, SK.ReadonlyKeyword].includes(
-      modifier.kind,
-    ),
+    [
+      SyntaxKind.PublicKeyword,
+      SyntaxKind.PrivateKeyword,
+      SyntaxKind.ProtectedKeyword,
+      SyntaxKind.ReadonlyKeyword,
+    ].includes(modifier.kind),
   ) &&
   (!ts.canHaveDecorators(member) || ts.getDecorators(member) === undefined);
 
@@ -124,7 +129,7 @@ export const getLoweredInstance = (
     declaration.name?.text !== instance.name ||
     declaration.heritageClauses !== undefined ||
     ts.getDecorators(declaration) !== undefined ||
-    hasModifier(declaration, SK.AbstractKeyword)
+    hasModifier(declaration, SyntaxKind.AbstractKeyword)
   ) {
     return undefined;
   }
@@ -139,10 +144,10 @@ export const getLoweredInstance = (
   for (const member of declaration.members) {
     if (ts.isSemicolonClassElement(member) || ts.isIndexSignatureDeclaration(member)) continue;
     if (ts.isConstructorDeclaration(member) || ts.isClassStaticBlockDeclaration(member)) continue;
-    if (hasModifier(member, SK.StaticKeyword)) {
+    if (hasModifier(member, SyntaxKind.StaticKeyword)) {
       if (!ts.isPropertyDeclaration(member)) continue;
       const value = member.initializer;
-      if (!hasModifier(member, SK.ReadonlyKeyword) || value === undefined) return undefined;
+      if (!hasModifier(member, SyntaxKind.ReadonlyKeyword) || value === undefined) return undefined;
       if (ts.isIdentifier(member.name) && isLiteral(value)) {
         constants.set(member.name.text, value.getText(file));
       }
@@ -200,10 +205,10 @@ export const getLoweredInstance = (
   const rewrite = (area: ts.Node, isOutside = false): string | undefined => {
     const edits: { start: number; end: number; text: string }[] = [];
     const isRewritten = (node: ts.Node, isInner: boolean): boolean => {
-      if (node.kind === SK.ThisKeyword || isInstance(node)) {
+      if (node.kind === SyntaxKind.ThisKeyword || isInstance(node)) {
         const access = node.parent;
         if (
-          (isInner && node.kind === SK.ThisKeyword) ||
+          (isInner && node.kind === SyntaxKind.ThisKeyword) ||
           !ts.isPropertyAccessExpression(access) ||
           access.expression !== node ||
           access.questionDotToken !== undefined ||
@@ -238,11 +243,11 @@ export const getLoweredInstance = (
         });
         return true;
       }
-      if (node.kind === SK.SuperKeyword) return false;
+      if (node.kind === SyntaxKind.SuperKeyword) return false;
       if (ts.isPrivateIdentifier(node)) {
         return (
           ts.isPropertyAccessExpression(node.parent) &&
-          node.parent.expression.kind === SK.ThisKeyword
+          node.parent.expression.kind === SyntaxKind.ThisKeyword
         );
       }
       const isOwning = isInner || isOwningThis(node);

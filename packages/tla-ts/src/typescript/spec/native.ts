@@ -546,10 +546,10 @@ export const getNativeFunctions = (
     captures: string[];
     isRecursive: boolean;
   }[] = [];
-  let count = 0;
+  let freshCount = 0;
   const fresh = (prefix: string) => {
-    count += 1;
-    return `${prefix === "Native" ? prefix : `nv${prefix}`}${count}`;
+    freshCount += 1;
+    return `${prefix === "Native" ? prefix : `nv${prefix}`}${freshCount}`;
   };
   const isStateName = (name: string, node: ts.Node) =>
     bindings.has(name) && units.getUnit(node).isEntry;
@@ -3801,15 +3801,15 @@ export const getNativeFunctions = (
         : undefined;
     const names = new Set<string>();
     const fields = new Set<string>();
-    const readKey = (node: ts.Expression): boolean => {
+    const readNames = (node: ts.Expression): boolean => {
       if (isPropertyAccessExpression(node)) {
         fields.add(node.name.text);
-        return readKey(node.expression);
+        return readNames(node.expression);
       }
       if (isIdentifier(node)) names.add(node.text);
       return isIdentifier(node) || isStringLiteral(node) || isNumericLiteral(node);
     };
-    if (key !== undefined && !readKey(key)) return false;
+    if (key !== undefined && !readNames(key)) return false;
     if (fields.has("length") || fields.has("size")) return false;
     const isRelated = (node: ts.Node, isInCallback: boolean): boolean => {
       if (
@@ -4172,10 +4172,10 @@ export const getNativeFunctions = (
       );
     }
     if (isIfStatement(statement)) {
-      const compileBranch = (branch: ts.Statement | undefined) => (rest: Rest) =>
+      const compileBranch = (branch: ts.Statement | undefined) => (follow: Rest) =>
         branch === undefined
-          ? rest(scope.m, scope.w, scope.locals)
-          : compileStatements([branch], scope, rest, state);
+          ? follow(scope.m, scope.w, scope.locals)
+          : compileStatements([branch], scope, follow, state);
       return compileChoice(
         statement,
         compileExpression(statement.expression, scope),
