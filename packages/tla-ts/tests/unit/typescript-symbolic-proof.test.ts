@@ -1049,6 +1049,38 @@ export const isWrapped = () => counter.count < 3 && isLoaded && isSloppy && vers
     expect(result.distinctStates).toBe(3);
   });
 
+  it("runs a module that exports what it imports", () => {
+    const source = compileSymbolicProofSpec({
+      source: `import limits, { most, tools } from "limits";
+let count = 0;
+export const step = () => {
+  count = tools.clamp(count + 1);
+};
+export const isLow = () => count <= most && limits === tools;
+`,
+      fileName: "/spec.ts",
+      files: new Map(
+        Object.entries({
+          "/node_modules/limits/package.json":
+            '{"name":"limits","type":"module","exports":"./index.js","types":"index.d.ts"}',
+          "/node_modules/limits/index.js": `import * as tools from "./tools.js";
+import { limit } from "./tools.js";
+export { limit as most, tools, tools as default };
+`,
+          "/node_modules/limits/tools.js": `export const limit = 3;
+export const clamp = (value) => Math.min(value, limit);
+`,
+          "/node_modules/limits/index.d.ts": `export declare const most: number;
+export declare const tools: { clamp: (value: number) => number };
+export default tools;
+`,
+        }),
+      ),
+    }).source;
+    expect(source).toContain("count' = Min(count + 1, 3)");
+    expect(source).toContain("isLow ==\n  count <= 3\n");
+  });
+
   it("rejects a require of a module that it can't tell is missing", () => {
     expect(() =>
       compileSymbolicProofSpec({
