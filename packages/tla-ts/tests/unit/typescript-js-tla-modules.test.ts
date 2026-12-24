@@ -808,8 +808,8 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
   });
 
   it("stops at a call of a global", async () => {
-    expect((await checkModules({ "main.js": "structuredClone(1);" })).message).toContain(
-      "tla-ts can't run the host's structuredClone",
+    expect((await checkModules({ "main.js": "fetch(1);" })).message).toContain(
+      "tla-ts can't run the host's fetch",
     );
   });
 
@@ -3034,6 +3034,158 @@ describe("decodes and encodes base64 with atob and btoa, as Node does", () => {
     ["btoa()", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
     ['new atob("YQ==")', "tla-ts can't run the host's atob"],
     ["btoa.prototype", "tla-ts can't run the host's btoa"],
+  ])("stops at %s", async (use, message) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("copies a value with structuredClone, as Node does", () => {
+  const getFiles = (expected: readonly unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+const attempt = (run) => {
+  try { log.push(JSON.stringify(run())); } catch (error) { log.push(\`\${error.name}:\${error.message}:\${error.code}\`); }
+};
+log.push(structuredClone.name, structuredClone.length, typeof structuredClone);
+attempt(() => structuredClone({ b: 1, 5: "x", 2: [1, null], a: { deep: [true, 1.5] } }));
+attempt(() => {
+  const list = [1, , 3, , ];
+  list.extra = 5;
+  const copy = structuredClone(list);
+  return [1 in copy, copy.length, Object.keys(copy)];
+});
+attempt(() => {
+  const shared = { n: 1 };
+  const copy = structuredClone({ x: shared, y: [shared] });
+  return [copy.x === copy.y[0], copy.x !== shared];
+});
+attempt(() => {
+  const loop = { n: 1 };
+  loop.self = loop;
+  loop.map = new Map([[loop, loop]]);
+  loop.set = new Set([loop]).add(loop.map);
+  loop.map.set("map", loop.map).set("set", loop.set);
+  loop.set.add(loop.set);
+  loop.dates = [new Date(1)];
+  loop.dates.push(loop.dates[0]);
+  const copy = structuredClone(loop);
+  return [copy !== loop, copy.self === copy, copy.map.get(copy) === copy, copy.set.has(copy), copy.map.get("map") === copy.map,
+    copy.map.get("set") === copy.set, copy.set.has(copy.set), copy.set.has(copy.map), copy.dates[0] === copy.dates[1]];
+});
+attempt(() => {
+  const map = new Map([["a", 1], [NaN, 2], [{ k: 1 }, "o"]]);
+  map.delete("a");
+  map.set("a", [1]);
+  const copy = structuredClone(map);
+  return [[...copy], copy instanceof Map, copy.get("a") !== map.get("a")];
+});
+attempt(() => {
+  const set = new Set([1, "1", 2]);
+  set.delete(1);
+  const copy = structuredClone(set);
+  copy.add(9);
+  return [[...copy], set.size, copy instanceof Set];
+});
+class Point {
+  #secret = 1;
+  x = 2;
+  get y() { return this.#secret; }
+}
+attempt(() => {
+  const copy = structuredClone(new Point());
+  return [copy, Object.getPrototypeOf(copy) === Object.prototype];
+});
+class List extends Array {}
+attempt(() => {
+  const copy = structuredClone(List.of(1, 2));
+  return [copy, copy instanceof List];
+});
+attempt(() => {
+  const copy = structuredClone(new Date(5));
+  return [copy.getTime(), copy instanceof Date];
+});
+attempt(() => {
+  const order = [];
+  const copy = structuredClone({
+    get a() { order.push("a"); return { get inner() { order.push("inner"); return 1; } }; },
+    get b() { order.push("b"); return 2; },
+  });
+  return [copy, order, Object.getOwnPropertyDescriptor(copy, "b")];
+});
+attempt(() => {
+  const source = { get a() { delete source.b; source.c = 1; source.d = 7; return 1; }, b: 2, d: 3 };
+  const copy = structuredClone(source);
+  return [copy, Object.keys(copy)];
+});
+attempt(() => structuredClone(Object.create({ inherited: 1 }, { hidden: { value: 1 }, shown: { value: 2, enumerable: true } })));
+attempt(() => {
+  const copy = structuredClone(Object.freeze({ [Symbol.iterator]: 1, a: 1 }));
+  copy.a = 2;
+  return [copy, Object.getOwnPropertySymbols(copy).length];
+});
+attempt(() => {
+  const copy = structuredClone(JSON.parse('{"__proto__": 1}'));
+  return [Object.keys(copy), Object.getPrototypeOf(copy) === Object.prototype];
+});
+attempt(() => structuredClone({ run: () => 1 }));
+attempt(() => structuredClone([function named(a) {}]));
+attempt(() => structuredClone(class Box {}));
+attempt(() => structuredClone(Math.max));
+attempt(() => structuredClone((() => 1).bind(null)));
+attempt(() => structuredClone(Symbol("q")));
+attempt(() => structuredClone(new Map([["key", Symbol()]])));
+attempt(() => structuredClone({ get a() { throw new RangeError("mine"); } }));
+attempt(() => [structuredClone(1, null), structuredClone("s"), Object.is(structuredClone(-0), -0), structuredClone(5n) === 5n]);
+const expected = ${JSON.stringify(expected)};
+if (JSON.stringify(log) !== JSON.stringify(expected)) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = [
+    "structuredClone",
+    2,
+    "function",
+    '{"2":[1,null],"5":"x","b":1,"a":{"deep":[true,1.5]}}',
+    '[false,4,["0","2","extra"]]',
+    "[true,true]",
+    "[true,true,true,true,true,true,true,true,true]",
+    '[[[null,2],[{"k":1},"o"],["a",[1]]],true,true]',
+    '[["1",2,9],2,true]',
+    '[{"x":2},true]',
+    "[[1,2],false]",
+    "[5,true]",
+    '[{"a":{"inner":1},"b":2},["a","inner","b"],{"value":2,"writable":true,"enumerable":true,"configurable":true}]',
+    '[{"a":1,"d":7},["a","d"]]',
+    '{"shown":2}',
+    '[{"a":2},0]',
+    '[["__proto__"],true]',
+    "DataCloneError:() => 1 could not be cloned.:25",
+    "DataCloneError:function named(a) {} could not be cloned.:25",
+    "DataCloneError:class Box {} could not be cloned.:25",
+    "DataCloneError:function max() { [native code] } could not be cloned.:25",
+    "DataCloneError:function () { [native code] } could not be cloned.:25",
+    "DataCloneError:Symbol(q) could not be cloned.:25",
+    "DataCloneError:Symbol() could not be cloned.:25",
+    "RangeError:mine:undefined",
+    '[1,"s",true,true]',
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.with(2, "undefined")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["structuredClone()", "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet"],
+    ["structuredClone([], { transfer: [] })", "tla-ts can't run the host's structuredClone"],
+    ["new structuredClone(1)", "tla-ts can't run the host's structuredClone"],
+    ["structuredClone([/a/])", "tla-ts can't run the host's structuredClone"],
+    ["structuredClone(new Error())", "tla-ts can't run the host's structuredClone"],
+    ["structuredClone(new Proxy({}, {}))", "tla-ts can't run the host's structuredClone"],
+    ["structuredClone(new WeakMap())", "tla-ts can't run the host's structuredClone"],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
   });
