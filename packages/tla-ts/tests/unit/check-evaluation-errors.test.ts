@@ -8395,6 +8395,20 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("normalizes the elements of a union in the order TLC lists them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == (({{<<1>>, 0}} \\X {1}) \\cup [{1} -> {{<<2>>, 0}}]) = {1}\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 13 in M",
+      "Line 6, column 8 to line 6, column 63 in M",
+      "Line 6, column 9 to line 6, column 56 in M",
+      "Line 6, column 11 to line 6, column 20 in M",
+    ]);
+  });
+
   it.each([
     [
       "SUBSET ([{1} -> {{<<1>>, 0}}] \\cup [a : {{<<1>>, 0}}]) = {}",

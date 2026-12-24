@@ -5368,7 +5368,14 @@ const listElements = (value: ConvertibleSetValue) => {
   return elements;
 };
 
+const convertDeeplyNormalizedSet = (value: ConvertibleSetValue, isSortedRead: boolean) => {
+  const set = toFiniteSet(value, isSortedRead);
+  normalizeDeeply(set);
+  return set;
+};
+
 const reconvertNormalizedSet = (value: ConvertibleSetValue, isSortedRead: boolean) => {
+  value.enumerated = undefined;
   normalizeElements(computeOnFailure(listElements, () => [], value, undefined));
   return toFiniteSet(value, isSortedRead);
 };
@@ -5380,7 +5387,7 @@ const convertNormalizedSet = (value: Value, isSortedRead?: boolean) =>
   value.enumerated === undefined &&
   !hasObservedPass(value)
     ? computeOnFailure(
-        toFiniteSet,
+        convertDeeplyNormalizedSet,
         reconvertNormalizedSet,
         value,
         isSortedRead ?? isConvertedSortedLikeTlc(value),
