@@ -116,6 +116,7 @@ export const Forms = TLA.assume(
     !TLA.eq(Nested.inner, { x: 2, y: 2 }) &&
     !TLA.isIn(4, TLA.range(1, 3)) &&
     0b101 === 5 &&
+    0o17 === 15 &&
     0xff === 255 &&
     TLA.choose(TLA.range(1, 3), (value) => (value > 1 && value === 2) || value === 2) === 2,
 );
