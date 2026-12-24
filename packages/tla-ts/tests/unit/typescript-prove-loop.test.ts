@@ -29,6 +29,18 @@ export const grow = (limit: number) => {
 export const isUnsigned = () => count >= 0;
 `;
 
+const COUNTED = `let count = 0;
+export const step = () => {
+  count = 0;
+  let index = 0;
+  while (index < 100) {
+    count += 2;
+    index += 1;
+  }
+};
+export const isTotal = () => count === 0 || count === 200;
+`;
+
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "fill.ts" });
   const result = await tlaTs.prove({ ...spec, workers: 4, cache: false });
@@ -51,6 +63,10 @@ describe("prove proves loops of compiled specs by induction", () => {
     const unproved = await proveUnproved(STEPPED.replace("count >= 0", "count < 10"));
     expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
     expect(unproved[0].text).toContain("isUnsigned'");
+  });
+
+  it("proves a loop that starts from nothing that the step reads", async () => {
+    expect(await proveUnproved(COUNTED)).toEqual([]);
   });
 
   it.each([
