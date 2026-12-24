@@ -9911,6 +9911,50 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "{({{<<1>>, 0}} \\X {1}) \\cup [{1} -> {{<<2>>, 0}}]} = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 61 in M",
+        "Line 6, column 8 to line 6, column 57 in M",
+        "Line 6, column 9 to line 6, column 56 in M",
+        "Line 6, column 10 to line 6, column 28 in M",
+        "Line 6, column 11 to line 6, column 20 in M",
+      ],
+    ],
+    [
+      "<<{e \\in ({{<<1>>, 0}} \\X {1}) : TRUE}>> = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 51 in M",
+        "Line 6, column 8 to line 6, column 47 in M",
+        "Line 6, column 18 to line 6, column 36 in M",
+        "Line 6, column 19 to line 6, column 28 in M",
+      ],
+    ],
+    [
+      "{({{<<1>>, 0}} \\X {1}) \\ {}} = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 39 in M",
+        "Line 6, column 8 to line 6, column 35 in M",
+        "Line 6, column 9 to line 6, column 34 in M",
+        "Line 6, column 10 to line 6, column 28 in M",
+        "Line 6, column 11 to line 6, column 20 in M",
+      ],
+    ],
+  ])(
+    "frames the operand of %s that can't be printed once the elements can't, as TLC's toString does",
+    async (invariant, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
+  it.each([
+    [
       'x\' = x /\\ [a |-> x] \\notin SUBSET [{1} -> UNION {{1, "a"}, Nat}]',
       [
         "Line 5, column 9 to line 5, column 72 in M",
