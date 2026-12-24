@@ -389,6 +389,7 @@ interface Walk {
   key?: ts.Identifier;
   body: ts.Statement | ts.Expression;
   kind: "elements" | "pairs" | "entries" | "visit";
+  isObject?: boolean;
 }
 
 interface LoopElement {
@@ -1849,6 +1850,17 @@ export const getNativeFunctions = (
         ? undefined
         : compileExpression(constant, { ...scope, locals: new Map(), fields: undefined });
     }
+    if (
+      isPropertyAccessExpression(node) &&
+      node.name.text === "value" &&
+      isCallExpression(node.expression) &&
+      node.expression.arguments.length === 0 &&
+      isPropertyAccessExpression(node.expression.expression) &&
+      node.expression.expression.name.text === "next"
+    ) {
+      const iterator = compileIterator(node.expression.expression.expression, scope);
+      return iterator && { text: `LElement(${iterator.text}, 1)`, isFresh: false };
+    }
     if (isPropertyAccessExpression(node)) {
       const field =
         isIdentifier(node.expression) &&
@@ -2160,6 +2172,7 @@ export const getNativeFunctions = (
     root: string,
     depth: number,
     declaration?: ts.VariableDeclaration,
+    isIgnored = (_node: ts.Node) => false,
   ): "kept" | "written" | "moved" => {
     let isWritten = false;
     const isRead = (node: ts.Node) =>
@@ -2167,7 +2180,7 @@ export const getNativeFunctions = (
       !isIdentifier(declaration.name) ||
       isNameReadAfter(node, declaration, declaration.name.text, body);
     const isMoved = (node: ts.Node): boolean => {
-      if (node.getStart() >= position) {
+      if (node.getStart() >= position && !isIgnored(node)) {
         if (
           isBinaryExpression(node) &&
           isIdentifier(node.left) &&
@@ -2306,37 +2319,69 @@ export const getNativeFunctions = (
     if (!isArrowFunction(callback) || !isPlainCallback(callback, 2)) return undefined;
     const [binder, key] = callback.parameters;
     if (binder === undefined || (key !== undefined && !isIdentifier(key.name))) return undefined;
+    const list = node.expression.expression;
+    const object = key === undefined ? getObjectList(list, binder.name) : undefined;
     return {
       node,
-      list: node.expression.expression,
+      list,
       binder,
       variable: binder.name,
       key: key && isIdentifier(key.name) ? key.name : undefined,
       body: callback.body,
       kind: "visit",
+      ...object,
     };
   };
 
-  const getIteration = (node: ts.ForOfStatement, binder: ts.VariableDeclaration): Walk => {
-    const list = getIterated(node.expression, "entries");
-    const pattern = binder.name;
-    if (isArrayBindingPattern(pattern) && pattern.elements.length === 2) {
-      const [key, value] = pattern.elements;
-      if (
-        !isOmittedExpression(value) &&
-        isPlainElement(value) &&
-        (isOmittedExpression(key) || (isPlainElement(key) && isIdentifier(key.name)))
-      ) {
-        return {
-          node,
-          list: list ?? node.expression,
-          binder,
+  const getPair = (pattern: ts.BindingName) => {
+    if (!isArrayBindingPattern(pattern) || pattern.elements.length !== 2) return undefined;
+    const [key, value] = pattern.elements;
+    return !isOmittedExpression(value) &&
+      isPlainElement(value) &&
+      (isOmittedExpression(key) || (isPlainElement(key) && isIdentifier(key.name)))
+      ? {
           variable: value.name,
           key: isOmittedExpression(key) || !isIdentifier(key.name) ? undefined : key.name,
-          body: node.statement,
-          kind: list === undefined ? "pairs" : "entries",
-        };
-      }
+        }
+      : undefined;
+  };
+
+  const getObjectList = (node: ts.Expression, pattern: ts.BindingName) => {
+    if (
+      !isCallExpression(node) ||
+      node.questionDotToken !== undefined ||
+      node.arguments.length !== 1 ||
+      !isPropertyAccessExpression(node.expression) ||
+      node.expression.questionDotToken !== undefined ||
+      !isIdentifier(node.expression.expression) ||
+      node.expression.expression.text !== "Object"
+    ) {
+      return undefined;
+    }
+    const method = node.expression.name.text;
+    const pair = method === "entries" ? getPair(pattern) : undefined;
+    return method === "values" || pair !== undefined
+      ? { list: node.arguments[0], isObject: true, ...pair }
+      : undefined;
+  };
+
+  const getIteration = (node: ts.ForOfStatement, binder: ts.VariableDeclaration): Walk => {
+    const pattern = binder.name;
+    const object = getObjectList(node.expression, pattern);
+    if (object !== undefined) {
+      return { node, binder, variable: pattern, body: node.statement, kind: "entries", ...object };
+    }
+    const list = getIterated(node.expression, "entries");
+    const pair = getPair(pattern);
+    if (pair !== undefined) {
+      return {
+        node,
+        list: list ?? node.expression,
+        binder,
+        ...pair,
+        body: node.statement,
+        kind: list === undefined ? "pairs" : "entries",
+      };
     }
     const values = getIterated(node.expression, "values");
     return {
@@ -2426,9 +2471,10 @@ export const getNativeFunctions = (
     position: number,
     root: string | undefined,
     depth: number,
+    isIgnored = (_node: ts.Node) => false,
   ) => {
     const isChanged = (node: ts.Node): boolean => {
-      if (node.getStart() >= position) {
+      if (node.getStart() >= position && !isIgnored(node)) {
         const changes = getChanges(node, body);
         if (
           changes === "any" ||
@@ -2618,9 +2664,8 @@ export const getNativeFunctions = (
       const value: Value | undefined =
         initializer === undefined
           ? { text: "Undefined", isFresh: true }
-          : isReading
-            ? compileBorrowed(initializer, inner)
-            : compileExpression(initializer, inner);
+          : ((isArrayBindingPattern(target) ? compileIterator(initializer, inner) : undefined) ??
+            (isReading ? compileBorrowed : compileExpression)(initializer, inner));
       if (value === undefined) return undefined;
       const name = fresh("l");
       const assigned = getBoundNames(target).filter(
@@ -2914,19 +2959,82 @@ export const getNativeFunctions = (
     );
   };
 
+  const isOwnRemoval = (node: ts.Node, walk: Walk, body: ts.Node): boolean => {
+    const isKey = (key: ts.Expression) =>
+      isIdentifier(key) &&
+      key.text ===
+        (
+          walk.key ??
+          (walk.kind === "elements" && isIdentifier(walk.variable) ? walk.variable : undefined)
+        )?.text &&
+      findBinder(key.text, key, walk.node) === walk.binder;
+    const isList = (list: ts.Expression) => {
+      const path = getNamedPath(list);
+      const own = getNamedPath(walk.list);
+      return (
+        path !== undefined &&
+        path.length === own?.length &&
+        path.every((step, index) => step === own[index] && !step.startsWith("[")) &&
+        getPathRoot(list, body)?.root === getPathRoot(walk.list, body)?.root
+      );
+    };
+    return isDeleteExpression(node)
+      ? walk.isObject === true &&
+          isElementAccessExpression(node.expression) &&
+          isList(node.expression.expression) &&
+          isKey(node.expression.argumentExpression)
+      : walk.isObject !== true &&
+          isCallExpression(node) &&
+          node.arguments.length === 1 &&
+          isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === "delete" &&
+          isList(node.expression.expression) &&
+          isKey(node.arguments[0]);
+  };
+
+  const getListRoots = (node: ts.Expression, scope: Scope): string[] | undefined => {
+    if (isParenthesizedExpression(node) || isNonNullExpression(node) || isAsExpression(node)) {
+      return getListRoots(node.expression, scope);
+    }
+    if (isArrayLiteralExpression(node) && node.elements.length === 0) return [];
+    const sides = isConditionalExpression(node)
+      ? [node.whenTrue, node.whenFalse]
+      : isBinaryExpression(node) &&
+          (node.operatorToken.kind === SK.QuestionQuestionToken ||
+            node.operatorToken.kind === SK.BarBarToken)
+        ? [node.left, node.right]
+        : undefined;
+    if (sides === undefined) {
+      const path = getPath(node, scope);
+      return path && [path.root];
+    }
+    const [first, second] = sides.map((side) => getListRoots(side, scope));
+    return first && second && [...first, ...second];
+  };
+
   const compileWalk = (
     given: Walk,
     scope: Scope,
     next: Rest,
     state: FunctionState,
   ): string | undefined => {
-    const filtered = getFiltered(given.list);
+    if (given.isObject === true && !isRealmGlobal("Object", scope)) return undefined;
+    const filtered = given.isObject === true ? undefined : getFiltered(given.list);
     const path = getPath(filtered?.list ?? given.list, scope);
+    const isRemoval = (node: ts.Node) =>
+      filtered === undefined && isOwnRemoval(node, given, scope.body);
     const isPlaced =
       path !== undefined &&
       isIdentifier(given.variable) &&
-      getFate(given.body, scope.body, given.body.getStart(), path.root, path.keys.length + 1) ===
-        "written";
+      getFate(
+        given.body,
+        scope.body,
+        given.body.getStart(),
+        path.root,
+        path.keys.length + 1,
+        undefined,
+        isRemoval,
+      ) === "written";
     const walk: Walk =
       given.kind === "pairs" && !isPlaced
         ? { ...given, variable: given.binder.name, key: undefined, kind: "elements" }
@@ -2941,17 +3049,18 @@ export const getNativeFunctions = (
       (isPlaced && filtered !== undefined
         ? compileExpression(filtered.list, scope)
         : compileExpression(walk.list, scope));
+    const roots = filtered === undefined ? getListRoots(walk.list, scope) : undefined;
+    const isChanged = (root: string | undefined, depth: number) =>
+      isChangedAfter(walk.node, scope.body, walk.node.getStart(), root, depth, isRemoval);
     if (
       source === undefined ||
       (!source.isFresh &&
         !isPlaced &&
-        isChangedAfter(
-          walk.node,
-          scope.body,
-          walk.node.getStart(),
-          filtered === undefined ? path?.root : undefined,
-          0,
-        ))
+        (walk.isObject === true
+          ? isChanged(path?.root, path === undefined ? 0 : path.keys.length + 1)
+          : roots === undefined
+            ? isChanged(undefined, 0)
+            : roots.some((root) => isChanged(root, 0))))
     ) {
       return undefined;
     }
@@ -2959,6 +3068,7 @@ export const getNativeFunctions = (
     const test = isFilter ? compileCallback(filtered.callback, scope, false) : undefined;
     if (isFilter && test === undefined) return undefined;
     const isPaired =
+      walk.isObject === true ||
       isFilter ||
       walk.kind === "pairs" ||
       walk.kind === "entries" ||
@@ -2986,12 +3096,14 @@ export const getNativeFunctions = (
     if (loop === undefined) return undefined;
     const isLocal = isIdentifier(walk.list) && scope.locals.has(walk.list.text);
     const elements = isPaired
-      ? walk.kind === "pairs"
-        ? `LMapEntries(${source.text})`
-        : `LEntries(${source.text})`
+      ? walk.isObject === true
+        ? `LObjectVisited(${source.text})`
+        : walk.kind === "pairs"
+          ? `LMapEntries(${source.text})`
+          : `LEntries(${source.text})`
       : walk.kind === "visit"
         ? `LVisited(${source.text})`
-        : source.isFresh || isLocal || (path !== undefined && filtered === undefined)
+        : source.isFresh || isLocal || roots !== undefined
           ? `LSpreadElemsOwned(${source.text})`
           : `LSpreadElems(${source.text})`;
     const chosen = test === undefined ? elements : `LChosenEntries(${elements}, ${test.text})`;

@@ -6651,6 +6651,98 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs loops that change the values they visit natively, as Node runs the same module", () => {
+    const SESSIONS = `
+      let sessions = new Map<string, { ttl: number }>();
+      let ended: number[] = [];
+      export const login = (user: "a" | "b") => {
+        sessions.set(user, { ttl: 2 });
+      };
+      export const tick = () => {
+        for (const [user, session] of sessions) {
+          session.ttl -= 1;
+          if (session.ttl > 0) continue;
+          ended = [...ended, session.ttl].slice(-1);
+          sessions.delete(user);
+        }
+      };
+      export const evict = () => {
+        const [oldest] = sessions.keys();
+        if (oldest !== undefined) sessions.delete(oldest);
+      };
+      export const isLive = () => [...sessions.values()].every((session) => session.ttl > 0);
+    `;
+    const STOCK = `
+      const initial = { sold: 0, isOpen: true };
+      let shop = { ...initial };
+      let stock: Record<string, { left: number }> = { pen: { left: 2 }, ink: { left: 1 } };
+      export const sell = () => {
+        if (!shop.isOpen) return;
+        for (const [name, item] of Object.entries(stock)) {
+          if (name === "pen" && shop.sold === 1) continue;
+          item.left -= 1;
+          shop.sold = (shop.sold + 1) % 3;
+          if (item.left === 0) delete stock[name];
+        }
+      };
+      export const refill = () => {
+        Object.values(stock).forEach((item) => {
+          if (item.left < 2) item.left += 1;
+        });
+      };
+      export const close = () => {
+        shop = { ...initial, isOpen: false };
+      };
+      export const isStocked = () => Object.values(stock).every((item) => item.left > 0);
+    `;
+    const QUEUE = `
+      let queue = new Map<string, { size: number }>([["a", { size: 1 }], ["b", { size: 2 }], ["c", { size: 3 }]]);
+      let total = 0;
+      export const flush = (skipped: "a" | "b" | "c") => {
+        total = 0;
+        for (const [, job] of queue) {
+          total += job.size;
+          queue.delete(skipped);
+        }
+      };
+      export const isCounted = () => total <= 6;
+    `;
+
+    it.each([
+      ["a Map that a loop deletes from", SESSIONS, ["tick()", "evict()"]],
+      ["a record that a loop writes and deletes", STOCK, ["sell()", "refill()", "close()"]],
+      ["a Map that a loop deletes another key of", QUEUE, []],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("tells a visit that puts a value at another key", async () => {
+      const result = await checkModel(STOCK, "spec.ts", "native", [
+        "<<v.vals[v.keys[i]], Str(v.keys[i]), Str(v.keys[i])>>",
+        "<<v.vals[v.keys[i]], Str(v.keys[i]), Str(v.keys[1])>>",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("tells a pattern that takes a Map's last key", async () => {
+      const result = await checkModel(SESSIONS, "spec.ts", "native", [
+        '\\in {"larray", "lset"} THEN IF i <= Len(v.elems) THEN v.elems[i]',
+        '\\in {"larray", "lset"} THEN IF i <= Len(v.elems) THEN v.elems[Len(v.elems)]',
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
     const source = `
       const bits = (x: number, bit: number): number =>

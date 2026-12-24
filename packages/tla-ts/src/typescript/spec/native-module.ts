@@ -87,8 +87,11 @@ LRead(v, i, inherited) ==
     [] v.type = "string" /\ LIsIndex(v, i, Len(v.value)) -> Str(<<v.value[i.value.i + 1]>>)
     [] i.type = "string" -> LGet(v, i.value)
     [] OTHER -> LBail
-\* The element at i of an array that an array pattern takes apart.
-LElement(v, i) == IF v.type # "larray" THEN LBail ELSE IF i <= Len(v.elems) THEN v.elems[i] ELSE Undefined
+\* The element at i of an array, a Set or a Map that an array pattern takes apart.
+LElement(v, i) ==
+  IF v.type \in {"larray", "lset"} THEN IF i <= Len(v.elems) THEN v.elems[i] ELSE Undefined
+  ELSE IF v.type = "lmap" THEN IF i <= Len(v.keys) THEN [type |-> "larray", elems |-> <<v.keys[i], v.vals[i]>>] ELSE Undefined
+  ELSE LBail
 LAreText(a, b) == (a.type = "string" \/ b.type = "string") /\ LIsPrimitive(a) /\ LIsPrimitive(b)
 LArith(op, a, b) ==
   IF LNumber(a) /\ LNumber(b) THEN Num(NumberOperation(a.value, op, b.value))
@@ -176,6 +179,10 @@ LEntries(v) ==
       place(i) == IF v.type = "larray" THEN IntV(i - 1) ELSE IF v.type = "lset" THEN LBail ELSE LEntryKey(v.keys[i])
   IN IF v.type \notin {"larray", "lset", "lmap"} THEN <<LBail>>
      ELSE [i \in DOMAIN values |-> [type |-> "larray", elems |-> <<values[i], key(i), place(i)>>]]
+\* The entries that Object.entries and Object.values visit, each value with its key and its place.
+LObjectVisited(v) ==
+  IF v.type # "lobject" THEN <<LBail>>
+  ELSE [i \in DOMAIN v.keys |-> [type |-> "larray", elems |-> <<v.vals[v.keys[i]], Str(v.keys[i]), Str(v.keys[i])>>]]
 LMapEntries(v) == IF v.type = "lmap" THEN LEntries(v) ELSE <<LBail>>
 \* The entries of an array whose elements a filter's callback F passes.
 LChosenEntries(list, F(_, _)) ==
@@ -250,7 +257,7 @@ LRestProperties(v, keys) ==
        IN IF \E i \in DOMAIN kept : IsLComposite(v.vals[kept[i]]) THEN LBail
           ELSE LCopyKeys([type |-> "lobject", keys |-> <<>>, vals |-> <<>>], v, kept)
 LRestElements(v, i) ==
-  IF v.type # "larray" THEN LBail
+  IF v.type \notin {"larray", "lset"} THEN LBail
   ELSE LET kept == SubSeq(v.elems, i, Len(v.elems)) IN
        IF \E k \in DOMAIN kept : IsLComposite(kept[k]) THEN LBail ELSE LArray(kept)
 \* The built-in methods on a lowered receiver, as [c, v]: the receiver after the call and its result,

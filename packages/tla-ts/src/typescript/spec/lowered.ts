@@ -352,13 +352,27 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       primitives.add(binding.name);
     }
   }
+  const flat = new Set(
+    bindings.flatMap((binding) => {
+      const value = binding.initializer;
+      return value !== undefined &&
+        (ts.isObjectLiteralExpression(value)
+          ? value.properties.every(
+              (property) => ts.isPropertyAssignment(property) && isPrimitive(property.initializer),
+            )
+          : ts.isArrayLiteralExpression(value) && value.elements.every(isPrimitive))
+        ? [binding.name]
+        : [];
+    }),
+  );
+  const isSharingSpread = (node: ts.Expression) =>
+    !(ts.isIdentifier(node) && flat.has(node.text)) && isSharing(node);
   const isSharing = (node: ts.Expression): boolean =>
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
     ts.isSatisfiesExpression(node) ||
     ts.isNonNullExpression(node) ||
-    ts.isElementAccessExpression(node) ||
-    ts.isSpreadElement(node)
+    ts.isElementAccessExpression(node)
       ? isSharing(node.expression)
       : ts.isConditionalExpression(node)
         ? isSharing(node.whenTrue) || isSharing(node.whenFalse)
@@ -367,14 +381,18 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
           : ts.isPropertyAccessExpression(node)
             ? node.name.text !== "length" && node.name.text !== "size" && isSharing(node.expression)
             : ts.isArrayLiteralExpression(node)
-              ? node.elements.some(isSharing)
+              ? node.elements.some((element) =>
+                  ts.isSpreadElement(element)
+                    ? isSharingSpread(element.expression)
+                    : isSharing(element),
+                )
               : ts.isObjectLiteralExpression(node)
                 ? node.properties.some((property) =>
                     ts.isPropertyAssignment(property)
                       ? isSharing(property.initializer)
                       : ts.isShorthandPropertyAssignment(property)
                         ? isSharing(property.name)
-                        : ts.isSpreadAssignment(property) && isSharing(property.expression),
+                        : ts.isSpreadAssignment(property) && isSharingSpread(property.expression),
                   )
                 : ts.isCallExpression(node)
                   ? ts.isPropertyAccessExpression(node.expression) &&
