@@ -80,7 +80,7 @@ const getFileNames = (file: ts.SourceFile) => {
 };
 
 const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
-  const { declared, topLevel, written } = getFileNames(file);
+  const fileNames = getFileNames(file);
   const functions = new Map<string, FunctionNode>();
   const constants = new Map<string, ts.Expression>();
   const imports = new Map<string, ImportedName>();
@@ -118,7 +118,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
       if (statement.body === undefined) continue;
       names.add(statement.name.text);
-      if (isEntry || !written.has(statement.name.text)) {
+      if (isEntry || !fileNames.written.has(statement.name.text)) {
         functions.set(statement.name.text, statement);
       }
       if (isExported && !hasModifier(statement, ts.SyntaxKind.DefaultKeyword)) {
@@ -145,7 +145,13 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
     }
   }
   return {
-    unit: { functions, constants, declared, topLevel, isEntry },
+    unit: {
+      functions,
+      constants,
+      declared: fileNames.declared,
+      topLevel: fileNames.topLevel,
+      isEntry,
+    },
     source: file,
     names,
     imports,
