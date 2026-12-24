@@ -2,12 +2,16 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll } from "vite-plus/test";
+import type { CheckOptions, EndlessCounter } from "../../src/check";
 
 export interface EngineResult {
   status: string;
   distinct: number;
   generated: number;
+  queued: number;
+  counter: EndlessCounter | undefined;
   message: string | undefined;
+  trace: string[];
   entries: [string, number][];
   fallbacks: [string, number][];
   crossings: [string, number][];
@@ -19,23 +23,38 @@ export interface EngineResult {
 
 export type Mode = "default" | "off" | "on" | "differential" | "differential-nested";
 
+export interface CheckSettings extends Pick<
+  CheckOptions,
+  "coverage" | "dump" | "isContinued" | "maxStoredValues"
+> {
+  /** Lines to add to the model's configuration. */
+  config?: string;
+}
+
 interface StepEngineHarness {
   checkModel: (
     source: string,
     mode: Mode,
     fileName?: string,
     change?: [string, string],
+    settings?: CheckSettings,
   ) => Promise<EngineResult>;
   checkTest262Script: (source: string, mode: Mode) => Promise<EngineResult>;
 }
 
-const createWorker = (mode: Mode) => {
+const createWorker = (mode: Mode, countedSuccessors: number) => {
   const worker = new Worker(
     `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
   // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
   register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
-    next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context).catch(() => next(specifier + "/index.ts", context)) : Promise.reject(error)));\`));
+    next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context).catch(() => next(specifier + "/index.ts", context)) : Promise.reject(error)));
+  // HACK: a proof about an endless counter starts at a count of calls that takes a test too long to reach.
+  export const load = async (url, context, next) => {
+    const loaded = await next(url, context);
+    if (!url.endsWith("/src/endless-counter.ts")) return loaded;
+    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`) };
+  };\`));
   const loading = Promise.all([
     import(workerData.source + "/parallel.ts"),
     import(workerData.source + "/typescript/spec/model.ts"),
@@ -51,6 +70,7 @@ const createWorker = (mode: Mode) => {
     runtime: prepare.prepareRuntime(workerData.directory),
     counts: engine.counts,
     registers: engine.registers,
+    formatValue: values.formatValue,
     getRankedCount: values.getRankedCount,
     getUnorderedString: values.getUnorderedString,
   }));
@@ -68,19 +88,30 @@ const createWorker = (mode: Mode) => {
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
+      let counter;
       const result = await loaded.check({
         ...compiled,
+        ...spec.settings,
+        config: [compiled.config, spec.settings?.config ?? ""].join("\\n"),
         preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
         loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
         workers: 1,
         onPrint: () => {},
+        writeFile: () => {},
+        onProgress: (progress) => {
+          if (progress.kind === "endless-counter") counter = progress;
+        },
       });
       parentPort.postMessage({
         id: spec.id,
         status: result.status,
         distinct: result.distinctStates,
         generated: result.generatedStates,
+        queued: result.queuedStates,
+        counter,
         message: result.failure?.message ?? result.violation?.message,
+        trace: ((result.failure ?? result.violation)?.trace ?? []).map((step) =>
+          Object.entries(step.state).map(([name, value]) => name + " = " + loaded.formatValue(value)).join("\\n")),
         entries: [...counts.entries],
         fallbacks: [...counts.fallbacks],
         crossings: [...counts.crossings],
@@ -90,7 +121,7 @@ const createWorker = (mode: Mode) => {
         unorderedString: loaded.getUnorderedString(),
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
     }
   });`,
     {
@@ -104,6 +135,7 @@ const createWorker = (mode: Mode) => {
       workerData: {
         source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
         directory: join(import.meta.dirname, "../../ecmascript"),
+        countedSuccessors,
       },
       resourceLimits: { stackSizeMb: 256 },
     },
@@ -118,27 +150,35 @@ const createWorker = (mode: Mode) => {
       fileName: string,
       change: [string, string] | undefined,
       isTest262Host: boolean,
+      settings?: CheckSettings,
     ) =>
       new Promise<EngineResult>((resolve) => {
-        worker.postMessage({ id: pending.length, source, fileName, change, isTest262Host });
+        worker.postMessage({
+          id: pending.length,
+          source,
+          fileName,
+          change,
+          isTest262Host,
+          settings,
+        });
         pending.push(resolve);
       }),
   };
 };
 
-export const createStepEngineHarness = (): StepEngineHarness => {
+export const createStepEngineHarness = (countedSuccessors = 10_000): StepEngineHarness => {
   const workers = new Map<Mode, ReturnType<typeof createWorker>>();
   afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
 
   const getWorker = (mode: Mode) => {
-    const worker = workers.get(mode) ?? createWorker(mode);
+    const worker = workers.get(mode) ?? createWorker(mode, countedSuccessors);
     workers.set(mode, worker);
     return worker;
   };
 
   return {
-    checkModel: (source, mode, fileName = "spec.ts", change) =>
-      getWorker(mode).check(source, fileName, change, false),
+    checkModel: (source, mode, fileName = "spec.ts", change, settings) =>
+      getWorker(mode).check(source, fileName, change, false, settings),
     checkTest262Script: (source, mode) =>
       getWorker(mode).check(`"use strict";\n${source}`, "spec.ts", undefined, true),
   };

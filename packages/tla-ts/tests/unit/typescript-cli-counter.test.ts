@@ -1,0 +1,79 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { runCli } from "./typescript-cli-harness";
+
+const directory = mkdtempSync(join(tmpdir(), "tla-ts-counter-"));
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const check = (source: string, workers: number) => {
+  writeFileSync(join(directory, "spec.ts"), source);
+  const result = runCli(directory, ["-workers", String(workers), "spec.ts"]);
+  return {
+    status: result.status,
+    stderr: result.stderr,
+    stdout: result.stdout.replace(/^(?:Running .*|Starting\.\.\. .*|Finished .*)$/gm, ""),
+  };
+};
+
+const TEN_THOUSAND_CALLS = `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+class Store {
+  count = 0;
+}
+const store = new Store();
+export const add = (first: Digit, second: Digit, third: Digit, fourth: Digit) => {
+  store.count++;
+};
+`;
+const MODE = `let mode = 0;
+export const turn = () => {
+  mode++;
+  if (mode === 3) throw new Error("mode 3");
+};
+`;
+
+describe("stops at a counter that nothing reads", () => {
+  it("says so in place of the state counts, with 1 and 4 workers", () => {
+    const single = check(TEN_THOUSAND_CALLS, 1);
+    expect(single).toMatchObject({ status: 0, stderr: "" });
+    expect(single.stdout).toContain("Model checking completed. No error has been found.");
+    expect(single.stdout).toContain(
+      "tla-ts stopped because store.count counts up for ever and nothing reads it. It checked every state that differs in more than that number, so the result holds for every value of store.count.",
+    );
+    expect(single.stdout).not.toContain("states generated");
+    expect(check(TEN_THOUSAND_CALLS, 4)).toEqual(single);
+  });
+
+  it("prints a fault's trace with real numbers, with 1 and 4 workers", () => {
+    const single = check(`${TEN_THOUSAND_CALLS}${MODE}`, 1);
+    expect(single.status).toBe(12);
+    expect(single.stdout).toContain("mode 3");
+    expect(single.stdout).toContain("State 3: ");
+    expect(single.stdout).not.toContain('"count"');
+    expect(check(`${TEN_THOUSAND_CALLS}${MODE}`, 4)).toEqual(single);
+  });
+
+  it.each([
+    [
+      "a call that waits for 1000",
+      995,
+      'export const wait = () => {\n  if (store.count === 1000) throw new Error("reached");\n};\n',
+      "Error: reached",
+    ],
+    [
+      "an invariant that needs less than 500",
+      495,
+      "export const isSmall = () => store.count < 500;\n",
+      "isSmall",
+    ],
+  ])("finds the fault of %s", (_title, start, reader, fault) => {
+    const result = check(
+      `${TEN_THOUSAND_CALLS.replace("count = 0", `count = ${start}`)}${reader}`,
+      4,
+    );
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain(fault);
+    expect(result.stdout).not.toContain("for ever");
+  });
+});

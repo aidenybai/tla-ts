@@ -327,6 +327,15 @@ export class TlaAssertionError extends TlaModuleError {
   }
 }
 
+export class TlaCounterProofError extends TlaError {
+  constructor() {
+    super(
+      "tla-ts found a fault with a counter unknown that no real state has. Please report this program at https://github.com/aidenybai/tla-ts/issues",
+    );
+    this.name = "TlaCounterProofError";
+  }
+}
+
 export class TlaNativeDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);
