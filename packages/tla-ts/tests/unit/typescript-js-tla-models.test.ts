@@ -5490,6 +5490,207 @@ export const small = () => count < 2;
     });
   });
 
+  describe("changes objects through helpers, loops and locals natively, as Node does", () => {
+    const expectNative = async (source: string, actions: string[]) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    };
+
+    const TASKS = `
+      let tasks = new Map<number, { state: "todo" | "doing"; tries: number }>();
+      let workers: { task: number | null }[] = [{ task: null }, { task: null }];
+      const claim = (worker: { task: number | null }, id: number) => {
+        if (worker.task !== null) return false;
+        worker.task = id;
+        return true;
+      };
+      const start = (task: { state: string; tries: number }) => {
+        task.state = "doing";
+        task.tries = Math.min(task.tries + 1, 2);
+      };
+      export const add = (id: 1 | 2) => {
+        const task = tasks.get(id);
+        if (task) task.tries = 0;
+        else tasks.set(id, { state: "todo", tries: 0 });
+      };
+      export const run = (index: 0 | 1, id: 1 | 2) => {
+        const task = tasks.get(id);
+        if (task?.state === "todo" && claim(workers[index], id)) start(task);
+      };
+      export const reclaim = (index: 0 | 1) => {
+        claim(workers[index], 1);
+      };
+      export const stop = () => {
+        for (const task of tasks.values()) task.state = "todo";
+        workers.forEach((worker) => {
+          worker.task = null;
+        });
+      };
+      export const drop = (id: 1 | 2) => {
+        if (workers.every((worker) => worker.task !== id)) tasks.delete(id);
+      };
+      export const isKnown = () => workers.every((worker) => worker.task === null || worker.task < 3);
+    `;
+
+    it("claims a task of a Map through two helpers", async () => {
+      await expectNative(TASKS, [
+        "add(id)",
+        "run(index, id)",
+        "reclaim(index)",
+        "stop",
+        "drop(id)",
+      ]);
+    });
+
+    it("changes a draft before it stores it, and after", async () => {
+      await expectNative(
+        `
+          let items = [{ id: 1, tags: ["a"] }, { id: 2, tags: [] as string[] }];
+          let size = 0;
+          export const edit = (id: 1 | 2) => {
+            const draft = { id, tags: ["b"] };
+            draft.tags.push("c");
+            items[id - 1] = draft;
+          };
+          export const collect = () => {
+            const groups: Record<string, number[]> = {};
+            for (const item of items) (groups[item.tags[0] ?? "none"] ??= []).push(item.id);
+            size = Object.keys(groups).length;
+          };
+          export const drain = () => {
+            const queue = [3, 2, 1];
+            let total = 0;
+            while (queue.length > size) total += queue.shift()!;
+            size = total % 3;
+          };
+          export const swap = () => {
+            [items[0], items[1]] = [items[1], items[0]];
+          };
+          export const isPair = () => items.length === 2;
+        `,
+        ["edit(id)", "collect", "drain", "swap"],
+      );
+    });
+
+    it("keeps an object that two names reach as one object", async () => {
+      await expectNative(
+        `
+          let items = [{ id: 1, pos: { x: 0 } }, { id: 2, pos: { x: 1 } }];
+          let seen = 0;
+          const move = (from: { pos: { x: number } }, to: { pos: { x: number } }) => {
+            from.pos.x = 0;
+            to.pos.x += 1;
+            if (to.pos.x > 2) to.pos.x = 0;
+          };
+          export const moveOne = (from: 0 | 1, to: 0 | 1) => {
+            move(items[from], items[to]);
+          };
+          export const store = () => {
+            const draft = { id: 3, pos: { x: 0 } };
+            items[0] = draft;
+            draft.pos.x = 2;
+            seen = items[0].pos.x;
+          };
+          export const alias = () => {
+            const draft = { list: [1] };
+            const same = draft.list;
+            draft.list.push(2);
+            seen = same.length;
+          };
+          export const isSmall = () => items.every((item) => item.pos.x < 3);
+        `,
+        ["moveOne(from, to)", "store", "alias"],
+      );
+    });
+
+    it("reads text, rest patterns, defaults and labels", async () => {
+      await expectNative(
+        `
+          let counts: Record<string, number> = { a: 1 };
+          let text = "a";
+          let last = 0;
+          const pad = (value: string, size = 3, fill = "-") => value.padStart(size, fill);
+          export const count = (key: "a" | "b") => {
+            counts[key] ??= 0;
+            counts[key] = (counts[key] + 1) % 3;
+          };
+          export const remove = (key: "a" | "b") => {
+            delete counts[key];
+          };
+          export const omit = () => {
+            const { a: gone, ...rest } = counts;
+            counts = rest;
+            last = gone ?? 0;
+          };
+          export const total = () => {
+            last = 0;
+            for (const key in counts) last += counts[key];
+          };
+          export const label = (size: 1 | 4) => {
+            text = pad(text.trim().toUpperCase().slice(0, 1).toLowerCase(), size);
+          };
+          export const find = (goal: 1 | 2) => {
+            outer: for (const row of [[0, 1], [2, 3]]) {
+              for (const cell of row) {
+                if (cell === goal) break outer;
+                last = cell;
+              }
+            }
+          };
+          export const isShort = () => text.length < 5;
+        `,
+        ["count(key)", "remove(key)", "omit", "total", "label(size)", "find(goal)"],
+      );
+    });
+
+    it("tells a delete that writes where the property is missing", async () => {
+      const source = `
+        let counts: Record<string, number> = { a: 1 };
+        export const remove = () => {
+          delete counts.a;
+        };
+        export const add = () => {
+          counts.b = 1;
+        };
+        export const isOne = () => Object.keys(counts).length < 3;
+      `;
+      await expectNative(source, ["remove", "add"]);
+      const result = await checkModel(source, "spec.ts", "native", [
+        "v |-> True, w |-> FALSE]",
+        "v |-> True, w |-> TRUE]",
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+
+    it("tells two arguments taken as separate where they are one object", async () => {
+      const source = `
+        let items = [{ x: 0 }, { x: 1 }];
+        const move = (from: { x: number }, to: { x: number }) => {
+          from.x = 0;
+          to.x = Math.min(to.x + 1, 2);
+        };
+        export const moveOne = (from: 0 | 1, to: 0 | 1) => {
+          move(items[from], items[to]);
+        };
+        export const isSmall = () => items.every((item) => item.x < 3);
+      `;
+      const result = await checkModel(source, "spec.ts", "native", [
+        "LIsWithin(a, b) == ",
+        "LIsWithin(a, b) == FALSE /\\ ",
+      ]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+  });
+
   describe("lowers a model whose starting values come from its functions, as Node starts it", () => {
     it("starts from the board that a function makes and from what another variable holds", async () => {
       const source = `
