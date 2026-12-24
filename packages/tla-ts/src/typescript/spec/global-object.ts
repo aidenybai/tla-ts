@@ -2,8 +2,6 @@ import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isReference } from "./locals";
 
-const SK = ts.SyntaxKind;
-
 const KEYED_CALLS: ReadonlySet<string> = new Set([
   "Object.hasOwn",
   "Reflect.has",
@@ -12,10 +10,10 @@ const KEYED_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 const COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
-  SK.EqualsEqualsToken,
-  SK.EqualsEqualsEqualsToken,
-  SK.ExclamationEqualsToken,
-  SK.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
 ]);
 
 const EVERY_KEY = "globalThis[*]";
@@ -63,7 +61,8 @@ export const getConstantString = (file: ts.SourceFile, name: string, isExported:
     if ((statement.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
     if (
       isExported &&
-      statement.modifiers?.some((modifier) => modifier.kind === SK.ExportKeyword) !== true
+      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) !==
+        true
     ) {
       continue;
     }
@@ -201,8 +200,8 @@ export const readGlobalObject = (
   }
   if (ts.isBinaryExpression(parent)) {
     const operator = parent.operatorToken.kind;
-    if (operator === SK.InKeyword) return parent.right === node && readKey(parent.left);
-    if (operator === SK.AmpersandAmpersandToken) return parent.left === node;
+    if (operator === ts.SyntaxKind.InKeyword) return parent.right === node && readKey(parent.left);
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return parent.left === node;
     return COMPARISONS.has(operator);
   }
   if (ts.isVariableDeclaration(parent)) return isKeyedPattern(parent.name);
@@ -220,7 +219,7 @@ export const readGlobalObject = (
   return (
     ts.isTypeOfExpression(parent) ||
     ts.isExpressionStatement(parent) ||
-    (ts.isPrefixUnaryExpression(parent) && parent.operator === SK.ExclamationToken)
+    (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken)
   );
 };
 

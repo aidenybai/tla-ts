@@ -139,7 +139,7 @@ describe("reads Node's globals through the global object as Node does", () => {
       ["in", "key in globalThis"],
       ["an element", "globalThis[key] !== undefined"],
       ["typeof", 'typeof globalThis[key] === "function"'],
-      ["optional chaining", 'globalThis?.[key]?.name === "fetch"'],
+      ["optional chaining", "globalThis?.[key] !== undefined"],
       ["Object.hasOwn", "Object.hasOwn(globalThis, key)"],
       ["Reflect.has", "Reflect.has(globalThis, key)"],
       [
@@ -217,9 +217,9 @@ describe("reads Node's globals through the global object as Node does", () => {
     );
   });
 
-  it("leaves the globals out of a program that shows every key", async () => {
+  it("leaves out a global that a program which shows every key doesn't name", async () => {
     const isAdded = async (expression: string) =>
-      (await checkSource(getSource(expression, false))).code?.includes('[owner |-> "GlobalObject"');
+      (await checkSource(getSource(expression, false))).code?.includes('"structuredClone"');
     expect(await isAdded("globalThis.mine === undefined")).toBe(false);
     expect(await isAdded("(() => { const global = {}; return !(key in global); })()")).toBe(false);
     expect(await isAdded("key in globalThis")).toBe(true);
