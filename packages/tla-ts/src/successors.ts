@@ -98,6 +98,7 @@ import {
   markSortedSet,
   someStreamedElement,
   type Value,
+  getSetBound,
 } from "./values";
 
 export interface Successor {
@@ -1947,22 +1948,28 @@ export const findMatchingSuccessor = (
   scope?: Scope,
 ) => {
   const generated: (Successor | TlaIncompleteSuccessorError)[] = [];
+  let match: Successor | undefined;
+  const addSuccessor = (successor: Successor | TlaIncompleteSuccessorError) => {
+    generated.push(successor);
+    if (generated.length > getSetBound()) {
+      match ??= findGeneratedMatch(generated, isMatch);
+      generated.length = 0;
+    }
+    return match !== undefined;
+  };
   forEachSuccessor(
     expression,
     state,
     environment,
-    (successor) => {
-      generated.push(successor);
-      return false;
-    },
+    addSuccessor,
     scope,
     undefined,
     undefined,
     (partial, action) => {
-      generated.push(createIncompleteSuccessorError([...partial], action, environment));
+      addSuccessor(createIncompleteSuccessorError([...partial], action, environment));
     },
   );
-  return findGeneratedMatch(generated, isMatch);
+  return match ?? findGeneratedMatch(generated, isMatch);
 };
 
 export const findIncompleteSuccessor = (

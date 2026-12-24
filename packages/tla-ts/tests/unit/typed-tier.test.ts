@@ -1784,6 +1784,49 @@ Next ==
     },
   );
 
+  it.each([
+    [
+      "an invariant",
+      "[1..40 -> {0, 1}]",
+      "INVARIANT Bad",
+      "Attempted to check equality of the function",
+    ],
+    [
+      "an invariant",
+      "((1..100000) \\X (1..100000)) \\cap ((5..9) \\X Nat)",
+      "INVARIANT Bad",
+      "Attempted to check equality of the function <<5, 1>> with the value:\n0",
+    ],
+    [
+      "a constraint",
+      "SUBSET (1..60)",
+      "CONSTRAINT Bad",
+      "Attempted to check equality of the set {} with the value:\n0",
+    ],
+  ])(
+    "stops at the first initial state where %s fails to evaluate, not after all of %s",
+    async (_kind, set, property, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in ${set}\nNext == UNCHANGED x\nBad == x = 0\n====`,
+        config: `INIT Init\nNEXT Next\n${property}`,
+      });
+      expect([result.status, result.generatedStates]).toEqual(["error", 1]);
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
+  it("doesn't list the left side of a \\cap in Next to size the set", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x' \\in ((1..100000) \\X (1..100000)) \\cap ((5..9) \\X Nat) /\\ x' # 7\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to check equality of the function <<5, 1>> with the value:\n7`,
+    ]);
+  });
+
   it("streams the bound of an ASSUME that filters a power set too large to keep as a constant", async () => {
     const result = await check({
       source:
