@@ -259247,7 +259247,7 @@ const STUDIES_28: NpmStudy[] = [
     summary:
       "`beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(112, String)` returned `112 абраных радка`. The expected label was `112 абраных радкоў`.",
     example:
-      "Select 100 rows, then 12 more. The [grid footer](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/GridSelectedRowCount.tsx#L53-L62) passes `112` to the [selected row callback](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/models/api/gridLocaleTextApi.ts#L222-L226). The [Belarusian cardinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#be) put counts ending in 12 through 14 in the `many` category, for which the [translation](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/beBY.ts#L264-L273) supplies `абраных радкоў`. [An earlier fix](https://github.com/mui/mui-x/pull/24511) applied plural rules to these callbacks in Croatian and Icelandic.",
+      "In a grid with 112 rows and checkbox selection enabled, click the header checkbox to select all 112. The [grid footer](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/GridSelectedRowCount.tsx#L53-L62) passes `112` to the [selected row callback](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/models/api/gridLocaleTextApi.ts#L222-L226). The [Belarusian cardinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#be) put counts ending in 12 through 14 in the `many` category, for which the [translation](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/beBY.ts#L264-L273) supplies `абраных радкоў`. [An earlier fix](https://github.com/mui/mui-x/pull/24511) applied plural rules to these callbacks in Croatian and Icelandic.",
     cause:
       "The shared helper chose `few` when the last digit was 2, 3 or 4 and the count was below 10 or above 20. This gave `many` for 12 but `few` for 112. The patch checks the last two digits for 12 through 14, including in both filter tooltips.",
     action: "select112()",
@@ -260339,7 +260339,7 @@ const STUDIES_30: NpmStudy[] = [
     summary:
       'With `d = new Date(2015, 0, 10)`, `DateRangeSelectionStrategy.getNextState([d, null], d, false).boundary` returned `"end"`. The click cleared the start, so the expected result was `"start"`.',
     example:
-      "A traveler clicks the selected departure date again before choosing a return date. The [picker test](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/components/date-range-picker/dateRangePicker.test.tsx#L1153-L1159) confirms that this clears the selection when the picker disallows single-day ranges. Under the [selection contract](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/common/dateRangeSelectionStrategy.ts#L22-L47), the strategy should identify the endpoint the click changed. The [selection refactor](https://github.com/palantir/blueprint/pull/880) introduced this result for the hover callback.",
+      "A traveler clicks the selected departure date again before choosing a return date. The [single-day range option](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/components/date-range-picker/dateRangePickerProps.ts#L18-L25) specifies that this click clears the selection when the option is off. Under the [selection contract](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/common/dateRangeSelectionStrategy.ts#L22-L47), the strategy should identify the endpoint the click changed. The [selection refactor](https://github.com/palantir/blueprint/pull/880) introduced this result for the hover callback.",
     cause:
       "The default strategy assumed the click would complete the range. It always reported the end when only the start was selected and the start when only the end was selected. The patch checks whether the click cleared the range and, if so, reports the previously selected endpoint.",
     action: "clearDeparture()",
@@ -260428,7 +260428,7 @@ const STUDIES_30: NpmStudy[] = [
     summary:
       "`transCompatFormat(bn_BD.DatePicker.lang.dateFormat)` returned `M/d/yyyy` instead of `d/M/yyyy`. The native adapter showed May 6 as `5/6/2026` without the time and `6/5/2026 12:34:56` with it.",
     example:
-      "In the [Bangla (Bangladesh) locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L80-L84), you could read a May 6 appointment labeled `5/6/2026` as June 5. In [month view](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/calendar/calendar.component.ts#L61-L70), `nz-calendar` passes no format to the date table, so the [date cell title](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/lib/date-table.component.ts#L80-L89) uses the locale pattern. DatePicker sets its own default. The [Gregorian short and `yMd` patterns in Unicode CLDR for Bangla](https://www.unicode.org/cldr/charts/48/summary/bn.html) put the day first, as does the [combined date and time pattern](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/bn_BD.ts#L46-L49). [PR #10026](https://github.com/NG-ZORRO/ng-zorro-antd/pull/10026) corrected a similar issue for Turkish.",
+      "In the [Bangla (Bangladesh) locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L80-L84), you could read a May 6 appointment labeled `5/6/2026` as June 5. In [month view](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/calendar/calendar.component.ts#L61-L70), `nz-calendar` passes no format to the date table, so the [date cell title](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/lib/date-table.component.ts#L80-L89) uses `DatePicker.lang.dateFormat`. The date picker input has its own default, `yyyy-MM-dd`. The [Gregorian short and `yMd` patterns in Unicode CLDR for Bangla](https://www.unicode.org/cldr/charts/48/summary/bn.html) put the day first, as does the [combined date and time pattern](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/bn_BD.ts#L46-L49). [PR #10026](https://github.com/NG-ZORRO/ng-zorro-antd/pull/10026) corrected a similar issue for Turkish.",
     cause:
       "The date-only patterns in DatePicker and Calendar start with `M/D`. Both combined patterns start with `D/M`. The patch puts the day first in the date-only patterns and preserves the separators and unpadded numbers.",
     action: "pickerDate()",
@@ -268163,7 +268163,7 @@ index fdcb8fb..6402a4c 100644
     example:
       "A countdown uses hours or minutes and keeps fractional values. The [`toRelative` documentation](https://github.com/moment/luxon/blob/4262a38ded7762e22608a9feb9f117b40d338ced/src/datetime.js#L2230-L2248) lets you choose units and rounding separately. The [tests](https://github.com/moment/luxon/blob/4262a38ded7762e22608a9feb9f117b40d338ced/test/datetime/relative.test.js#L184-L211) show fractional results when rounding is off and zero minutes for 30 seconds with default rounding. The [change that added unit lists](https://github.com/moment/luxon/pull/926) introduced that default, and the [rounding change](https://github.com/moment/luxon/pull/1685) added more ways to display fractions.",
     cause:
-      "When every unit gives an absolute value below one, the loop discards the last value and formats signed zero. For an event 30 seconds away, the loop drops the half minute.\n\nThe patch passes that fraction to the formatter so it can apply the requested rounding. It preserves the signed zero fallback when the difference is zero. It also keeps the existing behavior of `toRelativeCalendar`, which shares this loop.",
+      'When every unit gives an absolute value below one, the loop discards the last value and formats signed zero. For an event 30 seconds away, the loop drops the half minute.\n\nThe patch keeps the last fraction when it agrees with the order of the two instants. For example, 30 seconds is half a minute. The formatter can then apply the requested rounding.\n\nA calendar difference can point the wrong way across time zones. Start in New York at 2:05 a.m. on March 11, 2024. Express the instant 30 minutes later in Los Angeles. With `unit: ["days"]`, the patch keeps `in 0 days` even if the day calculation gives a negative fraction. It also preserves the existing fallback for `toRelativeCalendar`.',
     action: "chooseUnit()",
     observation: "result",
     actual: "in 0 minutes",
@@ -268176,61 +268176,8 @@ index fdcb8fb..6402a4c 100644
     states: 2,
     model:
       'import { DateTime } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const chooseUnit = () => {\n  const base = DateTime.fromMillis(1704067200000, { zone: "utc", locale: "en-US" });\n  const event = DateTime.fromMillis(1704067230000, { zone: "utc", locale: "en-US" });\n  tested = true;\n  result = event.toRelative({ base, unit: ["hours", "minutes"], round: false });\n  expected = "in 0.5 minutes";\n};\n\nexport const specifyMinutes = () => {\n  const base = DateTime.fromMillis(1704067200000, { zone: "utc", locale: "en-US" });\n  const event = DateTime.fromMillis(1704067230000, { zone: "utc", locale: "en-US" });\n  tested = true;\n  result = event.toRelative({ base, unit: "minutes", round: false });\n  expected = "in 0.5 minutes";\n};\n\nexport const halfMinutePreserved = () => !tested || result === expected;\n',
-    patch: `diff --git a/src/datetime.js b/src/datetime.js
-index 40a3f55..17ceb89 100644
---- a/src/datetime.js
-+++ b/src/datetime.js
-@@ -483,13 +483,17 @@ function diffRelative(start, end, opts) {
-     return format(differ(opts.unit), opts.unit);
-   }
-\x20
-+  let count;
-   for (const unit of opts.units) {
--    const count = differ(unit);
-+    count = differ(unit);
-     if (Math.abs(count) >= 1) {
-       return format(count, unit);
-     }
-   }
--  return format(start > end ? -0 : 0, opts.units[opts.units.length - 1]);
-+  if (opts.calendary || !count) {
-+    count = start > end ? -0 : 0;
-+  }
-+  return format(count, opts.units[opts.units.length - 1]);
- }
-\x20
- function lastOpts(argList) {
-diff --git a/test/datetime/relative.test.js b/test/datetime/relative.test.js
-index 3caf060..7f14ff0 100644
---- a/test/datetime/relative.test.js
-+++ b/test/datetime/relative.test.js
-@@ -210,6 +210,13 @@ test("DateTime#toRelative takes a unit argument", () => {
-   ).toBe("in 731 days");
- });
-\x20
-+test("DateTime#toRelative keeps fractions below the last requested unit", () => {
-+  const base = DateTime.utc(2024, 1, 1),
-+    options = { base, unit: ["hours", "minutes"], round: false };
-+  expect(base.plus({ seconds: 30 }).toRelative(options)).toBe("in 0.5 minutes");
-+  expect(base.minus({ seconds: 30 }).toRelative(options)).toBe("0.5 minutes ago");
-+});
-+
- test("DateTime#toRelative always rounds toward 0", () => {
-   const base = DateTime.fromObject({ year: 1983, month: 10, day: 14 });
-   expect(base.endOf("day").toRelative({ base })).toBe("in 23 hours");
-@@ -256,6 +263,11 @@ test("DateTime#toRelativeCalendar uses the calendar", () => {
-   expect(end.toRelativeCalendar({ base })).toBe("tomorrow");
- });
-\x20
-+test("DateTime#toRelativeCalendar keeps the same instant today across zones", () => {
-+  const base = DateTime.utc(2024, 1, 1, 23, 30);
-+  expect(base.setZone("UTC+1").toRelativeCalendar({ base })).toBe("today");
-+});
-+
- Helpers.withNow(
-   "DateTime#toRelativeCalendar picks the correct unit with no options",
-   DateTime.fromObject({ year: 1983, month: 10, day: 14 }),
-`,
+    patch:
+      'diff --git a/src/datetime.js b/src/datetime.js\n--- a/src/datetime.js\n+++ b/src/datetime.js\n@@ -483,13 +483,18 @@ function diffRelative(start, end, opts) {\n     return format(differ(opts.unit), opts.unit);\n   }\n \n+  let count;\n   for (const unit of opts.units) {\n-    const count = differ(unit);\n+    count = differ(unit);\n     if (Math.abs(count) >= 1) {\n       return format(count, unit);\n     }\n   }\n-  return format(start > end ? -0 : 0, opts.units[opts.units.length - 1]);\n+  // A calendar-unit difference across zones can have the opposite sign.\n+  if (opts.calendary || Math.sign(count) !== Math.sign(end - start)) {\n+    count = start > end ? -0 : 0;\n+  }\n+  return format(count, opts.units[opts.units.length - 1]);\n }\n \n function lastOpts(argList) {\ndiff --git a/test/datetime/relative.test.js b/test/datetime/relative.test.js\n--- a/test/datetime/relative.test.js\n+++ b/test/datetime/relative.test.js\n@@ -210,6 +210,22 @@ test("DateTime#toRelative takes a unit argument", () => {\n   ).toBe("in 731 days");\n });\n \n+test("DateTime#toRelative keeps fractions below the last requested unit", () => {\n+  const base = DateTime.utc(2024, 1, 1),\n+    options = { base, unit: ["hours", "minutes"], round: false };\n+  expect(base.plus({ seconds: 30 }).toRelative(options)).toBe("in 0.5 minutes");\n+  expect(base.minus({ seconds: 30 }).toRelative(options)).toBe("0.5 minutes ago");\n+});\n+\n+test("DateTime#toRelative keeps the direction across a daylight saving change", () => {\n+  const base = DateTime.fromISO("2024-03-11T02:05", {\n+      zone: "America/New_York",\n+      locale: "en-US",\n+    }),\n+    end = base.plus({ minutes: 30 }).setZone("America/Los_Angeles");\n+  expect(end.toRelative({ base, unit: ["days"] })).toBe("in 0 days");\n+});\n+\n test("DateTime#toRelative always rounds toward 0", () => {\n   const base = DateTime.fromObject({ year: 1983, month: 10, day: 14 });\n   expect(base.endOf("day").toRelative({ base })).toBe("in 23 hours");\n@@ -256,6 +272,11 @@ test("DateTime#toRelativeCalendar uses the calendar", () => {\n   expect(end.toRelativeCalendar({ base })).toBe("tomorrow");\n });\n \n+test("DateTime#toRelativeCalendar keeps the same instant today across zones", () => {\n+  const base = DateTime.utc(2024, 1, 1, 23, 30);\n+  expect(base.setZone("UTC+1").toRelativeCalendar({ base })).toBe("today");\n+});\n+\n Helpers.withNow(\n   "DateTime#toRelativeCalendar picks the correct unit with no options",\n   DateTime.fromObject({ year: 1983, month: 10, day: 14 }),\n',
   },
   {
     name: "primelocale",
@@ -280225,7 +280172,7 @@ const STUDIES_60: NpmStudy[] = [
     example:
       'A capacity planner labels storage in blocks of 1,000 records. The [compact API](https://github.com/peterpresentpham/format-number/blob/bfd7122923469f15677f07821d9732882d8ae667/src/compact.ts#L51-L63) applies precision to the scaled number. The [rounding rules](https://github.com/peterpresentpham/format-number/blob/bfd7122923469f15677f07821d9732882d8ae667/README.md#L112-L120) define `up` as rounding toward positive infinity. The [rounding tests](https://github.com/peterpresentpham/format-number/blob/bfd7122923469f15677f07821d9732882d8ae667/test/round.test.ts#L31-L35) keep exact values unchanged. A thousand records fit in one block. Only the next record requires a second block. A [later change to the increment helper](https://github.com/peterpresentpham/format-number/commit/758fc60f7508fdd860e5383f56942701054ec680) still produces `"2K"` for 1,000.',
     cause:
-      'Scaling 1000 to thousands leaves the fractional digits `"000"`. The helper `roundPosUp` increments the integer whenever it discards any digits, including zeros. The patch trims the discarded digits without incrementing when they are all zero.',
+      'Scaling 1000 to thousands leaves the fractional digits `"000"`. The helper `roundPosUp` increments the integer whenever it discards any digits, including zeros. The patch trims the discarded digits without incrementing when they are all zero.\n\nThe release and the linked source agree on this example. They differ on a separate padding case. With one fixed decimal place, the linked source prints `1.0000B` for 999,950,000. The published package prints `1.0B`. The patch leaves that difference alone.',
     action: "exactThousand()",
     observation: "result",
     actual: "2K",
@@ -280455,7 +280402,7 @@ const STUDIES_60: NpmStudy[] = [
     model:
       'import weekIdentifier from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thursday = () => {\n  tested = true;\n  result = String(weekIdentifier("0099-12-31T12:00:00"));\n  expected = "-97572";\n};\n\nexport const friday = () => {\n  tested = true;\n  result = String(weekIdentifier("0100-01-01T12:00:00"));\n  expected = "-97572";\n};\n\nexport const weekMatchesEpoch = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/index.js b/index.js\nindex 1a1eab3..dffdc8d 100644\n--- a/index.js\n+++ b/index.js\n@@ -70,11 +70,15 @@ function weekIdentifier(date) {\n     instance = new Date();\n   }\n \n+  // Date.UTC maps years 0-99 to 1900-1999. Shift those years by a full\n+  // Gregorian cycle and subtract its 146097 days after conversion.\n+  const year = instance.getFullYear();\n+  const shift = year >= 0 && year < 100;\n   const localDayUTC = Date.UTC(\n-    instance.getFullYear(),\n+    shift ? year + 400 : year,\n     instance.getMonth(),\n     instance.getDate()\n-  );\n+  ) - (shift ? 146097 * MILLISECONDS_PER_DAY : 0);\n   const daysSinceEpoch = (localDayUTC - EPOCH_START_UTC) / MILLISECONDS_PER_DAY;\n \n   return Math.floor(daysSinceEpoch / 7) + 1;\n",
+      "diff --git a/index.js b/index.js\nindex 1a1eab3..cd8bc77 100644\n--- a/index.js\n+++ b/index.js\n@@ -70,11 +70,16 @@ function weekIdentifier(date) {\n     instance = new Date();\n   }\n \n-  const localDayUTC = Date.UTC(\n-    instance.getFullYear(),\n-    instance.getMonth(),\n-    instance.getDate()\n-  );\n+  // Date.UTC maps years 0-99 to 1900-1999. Shift those years by a full\n+  // Gregorian cycle and subtract its 146097 days after conversion.\n+  const year = instance.getFullYear();\n+  const shift = year >= 0 && year < 100;\n+  const localDayUTC =\n+    Date.UTC(\n+      shift ? year + 400 : year,\n+      instance.getMonth(),\n+      instance.getDate()\n+    ) - (shift ? 146097 * MILLISECONDS_PER_DAY : 0);\n   const daysSinceEpoch = (localDayUTC - EPOCH_START_UTC) / MILLISECONDS_PER_DAY;\n \n   return Math.floor(daysSinceEpoch / 7) + 1;\n",
   },
   {
     name: "@xlscalc/formula-engine",
@@ -280628,7 +280575,7 @@ const STUDIES_61: NpmStudy[] = [
     summary:
       '`generateSlots({ start: "23:00", end: "01:00", interval: 60, blocked: [{ start: "00:00", end: "01:00" }] }).map(slot => slot.start)` returned `["23:00","00:00"]`. Only `["23:00"]` was free.',
     example:
-      "A night clinic has two hourly appointments. Someone already booked the second hour. The [shift examples](https://github.com/krishnapawar/timeSlotLib/blob/151d046ed2fa9f1551bd9b94543599bd8269883e/README.md#L124-L147) show how to schedule across midnight and exclude booked appointments. The [blocked option](https://github.com/krishnapawar/timeSlotLib/blob/151d046ed2fa9f1551bd9b94543599bd8269883e/lib/index.d.ts#L33-L36) should remove the midnight appointment. A patient still sees both hours as available.",
+      "A night clinic has two hourly appointments. Someone already booked the second hour. The [shift examples](https://github.com/krishnapawar/timeSlotLib/blob/151d046ed2fa9f1551bd9b94543599bd8269883e/README.md#L124-L147) show how to schedule across midnight and exclude booked appointments. The [blocked option](https://github.com/krishnapawar/timeSlotLib/blob/151d046ed2fa9f1551bd9b94543599bd8269883e/lib/index.d.ts#L34-L37) should remove the midnight appointment. A patient still sees both hours as available.",
     cause:
       "The generator adds 1,440 minutes to the end of an overnight shift. It compares the midnight slot at minute 1,440 with a booking at minute zero. The patch also checks the next occurrence of each booking or break when a slot extends past midnight.",
     action: "nightShift()",
@@ -280718,7 +280665,7 @@ const STUDIES_61: NpmStudy[] = [
     summary:
       '`new EthDateTime(2012, 8, 1, 12, 30).toString()` returned `"Meyazya 1, 2012, 12:30:00 a.m."`. The time should read `12:30:00 p.m.`.',
     example:
-      "An appointment at 12:30 on Meyazya 1 appears twelve hours early. The [conversion test](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/__tests__/converter.test.ts#L5-L34) checks that 07:08:40 appears as `07:08:40 a.m.`. The [converter](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/src/ethiopianCalendarDateConverter.ts#L147-L158) passes the 24-hour clock reading to the [Ethiopian date constructor](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/README.md#L49-L58). An hour of 12 therefore means noon.",
+      "Pass local time 12:30 on April 9, 2020 to `EthDateTime.fromEuropeanDate`. The appointment on Meyazya 1 appears twelve hours early. The [conversion test](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/__tests__/converter.test.ts#L5-L34) checks that 07:08:40 appears as `07:08:40 a.m.`. The [converter](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/src/ethiopianCalendarDateConverter.ts#L147-L158) passes the 24-hour clock reading to the [Ethiopian date constructor](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/README.md#L49-L58). An hour of 12 therefore means noon.",
     cause:
       "The formatter uses a.m. for every hour below 13. It also prints hour zero as 00. The patch switches to p.m. at 12 and displays 12 at both midnight and noon.",
     action: "afterNoon()",
@@ -280902,7 +280849,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "A worksheet asks students to expand powers of ten. The [decimal expansion examples](https://github.com/oleegarch/humanize-numbers/blob/b723b0af08f7f64f5334dc0fa7198165e756b907/README.md#L161-L162) and [tests for large exponents](https://github.com/oleegarch/humanize-numbers/blob/b723b0af08f7f64f5334dc0fa7198165e756b907/src/index.test.js#L244-L247) show a one followed by as many zeros as the exponent. Converting the returned text back to a number gives a value below the original input.",
     cause:
-      "The formatter divides the number by a power of ten, then appends zeros to the rounded quotient. Dividing 1e23 by 1000 gives 99999999999999980000 in JavaScript. The patch takes the digits directly from the scientific notation and pads them according to the exponent. It also avoids rescaling small numbers.",
+      "The formatter divides the number by a power of ten, then appends zeros to the rounded quotient. Dividing 1e23 by 1000 gives 99999999999999980000 in JavaScript. The patch takes the digits directly from the scientific notation and pads them according to the exponent. It also avoids rescaling small numbers.\n\nRun `npm run build` after applying the patch. Both package entry points load the generated files in `dist`.",
     action: "power23()",
     observation: "result",
     actual: "99999999999999980000000",
