@@ -412,7 +412,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
   }
   appended.push(`export const __tlaTsGet = () => ({ ${names.join(", ")} });`);
   appended.push(
-    `export const __tlaTsSet = (state) => { ${names.map((name) => `${name} = state.${name};`).join(" ")} };`,
+    `export const __tlaTsSet = (__tlaTsState) => { ${names.map((name) => `${name} = __tlaTsState.${name};`).join(" ")} };`,
   );
   const text = edits
     .toSorted((left, right) => right.start - left.start || (left.text === ")" ? 1 : -1))
