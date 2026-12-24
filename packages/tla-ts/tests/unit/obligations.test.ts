@@ -521,12 +521,13 @@ describe("pruned obligations", () => {
     const sequents = getPruned(
       [
         "CONSTANT a",
-        "Method == TRUE",
+        'Method == TRUE (*{ by (prover:"smt3") }*)',
+        "Named == TRUE",
         "THEOREM ASSUME a = 1 PROVE a # 2",
         "<1>1. a \\in {1}",
         "  OBVIOUS",
         "<1> QED",
-        "  BY <1>1, a = 1, Method",
+        "  BY <1>1, a = 1, Method, Named",
       ].join("\n"),
     );
     expect(sequents).toHaveLength(2);

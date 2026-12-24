@@ -34,7 +34,7 @@ const isRequired = (hyp: Hyp) => {
 
 const isTrueName = (hyp: Hyp) =>
   hyp.kind === "Defn" &&
-  hyp.definition.kind === "Operator" &&
+  (hyp.definition.kind === "Operator" || hyp.definition.kind === "Bpragma") &&
   hyp.definition.body.kind === "Internal" &&
   hyp.definition.body.builtin === "TRUE";
 
