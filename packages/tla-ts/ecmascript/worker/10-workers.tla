@@ -111,7 +111,7 @@ WorkerGet(s, url, options) ==
       at == IF got.r = Absent THEN 0 ELSE IF known = Absent THEN 0 ELSE IF known.text = text THEN known.code ELSE 0
   IN IF ~isFile \/ (isFar /\ options.mode = N("same-origin")) THEN [at |-> at, text |-> text] @@ got
      ELSE IF policed.isBlocked THEN [s |-> policed.s, r |-> Absent, ready |-> now, at |-> 0, text |-> <<>>]
-     ELSE [s |-> PerfFile(policed.s, url, file, IF options.destination = N("script") THEN N("importScripts") ELSE N("worker")), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
+     ELSE [s |-> PerfFile(policed.s, url, file, IF options.destination = N("script") THEN N("importScripts") ELSE N("worker"), FALSE), r |-> r, ready |-> now, at |-> file.code, text |-> <<>>]
 \* Whether a response is a classic script that a worker may run.
 WorkerIsScript(r, isMain) ==
   IF r = Absent THEN FALSE ELSE

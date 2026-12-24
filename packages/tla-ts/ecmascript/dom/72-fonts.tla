@@ -164,7 +164,7 @@ FontValue(s, face, field) == LET slots == O(s, face).slots IN IF slots.rule = Nu
 FontName(text) == LET first == CssTokensOf(text) IN IF first = <<>> THEN <<>> ELSE IF first[1].t = "string" THEN first[1].v ELSE LET words == SelectSeq(first, LAMBDA token : token.t = "ident") IN JoinUnits([i \in DOMAIN words |-> words[i].v], <<32>>)
 FontCapability(s) == LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise")) IN [s |-> StreamHandled(cap.s, Val(cap).promise), v |-> Val(cap)]
 FontPromised(s, resolve, value) == WebLeaveScript(Call(WebEnterScript(s), resolve, Undefined, <<value>>)).s
-FontSlots(cap) == [rule |-> Null, values |-> FontDefaults, src |-> Absent, base |-> Absent, bytes |-> Absent, status |-> "unloaded", font |-> Absent, capability |-> cap]
+FontSlots(cap) == [isClean |-> TRUE, rule |-> Null, values |-> FontDefaults, src |-> Absent, base |-> Absent, bytes |-> Absent, status |-> "unloaded", font |-> Absent, capability |-> cap]
 FontFace_new(s, this, a) ==
   LET cap == FontCapability(s)
       given == a[3]
@@ -232,7 +232,7 @@ FontTry(s, face, sources, ready) ==
       IsFit(token) == token.t # "function" \/ ((WebLower(token.v) = N("format") => Named(token) \subseteq FontFormats) /\ (WebLower(token.v) = N("tech") => Named(token) \subseteq FontTechs))
       isKnown == \A i \in 2..Len(source) : IsFit(source[i])
       url == WebParseUrl(address, O(s, face).slots.base)
-      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], CssModifiersOf(first)), ready), url.url, N("css"), ready)
+      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], CssModifiersOf(first)), ready), url.url, IF O(s, face).slots.isClean THEN N("css") ELSE Absent, ready, FALSE)
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299
       font == IF isGood THEN FontRead(got.r.bytes) ELSE Absent
   IN IF sources = <<>> THEN [s |-> s, font |-> Absent, ready |-> ready]
@@ -289,7 +289,7 @@ FontOfFaceRule(s, rule) ==
       src == WebStyleFind(slots.block, N("src")).value
       kept == WebSlotOr(s, rule, "face", Absent)
       cap == FontCapability(s)
-      made == WebAlloc(cap.s, "FontFace", [FontSlots(cap.v) EXCEPT !.rule = rule, !.src = src, !.base = CssBaseOf(s, slots.sheet)])
+      made == WebAlloc(cap.s, "FontFace", [FontSlots(cap.v) EXCEPT !.rule = rule, !.src = src, !.base = CssBaseOf(s, slots.sheet), !.isClean = O(s, slots.sheet).slots.isClean])
       isSame == IF kept = Absent THEN FALSE ELSE O(s, kept).slots.src = src /\ O(s, kept).slots.rule = rule
   IN IF isSame THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, rule, [face |-> made.v]), v |-> made.v]
 \* Brings the faces of a document's rules into its set, and lets go of those whose rules are gone.

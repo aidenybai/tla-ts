@@ -255,13 +255,13 @@ PerfFetch(s, got) ==
       rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
   IN IF ~NetIsHttp(got.url) THEN s ELSE IF rest = Absent THEN PerfResource(s, resource)
      ELSE IF rest.end.kind = "never" THEN s ELSE WebAddTimer(s, NumFromInt(rest.end.at), [kind |-> "resource", resource |-> resource]).s
-PerfFile(s, url, file, initiator) ==
+PerfFile(s, url, file, initiator, isBlocking) ==
   LET allowed == NetTokens(file.list, N("timing-allow-origin"))
       origin == WebOriginUrl(s)
       isShared == NetIsSame(origin, url) \/ (IF allowed = Absent THEN FALSE ELSE Range(allowed) \cap {<<42>>, WebWriteOrigin(origin)} # {})
       now == WebNowNumber(s)
   IN IF file = Absent \/ ~NetIsHttp(url) THEN s
-     ELSE PerfResource(s, [url |-> WebWriteUrlWithout(url), initiator |-> initiator, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> file.status, size |-> -1, content |-> file.type, server |-> FetchGet(file.list, N("server-timing"))]])
+     ELSE PerfResource(s, [url |-> WebWriteUrlWithout(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> file.status, size |-> -1, content |-> file.type, server |-> FetchGet(file.list, N("server-timing"))]])
 PerfResource(s, resource) ==
   LET window == Intrinsic(s, "GlobalObject")
       isAsked == IF "performance" \in DOMAIN O(s, window).slots THEN Slots(s, O(s, window).slots.performance).isNavigated ELSE FALSE
@@ -269,7 +269,7 @@ PerfResource(s, resource) ==
       now == WebNowNumber(s)
       end == IF "end" \in DOMAIN resource THEN resource.end ELSE now
       entry == PerfEntry(s, "PerformanceResourceTiming", resource.url, N("resource"), resource.start, NumSubtract(end, resource.start),
-                         [initiator |-> resource.initiator, times |-> [fetch |-> resource.start, response |-> resource.response, end |-> end]] @@ resource.timing)
+                         [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE), times |-> [fetch |-> resource.start, response |-> resource.response, end |-> end]] @@ resource.timing)
   IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE SetWebPage(s, [resources |-> Append(WebPage(s).resources, [end |-> now] @@ resource)])
 PerfResources(s, here) == Len(SelectSeq(Slots(s, here).buffer, LAMBDA v : PerfKind(s, v) = N("resource")))
 PerfHasRoom(s, here) == PerfResources(s, here) < Slots(s, here).limit
@@ -317,7 +317,7 @@ PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(IF PerfMore(s,
 PerformanceResourceTiming_get_encodedBodySize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfSize(s, this) ELSE 0))
 PerformanceResourceTiming_get_decodedBodySize(s, this) == PerformanceResourceTiming_get_encodedBodySize(s, this)
 PerformanceResourceTiming_get_responseStatus(s, this) == LET more == PerfMore(s, this) IN Ok(s, IntV(IF more.isShared THEN more.status ELSE 0))
-PerformanceResourceTiming_get_renderBlockingStatus(s, this) == Ok(s, IF PerfMore(s, this).initiator \in {N("css"), N("script"), N("link")} THEN SV("blocking") ELSE SV("non-blocking"))
+PerformanceResourceTiming_get_renderBlockingStatus(s, this) == Ok(s, IF PerfMore(s, this).isBlocking THEN SV("blocking") ELSE SV("non-blocking"))
 PerformanceResourceTiming_get_contentType(s, this) == LET more == PerfMore(s, this) IN Ok(s, IF more.isShared THEN Str(more.content) ELSE EmptyStr)
 PerformanceResourceTiming_get_contentEncoding(s, this) == Ok(s, EmptyStr)
 

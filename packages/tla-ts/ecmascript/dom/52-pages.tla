@@ -78,13 +78,13 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       isMoved == CspIsGated(s) /\ CspUpgraded(s, query) # query
       resource == IF ~isPlain \/ file = Absent \/ isMoved THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
       policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
-      s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE PerfFile(policed.s, url.url, resource, N("script")), element, [isExternal |-> TRUE])
+      s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE PerfFile(policed.s, url.url, resource, N("script"), WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer")))), element, [isExternal |-> TRUE])
       allowed == FetchGet(resource.list, N("access-control-allow-origin"))
       isRefused == isFar /\ isShared /\ (IF allowed = Absent THEN TRUE ELSE allowed # <<42>> /\ allowed # WebWriteOrigin(WebOriginUrl(s)))
       script == [url |-> WebWriteUrl(url.url), base |-> Absent, isMuted |-> isFar /\ ~isShared, credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
       code == [kind |-> "classic", at |-> resource.code, text |-> resource.text, script |-> script]
       now == WebState(s).time
-      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("script"), now)
+      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("script"), now, WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer"))))
       s2 == SetSlots(got.s, element, [isExternal |-> TRUE])
       mime == FetchMime(got.r.list)
       sentLabel == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
@@ -139,7 +139,16 @@ HTMLScriptElement_set_async(s, this, v) ==
   IN Ok(IF v = True THEN WebPutAttr(s1, this, Null, Null, N("async"), <<>>) ELSE IF i = 0 THEN s1 ELSE WebRemoveAttr(s1, this, i), Undefined)
 
 \* Style sheets (§4.2.4 and §4.2.6), whose rules the CSS model reads when something asks for them.
-WebLoadStyle(s, element) == IF WebFlag(s, element, "isOpen") THEN s ELSE WebInPage(WebPrefer(s, element), WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
+\* Whether an element blocks rendering (HTML §4.2.4 and §3.1.4), where isImplicit says that it may without a blocking attribute.
+WebIsRenderBlocking(s, element, isImplicit) ==
+  LET doc == O(s, element).slots.doc IN
+  /\ O(s, doc).slots.contentType = N("text/html") /\ WebBody(s, doc) = Null
+  /\ isImplicit \/ N("render") \in Range(WebSplit(WebLower(WebAttrOr(s, element, N("blocking"), <<>>)), 1, 1, <<>>))
+SheetBlocks(s, element) ==
+  LET isSheet == ~WebIsHtml(s, element, {N("link")}) \/ N("stylesheet") \in WebRels(s, element)
+      isBlocking == isSheet /\ WebIsRenderBlocking(s, element, WebSlotOr(s, element, "madeBy", Null) = O(s, element).slots.doc) /\ CssMediaMet(CssMediaQueries(CssTokensOf(SheetAttr(s, element, N("media"), <<>>))))
+  IN IF isBlocking = WebFlag(s, element, "isBlocking") THEN s ELSE SetSlots(s, element, [isBlocking |-> isBlocking])
+WebLoadStyle(s, element) == IF WebFlag(s, element, "isOpen") THEN s ELSE WebInPage(WebPrefer(SheetBlocks(s, element), element), WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
 \* The first title of a document's sheets is its preferred set's (CSSOM §6.2.2).
 WebRels(s, element) == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
 WebPrefer(s, element) ==
@@ -169,7 +178,7 @@ WebLoadStyleIn(s, element) ==
        [] ~isWanted -> s
        [] ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> SheetLoad(s, element, url.url, isSheet)
-       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link")), element, Loaded)
+       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link"), WebFlag(s, element, "isBlocking")), element, Loaded)
 \* Loads an element's sheet again after a change to what it is made of.
 WebLinkAttributes == {N("rel"), N("href"), N("type"), N("disabled"), N("as"), N("crossorigin")}
 WebLinkChanged(s, element, local, value) ==

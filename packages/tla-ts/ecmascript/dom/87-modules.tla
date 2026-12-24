@@ -160,17 +160,17 @@ ScriptGet(s, url, options, start) ==
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
   IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
 \* Records when a file that a page asked for came (Resource Timing §3), with initiator Absent for what the page doesn't see.
-ScriptTimed(got, url, initiator, start) ==
+ScriptTimed(got, url, initiator, start, isBlocking) ==
   LET now == WebState(got.s).time
       At(time) == NumAdd(WebNowNumber(got.s), NumFromInt(time - now))
       timing == IF got.r = Absent THEN [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent] ELSE got.r.timing
-      resource == [url |-> WebWriteUrlWithout(url), initiator |-> initiator, start |-> At(start), response |-> At(got.ready), timing |-> timing]
+      resource == [url |-> WebWriteUrlWithout(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> At(start), response |-> At(got.ready), timing |-> timing]
   IN IF initiator = Absent \/ ~NetIsHttp(url) THEN got
      ELSE [got EXCEPT !.s = IF got.ready <= now THEN PerfResource(@, resource) ELSE WebAddTimer(@, NumFromInt(got.ready - now), [kind |-> "resource", resource |-> resource]).s]
 ScriptFetch(s, url, type, options, start) ==
   LET key == <<WebWriteUrl(url), type>>
       known == WebPage(s).modules
-      got == ScriptTimed(ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start), url, WebFieldOr(options, "initiator", N("script")), start)
+      got == ScriptTimed(ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start), url, WebFieldOr(options, "initiator", N("script")), start, FALSE)
       isGood == got.r # Absent /\ (IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299)
       mime == FetchMime(got.r.list)
       essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
