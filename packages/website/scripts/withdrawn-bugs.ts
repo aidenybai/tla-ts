@@ -170,6 +170,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "date-fns-half-past-noon",
   "date-fns-hindi-period-parse",
   "date-fns-hiragana-bc-script",
+  "date-fns-icelandic-countdown-days",
   "date-fns-icelandic-month-parse",
   "date-fns-indonesian-period-parse",
   "date-fns-iso-week-year-parse",
