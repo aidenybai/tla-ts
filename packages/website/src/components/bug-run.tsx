@@ -23,7 +23,7 @@ const getBugCount = (count: number) =>
 interface Catch {
   bug: BugPreview;
   points: number;
-  isGold: boolean;
+  isBig: boolean;
   order: number;
 }
 
@@ -46,7 +46,7 @@ const ResultsPanel = (props: ResultsPanelProps) => {
           </p>
           <h2
             id="bug-run-results"
-            className="mt-1 text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl"
+            className="mt-1 font-serif text-7xl leading-none tracking-tight tabular-nums sm:text-8xl"
           >
             {NUMBERS.format(results.score)}
           </h2>
@@ -59,13 +59,13 @@ const ResultsPanel = (props: ResultsPanelProps) => {
           size="lg"
           autoFocus
           onClick={props.onRestart}
-          className="h-12 rounded-full px-8 text-base font-semibold"
+          className="h-10 px-5"
         >
           Run again
         </Button>
         {results.bugs.length > 0 && (
           <div className="flex min-h-0 w-full flex-col gap-2">
-            <ul className="min-h-0 overflow-y-auto overscroll-contain rounded-2xl bg-black/45 text-sm backdrop-blur-xl">
+            <ul className="min-h-0 overflow-y-auto overscroll-contain rounded-lg border border-white/15 bg-[#0a0a0a]/90 text-sm">
               {results.bugs.map((bug, position) => (
                 <li
                   key={`${bug.slug}-${position}`}
@@ -78,7 +78,7 @@ const ResultsPanel = (props: ResultsPanelProps) => {
                   >
                     <ProjectLogo bug={bug} className="h-4 w-5" />
                     <span className="min-w-0 flex-1">
-                      <span className="font-semibold">{bug.project}</span>
+                      <span className="font-serif italic">{bug.project}</span>
                       <span className="block text-pretty wrap-anywhere text-white/75">
                         <TitleText text={bug.title} />
                       </span>
@@ -131,8 +131,8 @@ export const BugRun = (props: BugRunProps) => {
         setCombo(run.combo);
         if (run.distance > HINT_ROWS) setIsHinting(false);
       },
-      onCatch: (bug, points, isGold) =>
-        setLatest((previous) => ({ bug, points, isGold, order: (previous?.order ?? 0) + 1 })),
+      onCatch: (bug, points, isBig) =>
+        setLatest((previous) => ({ bug, points, isBig, order: (previous?.order ?? 0) + 1 })),
       onLevel: setLevel,
       onOver: (ended) => {
         endedAt.current = performance.now();
@@ -206,6 +206,10 @@ export const BugRun = (props: BugRunProps) => {
         </p>
       )}
       <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-52 bg-linear-to-b from-black/75 to-transparent"
+      />
+      <div
         className={cn(
           "pointer-events-none absolute top-0 left-0 p-5 text-white transition-opacity duration-200 sm:p-7",
           TEXT_SHADOW,
@@ -214,15 +218,21 @@ export const BugRun = (props: BugRunProps) => {
       >
         <p
           ref={scoreRef}
-          className="text-5xl leading-none font-bold tracking-tight tabular-nums sm:text-6xl"
+          className="font-serif text-5xl leading-none tracking-tight tabular-nums sm:text-6xl"
         />
         <p className="mt-2 text-sm font-medium text-white/85">Level {level}</p>
         <div ref={comboRef} className="mt-3 w-24 opacity-0">
-          <p key={combo} className="animate-pop text-3xl leading-none font-bold tabular-nums">
+          <p
+            key={combo}
+            className="origin-left animate-pop font-serif text-3xl leading-none tabular-nums"
+          >
             {combo}×
           </p>
           <span className="mt-2 block h-1 overflow-hidden rounded-full bg-black/30">
-            <span ref={comboBarRef} className="block h-full origin-left rounded-full bg-white" />
+            <span
+              ref={comboBarRef}
+              className="block h-full origin-left rounded-full bg-[#c81e14]"
+            />
           </span>
         </div>
       </div>
@@ -230,7 +240,7 @@ export const BugRun = (props: BugRunProps) => {
         <p
           key={level}
           className={cn(
-            "pointer-events-none absolute inset-x-0 top-[24%] animate-caught text-center text-6xl font-bold tracking-tight text-white sm:text-8xl",
+            "pointer-events-none absolute inset-x-0 top-[24%] animate-caught text-center font-serif text-6xl tracking-tight text-white sm:text-8xl",
             TEXT_SHADOW,
           )}
         >
@@ -265,8 +275,8 @@ export const BugRun = (props: BugRunProps) => {
           key={`points-${latest.order}`}
           aria-hidden
           className={cn(
-            "pointer-events-none absolute inset-x-0 top-[46%] animate-points text-center text-4xl font-bold tabular-nums",
-            latest.isGold ? "text-[#ffd84d]" : "text-white",
+            "pointer-events-none absolute inset-x-0 top-[46%] animate-points text-center font-serif tabular-nums text-white",
+            latest.isBig ? "text-6xl" : "text-4xl",
             TEXT_SHADOW,
           )}
         >
@@ -280,18 +290,13 @@ export const BugRun = (props: BugRunProps) => {
         {latest && !results && (
           <p
             key={latest.order}
-            className="flex w-full max-w-sm animate-card items-center gap-3.5 rounded-2xl bg-black/45 px-4 py-3 text-white backdrop-blur-xl"
+            className="flex w-full max-w-sm animate-card items-center gap-3 rounded-lg border border-white/15 bg-[#0a0a0a]/90 px-3.5 py-3 text-white"
           >
-            <span
-              className={cn(
-                "grid size-10 shrink-0 place-items-center rounded-xl",
-                latest.isGold ? "bg-[#ffbd1f] text-black" : "bg-[#ff3b30]",
-              )}
-            >
+            <span className="grid size-9 shrink-0 place-items-center rounded-md bg-[#c81e14]">
               <ProjectLogo bug={latest.bug} className="size-5" />
             </span>
             <span className="min-w-0 text-sm">
-              <span className="block truncate font-semibold">{latest.bug.project}</span>
+              <span className="block truncate font-serif italic">{latest.bug.project}</span>
               <span className="line-clamp-2 text-pretty wrap-anywhere text-white/80">
                 <TitleText text={latest.bug.title} />
               </span>
@@ -299,18 +304,19 @@ export const BugRun = (props: BugRunProps) => {
           </p>
         )}
       </div>
-      <p
+      <div
         className={cn(
-          "pointer-events-none absolute inset-x-0 top-[19%] px-5 sm:top-[12%] text-center text-base font-medium text-balance text-white transition-opacity duration-500",
-          TEXT_SHADOW,
+          "pointer-events-none absolute inset-x-0 top-[19%] flex justify-center px-5 transition-opacity duration-500 sm:top-[12%]",
           (!isHinting || results) && "opacity-0",
         )}
       >
-        <span className="pointer-coarse:hidden">Arrow keys to run, space to jump</span>
-        <span className="not-pointer-coarse:hidden">Drag to run, tap to jump</span>
-        <br />
-        The walls are floors too
-      </p>
+        <p className="rounded-lg border border-white/15 bg-[#0a0a0a]/90 px-4 py-2.5 text-center text-sm text-white">
+          <span className="pointer-coarse:hidden">Arrow keys to run, space to jump</span>
+          <span className="not-pointer-coarse:hidden">Drag to run, tap to jump</span>
+          <br />
+          The walls are floors too
+        </p>
+      </div>
       {results && <ResultsPanel results={results} onRestart={restart} />}
     </dialog>
   );

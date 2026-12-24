@@ -23,7 +23,7 @@ export const LEVEL_ROWS = 200;
 const JUNCTION_ROWS = 8;
 const TAPER_ROWS = 12;
 const BOUNCE_ROOM = 60;
-const GOLD_EVERY = 7;
+const BIG_EVERY = 7;
 
 export type RunEvent =
   | "jump"
@@ -72,7 +72,7 @@ interface Row {
   boosts: number;
 }
 
-export type ItemKind = "bug" | "gold" | "pip" | "shield";
+export type ItemKind = "bug" | "big" | "pip" | "shield";
 
 export interface Item {
   kind: ItemKind;
@@ -166,7 +166,7 @@ const addRow = (track: Track, tiles: number, pads = 0, boosts = 0) =>
   track.rows.push({ tiles, pads, boosts });
 
 const addItem = (track: Track, kind: ItemKind, row: number, cell: number, height: number) => {
-  const isBug = kind === "bug" || kind === "gold";
+  const isBug = kind === "bug" || kind === "big";
   track.items.push({
     kind,
     row,
@@ -179,13 +179,7 @@ const addItem = (track: Track, kind: ItemKind, row: number, cell: number, height
 };
 
 const addBug = (track: Track, row: number, cell: number, height: number) =>
-  addItem(
-    track,
-    track.bugCount % GOLD_EVERY === GOLD_EVERY - 1 ? "gold" : "bug",
-    row,
-    cell,
-    height,
-  );
+  addItem(track, track.bugCount % BIG_EVERY === BIG_EVERY - 1 ? "big" : "bug", row, cell, height);
 
 const addBounce = (track: Track, random: () => number) => {
   const start = track.rows.length;
@@ -393,7 +387,7 @@ const takeItems = (run: Run) => {
     }
     run.combo = run.comboLeft > 0 ? Math.min(MAX_COMBO, run.combo + 1) : 1;
     run.comboLeft = COMBO_SECONDS;
-    run.score += (item.kind === "gold" ? 100 : 20) * run.combo;
+    run.score += (item.kind === "big" ? 100 : 20) * run.combo;
     run.taken.push(item);
     run.events.push("catch");
   }

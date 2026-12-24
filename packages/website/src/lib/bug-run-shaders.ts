@@ -76,24 +76,24 @@ void main() {
   vec2 inset = (0.5 - abs(spot - 0.5)) * span;
   float gap = min(inset.x, inset.y);
   float soft = max(fwidth(gap), 0.0001);
-  float rim = (1.0 - smoothstep(0.035, 0.035 + soft * 1.5, gap)) * min(1.0, 0.06 / soft);
+  float rim = (1.0 - smoothstep(0.018, 0.018 + soft * 1.5, gap)) * min(1.0, 0.045 / soft);
 
   float light = 0.74 + 0.3 * dot(normal, above) + 0.12 * normal.z;
   vec3 base = tone.rgb * light;
-  base = mix(base, tone.rgb * light * 1.45 + horizon * 0.08, rim * 0.7);
+  base = mix(base, tone.rgb * light * 1.15 + 0.3, rim * 0.85);
   base *= 1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.3, gap)) * (1.0 - rim) * (1.0 - isRound);
 
   vec3 bounce = reflect(-view, normal);
   float toward = max(0.0, dot(bounce, normalize(vec3(0.0, 0.08, -1.0))));
   float graze = pow(1.0 - max(0.0, dot(normal, view)), 3.0);
-  base += horizon * pow(toward, 7.0) * (0.1 + 0.5 * graze) * (1.0 - 0.6 * isRound);
+  base += horizon * pow(toward, 7.0) * (0.04 + 0.3 * graze) * (1.0 - 0.6 * isRound);
   base += mix(top, horizon, 0.6) * graze * 0.45 * isRound;
   base += vec3(1.0) * pow(max(0.0, dot(normalize(view + above), normal)), 42.0) * 0.35 * isRound;
 
   for (int index = 0; index < ${MAX_LIGHTS}; index++) {
     vec3 toLight = lights[index].xyz - surface;
     float reach = length(toLight);
-    base += vec3(1.0, 0.22, 0.16) * lights[index].w * (1.0 - isRound)
+    base += vec3(0.9, 0.1, 0.06) * lights[index].w * (1.0 - isRound)
       * max(0.0, dot(normal, toLight / max(reach, 0.001))) / (1.0 + 2.6 * reach * reach);
   }
   vec3 below = surface - shade.xyz;
@@ -143,7 +143,6 @@ uniform vec3 above;
 uniform vec3 aim;
 uniform vec3 horizon;
 uniform vec3 top;
-uniform vec3 accent;
 uniform float time;
 in vec2 spot;
 out vec4 color;
@@ -154,9 +153,7 @@ void main() {
   float near = acos(clamp(dot(look, normalize(aim)), -1.0, 1.0));
   vec2 sheet = look.xy / (1.05 - look.z);
   float cloud = getCloud(sheet * 5.0 + time * 0.02);
-  vec3 value = mix(horizon, top, smoothstep(0.02, 1.0, near + (cloud - 0.5) * 0.55));
-  value = mix(value, accent, 0.28 * smoothstep(0.55, 0.85, cloud) * smoothstep(0.15, 0.9, near));
-  value += vec3(1.0, 0.96, 0.9) * (0.5 * exp(-near * 16.0) + 0.12 * exp(-near * 4.0));
+  vec3 value = mix(horizon, top, smoothstep(0.02, 1.0, near + (cloud - 0.5) * 0.2));
   vec2 grid = sheet * 90.0;
   float star = getNoise(floor(grid));
   float size = length(fract(grid) - 0.5);
@@ -189,7 +186,6 @@ precision highp float;
 uniform sampler2D picture;
 uniform sampler2D glow;
 uniform float speed;
-uniform float punch;
 uniform float dim;
 uniform float time;
 in vec2 spot;
@@ -199,16 +195,13 @@ void main() {
   vec2 middle = spot - 0.5;
   float edge = dot(middle, middle);
   float jitter = getNoise(gl_FragCoord.xy + fract(time) * 61.0);
-  vec2 split = middle * edge * (0.004 + 0.035 * punch + 0.012 * speed);
   vec3 total = vec3(0.0);
   for (int index = 0; index < 8; index++) {
     vec2 at = spot - middle * edge * speed * 0.32 * (float(index) + jitter) / 8.0;
-    total.r += texture(picture, at - split).r;
-    total.g += texture(picture, at).g;
-    total.b += texture(picture, at + split).b;
+    total += texture(picture, at).rgb;
   }
   vec3 value = total / 8.0;
-  value += texture(glow, spot).rgb * 0.42;
+  value += texture(glow, spot).rgb * 0.12;
   float gray = dot(value, vec3(0.3, 0.59, 0.11));
   value = max(vec3(0.0), mix(vec3(gray), value, 1.12));
   value = mix(value, value * value * (3.0 - 2.0 * value), step(max(value.r, max(value.g, value.b)), 1.0) * 0.25);

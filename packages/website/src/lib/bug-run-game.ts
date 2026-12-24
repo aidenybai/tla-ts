@@ -9,7 +9,7 @@ import type { BugPreview } from "./site-data";
 
 const FOUND_KEY = "bug-run-found";
 const BEST_KEY = "bug-run-best";
-const GOLD_STARS = 20_000;
+const BIG_STARS = 20_000;
 const STEP_SECONDS = 1 / 120;
 const MAX_FRAME_SECONDS = 0.05;
 const OVER_LIGHT = 0.42;
@@ -27,7 +27,7 @@ export interface RunResults {
 
 interface GameEvents {
   onFrame: (run: Run) => void;
-  onCatch: (bug: BugPreview, points: number, isGold: boolean) => void;
+  onCatch: (bug: BugPreview, points: number, isBig: boolean) => void;
   onLevel: (level: number) => void;
   onOver: (results: RunResults) => void;
 }
@@ -38,7 +38,7 @@ const getQueues = (found: Set<string>) => {
   const bugs = previews
     .map((bug, index) => ({ bug, index, rank: Math.random() - Number(found.has(bug.slug)) }))
     .toSorted((first, second) => second.rank - first.rank);
-  return Map.groupBy(bugs, (entry) => (entry.bug.stars >= GOLD_STARS ? "gold" : "bug"));
+  return Map.groupBy(bugs, (entry) => (entry.bug.stars >= BIG_STARS ? "big" : "bug"));
 };
 
 export const createBugRunGame = (
@@ -87,12 +87,12 @@ export const createBugRunGame = (
   };
 
   const catchBug = () => {
-    const isGold = run.taken.at(-1)?.kind === "gold";
-    const queue = queues.get(isGold ? "gold" : "bug") ?? [];
+    const isBig = run.taken.at(-1)?.kind === "big";
+    const queue = queues.get(isBig ? "big" : "bug") ?? [];
     const entry = queue[caught.length % queue.length];
     lit.add(entry.index);
     caught = [...caught, entry.bug];
-    events.onCatch(entry.bug, (isGold ? 100 : 20) * run.combo, isGold);
+    events.onCatch(entry.bug, (isBig ? 100 : 20) * run.combo, isBig);
   };
 
   const drawFrame = (now: number) => {

@@ -8,6 +8,8 @@ export interface Palette {
   tile: Color;
   otherTile: Color;
   accent: Color;
+  /** The color of the robot, which stands out from the tiles. */
+  body: Color;
 }
 
 const getColor = (hex: string): Color => {
@@ -21,14 +23,15 @@ const getPalette = (hexes: string[]): Palette => ({
   tile: getColor(hexes[2]),
   otherTile: getColor(hexes[3]),
   accent: getColor(hexes[4]),
+  body: getColor(hexes[5]),
 });
 
 const PALETTES = [
-  getPalette(["#170b3b", "#ff8a5c", "#5b4be6", "#a63fc4", "#ffd84d"]),
-  getPalette(["#03193d", "#5fe8c0", "#10a3b5", "#2a56c9", "#fff36b"]),
-  getPalette(["#1a1060", "#ffb48f", "#4a9bf5", "#7a6cf0", "#fff27a"]),
-  getPalette(["#0a2440", "#e6f06a", "#26ad6a", "#0f8296", "#ff8df0"]),
-  getPalette(["#08060f", "#3fd6a4", "#3a3a55", "#252538", "#ff5fd0"]),
+  getPalette(["#000000", "#34343a", "#e4e4e6", "#d2d2d6", "#1a1a1c", "#1c1c1f"]),
+  getPalette(["#000000", "#2c2c32", "#36363b", "#2a2a2f", "#f4f4f4", "#f4f4f4"]),
+  getPalette(["#050000", "#6a130d", "#ececee", "#dadade", "#1a1a1c", "#1c1c1f"]),
+  getPalette(["#000000", "#b9b9c0", "#1b1b1e", "#141416", "#f4f4f4", "#f4f4f4"]),
+  getPalette(["#050000", "#5c0f0a", "#1d1a1b", "#151213", "#f4f4f4", "#f4f4f4"]),
 ];
 
 export const getTilePalette = (row: number) => PALETTES[getLevel(row) % PALETTES.length];
@@ -49,5 +52,6 @@ export const getSkyPalette = (distance: number): Palette => {
     tile: mixColors(from.tile, next.tile, share),
     otherTile: mixColors(from.otherTile, next.otherTile, share),
     accent: mixColors(from.accent, next.accent, share),
+    body: getTilePalette(distance).body,
   };
 };

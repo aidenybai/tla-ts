@@ -59,11 +59,9 @@ export interface Shot {
   bend: [number, number];
   horizon: Color;
   top: Color;
-  accent: Color;
   /** The runner's feet, for its shadow, and how dark that is. */
   shade: Light;
   speed: number;
-  punch: number;
   dim: number;
   time: number;
 }
@@ -318,7 +316,6 @@ export const createRunRenderer = (canvas: HTMLCanvasElement) => {
       context.uniform3f(sky.locate("aim"), shot.bend[0] * SKY_AHEAD, shot.bend[1] * SKY_AHEAD, -1);
       context.uniform3f(sky.locate("horizon"), ...shot.horizon);
       context.uniform3f(sky.locate("top"), ...shot.top);
-      context.uniform3f(sky.locate("accent"), ...shot.accent);
       context.uniform1f(sky.locate("time"), shot.time);
       context.drawArrays(context.TRIANGLES, 0, 6);
 
@@ -373,7 +370,6 @@ export const createRunRenderer = (canvas: HTMLCanvasElement) => {
       context.activeTexture(context.TEXTURE0);
       context.bindTexture(context.TEXTURE_2D, picture.texture);
       context.uniform1f(finish.locate("speed"), shot.speed);
-      context.uniform1f(finish.locate("punch"), shot.punch);
       context.uniform1f(finish.locate("dim"), shot.dim);
       context.uniform1f(finish.locate("time"), shot.time);
       drawScreen(null);

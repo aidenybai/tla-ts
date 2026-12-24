@@ -1,7 +1,7 @@
 import { edges, places } from "./bug-map";
 import { getRadius, getShape, getStep, type Item, type Run } from "./bug-run";
 import { getItemParts, getRunnerParts, type Part } from "./bug-run-models";
-import { getSkyPalette, getTilePalette, mixColors, type Palette } from "./bug-run-palettes";
+import { getSkyPalette, getTilePalette, mixColors } from "./bug-run-palettes";
 import type { Color, Quaternion, RunRenderer } from "./bug-run-renderer";
 import { add, blend, clamp, cross, scaled, smooth, vec, type Vec3 } from "./sandbox-figure";
 
@@ -18,11 +18,11 @@ const MAP_BEHIND = 40;
 const MAP_WIDTH = 60;
 const MAP_CLEARANCE = 17;
 const MAX_LINK = 45;
+const LINK_CLEARANCE = 9;
 const SPARK_SECONDS = 0.75;
 const SCARF_PIECES = 9;
 const SCARF_SPACING = 0.19;
-const RED: Color = [1, 0.2, 0.17];
-const GOLD: Color = [1, 0.74, 0.12];
+const RED: Color = [0.8, 0.08, 0.06];
 const WHITE: Color = [1, 1, 1];
 const LEVEL: Quaternion = [0, 0, 0, 1];
 
@@ -98,7 +98,14 @@ for (const [order, star] of places
 const links = edges.flatMap((edge) => {
   const way = add(stars[edge.to], scaled(stars[edge.from], -1));
   const length = Math.hypot(way.x, way.y, way.z);
-  return length > MAX_LINK
+  const from = stars[edge.from];
+  const nearest = clamp(
+    -(from.x * way.x + from.y * way.y) / Math.max(0.01, way.x ** 2 + way.y ** 2),
+    0,
+    1,
+  );
+  const clearance = Math.hypot(from.x + way.x * nearest, from.y + way.y * nearest);
+  return length > MAX_LINK || clearance < LINK_CLEARANCE
     ? []
     : [
         {
@@ -175,8 +182,8 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
             rollBy(angle + (1 - built) * (shade - 0.5) * 3),
             pitchBy((1 - built) * 1.5),
           ),
-          color: isLit ? palette.accent : lighten(base, shade * 0.1 + ((row + cell) % 2) * 0.05),
-          glow: isLit ? 0.55 + 0.35 * beat : 0,
+          color: isLit ? palette.accent : lighten(base, shade * 0.06),
+          glow: isLit ? 0.4 + 0.3 * beat : 0,
           round: 0,
         });
         if (!isBoost) continue;
@@ -190,7 +197,7 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
             ),
             size: vec(0.13, 0.05, 0.5),
             turn: multiply(rollBy(angle), yawBy(hand * 0.8)),
-            color: WHITE,
+            color: palette.tile,
             glow: 1,
             round: 0,
           });
@@ -198,15 +205,11 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
     }
   };
 
-  const drawSky = (run: Run, found: Set<number>, palette: Palette) => {
+  const drawSky = (run: Run, found: Set<number>) => {
     const getAhead = (depth: number) =>
       (((-depth - run.distance * 0.75) % MAP_LENGTH) + MAP_LENGTH) % MAP_LENGTH;
-    const starColor = lighten(palette.horizon, 0.35);
-    const lineColor: Color = [
-      blend(palette.top[0], palette.horizon[0], 0.55),
-      blend(palette.top[1], palette.horizon[1], 0.55),
-      blend(palette.top[2], palette.horizon[2], 0.55),
-    ];
+    const starColor: Color = [0.52, 0.52, 0.56];
+    const lineColor: Color = [0.24, 0.24, 0.27];
     const getFade = (ahead: number) => 1 - smooth(MAP_LENGTH * 0.5, MAP_LENGTH * 0.95, ahead);
     for (const [index, star] of stars.entries()) {
       const ahead = getAhead(star.z);
@@ -226,7 +229,7 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
       const fade = getFade(ahead);
       renderer.addBlock({
         center: vec(link.middle.x, link.middle.y, MAP_BEHIND - run.distance - ahead),
-        size: vec(0.07 * fade, 0.07 * fade, link.length),
+        size: vec(0.05 * fade, 0.05 * fade, link.length),
         turn: link.turn,
         color: lineColor,
         glow: 1,
@@ -235,10 +238,10 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
     }
   };
 
-  const drawItem = (run: Run, item: Item, accent: Color) => {
+  const drawItem = (run: Run, item: Item, body: Color) => {
     const radius = getRadius(getShape(item.row));
     const isFlying = item.height > 1;
-    const isBug = item.kind === "bug" || item.kind === "gold";
+    const isBug = item.kind === "bug" || item.kind === "big";
     const hop = isBug ? 0 : Math.sin(clock * 4 + item.row) * 0.07;
     const spot = getSpot(item.angle, item.across, item.height + hop - radius, item.row + 0.5);
     const facing = isBug
@@ -246,10 +249,10 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
       : clock * (item.kind === "pip" ? 3 : 1.8);
     const grown = smooth(0, 1, clamp((BUILT_ROWS + 12 - item.row + run.distance) / 10, 0, 1));
     drawParts(
-      getItemParts(item.kind, clock + item.order, isFlying, accent),
+      getItemParts(item.kind, clock + item.order, isFlying, body),
       spot,
       multiply(rollBy(item.angle), yawBy(facing)),
-      grown * (item.kind === "gold" ? 1.35 : 1.12),
+      grown * (item.kind === "big" ? 1.75 : 1.12),
     );
     if (isBug) renderer.addLight({ spot: add(spot, getSpot(item.angle, 0, 0.6, 0)), power: 0.5 });
   };
@@ -275,7 +278,7 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
         turn: multiply(rollBy(tilt), pitchBy(Math.cos(clock * 13 - piece * 0.85) * 0.5 * share)),
         color: accent,
         glow: 0.25,
-        round: 0.03,
+        round: 0.02,
       });
     }
     renderer.addBlock({
@@ -336,13 +339,13 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
       trail = [];
     },
     react: (run: Run) => {
-      const accent = getTilePalette(run.distance).accent;
+      const accent = getTilePalette(run.distance).body;
       for (const event of run.events) {
         if (event === "catch") {
-          const isGold = run.taken.at(-1)?.kind === "gold";
-          punch = isGold ? 1.3 : 0.8;
-          shake = isGold ? 0.7 : 0.35;
-          burst(run, { color: isGold ? GOLD : RED, count: isGold ? 46 : 26, power: 11 });
+          const isBig = run.taken.at(-1)?.kind === "big";
+          punch = isBig ? 1.3 : 0.8;
+          shake = isBig ? 0.7 : 0.35;
+          burst(run, { color: RED, count: isBig ? 46 : 26, power: 11 });
         }
         if (event === "pip") burst(run, { color: accent, count: 4, power: 5 });
         if (event === "land") {
@@ -375,11 +378,11 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
       const intro = smooth(INTRO_HOLD, INTRO_SECONDS, clock);
 
       drawTrack(run, intro < 1 ? INTRO_BEHIND_ROWS : BEHIND_ROWS);
-      drawSky(run, found, palette);
+      drawSky(run, found);
       for (const item of run.track.items) {
         const ahead = item.row - run.distance;
         if (!item.isTaken && ahead > -BEHIND_ROWS && ahead < BUILT_ROWS + 12)
-          drawItem(run, item, getTilePalette(item.row).accent);
+          drawItem(run, item, getTilePalette(item.row).body);
       }
 
       const tumble =
@@ -395,7 +398,7 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
           climb: run.climb,
           steer: run.drift / 7,
           time: clock,
-          accent: palette.accent,
+          body: palette.body,
         }).map((part) => ({
           ...part,
           spot: vec(
@@ -460,10 +463,8 @@ export const createRunView = (renderer: RunRenderer, isReduced: boolean) => {
         ],
         horizon: palette.horizon,
         top: palette.top,
-        accent: palette.accent,
         shade: { spot: body, power: run.status === "running" ? 1 : 0 },
-        speed: isReduced ? 0 : 0.25 + fast * 0.4 + rush * 1.3,
-        punch: isReduced ? 0 : punch,
+        speed: isReduced ? 0 : 0.08 + fast * 0.2 + rush * 0.9,
         dim,
         time: clock,
       });
