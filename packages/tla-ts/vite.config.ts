@@ -100,6 +100,7 @@ export default defineConfig({
   ],
   test: {
     globalSetup: ["./tests/setup/build.ts"],
+    maxWorkers: 6,
     passWithNoTests: true,
     projects: [
       {
