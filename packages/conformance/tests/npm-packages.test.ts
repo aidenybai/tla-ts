@@ -77,27 +77,35 @@ describe.concurrent("npm packages", () => {
   });
 
   it.each([
-    ["date-fns-units.ts", 25],
-    ["immer-stock.ts", 25],
-    ["lodash-clamp.ts", 22],
-    ["zod-order.ts", 19],
-    ["zustand-ledger.ts", 25],
-    ["zustand-volume.ts", 19],
+    ["date-fns-units.ts", 49],
+    ["immer-stock.ts", 58],
+    ["lodash-clamp.ts", 39],
+    ["zod-order.ts", 30],
+    ["zustand-ledger.ts", 58],
+    ["zustand-volume.ts", 31],
   ])("proves every obligation of %s", async (file, obligations) => {
     expect(await proveNpmFile(file)).toContain(`[INFO]: All ${obligations} obligations proved.\n`);
   });
 
   it.each([
-    ["date-fns-lost-months.ts", "addMonths(1)", "isEveryMonthKept()"],
-    ["lodash-swapped-range.ts", "moveEnd(-5)", "isEveryMemberPositive(-3)"],
-  ])("leaves the step that breaks %s unproved, as Node does", async (file, step, invariant) => {
-    const transcript = await proveNpmFile(file);
-    expect(transcript).toContain("[ERROR]: 1/16 obligations failed.\n");
-    expect(transcript).toMatch(/<2>1\s+PROVE {2}Inv'/);
-    expect(
-      runInNode(
-        `import * as model from "./${file}"; console.log(model.${invariant}); model.${step}; console.log(model.${invariant});`,
-      ),
-    ).toBe("true\nfalse\n");
-  });
+    ["date-fns-lost-months.ts", "addMonths(1)", "isEveryMonthKept()", "isEveryMonthKept'"],
+    [
+      "lodash-swapped-range.ts",
+      "moveEnd(-5)",
+      "isEveryMemberPositive(-3)",
+      "(\\A value \\in Int : isEveryMemberPositive(value))'",
+    ],
+  ])(
+    "leaves the step that breaks %s unproved, as Node does",
+    async (file, step, invariant, goal) => {
+      const transcript = await proveNpmFile(file);
+      expect(transcript).toContain("[ERROR]: 1/22 obligations failed.\n");
+      expect(transcript).toContain(`PROVE  ${goal}\n`);
+      expect(
+        runInNode(
+          `import * as model from "./${file}"; console.log(model.${invariant}); model.${step}; console.log(model.${invariant});`,
+        ),
+      ).toBe("true\nfalse\n");
+    },
+  );
 });
