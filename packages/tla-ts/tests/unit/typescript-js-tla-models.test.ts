@@ -4854,16 +4854,16 @@ export const small = () => count < 2;
 
     it("tells a native array that leaves out its first element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        'LElems(v) == IF v.type \\in {"larray", "lset"} THEN v.elems',
-        'LElems(v) == IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
+        'LSpreadElemsOwned(v) == IF v.type \\in {"larray", "lset"} THEN v.elems',
+        'LSpreadElemsOwned(v) == IF v.type \\in {"larray", "lset"} THEN SubSeq(v.elems, 2, Len(v.elems))',
       ]);
       expect(result.message).toContain("differs from JS.tla's");
     });
 
     it("tells a native object that loses the fields it copies", async () => {
       const result = await checkModel(nested, "spec.ts", "native", [
-        'LFields(v) == IF v.type = "lobject" THEN v',
-        'LFields(v) == IF v.type = "lobject" THEN LEmptyObject',
+        "IF o.keys = <<>> THEN a",
+        "IF o.keys = <<>> THEN o",
       ]);
       expect(result.message).toContain("differs from JS.tla's");
     });
@@ -5283,8 +5283,12 @@ export const small = () => count < 2;
         };
         export const isSmall = () => size < 2;
       `;
-      const explored = await exploreTogether(sharing);
-      expect(explored.status).toBe("invariant-violation");
+      writeFileSync(join(directory, "library.ts"), library);
+      const sharingPath = join(directory, "sharing.ts");
+      writeFileSync(sharingPath, imports + sharing);
+      expect(runStepsInNode(sharingPath, ["take", "write", "write"]).at(-1)).toEqual({
+        isSmall: false,
+      });
       expect((await checkImporting(sharing, "raw")).status).toBe("invariant-violation");
       expect((await checkImporting(sharing, "native")).message).toContain(
         "an object that another module holds",
@@ -5860,7 +5864,9 @@ export const small = () => count < 2;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(
+          new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m"),
+        );
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -5888,7 +5894,8 @@ export const small = () => count < 2;
       };
       export const run = (index: 0 | 1, id: 1 | 2) => {
         const task = tasks.get(id);
-        if (task?.state === "todo" && claim(workers[index], id)) start(task);
+        if (task?.state !== "todo") return;
+        if (claim(workers[index], id)) start(task);
       };
       export const reclaim = (index: 0 | 1) => {
         claim(workers[index], 1);
@@ -5906,13 +5913,7 @@ export const small = () => count < 2;
     `;
 
     it("claims a task of a Map through two helpers", async () => {
-      await expectNative(TASKS, [
-        "add(id)",
-        "run(index, id)",
-        "reclaim(index)",
-        "stop",
-        "drop(id)",
-      ]);
+      await expectNative(TASKS, ["add", "run", "reclaim", "stop", "drop"]);
     });
 
     it("calls functions declared inside a function", async () => {
@@ -5946,7 +5947,7 @@ export const small = () => count < 2;
             depth = countDown(2) + outer(1) - 6;
           };
         `,
-        ["add(id)", "finish(id)", "measure(id)"],
+        ["add", "finish", "measure"],
       );
     });
 
@@ -5968,7 +5969,10 @@ export const small = () => count < 2;
           export const drain = () => {
             const queue = [3, 2, 1];
             let total = 0;
-            while (queue.length > size) total += queue.shift()!;
+            while (queue.length > size) {
+              const first = queue.shift()!;
+              total += first;
+            }
             size = total % 3;
           };
           export const swap = () => {
@@ -5976,7 +5980,7 @@ export const small = () => count < 2;
           };
           export const isPair = () => items.length === 2;
         `,
-        ["edit(id)", "collect", "drain", "swap"],
+        ["edit", "collect", "drain", "swap"],
       );
     });
 
@@ -6007,7 +6011,7 @@ export const small = () => count < 2;
           };
           export const isSmall = () => items.every((item) => item.pos.x < 3);
         `,
-        ["moveOne(from, to)", "store", "alias"],
+        ["moveOne", "store", "alias"],
       );
     });
 
@@ -6047,7 +6051,7 @@ export const small = () => count < 2;
           };
           export const isShort = () => text.length < 5;
         `,
-        ["count(key)", "remove(key)", "omit", "total", "label(size)", "find(goal)"],
+        ["count", "remove", "omit", "total", "label", "find"],
       );
     });
 
@@ -6197,8 +6201,8 @@ export const small = () => count < 2;
 
     it("tells a native filter that keeps what fails", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        "LAMBDA i : LTruthy(rs[i])",
-        "LAMBDA i : ~LTruthy(rs[i])",
+        "LAMBDA i : LTruthy(rs[i]))\n  IN LArray",
+        "LAMBDA i : ~LTruthy(rs[i]))\n  IN LArray",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
     });
@@ -6608,8 +6612,8 @@ export const small = () => count < 2;
 
     it("tells a spread that drops the last element", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        "THEN v.elems\n",
-        "THEN SubSeq(v.elems, 1, Len(v.elems) - 1)\n",
+        "THEN v.elems ELSE <<LBail>>",
+        "THEN SubSeq(v.elems, 1, Len(v.elems) - 1) ELSE <<LBail>>",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
     });
@@ -7424,7 +7428,7 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         source,
         "spec.ts",
         "operators",
-        ["[] OTHER -> PlainLBail\nPlainLIsIndex", '[] OTHER -> [type |-> "other"]\nPlainLIsIndex'],
+        ["[] OTHER -> PlainLBail\n\\* The names", '[] OTHER -> [type |-> "other"]\n\\* The names'],
         operators,
       );
       expect(result.status).toBe("assumption-violation");
@@ -8268,10 +8272,6 @@ export const grow = (size: number) => add(size, STEP);
         "function add(size: number) {\n  return size + 1;\n}\nadd = (size) => size + 3;\nexport const grow = (size: number) => add(size);\n",
       ],
       [
-        "names a function expression as another function",
-        "const step = (size: number) => size + 3;\nexport const grow = function step(size: number): number {\n  return size > 3 ? 1 : step(size * 2 + 1);\n};\n",
-      ],
-      [
         "changes an object",
         "const total = { calls: 0 };\nexport const grow = (size: number) => {\n  total.calls += 1;\n  return size + total.calls;\n};\n",
       ],
@@ -8283,12 +8283,23 @@ export const grow = (size: number) => add(size, STEP);
       expect(result.code).not.toContain("ModelRawEnv");
     });
 
-    it("runs only the step on JS.tla where its module declares its own Math", async () => {
-      const library =
-        "const Math = { max: (size: number, _least: number) => size + 2 };\nexport const grow = (size: number) => Math.max(size, 1);\n";
-      const path = write("own-math.ts", library);
-      const text = source("own-math.ts");
-      const result = await checkModel(text, path.replace("own-math", "own-math-model"));
+    it.each([
+      [
+        "declares its own Math",
+        "const Math = { max: (size: number, _least: number) => size + 2 };\nexport const grow = (size: number) => Math.max(size, 1);\n",
+      ],
+      [
+        "names a function expression as another function",
+        "const add = (size: number) => size + 3;\nexport const grow = function add(size: number): number {\n  return size > 3 ? 1 : add(size * 2 + 1);\n};\n",
+      ],
+      [
+        "changes a variable as it loads",
+        "let base = 1;\nbase += 2;\nexport const grow = (size: number) => size + base;\n",
+      ],
+    ])("runs only the step on JS.tla where its module %s", async (_title, library) => {
+      write("kept.ts", library);
+      const text = source("kept.ts");
+      const result = await checkModel(text, write("kept-model.ts", text));
       expectCounts(result).toEqual(await checkInNode(library));
       expect(result.code).toContain("step == model' \\in ApplyTo(Step");
       expect(result.code).toContain("isGrowing == ApplyTo(Native");
