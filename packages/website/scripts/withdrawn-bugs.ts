@@ -359,6 +359,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "fflate-gzip-trailer",
   "file-entry-cache",
   "filesize",
+  "finlytic-effective-rate-exceeded-continuous-compounding",
   "flat-cache",
   "flat-unflatten-numeric-key",
   "flatted",
