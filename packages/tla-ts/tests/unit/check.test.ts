@@ -22096,6 +22096,62 @@ Next == /\\ x = 0
   );
 
   it.each([
+    [
+      "[y |-> y]",
+      [
+        "line 4, col 18 to line 4, col 40 of module M: 2",
+        "|line 4, col 22 to line 4, col 40 of module M: 2",
+        "||line 4, col 28 to line 4, col 40 of module M: 2:38",
+        "|||line 4, col 35 to line 4, col 40 of module M: 2",
+      ],
+    ],
+    [
+      "[text |-> ToString(y)]",
+      [
+        "line 4, col 18 to line 4, col 40 of module M: 2",
+        "|line 4, col 22 to line 4, col 40 of module M: 2",
+        "||line 4, col 28 to line 4, col 40 of module M: 2:76",
+        "|||line 4, col 35 to line 4, col 40 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges a lazy set for the ALIAS %s of a liveness trace, then once for the property and the trace, as TLC's LiveWorker#printTrace orders them",
+    async (alias, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = UNION SUBSET {1, 2}\nNext == x' = 1 - x /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>> /\\ WF_x(Next)\nLive == []<><<y' # y>>_<<x, y>>\nView == x\nAl == ${alias}\n====`,
+        "SPECIFICATION Spec\nVIEW View\nALIAS Al\nPROPERTY Live\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "WF_<<x, y>>(x' > x)",
+      [
+        "line 4, col 18 to line 4, col 29 of module M: 1",
+        "|line 4, col 22 to line 4, col 29 of module M: 1:2",
+      ],
+    ],
+    [
+      "WF_x(y' # y)",
+      [
+        "line 4, col 18 to line 4, col 29 of module M: 1",
+        "|line 4, col 22 to line 4, col 29 of module M: 1:2",
+      ],
+    ],
+  ])(
+    "charges a tuple for its comparison with a set once when the liveness check of %s fails, as TLC's rerun for a call stack reuses the successors",
+    async (property, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = <<1, 2>>\nNext == x' = x /\\ y' = {1, 2}\nSpec == Init /\\ [][Next]_<<x, y>>\nLive == ${property}\nView == x\n====`,
+        "SPECIFICATION Spec\nVIEW View\nPROPERTY Live\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
     ["LET v == {2, 1, 2} IN ((v \\cup v) \\cap {w \\in Nat : PrintT(w)}) # {}", "212"],
     ["LET v == {2, 1, 2} IN ((v \\cup v) \\ {w \\in Nat : PrintT(w)}) = {}", "212"],
     ["LET v == {2, 1} IN ((v \\cup v) \\cap {w \\in Nat : PrintT(w)}) # {}", "21"],

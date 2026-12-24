@@ -41,6 +41,7 @@ interface TraceOptions {
   isSuccessorWritten?: boolean;
   isSearchPath?: boolean;
   specAction?: SpecAction;
+  onAliased?: () => OutputLine[];
 }
 
 interface RebuiltState {
@@ -673,7 +674,8 @@ export const createTraceBuilder = (context: TraceContext) => {
           );
     const aliases = inTurnAliases ?? getAliases();
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
-    // TLC's LiveWorker#printTrace rebuilds the lasso and evaluates each ALIAS before it prints the first state.
+    // TLC's LiveWorker#printTrace rebuilds the lasso, evaluates each ALIAS and finds the violated properties before it prints the first state.
+    const aliasedOutput = (isLasso && traceOptions.onAliased?.()) || [];
     const lassoOutputs = isLasso
       ? printed.map((_step, position) => [
           ...printState(position, aliases[position]?.result).lines,
@@ -782,6 +784,7 @@ export const createTraceBuilder = (context: TraceContext) => {
             .slice(loopPosition + 1)
             .flatMap((lines, offset) => [lines, getAliasOutput(loopPosition + offset)]),
           getAliasOutput(last),
+          aliasedOutput,
         ].flat()
       : rebuilt > 0
         ? [initialOutput, ...outputs.slice(1, rebuilt), prefix.seedOutput].flat()
