@@ -76,6 +76,7 @@ jobs:
     steps: &package-checks
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
@@ -101,6 +102,8 @@ jobs:
         run: pnpm run typecheck
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run check
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        run: git update-ref refs/remotes/origin/main HEAD^1 && pnpm run lint:changed
       - name: JS.tla matches its parts
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun packages/tla-ts/scripts/build-ecmascript.ts && git diff --exit-code -- packages/tla-ts/ecmascript
