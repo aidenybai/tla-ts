@@ -5381,6 +5381,43 @@ export const small = () => count < 2;
     });
   });
 
+  describe("converts values natively, as Node converts them", () => {
+    const source = `
+      let best = 0;
+      let label = "";
+      let isBig = false;
+      const values: number[] = [];
+      export const add = (value: 0 | 3 | -2) => {
+        if (values.length < 2) values.push(value);
+      };
+      export const rank = () => {
+        let least = Infinity;
+        for (const value of values) if (value < least) least = value;
+        best = least === Infinity ? NaN : Number(least);
+        label = String(best) + String(values.length > 1) + String(-0) + String(null) + String("s");
+        isBig = Boolean(best) && !Boolean("");
+      };
+      export const isShort = () => label.length < 20;
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LTemplate(<<");
+      expectCounts(result).toEqual(counts);
+    });
+
+    it.each([
+      ["a string that adds a separator", "Str(ConcatMap(parts, PrimitiveToUnits))", "Str(<<44>> \\o ConcatMap(parts, PrimitiveToUnits))"],
+      ["a number turned round", "LPlus(v) == IF LNumber(v) THEN v", "LPlus(v) == IF LNumber(v) THEN Num(NumUnaryMinus(v.value))"],
+    ])("tells %s", async (_name, from, to) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+  });
+
   describe("lowers a model whose starting values come from its functions, as Node starts it", () => {
     it("starts from the board that a function makes and from what another variable holds", async () => {
       const source = `

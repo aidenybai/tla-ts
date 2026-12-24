@@ -18,7 +18,7 @@ import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./low
 import { getClockRuns } from "./clock";
 import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
-import { isImportingState } from "./native-units";
+import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
@@ -2136,7 +2136,7 @@ const planModel = (
     isRenamed ||
     isDriven ||
     today.prevConstBindings.length > 0 ||
-    (isModule && isImportingState(file, system))
+    (isModule && createNativeUnits(file, system).isChangingImport())
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {

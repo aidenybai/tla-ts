@@ -175,6 +175,18 @@ const OBJECT_FUNCTIONS = new Map([
   ["entries", { operator: "LObjectEntries", isFresh: false }],
 ]);
 
+const GLOBAL_VALUES = new Map([
+  ["undefined", "Undefined"],
+  ["NaN", "Num(NaN)"],
+  ["Infinity", "Num(PosInf)"],
+]);
+
+const CONVERSIONS = new Map([
+  ["String", (value: string) => `LTemplate(<<${value}>>)`],
+  ["Number", (value: string) => `LPlus(${value})`],
+  ["Boolean", (value: string) => `LNot(LNot(${value}))`],
+]);
+
 const MATH_FUNCTIONS = new Set(
   "abs acos acosh asin asinh atan atanh cbrt ceil clz32 cos cosh exp expm1 f16round floor fround log log2 log10 log1p round sign sin sinh sqrt tan tanh trunc".split(
     " ",
@@ -952,6 +964,14 @@ export const getNativeFunctions = (
             isFresh: true,
           };
     }
+    const convert =
+      isIdentifier(node.expression) && isRealmGlobal(node.expression.text, scope)
+        ? CONVERSIONS.get(node.expression.text)
+        : undefined;
+    if (convert !== undefined && node.arguments.length === 1) {
+      const value = compileBorrowed(node.arguments[0], scope);
+      return value && { text: convert(value.text), isFresh: true };
+    }
     const objectFunction =
       isPropertyAccessExpression(node.expression) &&
       isIdentifier(node.expression.expression) &&
@@ -1425,10 +1445,9 @@ export const getNativeFunctions = (
       if (isBinding(node.text, scope)) {
         return { text: `${scope.m}.${node.text}`, isFresh: false };
       }
-      if (node.text === "undefined") {
-        return isRealmGlobal("undefined", scope)
-          ? { text: "Undefined", isFresh: true }
-          : undefined;
+      const global = GLOBAL_VALUES.get(node.text);
+      if (global !== undefined) {
+        return isRealmGlobal(node.text, scope) ? { text: global, isFresh: true } : undefined;
       }
       const constant = units.findDeclaration(node, node.text);
       return constant === undefined || isFunctionLike(constant)

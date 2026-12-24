@@ -21,6 +21,8 @@ interface ImportedName {
 
 interface UnitFile {
   unit: NativeUnit;
+  source: ts.SourceFile;
+  variables: ReadonlySet<string>;
   imports: ReadonlyMap<string, ImportedName>;
   exports: ReadonlyMap<string, string>;
   forwarded: ReadonlyMap<string, ImportedName>;
@@ -80,6 +82,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
   const exports = new Map<string, string>();
   const forwarded = new Map<string, ImportedName>();
   const stars: ts.StringLiteralLike[] = [];
+  const variables = new Set<string>();
   for (const statement of file.statements) {
     const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
     if (ts.isImportDeclaration(statement) && ts.isStringLiteralLike(statement.moduleSpecifier)) {
@@ -122,6 +125,7 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
       if (!ts.isIdentifier(declaration.name)) continue;
       const name = declaration.name.text;
       const initializer = declaration.initializer;
+      if (!isConst) variables.add(name);
       if (isExported) exports.set(name, name);
       if (initializer === undefined || !(isConst || isEntry)) continue;
       if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) {
@@ -133,6 +137,8 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
   }
   return {
     unit: { functions, constants, declared: names.declared, isEntry },
+    source: file,
+    variables,
     imports,
     exports,
     forwarded,
@@ -151,28 +157,14 @@ const getRuntimeSpecifier = (statement: ts.Statement) => {
   return specifier !== undefined && ts.isStringLiteralLike(specifier) ? specifier : undefined;
 };
 
-export const isImportingState = (entry: ts.SourceFile, system: ProgramSystem) => {
-  const resolveModule = createModuleResolver(entry.fileName, system);
-  const visited = new Set<string>();
-  const pending = [entry];
-  for (const file of pending) {
-    for (const statement of file.statements) {
-      if (
-        file !== entry &&
-        ts.isVariableStatement(statement) &&
-        (statement.declarationList.flags & ts.NodeFlags.BlockScoped) !== ts.NodeFlags.Const
-      ) {
-        return true;
-      }
-      const specifier = getRuntimeSpecifier(statement);
-      const path = specifier && resolveModule(specifier, false).file;
-      if (path === undefined || visited.has(path) || !isScript(path)) continue;
-      visited.add(path);
-      const text = system.readFile(path);
-      if (text !== undefined) pending.push(parseFile(path, text));
-    }
-  }
-  return false;
+const isReference = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    ts.isShorthandPropertyAssignment(parent) ||
+    (!ts.isImportSpecifier(parent) &&
+      !ts.isExportSpecifier(parent) &&
+      !("name" in parent && parent.name === node))
+  );
 };
 
 export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) => {
@@ -180,7 +172,9 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
   const files = new Map<string, UnitFile | undefined>();
   const units = new Map<ts.SourceFile, UnitFile>([[entry, entryFile]]);
   const resolveModule =
-    entryFile.imports.size === 0 ? undefined : createModuleResolver(entry.fileName, system);
+    entry.statements.every((statement) => getRuntimeSpecifier(statement) === undefined)
+      ? undefined
+      : createModuleResolver(entry.fileName, system);
   const readFile = (specifier: ts.StringLiteralLike) => {
     const path = resolveModule?.(specifier, false).file;
     if (path === undefined || !isScript(path)) return undefined;
@@ -228,9 +222,39 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     return found.size === 1 ? [...found][0] : undefined;
   };
   const getFile = (node: ts.Node) => units.get(node.getSourceFile()) ?? entryFile;
+  const isChangingImport = () => {
+    const pending: ts.Node[] = [entry];
+    const reached = new Set(pending);
+    let isChanging = false;
+    const reach = (node: ts.Node | undefined) => {
+      if (node === undefined || reached.has(node)) return;
+      reached.add(node);
+      pending.push(node);
+    };
+    const visit = (node: ts.Node) => {
+      const file = getFile(node);
+      const target = getAssignedTarget(node);
+      if (target !== undefined && file !== entryFile && ts.isIdentifier(target)) {
+        isChanging ||= file.variables.has(target.text);
+      }
+      if (ts.isIdentifier(node) && isReference(node)) reach(findLocal(file, node.text, new Set()));
+      if (ts.isStatement(node)) {
+        const specifier = getRuntimeSpecifier(node);
+        reach(specifier && readFile(specifier)?.source);
+      }
+      ts.forEachChild(node, (child) => {
+        const isUnreached =
+          file !== entryFile && [...file.unit.functions.values()].some((inner) => inner === child);
+        if (!isUnreached) visit(child);
+      });
+    };
+    for (const node of pending) visit(node);
+    return isChanging;
+  };
   return {
     getUnit: (node: ts.Node) => getFile(node).unit,
     findDeclaration: (node: ts.Node, name: string) => findLocal(getFile(node), name, new Set()),
+    isChangingImport,
     findEntryFunction: (name: string) => entryFile.unit.functions.get(name),
   };
 };
