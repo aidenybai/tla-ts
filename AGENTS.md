@@ -29,7 +29,7 @@ Examples: `parse-operators`, `fix-set-equality`, `cleanup-tests`.
 
 ## Worktrees
 
-Leave the conformance suite out of a new worktree. Its 63,000 files take 260 MB of the 360 MB that a full checkout writes, and only the scripts in `packages/conformance` read them.
+Leave the conformance suite out of a new worktree. Its 63,000 files take 260 MB of the 360 MB that a full checkout writes, and only the scripts and tests of `packages/conformance` read them.
 
 ```sh
 git worktree add --no-checkout -b NAME ../tla-ts-NAME origin/main
@@ -37,7 +37,7 @@ git -C ../tla-ts-NAME sparse-checkout set --no-cone '/*' '!/packages/conformance
 git -C ../tla-ts-NAME checkout
 ```
 
-Run `git sparse-checkout disable` in the worktree when you need the suite. After your PR merges, remove your worktree with `git worktree remove`.
+Run `git sparse-checkout disable` in the worktree before you run the suite or that package's tests, which otherwise fail with `ENOENT`. After your PR merges, remove your worktree with `git worktree remove`.
 
 ## Commits and PR titles
 
