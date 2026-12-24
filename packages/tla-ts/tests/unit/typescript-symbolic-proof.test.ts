@@ -862,6 +862,18 @@ export const isSwapped = () => (current === first) === (current.size === 1);
     2,
   ],
   [
+    "variables that change together, whose combinations are too many",
+    `let count = 0;
+let text = "0";
+export const grow = () => {
+  count = (count + 1) % 60;
+  text = String(count);
+};
+export const isSame = () => Number(text) === count;
+`,
+    60,
+  ],
+  [
     "private members and dates",
     `class Clock {
   #date = new Date(Date.UTC(2024, 11, 30));
@@ -942,6 +954,17 @@ export const grow = () => {
   if (list.length < 3) list.push(list.length);
 };
 export const isSmall = () => list.join() !== "0,1,2";
+`,
+    ],
+    [
+      "variables that change together",
+      `let count = 0;
+let text = "0";
+export const grow = () => {
+  count = (count + 1) % 60;
+  if (count < 59) text = String(count);
+};
+export const isSame = () => Number(text) === count;
 `,
     ],
     [
