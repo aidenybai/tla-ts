@@ -256561,7 +256561,7 @@ const STUDIES_25: NpmStudy[] = [
       "The model checks both coordinates to the nearest thousandth of a degree at 150°E, 20°N with parallels of 60° and 120°. It also checks that `poleline(90)` keeps the central meridian at the north pole. The added tests use [D3’s coordinate comparisons](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/asserts.js#L47-L70).",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wideParallels>\n/\\ tested = TRUE\n/\\ result = "-120,20"\n/\\ expected = "150,20"',
-    states: 4,
+    states: 3,
     model:
       'import geoWagner from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wideParallels = () => {\n  const p = geoWagner().parallels(120);\n  const point = p.invert(p([150, 20]));\n  tested = true;\n  result = String(Math.round(point[0] * 1000) / 1000) + "," + String(Math.round(point[1] * 1000) / 1000);\n  expected = "150,20";\n};\n\nexport const defaultParallels = () => {\n  const p = geoWagner().parallels(60);\n  const point = p.invert(p([150, 20]));\n  tested = true;\n  result = String(Math.round(point[0] * 1000) / 1000) + "," + String(Math.round(point[1] * 1000) / 1000);\n  expected = "150,20";\n};\n\nexport const northPole = () => {\n  const p = geoWagner().poleline(90);\n  const point = p.invert(p([0, 90]));\n  tested = true;\n  result = String(Math.round(point[0] * 1000) / 1000) + "," + String(Math.round(point[1] * 1000) / 1000);\n  expected = "0,90";\n};\n\nexport const coordinatesMatch = () => !tested || result === expected;\n',
     patch:
