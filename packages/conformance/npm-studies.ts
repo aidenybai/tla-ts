@@ -807,22 +807,22 @@ index ea734fb..c7486e8 100644
     expected: "1.01KB",
     invariant: "trimsZeros",
     property:
-      "`format` converts 1,024, 1,034 and 1,126 bytes to kilobytes. `trimsZeros` checks that a fractional part never ends in zero.",
-    trace: String.raw`State 1: <Initial predicate>
-text = ""
-
-State 2: <format(1034)>
-text = "1.010KB"`,
+      "`format` requests up to three decimal places with `fixedDecimals` off. For 1,024, 1,034 and 1,126 bytes, `trimsZeros` requires the complete strings `1KB`, `1.01KB` and `1.1KB`, respectively. The zero inside `1.01KB` must stay.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ expected = ""\n\nState 2: <format(1034)>\n/\\ text = "1.010KB"\n/\\ expected = "1.01KB"',
     states: 4,
     model: `import bytes from "./package/index.js";
 
 let text = "";
+let expected = "";
 
 export const format = (size: 1024 | 1034 | 1126) => {
   text = bytes.format(size, { decimalPlaces: 3, fixedDecimals: false });
+  expected = size === 1024 ? "1KB" : size === 1034 ? "1.01KB" : "1.1KB";
 };
 
-export const trimsZeros = () => !text.includes(".") || !text.endsWith("0KB");`,
+export const trimsZeros = () => text === expected;
+`,
     patch: `diff --git a/index.js b/index.js
 index 6f2d0f8..6d0cdad 100644
 --- a/index.js
@@ -20325,23 +20325,58 @@ console.log(
     project: "date-fns",
     title: "formatDuration threw when formatting weeks in Kannada",
     summary:
-      "`formatDuration({ weeks: 3 }, { locale: kn })` threw an exception instead of returning `3 ವಾರಗಳು`.",
+      "The Kannada locale formatted three days as `3 ದಿನಗಳು`. For three weeks, `formatDuration` threw a `TypeError`.",
     example:
-      "`formatDuration` asks the locale to format each unit separately. Three days produced text, but three weeks made the formatter read `one` from `undefined`.",
+      "The [Kannada snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/kn/snapshot.md#L520-L522) already lists weeks as unsupported. The [snapshot generator](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/renderFormatDuration/index.ts#L19-L27) uses that label when the formatter throws. A caller that passes `{ weeks: 3 }` gets the exception.",
     cause:
-      "The Kannada distance table omitted `aboutXWeeks` and `xWeeks`. The patch adds both entries and removes the type that allowed the table to omit them.",
+      "The [locale type](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L91-L110) includes `xWeeks` and `aboutXWeeks`. The Kannada table omitted both. The formatter tried to read `one` from the missing entry. The patch adds both entries and proposes `3 ವಾರಗಳು` for three weeks. A Kannada speaker should review the wording. The diff covers the source. Run `pnpm run locale-snapshots` in UTC and commit the [updated snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/index.ts#L59-L68) with the change.",
     action: "checkKannadaWeeks()",
     observation: "textLength",
     actual: -1,
     expected: 8,
     invariant: "rendersWeeks",
     property:
-      "`checkKannadaWeeks` calls `formatDuration` for three weeks in Kannada. It records the length of the text or `-1` if the call throws. `checkKannadaDays` repeats the test for three days. `rendersWeeks` requires the formatter to return text.",
+      "`checkKannadaWeeks` expects the patch to return `3 ವಾರಗಳು` for three weeks. `checkKannadaDays` checks that the formatter still returns `3 ದಿನಗಳು` for three days. Both strings have eight UTF-16 code units, so `rendersWeeks` checks each code unit as well as the length. If the formatter throws, the model records a length of `-1`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ unit = ""\n/\\ textLength = 0\n\nState 2: <checkKannadaWeeks>\n/\\ tested = TRUE\n/\\ unit = "weeks"\n/\\ textLength = -1',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ unit = ""\n/\\ textLength = 0\n/\\ codeUnits = ""\n\nState 2: <checkKannadaWeeks>\n/\\ tested = TRUE\n/\\ unit = "weeks"\n/\\ textLength = -1\n/\\ codeUnits = ""',
     states: 3,
-    model:
-      'import { formatDuration } from "./package/pkgs/core/src/formatDuration/index.ts";\nimport { kn } from "./package/pkgs/core/src/locale/kn/index.ts";\n\nlet tested = false;\nlet unit = "";\nlet textLength = 0;\n\nconst readLength = (duration: { weeks?: number; days?: number }) => {\n  try {\n    return formatDuration(duration, { locale: kn }).length;\n  } catch {\n    return -1;\n  }\n};\n\nexport const checkKannadaWeeks = () => {\n  tested = true;\n  unit = "weeks";\n  textLength = readLength({ weeks: 3 });\n};\n\nexport const checkKannadaDays = () => {\n  tested = true;\n  unit = "days";\n  textLength = readLength({ days: 3 });\n};\n\nexport const rendersWeeks = () => !tested || textLength > 0;',
+    model: `import { formatDuration } from "./package/pkgs/core/src/formatDuration/index.ts";
+import { kn } from "./package/pkgs/core/src/locale/kn/index.ts";
+
+let tested = false;
+let unit = "";
+let textLength = 0;
+let codeUnits = "";
+
+const readDuration = (duration: { weeks?: number; days?: number }) => {
+  try {
+    const text = formatDuration(duration, { locale: kn });
+    textLength = text.length;
+    codeUnits = text.split("").map((letter) => letter.charCodeAt(0)).join(",");
+  } catch {
+    textLength = -1;
+    codeUnits = "";
+  }
+};
+
+export const checkKannadaWeeks = () => {
+  tested = true;
+  unit = "weeks";
+  readDuration({ weeks: 3 });
+};
+
+export const checkKannadaDays = () => {
+  tested = true;
+  unit = "days";
+  readDuration({ days: 3 });
+};
+
+export const rendersWeeks = () =>
+  !tested ||
+  (textLength === 8 &&
+    ((unit === "weeks" && codeUnits === "51,32,3253,3262,3248,3223,3251,3265") ||
+      (unit === "days" && codeUnits === "51,32,3238,3263,3240,3223,3251,3265")));
+`,
     patch:
       'diff --git a/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts b/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n--- a/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n@@ -15,13 +15,7 @@\n   other: Tense;\n };\n \n-// note: no implementation for weeks\n-type FormatDistanceLocaleNoWeeks = Omit<\n-  FormatDistanceLocale<FormatDistanceTokenValue>,\n-  "aboutXWeeks" | "xWeeks"\n->;\n-\n-const formatDistanceLocale: FormatDistanceLocaleNoWeeks = {\n+const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   lessThanXSeconds: {\n     one: {\n       default: "1 ಸೆಕೆಂಡ್‌ಗಿಂತ ಕಡಿಮೆ",\n@@ -121,11 +115,31 @@\n     },\n   },\n \n-  // TODO\n-  // aboutXWeeks: {},\n+  aboutXWeeks: {\n+    one: {\n+      default: "ಸುಮಾರು 1 ವಾರ",\n+      future: "ಸುಮಾರು 1 ವಾರದಲ್ಲಿ",\n+      past: "ಸುಮಾರು 1 ವಾರದ ಹಿಂದೆ",\n+    },\n+    other: {\n+      default: "ಸುಮಾರು {{count}} ವಾರಗಳು",\n+      future: "ಸುಮಾರು {{count}} ವಾರಗಳಲ್ಲಿ",\n+      past: "ಸುಮಾರು {{count}} ವಾರಗಳ ಹಿಂದೆ",\n+    },\n+  },\n \n-  // TODO\n-  // xWeeks: {},\n+  xWeeks: {\n+    one: {\n+      default: "1 ವಾರ",\n+      future: "1 ವಾರದಲ್ಲಿ",\n+      past: "1 ವಾರದ ಹಿಂದೆ",\n+    },\n+    other: {\n+      default: "{{count}} ವಾರಗಳು",\n+      future: "{{count}} ವಾರಗಳಲ್ಲಿ",\n+      past: "{{count}} ವಾರಗಳ ಹಿಂದೆ",\n+    },\n+  },\n \n   aboutXMonths: {\n     one: {\n',
   },
@@ -248350,19 +248385,45 @@ diff --git a/src/render.ts b/src/render.ts
     example:
       "In a CSV column, `csvParse(text, autoType)` replaces season labels like `2019-20` and codes like `2018-13-01` with `Invalid Date`. It correctly converts `2019-12` to December 2019. The [conversion rules](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-dsv.md?plain=1#L307) specify that date and date-time strings become `Date` objects, but month `20` falls outside the referenced ECMAScript format. [Pull request 118](https://github.com/d3/d3-dsv/pull/118) proposes a fix.",
     cause:
-      "The date pattern in `autoType` checks how many digits the month has without checking its range. `autoType` then assigns `new Date(value)` without checking whether the conversion succeeded. The patch preserves the original field when the constructor returns an invalid date.",
+      "The date pattern in `autoType` checks how many digits the month has without checking its range. `autoType` then assigns `new Date(value)` without checking whether the conversion succeeded. The patch preserves the original field when the constructor returns an invalid date. JavaScript still normalizes some dates. For example, it reads `2024-02-30` as March 1.",
     action: "readSeason()",
     observation: "season",
     actual: "Invalid Date",
     expected: "2019-20",
     invariant: "seasonIsNotInvalidDate",
     property:
-      "`readSeason` runs `autoType` on a row with season `2019-20` and records the resulting field as text. `readMonth` uses `2019-12` and records the ISO date in UTC. `seasonIsNotInvalidDate` rejects `Invalid Date`.",
+      "`seasonIsNotInvalidDate` checks the type and value of the field after each call to `autoType`. For `readSeason`, the field must remain the string `2019-20`. For `readMonth`, `2019-12` must become a `Date` whose UTC timestamp is `2019-12-01T00:00:00.000Z`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ season = ""\n\nState 2: <readSeason>\n/\\ tested = TRUE\n/\\ season = "Invalid Date"',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ season = ""\n/\\ expected = ""\n/\\ hasExpectedType = FALSE\n\nState 2: <readSeason>\n/\\ tested = TRUE\n/\\ season = "Invalid Date"\n/\\ expected = "2019-20"\n/\\ hasExpectedType = FALSE',
     states: 3,
-    model:
-      'import autoType from "./package/src/autoType.js";\n\nlet tested = false;\nlet season = "";\n\nconst describe = (value: unknown) =>\n  value instanceof Date ? (Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()) : String(value);\n\nexport const readSeason = () => {\n  tested = true;\n  season = describe(autoType({ season: "2019-20" }).season);\n};\n\nexport const readMonth = () => {\n  tested = true;\n  season = describe(autoType({ season: "2019-12" }).season);\n};\n\nexport const seasonIsNotInvalidDate = () => !tested || season !== "Invalid Date";',
+    model: `import autoType from "./package/src/autoType.js";
+
+let tested = false;
+let season = "";
+let expected = "";
+let hasExpectedType = false;
+
+const describe = (value: unknown) =>
+  value instanceof Date ? (Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()) : String(value);
+
+export const readSeason = () => {
+  const value = autoType({ season: "2019-20" }).season;
+  tested = true;
+  season = describe(value);
+  expected = "2019-20";
+  hasExpectedType = typeof value === "string";
+};
+
+export const readMonth = () => {
+  const value = autoType({ season: "2019-12" }).season;
+  tested = true;
+  season = describe(value);
+  expected = "2019-12-01T00:00:00.000Z";
+  hasExpectedType = value instanceof Date;
+};
+
+export const seasonIsNotInvalidDate = () => !tested || (hasExpectedType && season === expected);
+`,
     patch:
       'diff --git a/src/autoType.js b/src/autoType.js\nindex 13864f5..32cc763 100644\n--- a/src/autoType.js\n+++ b/src/autoType.js\n@@ -9,6 +9,7 @@ export default function autoType(object) {\n     else if (m = value.match(/^([-+]\\d{2})?\\d{4}(-\\d{2}(-\\d{2})?)?(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{3})?)?(Z|[-+]\\d{2}:\\d{2})?)?$/)) {\n       if (fixtz && !!m[4] && !m[7]) value = value.replace(/-/g, "/").replace(/T/, " ");\n       value = new Date(value);\n+      if (isNaN(value.getTime())) continue;\n     }\n     else continue;\n     object[key] = value;\n',
   },
@@ -248537,12 +248598,52 @@ export const lineHasThreeDigits = () => !tested || drawn === "M0.333,0.667L1.333
     expected: "100",
     invariant: "leafHasPosition",
     property:
-      "`packLeaves` packs two leaves into a 200 by 100 layout. Both leaves have value 4 in one case and 0 in the other. `leafHasPosition` rejects `NaN` in the first leaf's `x` coordinate, recorded as text.",
+      "`packLeaves` packs two leaves into a 200 by 100 layout. `leafHasPosition` checks each circle's center and radius. With both values at 4, the root stays at `(100, 50)` with radius 50. The leaves keep their centers at `(75, 50)` and `(125, 50)`, each with radius 25. When both values are zero, the check follows the proposed fix. All three circles have radius 0 at `(100, 50)`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ leafX = ""\n\nState 2: <packLeaves(FALSE)>\n/\\ tested = TRUE\n/\\ leafX = "NaN"',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ positive = FALSE\n/\\ rootX = ""\n/\\ rootY = ""\n/\\ rootRadius = ""\n/\\ leafX = ""\n/\\ leafY = ""\n/\\ leafRadius = ""\n/\\ secondX = ""\n/\\ secondY = ""\n/\\ secondRadius = ""\n\nState 2: <packLeaves(FALSE)>\n/\\ tested = TRUE\n/\\ positive = FALSE\n/\\ rootX = "100"\n/\\ rootY = "50"\n/\\ rootRadius = "NaN"\n/\\ leafX = "NaN"\n/\\ leafY = "NaN"\n/\\ leafRadius = "NaN"\n/\\ secondX = "NaN"\n/\\ secondY = "NaN"\n/\\ secondRadius = "NaN"',
     states: 3,
-    model:
-      'import { hierarchy, pack } from "./package/src/index.js";\n\nlet tested = false;\nlet leafX = "";\n\nexport const packLeaves = (hasValues: boolean) => {\n  tested = true;\n  const count = hasValues ? 4 : 0;\n  const root = hierarchy({ children: [{ value: count }, { value: count }] }).sum((d) => d.value || 0);\n  pack().size([200, 100])(root);\n  leafX = String(root.children[0].x);\n};\n\nexport const leafHasPosition = () => !tested || leafX !== "NaN";',
+    model: `import { hierarchy, pack } from "./package/src/index.js";
+
+let tested = false;
+let positive = false;
+let rootX = "";
+let rootY = "";
+let rootRadius = "";
+let leafX = "";
+let leafY = "";
+let leafRadius = "";
+let secondX = "";
+let secondY = "";
+let secondRadius = "";
+
+const measure = (value: unknown) => typeof value === "number" ? String(value) : "";
+
+export const packLeaves = (hasValues: boolean) => {
+  const count = hasValues ? 4 : 0;
+  const root = hierarchy({ children: [{ value: count }, { value: count }] }).sum((d) => d.value || 0);
+  pack().size([200, 100])(root);
+  tested = true;
+  positive = hasValues;
+  rootX = measure(root.x);
+  rootY = measure(root.y);
+  rootRadius = measure(root.r);
+  leafX = measure(root.children[0].x);
+  leafY = measure(root.children[0].y);
+  leafRadius = measure(root.children[0].r);
+  secondX = measure(root.children[1].x);
+  secondY = measure(root.children[1].y);
+  secondRadius = measure(root.children[1].r);
+};
+
+export const leafHasPosition = () =>
+  !tested ||
+  (rootX === "100" && rootY === "50" && leafY === "50" && secondY === "50" &&
+    (positive
+      ? rootRadius === "50" && leafX === "75" && secondX === "125" &&
+        leafRadius === "25" && secondRadius === "25"
+      : rootRadius === "0" && leafX === "100" && secondX === "100" &&
+        leafRadius === "0" && secondRadius === "0"));
+`,
     patch:
       "diff --git a/src/pack/index.js b/src/pack/index.js\nindex 8b710b3..39c6f1d 100644\n--- a/src/pack/index.js\n+++ b/src/pack/index.js\n@@ -24,7 +24,7 @@ export default function() {\n       root.eachBefore(radiusLeaf(defaultRadius))\n           .eachAfter(packChildrenRandom(constantZero, 1, random))\n           .eachAfter(packChildrenRandom(padding, root.r / Math.min(dx, dy), random))\n-          .eachBefore(translateChild(Math.min(dx, dy) / (2 * root.r)));\n+          .eachBefore(translateChild(root.r === 0 ? 1 : Math.min(dx, dy) / (2 * root.r)));\n     }\n     return root;\n   }\n",
   },
@@ -256682,12 +256783,33 @@ const STUDIES_25: NpmStudy[] = [
     expected: 2,
     invariant: "fitsCounter",
     property:
-      "`threeDigitCount` and `twoDigitCount` format 100 and 99 under the same limit. `fitsCounter` checks the returned label length against two, regardless of which marker the formatter chooses.",
+      '`threeDigitCount` and `twoDigitCount` format 100 and 99 with `truncate: 2`. The documentation limits the whole label to two characters. The patch uses `".."` when the usual three dots would exceed that limit. For these two calls, `fitsCounter` checks for exactly two characters and expects `".."` for 100 and `"99"` for 99.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <threeDigitCount>\n/\\ tested = TRUE\n/\\ label = "..."\n/\\ result = 3\n/\\ expected = 2',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n/\\ result = 0\n/\\ expectedLabel = ""\n\nState 2: <threeDigitCount>\n/\\ tested = TRUE\n/\\ label = "..."\n/\\ result = 3\n/\\ expectedLabel = ".."',
     states: 3,
-    model:
-      'import { format } from "./module.js";\n\nlet tested = false;\nlet label = "";\nlet result = 0;\nlet expected = 0;\n\nexport const threeDigitCount = () => {\n  tested = true;\n  label = format(100, {truncate: 2});\n  result = label.length;\n  expected = 2;\n};\n\nexport const twoDigitCount = () => {\n  tested = true;\n  label = format(99, {truncate: 2});\n  result = label.length;\n  expected = 2;\n};\n\nexport const fitsCounter = () => !tested || result <= expected;\n',
+    model: `import { format } from "./module.js";
+
+let tested = false;
+let label = "";
+let result = 0;
+let expectedLabel = "";
+
+export const threeDigitCount = () => {
+  tested = true;
+  label = format(100, { truncate: 2 });
+  result = label.length;
+  expectedLabel = "..";
+};
+
+export const twoDigitCount = () => {
+  tested = true;
+  label = format(99, { truncate: 2 });
+  result = label.length;
+  expectedLabel = "99";
+};
+
+export const fitsCounter = () => !tested || (result === 2 && label === expectedLabel);
+`,
     patch:
       "diff --git a/src/utils/string.js b/src/utils/string.js\nindex 710c5df..11ff690 100644\n--- a/src/utils/string.js\n+++ b/src/utils/string.js\n@@ -55,6 +55,9 @@ export function format (value, options) {\n   const result = _format(value, options)\n   if (options && typeof options === 'object' && 'truncate' in options &&\n       result.length > options.truncate) {\n+    if (options.truncate < 3) {\n+      return '...'.substring(0, options.truncate)\n+    }\n     return result.substring(0, options.truncate - 3) + '...'\n   }\n   return result\n",
   },
