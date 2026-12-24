@@ -25,7 +25,7 @@ import { getProgramSystem, type ProgramSystem } from "./system";
 
 const Kind = ts.SyntaxKind;
 
-interface ProofSpec {
+export interface ProofSpec {
   name: string;
   source: string;
 }

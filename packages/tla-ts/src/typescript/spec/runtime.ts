@@ -15,8 +15,8 @@ export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from
 export { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 
 const DEFINITIONS = [
-  `SetO(s, v, o) == [s EXCEPT !.objs = HeapSet(@, v.id, o), !.written = @ \\/ v.id <= s.writeMark.objects]`,
-  `SetE(s, e, env) == [s EXCEPT !.envs = HeapSet(@, e, env), !.written = @ \\/ e <= s.writeMark.environments]`,
+  `SetO(s, v, o) == [s EXCEPT !.objs = HeapSet(@, v.id, o), !.written = IF v.id <= s.writeMark.objects THEN TRUE ELSE @]`,
+  `SetE(s, e, env) == [s EXCEPT !.envs = HeapSet(@, e, env), !.written = IF e <= s.writeMark.environments THEN TRUE ELSE @]`,
   `CodeFunctionCreate(s, proto, code, isLexicalThis, env, priv) ==
   LET thisMode == IF isLexicalThis THEN "lexical" ELSE IF code.strict THEN "strict" ELSE "global"
       o == PutProp(MakeObject(proto, "function",
@@ -3052,8 +3052,8 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
   },
   {
     name: "ArrayMethod",
-    from: `ELSE IF NumIsZero(len) /\\ Len(args) < 2 THEN ThrowTypeError(s)`,
-    to: `ELSE IF NumIsZero(len) /\\ Len(args) < 2 THEN ThrowMessage(s, "TypeError", N("Reduce of empty array with no initial value"))`,
+    from: `ELSE IF Len(args) < 2 /\\ NumIsZero(len) THEN ThrowTypeError(s)`,
+    to: `ELSE IF Len(args) < 2 /\\ NumIsZero(len) THEN ThrowMessage(s, "TypeError", N("Reduce of empty array with no initial value"))`,
   },
   {
     name: "ArrayMethod",

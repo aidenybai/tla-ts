@@ -1249,6 +1249,7 @@ export interface Search {
         constraints: Expression[];
         actionConstraints: Expression[];
         holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
+        acceptsInitialState: (state: Value[]) => boolean;
         actionProperties: ActionProperty[];
         symmetry: Images[] | undefined;
         view: Expression | undefined;
@@ -2003,6 +2004,32 @@ export const createSearch = (
       );
     }
   };
+  const findViolatedInvariant = (state: Value[], parent?: InvariantParent) => {
+    for (let index = 0; index < invariants.length; index++) {
+      if (isViolated(index, state, parent)) return invariants[index];
+    }
+    return undefined;
+  };
+  const satisfiesConstraints = (state: State, parent?: Value[]) => {
+    const covered = satisfiesCovered(coveredConstraints, state);
+    if (covered !== undefined) return covered;
+    for (let index = 0; index < constraints.length; index++) {
+      const constraint = constraints[index];
+      for (let position = 0; position < constraint.conjuncts.length; position++) {
+        const conjunct = constraint.conjuncts[position];
+        if (!runtime.hasWarned && isUnchangedFor(conjunct, state, parent)) continue;
+        if (
+          !holdsLikeTlc(
+            conjunct.expression,
+            getContext(environment, state, undefined),
+            constraint.expression,
+          )
+        )
+          return false;
+      }
+    }
+    return true;
+  };
   const isFingerprintedLikeTlc = hasWideString(config, environment);
   const toFingerprintState = (viewState: Value[]) =>
     isFingerprintedLikeTlc ? [String(getViewFingerprint(viewState))] : viewState;
@@ -2244,6 +2271,13 @@ export const createSearch = (
               properties.initialPredicates.length === 0
                 ? undefined
                 : (state: Value[]) => findFailedInitialPredicate(state) === undefined,
+            acceptsInitialState: (state: Value[]) => {
+              satisfiesConstraints(state);
+              return (
+                findFailedInitialPredicate(state) === undefined &&
+                findViolatedInvariant(state) === undefined
+              );
+            },
             actionProperties: properties.actionProperties,
             symmetry: symmetryGroup,
             view: view?.expression,
@@ -2267,12 +2301,7 @@ export const createSearch = (
       isFingerprintedLikeTlc
         ? BigInt(String(fingerprintState[0]))
         : getViewFingerprint(fingerprintState),
-    findViolatedInvariant: (state, parent) => {
-      for (let index = 0; index < invariants.length; index++) {
-        if (isViolated(index, state, parent)) return invariants[index];
-      }
-      return undefined;
-    },
+    findViolatedInvariant,
     forEachViolatedInvariant: (state, onViolated) => {
       for (let index = 0; index < invariants.length; index++) {
         if (isViolated(index, state, undefined)) onViolated(invariants[index]);
@@ -2333,26 +2362,7 @@ export const createSearch = (
       );
       return !property || isGoingOnAfter({ status: "liveness-violation", name: property.name });
     },
-    satisfiesConstraints: (state, parent) => {
-      const covered = satisfiesCovered(coveredConstraints, state);
-      if (covered !== undefined) return covered;
-      for (let index = 0; index < constraints.length; index++) {
-        const constraint = constraints[index];
-        for (let position = 0; position < constraint.conjuncts.length; position++) {
-          const conjunct = constraint.conjuncts[position];
-          if (!runtime.hasWarned && isUnchangedFor(conjunct, state, parent)) continue;
-          if (
-            !holdsLikeTlc(
-              conjunct.expression,
-              getContext(environment, state, undefined),
-              constraint.expression,
-            )
-          )
-            return false;
-        }
-      }
-      return true;
-    },
+    satisfiesConstraints,
     findFailedInitialPredicate,
     findViolatedActionProperty: (state, next) => {
       for (let index = 0; index < properties.actionProperties.length; index++) {

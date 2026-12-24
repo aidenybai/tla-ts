@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { hasModifier } from "../context";
 import { getAssignedTarget } from "../early-errors";
+import { parseFile } from "../program";
 import type { ProgramSystem } from "../system";
 import { createModuleResolver } from "./resolve";
 
@@ -139,6 +140,41 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
   };
 };
 
+const isScript = (path: string) => /(?<!\.d)\.[cm]?[jt]s$/.test(path);
+
+const getRuntimeSpecifier = (statement: ts.Statement) => {
+  const specifier =
+    (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+    (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
+      ? statement.moduleSpecifier
+      : undefined;
+  return specifier !== undefined && ts.isStringLiteralLike(specifier) ? specifier : undefined;
+};
+
+export const isImportingState = (entry: ts.SourceFile, system: ProgramSystem) => {
+  const resolveModule = createModuleResolver(entry.fileName, system);
+  const visited = new Set<string>();
+  const pending = [entry];
+  for (const file of pending) {
+    for (const statement of file.statements) {
+      if (
+        file !== entry &&
+        ts.isVariableStatement(statement) &&
+        (statement.declarationList.flags & ts.NodeFlags.BlockScoped) !== ts.NodeFlags.Const
+      ) {
+        return true;
+      }
+      const specifier = getRuntimeSpecifier(statement);
+      const path = specifier && resolveModule(specifier, false).file;
+      if (path === undefined || visited.has(path) || !isScript(path)) continue;
+      visited.add(path);
+      const text = system.readFile(path);
+      if (text !== undefined) pending.push(parseFile(path, text));
+    }
+  }
+  return false;
+};
+
 export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) => {
   const entryFile = readUnitFile(entry, true);
   const files = new Map<string, UnitFile | undefined>();
@@ -147,11 +183,11 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
     entryFile.imports.size === 0 ? undefined : createModuleResolver(entry.fileName, system);
   const readFile = (specifier: ts.StringLiteralLike) => {
     const path = resolveModule?.(specifier, false).file;
-    if (path === undefined || !/(?<!\.d)\.[cm]?[jt]s$/.test(path)) return undefined;
+    if (path === undefined || !isScript(path)) return undefined;
     if (files.has(path)) return files.get(path);
     const text = system.readFile(path);
     if (text === undefined) return undefined;
-    const source = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
+    const source = parseFile(path, text);
     const file = readUnitFile(source, false);
     files.set(path, file);
     units.set(source, file);

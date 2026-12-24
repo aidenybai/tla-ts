@@ -4955,30 +4955,25 @@ export const small = () => count < 2;
 
     it.each([
       [
-        "a sort by keys that turns the order round",
-        "(order < 0) = isAscending[k]",
-        "(order > 0) = isAscending[k]",
+        "a sort that turns the order round",
+        "IF c < 0 THEN LInsertPlace(w, F, pivot, left, mid)",
+        "IF c = 0 THEN LInsertPlace(w, F, pivot, left, mid)",
       ],
       [
-        "a sort by keys that reads only the first key",
-        "THEN LKeysLess(isAscending, a, b, k + 1)",
-        "THEN FALSE",
-      ],
-      [
-        "a sort by a comparator that turns the order round",
-        "signs[j][i] < 0 \\/",
-        "signs[j][i] > 0 \\/",
+        "a sort that leaves the last element where it was",
+        "LInsertSort(defined, F, 1, n)",
+        "LInsertSort(defined, F, 1, n - 1)",
       ],
       [
         "an object literal that mixes its values up",
-        "values[CHOOSE i \\in DOMAIN names : names[i] = name]",
-        "values[1]",
+        "Head(values)), Tail(keys), Tail(values))",
+        "Head(values)), Tail(keys), values)",
       ],
       ["a string's slice that starts too late", "|-> list[k + j]]", "|-> list[j]]"],
       [
         "typeof that gives another name",
-        '[] v.type = "undefined" -> Str(<<',
-        '[] v.type = "undefined" -> Str(<<120, ',
+        'CASE v.type = "undefined" -> Str(<<',
+        'CASE v.type = "undefined" -> Str(<<120, ',
       ],
     ])("tells %s", async (_name, from, to) => {
       const result = await checkModel(source, "spec.ts", "native", [from, to]);
@@ -5038,6 +5033,14 @@ export const small = () => count < 2;
       export const note = (order: Order) => {
         if (order.notes.length < LIMIT) order.notes.push("n" + order.id);
       };
+      export const parse = (text: string) => {
+        try {
+          return JSON.parse(text);
+        } catch {
+          return undefined;
+        }
+      };
+      export const format = (total: number) => new Intl.NumberFormat("en").format(total);
     `;
     const model = `
       let orders: Order[] = [createOrder(1)];
@@ -5063,7 +5066,9 @@ export const small = () => count < 2;
       const explored = await exploreTogether(model);
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expectCounts(await checkImporting(model, "native")).toEqual(counts);
+      const result = await checkImporting(model, "native");
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual(counts);
       expectCounts(await checkImporting(model, "lowered")).toEqual(counts);
     });
 
@@ -5373,6 +5378,54 @@ export const small = () => count < 2;
         explored.distinctStates,
         explored.generatedStates,
       ]);
+    });
+  });
+
+  describe("lowers a model whose starting values come from its functions, as Node starts it", () => {
+    it("starts from the board that a function makes and from what another variable holds", async () => {
+      const source = `
+        const makeBoard = (size: number) => {
+          const rows: { cells: number[] }[] = [];
+          for (let row = 0; row < size; row++) rows.push({ cells: Array.from({ length: size }, () => 0) });
+          return rows;
+        };
+        let board = makeBoard(2);
+        let left = board.length * board[0].cells.length;
+        let sizes = board.map((row) => row.cells.length);
+        export const mark = (row: 0 | 1, column: 0 | 1) => {
+          if (board[row].cells[column] === 0) left -= 1;
+          board[row].cells[column] = 1;
+        };
+        export const shrink = (row: 0 | 1) => {
+          sizes[row] = board[row].cells[0];
+        };
+        export const isCounted = () =>
+          left === board.reduce((sum, row) => sum + row.cells.filter((cell) => cell === 0).length, 0);
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it("stops at an object that two starting values hold, which the heap keeps as Node does", async () => {
+      const source = `
+        let items = [{ isOn: false }];
+        const getFirst = () => items[0];
+        let current = getFirst();
+        export const flip = () => {
+          current.isOn = !current.isOn;
+        };
+        export const isOff = () => !items[0].isOn;
+      `;
+      expect((await exploreInNode(source, "spec.ts")).status).toBe("invariant-violation");
+      expect((await checkModel(source, "spec.ts", "raw")).status).toBe("invariant-violation");
+      expect((await checkModel(source, "spec.ts", "native")).message).toContain(
+        "an object that two places hold",
+      );
     });
   });
 
@@ -6510,7 +6563,8 @@ PoolComposites == {[type |-> "lobject", keys |-> <<>>, vals |-> <<>>],
   [type |-> "lset", elems |-> <<PoolInt(1)>>], [type |-> "lmap", keys |-> <<PoolInt(1)>>, vals |-> <<PoolInt(2)>>]}
 PoolBail == [type |-> "bail"]
 Pool == PoolPrimitives \cup PoolComposites \cup {PoolBail}
-PoolKeys == {<<97>>, <<98>>, <<99>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>}
+PoolKeys == {<<97>>, <<98>>, <<99>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>,
+  <<116, 111, 83, 116, 114, 105, 110, 103>>, <<99, 111, 110, 115, 116, 114, 117, 99, 116, 111, 114>>}
 PoolArithmetic == {"+", "-", "*", "/", "%", "**"}
 PoolBitwise == {"&", "|", "^", "<<", ">>", ">>>"}
 PoolRelations == {"<", ">", "<=", ">="}
@@ -6537,6 +6591,10 @@ ASSUME \A v \in Pool :
   /\ LIsPrimitive(v) = PlainLIsPrimitive(v)
   /\ LNumber(v) = PlainLNumber(v)
   /\ LOwn(v) = PlainLOwn(v)
+  /\ LTypeOf(v) = PlainLTypeOf(v)
+  /\ LSpreadElems(v) = PlainLSpreadElems(v)
+  /\ LSpreadElemsOwned(v) = PlainLSpreadElemsOwned(v)
+  /\ \A d \in {-1, 1} : LIncrement(v, d) = PlainLIncrement(v, d)
   /\ LTruthy(v) = PlainLTruthy(v)
   /\ LNot(v) = PlainLNot(v)
   /\ \A k \in PoolKeys : LGet(v, k) = PlainLGet(v, k)
@@ -6552,6 +6610,12 @@ ASSUME \A v \in Pool :
   /\ PoolCallbacks(v, LAMBDA x, i : i)
   /\ PoolCallbacks(v, LAMBDA x, i : PoolBail)
   /\ PoolCallbacks(v, LAMBDA x, i : IF i = PoolInt(1) THEN PoolBail ELSE [type |-> "boolean", value |-> i = PoolInt(0)])
+  /\ LSortBy(v, LAMBDA a, b : LArith("-", b, a)) = PlainLSortBy(v, LAMBDA a, b : PlainLArith("-", b, a))
+  /\ LSortBy(v, LAMBDA a, b : PoolInt(0)) = PlainLSortBy(v, LAMBDA a, b : PoolInt(0))
+  /\ LSortBy(v, LAMBDA a, b : PoolBail) = PlainLSortBy(v, LAMBDA a, b : PoolBail)
+ASSUME \A ks \in {<<>>, <<<<97>>>>, <<<<97>>, <<98>>>>, <<<<98>>, <<97>>>>, <<<<97>>, <<97>>>>} :
+  \A vs \in {<<>>, <<PoolInt(1)>>, <<PoolInt(1), PoolInt(2)>>, <<PoolInt(1), PoolBail>>} :
+    LObject(ks, vs) = PlainLObject(ks, vs)
 ASSUME \A a \in PoolNumbers, b \in PoolNumbers, op \in PoolBitwise : LArith(op, a, b) = PlainLArith(op, a, b)
 PoolExtremes == PoolNumbers \cup {PoolBail, [type |-> "string", value |-> <<55>>], [type |-> "null"]}
 ASSUME \A a \in PoolExtremes, b \in PoolExtremes, m \in {"min", "max"} :
@@ -6563,7 +6627,6 @@ PoolArrays == {[type |-> "larray", elems |-> elems] : elems \in {
   <<PoolNumber("inf", FALSE, 0, <<>>, 0), PoolInt(1)>>, <<PoolNumber("nan", FALSE, 0, <<>>, 0), PoolInt(1), PoolInt(0)>>,
   <<PoolInt(1), [type |-> "undefined"]>>, <<PoolInt(1), PoolBail>>}}
 PoolSorts(c, F(_, _)) == LSortBy(c, F) = PlainLSortBy(c, F)
-PoolKeySorts(c, isAscending, F(_, _)) == LSortKeys(c, isAscending, F) = PlainLSortKeys(c, isAscending, F)
 ASSUME \A c \in Pool \cup PoolArrays :
   /\ \A i \in Pool \cup PoolIndices : LRead(c, i, PoolInherited) = PlainLRead(c, i, PoolInherited)
   /\ PoolSorts(c, LAMBDA x, y : LArith("-", x, y))
@@ -6571,11 +6634,6 @@ ASSUME \A c \in Pool \cup PoolArrays :
   /\ PoolSorts(c, LAMBDA x, y : PoolInt(0))
   /\ PoolSorts(c, LAMBDA x, y : PoolInt(1))
   /\ PoolSorts(c, LAMBDA x, y : [type |-> "null"])
-  /\ PoolKeySorts(c, <<TRUE>>, LAMBDA x, k : x)
-  /\ PoolKeySorts(c, <<FALSE>>, LAMBDA x, k : x)
-  /\ PoolKeySorts(c, <<TRUE, FALSE>>, LAMBDA x, k : IF k = 1 THEN LArith("%", x, PoolInt(2)) ELSE x)
-ASSUME \A list \in PoolLists \cup {<<PoolInt(1), PoolInt(2)>>} : LET names == SubSeq(<<<<98>>, <<97>>>>, 1, Len(list)) IN
-  LLiteral(names, list) = PlainLLiteral(names, list)
 ASSUME \A c \in PoolSets, o \in PoolSets, m \in PoolSetMethods : LSetMethod(c, m, o) = PlainLSetMethod(c, m, o)
 ASSUME \A r \in PoolResults : LValue(r) = PlainLValue(r)
 ASSUME \A list \in PoolLists : LArray(list) = PlainLArray(list)
@@ -6942,6 +7000,388 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
       expect(result.message).toContain(
         "Remove @terminating: call process.exit() in an action where the model may stop",
       );
+    });
+  });
+
+  describe("runs owned self-replacement, loops, general sort, and pure imports natively", () => {
+    it("self-replaces an array of objects with spread, filter, slice, and object spread natively", async () => {
+      const source = `
+        type Run = { status: "ok" | "fail"; meta: { tag: string } };
+        let runs: Run[] = [];
+        let summary: { count: number; nested: { label: string } } = { count: 0, nested: { label: "a" } };
+
+        export const add = (status: "ok" | "fail") => {
+          if (runs.length >= 2 || summary.count >= 2) return;
+          runs = [...runs, { status, meta: { tag: status } }];
+          summary = { ...summary, count: summary.count + 1 };
+        };
+
+        export const dropOldest = () => {
+          if (runs.length === 0) return;
+          runs = runs.slice(1);
+        };
+
+        export const keepFails = () => {
+          runs = runs.filter((r) => r.status === "fail");
+        };
+
+        export const pushBounded = (status: "ok" | "fail") => {
+          if (runs.length < 2 || summary.count >= 3) return;
+          runs = [...runs.slice(1), { status, meta: { tag: status } }];
+          summary = { ...summary, count: summary.count + 1 };
+        };
+
+        export const ok = () => runs.length <= 2 && summary.nested.label === "a";
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.message).toBeUndefined();
+      expect(result.status).toBe("success");
+      expect(result.code).toContain("LSpreadElemsOwned");
+      expect(result.code).toContain("LSpreadOwned");
+      expect(result.code).toContain("LObject(");
+    });
+
+    it("bails cleanly on aliased spreads and post-mutation reads", async () => {
+      const dupSpread = await checkModel(
+        `
+        let runs: { a: number }[] = [{ a: 1 }];
+        export const dup = () => {
+          if (runs.length >= 2) return;
+          runs = [...runs, ...runs];
+        };
+        export const ok = () => runs.length <= 2;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(dupSpread.message).toContain("an object that two places hold");
+
+      const crossCopy = await checkModel(
+        `
+        let runs: { a: number }[] = [{ a: 1 }];
+        let other: { a: number }[] = [];
+        export const copy = () => {
+          if (other.length > 0) return;
+          other = [...runs, { a: 2 }];
+        };
+        export const ok = () => other.length <= 2;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(crossCopy.message).toContain("an object that two places hold");
+
+      const postMutate = await checkModel(
+        `
+        let runs: { x: number }[] = [{ x: 1 }];
+        let seen = 0;
+        export const mutate = () => {
+          if (seen > 0) return;
+          const prev = runs;
+          runs = [...runs, { x: 2 }];
+          runs[0].x = 9;
+          seen = prev[0].x;
+        };
+        export const ok = () => seen === 0 || seen === 9;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(postMutate.message).toBeUndefined();
+      expectCounts(postMutate).toEqual(["deadlock", 2, 2]);
+    });
+
+    it("runs failureStreak (map, sort comparator, for..of destructuring, break/continue, typeof, missing prop) natively", async () => {
+      const source = `
+        const RESTART_KEY = "serverRestarted";
+        const NOTICE_EVERY = 5;
+        type Run = {
+          startedAt: number;
+          status: "completed" | "failed" | "timed_out";
+          trigger: "scheduled" | "manual";
+          errorReasonMessage?: Array<string | { key: string }>;
+        };
+        function unattended(trigger: Run["trigger"]): boolean {
+          return trigger === "scheduled";
+        }
+        function cutByRestart(run: Run): boolean {
+          return (run.errorReasonMessage ?? []).some(
+            (part) => typeof part !== "string" && part.key === RESTART_KEY,
+          );
+        }
+        function failureStreak(runs: readonly Run[]): number {
+          const newestFirst = runs
+            .map((run, index) => ({ run, index }))
+            .sort((a, b) => b.run.startedAt - a.run.startedAt || b.index - a.index);
+          let streak = 0;
+          for (const { run } of newestFirst) {
+            if (run.status === "completed") break;
+            if (run.status !== "failed" && run.status !== "timed_out") continue;
+            if (!unattended(run.trigger)) continue;
+            if (cutByRestart(run)) continue;
+            streak++;
+          }
+          return streak;
+        }
+        function noticeDue(streak: number): boolean {
+          return streak >= 1 && (streak - 1) % NOTICE_EVERY === 0;
+        }
+        let runs: Run[] = [];
+        let sinceOk = 0;
+        let noticeOk = true;
+        export const endRun = (trigger: "scheduled" | "manual", status: "completed" | "failed") => {
+          if (runs.length >= 3) return;
+          runs = [...runs, { startedAt: runs.length, status, trigger }];
+          if (status === "completed") {
+            sinceOk = 0;
+            noticeOk = true;
+            return;
+          }
+          if (trigger === "manual") {
+            noticeOk = true;
+            return;
+          }
+          sinceOk = sinceOk + 1;
+          noticeOk = noticeDue(failureStreak(runs)) === (sinceOk === 1 || sinceOk === 6);
+        };
+        export const ok = () => noticeOk;
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.message).toBeUndefined();
+      expectCounts(result).toEqual(["deadlock", 85, 85]);
+      expect(result.code).toContain("LSortBy(");
+      expect(result.code).toContain("LTypeOf(");
+      expect(result.code).toContain("nvLoop");
+    });
+
+    it("handles Object.prototype keys, >= 8 element sort, and inconsistent comparators identically to JS.tla", async () => {
+      const source = `
+        let items: { k: number; id: number }[] = [
+          { k: 2, id: 0 },
+          { k: 1, id: 1 },
+          { k: 2, id: 2 },
+          { k: 0, id: 3 },
+          { k: 1, id: 4 },
+          { k: 0, id: 5 },
+          { k: 2, id: 6 },
+          { k: 1, id: 7 },
+        ];
+        let protoOk = true;
+        let sortOk = true;
+        export const step = (k: 0 | 1) => {
+          if (items.length >= 9) return;
+          items = [...items, { k, id: items.length }];
+          const first = items[0] as unknown as { toString?: unknown; missing?: unknown };
+          protoOk = typeof first.toString === "function" && first.missing === undefined;
+          const sorted = items.map((x) => x).sort((a, b) => a.k - b.k);
+          let monotonic = true;
+          for (const x of sorted) {
+            if (x.k < 0) {
+              monotonic = false;
+              break;
+            }
+          }
+          const nanSorted = items.map((x) => x.k).sort(() => Number.NaN);
+          sortOk = monotonic && nanSorted.length === items.length;
+        };
+        export const ok = () => protoOk && sortOk;
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.message).toBeUndefined();
+      expectCounts(result).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("lowers and natively compiles a model importing pure helpers, while keeping stateful imports unlowered", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "tla-ts-pure-import-"));
+      try {
+        writeFileSync(
+          join(dir, "pure-helper.ts"),
+          `
+          const LIMIT = 2;
+          export type Entry = { status: "ok" | "fail"; at: number };
+          function isFail(entry: Entry): boolean {
+            return entry.status === "fail";
+          }
+          export function failStreak(entries: readonly Entry[]): number {
+            const ordered = entries
+              .map((e, index) => ({ e, index }))
+              .sort((a, b) => b.e.at - a.e.at || b.index - a.index);
+            let n = 0;
+            for (const { e } of ordered) {
+              if (!isFail(e)) break;
+              n++;
+            }
+            return n;
+          }
+          export function atLimit(n: number): boolean {
+            return n >= LIMIT;
+          }
+        `,
+        );
+        const pureModel = `
+          import { failStreak as streak, atLimit as hitLimit, type Entry } from "./pure-helper.ts";
+          let entries: Entry[] = [];
+          let alerted = false;
+          export const add = (status: "ok" | "fail") => {
+            if (entries.length >= 3) return;
+            entries = [...entries, { status, at: entries.length }];
+            alerted = hitLimit(streak(entries));
+          };
+          export const ok = () => entries.length <= 3 && (alerted === false || entries.length >= 2);
+        `;
+        const pureResult = await checkModel(pureModel, join(dir, "model.ts"), "native");
+        expect(pureResult.message).toBeUndefined();
+        expectCounts(pureResult).toEqual(["deadlock", 15, 15]);
+        expect(pureResult.code).toContain("ModelRawEnv");
+        expect(pureResult.code).toContain("NativeStep");
+
+        writeFileSync(
+          join(dir, "stateful-helper.ts"),
+          `
+          let calls = 0;
+          export function bump(): number {
+            calls += 1;
+            return calls;
+          }
+        `,
+        );
+        const statefulModel = `
+          import { bump } from "./stateful-helper.ts";
+          let last = 0;
+          export const step = () => {
+            if (last >= 2) return;
+            last = bump();
+          };
+          export const ok = () => last <= 2;
+        `;
+        const statefulResult = await checkModel(
+          statefulModel,
+          join(dir, "stateful.ts"),
+          "canonical",
+        );
+        expect(statefulResult.message).toBeUndefined();
+        expectCounts(statefulResult).toEqual(["deadlock", 3, 3]);
+        expect(statefulResult.code).not.toContain("ModelRawEnv");
+
+        writeFileSync(
+          join(dir, "side-effect-type.ts"),
+          `
+          export type Tag = "a" | "b";
+          let booted = 0;
+          booted += 1;
+        `,
+        );
+        const inlineTypeImportModel = `
+          import { type Tag } from "./side-effect-type.ts";
+          let tag: Tag = "a";
+          export const flip = () => {
+            if (tag === "b") return;
+            tag = "b";
+          };
+          export const ok = () => tag === "a" || tag === "b";
+        `;
+        const inlineTypeResult = await checkModel(
+          inlineTypeImportModel,
+          join(dir, "inline-type.ts"),
+          "canonical",
+        );
+        expect(inlineTypeResult.message).toBeUndefined();
+        expectCounts(inlineTypeResult).toEqual(["deadlock", 2, 2]);
+        expect(inlineTypeResult.code).not.toContain("ModelRawEnv");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("preserves lexical shadowing, callback outer-let mutation, nested loops, and top-level Object.prototype mutation", async () => {
+      const shadowed = await checkModel(
+        `
+        let result = 0;
+        export const run = () => {
+          if (result !== 0) return;
+          let x = 1;
+          {
+            let x = 10;
+            x++;
+          }
+          let y = 0;
+          const mapped = [1, 2, 3].map((v) => {
+            y++;
+            return v + y;
+          });
+          result = x * 100 + y * 10 + mapped[2];
+        };
+        export const ok = () => result === 0 || result === 136;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(shadowed.message).toBeUndefined();
+      expectCounts(shadowed).toEqual(["deadlock", 2, 2]);
+
+      const nestedLoop = await checkModel(
+        `
+        let total = 0;
+        export const run = () => {
+          if (total !== 0) return;
+          let sum = 0;
+          let outerCount = 0;
+          for (const row of [[1, 2, 3], [4, 5, 6]]) {
+            outerCount++;
+            for (const cell of row) {
+              if (cell === 2) break;
+              if (cell === 4) continue;
+              sum += cell;
+            }
+          }
+          total = outerCount * 100 + sum;
+        };
+        export const ok = () => total === 0 || total === 212;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(nestedLoop.message).toBeUndefined();
+      expectCounts(nestedLoop).toEqual(["deadlock", 2, 2]);
+      expect(nestedLoop.code).toContain("nvLoop");
+
+      const protoTemp = await checkModel(
+        `
+        let obj: { extra?: number } = {};
+        let seen = 0;
+        export const read = () => {
+          if (seen !== 0) return;
+          const proto = Object.prototype as unknown as { extra?: number };
+          proto.extra = 42;
+          seen = obj.extra ?? 0;
+          delete proto.extra;
+        };
+        export const ok = () => seen === 0 || seen === 42;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(protoTemp.message).toBeUndefined();
+      expectCounts(protoTemp).toEqual(["deadlock", 2, 2]);
+
+      const impureShallowForOf = await checkModel(
+        `
+        let runs: { x: number }[] = [{ x: 1 }, { x: 2 }];
+        let seen = 0;
+        export const mutate = () => {
+          if (seen !== 0) return;
+          for (const r of runs.slice()) {
+            runs[0].x = 9;
+            seen += r.x;
+          }
+        };
+        export const ok = () => seen === 0 || seen === 11;
+      `,
+        "spec.ts",
+        "native",
+      );
+      expect(impureShallowForOf.message).toBeUndefined();
+      expectCounts(impureShallowForOf).toEqual(["deadlock", 2, 2]);
     });
   });
 });

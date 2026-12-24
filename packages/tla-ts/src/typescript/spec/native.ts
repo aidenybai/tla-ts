@@ -6,7 +6,7 @@ import { getPresent } from "../../get-present";
 import { TlaInvariantError } from "../../errors";
 import type { ProgramSystem } from "../system";
 import { createNativeUnits, type FunctionNode } from "./native-units";
-import { getUnitsOf } from "./units";
+import { CHARACTERS, getUnitsOf, isTlaString } from "./units";
 
 const {
   isArrayBindingPattern,
@@ -99,35 +99,6 @@ const getComparatorOrder = (node: ts.Expression) => {
     : operands === `${names[1]} ${names[0]}`
       ? "descending"
       : undefined;
-};
-
-const getDifferences = (node: ts.Expression): ts.BinaryExpression[] | undefined => {
-  if (isParenthesizedExpression(node)) return getDifferences(node.expression);
-  if (!isBinaryExpression(node)) return undefined;
-  if (node.operatorToken.kind === SK.MinusToken) return [node];
-  if (node.operatorToken.kind !== SK.BarBarToken) return undefined;
-  const left = getDifferences(node.left);
-  const right = getDifferences(node.right);
-  return left === undefined || right === undefined ? undefined : [...left, ...right];
-};
-
-const isReading = (node: ts.Node, name: string): boolean =>
-  (isIdentifier(node) && node.text === name) ||
-  (forEachChild(node, (child) => isReading(child, name)) ?? false);
-
-const isSameButName = (left: ts.Node, right: ts.Node, name: string, other: string): boolean => {
-  if (isIdentifier(left) && isIdentifier(right)) {
-    return left.text === name ? right.text === other : left.text === right.text && left.text !== other;
-  }
-  if (isPropertyAccessExpression(left) && isPropertyAccessExpression(right)) {
-    return (
-      left.questionDotToken === undefined &&
-      right.questionDotToken === undefined &&
-      left.name.text === right.name.text &&
-      isSameButName(left.expression, right.expression, name, other)
-    );
-  }
-  return false;
 };
 
 const PRIMITIVE_METHODS = new Set([
@@ -555,6 +526,13 @@ export const getNativeFunctions = (
     return name;
   };
 
+  const getUnitsText = (text: string) =>
+    isTlaString(text)
+      ? `StringUnits("${Array.from({ length: text.length }, (_value, index) => CHARACTERS.get(text.charCodeAt(index)) ?? "").join("")}")`
+      : getUnitsOf(text);
+
+  const getKey = (text: string) => getConstant(getUnitsText(text));
+
   const getInheritedNames = () => getConstant("LInheritedNames(ModelRun)");
 
   const readKey = (object: string, key: string) =>
@@ -562,8 +540,8 @@ export const getNativeFunctions = (
 
   const readName = (object: string, name: string) =>
     name === "length" || name === "size"
-      ? `LGet(${object}, ${getUnitsOf(name)})`
-      : readKey(object, getConstant(`Str(${getUnitsOf(name)})`));
+      ? `LGet(${object}, ${getKey(name)})`
+      : readKey(object, getConstant(`Str(${getKey(name)})`));
 
   const bindName = (
     target: ts.BindingName,
@@ -857,7 +835,7 @@ export const getNativeFunctions = (
         const local = fresh("f");
         lets.push(`LET ${local} == ${value.text} IN`);
         bails.push(`${local}.type = "bail"`);
-        literal = `LPut(${literal}, ${getUnitsOf(key)}, ${local})`;
+        literal = `LPut(${literal}, ${getKey(key)}, ${local})`;
         locals.set(key, local);
       }
       const fields = read.map((field) => locals.get(field));
@@ -869,50 +847,6 @@ export const getNativeFunctions = (
       text: `(${lets.join(" ")} IF ${bails.join(" \\/ ")} THEN LValue(${callee.operator}(${[scope.m, scope.w, ...calleeArgs].join(", ")})) ELSE LValue(${twin.operator}(${[scope.m, scope.w, ...twinArgs].join(", ")})))`,
       isFresh: callee.isFresh && twin.isFresh,
     };
-  };
-
-  const compileSortKeys = (
-    receiver: string,
-    comparator: ts.Expression | undefined,
-    scope: Scope,
-  ): string | undefined => {
-    if (
-      comparator === undefined ||
-      !isArrowFunction(comparator) ||
-      isBlock(comparator.body) ||
-      comparator.parameters.length !== 2
-    ) {
-      return undefined;
-    }
-    const differences = getDifferences(comparator.body);
-    const [first, second] = comparator.parameters.map((parameter) => parameter.name);
-    if (differences === undefined || !isIdentifier(first) || !isIdentifier(second)) {
-      return undefined;
-    }
-    const isAscending = differences.map((difference) => isReading(difference.left, first.text));
-    const keys = differences.map((difference, index) =>
-      isAscending[index] ? difference.left : difference.right,
-    );
-    if (
-      differences.some(
-        (difference, index) =>
-          !isSameButName(
-            keys[index],
-            isAscending[index] ? difference.right : difference.left,
-            first.text,
-            second.text,
-          ),
-      )
-    ) {
-      return undefined;
-    }
-    const callback = openCallback(comparator, scope, 2);
-    if (callback === undefined) return undefined;
-    const position = fresh("k");
-    const texts = keys.map((key) => compileExpression(key, callback.inner)?.text);
-    return texts.some((text) => text === undefined)
-      ? undefined
-      : `LSortKeys(${receiver}, <<${isAscending.map((isUp) => (isUp ? "TRUE" : "FALSE")).join(", ")}>>, LAMBDA ${callback.params[0]}, ${position} : ${texts.length === 1 ? texts[0] : `CASE ${texts.map((text, index) => `${position} = ${index + 1} -> ${text}`).join(" [] ")}`})`;
   };
 
   const compileConcat = (
@@ -1137,8 +1071,7 @@ export const getNativeFunctions = (
           text:
             comparator === undefined
               ? `LSort(${receiver.text}, "${order}")`
-              : (compileSortKeys(receiver.text, node.arguments[0], scope) ??
-                `LSortBy(${receiver.text}, ${comparator.text})`),
+              : `LSortBy(${receiver.text}, ${comparator.text})`,
           isFresh: receiver.isFresh,
           isCopy: true,
         };
@@ -1166,7 +1099,7 @@ export const getNativeFunctions = (
     const names = properties.flatMap((property) =>
       (isPropertyAssignment(property) || isShorthandPropertyAssignment(property)) &&
       (isIdentifier(property.name) || isStringLiteral(property.name))
-        ? [getUnitsOf(property.name.text)]
+        ? [getKey(property.name.text)]
         : [],
     );
     return names.length === 0 ? "{}" : getConstant(`{${names.join(", ")}}`);
@@ -1205,7 +1138,7 @@ export const getNativeFunctions = (
     return values === undefined
       ? undefined
       : {
-          text: `LLiteral(${getConstant(`<<${names.map(getUnitsOf).join(", ")}>>`)}, <<${values.join(", ")}>>)`,
+          text: `LObject(${getConstant(`<<${names.map(getKey).join(", ")}>>`)}, <<${values.join(", ")}>>)`,
           isFresh: true,
         };
   };
@@ -1233,9 +1166,9 @@ export const getNativeFunctions = (
         if (value === undefined) return undefined;
         text =
           isReplacing && property === first
-            ? `LFields(${value.text})`
+            ? `LSpreadOwned(LEmptyObject, ${value.text})`
             : isBorrowed || value.isFresh
-              ? `LSpreadShared(${text}, ${value.text})`
+              ? `LSpreadOwned(${text}, ${value.text})`
               : `LSpread(${text}, ${value.text}, ${getReplacedNames(node.properties.slice(node.properties.indexOf(property) + 1))})`;
         continue;
       }
@@ -1255,7 +1188,7 @@ export const getNativeFunctions = (
       const put =
         key === undefined
           ? `LPutKey(${text}, ${computed?.text}, `
-          : `LPut(${text}, ${getUnitsOf(key)}, `;
+          : `LPut(${text}, ${getKey(key)}, `;
       const step =
         key !== undefined
           ? `.${key}`
@@ -1298,7 +1231,7 @@ export const getNativeFunctions = (
             : compileReplacement(element.expression, replaced, scope);
         if (source !== undefined) {
           isTaken = true;
-          parts.push(`LElems(${source})`);
+          parts.push(`LSpreadElemsOwned(${source})`);
           continue;
         }
         const spread =
@@ -1307,7 +1240,7 @@ export const getNativeFunctions = (
         if (spread === undefined) return undefined;
         parts.push(
           scope.isBorrowed === true || spread.isFresh
-            ? `LElems(${spread.text})`
+            ? `LSpreadElemsOwned(${spread.text})`
             : `LSpreadElems(${spread.text})`,
         );
       } else if (index === 0 || isSpreadElement(node.elements[index - 1])) {
@@ -1472,7 +1405,7 @@ export const getNativeFunctions = (
       };
     }
     if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
-      return { text: getConstant(`Str(${getUnitsOf(node.text)})`), isFresh: true };
+      return { text: getConstant(`Str(${getKey(node.text)})`), isFresh: true };
     }
     if (node.kind === SK.TrueKeyword) return { text: "True", isFresh: true };
     if (node.kind === SK.FalseKeyword) return { text: "False", isFresh: true };
@@ -1528,7 +1461,7 @@ export const getNativeFunctions = (
         typeof part === "string"
           ? part === ""
             ? []
-            : [getConstant(`Str(${getUnitsOf(part)})`)]
+            : [getConstant(`Str(${getKey(part)})`)]
           : [part?.text ?? ""],
       );
       return { text: `LTemplate(<<${texts.join(", ")}>>)`, isFresh: true };
@@ -1641,7 +1574,7 @@ export const getNativeFunctions = (
       const base = getPath(node.expression, scope);
       return base === undefined
         ? undefined
-        : { root: base.root, keys: [...base.keys, `Str(${getUnitsOf(node.name.text)})`] };
+        : { root: base.root, keys: [...base.keys, getConstant(`Str(${getKey(node.name.text)})`)] };
     }
     if (isElementAccessExpression(node) && node.questionDotToken === undefined) {
       const base = getPath(node.expression, scope);

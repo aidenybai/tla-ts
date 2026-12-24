@@ -18,6 +18,7 @@ import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./low
 import { getClockRuns } from "./clock";
 import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
+import { isImportingState } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
@@ -676,14 +677,14 @@ const getLoweredSteps = (
 ) => {
   const reset = (environment: string) =>
     `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
-  const runEnv = isModule ? "RunEnv" : "ModelEnv";
+  const runEnv = isModule ? "ModelRawEnv" : "ModelEnv";
   return [
     loweredText,
     "ModelRun == ApplyTo(ModelStart, InitialState)",
     ...(isModule
       ? [
           "EntryEnvironment(s) == ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env",
-          "RunEnv == EntryEnvironment(ModelRun)",
+          "ModelRawEnv == EntryEnvironment(ModelRun)",
         ]
       : ["ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec"]),
     `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ${runEnv}, ${reset(`E(ModelRun, ${runEnv})`)}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
@@ -2123,14 +2124,19 @@ const planModel = (
   );
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
+  const isLowerableModule =
+    isImportingOnly &&
+    today.imported.size === 0 &&
+    ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
   const lowered =
-    (isModule && !isImportingOnly) ||
+    (isModule && !isLowerableModule) ||
     isCommonJs ||
     options.isLowerable === false ||
     options.isService === true ||
     isRenamed ||
     isDriven ||
-    today.prevConstBindings.length > 0
+    today.prevConstBindings.length > 0 ||
+    (isModule && isImportingState(file, system))
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {

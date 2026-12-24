@@ -206,7 +206,12 @@ interface GeneratedStep {
   time: Time;
 }
 
-export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWarning: Warn) => {
+export const createGenerator = (
+  inputFiles: Set<string>,
+  lines: LineRange,
+  onWarning: Warn,
+  keepSequent: (sequent: Sequent) => Sequent,
+) => {
   const obligate = (
     sequent: Sequent,
     from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
@@ -227,7 +232,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     )
       return "Skipped";
     return {
-      sequent,
+      sequent: keepSequent(sequent),
       location,
       kind,
       method: from.method,
