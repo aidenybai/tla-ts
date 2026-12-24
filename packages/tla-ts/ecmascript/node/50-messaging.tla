@@ -361,5 +361,3 @@ Node_messaging_receiveMessageOnPort(s, this, a) ==
 Node_diagnostics_channel_linkNativeChannel(s, this, a) == NodeKeep(s, "linkChannel", a[1])
 Node_diagnostics_channel_notifyChannelActive(s, this, a) == Ok(s, Undefined)
 Node_diagnostics_channel_notifyChannelInactive(s, this, a) == Ok(s, Undefined)
-Node_http2_setCallbackFunctions(s, this, a) ==
-  Ok(SetNode(s, [http2 |-> a]), Undefined)

@@ -558,3 +558,112 @@ describe("the compression streams of Node", () => {
     expect(did).toEqual({ out: Buffer.alloc(0), fault: 20 });
   });
 });
+
+const HEADER_BLOCKS = [
+  {
+    headers: [
+      [":method", "GET"],
+      [":scheme", "http"],
+      [":path", "/"],
+      [":authority", "www.example.com"],
+    ],
+    hex: "828684418cf1e3c2e5f23a6ba0ab90f4ff",
+  },
+  {
+    headers: [
+      [":method", "GET"],
+      [":scheme", "http"],
+      [":path", "/"],
+      [":authority", "www.example.com"],
+      ["cache-control", "no-cache"],
+    ],
+    hex: "828684be5886a8eb10649cbf",
+  },
+  {
+    headers: [
+      [":method", "GET"],
+      [":scheme", "https"],
+      [":path", "/index.html"],
+      [":authority", "www.example.com"],
+      ["custom-key", "custom-value"],
+    ],
+    hex: "828785bf408825a849e95ba97d7f8925a849e95bb8e8b4bf",
+  },
+];
+
+const getText = (text: string) => getSequence(Buffer.from(text, "latin1"));
+
+const getHeader = (header: readonly string[]) =>
+  `[name |-> ${getText(header[0])}, value |-> ${getText(header[1])}, isSecret |-> FALSE]`;
+
+const getEncoder = (count: number): string =>
+  count === 0
+    ? "H2NewEncoder(4096)"
+    : `H2Encode(${getEncoder(count - 1)}, <<${HEADER_BLOCKS[count - 1].headers.map(getHeader).join(", ")}>>).encoder`;
+
+describe("the HTTP/2 of Node", () => {
+  it("writes headers like nghttp2", async () => {
+    const blocks = await evaluate(
+      HEADER_BLOCKS.map(
+        (block, index) =>
+          `H2Encode(${getEncoder(index)}, <<${block.headers.map(getHeader).join(", ")}>>).octets`,
+      ),
+      false,
+      "ESNode",
+    );
+    expect(blocks.map((octets) => Buffer.from(octets).toString("hex"))).toEqual(
+      HEADER_BLOCKS.map((block) => block.hex),
+    );
+  });
+
+  it("reads the headers of a block", async () => {
+    const block = HEADER_BLOCKS[0];
+    const start = `H2Feed(H2NewDecoder, ${getHexSequence(block.hex)})`;
+    const decoders = block.headers.map((_header, index) =>
+      Array.from({ length: index }).reduce<string>(
+        (decoder) => `H2DecodeNext(${decoder}, TRUE).decoder`,
+        start,
+      ),
+    );
+    const headers = await evaluate(
+      decoders.flatMap((decoder) => [
+        `H2DecodeNext(${decoder}, TRUE).header.name`,
+        `H2DecodeNext(${decoder}, TRUE).header.value`,
+      ]),
+      false,
+      "ESNode",
+    );
+    expect(headers.map((octets) => Buffer.from(octets).toString("latin1"))).toEqual(
+      block.headers.flat(),
+    );
+  });
+
+  it.each([
+    { text: "u=1", urgency: 1, isIncremental: 0 },
+    { text: "u=1, i", urgency: 1, isIncremental: 1 },
+    { text: "i=?0;a=1,u=7", urgency: 7, isIncremental: 0 },
+    { text: 'a=(1 2 "x");q=:YWI=:,u=2', urgency: 2, isIncremental: 0 },
+  ])("reads the priority $text like nghttp2", async (kind) => {
+    const priority = `H2ReadPriority(${getText(kind.text)}, [urgency |-> 3, isIncremental |-> FALSE])`;
+    const read = await evaluate(
+      [`<<${priority}.urgency, IF ${priority}.isIncremental THEN 1 ELSE 0>>`],
+      false,
+      "ESNode",
+    );
+    expect(read).toEqual([[kind.urgency, kind.isIncremental]]);
+  });
+
+  it.each(["u=8", "u=2,", 'u="1"', 'x=(1"a"),u=1', 'x=%"%c3",u=1'])(
+    "refuses the priority %s like nghttp2",
+    async (text) => {
+      const read = await evaluate(
+        [
+          `IF H2ReadPriority(${getText(text)}, [urgency |-> 3, isIncremental |-> FALSE]) = Empty THEN 1 ELSE 0`,
+        ],
+        false,
+        "ESNode",
+      );
+      expect(read).toEqual([[1]]);
+    },
+  );
+});

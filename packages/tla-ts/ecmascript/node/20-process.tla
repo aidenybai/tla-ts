@@ -1,7 +1,7 @@
 \* The process: its object (node_process_object.cc), start (node_realm.cc, node.cc), event loop (env.cc, libuv's uv_run) and end.
 NodeStart ==
   [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, contexts |-> <<>>, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
-   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, told |-> Absent, runs |-> <<>>, stuck |-> Absent, isPolling |-> FALSE, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
+   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, told |-> Absent, runs |-> <<>>, stuck |-> Absent, isPolling |-> FALSE, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, spent |-> 0, envObject |-> Null,
    fips |-> 0, hasSslError |-> FALSE, roots |-> Absent, extra |-> Absent, extraFile |-> <<>>, loads |-> {}, written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), debugPort |-> 9229, directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
    bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>, worker |-> NodeMainWorker, envOf |-> 1]
 NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent, process |-> 1, thread |-> 0, threads |-> 0, common |-> Absent, env |-> Absent, waits |-> Absent, since |-> 0, shared |-> Absent]
@@ -334,6 +334,8 @@ NodeRunTask(s, task) ==
     [] task.kind = "tls" -> NodeTlsLater(s, task)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
     [] task.kind = "zlib" -> NodeRunZlib(s, task)
+    [] task.kind = "http2" -> H2Later(s, task)
+    [] task.kind = "pipe" -> NodeRunPipe(s, task)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)
     [] task.kind = "woken" -> NodeRunWoken(s, task)
     [] task.kind = "cpuUsage" -> NodeTellUsage(s, task.taker)

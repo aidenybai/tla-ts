@@ -817,7 +817,6 @@ RECURSIVE Node_messaging_receiveMessageOnPort(_, _, _)
 RECURSIVE Node_diagnostics_channel_linkNativeChannel(_, _, _)
 RECURSIVE Node_diagnostics_channel_notifyChannelActive(_, _, _)
 RECURSIVE Node_diagnostics_channel_notifyChannelInactive(_, _, _)
-RECURSIVE Node_http2_setCallbackFunctions(_, _, _)
 RECURSIVE Node_webstorage_Storage_new(_, _, _)
 RECURSIVE NodeStorageGet(_, _, _)
 RECURSIVE NodeKeyBefore(_, _)
@@ -2696,6 +2695,348 @@ RECURSIVE Node_zlib_ZstdDecompress_params(_, _, _)
 RECURSIVE ZstdIsOption(_, _)
 RECURSIVE Node_zlib_ZstdCompress_init(_, _, _)
 RECURSIVE Node_zlib_ZstdDecompress_init(_, _, _)
+RECURSIVE H2Find(_, _, _, _)
+RECURSIVE H2Room(_, _)
+RECURSIVE H2Evict(_, _)
+RECURSIVE H2Enter(_, _, _)
+RECURSIVE H2EntryAt(_, _)
+RECURSIVE H2CodeSymbols(_)
+RECURSIVE H2CodeRowsFrom(_, _)
+RECURSIVE H2CodeOf(_)
+RECURSIVE H2PutBits(_, _, _)
+RECURSIVE H2CodedFrom(_, _, _)
+RECURSIVE H2Coded(_)
+RECURSIVE H2Peek(_, _)
+RECURSIVE H2RowOf(_, _)
+RECURSIVE H2UncodedFrom(_, _, _)
+RECURSIVE H2Uncoded(_)
+RECURSIVE H2Number(_, _, _)
+RECURSIVE H2NumberRest(_)
+RECURSIVE H2String(_)
+RECURSIVE H2NewEncoder(_)
+RECURSIVE H2ResizeEncoder(_, _)
+RECURSIVE H2EncodeHeader(_, _)
+RECURSIVE H2Encode(_, _)
+RECURSIVE H2ResizeDecoder(_, _)
+RECURSIVE H2Feed(_, _)
+RECURSIVE H2EndHeaders(_)
+RECURSIVE H2ReadNumber(_, _, _, _)
+RECURSIVE H2ReadNumberRest(_, _, _, _, _)
+RECURSIVE H2ReadString(_, _)
+RECURSIVE H2DecodeNext(_, _)
+RECURSIVE H2Wide(_)
+RECURSIVE H2Narrow(_)
+RECURSIVE H2IdAt(_, _)
+RECURSIVE H2FaultNumber(_)
+RECURSIVE H2ReasonOf(_)
+RECURSIVE H2HasFlag(_, _)
+RECURSIVE H2FrameHead(_, _, _, _)
+RECURSIVE H2Frame(_, _, _, _)
+RECURSIVE H2Has(_, _)
+RECURSIVE H2IsBlank(_)
+RECURSIVE H2IsValue(_, _)
+RECURSIVE H2ReadSize(_)
+RECURSIVE H2ReadStatus(_)
+RECURSIVE SfAt(_, _)
+RECURSIVE SfKey(_, _)
+RECURSIVE SfNumber(_, _)
+RECURSIVE SfString(_, _)
+RECURSIVE SfOctets(_, _)
+RECURSIVE SfHex(_)
+RECURSIVE SfPercents(_, _, _)
+RECURSIVE SfDisplay(_, _)
+RECURSIVE SfBareItem(_, _)
+RECURSIVE SfParams(_, _)
+RECURSIVE SfInnerList(_, _, _)
+RECURSIVE H2ReadPriority(_, _)
+RECURSIVE SfReadPriority(_, _, _)
+RECURSIVE H2Pseudo(_, _, _)
+RECURSIVE H2PlainHeader(_, _, _)
+RECURSIVE H2ReadLength(_, _)
+RECURSIVE H2RequestHeader(_, _, _, _, _)
+RECURSIVE H2ResponseHeader(_, _, _)
+RECURSIVE H2CheckHeader(_, _, _, _, _)
+RECURSIVE H2EndRequest(_, _)
+RECURSIVE H2EndResponse(_)
+RECURSIVE H2EndsWell(_)
+RECURSIVE H2AskedMethod(_)
+RECURSIVE H2FindNamed(_, _, _)
+RECURSIVE H2NewLimit(_, _)
+RECURSIVE H2Drain(_, _)
+RECURSIVE H2FreshInbound(_, _)
+RECURSIVE H2NewSession(_, _)
+RECURSIVE H2IsOurs(_, _)
+RECURSIVE H2IsNewPeer(_, _)
+RECURSIVE H2IsIdle(_, _)
+RECURSIVE H2HasStream(_, _)
+RECURSIVE H2IsLive(_, _)
+RECURSIVE H2SetStream(_, _)
+RECURSIVE H2Local(_, _)
+RECURSIVE H2Remote(_, _)
+RECURSIVE H2IsSendFull(_)
+RECURSIVE H2HasData(_)
+RECURSIVE H2WantsRead(_)
+RECURSIVE H2WantsWrite(_)
+RECURSIVE H2IsClosing(_)
+RECURSIVE H2QueueSize(_)
+RECURSIVE H2TakesStreams(_)
+RECURSIVE H2TableIndex(_, _)
+RECURSIVE H2TableInsert(_, _, _)
+RECURSIVE H2TableOrder(_)
+RECURSIVE H2Oldest(_, _, _)
+RECURSIVE H2Peers(_, _)
+RECURSIVE H2FirstOf(_, _)
+RECURSIVE H2Queue(_, _)
+RECURSIVE H2Unqueue(_, _)
+RECURSIVE H2Attach(_, _)
+RECURSIVE H2Detach(_, _)
+RECURSIVE H2Defer(_, _, _)
+RECURSIVE H2Resume(_, _, _)
+RECURSIVE H2IsWaiting(_)
+RECURSIVE H2NextData(_)
+RECURSIVE H2Reschedule(_, _, _)
+RECURSIVE H2SetPriority(_, _, _)
+RECURSIVE H2NewStream(_, _, _)
+RECURSIVE H2OpenStream(_, _, _)
+RECURSIVE H2ForgetStream(_, _)
+RECURSIVE H2AddItem(_, _)
+RECURSIVE H2AddRst(_, _, _, _)
+RECURSIVE H2RequestAt(_, _, _)
+RECURSIVE H2AddGoaway(_, _, _, _, _)
+RECURSIVE H2Terminate(_, _, _)
+RECURSIVE H2Break(_, _, _)
+RECURSIVE H2AddUpdate(_, _, _)
+RECURSIVE H2AddPing(_, _, _)
+RECURSIVE H2AreSettings(_)
+RECURSIVE H2LastOf(_, _, _)
+RECURSIVE H2AddSettings(_, _)
+RECURSIVE H2SubmitHeaders(_, _, _, _, _)
+RECURSIVE H2TakeId(_)
+RECURSIVE H2SubmitData(_, _)
+RECURSIVE H2SubmitPromise(_, _, _)
+RECURSIVE H2SubmitGoaway(_, _, _, _)
+RECURSIVE H2SetWindow(_, _)
+RECURSIVE H2SetNextId(_, _)
+RECURSIVE H2Receive(_, _, _)
+RECURSIVE H2ConsumeOf(_, _, _)
+RECURSIVE H2ConsumeStream(_, _, _)
+RECURSIVE H2Consume(_, _, _)
+RECURSIVE H2ResumeData(_, _)
+RECURSIVE H2MoveWindow(_, _, _)
+RECURSIVE H2MoveRemote(_, _, _, _)
+RECURSIVE H2MoveLocal(_, _, _, _)
+RECURSIVE H2ApplyLocal(_, _)
+RECURSIVE H2ApplyRemote(_, _, _)
+RECURSIVE H2Glitch(_)
+RECURSIVE H2CountReset(_)
+RECURSIVE H2Did(_)
+RECURSIVE H2Failed(_, _)
+RECURSIVE H2CloseStream(_, _, _, _)
+RECURSIVE H2CloseIfShut(_, _, _)
+RECURSIVE H2ShutWrite(_, _, _)
+RECURSIVE H2ShutRead(_, _, _)
+RECURSIVE H2CloseAbove(_, _, _, _)
+RECURSIVE H2CloseEach(_, _, _, _)
+RECURSIVE H2SendFault(_, _)
+RECURSIVE H2StateFault(_, _)
+RECURSIVE H2DataFault(_, _)
+RECURSIVE H2HeadersFault(_, _)
+RECURSIVE H2ResponseFault(_, _)
+RECURSIVE H2PushedFault(_, _)
+RECURSIVE H2PromiseFault(_, _)
+RECURSIVE H2UpdateFault(_, _)
+RECURSIVE H2PadTo(_, _, _)
+RECURSIVE H2Least(_, _)
+RECURSIVE H2ToldSetting(_)
+RECURSIVE H2Counted(_)
+RECURSIVE H2Continued(_, _, _)
+RECURSIVE H2BlockFrames(_, _, _)
+RECURSIVE H2Prepare(_, _)
+RECURSIVE H2Send(_, _)
+RECURSIVE H2SendItem(_, _, _)
+RECURSIVE H2AfterSent(_, _, _)
+RECURSIVE H2SendData(_, _, _)
+RECURSIVE H2FrameOf(_)
+RECURSIVE H2IsStopped(_, _)
+RECURSIVE H2Turn(_, _, _)
+RECURSIVE H2BadConnection(_, _, _, _)
+RECURSIVE H2ResetStream(_, _, _, _)
+RECURSIVE H2BadStream(_, _, _, _)
+RECURSIVE H2Skipped(_)
+RECURSIVE H2Refuse(_, _, _, _)
+RECURSIVE H2StartHeaders(_, _)
+RECURSIVE H2StartRequest(_, _)
+RECURSIVE H2StartResponse(_, _)
+RECURSIVE H2StartPushed(_, _)
+RECURSIVE H2StartOthers(_, _)
+RECURSIVE H2StartPromise(_, _)
+RECURSIVE H2EnterBlock(_, _)
+RECURSIVE H2Block(_, _, _)
+RECURSIVE H2EndBlock(_, _)
+RECURSIVE H2EndRst(_, _, _)
+RECURSIVE H2EndSettings(_, _)
+RECURSIVE H2EndPing(_, _, _)
+RECURSIVE H2EndGoaway(_, _, _)
+RECURSIVE H2EndUpdate(_, _, _)
+RECURSIVE H2EndAltsvc(_, _, _)
+RECURSIVE H2ReadOrigins(_, _, _)
+RECURSIVE H2EndOrigin(_, _, _)
+RECURSIVE H2EndData(_, _)
+RECURSIVE H2Await(_, _, _)
+RECURSIVE H2Pass(_, _)
+RECURSIVE H2CountData(_)
+RECURSIVE H2DataHead(_)
+RECURSIVE H2Head(_, _)
+RECURSIVE H2Read(_, _, _)
+RECURSIVE H2ReadFrom(_, _, _, _)
+RECURSIVE H2ReadStep(_, _, _, _)
+RECURSIVE H2BeginFrame(_, _)
+RECURSIVE H2StartFrame(_, _, _)
+RECURSIVE H2TakeSetting(_, _)
+RECURSIVE H2ReadBlock(_, _, _, _, _)
+RECURSIVE H2Continue(_, _, _)
+RECURSIVE H2ReadData(_, _, _, _)
+RECURSIVE H2Of(_, _)
+RECURSIVE H2With(_, _, _)
+RECURSIVE H2Link(_, _)
+RECURSIVE H2Set(_, _, _)
+RECURSIVE H2Flow(_, _)
+RECURSIVE H2SetFlow(_, _, _)
+RECURSIVE H2StreamOf(_, _, _)
+RECURSIVE H2OpenOf(_, _, _)
+RECURSIVE H2Below(_, _)
+RECURSIVE H2NumOf(_)
+RECURSIVE H2WideOf(_)
+RECURSIVE H2ArrayOf(_, _)
+RECURSIVE H2OctetsAt(_, _, _)
+RECURSIVE H2FieldAt(_, _, _)
+RECURSIVE H2HasListener(_, _, _)
+RECURSIVE Node_http2_setCallbackFunctions(_, _, _)
+RECURSIVE H2Tell(_, _, _, _)
+RECURSIVE H2TellFault(_, _, _)
+RECURSIVE H2TellDone(_, _)
+RECURSIVE H2TellCalm(_, _)
+RECURSIVE H2Scope(_, _)
+RECURSIVE H2Leave(_, _, _)
+RECURSIVE H2Schedule(_, _)
+RECURSIVE H2Later(_, _)
+RECURSIVE H2SendPending(_, _)
+RECURSIVE H2IsBusy(_)
+RECURSIVE H2HasLost(_, _)
+RECURSIVE H2ClearOutgoing(_, _)
+RECURSIVE H2PutParts(_, _, _, _, _)
+RECURSIVE H2PutOctets(_, _, _)
+RECURSIVE H2TakeWrites(_, _, _, _)
+RECURSIVE H2PutData(_, _, _, _, _, _)
+RECURSIVE H2AfterWrite(_, _)
+RECURSIVE H2IsFlushing(_, _)
+RECURSIVE H2StopReading(_, _)
+RECURSIVE H2StartReading(_, _)
+RECURSIVE H2Option(_, _, _)
+RECURSIVE Node_http2_Http2Session_new(_, _, _)
+RECURSIVE Node_http2_Http2Stream_new(_, _, _)
+RECURSIVE Node_http2_Http2Session_consume(_, _, _)
+RECURSIVE Node_http2_Http2Session_setGracefulClose(_, _, _)
+RECURSIVE Node_http2_Http2Session_hasPendingData(_, _, _)
+RECURSIVE H2Fits(_, _, _, _)
+RECURSIVE Node_http2_Http2Session_destroy(_, _, _)
+RECURSIVE H2CloseSession(_, _, _, _)
+RECURSIVE H2FinishClose(_, _, _, _)
+RECURSIVE H2OnRead(_, _, _)
+RECURSIVE H2OnReadError(_, _, _, _)
+RECURSIVE H2Digest(_, _, _)
+RECURSIVE Node_http2_Http2Session_receive(_, _, _)
+RECURSIVE H2AskBegin(_, _)
+RECURSIVE H2TellBegin(_, _, _, _)
+RECURSIVE H2TellHeader(_, _, _, _)
+RECURSIVE H2CountInvalid(_, _)
+RECURSIVE H2TellBadFrame(_, _, _, _)
+RECURSIVE H2TellUnexpected(_, _)
+RECURSIVE H2TellFrame(_, _, _)
+RECURSIVE H2GiveHeaders(_, _, _, _)
+RECURSIVE H2TellNotSent(_, _, _, _)
+RECURSIVE H2TellSent(_, _, _)
+RECURSIVE H2TellClose(_, _, _, _)
+RECURSIVE H2TellData(_, _, _, _)
+RECURSIVE H2Deliver(_, _, _, _, _)
+RECURSIVE H2MakeStream(_, _, _, _, _)
+RECURSIVE H2Resumed(_, _)
+RECURSIVE H2ShutStream(_, _)
+RECURSIVE H2WriteStream(_, _, _, _)
+RECURSIVE H2SpendOutbound(_, _, _)
+RECURSIVE H2ReadStream(_, _)
+RECURSIVE H2PauseStream(_, _)
+RECURSIVE H2DropChunks(_, _, _)
+RECURSIVE Node_http2_Http2Stream_consumeInbound(_, _, _)
+RECURSIVE H2SkipEmpty(_, _)
+RECURSIVE H2None(_, _)
+RECURSIVE H2AskData(_, _, _, _)
+RECURSIVE Node_http2_Http2Stream_destroy(_, _, _)
+RECURSIVE H2Destroy(_, _)
+RECURSIVE H2IsResetDue(_, _)
+RECURSIVE H2CleanUp(_, _)
+RECURSIVE H2CancelQueue(_, _)
+RECURSIVE Node_http2_Http2Stream_rstStream(_, _, _)
+RECURSIVE H2ResetWith(_, _, _)
+RECURSIVE H2AwaitReset(_, _)
+RECURSIVE H2FlushReset(_, _)
+RECURSIVE H2UpTo(_, _)
+RECURSIVE H2ReadHeaders(_, _, _)
+RECURSIVE H2HeadersOf(_, _)
+RECURSIVE H2Submitted(_, _)
+RECURSIVE H2WithStream(_, _, _)
+RECURSIVE Node_http2_Http2Session_request(_, _, _)
+RECURSIVE Node_http2_Http2Stream_respond(_, _, _)
+RECURSIVE Node_http2_Http2Stream_info(_, _, _)
+RECURSIVE Node_http2_Http2Stream_trailers(_, _, _)
+RECURSIVE Node_http2_Http2Stream_pushPromise(_, _, _)
+RECURSIVE Node_http2_Http2Stream_priority(_, _, _)
+RECURSIVE Node_http2_Http2Stream_id(_, _, _)
+RECURSIVE Node_http2_Http2Stream_refreshState(_, _, _)
+RECURSIVE Node_http2_Http2Session_refreshState(_, _, _)
+RECURSIVE Node_http2_Http2Session_setNextStreamID(_, _, _)
+RECURSIVE Node_http2_Http2Session_setLocalWindowSize(_, _, _)
+RECURSIVE Node_http2_Http2Session_updateChunksSent(_, _, _)
+RECURSIVE Node_http2_Http2Session_goaway(_, _, _)
+RECURSIVE Node_http2_Http2Session_altsvc(_, _, _)
+RECURSIVE H2OriginsFrom(_, _, _)
+RECURSIVE Node_http2_Http2Session_origin(_, _, _)
+RECURSIVE H2MakeWait(_, _, _, _)
+RECURSIVE H2EndWait(_, _, _)
+RECURSIVE H2EndPingCall(_, _, _, _)
+RECURSIVE H2EndSettingsCall(_, _, _)
+RECURSIVE Node_http2_Http2Session_ping(_, _, _)
+RECURSIVE H2TellPing(_, _, _)
+RECURSIVE H2GivenSettings(_)
+RECURSIVE Node_http2_packSettings(_, _, _)
+RECURSIVE Node_http2_refreshDefaultSettings(_, _, _)
+RECURSIVE H2KeepCustom(_, _)
+RECURSIVE Node_http2_Http2Session_settings(_, _, _)
+RECURSIVE H2TellAck(_, _)
+RECURSIVE H2SeeCustom(_, _)
+RECURSIVE H2TellSettings(_, _, _)
+RECURSIVE H2ShowSettings(_, _, _)
+RECURSIVE Node_http2_Http2Session_localSettings(_, _, _)
+RECURSIVE Node_http2_Http2Session_remoteSettings(_, _, _)
+RECURSIVE Node_http2_nghttp2ErrorString(_, _, _)
+RECURSIVE NodeFileStart(_, _, _)
+RECURSIVE NodeReadFile(_, _)
+RECURSIVE NodeEndFileRead(_, _)
+RECURSIVE Node_stream_pipe_StreamPipe_new(_, _, _)
+RECURSIVE NodePipe(_, _)
+RECURSIVE NodeSetPipe(_, _, _)
+RECURSIVE Node_stream_pipe_StreamPipe_start(_, _, _)
+RECURSIVE Node_stream_pipe_StreamPipe_unpipe(_, _, _)
+RECURSIVE Node_stream_pipe_StreamPipe_isClosed(_, _, _)
+RECURSIVE Node_stream_pipe_StreamPipe_pendingWrites(_, _, _)
+RECURSIVE NodePipeWants(_, _)
+RECURSIVE NodePipeRead(_, _, _)
+RECURSIVE NodePipeError(_, _, _)
+RECURSIVE NodePipeWritten(_, _, _, _)
+RECURSIVE NodeUnpipe(_, _)
+RECURSIVE NodeLosePipe(_, _)
+RECURSIVE NodeEndPipe(_, _)
+RECURSIVE NodeRunPipe(_, _)
 
 NodeSymbolNames == <<"arrow_message_private_symbol", "contextify_context_private_symbol", "decorated_private_symbol", "empty_context_frame_sentinel_symbol", "ffi_pointer_address_private_symbol", "transfer_mode_private_symbol", "host_defined_option_symbol", "js_transferable_wrapper_private_symbol", "entry_point_module_private_symbol", "entry_point_promise_private_symbol", "module_source_private_symbol", "module_export_names_private_symbol", "module_circular_visited_private_symbol", "module_export_private_symbol", "module_first_parent_private_symbol", "module_last_parent_private_symbol", "napi_type_tag", "napi_wrapper", "untransferable_object_private_symbol", "exit_info_private_symbol", "promise_trace_id", "source_map_data_private_symbol", "kUsePromises", "kSbSharedBuffer", "kSbInvokeSlow", "kSbArguments", "kSbReturn", "kFastArguments", "kFastBufferInvoke", "fs_use_promises_symbol", "async_id_symbol", "ffi_sb_shared_buffer_symbol", "ffi_sb_invoke_slow_symbol", "ffi_sb_arguments_symbol", "ffi_sb_return_symbol", "constructor_key_symbol", "handle_onclose", "no_message_symbol", "messaging_deserialize_symbol", "imported_cjs_symbol", "messaging_transfer_symbol", "messaging_clone_symbol", "messaging_transfer_list_symbol", "oninit", "owner_symbol", "onpskexchange", "resource_symbol", "trigger_async_id_symbol", "builtin_source_text_module_hdo", "embedder_module_hdo", "source_text_module_default_hdo", "vm_context_no_contextify", "vm_dynamic_import_default_internal", "vm_dynamic_import_main_context_default", "vm_dynamic_import_missing_flag", "vm_dynamic_import_no_callback", "kConstructorKey">>
 NodeSymbolTexts == <<N("node:arrowMessage"), N("node:contextify:context"), N("node:decorated"), N("node:empty_context_frame_sentinel"), N("node:ffi:pointer_address"), N("node:transfer_mode"), N("node:host_defined_option_symbol"), N("node:js_transferable_wrapper"), N("node:entry_point_module"), N("node:entry_point_promise"), N("node:module_source"), N("node:module_export_names"), N("node:module_circular_visited"), N("node:module_export"), N("node:module_first_parent"), N("node:module_last_parent"), N("node:napi:type_tag"), N("node:napi:wrapper"), N("node:untransferableObject"), N("node:exit_info_private_symbol"), N("node:promise_trace_id"), N("node:source_map_data_private_symbol"), N("fs_use_promises_symbol"), N("ffi_sb_shared_buffer_symbol"), N("ffi_sb_invoke_slow_symbol"), N("ffi_sb_arguments_symbol"), N("ffi_sb_return_symbol"), N("ffi_fast_arguments_symbol"), N("ffi_fast_buffer_invoke_symbol"), N("fs_use_promises_symbol"), N("async_id_symbol"), N("ffi_sb_shared_buffer_symbol"), N("ffi_sb_invoke_slow_symbol"), N("ffi_sb_arguments_symbol"), N("ffi_sb_return_symbol"), N("constructor_key_symbol"), N("handle_onclose"), N("no_message_symbol"), N("messaging_deserialize_symbol"), N("imported_cjs_symbol"), N("messaging_transfer_symbol"), N("messaging_clone_symbol"), N("messaging_transfer_list_symbol"), N("oninit"), N("owner_symbol"), N("onpskexchange"), N("resource_symbol"), N("trigger_async_id_symbol"), N("builtin_source_text_module_hdo"), N("embedder_module_hdo"), N("source_text_module_default_hdo"), N("vm_context_no_contextify"), N("vm_dynamic_import_default_internal"), N("vm_dynamic_import_main_context_default"), N("vm_dynamic_import_missing_flag"), N("vm_dynamic_import_no_callback"), N("constructor_key_symbol")>>
@@ -2811,7 +3152,7 @@ NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |
 NodeMainWorker == [id |-> 0, name |-> <<>>, limits |-> Absent, isInternal |-> FALSE, data |-> Absent, port |-> Undefined]
 NodeStart ==
   [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, contexts |-> <<>>, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
-   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, told |-> Absent, runs |-> <<>>, stuck |-> Absent, isPolling |-> FALSE, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
+   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, told |-> Absent, runs |-> <<>>, stuck |-> Absent, isPolling |-> FALSE, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, spent |-> 0, envObject |-> Null,
    fips |-> 0, hasSslError |-> FALSE, roots |-> Absent, extra |-> Absent, extraFile |-> <<>>, loads |-> {}, written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), debugPort |-> 9229, directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
    bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>, worker |-> NodeMainWorker, envOf |-> 1]
 NodeRealmState ==
@@ -4214,6 +4555,105 @@ NodeZstdInit(s, this, a, IsRight(_, _)) ==
      ELSE IF Arg(a, 5) # Undefined /\ ~SerIsView(s, Arg(a, 5)) THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("dictionary must be an ArrayBufferView if provided"))
      ELSE IF zlib.mode = "zstd decompress" /\ ZstdDictionary(dictionary) = Empty THEN Fail(N("Failed to load zstd dictionary"), N("ERR_ZLIB_DICTIONARY_LOAD_FAILED"))
      ELSE IF \E key \in DOMAIN params : ~IsRight(key, params[key]) THEN Fail(N("Setting parameter failed"), N("ERR_ZSTD_PARAM_SET_FAILED")) ELSE Ok(s1, Undefined)
+H2Most == 2147483647
+H2Statics ==
+  <<<<N(":authority"), <<>>>>, <<N(":method"), N("GET")>>, <<N(":method"), N("POST")>>, <<N(":path"), N("/")>>, <<N(":path"), N("/index.html")>>, <<N(":scheme"), N("http")>>, <<N(":scheme"), N("https")>>,
+   <<N(":status"), N("200")>>, <<N(":status"), N("204")>>, <<N(":status"), N("206")>>, <<N(":status"), N("304")>>, <<N(":status"), N("400")>>, <<N(":status"), N("404")>>, <<N(":status"), N("500")>>, <<N("accept-charset"), <<>>>>,
+   <<N("accept-encoding"), N("gzip, deflate")>>, <<N("accept-language"), <<>>>>, <<N("accept-ranges"), <<>>>>, <<N("accept"), <<>>>>, <<N("access-control-allow-origin"), <<>>>>, <<N("age"), <<>>>>, <<N("allow"), <<>>>>,
+   <<N("authorization"), <<>>>>, <<N("cache-control"), <<>>>>, <<N("content-disposition"), <<>>>>, <<N("content-encoding"), <<>>>>, <<N("content-language"), <<>>>>, <<N("content-length"), <<>>>>, <<N("content-location"), <<>>>>,
+   <<N("content-range"), <<>>>>, <<N("content-type"), <<>>>>, <<N("cookie"), <<>>>>, <<N("date"), <<>>>>, <<N("etag"), <<>>>>, <<N("expect"), <<>>>>, <<N("expires"), <<>>>>, <<N("from"), <<>>>>, <<N("host"), <<>>>>,
+   <<N("if-match"), <<>>>>, <<N("if-modified-since"), <<>>>>, <<N("if-none-match"), <<>>>>, <<N("if-range"), <<>>>>, <<N("if-unmodified-since"), <<>>>>, <<N("last-modified"), <<>>>>, <<N("link"), <<>>>>, <<N("location"), <<>>>>,
+   <<N("max-forwards"), <<>>>>, <<N("proxy-authenticate"), <<>>>>, <<N("proxy-authorization"), <<>>>>, <<N("range"), <<>>>>, <<N("referer"), <<>>>>, <<N("refresh"), <<>>>>, <<N("retry-after"), <<>>>>, <<N("server"), <<>>>>,
+   <<N("set-cookie"), <<>>>>, <<N("strict-transport-security"), <<>>>>, <<N("transfer-encoding"), <<>>>>, <<N("user-agent"), <<>>>>, <<N("vary"), <<>>>>, <<N("via"), <<>>>>, <<N("www-authenticate"), <<>>>>>>
+H2StaticCount == Len(H2Statics)
+H2CodeSizes ==
+  <<13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 28, 6, 10, 10, 12, 13, 6, 8, 11, 10, 10, 8, 11, 8, 6, 6, 6, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 7, 8, 15, 6,
+   12, 10, 13, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8, 7, 8, 13, 19, 13, 14, 6, 15, 5, 6, 5, 6, 5, 6, 6, 6, 5, 7, 7, 6, 6, 6, 5, 6, 7, 6, 5, 5, 6, 7, 7, 7, 7, 7, 15, 11, 14, 13, 28, 20, 22, 20, 20,
+   22, 22, 22, 23, 22, 23, 23, 23, 23, 23, 24, 23, 24, 24, 22, 23, 24, 23, 23, 23, 23, 21, 22, 23, 22, 23, 23, 24, 22, 21, 20, 22, 22, 23, 23, 21, 23, 22, 22, 24, 21, 22, 23, 23, 21, 21, 22, 21, 23, 22, 23, 23, 20, 22, 22, 22,
+   23, 22, 22, 23, 26, 26, 20, 19, 22, 23, 22, 25, 26, 26, 26, 27, 27, 26, 24, 25, 19, 21, 26, 27, 27, 26, 27, 24, 21, 21, 26, 26, 28, 27, 27, 27, 20, 24, 20, 21, 22, 21, 21, 23, 22, 22, 25, 25, 24, 24, 26, 23, 26, 27, 26, 26,
+   27, 27, 27, 27, 27, 28, 27, 27, 27, 27, 27, 26, 30>>
+H2CodeRows == H2CodeRowsFrom(5, 0)
+H2Codes == [i \in 1..256 |-> H2CodeOf(i - 1)] \o <<>>
+H2CodedSize(octets) == LET Step(bits, octet) == bits + H2CodeSizes[octet + 1] IN (WebFold(Step, 0, octets) + 7) \div 8
+H2NeverEntered ==
+  {N(":path"), N("age"), N("content-length"), N("etag"), N("if-modified-since"), N("if-none-match"), N("location"), N("set-cookie")}
+H2Bound(headers) == LET Step(sum, header) == sum + 12 + Len(header.name) + Len(header.value) IN WebFold(Step, 12, headers)
+H2NewDecoder == [table |-> <<>>, size |-> 0, most |-> 4096, allowed |-> 4096, least |-> H2Most, phase |-> "start", input |-> <<>>, at |-> 1]
+H2All == <<255, 255, 255, 255>>
+H2Reasons ==
+  [NO_ERROR |-> H2Wide(0), PROTOCOL_ERROR |-> H2Wide(1), INTERNAL_ERROR |-> H2Wide(2), FLOW_CONTROL_ERROR |-> H2Wide(3), STREAM_CLOSED |-> H2Wide(5), FRAME_SIZE_ERROR |-> H2Wide(6), REFUSED_STREAM |-> H2Wide(7),
+   CANCEL |-> H2Wide(8), COMPRESSION_ERROR |-> H2Wide(9), ENHANCE_YOUR_CALM |-> H2Wide(11)]
+H2Faults ==
+  [INVALID_ARGUMENT |-> 501, PROTO |-> 505, STREAM_ID_NOT_AVAILABLE |-> 509, STREAM_CLOSED |-> 510, STREAM_CLOSING |-> 511, STREAM_SHUT_WR |-> 512, INVALID_STREAM_ID |-> 513, INVALID_STREAM_STATE |-> 514, START_STREAM_NOT_ALLOWED |-> 516, INVALID_STATE |-> 519, TEMPORAL_CALLBACK_FAILURE |-> 521, FRAME_SIZE_ERROR |-> 522, HEADER_COMP |-> 523, FLOW_CONTROL |-> 524, PUSH_DISABLED |-> 528, DATA_EXIST |-> 529, SESSION_CLOSING |-> 530, HTTP_HEADER |-> 531, HTTP_MESSAGING |-> 532, REFUSED_STREAM |-> 533, INTERNAL |-> 534, CANCEL |-> 535, DEFERRED |-> 508, SETTINGS_EXPECTED |-> 536, CALLBACK_FAILURE |-> 902, BAD_CLIENT_MAGIC |-> 903, FLOODED |-> 904, TOO_MANY_CONTINUATIONS |-> 905]
+H2Fatal == {"CALLBACK_FAILURE", "BAD_CLIENT_MAGIC", "FLOODED", "TOO_MANY_CONTINUATIONS"}
+H2ErrorTexts ==
+  <<<<0, N("Success")>>,
+    <<501, N("Invalid argument")>>,
+    <<502, N("Out of buffer space")>>,
+    <<503, N("Unsupported SPDY version")>>,
+    <<504, N("Operation would block")>>,
+    <<505, N("Protocol error")>>,
+    <<506, N("Invalid frame octets")>>,
+    <<507, N("EOF")>>,
+    <<508, N("Data transfer deferred")>>,
+    <<509, N("No more Stream ID available")>>,
+    <<510, N("Stream was already closed or invalid")>>,
+    <<511, N("Stream is closing")>>,
+    <<512, N("The transmission is not allowed for this stream")>>,
+    <<513, N("Stream ID is invalid")>>,
+    <<514, N("Invalid stream state")>>,
+    <<515, N("Another DATA frame has already been deferred")>>,
+    <<516, N("request HEADERS is not allowed")>>,
+    <<517, N("GOAWAY has already been sent")>>,
+    <<518, N("Invalid header block")>>,
+    <<519, N("Invalid state")>>,
+    <<521, N("The user callback function failed due to the temporal error")>>,
+    <<522, N("The length of the frame is invalid")>>,
+    <<523, N("Header compression/decompression error")>>,
+    <<524, N("Flow control error")>>,
+    <<525, N("Insufficient buffer size given to function")>>,
+    <<526, N("Callback was paused by the application")>>,
+    <<527, N("Too many inflight SETTINGS")>>,
+    <<528, N("Server push is disabled by peer")>>,
+    <<529, N("DATA or HEADERS frame has already been submitted for the stream")>>,
+    <<530, N("The current session is closing")>>,
+    <<531, N("Invalid HTTP header field was received")>>,
+    <<532, N("Violation in HTTP messaging rule")>>,
+    <<533, N("Stream was refused")>>,
+    <<534, N("Internal error")>>,
+    <<535, N("Cancel")>>,
+    <<536, N("When a local endpoint expects to receive SETTINGS frame, it receives an other type of frame")>>,
+    <<901, N("Out of memory")>>,
+    <<902, N("The user callback function failed")>>,
+    <<903, N("Received bad client magic byte string")>>,
+    <<904, N("Flooding was detected in this HTTP/2 session, and it must be closed")>>,
+    <<537, N("SETTINGS frame contained more than the maximum allowed entries")>>,
+    <<905, N("Too many CONTINUATION frames following a HEADER frame")>>>>
+H2Magic == N("PRI * HTTP/2.0") \o <<13, 10, 13, 10>> \o N("SM") \o <<13, 10, 13, 10>>
+H2NameOctets == 35..39 \cup 48..57 \cup 94..122 \cup {33, 42, 43, 45, 46, 124, 126}
+H2ValueOctets == 32..126 \cup 128..255 \cup {9}
+H2MethodOctets == 35..39 \cup 48..57 \cup 65..90 \cup 94..122 \cup {33, 42, 43, 45, 46, 124, 126}
+H2PathOctets == 33..126 \cup 128..255
+H2AuthorityOctets == 36..46 \cup 48..59 \cup 65..91 \cup 97..122 \cup {33, 61, 93, 95, 126}
+H2Digits == 48..57
+SfBad == [at |-> 0, kind |-> "bad", v |-> 0]
+SfLower == 97..122
+SfAlpha == SfLower \cup 65..90
+SfKeyOctets == SfLower \cup H2Digits \cup {42, 45, 46, 95}
+SfTokenOctets == SfAlpha \cup H2Digits \cup {33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 47, 58, 94, 95, 96, 124, 126}
+H2Methods == {"connect", "head", "options"}
+H2Connections == {N("connection"), N("keep-alive"), N("proxy-connection"), N("transfer-encoding"), N("upgrade")}
+H2FirstSettings == <<H2Wide(4096), H2Wide(1), H2All, H2Wide(65535), H2Wide(16384), H2All, H2Wide(0), H2Wide(0), H2All>>
+H2Edit(s, v, Change(_)) == H2With(s, v, Change(H2Of(s, v)))
+H2CategoryNumbers == [request |-> 0, response |-> 1, headers |-> 3] @@ ("push response" :> 2)
+H2StreamSize == 424
+H2Submit(s, v, Submit(_)) ==
+  LET entered == H2Scope(s, v)
+      did == Submit(H2Of(entered.s, v))
+  IN [s |-> H2With(entered.s, v, did.h), v |-> did.v, isMine |-> entered.isMine]
+H2PingSize == 104
+H2SettingsSize == 240
+H2SettingRows == <<<<0, 1>>, <<1, 2>>, <<4, 3>>, <<2, 4>>, <<3, 5>>, <<5, 6>>, <<6, 8>>>>
 
 WebNode_async_context_frameBuiltin(s, f, m, this, a, nt) ==
   CASE m = "getContinuationPreservedEmbedderData" -> Node_async_context_frame_getContinuationPreservedEmbedderData(s, this, a)
@@ -4755,6 +5195,20 @@ WebNode_fsBuiltin(s, f, m, this, a, nt) ==
     [] m = "FileHandle.closeSync" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_fs_FileHandle_closeSync(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "FileHandle.releaseFD" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_fs_FileHandle_releaseFD(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "FileHandle.fd" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_fs_FileHandle_fd_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.bytesRead" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_bytesRead_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.bytesWritten" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_bytesWritten_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.readStart" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_readStart(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.readStop" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_readStop(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.shutdown" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_shutdown(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.useUserBuffer" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_useUserBuffer(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.writev" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writev(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.writeBuffer" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeBuffer(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.writeAsciiString" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeAsciiString(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.writeUtf8String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeUtf8String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.writeUcs2String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeUcs2String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.writeLatin1String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeLatin1String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.onread" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_onread_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "FileHandle.onread=" -> NodeStream_onread_set(s, this, a[1])
     [] m = "FileHandle.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "FileHandle.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "FileHandle.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
@@ -4769,7 +5223,62 @@ WebNode_fs_event_wrapBuiltin(s, f, m, this, a, nt) ==
 WebNode_heap_utilsBuiltin(s, f, m, this, a, nt) ==
   CASE OTHER -> NodeStop(N("heap_utils"), m)
 WebNode_http2Builtin(s, f, m, this, a, nt) ==
-  CASE m = "setCallbackFunctions" -> Node_http2_setCallbackFunctions(s, this, a)
+  CASE m = "nghttp2ErrorString" -> Node_http2_nghttp2ErrorString(s, this, a)
+    [] m = "refreshDefaultSettings" -> Node_http2_refreshDefaultSettings(s, this, a)
+    [] m = "packSettings" -> Node_http2_packSettings(s, this, a)
+    [] m = "setCallbackFunctions" -> Node_http2_setCallbackFunctions(s, this, a)
+    [] m = "Http2Stream" -> Node_http2_Http2Stream_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "Http2Stream.id" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_id(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.destroy" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_destroy(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.priority" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_priority(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.pushPromise" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_pushPromise(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.info" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_info(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.trailers" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_trailers(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.respond" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_respond(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.rstStream" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_rstStream(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.refreshState" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_refreshState(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.consumeInbound" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Stream_consumeInbound(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.fd" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_fd_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.bytesRead" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_bytesRead_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.bytesWritten" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_bytesWritten_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.readStart" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_readStart(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.readStop" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_readStop(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.shutdown" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_shutdown(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.useUserBuffer" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_useUserBuffer(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.writev" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writev(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.writeBuffer" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeBuffer(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.writeAsciiString" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeAsciiString(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.writeUtf8String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeUtf8String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.writeUcs2String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeUcs2String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.writeLatin1String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeLatin1String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.onread" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_onread_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.onread=" -> NodeStream_onread_set(s, this, a[1])
+    [] m = "Http2Stream.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Stream.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session" -> Node_http2_Http2Session_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "Http2Session.origin" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_origin(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.altsvc" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_altsvc(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.ping" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_ping(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.consume" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_consume(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.receive" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_receive(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.destroy" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_destroy(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.goaway" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_goaway(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.hasPendingData" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_hasPendingData(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.settings" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_settings(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.request" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_request(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.setNextStreamID" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_setNextStreamID(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.setLocalWindowSize" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_setLocalWindowSize(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.updateChunksSent" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_updateChunksSent(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.refreshState" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_refreshState(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.localSettings" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_localSettings(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.remoteSettings" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_remoteSettings(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.setGracefulClose" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_http2_Http2Session_setGracefulClose(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Http2Session.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
     [] OTHER -> NodeStop(N("http2"), m)
 WebNode_http_parserBuiltin(s, f, m, this, a, nt) ==
   CASE m = "HTTPParser" -> Node_http_parser_HTTPParser_new(s, IF nt = Undefined THEN this ELSE nt, a)
@@ -5073,7 +5582,16 @@ WebNode_spawn_syncBuiltin(s, f, m, this, a, nt) ==
 WebNode_sqliteBuiltin(s, f, m, this, a, nt) ==
   CASE OTHER -> NodeStop(N("sqlite"), m)
 WebNode_stream_pipeBuiltin(s, f, m, this, a, nt) ==
-  CASE OTHER -> NodeStop(N("stream_pipe"), m)
+  CASE m = "StreamPipe" -> Node_stream_pipe_StreamPipe_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "StreamPipe.unpipe" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_stream_pipe_StreamPipe_unpipe(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "StreamPipe.start" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_stream_pipe_StreamPipe_start(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "StreamPipe.isClosed" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_stream_pipe_StreamPipe_isClosed(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "StreamPipe.pendingWrites" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_stream_pipe_StreamPipe_pendingWrites(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "StreamPipe.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "StreamPipe.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "StreamPipe.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "StreamPipe.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] OTHER -> NodeStop(N("stream_pipe"), m)
 WebNode_stream_wrapBuiltin(s, f, m, this, a, nt) ==
   CASE m = "ShutdownWrap" -> Node_stream_wrap_ShutdownWrap_new(s, IF nt = Undefined THEN this ELSE nt, a)
     [] m = "ShutdownWrap.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
@@ -6002,6 +6520,8 @@ NodeRunTask(s, task) ==
     [] task.kind = "tls" -> NodeTlsLater(s, task)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
     [] task.kind = "zlib" -> NodeRunZlib(s, task)
+    [] task.kind = "http2" -> H2Later(s, task)
+    [] task.kind = "pipe" -> NodeRunPipe(s, task)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)
     [] task.kind = "woken" -> NodeRunWoken(s, task)
     [] task.kind = "cpuUsage" -> NodeTellUsage(s, task.taker)
@@ -7031,8 +7551,8 @@ Node_fs_legacyMainResolve(s, this, a) ==
   IN IF at > 0 THEN Ok(s, IntV(at - 1))
      ELSE NodeThrow(s, "Error", N("ERR_MODULE_NOT_FOUND"), N("Cannot find package '") \o NodePathText(wanted) \o N("' imported from ") \o from)
 NodeFileHandle(s, fd) ==
-  LET class == NodeField(s, "fs", N("FileHandle")) IN NodeWrap(s, class, N("FILEHANDLE"), [fd |-> fd, closing |-> Absent, bytesRead |-> 0, isReading |-> FALSE])
-Node_fs_FileHandle_new(s, nt, a) == NodeWrap(s, nt, N("FILEHANDLE"), [fd |-> NodeInt(a[1]), closing |-> Absent, bytesRead |-> 0, isReading |-> FALSE])
+  LET class == NodeField(s, "fs", N("FileHandle")) IN NodeWrap(s, class, N("FILEHANDLE"), NodeFileStart(fd, 0 - 1, 0 - 1))
+Node_fs_FileHandle_new(s, nt, a) == NodeWrap(s, nt, N("FILEHANDLE"), NodeFileStart(NodeInt(a[1]), IF IsNumber(Arg(a, 2)) THEN NodeInt(a[2]) ELSE 0 - 1, IF IsNumber(Arg(a, 3)) THEN NodeInt(a[3]) ELSE 0 - 1))
 Node_fs_FileHandle_fd_get(s, this) == Ok(s, IntV(Slots(s, this).fd))
 Node_fs_FileHandle_close(s, this, a) ==
   LET promise == StreamNewPromise(s)
@@ -7043,7 +7563,8 @@ Node_fs_FileHandle_close(s, this, a) ==
 NodeRunCloseHandle(s, task) ==
   LET s0 == SetNode(s, [requests |-> NodeState(s).requests - 1])
       r == NodeCloseFd(s0, Slots(s, task.handle).fd)
-      s1 == SetSlots(r.s, task.handle, [fd |-> 0 - 1])
+      lost == SetSlots(r.s, task.handle, [fd |-> 0 - 1])
+      s1 == IF Slots(s, task.handle).isReading THEN NodeGiveError(lost, task.handle, "EOF") ELSE lost
       failed == NodeUvError(s1, r.error, "close", Absent, Absent)
       slots == Slots(s, task.request)
       Settle(state) == IF r.error # "" THEN StreamReject(state, task.promise, failed.v) ELSE StreamResolve(state, task.promise, Undefined)
@@ -8084,8 +8605,6 @@ Node_messaging_receiveMessageOnPort(s, this, a) ==
 Node_diagnostics_channel_linkNativeChannel(s, this, a) == NodeKeep(s, "linkChannel", a[1])
 Node_diagnostics_channel_notifyChannelActive(s, this, a) == Ok(s, Undefined)
 Node_diagnostics_channel_notifyChannelInactive(s, this, a) == Ok(s, Undefined)
-Node_http2_setCallbackFunctions(s, this, a) ==
-  Ok(SetNode(s, [http2 |-> a]), Undefined)
 Node_webstorage_Storage_new(s, nt, a) ==
   LET made == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "exotic", [isHosted |-> TRUE, iface |-> "storage", items |-> <<>>, symbols |-> <<>>, path |-> a[2].value]) IN
   IF Arg(a, 1) # NodeSymbol("constructor_key_symbol") THEN NodeThrow(s, "TypeError", N("ERR_ILLEGAL_CONSTRUCTOR"), N("Illegal constructor")) ELSE made
@@ -8206,17 +8725,17 @@ Node_stream_wrap_WriteWrap_new(s, nt, a) == NodeStreamWrap(s, nt, NodeWriteMembe
 Node_tcp_wrap_TCPConnectWrap_new(s, nt, a) == NodeLazyWrap(s, nt)
 Node_pipe_wrap_PipeConnectWrap_new(s, nt, a) == NodeLazyWrap(s, nt)
 NodeStreamState(s, i, n) == NodeWriteInt(s, NodeField(s, "stream_wrap", N("streamBaseState")), i, n)
-NodeIsStreamAlive(s, v) == IF Slots(s, v).transport = "tls" THEN NodeTlsIsAlive(s, v) ELSE Slots(s, v).handle # "closed"
+NodeIsStreamAlive(s, v) == CASE Slots(s, v).transport = "tls" -> NodeTlsIsAlive(s, v) [] Slots(s, v).transport = "file" -> Slots(s, v).fd >= 0 [] OTHER -> Slots(s, v).handle # "closed"
 NodeStream_readStart(s, this, a) == IF NodeIsStreamAlive(s, this) THEN NodeReadStart(s, this) ELSE Ok(s, NodeErrno("EINVAL"))
 NodeStream_readStop(s, this, a) == IF NodeIsStreamAlive(s, this) THEN NodeReadStop(s, this) ELSE Ok(s, NodeErrno("EINVAL"))
 NodeReadStart(s, v) ==
   LET slots == Slots(s, v)
       s1 == NodeSetActive(SetSlots(s, v, [isReading |-> TRUE]), v)
-  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstart"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStart(s, v) [] slots.handle # "open" -> Ok(s, NodeErrno("EINVAL")) [] ~slots.isReadable -> Ok(s, NodeErrno("ENOTCONN"))
+  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstart"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStart(s, v) [] slots.transport = "http2" -> H2ReadStream(s, v) [] slots.transport = "file" -> NodeReadFile(s, v) [] slots.handle # "open" -> Ok(s, NodeErrno("EINVAL")) [] ~slots.isReadable -> Ok(s, NodeErrno("ENOTCONN"))
        [] OTHER -> Ok(IF NodeHasNews(s1, v) THEN NodePollStream(s1, v) ELSE s1, IntV(0))
 NodeReadStop(s, v) ==
   LET slots == Slots(s, v)
-  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstop"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStop(s, v) [] OTHER -> Ok(NodeSetActive(SetSlots(s, v, [isReading |-> FALSE]), v), IntV(0))
+  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstop"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStop(s, v) [] slots.transport = "http2" -> H2PauseStream(s, v) [] slots.transport = "file" -> Ok(SetSlots(s, v, [isReading |-> FALSE]), IntV(0)) [] OTHER -> Ok(NodeSetActive(SetSlots(s, v, [isReading |-> FALSE]), v), IntV(0))
 NodeIsStreamClosing(s, v) ==
   LET slots == Slots(s, v)
       told == NodeCall(s, v, SV("isClosing"), <<>>)
@@ -8224,7 +8743,8 @@ NodeIsStreamClosing(s, v) ==
 NodeHasNews(s, v) == LET socket == NodeSocketAt(s, Slots(s, v).socket) IN IF Slots(s, v).socket = 0 THEN FALSE ELSE socket.inbox # <<>> \/ socket.isEnded \/ socket.isReset
 NodeStream_shutdown(s, this, a) ==
   LET did == NodeShutDown(NodeNameRequest(s, a[1], N("SHUTDOWNWRAP"), this), this, a[1])
-  IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE Ok(IF did.error = 0 \/ IsExiting(did.s) THEN did.s ELSE NodeEmitDestroy(did.s, Slots(did.s, a[1]).asyncId), IntV(did.error))
+      ended == H2ShutStream(s, this)
+  IN IF Slots(s, this).transport = "http2" THEN Ok(ended.s, IntV(ended.error)) ELSE IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE Ok(IF did.error = 0 \/ IsExiting(did.s) THEN did.s ELSE NodeEmitDestroy(did.s, Slots(did.s, a[1]).asyncId), IntV(did.error))
 NodeShutDown(s, v, request) ==
   LET slots == Slots(s, v)
       told == NodeAskOwner(s, v, SV("onshutdown"), <<request>>)
@@ -8261,7 +8781,7 @@ NodeWriteParts(s, v, given, parts, carry) ==
   IN IF ~NodeIsStreamAlive(s, v) THEN Ok(s, NodeErrno("EINVAL")) ELSE IF IsExiting(did.s) THEN Ok(did.s, IntV(0)) ELSE Ok(told, IF did.error = 0 /\ did.isAsync /\ ~IsObject(given) THEN did.request ELSE IntV(did.error))
 NodePut(s, v, given, parts, carry) ==
   LET slots == Slots(s, v)
-      isSocket == slots.transport \notin {"js", "tls"}
+      isSocket == slots.transport \notin {"js", "tls", "http2"}
       bytes == ConcatMap(parts, LAMBDA part : part)
       sent == IF isSocket /\ carry = 0 THEN NodeStreamWrite(s, v, bytes) ELSE [s |-> s, error |-> "", isDone |-> FALSE, left |-> bytes]
       counted == SetSlots(sent.s, v, [bytesWritten |-> slots.bytesWritten + Len(bytes)])
@@ -8269,15 +8789,17 @@ NodePut(s, v, given, parts, carry) ==
       request == Val(made)
       named == NodeNameRequest(made.s, request, N("WRITEWRAP"), v)
       waiting == SetSlots(NodeRequestCount(named, 1), v, [writes |-> Append(Slots(named, v).writes, [request |-> request, bytes |-> sent.left, carry |-> carry])])
-      asked == IF slots.transport = "js" THEN NodePutJs(named, v, request, parts) ELSE NodeTlsWrite(named, v, request, bytes)
+      asked == IF slots.transport = "js" THEN NodePutJs(named, v, request, parts) ELSE IF slots.transport = "tls" THEN NodeTlsWrite(named, v, request, bytes) ELSE H2WriteStream(named, v, request, bytes)
   IN IF ~isSocket THEN [s |-> IF asked.error = 0 \/ IsExiting(asked.s) THEN asked.s ELSE NodeEmitDestroy(asked.s, Slots(asked.s, request).asyncId), error |-> asked.error, isAsync |-> asked.error = 0, request |-> request]
      ELSE IF sent.error # "" \/ sent.isDone THEN [s |-> counted, error |-> IF sent.error = "" THEN 0 ELSE NodeInt(NodeErrno(sent.error)), isAsync |-> FALSE, request |-> Absent]
      ELSE [s |-> IF carry = 0 THEN waiting ELSE NodeFeed(waiting, v), error |-> 0, isAsync |-> TRUE, request |-> request]
 NodeDoneWrite(s, v, request, status) ==
   LET listener == Slots(s, v).listener
-      isTaken == IF listener = Absent THEN FALSE ELSE IF NodeHasSlot(s, listener, "wrap") THEN ~Slots(s, listener).wrap.hasOlder ELSE FALSE
-      taken == NodeTlsAfterWrite(s, listener, status)
-  IN IF ~isTaken THEN NodeTellRequest(s, request, <<IntV(status), v, Undefined>>) ELSE IF IsExiting(taken) THEN taken ELSE NodeEmitDestroy(taken, Slots(taken, request).asyncId)
+      piped == IF Slots(s, v).transport = "http2" THEN H2Flow(s, v).pipe ELSE Absent
+      passed == NodePipeWritten(s, piped, request, status)
+      isTaken == IF listener = Absent THEN FALSE ELSE IF NodeHasSlot(s, listener, "wrap") THEN ~Slots(s, listener).wrap.hasOlder ELSE NodeHasSlot(s, listener, "h2")
+      taken == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsAfterWrite(s, listener, status) ELSE H2AfterWrite(s, listener)
+  IN IF piped # Absent THEN IF IsExiting(passed) THEN passed ELSE NodeEmitDestroy(passed, Slots(passed, request).asyncId) ELSE IF ~isTaken THEN NodeTellRequest(s, request, <<IntV(status), v, Undefined>>) ELSE IF IsExiting(taken) THEN taken ELSE NodeEmitDestroy(taken, Slots(taken, request).asyncId)
 NodeStreamWrite(s, v, bytes) ==
   LET slots == Slots(s, v) IN
   IF slots.socket = 0 \/ slots.handle # "open" THEN [s |-> s, error |-> "EBADF", isDone |-> FALSE, left |-> bytes]
@@ -9279,14 +9801,14 @@ Node_http_parser_HTTPParser_consume(s, this, a) == Ok(LlhPut(SetSlots(s, a[1], [
 Node_http_parser_HTTPParser_unconsume(s, this, a) ==
   LET stream == LlhOf(s, this).stream IN Ok(IF stream = Absent THEN s ELSE LlhPut(SetSlots(s, stream, [listener |-> Absent]), this, [stream |-> Absent]), Undefined)
 Node_http_parser_HTTPParser_getCurrentBuffer(s, this, a) == LET made == NodeBuffer(s, LlhOf(s, this).buffer) IN Ok(made.s, made.v)
-NodeListenerRead(s, listener, v, bytes) == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsRead(s, listener, bytes) ELSE NodeParserRead(s, listener, bytes)
+NodeListenerRead(s, listener, v, bytes) == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsRead(s, listener, bytes) ELSE IF NodeHasSlot(s, listener, "h2") THEN H2OnRead(s, listener, bytes) ELSE IF NodeHasSlot(s, listener, "pipe") THEN NodePipeRead(s, listener, bytes) ELSE NodeParserRead(s, listener, bytes)
 NodeParserRead(s, listener, bytes) ==
   LET read == LlhExecute(s, listener, bytes, FALSE)
       callback == LlhFunction(read.s, listener, 5)
       outer == LlhOf(read.s, listener).buffer
       told == NodeCallWith(LlhPut(read.s, listener, [buffer |-> bytes]), listener, callback, <<Val(read)>>).s
   IN IF Val(read) = Empty \/ IsExiting(read.s) THEN read.s ELSE IF ~IsCallable(read.s, callback) THEN read.s ELSE IF IsExiting(told) THEN told ELSE LlhPut(told, listener, [buffer |-> outer])
-NodeListenerError(s, listener, v, error) == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsReadError(s, listener, error) ELSE NodeTellFault(s, v, error)
+NodeListenerError(s, listener, v, error) == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsReadError(s, listener, error) ELSE IF NodeHasSlot(s, listener, "h2") THEN H2OnReadError(s, listener, v, error) ELSE IF NodeHasSlot(s, listener, "pipe") THEN NodePipeError(s, listener, error) ELSE NodeTellFault(s, v, error)
 Node_http_parser_ConnectionsList_new(s, nt, a) == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [all |-> <<>>, active |-> <<>>])
 Node_http_parser_ConnectionsList_all(s, this, a) == CreateArrayFromList(s, Slots(s, this).all)
 Node_http_parser_ConnectionsList_idle(s, this, a) == CreateArrayFromList(s, SelectSeq(Slots(s, this).all, LAMBDA one : LlhOf(s, one).startedAt = Absent \/ ~LlhOf(s, one).hasData))
@@ -17254,4 +17776,1491 @@ ZstdIsOption(key, value) ==
     [] key = 107 -> Within(1, 9) [] key = 130 -> value <= 131072 [] key = 160 -> value \in 0..2 [] key = 162 -> Within(4, 4096) [] key = 163 -> Within(1, 8) [] key = 164 -> Within(0, 25) [] OTHER -> FALSE
 Node_zlib_ZstdCompress_init(s, this, a) == NodeZstdInit(s, this, a, ZstdIsOption)
 Node_zlib_ZstdDecompress_init(s, this, a) == NodeZstdInit(s, this, a, LAMBDA key, value : key = 100 /\ (value = 0 \/ value \in 10..31))
+H2Find(entries, name, value, i) ==
+  IF i > Len(entries) THEN 0 ELSE IF entries[i][1] = name /\ (value = Absent \/ entries[i][2] = value) THEN i ELSE H2Find(entries, name, value, i + 1)
+H2Room(name, value) == 32 + Len(name) + Len(value)
+H2Evict(coder, room) ==
+  IF coder.table = <<>> \/ coder.size + room <= coder.most THEN coder
+  ELSE LET oldest == coder.table[Len(coder.table)]
+       IN H2Evict([coder EXCEPT !.table = SubSeq(@, 1, Len(@) - 1), !.size = @ - H2Room(oldest[1], oldest[2])], room)
+H2Enter(coder, name, value) ==
+  LET room == H2Room(name, value)
+      kept == H2Evict(coder, room)
+  IN IF room > coder.most THEN kept ELSE [kept EXCEPT !.table = <<<<name, value>>>> \o @, !.size = @ + room]
+H2EntryAt(coder, i) == IF i > H2StaticCount THEN coder.table[i - H2StaticCount] ELSE H2Statics[i]
+H2CodeSymbols(size) == SelectSeq([i \in 1..257 |-> i - 1] \o <<>>, LAMBDA symbol : H2CodeSizes[symbol + 1] = size)
+H2CodeRowsFrom(size, first) ==
+  LET symbols == H2CodeSymbols(size)
+      row == [size |-> size, first |-> first, limit |-> IF size = 30 THEN H2Most ELSE (first + Len(symbols)) * PackPowers[30 - size], symbols |-> symbols]
+  IN (IF symbols = <<>> THEN <<>> ELSE <<row>>) \o (IF size = 30 THEN <<>> ELSE H2CodeRowsFrom(size + 1, (first + Len(symbols)) * 2))
+H2CodeOf(symbol) ==
+  LET row == H2CodeRows[CHOOSE i \in 1..Len(H2CodeRows) : H2CodeRows[i].size = H2CodeSizes[symbol + 1]]
+  IN row.first + (CHOOSE i \in 1..Len(row.symbols) : row.symbols[i] = symbol) - 1
+H2PutBits(writer, value, count) ==
+  LET held == writer.held * PackPowers[count] + value
+      bits == writer.count + count
+  IN CASE count > 15 -> H2PutBits(H2PutBits(writer, value \div PackPowers[15], count - 15), value % PackPowers[15], 15)
+       [] bits >= 16 -> [out |-> ChunkAppend(ChunkAppend(writer.out, held \div PackPowers[bits - 8]), (held \div PackPowers[bits - 16]) % 256), held |-> held % PackPowers[bits - 16], count |-> bits - 16]
+       [] bits >= 8 -> [out |-> ChunkAppend(writer.out, held \div PackPowers[bits - 8]), held |-> held % PackPowers[bits - 8], count |-> bits - 8]
+       [] OTHER -> [out |-> writer.out, held |-> held, count |-> bits]
+H2CodedFrom(octets, i, writer) ==
+  IF writer.held >= 0 /\ Len(writer.out.chunk) >= 0 /\ i <= Len(octets) THEN H2CodedFrom(octets, i + 1, H2PutBits(writer, H2Codes[octets[i] + 1], H2CodeSizes[octets[i] + 1]))
+  ELSE ChunkValues(IF writer.count = 0 THEN writer.out ELSE ChunkAppend(writer.out, (writer.held + 1) * PackPowers[8 - writer.count] - 1))
+H2Coded(octets) == H2CodedFrom(octets, 1, [out |-> NoChunks, held |-> 0, count |-> 0])
+H2Peek(octets, at) ==
+  LET first == at \div 8
+      skipped == at % 8
+      Octet(i) == IF first + i <= Len(octets) THEN octets[first + i] ELSE 0
+  IN (Octet(1) % PackPowers[8 - skipped]) * PackPowers[22 + skipped] + Octet(2) * PackPowers[14 + skipped] + Octet(3) * PackPowers[6 + skipped]
+       + (IF skipped <= 2 THEN Octet(4) \div PackPowers[2 - skipped] ELSE Octet(4) * PackPowers[skipped - 2] + (Octet(5) \div PackPowers[10 - skipped]))
+H2RowOf(bits, i) == IF bits < H2CodeRows[i].limit THEN H2CodeRows[i] ELSE H2RowOf(bits, i + 1)
+H2UncodedFrom(octets, at, out) ==
+  LET left == 8 * Len(octets) - at
+      bits == H2Peek(octets, at)
+      row == H2RowOf(bits, 1)
+      symbol == row.symbols[(bits \div PackPowers[30 - row.size]) - row.first + 1]
+  IN CASE Len(out.chunk) < 0 -> Empty
+       [] row.size > left -> IF left < 8 /\ bits \div PackPowers[30 - left] = PackPowers[left] - 1 THEN ChunkValues(out) ELSE Empty
+       [] symbol = 256 -> Empty
+       [] OTHER -> H2UncodedFrom(octets, at + row.size, ChunkAppend(out, symbol))
+H2Uncoded(octets) == H2UncodedFrom(octets, 0, NoChunks)
+H2Number(first, number, prefix) ==
+  LET most == PackPowers[prefix] - 1 IN IF number < most THEN <<first + number>> ELSE <<first + most>> \o H2NumberRest(number - most)
+H2NumberRest(number) == IF number < 128 THEN <<number>> ELSE <<128 + (number % 128)>> \o H2NumberRest(number \div 128)
+H2String(octets) ==
+  LET size == H2CodedSize(octets) IN IF size < Len(octets) THEN H2Number(128, size, 7) \o H2Coded(octets) ELSE H2Number(0, Len(octets), 7) \o octets
+H2NewEncoder(cap) == [table |-> <<>>, size |-> 0, most |-> IF cap < 4096 THEN cap ELSE 4096, cap |-> cap, least |-> H2Most, isChanged |-> cap < 4096]
+H2ResizeEncoder(encoder, allowed) ==
+  LET most == IF allowed < encoder.cap THEN allowed ELSE encoder.cap
+  IN H2Evict([encoder EXCEPT !.most = most, !.least = IF most < @ THEN most ELSE @, !.isChanged = TRUE], 0)
+H2EncodeHeader(encoder, header) ==
+  LET name == header.name
+      value == header.value
+      isSecret == header.isSecret \/ name = N("authorization") \/ (name = N("cookie") /\ Len(value) < 20)
+      isEntered == ~isSecret /\ name \notin H2NeverEntered /\ H2Room(name, value) <= (encoder.most * 3) \div 4
+      same == IF isSecret THEN 0 ELSE H2Find(encoder.table, name, value, 1)
+      known == H2Find(H2Statics, name, Absent, 1)
+      sameKnown == IF isSecret \/ known = 0 THEN 0 ELSE H2Find(H2Statics, name, value, known)
+      named == H2Find(encoder.table, name, Absent, 1)
+      index == IF known > 0 THEN known ELSE IF named > 0 THEN H2StaticCount + named ELSE 0
+      first == IF isEntered THEN 64 ELSE IF isSecret THEN 16 ELSE 0
+  IN CASE same > 0 -> [encoder |-> encoder, octets |-> H2Number(128, H2StaticCount + same, 7)]
+       [] sameKnown > 0 -> [encoder |-> encoder, octets |-> H2Number(128, sameKnown, 7)]
+       [] OTHER -> [encoder |-> IF isEntered THEN H2Enter(encoder, name, value) ELSE encoder,
+                    octets |-> (IF index = 0 THEN <<first>> \o H2String(name) ELSE H2Number(first, index, IF isEntered THEN 6 ELSE 4)) \o H2String(value)]
+H2Encode(encoder, headers) ==
+  LET least == IF encoder.most > encoder.least THEN H2Number(32, encoder.least, 5) ELSE <<>>
+      sizes == IF encoder.isChanged THEN least \o H2Number(32, encoder.most, 5) ELSE <<>>
+      Step(acc, header) == LET next == H2EncodeHeader(acc.encoder, header) IN [encoder |-> next.encoder, parts |-> Append(acc.parts, next.octets)]
+      done == WebFold(Step, [encoder |-> IF encoder.isChanged THEN [encoder EXCEPT !.isChanged = FALSE, !.least = H2Most] ELSE encoder, parts |-> <<sizes>>], headers)
+  IN [encoder |-> done.encoder, octets |-> FoldLeftSeq(done.parts)]
+H2ResizeDecoder(decoder, allowed) ==
+  IF decoder.most <= allowed THEN [decoder EXCEPT !.allowed = allowed]
+  ELSE H2Evict([decoder EXCEPT !.allowed = allowed, !.phase = "expect", !.least = allowed, !.most = allowed], 0)
+H2Feed(decoder, octets) == [decoder EXCEPT !.input = SubSeq(@, decoder.at, Len(@)) \o octets, !.at = 1]
+H2EndHeaders(decoder) == [decoder EXCEPT !.phase = "start", !.input = <<>>, !.at = 1]
+H2ReadNumber(input, at, prefix, most) ==
+  LET top == PackPowers[prefix] - 1
+      number == input[at] % PackPowers[prefix]
+  IN CASE at > Len(input) -> [v |-> 0 - 1, at |-> at]
+       [] number > most -> [v |-> 0 - 2, at |-> at]
+       [] number < top -> [v |-> number, at |-> at + 1]
+       [] OTHER -> H2ReadNumberRest(input, at + 1, 0, number, most)
+H2ReadNumberRest(input, at, shift, number, most) ==
+  LET octet == input[at]
+      part == octet % 128
+      isWide == shift > 28 \/ (shift = 28 /\ part > 7)
+      sum == part * PackPowers[shift]
+  IN CASE at > Len(input) -> [v |-> 0 - 1, at |-> at]
+       [] isWide -> [v |-> 0 - 2, at |-> at]
+       [] sum > most - number -> [v |-> 0 - 2, at |-> at]
+       [] octet < 128 -> [v |-> number + sum, at |-> at + 1]
+       [] OTHER -> H2ReadNumberRest(input, at + 1, shift + 7, number + sum, most)
+H2ReadString(input, at) ==
+  LET size == H2ReadNumber(input, at, 7, 65536)
+      end == size.at + size.v
+      raw == SubSeq(input, size.at, end - 1)
+      text == IF input[at] >= 128 THEN H2Uncoded(raw) ELSE raw
+  IN CASE size.v < 0 -> [error |-> size.v, v |-> <<>>, at |-> at]
+       [] end - 1 > Len(input) -> [error |-> 0 - 1, v |-> <<>>, at |-> at]
+       [] text = Empty -> [error |-> 0 - 2, v |-> <<>>, at |-> at]
+       [] OTHER -> [error |-> 0, v |-> text, at |-> end]
+H2DecodeNext(decoder, isFinal) ==
+  LET input == decoder.input
+      at == decoder.at
+      octet == input[at]
+      Stop(error) == [kind |-> IF error = 0 - 2 \/ isFinal THEN "bad" ELSE "done", decoder |-> decoder]
+      resized == H2ReadNumber(input, at, 5, IF decoder.least < decoder.allowed THEN decoder.least ELSE decoder.allowed)
+      index == H2ReadNumber(input, at, 7, Len(decoder.table) + H2StaticCount)
+      entry == H2EntryAt(decoder, index.v)
+      isEntered == octet >= 64
+      isNew == octet \in {0, 16, 64}
+      nameIndex == H2ReadNumber(input, at, IF isEntered THEN 6 ELSE 4, Len(decoder.table) + H2StaticCount)
+      newName == H2ReadString(input, at + 1)
+      name == IF isNew THEN newName ELSE IF nameIndex.v < 0 THEN [error |-> nameIndex.v] ELSE [error |-> 0, v |-> H2EntryAt(decoder, nameIndex.v)[1], at |-> nameIndex.at]
+      value == H2ReadString(input, name.at)
+      next == [decoder EXCEPT !.phase = "open", !.at = value.at]
+  IN CASE at > Len(input) -> [kind |-> IF isFinal /\ decoder.phase = "expect" THEN "bad" ELSE "done", decoder |-> decoder]
+       [] octet \div 32 = 1 ->
+            IF decoder.phase = "open" THEN [kind |-> "bad", decoder |-> decoder] ELSE IF resized.v < 0 THEN Stop(resized.v)
+            ELSE H2DecodeNext(H2Evict([decoder EXCEPT !.least = H2Most, !.most = resized.v, !.phase = "start", !.at = resized.at], 0), isFinal)
+       [] decoder.phase = "expect" -> [kind |-> "bad", decoder |-> decoder]
+       [] octet >= 128 ->
+            IF index.v < 0 THEN Stop(index.v) ELSE IF index.v = 0 THEN [kind |-> "bad", decoder |-> decoder]
+            ELSE [kind |-> "header", decoder |-> [decoder EXCEPT !.phase = "open", !.at = index.at], header |-> [name |-> entry[1], value |-> entry[2], isSecret |-> FALSE]]
+       [] name.error < 0 -> Stop(name.error)
+       [] value.error < 0 -> Stop(value.error)
+       [] OTHER -> [kind |-> "header", decoder |-> IF isEntered THEN H2Enter(next, name.v, value.v) ELSE next, header |-> [name |-> name.v, value |-> value.v, isSecret |-> octet \div 16 = 1]]
+H2Wide(n) == <<n \div 16777216, (n \div 65536) % 256, (n \div 256) % 256, n % 256>>
+H2Narrow(octets) == IF octets[1] >= 128 THEN H2Most ELSE ((octets[1] * 256 + octets[2]) * 256 + octets[3]) * 256 + octets[4]
+H2IdAt(octets, i) == H2Narrow(<<octets[i] % 128, octets[i + 1], octets[i + 2], octets[i + 3]>>)
+H2FaultNumber(error) == IF error = "" THEN 0 ELSE 0 - H2Faults[error]
+H2ReasonOf(error) ==
+  H2Reasons[CASE error \in {"STREAM_CLOSED", "FRAME_SIZE_ERROR", "REFUSED_STREAM"} -> error
+              [] error = "HEADER_COMP" -> "COMPRESSION_ERROR"
+              [] error = "FLOW_CONTROL" -> "FLOW_CONTROL_ERROR"
+              [] error \in {"PROTO", "HTTP_HEADER", "HTTP_MESSAGING"} -> "PROTOCOL_ERROR"
+              [] error = "PUSH_CANCEL" -> "CANCEL"
+              [] OTHER -> "INTERNAL_ERROR"]
+H2HasFlag(flags, bit) == (flags \div bit) % 2 = 1
+H2FrameHead(size, type, flags, id) == <<size \div 65536, (size \div 256) % 256, size % 256, type, flags>> \o H2Wide(id)
+H2Frame(type, flags, id, payload) == H2FrameHead(Len(payload), type, flags, id) \o payload
+H2Has(text, set) == \A i \in DOMAIN text : text[i] \in set
+H2IsBlank(octet) == octet = 32 \/ octet = 9
+H2IsValue(text, keepsBlanks) ==
+  IF text = <<>> THEN TRUE ELSE H2Has(text, H2ValueOctets) /\ (keepsBlanks \/ (~H2IsBlank(text[1]) /\ ~H2IsBlank(text[Len(text)])))
+H2ReadSize(text) ==
+  LET start == WebSkip(text, 1, {48})
+      digits == SubSeq(text, start, Len(text))
+      Step(sum, digit) == IF sum > (H2Most - (digit - 48)) \div 10 THEN H2Most ELSE sum * 10 + digit - 48
+  IN IF text = <<>> \/ ~H2Has(text, H2Digits) THEN 0 - 1 ELSE IF Len(digits) > 19 \/ (Len(digits) = 19 /\ LexLess(N("9223372036854775807"), digits)) THEN 0 - 1 ELSE WebFold(Step, 0, digits)
+H2ReadStatus(text) == IF Len(text) # 3 THEN 0 - 1 ELSE IF ~H2Has(text, H2Digits) \/ text[1] = 48 THEN 0 - 1 ELSE (text[1] - 48) * 100 + (text[2] - 48) * 10 + text[3] - 48
+SfAt(text, i) == IF i > Len(text) THEN 0 - 1 ELSE text[i]
+SfKey(text, i) == IF SfAt(text, i) \in SfLower \cup {42} THEN WebSkip(text, i, SfKeyOctets) ELSE 0
+SfNumber(text, i) ==
+  LET start == IF SfAt(text, i) = 45 THEN i + 1 ELSE i
+      dot == WebSkip(text, start, H2Digits)
+      end == WebSkip(text, dot + 1, H2Digits)
+      size == H2ReadSize(SubSeq(text, start, dot - 1))
+  IN IF dot - start \notin 1..15 THEN SfBad ELSE IF SfAt(text, dot) # 46 THEN [at |-> dot, kind |-> "integer", v |-> IF start = i THEN size ELSE 0 - size]
+     ELSE IF dot - start > 12 \/ end - dot - 1 \notin 1..3 THEN SfBad ELSE [at |-> end, kind |-> "decimal", v |-> 0]
+SfString(text, i) ==
+  LET octet == SfAt(text, i) IN
+  CASE octet = 34 -> [at |-> i + 1, kind |-> "string", v |-> 0]
+    [] octet = 92 -> IF SfAt(text, i + 1) \in {34, 92} THEN SfString(text, i + 2) ELSE SfBad
+    [] octet \in 32..126 -> SfString(text, i + 1)
+    [] OTHER -> SfBad
+SfOctets(text, i) ==
+  LET end == WebSkip(text, i, SfAlpha \cup H2Digits \cup {43, 47})
+      rest == (end - i) % 4
+      close == IF SfAt(text, end) # 61 THEN end ELSE IF rest = 2 /\ SfAt(text, end + 1) = 61 THEN end + 2 ELSE end + 1
+  IN IF rest = 1 \/ (rest = 0 /\ close > end) \/ SfAt(text, close) # 58 THEN SfBad ELSE [at |-> close + 1, kind |-> "octets", v |-> 0]
+SfHex(octet) == IF octet \in H2Digits THEN octet - 48 ELSE IF octet \in 97..102 THEN octet - 87 ELSE 0 - 1
+SfPercents(text, i, octets) ==
+  LET high == SfHex(SfAt(text, i + 1))
+      low == SfHex(SfAt(text, i + 2))
+  IN IF SfAt(text, i) # 37 THEN [at |-> i, octets |-> octets] ELSE IF high < 0 \/ low < 0 THEN [at |-> 0, octets |-> octets] ELSE SfPercents(text, i + 3, Append(octets, 16 * high + low))
+SfDisplay(text, i) ==
+  LET octet == SfAt(text, i)
+      run == SfPercents(text, i, <<>>)
+  IN CASE octet = 34 -> [at |-> i + 1, kind |-> "display", v |-> 0]
+       [] octet = 37 -> IF run.at = 0 THEN SfBad ELSE IF WebUtf8Encode(WebUtf8Decode(run.octets)) # run.octets THEN SfBad ELSE SfDisplay(text, run.at)
+       [] octet \in 32..126 -> SfDisplay(text, i + 1)
+       [] OTHER -> SfBad
+SfBareItem(text, i) ==
+  LET octet == SfAt(text, i)
+      date == SfNumber(text, i + 1)
+  IN CASE octet = 34 -> SfString(text, i + 1)
+       [] octet = 45 \/ octet \in H2Digits -> SfNumber(text, i)
+       [] octet = 64 -> IF date.kind = "integer" THEN [date EXCEPT !.kind = "date"] ELSE SfBad
+       [] octet = 58 -> SfOctets(text, i + 1)
+       [] octet = 63 -> IF SfAt(text, i + 1) \in {48, 49} THEN [at |-> i + 2, kind |-> "boolean", v |-> text[i + 1] - 48] ELSE SfBad
+       [] octet = 42 \/ octet \in SfAlpha -> [at |-> WebSkip(text, i + 1, SfTokenOctets), kind |-> "token", v |-> 0]
+       [] octet = 37 -> IF SfAt(text, i + 1) = 34 THEN SfDisplay(text, i + 2) ELSE SfBad
+       [] OTHER -> SfBad
+SfParams(text, i) ==
+  LET key == SfKey(text, WebSkip(text, i + 1, {32}))
+      item == SfBareItem(text, key + 1)
+  IN IF SfAt(text, i) # 59 THEN i ELSE IF key = 0 THEN 0 ELSE IF SfAt(text, key) # 61 THEN SfParams(text, key) ELSE IF item.at = 0 THEN 0 ELSE SfParams(text, item.at)
+SfInnerList(text, i, isFirst) ==
+  LET start == WebSkip(text, i, {32})
+      item == SfBareItem(text, start)
+      after == SfParams(text, item.at)
+  IN IF SfAt(text, start) = 41 THEN SfParams(text, start + 1) ELSE IF (start = i /\ ~isFirst) \/ item.at = 0 THEN 0 ELSE IF after = 0 THEN 0 ELSE SfInnerList(text, after, FALSE)
+H2ReadPriority(text, priority) == SfReadPriority(text, WebSkip(text, 1, {32}), priority)
+SfReadPriority(text, i, priority) ==
+  LET key == SfKey(text, i)
+      isBare == SfAt(text, key) # 61
+      isList == SfAt(text, key + 1) = 40
+      item == IF isBare THEN [at |-> key, kind |-> "boolean", v |-> 1] ELSE IF isList THEN [at |-> SfInnerList(text, key + 2, TRUE), kind |-> "list", v |-> 0] ELSE SfBareItem(text, key + 1)
+      after == IF isList /\ ~isBare THEN item.at ELSE SfParams(text, item.at)
+      comma == WebSkip(text, after, {32, 9})
+      next == WebSkip(text, comma + 1, {32, 9})
+      name == IF key = i + 1 THEN text[i] ELSE 0
+      now == IF name = 105 THEN [priority EXCEPT !.isIncremental = item.v = 1] ELSE IF name = 117 THEN [priority EXCEPT !.urgency = item.v] ELSE priority
+  IN CASE i > Len(text) -> priority
+       [] key = 0 -> Empty
+       [] item.at = 0 -> Empty
+       [] (name = 105 /\ item.kind # "boolean") \/ (name = 117 /\ (item.kind # "integer" \/ item.v \notin 0..7)) -> Empty
+       [] after = 0 -> Empty
+       [] comma > Len(text) -> now
+       [] text[comma] # 44 \/ next > Len(text) -> Empty
+       [] OTHER -> SfReadPriority(text, next, now)
+H2Pseudo(stream, value, name) == IF name \in stream.http \/ value = <<>> THEN [stream |-> stream, error |-> "HTTP_HEADER"] ELSE [stream |-> [stream EXCEPT !.http = @ \cup {name}], error |-> ""]
+H2PlainHeader(stream, header, keepsBlanks) ==
+  [stream |-> stream,
+   error |-> IF header.name \in H2Connections \/ (header.name = N("te") /\ WebLower(header.value) # N("trailers")) THEN "HTTP_HEADER"
+             ELSE IF header.name = N("te") THEN "" ELSE IF header.name[1] = 58 THEN "HTTP_HEADER" ELSE IF H2IsValue(header.value, keepsBlanks) THEN "" ELSE "IGN_HTTP_HEADER"]
+H2ReadLength(stream, value) ==
+  LET size == H2ReadSize(value) IN IF stream.length # 0 - 1 \/ size = 0 - 1 THEN [stream |-> stream, error |-> "HTTP_HEADER"] ELSE [stream |-> [stream EXCEPT !.length = size], error |-> ""]
+H2RequestHeader(stream, header, isTrailer, allowsProtocol, keepsBlanks) ==
+  LET name == header.name
+      value == header.value
+      bad == [stream |-> stream, error |-> "HTTP_HEADER"]
+      Give(key, extra) == LET did == H2Pseudo(stream, value, key) IN IF did.error = "" THEN [did EXCEPT !.stream.http = @ \cup extra] ELSE did
+      isScheme == value # <<>> /\ H2Has(value, SfAlpha \cup H2Digits \cup {43, 45, 46})
+      priority == H2ReadPriority(value, stream.asked)
+      Mark(added, dropped) == [stream |-> [stream EXCEPT !.http = (@ \ {dropped}) \cup {added}], error |-> ""]
+  IN CASE name = N(":authority") -> (IF H2Has(value, H2AuthorityOctets) THEN Give("authority", {}) ELSE bad)
+       [] name = N(":method") ->
+            (IF value = <<>> \/ ~H2Has(value, H2MethodOctets) \/ (value = N("CONNECT") /\ stream.id % 2 = 0) THEN bad
+             ELSE Give("method", IF value = N("HEAD") THEN {"head"} ELSE IF value = N("CONNECT") THEN {"connect"} ELSE IF value = N("OPTIONS") THEN {"options"} ELSE {}))
+       [] name = N(":path") -> (IF value = <<>> \/ ~H2Has(value, H2PathOctets) THEN bad ELSE Give("path", IF value[1] = 47 THEN {"regular path"} ELSE IF value = <<42>> THEN {"asterisk path"} ELSE {}))
+       [] name = N(":scheme") -> (IF ~isScheme THEN bad ELSE IF value[1] \notin SfAlpha THEN bad ELSE Give("scheme", IF WebLower(value) \in {N("http"), N("https")} THEN {"http scheme"} ELSE {}))
+       [] name = N(":protocol") -> (IF ~allowsProtocol THEN bad ELSE IF ~H2IsValue(value, keepsBlanks) \/ \A i \in DOMAIN value : H2IsBlank(value[i]) THEN bad ELSE Give("protocol", {}))
+       [] name = N("host") -> (IF H2Has(value, H2AuthorityOctets) THEN Give("host", {}) ELSE [bad EXCEPT !.error = "IGN_HTTP_HEADER"])
+       [] name = N("content-length") -> H2ReadLength(stream, value)
+       [] name = N("priority") ->
+            (IF ~H2IsValue(value, keepsBlanks) THEN [Mark("bad priority", "priority") EXCEPT !.error = "IGN_HTTP_HEADER"]
+             ELSE IF isTrailer \/ stream.id % 2 = 0 \/ "bad priority" \in stream.http THEN [stream |-> stream, error |-> ""]
+             ELSE IF priority = Empty THEN Mark("bad priority", "priority") ELSE [Mark("priority", "priority") EXCEPT !.stream.asked = priority])
+       [] OTHER -> H2PlainHeader(stream, header, keepsBlanks)
+H2ResponseHeader(stream, header, keepsBlanks) ==
+  LET value == header.value
+      did == H2Pseudo(stream, value, "status")
+      status == H2ReadStatus(value)
+      Refuse(error) == [stream |-> stream, error |-> error]
+  IN CASE header.name = N(":status") -> (IF did.error # "" \/ status \in {0 - 1, 101} THEN [did EXCEPT !.error = "HTTP_HEADER"] ELSE [did EXCEPT !.stream.status = status])
+       [] header.name = N("content-length") ->
+            (IF stream.status = 204 THEN (IF stream.length # 0 - 1 \/ value # <<48>> THEN Refuse("HTTP_HEADER") ELSE [stream |-> [stream EXCEPT !.length = 0], error |-> "REMOVE_HTTP_HEADER"])
+             ELSE IF stream.status \in 100..199 THEN Refuse("HTTP_HEADER") ELSE IF stream.status \in 200..299 /\ "connect" \in stream.http THEN Refuse("REMOVE_HTTP_HEADER") ELSE H2ReadLength(stream, value))
+       [] OTHER -> H2PlainHeader(stream, header, keepsBlanks)
+H2CheckHeader(h, stream, header, isRequest, isTrailer) ==
+  LET name == header.name
+      closed == [stream EXCEPT !.http = @ \cup {"no pseudo"}]
+      known == {N(":authority"), N(":method"), N(":path"), N(":scheme"), N(":status"), N(":protocol")}
+      now == IF name[1] = 58 THEN stream ELSE closed
+  IN IF name = <<>> THEN [stream |-> closed, error |-> "IGN_HTTP_HEADER"]
+     ELSE IF name[1] = 58 /\ (name \notin known \/ isTrailer \/ "no pseudo" \in stream.http) THEN [stream |-> stream, error |-> "HTTP_HEADER"]
+     ELSE IF name[1] # 58 /\ ~H2Has(name, H2NameOctets) THEN LET at == WebSkip(name, 1, H2NameOctets) IN [stream |-> closed, error |-> IF name[at] \in 65..90 THEN "HTTP_HEADER" ELSE "IGN_HTTP_HEADER"]
+     ELSE IF isRequest THEN H2RequestHeader(now, header, isTrailer, h.isServer /\ h.pendingConnect, h.keepsBlanks) ELSE H2ResponseHeader(now, header, h.keepsBlanks)
+H2EndRequest(stream, isPush) ==
+  LET http == stream.http
+      isTunnel == "connect" \in http /\ "protocol" \notin http
+      isGood == IF isTunnel THEN "authority" \in http /\ {"scheme", "path"} \cap http = {}
+                ELSE {"method", "path", "scheme"} \subseteq http /\ {"authority", "host"} \cap http # {} /\ ("protocol" \in http => {"connect", "authority"} \subseteq http)
+                       /\ ("http scheme" \in http => "regular path" \in http \/ {"options", "asterisk path"} \subseteq http)
+      now == IF isTunnel /\ isGood THEN [stream EXCEPT !.length = 0 - 1] ELSE stream
+  IN [isGood |-> isGood, stream |-> IF isGood /\ isPush THEN [now EXCEPT !.http = @ \cap H2Methods, !.length = 0 - 1] ELSE now]
+H2EndResponse(stream) ==
+  LET final == [stream EXCEPT !.http = @ \ {"expect final"}] IN
+  IF "status" \notin stream.http THEN [isGood |-> FALSE, stream |-> stream]
+  ELSE IF stream.status \in 100..199 THEN [isGood |-> TRUE, stream |-> [stream EXCEPT !.http = (@ \cap H2Methods) \cup {"expect final"}, !.length = 0 - 1, !.status = 0 - 1]]
+  ELSE [isGood |-> TRUE, stream |-> IF "head" \in stream.http \/ stream.status \in {204, 304} THEN [final EXCEPT !.length = 0] ELSE IF "connect" \in stream.http THEN [final EXCEPT !.length = 0 - 1] ELSE final]
+H2EndsWell(stream) == "expect final" \notin stream.http /\ (stream.length = 0 - 1 \/ stream.length = stream.gotten)
+H2AskedMethod(headers) ==
+  LET at == H2FindNamed(headers, N(":method"), 1) IN IF at = 0 THEN {} ELSE IF headers[at].value = N("CONNECT") THEN {"connect"} ELSE IF headers[at].value = N("HEAD") THEN {"head"} ELSE {}
+H2FindNamed(headers, name, i) == IF i > Len(headers) THEN 0 ELSE IF headers[i].name = name THEN i ELSE H2FindNamed(headers, name, i + 1)
+H2NewLimit(burst, rate) == [burst |-> burst, rate |-> rate, left |-> burst, at |-> 0]
+H2Drain(limit, now) ==
+  LET passed == IF now > limit.at THEN now - limit.at ELSE 1
+      left == IF now = limit.at \/ limit.rate = 0 THEN limit.left ELSE IF (limit.burst - limit.left) \div limit.rate < passed THEN limit.burst ELSE limit.left + limit.rate * passed
+  IN [isOver |-> left < 1, limit |-> [limit EXCEPT !.at = now, !.left = IF left < 1 THEN left ELSE left - 1]]
+H2FreshInbound(state, mark) ==
+  [state |-> state, type |-> 0, flags |-> 0, id |-> 0, size |-> 0, left |-> 0, pad |-> 0, short |-> <<>>, mark |-> mark, long |-> NoChunks, category |-> "", promised |-> 0, parent |-> 0, entries |-> <<>>, least |-> H2All]
+H2NewSession(isServer, options) ==
+  [isServer |-> isServer, streams |-> <<>>, bits |-> 0, seq |-> 0, rank |-> 0, next |-> IF isServer THEN 2 ELSE 1, lastSent |-> 0, lastReceived |-> 0, lastProcessed |-> 0, outgoing |-> 0, incoming |-> 0, reserved |-> 0,
+   urgent |-> <<>>, regular |-> <<>>, requests |-> <<>>, isActive |-> FALSE, phase |-> IF isServer THEN "pop" ELSE "magic", remoteWindow |-> 65535, localWindow |-> 65535, received |-> 0, consumed |-> 0, reduction |-> 0,
+   isUpdateQueued |-> FALSE, goaway |-> {}, localLast |-> H2Most, remoteLast |-> H2Most, encoder |-> H2NewEncoder(options.table), decoder |-> H2NewDecoder,
+   remote |-> [H2FirstSettings EXCEPT ![3] = options.concurrent], local |-> H2FirstSettings, pendingConcurrent |-> H2Most, pendingPush |-> TRUE, pendingConnect |-> FALSE, pendingOrder |-> Empty, inflight |-> <<>>,
+   isTold |-> FALSE, acks |-> 0, resets |-> H2NewLimit(options.burst, options.rate), glitches |-> H2NewLimit(10000, 330), now |-> 0, mostReserved |-> options.reserved, mostBlock |-> options.block,
+   mostSettings |-> options.settings, keepsBlanks |-> options.keepsBlanks, padding |-> options.padding, continuations |-> 0, inbound |-> H2FreshInbound(IF isServer THEN "magic" ELSE "first settings", IF isServer THEN 24 ELSE 9)]
+H2IsOurs(h, id) == id # 0 /\ (id % 2 = 0) = h.isServer
+H2IsNewPeer(h, id) == id # 0 /\ ~H2IsOurs(h, id) /\ h.lastReceived < id
+H2IsIdle(h, id) == IF H2IsOurs(h, id) THEN h.lastSent < id ELSE H2IsNewPeer(h, id)
+H2HasStream(h, id) == id \in DOMAIN h.streams
+H2IsLive(h, id) == IF H2HasStream(h, id) THEN h.streams[id].state # "closing" ELSE FALSE
+H2SetStream(h, stream) == [h EXCEPT !.streams[stream.id] = stream]
+H2Local(h, id) == H2Narrow(h.local[id])
+H2Remote(h, id) == H2Narrow(h.remote[id])
+H2IsSendFull(h) == h.outgoing >= H2Remote(h, 3)
+H2HasData(h) == \E id \in DOMAIN h.streams : h.streams[id].isQueued
+H2WantsRead(h) == "terminated" \notin h.goaway /\ (DOMAIN h.streams # {} \/ {"sent", "received"} \cap h.goaway = {})
+H2WantsWrite(h) == "terminated" \notin h.goaway /\ (h.isActive \/ h.urgent # <<>> \/ h.regular # <<>> \/ (h.requests # <<>> /\ ~H2IsSendFull(h)) \/ (h.remoteWindow > 0 /\ H2HasData(h)))
+H2IsClosing(h) == "terminating" \in h.goaway \/ (~H2WantsRead(h) /\ ~H2WantsWrite(h))
+H2QueueSize(h) == Len(h.urgent) + Len(h.regular) + Len(h.requests)
+H2TakesStreams(h) == {"terminating", "sent"} \cap h.goaway = {}
+H2TableIndex(id, bits) ==
+  LET first == BNLowBits(BNMul(BNFromInt(id), BytesBigNat(<<205, 140, 85, 237, 215, 175, 81, 255>>)), 64)
+      low == BNLowBits(first, 31)
+      mixed == BNAdd(BNSub(first, low), BNFromInt(BitwiseInt("xor", BNToInt(low), BNToInt(BNShiftRight(first, 33)))))
+      second == BNLowBits(BNMul(mixed, BytesBigNat(<<83, 236, 133, 26, 254, 185, 206, 196>>)), 64)
+  IN BNToInt(BNShiftRight(second, 64 - bits))
+H2TableInsert(table, at, entry) ==
+  LET old == table[at + 1]
+      next == (at + 1) % Len(table)
+      Further(one) == [one EXCEPT !.away = @ + 1]
+  IN IF old.id = 0 THEN [table EXCEPT ![at + 1] = entry] ELSE IF entry.away > old.away THEN H2TableInsert([table EXCEPT ![at + 1] = entry], next, Further(old)) ELSE H2TableInsert(table, next, Further(entry))
+H2TableOrder(h) ==
+  LET made == H2Oldest(h, DOMAIN h.streams, <<>>)
+      Step(table, id) == H2TableInsert(table, H2TableIndex(id, h.bits), [id |-> id, away |-> 1])
+      table == WebFold(Step, Repeat([id |-> 0, away |-> 0], PackPowers[h.bits]) \o <<>>, made)
+  IN IF Len(made) < 2 THEN made ELSE SelectSeq([i \in DOMAIN table |-> table[i].id] \o <<>>, LAMBDA id : id # 0)
+H2Oldest(h, ids, acc) ==
+  LET id == CHOOSE one \in ids : \A other \in ids : h.streams[one].rank <= h.streams[other].rank IN IF ids = {} THEN acc ELSE H2Oldest(h, ids \ {id}, Append(acc, id))
+H2Peers(h, urgency) == {id \in DOMAIN h.streams : h.streams[id].isQueued /\ h.streams[id].priority.urgency = urgency}
+H2FirstOf(h, ids) ==
+  CHOOSE id \in ids : \A other \in ids : LET one == h.streams[id] two == h.streams[other] IN one.cycle < two.cycle \/ (one.cycle = two.cycle /\ one.seq <= two.seq)
+H2Queue(h, id) ==
+  LET stream == h.streams[id]
+      peers == H2Peers(h, stream.priority.urgency)
+      first == IF peers = {} THEN 0 ELSE h.streams[H2FirstOf(h, peers)].cycle
+  IN [h EXCEPT !.streams[id].isQueued = TRUE, !.streams[id].cycle = first + (IF stream.priority.isIncremental THEN stream.lastSize ELSE 0)]
+H2Unqueue(h, id) == [h EXCEPT !.streams[id].isQueued = FALSE]
+H2Attach(h, id) == H2Queue([h EXCEPT !.streams[id].hasData = TRUE], id)
+H2Detach(h, id) == [h EXCEPT !.streams[id].hasData = FALSE, !.streams[id].waits = {}, !.streams[id].isQueued = FALSE]
+H2Defer(h, id, cause) == [h EXCEPT !.streams[id].waits = @ \cup {cause}, !.streams[id].isQueued = FALSE]
+H2Resume(h, id, cause) == LET now == [h EXCEPT !.streams[id].waits = @ \ {cause}] IN IF now.streams[id].waits # {} THEN now ELSE H2Queue(now, id)
+H2IsWaiting(stream) == stream.hasData /\ stream.waits # {}
+H2NextData(h) ==
+  LET urgencies == {h.streams[id].priority.urgency : id \in {one \in DOMAIN h.streams : h.streams[one].isQueued}}
+      urgency == CHOOSE one \in urgencies : \A other \in urgencies : one <= other
+  IN IF urgencies = {} THEN 0 ELSE H2FirstOf(h, H2Peers(h, urgency))
+H2Reschedule(h, id, size) ==
+  LET now == [h EXCEPT !.streams[id].lastSize = size]
+      stream == h.streams[id]
+      peers == H2Peers(h, stream.priority.urgency)
+      others == peers \ {id}
+      first == IF others = {} THEN 0 ELSE h.streams[H2FirstOf(h, others)].cycle
+  IN IF ~h.isServer \/ ~stream.priority.isIncremental \/ Cardinality(peers) = 1 THEN now ELSE [now EXCEPT !.streams[id].cycle = stream.cycle + size]
+H2SetPriority(h, id, priority) ==
+  LET stream == h.streams[id]
+      now == [h EXCEPT !.streams[id].priority = priority]
+  IN IF stream.priority = priority THEN h ELSE IF stream.isQueued THEN H2Queue(H2Unqueue(now, id), id) ELSE now
+H2NewStream(h, id, state) ==
+  [id |-> id, state |-> state, isPush |-> state = "reserved", isReadShut |-> state = "reserved" /\ H2IsOurs(h, id), isWriteShut |-> state = "reserved" /\ ~H2IsOurs(h, id), hasData |-> FALSE, waits |-> {}, isQueued |-> FALSE,
+   cycle |-> 0, lastSize |-> 0, seq |-> h.seq, rank |-> h.rank, priority |-> [urgency |-> 3, isIncremental |-> FALSE], asked |-> [urgency |-> 3, isIncremental |-> FALSE], remoteWindow |-> H2Remote(h, 4), localWindow |-> H2Local(h, 4),
+   received |-> 0, consumed |-> 0, reduction |-> 0, isUpdateQueued |-> FALSE, http |-> {}, length |-> 0 - 1, gotten |-> 0, status |-> 0 - 1]
+H2OpenStream(h, id, state) ==
+  LET size == IF h.bits = 0 THEN 0 ELSE PackPowers[h.bits]
+      isOurs == H2IsOurs(h, id)
+      isRoomy == Cardinality(DOMAIN h.streams) + 1 < size - size \div 8
+      Step(one, other) == [one EXCEPT !.streams[other].rank = one.rank, !.rank = @ + 1]
+      roomy == IF isRoomy THEN h ELSE [WebFold(Step, h, H2TableOrder(h)) EXCEPT !.bits = IF @ = 0 THEN 4 ELSE @ + 1]
+      made == [roomy EXCEPT !.streams = (id :> H2NewStream(roomy, id, state)) @@ @, !.seq = @ + 1, !.rank = @ + 1]
+  IN IF state = "reserved" THEN (IF isOurs THEN made ELSE [made EXCEPT !.reserved = @ + 1]) ELSE IF isOurs THEN [made EXCEPT !.outgoing = @ + 1] ELSE [made EXCEPT !.incoming = @ + 1]
+H2ForgetStream(h, id) ==
+  LET isOurs == H2IsOurs(h, id)
+      now == [h EXCEPT !.streams = [other \in DOMAIN @ \ {id} |-> @[other]] @@ <<>>]
+  IN IF ~H2HasStream(h, id) THEN h ELSE IF h.streams[id].isPush THEN (IF isOurs THEN now ELSE [now EXCEPT !.reserved = @ - 1]) ELSE IF isOurs THEN [now EXCEPT !.outgoing = @ - 1] ELSE [now EXCEPT !.incoming = @ - 1]
+H2AddItem(h, item) ==
+  LET isKnown == H2HasStream(h, item.id)
+      isReserved == IF isKnown THEN h.streams[item.id].state = "reserved" ELSE FALSE
+      later == [h EXCEPT !.regular = Append(@, item)]
+  IN CASE item.type = 1 -> (IF item.category = "request" \/ isReserved THEN [h EXCEPT !.requests = Append(@, item)] ELSE later)
+       [] item.type \in {4, 6} -> [h EXCEPT !.urgent = Append(@, item)]
+       [] item.type = 3 -> (IF isKnown THEN [later EXCEPT !.streams[item.id].state = "closing"] ELSE later)
+       [] item.type = 5 -> H2OpenStream(later, item.promised, "reserved")
+       [] item.type = 8 -> (IF item.id = 0 THEN [later EXCEPT !.isUpdateQueued = TRUE] ELSE IF isKnown THEN [later EXCEPT !.streams[item.id].isUpdateQueued = TRUE] ELSE later)
+       [] OTHER -> later
+H2AddRst(h, id, reason, needsNoStream) ==
+  LET isKnown == H2HasStream(h, id)
+      at == H2RequestAt(h.requests, id, 1)
+      isUnknown == IF H2IsOurs(h, id) THEN h.next # 0 /\ id >= h.next ELSE h.lastReceived < id
+  IN CASE isKnown /\ ~H2IsLive(h, id) -> h
+       [] isUnknown -> h
+       [] ~h.isServer /\ H2IsOurs(h, id) /\ at > 0 -> [h EXCEPT !.requests[at].isCanceled = TRUE, !.requests[at].reason = reason]
+       [] ~needsNoStream /\ ~isKnown -> h
+       [] OTHER -> H2AddItem(h, [type |-> 3, flags |-> 0, id |-> id, reason |-> reason, needsNoStream |-> needsNoStream])
+H2RequestAt(requests, id, i) == IF i > Len(requests) THEN 0 ELSE IF requests[i].id = id THEN (IF requests[i].isCanceled THEN 0 ELSE i) ELSE H2RequestAt(requests, id, i + 1)
+H2AddGoaway(h, last, reason, data, kind) ==
+  LET item == [type |-> 7, flags |-> 0, id |-> 0, last |-> IF last < h.localLast THEN last ELSE h.localLast, reason |-> reason, data |-> data, kind |-> kind]
+  IN IF H2IsOurs(h, last) \/ Len(data) + 8 > 16384 THEN h ELSE [H2AddItem(h, item) EXCEPT !.goaway = @ \cup {"submitted"}]
+H2Terminate(h, reason, text) ==
+  IF "terminating" \in h.goaway THEN h ELSE [H2AddGoaway([h EXCEPT !.inbound.state = "ignore all"], h.lastProcessed, reason, text, "terminate") EXCEPT !.goaway = @ \cup {"terminating"}]
+H2Break(h, name, text) == H2Terminate(h, H2Reasons[name], text)
+H2AddUpdate(h, id, size) == H2AddItem(h, [type |-> 8, flags |-> 0, id |-> id, size |-> size])
+H2AddPing(h, isAck, octets) == LET now == H2AddItem(h, [type |-> 6, flags |-> IF isAck THEN 1 ELSE 0, id |-> 0, octets |-> octets]) IN IF isAck THEN [now EXCEPT !.acks = @ + 1] ELSE now
+H2AreSettings(entries) ==
+  \A i \in DOMAIN entries : LET id == entries[i].id value == entries[i].value
+                            IN (id \in {2, 8, 9} => value \in {H2Wide(0), H2Wide(1)}) /\ (id = 4 => value[1] < 128) /\ (id = 5 => H2Narrow(value) \in 16384..16777215)
+H2LastOf(entries, id, i) == IF i = 0 THEN 0 ELSE IF entries[i].id = id THEN i ELSE H2LastOf(entries, id, i - 1)
+H2AddSettings(h, entries) ==
+  LET At(id) == H2LastOf(entries, id, Len(entries))
+      orders == {entries[i].value : i \in {one \in DOMAIN entries : entries[one].id = 9}} \cup (IF h.pendingOrder = Empty THEN {} ELSE {h.pendingOrder})
+      now == H2AddItem(h, [type |-> 4, flags |-> 0, id |-> 0, entries |-> entries])
+  IN IF ~H2AreSettings(entries) \/ Cardinality(orders) > 1 THEN Empty
+     ELSE [now EXCEPT !.inflight = Append(@, entries), !.pendingConcurrent = IF At(3) = 0 THEN @ ELSE H2Narrow(entries[At(3)].value), !.pendingPush = IF At(2) = 0 THEN @ ELSE entries[At(2)].value = H2Wide(1),
+             !.pendingConnect = IF At(8) = 0 THEN @ ELSE entries[At(8)].value = H2Wide(1), !.pendingOrder = IF orders = {} THEN H2Wide(0) ELSE CHOOSE order \in orders : TRUE]
+H2SubmitHeaders(h, isEnd, id, headers, hasData) ==
+  LET item == [type |-> 1, flags |-> IF isEnd THEN 5 ELSE 4, id |-> IF id = 0 THEN h.next ELSE id, headers |-> headers, category |-> IF id = 0 THEN "request" ELSE "headers", hasData |-> hasData, isCanceled |-> FALSE,
+               reason |-> H2Wide(0)]
+  IN IF id = 0 /\ h.next = 0 THEN [h |-> h, v |-> H2FaultNumber("STREAM_ID_NOT_AVAILABLE")] ELSE [h |-> H2AddItem(IF id = 0 THEN H2TakeId(h) ELSE h, item), v |-> IF id = 0 THEN h.next ELSE 0]
+H2TakeId(h) == [h EXCEPT !.next = IF @ >= H2Most - 1 THEN 0 ELSE @ + 2]
+H2SubmitData(h, id) ==
+  IF ~H2HasStream(h, id) THEN [h |-> h, v |-> H2FaultNumber("STREAM_CLOSED")] ELSE IF h.streams[id].hasData THEN [h |-> h, v |-> H2FaultNumber("DATA_EXIST")] ELSE [h |-> H2Attach(h, id), v |-> 0]
+H2SubmitPromise(h, id, headers) ==
+  LET item == [type |-> 5, flags |-> 4, id |-> id, promised |-> h.next, headers |-> headers] IN
+  IF H2IsOurs(h, id) THEN [h |-> h, v |-> H2FaultNumber("INVALID_ARGUMENT")] ELSE IF ~h.isServer THEN [h |-> h, v |-> H2FaultNumber("PROTO")] ELSE IF h.next = 0 THEN [h |-> h, v |-> H2FaultNumber("STREAM_ID_NOT_AVAILABLE")]
+  ELSE IF ~H2HasStream(h, id) THEN [h |-> H2TakeId(h), v |-> H2FaultNumber("STREAM_CLOSED")] ELSE [h |-> H2AddItem(H2TakeId(h), item), v |-> h.next]
+H2SubmitGoaway(h, last, reason, data) == IF "terminating" \in h.goaway THEN h ELSE H2AddGoaway(h, last, reason, data, "")
+H2SetWindow(h, size) ==
+  LET more == size - h.localWindow
+      paid == IF h.reduction < more THEN h.reduction ELSE more
+      grown == [h EXCEPT !.localWindow = size, !.reduction = @ - paid, !.received = @ + paid]
+  IN IF size < 0 THEN [h |-> h, v |-> H2FaultNumber("INVALID_ARGUMENT")] ELSE IF more = 0 THEN [h |-> h, v |-> 0] ELSE IF more < 0 THEN [h |-> [h EXCEPT !.localWindow = size, !.received = @ + more, !.reduction = @ - more], v |-> 0]
+     ELSE [h |-> IF more > paid THEN H2AddUpdate(grown, 0, more - paid) ELSE H2Receive(grown, 0, 0), v |-> 0]
+H2SetNextId(h, id) == IF id <= 0 \/ h.next = 0 \/ h.next > id \/ (id % 2 = 0) # h.isServer THEN Empty ELSE [h EXCEPT !.next = id]
+H2Receive(h, id, size) ==
+  LET one == IF id = 0 THEN h ELSE h.streams[id] IN
+  IF one.received > one.localWindow - size \/ one.received > H2Most - size THEN H2Break(h, "FLOW_CONTROL_ERROR", <<>>) ELSE IF id = 0 THEN [h EXCEPT !.received = @ + size] ELSE [h EXCEPT !.streams[id].received = @ + size]
+H2ConsumeOf(h, id, size) ==
+  LET one == IF id = 0 THEN h ELSE h.streams[id]
+      consumed == one.consumed + size
+      back == IF consumed < one.received THEN consumed ELSE one.received
+      isTold == ~one.isUpdateQueued /\ back > 0 /\ one.localWindow > 0 /\ back >= one.localWindow \div 2
+      given == IF isTold THEN back ELSE 0
+      told == IF isTold THEN H2AddUpdate(h, id, back) ELSE h
+  IN IF one.consumed > H2Most - size THEN H2Break(h, "FLOW_CONTROL_ERROR", <<>>)
+     ELSE IF id = 0 THEN [told EXCEPT !.consumed = consumed - given, !.received = @ - given] ELSE [told EXCEPT !.streams[id].consumed = consumed - given, !.streams[id].received = @ - given]
+H2ConsumeStream(h, id, size) == IF H2HasStream(h, id) THEN H2ConsumeOf(h, id, size) ELSE h
+H2Consume(h, id, size) == H2ConsumeStream(H2ConsumeOf(h, 0, size), id, size)
+H2ResumeData(h, id) == IF ~H2HasStream(h, id) THEN h ELSE IF H2IsWaiting(h.streams[id]) THEN H2Resume(h, id, "program") ELSE h
+H2MoveWindow(window, new, old) == IF new > old /\ window > H2Most - (new - old) THEN Empty ELSE IF new < old /\ window < (0 - H2Most) - 1 + (old - new) THEN Empty ELSE window + (new - old)
+H2MoveRemote(h, new, order, i) ==
+  LET id == order[i]
+      window == H2MoveWindow(h.streams[id].remoteWindow, new, H2Remote(h, 4))
+      now == [h EXCEPT !.streams[id].remoteWindow = window]
+  IN IF i > Len(order) THEN [h |-> h, isGood |-> TRUE] ELSE IF window = Empty THEN [h |-> h, isGood |-> FALSE]
+     ELSE H2MoveRemote(IF window > 0 /\ now.streams[id].hasData /\ "window" \in now.streams[id].waits THEN H2Resume(now, id, "window") ELSE now, new, order, i + 1)
+H2MoveLocal(h, new, order, i) ==
+  LET id == order[i]
+      window == H2MoveWindow(h.streams[id].localWindow, new, H2Local(h, 4))
+      now == [h EXCEPT !.streams[id].localWindow = window]
+  IN IF i > Len(order) THEN [h |-> h, isGood |-> TRUE] ELSE IF window = Empty THEN [h |-> h, isGood |-> FALSE] ELSE IF h.streams[id].received < 0 /\ window > H2Most + h.streams[id].received THEN [h |-> now, isGood |-> FALSE]
+     ELSE H2MoveLocal(IF now.streams[id].isUpdateQueued THEN now ELSE H2ConsumeOf(now, id, 0), new, order, i + 1)
+H2ApplyLocal(h, entries) ==
+  LET tables == SelectSeq(entries, LAMBDA one : one.id = 1)
+      Step(least, one) == IF H2Narrow(one.value) < least THEN H2Narrow(one.value) ELSE least
+      least == WebFold(Step, H2Most, tables)
+      last == H2Narrow(tables[Len(tables)].value)
+      resized == IF tables = <<>> THEN h ELSE [h EXCEPT !.decoder = H2ResizeDecoder(IF least < last THEN H2ResizeDecoder(@, least) ELSE @, last)]
+      at == H2LastOf(entries, 4, Len(entries))
+      moved == IF at = 0 THEN [h |-> resized, isGood |-> TRUE] ELSE H2MoveLocal(resized, H2Narrow(entries[at].value), H2TableOrder(resized), 1)
+      Put(settings, one) == IF one.id \in 1..9 THEN [settings EXCEPT ![one.id] = one.value] ELSE settings
+  IN IF ~moved.isGood THEN moved ELSE [moved EXCEPT !.h.local = WebFold(Put, @, entries)]
+H2ApplyRemote(h, entries, i) ==
+  LET id == entries[i].id
+      value == entries[i].value
+      set == [h EXCEPT !.remote[id] = value]
+      isBit == value \in {H2Wide(0), H2Wide(1)}
+      moved == H2MoveRemote(h, H2Narrow(value), H2TableOrder(h), 1)
+      Bad(error, text) == [h |-> h, error |-> error, text |-> text]
+  IN CASE i > Len(entries) -> [h |-> h, error |-> "", text |-> <<>>]
+       [] id = 1 -> H2ApplyRemote([set EXCEPT !.encoder = H2ResizeEncoder(@, H2Narrow(value))], entries, i + 1)
+       [] id = 2 /\ ~isBit -> Bad("PROTO", N("SETTINGS: invalid SETTINGS_ENBLE_PUSH"))
+       [] id = 2 /\ ~h.isServer /\ value # H2Wide(0) -> Bad("PROTO", N("SETTINGS: server attempted to enable push"))
+       [] id = 4 /\ value[1] >= 128 -> Bad("FLOW_CONTROL", N("SETTINGS: too large SETTINGS_INITIAL_WINDOW_SIZE"))
+       [] id = 4 -> (IF moved.isGood THEN H2ApplyRemote([moved.h EXCEPT !.remote[4] = value], entries, i + 1) ELSE [h |-> moved.h, error |-> "FLOW_CONTROL", text |-> <<>>])
+       [] id = 5 /\ H2Narrow(value) \notin 16384..16777215 -> Bad("PROTO", N("SETTINGS: invalid SETTINGS_MAX_FRAME_SIZE"))
+       [] id = 8 /\ ~isBit -> Bad("PROTO", N("SETTINGS: invalid SETTINGS_ENABLE_CONNECT_PROTOCOL"))
+       [] id = 8 /\ ~h.isServer /\ h.remote[8] # H2Wide(0) /\ value = H2Wide(0) -> Bad("PROTO", N("SETTINGS: server attempted to disable SETTINGS_ENABLE_CONNECT_PROTOCOL"))
+       [] id = 9 /\ ~isBit -> Bad("PROTO", N("SETTINGS: invalid SETTINGS_NO_RFC7540_PRIORITIES"))
+       [] id = 9 /\ h.remote[9] \notin {H2All, value} -> Bad("PROTO", N("SETTINGS: SETTINGS_NO_RFC7540_PRIORITIES cannot be changed"))
+       [] id \in {2, 3, 5, 6, 8, 9} -> H2ApplyRemote(set, entries, i + 1)
+       [] OTHER -> H2ApplyRemote(h, entries, i + 1)
+H2Glitch(h) ==
+  LET did == H2Drain(h.glitches, h.now)
+      now == [h EXCEPT !.glitches = did.limit]
+  IN IF "terminating" \in h.goaway THEN h ELSE IF did.isOver THEN H2Break(now, "ENHANCE_YOUR_CALM", <<>>) ELSE now
+H2CountReset(h) ==
+  LET did == H2Drain(h.resets, h.now)
+      now == [h EXCEPT !.resets = did.limit]
+  IN IF ~h.isServer \/ "submitted" \in h.goaway THEN h ELSE IF did.isOver THEN H2AddGoaway(now, h.lastReceived, H2Reasons["INTERNAL_ERROR"], <<>>, "") ELSE now
+H2Did(s) == [s |-> s, e |-> ""]
+H2Failed(s, error) == [s |-> s, e |-> error]
+H2CloseStream(s, v, id, reason) == IF ~H2HasStream(H2Of(s, v), id) THEN s ELSE LET told == H2TellClose(s, v, id, reason) IN H2With(told, v, H2ForgetStream(H2Of(told, v), id))
+H2CloseIfShut(s, v, id) == LET h == H2Of(s, v) IN IF ~H2HasStream(h, id) THEN s ELSE IF h.streams[id].isReadShut /\ h.streams[id].isWriteShut THEN H2CloseStream(s, v, id, H2Reasons["NO_ERROR"]) ELSE s
+H2ShutWrite(s, v, id) == H2CloseIfShut(H2Edit(s, v, LAMBDA h : IF H2HasStream(h, id) THEN [h EXCEPT !.streams[id].isWriteShut = TRUE] ELSE h), v, id)
+H2ShutRead(s, v, id) == H2CloseIfShut(H2Edit(s, v, LAMBDA h : IF H2HasStream(h, id) THEN [h EXCEPT !.streams[id].isReadShut = TRUE] ELSE h), v, id)
+H2CloseAbove(s, v, last, isOurs) ==
+  LET h == H2Of(s, v) IN H2CloseEach(s, v, Reverse(SelectSeq(H2TableOrder(h), LAMBDA id : H2IsOurs(h, id) = isOurs /\ id > last)) \o <<>>, 1)
+H2CloseEach(s, v, ids, i) == IF i > Len(ids) THEN s ELSE H2CloseEach(H2CloseStream(s, v, ids[i], H2Reasons["REFUSED_STREAM"]), v, ids, i + 1)
+H2SendFault(h, id) == IF ~H2HasStream(h, id) THEN "STREAM_CLOSED" ELSE IF H2IsClosing(h) THEN "SESSION_CLOSING" ELSE IF h.streams[id].isWriteShut THEN "STREAM_SHUT_WR" ELSE ""
+H2StateFault(h, id) ==
+  LET state == h.streams[id].state IN IF state = "closing" THEN "STREAM_CLOSING" ELSE IF H2IsOurs(h, id) THEN (IF state = "reserved" THEN "INVALID_STREAM_STATE" ELSE "") ELSE IF state = "opened" THEN "" ELSE "INVALID_STREAM_STATE"
+H2DataFault(h, id) == LET fault == H2SendFault(h, id) IN IF fault # "" THEN fault ELSE H2StateFault(h, id)
+H2HeadersFault(h, id) ==
+  LET fault == H2SendFault(h, id)
+      state == h.streams[id].state
+  IN IF fault # "" THEN fault ELSE IF state = "opened" THEN "" ELSE IF state = "closing" THEN "STREAM_CLOSING" ELSE IF H2IsOurs(h, id) THEN "" ELSE "INVALID_STREAM_STATE"
+H2ResponseFault(h, id) ==
+  LET fault == H2SendFault(h, id)
+      state == h.streams[id].state
+  IN IF fault # "" THEN fault ELSE IF ~h.isServer THEN "PROTO" ELSE IF H2IsOurs(h, id) THEN "INVALID_STREAM_ID" ELSE IF state = "opening" THEN "" ELSE IF state = "closing" THEN "STREAM_CLOSING" ELSE "INVALID_STREAM_STATE"
+H2PushedFault(h, id) == LET fault == H2SendFault(h, id) IN IF fault # "" THEN fault ELSE IF ~h.isServer \/ h.streams[id].state # "reserved" THEN "PROTO" ELSE IF "received" \in h.goaway THEN "START_STREAM_NOT_ALLOWED" ELSE ""
+H2PromiseFault(h, id) ==
+  LET fault == H2SendFault(h, id) IN
+  IF ~h.isServer THEN "PROTO" ELSE IF fault # "" THEN fault ELSE IF h.remote[2] = H2Wide(0) THEN "PUSH_DISABLED" ELSE IF h.streams[id].state = "closing" THEN "STREAM_CLOSING" ELSE IF "received" \in h.goaway THEN "START_STREAM_NOT_ALLOWED" ELSE ""
+H2UpdateFault(h, id) ==
+  IF H2IsClosing(h) THEN "SESSION_CLOSING" ELSE IF id = 0 THEN "" ELSE IF ~H2HasStream(h, id) THEN "STREAM_CLOSED" ELSE IF h.streams[id].state = "closing" THEN "STREAM_CLOSING"
+  ELSE IF h.streams[id].state = "reserved" /\ H2IsOurs(h, id) THEN "INVALID_STREAM_STATE" ELSE ""
+H2PadTo(h, size, most) ==
+  LET rest == (size + 9) % 8
+      aligned == size + 8 - rest
+  IN IF size >= most \/ h.padding = "none" THEN size ELSE IF h.padding = "max" THEN most ELSE IF rest = 0 THEN size ELSE IF aligned < most THEN aligned ELSE most
+H2Least(one, other) == IF one < other THEN one ELSE other
+H2ToldSetting(one) == <<one.id \div 256, one.id % 256>> \o one.value
+H2Counted(octets) == <<Len(octets) \div 256, Len(octets) % 256>> \o octets
+H2Continued(id, payload, from) ==
+  LET end == H2Least(Len(payload), from + 16383) IN IF from > Len(payload) THEN <<>> ELSE H2Frame(9, IF end = Len(payload) THEN 4 ELSE 0, id, SubSeq(payload, from, end)) \o H2Continued(id, payload, end + 1)
+H2BlockFrames(h, item, payload) ==
+  LET size == Len(payload)
+      pad == H2PadTo(h, size, H2Least(16384, size + 256)) - size
+  IN IF size > 16384 THEN H2Frame(item.type, item.flags - 4, item.id, SubSeq(payload, 1, 16384)) \o H2Continued(item.id, payload, 16385)
+     ELSE IF pad = 0 THEN H2Frame(item.type, item.flags, item.id, payload) ELSE H2Frame(item.type, item.flags + 8, item.id, <<pad - 1>> \o payload \o Repeat(0, pad - 1))
+H2Prepare(h, item) ==
+  LET id == item.id
+      Bad(now, error) == [h |-> now, item |-> item, error |-> error, octets |-> <<>>]
+      Good(now, payload) == [h |-> now, item |-> item, error |-> "", octets |-> H2Frame(item.type, item.flags, id, payload)]
+      acked == IF item.flags = 1 THEN [h EXCEPT !.acks = @ - 1] ELSE h
+      Block(now, one, prefix) ==
+        LET did == H2Encode(now.encoder, one.headers)
+            sent == [now EXCEPT !.encoder = did.encoder]
+        IN IF H2Bound(one.headers) + (IF one.type = 1 THEN 5 ELSE 0) > now.mostBlock THEN Bad(now, "FRAME_SIZE_ERROR") ELSE [h |-> sent, item |-> one, error |-> "", octets |-> H2BlockFrames(now, one, prefix \o did.octets)]
+      Sent(did, last) == IF did.error = "" THEN [did EXCEPT !.h.lastSent = last] ELSE did
+      opened == H2OpenStream(h, id, "initial")
+      asked == [opened EXCEPT !.streams[id].http = H2AskedMethod(item.headers)]
+      isReserved == IF H2HasStream(h, id) THEN h.streams[id].state = "reserved" ELSE FALSE
+      fault == IF isReserved THEN H2PushedFault(h, id) ELSE H2HeadersFault(h, id)
+      category == IF isReserved THEN "push response" ELSE IF H2ResponseFault(h, id) = "" THEN "response" ELSE "headers"
+  IN CASE item.type = 1 /\ item.category = "request" ->
+            (IF item.isCanceled THEN Bad(opened, "STREAM_CLOSING") ELSE IF H2IsClosing(opened) \/ "received" \in h.goaway THEN Bad(opened, "START_STREAM_NOT_ALLOWED") ELSE Sent(Block(asked, item, <<>>), id))
+       [] item.type = 1 -> (IF category # "response" /\ fault # "" THEN Bad(h, fault) ELSE Block(h, [item EXCEPT !.category = category], <<>>))
+       [] item.type = 3 -> (IF H2IsClosing(h) THEN Bad(h, "SESSION_CLOSING") ELSE IF ~item.needsNoStream /\ ~H2HasStream(h, id) THEN Bad(h, "STREAM_CLOSED") ELSE Good(h, item.reason))
+       [] item.type = 4 -> (IF item.flags = 1 /\ H2IsClosing(acked) THEN Bad(acked, "SESSION_CLOSING") ELSE Good(acked, ConcatMap(item.entries, H2ToldSetting)))
+       [] item.type = 5 -> (IF H2PromiseFault(h, id) # "" THEN Bad(h, H2PromiseFault(h, id)) ELSE Sent(Block(h, item, H2Wide(item.promised)), item.promised))
+       [] item.type = 6 -> (IF "terminating" \in h.goaway THEN Bad(acked, "SESSION_CLOSING") ELSE Good(acked, item.octets))
+       [] item.type = 7 -> Good([h EXCEPT !.localLast = item.last], H2Wide(item.last) \o item.reason \o item.data)
+       [] item.type = 8 -> (IF H2UpdateFault(h, id) # "" THEN Bad(h, H2UpdateFault(h, id)) ELSE Good(h, H2Wide(item.size)))
+       [] item.type = 10 ->
+            (IF H2IsClosing(h) THEN Bad(h, "SESSION_CLOSING") ELSE IF id # 0 /\ ~H2HasStream(h, id) THEN Bad(h, "STREAM_CLOSED") ELSE IF id # 0 /\ ~H2IsLive(h, id) THEN Bad(h, "STREAM_CLOSING") ELSE Good(h, H2Counted(item.origin) \o item.value))
+       [] item.type = 12 -> (IF H2IsClosing(h) THEN Bad(h, "SESSION_CLOSING") ELSE Good(h, ConcatMap(item.origins, H2Counted)))
+H2Send(s, v) ==
+  LET h == H2Of(s, v)
+      Pop(queue, now) == H2SendItem(H2With(s, v, now), v, queue[1])
+      id == H2NextData(h)
+  IN IF IsExiting(s) THEN s
+     ELSE IF h.phase = "magic" THEN H2Send(H2PutOctets(H2With(s, v, [h EXCEPT !.phase = "pop"]), v, H2Magic), v)
+     ELSE IF h.urgent # <<>> THEN H2Send(Pop(h.urgent, [h EXCEPT !.urgent = Tail(@)]), v)
+     ELSE IF h.regular # <<>> THEN H2Send(Pop(h.regular, [h EXCEPT !.regular = Tail(@)]), v)
+     ELSE IF h.requests # <<>> /\ ~H2IsSendFull(h) THEN H2Send(Pop(h.requests, [h EXCEPT !.requests = Tail(@)]), v)
+     ELSE IF h.remoteWindow > 0 /\ id # 0 THEN H2Send(H2SendData(s, v, id), v)
+     ELSE s
+H2SendItem(s, v, item) ==
+  LET did == H2Prepare(H2Of(s, v), item)
+      s1 == H2With(s, v, [did.h EXCEPT !.isActive = did.error = ""])
+      isAsked == IF item.type = 1 THEN item.category = "request" ELSE FALSE
+      isTold == item.type # 8 /\ (item.type # 3 \/ did.error # "STREAM_CLOSED")
+      told == IF isTold THEN H2TellNotSent(s1, v, item, did.error) ELSE s1
+      sent == H2AfterSent(H2TellSent(H2PutOctets(s1, v, did.octets), v, did.item), v, did.item)
+  IN IF did.error # "" THEN (IF isAsked THEN H2CloseStream(told, v, item.id, IF item.isCanceled THEN item.reason ELSE H2Reasons["REFUSED_STREAM"])
+                             ELSE IF item.type = 5 THEN H2CloseStream(told, v, item.promised, H2Reasons["INTERNAL_ERROR"]) ELSE told)
+     ELSE IF IsExiting(sent) THEN sent ELSE H2Edit(sent, v, LAMBDA h : [h EXCEPT !.isActive = FALSE])
+H2AfterSent(s, v, item) ==
+  LET h == H2Of(s, v)
+      id == item.id
+      isKnown == H2HasStream(h, id)
+      state == IF item.type # 1 THEN "" ELSE IF item.category = "request" THEN "opening" ELSE IF item.category = "headers" THEN h.streams[id].state ELSE "opened"
+      moved == IF item.category = "push response" THEN [h EXCEPT !.streams[id].state = state, !.streams[id].isPush = FALSE, !.outgoing = @ + 1] ELSE [h EXCEPT !.streams[id].state = state]
+      ended == IF H2HasFlag(item.flags, 1) THEN H2ShutWrite(H2With(s, v, moved), v, id) ELSE H2CloseIfShut(H2With(s, v, moved), v, id)
+      away == H2With(s, v, [h EXCEPT !.goaway = @ \cup (IF item.kind = "terminate" THEN {"terminated", "sent"} ELSE {"sent"})])
+  IN CASE IsExiting(s) -> s
+       [] item.type = 1 -> (IF ~isKnown THEN s ELSE IF item.hasData THEN H2Edit(ended, v, LAMBDA now : H2SubmitData(now, id).h) ELSE ended)
+       [] item.type = 3 -> H2CloseStream(s, v, id, item.reason)
+       [] item.type = 7 -> H2CloseAbove(away, v, item.last, FALSE)
+       [] item.type = 8 /\ id = 0 -> H2With(s, v, H2ConsumeOf([h EXCEPT !.isUpdateQueued = FALSE], 0, 0))
+       [] item.type = 8 /\ isKnown -> (LET now == [h EXCEPT !.streams[id].isUpdateQueued = FALSE] IN H2With(s, v, IF h.streams[id].isReadShut THEN now ELSE H2ConsumeOf(now, id, 0)))
+       [] OTHER -> s
+H2SendData(s, v, id) ==
+  LET h == H2Of(s, v)
+      most == H2Least(H2Least(H2Least(16384, h.streams[id].remoteWindow), h.remoteWindow), H2Remote(h, 5))
+      read == H2AskData(s, v, id, most)
+      now == H2Of(read.s, v)
+      size == H2PadTo(now, read.count, H2Least(most, read.count + 256))
+      pad == size - read.count
+      flags == (IF read.isEnd /\ ~read.endsLater THEN 1 ELSE 0) + (IF pad > 0 THEN 8 ELSE 0)
+      packed == H2Reschedule(now, id, size)
+      item == [type |-> 0, flags |-> flags, id |-> id]
+      put == H2PutData(H2With(read.s, v, [packed EXCEPT !.isActive = TRUE]), v, id, H2FrameHead(size, 0, flags, id), read.count, pad)
+      spent == H2Edit(put, v, LAMBDA one : [one EXCEPT !.remoteWindow = @ - size, !.streams[id].remoteWindow = @ - size])
+      told == H2TellSent(IF read.isEnd THEN H2Edit(spent, v, LAMBDA one : H2Detach(one, id)) ELSE spent, v, item)
+      ended == IF flags % 2 = 1 THEN H2ShutWrite(told, v, id) ELSE told
+      Calmed(one) == [(IF ~read.isEnd /\ H2DataFault(one, id) # "" /\ H2HasStream(one, id) THEN H2Detach(one, id) ELSE one) EXCEPT !.isActive = FALSE]
+  IN IF H2DataFault(h, id) # "" THEN H2With(s, v, H2Detach(h, id))
+     ELSE IF most <= 0 THEN H2With(s, v, H2Defer(h, id, "window"))
+     ELSE IF IsExiting(read.s) THEN read.s
+     ELSE IF read.error = "DEFERRED" THEN H2With(read.s, v, H2Defer(now, id, "program"))
+     ELSE IF read.error # "" THEN H2With(read.s, v, H2AddRst(H2Detach(now, id), id, H2Reasons["INTERNAL_ERROR"], TRUE))
+     ELSE IF size = 0 /\ read.isEnd /\ read.endsLater THEN H2With(read.s, v, H2Detach(packed, id))
+     ELSE IF IsExiting(ended) THEN ended ELSE H2Edit(ended, v, Calmed)
+H2FrameOf(h) == [type |-> h.inbound.type, flags |-> h.inbound.flags, id |-> IF h.inbound.type = 5 THEN h.inbound.promised ELSE h.inbound.id, size |-> h.inbound.size, category |-> h.inbound.category]
+H2IsStopped(s, v) == H2Of(s, v).inbound.state = "ignore all"
+H2Turn(s, v, state) == H2Edit(s, v, LAMBDA h : IF h.inbound.state = "ignore all" THEN h ELSE [h EXCEPT !.inbound.state = state])
+H2BadConnection(s, v, error, text) == LET told == H2TellBadFrame(s, v, H2FrameOf(H2Of(s, v)), error) IN IF told.e # "" THEN told ELSE H2Did(H2Edit(told.s, v, LAMBDA h : H2Terminate(h, H2ReasonOf(error), text)))
+H2ResetStream(s, v, id, error) == H2Edit(s, v, LAMBDA h : H2AddRst(h, id, H2ReasonOf(error), TRUE))
+H2BadStream(s, v, id, error) == LET reset == H2ResetStream(s, v, id, error) IN H2TellBadFrame(reset, v, H2FrameOf(H2Of(reset, v)), error)
+H2Skipped(did) == IF did.e = "" THEN H2Failed(did.s, "IGN_HEADER_BLOCK") ELSE did
+H2Refuse(s, v, error, text) == H2Skipped(H2BadConnection(s, v, error, N("") \o text))
+H2StartHeaders(s, v) ==
+  LET h == H2Of(s, v)
+      id == h.inbound.id
+      isKnown == H2HasStream(h, id)
+      state == IF isKnown THEN h.streams[id].state ELSE ""
+      Named(category) == H2With(s, v, [h EXCEPT !.inbound.category = category])
+  IN IF ~isKnown THEN H2StartRequest(Named("request"), v) ELSE IF state = "reserved" THEN H2StartPushed(Named("push response"), v) ELSE IF state = "opening" /\ H2IsOurs(h, id) THEN H2StartResponse(Named("response"), v)
+     ELSE H2StartOthers(Named("headers"), v)
+H2StartRequest(s, v) ==
+  LET h == H2Of(s, v)
+      id == h.inbound.id
+      now == H2With(s, v, [h EXCEPT !.lastReceived = id])
+      Refused(error, text) == H2Refuse(now, v, error, text)
+      opened == H2OpenStream([h EXCEPT !.lastReceived = id, !.lastProcessed = id], id, "opening")
+      ignored == H2Failed(s, "IGN_HEADER_BLOCK")
+  IN IF id = 0 THEN H2Refuse(s, v, "PROTO", N("request HEADERS: stream_id == 0"))
+     ELSE IF ~h.isServer THEN (IF H2IsIdle(h, id) THEN H2Refuse(s, v, "PROTO", N("request HEADERS: client received request")) ELSE ignored)
+     ELSE IF ~H2IsNewPeer(h, id) THEN (IF H2IsOurs(h, id) THEN H2Refuse(s, v, "PROTO", N("request HEADERS: invalid stream_id")) ELSE ignored)
+     ELSE IF h.incoming >= H2Local(h, 3) THEN Refused("PROTO", N("request HEADERS: max concurrent streams exceeded"))
+     ELSE IF ~H2TakesStreams(h) THEN H2Failed(now, "IGN_HEADER_BLOCK")
+     ELSE IF h.inbound.parent = id THEN Refused("PROTO", N("request HEADERS: depend on itself"))
+     ELSE IF h.incoming >= h.pendingConcurrent THEN H2Skipped(H2BadStream(now, v, id, "REFUSED_STREAM"))
+     ELSE H2TellBegin(H2With(s, v, opened), v, id, "request")
+H2StartResponse(s, v) ==
+  LET id == H2Of(s, v).inbound.id IN
+  IF H2Of(s, v).streams[id].isReadShut THEN H2Refuse(s, v, "STREAM_CLOSED", N("HEADERS: stream closed")) ELSE H2TellBegin(H2Edit(s, v, LAMBDA h : [h EXCEPT !.streams[id].state = "opened"]), v, id, "response")
+H2StartPushed(s, v) ==
+  LET h == H2Of(s, v)
+      id == h.inbound.id
+      kept == [h EXCEPT !.streams[id].isPush = FALSE, !.streams[id].state = "opened", !.reserved = IF H2IsOurs(h, id) THEN @ ELSE @ - 1, !.incoming = @ + 1]
+  IN IF h.isServer THEN H2Refuse(s, v, "PROTO", N("HEADERS: no HEADERS allowed from client in reserved state"))
+     ELSE IF h.incoming >= H2Local(h, 3) THEN H2Refuse(s, v, "PROTO", N("push response HEADERS: max concurrent streams exceeded"))
+     ELSE IF ~H2TakesStreams(h) THEN H2Failed(s, "IGN_HEADER_BLOCK") ELSE IF h.incoming >= h.pendingConcurrent THEN H2Skipped(H2BadStream(s, v, id, "REFUSED_STREAM"))
+     ELSE H2TellBegin(H2With(s, v, kept), v, id, "push response")
+H2StartOthers(s, v) ==
+  LET h == H2Of(s, v)
+      id == h.inbound.id
+      stream == h.streams[id]
+      glitched == H2With(s, v, H2Glitch(h))
+      isTunnel == "connect" \in stream.http /\ (h.isServer \/ stream.status \in 200..299)
+  IN IF stream.isReadShut THEN H2Refuse(s, v, "STREAM_CLOSED", N("HEADERS: stream closed"))
+     ELSE IF isTunnel THEN (IF H2IsStopped(glitched, v) THEN H2Did(glitched) ELSE H2Skipped(H2BadStream(glitched, v, id, "PROTO")))
+     ELSE IF (IF H2IsOurs(h, id) THEN stream.state = "opened" ELSE stream.state # "closing") THEN H2TellBegin(s, v, id, "headers") ELSE H2Failed(s, "IGN_HEADER_BLOCK")
+H2StartPromise(s, v) ==
+  LET h == H2Of(s, v)
+      id == h.inbound.id
+      promised == h.inbound.promised
+      now == [h EXCEPT !.lastReceived = promised]
+      opened == H2OpenStream([now EXCEPT !.lastProcessed = promised], promised, "reserved")
+      stream == h.streams[id]
+  IN IF id = 0 THEN H2Refuse(s, v, "PROTO", N("PUSH_PROMISE: stream_id == 0"))
+     ELSE IF h.isServer \/ h.local[2] = H2Wide(0) THEN H2Refuse(s, v, "PROTO", N("PUSH_PROMISE: push disabled"))
+     ELSE IF ~H2IsOurs(h, id) THEN H2Refuse(s, v, "PROTO", N("PUSH_PROMISE: invalid stream_id"))
+     ELSE IF ~H2TakesStreams(h) THEN H2Failed(s, "IGN_HEADER_BLOCK")
+     ELSE IF ~H2IsNewPeer(h, promised) THEN H2Refuse(s, v, "PROTO", N("PUSH_PROMISE: invalid promised_stream_id"))
+     ELSE IF H2IsIdle(h, id) THEN H2Refuse(s, v, "PROTO", N("PUSH_PROMISE: stream in idle"))
+     ELSE IF ~H2IsLive(h, id) \/ ~h.pendingPush \/ h.reserved >= h.mostReserved THEN H2Failed(H2ResetStream(H2With(s, v, now), v, promised, "PUSH_CANCEL"), "IGN_HEADER_BLOCK")
+     ELSE IF stream.isReadShut THEN H2Refuse(H2With(s, v, now), v, "STREAM_CLOSED", N("PUSH_PROMISE: stream closed"))
+     ELSE IF "connect" \in stream.http /\ stream.status \in 200..299 THEN H2Refuse(H2With(s, v, now), v, "PROTO", N("PUSH_PROMISE: not allowed in CONNECT stream"))
+     ELSE H2TellBegin(H2With(s, v, opened), v, promised, "request")
+H2EnterBlock(did, v) ==
+  LET h == H2Of(did.s, v)
+      frame == H2FrameOf(h)
+      glitched == H2With(did.s, v, IF frame.type = 1 THEN H2Glitch(h) ELSE h)
+  IN IF did.e \in H2Fatal THEN did ELSE IF H2IsStopped(did.s, v) THEN H2Did(did.s)
+     ELSE IF did.e = "TEMPORAL_CALLBACK_FAILURE" THEN H2Did(H2Turn(H2ResetStream(did.s, v, frame.id, "INTERNAL"), v, "ignore block"))
+     ELSE IF did.e # "" THEN H2Did(H2Turn(glitched, v, "ignore block")) ELSE H2Did(H2Turn(did.s, v, "block"))
+H2Block(s, v, isFinal) ==
+  LET h == H2Of(s, v)
+      next == H2DecodeNext(h.decoder, isFinal)
+      now == [h EXCEPT !.decoder = next.decoder]
+      frame == H2FrameOf(h)
+      isCounted == h.inbound.state = "block"
+      isKnown == H2HasStream(h, frame.id)
+      stream == h.streams[frame.id]
+      isTrailer == frame.type = 1 /\ frame.category = "headers" /\ (h.isServer \/ "expect final" \notin stream.http)
+      checked == H2CheckHeader(h, stream, next.header, h.isServer \/ frame.type = 5, isTrailer)
+      s1 == H2With(s, v, IF isCounted /\ isKnown THEN H2SetStream(now, checked.stream) ELSE now)
+      told == H2TellHeader(s1, v, frame.id, next.header)
+      bad == H2BadStream(s1, v, frame.id, "HTTP_HEADER")
+      glitched == H2Edit(bad.s, v, H2Glitch)
+      Skip(one) == H2Block(H2Turn(H2ResetStream(one, v, frame.id, "INTERNAL"), v, "ignore block"), v, isFinal)
+      reset == IF isCounted /\ H2IsLive(h, frame.id) THEN H2AddRst(now, frame.id, H2Reasons["COMPRESSION_ERROR"], TRUE) ELSE now
+  IN CASE IsExiting(s) -> H2Did(s)
+       [] next.kind = "bad" -> H2Did(H2With(s, v, H2Break(reset, "COMPRESSION_ERROR", <<>>)))
+       [] next.kind = "done" -> H2Did(H2With(s, v, IF isFinal THEN [now EXCEPT !.decoder = H2EndHeaders(@)] ELSE now))
+       [] ~isCounted \/ ~isKnown -> H2Block(s1, v, isFinal)
+       [] checked.error \in {"IGN_HTTP_HEADER", "REMOVE_HTTP_HEADER"} -> H2Block(s1, v, isFinal)
+       [] checked.error # "" -> (IF bad.e # "" THEN bad ELSE IF H2IsStopped(glitched, v) THEN H2Did(glitched) ELSE Skip(glitched))
+       [] OTHER -> (IF told.e \in H2Fatal THEN told ELSE IF H2IsStopped(told.s, v) THEN H2Did(told.s) ELSE IF told.e # "" THEN Skip(told.s) ELSE H2Block(told.s, v, isFinal))
+H2EndBlock(s, v) ==
+  LET h == H2Of(s, v)
+      frame == H2FrameOf(h)
+      id == frame.id
+      stream == h.streams[id]
+      isEnd == H2HasFlag(frame.flags, 1)
+      ended == IF frame.type = 5 \/ frame.category = "request" THEN H2EndRequest(stream, frame.type = 5) ELSE IF frame.category # "headers" \/ "expect final" \in stream.http THEN H2EndResponse(stream) ELSE [isGood |-> isEnd, stream |-> stream]
+      isGood == ended.isGood /\ (frame.type = 1 /\ isEnd => H2EndsWell(ended.stream))
+      s1 == H2With(s, v, H2SetStream(h, ended.stream))
+      bad == H2BadStream(s1, v, id, "HTTP_MESSAGING")
+      glitched == H2Edit(bad.s, v, H2Glitch)
+      told == H2TellFrame(s1, v, frame)
+      ranked == H2Edit(told.s, v, LAMBDA now : IF now.isServer /\ frame.category = "request" /\ H2HasStream(now, id) /\ "priority" \in ended.stream.http THEN H2SetPriority(now, id, ended.stream.asked) ELSE now)
+  IN IF ~H2IsLive(h, h.inbound.id) \/ ~H2HasStream(h, id) THEN H2Did(s)
+     ELSE IF ~isGood THEN (IF bad.e # "" THEN bad ELSE IF H2IsStopped(glitched, v) \/ frame.type = 5 \/ ~isEnd THEN H2Did(glitched) ELSE H2Did(H2Edit(glitched, v, LAMBDA now : [now EXCEPT !.streams[id].isReadShut = TRUE])))
+     ELSE IF told.e # "" \/ frame.type = 5 \/ IsExiting(told.s) THEN told ELSE H2Did(IF isEnd THEN H2ShutRead(ranked, v, id) ELSE ranked)
+H2EndRst(s, v, reason) ==
+  LET h == H2Of(s, v)
+      id == h.inbound.id
+      shut == IF H2HasStream(h, id) THEN [h EXCEPT !.streams[id].isReadShut = TRUE] ELSE h
+      told == H2TellFrame(H2With(s, v, shut), v, H2FrameOf(h))
+  IN IF id = 0 THEN H2BadConnection(s, v, "PROTO", N("RST_STREAM: stream_id == 0")) ELSE IF H2IsIdle(h, id) THEN H2BadConnection(s, v, "PROTO", N("RST_STREAM: stream in idle"))
+     ELSE IF told.e # "" THEN told ELSE LET closed == H2CloseStream(told.s, v, id, reason) IN H2Did(IF IsExiting(closed) THEN closed ELSE H2Edit(closed, v, H2CountReset))
+H2EndSettings(s, v) ==
+  LET h == H2Of(s, v)
+      frame == H2FrameOf(h)
+      entries == h.inbound.entries
+      table == H2LastOf(entries, 1, Len(entries))
+      isMoved == IF table = 0 THEN FALSE ELSE h.inbound.least # H2All /\ h.inbound.least # entries[table].value
+      all == IF isMoved THEN Append([entries EXCEPT ![table].value = h.inbound.least], entries[table]) ELSE entries
+      ours == H2ApplyLocal([h EXCEPT !.inflight = Tail(@)], Head(h.inflight))
+      theirs == H2ApplyRemote(IF h.isTold THEN h ELSE [h EXCEPT !.remote[3] = H2All, !.isTold = TRUE], all, 1)
+      settled == IF theirs.h.remote[9] = H2All THEN [theirs.h EXCEPT !.remote[9] = H2Wide(0)] ELSE theirs.h
+      answered == IF H2IsClosing(settled) THEN settled ELSE [H2AddItem(settled, [type |-> 4, flags |-> 1, id |-> 0, entries |-> <<>>]) EXCEPT !.acks = @ + 1]
+  IN IF frame.id # 0 THEN H2BadConnection(s, v, "PROTO", N("SETTINGS: stream_id != 0"))
+     ELSE IF frame.flags = 1 THEN (IF h.inflight = <<>> THEN H2BadConnection(s, v, "PROTO", N("SETTINGS: unexpected ACK")) ELSE IF ours.isGood THEN H2TellFrame(H2With(s, v, ours.h), v, [entries |-> <<>>] @@ frame) ELSE H2BadConnection(H2With(s, v, ours.h), v, "FLOW_CONTROL", <<>>))
+     ELSE IF theirs.error # "" THEN H2BadConnection(H2With(s, v, theirs.h), v, theirs.error, theirs.text)
+     ELSE IF Len(answered.urgent) > Len(settled.urgent) /\ settled.acks >= 1000 THEN H2Failed(H2With(s, v, settled), "FLOODED") ELSE H2TellFrame(H2With(s, v, answered), v, [entries |-> all] @@ frame)
+H2EndPing(s, v, octets) ==
+  LET h == H2Of(s, v)
+      frame == H2FrameOf(h)
+      isAnswered == frame.flags = 0 /\ ~H2IsClosing(h)
+  IN IF frame.id # 0 THEN H2BadConnection(s, v, "PROTO", N("PING: stream_id != 0")) ELSE IF isAnswered /\ h.acks >= 1000 THEN H2Failed(s, "FLOODED")
+     ELSE H2TellFrame(H2With(s, v, IF isAnswered THEN H2AddPing(h, TRUE, octets) ELSE h), v, [octets |-> octets] @@ frame)
+H2EndGoaway(s, v, octets) ==
+  LET h == H2Of(s, v)
+      last == H2IdAt(octets, 1)
+      told == H2TellFrame(H2With(s, v, [h EXCEPT !.goaway = @ \cup {"received"}, !.remoteLast = last]), v, [last |-> last, reason |-> SubSeq(octets, 5, 8), data |-> SubSeq(octets, 9, Len(octets))] @@ H2FrameOf(h))
+  IN IF h.inbound.id # 0 THEN H2BadConnection(s, v, "PROTO", N("GOAWAY: stream_id != 0")) ELSE IF (last > 0 /\ ~H2IsOurs(h, last)) \/ h.remoteLast < last THEN H2BadConnection(s, v, "PROTO", N("GOAWAY: invalid last_stream_id"))
+     ELSE IF told.e # "" \/ IsExiting(told.s) THEN told ELSE H2Did(H2CloseAbove(told.s, v, last, TRUE))
+H2EndUpdate(s, v, size) ==
+  LET h == H2Of(s, v)
+      id == h.inbound.id
+      stream == h.streams[id]
+      grown == [h EXCEPT !.streams[id].remoteWindow = @ + size]
+      isResumed == stream.remoteWindow + size > 0 /\ stream.hasData /\ "window" \in stream.waits
+      zero == N("WINDOW_UPDATE: window_size_increment == 0")
+      Tell(now) == H2TellFrame(H2With(s, v, now), v, H2FrameOf(h))
+  IN IF id = 0 THEN (IF size = 0 THEN H2BadConnection(s, v, "PROTO", zero) ELSE IF H2Most - size < h.remoteWindow THEN H2BadConnection(s, v, "FLOW_CONTROL", <<>>) ELSE Tell([h EXCEPT !.remoteWindow = @ + size]))
+     ELSE IF H2IsIdle(h, id) THEN H2BadConnection(s, v, "PROTO", N("WINDOW_UPDATE to idle stream")) ELSE IF ~H2HasStream(h, id) THEN H2Did(s)
+     ELSE IF stream.state = "reserved" /\ ~H2IsOurs(h, id) THEN H2BadConnection(s, v, "PROTO", N("WINDOW_UPADATE to reserved stream"))
+     ELSE IF size = 0 THEN H2BadConnection(s, v, "PROTO", zero) ELSE IF H2Most - size < stream.remoteWindow THEN H2BadConnection(s, v, "FLOW_CONTROL", N("WINDOW_UPDATE: window size overflow"))
+     ELSE Tell(IF isResumed THEN H2Resume(grown, id, "window") ELSE grown)
+H2EndAltsvc(s, v, octets) ==
+  LET h == H2Of(s, v)
+      frame == H2FrameOf(h)
+      size == octets[1] * 256 + octets[2]
+      value == SubSeq(octets, 3 + size, Len(octets))
+  IN IF (frame.id = 0) = (size = 0) THEN H2TellBadFrame(s, v, frame, "PROTO") ELSE IF frame.id # 0 /\ ~H2IsLive(h, frame.id) THEN H2Did(s) ELSE IF value = <<>> THEN H2TellBadFrame(s, v, frame, "PROTO")
+     ELSE H2TellFrame(s, v, [origin |-> SubSeq(octets, 3, 2 + size), value |-> value] @@ frame)
+H2ReadOrigins(octets, i, acc) ==
+  LET size == octets[i] * 256 + octets[i + 1] IN
+  IF i > Len(octets) THEN acc ELSE IF i = Len(octets) THEN Empty ELSE IF i + 1 + size > Len(octets) THEN Empty ELSE H2ReadOrigins(octets, i + 2 + size, IF size = 0 THEN acc ELSE Append(acc, SubSeq(octets, i + 2, i + 1 + size)))
+H2EndOrigin(s, v, octets) == LET origins == H2ReadOrigins(octets, 1, <<>>) IN IF origins = Empty THEN H2Did(s) ELSE H2TellFrame(s, v, [origins |-> origins] @@ H2FrameOf(H2Of(s, v)))
+H2EndData(s, v) ==
+  LET h == H2Of(s, v)
+      frame == H2FrameOf(h)
+      id == frame.id
+      isEnd == H2HasFlag(frame.flags, 1)
+      bad == H2BadStream(s, v, id, "HTTP_MESSAGING")
+      glitched == H2Edit(bad.s, v, H2Glitch)
+      told == H2TellFrame(s, v, frame)
+  IN IF ~H2IsLive(h, id) THEN H2Did(s) ELSE IF isEnd /\ ~H2EndsWell(h.streams[id]) THEN (IF bad.e # "" THEN bad ELSE IF H2IsStopped(glitched, v) THEN H2Did(glitched) ELSE H2Did(H2Edit(glitched, v, LAMBDA now : [now EXCEPT !.streams[id].isReadShut = TRUE])))
+     ELSE IF told.e # "" \/ ~isEnd \/ IsExiting(told.s) THEN told ELSE H2Did(H2ShutRead(told.s, v, id))
+H2Await(h, state, mark) == [h EXCEPT !.inbound.state = state, !.inbound.short = <<>>, !.inbound.mark = mark]
+H2Pass(h, state) == LET now == H2Glitch(h) IN IF now.inbound.state = "ignore all" THEN now ELSE [now EXCEPT !.inbound.state = state]
+H2CountData(h) ==
+  LET size == h.inbound.size
+      now == H2Receive(h, 0, size)
+  IN IF size = 0 \/ now.inbound.state = "ignore all" \/ ~H2HasStream(h, h.inbound.id) THEN (IF size = 0 THEN h ELSE now) ELSE H2Receive(now, h.inbound.id, size)
+H2DataHead(h) ==
+  LET id == h.inbound.id
+      isKnown == H2HasStream(h, id)
+      stream == h.streams[id]
+      now == H2CountData(h)
+      isPadded == H2HasFlag(h.inbound.flags, 8)
+  IN IF id = 0 THEN H2Break(h, "PROTOCOL_ERROR", N("DATA: stream_id == 0")) ELSE IF H2IsIdle(h, id) THEN H2Break(h, "PROTOCOL_ERROR", N("DATA: stream in idle"))
+     ELSE IF (IF isKnown THEN stream.isReadShut ELSE FALSE) THEN H2Break(h, "STREAM_CLOSED", N("DATA: stream in half-closed(remote)"))
+     ELSE IF ~H2IsLive(h, id) THEN (IF now.inbound.state = "ignore all" THEN now ELSE [now EXCEPT !.inbound.state = "ignore data"])
+     ELSE IF H2IsOurs(h, id) /\ stream.state # "opened" THEN H2Break(h, "PROTOCOL_ERROR", N("DATA: stream not opened")) ELSE IF stream.state = "reserved" THEN H2Break(h, "PROTOCOL_ERROR", N("DATA: stream in reserved"))
+     ELSE IF now.inbound.state = "ignore all" THEN now ELSE IF isPadded THEN (IF h.inbound.size = 0 THEN H2Break(now, "PROTOCOL_ERROR", N("DATA: insufficient padding space")) ELSE H2Await(now, "data pad", 1))
+     ELSE IF h.inbound.size = 0 /\ ~H2HasFlag(h.inbound.flags, 1) THEN H2Pass(now, "data") ELSE [now EXCEPT !.inbound.state = "data"]
+H2Head(h, octets) ==
+  LET size == (octets[1] * 256 + octets[2]) * 256 + octets[3]
+      type == octets[4]
+      given == octets[5]
+      Only(bits) == BitwiseInt("and", given, bits)
+      flags == CASE type = 0 -> Only(9) [] type = 1 -> Only(45) [] type = 5 -> Only(12) [] type \in {4, 6} -> Only(1) [] type \in {2, 3, 7, 8} -> 0 [] OTHER -> given
+      now == [h EXCEPT !.inbound = [H2FreshInbound("head", 9) EXCEPT !.type = type, !.flags = flags, !.id = H2IdAt(octets, 6), !.size = size, !.left = size]]
+      isPadded == H2HasFlag(flags, 8)
+      Sized(isGood, next) == IF isGood THEN next ELSE [now EXCEPT !.inbound.state = "bad size"]
+      Padded(next, text) == IF ~isPadded THEN next ELSE IF size = 0 THEN H2Break(now, "PROTOCOL_ERROR", text) ELSE H2Await(now, "start", 1)
+      glitched == H2Glitch(now)
+  IN CASE size > H2Local(h, 5) -> H2Break(now, "FRAME_SIZE_ERROR", N("too large frame size"))
+       [] type = 0 -> H2DataHead(now)
+       [] type = 1 -> Padded(IF ~H2HasFlag(flags, 32) THEN H2Await(now, "start", 0) ELSE Sized(size >= 5, H2Await(now, "start", 5)), N("HEADERS: insufficient padding space"))
+       [] type = 2 -> Sized(size = 5, IF glitched.inbound.state = "ignore all" THEN glitched ELSE H2Await(glitched, "start", 5))
+       [] type \in {3, 8} -> Sized(size = 4, H2Await(now, "start", 4))
+       [] type = 4 -> Sized(size % 6 = 0 /\ (flags = 0 \/ size = 0), IF h.acks >= 1000 /\ flags = 0 THEN [now EXCEPT !.inbound.state = "flooded"]
+                        ELSE IF size \div 6 > h.mostSettings THEN H2Break(now, "ENHANCE_YOUR_CALM", N("SETTINGS: too many setting entries")) ELSE H2Await(now, "settings", IF size = 0 THEN 0 ELSE 6))
+       [] type = 5 -> Padded(Sized(size >= 4, H2Await(now, "start", 4)), N("PUSH_PROMISE: insufficient padding space"))
+       [] type = 6 -> Sized(size = 8, H2Await(now, "start", 8))
+       [] type = 7 -> Sized(size >= 8, H2Await(now, "start", 8))
+       [] type = 9 -> H2Break(now, "PROTOCOL_ERROR", N("CONTINUATION: unexpected"))
+       [] type = 10 /\ ~h.isServer -> Sized(size >= 2, H2Await(now, "start", 2))
+       [] type = 12 /\ ~h.isServer /\ now.inbound.id = 0 /\ given < 16 -> [now EXCEPT !.inbound.state = "body"]
+       [] OTHER -> H2Pass(now, "ignore")
+H2Read(s, v, octets) ==
+  LET did == H2ReadFrom(s, v, octets, 1)
+      isFull == H2QueueSize(H2Of(did.s, v)) > 5000
+  IN IF ~H2WantsRead(H2Of(s, v)) THEN H2Did(s) ELSE IF did.e = "" /\ ~IsExiting(did.s) /\ isFull THEN H2Failed(did.s, "FLOODED") ELSE did
+H2ReadFrom(s, v, input, at) ==
+  LET did == H2ReadStep(s, v, input, at) IN
+  IF IsExiting(s) THEN H2Did(s) ELSE IF H2IsStopped(s, v) THEN H2Did(s) ELSE IF did.e # "" \/ did.isWaiting THEN [s |-> did.s, e |-> did.e] ELSE H2ReadFrom(did.s, v, input, did.at)
+H2ReadStep(s, v, input, at) ==
+  LET h == H2Of(s, v)
+      inbound == h.inbound
+      rest == Len(input) - at + 1
+      \* What has to be there whole first.
+      lack == inbound.mark - Len(inbound.short)
+      count == H2Least(lack, rest)
+      short == inbound.short \o SubSeq(input, at, at + count - 1)
+      isFull == count = lack
+      filled == [h EXCEPT !.inbound.short = short, !.inbound.left = @ - count]
+      Go(did) == [s |-> did.s, e |-> did.e, at |-> at + count, isWaiting |-> FALSE]
+      Wait(now) == [s |-> H2With(s, v, now), e |-> "", at |-> at + count, isWaiting |-> TRUE]
+      Put(now) == Go(H2Did(H2With(s, v, now)))
+      Then(did) == Go(IF did.e # "" \/ IsExiting(did.s) THEN did ELSE H2Did(H2Edit(did.s, v, LAMBDA now : IF now.inbound.state = "ignore all" THEN now ELSE [now EXCEPT !.inbound = H2FreshInbound("head", 9)])))
+      \* What may come in parts.
+      size == H2Least(inbound.left, rest)
+      left == inbound.left - size
+      part == SubSeq(input, at, at + size - 1)
+      Took(did) == [s |-> did.s, e |-> did.e, at |-> at + size, isWaiting |-> FALSE]
+      taken == [h EXCEPT !.inbound.left = left]
+      Ended(did) == [Then(did) EXCEPT !.at = at + size]
+      Partly(now) == [s |-> H2With(s, v, now), e |-> "", at |-> at + size, isWaiting |-> TRUE]
+      long == ChunkAppend(inbound.long, part)
+      whole == inbound.short \o FoldLeftSeq(ChunkValues(long))
+      padding == IF inbound.pad = 0 THEN 0 ELSE inbound.pad - 1
+      useful == IF left >= padding THEN size ELSE IF size < padding - left THEN 0 ELSE size - (padding - left)
+      spent == H2With(s, v, H2ConsumeOf(taken, 0, size))
+      state == inbound.state
+  IN CASE state = "magic" -> (IF short # SubSeq(H2Magic, 1, Len(short)) THEN Go(H2Failed(s, "BAD_CLIENT_MAGIC")) ELSE IF isFull THEN Put([h EXCEPT !.inbound = H2FreshInbound("first settings", 9)]) ELSE Wait(filled))
+       [] state = "first settings" ->
+            (IF ~isFull THEN Wait(filled) ELSE IF short[4] # 4 \/ short[5] % 2 = 1 THEN Go(H2Did(H2Edit(H2TellUnexpected(s, v), v, LAMBDA now : H2Break(now, "PROTOCOL_ERROR", N("SETTINGS expected"))))) ELSE Put([filled EXCEPT !.inbound.state = "head"]))
+       [] state = "head" -> (IF ~isFull THEN Wait(filled) ELSE Go(H2BeginFrame(H2With(s, v, H2Head(h, short)), v)))
+       [] state = "start" -> (IF ~isFull THEN Wait(filled) ELSE Go(H2StartFrame(H2With(s, v, filled), v, short)))
+       [] state = "bad size" -> Go(H2Did(H2With(s, v, H2Break(h, "FRAME_SIZE_ERROR", <<>>))))
+       [] state = "flooded" -> Go(H2Failed(s, "FLOODED"))
+       [] state = "settings" ->
+            (IF ~isFull THEN Wait(filled) ELSE LET told == IF count = 0 /\ inbound.mark = 0 THEN filled ELSE H2TakeSetting(filled, short) IN IF told.inbound.left > 0 THEN Put(H2Await(told, "settings", 6)) ELSE Then(H2EndSettings(H2With(s, v, told), v)))
+       [] state = "body" ->
+            (IF left > 0 THEN Partly([taken EXCEPT !.inbound.long = long])
+             ELSE LET s1 == H2With(s, v, taken) IN Ended(IF inbound.type = 7 THEN H2EndGoaway(s1, v, whole) ELSE IF inbound.type = 10 THEN H2EndAltsvc(s1, v, whole) ELSE H2EndOrigin(s1, v, whole)))
+       [] state \in {"block", "ignore block", "data"} /\ rest = 0 /\ inbound.left > 0 -> [s |-> s, e |-> "", at |-> at, isWaiting |-> TRUE]
+       [] state \in {"block", "ignore block"} -> Took(H2ReadBlock(s, v, SubSeq(part, 1, useful), left, H2HasFlag(inbound.flags, 4) /\ left + size - useful = padding))
+       [] state \in {"continuation", "ignore continuation"} -> (IF isFull THEN Go(H2Continue(s, v, short)) ELSE Wait([h EXCEPT !.inbound.short = short]))
+       [] state = "ignore" -> (IF left > 0 THEN Partly(taken) ELSE Ended(H2Did(H2With(s, v, taken))))
+       [] state = "data pad" ->
+            (IF ~isFull THEN Wait(filled)
+             ELSE LET now == H2Consume(filled, inbound.id, 1)
+                      padded == [now EXCEPT !.inbound.pad = short[1] + 1]
+                  IN Put(IF now.inbound.state = "ignore all" THEN now ELSE IF short[1] > now.inbound.left THEN H2Break(now, "PROTOCOL_ERROR", N("DATA: invalid padding"))
+                         ELSE IF now.inbound.left = 0 /\ ~H2HasFlag(inbound.flags, 1) THEN H2Pass(padded, "data") ELSE [padded EXCEPT !.inbound.state = "data"]))
+       [] state = "data" /\ ~H2HasStream(h, inbound.id) -> [Put([h EXCEPT !.inbound.state = "ignore data"]) EXCEPT !.at = at]
+       [] state = "data" ->
+            (LET did == H2ReadData(H2With(s, v, taken), v, SubSeq(part, 1, useful), size - useful)
+             IN IF did.e # "" \/ left > 0 \/ IsExiting(did.s) THEN Took(did) ELSE IF H2Of(did.s, v).inbound.state # "data" THEN Took(did) ELSE Ended(H2EndData(did.s, v)))
+       [] state = "ignore data" -> (IF left > 0 THEN [Took(H2Did(spent)) EXCEPT !.isWaiting = TRUE] ELSE IF H2IsStopped(spent, v) THEN Took(H2Did(spent)) ELSE Ended(H2Did(spent)))
+H2BeginFrame(s, v) == IF H2Of(s, v).inbound.state \in {"ignore", "bad size", "ignore data", "ignore all", "flooded"} THEN H2Did(s) ELSE H2AskBegin(s, v)
+H2StartFrame(s, v, short) ==
+  LET h == H2Of(s, v)
+      inbound == h.inbound
+      isPadded == H2HasFlag(inbound.flags, 8) /\ inbound.pad = 0
+      extra == IF inbound.type = 5 THEN 4 ELSE IF H2HasFlag(inbound.flags, 32) THEN 5 ELSE 0
+      padded == [h EXCEPT !.inbound.pad = short[1] + 1]
+      Reset(did) == IF did.e # "" \/ IsExiting(did.s) THEN did ELSE H2Did(H2Edit(did.s, v, LAMBDA now : IF now.inbound.state = "ignore all" THEN now ELSE [now EXCEPT !.inbound = H2FreshInbound("head", 9)]))
+      Kept(now) == H2Did(H2With(s, v, now))
+  IN CASE inbound.type \in {1, 5} /\ isPadded ->
+            (IF short[1] > inbound.left \/ short[1] + 1 + extra > 1 + inbound.left THEN Kept(H2Break(h, "PROTOCOL_ERROR", IF inbound.type = 1 THEN N("HEADERS: invalid padding") ELSE N("PUSH_PROMISE: invalid padding"))) ELSE Kept(H2Await(padded, "start", extra)))
+       [] inbound.type = 1 -> H2EnterBlock(H2StartHeaders(H2With(s, v, [h EXCEPT !.inbound.parent = IF short = <<>> THEN 0 - 1 ELSE H2IdAt(short, 1)]), v), v)
+       [] inbound.type = 5 -> H2EnterBlock(H2StartPromise(H2With(s, v, [h EXCEPT !.inbound.promised = H2IdAt(short, 1), !.inbound.category = "request"]), v), v)
+       [] inbound.type = 3 -> Reset(H2EndRst(s, v, short))
+       [] inbound.type = 6 -> Reset(H2EndPing(s, v, short))
+       [] inbound.type = 8 -> Reset(H2EndUpdate(s, v, H2IdAt(short, 1)))
+       [] inbound.type = 7 -> Kept([h EXCEPT !.inbound.state = "body"])
+       [] inbound.type = 10 -> Kept([h EXCEPT !.inbound.state = IF short[1] * 256 + short[2] > inbound.left THEN "bad size" ELSE "body"])
+       [] OTHER -> Reset(H2Did(s))
+H2TakeSetting(h, octets) ==
+  LET entry == [id |-> octets[1] * 256 + octets[2], value |-> SubSeq(octets, 3, 6)]
+      entries == h.inbound.entries
+      at == IF entry.id \in {1, 2, 3, 4, 5, 6, 8, 9} THEN H2LastOf(entries, entry.id, Len(entries)) ELSE 0
+  IN [h EXCEPT !.inbound.entries = IF at = 0 THEN Append(@, entry) ELSE [@ EXCEPT ![at] = entry], !.inbound.least = IF entry.id = 1 /\ LexLess(entry.value, @) THEN entry.value ELSE @]
+H2ReadBlock(s, v, octets, left, isFinal) ==
+  LET h == H2Of(s, v)
+      fed == H2With(s, v, [h EXCEPT !.inbound.left = left, !.decoder = H2Feed(@, octets)])
+      did == IF octets # <<>> \/ isFinal THEN H2Block(fed, v, isFinal) ELSE H2Did(fed)
+      now == H2Of(did.s, v)
+      ended == IF now.inbound.state = "block" THEN H2EndBlock(did.s, v) ELSE did
+      fresh == H2Edit(ended.s, v, LAMBDA one : IF one.inbound.state = "ignore all" THEN one ELSE [one EXCEPT !.inbound = H2FreshInbound("head", 9), !.continuations = 0])
+      next == [H2Await(now, IF now.inbound.state = "block" THEN "continuation" ELSE "ignore continuation", 9) EXCEPT !.inbound.pad = 0]
+  IN IF did.e # "" \/ IsExiting(did.s) \/ H2IsStopped(did.s, v) THEN did ELSE IF left > 0 THEN did ELSE IF ~H2HasFlag(h.inbound.flags, 4) THEN H2Did(H2With(did.s, v, next))
+     ELSE IF ended.e # "" \/ IsExiting(ended.s) THEN ended ELSE H2Did(fresh)
+H2Continue(s, v, octets) ==
+  LET h == H2Of(s, v)
+      size == (octets[1] * 256 + octets[2]) * 256 + octets[3]
+      now == [h EXCEPT !.continuations = @ + 1]
+      isEnd == H2HasFlag(octets[5], 4)
+      isCounted == h.inbound.state = "continuation"
+      next == [now EXCEPT !.inbound.left = size, !.inbound.size = @ + size, !.inbound.flags = IF isEnd THEN @ + 4 ELSE @, !.inbound.state = IF isCounted THEN "block" ELSE "ignore block"]
+  IN IF octets[4] # 9 \/ H2IdAt(octets, 6) # h.inbound.id THEN H2Did(H2With(s, v, H2Break(h, "PROTOCOL_ERROR", N("unexpected non-CONTINUATION frame or stream_id is invalid"))))
+     ELSE IF now.continuations > 8 THEN H2Failed(s, "TOO_MANY_CONTINUATIONS") ELSE IF size > H2Local(h, 5) THEN H2Did(H2With(s, v, H2Break(now, "FRAME_SIZE_ERROR", N("too large frame size"))))
+     ELSE IF isCounted THEN H2AskBegin(H2With(s, v, next), v) ELSE H2Did(H2With(s, v, next))
+H2ReadData(s, v, octets, padding) ==
+  LET h == H2Of(s, v)
+      id == h.inbound.id
+      now == IF padding > 0 THEN H2Consume(h, id, padding) ELSE h
+      gotten == h.streams[id].gotten + Len(octets)
+      counted == [now EXCEPT !.streams[id].gotten = gotten]
+      isBad == "expect final" \in h.streams[id].http \/ (h.streams[id].length # 0 - 1 /\ gotten > h.streams[id].length)
+      bad == H2BadStream(H2With(s, v, H2ConsumeOf(counted, 0, Len(octets))), v, id, "PROTO")
+      glitched == H2Edit(bad.s, v, H2Glitch)
+  IN IF now.inbound.state = "ignore all" \/ octets = <<>> THEN H2Did(H2With(s, v, now)) ELSE IF isBad THEN (IF bad.e # "" THEN bad ELSE H2Did(H2Turn(glitched, v, "ignore data"))) ELSE H2Did(H2TellData(H2With(s, v, counted), v, id, octets))
+H2Of(s, v) == Slots(s, v).h2
+H2With(s, v, h) == SetSlots(s, v, [h2 |-> h])
+H2Link(s, v) == Slots(s, v).link
+H2Set(s, v, fields) == SetSlots(s, v, [link |-> fields @@ H2Link(s, v)])
+H2Flow(s, stream) == Slots(s, stream).flow
+H2SetFlow(s, stream, fields) == SetSlots(s, stream, [flow |-> fields @@ H2Flow(s, stream)])
+H2StreamOf(s, v, id) == LET streams == H2Link(s, v).streams IN IF id \in DOMAIN streams THEN streams[id] ELSE Absent
+H2OpenOf(s, v, id) == LET stream == H2StreamOf(s, v, id) IN IF stream = Absent THEN Absent ELSE IF H2Flow(s, stream).isDestroyed THEN Absent ELSE stream
+H2Below(s, v) == LET below == H2Link(s, v).below IN IF below = Absent THEN Absent ELSE IF Slots(s, below).handle = "closed" THEN Absent ELSE below
+H2NumOf(octets) == NumAdd(NumMul(NumFromInt(octets[1] * 256 + octets[2]), NumFromInt(65536)), NumFromInt(octets[3] * 256 + octets[4]))
+H2WideOf(number) ==
+  LET high == NumToInt(MathFloor(NumDivide(number, NumFromInt(65536))))
+      low == NumToInt(NumSub(number, NumMul(NumFromInt(high), NumFromInt(65536))))
+  IN <<high \div 256, high % 256, low \div 256, low % 256>>
+H2ArrayOf(s, name) == NodeField(s, "http2", name)
+H2OctetsAt(s, array, i) == H2WideOf(NodeRead(s, array, i))
+H2FieldAt(s, v, i) == LET octets == NodeBytesIn(s, H2Link(s, v).fields, i, 4) IN H2Narrow(<<octets[4], octets[3], octets[2], octets[1]>>)
+H2HasListener(s, v, bit) == H2HasFlag(NodeReadInt(s, H2Link(s, v).fields, 0), PackPowers[bit])
+Node_http2_setCallbackFunctions(s, this, a) ==
+  NodeKeep(s, "http2", [error |-> a[1], priority |-> a[2], settings |-> a[3], ping |-> a[4], headers |-> a[5], frameError |-> a[6], goaway |-> a[7], altsvc |-> a[8], origin |-> a[9], trailers |-> a[10], close |-> a[11]])
+H2Tell(s, v, name, args) == IF IsExiting(s) THEN s ELSE NodeCallWith(s, v, NodeKept(s, "http2")[name], args).s
+H2TellFault(s, v, error) == H2Tell(s, v, "error", <<IntV(H2FaultNumber(error))>>)
+H2TellDone(s, v) ==
+  LET told == NodeCall(s, v, SV("ondone"), <<>>).s
+      below == H2Below(told, v)
+  IN IF IsExiting(s) THEN s ELSE IF IsExiting(told) \/ below = Absent THEN told ELSE NodeReadStart(H2Set(told, v, [isReadingStopped |-> FALSE]), below).s
+H2TellCalm(s, v) ==
+  LET h == H2Of(s, v) IN IF IsExiting(s) \/ ~H2Link(s, v).isGraceful \/ H2Link(s, v).isGoawaySent \/ H2WantsRead(h) \/ H2WantsWrite(h) THEN s ELSE NodeCall(s, v, SV("ongracefulclosecomplete"), <<>>).s
+H2Scope(s, v) == LET link == H2Link(s, v) IN IF link.isInScope \/ link.isScheduled THEN [s |-> s, isMine |-> FALSE] ELSE [s |-> H2Set(s, v, [isInScope |-> TRUE]), isMine |-> TRUE]
+H2Leave(s, v, isMine) == LET left == H2Set(s, v, [isInScope |-> FALSE]) IN IF ~isMine \/ IsExiting(s) THEN s ELSE IF H2Link(s, v).isScheduled THEN left ELSE H2Schedule(left, v)
+H2Schedule(s, v) == IF H2WantsWrite(H2Of(s, v)) THEN NodeImmediate(H2Set(s, v, [isScheduled |-> TRUE]), [kind |-> "http2", did |-> "send", handle |-> v], TRUE) ELSE s
+H2Later(s, task) ==
+  CASE task.did = "send" -> (IF H2Link(s, task.handle).isScheduled THEN NodeScoped(s, LAMBDA state : H2SendPending(state, task.handle).s) ELSE s)
+    [] task.did = "clean" -> H2CleanUp(s, task.handle)
+    [] task.did = "cancel" -> H2CancelQueue(s, task.handle)
+    [] task.did = "ping" -> H2EndPingCall(s, task.handle, FALSE, Undefined)
+H2SendPending(s, v) ==
+  LET link == H2Link(s, v)
+      ready == H2Set(s, v, [isScheduled |-> FALSE])
+      sent == H2Send(H2Set(ready, v, [isSending |-> TRUE]), v)
+      out == H2Link(sent, v)
+      below == H2Below(sent, v)
+      put == NodePut(H2Set(sent, v, [chunks |-> out.chunks + 1, isWriting |-> TRUE]), below, Absent, [i \in DOMAIN out.outgoing |-> out.outgoing[i].octets] \o <<>>, 0)
+      written == IF put.isAsync THEN put.s ELSE H2TellCalm(H2ClearOutgoing(H2Set(put.s, v, [isWriting |-> FALSE]), v), v)
+      stopped == H2StopReading(written, v)
+      now == H2Link(stopped, v)
+      calmed == H2Set(stopped, v, [isGoawaySent |-> FALSE])
+  IN CASE IsExiting(s) \/ link.isDestroyed -> [s |-> s, v |-> 0]
+       [] link.isSending -> [s |-> ready, v |-> 1]
+       [] IsExiting(sent) -> [s |-> sent, v |-> 0]
+       [] below = Absent \/ out.outgoing = <<>> -> [s |-> H2ClearOutgoing(sent, v), v |-> 0]
+       [] IsExiting(written) -> [s |-> written, v |-> 0]
+       [] OTHER -> [s |-> IF ~now.isGoawaySent /\ ~H2HasLost(stopped, v) THEN stopped ELSE IF now.isClosing \/ now.isDestroyed THEN calmed ELSE H2TellFault(calmed, v, "PROTO"), v |-> 0]
+H2IsBusy(h) == H2WantsRead(h) \/ H2WantsWrite(h)
+H2HasLost(s, v) == LET streams == H2Link(s, v).streams IN ~H2IsBusy(H2Of(s, v)) /\ \E id \in DOMAIN streams : ~H2Flow(s, streams[id]).isClosed /\ ~H2Flow(s, streams[id]).isDestroyed
+H2ClearOutgoing(s, v) ==
+  LET Tell(state, part) == IF part.request = Absent \/ IsExiting(state) THEN state ELSE NodeDoneWrite(state, part.stream, part.request, 0)
+      told == WebFold(Tell, H2Set(s, v, [isSending |-> FALSE, outgoing |-> <<>>, size |-> 0, stored |-> 0]), H2Link(s, v).outgoing)
+      resets == H2Link(told, v).resets
+      Reset(state, id) == LET stream == H2StreamOf(state, v, id) IN IF IsExiting(state) \/ stream = Absent THEN state ELSE H2FlushReset(state, stream)
+  IN IF IsExiting(told) \/ resets = <<>> THEN told ELSE WebFold(Reset, H2SendPending(H2Set(told, v, [resets |-> <<>>]), v).s, resets)
+H2PutParts(s, v, parts, size, stored) == LET link == H2Link(s, v) IN H2Set(s, v, [outgoing |-> link.outgoing \o parts, size |-> link.size + size, stored |-> link.stored + stored])
+H2PutOctets(s, v, octets) == IF octets = <<>> THEN s ELSE H2PutParts(s, v, <<[octets |-> octets, request |-> Absent, stream |-> Absent]>>, Len(octets), Len(octets))
+H2TakeWrites(queue, stream, count, parts) ==
+  LET first == queue[1]
+      left == Len(first.octets) - first.at
+      Part(size, request) == [octets |-> IF size = Len(first.octets) THEN first.octets ELSE SubSeq(first.octets, first.at + 1, first.at + size), request |-> request, stream |-> stream]
+  IN IF count = 0 THEN [queue |-> queue, parts |-> parts] ELSE IF left <= count THEN H2TakeWrites(Tail(queue), stream, count - left, Append(parts, Part(left, first.request)))
+     ELSE [queue |-> <<[first EXCEPT !.at = @ + count]>> \o Tail(queue), parts |-> Append(parts, Part(count, Absent))]
+H2PutData(s, v, id, head, count, pad) ==
+  LET stream == H2StreamOf(s, v, id)
+      Plain(octets) == [octets |-> octets, request |-> Absent, stream |-> Absent]
+      took == H2TakeWrites(H2Flow(s, stream).queue, stream, count, <<Plain(head)>> \o (IF pad = 0 THEN <<>> ELSE <<Plain(<<pad - 1>>)>>))
+      parts == took.parts \o (IF pad = 0 THEN <<>> ELSE <<Plain(Repeat(0, pad - 1) \o <<>>)>>)
+  IN IF stream = Absent THEN s ELSE H2PutParts(H2SetFlow(s, stream, [queue |-> took.queue]), v, parts, 9 + count + pad, IF pad = 0 THEN 9 ELSE 10)
+H2AfterWrite(s, v) ==
+  LET cleared == H2ClearOutgoing(H2Set(H2TellCalm(s, v), v, [isWriting |-> FALSE]), v)
+      started == H2StartReading(cleared, v)
+      link == H2Link(started, v)
+  IN IF IsExiting(s) THEN s ELSE IF IsExiting(started) THEN started ELSE IF link.isDestroyed THEN H2TellDone(started, v) ELSE IF link.isScheduled THEN started ELSE H2Schedule(started, v)
+H2IsFlushing(s, v) == H2Link(s, v).isGraceful /\ ~H2WantsRead(H2Of(s, v)) /\ (H2WantsWrite(H2Of(s, v)) \/ H2Link(s, v).isWriting)
+H2StopReading(s, v) ==
+  LET link == H2Link(s, v) IN
+  IF IsExiting(s) \/ H2Below(s, v) = Absent \/ link.isReadingStopped \/ link.isClosing THEN s ELSE IF H2IsFlushing(s, v) \/ link.inbound >= link.most THEN NodeReadStop(H2Set(s, v, [isReadingStopped |-> TRUE]), link.below).s ELSE s
+H2StartReading(s, v) ==
+  LET link == H2Link(s, v) IN
+  IF IsExiting(s) \/ H2Below(s, v) = Absent \/ ~link.isReadingStopped \/ link.isClosing \/ link.isDestroyed THEN s
+  ELSE IF ~H2IsFlushing(s, v) /\ ~link.isWriting /\ link.inbound < link.most THEN NodeReadStart(H2Set(s, v, [isReadingStopped |-> FALSE]), link.below).s ELSE s
+H2Option(s, i, default) == LET options == H2ArrayOf(s, N("optionsBuffer")) IN IF H2HasFlag(NodeReadInt(s, options, 14), PackPowers[i]) THEN H2Narrow(H2OctetsAt(s, options, i)) ELSE default
+Node_http2_Http2Session_new(s, nt, a) ==
+  LET isServer == NodeInt(a[1]) = 0
+      options == H2ArrayOf(s, N("optionsBuffer"))
+      custom == H2ArrayOf(s, N("settingsBuffer"))
+      memory == H2Option(s, 8, 10)
+      pairs == H2Option(s, 5, 128)
+      fewest == IF isServer THEN 4 ELSE 1
+      burst == H2Option(s, 11, 0 - 1)
+      rate == H2Option(s, 10, 0 - 1)
+      isLimited == burst >= 0 /\ rate >= 0
+      h == H2NewSession(isServer, [table |-> H2Option(s, 0, 4096), concurrent |-> IF H2Option(s, 3, 0 - 1) < 0 THEN H2Wide(100) ELSE H2OctetsAt(s, options, 3), burst |-> IF isLimited THEN burst ELSE 1000, rate |-> IF isLimited THEN rate ELSE 33,
+                                   reserved |-> H2Option(s, 1, 200), block |-> H2Option(s, 2, 65536), settings |-> H2Option(s, 9, 32), keepsBlanks |-> H2Option(s, 12, 0) # 0, padding |-> <<"none", "aligned", "max">>[H2Option(s, 4, 0) + 1]])
+      fields == NodeTyped(s, "Uint8Array", 12)
+      link == [fields |-> fields.v, below |-> Absent, streams |-> <<>>, isInScope |-> FALSE, isScheduled |-> FALSE, isSending |-> FALSE, isWriting |-> FALSE, isReceiving |-> FALSE, isAborted |-> FALSE, isReadingStopped |-> FALSE, isClosing |-> FALSE,
+               closing |-> Absent, isDestroyed |-> FALSE, isGraceful |-> FALSE, isGoawaySent |-> FALSE, goaways |-> 0, fault |-> "", memory |-> 0, inbound |-> 0, outbound |-> 0, most |-> IF memory > 2000 THEN 2000000000 ELSE memory * 1000000,
+               pairs |-> IF pairs < fewest THEN fewest ELSE pairs, mostPings |-> H2Option(s, 6, 10), mostSettings |-> H2Option(s, 7, 10), pings |-> <<>>, settings |-> <<>>, localCustom |-> <<>>,
+               remoteCustom |-> [i \in 1 .. NodeReadInt(s, custom, 8) |-> [id |-> NodeReadInt(s, custom, 2 * i + 7) % 65536, value |-> H2Wide(0), isSeen |-> FALSE]] \o <<>>, chunks |-> 0, rejected |-> 0, invalid |-> 0, outgoing |-> <<>>, size |-> 0, stored |-> 0,
+               resets |-> <<>>]
+      made == NodeWrap(NodePutBytes(fields.s, fields.v, 4, <<232, 3, 0, 0, 100, 0, 0, 0>>), nt, N("HTTP2SESSION"), [h2 |-> H2SetWindow(h, H2Option(s, 13, 65535)).h, link |-> link])
+  IN IF IsAbrupt(made) THEN made ELSE Ok(NodeSet(made.s, Val(made), N("fields"), fields.v), Val(made))
+Node_http2_Http2Stream_new(s, nt, a) == NodeLazyWrap(s, nt)
+Node_http2_Http2Session_consume(s, this, a) == Ok(H2Set(SetSlots(s, a[1], [listener |-> this]), this, [below |-> a[1]]), Undefined)
+Node_http2_Http2Session_setGracefulClose(s, this, a) == Ok(H2Set(s, this, [isGraceful |-> TRUE]), Undefined)
+Node_http2_Http2Session_hasPendingData(s, this, a) == Ok(s, Bool(H2IsBusy(H2Of(s, this))))
+H2Fits(s, v, size, ignoresSent) == LET link == H2Link(s, v) IN link.memory + 22704 + link.stored - (IF ignoresSent THEN link.outbound ELSE 0) + size <= link.most
+Node_http2_Http2Session_destroy(s, this, a) == Ok(H2CloseSession(s, this, H2WideOf(Val(ToUint32(s, a[1])).value), Arg(a, 2) = True), Undefined)
+H2CloseSession(s, v, reason, isLost) ==
+  LET link == H2Link(s, v)
+      closing == H2Set(s, v, [isClosing |-> TRUE, closing |-> IF link.isReceiving THEN [reason |-> reason, isLost |-> isLost] ELSE Absent])
+  IN IF link.isClosing THEN s ELSE IF link.isReceiving THEN closing ELSE H2FinishClose(closing, v, reason, isLost)
+H2FinishClose(s, v, reason, isLost) ==
+  LET below == H2Below(s, v)
+      stopped == IF below = Absent THEN s ELSE NodeReadStop(H2Set(s, v, [isReadingStopped |-> TRUE]), below).s
+      ended == IF ~isLost THEN H2SendPending(H2Edit(stopped, v, LAMBDA h : H2Terminate(h, reason, <<>>)), v).s ELSE IF below = Absent THEN stopped ELSE H2Set(SetSlots(stopped, below, [listener |-> Absent]), v, [below |-> Absent])
+      gone == H2Set(ended, v, [isDestroyed |-> TRUE])
+      told == IF ~H2Link(gone, v).isWriting \/ H2Below(gone, v) = Absent THEN H2TellDone(gone, v) ELSE gone
+      pings == H2Link(told, v).pings
+      Drop(state, ping) == NodeImmediate(state, [kind |-> "http2", did |-> "ping", handle |-> ping], TRUE)
+  IN IF IsExiting(ended) THEN ended ELSE IF IsExiting(told) THEN told ELSE WebFold(Drop, H2Set(told, v, [pings |-> <<>>, memory |-> H2Link(told, v).memory - H2PingSize * Len(pings)]), pings)
+H2OnRead(s, v, octets) ==
+  LET entered == H2Scope(s, v)
+      below == H2Below(s, v)
+      closing == IF below = Absent THEN [s |-> entered.s, v |-> TRUE] ELSE NodeIsStreamClosing(entered.s, below)
+      isIgnored == H2Link(s, v).isAborted \/ closing.v
+      did == IF isIgnored THEN closing.s ELSE H2StopReading(H2Digest(closing.s, v, octets), v)
+  IN IF IsExiting(closing.s) THEN closing.s ELSE H2Leave(did, v, entered.isMine)
+H2OnReadError(s, v, below, error) == LET entered == H2Scope(s, v) IN H2Leave(NodeTellFault(entered.s, below, error), v, entered.isMine)
+H2Digest(s, v, octets) ==
+  LET size == Len(octets)
+      ready == H2Set(H2Edit(s, v, LAMBDA h : [h EXCEPT !.now = TlsSeconds(s)]), v, [fault |-> "", isReceiving |-> TRUE, memory |-> H2Link(s, v).memory + size])
+      did == H2Read(ready, v, octets)
+      read == H2Set(did.s, v, [isReceiving |-> FALSE, memory |-> H2Link(did.s, v).memory - size])
+      closing == H2Link(read, v).closing
+      closed == IF closing = Absent \/ H2Link(read, v).isDestroyed THEN read ELSE H2FinishClose(H2Set(read, v, [closing |-> Absent]), v, closing.reason, closing.isLost)
+      link == H2Link(closed, v)
+  IN IF IsExiting(did.s) THEN did.s ELSE IF IsExiting(closed) \/ link.isAborted THEN closed
+     ELSE IF did.e # "" THEN H2Tell(closed, v, "error", <<IntV(H2FaultNumber(did.e)), IF link.fault = "" THEN Null ELSE Str(N("ERR_HTTP2_TOO_MANY_INVALID_FRAMES"))>>)
+     ELSE IF link.isDestroyed THEN closed ELSE H2SendPending(closed, v).s
+Node_http2_Http2Session_receive(s, this, a) == LET octets == NodeBytesIn(s, a[1], 0, NodeLengthOf(s, a[1])) IN Ok(IF octets = <<>> THEN s ELSE H2OnRead(s, this, octets), Undefined)
+H2AskBegin(s, v) ==
+  LET below == H2Below(s, v)
+      closing == IF below = Absent THEN [s |-> s, v |-> TRUE] ELSE NodeIsStreamClosing(s, below)
+  IN IF closing.v THEN H2Failed(H2Set(closing.s, v, [isAborted |-> TRUE]), "CALLBACK_FAILURE") ELSE H2Did(closing.s)
+H2TellBegin(s, v, id, category) ==
+  LET stream == H2StreamOf(s, v, id)
+      link == H2Link(s, v)
+      isOpen == Cardinality(DOMAIN link.streams) < H2Local(H2Of(s, v), 3) /\ H2Fits(s, v, H2StreamSize, FALSE)
+      flow == H2Flow(s, stream)
+      Refuse(state, name) == H2Failed(H2Edit(state, v, LAMBDA h : H2AddRst(h, id, H2Reasons[name], FALSE)), "TEMPORAL_CALLBACK_FAILURE")
+      counted == H2Set(s, v, [rejected |-> link.rejected + 1])
+      cleared == H2SetFlow(H2Set(s, v, [memory |-> link.memory - flow.size]), stream, [size |-> 0, headers |-> <<>>, category |-> H2CategoryNumbers[category]])
+  IN IF stream # Absent THEN H2Did(IF flow.isDestroyed THEN s ELSE cleared) ELSE IF link.isClosing THEN Refuse(s, "REFUSED_STREAM")
+     ELSE IF isOpen THEN H2Did(H2Set(H2MakeStream(s, v, id, H2CategoryNumbers[category], 0).s, v, [rejected |-> 0]))
+     ELSE IF link.rejected > H2FieldAt(s, v, 8) THEN H2Failed(counted, "CALLBACK_FAILURE") ELSE Refuse(counted, "ENHANCE_YOUR_CALM")
+H2TellHeader(s, v, id, header) ==
+  LET stream == H2StreamOf(s, v, id)
+      flow == H2Flow(s, stream)
+      size == Len(header.name) + Len(header.value) + 32
+      isFull == ~H2Fits(s, v, size, ~H2Of(s, v).isServer /\ id % 2 = 1) \/ Len(flow.headers) = flow.pairs \/ flow.size + size > flow.most
+  IN IF stream = Absent THEN H2Failed(s, "TEMPORAL_CALLBACK_FAILURE") ELSE IF flow.isDestroyed \/ header.name = <<>> THEN H2Did(s)
+     ELSE IF isFull THEN H2Failed(H2ResetWith(s, stream, H2Reasons["ENHANCE_YOUR_CALM"]), "TEMPORAL_CALLBACK_FAILURE")
+     ELSE H2Did(H2SetFlow(H2Set(s, v, [memory |-> H2Link(s, v).memory + size]), stream, [headers |-> Append(flow.headers, header), size |-> flow.size + size]))
+H2CountInvalid(s, v) ==
+  LET link == H2Link(s, v)
+      counted == H2Set(s, v, [invalid |-> link.invalid + 1])
+  IN IF link.invalid > H2FieldAt(s, v, 4) THEN H2Failed(H2Set(counted, v, [fault |-> "too many"]), "CALLBACK_FAILURE") ELSE H2Did(counted)
+H2TellBadFrame(s, v, frame, error) == LET did == H2CountInvalid(s, v) IN IF did.e = "" /\ (error \in H2Fatal \/ error \in {"STREAM_CLOSED", "FLOW_CONTROL", "PROTO"}) THEN H2Did(H2TellFault(did.s, v, error)) ELSE did
+H2TellUnexpected(s, v) == H2TellFault(s, v, "PROTO")
+H2TellFrame(s, v, frame) ==
+  LET stream == H2StreamOf(s, v, frame.id)
+      open == H2OpenOf(s, v, frame.id)
+      Text(octets) == Str(octets)
+      data == IF frame.data = <<>> THEN [s |-> s, v |-> Undefined] ELSE NodeBuffer(s, frame.data)
+      origins == CreateArrayFromList(s, [i \in DOMAIN frame.origins |-> Str(frame.origins[i])])
+  IN CASE frame.type = 0 -> (IF open # Absent /\ frame.flags % 2 = 1 THEN H2Did(NodeGiveError(s, open, "EOF")) ELSE IF frame.size = 0 THEN H2CountInvalid(s, v) ELSE H2Did(s))
+       [] frame.type \in {1, 5} -> H2Did(IF open = Absent THEN s ELSE H2GiveHeaders(s, v, open, frame))
+       [] frame.type = 3 -> H2Did(IF stream = Absent THEN s ELSE H2SetFlow(s, stream, [isPeerReset |-> TRUE]))
+       [] frame.type = 4 -> H2Did(IF frame.flags % 2 = 1 THEN H2TellAck(s, v) ELSE H2TellSettings(s, v, frame.entries))
+       [] frame.type = 6 -> H2Did(H2TellPing(s, v, frame))
+       [] frame.type = 7 -> H2Did(H2Tell(data.s, v, "goaway", <<Num(H2NumOf(frame.reason)), IntV(frame.last), data.v>>))
+       [] frame.type = 10 -> H2Did(IF H2HasListener(s, v, 3) THEN H2Tell(s, v, "altsvc", <<IntV(frame.id), Text(frame.origin), Text(frame.value)>>) ELSE s)
+       [] frame.type = 12 -> H2Did(H2Tell(origins.s, v, "origin", <<Val(origins)>>))
+       [] OTHER -> H2Did(s)
+H2GiveHeaders(s, v, stream, frame) ==
+  LET flow == H2Flow(s, stream)
+      headers == CreateArrayFromList(s, FoldLeftSeq([i \in DOMAIN flow.headers |-> <<Str(flow.headers[i].name), Str(flow.headers[i].value)>>]))
+      hidden == SelectSeq(flow.headers, LAMBDA header : header.isSecret)
+      secrets == CreateArrayFromList(headers.s, [i \in DOMAIN hidden |-> Str(hidden[i].name)])
+      given == H2SetFlow(secrets.s, stream, [headers |-> <<>>, size |-> 0, kept |-> flow.kept + flow.size])
+  IN H2Tell(given, v, "headers", <<stream, IntV(frame.id), IntV(flow.category), IntV(frame.flags), Val(headers), Val(secrets)>>)
+H2TellNotSent(s, v, item, error) ==
+  LET id == IF item.type = 5 THEN item.promised ELSE item.id
+      stream == H2OpenOf(s, v, id)
+      isGone == error \in {"SESSION_CLOSING", "STREAM_CLOSED", "STREAM_CLOSING"}
+      size == H2Flow(s, stream).size
+      freed == IF ~isGone \/ stream = Absent THEN s ELSE IF H2Flow(s, stream).headers = <<>> THEN s ELSE H2SetFlow(H2Set(s, v, [memory |-> H2Link(s, v).memory - size]), stream, [headers |-> <<>>, size |-> 0])
+      reason == CASE error \in {"STREAM_CLOSED", "REFUSED_STREAM"} -> H2Reasons[error] [] error = "HEADER_COMP" -> H2Reasons["COMPRESSION_ERROR"] [] error = "FRAME_SIZE_ERROR" -> H2Reasons["FRAME_SIZE_ERROR"]
+                  [] error = "FLOW_CONTROL" -> H2Reasons["FLOW_CONTROL_ERROR"] [] error \in {"PROTO", "HTTP_HEADER", "HTTP_MESSAGING"} -> H2Reasons["PROTOCOL_ERROR"] [] OTHER -> H2Reasons["INTERNAL_ERROR"]
+  IN IF isGone /\ item.type # 7 THEN freed ELSE H2Tell(freed, v, "frameError", <<IntV(item.id), IntV(item.type), Num(H2NumOf(reason))>>)
+H2TellSent(s, v, item) ==
+  LET link == H2Link(s, v) IN IF item.type # 7 THEN s ELSE IF link.goaways > 0 THEN H2Set(s, v, [goaways |-> link.goaways - 1]) ELSE IF link.isClosing \/ link.isDestroyed THEN s ELSE H2Set(s, v, [isGoawaySent |-> TRUE])
+H2TellClose(s, v, id, reason) ==
+  LET stream == H2OpenOf(s, v, id)
+      closed == H2SetFlow(s, stream, [isClosed |-> TRUE, reason |-> reason])
+      slots == Slots(closed, stream)
+      told == NodeCallTold(closed, stream, stream, NodeKept(s, "http2").close, <<Num(H2NumOf(reason)), Bool(slots.flow.isPeerReset)>>, slots.asyncId, slots.triggerId, slots.frame)
+  IN IF IsExiting(s) \/ stream = Absent THEN s ELSE IF IsExiting(told.s) THEN told.s ELSE IF Val(told) = Empty THEN H2Destroy(told.s, stream) ELSE IF Val(told) = False THEN H2Destroy(told.s, stream) ELSE told.s
+H2TellData(s, v, id, octets) ==
+  LET stream == H2OpenOf(s, v, id)
+      consumed == H2Edit(s, v, LAMBDA h : H2ConsumeOf(h, 0, Len(octets)))
+  IN IF octets = <<>> \/ IsExiting(s) THEN s ELSE IF stream = Absent THEN consumed ELSE H2Deliver(consumed, v, stream, id, octets)
+H2Deliver(s, v, stream, id, octets) ==
+  LET link == H2Link(s, v)
+      flow == H2Flow(s, stream)
+      room == NodeRoomOf(s, Slots(s, stream).given, Len(octets))
+      count == IF room < Len(octets) THEN room ELSE Len(octets)
+      counted == H2SetFlow(H2Set(s, v, [memory |-> link.memory + count + 128, inbound |-> link.inbound + count + 128]), stream, [gotten |-> flow.gotten + count, chunks |-> Append(flow.chunks, count), memory |-> flow.memory + count + 128])
+      told == NodeGiveRead(SetSlots(counted, stream, [bytesRead |-> Slots(s, stream).bytesRead + count]), stream, IF count = Len(octets) THEN octets ELSE SubSeq(octets, 1, count))
+      after == H2Flow(told, stream)
+      taken == IF after.isReading THEN H2Edit(told, v, LAMBDA h : H2ConsumeStream(h, id, count)) ELSE H2SetFlow(told, stream, [paused |-> after.paused + count])
+      sent == IF H2Link(taken, v).size > 4096 \/ after.available > 4096 THEN H2SendPending(taken, v).s ELSE taken
+  IN IF IsExiting(told) \/ after.isDestroyed THEN told ELSE IF count = Len(octets) \/ IsExiting(sent) THEN sent ELSE H2Deliver(sent, v, stream, id, SubSeq(octets, count + 1, Len(octets)))
+H2MakeStream(s, v, id, category, options) ==
+  LET most == H2Local(H2Of(s, v), 6)
+      flow == [session |-> v, id |-> id, reason |-> H2Wide(0), category |-> category, headers |-> <<>>, size |-> 0, kept |-> 0, most |-> IF most > 16777215 THEN 16777215 ELSE most, pairs |-> H2Link(s, v).pairs, isWritable |-> TRUE, isReading |-> FALSE,
+               isClosed |-> FALSE, isDestroyed |-> FALSE, hasTrailers |-> H2HasFlag(options, 2), isPeerReset |-> FALSE, gotten |-> 0, chunks |-> <<>>, paused |-> 0, memory |-> 0, queue |-> <<>>, available |-> 0, pipe |-> Absent]
+      made == NodeWrap(s, H2ArrayOf(s, N("Http2Stream")), N("HTTP2STREAM"), [transport |-> "http2", handle |-> "open", flow |-> flow] @@ NodeStreamStart)
+      shut == IF H2HasFlag(options, 1) THEN H2ShutStream(made.s, Val(made)).s ELSE made.s
+      link == H2Link(shut, v)
+  IN [s |-> H2Set(shut, v, [streams |-> (id :> Val(made)) @@ link.streams, memory |-> link.memory + H2StreamSize]), v |-> Val(made)]
+H2Resumed(s, stream) == LET flow == H2Flow(s, stream) IN H2Edit(s, flow.session, LAMBDA h : H2ResumeData(h, flow.id))
+H2ShutStream(s, stream) ==
+  LET v == H2Flow(s, stream).session
+      entered == H2Scope(s, v)
+  IN IF H2Flow(s, stream).isDestroyed THEN [s |-> s, error |-> NodeInt(NodeErrno("EPIPE"))] ELSE [s |-> H2Leave(H2Resumed(H2SetFlow(entered.s, stream, [isWritable |-> FALSE]), stream), v, entered.isMine), error |-> 1]
+H2WriteStream(s, stream, request, octets) ==
+  LET flow == H2Flow(s, stream)
+      entered == H2Scope(s, flow.session)
+      link == H2Link(s, flow.session)
+      queued == H2SetFlow(H2Set(entered.s, flow.session, [memory |-> link.memory + Len(octets), outbound |-> link.outbound + Len(octets)]), stream,
+                          [queue |-> Append(flow.queue, [octets |-> octets, at |-> 0, request |-> request]), available |-> flow.available + Len(octets)])
+  IN IF ~flow.isWritable \/ flow.isDestroyed THEN [s |-> H2Leave(entered.s, flow.session, entered.isMine), error |-> NodeInt(NodeErrno("EOF"))] ELSE [s |-> H2Leave(H2Resumed(queued, stream), flow.session, entered.isMine), error |-> 0]
+H2SpendOutbound(s, stream, count) ==
+  LET flow == H2Flow(s, stream)
+      link == H2Link(s, flow.session)
+  IN H2SetFlow(H2Set(s, flow.session, [memory |-> link.memory - count, outbound |-> link.outbound - count]), stream, [available |-> flow.available - count])
+H2ReadStream(s, stream) ==
+  LET flow == H2Flow(s, stream)
+      entered == H2Scope(s, flow.session)
+      reading == H2SetFlow(H2Edit(entered.s, flow.session, LAMBDA h : H2ConsumeStream(h, flow.id, flow.paused)), stream, [isReading |-> TRUE, paused |-> 0])
+  IN Ok(IF flow.isDestroyed THEN s ELSE H2Leave(H2StartReading(reading, flow.session), flow.session, entered.isMine), IntV(0))
+H2PauseStream(s, stream) == Ok(H2SetFlow(s, stream, [isReading |-> FALSE]), IntV(0))
+H2DropChunks(chunks, count, memory) ==
+  IF count = 0 THEN [chunks |-> chunks, memory |-> memory] ELSE IF count < chunks[1] THEN [chunks |-> <<chunks[1] - count>> \o Tail(chunks), memory |-> memory] ELSE H2DropChunks(Tail(chunks), count - chunks[1], memory + 128)
+Node_http2_Http2Stream_consumeInbound(s, this, a) ==
+  LET flow == H2Flow(s, this)
+      link == H2Link(s, flow.session)
+      isWhole == IF NumLess(a[1].value, PosZero) \/ ~NumLess(a[1].value, NumFromInt(flow.gotten)) THEN FALSE ELSE MathFloor(a[1].value) = a[1].value
+      remaining == NodeInt(a[1])
+      dropped == H2DropChunks(flow.chunks, flow.gotten - remaining, flow.gotten - remaining)
+      freed == H2SetFlow(H2Set(s, flow.session, [memory |-> link.memory - dropped.memory, inbound |-> link.inbound - dropped.memory]), this, [gotten |-> remaining, chunks |-> dropped.chunks, memory |-> flow.memory - dropped.memory])
+  IN Ok(IF flow.isDestroyed \/ ~isWhole THEN s ELSE H2StartReading(freed, flow.session), Undefined)
+H2SkipEmpty(s, stream) ==
+  LET flow == H2Flow(s, stream)
+      first == flow.queue[1]
+      popped == H2SetFlow(s, stream, [queue |-> Tail(flow.queue)])
+  IN IF IsExiting(s) \/ flow.queue = <<>> THEN s ELSE IF Len(first.octets) > first.at THEN s ELSE H2SkipEmpty(IF first.request = Absent THEN popped ELSE NodeDoneWrite(popped, stream, first.request, 0), stream)
+H2None(s, error) == [s |-> s, error |-> error, count |-> 0, isEnd |-> FALSE, endsLater |-> FALSE]
+H2AskData(s, v, id, most) ==
+  LET stream == H2StreamOf(s, v, id)
+      ready == H2SkipEmpty(s, stream)
+      flow == H2Flow(ready, stream)
+      count == IF flow.queue = <<>> THEN 0 ELSE H2Least(flow.available, most)
+      spent == IF count = 0 THEN ready ELSE H2SpendOutbound(ready, stream, count)
+      isEnd == flow.available = count /\ ~flow.isWritable
+      endsLater == isEnd /\ flow.hasTrailers
+      told == IF endsLater THEN H2Tell(H2SetFlow(spent, stream, [hasTrailers |-> FALSE]), stream, "trailers", <<>>) ELSE spent
+      wanted == IF flow.pipe = Absent THEN ready ELSE NodePipeWants(ready, flow.pipe)
+      now == H2Flow(wanted, stream)
+  IN IF stream = Absent THEN H2None(s, "TEMPORAL_CALLBACK_FAILURE") ELSE IF IsExiting(ready) THEN H2None(ready, "DEFERRED") ELSE IF count = 0 /\ flow.isWritable THEN IF ~IsExiting(wanted) /\ (now.available > 0 \/ ~now.isWritable) THEN H2AskData(wanted, v, id, most) ELSE H2None(wanted, "DEFERRED")
+     ELSE [s |-> told, error |-> "", count |-> count, isEnd |-> isEnd, endsLater |-> endsLater]
+Node_http2_Http2Stream_destroy(s, this, a) == Ok(H2Destroy(s, this), Undefined)
+H2Destroy(s, stream) ==
+  LET flow == H2Flow(s, stream)
+      gone == H2SetFlow(s, stream, [isDestroyed |-> TRUE])
+  IN IF flow.isDestroyed THEN s ELSE IF H2Link(s, flow.session).isReceiving THEN NodeImmediate(gone, [kind |-> "http2", did |-> "clean", handle |-> stream], TRUE) ELSE H2CleanUp(gone, stream)
+H2IsResetDue(s, stream) == LET flow == H2Flow(s, stream) IN \E i \in DOMAIN H2Link(s, flow.session).resets : H2Link(s, flow.session).resets[i] = flow.id
+H2CleanUp(s, stream) ==
+  LET flow == H2Flow(s, stream)
+      v == flow.session
+      flushed == IF H2IsResetDue(s, stream) THEN H2FlushReset(s, stream) ELSE s
+      link == H2Link(flushed, v)
+      size == flow.size + flow.kept + flow.memory + H2StreamSize
+      removed == H2Set(flushed, v, [streams |-> [id \in DOMAIN link.streams \ {flow.id} |-> link.streams[id]] @@ <<>>, memory |-> link.memory - size, inbound |-> link.inbound - flow.memory])
+      emptied == H2SetFlow(removed, stream, [headers |-> <<>>, size |-> 0, kept |-> 0, memory |-> 0, gotten |-> 0, paused |-> 0, chunks |-> <<>>])
+  IN IF H2StreamOf(s, v, flow.id) = Absent THEN flushed ELSE NodeImmediate(H2StartReading(emptied, v), [kind |-> "http2", did |-> "cancel", handle |-> stream], TRUE)
+H2CancelQueue(s, stream) ==
+  LET flow == H2Flow(s, stream)
+      Cancel(state, one) == IF IsExiting(state) \/ one.request = Absent THEN state ELSE NodeDoneWrite(state, stream, one.request, NodeInt(NodeErrno("ECANCELED")))
+      canceled == WebFold(Cancel, H2SetFlow(H2SpendOutbound(s, stream, flow.available), stream, [queue |-> <<>>]), flow.queue)
+      pipe == H2Flow(canceled, stream).pipe
+      isSent == \E i \in DOMAIN H2Link(canceled, flow.session).outgoing : H2Link(canceled, flow.session).outgoing[i].stream = stream
+  IN IF IsExiting(canceled) \/ isSent THEN canceled ELSE NodeEmitDestroy(IF pipe = Absent THEN canceled ELSE NodeLosePipe(canceled, pipe), Slots(canceled, stream).asyncId)
+Node_http2_Http2Stream_rstStream(s, this, a) == Ok(H2ResetWith(s, this, H2WideOf(Val(ToUint32(s, a[1])).value)), Undefined)
+H2ResetWith(s, stream, reason) ==
+  LET v == H2Flow(s, stream).session
+      link == H2Link(s, v)
+      marked == H2SetFlow(s, stream, [reason |-> reason])
+      sent == H2SendPending(marked, v)
+      isCancel == reason = H2Reasons["CANCEL"]
+      isIdle == link.isReceiving /\ H2Flow(s, stream).available = 0
+  IN IF H2Flow(s, stream).isDestroyed THEN s
+     ELSE IF isCancel /\ (isIdle \/ link.isInScope) THEN H2AwaitReset(marked, stream) ELSE IF isIdle \/ (link.isInScope /\ reason = H2Reasons["REFUSED_STREAM"]) THEN H2FlushReset(marked, stream)
+     ELSE IF IsExiting(sent.s) THEN sent.s ELSE IF sent.v # 0 THEN H2AwaitReset(sent.s, stream) ELSE H2FlushReset(sent.s, stream)
+H2AwaitReset(s, stream) == LET flow == H2Flow(s, stream) IN IF H2IsResetDue(s, stream) THEN s ELSE H2Set(s, flow.session, [resets |-> Append(H2Link(s, flow.session).resets, flow.id)])
+H2FlushReset(s, stream) ==
+  LET flow == H2Flow(s, stream)
+      entered == H2Scope(H2Set(s, flow.session, [resets |-> SelectSeq(H2Link(s, flow.session).resets, LAMBDA id : id # flow.id)]), flow.session)
+  IN H2Leave(H2Edit(entered.s, flow.session, LAMBDA h : H2AddRst(h, flow.id, flow.reason, FALSE)), flow.session, entered.isMine)
+H2UpTo(units, from) == LET end == WebFirstOf(units, {0}, from) IN [text |-> SubSeq(units, from, end - 1), next |-> end + 1]
+H2ReadHeaders(units, from, acc) ==
+  LET name == H2UpTo(units, from)
+      value == H2UpTo(units, name.next)
+  IN IF from > Len(units) THEN acc ELSE H2ReadHeaders(units, value.next + 1, Append(acc, [name |-> name.text, value |-> value.text, isSecret |-> units[value.next] % 2 = 1]))
+H2HeadersOf(s, packed) ==
+  LET headers == H2ReadHeaders(NodeBytesOf(Val(Get(s, packed, SV("0"))).value, NodeLatin1), 1, <<>>)
+  IN IF Len(headers) > NodeInt(Val(Get(s, packed, SV("1")))) THEN <<[name |-> <<0>>, value |-> <<0>>, isSecret |-> FALSE]>> ELSE headers
+H2Submitted(did, v) == Ok(H2Leave(did.s, v, did.isMine), IntV(did.v))
+H2WithStream(did, v, options) == LET made == H2MakeStream(did.s, v, did.v, 3, options) IN IF did.v <= 0 THEN H2Submitted(did, v) ELSE Ok(H2Leave(made.s, v, did.isMine), made.v)
+Node_http2_Http2Session_request(s, this, a) ==
+  LET headers == H2HeadersOf(s, a[1])
+      options == NodeInt(a[2])
+      isEmpty == H2HasFlag(options, 1)
+  IN H2WithStream(H2Submit(s, this, LAMBDA h : H2SubmitHeaders(h, isEmpty, 0, headers, ~isEmpty)), this, options)
+Node_http2_Http2Stream_respond(s, this, a) ==
+  LET flow == H2Flow(s, this)
+      headers == H2HeadersOf(s, a[1])
+      options == NodeInt(a[2])
+      isEmpty == H2HasFlag(options, 1) \/ ~flow.isWritable
+      did == H2Submit(IF H2HasFlag(options, 2) THEN H2SetFlow(s, this, [hasTrailers |-> TRUE]) ELSE s, flow.session, LAMBDA h : H2SubmitHeaders(h, isEmpty, flow.id, headers, ~isEmpty))
+  IN H2Submitted(did, flow.session)
+Node_http2_Http2Stream_info(s, this, a) ==
+  LET flow == H2Flow(s, this)
+      headers == H2HeadersOf(s, a[1])
+  IN H2Submitted(H2Submit(s, flow.session, LAMBDA h : H2SubmitHeaders(h, FALSE, flow.id, headers, FALSE)), flow.session)
+Node_http2_Http2Stream_trailers(s, this, a) ==
+  LET flow == H2Flow(s, this)
+      headers == H2HeadersOf(s, a[1])
+  IN H2Submitted(H2Submit(s, flow.session, LAMBDA h : IF headers = <<>> THEN H2SubmitData(h, flow.id) ELSE H2SubmitHeaders(h, TRUE, flow.id, headers, FALSE)), flow.session)
+Node_http2_Http2Stream_pushPromise(s, this, a) ==
+  LET flow == H2Flow(s, this)
+      headers == H2HeadersOf(s, a[1])
+  IN H2WithStream(H2Submit(s, flow.session, LAMBDA h : H2SubmitPromise(h, flow.id, headers)), flow.session, NodeInt(a[2]))
+Node_http2_Http2Stream_priority(s, this, a) == LET v == H2Flow(s, this).session IN Ok(H2Submitted(H2Submit(s, v, LAMBDA h : [h |-> h, v |-> 0]), v).s, Undefined)
+Node_http2_Http2Stream_id(s, this, a) == Ok(s, IntV(H2Flow(s, this).id))
+Node_http2_Http2Stream_refreshState(s, this, a) ==
+  LET id == H2Flow(s, this).id
+      h == H2Of(s, H2Flow(s, this).session)
+      stream == h.streams[id]
+      state == CASE stream.isPush /\ stream.isReadShut -> 3 [] stream.isPush /\ stream.isWriteShut -> 4 [] stream.isReadShut -> 6 [] stream.isWriteShut -> 5 [] OTHER -> 2
+      window == stream.localWindow - stream.received
+  IN Ok(NodeFillWith(s, H2ArrayOf(s, N("streamState")), IF ~H2HasStream(h, id) THEN <<1, 0, 0, 0, 0, 0>> ELSE <<state, 16, 0, IF stream.isWriteShut THEN 1 ELSE 0, IF stream.isReadShut THEN 1 ELSE 0, IF window < 0 THEN 0 ELSE window>>), Undefined)
+Node_http2_Http2Session_refreshState(s, this, a) ==
+  LET h == H2Of(s, this)
+      told == NodeFillWith(s, H2ArrayOf(s, N("sessionState")), <<h.localWindow, IF h.received < 0 THEN 0 ELSE h.received, h.next, h.localWindow - h.received, h.lastProcessed, h.remoteWindow, H2QueueSize(h), h.encoder.size, h.decoder.size>>)
+  IN Ok(IF h.next = 0 THEN NodeWrite(told, H2ArrayOf(s, N("sessionState")), 2, H2NumOf(<<128, 0, 0, 0>>)) ELSE told, Undefined)
+Node_http2_Http2Session_setNextStreamID(s, this, a) == LET h == H2SetNextId(H2Of(s, this), NodeInt(a[1])) IN IF h = Empty THEN Ok(s, False) ELSE Ok(H2With(s, this, h), True)
+Node_http2_Http2Session_setLocalWindowSize(s, this, a) == LET did == H2SetWindow(H2Of(s, this), NodeInt(a[1])) IN Ok(H2With(s, this, did.h), IntV(did.v))
+Node_http2_Http2Session_updateChunksSent(s, this, a) == LET chunks == IntV(H2Link(s, this).chunks) IN Ok(NodeSet(s, this, N("chunksSentSinceLastWrite"), chunks), chunks)
+Node_http2_Http2Session_goaway(s, this, a) ==
+  LET h == H2Of(s, this)
+      last == NodeInt(a[2])
+      data == IF Len(a) < 3 THEN <<>> ELSE IF SerIsView(s, a[3]) THEN NodeBytesIn(s, a[3], 0, NodeLengthOf(s, a[3])) ELSE <<>>
+      did == H2Submit(s, this, LAMBDA one : [h |-> H2SubmitGoaway(one, IF last <= 0 THEN one.lastProcessed ELSE last, H2WideOf(Val(ToUint32(s, a[1])).value), data), v |-> 0])
+      counted == IF H2QueueSize(H2Of(did.s, this)) > H2QueueSize(h) THEN H2Set(did.s, this, [goaways |-> H2Link(s, this).goaways + 1]) ELSE did.s
+  IN Ok(IF H2Link(s, this).isDestroyed THEN s ELSE H2Leave(counted, this, did.isMine), Undefined)
+Node_http2_Http2Session_altsvc(s, this, a) ==
+  LET item == [type |-> 10, flags |-> 0, id |-> NodeInt(a[1]), origin |-> NodeBytesOf(a[2].value, NodeLatin1), value |-> NodeBytesOf(a[3].value, NodeLatin1)] IN Ok(H2Submitted(H2Submit(s, this, LAMBDA h : [h |-> H2AddItem(h, item), v |-> 0]), this).s, Undefined)
+H2OriginsFrom(units, from, acc) == LET one == H2UpTo(units, from) IN IF from > Len(units) THEN acc ELSE H2OriginsFrom(units, one.next, Append(acc, one.text))
+Node_http2_Http2Session_origin(s, this, a) ==
+  LET read == H2OriginsFrom(NodeBytesOf(a[1].value, NodeLatin1), 1, <<>>)
+      item == [type |-> 12, flags |-> 0, id |-> 0, origins |-> IF Len(read) > NodeInt(a[2]) THEN <<<<0>>>> ELSE read]
+  IN Ok(H2Submitted(H2Submit(s, this, LAMBDA h : [h |-> H2AddItem(h, item), v |-> 0]), this).s, Undefined)
+H2MakeWait(s, provider, v, callback) ==
+  LET made == Alloc(s, MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [provider |-> provider, asyncId |-> OneNum, triggerId |-> PosZero, frame |-> s.contextFrame, isHandle |-> FALSE, callback |-> callback, start |-> NodeNow(s)]))
+  IN [s |-> NodeAsyncInit(made.s, made.v, made.v), v |-> made.v]
+H2EndWait(s, wait, args) == LET told == NodeCallWith(s, wait, Slots(s, wait).callback, args).s IN IF IsExiting(s) THEN s ELSE IF IsExiting(told) THEN told ELSE NodeEmitDestroy(told, Slots(told, wait).asyncId)
+H2EndPingCall(s, ping, isAck, payload) == H2EndWait(s, ping, <<Bool(isAck), IntV(NodeNow(s) - Slots(s, ping).start), payload>>)
+H2EndSettingsCall(s, settings, isAck) == H2EndWait(s, settings, <<Bool(isAck), IntV(NodeNow(s) - Slots(s, settings).start)>>)
+Node_http2_Http2Session_ping(s, this, a) ==
+  LET link == H2Link(s, this)
+      made == H2MakeWait(s, N("HTTP2PING"), this, a[2])
+      payload == IF SerIsView(s, a[1]) THEN NodeBytesIn(s, a[1], 0, 8) ELSE Reverse(H2Wide(NodeNow(s))) \o <<0, 0, 0, 0>>
+      did == H2Submit(H2Set(made.s, this, [memory |-> link.memory + H2PingSize]), this, LAMBDA h : [h |-> H2AddPing(h, FALSE, payload), v |-> 0])
+  IN IF Len(link.pings) = link.mostPings THEN Ok(H2EndPingCall(made.s, made.v, FALSE, Undefined), False) ELSE Ok(H2Set(H2Leave(did.s, this, did.isMine), this, [pings |-> Append(link.pings, made.v)]), True)
+H2TellPing(s, v, frame) ==
+  LET link == H2Link(s, v)
+      buffer == NodeBuffer(s, frame.octets)
+      popped == H2Set(buffer.s, v, [pings |-> Tail(link.pings), memory |-> link.memory - H2PingSize])
+  IN IF frame.flags % 2 = 1 THEN IF link.pings = <<>> THEN H2TellFault(s, v, "PROTO") ELSE H2EndPingCall(popped, link.pings[1], TRUE, buffer.v)
+     ELSE IF H2HasListener(s, v, 2) THEN H2Tell(buffer.s, v, "ping", <<buffer.v>>) ELSE s
+H2GivenSettings(s) ==
+  LET array == H2ArrayOf(s, N("settingsBuffer"))
+      given == SelectSeq(H2SettingRows, LAMBDA row : H2HasFlag(NodeReadInt(s, array, 7), PackPowers[row[1]]))
+  IN [i \in DOMAIN given |-> [id |-> given[i][2], value |-> H2OctetsAt(s, array, given[i][1])]] \o [i \in 1 .. NodeReadInt(s, array, 8) |-> [id |-> NodeReadInt(s, array, 2 * i + 7), value |-> H2OctetsAt(s, array, 2 * i + 8)]]
+Node_http2_packSettings(s, this, a) ==
+  LET entries == H2GivenSettings(s)
+      made == NodeBuffer(s, ConcatMap(entries, H2ToldSetting))
+  IN IF H2AreSettings(entries) THEN Ok(made.s, made.v) ELSE Ok(s, Undefined)
+Node_http2_refreshDefaultSettings(s, this, a) ==
+  LET array == H2ArrayOf(s, N("settingsBuffer")) IN Ok(NodeWrite(NodeFillWith(s, array, <<4096, 1, 65535, 16384, 0, 65535, 0, 127, 0>>), array, 4, H2NumOf(<<255, 255, 255, 255>>)), Undefined)
+H2KeepCustom(custom, entry) ==
+  LET known == {i \in DOMAIN custom : custom[i].id = entry.id}
+  IN IF entry.id < 7 THEN custom ELSE IF known # {} THEN [custom EXCEPT ![CHOOSE i \in known : TRUE].value = entry.value] ELSE IF Len(custom) = 10 THEN custom ELSE Append(custom, [id |-> entry.id, value |-> entry.value, isSeen |-> TRUE])
+Node_http2_Http2Session_settings(s, this, a) ==
+  LET link == H2Link(s, this)
+      entries == H2GivenSettings(s)
+      made == H2MakeWait(s, N("HTTP2SETTINGS"), this, a[1])
+      did == H2Submit(H2Set(made.s, this, [memory |-> link.memory + H2SettingsSize, localCustom |-> WebFold(H2KeepCustom, link.localCustom, entries)]), this, LAMBDA h : [h |-> H2AddSettings(h, entries), v |-> 0])
+  IN IF Len(link.settings) = link.mostSettings THEN Ok(H2EndSettingsCall(made.s, made.v, FALSE), False) ELSE Ok(H2Set(H2Leave(did.s, this, did.isMine), this, [settings |-> Append(link.settings, made.v)]), True)
+H2TellAck(s, v) ==
+  LET link == H2Link(s, v) IN IF link.settings = <<>> THEN H2TellFault(s, v, "PROTO") ELSE H2EndSettingsCall(H2Set(s, v, [settings |-> Tail(link.settings), memory |-> link.memory - H2SettingsSize]), link.settings[1], TRUE)
+H2SeeCustom(custom, entry) == IF entry.id < 7 THEN custom ELSE [i \in DOMAIN custom |-> IF custom[i].id = entry.id THEN [custom[i] EXCEPT !.value = entry.value, !.isSeen = TRUE] ELSE custom[i]] \o <<>>
+H2TellSettings(s, v, entries) ==
+  LET link == H2Link(s, v)
+      bits == NodeReadInt(s, link.fields, 0)
+      stale == NodeWriteInt(H2Set(s, v, [remoteCustom |-> WebFold(H2SeeCustom, link.remoteCustom, entries)]), link.fields, 0, IF H2HasFlag(bits, 2) THEN bits - 2 ELSE bits)
+  IN IF H2HasFlag(bits, 1) THEN H2Tell(stale, v, "settings", <<>>) ELSE stale
+H2ShowSettings(s, settings, custom) ==
+  LET array == H2ArrayOf(s, N("settingsBuffer"))
+      seen == SelectSeq(custom, LAMBDA one : one.isSeen)
+      Show(state, row) == NodeWrite(state, array, row[1], H2NumOf(settings[row[2]]))
+      ShowCustom(state, i) == NodeWrite(NodeWriteInt(state, array, 2 * i + 7, seen[i].id), array, 2 * i + 8, H2NumOf(seen[i].value))
+  IN Ok(NodeWriteInt(WebFold(ShowCustom, WebFold(Show, s, H2SettingRows), [i \in DOMAIN seen |-> i]), array, 8, Len(seen)), Undefined)
+Node_http2_Http2Session_localSettings(s, this, a) == H2ShowSettings(s, H2Of(s, this).local, H2Link(s, this).localCustom)
+Node_http2_Http2Session_remoteSettings(s, this, a) == H2ShowSettings(s, H2Of(s, this).remote, H2Link(s, this).remoteCustom)
+Node_http2_nghttp2ErrorString(s, this, a) ==
+  LET number == NodeInt(Val(ToInt32(s, a[1])))
+      rows == SelectSeq(H2ErrorTexts, LAMBDA row : row[1] = 0 - number)
+  IN Ok(s, Str(IF rows = <<>> THEN N("Unknown error code") ELSE rows[1][2]))
+NodeFileStart(fd, from, length) == [fd |-> fd, closing |-> Absent, from |-> from, length |-> length, isBusy |-> FALSE, transport |-> "file", handle |-> "open"] @@ NodeStreamStart
+NodeReadFile(s, v) ==
+  LET slots == Slots(s, v)
+      size == IF slots.length >= 0 /\ slots.length < 65536 THEN slots.length ELSE 65536
+      read == NodeReadFd(s, slots.fd, size, slots.from)
+      count == IF read.error = "" THEN Len(read.fields) ELSE 0
+      moved == SetSlots(read.s, v, [isReading |-> TRUE, isBusy |-> TRUE, length |-> IF slots.length >= 0 THEN slots.length - count ELSE slots.length, from |-> IF slots.from >= 0 THEN slots.from + count ELSE slots.from])
+  IN IF slots.closing # Absent THEN Ok(s, NodeErrno("EOF")) ELSE IF slots.isBusy THEN Ok(SetSlots(s, v, [isReading |-> TRUE]), IntV(0)) ELSE IF slots.length = 0 THEN Ok(NodeGiveError(SetSlots(s, v, [isReading |-> TRUE]), v, "EOF"), IntV(0))
+     ELSE Ok(NodeRequest(moved, [kind |-> "pipe", did |-> "read", handle |-> v, error |-> read.error, octets |-> IF read.error = "" THEN read.fields ELSE <<>>]), IntV(0))
+NodeEndFileRead(s, task) ==
+  LET v == task.handle
+      s0 == SetSlots(SetNode(s, [requests |-> NodeState(s).requests - 1]), v, [isBusy |-> FALSE, bytesRead |-> Slots(s, v).bytesRead + Len(task.octets)])
+      told == IF task.error # "" THEN NodeGiveError(s0, v, task.error) ELSE IF task.octets = <<>> THEN NodeGiveError(s0, v, "EOF") ELSE NodeGiveRead(s0, v, task.octets)
+  IN IF IsExiting(told) \/ ~Slots(told, v).isReading THEN told ELSE NodeReadFile(told, v).s
+Node_stream_pipe_StreamPipe_new(s, nt, a) ==
+  LET made == NodeWrap(s, nt, N("STREAMPIPE"), [pipe |-> [source |-> a[1], sink |-> a[2], isClosed |-> TRUE, isReading |-> FALSE, isEnded |-> FALSE, writes |-> 0]])
+      v == Val(made)
+      linked == NodeSet(NodeSet(NodeSet(NodeSet(made.s, v, N("source"), a[1]), a[1], N("pipeTarget"), v), v, N("sink"), a[2]), a[2], N("pipeSource"), v)
+  IN IF Slots(s, a[1]).transport # "file" \/ Slots(s, a[2]).transport # "http2" THEN NodeStop(N("stream_pipe"), "a pipe other than from a file to an Http2Stream")
+     ELSE IF IsAbrupt(made) THEN made ELSE Ok(H2SetFlow(SetSlots(linked, a[1], [listener |-> v]), a[2], [pipe |-> v]), v)
+NodePipe(s, v) == Slots(s, v).pipe
+NodeSetPipe(s, v, fields) == SetSlots(s, v, [pipe |-> fields @@ NodePipe(s, v)])
+Node_stream_pipe_StreamPipe_start(s, this, a) == Ok(NodePipeWants(NodeSetPipe(s, this, [isClosed |-> FALSE]), this), Undefined)
+Node_stream_pipe_StreamPipe_unpipe(s, this, a) == Ok(NodeUnpipe(s, this), Undefined)
+Node_stream_pipe_StreamPipe_isClosed(s, this, a) == Ok(s, Bool(NodePipe(s, this).isClosed))
+Node_stream_pipe_StreamPipe_pendingWrites(s, this, a) == Ok(s, IntV(NodePipe(s, this).writes))
+NodePipeWants(s, v) ==
+  LET pipe == NodePipe(s, v) IN IF pipe.isReading \/ pipe.isClosed THEN s ELSE NodeDeepen(NodeReadFile(NodeDeepen(NodeSetPipe(s, v, [isReading |-> TRUE]), 1), pipe.source).s, 0 - 1)
+NodePipeRead(s, v, octets) ==
+  LET pipe == NodePipe(s, v)
+      put == NodePut(NodeSetPipe(s, v, [writes |-> pipe.writes + 1]), pipe.sink, Absent, <<octets>>, 0)
+      paused == NodeSetPipe(put.s, v, [isReading |-> FALSE])
+  IN IF IsExiting(put.s) THEN put.s ELSE IF ~put.isAsync THEN NodePipeWritten(put.s, v, Absent, put.error) ELSE SetSlots(paused, pipe.source, [isReading |-> FALSE])
+NodePipeError(s, v, error) ==
+  LET pipe == NodePipe(s, v)
+      told == NodeTellFault(SetSlots(NodeSetPipe(s, v, [isEnded |-> TRUE]), pipe.source, [isReading |-> FALSE]), pipe.source, error)
+  IN IF IsExiting(told) \/ NodePipe(told, v).writes # 0 THEN told ELSE NodeUnpipe(H2ShutStream(told, pipe.sink).s, v)
+NodePipeWritten(s, v, request, status) ==
+  LET pipe == NodePipe(s, v)
+      counted == NodeSetPipe(s, v, [writes |-> pipe.writes - 1])
+      told == NodeCall(counted, v, SV("oncomplete"), <<>>).s
+      failed == NodeUnpipe(counted, v)
+  IN IF pipe.isClosed THEN (IF pipe.writes # 1 THEN counted ELSE IF IsExiting(told) THEN told ELSE H2SetFlow(told, pipe.sink, [pipe |-> Absent]))
+     ELSE IF pipe.isEnded THEN NodeUnpipe(H2ShutStream(counted, pipe.sink).s, v)
+     ELSE IF status = 0 THEN counted ELSE IF request = Absent THEN failed ELSE NodeCall(failed, request, SV("oncomplete"), <<IntV(status), pipe.sink, Undefined>>).s
+NodeUnpipe(s, v) ==
+  LET pipe == NodePipe(s, v)
+      closed == SetSlots(NodeSetPipe(s, v, [isClosed |-> TRUE, isReading |-> FALSE]), pipe.source, [isReading |-> FALSE, listener |-> Absent])
+  IN IF pipe.isClosed THEN s ELSE NodeImmediate(IF pipe.writes = 0 THEN H2SetFlow(closed, pipe.sink, [pipe |-> Absent]) ELSE closed, [kind |-> "pipe", did |-> "unpipe", handle |-> v], TRUE)
+NodeLosePipe(s, v) == NodeUnpipe(NodeSetPipe(s, v, [isEnded |-> TRUE, writes |-> 0]), v)
+NodeEndPipe(s, v) ==
+  LET callback == Get(s, v, SV("onunpipe"))
+      slots == Slots(s, v)
+      told == NodeCallTold(s, v, v, Val(callback), <<>>, slots.asyncId, slots.triggerId, slots.frame)
+      now == IF IsCallable(s, Val(callback)) THEN told ELSE Ok(s, Undefined)
+      pipe == slots.pipe
+  IN IF IsExiting(now.s) \/ (IF IsAbrupt(now) THEN TRUE ELSE Val(now) = Empty) THEN now.s
+     ELSE NodeSet(NodeSet(NodeSet(NodeSet(now.s, v, N("source"), Null), v, N("sink"), Null), pipe.source, N("pipeTarget"), Null), pipe.sink, N("pipeSource"), Null)
+NodeRunPipe(s, task) == IF task.did = "read" THEN NodeEndFileRead(s, task) ELSE NodeEndPipe(s, task.handle)
 ====

@@ -56,17 +56,17 @@ Node_pipe_wrap_PipeConnectWrap_new(s, nt, a) == NodeLazyWrap(s, nt)
 
 \* The methods of each stream. NodeStreamWrite, NodeStreamShut and NodeStreamRead choose what is below it.
 NodeStreamState(s, i, n) == NodeWriteInt(s, NodeField(s, "stream_wrap", N("streamBaseState")), i, n)
-NodeIsStreamAlive(s, v) == IF Slots(s, v).transport = "tls" THEN NodeTlsIsAlive(s, v) ELSE Slots(s, v).handle # "closed"
+NodeIsStreamAlive(s, v) == CASE Slots(s, v).transport = "tls" -> NodeTlsIsAlive(s, v) [] Slots(s, v).transport = "file" -> Slots(s, v).fd >= 0 [] OTHER -> Slots(s, v).handle # "closed"
 NodeStream_readStart(s, this, a) == IF NodeIsStreamAlive(s, this) THEN NodeReadStart(s, this) ELSE Ok(s, NodeErrno("EINVAL"))
 NodeStream_readStop(s, this, a) == IF NodeIsStreamAlive(s, this) THEN NodeReadStop(s, this) ELSE Ok(s, NodeErrno("EINVAL"))
 NodeReadStart(s, v) ==
   LET slots == Slots(s, v)
       s1 == NodeSetActive(SetSlots(s, v, [isReading |-> TRUE]), v)
-  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstart"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStart(s, v) [] slots.handle # "open" -> Ok(s, NodeErrno("EINVAL")) [] ~slots.isReadable -> Ok(s, NodeErrno("ENOTCONN"))
+  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstart"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStart(s, v) [] slots.transport = "http2" -> H2ReadStream(s, v) [] slots.transport = "file" -> NodeReadFile(s, v) [] slots.handle # "open" -> Ok(s, NodeErrno("EINVAL")) [] ~slots.isReadable -> Ok(s, NodeErrno("ENOTCONN"))
        [] OTHER -> Ok(IF NodeHasNews(s1, v) THEN NodePollStream(s1, v) ELSE s1, IntV(0))
 NodeReadStop(s, v) ==
   LET slots == Slots(s, v)
-  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstop"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStop(s, v) [] OTHER -> Ok(NodeSetActive(SetSlots(s, v, [isReading |-> FALSE]), v), IntV(0))
+  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstop"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStop(s, v) [] slots.transport = "http2" -> H2PauseStream(s, v) [] slots.transport = "file" -> Ok(SetSlots(s, v, [isReading |-> FALSE]), IntV(0)) [] OTHER -> Ok(NodeSetActive(SetSlots(s, v, [isReading |-> FALSE]), v), IntV(0))
 \* Whether a stream closes, as [s, v]. A JSStream asks its owner.
 NodeIsStreamClosing(s, v) ==
   LET slots == Slots(s, v)
@@ -75,7 +75,8 @@ NodeIsStreamClosing(s, v) ==
 NodeHasNews(s, v) == LET socket == NodeSocketAt(s, Slots(s, v).socket) IN IF Slots(s, v).socket = 0 THEN FALSE ELSE socket.inbox # <<>> \/ socket.isEnded \/ socket.isReset
 NodeStream_shutdown(s, this, a) ==
   LET did == NodeShutDown(NodeNameRequest(s, a[1], N("SHUTDOWNWRAP"), this), this, a[1])
-  IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE Ok(IF did.error = 0 \/ IsExiting(did.s) THEN did.s ELSE NodeEmitDestroy(did.s, Slots(did.s, a[1]).asyncId), IntV(did.error))
+      ended == H2ShutStream(s, this)
+  IN IF Slots(s, this).transport = "http2" THEN Ok(ended.s, IntV(ended.error)) ELSE IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE Ok(IF did.error = 0 \/ IsExiting(did.s) THEN did.s ELSE NodeEmitDestroy(did.s, Slots(did.s, a[1]).asyncId), IntV(did.error))
 \* Shuts a stream down for a request that has its name, as [s, error] (DoShutdown).
 NodeShutDown(s, v, request) ==
   LET slots == Slots(s, v)
@@ -117,7 +118,7 @@ NodeWriteParts(s, v, given, parts, carry) ==
 \* caller gave or a new one. The other streams always take one.
 NodePut(s, v, given, parts, carry) ==
   LET slots == Slots(s, v)
-      isSocket == slots.transport \notin {"js", "tls"}
+      isSocket == slots.transport \notin {"js", "tls", "http2"}
       bytes == ConcatMap(parts, LAMBDA part : part)
       sent == IF isSocket /\ carry = 0 THEN NodeStreamWrite(s, v, bytes) ELSE [s |-> s, error |-> "", isDone |-> FALSE, left |-> bytes]
       counted == SetSlots(sent.s, v, [bytesWritten |-> slots.bytesWritten + Len(bytes)])
@@ -125,16 +126,18 @@ NodePut(s, v, given, parts, carry) ==
       request == Val(made)
       named == NodeNameRequest(made.s, request, N("WRITEWRAP"), v)
       waiting == SetSlots(NodeRequestCount(named, 1), v, [writes |-> Append(Slots(named, v).writes, [request |-> request, bytes |-> sent.left, carry |-> carry])])
-      asked == IF slots.transport = "js" THEN NodePutJs(named, v, request, parts) ELSE NodeTlsWrite(named, v, request, bytes)
+      asked == IF slots.transport = "js" THEN NodePutJs(named, v, request, parts) ELSE IF slots.transport = "tls" THEN NodeTlsWrite(named, v, request, bytes) ELSE H2WriteStream(named, v, request, bytes)
   IN IF ~isSocket THEN [s |-> IF asked.error = 0 \/ IsExiting(asked.s) THEN asked.s ELSE NodeEmitDestroy(asked.s, Slots(asked.s, request).asyncId), error |-> asked.error, isAsync |-> asked.error = 0, request |-> request]
      ELSE IF sent.error # "" \/ sent.isDone THEN [s |-> counted, error |-> IF sent.error = "" THEN 0 ELSE NodeInt(NodeErrno(sent.error)), isAsync |-> FALSE, request |-> Absent]
      ELSE [s |-> IF carry = 0 THEN waiting ELSE NodeFeed(waiting, v), error |-> 0, isAsync |-> TRUE, request |-> request]
 \* Ends a write's request, which the TLS connection above the stream takes where there is one (EmitAfterWrite).
 NodeDoneWrite(s, v, request, status) ==
   LET listener == Slots(s, v).listener
-      isTaken == IF listener = Absent THEN FALSE ELSE IF NodeHasSlot(s, listener, "wrap") THEN ~Slots(s, listener).wrap.hasOlder ELSE FALSE
-      taken == NodeTlsAfterWrite(s, listener, status)
-  IN IF ~isTaken THEN NodeTellRequest(s, request, <<IntV(status), v, Undefined>>) ELSE IF IsExiting(taken) THEN taken ELSE NodeEmitDestroy(taken, Slots(taken, request).asyncId)
+      piped == IF Slots(s, v).transport = "http2" THEN H2Flow(s, v).pipe ELSE Absent
+      passed == NodePipeWritten(s, piped, request, status)
+      isTaken == IF listener = Absent THEN FALSE ELSE IF NodeHasSlot(s, listener, "wrap") THEN ~Slots(s, listener).wrap.hasOlder ELSE NodeHasSlot(s, listener, "h2")
+      taken == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsAfterWrite(s, listener, status) ELSE H2AfterWrite(s, listener)
+  IN IF piped # Absent THEN IF IsExiting(passed) THEN passed ELSE NodeEmitDestroy(passed, Slots(passed, request).asyncId) ELSE IF ~isTaken THEN NodeTellRequest(s, request, <<IntV(status), v, Undefined>>) ELSE IF IsExiting(taken) THEN taken ELSE NodeEmitDestroy(taken, Slots(taken, request).asyncId)
 \* What a socket takes at once: [s, error, isDone, left].
 NodeStreamWrite(s, v, bytes) ==
   LET slots == Slots(s, v) IN

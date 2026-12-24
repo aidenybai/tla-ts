@@ -327,9 +327,9 @@ Node_fs_legacyMainResolve(s, this, a) ==
 
 \* A FileHandle, which the library wraps in its own.
 NodeFileHandle(s, fd) ==
-  LET class == NodeField(s, "fs", N("FileHandle")) IN NodeWrap(s, class, N("FILEHANDLE"), [fd |-> fd, closing |-> Absent, bytesRead |-> 0, isReading |-> FALSE])
-NodeBases_fs_FileHandle == <<"Async">>
-Node_fs_FileHandle_new(s, nt, a) == NodeWrap(s, nt, N("FILEHANDLE"), [fd |-> NodeInt(a[1]), closing |-> Absent, bytesRead |-> 0, isReading |-> FALSE])
+  LET class == NodeField(s, "fs", N("FileHandle")) IN NodeWrap(s, class, N("FILEHANDLE"), NodeFileStart(fd, 0 - 1, 0 - 1))
+NodeBases_fs_FileHandle == <<"Stream", "Async">>
+Node_fs_FileHandle_new(s, nt, a) == NodeWrap(s, nt, N("FILEHANDLE"), NodeFileStart(NodeInt(a[1]), IF IsNumber(Arg(a, 2)) THEN NodeInt(a[2]) ELSE 0 - 1, IF IsNumber(Arg(a, 3)) THEN NodeInt(a[3]) ELSE 0 - 1))
 Node_fs_FileHandle_fd_get(s, this) == Ok(s, IntV(Slots(s, this).fd))
 Node_fs_FileHandle_close(s, this, a) ==
   LET promise == StreamNewPromise(s)
@@ -340,7 +340,8 @@ Node_fs_FileHandle_close(s, this, a) ==
 NodeRunCloseHandle(s, task) ==
   LET s0 == SetNode(s, [requests |-> NodeState(s).requests - 1])
       r == NodeCloseFd(s0, Slots(s, task.handle).fd)
-      s1 == SetSlots(r.s, task.handle, [fd |-> 0 - 1])
+      lost == SetSlots(r.s, task.handle, [fd |-> 0 - 1])
+      s1 == IF Slots(s, task.handle).isReading THEN NodeGiveError(lost, task.handle, "EOF") ELSE lost
       failed == NodeUvError(s1, r.error, "close", Absent, Absent)
       slots == Slots(s, task.request)
       Settle(state) == IF r.error # "" THEN StreamReject(state, task.promise, failed.v) ELSE StreamResolve(state, task.promise, Undefined)
