@@ -4,7 +4,12 @@ import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 import { TlaInvariantError } from "../../errors";
 import { CHARACTERS, getUnitsOf, isTlaString } from "./units";
-import type { PureConstantValue, PureImportGraph, PureImportedModule } from "./lowered";
+import {
+  hasOtherName,
+  type PureConstantValue,
+  type PureImportGraph,
+  type PureImportedModule,
+} from "./lowered";
 
 const {
   isArrayLiteralExpression,
@@ -297,7 +302,8 @@ export const getNativeFunctions = (
         if (
           isIdentifier(declaration.name) &&
           initializer !== undefined &&
-          (isArrowFunction(initializer) || isFunctionExpression(initializer))
+          (isArrowFunction(initializer) || isFunctionExpression(initializer)) &&
+          !hasOtherName(initializer, declaration.name.text)
         ) {
           functions.set(declaration.name.text, initializer);
         }
@@ -1167,7 +1173,9 @@ export const getNativeFunctions = (
     }
     if (isPropertyAccessExpression(node)) {
       const field =
-        isIdentifier(node.expression) && node.questionDotToken === undefined
+        isIdentifier(node.expression) &&
+        node.questionDotToken === undefined &&
+        !scope.locals.has(node.expression.text)
           ? scope.fields?.get(node.expression.text)?.get(node.name.text)
           : undefined;
       if (field !== undefined) return { text: field, isFresh: false };
