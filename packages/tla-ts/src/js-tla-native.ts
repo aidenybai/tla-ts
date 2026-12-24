@@ -64,6 +64,7 @@ import {
 
 import { ARGON_HALVES, fillArgon, getBlake } from "./web-argon";
 import { fillScrypt } from "./node-scrypt";
+import { chainBlocks, cipherBlock, coverCounter, hashGalois, unchainBlocks } from "./web-ciphers";
 import { getDigest, stretchDigest } from "./web-digests";
 import { getHashedLeaf, getHashedNode } from "./web-hashed";
 import { runSponge } from "./web-sponge";
@@ -2798,6 +2799,30 @@ const getOctets = (value: Value | undefined) => {
   return octets;
 };
 
+const getRoundKeys = (value: Value | undefined) => {
+  const rounds = getTuple(value);
+  if (rounds === undefined) return undefined;
+  const keys = new Uint8Array(16 * rounds.length);
+  for (let round = 0; round < rounds.length; round++) {
+    const octets = getOctets(rounds[round]);
+    if (octets?.length !== 16) return undefined;
+    keys.set(octets, 16 * round);
+  }
+  return keys;
+};
+
+const getHashKey = (value: Value | undefined) => {
+  const halves = getTuple(getTuple(value)?.[8]);
+  if (halves?.length !== 8) return undefined;
+  const key = new Uint32Array(4);
+  for (let index = 0; index < 8; index++) {
+    const half = halves[index];
+    if (typeof half !== "number") return undefined;
+    key[index >> 1] |= index % 2 === 0 ? half << 16 : half;
+  }
+  return key;
+};
+
 const getNatural = (value: Value | undefined) => {
   const limbs = getLimbs(value);
   if (limbs === undefined) return undefined;
@@ -2936,6 +2961,66 @@ const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
       if (seed === undefined || secret === undefined || tree === undefined) return undefined;
       const node = getHashedLeaf({ size, isSponge, seed }, { secret, layer, tree, pair });
       return node && createTuple([...node]);
+    }),
+    define("CipherBlock", 2, (args) => {
+      const keys = getRoundKeys(getValue(args[0]));
+      const block = getOctets(getValue(args[1]));
+      return keys === undefined || block?.length !== 16
+        ? undefined
+        : createTuple([...cipherBlock(keys, block, false)]);
+    }),
+    define("CipherUnblock", 2, (args) => {
+      const keys = getRoundKeys(getValue(args[0]));
+      const block = getOctets(getValue(args[1]));
+      return keys === undefined || block?.length !== 16
+        ? undefined
+        : createTuple([...cipherBlock(keys, block, true)]);
+    }),
+    define("CipherChain", 3, (args) => {
+      const keys = getRoundKeys(getValue(args[0]));
+      const vector = getOctets(getValue(args[1]));
+      const octets = getOctets(getValue(args[2]));
+      return keys === undefined ||
+        vector?.length !== 16 ||
+        octets === undefined ||
+        octets.length % 16 !== 0
+        ? undefined
+        : createTuple([...chainBlocks(keys, vector, octets)]);
+    }),
+    define("CipherUnchain", 3, (args) => {
+      const keys = getRoundKeys(getValue(args[0]));
+      const vector = getOctets(getValue(args[1]));
+      const octets = getOctets(getValue(args[2]));
+      return keys === undefined ||
+        vector?.length !== 16 ||
+        octets === undefined ||
+        octets.length % 16 !== 0
+        ? undefined
+        : createTuple([...unchainBlocks(keys, vector, octets)]);
+    }),
+    define("CipherCounter", 4, (args) => {
+      const keys = getRoundKeys(getValue(args[0]));
+      const first = getOctets(getValue(args[1]));
+      const bits = getValue(args[2]);
+      const octets = getOctets(getValue(args[3]));
+      return keys === undefined ||
+        first?.length !== 16 ||
+        typeof bits !== "number" ||
+        octets === undefined
+        ? undefined
+        : createTuple([...coverCounter(keys, first, bits, octets)]);
+    }),
+    define("GaloisHash", 3, (args) => {
+      const key = getHashKey(getValue(args[0]));
+      const extra = getOctets(getValue(args[1]));
+      const octets = getOctets(getValue(args[2]));
+      if (key === undefined || extra === undefined || octets === undefined) return undefined;
+      const sum = hashGalois(key, extra, octets);
+      return createTuple(
+        Array.from({ length: 8 }, (_value, index) =>
+          index % 2 === 0 ? sum[index >> 1] >>> 16 : sum[index >> 1] & 0xffff,
+        ),
+      );
     }),
     define("ArgonFill", 5, (args) => {
       const starts = getTuple(getValue(args[0]));

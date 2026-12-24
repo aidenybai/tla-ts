@@ -32,7 +32,7 @@ const DEFINITIONS = new Map(
       return name === undefined || name === "N" ? [] : [[name, foldNames(body)] as const];
     })
     .toReversed(),
-);
+).set("CharacterUnits", 'CharacterUnits == [letter \\in {"a"} |-> 97]\n');
 
 const getNames = (text: string) =>
   text
@@ -84,6 +84,8 @@ ${foldNames(expressions.map((expression) => `ASSUME PrintT(${expression})`).join
 
 const getSequence = (octets: Uint8Array) => `<<${octets.join(", ")}>>`;
 
+const getHexSequence = (hex: string) => getSequence(Buffer.from(hex, "hex"));
+
 const getOctets = (size: number) =>
   Uint8Array.from({ length: size }, (_value, index) => (index * 7 + size) % 256);
 
@@ -92,6 +94,30 @@ const NONCE = Buffer.from("somesalt");
 
 const CERTIFICATE =
   "MIIBlTCCAUegAwIBAgIUd+OX8juiBfU1iuNil/eZJ/j1nEswBQYDK2VwMDoxCzAJBgNVBAYTAlVTMRUwEwYDVQQKDAx0bGEtdHMsIEluYy4xFDASBgNVBAMMC2V4YW1wbGUuY29tMB4XDTI2MTIyNDAzMjYzNFoXDTM2MTIyMTAzMjYzNFowOjELMAkGA1UEBhMCVVMxFTATBgNVBAoMDHRsYS10cywgSW5jLjEUMBIGA1UEAwwLZXhhbXBsZS5jb20wKjAFBgMrZXADIQDU8priI5FzyREpF5Np5ImoftgxczcGerQ2euOEmXATGaNfMF0wHQYDVR0OBBYEFJAsT1S0BU2tVKxeMDeGQhkqsNyBMA8GA1UdEwEB/wQFMAMBAf8wKwYDVR0RBCQwIoILZXhhbXBsZS5jb22CDSouZXhhbXBsZS5vcmeHBH8AAAEwBQYDK2VwA0EAhHpXj7H/zrhKt75inkaS2+bTK6y18tb0KUtPcR2nj0g/4PFFgNMmNFdbDVS/yzdNhAz40Mj1yoI3sbkET1UuDw==";
+
+const OLDER_RECORDS = [
+  {
+    suite: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+    isEtm: false,
+    secret:
+      "fce62406b5ae7ccf863d9dc67ffeb38cb491da1f347afbd4ece97ee5113b3e39afb8946f0596a5aca29df734743c9bd8",
+    randoms:
+      "1ec3d6e54da4b4e672d15ad42f218277639290d2c1c297a17a553f047e535fa7422a6b864e84f3079eb139ad0607f3d6b6e7bf074d89b3180452f69494f07682",
+    record: "8780b5ed88c78b415510e1a25266093589b0998673037358a1cf17ef4bbf573d79d16a4a51",
+    text: "hello records",
+  },
+  {
+    suite: "TLS_RSA_WITH_AES_128_CBC_SHA",
+    isEtm: true,
+    secret:
+      "65112901aa5e8381d9c03141d0af2479160ab2702f0c19fb3b2740f63644e3e03eca6188b9f2499d81786fa2edfc91b6",
+    randoms:
+      "0387272c19cec0015ed49f37879969c53009fdfec029c9efd041d20fe12205f2ca1b435e954abfb069b735e9b3cad0b549b1c7f5e5b2b8b99e301816157caa08",
+    record:
+      "485b70a721135687a1d904c3ea00623298288a6c59db47e0b861b1929b654268b946c16b1c31e8aa3d53ef5233d243958b12e3f0",
+    text: "hello records",
+  },
+];
 
 const DIGESTS = ["SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512"];
 
@@ -110,6 +136,7 @@ describe.each([
     title: "the native operators",
     isNative: true,
     sizes: [0, 55, 56, 111, 112, 135, 136, 300],
+    cipherSize: 300,
     scrypt: { N: 1024, r: 8, p: 2 },
     argonSizes: "2, 1100, 2",
     argonKeys: [
@@ -122,6 +149,7 @@ describe.each([
     title: "the TLA+ definitions",
     isNative: false,
     sizes: [3],
+    cipherSize: 37,
     scrypt: { N: 4, r: 2, p: 2 },
     argonSizes: "1, 8, 1",
     argonKeys: [
@@ -217,6 +245,45 @@ describe.each([
           .digest(),
       ],
       [140],
+    ]);
+  });
+
+  it.each([16, 24, 32])("encipher like Node with a key of %i octets", async (size) => {
+    const bits = 8 * size;
+    const key = getOctets(size);
+    const vector = Buffer.concat([getOctets(12), Buffer.from("fffffffe", "hex")]);
+    const nonce = getOctets(12);
+    const extra = getOctets(21);
+    const text = getOctets(kind.cipherSize);
+    const keys = `CipherKeys(${getSequence(key)})`;
+    const start = `GaloisStart(${getSequence(key)}, ${getSequence(nonce)})`;
+    const chained = createCipheriv(`aes-${bits}-cbc`, key, vector).setAutoPadding(false);
+    const whole = text.subarray(0, text.length - (text.length % 16));
+    const sealed = chained.update(whole);
+    const covered = createCipheriv(
+      size === 16 ? "aes-128-gcm" : size === 24 ? "aes-192-gcm" : "aes-256-gcm",
+      key,
+      nonce,
+    );
+    covered.setAAD(extra);
+    const cover = covered.update(text);
+    covered.final();
+    const results = await evaluate(
+      [
+        `CipherChain(${keys}, ${getSequence(vector)}, ${getSequence(whole)})`,
+        `CipherUnchain(${keys}, ${getSequence(vector)}, ${getSequence(sealed)})`,
+        `CipherCounter(${keys}, ${getSequence(vector)}, 128, ${getSequence(text)})`,
+        `GaloisCover(${start}, ${getSequence(text)})`,
+        `GaloisTag(${start}, ${getSequence(extra)}, ${getSequence(cover)}, 16)`,
+      ],
+      kind.isNative,
+    );
+    expect(results).toEqual([
+      [...sealed],
+      [...whole],
+      [...createCipheriv(`aes-${bits}-ctr`, key, vector).update(text)],
+      [...cover],
+      [...covered.getAuthTag()],
     ]);
   });
 
@@ -373,5 +440,32 @@ describe("the operators of Node's crypto binding", () => {
       [0],
       [1],
     ]);
+  });
+
+  it("open a TLS 1.3 record like RFC 8448", async () => {
+    const secret = "9e40646ce79a7f9dc05af8889bce6552875afa0b06df0087f792ebb7c17504a5";
+    const record =
+      "a23f7054b62c94d0affafe8228ba55cbefacea42f914aa66bcab3f2b9819a8a5b46b395bd54a9a20441e2b62974e1f5a6292a2977014bd1e3deae63aeebb21694915e4";
+    const suite = `(CHOOSE suite \\in {NodeSuites[i] : i \\in DOMAIN NodeSuites} : suite.std = N("TLS_AES_128_GCM_SHA256"))`;
+    const way = `TlsModernWay(${suite}, ${getHexSequence(secret)})`;
+    const results = await evaluate(
+      [
+        `TlsOpen(${way}, 23, ${getHexSequence(record)}).octets`,
+        `IF TlsOpen(${way}, 23, ${getHexSequence(`${record.slice(0, -2)}00`)}) = Empty THEN <<1>> ELSE <<0>>`,
+      ],
+      true,
+    );
+    expect(results).toEqual([Array.from({ length: 50 }, (_value, index) => index), [1]]);
+  });
+
+  it.each(OLDER_RECORDS)("open a TLS 1.2 record that Node sealed with $suite", async (kind) => {
+    const suite = `(CHOOSE suite \\in {NodeSuites[i] : i \\in DOMAIN NodeSuites} : suite.std = N("${kind.suite}"))`;
+    const block = `TlsPrf(771, TlsHash(771, ${suite}), ${getHexSequence(kind.secret)}, N("key expansion"), ${getHexSequence(kind.randoms)}, TlsBlockSize(${suite}))`;
+    const way = `[TlsOlderWays(771, ${suite}, ${block}, ${kind.isEtm ? "TRUE" : "FALSE"})[1] EXCEPT !.count = 1]`;
+    const results = await evaluate(
+      [`TlsOpen(${way}, 23, ${getHexSequence(kind.record)}).octets`],
+      true,
+    );
+    expect(results).toEqual([[...Buffer.from(kind.text)]]);
   });
 });
