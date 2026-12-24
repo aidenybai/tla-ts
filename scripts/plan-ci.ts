@@ -54,13 +54,16 @@ const CORPUS_TESTS = [...new Set(CORPUS_GROUPS.flat())];
 const SOURCE_ONLY_TESTS = [...STUDY_TESTS, ...CORPUS_TESTS];
 const TEST_GROUPS: TestGroup[] = [
   {
-    task: "test cli",
+    task: "test cli 1/2",
+    environment: "",
+    files: ["tests/unit/typescript-cli.test.ts", "tests/unit/typescript-cli-node.test.ts"],
+  },
+  {
+    task: "test cli 2/2",
     environment: "",
     files: [
-      "tests/unit/typescript-cli.test.ts",
       "tests/unit/typescript-cli-models.test.ts",
       "tests/unit/typescript-cli-modules.test.ts",
-      "tests/unit/typescript-cli-node.test.ts",
     ],
   },
   {
