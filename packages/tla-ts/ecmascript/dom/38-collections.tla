@@ -156,7 +156,18 @@ DOMTokenList_replace(s, this, a) ==
   IN CASE error # "" -> WebThrow(s, error)
        [] a[1].value \notin Range(tokens) -> Ok(s, False)
        [] OTHER -> Ok(WebSetTokens(s, this, WebDistinct([i \in DOMAIN tokens |-> Swap(tokens[i])], <<>>)), True)
-DOMTokenList_supports(s, this, a) == ThrowTypeError(s)
+\* The supported tokens of an element's attribute, those of HTML's lists that the model acts on, or {} where it defines none.
+WebSupportedTokens(s, element, local) ==
+  CASE local = N("rel") /\ WebIsHtml(s, element, {N("link")}) ->
+         {N("alternate"), N("dns-prefetch"), N("icon"), N("manifest"), N("modulepreload"), N("next"), N("preconnect"), N("prefetch"), N("preload"), N("stylesheet")}
+    [] local = N("rel") -> {N("noopener"), N("noreferrer"), N("opener")}
+    [] local = N("blocking") -> {N("render")}
+    [] local = N("sandbox") -> NavSandboxWords
+    [] OTHER -> {}
+DOMTokenList_supports(s, this, a) ==
+  LET slots == O(s, this).slots
+      known == WebSupportedTokens(s, slots.element, slots.local)
+  IN IF known = {} THEN ThrowTypeError(s) ELSE Ok(s, Bool(WebLower(a[1].value) \in known))
 DOMTokenList_get_value(s, this) == Ok(s, Str(WebListText(s, this)))
 DOMTokenList_set_value(s, this, v) ==
   LET slots == O(s, this).slots IN Ok(WebPutAttr(s, slots.element, Null, Null, slots.local, v.value), Undefined)

@@ -2150,6 +2150,7 @@ RECURSIVE WebWithout(_, _)
 RECURSIVE DOMTokenList_remove(_, _, _)
 RECURSIVE DOMTokenList_toggle(_, _, _)
 RECURSIVE DOMTokenList_replace(_, _, _)
+RECURSIVE WebSupportedTokens(_, _, _)
 RECURSIVE DOMTokenList_supports(_, _, _)
 RECURSIVE DOMTokenList_get_value(_, _)
 RECURSIVE DOMTokenList_set_value(_, _, _)
@@ -6731,6 +6732,9 @@ RECURSIVE NetFetch(_, _)
 RECURSIVE NetVerified(_, _)
 RECURSIVE NetFiltered(_, _)
 RECURSIVE NetIsOwnBlob(_, _, _)
+RECURSIVE NetProhibitsMixed(_, _)
+RECURSIVE NetIsMixed(_, _, _)
+RECURSIVE NetUpgraded(_, _)
 RECURSIVE NetMain(_, _)
 RECURSIVE NetScheme(_, _)
 RECURSIVE NetRange(_)
@@ -7949,6 +7953,8 @@ RECURSIVE WebTraverseLater(_, _)
 RECURSIVE NavReload(_)
 RECURSIVE NavReloadWith(_, _, _)
 RECURSIVE WebRunTraverse(_, _)
+RECURSIVE NavPlaceAt(_, _)
+RECURSIVE NavMayReach(_, _, _)
 RECURSIVE NavTraverseTo(_, _, _)
 RECURSIVE NavVisit(_, _)
 RECURSIVE Window_get_history(_, _)
@@ -34723,7 +34729,10 @@ FsMost == 67108864
 FsAccess(s, this, Do(_, _)) == LET slots == Slots(s, this) IN IF slots.isOpen THEN Do(slots, FsNode(s, slots.file).bytes) ELSE WebThrow(s, "InvalidStateError")
 NavPlain == [isForm |-> FALSE, isReplacing |-> FALSE, isReload |-> FALSE, markup |-> Absent, body |-> Absent, policy |-> <<>>, at |-> 0, from |-> Absent,
              isPushing |-> FALSE, saved |-> Absent, tracker |-> 0, element |-> Null, data |-> Absent, isFar |-> FALSE]
-NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "origin", "forms", "pointerLock", "scripts", "domain", "escape", "modals", "orientation", "presentation", "downloads", "custom"}
+NavSandboxWords ==
+  {N("allow-downloads"), N("allow-forms"), N("allow-modals"), N("allow-orientation-lock"), N("allow-pointer-lock"), N("allow-popups"), N("allow-popups-to-escape-sandbox"), N("allow-presentation"),
+   N("allow-same-origin"), N("allow-scripts"), N("allow-top-navigation"), N("allow-top-navigation-by-user-activation"), N("allow-top-navigation-to-custom-protocols")}
+NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "activeNavigation", "origin", "forms", "pointerLock", "scripts", "domain", "escape", "modals", "orientation", "presentation", "downloads", "custom"}
 NavError == [kind |-> "error", type |-> N("text/html"), charset |-> N("utf-8"), text |-> <<>>]
 WebHistoryIn(s, this, Run(_)) == LET page == O(s, this).slots.page IN IF WebPageAt(s, page).isClosed THEN WebThrow(s, "SecurityError") ELSE WebInPage(s, page, Run)
 NavQuietNames == <<SV("then"), SymToStringTag, SymHasInstance, SymIsConcatSpreadable>>
@@ -48987,7 +48996,17 @@ DOMTokenList_replace(s, this, a) ==
   IN CASE error # "" -> WebThrow(s, error)
        [] a[1].value \notin Range(tokens) -> Ok(s, False)
        [] OTHER -> Ok(WebSetTokens(s, this, WebDistinct([i \in DOMAIN tokens |-> Swap(tokens[i])], <<>>)), True)
-DOMTokenList_supports(s, this, a) == ThrowTypeError(s)
+WebSupportedTokens(s, element, local) ==
+  CASE local = N("rel") /\ WebIsHtml(s, element, {N("link")}) ->
+         {N("alternate"), N("dns-prefetch"), N("icon"), N("manifest"), N("modulepreload"), N("next"), N("preconnect"), N("prefetch"), N("preload"), N("stylesheet")}
+    [] local = N("rel") -> {N("noopener"), N("noreferrer"), N("opener")}
+    [] local = N("blocking") -> {N("render")}
+    [] local = N("sandbox") -> NavSandboxWords
+    [] OTHER -> {}
+DOMTokenList_supports(s, this, a) ==
+  LET slots == O(s, this).slots
+      known == WebSupportedTokens(s, slots.element, slots.local)
+  IN IF known = {} THEN ThrowTypeError(s) ELSE Ok(s, Bool(WebLower(a[1].value) \in known))
 DOMTokenList_get_value(s, this) == Ok(s, Str(WebListText(s, this)))
 DOMTokenList_set_value(s, this, v) ==
   LET slots == O(s, this).slots IN Ok(WebPutAttr(s, slots.element, Null, Null, slots.local, v.value), Undefined)
@@ -50112,7 +50131,7 @@ HTMLFormElement_requestSubmit(s, this, a) ==
 WebClick(s, element, isTrusted) == WebClickAsked(s, element, isTrusted).s
 WebClickAsked(s, element, isTrusted) ==
   LET s1 == SetSlots(s, element, [isClicking |-> TRUE])
-      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> WebWindowAt(s, WebPageOfNode(s, element)), pointerId |-> IntV(-1)]
+      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> IF WebPageOfNode(s, element) = 0 THEN Null ELSE WebWindowAt(s, WebPageOfNode(s, element)), pointerId |-> IntV(-1)]
       fired == WebInPage(s1, WebPageOfNode(s1, element), LAMBDA t :
                  LET e == WebCreateEvent(t, "PointerEvent", N("click"), fields) IN WebDispatch(SetSlots(e.s, e.v, [isTrusted |-> isTrusted]), e.v, element, FALSE))
   IN IF WebFlag(s, element, "isClicking") THEN Ok(s, True) ELSE Ok(SetSlots(fired.s, element, [isClicking |-> FALSE]), Val(fired))
@@ -55850,7 +55869,7 @@ WebOpenPage(s, container, opener, name) ==
   LET s1 == WebNewRealm(s)
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
-      flags == NavContainerFlags(s, container)
+      flags == IF container # Null THEN NavContainerFlags(s, container) ELSE IF "escape" \in WebPage(s).flags THEN WebPage(s).flags ELSE {}
       s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, domain |-> IF "origin" \in flags THEN Absent ELSE WebPage(s).domain] @@ WebPageStart])
@@ -68409,16 +68428,28 @@ NetFiltered(q, r) ==
   IN IF r.kind \in {"opaque", "opaqueredirect"} THEN [r EXCEPT !.status = 0, !.text = <<>>, !.list = <<>>, !.bytes = Absent, !.urls = IF r.kind = "opaque" THEN <<>> ELSE @]
      ELSE [r EXCEPT !.list = SelectSeq(@, IsOpen), !.bytes = IF isEmpty THEN Absent ELSE @]
 NetIsOwnBlob(s, url, origin) == LET entry == BlobUrlEntry(s, url) IN IF entry = Absent \/ origin.scheme # N("opaque") THEN FALSE ELSE NavSameOrigin(NavOriginAt(s, entry.page), origin)
+NetProhibitsMixed(s, id) ==
+  LET parent == WebParentPage(s, id) IN NetIsSafeOrigin(NavOriginAt(s, id)) \/ (IF parent \in {0, id} THEN FALSE ELSE NetProhibitsMixed(s, parent))
+NetIsMixed(s, q, url) ==
+  LET inner == IF url.scheme = N("blob") THEN WebParseUrl(WebWritePath(url), Empty) ELSE [ok |-> TRUE, url |-> url]
+      isUnsafe == inner.ok /\ (IF inner.ok THEN inner.url.scheme \in {N("http"), N("ws")} /\ ~NetIsSafeOrigin(inner.url) ELSE FALSE)
+  IN isUnsafe /\ q.destination # N("document") /\ NetProhibitsMixed(s, WebFieldOr(q, "client", s.realmId))
+NetUpgraded(s, q) ==
+  LET url == NetUrl(q)
+      host == url.host
+      isAddress == host[1] = 91 \/ WebDigitsOf(<<host[Len(host)]>>) >= 0
+      isMedia == q.destination \in {N("image"), N("audio"), N("video")} /\ ~WebFieldOr(q, "isImageSet", FALSE)
+  IN IF ~isMedia \/ url.scheme # N("http") THEN q ELSE IF isAddress \/ ~NetIsMixed(s, q, url) THEN q
+     ELSE [q EXCEPT !.urls = Append(SubSeq(@, 1, Len(@) - 1), [url EXCEPT !.scheme = N("https"), !.port = IF @ = N("443") THEN Empty ELSE @])]
 NetMain(state, asked) ==
   LET checked == CspRequest(state, asked)
       s == checked.s
-      given == CspUpgraded(state, asked)
+      given == NetUpgraded(state, CspUpgraded(state, asked))
       url == NetUrl(given)
       policed == IF given.policy = <<>> THEN [given EXCEPT !.policy = NetPagePolicy(s)] ELSE given
       q == [policed EXCEPT !.referrer = NetReferrer(s, policed, url)]
       isUnsafe == ~WebFieldOr(q, "isSimple", FALSE) /\ (q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>)
-      isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
-  IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed)) -> NetFail(s)
+  IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ FetchHasBadPort(url)) \/ NetIsMixed(state, q, url) -> NetFail(s)
        [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ (NetIsSame(url, q.origin) \/ NetIsOwnBlob(s, url, q.origin))) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
        [] q.mode = N("same-origin") -> NetFail(s)
        [] q.mode = N("no-cors") -> IF q.redirect # N("follow") THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])
@@ -73501,7 +73532,7 @@ NavIsAbove(s, one, other) == LET parent == WebParentPage(s, other) IN IF parent 
 NavFlagsOf(units) ==
   LET words == Range(WebSplit(WebLower(units), 1, 1, <<>>))
       Allowed(word) ==
-        CASE word = N("allow-popups") -> {"auxiliary", "custom"} [] word = N("allow-top-navigation") -> {"topNavigation", "custom"} [] word = N("allow-same-origin") -> {"origin"}
+        CASE word = N("allow-popups") -> {"auxiliary", "custom"} [] word = N("allow-top-navigation") -> {"topNavigation", "activeNavigation", "custom"} [] word = N("allow-top-navigation-by-user-activation") -> {"activeNavigation"} [] word = N("allow-same-origin") -> {"origin"}
           [] word = N("allow-forms") -> {"forms"} [] word = N("allow-pointer-lock") -> {"pointerLock"} [] word = N("allow-scripts") -> {"scripts"}
           [] word = N("allow-popups-to-escape-sandbox") -> {"escape"} [] word = N("allow-modals") -> {"modals"} [] word = N("allow-orientation-lock") -> {"orientation"}
           [] word = N("allow-presentation") -> {"presentation"} [] word = N("allow-downloads") -> {"downloads"} [] word = N("allow-top-navigation-to-custom-protocols") -> {"custom"} [] OTHER -> {}
@@ -73514,7 +73545,7 @@ NavMay(s, id) ==
   LET flags == WebPage(s).flags
       isTop == WebPageAt(s, id).container = Null
   IN \/ flags = {} \/ id = s.realmId \/ NavIsAbove(s, s.realmId, id)
-     \/ IF isTop /\ NavIsAbove(s, id, s.realmId) THEN "topNavigation" \notin flags ELSE "navigation" \notin flags \/ (isTop /\ WebPageAt(s, id).opener = WebProxy(s, s.realmId))
+     \/ IF isTop /\ NavIsAbove(s, id, s.realmId) THEN (IF UserIsActive(s, s.realmId) THEN "activeNavigation" ELSE "topNavigation") \notin flags ELSE "navigation" \notin flags \/ (isTop /\ WebPageAt(s, id).opener = WebProxy(s, s.realmId))
 NavGo(s, id, url, how) ==
   LET page == WebPageAt(s, id)
       old == WebDocumentUrl(s, page.document)
@@ -73675,7 +73706,7 @@ NavShow(s, task, url, source) ==
       swapped == IF isReused THEN [s |-> left, v |-> s.realmId] ELSE NavReplace(left, s.realmId)
       t == EnterRealm(swapped.s, swapped.v)
       parent == IF page.container = Null THEN 0 ELSE WebPageOfNode(s, page.container)
-      isSecure == (NetIsSafeOrigin(IF isAbout \/ url.scheme = N("blob") THEN how.from.origin ELSE url) \/ (isAbout /\ NavIsSecureOrigin(s, how))) /\ (parent = 0 \/ (IF parent = 0 THEN TRUE ELSE WebIsSecure(EnterRealm(s, parent))))
+      isSecure == IF parent # 0 THEN WebIsSecure(EnterRealm(s, parent)) ELSE NetIsSafeOrigin(IF isAbout \/ url.scheme = N("blob") THEN how.from.origin ELSE url) \/ (isAbout /\ NavIsSecureOrigin(s, how))
       secured == IF isReused THEN t ELSE SetWebPage(UserGiven(IF isSecure THEN t ELSE WebHideSecure(t)), [isSecure |-> isSecure])
       units == WebWriteUrl(url)
       doc == WebNewPageDocument(secured, units)
@@ -73792,7 +73823,7 @@ NavReturn(s, at, doc) ==
   LET entries == WebHistoryOf(s) IN
   WebShowState(SetWebPage(s, [entries |-> [entries EXCEPT ![at].doc = doc], entry |-> at]), entries[at].state)
 WebTraverseLater(s, delta) ==
-  IF delta = 0 THEN NavReload(s) ELSE LET top == WebTopPage(s, s.realmId) IN WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "traverse", delta |-> delta])).s
+  IF delta = 0 THEN NavReload(s) ELSE LET top == WebTopPage(s, s.realmId) IN WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "traverse", delta |-> delta, from |-> s.realmId])).s
 NavReload(s) == NavReloadWith(s, NavEntry(s).saved, 0)
 NavReloadWith(s, saved, tracker) ==
   LET entry == NavEntry(s)
@@ -73806,12 +73837,17 @@ WebRunTraverse(s, task) ==
   LET steps == NavSteps(s, s.realmId)
       now == WebPage(s).step
       target == {x \in steps : Cardinality({y \in steps : y <= x}) = Cardinality({y \in steps : y <= now}) + task.delta}
-  IN IF target = {} THEN s ELSE NavTraverseTo(s, CHOOSE x \in target : TRUE, TRUE)
+      step == CHOOSE x \in target : TRUE
+  IN IF target = {} THEN s ELSE IF ~NavMayReach(s, task.from, step) THEN s ELSE NavTraverseTo(s, step, TRUE)
+NavPlaceAt(entries, step) == Len(SelectSeq(entries, LAMBDA x : x.step <= step))
+NavMayReach(s, from, step) ==
+  LET changed == SelectSeq(NavTree(s, s.realmId), LAMBDA id : LET t == EnterRealm(s, id) IN NavPlaceAt(WebHistoryOf(t), step) \notin {0, WebEntryAt(t)})
+  IN \A i \in DOMAIN changed : NavMay(EnterRealm(s, from), changed[i])
 NavTraverseTo(s, step, isFiring) ==
   LET Told(t, at) ==
         LET entry == WebHistoryOf(t)[at] IN
         IF isFiring THEN NaviFire(t, "traverse", WebParseUrl(entry.url, Empty).url, entry.doc = WebPage(t).document, [NaviRequest EXCEPT !.entry = entry]) ELSE [s |-> t, v |-> TRUE]
-      Place(t) == Len(SelectSeq(WebHistoryOf(t), LAMBDA x : x.step <= step))
+      Place(t) == NavPlaceAt(WebHistoryOf(t), step)
       own == IF Place(s) \in {0, WebEntryAt(s)} THEN [s |-> s, v |-> TRUE] ELSE Told(s, Place(s))
       Visit(state, id) ==
         IF WebPageAt(state, id).isClosed THEN state ELSE
@@ -73854,7 +73890,7 @@ NavChoose(s, name, isAlone) ==
        [] word = N("_top") -> Found(WebTopPage(s, here))
        [] word # N("_blank") /\ named # {} -> Found(CHOOSE id \in named : \A other \in named : id <= other)
        [] "auxiliary" \in flags \/ WebState(s).leaving > 0 -> Found(0)
-       [] OTHER -> [s |-> SetWebPageAt(copied, opened.v, [flags |-> IF "escape" \in flags THEN flags ELSE {}]), v |-> opened.v, isNew |-> TRUE]
+       [] OTHER -> [s |-> copied, v |-> opened.v, isNew |-> TRUE]
 NavKnows(s, id) ==
   LET opener == WebPageAt(s, id).opener IN
   \/ NavIsNear(s, s.realmId, id) \/ WebTopPage(s, id) = s.realmId
@@ -74637,7 +74673,8 @@ NaviRunTraverse(s, task) ==
       Refuse(t, name) == LET e == WebThrow(t, name) IN [s |-> NaviRefused(e.s, task.nav, task.tracker, e.c.value)]
   IN IF WebPageAt(s, task.page).isClosed THEN s
      ELSE IF found \subseteq {at} THEN WebInPage(s, task.page, LAMBDA t : Refuse(t, "InvalidStateError")).s
-     ELSE NavTraverseTo(s, entries[CHOOSE i \in found : TRUE].step, TRUE)
+     ELSE LET step == entries[CHOOSE i \in found : TRUE].step IN
+          IF NavMayReach(s, task.page, step) THEN NavTraverseTo(s, step, TRUE) ELSE WebInPage(s, task.page, LAMBDA t : Refuse(t, "SecurityError")).s
 NaviSide(s, this, delta, options) ==
   LET at == NaviGet(s, this, "at") + delta
       list == NaviGet(s, this, "list")
@@ -74776,7 +74813,7 @@ ScriptAccept(destination) ==
 ScriptQuery(s, url, options) ==
   [urls |-> <<url>>, method |-> N("GET"), list |-> <<<<N("Accept"), ScriptAccept(options.destination)>>>>, body |-> Absent, hasSource |-> TRUE, mode |-> options.mode, credentials |-> options.credentials, cache |-> N("default"),
    redirect |-> N("follow"), referrer |-> options.referrer, policy |-> IF options.policy = <<>> THEN NetPagePolicy(s) ELSE options.policy, destination |-> options.destination, integrity |-> options.integrity,
-   keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0] @@ CspTrust(options)
+   keepalive |-> FALSE, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, isImageSet |-> WebFieldOr(options, "isImageSet", FALSE)] @@ CspTrust(options)
 ScriptGet(s, url, options, start) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), [waited |-> WebFieldOr(options, "waited", 0)] @@ ScriptQuery(s, url, options))
       isError == got.r.kind = "error"
@@ -75613,7 +75650,7 @@ ImageFetch(s, element, url, job, isDelaying) ==
   LET key == ImageKey(s, element, WebWriteUrl(url))
       options == ScriptElementOptions(s, element)
       asked == [mode |-> IF key.mode = "none" THEN N("no-cors") ELSE N("cors")]
-               @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>]
+               @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>] @@ [isImageSet |-> ImageUsesSet(s, element)]
       now == WebState(s).time
       got == ScriptGet(s, url, asked, now)
       decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, got.r.bytes, got.r.list)
@@ -75909,7 +75946,7 @@ SocketConnect(s, this, protocols) ==
       checked == CspRequest(SetWebState(id.s, [netDelay |-> 0]), asked)
       q == CspUpgraded(checked.s, asked)
       target == NetUrl(q)
-      isRefused == checked.isBlocked \/ FetchHasBadPort(target) \/ (WebOriginUrl(s).scheme = N("https") /\ ~NetIsSafeOrigin(target))
+      isRefused == checked.isBlocked \/ FetchHasBadPort(target) \/ NetIsMixed(s, q, target)
       got == IF isRefused THEN NetFail(checked.s) ELSE NetSend(checked.s, q)
       isMet == IF got.r.kind = "error" THEN FALSE ELSE SocketIsMet(got.r, key, protocols)
       extensions == FetchGet(got.r.list, N("sec-websocket-extensions"))

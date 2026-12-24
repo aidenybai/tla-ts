@@ -27,7 +27,7 @@ SocketConnect(s, this, protocols) ==
       checked == CspRequest(SetWebState(id.s, [netDelay |-> 0]), asked)
       q == CspUpgraded(checked.s, asked)
       target == NetUrl(q)
-      isRefused == checked.isBlocked \/ FetchHasBadPort(target) \/ (WebOriginUrl(s).scheme = N("https") /\ ~NetIsSafeOrigin(target))
+      isRefused == checked.isBlocked \/ FetchHasBadPort(target) \/ NetIsMixed(s, q, target)
       got == IF isRefused THEN NetFail(checked.s) ELSE NetSend(checked.s, q)
       isMet == IF got.r.kind = "error" THEN FALSE ELSE SocketIsMet(got.r, key, protocols)
       extensions == FetchGet(got.r.list, N("sec-websocket-extensions"))

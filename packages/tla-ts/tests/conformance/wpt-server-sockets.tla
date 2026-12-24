@@ -50,7 +50,7 @@ ServerFrame(request, store, q) ==
       protocols == NetTokens(request.list, N("sec-websocket-protocol"))
       cookie == ServerHeader(request, N("cookie"), <<>>)
       code == ServerFirst(q, N("code"), Absent)
-      key == ServerFirst(q, N("key"), <<>>)
+      key == <<ServerFirst(q, N("path"), WebWritePath(request.url)), ServerFirst(q, N("key"), <<>>)>>
       kept == ServerFirst(store, key, Absent)
       dropped == ServerDrop(store, key)
       Told(status, value) == N("{\"status\": \"") \o status \o N("\", \"result\": ") \o (IF value = Absent THEN N("null") ELSE QuoteJSONString(value)) \o N("}")
@@ -79,9 +79,9 @@ ServerFrame(request, store, q) ==
               [] OTHER -> Silent
        [] name = N("stash_responder") ->
             CASE body # N("echo") -> Silent
-              [] action = N("put") -> Stashed(Append(dropped, <<key, ServerFirst(q, N("value"), <<>>)>>), Told(N("success"), key))
+              [] action = N("put") -> Stashed(Append(dropped, <<key, ServerFirst(q, N("value"), <<>>)>>), Told(N("success"), key[2]))
               [] action = N("purge") -> Stashed(dropped, Told(N("success"), kept))
-              [] action = N("check-scheme") -> Stashed(IF request.url.scheme = N("https") THEN Append(dropped, <<key, N("upgraded")>>) ELSE dropped, Told(N("success"), key))
+              [] action = N("check-scheme") -> Stashed(IF request.url.scheme = N("https") THEN Append(dropped, <<key, N("upgraded")>>) ELSE dropped, Told(N("success"), key[2]))
               [] OTHER -> Stashed(dropped, Told(IF kept = Absent THEN N("allowed") ELSE N("blocked"), kept))
        [] name = N("echo_raw") -> SocketReply(store, IF body = N("exit") THEN <<SocketEnd>> ELSE SocketFrames(body))
        [] name = N("empty-message") -> Closing(IF body = <<>> THEN N("pass") ELSE N("fail"))

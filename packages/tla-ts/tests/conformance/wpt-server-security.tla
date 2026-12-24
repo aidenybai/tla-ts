@@ -39,6 +39,11 @@ SecurityScope(request, store, q) ==
        N("<!DOCTYPE html>\n<html>\n  <head>\n") \o ConcatMap(metas, LAMBDA object : N("<meta name=\"referrer\" content=\"") \o Policy(object) \o N("\">"))
        \o Script(N("/common/security-features/resources/common.sub.js")) \o Script(N("/resources/testharness.js")) \o Script(N("/resources/testharnessreport.js"))
        \o N("    <script>\n    function onMessageFromParent(event) {\n      window.removeEventListener('message', onMessageFromParent);\n      invokeRequest(event.data.subresource, event.data.sourceContextList)\n        .then(result => parent.postMessage(result, \"*\"))\n        .catch(e => {\n            const message = (e.error && e.error.stack) || e.message || \"Error\";\n            parent.postMessage({error: message}, \"*\");\n          });\n    }\n    window.addEventListener('message', onMessageFromParent);\n    </script>\n  </head>\n</html>\n"))
+\* The policy that a delivery's value names.
+SecurityPolicyOf(value) ==
+  LET kind == IF FetchStarts(value, N("script-src")) THEN N("script-src") ELSE N("worker-src")
+      source == WebFrom(value, Len(kind) + 2)
+  IN kind \o <<32>> \o (IF source = N("wildcard") THEN <<42>> ELSE <<39>> \o source \o <<39>>) \o (IF kind = N("script-src") /\ source # N("none") THEN N(" 'unsafe-inline'") ELSE <<>>)
 SecurityAnswer(request, store, q, name) ==
   LET Given(key) == ServerFirst(q, key, Absent)
       Asks(key) == Given(key) # Absent
@@ -75,6 +80,10 @@ SecurityAnswer(request, store, q, name) ==
        [] name = N("empty.py") -> Answer(N("text/plain"), <<>>)
        [] name = N("document.py") -> Answer(N("text/html"), SecurityDocument(headers))
        [] name = N("script.py") -> Answer(script, N("postMessage({\n  \"headers\": ") \o headers \o N("\n}, \"*\");\n"))
+       [] name = N("static-import.py") ->
+            ServerReply(state, 200, <<<<N("access-control-allow-origin"), <<42>>>>, <<N("content-type"), script>>, <<N("cache-control"), N("no-cache; must-revalidate")>>>>
+                                              \o ServerIf(Asks(N("contentSecurityPolicy")), N("Content-Security-Policy"), SecurityPolicyOf(ServerFirst(q, N("contentSecurityPolicy"), <<>>))),
+                                  N("import '") \o WebPercentDecode(Given(N("import_url"))) \o N("';\n"))
        [] name = N("worker.py") -> Answer(script, N("postMessage({\n  \"headers\": ") \o headers \o N("\n});\n"))
        [] name = N("shared-worker.py") -> Answer(script, N("onconnect = function(e) {\n  e.ports[0].postMessage({\n    \"headers\": ") \o headers \o N("\n  });\n};\n"))
        [] name = N("image.py") -> Answer(N("image/bmp"), SecurityImage(data))

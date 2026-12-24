@@ -84,16 +84,29 @@ NetFiltered(q, r) ==
      ELSE [r EXCEPT !.list = SelectSeq(@, IsOpen), !.bytes = IF isEmpty THEN Absent ELSE @]
 \* Whether a URL is of a blob that a page of an opaque origin has made.
 NetIsOwnBlob(s, url, origin) == LET entry == BlobUrlEntry(s, url) IN IF entry = Absent \/ origin.scheme # N("opaque") THEN FALSE ELSE NavSameOrigin(NavOriginAt(s, entry.page), origin)
+\* Mixed Content §4 (https://w3c.github.io/webappsec-mixed-content/#algorithms).
+NetProhibitsMixed(s, id) ==
+  LET parent == WebParentPage(s, id) IN NetIsSafeOrigin(NavOriginAt(s, id)) \/ (IF parent \in {0, id} THEN FALSE ELSE NetProhibitsMixed(s, parent))
+NetIsMixed(s, q, url) ==
+  LET inner == IF url.scheme = N("blob") THEN WebParseUrl(WebWritePath(url), Empty) ELSE [ok |-> TRUE, url |-> url]
+      isUnsafe == inner.ok /\ (IF inner.ok THEN inner.url.scheme \in {N("http"), N("ws")} /\ ~NetIsSafeOrigin(inner.url) ELSE FALSE)
+  IN isUnsafe /\ q.destination # N("document") /\ NetProhibitsMixed(s, WebFieldOr(q, "client", s.realmId))
+NetUpgraded(s, q) ==
+  LET url == NetUrl(q)
+      host == url.host
+      isAddress == host[1] = 91 \/ WebDigitsOf(<<host[Len(host)]>>) >= 0
+      isMedia == q.destination \in {N("image"), N("audio"), N("video")} /\ ~WebFieldOr(q, "isImageSet", FALSE)
+  IN IF ~isMedia \/ url.scheme # N("http") THEN q ELSE IF isAddress \/ ~NetIsMixed(s, q, url) THEN q
+     ELSE [q EXCEPT !.urls = Append(SubSeq(@, 1, Len(@) - 1), [url EXCEPT !.scheme = N("https"), !.port = IF @ = N("443") THEN Empty ELSE @])]
 NetMain(state, asked) ==
   LET checked == CspRequest(state, asked)
       s == checked.s
-      given == CspUpgraded(state, asked)
+      given == NetUpgraded(state, CspUpgraded(state, asked))
       url == NetUrl(given)
       policed == IF given.policy = <<>> THEN [given EXCEPT !.policy = NetPagePolicy(s)] ELSE given
       q == [policed EXCEPT !.referrer = NetReferrer(s, policed, url)]
       isUnsafe == ~WebFieldOr(q, "isSimple", FALSE) /\ (q.isUpload \/ q.method \notin {N("GET"), N("HEAD"), N("POST")} \/ NetUnsafeNames(q.list) # <<>>)
-      isMixed == NetIsHttp(url) /\ q.origin.scheme = N("https") /\ ~NetIsSafeOrigin(url)
-  IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ (FetchHasBadPort(url) \/ isMixed)) -> NetFail(s)
+  IN CASE checked.isBlocked \/ (NetIsHttp(url) /\ FetchHasBadPort(url)) \/ NetIsMixed(state, q, url) -> NetFail(s)
        [] url.scheme = N("data") \/ q.mode = N("navigate") \/ (q.taint = "basic" /\ (NetIsSame(url, q.origin) \/ NetIsOwnBlob(s, url, q.origin))) -> NetScheme(s, [q EXCEPT !.taint = "basic"])
        [] q.mode = N("same-origin") -> NetFail(s)
        [] q.mode = N("no-cors") -> IF q.redirect # N("follow") THEN NetFail(s) ELSE NetScheme(s, [q EXCEPT !.taint = "opaque"])

@@ -69,7 +69,7 @@ ImageFetch(s, element, url, job, isDelaying) ==
   LET key == ImageKey(s, element, WebWriteUrl(url))
       options == ScriptElementOptions(s, element)
       asked == [mode |-> IF key.mode = "none" THEN N("no-cors") ELSE N("cors")]
-               @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>]
+               @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>] @@ [isImageSet |-> ImageUsesSet(s, element)]
       now == WebState(s).time
       got == ScriptGet(s, url, asked, now)
       decoded == IF got.r = Absent THEN Absent ELSE ImageDecode(got.s, got.r.bytes, got.r.list)

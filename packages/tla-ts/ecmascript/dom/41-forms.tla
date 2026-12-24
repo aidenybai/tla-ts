@@ -663,7 +663,7 @@ HTMLFormElement_requestSubmit(s, this, a) ==
 WebClick(s, element, isTrusted) == WebClickAsked(s, element, isTrusted).s
 WebClickAsked(s, element, isTrusted) ==
   LET s1 == SetSlots(s, element, [isClicking |-> TRUE])
-      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> WebWindowAt(s, WebPageOfNode(s, element)), pointerId |-> IntV(-1)]
+      fields == [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> IF WebPageOfNode(s, element) = 0 THEN Null ELSE WebWindowAt(s, WebPageOfNode(s, element)), pointerId |-> IntV(-1)]
       fired == WebInPage(s1, WebPageOfNode(s1, element), LAMBDA t :
                  LET e == WebCreateEvent(t, "PointerEvent", N("click"), fields) IN WebDispatch(SetSlots(e.s, e.v, [isTrusted |-> isTrusted]), e.v, element, FALSE))
   IN IF WebFlag(s, element, "isClicking") THEN Ok(s, True) ELSE Ok(SetSlots(fired.s, element, [isClicking |-> FALSE]), Val(fired))

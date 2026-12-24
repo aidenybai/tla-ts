@@ -368,7 +368,8 @@ NaviRunTraverse(s, task) ==
       Refuse(t, name) == LET e == WebThrow(t, name) IN [s |-> NaviRefused(e.s, task.nav, task.tracker, e.c.value)]
   IN IF WebPageAt(s, task.page).isClosed THEN s
      ELSE IF found \subseteq {at} THEN WebInPage(s, task.page, LAMBDA t : Refuse(t, "InvalidStateError")).s
-     ELSE NavTraverseTo(s, entries[CHOOSE i \in found : TRUE].step, TRUE)
+     ELSE LET step == entries[CHOOSE i \in found : TRUE].step IN
+          IF NavMayReach(s, task.page, step) THEN NavTraverseTo(s, step, TRUE) ELSE WebInPage(s, task.page, LAMBDA t : Refuse(t, "SecurityError")).s
 NaviSide(s, this, delta, options) ==
   LET at == NaviGet(s, this, "at") + delta
       list == NaviGet(s, this, "list")

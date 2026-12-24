@@ -21,11 +21,14 @@ NavIsNear(s, one, other) ==
 NavIsAbove(s, one, other) == LET parent == WebParentPage(s, other) IN IF parent = other THEN FALSE ELSE parent = one \/ NavIsAbove(s, one, parent)
 
 \* Sandboxing (§7.1.5). A page's flags are what it may not do.
-NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "origin", "forms", "pointerLock", "scripts", "domain", "escape", "modals", "orientation", "presentation", "downloads", "custom"}
+NavSandboxWords ==
+  {N("allow-downloads"), N("allow-forms"), N("allow-modals"), N("allow-orientation-lock"), N("allow-pointer-lock"), N("allow-popups"), N("allow-popups-to-escape-sandbox"), N("allow-presentation"),
+   N("allow-same-origin"), N("allow-scripts"), N("allow-top-navigation"), N("allow-top-navigation-by-user-activation"), N("allow-top-navigation-to-custom-protocols")}
+NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "activeNavigation", "origin", "forms", "pointerLock", "scripts", "domain", "escape", "modals", "orientation", "presentation", "downloads", "custom"}
 NavFlagsOf(units) ==
   LET words == Range(WebSplit(WebLower(units), 1, 1, <<>>))
       Allowed(word) ==
-        CASE word = N("allow-popups") -> {"auxiliary", "custom"} [] word = N("allow-top-navigation") -> {"topNavigation", "custom"} [] word = N("allow-same-origin") -> {"origin"}
+        CASE word = N("allow-popups") -> {"auxiliary", "custom"} [] word = N("allow-top-navigation") -> {"topNavigation", "activeNavigation", "custom"} [] word = N("allow-top-navigation-by-user-activation") -> {"activeNavigation"} [] word = N("allow-same-origin") -> {"origin"}
           [] word = N("allow-forms") -> {"forms"} [] word = N("allow-pointer-lock") -> {"pointerLock"} [] word = N("allow-scripts") -> {"scripts"}
           [] word = N("allow-popups-to-escape-sandbox") -> {"escape"} [] word = N("allow-modals") -> {"modals"} [] word = N("allow-orientation-lock") -> {"orientation"}
           [] word = N("allow-presentation") -> {"presentation"} [] word = N("allow-downloads") -> {"downloads"} [] word = N("allow-top-navigation-to-custom-protocols") -> {"custom"} [] OTHER -> {}
@@ -39,7 +42,7 @@ NavMay(s, id) ==
   LET flags == WebPage(s).flags
       isTop == WebPageAt(s, id).container = Null
   IN \/ flags = {} \/ id = s.realmId \/ NavIsAbove(s, s.realmId, id)
-     \/ IF isTop /\ NavIsAbove(s, id, s.realmId) THEN "topNavigation" \notin flags ELSE "navigation" \notin flags \/ (isTop /\ WebPageAt(s, id).opener = WebProxy(s, s.realmId))
+     \/ IF isTop /\ NavIsAbove(s, id, s.realmId) THEN (IF UserIsActive(s, s.realmId) THEN "activeNavigation" ELSE "topNavigation") \notin flags ELSE "navigation" \notin flags \/ (isTop /\ WebPageAt(s, id).opener = WebProxy(s, s.realmId))
 
 \* Navigates a page to a URL (§7.4.2.2), whose document is there by the page's next task.
 NavGo(s, id, url, how) ==
@@ -216,7 +219,7 @@ NavShow(s, task, url, source) ==
       swapped == IF isReused THEN [s |-> left, v |-> s.realmId] ELSE NavReplace(left, s.realmId)
       t == EnterRealm(swapped.s, swapped.v)
       parent == IF page.container = Null THEN 0 ELSE WebPageOfNode(s, page.container)
-      isSecure == (NetIsSafeOrigin(IF isAbout \/ url.scheme = N("blob") THEN how.from.origin ELSE url) \/ (isAbout /\ NavIsSecureOrigin(s, how))) /\ (parent = 0 \/ (IF parent = 0 THEN TRUE ELSE WebIsSecure(EnterRealm(s, parent))))
+      isSecure == IF parent # 0 THEN WebIsSecure(EnterRealm(s, parent)) ELSE NetIsSafeOrigin(IF isAbout \/ url.scheme = N("blob") THEN how.from.origin ELSE url) \/ (isAbout /\ NavIsSecureOrigin(s, how))
       secured == IF isReused THEN t ELSE SetWebPage(UserGiven(IF isSecure THEN t ELSE WebHideSecure(t)), [isSecure |-> isSecure])
       units == WebWriteUrl(url)
       doc == WebNewPageDocument(secured, units)
@@ -346,7 +349,7 @@ NavReturn(s, at, doc) ==
   LET entries == WebHistoryOf(s) IN
   WebShowState(SetWebPage(s, [entries |-> [entries EXCEPT ![at].doc = doc], entry |-> at]), entries[at].state)
 WebTraverseLater(s, delta) ==
-  IF delta = 0 THEN NavReload(s) ELSE LET top == WebTopPage(s, s.realmId) IN WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "traverse", delta |-> delta])).s
+  IF delta = 0 THEN NavReload(s) ELSE LET top == WebTopPage(s, s.realmId) IN WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), [kind |-> "traverse", delta |-> delta, from |-> s.realmId])).s
 NavReload(s) == NavReloadWith(s, NavEntry(s).saved, 0)
 NavReloadWith(s, saved, tracker) ==
   LET entry == NavEntry(s)
@@ -361,13 +364,19 @@ WebRunTraverse(s, task) ==
   LET steps == NavSteps(s, s.realmId)
       now == WebPage(s).step
       target == {x \in steps : Cardinality({y \in steps : y <= x}) = Cardinality({y \in steps : y <= now}) + task.delta}
-  IN IF target = {} THEN s ELSE NavTraverseTo(s, CHOOSE x \in target : TRUE, TRUE)
+      step == CHOOSE x \in target : TRUE
+  IN IF target = {} THEN s ELSE IF ~NavMayReach(s, task.from, step) THEN s ELSE NavTraverseTo(s, step, TRUE)
+\* Whether a page's sandbox lets it change every page that a step of the current page's history changes (§7.4.6.1).
+NavPlaceAt(entries, step) == Len(SelectSeq(entries, LAMBDA x : x.step <= step))
+NavMayReach(s, from, step) ==
+  LET changed == SelectSeq(NavTree(s, s.realmId), LAMBDA id : LET t == EnterRealm(s, id) IN NavPlaceAt(WebHistoryOf(t), step) \notin {0, WebEntryAt(t)})
+  IN \A i \in DOMAIN changed : NavMay(EnterRealm(s, from), changed[i])
 \* Goes to a step, telling the navigation API of each page that changes if isFiring. The top page's can cancel the whole.
 NavTraverseTo(s, step, isFiring) ==
   LET Told(t, at) ==
         LET entry == WebHistoryOf(t)[at] IN
         IF isFiring THEN NaviFire(t, "traverse", WebParseUrl(entry.url, Empty).url, entry.doc = WebPage(t).document, [NaviRequest EXCEPT !.entry = entry]) ELSE [s |-> t, v |-> TRUE]
-      Place(t) == Len(SelectSeq(WebHistoryOf(t), LAMBDA x : x.step <= step))
+      Place(t) == NavPlaceAt(WebHistoryOf(t), step)
       own == IF Place(s) \in {0, WebEntryAt(s)} THEN [s |-> s, v |-> TRUE] ELSE Told(s, Place(s))
       Visit(state, id) ==
         IF WebPageAt(state, id).isClosed THEN state ELSE
@@ -413,7 +422,7 @@ NavChoose(s, name, isAlone) ==
        [] word = N("_top") -> Found(WebTopPage(s, here))
        [] word # N("_blank") /\ named # {} -> Found(CHOOSE id \in named : \A other \in named : id <= other)
        [] "auxiliary" \in flags \/ WebState(s).leaving > 0 -> Found(0)
-       [] OTHER -> [s |-> SetWebPageAt(copied, opened.v, [flags |-> IF "escape" \in flags THEN flags ELSE {}]), v |-> opened.v, isNew |-> TRUE]
+       [] OTHER -> [s |-> copied, v |-> opened.v, isNew |-> TRUE]
 \* Whether the current page is familiar with another (§7.3.1.6).
 NavKnows(s, id) ==
   LET opener == WebPageAt(s, id).opener IN
