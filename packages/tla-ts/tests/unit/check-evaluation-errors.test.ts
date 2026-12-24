@@ -1323,6 +1323,28 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["({1} \\X {2}) \\ {0}", ["line 5, col 33 to line 5, col 35 of module M"]],
+    ["[a : {1}] \\ {0}", ["line 5, col 30 to line 5, col 32 of module M"]],
+    [
+      "SUBSET (({1} \\X {2}) \\cup {0})",
+      [
+        "line 5, col 18 to line 5, col 47 of module M",
+        "line 5, col 26 to line 5, col 46 of module M",
+      ],
+    ],
+  ])(
+    "blames %s for a failed comparison under -coverage only where TLC sizes it, not where TLC reads its elements",
+    async (set, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == \\E q \\in ${set} : x' = 1\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
     [
       "SetToBag({Ka1, Ku1, Kc2}) (+) SetToBag({Ku1})",
       "Attempted to compare the differently-typed model values a_1 and c_2",
