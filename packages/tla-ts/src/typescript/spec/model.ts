@@ -945,12 +945,16 @@ const planModel = (
   const text =
     compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
   const file = text === written ? parsed : parseFile(fileName, text);
-  const hostGlobals = new Set([
+  const hostGlobals = [
     ...runtime.realm.scriptGlobals.map((global) => global.name),
     ...runtime.realm.moduleGlobals.map((global) => global.name),
-  ]);
+  ];
   const allGlobals = getRuntimeAllGlobals(runtime);
   const globalUse = getFileGlobalUse(file, (name) => allGlobals.has(name));
+  const isUsingHostGlobals =
+    hostGlobals.some((name) => name !== "process" && isNamingGlobal(globalUse, name)) ||
+    isReadingAnyGlobal(globalUse, () => false) ||
+    hasEvalOrFunctionCalls(file);
   const commonJs = getCommonJsExports(file);
   const moduleFormat = getModuleFormat(fileName, text, system);
   const isCommonJs =
@@ -976,9 +980,7 @@ const planModel = (
     (isModuleFormat &&
       (hasTopLevelAwait(file) ||
         findTimerValue(file) !== undefined ||
-        [...hostGlobals].some((name) => name !== "process" && isNamingGlobal(globalUse, name)) ||
-        isReadingAnyGlobal(globalUse, () => false) ||
-        hasEvalOrFunctionCalls(file) ||
+        isUsingHostGlobals ||
         isReadingImportMeta(file)));
   const today = frameModel(source, fileName, {
     library: options.library,
@@ -2138,7 +2140,7 @@ const planModel = (
     ) &&
     !hasTopLevelAwait(file) &&
     findTimerValue(file) === undefined &&
-    !hostGlobals.some((name) => name !== "process" && identifiers.has(name)) &&
+    !isUsingHostGlobals &&
     !isReadingImportMeta(file) &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
