@@ -39,6 +39,12 @@ Keep each commit and PR to one concern. Never merge with failing CI, and merge o
 
 Follow the writing rules below for PR descriptions.
 
+## Long commands
+
+- Run a command that takes over a minute in the background, and do other work until its completion notice arrives.
+- Do not wait for your own background command with `sleep`, an `until` loop or repeated reads of its log. The notice arrives without them.
+- Wait in a loop only for something that sends no notice, such as another session's job. Give the loop an exit condition. Never use a bare `sleep`.
+
 ## Writing
 
 Follow these steps for documentation, technical prose, and PR descriptions.
