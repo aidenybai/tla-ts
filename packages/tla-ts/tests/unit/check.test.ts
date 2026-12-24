@@ -22680,7 +22680,7 @@ Next == /\\ x = 0
 
   it.each([
     [
-      "= compares",
+      "records that = compares",
       "SPECIFICATION Spec",
       "[b : [a : {1}] \\ {}]",
       "y = y /\\ x' = 1 - x",
@@ -22694,7 +22694,7 @@ Next == /\\ x = 0
       ],
     ],
     [
-      "= compares with a converted union in it",
+      "records that = compares with a converted union in it",
       "SPECIFICATION Spec",
       "[b : UNION {[a : {1}]}]",
       "y = y /\\ x' = 1 - x",
@@ -22708,7 +22708,7 @@ Next == /\\ x = 0
       ],
     ],
     [
-      "Cardinality sizes",
+      "records that Cardinality sizes",
       "SPECIFICATION Spec",
       "[b : [a : {1}] \\ {}]",
       "Cardinality(y) = 1 /\\ x' = 1 - x",
@@ -22722,7 +22722,7 @@ Next == /\\ x = 0
       ],
     ],
     [
-      "a liveness check compares",
+      "records that a liveness check compares",
       "SPECIFICATION Spec\nPROPERTY Prop",
       "[b : [a : {1}] \\ {}]",
       "x' = 0",
@@ -22735,8 +22735,68 @@ Next == /\\ x = 0
         "|||line 4, col 39 to line 4, col 40 of module M: 1",
       ],
     ],
+    [
+      "functions that = compares",
+      "SPECIFICATION Spec",
+      "[{1} -> [a : {1}] \\ {}]",
+      "y = y /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:2",
+        "||line 4, col 23 to line 4, col 25 of module M: 1",
+        "||line 4, col 30 to line 4, col 43 of module M: 1",
+        "|||line 4, col 30 to line 4, col 38 of module M: 1:5",
+        "||||line 4, col 31 to line 4, col 37 of module M: 1:10",
+        "|||line 4, col 42 to line 4, col 43 of module M: 1",
+      ],
+    ],
+    [
+      "functions that Cardinality sizes",
+      "SPECIFICATION Spec",
+      "[{1} -> [a : {1}] \\ {}]",
+      "Cardinality(y) = 1 /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:2",
+        "||line 4, col 23 to line 4, col 25 of module M: 1",
+        "||line 4, col 30 to line 4, col 43 of module M: 1",
+        "|||line 4, col 30 to line 4, col 38 of module M: 1:4",
+        "||||line 4, col 31 to line 4, col 37 of module M: 1:8",
+        "|||line 4, col 42 to line 4, col 43 of module M: 1",
+      ],
+    ],
+    [
+      "tuples that = compares",
+      "SPECIFICATION Spec",
+      "([a : {1}] \\ {}) \\X {1}",
+      "y = y /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:3",
+        "||line 4, col 23 to line 4, col 36 of module M: 1",
+        "|||line 4, col 23 to line 4, col 31 of module M: 1:5",
+        "||||line 4, col 24 to line 4, col 30 of module M: 1:10",
+        "|||line 4, col 35 to line 4, col 36 of module M: 1",
+        "||line 4, col 42 to line 4, col 44 of module M: 1:3",
+      ],
+    ],
+    [
+      "tuples that Cardinality sizes",
+      "SPECIFICATION Spec",
+      "([a : {1}] \\ {}) \\X {1}",
+      "Cardinality(y) = 1 /\\ x' = 1 - x",
+      [
+        "line 4, col 18 to line 4, col 44 of module M: 1",
+        "|line 4, col 22 to line 4, col 44 of module M: 1:3",
+        "||line 4, col 23 to line 4, col 36 of module M: 1",
+        "|||line 4, col 23 to line 4, col 31 of module M: 1:4",
+        "||||line 4, col 24 to line 4, col 30 of module M: 1:8",
+        "|||line 4, col 35 to line 4, col 36 of module M: 1",
+        "||line 4, col 42 to line 4, col 44 of module M: 1:3",
+      ],
+    ],
   ])(
-    "charges the emptiness checks of a set of records that %s after a fingerprint converted it",
+    "charges the emptiness checks of a set of %s after a fingerprint converted it",
     async (_title, config, set, step, expected) => {
       const lines = await getCoverageLines(
         `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLES x, y\nInit == x = 0 /\\ y = ${set}\nNext == ${step} /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nProp == []<>(x = 0)\n====`,
