@@ -242799,9 +242799,9 @@ export const secondsStayBelowSixty = () => !tested || text === expected;
     summary:
       "`bigDecimal.divide('-7', '2', 0, RoundingModes.CEILING)` returned `-4` instead of `-3`. With `FLOOR`, the same division returned `-3` instead of `-4`.",
     example:
-      "`bigDecimal.round('-3.5', 0, RoundingModes.CEILING)` returns `-3` for the exact quotient. The [rounding rules](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L141) specify that `CEILING` rounds toward positive infinity and `FLOOR` toward negative infinity. The [documentation for `divide`](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L275) supports both modes.",
+      "`bigDecimal.round('-3.5', 0, RoundingModes.CEILING)` returns `-3` for the exact quotient. The [rounding rules](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L140-L144) specify that `CEILING` rounds toward positive infinity and `FLOOR` toward negative infinity. The [documentation for `divide`](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L269-L281) supports both modes.",
     cause:
-      "`divide` removed the signs, rounded the positive quotient and then restored the minus sign. That reversed the two rounding directions for `-3.5`. For negative quotients, the patch applies the sign before rounding with `CEILING` or `FLOOR`. The other modes keep their previous handling of signed zero. At zero decimal places, `FLOOR` for `-1 / 1000` still gives zero.",
+      "`divide` rounded the magnitude of the quotient before restoring its sign. That reversed the two rounding directions for `-3.5`. At zero or more decimal places, the patch passes the signed quotient to `roundOff` for `CEILING` and `FLOOR`. It preserves the existing calculation at negative precision. An [earlier patch](https://github.com/aidenybai/tla-ts/issues/3026) changed an exact `-100` to `-200` when rounding to hundreds. The tests cover both signs of the divisor, tenths, zero and exact hundreds. The division loop still discards digits beyond its two extra places. At zero decimal places, `FLOOR` for `-1 / 1000` still gives zero.",
     action: "checkNegativeCeiling()",
     observation: "ceiling",
     actual: "-4",
@@ -242847,21 +242847,8 @@ export const directedModesRespectSign = () =>
   (!didCheckNegativeFloor || floor === "-4") &&
   (!didCheckPositiveFloor || floor === "3");
 `,
-    patch: `diff --git a/src/divide.ts b/src/divide.ts
-index a668d28..1a39b8f 100644
---- a/src/divide.ts
-+++ b/src/divide.ts
-@@ -91,5 +91,8 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H
-         }
-     }
-\x20
-+    if (neg == 1 && (mode === RoundingModes.CEILING || mode === RoundingModes.FLOOR)) {
-+        return trim(roundOff('-' + trim(quotent), precission - 2, mode));
-+    }
-     return ((neg == 1) ? '-' : '') + trim(roundOff(quotent, precission - 2, mode));
- }
-\\ No newline at end of file
-`,
+    patch:
+      'diff --git a/src/divide.spec.ts b/src/divide.spec.ts\nindex 2438839..7f54bc6 100644\n--- a/src/divide.spec.ts\n+++ b/src/divide.spec.ts\n@@ -3,6 +3,17 @@ import { RoundingModes } from "./roundingModes";\n const divide = bigDecimal.divide;\n \n describe("divide", function () {\n+  it("rounds negative quotients toward the requested bound", function () {\n+    expect(divide("-7", "2", 0, RoundingModes.CEILING)).toBe("-3");\n+    expect(divide("7", "-2", 0, RoundingModes.FLOOR)).toBe("-4");\n+    expect(divide("-7", "4", 1, RoundingModes.CEILING)).toBe("-1.7");\n+    expect(divide("-7", "4", 1, RoundingModes.FLOOR)).toBe("-1.8");\n+    expect(divide("-1", "2", 0, RoundingModes.CEILING)).toBe("0");\n+  });\n+  it("keeps exact hundreds at negative precision", function () {\n+    expect(divide("-100", "1", -2, RoundingModes.CEILING)).toBe("-100");\n+    expect(divide("-600", "1", -2, RoundingModes.CEILING)).toBe("-600");\n+  });\n   it("test failing scenario", function () {\n     expect(divide("509365950.27576", "0.003802940215600348", 16)).toBe(\n       "133940036234.6609666927392804"\ndiff --git a/src/divide.ts b/src/divide.ts\nindex a668d28..9b9dab3 100644\n--- a/src/divide.ts\n+++ b/src/divide.ts\n@@ -91,5 +91,9 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H\n         }\n     }\n \n-    return ((neg == 1) ? \'-\' : \'\') + trim(roundOff(quotent, precission - 2, mode));\n+    const places = precission - 2;\n+    if (neg == 1 && places >= 0 && (mode === RoundingModes.CEILING || mode === RoundingModes.FLOOR)) {\n+        return trim(roundOff(\'-\' + trim(quotent), places, mode));\n+    }\n+    return ((neg == 1) ? \'-\' : \'\') + trim(roundOff(quotent, places, mode));\n }\n\\ No newline at end of file\n',
   },
   {
     name: "js-sdsl",
@@ -246469,9 +246456,9 @@ index bbed63e..f41eb61 100644
     summary:
       '`bigDecimal.modulus("999999999", "500000000")` returned `"-1"`. The remainder is `"499999999"`.',
     example:
-      "JavaScript evaluates `999999999 % 500000000` to `499999999`. The [README](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L284-L295) specifies the same remainder behavior as Java and JavaScript. For positive integers, the error can occur when the fractional part of the quotient is within `0.000000005` of 1. That requires a divisor of at least `200000000`.",
+      "JavaScript evaluates `999999999 % 500000000` to `499999999`. The [remainder documentation](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L284-L295) specifies the same remainder behavior as Java and JavaScript. With a divisor of `200000000`, the quotient `399999999 / 200000000` is exactly `1.999999995`. It rounds to 2 at eight decimal places.",
     cause:
-      "`modulus` calls `divide` at the default precision of eight decimal places, then rounds down to an integer. The first step rounds `1.999999998` to `2.00000000`, so the remainder becomes `999999999 - 2 * 500000000`, or `-1`. The patch calls `divide` with zero decimal places and `DOWN` to truncate the quotient directly.",
+      '`modulus` calls `divide` at the default precision of eight decimal places, then rounds down to an integer. The first step rounds `1.999999998` to `2.00000000`, so the remainder becomes `999999999 - 2 * 500000000`, or `-1`. The patch calls `divide` with zero decimal places and `DOWN` to truncate the quotient directly. The tests cover both sides of that rounding boundary, exact multiples and both signs. A separate [integer comparison](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/src/divide.ts#L70-L75) still loses precision for large inputs. Both versions return `-1` for `bigDecimal.modulus("9007199254740992", "9007199254740993")`.',
     action: "takeRemainder()",
     observation: "remainder",
     actual: "-1",
@@ -246503,7 +246490,7 @@ export const remainderIsNotNegative = () =>
   (!tested || remainder === "499999999") && (!didTakeSmallRemainder || small === "3");
 `,
     patch:
-      "diff --git a/src/modulus.ts b/src/modulus.ts\nindex 1e3464b..4a97688 100644\n--- a/src/modulus.ts\n+++ b/src/modulus.ts\n@@ -24,7 +24,7 @@ export function modulus(dividend: number|string, divisor:number|string) {\n         divisor = divisor.substr(1);\n     }\n \n-    let result = subtract(dividend, multiply(divisor, roundOff(divide(dividend, divisor), 0, RoundingModes.FLOOR)));\n+    let result = subtract(dividend, multiply(divisor, divide(dividend, divisor, 0, RoundingModes.DOWN)));\n     return sign+result;\n }\n \n",
+      'diff --git a/src/modulus.spec.ts b/src/modulus.spec.ts\nindex b07734f..8c4e325 100644\n--- a/src/modulus.spec.ts\n+++ b/src/modulus.spec.ts\n@@ -1,6 +1,17 @@\n import { modulus } from "./modulus";\n \n describe("modulus", function () {\n+  it("truncates the quotient before it can round up", function () {\n+    expect(modulus("399999997", "199999999")).toBe("199999998");\n+    expect(modulus("399999999", "200000000")).toBe("199999999");\n+    expect(modulus("999999999", "500000000")).toBe("499999999");\n+    expect(modulus("1000000000", "500000000")).toBe("0");\n+  });\n+  it("keeps the sign of the dividend near a multiple", function () {\n+    expect(modulus("-999999999", "500000000")).toBe("-499999999");\n+    expect(modulus("999999999", "-500000000")).toBe("499999999");\n+    expect(modulus("-999999999", "-500000000")).toBe("-499999999");\n+  });\n   it("should modulus(7,4) = 3", function () {\n     expect(modulus(7, 4)).toBe("3");\n   });\ndiff --git a/src/modulus.ts b/src/modulus.ts\nindex 1e3464b..ae6fc40 100644\n--- a/src/modulus.ts\n+++ b/src/modulus.ts\n@@ -1,5 +1,4 @@\n import { divide } from \'./divide\';\n-import { roundOff } from \'./round\';\n import { multiply } from \'./multiply\';\n import { subtract } from \'./subtract\';\n import { RoundingModes } from \'./roundingModes\';\n@@ -24,7 +23,7 @@ export function modulus(dividend: number|string, divisor:number|string) {\n         divisor = divisor.substr(1);\n     }\n \n-    let result = subtract(dividend, multiply(divisor, roundOff(divide(dividend, divisor), 0, RoundingModes.FLOOR)));\n+    let result = subtract(dividend, multiply(divisor, divide(dividend, divisor, 0, RoundingModes.DOWN)));\n     return sign+result;\n }\n \n',
   },
   {
     name: "js-big-decimal",
@@ -248771,12 +248758,41 @@ export const leafHasPosition = () =>
     expected: "none",
     invariant: "accountNumberIsNotCountryLetter",
     property:
-      "The model checks one fallback for a missing range. `extractFinnishAccount` calls `extractIBAN` on the bundled example and records `none` when the result omits `accountNumber`. `extractDutchAccount` reads the Dutch example from the documentation. `accountNumberIsNotCountryLetter` requires `none` for Finland and `0417164300` for the Netherlands.",
+      "The model checks one fallback for a missing range. `extractFinnishAccount` calls `extractIBAN` on the bundled example and records `none` when the result omits `accountNumber`. `extractDutchAccount` reads the Dutch example from the documentation. `accountNumberIsNotCountryLetter` requires `none` for Finland and `0417164300` for the Netherlands. `readGeneratedRanges` reads the Finnish and Turkish account ranges from the builder's checked-in output. The invariant requires neither country to have one.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ account = ""\n\nState 2: <extractFinnishAccount>\n/\\ tested = TRUE\n/\\ wanted = "none"\n/\\ account = "F"',
-    states: 3,
-    model:
-      'import { extractIBAN } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet account = "";\n\nexport const extractFinnishAccount = () => {\n  tested = true;\n  wanted = "none";\n  account = extractIBAN("FI2112345600000785").accountNumber ?? "none";\n};\n\nexport const extractDutchAccount = () => {\n  tested = true;\n  wanted = "0417164300";\n  account = extractIBAN("NL91 ABNA 0417 1643 00").accountNumber ?? "none";\n};\n\nexport const accountNumberIsNotCountryLetter = () => !tested || account === wanted;\n',
+    states: 6,
+    model: `import { extractIBAN } from "./module.js";
+import { autogeneratedCountrySpecs } from "./package/script/iban_spec.js";
+
+const generated: Record<string, { account_indentifier?: string }> = autogeneratedCountrySpecs;
+
+let tested = false;
+let wanted = "";
+let account = "";
+
+export const extractFinnishAccount = () => {
+  tested = true;
+  wanted = "none";
+  account = extractIBAN("FI2112345600000785").accountNumber ?? "none";
+};
+
+export const extractDutchAccount = () => {
+  tested = true;
+  wanted = "0417164300";
+  account = extractIBAN("NL91 ABNA 0417 1643 00").accountNumber ?? "none";
+};
+
+export const readGeneratedRanges = () => {
+  tested = true;
+  wanted = "FI none, TR none";
+  account = ["FI", "TR"]
+    .map((code) => code + " " + (generated[code].account_indentifier ?? "none"))
+    .join(", ");
+};
+
+export const accountNumberIsNotCountryLetter = () => !tested || account === wanted;
+`,
     patch:
       "diff --git a/src/ibantools.ts b/src/ibantools.ts\nindex f565bdd..32aaa4c 100755\n--- a/src/ibantools.ts\n+++ b/src/ibantools.ts\n@@ -1173,7 +1173,6 @@ export const countrySpecs: CountryMapInternal = {\n     IBANRegistry: true,\n     SEPA: true,\n     bank_identifier: '0-2',\n-    account_indentifier: '0-0',\n   },\n   FJ: {},\n   FK: {\ndiff --git a/script/builder.rb b/script/builder.rb\n--- a/script/builder.rb\n+++ b/script/builder.rb\n@@ -60,6 +60,8 @@\n \n   def find_account_position(data)\n     data.each do |spec|\n+      next if spec[:account_example].empty?\n+\n       pos = spec[:iban_example].index(spec[:account_example])\n       spec[:account_indentifier] = [pos, pos + spec[:account_example].length].join('-') if pos\n     end\ndiff --git a/script/iban_spec.js b/script/iban_spec.js\n--- a/script/iban_spec.js\n+++ b/script/iban_spec.js\n@@ -199,7 +199,6 @@\n     IBANRegistry: true,\n     SEPA: true,\n     bank_identifier: '0-2',\n-    account_indentifier: '0-0',\n   },\n   FK: {\n     chars: 18,\n@@ -657,7 +656,6 @@\n     bban_regexp: '^[0-9]{5}[0-9]{1}[A-Z0-9]{16}$',\n     IBANRegistry: true,\n     SEPA: false,\n-    account_indentifier: '0-0',\n   },\n   UA: {\n     chars: 29,\ndiff --git a/test/ibantools_test.js b/test/ibantools_test.js\n--- a/test/ibantools_test.js\n+++ b/test/ibantools_test.js\n@@ -751,6 +751,13 @@\n     it('branchIdentifier should be 330', function() {\n       return expect(ext.branchIdentifier).to.equal('330');\n     });\n+  });\n+\n+  it('omits the account number when Finland has no account range', function () {\n+    var ext = iban.extractIBAN('FI2112345600000785');\n+    expect(ext.valid).to.equal(true);\n+    expect(ext.bban).to.equal('12345600000785');\n+    expect(ext.accountNumber).to.equal(undefined);\n   });\n \n   describe('When calling extractIBAN() with valid German IBAN', function () {\n",
   },
@@ -278997,20 +279013,54 @@ const STUDIES_58: NpmStudy[] = [
       '`Money.fromNumber(defineCurrency("CREDIT", 8), 0.000000025).toMinor()` returned `2`. At eight decimal places, the amount is exactly 2.5 minor units in decimal and should round to `3`.',
     example:
       "A service tracks usage credits to eight decimal places. The [rounding guarantee](https://github.com/Storepass/money/blob/c95c596586378808d2dcfb10a9f518a02f2e4837/README.md#L228-L237) rounds 2.5 minor units to 3. The [creation example](https://github.com/Storepass/money/blob/c95c596586378808d2dcfb10a9f518a02f2e4837/README.md#L42-L50) uses decimal values, and the [conversion tests](https://github.com/Storepass/money/blob/c95c596586378808d2dcfb10a9f518a02f2e4837/tests/money-conversion.test.ts#L128-L135) treat 1.005 as a decimal tie. With credits, a charge of 0.000000025 rounds to the same amount as 0.00000002.",
-    cause:
-      "JavaScript writes the input as `2.5e-8`. For numbers with an exponent, the library requests 17 significant digits and gets `2.4999999999999999e-8`. This puts the amount below the midpoint. The patch makes `fromNumber` pass `2.5e-8` directly to the decimal parser. It leaves the conversion helper used in percentage calculations alone.",
+    cause: `JavaScript writes the input as \`2.5e-8\`. For numbers with an exponent, the library requests 17 significant digits and gets \`2.4999999999999999e-8\`. This puts the amount below the midpoint. The patch makes \`fromNumber\` pass \`2.5e-8\` directly to the decimal parser. It leaves the conversion helper used in percentage calculations alone.
+
+That helper can still lose a unit. With 20 decimal places, \`Money.percentOf\` at \`2.5e-8\` percent of 4,000,000,000,001 units returns 999 instead of 1,000 before and after the patch.`,
     action: "halfUnit()",
     observation: "result",
     actual: "2",
     expected: "3",
     invariant: "minorUnitsMatch",
     property:
-      "`halfUnit` and `wholeUnits` create credits with eight decimal places. `minorUnitsMatch` checks that 2.5 minor units round to 3 and 2 remain 2.",
+      "`halfUnit` and `wholeUnits` create credits with eight decimal places. `minorUnitsMatch` checks that 2.5 minor units round to 3 and 2 remain 2. `tinyDeduction` and `smallDeduction` take `1e-20` percent from one unit and `2.5e-8` percent from 4,000,000,000,001 units, with 20 decimal places. They must leave 1 and 3,999,999,999,001 units.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <halfUnit>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "3"',
-    states: 3,
-    model:
-      'import { Money, defineCurrency } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfUnit = () => {\n  tested = true;\n  result = String(Money.fromNumber(defineCurrency("CREDIT", 8), 0.000000025).toMinor());\n  expected = "3";\n};\n\nexport const wholeUnits = () => {\n  tested = true;\n  result = String(Money.fromNumber(defineCurrency("CREDIT", 8), 0.00000002).toMinor());\n  expected = "2";\n};\n\nexport const minorUnitsMatch = () => !tested || result === expected;\n',
+    states: 5,
+    model: `import { Money, defineCurrency } from "./module.js";
+
+let tested = false;
+let result = "";
+let expected = "";
+
+export const halfUnit = () => {
+  tested = true;
+  result = String(Money.fromNumber(defineCurrency("CREDIT", 8), 0.000000025).toMinor());
+  expected = "3";
+};
+
+export const wholeUnits = () => {
+  tested = true;
+  result = String(Money.fromNumber(defineCurrency("CREDIT", 8), 0.00000002).toMinor());
+  expected = "2";
+};
+
+const deduct = (minor: number, percent: number) =>
+  String(Money.decrementByPercent(Money.fromMinor(defineCurrency("CREDIT", 20), minor), percent).toMinor());
+
+export const tinyDeduction = () => {
+  tested = true;
+  result = deduct(1, 1e-20);
+  expected = "1";
+};
+
+export const smallDeduction = () => {
+  tested = true;
+  result = deduct(4000000000001, 2.5e-8);
+  expected = "3999999999001";
+};
+
+export const minorUnitsMatch = () => !tested || result === expected;
+`,
     patch:
       "diff --git a/src/money.ts b/src/money.ts\n--- a/src/money.ts\n+++ b/src/money.ts\n@@ -247,8 +247,11 @@\n \t\t\t);\n \t\t}\n \n-\t\t// Convert to string to preserve decimal representation\n-\t\tconst valueStr = numberToDecimalString(value);\n+\t\t// The parser accepts exponents, so keep the shortest decimal spelling.\n+\t\tif (!Number.isFinite(value)) {\n+\t\t\tthrow new Error(`Cannot convert ${value} to decimal string`);\n+\t\t}\n+\t\tconst valueStr = value.toString();\n \t\tconst scaledValue = parseDecimalStringToScaled(valueStr);\n \n \t\t// For strict mode, check if value can be exactly represented\n",
   },
