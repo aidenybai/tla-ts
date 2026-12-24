@@ -65,6 +65,7 @@ import {
 import { ARGON_HALVES, fillArgon, getBlake } from "./web-argon";
 import { fillScrypt } from "./node-scrypt";
 import { getDigest, stretchDigest } from "./web-digests";
+import { getHashedLeaf, getHashedNode } from "./web-hashed";
 import { runSponge } from "./web-sponge";
 
 type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
@@ -2910,6 +2911,31 @@ const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
       return octets === undefined || typeof size !== "number"
         ? undefined
         : createTuple([...getBlake(octets, size)]);
+    }),
+    define("SlhHash", 5, (args) => {
+      const size = getValue(args[0]);
+      const isSponge = getValue(args[1]);
+      const seed = getOctets(getValue(args[2]));
+      const place = getOctets(getValue(args[3]));
+      const octets = getOctets(getValue(args[4]));
+      if (typeof size !== "number" || typeof isSponge !== "boolean") return undefined;
+      if (seed === undefined || place === undefined || octets === undefined) return undefined;
+      const node = getHashedNode({ size, isSponge, seed }, place, octets);
+      return node && createTuple([...node]);
+    }),
+    define("SlhLeaf", 7, (args) => {
+      const size = getValue(args[0]);
+      const isSponge = getValue(args[1]);
+      const seed = getOctets(getValue(args[2]));
+      const secret = getOctets(getValue(args[3]));
+      const layer = getValue(args[4]);
+      const tree = getNatural(getValue(args[5]));
+      const pair = getValue(args[6]);
+      if (typeof size !== "number" || typeof isSponge !== "boolean") return undefined;
+      if (typeof layer !== "number" || typeof pair !== "number") return undefined;
+      if (seed === undefined || secret === undefined || tree === undefined) return undefined;
+      const node = getHashedLeaf({ size, isSponge, seed }, { secret, layer, tree, pair });
+      return node && createTuple([...node]);
     }),
     define("ArgonFill", 5, (args) => {
       const starts = getTuple(getValue(args[0]));

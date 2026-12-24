@@ -123,11 +123,13 @@ BlakeMix(sums, words, count, isLast) ==
         IN BlakeTurn(state, ChaPlaces[at + 1], LAMBDA x, y, z : DigestSum(<<x, y, z>>), words[order[2 * at + 1]], words[order[2 * at + 2]])
       done == WebFold(Step, start, [i \in 1..96 |-> i])
   IN WebWhole([i \in 1..8 |-> WebWhole(DigestXor(DigestXor(sums[i], done[i]), done[i + 8]))])
-BlakeOf(octets, size) ==
+BlakeOf(octets, size) == BlakeFrom(octets, size, <<size, 0, 1, 1>> \o Repeat(0, 60))
+\* The 64 octets asked are the parameters (RFC 7693, §2.5): the sizes of the digest and of a key, a salt and more.
+BlakeFrom(octets, size, asked) ==
   LET mixed == DigestWords(DigestStart, 4, 1, 4)
       count == IF octets = <<>> THEN 1 ELSE (Len(octets) + 127) \div 128
       filled == octets \o Repeat(0, 128 * count - Len(octets))
-      start == [mixed EXCEPT ![1] = WebWhole(DigestXor(@, <<0, 0, 257, size>>))]
+      start == [i \in 1..8 |-> WebWhole(DigestXor(mixed[i], SpongeLane(asked, 8 * i - 7)))]
       Step(sums, i) == BlakeMix(sums, [j \in 1..16 |-> SpongeLane(filled, 128 * (i - 1) + 8 * j - 7)], IF i = count THEN Len(octets) ELSE 128 * i, i = count)
   IN SubSeq(SpongeLanes(WebFold(Step, start, [i \in 1..count |-> i]), 64), 1, size)
 

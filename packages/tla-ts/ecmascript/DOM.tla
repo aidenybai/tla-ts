@@ -8649,12 +8649,18 @@ RECURSIVE CurveTimesFrom(_, _, _, _, _)
 RECURSIVE CurveTimes(_, _, _)
 RECURSIVE CurvePlain(_, _)
 RECURSIVE CurveRight(_, _)
+RECURSIVE BigRootFrom(_, _, _, _, _)
+RECURSIVE BigSquaresToOne(_, _, _, _)
+RECURSIVE BigNonSquare(_, _)
+RECURSIVE BigRoot(_, _)
 RECURSIVE CurveHas(_, _, _)
 RECURSIVE CurveRead(_, _)
 RECURSIVE CurveWrite(_, _)
 RECURSIVE CurveDigest(_, _)
+RECURSIVE CurveSignature(_, _, _, _)
 RECURSIVE CurveSign(_, _, _, _)
 RECURSIVE CurveVerify(_, _, _, _)
+RECURSIVE CurveAccepts(_, _, _, _, _)
 RECURSIVE LadderOf(_)
 RECURSIVE LadderSecret(_, _)
 RECURSIVE LadderFrom(_, _, _, _, _, _)
@@ -8685,9 +8691,44 @@ RECURSIVE RsaMask(_, _, _)
 RECURSIVE DigestHexOctets(_)
 RECURSIVE RsaSigned(_, _, _)
 RECURSIVE RsaSalted(_, _, _, _)
+RECURSIVE RsaSaltedBy(_, _, _, _, _)
 RECURSIVE RsaIsSalted(_, _, _, _, _)
+RECURSIVE RsaSaltOf(_, _, _, _, _)
 RECURSIVE RsaHidden(_, _, _, _, _)
+RECURSIVE RsaHiddenBy(_, _, _, _, _, _)
 RECURSIVE RsaShown(_, _, _)
+RECURSIVE RsaShownBy(_, _, _, _)
+RECURSIVE SlhRow(_)
+RECURSIVE SlhIsSponge(_)
+RECURSIVE SlhWord(_)
+RECURSIVE SlhPlace(_, _, _, _, _, _)
+RECURSIVE SlhHash(_, _, _, _, _)
+RECURSIVE SlhChain(_, _, _, _, _, _, _, _, _, _)
+RECURSIVE SlhSecret(_, _, _, _, _, _, _, _)
+RECURSIVE SlhLeafOf(_, _, _, _, _, _, _)
+RECURSIVE SlhLeaf(_, _, _, _, _, _, _)
+RECURSIVE SlhDigits(_)
+RECURSIVE SlhKit(_, _, _)
+RECURSIVE SlhNode(_, _, _, _, _)
+RECURSIVE SlhTwigSecret(_, _, _, _)
+RECURSIVE SlhTwig(_, _, _, _, _)
+RECURSIVE SlhOther(_, _)
+RECURSIVE SlhClimb(_, _, _, _, _, _, _, _, _)
+RECURSIVE SlhSlice(_, _, _)
+RECURSIVE SlhInner(_)
+RECURSIVE SlhLayerSize(_)
+RECURSIVE SlhLeafSign(_, _, _, _, _)
+RECURSIVE SlhLeafRoot(_, _, _, _, _, _)
+RECURSIVE SlhLayers(_, _, _, _, _)
+RECURSIVE SlhLayersRoot(_, _, _, _, _, _)
+RECURSIVE SlhChoice(_, _)
+RECURSIVE SlhMessage(_, _, _, _)
+RECURSIVE SlhWithContext(_, _)
+RECURSIVE SlhTwigRoots(_, _, _)
+RECURSIVE SlhKey(_, _)
+RECURSIVE SlhSignatureSize(_)
+RECURSIVE SlhSign(_, _, _, _, _)
+RECURSIVE SlhVerify(_, _, _, _, _)
 RECURSIVE LatticeShift(_, _, _, _)
 RECURSIVE LatticeTimes(_, _, _)
 RECURSIVE LatticeTurned(_, _)
@@ -8773,6 +8814,7 @@ RECURSIVE OcbStart(_, _, _)
 RECURSIVE OcbRun(_, _, _, _, _, _)
 RECURSIVE BlakeMix(_, _, _, _)
 RECURSIVE BlakeOf(_, _)
+RECURSIVE BlakeFrom(_, _, _)
 RECURSIVE ArgonLow(_)
 RECURSIVE ArgonSum(_, _, _)
 RECURSIVE ArgonMix(_, _)
@@ -76375,8 +76417,10 @@ CurveDouble(ring, one) ==
       delta == Times(one.z, one.z)
       gamma == Times(one.y, one.y)
       beta == Times(one.x, gamma)
-      slope == Times(Minus(one.x, delta), Plus(one.x, delta))
-      alpha == Plus(Plus(slope, slope), slope)
+      isPlain == "a" \notin DOMAIN ring
+      slope == IF isPlain THEN Times(Minus(one.x, delta), Plus(one.x, delta)) ELSE Times(one.x, one.x)
+      triple == Plus(Plus(slope, slope), slope)
+      alpha == IF isPlain THEN triple ELSE Plus(triple, Times(ring.a, Times(delta, delta)))
       twice == Plus(beta, beta)
       four == Plus(twice, twice)
       x == Minus(Times(alpha, alpha), Plus(four, four))
@@ -76416,13 +76460,30 @@ CurvePlain(curve, point) ==
       square == BigTimes(curve.ring, inverse, inverse)
   IN [x |-> BigTimes(curve.ring, point.x, square), y |-> BigTimes(curve.ring, point.y, BigTimes(curve.ring, inverse, square)), z |-> <<1>>]
 CurveRight(curve, x) ==
-  LET ring == curve.ring IN BigPlus(ring, BigTimes(ring, x, BigMinus(ring, BigTimes(ring, x, x), <<3>>)), curve.b)
+  LET ring == curve.ring
+      square == BigTimes(ring, x, x)
+  IN BigPlus(ring, BigTimes(ring, x, IF "a" \in DOMAIN ring THEN BigPlus(ring, square, ring.a) ELSE BigMinus(ring, square, <<3>>)), curve.b)
+BigRootFrom(ring, count, factor, rest, root) ==
+  LET turns == BigSquaresToOne(ring, rest, 0, count)
+      step == WebFold(LAMBDA sum, i : BigTimes(ring, sum, sum), factor, [i \in 1..(count - turns - 1) |-> i])
+      square == BigTimes(ring, step, step)
+  IN IF rest = <<1>> \/ rest = <<>> \/ turns >= count THEN root ELSE BigRootFrom(ring, turns, square, BigTimes(ring, rest, square), BigTimes(ring, root, step))
+BigSquaresToOne(ring, x, i, limit) == IF x = <<1>> \/ i >= limit THEN i ELSE BigSquaresToOne(ring, BigTimes(ring, x, x), i + 1, limit)
+BigNonSquare(ring, x) == IF BigPower(<<x>>, BNShiftRight(ring.modulus, 1), ring.modulus) = <<1>> THEN BigNonSquare(ring, x + 1) ELSE <<x>>
+BigRoot(ring, square) ==
+  LET prime == ring.modulus
+      less == BNSub(prime, <<1>>)
+      twos == BNTrailingZeros(less)
+      odd == BNShiftRight(less, twos)
+      Raised(base, exponent) == BigPower(base, exponent, prime)
+  IN IF twos = 1 THEN Raised(square, BNShiftRight(BNAdd(prime, <<1>>), 2))
+     ELSE BigRootFrom(ring, twos, Raised(BigNonSquare(ring, 2), odd), Raised(square, odd), Raised(square, BNShiftRight(BNAdd(odd, <<1>>), 1)))
 CurveHas(curve, x, y) == BigLess(x, curve.ring.modulus) /\ BigLess(y, curve.ring.modulus) /\ BigTimes(curve.ring, y, y) = CurveRight(curve, x)
 CurveRead(curve, octets) ==
   LET size == curve.size
       x == BigFrom(FetchAt(octets, 2, size))
       y == BigFrom(FetchAt(octets, size + 2, size))
-      root == BigPower(CurveRight(curve, x), BNShiftRight(BNAdd(curve.ring.modulus, <<1>>), 2), curve.ring.modulus)
+      root == BigRoot(curve.ring, CurveRight(curve, x))
       signed == IF BNIsOdd(root) = (octets[1] = 3) THEN root ELSE BigMinus(curve.ring, <<>>, root)
       Whole(at) == IF CurveHas(curve, x, at) THEN [x |-> x, y |-> at, z |-> <<1>>] ELSE Empty
   IN CASE Len(octets) = 2 * size + 1 /\ octets[1] = 4 -> Whole(y)
@@ -76433,19 +76494,20 @@ CurveDigest(curve, digest) ==
   LET bits == curve.order.bits
       number == BigFrom(digest)
   IN BigRest(IF 8 * Len(digest) > bits THEN BNShiftRight(number, 8 * Len(digest) - bits) ELSE number, curve.order.modulus)
-CurveSign(curve, secret, digest, once) ==
+CurveSignature(curve, secret, digest, once) ==
   LET ring == curve.order
       first == BigRest(CurvePlain(curve, CurveTimes(curve, once, curve.start)).x, ring.modulus)
       second == BigTimes(ring, BigOver(ring, once), BigPlus(ring, CurveDigest(curve, digest), BigTimes(ring, first, secret)))
-  IN IF first = <<>> \/ second = <<>> THEN Empty ELSE BigTo(first, curve.size) \o BigTo(second, curve.size)
+  IN IF first = <<>> \/ second = <<>> THEN Empty ELSE <<first, second>>
+CurveSign(curve, secret, digest, once) == LET pair == CurveSignature(curve, secret, digest, once) IN IF pair = Empty THEN Empty ELSE BigTo(pair[1], curve.size) \o BigTo(pair[2], curve.size)
 CurveVerify(curve, point, digest, signature) ==
+  IF Len(signature) # 2 * curve.size THEN FALSE ELSE CurveAccepts(curve, point, digest, BigFrom(SubSeq(signature, 1, curve.size)), BigFrom(SubSeq(signature, curve.size + 1, 2 * curve.size)))
+CurveAccepts(curve, point, digest, first, second) ==
   LET ring == curve.order
-      first == BigFrom(FetchAt(signature, 1, curve.size))
-      second == BigFrom(FetchAt(signature, curve.size + 1, curve.size))
       IsIn(x) == x # <<>> /\ BigLess(x, ring.modulus)
       inverse == BigOver(ring, second)
       sum == CurveAdd(curve.ring, CurveTimes(curve, BigTimes(ring, CurveDigest(curve, digest), inverse), curve.start), CurveTimes(curve, BigTimes(ring, first, inverse), point))
-  IN IF Len(signature) # 2 * curve.size THEN FALSE ELSE IF ~IsIn(first) \/ ~IsIn(second) THEN FALSE ELSE IF sum.z = <<>> THEN FALSE
+  IN IF ~IsIn(first) \/ ~IsIn(second) THEN FALSE ELSE IF sum.z = <<>> THEN FALSE
      ELSE BigRest(CurvePlain(curve, sum).x, ring.modulus) = first
 LadderOf(name) ==
   IF name = "X25519" THEN [size |-> 32, bits |-> 255, ring |-> BigRing(BNSub(BNPow2(255), <<19>>)), factor |-> BNFromInt(121665), start |-> <<9>> \o Repeat(0, 31)]
@@ -76529,7 +76591,7 @@ EdwardsSecret(name, octets) ==
   ELSE LET whole == SpongeOf("SHAKE256", octets, 114) IN [number |-> BigFromLow(LadderSecret("X448", SubSeq(whole, 1, 56))), prefix |-> SubSeq(whole, 58, 114)]
 EdwardsPublic(name, octets) == LET curve == EdwardsOf(name) IN EdwardsWrite(curve, EdwardsTimes(curve, EdwardsSecret(name, octets).number, curve.start))
 EdwardsHash(name, context, bytes) ==
-  BigFromLow(IF name = "Ed25519" THEN DigestOf("SHA-512", bytes) ELSE SpongeOf("SHAKE256", N("SigEd448") \o <<0, Len(context)>> \o context \o bytes, 114))
+  BigFromLow(IF name = "Ed25519" THEN DigestOf("SHA-512", (IF context = <<>> THEN <<>> ELSE N("SigEd25519 no Ed25519 collisions") \o <<0, Len(context)>> \o context) \o bytes) ELSE SpongeOf("SHAKE256", N("SigEd448") \o <<0, Len(context)>> \o context \o bytes, 114))
 EdwardsSign(name, secret, public, context, bytes) ==
   LET curve == EdwardsOf(name)
       ring == curve.order
@@ -76587,38 +76649,144 @@ RsaMask(name, seed, size) ==
 DigestHexOctets(units) == [i \in 1..(Len(units) \div 2) |-> ParseHexOctet(units, 2 * i - 1)]
 RsaSigned(name, bytes, size) ==
   LET tail == RsaPrefixes[name] \o DigestOf(name, bytes) IN IF size < Len(tail) + 11 THEN Empty ELSE <<0, 1>> \o Repeat(255, size - Len(tail) - 3) \o <<0>> \o tail
-RsaSalted(name, bytes, salt, bits) ==
+RsaSalted(name, bytes, salt, bits) == RsaSaltedBy(name, name, bytes, salt, bits)
+RsaSaltedBy(name, mask, bytes, salt, bits) ==
   LET size == (bits + 7) \div 8
       count == DigestSizes[name][2]
       hash == DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o salt)
       block == Repeat(0, size - Len(salt) - count - 2) \o <<1>> \o salt
-      masked == DigestXor(block, RsaMask(name, hash, size - count - 1))
+      masked == DigestXor(block, RsaMask(mask, hash, size - count - 1))
   IN IF size < count + Len(salt) + 2 THEN Empty ELSE [masked EXCEPT ![1] = @ % 2 ^ (8 - (8 * size - bits))] \o hash \o <<188>>
-RsaIsSalted(name, bytes, encoded, saltSize, bits) ==
+RsaIsSalted(name, bytes, encoded, saltSize, bits) == LET salt == RsaSaltOf(name, name, bytes, encoded, bits) IN IF salt = Empty THEN FALSE ELSE Len(salt) = saltSize
+RsaSaltOf(name, mask, bytes, encoded, bits) ==
   LET size == Len(encoded)
       count == DigestSizes[name][2]
       rest == size - count - 1
       hash == SubSeq(encoded, rest + 1, size - 1)
       top == 2 ^ (8 - (8 * size - bits))
-      block == [DigestXor(SubSeq(encoded, 1, rest), RsaMask(name, hash, rest)) EXCEPT ![1] = @ % top]
-      zeros == rest - saltSize - 1
-  IN IF size < count + saltSize + 2 THEN FALSE ELSE IF encoded[size] # 188 \/ encoded[1] >= top THEN FALSE
-     ELSE IF (\E i \in 1..zeros : block[i] # 0) \/ block[zeros + 1] # 1 THEN FALSE
-     ELSE hash = DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o SubSeq(block, zeros + 2, rest))
-RsaHidden(name, bytes, label, seed, size) ==
+      block == [DigestXor(SubSeq(encoded, 1, rest), RsaMask(mask, hash, rest)) EXCEPT ![1] = @ % top]
+      mark == WebFirstOf(block, 1..255, 1)
+      salt == SubSeq(block, mark + 1, rest)
+  IN IF size < count + 2 THEN Empty ELSE IF encoded[size] # 188 \/ encoded[1] >= top \/ mark > rest THEN Empty
+     ELSE IF block[mark] # 1 THEN Empty ELSE IF hash = DigestOf(name, Repeat(0, 8) \o DigestOf(name, bytes) \o salt) THEN salt ELSE Empty
+RsaHidden(name, bytes, label, seed, size) == RsaHiddenBy(name, name, bytes, label, seed, size)
+RsaHiddenBy(name, mask, bytes, label, seed, size) ==
   LET count == DigestSizes[name][2]
       block == DigestOf(name, label) \o Repeat(0, size - Len(bytes) - 2 * count - 2) \o <<1>> \o bytes
-      masked == DigestXor(block, RsaMask(name, seed, size - count - 1))
-  IN IF Len(bytes) > size - 2 * count - 2 THEN Empty ELSE <<0>> \o DigestXor(seed, RsaMask(name, masked, count)) \o masked
-RsaShown(name, encoded, label) ==
+      masked == DigestXor(block, RsaMask(mask, seed, size - count - 1))
+  IN IF Len(bytes) > size - 2 * count - 2 THEN Empty ELSE <<0>> \o DigestXor(seed, RsaMask(mask, masked, count)) \o masked
+RsaShown(name, encoded, label) == RsaShownBy(name, name, encoded, label)
+RsaShownBy(name, mask, encoded, label) ==
   LET count == DigestSizes[name][2]
       size == Len(encoded)
       masked == SubSeq(encoded, count + 2, size)
-      seed == DigestXor(SubSeq(encoded, 2, count + 1), RsaMask(name, masked, count))
-      block == DigestXor(masked, RsaMask(name, seed, size - count - 1))
+      seed == DigestXor(SubSeq(encoded, 2, count + 1), RsaMask(mask, masked, count))
+      block == DigestXor(masked, RsaMask(mask, seed, size - count - 1))
       mark == WebFirstOf(block, 1..255, count + 1)
   IN IF size < 2 * count + 2 THEN Empty ELSE IF encoded[1] # 0 \/ SubSeq(block, 1, count) # DigestOf(name, label) \/ mark > Len(block) THEN Empty
      ELSE IF block[mark] # 1 THEN Empty ELSE SubSeq(block, mark + 1, Len(block))
+SlhRow(name) ==
+  CASE name \in {"SLH-DSA-SHA2-128s", "SLH-DSA-SHAKE-128s"} -> [size |-> 16, height |-> 63, layers |-> 7, depth |-> 12, trees |-> 14, digest |-> 30]
+    [] name \in {"SLH-DSA-SHA2-128f", "SLH-DSA-SHAKE-128f"} -> [size |-> 16, height |-> 66, layers |-> 22, depth |-> 6, trees |-> 33, digest |-> 34]
+    [] name \in {"SLH-DSA-SHA2-192s", "SLH-DSA-SHAKE-192s"} -> [size |-> 24, height |-> 63, layers |-> 7, depth |-> 14, trees |-> 17, digest |-> 39]
+    [] name \in {"SLH-DSA-SHA2-192f", "SLH-DSA-SHAKE-192f"} -> [size |-> 24, height |-> 66, layers |-> 22, depth |-> 8, trees |-> 33, digest |-> 42]
+    [] name \in {"SLH-DSA-SHA2-256s", "SLH-DSA-SHAKE-256s"} -> [size |-> 32, height |-> 64, layers |-> 8, depth |-> 14, trees |-> 22, digest |-> 47]
+    [] OTHER -> [size |-> 32, height |-> 68, layers |-> 17, depth |-> 9, trees |-> 35, digest |-> 49]
+SlhIsSponge(name) == name \in {"SLH-DSA-SHAKE-128s", "SLH-DSA-SHAKE-128f", "SLH-DSA-SHAKE-192s", "SLH-DSA-SHAKE-192f", "SLH-DSA-SHAKE-256s", "SLH-DSA-SHAKE-256f"}
+SlhWord(number) == <<number \div 16777216, (number \div 65536) % 256, (number \div 256) % 256, number % 256>>
+SlhPlace(layer, tree, type, pair, one, two) == <<0, 0, 0, layer, 0, 0, 0, 0>> \o BigTo(tree, 8) \o <<0, 0, 0, type>> \o SlhWord(pair) \o SlhWord(one) \o SlhWord(two)
+SlhHash(size, isSponge, seed, place, octets) ==
+  LET short == <<place[4]>> \o SubSeq(place, 9, 16) \o <<place[20]>> \o SubSeq(place, 21, 32)
+      isWide == size > 16 /\ Len(octets) > size
+  IN IF isSponge THEN SpongeOf("SHAKE256", seed \o place \o octets, size)
+     ELSE SubSeq(DigestOf(IF isWide THEN "SHA-512" ELSE "SHA-256", seed \o Repeat(0, (IF isWide THEN 128 ELSE 64) - size) \o short \o octets), 1, size)
+SlhChain(size, isSponge, seed, layer, tree, pair, chain, value, from, count) ==
+  IF count = 0 THEN value ELSE SlhChain(size, isSponge, seed, layer, tree, pair, chain, SlhHash(size, isSponge, seed, SlhPlace(layer, tree, 0, pair, chain, from), value), from + 1, count - 1)
+SlhSecret(size, isSponge, seed, secret, layer, tree, pair, chain) == SlhHash(size, isSponge, seed, SlhPlace(layer, tree, 5, pair, chain, 0), secret)
+SlhLeafOf(size, isSponge, seed, layer, tree, pair, ends) == SlhHash(size, isSponge, seed, SlhPlace(layer, tree, 1, pair, 0, 0), FoldLeftSeq(ends))
+SlhLeaf(size, isSponge, seed, secret, layer, tree, pair) ==
+  SlhLeafOf(size, isSponge, seed, layer, tree, pair, [i \in 1..(2 * size + 3) |-> SlhChain(size, isSponge, seed, layer, tree, pair, i - 1, SlhSecret(size, isSponge, seed, secret, layer, tree, pair, i - 1), 0, 15)])
+SlhDigits(octets) ==
+  LET digits == ConcatMap(octets, LAMBDA octet : <<octet \div 16, octet % 16>>)
+      sum == WebFold(LAMBDA total, digit : total + 15 - digit, 0, digits)
+  IN digits \o <<sum \div 256, (sum \div 16) % 16, sum % 16>>
+SlhKit(name, seed, secret) == SlhRow(name) @@ [isSponge |-> SlhIsSponge(name), seed |-> seed, secret |-> secret]
+SlhNode(kit, layer, tree, i, height) ==
+  IF height = 0 THEN SlhLeaf(kit.size, kit.isSponge, kit.seed, kit.secret, layer, tree, i)
+  ELSE SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(layer, tree, 2, 0, height, i), SlhNode(kit, layer, tree, 2 * i, height - 1) \o SlhNode(kit, layer, tree, 2 * i + 1, height - 1))
+SlhTwigSecret(kit, tree, pair, i) == SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(0, tree, 6, pair, 0, i), kit.secret)
+SlhTwig(kit, tree, pair, i, height) ==
+  SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(0, tree, 3, pair, height, i),
+          IF height = 0 THEN SlhTwigSecret(kit, tree, pair, i) ELSE SlhTwig(kit, tree, pair, 2 * i, height - 1) \o SlhTwig(kit, tree, pair, 2 * i + 1, height - 1))
+SlhOther(i, height) == LET at == i \div 2 ^ height IN IF at % 2 = 0 THEN at + 1 ELSE at - 1
+SlhClimb(kit, layer, tree, type, pair, i, height, node, others) ==
+  LET other == SubSeq(others, 1, kit.size)
+      both == IF i % 2 = 0 THEN node \o other ELSE other \o node
+  IN IF others = <<>> THEN node
+     ELSE SlhClimb(kit, layer, tree, type, pair, i \div 2, height + 1, SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(layer, tree, type, pair, height + 1, i \div 2), both), SubSeq(others, kit.size + 1, Len(others)))
+SlhSlice(octets, size, i) == SubSeq(octets, size * (i - 1) + 1, size * i)
+SlhInner(kit) == kit.height \div kit.layers
+SlhLayerSize(kit) == (2 * kit.size + 3 + SlhInner(kit)) * kit.size
+SlhLeafSign(kit, layer, tree, pair, octets) ==
+  LET digits == SlhDigits(octets)
+      Part(i) == SlhChain(kit.size, kit.isSponge, kit.seed, layer, tree, pair, i - 1, SlhSecret(kit.size, kit.isSponge, kit.seed, kit.secret, layer, tree, pair, i - 1), 0, digits[i])
+  IN FoldLeftSeq([i \in DOMAIN digits |-> Part(i)]) \o FoldLeftSeq([i \in 1..SlhInner(kit) |-> SlhNode(kit, layer, tree, SlhOther(pair, i - 1), i - 1)])
+SlhLeafRoot(kit, layer, tree, pair, octets, signature) ==
+  LET digits == SlhDigits(octets)
+      head == Len(digits) * kit.size
+      ends == [i \in DOMAIN digits |-> SlhChain(kit.size, kit.isSponge, kit.seed, layer, tree, pair, i - 1, SlhSlice(signature, kit.size, i), digits[i], 15 - digits[i])]
+  IN SlhClimb(kit, layer, tree, 2, 0, pair, 0, SlhLeafOf(kit.size, kit.isSponge, kit.seed, layer, tree, pair, ends), SubSeq(signature, head + 1, Len(signature)))
+SlhLayers(kit, layer, tree, pair, octets) ==
+  LET signature == SlhLeafSign(kit, layer, tree, pair, octets)
+      root == SlhLeafRoot(kit, layer, tree, pair, octets, signature)
+  IN IF layer = kit.layers - 1 THEN signature ELSE signature \o SlhLayers(kit, layer + 1, BNShiftRight(tree, SlhInner(kit)), BNToInt(BNLowBits(tree, SlhInner(kit))), root)
+SlhLayersRoot(kit, layer, tree, pair, octets, signature) ==
+  LET size == SlhLayerSize(kit)
+      root == SlhLeafRoot(kit, layer, tree, pair, octets, SubSeq(signature, 1, size))
+  IN IF layer = kit.layers - 1 THEN root ELSE SlhLayersRoot(kit, layer + 1, BNShiftRight(tree, SlhInner(kit)), BNToInt(BNLowBits(tree, SlhInner(kit))), root, SubSeq(signature, size + 1, Len(signature)))
+SlhChoice(kit, digest) ==
+  LET first == (kit.trees * kit.depth + 7) \div 8
+      high == kit.height - SlhInner(kit)
+      second == (high + 7) \div 8
+      bits == BigFrom(SubSeq(digest, 1, first))
+      leaf == BigFrom(SubSeq(digest, first + second + 1, kit.digest))
+  IN [twigs |-> WebWhole([i \in 1..kit.trees |-> BNToInt(BNLowBits(BNShiftRight(bits, 8 * first - i * kit.depth), kit.depth))]), tree |-> BNLowBits(BigFrom(SubSeq(digest, first + 1, first + second)), high), pair |-> BNToInt(BNLowBits(leaf, SlhInner(kit)))]
+SlhMessage(kit, random, root, octets) ==
+  LET name == IF kit.size = 16 THEN "SHA-256" ELSE "SHA-512"
+      head == random \o kit.seed
+  IN IF kit.isSponge THEN SpongeOf("SHAKE256", head \o root \o octets, kit.digest) ELSE RsaMask(name, head \o DigestOf(name, head \o root \o octets), kit.digest)
+SlhWithContext(context, octets) == <<0, Len(context)>> \o context \o octets
+SlhTwigRoots(kit, choice, signature) ==
+  LET size == (kit.depth + 1) * kit.size
+      Root(i) == LET part == SlhSlice(signature, size, i)
+                     at == (i - 1) * 2 ^ kit.depth + choice.twigs[i]
+                     node == SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(0, choice.tree, 3, choice.pair, 0, at), SubSeq(part, 1, kit.size))
+                 IN SlhClimb(kit, 0, choice.tree, 3, choice.pair, at, 0, node, SubSeq(part, kit.size + 1, size))
+  IN SlhHash(kit.size, kit.isSponge, kit.seed, SlhPlace(0, choice.tree, 4, choice.pair, 0, 0), FoldLeftSeq([i \in 1..kit.trees |-> Root(i)]))
+SlhKey(name, seeds) ==
+  LET size == SlhRow(name).size
+      kit == SlhKit(name, SubSeq(seeds, 2 * size + 1, 3 * size), SubSeq(seeds, 1, size))
+  IN seeds \o SlhNode(kit, kit.layers - 1, <<>>, 0, SlhInner(kit))
+SlhSignatureSize(name) == LET kit == SlhKit(name, <<>>, <<>>) IN kit.size * (1 + kit.trees * (kit.depth + 1)) + kit.layers * SlhLayerSize(kit)
+SlhSign(name, key, context, octets, random) ==
+  LET size == SlhRow(name).size
+      kit == SlhKit(name, SubSeq(key, 2 * size + 1, 3 * size), SubSeq(key, 1, size))
+      message == SlhWithContext(context, octets)
+      other == SubSeq(key, size + 1, 2 * size)
+      mark == IF kit.isSponge THEN SpongeOf("SHAKE256", other \o random \o message, size) ELSE SubSeq(MacOf(IF size = 16 THEN "SHA-256" ELSE "SHA-512", other, random \o message), 1, size)
+      choice == SlhChoice(kit, SlhMessage(kit, mark, SubSeq(key, 3 * size + 1, 4 * size), message))
+      Part(i) == LET at == (i - 1) * 2 ^ kit.depth + choice.twigs[i]
+                 IN SlhTwigSecret(kit, choice.tree, choice.pair, at) \o FoldLeftSeq([j \in 1..kit.depth |-> SlhTwig(kit, choice.tree, choice.pair, SlhOther(at, j - 1), j - 1)])
+      twigs == FoldLeftSeq([i \in 1..kit.trees |-> Part(i)])
+  IN mark \o twigs \o SlhLayers(kit, 0, choice.tree, choice.pair, SlhTwigRoots(kit, choice, twigs))
+SlhVerify(name, public, context, octets, signature) ==
+  LET size == SlhRow(name).size
+      kit == SlhKit(name, SubSeq(public, 1, size), <<>>)
+      root == SubSeq(public, size + 1, 2 * size)
+      head == size * (1 + kit.trees * (kit.depth + 1))
+      choice == SlhChoice(kit, SlhMessage(kit, SubSeq(signature, 1, size), root, SlhWithContext(context, octets)))
+      node == SlhTwigRoots(kit, choice, SubSeq(signature, size + 1, head))
+  IN IF Len(signature) # SlhSignatureSize(name) THEN FALSE ELSE SlhLayersRoot(kit, 0, choice.tree, choice.pair, node, SubSeq(signature, head + 1, Len(signature))) = root
 LatticeShift(high, a, octet, prime) == (((high * 256) % prime) + ((a * octet) % prime)) % prime
 LatticeTimes(a, b, prime) ==
   IF prime = KemPrime THEN (a * b) % prime
@@ -76969,11 +77137,12 @@ BlakeMix(sums, words, count, isLast) ==
         IN BlakeTurn(state, ChaPlaces[at + 1], LAMBDA x, y, z : DigestSum(<<x, y, z>>), words[order[2 * at + 1]], words[order[2 * at + 2]])
       done == WebFold(Step, start, [i \in 1..96 |-> i])
   IN WebWhole([i \in 1..8 |-> WebWhole(DigestXor(DigestXor(sums[i], done[i]), done[i + 8]))])
-BlakeOf(octets, size) ==
+BlakeOf(octets, size) == BlakeFrom(octets, size, <<size, 0, 1, 1>> \o Repeat(0, 60))
+BlakeFrom(octets, size, asked) ==
   LET mixed == DigestWords(DigestStart, 4, 1, 4)
       count == IF octets = <<>> THEN 1 ELSE (Len(octets) + 127) \div 128
       filled == octets \o Repeat(0, 128 * count - Len(octets))
-      start == [mixed EXCEPT ![1] = WebWhole(DigestXor(@, <<0, 0, 257, size>>))]
+      start == [i \in 1..8 |-> WebWhole(DigestXor(mixed[i], SpongeLane(asked, 8 * i - 7)))]
       Step(sums, i) == BlakeMix(sums, [j \in 1..16 |-> SpongeLane(filled, 128 * (i - 1) + 8 * j - 7)], IF i = count THEN Len(octets) ELSE 128 * i, i = count)
   IN SubSeq(SpongeLanes(WebFold(Step, start, [i \in 1..count |-> i]), 64), 1, size)
 ArgonLow(number) == BigToLow(number, 4)
