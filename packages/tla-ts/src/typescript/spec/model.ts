@@ -917,6 +917,7 @@ const isReadingImportMeta = (node: ts.Node): boolean =>
 interface ModelOptions {
   library?: Library;
   isLowerable?: boolean;
+  isLoopNative?: boolean;
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number;
   system?: ProgramSystem;
@@ -2250,7 +2251,9 @@ const planModel = (
   const useViewSymmetry = canUseViewSymmetry && symmetric.length > 0;
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
-    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered, system);
+    lowered === undefined || useTlcSymmetry
+      ? undefined
+      : getNativeFunctions(file, lowered, system, { isLoopNative: options.isLoopNative ?? true });
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
     return definitions.has(term)
