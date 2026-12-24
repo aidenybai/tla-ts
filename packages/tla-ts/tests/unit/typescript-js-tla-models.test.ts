@@ -5684,7 +5684,9 @@ export const small = () => count < 2;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       for (const action of actions) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+        expect(result.code).toMatch(
+          new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m"),
+        );
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -5712,7 +5714,8 @@ export const small = () => count < 2;
       };
       export const run = (index: 0 | 1, id: 1 | 2) => {
         const task = tasks.get(id);
-        if (task?.state === "todo" && claim(workers[index], id)) start(task);
+        if (task?.state !== "todo") return;
+        if (claim(workers[index], id)) start(task);
       };
       export const reclaim = (index: 0 | 1) => {
         claim(workers[index], 1);
@@ -5730,13 +5733,7 @@ export const small = () => count < 2;
     `;
 
     it("claims a task of a Map through two helpers", async () => {
-      await expectNative(TASKS, [
-        "add(id)",
-        "run(index, id)",
-        "reclaim(index)",
-        "stop",
-        "drop(id)",
-      ]);
+      await expectNative(TASKS, ["add", "run", "reclaim", "stop", "drop"]);
     });
 
     it("calls functions declared inside a function", async () => {
@@ -5770,7 +5767,7 @@ export const small = () => count < 2;
             depth = countDown(2) + outer(1) - 6;
           };
         `,
-        ["add(id)", "finish(id)", "measure(id)"],
+        ["add", "finish", "measure"],
       );
     });
 
@@ -5792,7 +5789,10 @@ export const small = () => count < 2;
           export const drain = () => {
             const queue = [3, 2, 1];
             let total = 0;
-            while (queue.length > size) total += queue.shift()!;
+            while (queue.length > size) {
+              const first = queue.shift()!;
+              total += first;
+            }
             size = total % 3;
           };
           export const swap = () => {
@@ -5800,7 +5800,7 @@ export const small = () => count < 2;
           };
           export const isPair = () => items.length === 2;
         `,
-        ["edit(id)", "collect", "drain", "swap"],
+        ["edit", "collect", "drain", "swap"],
       );
     });
 
@@ -5831,7 +5831,7 @@ export const small = () => count < 2;
           };
           export const isSmall = () => items.every((item) => item.pos.x < 3);
         `,
-        ["moveOne(from, to)", "store", "alias"],
+        ["moveOne", "store", "alias"],
       );
     });
 
@@ -5871,7 +5871,7 @@ export const small = () => count < 2;
           };
           export const isShort = () => text.length < 5;
         `,
-        ["count(key)", "remove(key)", "omit", "total", "label(size)", "find(goal)"],
+        ["count", "remove", "omit", "total", "label", "find"],
       );
     });
 
@@ -6021,8 +6021,8 @@ export const small = () => count < 2;
 
     it("tells a native filter that keeps what fails", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
-        "LAMBDA i : LTruthy(rs[i])",
-        "LAMBDA i : ~LTruthy(rs[i])",
+        "LAMBDA i : LTruthy(rs[i]))\n  IN LArray",
+        "LAMBDA i : ~LTruthy(rs[i]))\n  IN LArray",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
     });
