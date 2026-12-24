@@ -1167,6 +1167,37 @@ ${Array.from(
       expect(result.stdout).not.toContain("No error has been found");
     });
 
+    describe("a module that exports only a factory", () => {
+      const getFactory = (limit: number) =>
+        `export function createCounter() {\n  let count = 0;\n  return {\n    add() {\n      if (count < 2) count += 1;\n      if (count === ${limit}) throw new Error("add " + count);\n    },\n    read: () => count,\n  };\n}\n`;
+      const model =
+        "const counter = createCounter();\nexport const add = () => {\n  counter.add();\n};\nexport const isSmall = () => counter.read() < 3;\n";
+
+      it("notes that no call reaches the factory's methods", () => {
+        const result = check("counter.ts", getFactory(2));
+        expect(getExit(result)).toEqual([0, ""]);
+        expect(result.stdout).toContain(
+          "tla-ts calls createCounter, but not the methods of what it returns: add, read\n",
+        );
+      });
+
+      it("passes where the file's own model calls the methods", () => {
+        const result = check("counter.ts", `${getFactory(3)}${model}`);
+        expect(getExit(result)).toEqual([0, ""]);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+        expect(result.stdout).not.toContain("but not the methods");
+      });
+
+      it("fails where a method that the model calls breaks its invariant", () => {
+        const result = check(
+          "counter.ts",
+          `${getFactory(3)}${model.replace("read() < 3", "read() < 2")}`,
+        );
+        expect(result.status).toBe(12);
+        expect(result.stdout).toContain("Invariant isSmall is violated.");
+      });
+    });
+
     it("checks a script that exports nothing as Node runs it", () => {
       const result = check(
         "script.ts",

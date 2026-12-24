@@ -1917,6 +1917,32 @@ ${HALF.replace("WRONG", "false")}`);
         );
       });
 
+      it("notes both the class and a factory that the file exports, and doesn't pass", () => {
+        const result = check(
+          `${COUNTER}export const createCell = () => {\n  let value = 0;\n  return { read: () => value };\n};\n`,
+        );
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(
+          result.stdout.match(
+            /tla-ts calls createCell, but not the methods of what it returns: read$/gm,
+          ),
+        ).toHaveLength(1);
+        expect(
+          result.stdout.match(
+            /tla-ts stopped the check of Counter at 1,\d{3} states: Counter\.increment makes count larger/g,
+          ),
+        ).toHaveLength(1);
+      });
+
+      it("prints no factory note for a function that returns the class", () => {
+        const result = check(`${COUNTER}export const createCounter = () => new Counter();\n`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toMatch(
+          /tla-ts stopped the check of Counter at 1,\d{3} states: Counter\.increment makes count larger/,
+        );
+        expect(result.stdout).not.toContain("but not the methods");
+      });
+
       it("exits with an error where the module exports nothing else", () => {
         const result = check(COUNTER);
         expect(result.status).toBe(75);

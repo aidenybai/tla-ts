@@ -1377,7 +1377,7 @@ const ${DRIVER.act} = () => {
   $tlaTsEvent = "";
 };`;
 
-const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
+export const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
   if (!ts.isBlock(body)) return [body];
   const returned: ts.Expression[] = [];
   const visit = (node: ts.Node): void => {
