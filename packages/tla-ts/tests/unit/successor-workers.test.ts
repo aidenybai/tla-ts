@@ -1,10 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { MessageChannel, Worker } from "node:worker_threads";
-import { describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
 import {
   addSeenFingerprint,
@@ -55,7 +57,7 @@ import {
   type WorkerUpdate,
   successorWorkerLauncher,
 } from "../../src/successor-workers";
-import { check } from "../../src/parallel";
+import { check, checkWithClock } from "../../src/parallel";
 import {
   getClaimWord,
   getControlLength,
@@ -79,6 +81,7 @@ import type { Environment } from "../../src/evaluate";
 import { type Definition, type Expression, getDefinitionExpressions } from "../../src/ast";
 import { forEachChild } from "../../src/instances";
 import { DIST_CLI } from "./cli-harness";
+import { runStepsInNode } from "./node-steps";
 import { TlaWithheldValueError } from "../../src/errors";
 import {
   CanonicalPage,
@@ -227,7 +230,15 @@ const createLocatedPage = () => {
   edges[EDGE_STARTS + 1] = first + 2;
   edges[first] = 12;
   edges[first + 1] = -8;
-  const located = [0, 1, getStep(source, "a"), 1, 2, getStep(source, "b"), getStep(inner, "x")];
+  const located = Int32Array.from([
+    0,
+    1,
+    getStep(source, "a"),
+    1,
+    2,
+    getStep(source, "b"),
+    getStep(inner, "x"),
+  ]);
   return new CanonicalPage(
     edges,
     [located, undefined],
@@ -656,7 +667,12 @@ const linkCode = (
       found.push(local);
     },
     print: () => {},
-    files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+    files: {
+      readFile: undefined,
+      writeFile: undefined,
+      appendFile: undefined,
+      makeDirectory: undefined,
+    },
   }).environment;
   return { environment, found, records };
 };
@@ -956,7 +972,12 @@ describe("a worker's program", () => {
           if (module === code) records.push(record());
         },
         print: () => {},
-        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+        files: {
+          readFile: undefined,
+          writeFile: undefined,
+          appendFile: undefined,
+          makeDirectory: undefined,
+        },
       });
       return { code, levels, records };
     };
@@ -1252,6 +1273,37 @@ describe("a check on several workers", () => {
     );
   });
 
+  describe("reads the closures that a step keeps of an earlier state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+    it("and reports the states that one worker does", () => {
+      const one = checkWorkers("closures.ts", ["-workers", "1"]);
+      const several = checkWorkers("closures.ts", ["-workers", "2"]);
+      expect([several.status, getShown(several.stdout)]).toEqual([0, getShown(one.stdout)]);
+    });
+
+    it("and reports the violation that Node reaches by the same steps", () => {
+      const file = join(directory, "corner.ts");
+      writeFileSync(
+        file,
+        `${readFileSync(join(WORKERS, "closures.ts"), "utf8")}
+export const isBelowCorner = () => x + y < 2 * size;
+`,
+      );
+      const one = checkWorkers(file, ["-workers", "1"]);
+      const several = checkWorkers(file, ["-workers", "2"]);
+      expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+      expect(several.stdout).toContain("Error: Invariant isBelowCorner is violated.");
+      const steps = [...several.stdout.matchAll(/^State \d+: <(right|up)\b/gm)];
+      const results = runStepsInNode(
+        file,
+        steps.map((step) => step[1]),
+      );
+      expect(results.at(-1)).toEqual({ isShort: true, isBelowCorner: false });
+    });
+  });
+
   it("start once a state waits behind the one the search expands, however many there are", () => {
     const one = checkWorkers("grid.ts", ["-workers", "1"]);
     const several = checkWorkers("grid.ts", ["-workers", "8"], { NODE_DEBUG: "worker" });
@@ -1273,6 +1325,19 @@ describe("a check on several workers", () => {
       getShown(checked.stdout).find((line) => line.includes("distinct states found")),
       checked.stderr.match(/created Worker/g)?.length ?? 0,
     ]).toEqual([0, "1 states generated, 1 distinct states found, 0 states left on queue.", 1]);
+  });
+
+  it.each([
+    ["starts several workers on a model without a note", "grid.ts", 2, false],
+    ["notes that a service has one worker", "service", 1, true],
+  ])("%s", (_title, file, threads, isNoted) => {
+    const stderr = checkWorkers(file, ["-workers", "4"], { NODE_DEBUG: "worker" }).stderr;
+    expect([
+      stderr.match(/created Worker/g)?.length ?? 0,
+      stderr.includes(
+        "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
+      ),
+    ]).toEqual([threads, isNoted]);
   });
 
   it("all start when the check launches them, before a worker has paid for its states", async () => {
@@ -1363,7 +1428,48 @@ describe("a check on several workers", () => {
     });
   });
 
-  it("is the default only for a large program, whose workers start before its search ends", () => {
+  it.each([
+    ["never start by default where the search ends in less time than its spec took to load", 4, 0],
+    ["start by default once the search has run for as long as its spec took to load", 400, 1],
+  ])("%s", async (_title, last, launches) => {
+    let launchCount = 0;
+    let now = 0;
+    const result = await checkWithClock(
+      {
+        source: `---- MODULE Counters ----
+EXTENDS Integers, TLC
+VARIABLES x, y
+ASSUME PrintT("loading")
+Init == x = 0 /\\ y = 0
+Next == \\/ x < ${last} /\\ x' = x + 1 /\\ y' = y
+        \\/ y < 1 /\\ y' = y + 1 /\\ x' = x
+====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onPrint: () => {
+          now += 1000;
+        },
+        getWorkerProgram: encodeWorkerModules([]),
+        maxSetSize: INTERPRETED_SET_SIZE,
+        workers: 2,
+        shouldDeferWorkers: true,
+        successorWorkers: {
+          launch: () => {
+            launchCount++;
+            return undefined;
+          },
+          encodeValues: successorWorkerLauncher.encodeValues,
+        },
+      },
+      { now: () => (now += 10) },
+    );
+    expect([result.status, result.distinctStates, launchCount]).toEqual([
+      "success",
+      2 * (last + 1),
+      launches,
+    ]);
+  });
+
+  it("is the default only for a large program", () => {
     expect(checkWorkers("grid.ts", []).stdout).toContain(" with 1 worker on ");
   });
 });

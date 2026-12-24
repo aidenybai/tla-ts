@@ -64,6 +64,7 @@ export const TLAPM_COMMAND = defineCommand("tla tlapm {options} <Module.tla|glob
   { flag: "--printallobs" },
   { flag: "--threads <num>" },
   { flag: "--version" },
+  { flag: "--config" },
   { flag: "-I <directory>", isRepeatable: true },
   { flag: "-k" },
   { flag: "--noproving" },
@@ -82,7 +83,7 @@ export const TLAPM_COMMAND = defineCommand("tla tlapm {options} <Module.tla|glob
 ]);
 
 export const USAGE = [
-  "Usage: tla <Spec.tla|Spec.cfg|spec.ts|spec.js|glob>... [-config <Spec.cfg>] [-checkDeadlock] [-continue] [-deadlock] [-dump [<format>] <file>] [-fp <num>] [-frame] [-github] [-lncheck <final|default|off>] [-maxSetSize <num>] [-metadir <directory>] [-nowarning] [-seed <num>] [-strictThrows] [-terse] [-tool] [-view] [-workers <count|auto>]",
+  "Usage: tla <Spec.tla|Spec.cfg|spec.ts|spec.js|glob>... [-config <Spec.cfg>] [-calls <num>] [-checkDeadlock] [-continue] [-deadlock] [-dump [<format>] <file>] [-fp <num>] [-frame] [-github] [-lncheck <final|default|off>] [-maxSetSize <num>] [-metadir <directory>] [-nowarning] [-seed <num>] [-strictThrows] [-terse] [-tool] [-view] [-workers <count|auto>]",
   `       ${TLAPM_COMMAND.usage}`,
   "       tla [<JVM option>]... tlc2.TLC <TLC option>... <Spec>",
   "       (-cp tla2tools.jar or -Dtla-ts.tlc=1.7.4 picks the TLC to reproduce)",

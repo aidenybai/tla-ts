@@ -2,6 +2,8 @@ import { bugPoints, previews } from "virtual:bug-map";
 import { clamp } from "./sandbox-figure";
 import type { BugPreview } from "./site-data";
 
+export type Place = [across: number, down: number, depth: number];
+
 export interface Rotation {
   yaw: number;
   pitch: number;
@@ -14,16 +16,62 @@ export interface BugMarker {
   depth: number;
 }
 
+interface Position {
+  horizontal: number;
+  vertical: number;
+  depth: number;
+}
+
 const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
-const ROLL = Math.PI / 6;
-const positions = bugPoints.map((point) => {
-  const horizontal = (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / RADIUS;
-  const vertical = (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / RADIUS;
-  return {
-    horizontal,
-    vertical,
+const MAX_FEATURED = 7;
+const MIN_SPACING = 0.35;
+const MAX_LINK = 0.28;
+const LABEL_GAP_PX = 10;
+const ACTIVE_GAP_PX = 18;
+export const DRIFT_RADIANS = 0.38;
+
+const getSpan = (values: number[]) => Math.max(...values) - Math.min(...values);
+const getMiddle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+
+const turnPoints = (roll: number) =>
+  bugPoints.map((point) => ({
+    horizontal: (point[2] * Math.cos(roll) - point[1] * Math.sin(roll)) / RADIUS,
+    vertical: (point[1] * Math.cos(roll) + point[2] * Math.sin(roll)) / RADIUS,
     depth: -point[0] / RADIUS,
-  };
+  }));
+
+// The points move whenever bugs are added, so this finds the turn that lays the map widest.
+const offCenter = Array.from({ length: 36 }, (_turn, index) => turnPoints((index * Math.PI) / 36))
+  .map((points) => ({
+    points,
+    shape:
+      getSpan(points.map((point) => point.horizontal)) /
+      getSpan(points.map((point) => point.vertical)),
+  }))
+  .reduce((widest, turned) => (turned.shape > widest.shape ? turned : widest)).points;
+
+const middle = {
+  horizontal: getMiddle(offCenter.map((position) => position.horizontal)),
+  vertical: getMiddle(offCenter.map((position) => position.vertical)),
+  depth: getMiddle(offCenter.map((position) => position.depth)),
+};
+const positions = offCenter.map((position) => ({
+  horizontal: position.horizontal - middle.horizontal,
+  vertical: position.vertical - middle.vertical,
+  depth: position.depth - middle.depth,
+}));
+
+const getDistance = (first: number, second: number) =>
+  Math.hypot(
+    positions[first].horizontal - positions[second].horizontal,
+    positions[first].vertical - positions[second].vertical,
+    positions[first].depth - positions[second].depth,
+  );
+
+export const edges = bugPoints.flatMap((point, index) => {
+  const nearest = point[3];
+  const isRepeated = nearest < index && bugPoints[nearest][3] === index;
+  return isRepeated || getDistance(index, nearest) > MAX_LINK ? [] : [{ from: index, to: nearest }];
 });
 
 export const createBugScene = (matches: BugPreview[] = previews) => {
@@ -31,140 +79,131 @@ export const createBugScene = (matches: BugPreview[] = previews) => {
   const points = previews.map((bug, index) => ({ bug, index, left: 0, top: 0, depth: 0 }));
   const shown = points.filter((point) => slugs.has(point.bug.slug));
   const markers = new Map(shown.map((point) => [point.bug, point]));
-  const edges: [BugMarker, BugMarker][] = [];
-  for (let index = 0; index < bugPoints.length; index++) {
-    const nearest = bugPoints[index][3];
-    if (nearest < index && bugPoints[nearest][3] === index) continue;
-    if (markers.has(points[index].bug) && markers.has(points[nearest].bug))
-      edges.push([points[index], points[nearest]]);
-  }
-  return { points, shown, markers, edges };
+  return { points, shown, markers };
 };
 
-const projectBugs = (scene: Scene, width: number, height: number) => {
-  const view = scene.rotation;
-  const cosine = Math.cos(view.yaw);
-  const sine = Math.sin(view.yaw);
-  const tilt = Math.sin(view.pitch);
-  const level = Math.cos(view.pitch);
-  let span = 0.8;
-  let rise = 0.56;
-  const points = scene.plot.points;
-  for (let index = 0; index < positions.length; index++) {
-    const position = positions[index];
-    const distance = position.depth * cosine - position.horizontal * sine;
-    const depth = position.vertical * tilt + distance * level;
-    const perspective = 1 / (1 - depth * 0.38);
-    const left = (position.horizontal * cosine + position.depth * sine) * perspective;
-    const top = (position.vertical * level - distance * tilt) * perspective;
-    span = Math.max(span, Math.abs(left));
-    rise = Math.max(rise, Math.abs(top));
-    const point = points[index];
-    point.left = left;
-    point.top = top;
-    point.depth = depth;
+export type BugScene = ReturnType<typeof createBugScene>;
+
+export const getFeaturedBugs = (plot: BugScene): BugPreview[] => {
+  const featured: BugScene["shown"] = [];
+  const candidates = plot.shown
+    .filter((point) => point.bug.logo)
+    .sort((first, second) => second.bug.stars - first.bug.stars);
+  for (const point of candidates) {
+    if (featured.length === MAX_FEATURED) break;
+    const isCrowded = featured.some(
+      (other) =>
+        other.bug.project === point.bug.project ||
+        getDistance(other.index, point.index) < MIN_SPACING,
+    );
+    if (!isCrowded) featured.push(point);
   }
-  const scale = Math.min((width / 2 - 22) / span, (height / 2 - 46) / rise);
-  const focus = scene.selected && scene.plot.markers.get(scene.selected);
-  const shift = Math.max(0, scene.zoom - 1) * scale;
-  const centerX = width / 2 - (focus?.left ?? 0) * shift;
-  const centerY = height / 2 - (focus?.top ?? 0) * shift;
-  for (const point of points) {
-    point.left = centerX + point.left * scale * scene.zoom;
-    point.top = centerY + point.top * scale * scene.zoom;
-  }
+  return featured.map((point) => point.bug);
 };
 
-const drawMarker = (context: CanvasRenderingContext2D, point: BugMarker, size: number) => {
-  context.fillRect(Math.round(point.left - size / 2), Math.round(point.top - size / 2), size, size);
+const project = (position: Position, rotation: Rotation) => {
+  const cosine = Math.cos(rotation.yaw);
+  const sine = Math.sin(rotation.yaw);
+  const tilt = Math.sin(rotation.pitch);
+  const level = Math.cos(rotation.pitch);
+  const distance = position.depth * cosine - position.horizontal * sine;
+  const depth = position.vertical * tilt + distance * level;
+  const perspective = 1 / (1 - depth * 0.5);
+  return {
+    across: (position.horizontal * cosine + position.depth * sine) * perspective,
+    down: (position.vertical * level - distance * tilt) * perspective,
+    depth,
+  };
 };
 
-interface Scene {
-  canvas: HTMLCanvasElement;
+const createLayout = (laid: Position[]) => {
+  const drifted = [-DRIFT_RADIANS, 0, DRIFT_RADIANS].flatMap((yaw) =>
+    laid.map((position) => project(position, { yaw, pitch: 0 })),
+  );
+  return {
+    positions: laid,
+    places: laid.map((position): Place => [position.horizontal, position.vertical, position.depth]),
+    reach: {
+      across: Math.max(...drifted.map((spot) => Math.abs(spot.across))),
+      down: Math.max(...drifted.map((spot) => Math.abs(spot.down))),
+    },
+  };
+};
+
+export type BugLayout = ReturnType<typeof createLayout>;
+
+export const WIDE_LAYOUT = createLayout(positions);
+export const TALL_LAYOUT = createLayout(
+  positions.map((position) => ({
+    horizontal: -position.vertical,
+    vertical: position.horizontal,
+    depth: position.depth,
+  })),
+);
+
+interface View {
+  layout: BugLayout;
+  width: number;
+  height: number;
   rotation: Rotation;
-  zoom: number;
-  plot: ReturnType<typeof createBugScene>;
-  selected: BugPreview | undefined;
-  hovered: BugPreview | undefined;
-  labels: Map<BugPreview, HTMLButtonElement>;
 }
 
-export const drawBugMap = (scene: Scene): BugMarker[] => {
-  const canvas = scene.canvas;
-  const context = canvas.getContext("2d");
-  if (!context) return [];
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  const ratio = window.devicePixelRatio;
-  if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
-  if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  context.clearRect(0, 0, width, height);
-  const style = getComputedStyle(canvas);
-  const ink = style.getPropertyValue("--foreground");
-  const accent = style.getPropertyValue("--destructive");
-  const paper = style.getPropertyValue("--card");
-  projectBugs(scene, width, height);
-  const shown = scene.plot.shown;
-  const active = scene.selected ?? scene.hovered;
-  const focus = active && scene.plot.markers.get(active);
-  context.strokeStyle = ink;
-  context.lineWidth = 1;
-  for (const [point, other] of scene.plot.edges) {
-    const length = Math.hypot(point.left - other.left, point.top - other.top);
-    context.globalAlpha = (active ? 0.055 : 0.19) / (1 + length / 80);
-    context.beginPath();
-    context.moveTo(point.left, point.top);
-    context.lineTo(other.left, other.top);
-    context.stroke();
+export const projectBugs = (points: BugMarker[], view: View) => {
+  const reach = view.layout.reach;
+  const scale = Math.min((view.width * 0.43) / reach.across, (view.height * 0.48) / reach.down);
+  const top = view.height * 0.5;
+  const spots = view.layout.positions.map((position) => project(position, view.rotation));
+  const across = spots.map((spot) => spot.across);
+  // The map is lopsided, so the middle of what shows moves as it turns.
+  const left = view.width / 2 - ((Math.min(...across) + Math.max(...across)) / 2) * scale;
+  for (const [index, spot] of spots.entries()) {
+    const point = points[index];
+    point.left = left + spot.across * scale;
+    point.top = top + spot.down * scale;
+    point.depth = spot.depth;
   }
-  context.fillStyle = ink;
-  const scale = Math.min(1, width / 500) * Math.sqrt(scene.zoom);
-  shown.sort((first, second) => first.depth - second.depth || first.index - second.index);
-  for (const point of shown) {
-    context.globalAlpha = (active ? 0.3 : 1) * Math.min(1, 0.57 + point.depth * 0.54);
-    drawMarker(context, point, (4.2 + 2.7 * point.depth) * scale);
-  }
-  context.globalAlpha = 1;
-  if (focus) {
-    context.fillStyle = paper;
-    drawMarker(context, focus, 12);
-    context.fillStyle = accent;
-    drawMarker(context, focus, 8);
-  }
+  return { scale, top, left };
+};
 
+interface Labels {
+  plot: BugScene;
+  featured: BugPreview[];
+  hovered: BugPreview | undefined;
+  labels: Map<BugPreview, HTMLAnchorElement>;
+  width: number;
+  height: number;
+}
+
+export const placeLabels = (scene: Labels) => {
   const placed: { left: number; top: number }[] = [];
-  for (const [bug, label] of scene.labels) {
-    const point = scene.plot.markers.get(bug);
-    if (!point) continue;
-    const inset = scene.selected ? 96 : 70;
-    const left = clamp(point.left + (point.left - width / 2) * 0.28, inset, width - inset);
-    const top = point.top < height / 2 ? 22 : height - 22;
-    const isHidden =
-      point.left < 0 ||
-      point.left > width ||
-      point.top < 0 ||
-      point.top > height ||
-      placed.some((other) => other.top === top && Math.abs(other.left - left) < 136);
-    if (label.hidden !== isHidden) label.hidden = isHidden;
-    if (isHidden) continue;
-    placed.push({ left, top });
-    label.style.transform = `translate(${left}px, ${top}px) translate(-50%, -50%)`;
-    const isDimmed = active && active !== bug;
-    label.style.opacity = isDimmed ? "0.8" : "1";
-    context.strokeStyle = active && !isDimmed ? accent : ink;
-    context.globalAlpha = isDimmed ? 0.15 : 0.55;
-    context.beginPath();
-    context.moveTo(left, top);
-    context.lineTo(point.left, point.top);
-    context.stroke();
-    if (point !== focus) {
-      context.globalAlpha = isDimmed ? 0.25 : 1;
-      context.fillStyle = paper;
-      drawMarker(context, point, 10);
-      context.fillStyle = accent;
-      drawMarker(context, point, 6);
-    }
+  const focus = scene.hovered && scene.plot.markers.get(scene.hovered);
+  const labeled = [...scene.labels.keys()]
+    .flatMap((bug) => scene.plot.markers.get(bug) ?? [])
+    .sort(
+      (first, second) =>
+        Number(second === focus) - Number(first === focus) || second.depth - first.depth,
+    );
+  for (const point of labeled) {
+    const isActive = point === focus;
+    const isFeatured = scene.featured.includes(point.bug);
+    const label = scene.labels.get(point.bug);
+    if (!label) continue;
+    const inset = isActive ? 138 : 70;
+    const left = clamp(point.left, inset, scene.width - inset);
+    const gap = isActive ? ACTIVE_GAP_PX : LABEL_GAP_PX;
+    const top = point.top + (isFeatured ? gap : -gap);
+    const isVisible =
+      isActive ||
+      (point.left > 0 &&
+        point.left < scene.width &&
+        point.top > 0 &&
+        point.top < scene.height * 0.9 &&
+        placed.every(
+          (other) => Math.abs(other.top - top) > 30 || Math.abs(other.left - left) > 116,
+        ));
+    if (isVisible) placed.push({ left, top });
+    label.style.transform = `translate(${left}px, ${top}px) translate(-50%, ${isFeatured ? 0 : -100}%)`;
+    label.style.opacity = isVisible ? (isActive ? "1" : `${0.825 + point.depth * 0.175}`) : "0";
+    label.style.pointerEvents = isVisible ? "auto" : "none";
   }
-  return shown;
 };

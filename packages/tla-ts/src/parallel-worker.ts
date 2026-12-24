@@ -16,7 +16,7 @@ import {
   type WorkerMessage,
 } from "./parallel";
 import { createCheckEnvironment, createSearch } from "./search";
-import { getSuccessors, type Successor } from "./successors";
+import { forEachSuccessor, type Successor } from "./successors";
 import { OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import { createCanonicalizer, getUnorderedString, type Value } from "./values";
@@ -29,8 +29,9 @@ interface Expansion {
   states: Value[][];
   origin: number;
   end: number;
-  successors: Successor[] | undefined;
-  index: number;
+  handled: number;
+  isHandling: boolean;
+  stop: "paused" | "violated" | undefined;
   added: number;
   generated: number;
   outDegrees: number[];
@@ -116,49 +117,71 @@ const runWorker = (
     Atomics.store(requests, workerSlot, 0);
   };
 
+  const acceptSuccessor = (expansion: Expansion, state: Value[], successor: Value[]) => {
+    if (search.findViolatedActionProperty(state, successor)) return false;
+    if (!search.satisfiesActionConstraints(state, successor)) {
+      // TLC checks the invariants of every successor it has not seen, even outside the model.
+      return !search.findViolatedInvariant(successor, state);
+    }
+    if (generatedStates) {
+      writeStateFingerprint(successor, fingerprint);
+      if (!generatedStates.insert(fingerprint[0], fingerprint[1])) return true;
+    }
+    if (isCanonicalizedFirst) expansion.canonicalize(successor);
+    const fingerprintState = search.getFingerprintState(successor);
+    writeStateFingerprint(fingerprintState, fingerprint);
+    if (!insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1], usedBatch)) {
+      return true;
+    }
+    if (!isCanonicalizedFirst) expansion.canonicalize(successor);
+    if (search.findViolatedInvariant(successor, state)) return false;
+    if (!search.satisfiesConstraints(successor, state)) return true;
+    expansion.next.push(successor);
+    expansion.fingerprintStates.push(fingerprintState);
+    expansion.added++;
+    return true;
+  };
+
   const expand = (expansion: Expansion) => {
+    let state: Value[];
+    let position = 0;
+    const onSuccessor = (successor: Successor) => {
+      if (position++ < expansion.handled) return false;
+      if (isSharedFingerprintsFull(sharedFingerprints, usedBatch.count)) {
+        expansion.stop = "paused";
+        return true;
+      }
+      expansion.isHandling = true;
+      const isAccepted = acceptSuccessor(expansion, state, successor.state);
+      expansion.isHandling = false;
+      expansion.handled++;
+      if (!isAccepted) expansion.stop = "violated";
+      return !isAccepted;
+    };
     for (; expansion.origin < expansion.end; expansion.origin++) {
-      const state = expansion.states[expansion.origin];
-      if (!expansion.successors) {
-        if (performance.now() >= expansion.breakAt) return "break";
-        if (Atomics.load(requests, workerSlot) > 0) answerRequest(expansion, 0);
-        Atomics.store(remaining, workerSlot, expansion.end - expansion.origin - 1);
-        expansion.successors = getSuccessors(nextAction, state, environment, search.spec.scope);
-        expansion.generated += expansion.successors.length;
-        if (expansion.successors.length === 0 && start.config.checkDeadlock) return undefined;
+      if (performance.now() >= expansion.breakAt) return "break";
+      if (Atomics.load(requests, workerSlot) > 0) answerRequest(expansion, 0);
+      Atomics.store(remaining, workerSlot, expansion.end - expansion.origin - 1);
+      state = expansion.states[expansion.origin];
+      position = 0;
+      const generated = forEachSuccessor(
+        nextAction,
+        state,
+        environment,
+        onSuccessor,
+        search.spec.scope,
+      );
+      if (expansion.stop === "paused") {
+        expansion.stop = undefined;
+        // TLC's TLCStateRandom reseeds when it draws for another state object, so the copy draws the same values again.
+        expansion.states[expansion.origin] = [...state];
+        return "paused";
       }
-      const successors = expansion.successors;
-      for (; expansion.index < successors.length; expansion.index++) {
-        if (isSharedFingerprintsFull(sharedFingerprints, usedBatch.count)) return "paused";
-        const successor = successors[expansion.index];
-        if (search.findViolatedActionProperty(state, successor.state)) return undefined;
-        if (!search.satisfiesActionConstraints(state, successor.state)) {
-          // TLC checks the invariants of every successor it has not seen, even outside the model.
-          if (search.findViolatedInvariant(successor.state, state)) return undefined;
-          continue;
-        }
-        if (generatedStates) {
-          writeStateFingerprint(successor.state, fingerprint);
-          if (!generatedStates.insert(fingerprint[0], fingerprint[1])) continue;
-        }
-        if (isCanonicalizedFirst) expansion.canonicalize(successor.state);
-        const fingerprintState = search.getFingerprintState(successor.state);
-        writeStateFingerprint(fingerprintState, fingerprint);
-        if (
-          !insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1], usedBatch)
-        ) {
-          continue;
-        }
-        if (!isCanonicalizedFirst) expansion.canonicalize(successor.state);
-        if (search.findViolatedInvariant(successor.state, state)) return undefined;
-        if (!search.satisfiesConstraints(successor.state, state)) continue;
-        expansion.next.push(successor.state);
-        expansion.fingerprintStates.push(fingerprintState);
-        expansion.added++;
-      }
+      if (expansion.stop === "violated" || (generated === 0 && start.config.checkDeadlock))
+        return undefined;
+      expansion.generated += generated;
       expansion.outDegrees[Math.min(expansion.added, OUT_DEGREE_BUCKETS - 1)]++;
-      expansion.successors = undefined;
-      expansion.index = 0;
+      expansion.handled = 0;
       expansion.added = 0;
     }
     return "done";
@@ -212,8 +235,9 @@ const runWorker = (
       states: frontier,
       origin: 0,
       end: frontier.length,
-      successors: undefined,
-      index: 0,
+      handled: 0,
+      isHandling: false,
+      stop: undefined,
       added: 0,
       generated: 0,
       outDegrees: Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0),
@@ -223,7 +247,7 @@ const runWorker = (
       canonicalize: createCanonicalizer(),
     };
     environment.runtime.getCurrentState = () => {
-      if (expansion.successors !== undefined) isDrawnAfterNext = true;
+      if (expansion.isHandling) isDrawnAfterNext = true;
       return expansion.states[expansion.origin];
     };
     for (;;) {

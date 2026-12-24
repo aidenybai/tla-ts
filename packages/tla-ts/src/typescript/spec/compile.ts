@@ -20,6 +20,7 @@ import {
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
+import { getManifestPath, pathToFileURL } from "../../paths";
 import { findTimerValue } from "../context";
 import { getCompiledText, getRunProgram, getRunSourceFile, parseFile } from "../program";
 import {
@@ -27,7 +28,7 @@ import {
   getModuleFormat,
   getStaticModuleFormat,
   getTypelessManifest,
-  getTypeModuleManifest,
+  getTypeModuleManifests,
   hasModuleSyntax,
   isLinkedSyncEntry,
   isTypelessModule,
@@ -48,6 +49,7 @@ import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./p
 import { type HostRealm, isBuiltinModule } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
+import { defineHostTimeZone } from "./time-zone-code";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -176,11 +178,6 @@ const {
 const SK = ts.SyntaxKind;
 const NF = ts.NodeFlags;
 const forEachChild = ts.forEachChild;
-
-// The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
-const pathToFileURL = (path: string) =>
-  globalThis.process?.getBuiltinModule?.("node:url").pathToFileURL(path) ??
-  new URL(path, "file:///");
 
 export interface JsTlaEntryCacheInfo {
   readonly programImageKey: string;
@@ -4493,6 +4490,13 @@ const transpileFile = (
     { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
+const createPlaceholderFile = () =>
+  ts.factory.createSourceFile(
+    [],
+    ts.factory.createToken(ts.SyntaxKind.EndOfFileToken),
+    ts.NodeFlags.None,
+  );
+
 const MAX_PREPARED_SOURCE_FILES = 256;
 const preparedSourceFileCache = new Map<string, ts.SourceFile>();
 
@@ -4675,16 +4679,13 @@ const loadFiles = (
     globalTextHashCache.set(path, { text, hash: hashed });
     return hashed;
   };
-  const dirFormatCache = new Map<string, "commonjs" | "module" | undefined>();
-  const getCachedStaticModuleFormat = (path: string): "commonjs" | "module" | undefined => {
-    if (path.endsWith(".mjs") || path.endsWith(".mts")) return "module";
-    if (path.endsWith(".cjs") || path.endsWith(".cts")) return "commonjs";
-    const slash = path.lastIndexOf("/");
-    const dir = slash === -1 ? "" : path.slice(0, slash);
-    if (dirFormatCache.has(dir)) return dirFormatCache.get(dir);
-    const fmt = getStaticModuleFormat(path, system);
-    dirFormatCache.set(dir, fmt);
-    return fmt;
+  const staticFormats = new Map<string, "commonjs" | "module" | undefined>();
+  const getKnownStaticFormat = (path: string): "commonjs" | "module" | undefined => {
+    const key = `${path.slice(0, path.lastIndexOf("/") + 1)}*${/\.[^./]*$/.exec(path)?.[0] ?? ""}`;
+    if (staticFormats.has(key)) return staticFormats.get(key);
+    const format = getStaticModuleFormat(path, system);
+    staticFormats.set(key, format);
+    return format;
   };
   const typelessManifestCache = new Map<string, string | undefined>();
   const getCachedTypelessManifest = (target: string, targetText: string): string | undefined => {
@@ -4724,7 +4725,7 @@ const loadFiles = (
     const known = moduleSyntaxCache.get(path);
     if (known !== undefined) return known;
     if (unitsEnabled && path !== fileName) {
-      const hint = getStaticModuleFormat(path, system) ?? "auto";
+      const hint = getKnownStaticFormat(path) ?? "auto";
       const meta = getValidMeta(path, text, hint);
       if (meta !== undefined) return meta.hasModuleSyntax;
     }
@@ -4736,7 +4737,7 @@ const loadFiles = (
     if (host.isTest262Host === true) return "module";
     const known = kindCache.get(path);
     if (known !== undefined) return known;
-    const staticFormat = getStaticModuleFormat(path, system);
+    const staticFormat = getKnownStaticFormat(path);
     if (staticFormat !== undefined) {
       kindCache.set(path, staticFormat);
       return staticFormat;
@@ -4868,6 +4869,7 @@ const loadFiles = (
     compiledTexts.set(path, text);
     return text;
   };
+  const entryText = host.isCompiled === true ? source : getCompiledText(entry, source, system);
   const facades = new Map<string, string>();
   const hasCandidates = (host.candidates ?? []).length > 0;
   interface PendingFileMeta {
@@ -4900,9 +4902,7 @@ const loadFiles = (
             : original !== undefined
               ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
               : path === entry
-                ? host.isCompiled === true
-                  ? source
-                  : getCompiledText(path, source, system)
+                ? entryText
                 : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     let rawTextHash: string | undefined;
@@ -4915,7 +4915,7 @@ const loadFiles = (
             ? "module"
             : host.isTest262Host === true
               ? "module"
-              : (getCachedStaticModuleFormat(path) ?? "auto");
+              : (getKnownStaticFormat(path) ?? "auto");
       rawTextHash = getRawTextHash(path, text);
       metaKey = computeFileMetaKey(formatHint, path, rawTextHash, nodeEnv);
       const cachedMeta = getValidMeta(path, text, formatHint);
@@ -4960,7 +4960,7 @@ const loadFiles = (
   };
   // Node warns once for each package.json, where it first reads a module of it.
   const entryManifest = system.fileExists(entry)
-    ? getTypelessManifest(entry, source, system)
+    ? getTypelessManifest(entry, entryText, system)
     : undefined;
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
     const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
@@ -4981,7 +4981,7 @@ const loadFiles = (
     const path = file.path;
     if (file.kind === "json") {
       files.push({
-        sourceFile: ts.createSourceFile(path, "", ts.ScriptTarget.ESNext),
+        sourceFile: createPlaceholderFile(),
         path,
         kind: "json",
         targets: new Map(),
@@ -5166,7 +5166,7 @@ const loadFiles = (
           return parsedSourceFile;
         };
         files.push({
-          sourceFile: ts.createSourceFile(path, "", ts.ScriptTarget.ESNext),
+          sourceFile: createPlaceholderFile(),
           path,
           kind,
           targets,
@@ -5617,7 +5617,7 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
     ? "Empty"
     : getUnitsOf(
         file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-          ? system.resolvePath(file.path)
+          ? system.getNativePath(system.resolvePath(file.path))
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
@@ -5980,16 +5980,16 @@ const computeProgramImageKey = (
           optional: [...model.domTables.optional],
           initials: model.domTables.initials,
         }),
-    getHostProcessKey(files, system.resolvePath(fileName), system),
+    getHostProcessKey(files, system.getNativePath(system.resolvePath(fileName)), system),
     JSON.stringify(system.getNavigator() ?? null),
     system.getEnvironmentVariable("NODE_ENV") ?? "",
     String(files.length),
   ];
+  const manifests = getTypeModuleManifests(files, system);
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     const resolved = system.resolvePath(file.path);
     const textHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
-    const manifest = file.kind === "module" ? (getTypeModuleManifest(file.path, system) ?? "") : "";
     parts.push(
       file.path,
       resolved,
@@ -6001,7 +6001,7 @@ const computeProgramImageKey = (
       file.json ?? "",
       file.isRejected === true ? "1" : "0",
       String(file.facade ?? -1),
-      manifest,
+      manifests[i] ?? "",
       getHostFileLocation(file, system),
       JSON.stringify(
         [...file.targets.entries()].toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
@@ -6021,6 +6021,28 @@ const computeProgramImageKey = (
     );
   }
   return hashString(parts.join("\0"));
+};
+
+const runtimeAllGlobalsCache = new WeakMap<JsTlaRuntime, Set<string>>();
+const prefixFileByTextIdCache = new Map<
+  string,
+  {
+    readonly prefixDefCount: number;
+    readonly prefixTextCount: number;
+    readonly fileByTextId: Int32Array;
+    readonly fallback: Map<string, number> | undefined;
+  }
+>();
+
+const getRuntimeAllGlobals = (runtime: JsTlaRuntime): Set<string> => {
+  let cached = runtimeAllGlobalsCache.get(runtime);
+  if (cached === undefined) {
+    cached = new Set(runtime.globals);
+    for (const global of runtime.realm.scriptGlobals) cached.add(global.name);
+    for (const global of runtime.realm.moduleGlobals) cached.add(global.name);
+    runtimeAllGlobalsCache.set(runtime, cached);
+  }
+  return cached;
 };
 
 export const compileToJsTla = (
@@ -6132,7 +6154,7 @@ export const compileToJsTla = (
           }
           if (envMatches) {
             const hasProc = hasProcessWordInFiles(loaded);
-            const resolvedEntry = system.resolvePath(fileName);
+            const resolvedEntry = system.getNativePath(system.resolvePath(fileName));
             const host = hasProc ? system.getProcess() : undefined;
             const nextParts = patchProgramHostProcess(found.parts, host, resolvedEntry);
             cachedImage =
@@ -6176,18 +6198,16 @@ export const compileToJsTla = (
         }
       }
     }
+    const internalKeys = new Set(runtime.internalKeys);
+    for (let i = 0; i < model.entries.length; i++) internalKeys.add(model.entries[i]);
     const specialized = specialize(
       activeFiles,
       moduleKeys,
       getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
-      new Set([...runtime.internalKeys, ...model.entries]),
+      internalKeys,
       getTrackedEnv,
-      new Set([
-        ...runtime.globals,
-        ...runtime.realm.scriptGlobals.map((global) => global.name),
-        ...runtime.realm.moduleGlobals.map((global) => global.name),
-      ]),
-      { hasFrameLocals: !isRunningAgents },
+      getRuntimeAllGlobals(runtime),
+      { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
     );
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
@@ -6268,12 +6288,28 @@ export const compileToJsTla = (
   const files = compiled.files;
   const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
-  const words = new Set([...program.words, ...model.entries]);
+  let hasMissingEntry = false;
+  for (let i = 0; i < model.entries.length; i++) {
+    if (!program.words.has(model.entries[i])) {
+      hasMissingEntry = true;
+      break;
+    }
+  }
+  const words: ReadonlySet<string> = hasMissingEntry
+    ? (() => {
+        const next = new Set(program.words);
+        for (let i = 0; i < model.entries.length; i++) next.add(model.entries[i]);
+        return next;
+      })()
+    : program.words;
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find(
         (global) => program.identifiers.has(global.name) && global.record === undefined,
-      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+      )?.name ??
+      runtime.realm.builtInProperties.find(
+        (property) => property.key !== "captureStackTrace" && words.has(property.key),
+      )?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -6298,30 +6334,55 @@ export const compileToJsTla = (
         ...runtime.realm.scriptGlobals.flatMap((global) =>
           words.has(global.name) && global.record !== undefined ? [global.record] : [],
         ),
+        ...runtime.realm.builtInProperties.flatMap((property) =>
+          words.has(property.key) && property.record !== undefined ? [property.record] : [],
+        ),
         ...(model.hasProcess !== true || !program.identifiers.has("process")
           ? []
           : runtime.realm.moduleGlobals.flatMap((global) =>
               global.name === "process" && global.record !== undefined ? [global.record] : [],
             )),
       ];
-  const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
-    ((isModule || files.length > 1 || hostProperties.length > 0) &&
-      MODULE_GROUPS.has(gate.group)) ||
-    (isQueuing && gate.group === "86-promise.tla") ||
-    (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
-    (gate.group === "87-eval.tla" && program.evals !== undefined) ||
-    (isRunningAgents && gate.triggers.includes("createRealm")) ||
-    (isModule && gate.group === "84" && words.has("TextEncoder")) ||
-    [...gate.triggers].some((word) => words.has(word));
-  const included = runtime.gates.filter(isIncluded);
-  const kept = new Set(included.flatMap((gate) => gate.reached));
-  const leaves = runtime.gates
-    .filter((gate) => !isIncluded(gate))
-    .flatMap((gate) => gate.stubs)
-    .filter((stub) => !kept.has(stub.name));
-  const leftOut = new Set(
-    runtime.gates.filter((gate) => !isIncluded(gate)).map((gate) => gate.group),
-  );
+  const hasJsonFile = files.some((file) => file.kind === "json");
+  const isModuleGateEnabled = isModule || files.length > 1 || hostProperties.length > 0;
+  const hasTextEncoder = isModule && words.has("TextEncoder");
+  const isIncluded = (gate: JsTlaRuntime["gates"][number]) => {
+    if (
+      (isModuleGateEnabled && MODULE_GROUPS.has(gate.group)) ||
+      (isQueuing && gate.group === "86-promise.tla") ||
+      (gate.group === "77-json.tla" && hasJsonFile) ||
+      (gate.group === "87-eval.tla" && program.evals !== undefined) ||
+      (isRunningAgents && gate.triggers.includes("createRealm")) ||
+      (gate.group === "84" && hasTextEncoder)
+    ) {
+      return true;
+    }
+    const triggers = gate.triggers;
+    for (let i = 0; i < triggers.length; i++) {
+      if (words.has(triggers[i])) return true;
+    }
+    return false;
+  };
+  const kept = new Set<string>();
+  const excludedGates: JsTlaRuntime["gates"][number][] = [];
+  const leftOut = new Set<string>();
+  for (let i = 0; i < runtime.gates.length; i++) {
+    const gate = runtime.gates[i];
+    if (isIncluded(gate)) {
+      const reached = gate.reached;
+      for (let j = 0; j < reached.length; j++) kept.add(reached[j]);
+    } else {
+      excludedGates.push(gate);
+      leftOut.add(gate.group);
+    }
+  }
+  const leaves: JsTlaRuntime["gates"][number]["stubs"][number][] = [];
+  for (let i = 0; i < excludedGates.length; i++) {
+    const gateStubs = excludedGates[i].stubs;
+    for (let j = 0; j < gateStubs.length; j++) {
+      if (!kept.has(gateStubs[j].name)) leaves.push(gateStubs[j]);
+    }
+  }
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
   const defineHost = files.reduce((text, file, index) => {
@@ -6405,19 +6466,21 @@ export const compileToJsTla = (
           ? file.cachedMeta.hasTimeZoneWord
           : /\btimeZone\b/.test(file.sourceFile.text),
       )
-        ? getHostIntlDataSync().getHostTimeZone(
-            typeof model.steps === "string"
-              ? [
-                  ...fileTextInputs,
-                  {
-                    getText: () =>
-                      [...model.steps.toString().matchAll(/"((?:[^"\\\n]|\\.)*)"/g)]
-                        .map((found) => JSON.stringify(found[1]))
-                        .join("\n"),
-                  },
-                ]
-              : fileTextInputs,
-            runtime.realm,
+        ? defineHostTimeZone(
+            getHostIntlDataSync().getHostTimeZones(
+              typeof model.steps === "string"
+                ? [
+                    ...fileTextInputs,
+                    {
+                      getText: () =>
+                        [...model.steps.toString().matchAll(/"((?:[^"\\\n]|\\.)*)"/g)]
+                          .map((found) => JSON.stringify(found[1]))
+                          .join("\n"),
+                    },
+                  ]
+                : fileTextInputs,
+              runtime.realm,
+            ),
           )
         : { text: `HostTimeZone(key) == [found |-> "unknown"]` }),
     },
@@ -6486,7 +6549,7 @@ export const compileToJsTla = (
                       ? ref("Empty")
                       : codeUnits(
                           file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-                            ? system.resolvePath(file.path)
+                            ? system.getNativePath(system.resolvePath(file.path))
                             : pathToFileURL(system.resolvePath(file.path)).href,
                         ),
                   ] as const,
@@ -6501,7 +6564,7 @@ export const compileToJsTla = (
     {
       name: "HostProcess",
       arity: 1,
-      text: getHostProcess(files, system.resolvePath(fileName), system),
+      text: getHostProcess(files, system.getNativePath(system.resolvePath(fileName)), system),
     },
     {
       name: "HostBuiltinModule",
@@ -6527,7 +6590,7 @@ export const compileToJsTla = (
                   [
                     apply("=", ["file", numeral(fileIds[index])]),
                     file.kind === "module"
-                      ? codeUnits(system.resolvePath(file.path))
+                      ? codeUnits(system.getNativePath(system.resolvePath(file.path)))
                       : ref("Empty"),
                   ] as const,
               ),
@@ -6547,14 +6610,13 @@ export const compileToJsTla = (
         onLine(
           withInnerLines(
             caseOf(
-              files.map((file, index) => {
-                const manifest =
-                  file.kind === "module" ? getTypeModuleManifest(file.path, system) : undefined;
-                return [
-                  apply("=", ["file", numeral(fileIds[index])]),
-                  manifest === undefined ? ref("Empty") : codeUnits(manifest),
-                ] as const;
-              }),
+              getTypeModuleManifests(files, system).map(
+                (manifest, index) =>
+                  [
+                    apply("=", ["file", numeral(fileIds[index])]),
+                    manifest === undefined ? ref("Empty") : codeUnits(getManifestPath(manifest)),
+                  ] as const,
+              ),
             ),
             4,
           ),
@@ -6689,12 +6751,78 @@ export const compileToJsTla = (
   {
     const programDefs = program.definitions;
     const programDefFiles = program.definitionFiles;
-    for (let index = 0; index < programDefs.length; index++) {
+    const pKey = program.prefixKey;
+    const pDefCount = program.prefixDefCount;
+    const pTextCount = program.prefixTextCount;
+    const pMask = program.prefixFileMask;
+    let startIndex = 0;
+    if (
+      pKey !== undefined &&
+      pDefCount !== undefined &&
+      pTextCount !== undefined &&
+      pMask !== undefined &&
+      pDefCount > 100 &&
+      pDefCount <= programDefs.length &&
+      pTextCount <= fileByTextId.length
+    ) {
+      let sig = pKey;
+      const mKeys = compiled.moduleKeys;
+      for (let fi = 0; fi < pMask.length; fi++) {
+        if (pMask[fi] === 1) sig += `\0${fi}:${mKeys[fi]}`;
+      }
+      const cached = prefixFileByTextIdCache.get(sig);
+      if (
+        cached !== undefined &&
+        cached.prefixDefCount === pDefCount &&
+        cached.prefixTextCount === pTextCount
+      ) {
+        fileByTextId.set(cached.fileByTextId, 0);
+        if (cached.fallback !== undefined) fallbackFileNumbers = new Map(cached.fallback);
+        startIndex = pDefCount;
+      } else {
+        const prefixBuf = new Int32Array(pTextCount);
+        let prefixFallback: Map<string, number> | undefined;
+        let ok = true;
+        for (let index = 0; index < pDefCount; index++) {
+          const definition = programDefs[index];
+          const file = programDefFiles[index];
+          if (definition.code !== undefined) {
+            const id = store.names[definition.code];
+            if (store.texts[id] === definition.name) {
+              fileByTextId[id] = file;
+              if (id < pTextCount) prefixBuf[id] = file;
+              else ok = false;
+            }
+          } else {
+            prefixFallback ??= new Map();
+            prefixFallback.set(definition.name, file);
+            fallbackFileNumbers ??= new Map();
+            fallbackFileNumbers.set(definition.name, file);
+          }
+        }
+        if (ok) {
+          if (prefixFileByTextIdCache.size >= 8) {
+            const oldest = prefixFileByTextIdCache.keys().next().value;
+            if (oldest !== undefined) prefixFileByTextIdCache.delete(oldest);
+          }
+          prefixFileByTextIdCache.set(sig, {
+            prefixDefCount: pDefCount,
+            prefixTextCount: pTextCount,
+            fileByTextId: prefixBuf,
+            fallback: prefixFallback,
+          });
+        }
+        startIndex = pDefCount;
+      }
+    }
+    const storeNames = store.names;
+    const storeTexts = store.texts;
+    for (let index = startIndex; index < programDefs.length; index++) {
       const definition = programDefs[index];
       const file = programDefFiles[index];
       if (definition.code !== undefined) {
-        const id = store.names[definition.code];
-        if (store.texts[id] === definition.name) fileByTextId[id] = file;
+        const id = storeNames[definition.code];
+        if (storeTexts[id] === definition.name) fileByTextId[id] = file;
       } else {
         fallbackFileNumbers ??= new Map();
         fallbackFileNumbers.set(definition.name, file);
@@ -6784,6 +6912,20 @@ export const compileToJsTla = (
   }
   const textCount = store.texts.length;
   const seenDefBits = new Uint32Array((textCount + 31) >>> 5);
+  let runtimeNameBits: Uint32Array | undefined;
+  const ensureRuntimeNameBits = (): Uint32Array => {
+    if (runtimeNameBits !== undefined) return runtimeNameBits;
+    const bits = new Uint32Array((textCount + 31) >>> 5);
+    const textIds = store.textIds;
+    for (const rn of runtime.names) {
+      const id = textIds.get(rn);
+      if (id !== undefined && id < textCount) {
+        bits[id >>> 5] |= 1 << (id & 31);
+      }
+    }
+    runtimeNameBits = bits;
+    return bits;
+  };
   const seenDefFallback = new Set<string>();
   let twice: string | undefined;
   const dupSnap = collectedNames?.prefixSnap;
@@ -6836,10 +6978,17 @@ export const compileToJsTla = (
         rtConflict = null;
         const kp = dupSnap.keptPrefix;
         const runtimeNames = runtime.names;
+        const rtBits = ensureRuntimeNameBits();
         for (let i = 0; i < kp.length; i++) {
-          const name = kp[i].definition.name;
-          if (runtimeNames.has(name)) {
-            rtConflict = name;
+          const def = kp[i].definition;
+          if (def.code !== undefined) {
+            const id = store.names[def.code];
+            if ((rtBits[id >>> 5] & (1 << (id & 31))) !== 0) {
+              rtConflict = def.name;
+              break;
+            }
+          } else if (runtimeNames.has(def.name)) {
+            rtConflict = def.name;
             break;
           }
         }
@@ -6849,70 +6998,119 @@ export const compileToJsTla = (
         twice = rtConflict;
       } else {
         const runtimeNames = runtime.names;
-        const checkSingleNamed = (definition: CodeDefinition) => {
-          const name = definition.name;
-          if (definition.code !== undefined) {
-            const id = store.names[definition.code];
-            const word = id >>> 5;
-            const bit = 1 << (id & 31);
-            if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
-              twice = name;
-              return false;
-            }
-            seenDefBits[word] |= bit;
-            return true;
-          }
-          const id = store.textIds.get(name);
-          if (id !== undefined) {
-            const word = id >>> 5;
-            const bit = 1 << (id & 31);
-            if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
-              twice = name;
-              return false;
-            }
-            seenDefBits[word] |= bit;
-            return true;
-          }
-          if (seenDefFallback.has(name) || runtimeNames.has(name)) {
-            twice = name;
-            return false;
-          }
-          seenDefFallback.add(name);
-          return true;
-        };
+        const storeNames = store.names;
+        const storeTextIds = store.textIds;
+        const tailCount = named.length - dupKeptPrefix;
+        const rtBits =
+          runtimeNameBits !== undefined || tailCount > 512 ? ensureRuntimeNameBits() : undefined;
         seenDefBits.set(dupSnap.keptPrefixSeenBits, 0);
         const pFallback = dupSnap.keptPrefixSeenFallback!;
         for (let i = 0; i < pFallback.length; i++) seenDefFallback.add(pFallback[i]);
         for (let index = 0; index < dupTotalUnits; index++) {
-          if (!checkSingleNamed(named[index].definition)) break;
+          const definition = named[index].definition;
+          if (definition.code !== undefined) {
+            const id = storeNames[definition.code];
+            const word = id >>> 5;
+            const bit = 1 << (id & 31);
+            if (
+              rtBits !== undefined
+                ? ((seenDefBits[word] | rtBits[word]) & bit) !== 0
+                : (seenDefBits[word] & bit) !== 0 || runtimeNames.has(definition.name)
+            ) {
+              twice = definition.name;
+              break;
+            }
+            seenDefBits[word] |= bit;
+          } else {
+            const name = definition.name;
+            const id = storeTextIds.get(name);
+            if (id !== undefined) {
+              const word = id >>> 5;
+              const bit = 1 << (id & 31);
+              if (
+                rtBits !== undefined
+                  ? ((seenDefBits[word] | rtBits[word]) & bit) !== 0
+                  : (seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)
+              ) {
+                twice = name;
+                break;
+              }
+              seenDefBits[word] |= bit;
+            } else {
+              if (seenDefFallback.has(name) || runtimeNames.has(name)) {
+                twice = name;
+                break;
+              }
+              seenDefFallback.add(name);
+            }
+          }
         }
         if (twice === undefined) {
           for (let index = dupTotalUnits + dupKeptPrefix; index < named.length; index++) {
-            if (!checkSingleNamed(named[index].definition)) break;
+            const definition = named[index].definition;
+            if (definition.code !== undefined) {
+              const id = storeNames[definition.code];
+              const word = id >>> 5;
+              const bit = 1 << (id & 31);
+              if (
+                rtBits !== undefined
+                  ? ((seenDefBits[word] | rtBits[word]) & bit) !== 0
+                  : (seenDefBits[word] & bit) !== 0 || runtimeNames.has(definition.name)
+              ) {
+                twice = definition.name;
+                break;
+              }
+              seenDefBits[word] |= bit;
+            } else {
+              const name = definition.name;
+              const id = storeTextIds.get(name);
+              if (id !== undefined) {
+                const word = id >>> 5;
+                const bit = 1 << (id & 31);
+                if (
+                  rtBits !== undefined
+                    ? ((seenDefBits[word] | rtBits[word]) & bit) !== 0
+                    : (seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)
+                ) {
+                  twice = name;
+                  break;
+                }
+                seenDefBits[word] |= bit;
+              } else {
+                if (seenDefFallback.has(name) || runtimeNames.has(name)) {
+                  twice = name;
+                  break;
+                }
+                seenDefFallback.add(name);
+              }
+            }
           }
         }
       }
     }
   } else {
     const runtimeNames = runtime.names;
+    const storeNames = store.names;
+    const storeTextIds = store.textIds;
+    const rtBits = ensureRuntimeNameBits();
     for (let index = 0; index < named.length; index++) {
       const definition = named[index].definition;
-      const name = definition.name;
       if (definition.code !== undefined) {
-        const id = store.names[definition.code];
+        const id = storeNames[definition.code];
         const word = id >>> 5;
         const bit = 1 << (id & 31);
-        if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
-          twice = name;
+        if (((seenDefBits[word] | rtBits[word]) & bit) !== 0) {
+          twice = definition.name;
           break;
         }
         seenDefBits[word] |= bit;
       } else {
-        const id = store.textIds.get(name);
+        const name = definition.name;
+        const id = storeTextIds.get(name);
         if (id !== undefined) {
           const word = id >>> 5;
           const bit = 1 << (id & 31);
-          if ((seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)) {
+          if (((seenDefBits[word] | rtBits[word]) & bit) !== 0) {
             twice = name;
             break;
           }
@@ -7010,8 +7208,23 @@ export const compileToJsTla = (
     viewNames,
     leaves.map((leaf) => leaf.name),
   );
-  const viewed = new Set(view.module.definitions.map((definition) => definition.name));
-  const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
+  let stubs: typeof leaves;
+  if (leaves.length === 0) {
+    stubs = [];
+  } else {
+    const leafNames = new Set<string>();
+    for (let i = 0; i < leaves.length; i++) leafNames.add(leaves[i].name);
+    const viewedLeafNames = new Set<string>();
+    const viewDefs = view.module.definitions;
+    for (let i = 0; i < viewDefs.length; i++) {
+      const name = viewDefs[i].name;
+      if (leafNames.has(name)) {
+        viewedLeafNames.add(name);
+        if (viewedLeafNames.size === leafNames.size) break;
+      }
+    }
+    stubs = leaves.filter((leaf) => viewedLeafNames.has(leaf.name));
+  }
   const moduleBlocks = getModuleBlocks(files, compiled.moduleKeys, program.prefixFileMask);
   const fileCount = files.length;
   const glueBlock = moduleBlocks.length;
@@ -7063,7 +7276,7 @@ export const compileToJsTla = (
   const codeArgs = model.extensions?.includes("ESCanonical") ? suspension.codeArgs : undefined;
   const getParts = <Tree>(
     blocks: readonly DefinitionBlock[],
-    getTree: (definition: CodeDefinition) => Tree | undefined,
+    getTree: ((definition: CodeDefinition) => Tree | undefined) | undefined,
   ) => {
     const assumptions = model.assumptions ?? [];
     let total =
@@ -7101,9 +7314,16 @@ export const compileToJsTla = (
           }
         }
       }
-      for (let i = 0; i < sorted.length; i++) {
-        const definition = sorted[i];
-        out[cursor++] = getTree(definition) ?? definition.text ?? "";
+      if (getTree === undefined) {
+        for (let i = 0; i < sorted.length; i++) {
+          const definition = sorted[i];
+          out[cursor++] = (definition.code as Tree | undefined) ?? definition.text ?? "";
+        }
+      } else {
+        for (let i = 0; i < sorted.length; i++) {
+          const definition = sorted[i];
+          out[cursor++] = getTree(definition) ?? definition.text ?? "";
+        }
       }
     }
     for (let i = 0; i < stubs.length; i++) {
@@ -7163,7 +7383,7 @@ export const compileToJsTla = (
     fillStoredRanks,
     defBlocksHint,
   );
-  const parts = getParts(definitionBlocks, (definition) => definition.code);
+  const parts = getParts<CodeNode>(definitionBlocks, undefined);
   let layoutPrefixHint:
     | {
         key: string;
@@ -7307,7 +7527,7 @@ export const compileToJsTla = (
       extraDefNames,
     });
     const hasProc = hasProcessWordInFiles(files);
-    const resolvedEntry = system.resolvePath(fileName);
+    const resolvedEntry = system.getNativePath(system.resolvePath(fileName));
     missEntryCache = {
       programImageKey,
       hasProcessWord: hasProc,

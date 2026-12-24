@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,6 +66,51 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(written.size).toBe(0);
   });
 
+  it.each([
+    {
+      file: "LongStates.dot",
+      dump: { path: "LongStates.dot", dot: true },
+      hash: "0bae5ff7ae17db8bc9530f8340c5cecf4dbc980ff892cde985384ceaa4280e9c",
+    },
+    {
+      file: "LongStates_liveness.dot",
+      dump: { path: "LongStates.dot", dot: true },
+      hash: "cac583d242f397ebabbfc937b1b2a189096c0a074c4d51d571d1c006e7df9007",
+    },
+    {
+      file: "LongStates.dump",
+      dump: { path: "LongStates.dump" },
+      hash: "69c995ab52cca1e5b9f600ed06157b0b988213667959791c688a19105f5c1b1d",
+    },
+  ])("passes a long $file as bytes, equal to TLC's", async (long) => {
+    const contents = new Map<string, string | Uint8Array>();
+    await dumpFixture("state-graph", "LongStates", long.dump, {
+      writeFile: (path, content) => contents.set(path, content),
+    });
+    const content = contents.get(long.file) ?? "";
+    expect(content).toBeInstanceOf(Uint8Array);
+    expect(createHash("sha256").update(content).digest("hex")).toBe(long.hash);
+  });
+
+  it("keeps a surrogate pair whole where a long dump is cut into bytes", async () => {
+    const contents = new Map<string, string | Uint8Array>();
+    await dumpFixture(
+      "state-graph",
+      "Pairs",
+      { path: "Pairs.dump" },
+      { writeFile: (path, content) => contents.set(path, content) },
+    );
+    const content = contents.get("Pairs.dump") ?? "";
+    expect(
+      Buffer.from(content)
+        .toString()
+        .codePointAt(2 ** 20 - 1),
+    ).toBe(0x1f600);
+    expect(createHash("sha256").update(content).digest("hex")).toBe(
+      "fa8e4eee2b12afe92bcc1dc1395140fe1107ecac7275424c83fcf89a392de866",
+    );
+  });
+
   it("fingerprints the states with the polynomial that -fp picks", async () => {
     const dump = await dumpFixture(
       "counter",
@@ -125,6 +171,25 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Unaliased.dot")).toBe(readTlcDump("Unaliased.dot"));
   });
 
+  it("labels a state by the registers its alias reads as TLC writes it", async () => {
+    const dump = await dumpFixture("state-graph", "Registers", {
+      path: "Registers.dot",
+      dot: true,
+    });
+    expect(dump.written.get("Registers.dot")).toBe(readTlcDump("Registers.dot"));
+    expect(dump.written.get("Registers_liveness.dot")).toBe(readTlcDump("Registers_liveness.dot"));
+  });
+
+  it("writes the initial states that TLC finds as it reruns a failed one for a call stack", async () => {
+    const dump = await dumpFixture("state-graph", "FailedInitial", {
+      path: "FailedInitial.dot",
+      dot: true,
+    });
+    expect(dump.written.get("FailedInitial.dot")).toBe(readTlcDump("FailedInitial.dot"));
+    const nodes = dump.written.get("FailedInitial_liveness.dot")?.match(/^"-?\d+(?=\.)/gm);
+    expect(nodes).toEqual(['"-686636423115914061', '"-7115858903467826205']);
+  });
+
   it("lists the reachable states without dot", async () => {
     const dump = await dumpFixture("counter", "Counter", { path: "Counter.dump" });
     expect(dump.written.get("Counter.dump")).toBe(readTlcDump("Counter.dump"));
@@ -151,6 +216,17 @@ describe("check dumps the state graph like TLC's -dump", () => {
   it("writes the behavior graph of a liveness check with a tableau next to the state graph", async () => {
     const dump = await dumpFixture("state-graph", "LeadsTo", { path: "LeadsTo.dot", dot: true });
     expect(dump.written.get("LeadsTo_liveness.dot")).toBe(readTlcDump("LeadsTo_liveness.dot"));
+  });
+
+  it("writes an edge of the behavior graph again when TLC replays the state whose next step fails to evaluate", async () => {
+    const dump = await dumpFixture("state-graph", "FailedStep", {
+      path: "FailedStep.dot",
+      dot: true,
+    });
+    expect(dump.result.status).toBe("error");
+    expect(dump.written.get("FailedStep_liveness.dot")).toBe(
+      readTlcDump("FailedStep_liveness.dot"),
+    );
   });
 
   it("writes the behavior graph of a liveness check without a tableau as a state graph", async () => {

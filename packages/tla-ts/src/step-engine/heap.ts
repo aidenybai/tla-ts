@@ -27,17 +27,106 @@ export const createShape = (written: string[]) => {
   const shape = getRecordShape(names);
   const writtenKeys = names.some((name, index) => name !== written[index]) ? written : undefined;
   const length = order.length;
-  const make =
-    writtenKeys === undefined
-      ? (values: Value[]) => createSortedRecord(names, values.slice(), shape)
-      : (values: Value[]) => {
-          const range: Value[] = [];
-          range.length = length;
-          for (let index = 0; index < length; index++) range[index] = values[order[index]];
-          const record = createSortedRecord(names, range, shape);
-          record.writtenKeys = writtenKeys;
-          return record;
-        };
+  let make: (values: Value[]) => FunctionValue;
+  if (writtenKeys === undefined) {
+    if (length === 1) {
+      make = (values) => createSortedRecord(names, [values[0]], shape);
+    } else if (length === 2) {
+      make = (values) => createSortedRecord(names, [values[0], values[1]], shape);
+    } else if (length === 3) {
+      make = (values) => createSortedRecord(names, [values[0], values[1], values[2]], shape);
+    } else {
+      make = (values) => createSortedRecord(names, values.slice(), shape);
+    }
+  } else if (length === 2) {
+    const o0 = order[0];
+    const o1 = order[1];
+    make = (values) => {
+      const record = createSortedRecord(names, [values[o0], values[o1]], shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 3) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    make = (values) => {
+      const record = createSortedRecord(names, [values[o0], values[o1], values[o2]], shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 4) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 5) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 6) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    const o5 = order[5];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4], values[o5]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 7) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    const o5 = order[5];
+    const o6 = order[6];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4], values[o5], values[o6]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else {
+    make = (values) => {
+      const range: Value[] = [];
+      range.length = length;
+      for (let index = 0; index < length; index++) range[index] = values[order[index]];
+      const record = createSortedRecord(names, range, shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  }
   return Object.assign(make, { names, shape, writtenKeys });
 };
 
@@ -123,6 +212,7 @@ export const FIELDS = {
   disposables: createField("disposables"),
   done: createField("done"),
   e: createField("e"),
+  element: createField("element"),
   elems: createField("elems"),
   enumerable: createField("enumerable"),
   env: createField("env"),
@@ -185,6 +275,7 @@ export const FIELDS = {
   key: createField("key"),
   keys: createField("keys"),
   kind: createField("kind"),
+  kinds: createField("kinds"),
   labels: createField("labels"),
   legacy: createField("legacy"),
   length: createField("length"),
@@ -231,6 +322,7 @@ export const FIELDS = {
   pages: createField("pages"),
   parts: createField("parts"),
   precision: createField("precision"),
+  primitives: createField("primitives"),
   priv: createField("priv"),
   privateCount: createField("privateCount"),
   privateMethods: createField("privateMethods"),
@@ -282,6 +374,7 @@ export const FIELDS = {
   thisMode: createField("thisMode"),
   time: createField("time"),
   type: createField("type"),
+  types: createField("types"),
   units: createField("units"),
   v: createField("v"),
   vals: createField("vals"),

@@ -922,9 +922,9 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
         if (position > 0) layout.write(",", NO_GAP);
         const name = layout.write(field.name, position === 0 ? NO_GAP : SPACE);
         layout.recordFields.push(field.name);
-        layout.locate(field, name, name);
         layout.write("|->", SPACE);
         field.value = writeExpression(field.value, SPACE, layout);
+        layout.locate(field, name, name);
       }
       layout.write("]", NO_GAP);
       layout.locate(expression, open, open);
@@ -1417,7 +1417,7 @@ const writeStoredTokens = (
         fields[index] = {
           name: fieldName,
           value,
-          location: layout.getLocation(token, token, token),
+          location: layout.getLocation(token, token, layout.getCount() - 1),
         };
       }
       layout.write("]", NO_GAP);
