@@ -596,7 +596,7 @@ const searchStates = (
   clock: Clock,
   typedTier: TypedTierModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
-  const loadedFrom = clock.now();
+  const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
@@ -2991,15 +2991,18 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
-  const searchedFrom = clock.now();
-  const workersDueAt = options.shouldDeferWorkers ? 2 * searchedFrom - loadedFrom : searchedFrom;
+  const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
   const searchQueue = () => {
     for (
       let index = typedLasso ? states.length : 0;
       index < states.length && !runtime.isStopped;
       index++
     ) {
-      if (isWorkerStartDue && states.length - index > 1 && clock.now() >= workersDueAt) {
+      if (
+        isWorkerStartDue &&
+        states.length - index > 1 &&
+        (workersDueAt === undefined || clock.now() >= workersDueAt)
+      ) {
         successorWorkers = startWorkers(index);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (
