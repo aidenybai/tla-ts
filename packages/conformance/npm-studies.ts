@@ -283460,17 +283460,13 @@ State 2: <loadModule>
 /\ keepsOthers = TRUE`,
     states: 2,
     record: `import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { Ajv, standaloneCode } from "./package/entry-ajv-esm-require.js";
+import { generateValidator } from "./package/entry-ajv-esm-require.js";
 
 rmSync("node_modules/ajv", { recursive: true, force: true });
 mkdirSync("node_modules/ajv");
 symlinkSync("../../package/lib", "node_modules/ajv/dist");
 
-const generate = (esm) => {
-  const ajv = new Ajv({ code: { source: true, esm } });
-  return standaloneCode(ajv, ajv.compile({ type: "string", maxLength: 3 }));
-};
-writeFileSync("validate.mjs", generate(true));
+writeFileSync("validate.mjs", generateValidator(true));
 
 let outcome;
 try {
@@ -283482,7 +283478,7 @@ try {
 console.log(
   JSON.stringify({
     outcome,
-    keepsOthers: generate(false).includes('require("ajv/dist/runtime/ucs2length")'),
+    keepsOthers: generateValidator(false).includes('require("ajv/dist/runtime/ucs2length")'),
   }),
 );
 `,
