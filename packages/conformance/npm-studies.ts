@@ -242799,9 +242799,9 @@ export const secondsStayBelowSixty = () => !tested || text === expected;
     summary:
       "`bigDecimal.divide('-7', '2', 0, RoundingModes.CEILING)` returned `-4` instead of `-3`. With `FLOOR`, the same division returned `-3` instead of `-4`.",
     example:
-      "`bigDecimal.round('-3.5', 0, RoundingModes.CEILING)` returns `-3` for the exact quotient. The [rounding rules](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L141) specify that `CEILING` rounds toward positive infinity and `FLOOR` toward negative infinity. The [documentation for `divide`](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L275) supports both modes.",
+      "`bigDecimal.round('-3.5', 0, RoundingModes.CEILING)` returns `-3` for the exact quotient. The [rounding rules](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L140-L144) specify that `CEILING` rounds toward positive infinity and `FLOOR` toward negative infinity. The [documentation for `divide`](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L269-L281) supports both modes.",
     cause:
-      "`divide` removed the signs, rounded the positive quotient and then restored the minus sign. That reversed the two rounding directions for `-3.5`. For negative quotients, the patch applies the sign before rounding with `CEILING` or `FLOOR`. The other modes keep their previous handling of signed zero. At zero decimal places, `FLOOR` for `-1 / 1000` still gives zero.",
+      "`divide` rounded the magnitude of the quotient before restoring its sign. That reversed the two rounding directions for `-3.5`. At zero or more decimal places, the patch passes the signed quotient to `roundOff` for `CEILING` and `FLOOR`. It preserves the existing calculation at negative precision. An [earlier patch](https://github.com/aidenybai/tla-ts/issues/3026) changed an exact `-100` to `-200` when rounding to hundreds. The tests cover both signs of the divisor, tenths, zero and exact hundreds. The division loop still discards digits beyond its two extra places. At zero decimal places, `FLOOR` for `-1 / 1000` still gives zero.",
     action: "checkNegativeCeiling()",
     observation: "ceiling",
     actual: "-4",
@@ -242847,21 +242847,8 @@ export const directedModesRespectSign = () =>
   (!didCheckNegativeFloor || floor === "-4") &&
   (!didCheckPositiveFloor || floor === "3");
 `,
-    patch: `diff --git a/src/divide.ts b/src/divide.ts
-index a668d28..1a39b8f 100644
---- a/src/divide.ts
-+++ b/src/divide.ts
-@@ -91,5 +91,8 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H
-         }
-     }
-\x20
-+    if (neg == 1 && (mode === RoundingModes.CEILING || mode === RoundingModes.FLOOR)) {
-+        return trim(roundOff('-' + trim(quotent), precission - 2, mode));
-+    }
-     return ((neg == 1) ? '-' : '') + trim(roundOff(quotent, precission - 2, mode));
- }
-\\ No newline at end of file
-`,
+    patch:
+      'diff --git a/src/divide.spec.ts b/src/divide.spec.ts\nindex 2438839..7f54bc6 100644\n--- a/src/divide.spec.ts\n+++ b/src/divide.spec.ts\n@@ -3,6 +3,17 @@ import { RoundingModes } from "./roundingModes";\n const divide = bigDecimal.divide;\n \n describe("divide", function () {\n+  it("rounds negative quotients toward the requested bound", function () {\n+    expect(divide("-7", "2", 0, RoundingModes.CEILING)).toBe("-3");\n+    expect(divide("7", "-2", 0, RoundingModes.FLOOR)).toBe("-4");\n+    expect(divide("-7", "4", 1, RoundingModes.CEILING)).toBe("-1.7");\n+    expect(divide("-7", "4", 1, RoundingModes.FLOOR)).toBe("-1.8");\n+    expect(divide("-1", "2", 0, RoundingModes.CEILING)).toBe("0");\n+  });\n+  it("keeps exact hundreds at negative precision", function () {\n+    expect(divide("-100", "1", -2, RoundingModes.CEILING)).toBe("-100");\n+    expect(divide("-600", "1", -2, RoundingModes.CEILING)).toBe("-600");\n+  });\n   it("test failing scenario", function () {\n     expect(divide("509365950.27576", "0.003802940215600348", 16)).toBe(\n       "133940036234.6609666927392804"\ndiff --git a/src/divide.ts b/src/divide.ts\nindex a668d28..9b9dab3 100644\n--- a/src/divide.ts\n+++ b/src/divide.ts\n@@ -91,5 +91,9 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H\n         }\n     }\n \n-    return ((neg == 1) ? \'-\' : \'\') + trim(roundOff(quotent, precission - 2, mode));\n+    const places = precission - 2;\n+    if (neg == 1 && places >= 0 && (mode === RoundingModes.CEILING || mode === RoundingModes.FLOOR)) {\n+        return trim(roundOff(\'-\' + trim(quotent), places, mode));\n+    }\n+    return ((neg == 1) ? \'-\' : \'\') + trim(roundOff(quotent, places, mode));\n }\n\\ No newline at end of file\n',
   },
   {
     name: "js-sdsl",
@@ -246469,9 +246456,9 @@ index bbed63e..f41eb61 100644
     summary:
       '`bigDecimal.modulus("999999999", "500000000")` returned `"-1"`. The remainder is `"499999999"`.',
     example:
-      "JavaScript evaluates `999999999 % 500000000` to `499999999`. The [README](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L284-L295) specifies the same remainder behavior as Java and JavaScript. For positive integers, the error can occur when the fractional part of the quotient is within `0.000000005` of 1. That requires a divisor of at least `200000000`.",
+      "JavaScript evaluates `999999999 % 500000000` to `499999999`. The [remainder documentation](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L284-L295) specifies the same remainder behavior as Java and JavaScript. With a divisor of `200000000`, the quotient `399999999 / 200000000` is exactly `1.999999995`. It rounds to 2 at eight decimal places.",
     cause:
-      "`modulus` calls `divide` at the default precision of eight decimal places, then rounds down to an integer. The first step rounds `1.999999998` to `2.00000000`, so the remainder becomes `999999999 - 2 * 500000000`, or `-1`. The patch calls `divide` with zero decimal places and `DOWN` to truncate the quotient directly.",
+      '`modulus` calls `divide` at the default precision of eight decimal places, then rounds down to an integer. The first step rounds `1.999999998` to `2.00000000`, so the remainder becomes `999999999 - 2 * 500000000`, or `-1`. The patch calls `divide` with zero decimal places and `DOWN` to truncate the quotient directly. The tests cover both sides of that rounding boundary, exact multiples and both signs. A separate [integer comparison](https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/src/divide.ts#L70-L75) still loses precision for large inputs. Both versions return `-1` for `bigDecimal.modulus("9007199254740992", "9007199254740993")`.',
     action: "takeRemainder()",
     observation: "remainder",
     actual: "-1",
@@ -246503,7 +246490,7 @@ export const remainderIsNotNegative = () =>
   (!tested || remainder === "499999999") && (!didTakeSmallRemainder || small === "3");
 `,
     patch:
-      "diff --git a/src/modulus.ts b/src/modulus.ts\nindex 1e3464b..4a97688 100644\n--- a/src/modulus.ts\n+++ b/src/modulus.ts\n@@ -24,7 +24,7 @@ export function modulus(dividend: number|string, divisor:number|string) {\n         divisor = divisor.substr(1);\n     }\n \n-    let result = subtract(dividend, multiply(divisor, roundOff(divide(dividend, divisor), 0, RoundingModes.FLOOR)));\n+    let result = subtract(dividend, multiply(divisor, divide(dividend, divisor, 0, RoundingModes.DOWN)));\n     return sign+result;\n }\n \n",
+      'diff --git a/src/modulus.spec.ts b/src/modulus.spec.ts\nindex b07734f..8c4e325 100644\n--- a/src/modulus.spec.ts\n+++ b/src/modulus.spec.ts\n@@ -1,6 +1,17 @@\n import { modulus } from "./modulus";\n \n describe("modulus", function () {\n+  it("truncates the quotient before it can round up", function () {\n+    expect(modulus("399999997", "199999999")).toBe("199999998");\n+    expect(modulus("399999999", "200000000")).toBe("199999999");\n+    expect(modulus("999999999", "500000000")).toBe("499999999");\n+    expect(modulus("1000000000", "500000000")).toBe("0");\n+  });\n+  it("keeps the sign of the dividend near a multiple", function () {\n+    expect(modulus("-999999999", "500000000")).toBe("-499999999");\n+    expect(modulus("999999999", "-500000000")).toBe("499999999");\n+    expect(modulus("-999999999", "-500000000")).toBe("-499999999");\n+  });\n   it("should modulus(7,4) = 3", function () {\n     expect(modulus(7, 4)).toBe("3");\n   });\ndiff --git a/src/modulus.ts b/src/modulus.ts\nindex 1e3464b..ae6fc40 100644\n--- a/src/modulus.ts\n+++ b/src/modulus.ts\n@@ -1,5 +1,4 @@\n import { divide } from \'./divide\';\n-import { roundOff } from \'./round\';\n import { multiply } from \'./multiply\';\n import { subtract } from \'./subtract\';\n import { RoundingModes } from \'./roundingModes\';\n@@ -24,7 +23,7 @@ export function modulus(dividend: number|string, divisor:number|string) {\n         divisor = divisor.substr(1);\n     }\n \n-    let result = subtract(dividend, multiply(divisor, roundOff(divide(dividend, divisor), 0, RoundingModes.FLOOR)));\n+    let result = subtract(dividend, multiply(divisor, divide(dividend, divisor, 0, RoundingModes.DOWN)));\n     return sign+result;\n }\n \n',
   },
   {
     name: "js-big-decimal",

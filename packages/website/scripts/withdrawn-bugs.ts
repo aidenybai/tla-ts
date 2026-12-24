@@ -526,6 +526,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "j-toml-comment-control-characters",
   "joi",
   "jotai-positional-atoms",
+  "js-big-decimal-round-negative-precision-integer",
   "js-cookie-prototype-jar",
   "js-joda-core-fractional-divisor",
   "js-joda-core-half-day-blocks",
