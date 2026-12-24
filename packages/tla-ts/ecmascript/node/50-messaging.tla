@@ -1,7 +1,36 @@
 \* The messaging and diagnostics_channel bindings (node_messaging.cc, node_diagnostics_channel.cc).
 \* The state's ports has each port's data by its number, [owner, queue, group], where owner is the MessagePort that has it, or Absent, and
 \* queue the messages that wait. Absent in a queue tells the port to close. groups has the ports that send to each other, [name, members].
-NodeExport(s, name) == LET r == Get(s, NodeState(s).exports, Str(name)) IN [s |-> r.s, v |-> Val(r)]
+NodeExport(s, name) == LET r == Get(s, IF s.realmId \in DOMAIN NodeState(s).contexts THEN NodeState(s).contexts[s.realmId].exports ELSE NodeState(s).exports, Str(name)) IN [s |-> r.s, v |-> Val(r)]
+\* What Node's own files for each context (per_context) give the context of a vm script, which only a port that moves there needs.
+NodeContextExports(s, id) ==
+  LET objects == NodeBare(EnterRealm(s, id), <<>>)
+      exports == NodeBare(objects.s, <<>>)
+      contextual == <<Val(exports), Val(objects), NodeField(s, "util", N("privateSymbols")), NodeState(s).bindings["symbols"]>>
+      ready == NodeSet(exports.s, Val(exports), N("primordials"), Val(objects))
+      ran == NodeSteps(Ok(ready, Undefined), <<<<N("internal/per_context/primordials"), contextual>>, <<N("internal/per_context/domexception"), contextual>>, <<N("internal/per_context/messageport"), contextual>>>>, 1)
+      members == NodeShapes["messaging"].members
+      class == NodeMake(ran.s, "WebNode_messaging", "MessagePort", SV("MessagePort"), members[CHOOSE i \in DOMAIN members : members[i][1] = SV("MessagePort")][2])
+  IN IF id \in DOMAIN NodeState(s).contexts THEN Ok(s, Undefined) ELSE IF IsAbrupt(ran) THEN ran
+     ELSE Ok(EnterRealm(SetNode(class.s, [contexts |-> (id :> [exports |-> Val(exports), port |-> class.v]) @@ NodeState(class.s).contexts]), s.realmId), Undefined)
+NodePortClass(s) == IF s.realmId \in DOMAIN NodeState(s).contexts THEN NodeState(s).contexts[s.realmId].port ELSE NodeField(s, "messaging", N("MessagePort"))
+NodeInContextOf(s, v, Do(_)) == LET r == Do(EnterRealm(s, Slots(s, v).context)) IN [r EXCEPT !.s = EnterRealm(@, s.realmId)]
+NodeDetachPort(s, v) ==
+  LET id == Slots(s, v).port
+      closed == SetSlots(NodeCloseHandle(s, v, Undefined), v, [port |-> Absent])
+  IN IF id = Absent THEN s ELSE NodePutPort(closed, id, [owner |-> Absent])
+Node_messaging_moveMessagePortToContext(s, this, a) ==
+  LET v == Arg(a, 1)
+      holder == Arg(a, 2)
+      isContext == IF IsObject(holder) THEN IsObject(NodeHidden(s, holder, "contextify_context_private_symbol")) ELSE FALSE
+      id == NodeContextOf(s, holder).context
+      filled == NodeContextExports(s, id)
+      port == Slots(s, v).port
+      moved == NodeNewPort(EnterRealm(NodeDetachPort(filled.s, v), id), port)
+  IN IF ~NodeIsPort(s, v) THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("The \"port\" argument must be a MessagePort instance"))
+     ELSE IF Slots(s, v).handle # "open" THEN NodeThrow(s, "Error", N("ERR_CLOSED_MESSAGE_PORT"), N("Cannot send data on closed MessagePort"))
+     ELSE IF ~isContext THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("Invalid context argument"))
+     ELSE IF IsAbrupt(filled) THEN filled ELSE [moved EXCEPT !.s = EnterRealm(@, s.realmId)]
 NodeValue_messaging_DOMException(s) == NodeExport(s, N("DOMException"))
 NodeValue_messaging_QuotaExceededError(s) == NodeExport(s, N("QuotaExceededError"))
 Node_messaging_exposeLazyDOMExceptionProperty(s, this, a) ==
@@ -16,6 +45,7 @@ NodeModeOf(s, v) ==
   LET slots == Slots(s, v)
       own == OrdinaryGetOwnProperty(O(s, v), NodeSymbol("transfer_mode_private_symbol"))
   IN IF "port" \in DOMAIN slots THEN IF slots.port = Absent \/ slots.handle # "open" THEN 0 ELSE 1
+     ELSE IF "isReading" \in DOMAIN slots /\ "closing" \in DOMAIN slots THEN IF slots.isReading \/ slots.closing # Absent THEN 0 ELSE 1
      ELSE IF "mode" \in DOMAIN slots THEN slots.mode ELSE IF "keyHandle" \in DOMAIN slots THEN 2 ELSE IF own = Absent THEN 0 ELSE NodeInt(own.value)
 NodeIsTransferable(s, v) == IF O(s, v).class \notin {"ordinary", "error"} THEN FALSE ELSE OrdinaryGetOwnProperty(O(s, v), NodeSymbol("transfer_mode_private_symbol")) # Absent
 NodeCloneText(s, v) == LET text == Node_errors_noSideEffectsToString(s, Undefined, <<v>>) IN [s |-> text.s, units |-> Val(text).value \o N(" could not be cloned.")]
@@ -97,7 +127,8 @@ NodeSerialize(s, value, transfer, source) ==
   LET checked == WebFold(LAMBDA got, v : IF IsAbrupt(got) THEN got ELSE NodeCheckTransfer(got.s, Val(got), v, source), Ok(s, <<>>), transfer)
       nested == NodeNestedTransfers(checked.s, Val(checked), 1)
       moved == Val(nested)
-      start == [WebCloneStart(nested.s) EXCEPT !.known = [id \in {moved[i].id : i \in DOMAIN moved} |-> CHOOSE i \in DOMAIN moved : moved[i].id = id],
+      isGone == [i \in DOMAIN moved |-> SerIsHost(Slots(nested.s, moved[i])) /\ NodeModeOf(nested.s, moved[i]) = 0]
+      start == [WebCloneStart(nested.s) EXCEPT !.known = [id \in {moved[i].id : i \in {n \in DOMAIN moved : ~isGone[n]}} |-> CHOOSE i \in DOMAIN moved : moved[i].id = id],
                                                !.records = [i \in DOMAIN moved |-> [kind |-> "host", what |-> "transfer", target |-> moved[i]]]]
       r == WebSerialize(start, value)
       root == Val(r)
@@ -117,7 +148,6 @@ NodeSendHosts(r, i) ==
 NodeSendHost(r, i, record) ==
   LET v == record.target
       slots == Slots(r.s, v)
-      closed == SetSlots(NodeCloseHandle(r.s, v, Undefined), v, [port |-> Absent])
       method == Get(r.s, v, NodeSymbol(IF record.what = "clone" THEN "messaging_clone_symbol" ELSE "messaging_transfer_symbol"))
       given == Call(method.s, Val(method), v, <<>>)
       data == Get(given.s, Val(given), SV("data"))
@@ -125,15 +155,17 @@ NodeSendHost(r, i, record) ==
       text == ToStr(info.s, Val(info))
       written == WebSerialize([r EXCEPT !.s = text.s], Val(data))
       Nothing(state) == [r EXCEPT !.s = state, !.c = NormalCompletion(Absent)]
-  IN IF "port" \in DOMAIN slots THEN [r EXCEPT !.s = NodePutPort(closed, slots.port, [owner |-> Absent]), !.records[i] = [kind |-> "host", what |-> "port", port |-> slots.port], !.c = NormalCompletion(Undefined)]
-     ELSE IF SerIsHost(slots) THEN [r EXCEPT !.records[i] = [kind |-> "host", what |-> "shared", proto |-> O(r.s, v).proto, slots |-> slots], !.c = NormalCompletion(Undefined)]
+  IN IF (IF "port" \in DOMAIN slots THEN slots.port = Absent ELSE FALSE) THEN Nothing(r.s)
+     ELSE IF "port" \in DOMAIN slots THEN [r EXCEPT !.s = NodeDetachPort(@, v), !.records[i] = [kind |-> "host", what |-> "port", port |-> slots.port], !.c = NormalCompletion(Undefined)]
+     ELSE IF "fd" \in DOMAIN slots THEN [r EXCEPT !.s = SetSlots(@, v, [fd |-> 0 - 1, closing |-> Undefined]), !.records[i] = [kind |-> "host", what |-> "file", fd |-> slots.fd], !.c = NormalCompletion(Undefined)]
+     ELSE IF SerIsHost(slots) THEN [r EXCEPT !.records[i] = [kind |-> "host", what |-> "shared", slots |-> slots], !.c = NormalCompletion(Undefined)]
      ELSE IF IsAbrupt(method) THEN WebCloneWith(r, method) ELSE IF ~IsCallable(r.s, Val(method)) THEN Nothing(method.s)
      ELSE IF IsAbrupt(given) THEN WebCloneWith(r, given) ELSE IF ~IsObject(Val(given)) THEN Nothing(given.s)
      ELSE IF IsAbrupt(data) THEN WebCloneWith(r, data) ELSE IF IsAbrupt(info) THEN WebCloneWith(r, info) ELSE IF IsAbrupt(text) THEN WebCloneWith(r, text)
      ELSE IF IsAbrupt(written) THEN written
      ELSE [written EXCEPT !.records[i] = [kind |-> "host", what |-> "object", info |-> Val(text), data |-> Val(written)], !.c = NormalCompletion(Undefined)]
 NodeHasTransfers(message) == \E i \in DOMAIN message.records : NodeIsSentObject(message.records[i])
-NodeIsSentObject(record) == IF record.kind = "host" THEN record.what \in {"port", "shared", "object"} ELSE FALSE
+NodeIsSentObject(record) == IF record.kind = "host" THEN record.what \in {"port", "file", "shared", "object"} ELSE FALSE
 \* The message's value and the list of its ports, which is undefined where the message has no objects of the host, as Ok(s, [value, ports]).
 NodeDeserialize(s, message) ==
   LET made == WebFold(LAMBDA got, i : NodeReceiveHost(got, i, message.records[i]), [s |-> s, c |-> NormalCompletion(Undefined), made |-> <<>>, ports |-> <<>>], [i \in DOMAIN message.records |-> i])
@@ -146,15 +178,18 @@ NodeReceiveHost(got, i, record) ==
   LET s == got.s
       buffer == Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer", [data |-> record.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> record.max]))
       port == NodeNewPort(s, record.port)
-      shared == Alloc(s, MakeObject(record.proto, "ordinary", record.slots))
-      object == Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
+      shared == NodeShareHandle(s, record.slots)
+      file == NodeFileHandle(s, record.fd)
+      lost == NodeThrow(s, "Error", N("ERR_MESSAGE_TARGET_CONTEXT_UNAVAILABLE"), N("A message object could not be deserialized successfully in the target vm.Context"))
+      object == IF s.realmId # 1 THEN lost ELSE Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
       memory == NodeShareBuffer(s, record.owner)
       Made(state, v) == [got EXCEPT !.s = state, !.made = (i :> v) @@ @]
   IN IF IsAbrupt(got) \/ record.kind # "host" THEN got
      ELSE CASE record.what = "buffer" -> Made(buffer.s, buffer.v)
             [] record.what = "memory" -> Made(memory.s, memory.v)
             [] record.what = "port" -> IF IsAbrupt(port) THEN [got EXCEPT !.s = port.s, !.c = port.c] ELSE [Made(port.s, Val(port)) EXCEPT !.ports = Append(@, Val(port))]
-            [] record.what = "shared" -> Made(shared.s, shared.v)
+            [] record.what = "file" -> Made(file.s, Val(file))
+            [] record.what = "shared" -> IF IsAbrupt(shared) THEN [got EXCEPT !.s = shared.s, !.c = shared.c] ELSE Made(shared.s, Val(shared))
             [] record.what = "object" -> IF IsAbrupt(object) THEN [got EXCEPT !.s = object.s, !.c = object.c] ELSE Made(object.s, Val(object))
             [] OTHER -> got
 NodeFinishHost(got, i, record) ==
@@ -195,7 +230,7 @@ NodePutPort(s, id, fields) == SetNode(s, [ports |-> [NodeState(s).ports EXCEPT !
 NodeNewPort(s, id) ==
   LET n == IF id = Absent THEN Len(NodeState(s).ports) + 1 ELSE id
       s1 == IF id = Absent THEN SetNode(s, [ports |-> Append(NodeState(s).ports, [owner |-> Absent, queue |-> <<>>, group |-> 0])]) ELSE s
-      made == NodeHandle(s1, NodeField(s, "messaging", N("MessagePort")), N("MESSAGEPORT"), [port |-> n, isActive |-> TRUE, isReferenced |-> FALSE, isReceiving |-> FALSE, isTold |-> FALSE])
+      made == NodeHandle(s1, NodePortClass(s), N("MESSAGEPORT"), [port |-> n, context |-> s.realmId, isActive |-> TRUE, isReferenced |-> FALSE, isReceiving |-> FALSE, isTold |-> FALSE])
       v == Val(made)
       s2 == NodePutPort(made.s, n, [owner |-> v])
       init == Get(s2, v, NodeSymbol("oninit"))
@@ -222,10 +257,20 @@ NodePortTell(s, v) == IF Slots(s, v).handle # "open" \/ Slots(s, v).isTold THEN 
 NodePortClosed(s, v) ==
   LET id == Slots(s, v).port IN IF id = Absent THEN s
   ELSE WebFold(NodeDropMessage, NodeDisentangle(NodePutPort(SetSlots(s, v, [port |-> Absent]), id, [owner |-> Absent, queue |-> <<>>]), id), NodePortOf(s, id).queue)
+\* A pass over the ports that something told, in the order they were made (uv__async_io). One told in the pass runs in it if its turn is still to
+\* come, and in the next pass otherwise. told is Absent where no pass is due.
+NodeTell(s, v) ==
+  LET told == NodeState(s).told IN IF told = Absent THEN NodeLater(SetNode(s, [told |-> <<v>>]), 0, [kind |-> "ports"]) ELSE SetNode(s, [told |-> Append(told, v)])
+NodeRunPorts(s, last) ==
+  LET told == NodeState(s).told
+      later == {v \in Range(told) : v.id > last}
+      next == CHOOSE v \in later : \A other \in later : v.id <= other.id
+  IN IF IsExiting(s) THEN s ELSE IF told = <<>> THEN SetNode(s, [told |-> Absent]) ELSE IF later = {} THEN NodeLater(s, 0, [kind |-> "ports"])
+     ELSE NodeRunPorts(NodeRunPort(SetNode(s, [told |-> SelectSeq(told, LAMBDA v : v # next)]), next), next.id)
 NodeRunPort(s, v) ==
   LET s1 == SetSlots(s, v, [isTold |-> FALSE])
       waiting == Len(NodePortOf(s, Slots(s, v).port).queue)
-  IN IF NodeModeOf(s, v) = 0 THEN s1 ELSE NodeReadPort(s1, v, FALSE, IF waiting > 1000 THEN waiting ELSE 1000)
+  IN IF NodeModeOf(s, v) = 0 THEN s1 ELSE NodeInContextOf(s1, v, LAMBDA state : [s |-> NodeReadPort(state, v, FALSE, IF waiting > 1000 THEN waiting ELSE 1000)]).s
 \* Takes the next message of a port, as [s, kind, r], where kind is none, message or error.
 NodeTakeMessage(s, v, isForced) ==
   LET slots == Slots(s, v)
@@ -233,7 +278,7 @@ NodeTakeMessage(s, v, isForced) ==
       s1 == NodePutPort(s, slots.port, [queue |-> Tail(queue)])
       r == NodeDeserialize(s1, Head(queue))
   IN IF queue = <<>> THEN [s |-> s, kind |-> "none"] ELSE IF Head(queue) = Absent THEN [s |-> NodeCloseHandle(s1, v, Undefined), kind |-> "none"]
-     ELSE IF ~isForced /\ ~slots.isReceiving THEN [s |-> s, kind |-> "none"] ELSE [s |-> r.s, kind |-> IF IsAbrupt(r) THEN "error" ELSE "message", r |-> r]
+     ELSE IF ~isForced /\ ~slots.isReceiving THEN [s |-> s, kind |-> "none"] ELSE [s |-> IF IsAbrupt(r) THEN NodeDropMessage(r.s, Head(queue)) ELSE r.s, kind |-> IF IsAbrupt(r) THEN "error" ELSE "message", r |-> r]
 NodeReadPort(s, v, isForced, left) ==
   LET got == NodeTakeMessage(s, v, isForced)
       emit == NodeExport(got.s, N("emitMessage"))
@@ -270,8 +315,10 @@ Node_messaging_MessagePort_postMessage(s, this, a) ==
      ELSE IF others = <<>> THEN Ok(NodeDropMessage(sent.s, Val(sent)), False) ELSE IF Len(members) > 2 /\ NodeHasTransfers(Val(sent)) THEN Ok(sent.s, Undefined)
      ELSE Ok(WebFold(Send, sent.s, others), True)
 NodeSentPorts(message) == ConcatMap(message.records, LAMBDA one : IF one.kind # "host" THEN <<>> ELSE IF one.what = "port" THEN <<one.port>> ELSE <<>>)
-\* The ports of a message that nobody gets close.
-NodeDropMessage(s, message) == IF message = Absent THEN s ELSE WebFold(NodeDisentangle, s, NodeSentPorts(message))
+\* The ports and files of a message that nobody gets close.
+NodeDropMessage(s, message) ==
+  LET files == SelectSeq(message.records, LAMBDA one : IF one.kind = "host" THEN one.what = "file" ELSE FALSE)
+  IN IF message = Absent THEN s ELSE WebFold(NodeDisentangle, WebFold(LAMBDA state, one : NodeCloseFd(state, one.fd).s, s, files), NodeSentPorts(message))
 NodeWarn(s, text) ==
   LET process == NodeState(s).process
       emit == Get(s, process, SV("emitWarning"))
@@ -283,12 +330,13 @@ Node_messaging_MessagePort_start(s, this, a) ==
      ELSE Ok(IF NodePortOf(s, slots.port).queue = <<>> THEN s1 ELSE NodePortTell(s1, this), Undefined)
 Node_messaging_stopMessagePort(s, this, a) == Ok(IF NodeIsPort(s, a[1]) THEN SetSlots(s, a[1], [isReceiving |-> FALSE]) ELSE s, Undefined)
 Node_messaging_drainMessagePort(s, this, a) ==
-  Ok(IF ~NodeIsPort(s, a[1]) THEN s ELSE IF NodeModeOf(s, a[1]) = 0 THEN s ELSE NodeReadPort(s, a[1], TRUE, 0 - 1), Undefined)
+  Ok(IF ~NodeIsPort(s, a[1]) THEN s ELSE IF NodeModeOf(s, a[1]) = 0 THEN s ELSE NodeInContextOf(s, a[1], LAMBDA state : [s |-> NodeReadPort(state, a[1], TRUE, 0 - 1)]).s, Undefined)
 Node_messaging_receiveMessageOnPort(s, this, a) ==
   LET v == Arg(a, 1)
-      got == NodeTakeMessage(s, v, TRUE)
-      isPort == IF IsObject(v) THEN InstanceofOperator(s, v, NodeField(s, "messaging", N("MessagePort"))).c.value = True ELSE FALSE
-  IN IF ~isPort THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("The \"port\" argument must be a MessagePort instance"))
+      got == NodeInContextOf(s, v, LAMBDA state : NodeTakeMessage(state, v, TRUE))
+      isPort == IF NodeIsPort(s, v) THEN TRUE ELSE IF IsObject(v) THEN InstanceofOperator(s, v, NodeField(s, "messaging", N("MessagePort"))).c.value = True ELSE FALSE
+  IN IF NodeState(s).isPolling THEN Assert(FALSE, "tla-ts can't run a loop that waits for a message")
+     ELSE IF ~isPort THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("The \"port\" argument must be a MessagePort instance"))
      ELSE IF ~NodeIsPort(s, v) THEN Ok(s, NodeSymbol("no_message_symbol")) ELSE IF Slots(s, v).port = Absent THEN Ok(s, NodeSymbol("no_message_symbol"))
      ELSE IF got.kind = "none" THEN Ok(got.s, NodeSymbol("no_message_symbol")) ELSE IF got.kind = "error" THEN got.r ELSE Ok(got.s, Val(got.r).value)
 

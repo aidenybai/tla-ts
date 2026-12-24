@@ -92,7 +92,7 @@ NodeGiveCache(s, target, units, given, isWanted) ==
 Node_contextify_ContextifyScript_new(s, nt, a) ==
   LET units == a[1].value
       id == IF IsObject(Arg(a, 7)) THEN NodeContextOf(s, a[7]).context ELSE s.realmId
-      parsed == WebParseScript(EnterRealm(s, id), units)
+      parsed == NodeRefused(WebParseScript(EnterRealm(s, id), units), units, a[2].value, IF Len(a) > 2 THEN NodeInt(a[3]) ELSE 0, 0)
       made == OrdinaryCreateFromConstructor(EnterRealm(parsed.s, s.realmId), nt, "ObjectPrototype", "ordinary", [isHosted |-> TRUE, script |-> units, file |-> a[2].value, line |-> IF Len(a) > 2 THEN NodeInt(a[3]) ELSE 0, column |-> IF Len(a) > 2 THEN NodeInt(a[4]) ELSE 0])
       s1 == IF Len(a) > 2 THEN NodeHide(made.s, Val(made), "host_defined_option_symbol", a[8]) ELSE made.s
       s2 == IF Len(a) > 2 THEN NodeGiveCache(s1, Val(made), units, a[5], a[6]) ELSE s1
@@ -105,12 +105,29 @@ Node_contextify_ContextifyScript_runInContext(s, this, a) ==
       id == IF IsObject(a[1]) THEN context.context ELSE s.realmId
       hasJobs == IF IsObject(a[1]) THEN context.jobs = "own" ELSE FALSE
       script == Slots(s, this)
-      entered == NodeNaming(EnterRealm(s, id), NodeHidden(s, this, "host_defined_option_symbol"), script.file, script.line, script.column, 0, script.script)
+      timeout == NodeInt(a[2])
+      runs == NodeState(s).runs
+      watched == IF timeout = 0 - 1 THEN s ELSE SetNode(s, [runs |-> Append(runs, [at |-> NodeAfter(s, timeout)])])
+      entered == NodeNaming(EnterRealm(watched, id), NodeHidden(s, this, "host_defined_option_symbol"), script.file, script.line, script.column, 0, script.script)
       ran == EvalScript(IF hasJobs THEN [entered EXCEPT !.jobs = <<>>] ELSE entered, Str(script.script))
       done == IF ~hasJobs THEN ran.s ELSE [(IF IsAbrupt(ran) THEN ran.s ELSE RunJobs(ran.s).s) EXCEPT !.jobs = s.jobs]
-  IN IF ~isScript THEN NodeThrow(s, "TypeError", N("ERR_INVALID_THIS"), N("Script methods can only be called on script instances.")) ELSE [ran EXCEPT !.c = IF @.value = Empty THEN NormalCompletion(Undefined) ELSE @, !.s = EnterRealm(IF IsAbrupt(ran) /\ Arg(a, 3) = True THEN NodeDecorate(done, Val(ran)) ELSE done, s.realmId)]
+  IN IF ~isScript THEN NodeThrow(s, "TypeError", N("ERR_INVALID_THIS"), N("Script methods can only be called on script instances."))
+     ELSE IF NodeState(done).stuck = Len(runs) + 1 THEN NodeThrow(EnterRealm(SetNode(NodeExitNot(done), [runs |-> runs, stuck |-> Absent]), s.realmId), "Error", N("ERR_SCRIPT_EXECUTION_TIMEOUT"), N("Script execution timed out after ") \o IntUnits(timeout) \o N("ms"))
+     ELSE NodeUnwatched(runs, [ran EXCEPT !.c = IF @.value = Empty THEN NormalCompletion(Undefined) ELSE @, !.s = EnterRealm(IF IsAbrupt(ran) /\ Arg(a, 3) = True THEN NodeDecorate(done, Val(ran)) ELSE done, s.realmId)])
+NodeUnwatched(runs, r) == [r EXCEPT !.s = SetNode(@, [runs |-> runs])]
+NodeExitNot(s) == [s EXCEPT !.exitCode = Empty]
 \* DecorateErrorStack (node_errors.cc), whose line goes before a stack when a program reads it.
 NodeDecorate(s, v) == IF ~NodeHasSlot(s, v, "trace") THEN s ELSE SetSlots(s, v, [trace |-> [arrow |-> TRUE] @@ Slots(s, v).trace])
+\* The same for a source that doesn't parse, whose error has the place that V8 marks. line is where the source starts in its file, and skipped
+\* is how much of its first line comes before it.
+NodeRefused(r, units, file, line, skipped) ==
+  LET place == Slots(r.s, r.c.value).refusal.place
+      start == IF place.line = 1 THEN skipped ELSE 0
+      text == WebFrom(WebSplitOn(units, 10)[place.line], start + 1)
+      from == place.column - start
+      above == file \o <<58>> \o IntUnits(line + place.line) \o <<10>> \o text \o <<10>> \o [i \in 1..(from - 1) |-> IF text[i] = 9 THEN 9 ELSE 32] \o Repeat(94, place.end - place.column) \o <<10, 10>>
+  IN IF ~IsAbrupt(r) THEN r ELSE IF ~NodeHasSlot(r.s, r.c.value, "refusal") THEN r ELSE IF place = Absent THEN r
+     ELSE [r EXCEPT !.s = SetSlots(@, r.c.value, [trace |-> [arrow |-> TRUE, above |-> above] @@ Slots(@, r.c.value).trace])]
 NodeArrow(s, error, t) ==
   LET frames == NodeFramesOf(s, t)
       pos == frames[1].pos
@@ -119,7 +136,7 @@ NodeArrow(s, error, t) ==
       before == SubSeq(line, 1, pos[4] - 1)
       column == IF Len(before) >= 6 /\ SubSeq(before, Len(before) - 5, Len(before)) = N("throw ") THEN pos[4] - 6
                 ELSE IF "engine" \in DOMAIN Slots(s, error) THEN pos[4] ELSE Assert(FALSE, "tla-ts can't tell where a script threw an error that it made elsewhere")
-  IN IF "arrow" \notin DOMAIN t \/ frames = <<>> THEN <<>>
+  IN IF "above" \in DOMAIN t THEN t.above ELSE IF "arrow" \notin DOMAIN t \/ frames = <<>> THEN <<>>
      ELSE IF known = Absent \/ pos = <<>> THEN Assert(FALSE, "tla-ts can't show the line of another file that threw an error in a script")
      ELSE IF FetchFind(line, N("node-do-not-add-exception-line"), 1) # 0 THEN <<>>
      ELSE NodeFileOf(s, pos) \o <<58>> \o IntUnits(NodeLineOf(s, pos)) \o <<10>> \o line \o <<10>>
@@ -131,11 +148,12 @@ Node_contextify_compileFunction(s, this, a) ==
       id == IF IsObject(Arg(a, 7)) THEN NodeContextOf(s, a[7]).context ELSE s.realmId
       joined == JoinUnits([i \in DOMAIN params |-> params[i].value], <<44>>)
       made == EvalScript(NodeNaming(EnterRealm(s, id), a[10], a[2].value, NodeInt(a[3]), NodeInt(a[4]), Len(NodeWrapped(joined, <<>>)) - 3, Absent), Str(NodeWrapped(joined, units)))
+      refused == NodeRefused(made, NodeWrapped(joined, units), a[2].value, NodeInt(a[3]), Len(NodeWrapped(joined, <<>>)) - 3)
       s1 == NodeHide(EnterRealm(made.s, s.realmId), Val(made), "host_defined_option_symbol", a[10])
       result == NodeRecord(s1, <<<<SV("function"), Val(made)>>, <<SV("sourceURL"), a[2]>>, <<SV("sourceMapURL"), NodeMagic(units, N("sourceMappingURL"))>>, <<SV("cachedDataRejected"), Undefined>>,
                                  <<SV("cachedDataProduced"), Undefined>>, <<SV("cachedData"), Undefined>>>>)
   IN IF extensions # <<>> THEN Assert(FALSE, "tla-ts can't compile a function with context extensions yet")
-     ELSE IF IsAbrupt(made) THEN [made EXCEPT !.s = EnterRealm(@, s.realmId)] ELSE Ok(NodeGiveCache(result.s, Val(result), units, a[5], a[6]), Val(result))
+     ELSE IF IsAbrupt(made) THEN [refused EXCEPT !.s = EnterRealm(@, s.realmId)] ELSE Ok(NodeGiveCache(result.s, Val(result), units, a[5], a[6]), Val(result))
 \* The realms that don't run strings as code.
 NodeMayCompile(s) ==
   LET made == NodePlainError(s, "EvalError", N("Code generation from strings disallowed for this context")) IN

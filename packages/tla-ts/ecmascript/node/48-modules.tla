@@ -67,8 +67,9 @@ NodeModuleParams == N("exports, require, module, __filename, __dirname")
 NodeKnownSource(s, path) ==
   LET found == NodeFind(s, path, TRUE) IN IF found.error # "" THEN FALSE ELSE LET inode == NodeInodeAt(s, found.at) IN inode.kind = "file" /\ inode.isHost
 NodeCompileModule(s, units, path) ==
-  LET real == NodePathText(NodeFind(s, path, TRUE).names) IN
-  IF path # <<>> /\ NodeKnownSource(s, path) THEN NodeCompile(s, N("code:") \o real) ELSE EvalScript(s, Str(NodeWrapped(NodeModuleParams, units)))
+  LET real == NodePathText(NodeFind(s, path, TRUE).names)
+      made == IF path # <<>> /\ NodeKnownSource(s, path) THEN NodeCompile(s, N("code:") \o real) ELSE EvalScript(s, Str(NodeWrapped(NodeModuleParams, units)))
+  IN NodeRefused(made, NodeWrapped(NodeModuleParams, units), path, 0, Len(NodeWrapped(NodeModuleParams, <<>>)) - 3)
 Node_contextify_compileFunctionForCJSLoader(s, this, a) ==
   LET made == NodeCompileModule(s, a[1].value, a[2].value) IN
   IF IsAbrupt(made) THEN made

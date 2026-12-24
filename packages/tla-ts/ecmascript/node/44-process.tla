@@ -115,9 +115,9 @@ Node_process_methods_hrtime(s, this, a) ==
       billion == NumFromInt(1000000000)
       seconds == MathFloor(NumDivide(now, billion))
       field == NodeField(s, "process_methods", N("hrtimeBuffer"))
-  IN Ok(NodeWrite(NodeWrite(NodeWriteInt(s1, field, 0, 0), field, 1, seconds), field, 2, NumSub(now, NumMul(seconds, billion))), Undefined)
+  IN NodeExpire(Ok(NodeWrite(NodeWrite(NodeWriteInt(s1, field, 0, 0), field, 1, seconds), field, 2, NumSub(now, NumMul(seconds, billion))), Undefined))
 Node_process_methods_hrtimeBigInt(s, this, a) ==
-  LET s1 == WebClockTick(s) IN Ok(NodePutBytes(s1, NodeField(s, "process_methods", N("hrtimeBuffer")), 0, NodeLittle(NodeHighTime(s1), 8)), Undefined)
+  LET s1 == WebClockTick(s) IN NodeExpire(Ok(NodePutBytes(s1, NodeField(s, "process_methods", N("hrtimeBuffer")), 0, NodeLittle(NodeHighTime(s1), 8)), Undefined))
 Node_process_methods_uptime(s, this, a) == LET s1 == WebClockTick(s) IN Ok(s1, Num(NumDivide(NodeUptime(s1), NumFromInt(1000))))
 Node_process_methods_cwd(s, this, a) == Ok(s, Str(NodeState(s).directory))
 Node_process_methods_chdir(s, this, a) ==

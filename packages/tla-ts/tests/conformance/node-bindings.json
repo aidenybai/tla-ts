@@ -619,9 +619,8 @@
   },
   "messaging": {
     "members": 30,
-    "implemented": 19,
+    "implemented": 20,
     "missing": [
-      "moveMessagePortToContext",
       "DOMException",
       "DOMException.name",
       "DOMException.message",
@@ -1111,11 +1110,10 @@
   },
   "worker": {
     "members": 21,
-    "implemented": 14,
+    "implemented": 15,
     "missing": [
       "Worker.takeHeapSnapshot",
       "Worker.getHeapStatistics",
-      "Worker.cpuUsage",
       "Worker.startCpuProfile",
       "Worker.stopCpuProfile",
       "Worker.startHeapProfile",

@@ -62,7 +62,7 @@ NodeWorkerOptions(s, env, args, isOwn, isAsked) ==
   IN IF ~isOwn /\ ~isAsked THEN [flags |-> NodeState(s).flags, used |-> args, refused |-> <<>>, isEnv |-> FALSE]
      ELSE IF isOwn /\ first.refusal # <<>> THEN Refuse(<<Bare(first.refusal)>>, TRUE) ELSE IF isOwn /\ ~isSame /\ misplaced # <<>> THEN Refuse(misplaced, TRUE)
      ELSE IF isAsked /\ second.refusal # <<>> THEN Refuse(<<Bare(second.refusal)>>, FALSE) ELSE IF isAsked /\ wrong # <<>> THEN Refuse(wrong, FALSE)
-     ELSE [flags |-> first.flags \o second.flags, used |-> args, refused |-> <<>>, isEnv |-> FALSE]
+     ELSE [flags |-> first.flags \o second.flags \o SelectSeq(NodeState(s).flags, NodeIsEngineFlag), used |-> args, refused |-> <<>>, isEnv |-> FALSE]
 \* The options of node_options.cc's PerProcessOptions and V8's own.
 NodeProcessFlags ==
   {N("--title"), N("--trace-event-categories"), N("--trace-event-file-pattern"), N("--max-http-header-size"), N("--v8-pool-size"), N("--zero-fill-buffers"), N("--debug-arraybuffer-allocations"), N("--disable-proto"),
@@ -70,7 +70,9 @@ NodeProcessFlags ==
    N("--use-bundled-ca"), N("--use-system-ca"), N("--enable-fips"), N("--force-fips"), N("--secure-heap"), N("--secure-heap-min"), N("--openssl-legacy-provider"), N("--openssl-shared-config"), N("--force-context-aware"),
    N("--report-on-signal"), N("--trace-sigint"), N("--disable-wasm-trap-handler"), N("--use-largepages"), N("--build-snapshot"), N("--run")}
 NodeIsProcessFlag(text) ==
-  LET spelled == SubSeq(text, 1, WebFirstOf(text, {61}, 1) - 1) IN spelled \in NodeProcessFlags \/ spelled \in NodeEngineFlags
+  SubSeq(text, 1, WebFirstOf(text, {61}, 1) - 1) \in NodeProcessFlags \/ NodeIsEngineFlag(text)
+\* V8's flags, which every thread of a process shares.
+NodeIsEngineFlag(text) == SubSeq(text, 1, WebFirstOf(text, {61}, 1) - 1) \in NodeEngineFlags
 Node_worker_Worker_startThread(s, this, a) ==
   LET slots == Slots(s, this)
       node == NodeState(s)
@@ -88,7 +90,8 @@ NodeHoldThread(s, this, isReferenced) ==
   ELSE SetNode(SetSlots(s, this, [isReferenced |-> isReferenced]), [requests |-> NodeState(s).requests + (IF isReferenced THEN 1 ELSE 0 - 1)])
 Node_worker_Worker_ref(s, this, a) == Ok(NodeHoldThread(s, this, TRUE), Undefined)
 Node_worker_Worker_unref(s, this, a) == Ok(NodeHoldThread(s, this, FALSE), Undefined)
-Node_worker_Worker_hasRef(s, this, a) == Ok(s, Bool(Slots(s, this).isReferenced))
+\* Node deletes its side of a worker once the callback of its exit returns.
+Node_worker_Worker_hasRef(s, this, a) == LET slots == Slots(s, this) IN Ok(s, IF slots.isReferenced = Absent THEN Undefined ELSE Bool(slots.isReferenced))
 \* The thread fills in the limits that weren't given once it runs.
 Node_worker_Worker_getResourceLimits(s, this, a) ==
   LET slots == Slots(s, this)
@@ -99,11 +102,18 @@ NodeHasLoop(s, n) == IF n = 0 THEN FALSE ELSE NodeMember(s, n).state \notin {"ne
 Node_worker_Worker_loopStartTime(s, this, a) == Ok(s, IF NodeHasLoop(s, Slots(s, this).thread) THEN IntV(NodeMember(s, Slots(s, this).thread).since) ELSE IntV(0 - 1))
 Node_worker_Worker_loopIdleTime(s, this, a) == Ok(s, IF NodeHasLoop(s, Slots(s, this).thread) THEN IntV(0) ELSE IntV(0 - 1))
 \* The parent joins the thread and hears its exit code, and the error where the thread couldn't run.
+Node_worker_Worker_cpuUsage(s, this, a) ==
+  LET made == NodeWrap(s, Intrinsic(s, "Object"), N("WORKERCPUUSAGE"), <<>>)
+  IN IF ~NodeHasLoop(s, Slots(s, this).thread) THEN Ok(s, Undefined) ELSE Ok(NodeLater(made.s, 0, [kind |-> "cpuUsage", taker |-> Val(made)]), Val(made))
+NodeTellUsage(s, taker) ==
+  LET s1 == WebClockTick(s)
+      usage == NodeBare(s1, <<<<SV("user"), IntV(NodeSpentTime(s1))>>, <<SV("system"), IntV(8000)>>>>)
+  IN NodeCall(usage.s, taker, SV("ondone"), <<Null, Val(usage)>>).s
 NodeRunThreadExit(s, task) ==
   LET this == task.handle
       s1 == IF Slots(s, this).isReferenced THEN SetNode(s, [requests |-> NodeState(s).requests - 1]) ELSE s
       s2 == NodeSet(SetSlots(s1, this, [thread |-> 0]), this, N("messagePort"), Undefined)
-  IN NodeCall(s2, this, SV("onexit"), <<IntV(task.code), Null, Null>>).s
+  IN SetSlots(NodeCall(s2, this, SV("onexit"), <<IntV(task.code), Null, Null>>).s, this, [isReferenced |-> Absent])
 
 \* A SharedArrayBuffer that a message brings has the block of the one that was sent, its owner.
 NodeOwnerOf(s, b) == LET slots == O(s, b).slots IN IF "owner" \in DOMAIN slots THEN slots.owner ELSE b
@@ -126,14 +136,30 @@ NodeAwaitWake(s, until) ==
       IsDone(state) == NodeMember(state, n).waits = Absent \/ NodeMember(state, n).state = "ended" \/ (IF until = Absent THEN FALSE ELSE NodeNow(state) >= until)
       visited == NodeVisit(s)
   IN IF IsDone(s) THEN s ELSE IF IsDone(visited) THEN visited ELSE NodeAwaitWake(NodeSettle(visited), until)
-\* The threads that wait on a location wake first, then this thread's own asynchronous waits.
+\* The threads that wait on a location wake first, then the asynchronous waits of this thread and of the others. V8 settles those in a task of their thread.
 NodeNotifyWaiters(s, buffer, byteIndex, limit) ==
   LET family == NodeState(s).family
-      blocked == SelectSeq([n \in DOMAIN family |-> n], LAMBDA n : family[n].waits = [buffer |-> buffer, byteIndex |-> byteIndex])
-      waiting == SelectSeq(s.waiters, LAMBDA w : w.buffer = buffer /\ w.byteIndex = byteIndex)
+      place == [buffer |-> buffer, byteIndex |-> byteIndex]
+      self == NodeSelf(s)
+      blocked == SelectSeq([n \in DOMAIN family |-> n], LAMBDA n : family[n].waits = place)
+      Waiting(list, n) == [i \in DOMAIN SelectSeq(list, LAMBDA w : NodeIsAt(w, place)) |-> [thread |-> n, waiter |-> SelectSeq(list, LAMBDA w : NodeIsAt(w, place))[i]]]
+      theirs == ConcatMap([n \in DOMAIN family |-> n], LAMBDA n : IF n = self \/ family[n].held = Absent \/ family[n].state = "ended" THEN <<>> ELSE Waiting(family[n].held.waiters, n))
+      waiting == Waiting(s.waiters, self) \o theirs
       most == Len(blocked) + Len(waiting)
       count == IF limit.neg THEN 0 ELSE IF NumLess(limit, NumFromInt(most)) THEN NumToSmallInt(limit) ELSE most
       first == IF count < Len(blocked) THEN count ELSE Len(blocked)
-      woken == SubSeq(waiting, 1, count - first)
-      s1 == WebFold(LAMBDA state, n : NodeSetMember(state, n, [waits |-> Absent]), s, SubSeq(blocked, 1, first))
-  IN [s |-> ResolveWaiters([s1 EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \notin Range(woken))], woken, SV("ok")), count |-> count]
+      Wake(state, one) ==
+        LET left == IF one.thread = self THEN [state EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w # one.waiter)]
+                    ELSE NodeSetMember(state, one.thread, [held |-> [NodeMember(state, one.thread).held EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w # one.waiter)]])
+        IN NodeTellProcess(left, one.thread, [kind |-> "woken", waiter |-> one.waiter, outcome |-> SV("ok")])
+  IN [s |-> WebFold(Wake, WebFold(LAMBDA state, n : NodeSetMember(state, n, [waits |-> Absent]), s, SubSeq(blocked, 1, first)), SubSeq(waiting, 1, count - first)), count |-> count]
+NodeIsAt(waiter, place) == waiter.buffer = place.buffer /\ waiter.byteIndex = place.byteIndex
+NodeTimesOutWaits(s) == FALSE
+NodeRunWoken(s, task) == NodeAfterCall(ResolveWaiters(NodeDeepen([s EXCEPT !.contextFrame = Undefined], 1), <<task.waiter>>, task.outcome))
+\* The asynchronous waits that time out, whose timers don't keep the loop alive.
+NodeWaitEnd(s, waiter) == NodeAfter(s, NumToSmallInt(MathCeil(NumSub(waiter.deadline, SystemTime(s)))))
+NodeWaitEnds(s) == {NodeWaitEnd(s, s.waiters[i]) : i \in {n \in DOMAIN s.waiters : s.waiters[n].deadline # Empty}}
+NodeTimeOutWaits(s) ==
+  LET late == SelectSeq(s.waiters, LAMBDA w : IF w.deadline = Empty THEN FALSE ELSE NodeWaitEnd(s, w) <= NodeNow(s))
+      Step(state, w) == IF IsExiting(state) THEN state ELSE NodeRunWoken([state EXCEPT !.waiters = SelectSeq(@, LAMBDA one : one # w)], [waiter |-> w, outcome |-> SV("timed-out")])
+  IN IF s.waiters = <<>> THEN s ELSE WebFold(Step, s, late)

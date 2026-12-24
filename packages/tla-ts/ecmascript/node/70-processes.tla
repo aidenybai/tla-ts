@@ -20,7 +20,7 @@ NodeSwitch(s, n) ==
       from == node.family[node.self].process
       common == [opened |-> node.opened, directory |-> node.directory, umask |-> node.umask, title |-> node.title]
       family == [[[node.family EXCEPT ![node.self].held = NodeHeldOf(s), ![n].held = Absent] EXCEPT ![from].common = common] EXCEPT ![node.envOf].env = node.env]
-      s2 == SetNode(SetWebState(s1, [time |-> NodeNow(s)]), [family |-> family, files |-> node.files, sockets |-> node.sockets, written |-> node.written, names |-> node.names, ports |-> node.ports, groups |-> node.groups])
+      s2 == SetNode(SetWebState(s1, [time |-> NodeNow(s)]), [family |-> family, files |-> node.files, sockets |-> node.sockets, written |-> node.written, names |-> node.names, ports |-> node.ports, groups |-> node.groups, lists |-> node.lists])
       theirs == family[family[n].process].common
       env == family[NodeState(s2).envOf].env
   IN IF n = node.self THEN s ELSE SetNode(s2, (IF theirs = Absent THEN <<>> ELSE theirs) @@ (IF env = Absent THEN <<>> ELSE [env |-> env]))
@@ -41,11 +41,12 @@ NodeFillMember(s, n, fields) ==
   IN NodeSetMember(s3, n, [state |-> "new", held |-> held, tool |-> Absent, common |-> Absent, env |-> Absent])
 
 \* A task goes to the process that has its handle.
-NodeTellProcess(s, n, task) == IF n = NodeSelf(s) THEN NodeLater(s, 0, task) ELSE NodeSetMember(s, n, [wakes |-> Append(NodeMember(s, n).wakes, task)])
+NodeTellProcess(s, n, task) == IF n = NodeSelf(s) THEN NodeWake(s, task) ELSE NodeSetMember(s, n, [wakes |-> Append(NodeMember(s, n).wakes, task)])
+NodeWake(s, task) == IF task.kind = "port" THEN NodeTell(s, task.port) ELSE NodeLater(s, 0, task)
 NodeAwake(s) ==
   LET n == NodeSelf(s)
       wakes == NodeMember(s, n).wakes
-  IN WebFold(LAMBDA state, task : NodeLater(state, 0, task), NodeSetMember(s, n, [state |-> "running", wakes |-> <<>>]), wakes)
+  IN WebFold(NodeWake, NodeSetMember(s, n, [state |-> "running", wakes |-> <<>>]), wakes)
 NodeIsReady(s, n) ==
   LET one == NodeMember(s, n) IN
   IF one.state \in {"new", "running"} THEN TRUE ELSE IF one.state # "idle" THEN FALSE ELSE IF one.tool # Absent THEN NodeToolIsReady(s, one.tool.wait) ELSE IF one.wakes # <<>> THEN TRUE ELSE IF one.next = Absent THEN FALSE ELSE one.next <= NodeNow(s)
@@ -62,7 +63,7 @@ NodeQuantum(s, n) ==
       worked == NodeSwitch(NodeRunTool(inside), NodeSelf(s))
       becomes == NodeMember(worked, n).tool.becomes
   IN IF NodeMember(s, n).tool # Absent THEN IF becomes = Absent THEN worked ELSE NodeFillMember(worked, n, becomes)
-     ELSE NodeSwitch(IF IsExiting(ran) THEN NodeFinish(ran, ran.exitCode, 0) ELSE ran, NodeSelf(s))
+     ELSE NodeSwitch(IF IsExiting(NodeRest(ran)) THEN NodeFinish(ran, ran.exitCode, 0) ELSE NodeRest(ran), NodeSelf(s))
 \* One turn, or what ends a loop that has nothing left.
 NodeRunLoop(s) == LET told == NodeEmit(s, N("beforeExit")) IN IF NodeIsAlive(s) THEN NodeTurn(s) ELSE IF IsExiting(told) \/ NodeIsAlive(told) THEN told ELSE NodeLeave(told)
 \* Where no process has anything to do, time goes on to what is due next.
@@ -72,6 +73,29 @@ NodeSettle(s) ==
   IN IF \E n \in DOMAIN family : NodeIsReady(s, n) THEN s
      ELSE IF nexts = {} THEN Assert(FALSE, "tla-ts can't end processes that wait for each other or for something from outside")
      ELSE SetWebState(s, [time |-> CHOOSE at \in nexts : \A other \in nexts : at <= other])
+
+\* A loop that repeats a state (55-statements) runs until the timeout of the vm script around it, or until another thread or process stops its own.
+\* stuck is the script's place in runs, or 0. It leaves the loop as process.exit does. One more iteration finds what it polls.
+NodeLoopForever(loop, r) ==
+  LET runs == NodeState(r.s).runs
+      again == LoopRun(SetNode(r.s, [isPolling |-> TRUE]), r.ctx, loop, Val(r), 0)
+      first == CHOOSE i \in DOMAIN runs : \A other \in DOMAIN runs : runs[i].at < runs[other].at \/ (runs[i].at = runs[other].at /\ i <= other)
+      Quit(s, stuck) == Exited(NodeExit(SetNode(s, [stuck |-> stuck]), 0))
+  IN IF again.c.type # "iterate" \/ (runs = <<>> /\ ~NodeHasFamily(r.s)) THEN Assert(FALSE, LoopRepeatText)
+     ELSE IF runs = <<>> THEN Quit(r.s, 0) ELSE Quit(SetWebState(r.s, [time |-> runs[first].at]), first)
+\* A call that reads a clock, which a script's timeout can end.
+NodeExpire(r) ==
+  LET runs == NodeState(r.s).runs
+      late == {i \in DOMAIN runs : runs[i].at <= NodeNow(r.s)}
+  IN IF late = {} THEN r ELSE Exited(NodeExit(SetNode(r.s, [stuck |-> CHOOSE i \in late : \A other \in late : runs[i].at < runs[other].at \/ (runs[i].at = runs[other].at /\ i <= other)]), 0))
+\* The memory that threads share, by the buffer that has it.
+NodeSharedNow(s) ==
+  LET IsShared(o) == IF o.class = "arrayBuffer" THEN o.slots.shared = TRUE /\ "owner" \notin DOMAIN o.slots ELSE FALSE
+  IN [i \in {n \in 1..s.objs.size : IsShared(HeapGet(s.objs, n))} |-> HeapGet(s.objs, i).slots.data] @@ <<>>
+\* A thread that loops forever does nothing more.
+NodeRest(s) ==
+  IF IsExiting(s) /\ NodeState(s).stuck = 0
+  THEN NodeSetMember(SetNode([s EXCEPT !.exitCode = Empty], [stuck |-> Absent]), NodeSelf(s), [state |-> "stuck", shared |-> NodeSharedNow(s)]) ELSE s
 
 \* The process ends: its sockets close, unless another process has them too, and its parent hears of it.
 NodeFinish(s, code, signal) ==
@@ -85,7 +109,9 @@ NodeFinish(s, code, signal) ==
       s4 == WebFold(LAMBDA state, v : NodePortClosed(state, v), s2, ports)
       s5 == WebFold(LAMBDA state, m : NodeStopThread(state, m, 1), s4, NodeThreadsOf(s4, n))
       s3 == WebFold(LAMBDA state, m : NodeDropSocket(state, m), s5, SetToSeqFrom({one.links[fd] : fd \in DOMAIN one.links}, <<>>))
-  IN IF one.state = "ended" THEN s ELSE IF one.handle = Absent \/ NodeMember(s3, IF one.parent = 0 THEN n ELSE one.parent).state = "ended" THEN s3
+  IN IF one.state = "ended" THEN s
+     ELSE IF one.state = "stuck" /\ one.shared # NodeSharedNow(s) THEN Assert(FALSE, "tla-ts can't run a loop that waits for shared memory")
+     ELSE IF one.handle = Absent \/ NodeMember(s3, IF one.parent = 0 THEN n ELSE one.parent).state = "ended" THEN s3
      ELSE NodeTellProcess(s3, one.parent, [kind |-> IF one.thread = 0 THEN "childExit" ELSE "threadExit", handle |-> one.handle, code |-> code, signal |-> signal])
 \* Whether a descriptor or a message on its way has the socket.
 NodeIsLinked(s, m) ==
@@ -147,6 +173,7 @@ NodeMainScript(flags, rest) ==
   IN IF IsOn(N("--check")) /\ ~isEval THEN N("internal/main/check_syntax") ELSE IF IsOn(N("--test")) THEN N("internal/main/test_runner") ELSE IF IsOn(N("--watch")) THEN N("internal/main/watch_mode")
      ELSE IF isEval /\ ~IsOn(N("--interactive")) THEN N("internal/main/eval_string") ELSE IF hasFile THEN N("internal/main/run_main_module")
      ELSE IF IsOn(N("--interactive")) THEN N("internal/main/repl") ELSE N("internal/main/eval_stdin")
+NodeTitleOf(flags) == LET known == NodeOptionsOf(flags, 1, <<>>) IN IF N("--title") \in DOMAIN known THEN known[N("--title")].v.value ELSE N("node")
 \* What a command line gives a Node process. An answer is what it writes instead of running: [code, fd, text].
 NodeCommand(args, env) ==
   LET given == SelectSeq(env, LAMBDA pair : pair[1] = N("NODE_OPTIONS"))
@@ -158,7 +185,7 @@ NodeCommand(args, env) ==
       known == NodeOptionsOf(flags, 1, <<>>)
       refusal == IF first.refusal # <<>> THEN first.refusal ELSE second.refusal
       used == SelectSeq(SubSeq(args, 2, second.count + 1), LAMBDA one : one # N("--"))
-  IN [argv |-> <<args[1]>> \o rest, execArgv |-> used, flags |-> flags, main |-> NodeMainScript(flags, rest),
+  IN [argv |-> <<args[1]>> \o rest, execArgv |-> used, flags |-> flags, title |-> NodeTitleOf(flags), main |-> NodeMainScript(flags, rest),
       answer |-> IF refusal # <<>> THEN [code |-> 9, fd |-> 2, text |-> args[1] \o N(": ") \o refusal \o <<10>>]
                  ELSE IF N("--version") \in DOMAIN known THEN [code |-> 0, fd |-> 1, text |-> NodeVersionText \o <<10>>] ELSE Absent]
 

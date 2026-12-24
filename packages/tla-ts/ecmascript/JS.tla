@@ -459,6 +459,7 @@ RECURSIVE LoopIteration(_, _, _, _)
 RECURSIVE LoopRun(_, _, _, _, _)
 RECURSIVE LoopRunNext(_, _, _)
 RECURSIVE LoopFrom(_, _, _, _, _)
+RECURSIVE LoopForever(_, _)
 RECURSIVE LoopFromThen(_, _, _)
 RECURSIVE DoWhileLoop(_, _, _, _, _)
 RECURSIVE DoWhileBodyThen(_, _, _, _, _)
@@ -1463,6 +1464,7 @@ RECURSIVE HostAwaitCapability(_, _)
 RECURSIVE NewPromiseCapability(_, _)
 RECURSIVE PromiseResolve(_, _, _)
 RECURSIVE AddPromiseReactions(_, _, _, _, _)
+RECURSIVE HostTimesOutWaits(_)
 RECURSIVE RunJobs(_)
 RECURSIVE RunJob(_, _)
 RECURSIVE GetPromiseResolve(_, _)
@@ -8309,8 +8311,10 @@ LoopRunNext(loop, k, r) == IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop
 \* Deviation from Node: a loop whose 2^k iterations, from the 2^10th on, end in the state they began in stops, where Node runs it forever.
 LoopFrom(s, ctx, loop, v, k) ==
   LET r == LoopRun(s, ctx, loop, v, k) IN
-  IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN Assert(FALSE, LoopRepeatText)
+  IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN LoopForever(loop, r)
   ELSE LoopFromThen(loop, IF IsSuspended(r) THEN 0 ELSE k, r)
+\* What follows a loop that never ends, which a host can replace. r is the iteration that the loop repeats.
+LoopForever(loop, r) == Assert(FALSE, LoopRepeatText)
 LoopFromThen(loop, k, r) ==
   IF IsSuspended(r) THEN Pass(r, "LoopFromThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopFrom(r.s, r.ctx, loop, Val(r), k + 1) ELSE r
 \* The do-while statement (§14.7.2.2).
@@ -16809,11 +16813,13 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
                    EnqueueJob(IF slots.isHandled THEN s ELSE HostTrackHandled(s, promise),
                               [kind |-> "reaction", reaction |-> reaction("reject", onRejected), argument |-> slots.result])
   IN Ok(SetSlots(s1, promise, [isHandled |-> TRUE]), IF cap = Empty THEN Undefined ELSE cap.promise)
+\* Whether waits time out once no job is left, which a host with an event loop decides.
+HostTimesOutWaits(s) == \E i \in DOMAIN s.waiters : s.waiters[i].deadline # Empty
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
 RunJobs(s) ==
   IF IsExiting(s) THEN Exited(s)
-  ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
+  ELSE IF s.jobs = <<>> /\ ~HostTimesOutWaits(s) THEN Ok(s, Undefined)
   ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
        IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)

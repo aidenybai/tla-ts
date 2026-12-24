@@ -1,10 +1,10 @@
 \* The process: its object (node_process_object.cc), start (node_realm.cc, node.cc), event loop (env.cc, libuv's uv_run) and end.
 NodeStart ==
-  [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
-   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
-   written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
+  [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, contexts |-> <<>>, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
+   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, told |-> Absent, runs |-> <<>>, stuck |-> Absent, isPolling |-> FALSE, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
+   written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), debugPort |-> 9229, directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
    bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>, worker |-> NodeMainWorker, envOf |-> 1]
-NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent, process |-> 1, thread |-> 0, threads |-> 0, common |-> Absent, env |-> Absent, waits |-> Absent, since |-> 0]
+NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent, process |-> 1, thread |-> 0, threads |-> 0, common |-> Absent, env |-> Absent, waits |-> Absent, since |-> 0, shared |-> Absent]
 NodeRealmState ==
   LET s0 == InitialState
       agent == MakeObject(Null, "cell", [node |-> NodeStart] @@ WebAgentStart @@ WebPageStart)
@@ -49,9 +49,16 @@ NodeNative(s, process, name, units) ==
   IN SetO(set.s, process, PutProp(O(set.s, process), Str(units), AccessorDesc(get.v, set.v, TRUE, TRUE)))
 WebNodeProcessBuiltin(s, f, m, this, a, nt) ==
   CASE m = "title" -> Ok(s, Str(NodeState(s).title))
+    [] m \in {"title=", "ppid=", "debugPort="} /\ (m = "ppid=" \/ NodeInThread(s)) ->
+         DefinePropertyOrThrow(s, this, CASE m = "title=" -> SV("title") [] m = "ppid=" -> SV("ppid") [] OTHER -> SV("debugPort"), DataDesc(a[1], TRUE, TRUE, TRUE))
+    [] m = "debugPort=" ->
+         LET port == ToInt32(s, a[1])
+             n == NumToInt(Val(port).value)
+         IN IF IsAbrupt(port) THEN port ELSE IF (n # 0 /\ n < 1024) \/ n > 65535 THEN NodeThrow(port.s, "RangeError", N("ERR_OUT_OF_RANGE"), N("process.debugPort must be 0 or in range 1024 to 65535"))
+            ELSE Ok(SetNode(port.s, [debugPort |-> n]), Undefined)
     [] m = "title=" -> LET text == ToStr(s, a[1]) IN IF IsAbrupt(text) THEN text ELSE Ok(SetNode(text.s, [title |-> Val(text).value]), Undefined)
     [] m = "ppid" -> Ok(s, IntV(NodeParentPid(s)))
-    [] m = "debugPort" -> Ok(s, IntV(9229))
+    [] m = "debugPort" -> Ok(s, IntV(NodeState(s).debugPort))
     [] OTHER -> Ok(s, Undefined)
 
 \* Runs one of the library's files, whose script gives the function that the file is the body of.
@@ -79,7 +86,7 @@ NodeCollect(s, options) ==
 NodeRunPage(s, url, markup) ==
   LET main == markup.text
       given == NodeProgram
-      s0 == SetNode(s, [argv |-> <<N("node"), main>> \o given.args, execArgv |-> given.flags, flags |-> NodeReadArgs(given.flags).flags, env |-> given.env, directory |-> given.directory, files |-> NodeTree(s, given)])
+      s0 == SetNode(s, [argv |-> <<N("node"), main>> \o given.args, execArgv |-> given.flags, flags |-> NodeReadArgs(given.flags).flags, title |-> NodeTitleOf(NodeReadArgs(given.flags).flags), env |-> given.env, directory |-> given.directory, files |-> NodeTree(s, given)])
       booted == NodeBoot(s0)
       ended == IF IsExiting(booted.s) THEN booted.s ELSE NodeSpin(booted.s)
   IN IF IsAbrupt(booted) /\ ~IsExiting(booted.s) THEN booted ELSE Ok(ended, Undefined)
@@ -123,7 +130,19 @@ NodeReport(s) ==
 \* The exit code: an array [exiting, code, hasCode] that the library shares.
 NodeExitCode(s, default) == IF NodeReadInt(s, NodeState(s).exit, 2) = 0 THEN default ELSE NodeReadInt(s, NodeState(s).exit, 1)
 NodeExit(s, code) == [s EXCEPT !.exitCode = code]
-Node_process_methods_reallyExit(s, this, a) == Exited(NodeExit(s, NodeStatus(s, IF NodeIsGiven(a, 1) THEN NodeInt(a[1]) ELSE NodeExitCode(s, 0))))
+Node_process_methods_reallyExit(s, this, a) ==
+  LET code == IF NodeIsGiven(a, 1) THEN NodeInt(a[1]) ELSE NodeExitCode(s, 0) IN
+  Exited(NodeExit(IF NodeFlag(s, N("--trace-exit")) = True THEN NodeTraceExit(s, code) ELSE s, NodeStatus(s, code)))
+\* What --trace-exit writes (env.cc, Environment::Exit, and node_errors.cc, PrintStackTrace).
+NodeTraceExit(s, code) ==
+  LET thread == IF NodeInThread(s) THEN N(", thread:") \o IntUnits(NodeWorker(s).id) ELSE <<>>
+      frames == SelectSeq(NodeHere(s, 10), LAMBDA frame : frame.kind \in {"function", "top"} /\ frame.pos # <<>>)
+      Line(frame) ==
+        LET name == IF frame.kind = "top" THEN <<>> ELSE FunctionName(s, frame.f)
+            place == NodeFrameLocation(s, frame.pos)
+        IN N("    at ") \o (IF name = <<>> THEN place ELSE name \o N(" (") \o place \o N(")")) \o <<10>>
+      text == N("(node:") \o IntUnits(NodePidOf(NodeProcessOf(s))) \o thread \o N(") WARNING: Exited the environment with code ") \o IntUnits(code) \o <<10>> \o JoinUnits([i \in DOMAIN frames |-> Line(frames[i])], <<>>) \o <<10>>
+  IN NodePrint(s, 2, NodeBytesOf(text, NodeUtf8))
 
 \* An exception that nothing caught (node_errors.cc, TriggerUncaughtException), as a completion.
 NodeUncaught(s, v, isPromise) ==
@@ -162,11 +181,11 @@ NodePassTime(s, time) ==
   LET wait == NumSub(time, SystemTime(s)) IN IF NumLess(PosZero, wait) THEN SetWebState([s EXCEPT !.clock = @ + NumToSmallInt(MathCeil(wait))], [time |-> NodeAfter(s, NumToSmallInt(MathCeil(wait)))]) ELSE s
 \* The time after a wait, which stays at the last one that an integer holds.
 NodeAfter(s, wait) == IF wait > NodeLastTime - NodeNow(s) THEN NodeLastTime ELSE NodeNow(s) + wait
-NodeSpin(s) == IF NodeHasFamily(s) THEN NodeSpinAll(s) ELSE NodeSpinAlone(s)
+NodeSpin(s) == IF NodeHasFamily(s) THEN NodeSpinAll(NodeRest(s)) ELSE NodeSpinAlone(s)
 NodeSpinAll(s) ==
   LET visited == NodeVisit(s)
-      ran == NodeRunLoop(NodeAwake(visited))
       ended == NodeMember(visited, NodeSelf(s))
+      ran == IF ended.state = "stuck" THEN visited ELSE NodeRest(NodeRunLoop(NodeAwake(visited)))
   IN IF IsExiting(s) THEN s ELSE IF ended.state = "ended" THEN NodeExit(visited, 128 + ended.signal) ELSE IF IsExiting(ran) THEN ran ELSE NodeSpin(NodeSettle(ran))
 NodeSpinAlone(s) ==
   LET turned == IF NodeIsAlive(s) THEN NodeTurn(s) ELSE s
@@ -230,12 +249,13 @@ NodeLater(s, delay, task) ==
       work == NodeState(s).work
       earlier == Len(SelectSeq(work, LAMBDA other : other.at <= at))
   IN SetNode(s, [work |-> Append(SubSeq(work, 1, earlier), [at |-> at, task |-> task]) \o SubSeq(work, earlier + 1, Len(work))])
-NodePoll(s) ==
-  LET node == NodeState(s)
+NodePoll(before) ==
+  LET s == NodeTimeOutWaits(before)
+      node == NodeState(s)
       isBusy == node.isWaiting \/ node.pending # <<>> \/ node.immediates # <<>> \/ node.closing # <<>>
       due == Len(SelectSeq(node.work, LAMBDA one : one.at <= NodeNow(s)))
-      next == (IF node.timer.at = Absent THEN {} ELSE {node.timer.at}) \cup (IF node.work = <<>> THEN {} ELSE {node.work[1].at})
-  IN IF due > 0 THEN NodeRunWork(s, due)
+      next == (IF node.timer.at = Absent THEN {} ELSE {node.timer.at}) \cup (IF node.work = <<>> THEN {} ELSE {node.work[1].at}) \cup NodeWaitEnds(s)
+  IN IF IsExiting(s) THEN s ELSE IF due > 0 THEN NodeRunWork(s, due)
      ELSE IF isBusy \/ ~NodeIsAlive(s) THEN s
      ELSE IF NodeHasFamily(s) THEN NodeSetMember(s, node.self, [state |-> "idle", next |-> IF next = {} THEN Absent ELSE CHOOSE at \in next : \A other \in next : at <= other])
      ELSE IF next = {} THEN Assert(FALSE, "tla-ts can't end a program that waits for something from outside")
@@ -299,7 +319,9 @@ NodeRunTask(s, task) ==
     [] task.kind = "stream" -> NodeRunStream(s, task.handle)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)
-    [] task.kind = "port" -> NodeRunPort(s, task.port)
+    [] task.kind = "woken" -> NodeRunWoken(s, task)
+    [] task.kind = "cpuUsage" -> NodeTellUsage(s, task.taker)
+    [] task.kind = "ports" -> NodeRunPorts(s, 0)
     [] task.kind = "signal" -> NodeCall(s, task.handle, SV("onsignal"), <<IntV(task.signal)>>).s
 \* What a program gets from its host. A program without one has nothing.
 NodeProgram == [flags |-> <<>>, args |-> <<>>, env |-> <<>>, directory |-> N("/"), files |-> <<>>, lazyRoot |-> Absent]

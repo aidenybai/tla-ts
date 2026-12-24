@@ -192,6 +192,7 @@ RECURSIVE NodeReport(_)
 RECURSIVE NodeExitCode(_, _)
 RECURSIVE NodeExit(_, _)
 RECURSIVE Node_process_methods_reallyExit(_, _, _)
+RECURSIVE NodeTraceExit(_, _)
 RECURSIVE NodeUncaught(_, _, _)
 RECURSIVE Node_errors_triggerUncaughtException(_, _, _)
 RECURSIVE NodeReportFatal(_, _)
@@ -680,7 +681,10 @@ RECURSIVE NodeGiveCache(_, _, _, _, _)
 RECURSIVE Node_contextify_ContextifyScript_new(_, _, _)
 RECURSIVE Node_contextify_ContextifyScript_createCachedData(_, _, _)
 RECURSIVE Node_contextify_ContextifyScript_runInContext(_, _, _)
+RECURSIVE NodeUnwatched(_, _)
+RECURSIVE NodeExitNot(_)
 RECURSIVE NodeDecorate(_, _)
+RECURSIVE NodeRefused(_, _, _, _, _)
 RECURSIVE NodeArrow(_, _, _)
 RECURSIVE Node_contextify_compileFunction(_, _, _)
 RECURSIVE NodeMayCompile(_)
@@ -749,6 +753,10 @@ RECURSIVE EsmGivenAttributes(_, _)
 RECURSIVE NodeImportMeta(_, _)
 RECURSIVE Node_contextify_measureMemory(_, _, _)
 RECURSIVE NodeExport(_, _)
+RECURSIVE NodeContextExports(_, _)
+RECURSIVE NodePortClass(_)
+RECURSIVE NodeDetachPort(_, _)
+RECURSIVE Node_messaging_moveMessagePortToContext(_, _, _)
 RECURSIVE NodeValue_messaging_DOMException(_)
 RECURSIVE NodeValue_messaging_QuotaExceededError(_)
 RECURSIVE Node_messaging_exposeLazyDOMExceptionProperty(_, _, _)
@@ -783,6 +791,8 @@ RECURSIVE NodeDisentangle(_, _)
 RECURSIVE NodePortAdd(_, _, _)
 RECURSIVE NodePortTell(_, _)
 RECURSIVE NodePortClosed(_, _)
+RECURSIVE NodeTell(_, _)
+RECURSIVE NodeRunPorts(_, _)
 RECURSIVE NodeRunPort(_, _)
 RECURSIVE NodeTakeMessage(_, _, _)
 RECURSIVE NodeReadPort(_, _, _, _)
@@ -965,6 +975,7 @@ RECURSIVE NodeAddressOf(_, _)
 RECURSIVE Node_block_list_SocketAddress_detail(_, _, _)
 RECURSIVE Node_block_list_SocketAddress_flowlabel(_, _, _)
 RECURSIVE Node_block_list_SocketAddress_legacyDetail(_, _, _)
+RECURSIVE NodeShareHandle(_, _)
 RECURSIVE Node_block_list_BlockList_new(_, _, _)
 RECURSIVE NodeRules(_, _)
 RECURSIVE NodeSetRules(_, _, _)
@@ -1225,12 +1236,17 @@ RECURSIVE NodeSwitch(_, _)
 RECURSIVE NodeAddMember(_, _, _, _)
 RECURSIVE NodeFillMember(_, _, _)
 RECURSIVE NodeTellProcess(_, _, _)
+RECURSIVE NodeWake(_, _)
 RECURSIVE NodeAwake(_)
 RECURSIVE NodeIsReady(_, _)
 RECURSIVE NodeVisit(_)
 RECURSIVE NodeQuantum(_, _)
 RECURSIVE NodeRunLoop(_)
 RECURSIVE NodeSettle(_)
+RECURSIVE NodeLoopForever(_, _)
+RECURSIVE NodeExpire(_)
+RECURSIVE NodeSharedNow(_)
+RECURSIVE NodeRest(_)
 RECURSIVE NodeFinish(_, _, _)
 RECURSIVE NodeIsLinked(_, _)
 RECURSIVE NodeDropSocket(_, _)
@@ -1238,6 +1254,7 @@ RECURSIVE NodeReadArgs(_)
 RECURSIVE NodeReadArg(_, _, _, _)
 RECURSIVE NodeReadAlias(_, _, _, _)
 RECURSIVE NodeMainScript(_, _)
+RECURSIVE NodeTitleOf(_)
 RECURSIVE NodeCommand(_, _)
 RECURSIVE NodeProgramAt(_, _)
 RECURSIVE NodeProgramFor(_, _, _)
@@ -1327,6 +1344,7 @@ RECURSIVE Node_worker_Worker_new(_, _, _)
 RECURSIVE NodeEnvOf(_, _)
 RECURSIVE NodeWorkerOptions(_, _, _, _, _)
 RECURSIVE NodeIsProcessFlag(_)
+RECURSIVE NodeIsEngineFlag(_)
 RECURSIVE Node_worker_Worker_startThread(_, _, _)
 RECURSIVE Node_worker_Worker_stopThread(_, _, _)
 RECURSIVE NodeStopThread(_, _, _)
@@ -1338,6 +1356,8 @@ RECURSIVE Node_worker_Worker_getResourceLimits(_, _, _)
 RECURSIVE NodeHasLoop(_, _)
 RECURSIVE Node_worker_Worker_loopStartTime(_, _, _)
 RECURSIVE Node_worker_Worker_loopIdleTime(_, _, _)
+RECURSIVE Node_worker_Worker_cpuUsage(_, _, _)
+RECURSIVE NodeTellUsage(_, _)
 RECURSIVE NodeRunThreadExit(_, _)
 RECURSIVE NodeOwnerOf(_, _)
 RECURSIVE NodeBlock(_, _)
@@ -1346,6 +1366,12 @@ RECURSIVE NodeShareBuffer(_, _)
 RECURSIVE NodeBlockWaiter(_, _, _, _, _)
 RECURSIVE NodeAwaitWake(_, _)
 RECURSIVE NodeNotifyWaiters(_, _, _, _)
+RECURSIVE NodeIsAt(_, _)
+RECURSIVE NodeTimesOutWaits(_)
+RECURSIVE NodeRunWoken(_, _)
+RECURSIVE NodeWaitEnd(_, _)
+RECURSIVE NodeWaitEnds(_)
+RECURSIVE NodeTimeOutWaits(_)
 
 NodeSymbolNames == <<"arrow_message_private_symbol", "contextify_context_private_symbol", "decorated_private_symbol", "empty_context_frame_sentinel_symbol", "ffi_pointer_address_private_symbol", "transfer_mode_private_symbol", "host_defined_option_symbol", "js_transferable_wrapper_private_symbol", "entry_point_module_private_symbol", "entry_point_promise_private_symbol", "module_source_private_symbol", "module_export_names_private_symbol", "module_circular_visited_private_symbol", "module_export_private_symbol", "module_first_parent_private_symbol", "module_last_parent_private_symbol", "napi_type_tag", "napi_wrapper", "untransferable_object_private_symbol", "exit_info_private_symbol", "promise_trace_id", "source_map_data_private_symbol", "kUsePromises", "kSbSharedBuffer", "kSbInvokeSlow", "kSbArguments", "kSbReturn", "kFastArguments", "kFastBufferInvoke", "fs_use_promises_symbol", "async_id_symbol", "ffi_sb_shared_buffer_symbol", "ffi_sb_invoke_slow_symbol", "ffi_sb_arguments_symbol", "ffi_sb_return_symbol", "constructor_key_symbol", "handle_onclose", "no_message_symbol", "messaging_deserialize_symbol", "imported_cjs_symbol", "messaging_transfer_symbol", "messaging_clone_symbol", "messaging_transfer_list_symbol", "oninit", "owner_symbol", "onpskexchange", "resource_symbol", "trigger_async_id_symbol", "builtin_source_text_module_hdo", "embedder_module_hdo", "source_text_module_default_hdo", "vm_context_no_contextify", "vm_dynamic_import_default_internal", "vm_dynamic_import_main_context_default", "vm_dynamic_import_missing_flag", "vm_dynamic_import_no_callback", "kConstructorKey">>
 NodeSymbolTexts == <<N("node:arrowMessage"), N("node:contextify:context"), N("node:decorated"), N("node:empty_context_frame_sentinel"), N("node:ffi:pointer_address"), N("node:transfer_mode"), N("node:host_defined_option_symbol"), N("node:js_transferable_wrapper"), N("node:entry_point_module"), N("node:entry_point_promise"), N("node:module_source"), N("node:module_export_names"), N("node:module_circular_visited"), N("node:module_export"), N("node:module_first_parent"), N("node:module_last_parent"), N("node:napi:type_tag"), N("node:napi:wrapper"), N("node:untransferableObject"), N("node:exit_info_private_symbol"), N("node:promise_trace_id"), N("node:source_map_data_private_symbol"), N("fs_use_promises_symbol"), N("ffi_sb_shared_buffer_symbol"), N("ffi_sb_invoke_slow_symbol"), N("ffi_sb_arguments_symbol"), N("ffi_sb_return_symbol"), N("ffi_fast_arguments_symbol"), N("ffi_fast_buffer_invoke_symbol"), N("fs_use_promises_symbol"), N("async_id_symbol"), N("ffi_sb_shared_buffer_symbol"), N("ffi_sb_invoke_slow_symbol"), N("ffi_sb_arguments_symbol"), N("ffi_sb_return_symbol"), N("constructor_key_symbol"), N("handle_onclose"), N("no_message_symbol"), N("messaging_deserialize_symbol"), N("imported_cjs_symbol"), N("messaging_transfer_symbol"), N("messaging_clone_symbol"), N("messaging_transfer_list_symbol"), N("oninit"), N("owner_symbol"), N("onpskexchange"), N("resource_symbol"), N("trigger_async_id_symbol"), N("builtin_source_text_module_hdo"), N("embedder_module_hdo"), N("source_text_module_default_hdo"), N("vm_context_no_contextify"), N("vm_dynamic_import_default_internal"), N("vm_dynamic_import_main_context_default"), N("vm_dynamic_import_missing_flag"), N("vm_dynamic_import_no_callback"), N("constructor_key_symbol")>>
@@ -1452,12 +1478,12 @@ NodeWords ==
   <<N("uv_recv_buffer_size"), N("uv_send_buffer_size"), N("uv_os_getpriority"), N("uv_os_setpriority"), N("access"), N("after"), N("before"), N("chdir"), N("chmod"), N("chown"), N("close"), N("copyfile"), N("destroy"), N("fchmod"), N("fchown"), N("fdatasync"), N("fstat"), N("fsync"), N("ftruncate"), N("futime"), N("init"), N("lchown"), N("link"), N("lstat"), N("lutime"), N("mkdir"), N("mkdtemp"), N("mkstemp"), N("open"), N("promise_resolve"), N("read"), N("readlink"), N("realpath"), N("rename"), N("rm"), N("rmdir"), N("scandir"), N("setegid"), N("seteuid"), N("setgid"), N("setuid"), N("stat"), N("statfs"), N("symlink"), N("unlink"), N("utime"), N("write")>>
 NodeWordUnits == WebFold(LAMBDA known, units : (WebText(units) :> units) @@ known, <<>>, NodeWords)
 NodeScoped(s, Do(_)) == NodeAfterCall(Do(NodeDeepen(s, 1)))
-NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent, process |-> 1, thread |-> 0, threads |-> 0, common |-> Absent, env |-> Absent, waits |-> Absent, since |-> 0]
+NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent, process |-> 1, thread |-> 0, threads |-> 0, common |-> Absent, env |-> Absent, waits |-> Absent, since |-> 0, shared |-> Absent]
 NodeMainWorker == [id |-> 0, name |-> <<>>, limits |-> Absent, isInternal |-> FALSE, data |-> Absent, port |-> Undefined]
 NodeStart ==
-  [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
-   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
-   written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
+  [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, contexts |-> <<>>, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
+   loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, told |-> Absent, runs |-> <<>>, stuck |-> Absent, isPolling |-> FALSE, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
+   written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), debugPort |-> 9229, directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
    bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>, worker |-> NodeMainWorker, envOf |-> 1]
 NodeRealmState ==
   LET s0 == InitialState
@@ -1523,6 +1549,7 @@ NodeContextState ==
 NodeCacheMark == <<222, 192, 23, 6>>
 NodeModuleParams == N("exports, require, module, __filename, __dirname")
 EsmRequest == [source |-> 1, defer |-> 2, evaluation |-> 3]
+NodeInContextOf(s, v, Do(_)) == LET r == Do(EnterRealm(s, Slots(s, v).context)) IN [r EXCEPT !.s = EnterRealm(@, s.realmId)]
 NodeStorageCall(s, a, count, message, Do(_, _)) ==
   LET key == ToStr(s, Arg(a, 1)) IN
   IF Len(a) < count THEN NodeThrow(s, "TypeError", N("ERR_MISSING_ARGS"), message) ELSE IF IsAbrupt(key) THEN key ELSE Do(key.s, Val(key))
@@ -1983,6 +2010,7 @@ WebNode_messagingBuiltin(s, f, m, this, a, nt) ==
     [] m = "stopMessagePort" -> Node_messaging_stopMessagePort(s, this, a)
     [] m = "drainMessagePort" -> Node_messaging_drainMessagePort(s, this, a)
     [] m = "receiveMessageOnPort" -> Node_messaging_receiveMessageOnPort(s, this, a)
+    [] m = "moveMessagePortToContext" -> Node_messaging_moveMessagePortToContext(s, this, a)
     [] m = "setDeserializerCreateObjectFunction" -> Node_messaging_setDeserializerCreateObjectFunction(s, this, a)
     [] m = "broadcastChannel" -> Node_messaging_broadcastChannel(s, this, a)
     [] m = "structuredClone" -> Node_messaging_structuredClone(s, this, a)
@@ -2439,6 +2467,7 @@ WebNode_workerBuiltin(s, f, m, this, a, nt) ==
     [] m = "Worker.getResourceLimits" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_getResourceLimits(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "Worker.loopIdleTime" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_loopIdleTime(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "Worker.loopStartTime" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_loopStartTime(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "Worker.cpuUsage" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_worker_Worker_cpuUsage(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "Worker.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "Worker.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "Worker.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
@@ -2748,9 +2777,16 @@ NodeNative(s, process, name, units) ==
   IN SetO(set.s, process, PutProp(O(set.s, process), Str(units), AccessorDesc(get.v, set.v, TRUE, TRUE)))
 WebNodeProcessBuiltin(s, f, m, this, a, nt) ==
   CASE m = "title" -> Ok(s, Str(NodeState(s).title))
+    [] m \in {"title=", "ppid=", "debugPort="} /\ (m = "ppid=" \/ NodeInThread(s)) ->
+         DefinePropertyOrThrow(s, this, CASE m = "title=" -> SV("title") [] m = "ppid=" -> SV("ppid") [] OTHER -> SV("debugPort"), DataDesc(a[1], TRUE, TRUE, TRUE))
+    [] m = "debugPort=" ->
+         LET port == ToInt32(s, a[1])
+             n == NumToInt(Val(port).value)
+         IN IF IsAbrupt(port) THEN port ELSE IF (n # 0 /\ n < 1024) \/ n > 65535 THEN NodeThrow(port.s, "RangeError", N("ERR_OUT_OF_RANGE"), N("process.debugPort must be 0 or in range 1024 to 65535"))
+            ELSE Ok(SetNode(port.s, [debugPort |-> n]), Undefined)
     [] m = "title=" -> LET text == ToStr(s, a[1]) IN IF IsAbrupt(text) THEN text ELSE Ok(SetNode(text.s, [title |-> Val(text).value]), Undefined)
     [] m = "ppid" -> Ok(s, IntV(NodeParentPid(s)))
-    [] m = "debugPort" -> Ok(s, IntV(9229))
+    [] m = "debugPort" -> Ok(s, IntV(NodeState(s).debugPort))
     [] OTHER -> Ok(s, Undefined)
 NodeCompile(s, address) ==
   LET resource == WebResource(address) IN
@@ -2773,7 +2809,7 @@ NodeCollect(s, options) ==
 NodeRunPage(s, url, markup) ==
   LET main == markup.text
       given == NodeProgram
-      s0 == SetNode(s, [argv |-> <<N("node"), main>> \o given.args, execArgv |-> given.flags, flags |-> NodeReadArgs(given.flags).flags, env |-> given.env, directory |-> given.directory, files |-> NodeTree(s, given)])
+      s0 == SetNode(s, [argv |-> <<N("node"), main>> \o given.args, execArgv |-> given.flags, flags |-> NodeReadArgs(given.flags).flags, title |-> NodeTitleOf(NodeReadArgs(given.flags).flags), env |-> given.env, directory |-> given.directory, files |-> NodeTree(s, given)])
       booted == NodeBoot(s0)
       ended == IF IsExiting(booted.s) THEN booted.s ELSE NodeSpin(booted.s)
   IN IF IsAbrupt(booted) /\ ~IsExiting(booted.s) THEN booted ELSE Ok(ended, Undefined)
@@ -2813,7 +2849,18 @@ NodeReport(s) ==
   [code |-> IF s.exitCode = Empty THEN Absent ELSE s.exitCode, out |-> NodeState(s).written.out, err |-> NodeState(s).written.err]
 NodeExitCode(s, default) == IF NodeReadInt(s, NodeState(s).exit, 2) = 0 THEN default ELSE NodeReadInt(s, NodeState(s).exit, 1)
 NodeExit(s, code) == [s EXCEPT !.exitCode = code]
-Node_process_methods_reallyExit(s, this, a) == Exited(NodeExit(s, NodeStatus(s, IF NodeIsGiven(a, 1) THEN NodeInt(a[1]) ELSE NodeExitCode(s, 0))))
+Node_process_methods_reallyExit(s, this, a) ==
+  LET code == IF NodeIsGiven(a, 1) THEN NodeInt(a[1]) ELSE NodeExitCode(s, 0) IN
+  Exited(NodeExit(IF NodeFlag(s, N("--trace-exit")) = True THEN NodeTraceExit(s, code) ELSE s, NodeStatus(s, code)))
+NodeTraceExit(s, code) ==
+  LET thread == IF NodeInThread(s) THEN N(", thread:") \o IntUnits(NodeWorker(s).id) ELSE <<>>
+      frames == SelectSeq(NodeHere(s, 10), LAMBDA frame : frame.kind \in {"function", "top"} /\ frame.pos # <<>>)
+      Line(frame) ==
+        LET name == IF frame.kind = "top" THEN <<>> ELSE FunctionName(s, frame.f)
+            place == NodeFrameLocation(s, frame.pos)
+        IN N("    at ") \o (IF name = <<>> THEN place ELSE name \o N(" (") \o place \o N(")")) \o <<10>>
+      text == N("(node:") \o IntUnits(NodePidOf(NodeProcessOf(s))) \o thread \o N(") WARNING: Exited the environment with code ") \o IntUnits(code) \o <<10>> \o JoinUnits([i \in DOMAIN frames |-> Line(frames[i])], <<>>) \o <<10>>
+  IN NodePrint(s, 2, NodeBytesOf(text, NodeUtf8))
 NodeUncaught(s, v, isPromise) ==
   LET process == NodeState(s).process
       handler == Get(s, process, SV("_fatalException"))
@@ -2844,11 +2891,11 @@ NodeNow(s) == WebState(s).time
 NodePassTime(s, time) ==
   LET wait == NumSub(time, SystemTime(s)) IN IF NumLess(PosZero, wait) THEN SetWebState([s EXCEPT !.clock = @ + NumToSmallInt(MathCeil(wait))], [time |-> NodeAfter(s, NumToSmallInt(MathCeil(wait)))]) ELSE s
 NodeAfter(s, wait) == IF wait > NodeLastTime - NodeNow(s) THEN NodeLastTime ELSE NodeNow(s) + wait
-NodeSpin(s) == IF NodeHasFamily(s) THEN NodeSpinAll(s) ELSE NodeSpinAlone(s)
+NodeSpin(s) == IF NodeHasFamily(s) THEN NodeSpinAll(NodeRest(s)) ELSE NodeSpinAlone(s)
 NodeSpinAll(s) ==
   LET visited == NodeVisit(s)
-      ran == NodeRunLoop(NodeAwake(visited))
       ended == NodeMember(visited, NodeSelf(s))
+      ran == IF ended.state = "stuck" THEN visited ELSE NodeRest(NodeRunLoop(NodeAwake(visited)))
   IN IF IsExiting(s) THEN s ELSE IF ended.state = "ended" THEN NodeExit(visited, 128 + ended.signal) ELSE IF IsExiting(ran) THEN ran ELSE NodeSpin(NodeSettle(ran))
 NodeSpinAlone(s) ==
   LET turned == IF NodeIsAlive(s) THEN NodeTurn(s) ELSE s
@@ -2909,12 +2956,13 @@ NodeLater(s, delay, task) ==
       work == NodeState(s).work
       earlier == Len(SelectSeq(work, LAMBDA other : other.at <= at))
   IN SetNode(s, [work |-> Append(SubSeq(work, 1, earlier), [at |-> at, task |-> task]) \o SubSeq(work, earlier + 1, Len(work))])
-NodePoll(s) ==
-  LET node == NodeState(s)
+NodePoll(before) ==
+  LET s == NodeTimeOutWaits(before)
+      node == NodeState(s)
       isBusy == node.isWaiting \/ node.pending # <<>> \/ node.immediates # <<>> \/ node.closing # <<>>
       due == Len(SelectSeq(node.work, LAMBDA one : one.at <= NodeNow(s)))
-      next == (IF node.timer.at = Absent THEN {} ELSE {node.timer.at}) \cup (IF node.work = <<>> THEN {} ELSE {node.work[1].at})
-  IN IF due > 0 THEN NodeRunWork(s, due)
+      next == (IF node.timer.at = Absent THEN {} ELSE {node.timer.at}) \cup (IF node.work = <<>> THEN {} ELSE {node.work[1].at}) \cup NodeWaitEnds(s)
+  IN IF IsExiting(s) THEN s ELSE IF due > 0 THEN NodeRunWork(s, due)
      ELSE IF isBusy \/ ~NodeIsAlive(s) THEN s
      ELSE IF NodeHasFamily(s) THEN NodeSetMember(s, node.self, [state |-> "idle", next |-> IF next = {} THEN Absent ELSE CHOOSE at \in next : \A other \in next : at <= other])
      ELSE IF next = {} THEN Assert(FALSE, "tla-ts can't end a program that waits for something from outside")
@@ -2973,7 +3021,9 @@ NodeRunTask(s, task) ==
     [] task.kind = "stream" -> NodeRunStream(s, task.handle)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)
-    [] task.kind = "port" -> NodeRunPort(s, task.port)
+    [] task.kind = "woken" -> NodeRunWoken(s, task)
+    [] task.kind = "cpuUsage" -> NodeTellUsage(s, task.taker)
+    [] task.kind = "ports" -> NodeRunPorts(s, 0)
     [] task.kind = "signal" -> NodeCall(s, task.handle, SV("onsignal"), <<IntV(task.signal)>>).s
 NodeNaming(s, id, name, line, column, wrapped, text) == SetNode(s, [naming |-> [id |-> id, text |-> text, name |-> name, line |-> line, column |-> column - wrapped]])
 NodeKnowScript(s, file) ==
@@ -3473,7 +3523,7 @@ NodeFind(s, path, isFollowed) ==
   LET whole == IF path = <<>> THEN <<>> ELSE IF path[1] = 47 THEN path ELSE NodeState(s).directory \o <<47>> \o path
       isInner == path # <<>> /\ (IF path = <<>> THEN FALSE ELSE path[Len(path)] = 47)
       found == NodeWalk(s, NodeNames(whole), <<>>, 0, isFollowed \/ isInner)
-  IN IF path = <<>> THEN NodeLost("ENOENT")
+  IN IF NodeState(s).isPolling THEN Assert(FALSE, "tla-ts can't run a loop that waits for a file") ELSE IF path = <<>> THEN NodeLost("ENOENT")
      ELSE IF \E i \in DOMAIN path : path[i] = 0 THEN NodeLost("ENOENT")
      ELSE IF Len(path) > 1023 THEN NodeLost("ENAMETOOLONG")
      ELSE IF isInner /\ found.error = "" THEN (IF NodeInodeAt(s, found.at).kind = "directory" THEN found ELSE NodeLost("ENOTDIR")) ELSE found
@@ -4147,9 +4197,9 @@ Node_process_methods_hrtime(s, this, a) ==
       billion == NumFromInt(1000000000)
       seconds == MathFloor(NumDivide(now, billion))
       field == NodeField(s, "process_methods", N("hrtimeBuffer"))
-  IN Ok(NodeWrite(NodeWrite(NodeWriteInt(s1, field, 0, 0), field, 1, seconds), field, 2, NumSub(now, NumMul(seconds, billion))), Undefined)
+  IN NodeExpire(Ok(NodeWrite(NodeWrite(NodeWriteInt(s1, field, 0, 0), field, 1, seconds), field, 2, NumSub(now, NumMul(seconds, billion))), Undefined))
 Node_process_methods_hrtimeBigInt(s, this, a) ==
-  LET s1 == WebClockTick(s) IN Ok(NodePutBytes(s1, NodeField(s, "process_methods", N("hrtimeBuffer")), 0, NodeLittle(NodeHighTime(s1), 8)), Undefined)
+  LET s1 == WebClockTick(s) IN NodeExpire(Ok(NodePutBytes(s1, NodeField(s, "process_methods", N("hrtimeBuffer")), 0, NodeLittle(NodeHighTime(s1), 8)), Undefined))
 Node_process_methods_uptime(s, this, a) == LET s1 == WebClockTick(s) IN Ok(s1, Num(NumDivide(NodeUptime(s1), NumFromInt(1000))))
 Node_process_methods_cwd(s, this, a) == Ok(s, Str(NodeState(s).directory))
 Node_process_methods_chdir(s, this, a) ==
@@ -4380,7 +4430,7 @@ NodeGiveCache(s, target, units, given, isWanted) ==
 Node_contextify_ContextifyScript_new(s, nt, a) ==
   LET units == a[1].value
       id == IF IsObject(Arg(a, 7)) THEN NodeContextOf(s, a[7]).context ELSE s.realmId
-      parsed == WebParseScript(EnterRealm(s, id), units)
+      parsed == NodeRefused(WebParseScript(EnterRealm(s, id), units), units, a[2].value, IF Len(a) > 2 THEN NodeInt(a[3]) ELSE 0, 0)
       made == OrdinaryCreateFromConstructor(EnterRealm(parsed.s, s.realmId), nt, "ObjectPrototype", "ordinary", [isHosted |-> TRUE, script |-> units, file |-> a[2].value, line |-> IF Len(a) > 2 THEN NodeInt(a[3]) ELSE 0, column |-> IF Len(a) > 2 THEN NodeInt(a[4]) ELSE 0])
       s1 == IF Len(a) > 2 THEN NodeHide(made.s, Val(made), "host_defined_option_symbol", a[8]) ELSE made.s
       s2 == IF Len(a) > 2 THEN NodeGiveCache(s1, Val(made), units, a[5], a[6]) ELSE s1
@@ -4393,11 +4443,26 @@ Node_contextify_ContextifyScript_runInContext(s, this, a) ==
       id == IF IsObject(a[1]) THEN context.context ELSE s.realmId
       hasJobs == IF IsObject(a[1]) THEN context.jobs = "own" ELSE FALSE
       script == Slots(s, this)
-      entered == NodeNaming(EnterRealm(s, id), NodeHidden(s, this, "host_defined_option_symbol"), script.file, script.line, script.column, 0, script.script)
+      timeout == NodeInt(a[2])
+      runs == NodeState(s).runs
+      watched == IF timeout = 0 - 1 THEN s ELSE SetNode(s, [runs |-> Append(runs, [at |-> NodeAfter(s, timeout)])])
+      entered == NodeNaming(EnterRealm(watched, id), NodeHidden(s, this, "host_defined_option_symbol"), script.file, script.line, script.column, 0, script.script)
       ran == EvalScript(IF hasJobs THEN [entered EXCEPT !.jobs = <<>>] ELSE entered, Str(script.script))
       done == IF ~hasJobs THEN ran.s ELSE [(IF IsAbrupt(ran) THEN ran.s ELSE RunJobs(ran.s).s) EXCEPT !.jobs = s.jobs]
-  IN IF ~isScript THEN NodeThrow(s, "TypeError", N("ERR_INVALID_THIS"), N("Script methods can only be called on script instances.")) ELSE [ran EXCEPT !.c = IF @.value = Empty THEN NormalCompletion(Undefined) ELSE @, !.s = EnterRealm(IF IsAbrupt(ran) /\ Arg(a, 3) = True THEN NodeDecorate(done, Val(ran)) ELSE done, s.realmId)]
+  IN IF ~isScript THEN NodeThrow(s, "TypeError", N("ERR_INVALID_THIS"), N("Script methods can only be called on script instances."))
+     ELSE IF NodeState(done).stuck = Len(runs) + 1 THEN NodeThrow(EnterRealm(SetNode(NodeExitNot(done), [runs |-> runs, stuck |-> Absent]), s.realmId), "Error", N("ERR_SCRIPT_EXECUTION_TIMEOUT"), N("Script execution timed out after ") \o IntUnits(timeout) \o N("ms"))
+     ELSE NodeUnwatched(runs, [ran EXCEPT !.c = IF @.value = Empty THEN NormalCompletion(Undefined) ELSE @, !.s = EnterRealm(IF IsAbrupt(ran) /\ Arg(a, 3) = True THEN NodeDecorate(done, Val(ran)) ELSE done, s.realmId)])
+NodeUnwatched(runs, r) == [r EXCEPT !.s = SetNode(@, [runs |-> runs])]
+NodeExitNot(s) == [s EXCEPT !.exitCode = Empty]
 NodeDecorate(s, v) == IF ~NodeHasSlot(s, v, "trace") THEN s ELSE SetSlots(s, v, [trace |-> [arrow |-> TRUE] @@ Slots(s, v).trace])
+NodeRefused(r, units, file, line, skipped) ==
+  LET place == Slots(r.s, r.c.value).refusal.place
+      start == IF place.line = 1 THEN skipped ELSE 0
+      text == WebFrom(WebSplitOn(units, 10)[place.line], start + 1)
+      from == place.column - start
+      above == file \o <<58>> \o IntUnits(line + place.line) \o <<10>> \o text \o <<10>> \o [i \in 1..(from - 1) |-> IF text[i] = 9 THEN 9 ELSE 32] \o Repeat(94, place.end - place.column) \o <<10, 10>>
+  IN IF ~IsAbrupt(r) THEN r ELSE IF ~NodeHasSlot(r.s, r.c.value, "refusal") THEN r ELSE IF place = Absent THEN r
+     ELSE [r EXCEPT !.s = SetSlots(@, r.c.value, [trace |-> [arrow |-> TRUE, above |-> above] @@ Slots(@, r.c.value).trace])]
 NodeArrow(s, error, t) ==
   LET frames == NodeFramesOf(s, t)
       pos == frames[1].pos
@@ -4406,7 +4471,7 @@ NodeArrow(s, error, t) ==
       before == SubSeq(line, 1, pos[4] - 1)
       column == IF Len(before) >= 6 /\ SubSeq(before, Len(before) - 5, Len(before)) = N("throw ") THEN pos[4] - 6
                 ELSE IF "engine" \in DOMAIN Slots(s, error) THEN pos[4] ELSE Assert(FALSE, "tla-ts can't tell where a script threw an error that it made elsewhere")
-  IN IF "arrow" \notin DOMAIN t \/ frames = <<>> THEN <<>>
+  IN IF "above" \in DOMAIN t THEN t.above ELSE IF "arrow" \notin DOMAIN t \/ frames = <<>> THEN <<>>
      ELSE IF known = Absent \/ pos = <<>> THEN Assert(FALSE, "tla-ts can't show the line of another file that threw an error in a script")
      ELSE IF FetchFind(line, N("node-do-not-add-exception-line"), 1) # 0 THEN <<>>
      ELSE NodeFileOf(s, pos) \o <<58>> \o IntUnits(NodeLineOf(s, pos)) \o <<10>> \o line \o <<10>>
@@ -4418,11 +4483,12 @@ Node_contextify_compileFunction(s, this, a) ==
       id == IF IsObject(Arg(a, 7)) THEN NodeContextOf(s, a[7]).context ELSE s.realmId
       joined == JoinUnits([i \in DOMAIN params |-> params[i].value], <<44>>)
       made == EvalScript(NodeNaming(EnterRealm(s, id), a[10], a[2].value, NodeInt(a[3]), NodeInt(a[4]), Len(NodeWrapped(joined, <<>>)) - 3, Absent), Str(NodeWrapped(joined, units)))
+      refused == NodeRefused(made, NodeWrapped(joined, units), a[2].value, NodeInt(a[3]), Len(NodeWrapped(joined, <<>>)) - 3)
       s1 == NodeHide(EnterRealm(made.s, s.realmId), Val(made), "host_defined_option_symbol", a[10])
       result == NodeRecord(s1, <<<<SV("function"), Val(made)>>, <<SV("sourceURL"), a[2]>>, <<SV("sourceMapURL"), NodeMagic(units, N("sourceMappingURL"))>>, <<SV("cachedDataRejected"), Undefined>>,
                                  <<SV("cachedDataProduced"), Undefined>>, <<SV("cachedData"), Undefined>>>>)
   IN IF extensions # <<>> THEN Assert(FALSE, "tla-ts can't compile a function with context extensions yet")
-     ELSE IF IsAbrupt(made) THEN [made EXCEPT !.s = EnterRealm(@, s.realmId)] ELSE Ok(NodeGiveCache(result.s, Val(result), units, a[5], a[6]), Val(result))
+     ELSE IF IsAbrupt(made) THEN [refused EXCEPT !.s = EnterRealm(@, s.realmId)] ELSE Ok(NodeGiveCache(result.s, Val(result), units, a[5], a[6]), Val(result))
 NodeMayCompile(s) ==
   LET made == NodePlainError(s, "EvalError", N("Code generation from strings disallowed for this context")) IN
   IF s.realmId \in NodeState(s).silent \/ (s.realmId = 1 /\ NodeFlag(s, N("--disallow-code-generation-from-strings")) = True) THEN ThrowValue(made.s, made.v) ELSE Ok(s, Undefined)
@@ -4498,8 +4564,9 @@ NodeWrapped(params, units) == N("(function (") \o params \o N(") {") \o units \o
 NodeKnownSource(s, path) ==
   LET found == NodeFind(s, path, TRUE) IN IF found.error # "" THEN FALSE ELSE LET inode == NodeInodeAt(s, found.at) IN inode.kind = "file" /\ inode.isHost
 NodeCompileModule(s, units, path) ==
-  LET real == NodePathText(NodeFind(s, path, TRUE).names) IN
-  IF path # <<>> /\ NodeKnownSource(s, path) THEN NodeCompile(s, N("code:") \o real) ELSE EvalScript(s, Str(NodeWrapped(NodeModuleParams, units)))
+  LET real == NodePathText(NodeFind(s, path, TRUE).names)
+      made == IF path # <<>> /\ NodeKnownSource(s, path) THEN NodeCompile(s, N("code:") \o real) ELSE EvalScript(s, Str(NodeWrapped(NodeModuleParams, units)))
+  IN NodeRefused(made, NodeWrapped(NodeModuleParams, units), path, 0, Len(NodeWrapped(NodeModuleParams, <<>>)) - 3)
 Node_contextify_compileFunctionForCJSLoader(s, this, a) ==
   LET made == NodeCompileModule(s, a[1].value, a[2].value) IN
   IF IsAbrupt(made) THEN made
@@ -4690,7 +4757,34 @@ Node_contextify_measureMemory(s, this, a) ==
       made == NodeRecord(wasm.s, <<<<SV("total"), Val(total)>>>> \o (IF NodeInt(a[1]) = 0 THEN <<>> ELSE <<<<SV("current"), Val(current)>>, <<SV("other"), Val(other)>>>>) \o <<<<SV("WebAssembly"), Val(wasm)>>>>)
       promise == StreamResolved(made.s, Val(made))
   IN Ok(promise.s, promise.v)
-NodeExport(s, name) == LET r == Get(s, NodeState(s).exports, Str(name)) IN [s |-> r.s, v |-> Val(r)]
+NodeExport(s, name) == LET r == Get(s, IF s.realmId \in DOMAIN NodeState(s).contexts THEN NodeState(s).contexts[s.realmId].exports ELSE NodeState(s).exports, Str(name)) IN [s |-> r.s, v |-> Val(r)]
+NodeContextExports(s, id) ==
+  LET objects == NodeBare(EnterRealm(s, id), <<>>)
+      exports == NodeBare(objects.s, <<>>)
+      contextual == <<Val(exports), Val(objects), NodeField(s, "util", N("privateSymbols")), NodeState(s).bindings["symbols"]>>
+      ready == NodeSet(exports.s, Val(exports), N("primordials"), Val(objects))
+      ran == NodeSteps(Ok(ready, Undefined), <<<<N("internal/per_context/primordials"), contextual>>, <<N("internal/per_context/domexception"), contextual>>, <<N("internal/per_context/messageport"), contextual>>>>, 1)
+      members == NodeShapes["messaging"].members
+      class == NodeMake(ran.s, "WebNode_messaging", "MessagePort", SV("MessagePort"), members[CHOOSE i \in DOMAIN members : members[i][1] = SV("MessagePort")][2])
+  IN IF id \in DOMAIN NodeState(s).contexts THEN Ok(s, Undefined) ELSE IF IsAbrupt(ran) THEN ran
+     ELSE Ok(EnterRealm(SetNode(class.s, [contexts |-> (id :> [exports |-> Val(exports), port |-> class.v]) @@ NodeState(class.s).contexts]), s.realmId), Undefined)
+NodePortClass(s) == IF s.realmId \in DOMAIN NodeState(s).contexts THEN NodeState(s).contexts[s.realmId].port ELSE NodeField(s, "messaging", N("MessagePort"))
+NodeDetachPort(s, v) ==
+  LET id == Slots(s, v).port
+      closed == SetSlots(NodeCloseHandle(s, v, Undefined), v, [port |-> Absent])
+  IN IF id = Absent THEN s ELSE NodePutPort(closed, id, [owner |-> Absent])
+Node_messaging_moveMessagePortToContext(s, this, a) ==
+  LET v == Arg(a, 1)
+      holder == Arg(a, 2)
+      isContext == IF IsObject(holder) THEN IsObject(NodeHidden(s, holder, "contextify_context_private_symbol")) ELSE FALSE
+      id == NodeContextOf(s, holder).context
+      filled == NodeContextExports(s, id)
+      port == Slots(s, v).port
+      moved == NodeNewPort(EnterRealm(NodeDetachPort(filled.s, v), id), port)
+  IN IF ~NodeIsPort(s, v) THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("The \"port\" argument must be a MessagePort instance"))
+     ELSE IF Slots(s, v).handle # "open" THEN NodeThrow(s, "Error", N("ERR_CLOSED_MESSAGE_PORT"), N("Cannot send data on closed MessagePort"))
+     ELSE IF ~isContext THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("Invalid context argument"))
+     ELSE IF IsAbrupt(filled) THEN filled ELSE [moved EXCEPT !.s = EnterRealm(@, s.realmId)]
 NodeValue_messaging_DOMException(s) == NodeExport(s, N("DOMException"))
 NodeValue_messaging_QuotaExceededError(s) == NodeExport(s, N("QuotaExceededError"))
 Node_messaging_exposeLazyDOMExceptionProperty(s, this, a) ==
@@ -4703,6 +4797,7 @@ NodeModeOf(s, v) ==
   LET slots == Slots(s, v)
       own == OrdinaryGetOwnProperty(O(s, v), NodeSymbol("transfer_mode_private_symbol"))
   IN IF "port" \in DOMAIN slots THEN IF slots.port = Absent \/ slots.handle # "open" THEN 0 ELSE 1
+     ELSE IF "isReading" \in DOMAIN slots /\ "closing" \in DOMAIN slots THEN IF slots.isReading \/ slots.closing # Absent THEN 0 ELSE 1
      ELSE IF "mode" \in DOMAIN slots THEN slots.mode ELSE IF "keyHandle" \in DOMAIN slots THEN 2 ELSE IF own = Absent THEN 0 ELSE NodeInt(own.value)
 NodeIsTransferable(s, v) == IF O(s, v).class \notin {"ordinary", "error"} THEN FALSE ELSE OrdinaryGetOwnProperty(O(s, v), NodeSymbol("transfer_mode_private_symbol")) # Absent
 NodeCloneText(s, v) == LET text == Node_errors_noSideEffectsToString(s, Undefined, <<v>>) IN [s |-> text.s, units |-> Val(text).value \o N(" could not be cloned.")]
@@ -4779,7 +4874,8 @@ NodeSerialize(s, value, transfer, source) ==
   LET checked == WebFold(LAMBDA got, v : IF IsAbrupt(got) THEN got ELSE NodeCheckTransfer(got.s, Val(got), v, source), Ok(s, <<>>), transfer)
       nested == NodeNestedTransfers(checked.s, Val(checked), 1)
       moved == Val(nested)
-      start == [WebCloneStart(nested.s) EXCEPT !.known = [id \in {moved[i].id : i \in DOMAIN moved} |-> CHOOSE i \in DOMAIN moved : moved[i].id = id],
+      isGone == [i \in DOMAIN moved |-> SerIsHost(Slots(nested.s, moved[i])) /\ NodeModeOf(nested.s, moved[i]) = 0]
+      start == [WebCloneStart(nested.s) EXCEPT !.known = [id \in {moved[i].id : i \in {n \in DOMAIN moved : ~isGone[n]}} |-> CHOOSE i \in DOMAIN moved : moved[i].id = id],
                                                !.records = [i \in DOMAIN moved |-> [kind |-> "host", what |-> "transfer", target |-> moved[i]]]]
       r == WebSerialize(start, value)
       root == Val(r)
@@ -4799,7 +4895,6 @@ NodeSendHosts(r, i) ==
 NodeSendHost(r, i, record) ==
   LET v == record.target
       slots == Slots(r.s, v)
-      closed == SetSlots(NodeCloseHandle(r.s, v, Undefined), v, [port |-> Absent])
       method == Get(r.s, v, NodeSymbol(IF record.what = "clone" THEN "messaging_clone_symbol" ELSE "messaging_transfer_symbol"))
       given == Call(method.s, Val(method), v, <<>>)
       data == Get(given.s, Val(given), SV("data"))
@@ -4807,15 +4902,17 @@ NodeSendHost(r, i, record) ==
       text == ToStr(info.s, Val(info))
       written == WebSerialize([r EXCEPT !.s = text.s], Val(data))
       Nothing(state) == [r EXCEPT !.s = state, !.c = NormalCompletion(Absent)]
-  IN IF "port" \in DOMAIN slots THEN [r EXCEPT !.s = NodePutPort(closed, slots.port, [owner |-> Absent]), !.records[i] = [kind |-> "host", what |-> "port", port |-> slots.port], !.c = NormalCompletion(Undefined)]
-     ELSE IF SerIsHost(slots) THEN [r EXCEPT !.records[i] = [kind |-> "host", what |-> "shared", proto |-> O(r.s, v).proto, slots |-> slots], !.c = NormalCompletion(Undefined)]
+  IN IF (IF "port" \in DOMAIN slots THEN slots.port = Absent ELSE FALSE) THEN Nothing(r.s)
+     ELSE IF "port" \in DOMAIN slots THEN [r EXCEPT !.s = NodeDetachPort(@, v), !.records[i] = [kind |-> "host", what |-> "port", port |-> slots.port], !.c = NormalCompletion(Undefined)]
+     ELSE IF "fd" \in DOMAIN slots THEN [r EXCEPT !.s = SetSlots(@, v, [fd |-> 0 - 1, closing |-> Undefined]), !.records[i] = [kind |-> "host", what |-> "file", fd |-> slots.fd], !.c = NormalCompletion(Undefined)]
+     ELSE IF SerIsHost(slots) THEN [r EXCEPT !.records[i] = [kind |-> "host", what |-> "shared", slots |-> slots], !.c = NormalCompletion(Undefined)]
      ELSE IF IsAbrupt(method) THEN WebCloneWith(r, method) ELSE IF ~IsCallable(r.s, Val(method)) THEN Nothing(method.s)
      ELSE IF IsAbrupt(given) THEN WebCloneWith(r, given) ELSE IF ~IsObject(Val(given)) THEN Nothing(given.s)
      ELSE IF IsAbrupt(data) THEN WebCloneWith(r, data) ELSE IF IsAbrupt(info) THEN WebCloneWith(r, info) ELSE IF IsAbrupt(text) THEN WebCloneWith(r, text)
      ELSE IF IsAbrupt(written) THEN written
      ELSE [written EXCEPT !.records[i] = [kind |-> "host", what |-> "object", info |-> Val(text), data |-> Val(written)], !.c = NormalCompletion(Undefined)]
 NodeHasTransfers(message) == \E i \in DOMAIN message.records : NodeIsSentObject(message.records[i])
-NodeIsSentObject(record) == IF record.kind = "host" THEN record.what \in {"port", "shared", "object"} ELSE FALSE
+NodeIsSentObject(record) == IF record.kind = "host" THEN record.what \in {"port", "file", "shared", "object"} ELSE FALSE
 NodeDeserialize(s, message) ==
   LET made == WebFold(LAMBDA got, i : NodeReceiveHost(got, i, message.records[i]), [s |-> s, c |-> NormalCompletion(Undefined), made |-> <<>>, ports |-> <<>>], [i \in DOMAIN message.records |-> i])
       r == WebDeserialize([s |-> made.s, made |-> made.made, records |-> message.records], message.value)
@@ -4827,15 +4924,18 @@ NodeReceiveHost(got, i, record) ==
   LET s == got.s
       buffer == Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer", [data |-> record.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> record.max]))
       port == NodeNewPort(s, record.port)
-      shared == Alloc(s, MakeObject(record.proto, "ordinary", record.slots))
-      object == Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
+      shared == NodeShareHandle(s, record.slots)
+      file == NodeFileHandle(s, record.fd)
+      lost == NodeThrow(s, "Error", N("ERR_MESSAGE_TARGET_CONTEXT_UNAVAILABLE"), N("A message object could not be deserialized successfully in the target vm.Context"))
+      object == IF s.realmId # 1 THEN lost ELSE Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
       memory == NodeShareBuffer(s, record.owner)
       Made(state, v) == [got EXCEPT !.s = state, !.made = (i :> v) @@ @]
   IN IF IsAbrupt(got) \/ record.kind # "host" THEN got
      ELSE CASE record.what = "buffer" -> Made(buffer.s, buffer.v)
             [] record.what = "memory" -> Made(memory.s, memory.v)
             [] record.what = "port" -> IF IsAbrupt(port) THEN [got EXCEPT !.s = port.s, !.c = port.c] ELSE [Made(port.s, Val(port)) EXCEPT !.ports = Append(@, Val(port))]
-            [] record.what = "shared" -> Made(shared.s, shared.v)
+            [] record.what = "file" -> Made(file.s, Val(file))
+            [] record.what = "shared" -> IF IsAbrupt(shared) THEN [got EXCEPT !.s = shared.s, !.c = shared.c] ELSE Made(shared.s, Val(shared))
             [] record.what = "object" -> IF IsAbrupt(object) THEN [got EXCEPT !.s = object.s, !.c = object.c] ELSE Made(object.s, Val(object))
             [] OTHER -> got
 NodeFinishHost(got, i, record) ==
@@ -4872,7 +4972,7 @@ NodePutPort(s, id, fields) == SetNode(s, [ports |-> [NodeState(s).ports EXCEPT !
 NodeNewPort(s, id) ==
   LET n == IF id = Absent THEN Len(NodeState(s).ports) + 1 ELSE id
       s1 == IF id = Absent THEN SetNode(s, [ports |-> Append(NodeState(s).ports, [owner |-> Absent, queue |-> <<>>, group |-> 0])]) ELSE s
-      made == NodeHandle(s1, NodeField(s, "messaging", N("MessagePort")), N("MESSAGEPORT"), [port |-> n, isActive |-> TRUE, isReferenced |-> FALSE, isReceiving |-> FALSE, isTold |-> FALSE])
+      made == NodeHandle(s1, NodePortClass(s), N("MESSAGEPORT"), [port |-> n, context |-> s.realmId, isActive |-> TRUE, isReferenced |-> FALSE, isReceiving |-> FALSE, isTold |-> FALSE])
       v == Val(made)
       s2 == NodePutPort(made.s, n, [owner |-> v])
       init == Get(s2, v, NodeSymbol("oninit"))
@@ -4899,17 +4999,25 @@ NodePortTell(s, v) == IF Slots(s, v).handle # "open" \/ Slots(s, v).isTold THEN 
 NodePortClosed(s, v) ==
   LET id == Slots(s, v).port IN IF id = Absent THEN s
   ELSE WebFold(NodeDropMessage, NodeDisentangle(NodePutPort(SetSlots(s, v, [port |-> Absent]), id, [owner |-> Absent, queue |-> <<>>]), id), NodePortOf(s, id).queue)
+NodeTell(s, v) ==
+  LET told == NodeState(s).told IN IF told = Absent THEN NodeLater(SetNode(s, [told |-> <<v>>]), 0, [kind |-> "ports"]) ELSE SetNode(s, [told |-> Append(told, v)])
+NodeRunPorts(s, last) ==
+  LET told == NodeState(s).told
+      later == {v \in Range(told) : v.id > last}
+      next == CHOOSE v \in later : \A other \in later : v.id <= other.id
+  IN IF IsExiting(s) THEN s ELSE IF told = <<>> THEN SetNode(s, [told |-> Absent]) ELSE IF later = {} THEN NodeLater(s, 0, [kind |-> "ports"])
+     ELSE NodeRunPorts(NodeRunPort(SetNode(s, [told |-> SelectSeq(told, LAMBDA v : v # next)]), next), next.id)
 NodeRunPort(s, v) ==
   LET s1 == SetSlots(s, v, [isTold |-> FALSE])
       waiting == Len(NodePortOf(s, Slots(s, v).port).queue)
-  IN IF NodeModeOf(s, v) = 0 THEN s1 ELSE NodeReadPort(s1, v, FALSE, IF waiting > 1000 THEN waiting ELSE 1000)
+  IN IF NodeModeOf(s, v) = 0 THEN s1 ELSE NodeInContextOf(s1, v, LAMBDA state : [s |-> NodeReadPort(state, v, FALSE, IF waiting > 1000 THEN waiting ELSE 1000)]).s
 NodeTakeMessage(s, v, isForced) ==
   LET slots == Slots(s, v)
       queue == NodePortOf(s, slots.port).queue
       s1 == NodePutPort(s, slots.port, [queue |-> Tail(queue)])
       r == NodeDeserialize(s1, Head(queue))
   IN IF queue = <<>> THEN [s |-> s, kind |-> "none"] ELSE IF Head(queue) = Absent THEN [s |-> NodeCloseHandle(s1, v, Undefined), kind |-> "none"]
-     ELSE IF ~isForced /\ ~slots.isReceiving THEN [s |-> s, kind |-> "none"] ELSE [s |-> r.s, kind |-> IF IsAbrupt(r) THEN "error" ELSE "message", r |-> r]
+     ELSE IF ~isForced /\ ~slots.isReceiving THEN [s |-> s, kind |-> "none"] ELSE [s |-> IF IsAbrupt(r) THEN NodeDropMessage(r.s, Head(queue)) ELSE r.s, kind |-> IF IsAbrupt(r) THEN "error" ELSE "message", r |-> r]
 NodeReadPort(s, v, isForced, left) ==
   LET got == NodeTakeMessage(s, v, isForced)
       emit == NodeExport(got.s, N("emitMessage"))
@@ -4944,7 +5052,9 @@ Node_messaging_MessagePort_postMessage(s, this, a) ==
      ELSE IF others = <<>> THEN Ok(NodeDropMessage(sent.s, Val(sent)), False) ELSE IF Len(members) > 2 /\ NodeHasTransfers(Val(sent)) THEN Ok(sent.s, Undefined)
      ELSE Ok(WebFold(Send, sent.s, others), True)
 NodeSentPorts(message) == ConcatMap(message.records, LAMBDA one : IF one.kind # "host" THEN <<>> ELSE IF one.what = "port" THEN <<one.port>> ELSE <<>>)
-NodeDropMessage(s, message) == IF message = Absent THEN s ELSE WebFold(NodeDisentangle, s, NodeSentPorts(message))
+NodeDropMessage(s, message) ==
+  LET files == SelectSeq(message.records, LAMBDA one : IF one.kind = "host" THEN one.what = "file" ELSE FALSE)
+  IN IF message = Absent THEN s ELSE WebFold(NodeDisentangle, WebFold(LAMBDA state, one : NodeCloseFd(state, one.fd).s, s, files), NodeSentPorts(message))
 NodeWarn(s, text) ==
   LET process == NodeState(s).process
       emit == Get(s, process, SV("emitWarning"))
@@ -4956,12 +5066,13 @@ Node_messaging_MessagePort_start(s, this, a) ==
      ELSE Ok(IF NodePortOf(s, slots.port).queue = <<>> THEN s1 ELSE NodePortTell(s1, this), Undefined)
 Node_messaging_stopMessagePort(s, this, a) == Ok(IF NodeIsPort(s, a[1]) THEN SetSlots(s, a[1], [isReceiving |-> FALSE]) ELSE s, Undefined)
 Node_messaging_drainMessagePort(s, this, a) ==
-  Ok(IF ~NodeIsPort(s, a[1]) THEN s ELSE IF NodeModeOf(s, a[1]) = 0 THEN s ELSE NodeReadPort(s, a[1], TRUE, 0 - 1), Undefined)
+  Ok(IF ~NodeIsPort(s, a[1]) THEN s ELSE IF NodeModeOf(s, a[1]) = 0 THEN s ELSE NodeInContextOf(s, a[1], LAMBDA state : [s |-> NodeReadPort(state, a[1], TRUE, 0 - 1)]).s, Undefined)
 Node_messaging_receiveMessageOnPort(s, this, a) ==
   LET v == Arg(a, 1)
-      got == NodeTakeMessage(s, v, TRUE)
-      isPort == IF IsObject(v) THEN InstanceofOperator(s, v, NodeField(s, "messaging", N("MessagePort"))).c.value = True ELSE FALSE
-  IN IF ~isPort THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("The \"port\" argument must be a MessagePort instance"))
+      got == NodeInContextOf(s, v, LAMBDA state : NodeTakeMessage(state, v, TRUE))
+      isPort == IF NodeIsPort(s, v) THEN TRUE ELSE IF IsObject(v) THEN InstanceofOperator(s, v, NodeField(s, "messaging", N("MessagePort"))).c.value = True ELSE FALSE
+  IN IF NodeState(s).isPolling THEN Assert(FALSE, "tla-ts can't run a loop that waits for a message")
+     ELSE IF ~isPort THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("The \"port\" argument must be a MessagePort instance"))
      ELSE IF ~NodeIsPort(s, v) THEN Ok(s, NodeSymbol("no_message_symbol")) ELSE IF Slots(s, v).port = Absent THEN Ok(s, NodeSymbol("no_message_symbol"))
      ELSE IF got.kind = "none" THEN Ok(got.s, NodeSymbol("no_message_symbol")) ELSE IF got.kind = "error" THEN got.r ELSE Ok(got.s, Val(got.r).value)
 Node_diagnostics_channel_linkNativeChannel(s, this, a) == NodeKeep(s, "linkChannel", a[1])
@@ -5492,6 +5603,11 @@ Node_block_list_SocketAddress_detail(s, this, a) ==
 Node_block_list_SocketAddress_flowlabel(s, this, a) == Ok(s, Slots(s, this).flow)
 Node_block_list_SocketAddress_legacyDetail(s, this, a) ==
   LET made == NodeRecord(s, <<>>) IN Ok(NodeFillAddress(made.s, Val(made), Slots(s, this).end), Val(made))
+NodeShareHandle(s, slots) ==
+  LET class == IF "rules" \in DOMAIN slots THEN SV("BlockList") ELSE IF "end" \in DOMAIN slots THEN SV("SocketAddress") ELSE NodeStop(N("messaging"), "a message with a key")
+      binding == Call(s, NodeState(s).loaders[1], Undefined, <<SV("block_list")>>)
+      f == Get(binding.s, Val(binding), class)
+  IN IF IsAbrupt(binding) THEN binding ELSE IF IsAbrupt(f) THEN f ELSE OrdinaryCreateFromConstructor(f.s, Val(f), "ObjectPrototype", "ordinary", slots)
 Node_block_list_BlockList_new(s, nt, a) ==
   LET made == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [isHosted |-> TRUE, mode |-> 2, rules |-> Len(NodeState(s).lists) + 1])
   IN IF IsAbrupt(made) THEN made ELSE Ok(SetNode(made.s, [lists |-> Append(NodeState(s).lists, NodeNoRules)]), Val(made))
@@ -6643,7 +6759,7 @@ NodeSwitch(s, n) ==
       from == node.family[node.self].process
       common == [opened |-> node.opened, directory |-> node.directory, umask |-> node.umask, title |-> node.title]
       family == [[[node.family EXCEPT ![node.self].held = NodeHeldOf(s), ![n].held = Absent] EXCEPT ![from].common = common] EXCEPT ![node.envOf].env = node.env]
-      s2 == SetNode(SetWebState(s1, [time |-> NodeNow(s)]), [family |-> family, files |-> node.files, sockets |-> node.sockets, written |-> node.written, names |-> node.names, ports |-> node.ports, groups |-> node.groups])
+      s2 == SetNode(SetWebState(s1, [time |-> NodeNow(s)]), [family |-> family, files |-> node.files, sockets |-> node.sockets, written |-> node.written, names |-> node.names, ports |-> node.ports, groups |-> node.groups, lists |-> node.lists])
       theirs == family[family[n].process].common
       env == family[NodeState(s2).envOf].env
   IN IF n = node.self THEN s ELSE SetNode(s2, (IF theirs = Absent THEN <<>> ELSE theirs) @@ (IF env = Absent THEN <<>> ELSE [env |-> env]))
@@ -6661,11 +6777,12 @@ NodeFillMember(s, n, fields) ==
       held == [NodeHeldOf(base) EXCEPT !.realm = realm, !.globalEnv = s.envs.size + 3, !.realms = <<[intrinsics |-> realm, globalEnv |-> s.envs.size + 3]>>]
       s3 == SetSlots(s2, Obj(realm["WebAgent"]), [node |-> [self |-> n, envOf |-> IF "envOf" \notin DOMAIN fields THEN n ELSE IF fields.envOf = Absent THEN n ELSE fields.envOf] @@ fields @@ NodeStart, hostMessage |-> agent.hostMessage, timeOrigin |-> agent.timeOrigin, random |-> agent.random, userName |-> agent.userName])
   IN NodeSetMember(s3, n, [state |-> "new", held |-> held, tool |-> Absent, common |-> Absent, env |-> Absent])
-NodeTellProcess(s, n, task) == IF n = NodeSelf(s) THEN NodeLater(s, 0, task) ELSE NodeSetMember(s, n, [wakes |-> Append(NodeMember(s, n).wakes, task)])
+NodeTellProcess(s, n, task) == IF n = NodeSelf(s) THEN NodeWake(s, task) ELSE NodeSetMember(s, n, [wakes |-> Append(NodeMember(s, n).wakes, task)])
+NodeWake(s, task) == IF task.kind = "port" THEN NodeTell(s, task.port) ELSE NodeLater(s, 0, task)
 NodeAwake(s) ==
   LET n == NodeSelf(s)
       wakes == NodeMember(s, n).wakes
-  IN WebFold(LAMBDA state, task : NodeLater(state, 0, task), NodeSetMember(s, n, [state |-> "running", wakes |-> <<>>]), wakes)
+  IN WebFold(NodeWake, NodeSetMember(s, n, [state |-> "running", wakes |-> <<>>]), wakes)
 NodeIsReady(s, n) ==
   LET one == NodeMember(s, n) IN
   IF one.state \in {"new", "running"} THEN TRUE ELSE IF one.state # "idle" THEN FALSE ELSE IF one.tool # Absent THEN NodeToolIsReady(s, one.tool.wait) ELSE IF one.wakes # <<>> THEN TRUE ELSE IF one.next = Absent THEN FALSE ELSE one.next <= NodeNow(s)
@@ -6681,7 +6798,7 @@ NodeQuantum(s, n) ==
       worked == NodeSwitch(NodeRunTool(inside), NodeSelf(s))
       becomes == NodeMember(worked, n).tool.becomes
   IN IF NodeMember(s, n).tool # Absent THEN IF becomes = Absent THEN worked ELSE NodeFillMember(worked, n, becomes)
-     ELSE NodeSwitch(IF IsExiting(ran) THEN NodeFinish(ran, ran.exitCode, 0) ELSE ran, NodeSelf(s))
+     ELSE NodeSwitch(IF IsExiting(NodeRest(ran)) THEN NodeFinish(ran, ran.exitCode, 0) ELSE NodeRest(ran), NodeSelf(s))
 NodeRunLoop(s) == LET told == NodeEmit(s, N("beforeExit")) IN IF NodeIsAlive(s) THEN NodeTurn(s) ELSE IF IsExiting(told) \/ NodeIsAlive(told) THEN told ELSE NodeLeave(told)
 NodeSettle(s) ==
   LET family == NodeState(s).family
@@ -6689,6 +6806,23 @@ NodeSettle(s) ==
   IN IF \E n \in DOMAIN family : NodeIsReady(s, n) THEN s
      ELSE IF nexts = {} THEN Assert(FALSE, "tla-ts can't end processes that wait for each other or for something from outside")
      ELSE SetWebState(s, [time |-> CHOOSE at \in nexts : \A other \in nexts : at <= other])
+NodeLoopForever(loop, r) ==
+  LET runs == NodeState(r.s).runs
+      again == LoopRun(SetNode(r.s, [isPolling |-> TRUE]), r.ctx, loop, Val(r), 0)
+      first == CHOOSE i \in DOMAIN runs : \A other \in DOMAIN runs : runs[i].at < runs[other].at \/ (runs[i].at = runs[other].at /\ i <= other)
+      Quit(s, stuck) == Exited(NodeExit(SetNode(s, [stuck |-> stuck]), 0))
+  IN IF again.c.type # "iterate" \/ (runs = <<>> /\ ~NodeHasFamily(r.s)) THEN Assert(FALSE, LoopRepeatText)
+     ELSE IF runs = <<>> THEN Quit(r.s, 0) ELSE Quit(SetWebState(r.s, [time |-> runs[first].at]), first)
+NodeExpire(r) ==
+  LET runs == NodeState(r.s).runs
+      late == {i \in DOMAIN runs : runs[i].at <= NodeNow(r.s)}
+  IN IF late = {} THEN r ELSE Exited(NodeExit(SetNode(r.s, [stuck |-> CHOOSE i \in late : \A other \in late : runs[i].at < runs[other].at \/ (runs[i].at = runs[other].at /\ i <= other)]), 0))
+NodeSharedNow(s) ==
+  LET IsShared(o) == IF o.class = "arrayBuffer" THEN o.slots.shared = TRUE /\ "owner" \notin DOMAIN o.slots ELSE FALSE
+  IN [i \in {n \in 1..s.objs.size : IsShared(HeapGet(s.objs, n))} |-> HeapGet(s.objs, i).slots.data] @@ <<>>
+NodeRest(s) ==
+  IF IsExiting(s) /\ NodeState(s).stuck = 0
+  THEN NodeSetMember(SetNode([s EXCEPT !.exitCode = Empty], [stuck |-> Absent]), NodeSelf(s), [state |-> "stuck", shared |-> NodeSharedNow(s)]) ELSE s
 NodeFinish(s, code, signal) ==
   LET n == NodeSelf(s)
       one == NodeMember(s, n)
@@ -6700,7 +6834,9 @@ NodeFinish(s, code, signal) ==
       s4 == WebFold(LAMBDA state, v : NodePortClosed(state, v), s2, ports)
       s5 == WebFold(LAMBDA state, m : NodeStopThread(state, m, 1), s4, NodeThreadsOf(s4, n))
       s3 == WebFold(LAMBDA state, m : NodeDropSocket(state, m), s5, SetToSeqFrom({one.links[fd] : fd \in DOMAIN one.links}, <<>>))
-  IN IF one.state = "ended" THEN s ELSE IF one.handle = Absent \/ NodeMember(s3, IF one.parent = 0 THEN n ELSE one.parent).state = "ended" THEN s3
+  IN IF one.state = "ended" THEN s
+     ELSE IF one.state = "stuck" /\ one.shared # NodeSharedNow(s) THEN Assert(FALSE, "tla-ts can't run a loop that waits for shared memory")
+     ELSE IF one.handle = Absent \/ NodeMember(s3, IF one.parent = 0 THEN n ELSE one.parent).state = "ended" THEN s3
      ELSE NodeTellProcess(s3, one.parent, [kind |-> IF one.thread = 0 THEN "childExit" ELSE "threadExit", handle |-> one.handle, code |-> code, signal |-> signal])
 NodeIsLinked(s, m) ==
   \/ \E n \in DOMAIN NodeState(s).family : \E fd \in DOMAIN NodeMember(s, n).links : NodeMember(s, n).links[fd] = m
@@ -6753,6 +6889,7 @@ NodeMainScript(flags, rest) ==
   IN IF IsOn(N("--check")) /\ ~isEval THEN N("internal/main/check_syntax") ELSE IF IsOn(N("--test")) THEN N("internal/main/test_runner") ELSE IF IsOn(N("--watch")) THEN N("internal/main/watch_mode")
      ELSE IF isEval /\ ~IsOn(N("--interactive")) THEN N("internal/main/eval_string") ELSE IF hasFile THEN N("internal/main/run_main_module")
      ELSE IF IsOn(N("--interactive")) THEN N("internal/main/repl") ELSE N("internal/main/eval_stdin")
+NodeTitleOf(flags) == LET known == NodeOptionsOf(flags, 1, <<>>) IN IF N("--title") \in DOMAIN known THEN known[N("--title")].v.value ELSE N("node")
 NodeCommand(args, env) ==
   LET given == SelectSeq(env, LAMBDA pair : pair[1] = N("NODE_OPTIONS"))
       extra == IF given = <<>> THEN <<>> ELSE SelectSeq(WebSplitOn(given[1][2], 32), LAMBDA one : one # <<>>)
@@ -6763,7 +6900,7 @@ NodeCommand(args, env) ==
       known == NodeOptionsOf(flags, 1, <<>>)
       refusal == IF first.refusal # <<>> THEN first.refusal ELSE second.refusal
       used == SelectSeq(SubSeq(args, 2, second.count + 1), LAMBDA one : one # N("--"))
-  IN [argv |-> <<args[1]>> \o rest, execArgv |-> used, flags |-> flags, main |-> NodeMainScript(flags, rest),
+  IN [argv |-> <<args[1]>> \o rest, execArgv |-> used, flags |-> flags, title |-> NodeTitleOf(flags), main |-> NodeMainScript(flags, rest),
       answer |-> IF refusal # <<>> THEN [code |-> 9, fd |-> 2, text |-> args[1] \o N(": ") \o refusal \o <<10>>]
                  ELSE IF N("--version") \in DOMAIN known THEN [code |-> 0, fd |-> 1, text |-> NodeVersionText \o <<10>>] ELSE Absent]
 NodeProgramAt(s, path) ==
@@ -7373,9 +7510,10 @@ NodeWorkerOptions(s, env, args, isOwn, isAsked) ==
   IN IF ~isOwn /\ ~isAsked THEN [flags |-> NodeState(s).flags, used |-> args, refused |-> <<>>, isEnv |-> FALSE]
      ELSE IF isOwn /\ first.refusal # <<>> THEN Refuse(<<Bare(first.refusal)>>, TRUE) ELSE IF isOwn /\ ~isSame /\ misplaced # <<>> THEN Refuse(misplaced, TRUE)
      ELSE IF isAsked /\ second.refusal # <<>> THEN Refuse(<<Bare(second.refusal)>>, FALSE) ELSE IF isAsked /\ wrong # <<>> THEN Refuse(wrong, FALSE)
-     ELSE [flags |-> first.flags \o second.flags, used |-> args, refused |-> <<>>, isEnv |-> FALSE]
+     ELSE [flags |-> first.flags \o second.flags \o SelectSeq(NodeState(s).flags, NodeIsEngineFlag), used |-> args, refused |-> <<>>, isEnv |-> FALSE]
 NodeIsProcessFlag(text) ==
-  LET spelled == SubSeq(text, 1, WebFirstOf(text, {61}, 1) - 1) IN spelled \in NodeProcessFlags \/ spelled \in NodeEngineFlags
+  SubSeq(text, 1, WebFirstOf(text, {61}, 1) - 1) \in NodeProcessFlags \/ NodeIsEngineFlag(text)
+NodeIsEngineFlag(text) == SubSeq(text, 1, WebFirstOf(text, {61}, 1) - 1) \in NodeEngineFlags
 Node_worker_Worker_startThread(s, this, a) ==
   LET slots == Slots(s, this)
       node == NodeState(s)
@@ -7392,7 +7530,7 @@ NodeHoldThread(s, this, isReferenced) ==
   ELSE SetNode(SetSlots(s, this, [isReferenced |-> isReferenced]), [requests |-> NodeState(s).requests + (IF isReferenced THEN 1 ELSE 0 - 1)])
 Node_worker_Worker_ref(s, this, a) == Ok(NodeHoldThread(s, this, TRUE), Undefined)
 Node_worker_Worker_unref(s, this, a) == Ok(NodeHoldThread(s, this, FALSE), Undefined)
-Node_worker_Worker_hasRef(s, this, a) == Ok(s, Bool(Slots(s, this).isReferenced))
+Node_worker_Worker_hasRef(s, this, a) == LET slots == Slots(s, this) IN Ok(s, IF slots.isReferenced = Absent THEN Undefined ELSE Bool(slots.isReferenced))
 Node_worker_Worker_getResourceLimits(s, this, a) ==
   LET slots == Slots(s, this)
       made == NodeLimitsOf(s, IF NodeHasLoop(s, slots.thread) THEN NodeRunningLimits(slots.limits) ELSE slots.limits)
@@ -7400,11 +7538,18 @@ Node_worker_Worker_getResourceLimits(s, this, a) ==
 NodeHasLoop(s, n) == IF n = 0 THEN FALSE ELSE NodeMember(s, n).state \notin {"new", "ended"}
 Node_worker_Worker_loopStartTime(s, this, a) == Ok(s, IF NodeHasLoop(s, Slots(s, this).thread) THEN IntV(NodeMember(s, Slots(s, this).thread).since) ELSE IntV(0 - 1))
 Node_worker_Worker_loopIdleTime(s, this, a) == Ok(s, IF NodeHasLoop(s, Slots(s, this).thread) THEN IntV(0) ELSE IntV(0 - 1))
+Node_worker_Worker_cpuUsage(s, this, a) ==
+  LET made == NodeWrap(s, Intrinsic(s, "Object"), N("WORKERCPUUSAGE"), <<>>)
+  IN IF ~NodeHasLoop(s, Slots(s, this).thread) THEN Ok(s, Undefined) ELSE Ok(NodeLater(made.s, 0, [kind |-> "cpuUsage", taker |-> Val(made)]), Val(made))
+NodeTellUsage(s, taker) ==
+  LET s1 == WebClockTick(s)
+      usage == NodeBare(s1, <<<<SV("user"), IntV(NodeSpentTime(s1))>>, <<SV("system"), IntV(8000)>>>>)
+  IN NodeCall(usage.s, taker, SV("ondone"), <<Null, Val(usage)>>).s
 NodeRunThreadExit(s, task) ==
   LET this == task.handle
       s1 == IF Slots(s, this).isReferenced THEN SetNode(s, [requests |-> NodeState(s).requests - 1]) ELSE s
       s2 == NodeSet(SetSlots(s1, this, [thread |-> 0]), this, N("messagePort"), Undefined)
-  IN NodeCall(s2, this, SV("onexit"), <<IntV(task.code), Null, Null>>).s
+  IN SetSlots(NodeCall(s2, this, SV("onexit"), <<IntV(task.code), Null, Null>>).s, this, [isReferenced |-> Absent])
 NodeOwnerOf(s, b) == LET slots == O(s, b).slots IN IF "owner" \in DOMAIN slots THEN slots.owner ELSE b
 NodeBlock(s, b) == O(s, NodeOwnerOf(s, b)).slots.data
 NodeSetBlock(s, b, block) == LET owner == NodeOwnerOf(s, b) IN SetO(s, owner, [O(s, owner) EXCEPT !.slots.data = block])
@@ -7426,12 +7571,27 @@ NodeAwaitWake(s, until) ==
   IN IF IsDone(s) THEN s ELSE IF IsDone(visited) THEN visited ELSE NodeAwaitWake(NodeSettle(visited), until)
 NodeNotifyWaiters(s, buffer, byteIndex, limit) ==
   LET family == NodeState(s).family
-      blocked == SelectSeq([n \in DOMAIN family |-> n], LAMBDA n : family[n].waits = [buffer |-> buffer, byteIndex |-> byteIndex])
-      waiting == SelectSeq(s.waiters, LAMBDA w : w.buffer = buffer /\ w.byteIndex = byteIndex)
+      place == [buffer |-> buffer, byteIndex |-> byteIndex]
+      self == NodeSelf(s)
+      blocked == SelectSeq([n \in DOMAIN family |-> n], LAMBDA n : family[n].waits = place)
+      Waiting(list, n) == [i \in DOMAIN SelectSeq(list, LAMBDA w : NodeIsAt(w, place)) |-> [thread |-> n, waiter |-> SelectSeq(list, LAMBDA w : NodeIsAt(w, place))[i]]]
+      theirs == ConcatMap([n \in DOMAIN family |-> n], LAMBDA n : IF n = self \/ family[n].held = Absent \/ family[n].state = "ended" THEN <<>> ELSE Waiting(family[n].held.waiters, n))
+      waiting == Waiting(s.waiters, self) \o theirs
       most == Len(blocked) + Len(waiting)
       count == IF limit.neg THEN 0 ELSE IF NumLess(limit, NumFromInt(most)) THEN NumToSmallInt(limit) ELSE most
       first == IF count < Len(blocked) THEN count ELSE Len(blocked)
-      woken == SubSeq(waiting, 1, count - first)
-      s1 == WebFold(LAMBDA state, n : NodeSetMember(state, n, [waits |-> Absent]), s, SubSeq(blocked, 1, first))
-  IN [s |-> ResolveWaiters([s1 EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \notin Range(woken))], woken, SV("ok")), count |-> count]
+      Wake(state, one) ==
+        LET left == IF one.thread = self THEN [state EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w # one.waiter)]
+                    ELSE NodeSetMember(state, one.thread, [held |-> [NodeMember(state, one.thread).held EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w # one.waiter)]])
+        IN NodeTellProcess(left, one.thread, [kind |-> "woken", waiter |-> one.waiter, outcome |-> SV("ok")])
+  IN [s |-> WebFold(Wake, WebFold(LAMBDA state, n : NodeSetMember(state, n, [waits |-> Absent]), s, SubSeq(blocked, 1, first)), SubSeq(waiting, 1, count - first)), count |-> count]
+NodeIsAt(waiter, place) == waiter.buffer = place.buffer /\ waiter.byteIndex = place.byteIndex
+NodeTimesOutWaits(s) == FALSE
+NodeRunWoken(s, task) == NodeAfterCall(ResolveWaiters(NodeDeepen([s EXCEPT !.contextFrame = Undefined], 1), <<task.waiter>>, task.outcome))
+NodeWaitEnd(s, waiter) == NodeAfter(s, NumToSmallInt(MathCeil(NumSub(waiter.deadline, SystemTime(s)))))
+NodeWaitEnds(s) == {NodeWaitEnd(s, s.waiters[i]) : i \in {n \in DOMAIN s.waiters : s.waiters[n].deadline # Empty}}
+NodeTimeOutWaits(s) ==
+  LET late == SelectSeq(s.waiters, LAMBDA w : IF w.deadline = Empty THEN FALSE ELSE NodeWaitEnd(s, w) <= NodeNow(s))
+      Step(state, w) == IF IsExiting(state) THEN state ELSE NodeRunWoken([state EXCEPT !.waiters = SelectSeq(@, LAMBDA one : one # w)], [waiter |-> w, outcome |-> SV("timed-out")])
+  IN IF s.waiters = <<>> THEN s ELSE WebFold(Step, s, late)
 ====

@@ -59,7 +59,7 @@ NodeFind(s, path, isFollowed) ==
   LET whole == IF path = <<>> THEN <<>> ELSE IF path[1] = 47 THEN path ELSE NodeState(s).directory \o <<47>> \o path
       isInner == path # <<>> /\ (IF path = <<>> THEN FALSE ELSE path[Len(path)] = 47)
       found == NodeWalk(s, NodeNames(whole), <<>>, 0, isFollowed \/ isInner)
-  IN IF path = <<>> THEN NodeLost("ENOENT")
+  IN IF NodeState(s).isPolling THEN Assert(FALSE, "tla-ts can't run a loop that waits for a file") ELSE IF path = <<>> THEN NodeLost("ENOENT")
      ELSE IF \E i \in DOMAIN path : path[i] = 0 THEN NodeLost("ENOENT")
      ELSE IF Len(path) > 1023 THEN NodeLost("ENAMETOOLONG")
      ELSE IF isInner /\ found.error = "" THEN (IF NodeInodeAt(s, found.at).kind = "directory" THEN found ELSE NodeLost("ENOTDIR")) ELSE found

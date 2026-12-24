@@ -3,13 +3,15 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative } from "node:path";
+import { isNativeError } from "node:util/types";
+import vm from "node:vm";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import { compileToJsTla, isHostKey, type JsTlaSpec } from "../src/typescript/spec/compile";
 import { getLearnedSource, type LearnedSource } from "../src/typescript/spec/eval-code";
 import { foldNames } from "../src/typescript/spec/library";
 import type { Value } from "../src/values";
-import type { Page, PageResource, ProgramFile } from "../src/typescript/spec/page";
+import type { Page, PageResource, ProgramFile, SourceRefusal } from "../src/typescript/spec/page";
 import { getScriptSteps, prepareRuntime, prepareWeb } from "../src/typescript/spec/prepare";
 import {
   CONFORMANCE_DIRECTORY,
@@ -189,6 +191,31 @@ const LAZY_SCRIPTS = new Map([
   ],
 ]);
 
+const WRAPPED_PATTERN = /^(\(function \(([^)]*)\) \{)([^]*)\n\}\)$/;
+const compileSource = (source: string, isModule: boolean) => {
+  if (isModule) return new vm.SourceTextModule(source);
+  const wrapped = WRAPPED_PATTERN.exec(source);
+  return wrapped === null
+    ? new vm.Script(source, { filename: "source" })
+    : vm.compileFunction(wrapped[3], wrapped[2].split(/,\s*/).filter(Boolean), {
+        filename: "source",
+      });
+};
+const getRefusal = (source: string, isModule: boolean): SourceRefusal | undefined => {
+  try {
+    compileSource(source, isModule);
+  } catch (error) {
+    if (!isNativeError(error)) throw error;
+    const marked = /^source:(\d+)\n.*\n([ \t]*)(\^+)\n/.exec(error.stack ?? "");
+    if (marked === null) return { message: error.message, place: undefined };
+    const line = Number(marked[1]);
+    const skipped = line === 1 ? (WRAPPED_PATTERN.exec(source)?.[1].length ?? 0) : 0;
+    const column = skipped + marked[2].length + 1;
+    return { message: error.message, place: { line, column, end: column + marked[3].length } };
+  }
+  return undefined;
+};
+
 const getHostPath = (path: string) => join(root, "test", path.slice(PROGRAM_ROOT.length));
 
 const USER_PARAMETERS = "exports, require, module, __filename, __dirname";
@@ -272,7 +299,7 @@ const getEvalTexts = (source: string): LearnedSource[] => {
     }
     if (
       ts.isPropertyAssignment(node) &&
-      node.name.getText() === "input" &&
+      /^(?:input|code)$/.test(node.name.getText()) &&
       ts.isStringLiteralLike(node.initializer)
     )
       texts.add(node.initializer.text);
@@ -375,6 +402,7 @@ const createRunner = () => {
       ),
       timeOrigin: Date.UTC(2026, 0, 1),
       randomSeed: 1,
+      getRefusal,
       node: {
         flags: getFlags(source),
         args: [],
@@ -497,6 +525,7 @@ const report = (run: NodeRun, record: NodeRecord) => {
 
 const runWorker = async (queue: string[], onRun: (run: NodeRun) => void) => {
   const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"], {
+    execArgv: [...process.execArgv, "--experimental-vm-modules", "--no-warnings"],
     env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "1", TZ: "UTC" },
   });
   let current: string | undefined;

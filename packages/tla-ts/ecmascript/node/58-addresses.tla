@@ -12,6 +12,12 @@ Node_block_list_SocketAddress_detail(s, this, a) ==
 Node_block_list_SocketAddress_flowlabel(s, this, a) == Ok(s, Slots(s, this).flow)
 Node_block_list_SocketAddress_legacyDetail(s, this, a) ==
   LET made == NodeRecord(s, <<>>) IN Ok(NodeFillAddress(made.s, Val(made), Slots(s, this).end), Val(made))
+\* The receiver's handle of a message's block list or socket address.
+NodeShareHandle(s, slots) ==
+  LET class == IF "rules" \in DOMAIN slots THEN SV("BlockList") ELSE IF "end" \in DOMAIN slots THEN SV("SocketAddress") ELSE NodeStop(N("messaging"), "a message with a key")
+      binding == Call(s, NodeState(s).loaders[1], Undefined, <<SV("block_list")>>)
+      f == Get(binding.s, Val(binding), class)
+  IN IF IsAbrupt(binding) THEN binding ELSE IF IsAbrupt(f) THEN f ELSE OrdinaryCreateFromConstructor(f.s, Val(f), "ObjectPrototype", "ordinary", slots)
 
 NodeNoRules == [addresses |-> <<>>, subnets |-> <<>>, ranges |-> <<>>]
 Node_block_list_BlockList_new(s, nt, a) ==
