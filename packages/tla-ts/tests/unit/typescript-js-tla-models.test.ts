@@ -6617,7 +6617,7 @@ export const grow = (size: number) => add(size, STEP);
       ],
       [
         "names a function expression as another function",
-        "const step = (size: number) => size + 3;\nexport const grow = function step(size: number): number {\n  return size > 3 ? 1 : step(size * 2 + 1);\n};\n",
+        "const add = (size: number) => size + 3;\nexport const grow = function add(size: number): number {\n  return size > 3 ? 1 : add(size * 2 + 1);\n};\n",
       ],
       [
         "declares its own Math",
