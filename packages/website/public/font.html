@@ -92,10 +92,12 @@
         background: var(--muted);
         color: var(--foreground);
         font:
-          14px/1.8 "TLA Mono",
+          13px/1.8 "TLA Mono",
           monospace;
         font-palette: light;
         letter-spacing: 0;
+        /* Chrome reuses parts of a line's old shaping after an edit, unless the line has bidi controls. */
+        unicode-bidi: plaintext;
         white-space: pre;
         resize: vertical;
       }

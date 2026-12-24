@@ -1,5 +1,3 @@
-/// <reference path="../fontverter.d.ts" />
-/// <reference path="../subset-font.d.ts" />
 import { convert } from "fontverter";
 import { Blob, Face, Font } from "harfbuzzjs";
 import subsetFont from "subset-font";
