@@ -210,14 +210,20 @@ export const createGenerator = (
   inputFiles: Set<string>,
   lines: LineRange,
   onWarning: Warn,
-  keepSequent: (sequent: Sequent) => Sequent,
+  keepSequent: (sequent: Sequent, kind: ObligationKind) => Sequent | undefined,
 ) => {
   const obligate = (
     sequent: Sequent,
     from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
     kind: ObligationKind,
     summary: ProofSummary | undefined,
-  ): Obligation => {
+  ): Obligation | undefined => {
+    const location = from.location;
+    const isKept =
+      kind.kind !== "Omitted" &&
+      !(location && (location.startLine < lines.start || location.endLine > lines.end));
+    const kept = isKept ? keepSequent(sequent, kind) : undefined;
+    if (isKept && kept === undefined) return undefined;
     if (summary) {
       summary.total++;
       if (kind.kind === "Omitted" && from.location) {
@@ -225,14 +231,9 @@ export const createGenerator = (
         if (kind.omission === "Explicit") summary.omitted.push(from.location);
       }
     }
-    const location = from.location;
-    if (
-      kind.kind === "Omitted" ||
-      (location && (location.startLine < lines.start || location.endLine > lines.end))
-    )
-      return "Skipped";
+    if (kept === undefined) return "Skipped";
     return {
-      sequent: keepSequent(sequent),
+      sequent: kept,
       location,
       kind,
       method: from.method,

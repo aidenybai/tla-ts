@@ -236,7 +236,7 @@ export const getVariableLinear = (variable: string, offset = 0): Linear => ({
   offset,
 });
 
-const isSameLinear = (left: Linear, right: Linear) => {
+export const isSameLinear = (left: Linear, right: Linear) => {
   const difference = addLinear(left, right, -1);
   return difference.terms.length === 0 && difference.offset === 0;
 };

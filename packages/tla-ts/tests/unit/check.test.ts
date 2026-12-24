@@ -24355,6 +24355,48 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "[{1} -> {2, 1}] = Nat",
+      [
+        "line 6, col 8 to line 6, col 28 of module M: 2",
+        "|line 6, col 8 to line 6, col 22 of module M: 2:8",
+        "||line 6, col 9 to line 6, col 11 of module M: 2",
+        "||line 6, col 16 to line 6, col 21 of module M: 2:6",
+        "|line 6, col 26 to line 6, col 28 of module M: 2",
+      ],
+    ],
+    [
+      "SUBSET {2, 1} = Seq({1})",
+      [
+        "line 6, col 8 to line 6, col 31 of module M: 2",
+        "|line 6, col 8 to line 6, col 20 of module M: 2:8",
+        "||line 6, col 15 to line 6, col 20 of module M: 2",
+        "|line 6, col 24 to line 6, col 31 of module M: 2",
+      ],
+    ],
+    [
+      "({{<<1>>, 0}} \\X {1}) = Nat",
+      [
+        "line 6, col 8 to line 6, col 34 of module M: 2",
+        "|line 6, col 9 to line 6, col 27 of module M: 2:6",
+        "||line 6, col 9 to line 6, col 20 of module M: 2:4",
+        "|||line 6, col 10 to line 6, col 19 of module M: 2",
+        "||line 6, col 25 to line 6, col 27 of module M: 2:6",
+        "|line 6, col 32 to line 6, col 34 of module M: 2",
+      ],
+    ],
+  ])(
+    "counts what the left set of %s enumerates before the comparison fails, as TLC's convertAndCache does",
+    async (invariant, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(coverage?.at(-1)).toEqual(lines);
+    },
+  );
+
   it("counts a recursive function of an instance of an instance at its definition once", async () => {
     const lines = await getCoverageLines(
       "---- MODULE G ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES a, b\nD == \\E e \\in {0, K % 4} : a' = e /\\ b' = b\nRf[n \\in 0..2] == IF n = 0 THEN K ELSE Rf[n - 1] + (a % 2)\n====\n---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT L\nVARIABLES p, q\nII == INSTANCE Inner WITH K <- L + 1, a <- p, b <- q\n====\nMd == INSTANCE Mid WITH L <- 1, p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == Md!II!D\nInv == Md!II!Rf[2] > 0\n====",

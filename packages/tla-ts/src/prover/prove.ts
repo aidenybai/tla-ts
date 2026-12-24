@@ -449,7 +449,7 @@ const attemptMethod = async (
       file,
       text,
       timeLimitMs: getEnforcedLimit(method),
-      isIsolated: method.rlimit !== undefined,
+      rlimit: method.rlimit,
       signal,
     });
     input.settings.onOutput?.(`${file}.out`, decision.output);
