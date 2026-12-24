@@ -8131,6 +8131,46 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "{{<<1>>, 0}}.q",
+      [
+        "Line 5, column 9 to line 5, column 27 in M",
+        "Line 5, column 14 to line 5, column 27 in M",
+        "Line 5, column 14 to line 5, column 25 in M",
+        "Line 5, column 15 to line 5, column 24 in M",
+      ],
+    ],
+    [
+      "{e \\in {{<<1>>, 0}} : TRUE}.q",
+      [
+        "Line 5, column 9 to line 5, column 42 in M",
+        "Line 5, column 14 to line 5, column 42 in M",
+        "Line 5, column 14 to line 5, column 40 in M",
+        "Line 5, column 22 to line 5, column 31 in M",
+      ],
+    ],
+    [
+      "<<{{<<1>>, 0}}>>[7]",
+      [
+        "Line 5, column 9 to line 5, column 32 in M",
+        "Line 5, column 14 to line 5, column 32 in M",
+        "Line 5, column 14 to line 5, column 29 in M",
+        "Line 5, column 16 to line 5, column 27 in M",
+        "Line 5, column 17 to line 5, column 26 in M",
+      ],
+    ],
+  ])(
+    "blames every set around the unsortable one when the error of %s can't print it, like TLC's SetEnumValue#toString",
+    async (value, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual(callStack);
+    },
+  );
+
   const checkSetBound = (next: string, invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == ${invariant}\n====`,

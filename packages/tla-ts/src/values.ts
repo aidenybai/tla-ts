@@ -10330,13 +10330,21 @@ const writeValue = (
   switch (value.kind) {
     case "ModelValue":
       return writeText(writer, value.name);
-    case "Set":
+    case "Set": {
+      const sets = setTrace.sets;
+      sets?.push(value);
       if (writer.isSortingSets) markSorted(value);
       writeText(writer, "{");
       writeItems(writer, value.elements, ", ", isStrict, isNormalized);
-      return writeText(writer, "}");
-    case "MixedSet":
-      return writeInner(writer, toFiniteSet(value), isStrict, isNormalized);
+      writeText(writer, "}");
+      return writeSetEnd(writer, sets);
+    }
+    case "MixedSet": {
+      const sets = setTrace.sets;
+      sets?.push(value);
+      writeInner(writer, toFiniteSet(value), isStrict, isNormalized);
+      return writeSetEnd(writer, sets);
+    }
     case "Interval":
       return writeText(writer, value.low <= value.high ? `${value.low}..${value.high}` : "{}");
     case "InfiniteSet":
