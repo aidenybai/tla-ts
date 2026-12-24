@@ -99,13 +99,15 @@ export const formatProofModule = (parts: ModuleParts) => {
       : `\\A ${formatBounds(invariant)} : ${formatCall(invariant)}`,
   );
   const goals = ["TypeOK", ...invariantTexts];
+  const goalSteps = goals.map((_goal, index) => `<3>${index + 1}`);
   const proveGoals = (step: string, facts: string) =>
     parts.isEachInvariantProved
       ? [
           ...goals.map(
-            (goal, index) => `    <3>${index + 1}. (${goal})'\n      BY ${step} ${facts}`,
+            (goal, index) =>
+              `    ${goalSteps[index]}. (${goal})'\n      BY ${[step, ...goalSteps.slice(0, index)].join(", ")} ${facts}`,
           ),
-          `    <3>. QED BY ${goals.map((_goal, index) => `<3>${index + 1}`).join(", ")} DEF Inv`,
+          `    <3>. QED BY ${goalSteps.join(", ")} DEF Inv`,
         ].join("\n")
       : `    BY ${step} ${facts}`;
   const steps = [
