@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { hasModifier } from "../context";
 import { parseFile } from "../program";
+import type { ClassInstance } from "./instances";
 import { getUnitsOf } from "./units";
 
 const SK = ts.SyntaxKind;
@@ -15,6 +16,7 @@ export interface LoweredInstance {
   binding: string;
   file: ts.SourceFile;
   fields: InstanceField[];
+  parameters: ReadonlyMap<string, string>;
   methods: ReadonlyMap<string, string>;
 }
 
@@ -39,14 +41,13 @@ const isPlainMember = (member: ts.ClassElement) =>
 
 export const getLoweredInstance = (
   file: ts.SourceFile,
-  className: string,
-  binding: string,
+  instance: ClassInstance,
 ): LoweredInstance | undefined => {
   const classes = file.statements.filter(ts.isClassDeclaration);
   const declaration = classes[0];
   if (
     classes.length !== 1 ||
-    declaration.name?.text !== className ||
+    declaration.name?.text !== instance.name ||
     declaration.heritageClauses !== undefined ||
     ts.getDecorators(declaration) !== undefined ||
     hasModifier(declaration, SK.AbstractKeyword)
@@ -58,7 +59,7 @@ export const getLoweredInstance = (
   const names = new Map<string, string>();
   for (const member of declaration.members) {
     if (ts.isSemicolonClassElement(member) || ts.isIndexSignatureDeclaration(member)) continue;
-    if (ts.isConstructorDeclaration(member) && member.parameters.length === 0) continue;
+    if (ts.isConstructorDeclaration(member)) continue;
     const isField = ts.isPropertyDeclaration(member);
     if ((!isField && !ts.isMethodDeclaration(member)) || !isPlainMember(member)) return undefined;
     if (!ts.isIdentifier(member.name) && !ts.isPrivateIdentifier(member.name)) return undefined;
@@ -78,6 +79,7 @@ export const getLoweredInstance = (
   if (
     properties.length === 0 ||
     new Set(names.values()).size !== names.size ||
+    instance.parameters.some((parameter) => !/^\w+$/.test(parameter.name)) ||
     methods.some((method) => fieldKeys.has(method.name.getText()))
   ) {
     return undefined;
@@ -151,23 +153,29 @@ export const getLoweredInstance = (
     lines.push(`const ${name} = (${parameters.join(", ")}) => ${body};`);
     kept.set(method.name.getText(file), name);
   }
+  const parameters = new Map(
+    instance.parameters.map((parameter) => [`this_new_${parameter.name}`, parameter.binding]),
+  );
+  for (const name of parameters.keys()) lines.push(`let ${name} = undefined;`);
+  const appended = new Set([instance.instance, ...parameters.values()]);
   const others = file.statements.filter(
     (statement) =>
       statement !== declaration &&
       !(
         ts.isVariableStatement(statement) &&
         statement.declarationList.declarations.some(
-          (inner) => ts.isIdentifier(inner.name) && inner.name.text === binding,
+          (inner) => ts.isIdentifier(inner.name) && appended.has(inner.name.text),
         )
       ),
   );
   return {
-    binding,
+    binding: instance.instance,
     file: parseFile(
       file.fileName,
       [...others.map((statement) => statement.getText(file)), ...lines].join("\n"),
     ),
     fields: properties.map((property) => property.field),
+    parameters,
     methods: kept,
   };
 };
