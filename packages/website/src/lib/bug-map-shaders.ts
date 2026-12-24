@@ -2,7 +2,7 @@ const COMMON = /* glsl */ `#version 300 es
 precision highp float;
 uniform vec2 view;
 uniform vec4 turn;
-uniform vec2 frame;
+uniform vec3 frame;
 uniform float ignition;
 uniform vec4 ripple;
 uniform vec4 head;
@@ -19,7 +19,7 @@ vec3 rotate(vec3 spot) {
 vec3 place(vec3 spot) {
   vec3 seen = rotate(spot);
   float near = 1.0 / (1.0 - seen.z * 0.5);
-  return vec3(view.x * 0.5 + seen.x * near * frame.x, frame.y + seen.y * near * frame.x, seen.z);
+  return vec3(frame.z + seen.x * near * frame.x, frame.y + seen.y * near * frame.x, seen.z);
 }
 vec4 toClip(vec3 spot) {
   return vec4(spot.x / view.x * 2.0 - 1.0, 1.0 - spot.y / view.y * 2.0, -spot.z * 0.6, 1.0);

@@ -158,6 +158,21 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
     expect(await printOverridden(expression)).toBe(expected);
   });
 
+  it("reports a NullPointerException of an override as an EvalException, as TLC's MethodValue#eval does", async () => {
+    const result = await checkOverridden(
+      'VARIABLE x\nInit == x = 0\nNext == x\' = IsPrefix(<<1>>, "")',
+      "INIT Init\nNEXT Next",
+      OVERRIDDEN_MODULES,
+    );
+    expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+      createJavaError(
+        "Value tlc2.overrides.SequencesExt.isPrefix(tlc2.value.impl.Value,tlc2.value.impl.Value)",
+        'Cannot invoke "tlc2.value.impl.TupleValue.size()" because "<local3>" is null',
+      ),
+      255,
+    ]);
+  });
+
   it("finds the common prefix of strings that TLC's longestCommonPrefix reads past the end of", async () => {
     expect(
       await printOverridden(
@@ -681,4 +696,36 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
   ])("covers the definition %s falls back to", async (expression, expected) => {
     expect(await getNextCoverage(expression)).toEqual(expected);
   });
+});
+
+describe("check names the Java class of CommunityModules in a Json error when its jar is on the class path, as TLC does", () => {
+  it.each([
+    [["Json"], "overrides"],
+    [[], "module"],
+  ])("with the overrides %j", async (overriddenModules, javaPackage) => {
+    const result = await check({
+      source: "---- MODULE M ----\nEXTENDS Json\nASSUME ToJsonArray(1) = TRUE\n====",
+      config: "",
+      overriddenModules: new Set(overriddenModules),
+    });
+    expect(result.violation?.message).toContain(
+      `StringValue tlc2.${javaPackage}.Json.toJsonArray(tlc2.value.IValue) throws java.io.IOException,`,
+    );
+  });
+
+  it.each(["4294967297", "1.5"])(
+    "reports the JSON number %s, which CommunityModules' class reads as 1",
+    async (number) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Json\nASSUME JsonDeserialize("numbers.json") = <<1>>\n====',
+        config: "",
+        overriddenModules: new Set(["Json"]),
+        readFile: () => new TextEncoder().encode(`[${number}]`),
+      });
+      expect(result.violation?.message).toContain(
+        `Cannot convert value: expected a 32-bit integer JSON number, but found ${number}`,
+      );
+    },
+  );
 });

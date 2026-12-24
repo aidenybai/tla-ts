@@ -61,7 +61,8 @@ import {
   isElementOf,
   isIntervalSubset,
   getSequenceElements,
-  isEnumerable,
+  callTracedMethod,
+  isTlcEnumerable,
   isFiniteSet,
   isFunctionValue,
   isOverriddenSet,
@@ -86,6 +87,7 @@ import {
   type MixedSetValue,
   type SetOperationValue,
   type SetValue,
+  type SubsetValue,
   type Value,
   rankString,
 } from "./values";
@@ -117,6 +119,29 @@ const defineShortCircuit = (
   };
 };
 
+// TLC's SubsetValue#isSubsetEq reduces SUBSET A \subseteq SUBSET B to A \subseteq B.
+const isPowerSetSubset = (left: SubsetValue, right: SubsetValue) =>
+  callTracedMethod(left.base, () => isSubset(left.base, right.base));
+
+const isSubset = (left: Value, right: Value): boolean => {
+  if (typeof left === "object" && left.kind === "Interval") {
+    return isIntervalSubset(left, right, isElementOf);
+  }
+  if (!isSetValue(left)) {
+    throw new TlaEvaluationError(`\\subseteq expects a set but received ${formatValue(left)}`);
+  }
+  if (
+    typeof left === "object" &&
+    left.kind === "Subset" &&
+    typeof right === "object" &&
+    right.kind === "Subset" &&
+    isTlcEnumerable(left.base)
+  ) {
+    return isPowerSetSubset(left, right);
+  }
+  return !someStreamedElement(left, (element) => !isElementOf(element, right));
+};
+
 export const CORE_OPERATORS: Builtin[] = [
   defineConstant("TRUE", true),
   defineConstant("FALSE", false),
@@ -140,23 +165,7 @@ export const CORE_OPERATORS: Builtin[] = [
     2,
     (args) => !isElementOf(getValue(args, 0, "\\notin"), getValue(args, 1, "\\notin")),
   ),
-  defineBinary("\\subseteq", (left, right) => {
-    if (typeof left === "object" && left.kind === "Interval") {
-      return isIntervalSubset(left, right, isElementOf);
-    }
-    if (!isSetValue(left)) {
-      throw new TlaEvaluationError(`\\subseteq expects a set but received ${formatValue(left)}`);
-    }
-    const isPowerSets =
-      typeof left === "object" &&
-      left.kind === "Subset" &&
-      typeof right === "object" &&
-      right.kind === "Subset" &&
-      isEnumerable(left.base);
-    const streamed = isPowerSets ? left.base : left;
-    const superset = isPowerSets ? right.base : right;
-    return !someStreamedElement(streamed, (element) => !isElementOf(element, superset));
-  }),
+  defineBinary("\\subseteq", isSubset),
   ...SET_OPERATORS.map((operator) =>
     defineOperator(operator, 2, (args) =>
       combineSets(
@@ -640,7 +649,7 @@ export const getJavaOverrides = (
   }
   if (name === "_JsonTrace") return [createTraceStateOperator(runtime)];
   if (!hasSanyStandardModule(name, runtime.version)) return undefined;
-  const operators = getStandardOperators(name, print, runtime, files);
+  const operators = getStandardOperators(name, print, runtime, files, overriddenModules);
   return name === "Randomization" && operators
     ? [...operators, createRandomSubsetSet(runtime)]
     : operators;
@@ -663,6 +672,7 @@ export const getStandardOperators = (
   print: (text: string) => void,
   runtime: CheckerRuntime,
   files: FileSystem,
+  overriddenModules?: ReadonlySet<string>,
 ): Builtin[] | undefined => {
   switch (name) {
     case "Naturals":
@@ -680,7 +690,10 @@ export const getStandardOperators = (
     case "_Possible":
       return createPossibleOperators(print, runtime);
     case "Json":
-      return createJsonOperators(files);
+      return createJsonOperators(
+        files,
+        overriddenModules?.has(name) ? "tlc2.overrides.Json" : "tlc2.module.Json",
+      );
     case "Bags":
       return withJavaMethods("Bags", BAGS_OPERATORS);
     case "TLCExt":

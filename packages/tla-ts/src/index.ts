@@ -23,6 +23,8 @@ export {
 } from "./errors";
 export { check } from "./parallel";
 export { parseModule } from "./parser";
+export type { Backend } from "./prover/backends";
+export type { BackendLimit } from "./prover/prep/methods";
 export { prove } from "./prover/prove";
 export type {
   ProofObligation,

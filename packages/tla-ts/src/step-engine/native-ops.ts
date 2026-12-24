@@ -166,6 +166,7 @@ const NO_ENVIRONMENT = 0;
 
 const NONE: unique symbol = Symbol("none");
 const SCANNED_INDICES = 100;
+const SPARSE_ELEMENTS_MOST = 2 ** 23;
 const CREATE_LIST_FROM_ARRAY_LIKE_LIMIT = 10_000_000;
 
 const isPrimitive = (value: unknown) =>
@@ -626,6 +627,8 @@ const isShownStackBuiltin = (builtin: string, method: string): boolean => {
       return method === "forEach" || method === "groupBy";
     case "Set":
       return method === "forEach";
+    case "Module":
+      return method === "captureStackTrace";
     case "Object":
       return STACK_SHOWN_OBJECT_METHODS.has(method);
     default:
@@ -1713,10 +1716,18 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return true;
   };
+  const mayPassElementsLimit = (id: number, added: number) =>
+    100 * heap().getMostBuckets(id) + added > SPARSE_ELEMENTS_MOST;
   const defineIndex = (id: number, key: string, descriptor: NDesc): Result | undefined => {
     const length = heap().getOwn(id, "length");
     if (length === undefined || typeof length.value !== "number") return undefined;
     const index = Number(key);
+    if (
+      (index >= MAXIMUM_ARRAY_LENGTH || length.value > MAXIMUM_ARRAY_LENGTH) &&
+      mayPassElementsLimit(id, 1)
+    ) {
+      return undefined;
+    }
     if (index >= length.value && length.writable === false) return false;
     const defined = defineOwn(id, key, descriptor);
     if (defined === undefined || defined === false) return defined;
@@ -1749,6 +1760,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (value === ABSENT) return defineOwn(id, "length", descriptor);
     if (typeof value !== "number" || value >>> 0 !== value) return undefined;
     const length = value >>> 0;
+    if (length > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(id, 0)) return undefined;
     const old = heap().getOwn(id, "length");
     if (old === undefined || typeof old.value !== "number") return undefined;
     const updated = new NDesc(
@@ -5004,6 +5016,19 @@ export const createNativePorts = (program: Program): NativePorts => {
         : getList(val).map(unitsToString);
     }
     return cachedHostEntryFrames;
+  };
+  const getStackHolder = (start: NativeValue): NObj | undefined => {
+    let current = start;
+    while (current instanceof NObj) {
+      const currentClass = heap().getClass(current.id);
+      if (currentClass === "proxy") return undefined;
+      if (currentClass === "error") return current;
+      const slots = heap().getSlots(current.id);
+      if (getField(slots, FIELD_TRACE) !== undefined || getField(slots, FIELD_STACK) !== undefined)
+        return current;
+      current = heap().getProto(current.id);
+    }
+    return undefined;
   };
   const formatStackNative = (errorObj: NObj, trace: Value, limit: number): string | typeof NONE => {
     if (getField(trace, FIELDS.realm) !== 1 || heap().realmId !== 1) return NONE;
@@ -9429,21 +9454,19 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (hasFormatStack) {
           if (method === "setStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
-            const slots = heap().getSlots(thisValue.id);
+            const holder = getStackHolder(thisValue);
+            if (holder === undefined) return undefined;
+            const slots = heap().getSlots(holder.id);
             heap().setSlots(
-              thisValue.id,
+              holder.id,
               combineFunctions(createFunction([["stack", toTla(first)]]), getFunction(slots)),
             );
             return undefined;
           }
           if (method === "getStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
-            const slots = heap().getSlots(thisValue.id);
+            const holder = getStackHolder(thisValue);
+            if (holder === undefined) return undefined;
+            const slots = heap().getSlots(holder.id);
             const existingStack = getField(slots, FIELD_STACK);
             if (existingStack !== undefined) return fromTla(existingStack);
             const trace = getField(slots, FIELD_TRACE);
@@ -9451,10 +9474,10 @@ export const createNativePorts = (program: Program): NativePorts => {
             const limit = getField(trace, FIELD_LIMIT);
             if (typeof limit === "number" && limit < 0) return undefined;
             if (typeof limit === "number" && limit >= 0) {
-              const text = formatStackNative(thisValue, trace, limit);
+              const text = formatStackNative(holder, trace, limit);
               if (text !== NONE) {
                 heap().setSlots(
-                  thisValue.id,
+                  holder.id,
                   combineFunctions(createFunction([["stack", toTla(text)]]), getFunction(slots)),
                 );
                 return text;
@@ -10559,6 +10582,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const array = toObject(target);
     let index = getRelativeIndex(start, length, 0);
     const final = getRelativeIndex(end, length, length);
+    if (length > MAXIMUM_ARRAY_LENGTH && mayPassElementsLimit(array.id, final - index)) return NONE;
     const element = dataDesc(value, true, true, true);
     for (; index < final; index++) {
       const key = String(index);

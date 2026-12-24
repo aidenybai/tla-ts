@@ -24,7 +24,7 @@ import {
   TlaTypeScriptError,
   type TypelessModule,
 } from "../errors";
-import { getClockRuns } from "../typescript/spec/clock";
+import { CLOCK_FORK_STOP, getClockRuns } from "../typescript/spec/clock";
 import { isProgramPath } from "./shared";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
@@ -55,7 +55,9 @@ import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
+import type { LimitedInstance } from "../typescript/spec/instances";
 import type { ServiceVariables } from "../typescript/spec/linearize";
+import type { LimitedClasses } from "../typescript/spec/model";
 
 interface NodeWarning {
   message: string;
@@ -73,6 +75,7 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
+  limitedClasses?: LimitedClasses;
   serviceVariables?: ServiceVariables;
   callLimit?: number;
 }
@@ -218,12 +221,29 @@ export const getGithubAnnotations = (checked: CheckedFile, directory: string) =>
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
 
+const UNDEFINED_NAME =
+  /(?:^|\n\n|(?:throws|rejects|handler): )(?:ReferenceError: )?([\p{ID_Start}$_][\p{ID_Continue}$]*) is not defined(?: \(arguments [^]*\))?$/u;
+
+export const getMissingConstantNote = async (message: string, path: string) => {
+  const name = UNDEFINED_NAME.exec(getAssertText(message) ?? "")?.at(1);
+  if (name === undefined) return undefined;
+  const { findAmbientDeclaration } = await import("../typescript/program");
+  const declaration = findAmbientDeclaration(path, name);
+  if (declaration === undefined) return undefined;
+  const place = `${getSlashPath(relative(process.cwd(), declaration.path))}:${declaration.line}`;
+  return `${place} only declares ${name}. If your build sets it, set it on globalThis in a file that is imported first.`;
+};
+
+export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
+  getAssertText(message) === limited.stop;
+
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);
   return (
-    text !== undefined &&
-    text.startsWith("tla-ts can't keep ") &&
-    text.endsWith(" in a model's lowered state yet")
+    text === CLOCK_FORK_STOP ||
+    (text !== undefined &&
+      text.startsWith("tla-ts can't keep ") &&
+      text.endsWith(" in a model's lowered state yet"))
   );
 };
 
@@ -622,6 +642,9 @@ interface EntryOptions {
   calls?: number;
   heldExports?: ReadonlyMap<number, string>;
   isLowerable?: boolean;
+  limitedInstances?: ReadonlyMap<string, LimitedInstance>;
+  isBounded?: boolean;
+  isClassKept?: boolean;
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
@@ -629,6 +652,7 @@ const isEntryCacheAllowed = (options: EntryOptions) =>
   !hasNodeFlags() &&
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
+  options.limitedInstances === undefined &&
   (options.heldExports === undefined || options.heldExports.size === 0);
 
 const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>
@@ -1142,6 +1166,7 @@ const compileJsTlaEntry = async (
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
     isLowered: !model.isScript && model.isLowered,
+    limitedClasses: model.isScript ? undefined : model.limitedClasses,
   };
 };
 
