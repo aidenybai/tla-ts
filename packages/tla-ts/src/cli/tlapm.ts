@@ -1,6 +1,5 @@
-import { spawnSync } from "node:child_process";
 import { fileSystem } from "../file-system";
-import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { availableParallelism } from "node:os";
 import { TlaProofError, TlaProverError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
@@ -21,19 +20,18 @@ import {
 } from "../obligations";
 import { format, renderDoc } from "../obligations/format";
 import { printSequent, type PrinterOptions } from "../obligations/printer";
+import { findSolvers, findTlapsDirectories } from "../prover/find-solvers";
+import { quoteShellArgument } from "../prover/run-process";
 import { parseDefaultMethods, parseOcamlFloat, parseOcamlInt } from "../prover/prep/methods";
 import {
   encodeProofTheory,
   formatNormalized,
-  getFailureReason,
-  isProvedAttempt,
   proveObligations,
   TLAPM_VERSION,
   type BackendSettings,
-  type ProofAttempt,
 } from "../prover/prove";
+import { getFailureReason, isProvedAttempt, type ProofAttempt } from "../prover/results";
 import { TLAPM_LIBRARY } from "../prover/tlapm-library";
-import type { Decision } from "../prover/verdict";
 import {
   getKnownResults,
   loadFingerprints,
@@ -43,6 +41,7 @@ import {
 import { formatTlcDate } from "../tlc/messages";
 import { TLAPM_COMMAND, USAGE, type ParsedArgs } from "./options";
 import { getInputPaths, isProgramPath } from "./shared";
+import { formatTlapmConfig } from "./tlapm-config";
 
 interface TlapmArgument {
   name: string;
@@ -189,6 +188,24 @@ const getArgumentUsage = () => {
     .join("")}`;
 };
 
+// Deviation from tlapm: it lists CVC4, which has no more releases.
+const METHOD_HELP = `configured methods:
+
+  zenon   -- Zenon
+  auto    -- Isabelle with "auto" tactic
+  blast   -- Isabelle with "blast" tactic
+  force   -- Isabelle with "force" tactic
+  smt     -- Default SMT solver
+  z3      -- Z3
+  cvc5    -- cvc5
+  yices   -- Yices
+  verit   -- VeriT
+  spass   -- SPASS
+  zipper  -- Zipperposition
+  ls4     -- LS4
+
+  fail    -- Dummy method that always fails`;
+
 const getArgumentError = (args: string[]) => {
   for (let index = 0; index < args.length; index++) {
     const name = args[index];
@@ -211,6 +228,7 @@ const getArgumentError = (args: string[]) => {
     if (name === "--debug" && value.split(",").includes("oldsmt"))
       return "--debug oldsmt: the old SMT encoding has been removed";
     if (name === "--method") {
+      if (value === "help") return undefined;
       try {
         parseDefaultMethods(value);
       } catch (error) {
@@ -221,12 +239,6 @@ const getArgumentError = (args: string[]) => {
   }
   return undefined;
 };
-
-const getTlapmPaths = (environment: NodeJS.ProcessEnv) =>
-  (environment.PATH ?? "")
-    .split(delimiter)
-    .map((directory) => join(directory, "tlapm"))
-    .filter((tlapm) => fileSystem.existsSync(tlapm));
 
 const isImplicit = (path: string) =>
   !isAbsolute(path) && !path.startsWith("./") && !path.startsWith("../");
@@ -247,17 +259,21 @@ interface ModuleSource {
 
 const compilePrograms = async (files: readonly string[]) => {
   const programs = new Map<string, ModuleSource>();
+  let isCompiled = false;
   const paths = files.filter((file) => isProgramPath(file) && fileSystem.existsSync(file));
-  if (paths.length === 0) return programs;
-  const proof = await import("../typescript/proof");
+  if (paths.length === 0) return { programs, isCompiled };
+  const { getProgramProof } = await import("../typescript/program-proof");
   for (const path of paths) {
-    const spec = proof.compileProofSpec({
+    const proof = await getProgramProof({
       source: fileSystem.readFileSync(path, "utf8"),
       fileName: path,
     });
-    programs.set(path, { file: `${spec.name}.tla`, path, source: spec.source });
+    isCompiled ||= proof.isCompiled;
+    programs.set(path, { file: `${proof.name}.tla`, path, source: proof.source });
+    for (const [name, source] of proof.modules)
+      programs.set(name, { file: `${name}.tla`, path: undefined, source });
   }
-  return programs;
+  return { programs, isCompiled };
 };
 
 const createModuleReader = (
@@ -268,8 +284,8 @@ const createModuleReader = (
   const prefixes = [
     ".",
     ...parsed.options.flatMap((option) => (option.name === "-I" ? option.values : [])),
-    ...getTlapmPaths(process.env)
-      .map((path) => join(dirname(dirname(fileSystem.realpathSync(path))), "lib/tlapm/stdlib"))
+    ...findTlapsDirectories(process.env)
+      .map((directory) => join(directory, "stdlib"))
       .filter(fileSystem.existsSync)
       .slice(0, 1),
   ].map(getDirectoryPrefix);
@@ -308,9 +324,6 @@ const printObligationMessage = (obligation: PrintedObligation, status: string, f
     `status:${status}`,
     ...fields,
   ]);
-
-const quoteShellArgument = (argument: string) =>
-  /^[+,\-./0-9:=@A-Z_a-z]+$/.test(argument) ? argument : `'${argument.replaceAll("'", "'\\''")}'`;
 
 const STRICT_EXIT_STATUS = { failed: 10, incomplete: 11, emptyTarget: 12 };
 
@@ -460,42 +473,8 @@ interface ProvingSettings {
   backends: BackendSettings;
   printing: PrinterOptions;
   isKeepingFiles: boolean;
-  solver: string | undefined;
+  smtCommand: string | undefined;
 }
-
-const SMT_PROOF_MARKERS = [/^unsat/m, /SPASS beiseite: Proof found/, /SZS status Theorem/];
-
-const solveWith = (
-  command: string,
-  path: string,
-  text: string,
-  timeLimitMs: number,
-  isKeepingFiles: boolean,
-): Decision => {
-  const outputPath = `${path}.out`;
-  fileSystem.writeFileSync(path, text);
-  const start = performance.now();
-  spawnSync(
-    "sh",
-    ["-c", `file=${quoteShellArgument(path)}; ${command} >${quoteShellArgument(outputPath)}`],
-    {
-      stdio: ["ignore", "inherit", "inherit"],
-      timeout: Number.isFinite(timeLimitMs) ? timeLimitMs : undefined,
-    },
-  );
-  const timeUsedMs = performance.now() - start;
-  const output = fileSystem.existsSync(outputPath)
-    ? fileSystem.readFileSync(outputPath, "utf8")
-    : "";
-  if (!isKeepingFiles)
-    for (const file of [path, outputPath]) fileSystem.rmSync(file, { force: true });
-  const isProved = SMT_PROOF_MARKERS.some((marker) => marker.test(output));
-  return {
-    verdict: isProved ? "unsat" : output.startsWith("sat") ? "sat" : "unknown",
-    output,
-    timeUsedMs,
-  };
-};
 
 const proveModule = async (
   module: ModuleObligations,
@@ -504,25 +483,26 @@ const proveModule = async (
   settings: ProvingSettings,
 ) => {
   const knownResults = getKnownResults(settings.fingerprints);
-  const solver = settings.solver;
+  const missing = new Set<string>();
+  const save = settings.isKeepingFiles
+    ? (file: string, text: string) => fileSystem.writeFileSync(`${directory}/${file}`, text)
+    : undefined;
   const reports = await proveObligations(module.obligations, {
     ...settings.backends,
     workers: settings.workers,
     results: knownResults.results,
     isFingerprinted: settings.isFingerprinted,
     isProving: settings.isProving,
-    ...(settings.isKeepingFiles && {
-      onInput: (file: string, text: string) =>
-        fileSystem.writeFileSync(`${directory}/${file}`, text),
-    }),
-    ...(solver !== undefined && {
-      solveSmt: async (file: string, text: string, timeLimitMs: number) =>
-        solveWith(solver, `${directory}/${file}`, text, timeLimitMs, settings.isKeepingFiles),
-    }),
+    onInput: save,
+    onOutput: save,
+    smtCommand: settings.smtCommand,
     onReport: (report, obligation) => {
       for (const attempt of report.attempts) {
-        if (attempt.kind === "decided" && attempt.errorOutput !== undefined)
-          process.stdout.write(attempt.errorOutput);
+        if (attempt.kind === "decided") process.stdout.write(attempt.errorOutput);
+        if (attempt.kind === "missing" && !missing.has(attempt.hint)) {
+          missing.add(attempt.hint);
+          process.stderr.write(`${attempt.reason}${attempt.hint}\n`);
+        }
         if (attempt.kind === "unavailable") process.stderr.write(`${attempt.warning}\n`);
       }
       for (const warning of report.warnings) printWarning(warning, settings.isToolbox);
@@ -609,6 +589,10 @@ export const runTlapm = async (args: string[]) => {
     console.log(TLAPM_VERSION);
     return EXIT_STATUS.success;
   }
+  if (parsed.get("--method")?.[0] === "help") {
+    console.log(METHOD_HELP);
+    return EXIT_STATUS.success;
+  }
   const unsupported =
     parsed.unknown[0] ??
     (isProcessing && parsed.has("--printallobs") ? "--printallobs" : undefined) ??
@@ -616,6 +600,24 @@ export const runTlapm = async (args: string[]) => {
   if (unsupported !== undefined) {
     console.error(`Error: tla tlapm does not support the tlapm option ${unsupported}.`);
     return 1;
+  }
+  const workers = Math.max(
+    1,
+    parseOcamlInt(parsed.get("--threads")?.[0] ?? "") ?? availableParallelism(),
+  );
+  const smtCommand = parsed.get("--solver")?.[0] ?? process.env.TLAPM_SMT_SOLVER;
+  const isFlattened =
+    !parsed.has("--noflatten") && ["yes", "true", undefined].includes(process.env.TLAPM_FLATTEN);
+  if (parsed.has("--config")) {
+    console.log(
+      formatTlapmConfig({
+        solvers: findSolvers(process.env),
+        smtCommand,
+        workers,
+        isFlattened,
+      }),
+    );
+    return EXIT_STATUS.success;
   }
   const files = getInputPaths(parsed.positionals)
     .map((input) => input.path)
@@ -636,7 +638,8 @@ export const runTlapm = async (args: string[]) => {
     if (option.name === "--line") return start === 0 ? WHOLE_MODULE : { start, end: start };
     return range;
   }, WHOLE_MODULE);
-  const readModule = createModuleReader(files, parsed, await compilePrograms(files));
+  const compiled = await compilePrograms(files);
+  const readModule = createModuleReader(files, parsed, compiled.programs);
   const inputPaths = new Map<string, string>();
   const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
@@ -664,6 +667,8 @@ export const runTlapm = async (args: string[]) => {
       {
         lines,
         printing,
+        isRecursionOpaque: compiled.isCompiled,
+        isContextPruned: compiled.isCompiled,
         onWarning: (warning) => {
           if (warning.channel === "error") errorSettings.push(warning);
           else printWarning(warning, isToolbox);
@@ -694,10 +699,7 @@ export const runTlapm = async (args: string[]) => {
   const settings: ProvingSettings = {
     isToolbox,
     isProving: !parsed.has("--noproving"),
-    workers: Math.max(
-      1,
-      parseOcamlInt(parsed.get("--threads")?.[0] ?? "") ?? availableParallelism(),
-    ),
+    workers,
     isFingerprinted: (obligation) =>
       !parsed.has("--nofp") &&
       !(
@@ -709,9 +711,7 @@ export const runTlapm = async (args: string[]) => {
     backends: {
       defaultMethods: methods === undefined ? undefined : parseDefaultMethods(methods),
       stretch: parseOcamlFloat(parsed.get("--stretch")?.[0] ?? "1") ?? 1,
-      isFlattened:
-        !parsed.has("--noflatten") &&
-        ["yes", "true", undefined].includes(process.env.TLAPM_FLATTEN),
+      isFlattened,
       smtLogic: debugFlags.has("disable_arithmetic")
         ? "UF"
         : (parsed.get("--smt-logic")?.[0] ?? "UFNIA"),
@@ -724,7 +724,7 @@ export const runTlapm = async (args: string[]) => {
     },
     printing,
     isKeepingFiles: debugFlags.has("tempfiles"),
-    solver: parsed.get("--solver")?.[0] ?? process.env.TLAPM_SMT_SOLVER,
+    smtCommand,
   };
   const statuses: number[] = [];
   for (const module of modules) {
@@ -746,7 +746,8 @@ export const runTlapm = async (args: string[]) => {
           ? `(* will not use fingerprints (because of option \`--nofp\`), but will now load fingerprints from the file \`${loadedPath}\`, in order to overwrite with the new fingerprints, and then save the results at the end. *)`
           : `(* loading fingerprints in ${JSON.stringify(loadedPath)} *)`,
       );
-      loadFingerprints(settings.fingerprints, loadedPath, parsed.has("--safefp"));
+      const problem = loadFingerprints(settings.fingerprints, loadedPath, parsed.has("--safefp"));
+      if (problem !== undefined) console.error(problem);
     }
     if (parsed.has("--summary")) console.log(formatSummary(module));
     if (isToolbox) {

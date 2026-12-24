@@ -57,6 +57,17 @@
     },
     {
       "source": "/bugs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/bugs.md"
+    },
+    {
+      "source": "/bugs",
       "destination": "/bugs.html"
     },
     {
@@ -99,7 +110,32 @@
       ]
     },
     {
-      "source": "/(index.md|llms.txt|llms-full.txt)",
+      "source": "/(index.md|bugs.md|llms.txt|llms-full.txt)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/bugs",
+      "headers": [
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/bugs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
       "headers": [
         {
           "key": "Content-Type",

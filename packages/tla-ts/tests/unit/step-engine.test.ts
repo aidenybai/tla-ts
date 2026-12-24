@@ -4550,9 +4550,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 868, col 19 to line 868, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 873, col 19 to line 873, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 864, column 3 to line 867, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 869, column 3 to line 872, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
@@ -4652,6 +4652,7 @@ describe("transfers a long string's code units as a tuple", () => {
     getStandardOperators("Sequences", () => undefined, createRuntime(false), {
       readFile: undefined,
       writeFile: undefined,
+      appendFile: undefined,
       makeDirectory: undefined,
     });
 

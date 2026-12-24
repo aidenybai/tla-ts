@@ -2177,6 +2177,7 @@ export const createProgram = (
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
   return {
     sourceFile,
+    sourceFiles: program.getSourceFiles().filter((file) => !file.isDeclarationFile),
     checker,
     options: program.getCompilerOptions(),
   };

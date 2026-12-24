@@ -1155,6 +1155,7 @@ export const createLiveGraph = <State>(
   let storedCount = 0;
   let distinctCount = 0;
   let ownSuccessor: LiveSuccessor<State>;
+  let successorSet: LiveSuccessor<State>[] | undefined;
   const insertSuccessor = (
     successors: LiveSuccessor<State>[],
     self: LiveSuccessor<State>,
@@ -1213,6 +1214,7 @@ export const createLiveGraph = <State>(
   };
   const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
     const self = { index, state };
+    successorSet = undefined;
     storeSuccessors(successors, self);
     const storedPosition = storeSuccessor(successors, self, successors.length);
     const count = distinctCount;
@@ -1225,6 +1227,7 @@ export const createLiveGraph = <State>(
       const entry = successorSlots[slot];
       if (entry !== 0) set[size++] = entry - 1 === successors.length ? self : successors[entry - 1];
     }
+    successorSet = set;
     return set;
   };
 
@@ -1823,7 +1826,7 @@ export const createLiveGraph = <State>(
       setSource(source);
       let set: LiveSuccessor<State>[];
       try {
-        set = getSuccessorSet(index, state, successors);
+        set = (isRerun ? successorSet : undefined) ?? getSuccessorSet(index, state, successors);
       } finally {
         setSource(undefined);
       }

@@ -965,6 +965,61 @@ describe("Randomization checks its set argument as TLC does", () => {
     );
   });
 
+  it.each([
+    [
+      "RandomSubset(1, [{w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)} -> {1}]) = {}",
+      "111112",
+    ],
+    [
+      "RandomSubset(1, [{1} -> {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}]) = {}",
+      "11112",
+    ],
+    [
+      "RandomSubset(0, [a : {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}, b : {1}]) = {}",
+      "11112",
+    ],
+    [
+      "RandomSubset(2, ({1, 2} \\X {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)})) = {}",
+      "11112",
+    ],
+    [
+      "RandomSubset(1, [1..40 -> {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}]) = {}",
+      "11112",
+    ],
+    [
+      "RandomSubset(1, (({w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)} \\cup {{3}}) \\X {1})) = {}",
+      "12",
+    ],
+    ["RandomSubset(1, UNION {{w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}}) = {}", "12"],
+    [
+      "RandomSetOfSubsets(1, 1, [{w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)} -> {1}]) = {}",
+      "1111112",
+    ],
+    [
+      "RandomSetOfSubsets(1, 1, [{1, 2} -> {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}]) = {}",
+      "1112",
+    ],
+    [
+      "RandomSetOfSubsets(1, 1, ({1, 2} \\X {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)})) = {}",
+      "1112",
+    ],
+  ])(
+    "evaluates the filter in %s as often as TLC, with and without -coverage",
+    async (expression, expected) => {
+      for (const coverage of [undefined, 1]) {
+        const outputs: string[] = [];
+        await check({
+          source: `---- MODULE M ----\nEXTENDS Integers, TLC, Randomization\nVARIABLE x\nInit == x = 0 /\\ ${expression}\nNext == UNCHANGED x\n====`,
+          config: "INIT Init\nNEXT Next",
+          seed: 4n,
+          coverage,
+          onPrint: (line) => outputs.push(line),
+        });
+        expect(outputs.join("")).toBe(expected);
+      }
+    },
+  );
+
   it("draws <<>> from [{} -> Nat] without enumerating Nat, as TLC does", async () => {
     const outputs: string[] = [];
     const result = await check({

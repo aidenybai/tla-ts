@@ -11,7 +11,12 @@ import {
   overrideWithJava,
 } from "./builtins";
 import { createChargedEnumerator, getChargedElements, type Coverage } from "./coverage";
-import { TlaEvaluationError, TlaModuleError, TlaOutOfMemoryError } from "./errors";
+import {
+  TlaEvaluationError,
+  TlaModuleError,
+  TlaNullPointerError,
+  TlaOutOfMemoryError,
+} from "./errors";
 import type { Builtin } from "./evaluate";
 import type { EvaluateReplaced } from "./json";
 import { createPermutationSet } from "./permutation-set";
@@ -314,7 +319,7 @@ const isPrefix = (left: Value, right: Value) => {
   const prefix = getSequenceElements(left);
   const elements = getSequenceElements(right);
   if (prefix === undefined || elements === undefined) {
-    throw new TlaEvaluationError(
+    throw new TlaNullPointerError(
       `Cannot invoke "tlc2.value.impl.TupleValue.size()" because "<local${prefix === undefined ? 2 : 3}>" is null`,
     );
   }
@@ -373,7 +378,7 @@ export const createSequencesOperators = (evaluateReplaced: EvaluateReplaced): Bu
     defineOperator("SetToSeq", 1, (args) => {
       const elements = getNormalizedElements(getValue(args, 0, "SetToSeq"));
       if (elements === undefined) {
-        throw new TlaEvaluationError(
+        throw new TlaNullPointerError(
           'Cannot invoke "tlc2.value.impl.Value.normalize()" because the return value of "tlc2.value.impl.Value.toSetEnum()" is null',
         );
       }

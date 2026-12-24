@@ -14,19 +14,28 @@ const loadModule = (name: string) => {
 
 const SOURCE = loadModule("HourClock_proof") ?? "";
 
-describe("prove with workers matches one thread", () => {
-  it.each([2, 3])("proves HourClock with %i workers, reporting in order", async (workers) => {
-    const sequential = await tlaTs.prove({ source: SOURCE, loadModule });
-    const reported: number[] = [];
-    const result = await tlaTs.prove({
-      source: SOURCE,
-      loadModule,
-      workers,
-      onObligation: (obligation) => reported.push(obligation.id),
-    });
-    expect(result).toEqual(sequential);
-    expect(reported).toEqual(sequential.obligations.map((obligation) => obligation.id));
-  });
+describe("prove runs several provers at once", () => {
+  it.each([2, 3])(
+    "proves HourClock with %i workers as with one, reporting in order",
+    async (workers) => {
+      const sequential = await tlaTs.prove({
+        cache: false,
+        source: SOURCE,
+        loadModule,
+        workers: 1,
+      });
+      const reported: number[] = [];
+      const result = await tlaTs.prove({
+        cache: false,
+        source: SOURCE,
+        loadModule,
+        workers,
+        onObligation: (obligation) => reported.push(obligation.id),
+      });
+      expect(result).toEqual(sequential);
+      expect(reported).toEqual(sequential.obligations.map((obligation) => obligation.id));
+    },
+  );
 
   it("reports queued proofs in order when workers take on more work", async () => {
     const source = [
@@ -37,6 +46,7 @@ describe("prove with workers matches one thread", () => {
     ].join("\n");
     const reported: number[] = [];
     const result = await tlaTs.prove({
+      cache: false,
       source,
       workers: 2,
       onObligation: (obligation) => reported.push(obligation.id),
@@ -50,6 +60,7 @@ describe("prove with workers matches one thread", () => {
   it("stops when its signal aborts", async () => {
     const controller = new AbortController();
     const proving = tlaTs.prove({
+      cache: false,
       source: SOURCE,
       loadModule,
       workers: 2,
@@ -58,4 +69,11 @@ describe("prove with workers matches one thread", () => {
     });
     await expect(proving).rejects.toThrow(controller.signal.reason);
   });
+});
+
+it("rejects an already cancelled proof", async () => {
+  const signal = AbortSignal.abort(new Error("cancelled"));
+  await expect(
+    tlaTs.prove({ cache: false, source: "---- MODULE M ----\nTHEOREM TRUE OBVIOUS\n====", signal }),
+  ).rejects.toBe(signal.reason);
 });
