@@ -122,7 +122,8 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
       }
     }
     if (!ts.isVariableStatement(statement)) continue;
-    const isConst = (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;
+    const isConst =
+      (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;
     for (const declaration of statement.declarationList.declarations) {
       if (!ts.isIdentifier(declaration.name)) continue;
       const name = declaration.name.text;
@@ -173,10 +174,11 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
   const entryFile = readUnitFile(entry, true);
   const files = new Map<string, UnitFile | undefined>();
   const units = new Map<ts.SourceFile, UnitFile>([[entry, entryFile]]);
-  const resolveModule =
-    entry.statements.every((statement) => getRuntimeSpecifier(statement) === undefined)
-      ? undefined
-      : createModuleResolver(entry.fileName, system);
+  const resolveModule = entry.statements.every(
+    (statement) => getRuntimeSpecifier(statement) === undefined,
+  )
+    ? undefined
+    : createModuleResolver(entry.fileName, system);
   const readFile = (specifier: ts.StringLiteralLike) => {
     const path = resolveModule?.(specifier, false).file;
     if (path === undefined || !isScript(path)) return undefined;
