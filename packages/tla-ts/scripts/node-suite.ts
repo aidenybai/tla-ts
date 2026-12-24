@@ -176,6 +176,12 @@ const USED_SCRIPTS: UsedScripts[] = [
     ],
   },
   { pattern: /[dD]eep(?:Strict)?Equal\b/, scripts: ["internal/util/comparisons"] },
+  {
+    pattern: /\bsubtle\b/,
+    scripts: ["webidl", "ec", "cfrg", "rsa", "aes", "mac", "ml_kem", "ml_dsa"].map(
+      (name) => `internal/crypto/${name}`,
+    ),
+  },
 ];
 const LAZY_SCRIPTS = new Map([
   [
@@ -330,6 +336,15 @@ const getProgramFile = (path: string): ProgramFile => {
     : { path, source: readFileSync(file) };
 };
 
+const FIXTURE_FOLDERS = ["fixtures", "fixtures/keys"];
+const getNamedFixtures = (source: string) =>
+  [...new Set([...source.matchAll(/['"]([\w./-]+)['"]/g)].map((match) => match[1]))]
+    .flatMap((name) => FIXTURE_FOLDERS.map((folder) => `${PROGRAM_ROOT}/${folder}/${name}`))
+    .filter((path) => {
+      const file = getHostPath(path);
+      return existsSync(file) && statSync(file).isFile();
+    });
+
 const getFlags = (source: string) =>
   [...source.slice(0, 1500).matchAll(/^\/\/ Flags:\s+(--.*)$/gm)].flatMap((match) =>
     match[1].split(/\s+/).filter(Boolean),
@@ -479,6 +494,7 @@ const createRunner = () => {
       getRequiredModules(`${PROGRAM_ROOT}/common/index.js`, new Set()),
     );
     const known = new Set([...required].filter((url) => url.startsWith("code:")));
+    const source = readFileSync(getHostPath(`${PROGRAM_ROOT}/${id}`), "utf8");
     const files = new Map<string, ProgramFile>();
     for (const path of [
       PROGRAM_ROOT,
@@ -487,11 +503,11 @@ const createRunner = () => {
       `${PROGRAM_ROOT}/common/package.json`,
       ...[...known].map((url) => url.slice("code:".length)),
       `${PROGRAM_ROOT}/${id}`,
+      ...getNamedFixtures(source),
     ]) {
       files.set(path, getProgramFile(path));
     }
     for (const url of required) learnScript(scripts, url);
-    const source = readFileSync(getHostPath(`${PROGRAM_ROOT}/${id}`), "utf8");
     const learned = [...getScriptTexts(source), ...getEvalTexts(source)];
     for (const used of USED_SCRIPTS) {
       if (!used.pattern.test(source)) continue;

@@ -46,7 +46,7 @@ NodeModeOf(s, v) ==
       own == OrdinaryGetOwnProperty(O(s, v), NodeSymbol("transfer_mode_private_symbol"))
   IN IF "port" \in DOMAIN slots THEN IF slots.port = Absent \/ slots.handle # "open" THEN 0 ELSE 1
      ELSE IF "isReading" \in DOMAIN slots /\ "closing" \in DOMAIN slots THEN IF slots.isReading \/ slots.closing # Absent THEN 0 ELSE 1
-     ELSE IF "mode" \in DOMAIN slots THEN slots.mode ELSE IF "keyHandle" \in DOMAIN slots THEN 2 ELSE IF own = Absent THEN 0 ELSE NodeInt(own.value)
+     ELSE IF "mode" \in DOMAIN slots THEN slots.mode ELSE IF DOMAIN slots \cap {"keyHandle", "cryptoHandle"} # {} THEN 2 ELSE IF "certificate" \in DOMAIN slots THEN (IF own = Absent THEN 2 ELSE IF (NodeInt(own.value) \div 2) % 2 = 0 THEN 0 ELSE 2) ELSE IF own = Absent THEN 0 ELSE NodeInt(own.value)
 NodeIsTransferable(s, v) == IF O(s, v).class \notin {"ordinary", "error"} THEN FALSE ELSE OrdinaryGetOwnProperty(O(s, v), NodeSymbol("transfer_mode_private_symbol")) # Absent
 NodeCloneText(s, v) == LET text == Node_errors_noSideEffectsToString(s, Undefined, <<v>>) IN [s |-> text.s, units |-> Val(text).value \o N(" could not be cloned.")]
 NodeRefuseClone(r, message) == WebCloneWith(r, NodeDataClone(r.s, message))
@@ -158,14 +158,29 @@ NodeSendHost(r, i, record) ==
   IN IF (IF "port" \in DOMAIN slots THEN slots.port = Absent ELSE FALSE) THEN Nothing(r.s)
      ELSE IF "port" \in DOMAIN slots THEN [r EXCEPT !.s = NodeDetachPort(@, v), !.records[i] = [kind |-> "host", what |-> "port", port |-> slots.port], !.c = NormalCompletion(Undefined)]
      ELSE IF "fd" \in DOMAIN slots THEN [r EXCEPT !.s = SetSlots(@, v, [fd |-> 0 - 1, closing |-> Undefined]), !.records[i] = [kind |-> "host", what |-> "file", fd |-> slots.fd], !.c = NormalCompletion(Undefined)]
+     ELSE IF "keyHandle" \in DOMAIN slots THEN [r EXCEPT !.records[i] = [kind |-> "host", what |-> "key", key |-> Slots(r.s, slots.keyHandle)], !.c = NormalCompletion(Undefined)]
+     ELSE IF "certificate" \in DOMAIN slots THEN [r EXCEPT !.records[i] = [kind |-> "host", what |-> "certificate", chain |-> slots.certificate], !.c = NormalCompletion(Undefined)]
+     ELSE IF "cryptoHandle" \in DOMAIN slots THEN NodeSendCryptoKey(r, i, slots, WebSerialize(r, slots.algorithm))
      ELSE IF SerIsHost(slots) THEN [r EXCEPT !.records[i] = [kind |-> "host", what |-> "shared", slots |-> slots], !.c = NormalCompletion(Undefined)]
      ELSE IF IsAbrupt(method) THEN WebCloneWith(r, method) ELSE IF ~IsCallable(r.s, Val(method)) THEN Nothing(method.s)
      ELSE IF IsAbrupt(given) THEN WebCloneWith(r, given) ELSE IF ~IsObject(Val(given)) THEN Nothing(given.s)
      ELSE IF IsAbrupt(data) THEN WebCloneWith(r, data) ELSE IF IsAbrupt(info) THEN WebCloneWith(r, info) ELSE IF IsAbrupt(text) THEN WebCloneWith(r, text)
      ELSE IF IsAbrupt(written) THEN written
      ELSE [written EXCEPT !.records[i] = [kind |-> "host", what |-> "object", info |-> Val(text), data |-> Val(written)], !.c = NormalCompletion(Undefined)]
+NodeSendCryptoKey(r, i, slots, written) ==
+  LET sent == [kind |-> "host", what |-> "cryptoKey", key |-> Slots(r.s, slots.cryptoHandle), data |-> Val(written), uses |-> slots.usages, isExtractable |-> slots.isExtractable,
+               secondary |-> IF IsObject(slots.secondary) THEN Slots(r.s, slots.secondary) ELSE Absent, seed |-> IF IsObject(slots.seed) THEN WebSourceBytes(r.s, slots.seed) ELSE Absent]
+  IN IF IsAbrupt(written) THEN written ELSE [written EXCEPT !.records[i] = sent, !.c = NormalCompletion(Undefined)]
+\* The receiver's key of a message. That of Web Crypto gets its algorithm later.
+NodeReceiveKey(s, record) ==
+  LET loaded == Call(s, NodeState(s).loaders[2], Undefined, <<SV("internal/crypto/keys")>>)
+      handle == NodeKeyHandle(loaded.s, record.key)
+      other == IF record.what = "key" THEN handle ELSE IF record.secondary = Absent THEN [s |-> handle.s, v |-> Undefined] ELSE NodeKeyHandle(handle.s, record.secondary)
+      seed == IF record.what = "key" THEN handle ELSE IF record.seed = Absent THEN [s |-> other.s, v |-> Undefined] ELSE NodeBuffer(other.s, record.seed)
+      class == NodeKept(seed.s, IF record.what = "cryptoKey" THEN "cryptoKeyClass" ELSE <<"secretKeyClass", "publicKeyClass", "privateKeyClass">>[record.key.type + 1])
+  IN IF IsAbrupt(loaded) THEN loaded ELSE Construct(seed.s, class, IF record.what = "key" THEN <<handle.v>> ELSE <<handle.v, Undefined, record.uses, record.isExtractable, other.v, seed.v>>, class)
 NodeHasTransfers(message) == \E i \in DOMAIN message.records : NodeIsSentObject(message.records[i])
-NodeIsSentObject(record) == IF record.kind = "host" THEN record.what \in {"port", "file", "shared", "object"} ELSE FALSE
+NodeIsSentObject(record) == IF record.kind = "host" THEN record.what \in {"port", "file", "shared", "object", "key", "cryptoKey", "certificate"} ELSE FALSE
 \* The message's value and the list of its ports, which is undefined where the message has no objects of the host, as Ok(s, [value, ports]).
 NodeDeserialize(s, message) ==
   LET made == WebFold(LAMBDA got, i : NodeReceiveHost(got, i, message.records[i]), [s |-> s, c |-> NormalCompletion(Undefined), made |-> <<>>, ports |-> <<>>], [i \in DOMAIN message.records |-> i])
@@ -182,6 +197,7 @@ NodeReceiveHost(got, i, record) ==
       lost == NodeThrow(s, "Error", N("ERR_MESSAGE_TARGET_CONTEXT_UNAVAILABLE"), N("A message object could not be deserialized successfully in the target vm.Context"))
       shared == IF s.realmId # 1 /\ "entries" \in DOMAIN record.slots THEN lost ELSE NodeShareHandle(s, record.slots)
       object == IF s.realmId # 1 THEN lost ELSE Call(s, NodeKept(s, "createClone"), Null, <<record.info>>)
+      key == IF s.realmId # 1 THEN lost ELSE IF record.what = "certificate" THEN NodeReceiveCertificate(s, record) ELSE NodeReceiveKey(s, record)
       memory == NodeShareBuffer(s, record.owner)
       Made(state, v) == [got EXCEPT !.s = state, !.made = (i :> v) @@ @]
   IN IF IsAbrupt(got) \/ record.kind # "host" THEN got
@@ -190,6 +206,7 @@ NodeReceiveHost(got, i, record) ==
             [] record.what = "port" -> IF IsAbrupt(port) THEN [got EXCEPT !.s = port.s, !.c = port.c] ELSE [Made(port.s, Val(port)) EXCEPT !.ports = Append(@, Val(port))]
             [] record.what = "file" -> Made(file.s, Val(file))
             [] record.what = "shared" -> IF IsAbrupt(shared) THEN [got EXCEPT !.s = shared.s, !.c = shared.c] ELSE Made(shared.s, Val(shared))
+            [] record.what \in {"key", "cryptoKey", "certificate"} -> IF IsAbrupt(key) THEN [got EXCEPT !.s = key.s, !.c = key.c] ELSE Made(key.s, Val(key))
             [] record.what = "object" -> IF IsAbrupt(object) THEN [got EXCEPT !.s = object.s, !.c = object.c] ELSE Made(object.s, Val(object))
             [] OTHER -> got
 NodeFinishHost(got, i, record) ==
@@ -198,7 +215,8 @@ NodeFinishHost(got, i, record) ==
       method == Get(data.d.s, v, NodeSymbol("messaging_deserialize_symbol"))
       told == Call(method.s, Val(method), v, <<data.v>>)
       Left(r) == [s |-> r.s, c |-> r.c, d |-> data.d]
-  IN IF IsAbrupt(got) \/ ~NodeIsSentObject(record) THEN got ELSE IF record.what # "object" THEN got
+  IN IF IsAbrupt(got) \/ ~NodeIsSentObject(record) THEN got
+     ELSE IF record.what = "cryptoKey" THEN Left(Ok(SetSlots(data.d.s, v, [algorithm |-> data.v]), Undefined)) ELSE IF record.what # "object" THEN got
      ELSE IF IsAbrupt(method) \/ ~IsCallable(method.s, Val(method)) THEN Left(method) ELSE Left(told)
 
 \* The transfer list of an argument, a list or the member transfer of an object, as Ok(s, values).

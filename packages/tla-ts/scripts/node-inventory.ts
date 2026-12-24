@@ -1,3 +1,4 @@
+import { generateKeyPairSync, getCurves } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -235,6 +236,47 @@ const cipherNames: string[] = [
   ),
 ].filter((name) => crypto.getCipherInfo(name) !== undefined);
 
+const readDerItem = (octets: Buffer, start: number): Buffer => {
+  const mark = octets.readUInt8(start + 1);
+  const count = Math.max(mark - 128, 0);
+  const size = count === 0 ? mark : octets.readUIntBE(start + 2, count);
+  return octets.subarray(start, start + 2 + count + size);
+};
+const readDerBody = (octets: Buffer): Buffer => {
+  const mark = octets.readUInt8(1);
+  return octets.subarray(2 + Math.max(mark - 128, 0));
+};
+const EC_ALGORITHM_SIZE = 9;
+const CURVES_WITHOUT_IDENTIFIER = new Set(["Oakley-EC2N-3", "Oakley-EC2N-4"]);
+const getCurveParameters = (namedCurve: string, paramEncoding: "explicit" | "named"): string => {
+  const info = generateKeyPairSync("ec", { namedCurve, paramEncoding }).publicKey.export({
+    type: "spki",
+    format: "der",
+  });
+  const algorithm = readDerItem(info, info.length - readDerBody(info).length);
+  const identifier = algorithm.length - readDerBody(algorithm).length;
+  return readDerItem(algorithm, identifier + EC_ALGORITHM_SIZE).toString("hex");
+};
+
+const icu = Object(internalBinding("icu"));
+const LAST_CODE_POINT = 0x10ffff;
+const EMOJI_PATTERN = /[\p{Emoji_Presentation}\p{Emoji_Modifier}]/u;
+const WIDTHS = 3;
+const getWidthRuns = (): string => {
+  const runs: string[] = [];
+  let previous = -1;
+  for (let code = 0; code <= LAST_CODE_POINT; code++) {
+    const text = String.fromCodePoint(code);
+    const width = icu.getStringWidth(text, false, true);
+    const isAmbiguous = width !== icu.getStringWidth(text, true, true);
+    const kind = width + WIDTHS * (Number(isAmbiguous) + 2 * Number(EMOJI_PATTERN.test(text)));
+    if (kind === previous) continue;
+    previous = kind;
+    runs.push(code.toString(16).padStart(6, "0") + kind.toString(16));
+  }
+  return runs.join("");
+};
+
 writeFileSync(
   join(import.meta.dirname, "../ecmascript/node/bindings.json"),
   `${JSON.stringify(
@@ -259,6 +301,16 @@ writeFileSync(
         "crypto.getCipherInfo": readNode(
           "crypto.getCipherInfo",
           cipherNames.map((name) => [name, crypto.getCipherInfo(name)]),
+          new Set(),
+        ),
+        "icu.widths": readNode("icu.widths", getWidthRuns(), new Set()),
+        "crypto.curves": readNode(
+          "crypto.curves",
+          getCurves().map((name) => [
+            name,
+            CURVES_WITHOUT_IDENTIFIER.has(name) ? "" : getCurveParameters(name, "named"),
+            getCurveParameters(name, "explicit"),
+          ]),
           new Set(),
         ),
       },

@@ -28,8 +28,8 @@ NodeCipherTakesIv(cipher, size) ==
   CASE cipher.mode = "ccm" -> size \in 7..13 [] cipher.mode = "gcm" -> size \in 1..128 [] cipher.mode = "ocb" -> size \in 1..15 [] OTHER -> size = cipher.ivLength
 NodeCipherIsSealed(cipher) == cipher.mode \in {"ccm", "gcm", "ocb", "siv", "gcm-siv"} \/ cipher.family = "poly"
 NodeCipherTakesTag(cipher, size) == CASE cipher.mode = "gcm" -> size \in {4, 8} \cup 12..16 [] cipher.mode = "ccm" -> size \in {4, 6, 8, 10, 12, 14, 16} [] cipher.mode \in {"siv", "gcm-siv"} -> size = 16 [] OTHER -> size \in 1..16
-Node_crypto_getMacs(s, this, a) == NodeGiveShape(s, NodeShape_crypto_getMacs)
-Node_crypto_getCachedMacAliases(s, this, a) == NodeGiveShape(s, NodeShape_crypto_getCachedMacAliases)
+Node_crypto_getMacs(s, this, a) == NodeListAlgorithms(s, NodeShape_crypto_getMacs)
+Node_crypto_getCachedMacAliases(s, this, a) == NodeListAlgorithms(s, NodeShape_crypto_getCachedMacAliases)
 Node_crypto_getCipherInfo(s, this, a) ==
   LET cipher == NodeCipherNamed(a[1])
       keyLength == IF NodeIsGiven(a, 2) THEN NodeInt(a[2]) ELSE cipher.keyLength
@@ -315,7 +315,7 @@ Node_crypto_CipherBase_new(s, nt, a) ==
      ELSE IF NodeIsGiven(a, 6) /\ ~cipher.isStolen THEN Unoffered(N("ctsMode")) ELSE IF NodeIsGiven(a, 7) /\ ~(cipher.mode = "xts" /\ cipher.family = "sm4") THEN Unoffered(N("xtsStandard"))
      ELSE IF NodeCipherIsSealed(cipher) /\ tagSize = 0 /\ given = 0 - 1 THEN NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_AUTH_TAG"), N("authTagLength required for ") \o a[2].value)
      ELSE IF NodeCipherIsSealed(cipher) /\ ~NodeCipherTakesTag(cipher, tagSize) THEN NodeThrowTag(s, tagSize)
-     ELSE IF cipher.family = "legacy" THEN NodeThrowCipher(s, NodeSslUnsupported) ELSE IF Len(key) # cipher.keyLength THEN NodeThrowLength(s)
+     ELSE IF cipher.family = "legacy" \/ NodeIsFips(s) THEN NodeThrowCipher(s, NodeSslUnsupported) ELSE IF Len(key) # cipher.keyLength THEN NodeThrowLength(s)
      ELSE IF cipher.mode = "xts" /\ SubSeq(key, 1, half) = SubSeq(key, half + 1, 2 * half) THEN NodeThrowCipher(s, NodeSsl(N("1C800095"), N("Provider routines"), <<>>, N("xts duplicated keys"))) ELSE made
 \* The error stays in OpenSSL's queue, so the stack has it too.
 NodeThrowCipher(s, ssl) == NodeThrowFault(s, NodeFault(ssl.text, ssl, <<ssl.text>>))

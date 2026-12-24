@@ -23,7 +23,7 @@ SerRefuse(s, this, message) ==
   IN IF "ipc" \in DOMAIN Slots(s, this) THEN ThrowValue(plain.s, plain.v) ELSE IF IsAbrupt(maker) THEN maker ELSE IF IsAbrupt(made) THEN made ELSE ThrowValue(made.s, Val(made))
 SerRefuseValue(s, this, v) == LET text == Node_errors_noSideEffectsToString(s, this, <<v>>) IN SerRefuse(text.s, this, Val(text).value \o N(" could not be cloned."))
 SerThen(r, Next(_)) == IF IsAbrupt(r) THEN r ELSE Next(r.s)
-SerIsHost(slots) == DOMAIN slots \cap {"provider", "keyHandle", "cryptoHandle", "isHosted"} # {}
+SerIsHost(slots) == DOMAIN slots \cap {"provider", "keyHandle", "cryptoHandle", "certificate", "isHosted"} # {}
 SerWrite(s, this, v) ==
   LET slots == Slots(s, this) IN
   CASE v = Undefined -> SerPut(s, this, <<95>>)
@@ -382,8 +382,8 @@ Node_serdes_Deserializer_readDouble(s, this, a) == LET v == SerReadDouble(s, thi
 Node_serdes_Deserializer__readRawBytes(s, this, a) ==
   LET count == ToIntegerOrInfinity(s, Arg(a, 1))
       slots == Slots(s, this)
-      isIn == ~NumLess(Val(count), NumFromInt(0)) /\ ~NumLess(NumFromInt(Len(slots.octets) - slots.at), Val(count))
-  IN IF IsAbrupt(count) THEN count ELSE IF ~isIn THEN SerFail(count.s, N("ReadRawBytes() failed")) ELSE Ok(SetSlots(count.s, this, [at |-> slots.at + NumToInt(Val(count))]), IntV(slots.at))
+      isIn == ~NumLess(Val(count).value, NumFromInt(0)) /\ ~NumLess(NumFromInt(Len(slots.octets) - slots.at), Val(count).value)
+  IN IF IsAbrupt(count) THEN count ELSE IF ~isIn THEN SerFail(count.s, N("ReadRawBytes() failed")) ELSE Ok(SetSlots(count.s, this, [at |-> slots.at + NumToInt(Val(count).value)]), IntV(slots.at))
 
 \* The ipc_serdes binding (node_ipc_serdes.cc), whose delegate has slot ipc: a writer's is the Buffer constructor, and a reader's the view that it reads.
 SerIpcViews == <<"Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "DataView", "Buffer", "BigInt64Array", "BigUint64Array", "Float16Array">>

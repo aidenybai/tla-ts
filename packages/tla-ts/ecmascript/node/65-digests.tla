@@ -112,7 +112,7 @@ NodeBlakeTurn(v, places, first, second) ==
       nextD == Turned(d, nextA, 8)
       nextC == DigestSum(<<c, nextD>>)
   IN [v EXCEPT ![places[1]] = nextA, ![places[2]] = Turned(b, nextC, 7), ![places[3]] = nextC, ![places[4]] = nextD]
-NodeBlake(bytes) ==
+NodeBlakeFrom(bytes, size, asked) ==
   LET mixed == DigestWords(DigestStart, 2, 1, 4)
       count == IF bytes = <<>> THEN 1 ELSE (Len(bytes) + 63) \div 64
       filled == bytes \o Repeat(0, 64 * count - Len(bytes))
@@ -124,7 +124,9 @@ NodeBlake(bytes) ==
             Turn(v, i) == LET order == BlakeOrders[((i - 1) \div 8) + 1] IN NodeBlakeTurn(v, ChaPlaces[((i - 1) % 8) + 1], words[order[2 * ((i - 1) % 8) + 1]], words[order[2 * ((i - 1) % 8) + 2]])
             done == WebFold(Turn, start, [i \in 1..80 |-> i])
         IN WebWhole([i \in 1..8 |-> WebWhole(DigestXor(DigestXor(sums[i], done[i]), done[i + 8]))])
-  IN NodeLowOctets(NodeDigestBlocks(filled, [mixed EXCEPT ![1] = DigestXor(@, <<257, 32>>)], Step))
+      begun == NodeLowWords(asked \o Repeat(0, 32), 1)
+  IN SubSeq(NodeLowOctets(NodeDigestBlocks(filled, [i \in 1..8 |-> WebWhole(DigestXor(mixed[i], begun[i]))], Step)), 1, size)
+NodeBlake(bytes) == NodeBlakeFrom(bytes, 32, <<32, 0, 1, 1>> \o Repeat(0, 28))
 
 NodeShortStart(units) == DigestWords(DigestHex(units), 4, 1, 4)
 NodeStart224 == NodeShortStart(N("8c3d37c819544da273e1996689dcd4d61dfab7ae32ff9c82679dd514582f9fcf0f6d2b697bd44da877e36f7304c489423f9d85a86a1d36c81112e6ad91d692a1"))
@@ -159,4 +161,5 @@ NodeDigestPrefix(name) ==
     [] name = "SHA3-256" -> N("3031300d060960864801650304020805000420")
     [] name = "SHA3-384" -> N("3041300d060960864801650304020905000430")
     [] name = "SHA3-512" -> N("3051300d060960864801650304020a05000440")
+    [] name = "SM3" -> N("3030300c06082a811ccf5501837805000420")
     [] OTHER -> <<>>

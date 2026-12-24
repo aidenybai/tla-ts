@@ -3,7 +3,7 @@
 NodeBlobClass(s, key, name, methods) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"WebNodeHidden", key>>, 0, name, TRUE, Empty, s.realmId))
       prototype == Alloc(f.s, PutProp(MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [none |-> TRUE]), SV("constructor"), DataDesc(f.v, TRUE, FALSE, TRUE)))
-      Step(state, method) == LET made == NodeFunction(state, <<"WebNodeHidden", method[1]>>, method[2], 0) IN SetO(made.s, prototype.v, PutProp(O(made.s, prototype.v), method[2], DataDesc(made.v, TRUE, TRUE, TRUE)))
+      Step(state, method) == LET made == NodeFunction(state, method[1], method[2], 0) IN SetO(made.s, prototype.v, PutProp(O(made.s, prototype.v), method[2], DataDesc(made.v, TRUE, TRUE, TRUE)))
       s1 == WebFold(Step, SetO(prototype.s, f.v, PutProp(O(prototype.s, f.v), SV("prototype"), DataDesc(prototype.v, TRUE, FALSE, FALSE))), methods)
   IN IF NodeKept(s, key) # Absent THEN [s |-> s, v |-> NodeKept(s, key)] ELSE [s |-> NodeKeep(s1, key, f.v).s, v |-> f.v]
 NodeBlobMethods == {"blobGetReader", "blobSlice", "blobPull", "blobSetWakeup"}
@@ -13,7 +13,7 @@ NodeBlobCall(s, m, this, a) ==
     [] m = "blobPull" -> NodeBlobPull(s, this, a[1])
     [] m = "blobSetWakeup" -> Ok(s, Undefined)
 NodeBlobHandle(s, entries) ==
-  LET class == NodeBlobClass(s, "blob", N("Blob"), <<<<"blobGetReader", SV("getReader")>>, <<"blobSlice", SV("slice")>>>>) IN
+  LET class == NodeBlobClass(s, "blob", N("Blob"), <<<<<<"WebNodeHidden", "blobGetReader">>, SV("getReader")>>, <<<<"WebNodeHidden", "blobSlice">>, SV("slice")>>>>) IN
   OrdinaryCreateFromConstructor(class.s, class.v, "ObjectPrototype", "ordinary", [isHosted |-> TRUE, mode |-> 2, entries |-> entries])
 NodeBlobSizes(entries) == NodeBlobTotal([i \in DOMAIN entries |-> entries[i].size], 1)
 NodeBlobTotal(sizes, i) == IF i > Len(sizes) THEN 0 ELSE sizes[i] + NodeBlobTotal(sizes, i + 1)
@@ -79,7 +79,7 @@ NodeBlobEntrySteps(entry) ==
   LET inner == NodeBlobSteps(entry.entries, 1) IN
   CASE entry.kind = "empty" -> <<>> [] entry.kind = "queue" -> SubSeq(inner, 1, Len(inner) - (IF inner = <<>> THEN 0 ELSE 1)) [] OTHER -> <<entry>>
 NodeBlobGetReader(s, this) ==
-  LET class == NodeBlobClass(s, "blobReader", N("BlobReader"), <<<<"blobPull", SV("pull")>>, <<"blobSetWakeup", SV("setWakeup")>>>>)
+  LET class == NodeBlobClass(s, "blobReader", N("BlobReader"), <<<<<<"WebNodeHidden", "blobPull">>, SV("pull")>>, <<<<"WebNodeHidden", "blobSetWakeup">>, SV("setWakeup")>>>>)
       steps == NodeBlobSteps(Slots(s, this).entries, 1)
   IN NodeWrap(class.s, class.v, N("BLOBREADER"), [steps |-> IF steps = <<>> THEN <<[kind |-> "end"]>> ELSE steps, at |-> 1, fd |-> Absent, position |-> 0])
 NodeBlobTell(s, this, callback, args, status) == LET r == NodeCallWith(s, this, callback, args) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, IntV(status))

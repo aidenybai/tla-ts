@@ -5,19 +5,24 @@ NodeSsl(number, library, short, reason) ==
    code |-> N("ERR_OSSL_") \o short \o WebUpper([i \in DOMAIN reason |-> IF reason[i] = 32 THEN 95 ELSE reason[i]])]
 NodeSslEvp(number, reason) == NodeSsl(number, N("digital envelope routines"), N("EVP_"), reason)
 NodeSslUnsupported == NodeSslEvp(N("0308010C"), N("unsupported"))
+NodeSslStart == N("error:03000086:digital envelope routines::initialization error")
 NodeSslNotLong == NodeSslEvp(N("030000B2"), N("not XOF or invalid length"))
 NodeSslNone == [text |-> N("error:00000000:lib(0)::reason(0)"), library |-> Absent, reason |-> Absent, code |-> Absent]
 \* What went wrong: a message, or that of the OpenSSL error, the error itself or Absent, and the texts of the errors below it.
+\* A fault may also be [thrown], an error that the program can already see.
 NodeFault(message, ssl, stack) == [message |-> message, ssl |-> ssl, stack |-> stack]
 NodeSslFault(ssl) == NodeFault(ssl.text, ssl, <<>>)
 NodeFaultError(s, fault) ==
   LET made == NodePlainError(s, "Error", fault.message)
       stack == NodeListOf(made.s, fault.stack)
-      s1 == IF fault.stack = <<>> THEN made.s ELSE NodeSet(stack.s, made.v, N("opensslErrorStack"), Val(stack))
-      Given(name, text) == <<<<name, Str(text)>>>>
-  IN IF fault.ssl = Absent THEN [s |-> s1, v |-> made.v]
-     ELSE IF fault.ssl.library = Absent THEN [s |-> NodeGive(s1, made.v, Given(N("code"), fault.ssl.code)), v |-> made.v]
-     ELSE [s |-> NodeGive(s1, made.v, Given(N("library"), fault.ssl.library) \o Given(N("reason"), fault.ssl.reason) \o Given(N("code"), fault.ssl.code)), v |-> made.v]
+      start == IF fault.stack = <<>> THEN <<>> ELSE <<<<SV("opensslErrorStack"), Val(stack)>>>>
+      Given(name, text) == IF text = Absent THEN <<>> ELSE <<<<name, Str(text)>>>>
+      \* A setter that the program put below errors may throw another one.
+      Put(acc, pair) == LET set == SetV(acc.s, made.v, pair[1], pair[2], made.v) IN IF acc.isLost THEN acc ELSE [s |-> set.s, v |-> IF IsAbrupt(set) THEN Val(set) ELSE made.v, isLost |-> IsAbrupt(set)]
+      With(pairs) == LET done == WebFold(Put, [s |-> stack.s, v |-> made.v, isLost |-> FALSE], start \o pairs) IN [s |-> done.s, v |-> done.v]
+  IN IF "thrown" \in DOMAIN fault THEN [s |-> s, v |-> fault.thrown] ELSE IF fault.ssl = Absent THEN With(<<>>)
+     ELSE IF fault.ssl.library = Absent THEN With(Given(SV("code"), fault.ssl.code))
+     ELSE With(Given(SV("library"), fault.ssl.library) \o Given(SV("reason"), fault.ssl.reason) \o Given(SV("code"), fault.ssl.code))
 NodeThrowFault(s, fault) == LET made == NodeFaultError(s, fault) IN ThrowValue(made.s, made.v)
 NodeThrowSsl(s, ssl, message) == NodeThrowFault(s, IF ssl = Absent THEN NodeFault(message, Absent, <<>>) ELSE NodeSslFault(ssl))
 NodeThrowDigest(s, units) == NodeThrow(s, "TypeError", N("ERR_CRYPTO_INVALID_DIGEST"), N("Invalid digest: ") \o units)
@@ -28,15 +33,17 @@ NodeOctetsOr(s, v) == IF v = Undefined THEN <<>> ELSE WebSourceBytes(s, v)
 \* Octets as a string in an encoding, or as a Buffer.
 NodeEncoded(s, bytes, encoding) == LET made == NodeBuffer(s, bytes) IN IF encoding = NodeRaw THEN Ok(made.s, made.v) ELSE Ok(s, Str(NodeTextOf(bytes, encoding)))
 
+\* The digest of a name, which OpenSSL knows but can't use in FIPS mode.
+NodeDigestNow(s, units) == LET name == NodeDigestNamed(units) IN IF name # "" /\ NodeIsFips(s) THEN "legacy" ELSE name
 \* Hash. A copy starts with the pieces of its original.
 NodeHashSize(name) == CASE name = "SHAKE128" -> 16 [] name = "SHAKE256" -> 32 [] OTHER -> NodeDigestSizes[name][2]
 Node_crypto_Hash_new(s, nt, a) ==
   LET original == Slots(s, a[1])
       isCopy == IsObject(a[1])
-      name == IF isCopy THEN original.digest ELSE NodeDigestNamed(a[1].value)
+      name == IF isCopy THEN original.digest ELSE NodeDigestNow(s, a[1].value)
       size == IF NodeIsGiven(a, 2) THEN NodeInt(a[2]) ELSE NodeHashSize(name)
       made == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [digest |-> name, pieces |-> IF isCopy THEN original.pieces ELSE NoChunks, size |-> size, output |-> Absent])
-  IN IF name = "legacy" THEN NodeThrowSsl(s, NodeSslUnsupported, <<>>)
+  IN IF name = "legacy" THEN NodeThrowFault(s, NodeFault(NodeSslUnsupported.text, NodeSslUnsupported, IF NodeIsFips(s) THEN <<NodeSslStart>> ELSE <<>>))
      ELSE IF name = "" \/ NodeIsGiven(a, 5) \/ NodeIsGiven(a, 6) THEN NodeThrowSsl(s, Absent, N("Digest method not supported"))
      ELSE IF size # NodeHashSize(name) /\ name \notin NodeDigestLong THEN NodeThrowSsl(s, NodeSslNotLong, <<>>) ELSE made
 NodeAddPiece(s, this, a) == Ok(SetSlots(s, this, [pieces |-> ChunkAppend(Slots(s, this).pieces, NodeOctets(s, a[1], NodeEncodingOf(Arg(a, 2), NodeUtf8)))]), True)
@@ -47,10 +54,10 @@ Node_crypto_Hash_digest(s, this, a) ==
       output == IF slots.output # Absent THEN slots.output ELSE NodeDigestSized(slots.digest, NodePieces(s, this), slots.size)
   IN NodeEncoded(SetSlots(s, this, [output |-> output]), output, NodeEncodingOf(Arg(a, 1), NodeRaw))
 Node_crypto_oneShotDigest(s, this, a) ==
-  LET name == NodeDigestNamed(a[1].value)
+  LET name == NodeDigestNow(s, a[1].value)
       size == IF NodeIsGiven(a, 7) THEN NodeInt(a[7]) ELSE NodeHashSize(name)
       encoding == IF NodeIsGiven(a, 6) THEN NodeInt(a[6]) ELSE NodeEncodingOf(a[5], NodeHex)
-  IN IF name = "legacy" THEN NodeThrowFault(s, NodeFault(NodeSslUnsupported.text, NodeSslUnsupported, <<N("error:03000086:digital envelope routines::initialization error")>>))
+  IN IF name = "legacy" THEN NodeThrowFault(s, NodeFault(NodeSslUnsupported.text, NodeSslUnsupported, <<NodeSslStart>>))
      ELSE IF name = "" THEN NodeThrowSsl(s, Absent, N("Digest method ") \o a[1].value \o N(" is not supported"))
      ELSE IF size # NodeHashSize(name) /\ name \notin NodeDigestLong THEN NodeThrowSsl(s, Absent, N("Output length ") \o IntUnits(size) \o N(" is invalid for ") \o a[1].value \o N(", which does not support XOF"))
      ELSE IF NodeIsGiven(a, 8) \/ NodeIsGiven(a, 9) THEN NodeThrowSsl(s, Absent, N("Digest options are not supported"))
@@ -60,7 +67,7 @@ Node_crypto_oneShotDigest(s, this, a) ==
 Node_crypto_Hmac_new(s, nt, a) == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [digest |-> "", key |-> <<>>, pieces |-> NoChunks])
 NodeSecretOf(s, v) == IF NodeHasSlot(s, v, "secret") THEN Slots(s, v).secret ELSE NodeOctets(s, v, NodeUtf8)
 Node_crypto_Hmac_init(s, this, a) ==
-  LET name == NodeDigestNamed(a[1].value) IN
+  LET name == NodeDigestNow(s, a[1].value) IN
   IF name = "" THEN NodeThrowDigest(s, a[1].value) ELSE IF name = "legacy" THEN NodeThrowSsl(s, NodeSslUnsupported, <<>>)
   ELSE IF name \in NodeDigestLong THEN NodeThrowSsl(s, Absent, NodeSslNone.text) ELSE Ok(SetSlots(s, this, [digest |-> name, key |-> NodeSecretOf(s, a[2])]), Undefined)
 Node_crypto_Hmac_update(s, this, a) == IF Slots(s, this).digest = "" THEN Ok(s, False) ELSE NodeAddPiece(s, this, a)
@@ -107,14 +114,20 @@ NodeFailJob(s, promise, cause) ==
       options == NodeRecord(class.s, <<<<SV("name"), SV("OperationError")>>, <<SV("cause"), cause>>>>)
       made == Construct(options.s, class.v, <<SV("The operation failed for an operation-specific reason"), Val(options)>>, class.v)
   IN StreamReject(made.s, promise, Val(made))
+NodeFipsFaults ==
+  LET lacks == NodeSslUnsupported
+      keyKind == NodeSslFault(NodeSslKeyKind)
+  IN [random |-> NodeFault(lacks.text, lacks, <<N("error:12000090:random number generator::unable to fetch drbg")>>), argon |-> NodeFault(N("Argon2 derivation failed"), lacks, <<lacks.text>>), pair |-> NodeSslFault(lacks),
+      sign |-> keyKind, agree |-> keyKind, rsa |-> keyKind, cipher |-> NodeSslFault(lacks), encapsulate |-> NodeFault(N("Encapsulation failed"), [NodeSslNone EXCEPT !.code = N("ERR_CRYPTO_OPERATION_FAILED")], <<>>)]
 NodeWork(s, work) ==
-  CASE work.kind = "octets" -> NodeJobDidBytes(s, work.octets)
+  CASE NodeIsFips(s) /\ work.kind \in DOMAIN NodeFipsFaults -> NodeJobDidFail(s, NodeFipsFaults[work.kind])
+    [] work.kind = "octets" -> NodeJobDidBytes(s, work.octets)
     [] work.kind = "flag" -> NodeJobDid(s, Bool(work.isTrue))
     [] work.kind = "hash" -> (IF work.isPlain THEN NodeJobDidBytes(s, NodeDigestSized(work.digest, work.data, work.size)) ELSE NodeJobDidNothing(s))
     [] work.kind = "hmac" -> NodeJobDidMac(s, work, IF work.digest \in NodeDigestLong \cup {"legacy"} THEN Absent ELSE MacOf(work.digest, work.key, work.data))
     [] work.kind = "kmac" -> NodeJobDidMac(s, work, IF work.size % 8 # 0 \/ Len(work.key) < 4 THEN Absent ELSE SpongeMac(work.name, work.key, 8 * Len(work.key), work.data, work.custom, work.size))
     [] work.kind = "random" -> LET octets == CryptoRandom(s, work.size) IN NodeJobDid(IF work.size = 0 THEN s ELSE NodeFillOctets(octets.s, work.buffer, work.from, octets.v), Undefined)
-    [] work.kind = "secret" -> NodeWorkSecret(s, work.bits, work.isCut)
+    [] work.kind = "secret" -> NodeWorkSecret(s, work)
     [] work.kind = "expand" -> NodeWorkExpand(s, work)
     [] work.kind = "stretch" -> NodeWorkStretch(s, work)
     [] work.kind = "scrypt" -> NodeJobDidBytes(s, IF work.size = 0 THEN <<>> ELSE ScryptOf(work.password, work.salt, work.count, work.block, work.lanes, work.size))
@@ -122,12 +135,18 @@ NodeWork(s, work) ==
     [] work.kind = "prime" -> NodeWorkPrime(s, work)
     [] work.kind = "isPrime" -> NodeJobDid(s, Bool(NodeIsPrime(work.number)))
     [] work.kind = "cipher" -> NodeWorkCipher(s, work)
+    [] work.kind = "sign" -> NodeWorkSign(s, work)
+    [] work.kind = "pair" -> NodeWorkPair(s, work)
+    [] work.kind = "agree" -> NodeWorkAgree(s, work)
+    [] work.kind = "encapsulate" -> NodeWorkEncapsulate(s, work)
+    [] work.kind = "decapsulate" -> NodeWorkDecapsulate(s, work)
+    [] work.kind = "rsa" -> NodeWorkRsa(s, work)
 NodeJobDidMac(s, work, output) ==
   IF output = Absent THEN NodeJobDidNothing(s) ELSE IF work.isVerified THEN NodeJobDid(s, Bool(output = work.signature /\ (output # <<>> \/ work.kind = "kmac"))) ELSE NodeJobDidBytes(s, output)
 
 NodeBases_crypto_HashJob == <<"CryptoJob", "Async">>
 Node_crypto_HashJob_new(s, nt, a) ==
-  LET name == NodeDigestNamed(a[2].value)
+  LET name == NodeDigestNow(s, a[2].value)
       own == NodeDigestSizes[name][2]
       size == IF NodeIsGiven(a, 4) THEN NodeInt(a[4]) \div 8 ELSE own
   IN IF name = "" THEN NodeThrowDigest(s, a[2].value)
@@ -141,7 +160,7 @@ Node_crypto_KangarooTwelveJob_new(s, nt, a) ==
   NodeJob(s, nt, N("DERIVEBITSREQUEST"), a, [kind |-> "octets", octets |-> SpongeTree(WebSourceBytes(s, a[5]), IF a[2].value = N("KT128") THEN 168 ELSE 136, NodeOctetsOr(s, a[3]), NodeInt(a[4]))])
 NodeBases_crypto_HmacJob == <<"CryptoJob", "Async">>
 Node_crypto_HmacJob_new(s, nt, a) ==
-  LET name == NodeDigestNamed(a[3].value) IN
+  LET name == NodeDigestNow(s, a[3].value) IN
   IF name = "" THEN NodeThrowDigest(s, a[3].value)
   ELSE NodeJob(s, nt, N("SIGNREQUEST"), a, [kind |-> "hmac", digest |-> name, key |-> Slots(s, a[4]).secret, data |-> WebSourceBytes(s, a[5]), isVerified |-> NodeInt(a[2]) = 1, signature |-> NodeOctetsOr(s, Arg(a, 6))])
 NodeBases_crypto_KmacJob == <<"CryptoJob", "Async">>
@@ -152,8 +171,7 @@ Node_crypto_KmacJob_new(s, nt, a) ==
 
 \* The memory that OpenSSL keeps apart is ordinary memory where --secure-heap doesn't ask for it.
 Node_crypto_secureBuffer(s, this, a) == LET made == StreamBytes(s, Repeat(0, NodeInt(a[1]))) IN Ok(made.s, made.v)
-Node_crypto_secureHeapUsed(s, this, a) == Ok(s, BigInt(BigIntOf(FALSE, <<>>)))
-Node_crypto_getFipsCrypto(s, this, a) == Ok(s, IntV(0))
+Node_crypto_secureHeapUsed(s, this, a) == IF NodeFlag(s, N("--secure-heap")) \notin {Undefined, Num(PosZero)} THEN NodeStop(N("crypto"), "--secure-heap") ELSE Ok(s, BigInt(BigIntOf(FALSE, <<>>)))
 Node_crypto_testFipsCrypto(s, this, a) == Ok(s, False)
 Node_crypto_timingSafeEqual(s, this, a) ==
   LET Refuse(name) == NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("The \"") \o name \o N("\" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView."))
@@ -167,18 +185,19 @@ Node_crypto_randomFillSync(s, this, a) == LET octets == CryptoRandom(s, NodeInt(
 NodeBases_crypto_RandomBytesJob == <<"CryptoJob", "Async">>
 Node_crypto_RandomBytesJob_new(s, nt, a) == NodeJob(s, nt, N("RANDOMBYTESREQUEST"), a, [kind |-> "random", buffer |-> a[2], from |-> NodeInt(a[3]), size |-> NodeInt(a[4])])
 NodeBases_crypto_SecretKeyGenJob == <<"CryptoJob", "Async">>
-Node_crypto_SecretKeyGenJob_new(s, nt, a) == NodeJob(s, nt, N("KEYGENREQUEST"), a, [kind |-> "secret", bits |-> NodeInt(a[2]), isCut |-> NodeInt(a[1]) = 2])
-NodeWorkSecret(s, bits, isCut) ==
-  LET size == IF isCut THEN (bits + 7) \div 8 ELSE bits \div 8
+Node_crypto_SecretKeyGenJob_new(s, nt, a) == NodeJob(s, nt, N("KEYGENREQUEST"), a, [kind |-> "secret", bits |-> NodeInt(a[2]), isWeb |-> NodeInt(a[1]) = 2, algorithm |-> Arg(a, 3), uses |-> Arg(a, 4), isExtractable |-> Arg(a, 5)])
+NodeWorkSecret(s, work) ==
+  LET bits == work.bits
+      size == IF work.isWeb THEN (bits + 7) \div 8 ELSE bits \div 8
       octets == CryptoRandom(s, size)
       whole == IF size = 0 THEN <<>> ELSE octets.v
       unused == 8 * size - bits
-      kept == IF ~isCut \/ unused = 0 THEN whole ELSE [whole EXCEPT ![size] = @ - (@ % (2 ^ unused))]
-      made == NodeKeyHandle(octets.s, [type |-> 0, secret |-> kept])
+      kept == IF ~work.isWeb \/ unused = 0 THEN whole ELSE [whole EXCEPT ![size] = @ - (@ % (2 ^ unused))]
+      made == IF work.isWeb THEN NodeCryptoKey(octets.s, NodeKeySecret, kept, work.algorithm, work.uses, work.isExtractable) ELSE NodeKeyHandle(octets.s, [type |-> NodeKeySecret, secret |-> kept])
   IN NodeJobDid(made.s, made.v)
 
 \* The keys that a job takes: a handle or octets.
-NodeHashJobDigest(s, units, Do(_)) == LET name == NodeDigestNamed(units) IN IF name = "" THEN NodeThrowDigest(s, units) ELSE Do(name)
+NodeHashJobDigest(s, units, Do(_)) == LET name == NodeDigestNow(s, units) IN IF name = "" THEN NodeThrowDigest(s, units) ELSE Do(name)
 NodeThrowLength(s) == NodeThrow(s, "RangeError", N("ERR_CRYPTO_INVALID_KEYLEN"), N("Invalid key length"))
 NodeBases_crypto_HKDFJob == <<"CryptoJob", "Async">>
 Node_crypto_HKDFJob_new(s, nt, a) ==
@@ -254,6 +273,7 @@ Node_crypto_ScryptJob_new(s, nt, a) ==
       isOver == NumLess(a[7].value, BigIntToNumber(BigIntOf(FALSE, ScryptMemory(count, block, lanes))))
       Refuse(text) == NodeThrow(s, "RangeError", N("ERR_CRYPTO_INVALID_SCRYPT_PARAMS"), N("Invalid scrypt params") \o text)
   IN IF ~isPower \/ block = <<>> \/ lanes = <<>> THEN Refuse(<<>>)
+     ELSE IF NodeIsFips(s) THEN Refuse(N(": ") \o NodeSslUnsupported.text)
      ELSE IF isLarge \/ isOver THEN Refuse(N(": error:030000AC:digital envelope routines::memory limit exceeded"))
      ELSE NodeJob(s, nt, N("SCRYPTREQUEST"), a, [kind |-> "scrypt", password |-> WebSourceBytes(s, a[2]), salt |-> WebSourceBytes(s, a[3]), count |-> NodeInt(a[4]), block |-> NodeInt(a[5]), lanes |-> NodeInt(a[6]), size |-> NodeInt(a[8])])
 
@@ -264,8 +284,18 @@ NodeIsPrime(number) ==
   IN IF number = <<2>> THEN TRUE ELSE IF ~BNIsOdd(number) \/ number = <<1>> THEN FALSE
      ELSE IF \E i \in DOMAIN RsaSmall : Divides(RsaSmall[i]) THEN \E i \in DOMAIN RsaSmall : number = <<RsaSmall[i]>>
      ELSE isSmall \/ (RsaIsPrime(number, <<2>>) /\ RsaIsPrime(number, <<3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37>>))
+NodePrimeAfter(number, step, isSafe) ==
+  IF NodeIsPrime(number) /\ (~isSafe \/ NodeIsPrime(BNShiftRight(number, 1))) THEN number ELSE NodePrimeAfter(BNAdd(number, step), step, isSafe)
+\* The remainders by small primes rule out most numbers. One is 1 where the prime divides the half.
+NodePrimeSieved(number, step, rests, steps, isSafe) ==
+  LET Rules(rest) == rest = 0 \/ (isSafe /\ rest = 1)
+      Turn(turned) == WebWhole([j \in DOMAIN RsaSmall |-> (turned[j] + steps[j]) % RsaSmall[j]])
+  IN IF \E j \in DOMAIN RsaSmall : Rules(rests[j]) THEN NodePrimeSieved(BNAdd(number, step), step, Turn(rests), steps, isSafe)
+     ELSE IF NodeIsPrime(number) /\ (~isSafe \/ NodeIsPrime(BNShiftRight(number, 1))) THEN number
+     ELSE NodePrimeSieved(BNAdd(number, step), step, Turn(rests), steps, isSafe)
 NodePrimeFrom(number, step, isSafe) ==
-  IF NodeIsPrime(number) /\ (~isSafe \/ NodeIsPrime(BNShiftRight(number, 1))) THEN number ELSE NodePrimeFrom(BNAdd(number, step), step, isSafe)
+  LET Rests(value) == WebWhole([j \in DOMAIN RsaSmall |-> BNDivModSmall(value, RsaSmall[j])[2]])
+  IN IF BNBitLength(number) < 32 THEN NodePrimeAfter(number, step, isSafe) ELSE NodePrimeSieved(number, step, Rests(number), Rests(step), isSafe)
 NodePrimeStart(random, bits, isSafe) ==
   LET low == IF isSafe THEN 4 ELSE 2
       top == IF bits = 2 THEN <<2>> ELSE BNAdd(BNPow2(bits - 1), BNPow2(bits - 2))
