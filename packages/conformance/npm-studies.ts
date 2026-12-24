@@ -245545,7 +245545,7 @@ index 2c630ea..7e5e06c 100644
     example:
       "On the [temperature gradient](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/docs/src/index.md#L258-L274), 1500 K gives `#ff6b00`. The [temperature estimate](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/docs/src/index.md#L784-L794) matched the input from 2000 K to 6500 K, including 3000 K for `chroma.temperature(3000)`. [Issue 288](https://github.com/gka/chroma.js/issues/288) reports the discrepancy at lower temperatures.",
     cause:
-      "Below 2000 K, the [temperature gradient](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/src/io/temp/temperature2rgb.js#L8-L24) has no blue. The search compared blue to red, so every match pushed the estimate down to 1000 K. When blue is zero and red is positive, the patch compares green to red, as [pull request 418](https://github.com/gka/chroma.js/pull/418) proposes. It limits that search to 1000 K through 1999 K.\n\nSeveral temperatures can share a hex color. For example, 1997 K gives `#ff8b00`. Chroma.js now estimates 1999 K for that hex value, which yields the same color. The lower limit still prevents the search from recovering 750 K from `#ff1400`.",
+      "Below 2000 K, the [temperature gradient](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/src/io/temp/temperature2rgb.js#L8-L24) has no blue. The search compared blue to red, so every match pushed the estimate down to 1000 K. When blue is zero and red is positive, this patch compares green to red. [Pull request 418](https://github.com/gka/chroma.js/pull/418) also uses green. Both proposals recover 1500 K before rounding the channels.\n\nRounding to hex can give several temperatures the same color. For example, 1997 K gives `#ff8b00`. The earlier proposal estimates 2005 K for that swatch, which gives `#ff8b14`. This patch limits the search to 1000 K through 1999 K when it uses green. It returns 1999 K for the swatch and preserves `#ff8b00`.\n\nThe model checks two unrounded colors. The tests also check the hex example and the lower limit. A color from 750 K still gives 1000 K. Estimates outside the gradient can change. For example, the patch moves the estimate for yellow from 1000 K to 1999 K.",
     action: "checkCandleLight()",
     observation: "estimate",
     actual: 1000,
@@ -245558,34 +245558,8 @@ index 2c630ea..7e5e06c 100644
     states: 3,
     model:
       'import chroma from "./module.js";\n\nlet tested = false;\nlet source = 0;\nlet estimate = 0;\n\nconst roundTrip = (kelvin: number) => {\n  tested = true;\n  source = kelvin;\n  estimate = chroma.temperature(kelvin).temperature();\n};\n\nexport const checkCandleLight = () => roundTrip(1500);\n\nexport const checkWarmWhite = () => roundTrip(3000);\n\nexport const estimatesItsOwnTemperature = () => !tested || estimate === source;',
-    patch: `diff --git a/src/io/temp/rgb2temperature.js b/src/io/temp/rgb2temperature.js
---- a/src/io/temp/rgb2temperature.js
-+++ b/src/io/temp/rgb2temperature.js
-@@ -9,16 +9,18 @@
-\x20
- const rgb2temperature = (...args) => {
-     const rgb = unpack(args, 'rgb');
--    const r = rgb[0],
--        b = rgb[2];
-+    // Blue stays at zero below 2000 K. Use green within that range.
-+    const useGreen = rgb[2] === 0 && rgb[0] > 0;
-+    const channel = useGreen ? 1 : 2;
-+    const ratio = rgb[channel] / rgb[0];
-     let minTemp = 1000;
--    let maxTemp = 40000;
-+    let maxTemp = useGreen ? 1999 : 40000;
-     const eps = 0.4;
-     let temp;
-     while (maxTemp - minTemp > eps) {
-         temp = (maxTemp + minTemp) * 0.5;
--        const rgb = temperature2rgb(temp);
--        if (rgb[2] / rgb[0] >= b / r) {
-+        const sample = temperature2rgb(temp);
-+        if (sample[channel] / sample[0] >= ratio) {
-             maxTemp = temp;
-         } else {
-             minTemp = temp;
-`,
+    patch:
+      "diff --git a/src/io/temp/rgb2temperature.js b/src/io/temp/rgb2temperature.js\n--- a/src/io/temp/rgb2temperature.js\n+++ b/src/io/temp/rgb2temperature.js\n@@ -9,16 +9,18 @@\n \n const rgb2temperature = (...args) => {\n     const rgb = unpack(args, 'rgb');\n-    const r = rgb[0],\n-        b = rgb[2];\n+    // Blue stays at zero below 2000 K. Use green within that range.\n+    const useGreen = rgb[2] === 0 && rgb[0] > 0;\n+    const channel = useGreen ? 1 : 2;\n+    const ratio = rgb[channel] / rgb[0];\n     let minTemp = 1000;\n-    let maxTemp = 40000;\n+    let maxTemp = useGreen ? 1999 : 40000;\n     const eps = 0.4;\n     let temp;\n     while (maxTemp - minTemp > eps) {\n         temp = (maxTemp + minTemp) * 0.5;\n-        const rgb = temperature2rgb(temp);\n-        if (rgb[2] / rgb[0] >= b / r) {\n+        const sample = temperature2rgb(temp);\n+        if (sample[channel] / sample[0] >= ratio) {\n             maxTemp = temp;\n         } else {\n             minTemp = temp;\ndiff --git a/test/temperature-zero-blue.test.js b/test/temperature-zero-blue.test.js\nnew file mode 100644\n--- /dev/null\n+++ b/test/temperature-zero-blue.test.js\n@@ -0,0 +1,20 @@\n+import { describe, it, expect } from 'vitest';\n+import chroma from 'chroma-js';\n+\n+describe('temperature estimates on the low end of the gradient', () => {\n+    it.each([1000, 1001, 1500, 1999, 2000, 3000])('recovers %i K before rounding the channels', (kelvin) => {\n+        expect(chroma.temperature(kelvin).temperature()).toBe(kelvin);\n+    });\n+\n+    it('keeps a rounded zero-blue swatch on the same part of the gradient', () => {\n+        const swatch = chroma.temperature(1997).hex();\n+        expect(swatch).toBe('#ff8b00');\n+        const estimate = chroma(swatch).temperature();\n+        expect(estimate).toBe(1999);\n+        expect(chroma.temperature(estimate).hex()).toBe(swatch);\n+    });\n+\n+    it('keeps the lower limit at 1000 K', () => {\n+        expect(chroma.temperature(750).temperature()).toBe(1000);\n+    });\n+});\ndiff --git a/.changeset/temperature-zero-blue.md b/.changeset/temperature-zero-blue.md\nnew file mode 100644\n--- /dev/null\n+++ b/.changeset/temperature-zero-blue.md\n@@ -0,0 +1,5 @@\n+---\n+\"chroma-js\": patch\n+---\n+\n+Estimate temperatures below 2000 K from the green and red channels. Keep rounded colors with no blue in the same part of the gradient.\n",
   },
   {
     name: "css-mediaquery",
@@ -252975,7 +252949,7 @@ const STUDIES_22: NpmStudy[] = [
     example:
       "A palette editor compares a red overlay with a solid red swatch. They have identical [L, a and b coordinates](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/docs/src/index.md#L733-L739), so their [Euclidean distance in Lab](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/docs/src/index.md#L383-L393) is zero. Changing which swatch is selected first should leave that distance unchanged. [Pull request 429](https://github.com/gka/chroma.js/pull/429) concerns a separate issue with hue angles.",
     cause:
-      "The Lab converter appends opacity when it's below 1. The loop visits only the first swatch's coordinates. With the overlay first, it compares `0.25` to a missing value that defaults to zero. The patch uses three coordinates for Lab, OKLab and their polar forms, and keeps all channels for CMYK and RGBA.",
+      "The Lab converter appends opacity when it falls below 1. The loop visits only the first swatch's coordinates. With the overlay first, it compares `0.25` to a missing value that defaults to zero. With solid red first, the loop stops after three coordinates.\n\nThe patch compares three coordinates in Lab, OKLab and their polar forms. The model checks the default Lab comparison in both directions. The tests also compare two translucent colors and check that RGBA and CMYK still use all four coordinates.",
     action: "overlayFirst()",
     observation: "result",
     actual: "0.25",
@@ -252989,7 +252963,7 @@ const STUDIES_22: NpmStudy[] = [
     model:
       'import chroma from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const overlayFirst = () => {\n  tested = true;\n  result = String(chroma.distance(chroma("red").alpha(0.25), "red"));\n  expected = "0";\n};\n\nexport const solidFirst = () => {\n  tested = true;\n  result = String(chroma.distance("red", chroma("red").alpha(0.25)));\n  expected = "0";\n};\n\nexport const sameLabColor = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/src/utils/distance.js b/src/utils/distance.js\nindex 4c84af2..1e4d958 100644\n--- a/src/utils/distance.js\n+++ b/src/utils/distance.js\n@@ -9,7 +9,11 @@ export default function (a, b, mode = 'lab') {\n     const l1 = a.get(mode);\n     const l2 = b.get(mode);\n     let sum_sq = 0;\n-    for (let i in l1) {\n+    // Lab and its polar forms may append alpha after the three coordinates.\n+    const n = ['lab', 'lch', 'hcl', 'oklab', 'oklch'].includes(mode)\n+        ? 3\n+        : l1.length;\n+    for (let i = 0; i < n; i++) {\n         const d = (l1[i] || 0) - (l2[i] || 0);\n         sum_sq += d * d;\n     }\n",
+      "diff --git a/src/utils/distance.js b/src/utils/distance.js\nindex 4c84af2..1e4d958 100644\n--- a/src/utils/distance.js\n+++ b/src/utils/distance.js\n@@ -9,7 +9,11 @@ export default function (a, b, mode = 'lab') {\n     const l1 = a.get(mode);\n     const l2 = b.get(mode);\n     let sum_sq = 0;\n-    for (let i in l1) {\n+    // Lab and its polar forms may append alpha after the three coordinates.\n+    const n = ['lab', 'lch', 'hcl', 'oklab', 'oklch'].includes(mode)\n+        ? 3\n+        : l1.length;\n+    for (let i = 0; i < n; i++) {\n         const d = (l1[i] || 0) - (l2[i] || 0);\n         sum_sq += d * d;\n     }\ndiff --git a/test/distance-alpha.test.js b/test/distance-alpha.test.js\nnew file mode 100644\n--- /dev/null\n+++ b/test/distance-alpha.test.js\n@@ -0,0 +1,25 @@\n+import { describe, it, expect } from 'vitest';\n+import chroma from 'chroma-js';\n+\n+describe('chroma.distance with translucent colors', () => {\n+    const overlay = chroma('red').alpha(0.25);\n+\n+    it('ignores opacity in the default Lab distance in both directions', () => {\n+        expect(chroma.distance(overlay, 'red')).toBe(0);\n+        expect(chroma.distance('red', overlay)).toBe(0);\n+    });\n+\n+    it.each(['lab', 'lch', 'hcl', 'oklab', 'oklch'])('compares the three %s coordinates', (mode) => {\n+        const other = chroma('blue').alpha(0.75);\n+        const distance = chroma.distance('red', 'blue', mode);\n+        expect(distance).toBeGreaterThan(0);\n+        expect(chroma.distance(overlay, chroma('red').alpha(0.75), mode)).toBe(0);\n+        expect(chroma.distance(overlay, other, mode)).toBe(distance);\n+        expect(chroma.distance(other, overlay, mode)).toBe(distance);\n+    });\n+\n+    it('still counts the fourth coordinate in RGBA and CMYK', () => {\n+        expect(chroma.distance(overlay, 'red', 'rgba')).toBe(0.75);\n+        expect(chroma.distance('black', 'white', 'cmyk')).toBe(1);\n+    });\n+});\ndiff --git a/.changeset/distance-alpha.md b/.changeset/distance-alpha.md\nnew file mode 100644\n--- /dev/null\n+++ b/.changeset/distance-alpha.md\n@@ -0,0 +1,5 @@\n+---\n+\"chroma-js\": patch\n+---\n+\n+Ignore opacity when measuring distance in Lab, OKLab and their polar forms. Reversing the two colors now gives the same distance.\n",
   },
   {
     name: "chroma-js",
