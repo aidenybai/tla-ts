@@ -8416,6 +8416,7 @@ RECURSIVE PackSpaceFrom(_, _, _)
 RECURSIVE PackSymbol(_, _, _)
 RECURSIVE PackSymbolFrom(_, _, _, _, _)
 RECURSIVE PackBad(_, _)
+RECURSIVE BrotliBad(_, _, _)
 RECURSIVE PackHeap(_)
 RECURSIVE PackCopy(_, _, _)
 RECURSIVE PackPutAll(_, _, _, _)
@@ -33438,10 +33439,14 @@ WebFold(Step(_, _), start, list) ==
         LET result[i \in 0..size] ==
               IF i = 0 THEN begun ELSE LET before == result[i - 1] IN IF Len(<<before>>) = 1 THEN Step(before, list[from + i]) ELSE start
         IN result[size]
-      \* In runs of 64, so that a list of thousands doesn't nest as deep.
-      runs[k \in 0..(Len(list) \div 64)] == IF k = 0 THEN start ELSE LET before == runs[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRun(before, 64 * (k - 1), 64) ELSE start
-      last == Len(list) \div 64
-  IN IF Len(list) <= 64 THEN FoldRun(start, 0, Len(list)) ELSE FoldRun(runs[last], 64 * last, Len(list) % 64)
+      \* In runs of 64, and those in runs of 4096, so that a list of thousands doesn't nest as deep.
+      FoldRuns(begun, from, size) ==
+        LET runs[k \in 0..(size \div 64)] == IF k = 0 THEN begun ELSE LET before == runs[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRun(before, from + 64 * (k - 1), 64) ELSE start
+            last == size \div 64
+        IN FoldRun(runs[last], from + 64 * last, size % 64)
+      parts[k \in 0..(Len(list) \div 4096)] == IF k = 0 THEN start ELSE LET before == parts[k - 1] IN IF Len(<<before>>) = 1 THEN FoldRuns(before, 4096 * (k - 1), 4096) ELSE start
+      whole == Len(list) \div 4096
+  IN IF Len(list) <= 64 THEN FoldRun(start, 0, Len(list)) ELSE FoldRuns(parts[whole], 4096 * whole, Len(list) % 4096)
 MatrixNames ==
   [a |-> 1, b |-> 2, c |-> 5, d |-> 6, e |-> 13, f |-> 14, m11 |-> 1, m12 |-> 2, m13 |-> 3, m14 |-> 4, m21 |-> 5, m22 |-> 6, m23 |-> 7, m24 |-> 8,
    m31 |-> 9, m32 |-> 10, m33 |-> 11, m34 |-> 12, m41 |-> 13, m42 |-> 14, m43 |-> 15, m44 |-> 16]
@@ -75147,6 +75152,7 @@ PackSymbolFrom(input, at, code, size, value) ==
            row == code.rows[size]
        IN IF next - row.first < Len(row.symbols) THEN [v |-> row.symbols[next - row.first + 1], at |-> at + 1] ELSE PackSymbolFrom(input, at + 1, code, size + 1, next)
 PackBad(d, at) == [d EXCEPT !.mode = "bad", !.at = at]
+BrotliBad(d, at, fault) == [d EXCEPT !.mode = "bad", !.at = at, !.fault = fault]
 PackHeap(octets) == [size |-> Len(octets), pages |-> [i \in 1..((Len(octets) + HeapPageSize - 1) \div HeapPageSize) |-> FetchAt(octets, HeapPageSize * (i - 1) + 1, HeapPageSize)]]
 PackCopy(out, distance, count) == IF out.size >= 0 /\ count = 0 THEN out ELSE PackCopy(HeapAppend(out, HeapGet(out, out.size - distance + 1)), distance, count - 1)
 PackPutAll(d, octets, at, mode) == [d EXCEPT !.out = HeapAppendFrom(@, octets, 1), !.at = at, !.mode = mode]
@@ -75163,7 +75169,7 @@ PackCrc(out, i, high, low) ==
 PackDistanceExtra(symbol) == IF symbol < 4 THEN 0 ELSE symbol \div 2 - 1
 PackStart(format) ==
   [format |-> format, at |-> 0, mode |-> IF format = "deflate-raw" THEN "block" ELSE "head", out |-> [size |-> 0, pages |-> <<>>], isLast |-> FALSE, literals |-> <<>>, distances |-> <<>>, left |-> 0,
-   window |-> 0, isLarge |-> FALSE, recent |-> <<4, 11, 15, 16>>, meta |-> Absent, insert |-> 0, copy |-> 0, isSame |-> FALSE]
+   window |-> 0, isLarge |-> FALSE, recent |-> <<4, 11, 15, 16>>, meta |-> Absent, insert |-> 0, copy |-> 0, isSame |-> FALSE, takesLarge |-> FALSE, shared |-> <<>>, fault |-> ""]
 PackStep(d, input) ==
   LET at == d.at
       Bits(offset, count) == PackBits(input, at + offset, count)
@@ -75270,15 +75276,16 @@ BrotliCode(input, at, size) ==
       isRight == Cardinality(Range(symbols)) = count /\ \A i \in 1..count : symbols[i] < size
       inner == BrotliSizes(input, at + 2, kind + 1, Repeat(0, 18), 32, 0)
       read == BrotliLengths(input, inner.at, inner.v, size, [acc |-> <<>>, last |-> 8, repeated |-> 0, of |-> 0, space |-> 32768])
-  IN IF kind = 1 THEN [v |-> IF ~isRight THEN Absent ELSE IF count = 1 THEN [only |-> symbols[1], rows |-> <<>>] ELSE PackCode([i \in 1..size |-> Size(i - 1)]), at |-> IF count = 4 THEN end + 1 ELSE end]
-     ELSE IF inner.v = Absent THEN inner ELSE [v |-> IF read.v = Absent THEN Absent ELSE PackCode(read.v), at |-> read.at]
+  IN IF kind = 1 THEN [v |-> IF ~isRight THEN Absent ELSE IF count = 1 THEN [only |-> symbols[1], rows |-> <<>>] ELSE PackCode([i \in 1..size |-> Size(i - 1)]), at |-> IF count = 4 THEN end + 1 ELSE end,
+          fault |-> IF \E i \in 1..count : symbols[i] >= size THEN "SIMPLE_HUFFMAN_ALPHABET" ELSE "SIMPLE_HUFFMAN_SAME"]
+     ELSE IF inner.v = Absent THEN inner ELSE [v |-> IF read.v = Absent THEN Absent ELSE PackCode(read.v), at |-> read.at, fault |-> "HUFFMAN_SPACE"]
 BrotliSizes(input, at, i, sizes, space, count) ==
   LET v == PackBits(input, at, 4)
       size == CASE v % 4 = 0 -> <<0, 2>> [] v % 4 = 2 -> <<3, 2>> [] v % 4 = 1 -> <<4, 2>> [] v % 8 = 3 -> <<2, 3>> [] v = 7 -> <<1, 4>> [] OTHER -> <<5, 4>>
       symbol == BrotliSizeOrder[i]
   IN IF i <= 18 /\ space > 0
      THEN BrotliSizes(input, at + size[2], i + 1, [sizes EXCEPT ![symbol + 1] = size[1]], IF size[1] = 0 THEN space ELSE space - 32 \div PackPowers[size[1]], IF size[1] = 0 THEN count ELSE count + 1)
-     ELSE [v |-> CASE count = 1 -> [only |-> (CHOOSE place \in 1..18 : sizes[place] > 0) - 1, rows |-> <<>>] [] space = 0 -> PackCode(sizes) [] OTHER -> Absent, at |-> at]
+     ELSE [v |-> CASE count = 1 -> [only |-> (CHOOSE place \in 1..18 : sizes[place] > 0) - 1, rows |-> <<>>] [] space = 0 -> PackCode(sizes) [] OTHER -> Absent, at |-> at, fault |-> "CL_SPACE"]
 BrotliLengths(input, at, code, size, r) ==
   LET symbol == PackSymbol(input, at, code)
       extra == symbol.v - 14
@@ -75286,7 +75293,7 @@ BrotliLengths(input, at, code, size, r) ==
       old == IF r.of = of THEN r.repeated ELSE 0
       repeated == (IF old > 0 THEN (old - 2) * PackPowers[extra] ELSE 0) + PackBits(input, symbol.at, extra) + 3
       added == repeated - old
-  IN CASE Len(r.acc) >= size \/ r.space <= 0 -> [v |-> IF r.space = 0 THEN r.acc \o Repeat(0, size - Len(r.acc)) ELSE Absent, at |-> at]
+  IN CASE Len(r.acc) >= size \/ r.space = 0 -> [v |-> IF r.space = 0 THEN r.acc \o Repeat(0, size - Len(r.acc)) ELSE Absent, at |-> at]
        [] symbol.v < 0 -> [v |-> Absent, at |-> symbol.at]
        [] symbol.v < 16 ->
             BrotliLengths(input, symbol.at, code, size, [r EXCEPT !.acc = Append(@, symbol.v), !.repeated = 0, !.last = IF symbol.v = 0 THEN @ ELSE symbol.v, !.space = IF symbol.v = 0 THEN @ ELSE @ - PackPowers[15 - symbol.v]])
@@ -75306,7 +75313,7 @@ BrotliBlocks(input, at) ==
   IN CASE types.v = 1 -> [v |-> blocks, at |-> types.at]
        [] kinds.v = Absent -> kinds
        [] counts.v = Absent -> counts
-       [] first.v < 0 -> [v |-> Absent, at |-> first.at]
+       [] first.v < 0 -> [v |-> Absent, at |-> first.at, fault |-> "BLOCK_SWITCH"]
        [] OTHER -> [v |-> [blocks EXCEPT !.kinds = kinds.v, !.counts = counts.v, !.left = first.v], at |-> first.at]
 BrotliNext(input, at, blocks) ==
   LET symbol == PackSymbol(input, at, blocks.kinds)
@@ -75323,8 +75330,8 @@ BrotliMap(input, at, size) ==
       read == BrotliMapFrom(input, code.at, code.v, runs, size, <<>>)
       isMoved == PackBits(input, read.at, 1) = 1
   IN CASE trees.v = 1 -> [v |-> Repeat(0, size), trees |-> 1, at |-> trees.at]
-       [] code.v = Absent -> [v |-> Absent, trees |-> 1, at |-> code.at]
-       [] read.v = Absent -> [v |-> Absent, trees |-> 1, at |-> read.at]
+       [] code.v = Absent -> [v |-> Absent, trees |-> 1, at |-> code.at, fault |-> code.fault]
+       [] read.v = Absent -> [v |-> Absent, trees |-> 1, at |-> read.at, fault |-> "CONTEXT_MAP_REPEAT"]
        [] OTHER -> [v |-> IF isMoved THEN BrotliUnmove(read.v, 1, [i \in 1..trees.v |-> i - 1], <<>>) ELSE read.v, trees |-> trees.v, at |-> read.at + 1]
 BrotliMapFrom(input, at, code, runs, size, acc) ==
   LET symbol == PackSymbol(input, at, code)
@@ -75354,14 +75361,14 @@ BrotliHead(d, input, start) ==
       distanceCodes == BrotliCodes(input, commandCodes.at, 16 + direct + (IF d.isLarge THEN 124 ELSE 48) * PackPowers[postfix], distanceMap.trees, <<>>)
       meta == [literals |-> literals.v, commands |-> commands.v, distances |-> distances.v, postfix |-> postfix, direct |-> direct, modes |-> modes, literalMap |-> literalMap.v, distanceMap |-> distanceMap.v,
                literalCodes |-> literalCodes.v, commandCodes |-> commandCodes.v, distanceCodes |-> distanceCodes.v]
-  IN CASE literals.v = Absent -> PackBad(d, literals.at)
-       [] commands.v = Absent -> PackBad(d, commands.at)
-       [] distances.v = Absent -> PackBad(d, distances.at)
-       [] literalMap.v = Absent -> PackBad(d, literalMap.at)
-       [] distanceMap.v = Absent -> PackBad(d, distanceMap.at)
-       [] literalCodes.v = Absent -> PackBad(d, literalCodes.at)
-       [] commandCodes.v = Absent -> PackBad(d, commandCodes.at)
-       [] distanceCodes.v = Absent -> PackBad(d, distanceCodes.at)
+  IN CASE literals.v = Absent -> BrotliBad(d, literals.at, literals.fault)
+       [] commands.v = Absent -> BrotliBad(d, commands.at, commands.fault)
+       [] distances.v = Absent -> BrotliBad(d, distances.at, distances.fault)
+       [] literalMap.v = Absent -> BrotliBad(d, literalMap.at, literalMap.fault)
+       [] distanceMap.v = Absent -> BrotliBad(d, distanceMap.at, distanceMap.fault)
+       [] literalCodes.v = Absent -> BrotliBad(d, literalCodes.at, literalCodes.fault)
+       [] commandCodes.v = Absent -> BrotliBad(d, commandCodes.at, commandCodes.fault)
+       [] distanceCodes.v = Absent -> BrotliBad(d, distanceCodes.at, distanceCodes.fault)
        [] OTHER -> [d EXCEPT !.mode = "command", !.meta = meta, !.at = distanceCodes.at]
 BrotliStep(d, input) ==
   LET at == d.at
@@ -75373,7 +75380,8 @@ BrotliStep(d, input) ==
               [] Bits(1, 3) # 0 -> Window(17 + Bits(1, 3), 4)
               [] Bits(4, 3) = 0 -> Window(17, 7)
               [] Bits(4, 3) > 1 -> Window(8 + Bits(4, 3), 7)
-              [] Bits(7, 1) = 1 \/ Bits(8, 6) \notin 10..30 -> PackBad(d, at + 14)
+              [] ~d.takesLarge -> BrotliBad(d, at + 7, "WINDOW_BITS")
+              [] Bits(7, 1) = 1 \/ Bits(8, 6) \notin 10..30 -> BrotliBad(d, at + 14, "WINDOW_BITS")
               [] OTHER -> [Window(Bits(8, 6), 14) EXCEPT !.isLarge = TRUE]
        [] d.mode = "meta" ->
             LET isLast == Bits(0, 1) = 1
@@ -75384,13 +75392,13 @@ BrotliStep(d, input) ==
                 skip == Bits(start + 3, 2)
                 filled == at + start + 5 + 8 * skip
                 next == [d EXCEPT !.isLast = isLast, !.left = size]
-            IN CASE d.isLast -> IF IsClear(at) THEN [d EXCEPT !.mode = "done", !.at = PackAlign(at)] ELSE PackBad(d, PackAlign(at))
+            IN CASE d.isLast -> IF IsClear(at) THEN [d EXCEPT !.mode = "done", !.at = PackAlign(at)] ELSE BrotliBad(d, PackAlign(at), "PADDING_2")
                  [] isLast /\ Bits(1, 1) = 1 -> [d EXCEPT !.isLast = TRUE, !.at = at + 2]
                  [] nibbles = 7 ->
-                      IF Bits(start + 2, 1) = 1 \/ ~IsClear(filled) \/ (skip > 1 /\ Bits(start + 5 + 8 * (skip - 1), 8) = 0) THEN PackBad(d, PackAlign(filled))
-                      ELSE [next EXCEPT !.mode = "skip", !.left = IF skip = 0 THEN 0 ELSE Bits(start + 5, 8 * skip) + 1, !.at = PackAlign(filled)]
-                 [] nibbles > 4 /\ Bits(after - 4, 4) = 0 -> PackBad(d, at + after)
-                 [] ~isLast /\ Bits(after, 1) = 1 -> IF IsClear(at + after + 1) THEN [next EXCEPT !.mode = "stored", !.at = PackAlign(at + after + 1)] ELSE PackBad(d, PackAlign(at + after + 1))
+                      IF Bits(start + 2, 1) = 1 THEN BrotliBad(d, at + start + 3, "RESERVED") ELSE IF skip > 1 /\ Bits(start + 5 + 8 * (skip - 1), 8) = 0 THEN BrotliBad(d, filled, "EXUBERANT_META_NIBBLE")
+                      ELSE IF ~IsClear(filled) THEN BrotliBad(d, PackAlign(filled), "PADDING_1") ELSE [next EXCEPT !.mode = "skip", !.left = IF skip = 0 THEN 0 ELSE Bits(start + 5, 8 * skip) + 1, !.at = PackAlign(filled)]
+                 [] nibbles > 4 /\ Bits(after - 4, 4) = 0 -> BrotliBad(d, at + after, "EXUBERANT_NIBBLE")
+                 [] ~isLast /\ Bits(after, 1) = 1 -> IF IsClear(at + after + 1) THEN [next EXCEPT !.mode = "stored", !.at = PackAlign(at + after + 1)] ELSE BrotliBad(d, PackAlign(at + after + 1), "PADDING_1")
                  [] OTHER -> BrotliHead(next, input, IF isLast THEN at + after ELSE at + after + 1)
        [] d.mode = "skip" -> [d EXCEPT !.mode = "meta", !.at = at + 8 * d.left]
        [] d.mode = "command" -> BrotliCommand(d, input)
@@ -75405,9 +75413,7 @@ BrotliCommand(d, input) ==
       insert == BrotliInsertBases[inserted] + PackBits(input, symbol.at, BrotliInsertExtras[inserted])
       middle == symbol.at + BrotliInsertExtras[inserted]
       end == middle + BrotliCopyExtras[copied]
-  IN CASE blocks.v = Absent -> PackBad(d, blocks.at)
-       [] symbol.v < 0 -> PackBad(d, symbol.at)
-       [] insert > d.left -> PackBad(d, end)
+  IN CASE blocks.v = Absent \/ symbol.v < 0 -> BrotliBad(d, blocks.at, "BLOCK_SWITCH")
        [] OTHER -> [d EXCEPT !.mode = "literal", !.meta.commands = blocks.v, !.insert = insert, !.copy = BrotliCopyBases[copied] + PackBits(input, middle, BrotliCopyExtras[copied]), !.isSame = symbol.v < 128, !.at = end]
 BrotliLiteral(d, input) ==
   LET blocks == BrotliNext(input, d.at, d.meta.literals)
@@ -75418,9 +75424,8 @@ BrotliLiteral(d, input) ==
       Signed(octet) == CASE octet = 0 -> 0 [] octet < 16 -> 1 [] octet < 64 -> 2 [] octet < 128 -> 3 [] octet < 192 -> 4 [] octet < 240 -> 5 [] octet < 255 -> 6 [] OTHER -> 7
       context == CASE mode = 0 -> last % 64 [] mode = 1 -> last \div 4 [] mode = 2 -> BitwiseInt("or", BrotliText[last + 1], BrotliTextBefore[before + 1]) [] OTHER -> 8 * Signed(last) + Signed(before)
       symbol == PackSymbol(input, blocks.at, d.meta.literalCodes[d.meta.literalMap[64 * blocks.v.type + context + 1] + 1])
-  IN CASE d.insert = 0 -> [d EXCEPT !.mode = IF d.left = 0 THEN "meta" ELSE "distance"]
-       [] blocks.v = Absent -> PackBad(d, blocks.at)
-       [] symbol.v < 0 -> PackBad(d, symbol.at)
+  IN CASE d.insert = 0 -> IF d.left < 0 THEN BrotliBad(d, d.at, "BLOCK_LENGTH_2") ELSE [d EXCEPT !.mode = IF d.left = 0 THEN "meta" ELSE "distance"]
+       [] blocks.v = Absent \/ symbol.v < 0 -> BrotliBad(d, blocks.at, "BLOCK_SWITCH")
        [] OTHER -> [d EXCEPT !.out = HeapAppend(@, symbol.v), !.at = symbol.at, !.insert = @ - 1, !.left = @ - 1, !.meta.literals = blocks.v]
 BrotliDistance(d, input) ==
   LET meta == d.meta
@@ -75439,16 +75444,18 @@ BrotliDistance(d, input) ==
                     [] OTHER -> ((2 + (high % 2)) * PackPowers[extra] - 4 + PackBits(input, symbol.at, extra)) * PackPowers[meta.postfix] + (far % PackPowers[meta.postfix]) + meta.direct + 1
       end == IF code >= 16 + meta.direct THEN symbol.at + extra ELSE symbol.at
       most == IF d.window < d.out.size THEN d.window ELSE d.out.size
-      word == BrotliWord(d.copy, distance - most - 1)
-      next == [d EXCEPT !.mode = "command", !.meta.distances = blocks.v, !.at = end]
-      Went(gone, count) == IF count > d.left THEN PackBad(d, end) ELSE [gone EXCEPT !.left = @ - count, !.mode = IF d.left = count THEN "meta" ELSE "command"]
-  IN CASE blocks.v = Absent -> PackBad(d, blocks.at)
-       [] code < 0 -> PackBad(d, symbol.at)
-       [] code >= 16 + meta.direct /\ extra + meta.postfix > 28 -> PackBad(d, end)
-       [] distance <= 0 -> PackBad(d, end)
-       [] distance <= most -> IF d.copy > d.left THEN PackBad(d, end) ELSE Went([next EXCEPT !.out = PackCopy(@, distance, d.copy), !.recent = IF code = 0 THEN @ ELSE <<distance>> \o SubSeq(@, 1, 3)], d.copy)
-       [] word = Absent -> PackBad(d, end)
-       [] OTHER -> Went([next EXCEPT !.out = HeapAppendFrom(@, word, 1)], Len(word))
+      size == Len(d.shared)
+      past == distance - most - 1
+      word == BrotliWord(d.copy, past - size)
+      next == [d EXCEPT !.mode = "command", !.meta.distances = blocks.v, !.at = end, !.recent = IF code = 0 THEN @ ELSE <<distance>> \o SubSeq(@, 1, 3)]
+      Went(gone, count) == IF count > d.left THEN BrotliBad(d, end, "BLOCK_LENGTH_2") ELSE [gone EXCEPT !.left = @ - count, !.mode = IF d.left = count THEN "meta" ELSE "command"]
+  IN CASE blocks.v = Absent \/ code < 0 -> BrotliBad(d, blocks.at, "BLOCK_SWITCH")
+       [] (code >= 16 + meta.direct /\ extra + meta.postfix > 28) \/ distance <= 0 -> BrotliBad(d, end, "DISTANCE")
+       [] distance <= most -> Went([next EXCEPT !.out = IF d.copy > d.left THEN @ ELSE PackCopy(@, distance, d.copy)], d.copy)
+       [] past < size -> IF d.copy > past + 1 THEN BrotliBad(d, end, "COMPOUND_DICTIONARY") ELSE Went([next EXCEPT !.out = HeapAppendFrom(@, SubSeq(d.shared, size - past, size - past + d.copy - 1), 1)], d.copy)
+       [] d.copy \notin 4..24 -> BrotliBad(d, end, "DICTIONARY")
+       [] (IF word = Absent THEN TRUE ELSE word = <<>> /\ distance <= 120) -> BrotliBad(d, end, "TRANSFORM")
+       [] OTHER -> Went([next EXCEPT !.out = HeapAppendFrom(@, word, 1), !.recent = d.recent], Len(word))
 BrotliWord(size, id) ==
   LET depth == BrotliDepths[size]
       from == BrotliOffsets[size] + (id % PackPowers[depth]) * size

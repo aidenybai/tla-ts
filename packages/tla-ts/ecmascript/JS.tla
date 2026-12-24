@@ -5776,7 +5776,7 @@ HeapTruncate(h, n) ==
       pages == SubSeq(h.pages, 1, count)
   IN [size |-> n, pages |-> IF n % HeapPageSize = 0 THEN pages ELSE [pages EXCEPT ![count] = SubSeq(@, 1, n % HeapPageSize)]]
 \* h with the records of seq from index i on appended.
-HeapAppendFrom(h, seq, i) == IF i > Len(seq) THEN h ELSE HeapAppendFrom(HeapAppend(h, seq[i]), seq, i + 1)
+HeapAppendFrom(h, seq, i) == IF h.size >= 0 /\ i > Len(seq) THEN h ELSE HeapAppendFrom(HeapAppend(h, seq[i]), seq, i + 1)
 HeapOf(seq) == HeapAppendFrom([size |-> 0, pages |-> <<>>], seq, 1)
 \* BigInts (§6.1.6.2) as [neg, mag] with mag a BigNat. Zero is never negative, so = is
 \* equality.
