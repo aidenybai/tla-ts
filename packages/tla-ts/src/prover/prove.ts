@@ -325,7 +325,7 @@ export const formatNormalized = (
   `${formatObligation(
     attempt.kind === "reused" || FRONTENDS.has(attempt.method.prover)
       ? normalizeSequent(expandDefs(obligation.sequent, attempt.kind !== "reused"))
-      : normalizeExpand(obligation),
+      : normalizeExpand(obligation, undefined, undefined, options.isShowingHidden),
     options,
   )}\n`;
 
