@@ -53,7 +53,7 @@ import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
 import {
-  type EndlessInstance,
+  type LimitedInstance,
   getClassInstances,
   getConstructedAssumptions,
   getInstanceText,
@@ -63,12 +63,11 @@ import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
 import { getDocumentedErrors } from "./tags";
 
-/** The classes of a model whose states never end, and the stop that ends its search. */
-export interface EndlessClasses {
+export interface LimitedClasses {
   stop: string;
-  growths: ReadonlyMap<string, string>;
-  /** Whether a check without the classes loses no other result. */
+  growths: ReadonlyMap<string, string | undefined>;
   isDroppable: boolean;
+  mostStates: number;
 }
 
 interface JsTlaModel extends JsTlaSpec {
@@ -83,12 +82,13 @@ interface JsTlaModel extends JsTlaSpec {
   isLowered: boolean;
   serviceVariables: ServiceVariables | undefined;
   callLimit: number | undefined;
-  endlessClasses: EndlessClasses | undefined;
+  limitedClasses: LimitedClasses | undefined;
 }
 
 const ENDLESS_STEPS = 20;
 
-const ENDLESS_INSTANCE_STATES = 1000;
+const MOST_CLASS_STATES = 1000;
+const MOST_CLASS_SUCCESSORS = 5 * MOST_CLASS_STATES;
 
 const DEFAULT_CALLS = 2;
 
@@ -403,7 +403,32 @@ Shown(s, v, depth) ==
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
-ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownOr(Shown(v.s, Val(v), 0), InspectedText(v.s, Val(v), {}))
+\* Whether Shown keeps the elements of each Set and the keys of each Map in v apart, as NaN and "NaN" have one TLA+ value.
+RECURSIVE IsShownApart(_, _, _)
+IsShownApart(s, v, depth) ==
+  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
+  IF v.type # "object" THEN TRUE ELSE
+  LET o == O(s, v)
+      data(k) == o.props[PropBucket(k)][k].value
+      apart(values) == \A i \in DOMAIN values : IsShownApart(s, values[i], depth + 1)
+      distinct(values) == Cardinality({Shown(s, values[i], depth + 1) : i \in DOMAIN values}) = Len(values)
+  IN CASE o.class = "array" ->
+            \A i \in 1..NumToInt(data(SV("length")).value) :
+              LET key == Str(NumToString(NumFromInt(i - 1))) IN HasProp(o, key) => IsShownApart(s, data(key), depth + 1)
+       [] o.class = "set" ->
+            LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty) IN distinct(elements) /\ apart(elements)
+       [] o.class = "map" ->
+            LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+                keys == [i \in DOMAIN entries |-> entries[i].key]
+            IN distinct(keys) /\ apart(keys) /\ apart([i \in DOMAIN entries |-> entries[i].value])
+       [] o.class \in {"function", "builtin", "bound"} -> TRUE
+       [] OTHER ->
+            LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
+            IN \A i \in DOMAIN keys : data(keys[i]) = Absent \/ IsShownApart(s, data(keys[i]), depth + 1)
+ShownValue(s, v) ==
+  ShownOr(IF IsShownApart(s, v, 0) THEN Shown(s, v, 0) ELSE Assert(FALSE, "tla-ts can't show values apart that have one TLA+ value"),
+          InspectedText(s, v, {}))
+ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownValue(v.s, Val(v))
 \* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
 \* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==
@@ -917,10 +942,12 @@ interface ModelOptions {
   refiningStack?: ReadonlySet<string>;
   /** The classes whose constructor tla-ts can't call, with the reason, so the model declares no instance of them. */
   unbuiltInstances?: ReadonlyMap<string, string>;
-  /** The classes whose states never end, which the model leaves out once a check of their first states ended. */
-  endlessInstances?: ReadonlyMap<string, EndlessInstance>;
+  /** The classes that the model leaves out, as a check of their first states ended at the limit. */
+  limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   /** Whether the run itself bounds the states, as a simulation does. */
   isBounded?: boolean;
+  /** Whether the run needs every class, so that a stop can't leave one out and check again. */
+  isClassKept?: boolean;
 }
 
 const planModel = (
@@ -937,7 +964,7 @@ const planModel = (
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
   const builtInstances = instances.filter(
     (instance) =>
-      !unbuiltInstances.has(instance.name) && options.endlessInstances?.has(instance.name) !== true,
+      !unbuiltInstances.has(instance.name) && options.limitedInstances?.has(instance.name) !== true,
   );
   const source = `${written}${getInstanceText(builtInstances, /\.[cm]?tsx?$/.test(fileName))}`;
   const text =
@@ -992,7 +1019,7 @@ const planModel = (
     isService: options.isService,
     instances,
     unbuiltInstances,
-    endlessInstances: options.endlessInstances,
+    limitedInstances: options.limitedInstances,
     isModule: isModuleFile,
   });
   if (today.kind === "unbuilt") {
@@ -2430,8 +2457,8 @@ const planModel = (
       ? undefined
       : `${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`;
   };
-  const isEndless =
-    today.endlessGrowths.size > 0 &&
+  const isClassLimited =
+    today.classGrowths.size > 0 &&
     !(
       options.isBounded === true ||
       options.isService === true ||
@@ -2442,13 +2469,13 @@ const planModel = (
       config.view !== undefined
     );
   const growthDue = getFreeName("IsGrowthDue");
-  if (isEndless) {
+  if (isClassLimited && today.growingMethods.size > 0) {
     steps.push(
-      `${growthDue} == TLCGet("level") > 1 \\/ TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ TLCGet("diameter") = 1`,
+      `${growthDue} == TLCGet("level") > 1 \\/ TLCGet("distinct") <= ${MOST_CLASS_STATES} \\/ TLCGet("diameter") = 1`,
     );
   }
   const getGrowthGuard = (name: string) =>
-    isEndless && today.endlessMethods.has(name) ? `${growthDue} /\\ ` : "";
+    isClassLimited && today.growingMethods.has(name) ? `${growthDue} /\\ ` : "";
   const serviceActions: string[] = [];
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
@@ -3045,8 +3072,9 @@ const planModel = (
     lowered: getConverter(choice.domain).lowered,
     set: printExpression(rewriteGuards(choice.domain)),
   }));
-  const settle =
-    "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
+  const settle = isDriven
+    ? `ModelRethrow(s) == LET g == GetValue(s, Val(ResolveBinding(s, ModelContext(s), ${getUnitsOf(DRIVER.rethrow)}, TRUE))) IN IF IsAbrupt(g) THEN g ELSE Call(g.s, Val(g), Undefined, <<>>) ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE LET e == ModelRethrow(t.s) IN IF IsAbrupt(e) THEN e ELSE [e EXCEPT !.c = r.c]`
+    : "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
   const isChoiceLowered = !useTlcSymmetry && choose.every((choice) => choice.lowered !== undefined);
   const loweredInitialSteps = [
     `InitialModel(a) ==\n  LET s0 == ModelBase${choose
@@ -3338,21 +3366,22 @@ const planModel = (
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
     );
   }
-  const endlessInstances = getFreeName("EndlessInstances");
-  const endlessClasses: EndlessClasses | undefined = !isEndless
+  const classLimit = getFreeName("ClassLimit");
+  const grown = [...today.classGrowths].filter((entry) => entry[1] !== undefined);
+  const growths = new Map(grown.length > 0 ? grown : today.classGrowths);
+  const limit = MOST_CLASS_STATES.toLocaleString("en-US");
+  const limitedClasses: LimitedClasses | undefined = !isClassLimited
     ? undefined
     : {
-        stop: `tla-ts can't check every state of ${[...today.endlessGrowths.keys()].join(" or ")}: ${[...today.endlessGrowths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${ENDLESS_INSTANCE_STATES.toLocaleString("en-US")} of them`,
-        growths: today.endlessGrowths,
-        isDroppable:
-          config.properties.length === 0 &&
-          [...config.invariants, ...laterInvariants].every((name) =>
-            today.methods.has(bindings.get(name) ?? ""),
-          ),
+        stop: `tla-ts can't check every state of ${[...growths.keys()].join(" or ")}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}`,
+        growths,
+        isDroppable: options.isClassKept !== true && config.properties.length === 0,
+        mostStates: MOST_CLASS_STATES,
       };
-  if (endlessClasses !== undefined) {
+  if (limitedClasses !== undefined) {
+    const stop = `Assert(FALSE, ${JSON.stringify(limitedClasses.stop)})`;
     steps.push(
-      `${endlessInstances} == TLCGet("level") <= 2 \\/ TLCGet("distinct") <= ${ENDLESS_INSTANCE_STATES} \\/ Assert(FALSE, ${JSON.stringify(endlessClasses.stop)})`,
+      `${classLimit} == TLCGet("level") <= 2 \\/ TLCGet("distinct") <= ${MOST_CLASS_STATES} \\/ ${limitedClasses.isDroppable ? `(TLCGet("generated") > ${MOST_CLASS_SUCCESSORS} /\\ ${stop})` : stop}`,
     );
   }
   const refinementConstants = [...new Set(preparedRefinements.flatMap((ref) => ref.constants))];
@@ -3372,12 +3401,13 @@ const planModel = (
           ? "<<>>"
           : `[n \\in {${addedNames.map(getBinding).join(", ")}} |-> CASE ${addedNames.map((name) => `n = ${getBinding(name)} -> ${JSON.stringify(getShownName(name))}`).join(" [] ")}]`
       }`,
-      settle,
+      ...(isDriven ? [] : [settle]),
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`
         : isCommonJs
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(${commonJsScope})`
           : "ModelContext(s) == ScriptContext(s)",
+      ...(isDriven ? [settle] : []),
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
     ];
@@ -3497,7 +3527,7 @@ const planModel = (
       ...config.actionConstraints.map((name) => `ACTION_CONSTRAINT ${name}`),
       ...(today.endlessCount === undefined ? [] : ["CONSTRAINT EndlessCount"]),
       ...(isMounting ? [`CONSTRAINT ${endlessEvents}`] : []),
-      ...(endlessClasses === undefined ? [] : [`CONSTRAINT ${endlessInstances}`]),
+      ...(limitedClasses === undefined ? [] : [`CONSTRAINT ${classLimit}`]),
       ...(config.view !== undefined
         ? [`VIEW ${config.view}`]
         : generatedViewName !== undefined
@@ -3552,9 +3582,9 @@ const planModel = (
       isLowered: lowered !== undefined,
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
       callLimit: options.isService === true ? callLimit : undefined,
-      endlessClasses,
+      limitedClasses,
       entryCache:
-        preparedRefinements.length === 0 && today.endlessGrowths.size === 0
+        preparedRefinements.length === 0 && today.classGrowths.size === 0
           ? compiled.entryCache
           : undefined,
     };

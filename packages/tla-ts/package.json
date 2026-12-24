@@ -1,6 +1,6 @@
 {
   "name": "tla",
-  "version": "0.0.24",
+  "version": "0.0.25",
   "description": "A TLA+ interpreter and model checker in TypeScript, 2× faster than TLC",
   "keywords": [
     "formal verification",
@@ -56,7 +56,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "NODE_ENV=production vp pack && bun scripts/dist-runtime.ts",
+    "build": "NODE_ENV=production vp pack && vp run runtime",
     "dev": "NODE_ENV=development vp pack --watch",
     "prepack": "cp ../../README.md ../../LICENSE .",
     "prepublishOnly": "nr build",
