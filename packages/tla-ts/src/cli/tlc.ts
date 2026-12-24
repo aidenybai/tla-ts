@@ -1088,11 +1088,6 @@ export const checkSpecs = async (
             ) {
               releaseHeldOutput(held);
             }
-            const runtimeNote =
-              path === programPaths[0]
-                ? (await (await import("../compile")).getJsTlaRuntime()).note
-                : undefined;
-            if (runtimeNote !== undefined) console.error(runtimeNote);
             if (compiled?.callLimit !== undefined) {
               console.error(
                 `tla-ts starts at most ${compiled.callLimit} ${compiled.callLimit === 1 ? "call" : "calls"} of each function at once`,
