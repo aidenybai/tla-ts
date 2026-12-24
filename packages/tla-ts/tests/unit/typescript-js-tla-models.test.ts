@@ -7100,6 +7100,154 @@ export const small = () => count < 2;
     });
   });
 
+  describe("changes an entry through the variable that got or created it, natively, as Node does", () => {
+    const getSource = (body: string) => `
+      const groups = new Map<string, string[]>();
+      const table: Record<string, string[] | null> = { z: null };
+      const item = { id: "x" };
+      let count = 0;
+      let turns = 0;
+      const countGroups = () => groups.size;
+      const reject = (value: number) => {
+        if (value === 1) throw new Error("one");
+      };
+      export const step = (group: "x" | "y", name: "a" | "b") => {
+        if (turns >= 3) return;
+        turns += 1;
+        ${body}
+      };
+      export const isShort = () => [...groups.values()].every((names) => names.length <= 3);
+    `;
+    const checkAsNode = async (source: string) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("step(group, name) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    };
+
+    it.each([
+      [
+        "an if statement",
+        `let list = groups.get(group);
+        if (!list) {
+          list = [];
+          groups.set(group, list);
+        }
+        list.push(name);`,
+      ],
+      [
+        "an assignment within the set call",
+        `let list = groups.get(group);
+        if (list === undefined) groups.set(group, (list = []));
+        list.push(name);`,
+      ],
+      [
+        "a chained assignment",
+        `let list = table[group];
+        if (!list) list = table[group] = [];
+        list.push(name);`,
+      ],
+      ["a ??= assignment", "const list = (table[group] ??= []);\nlist.push(name);"],
+      [
+        "a set before the change",
+        "const list = groups.get(group) || [];\ngroups.set(group, list);\nlist.push(name);",
+      ],
+      [
+        "a set after the change",
+        `const list = groups.get(group) ?? [];
+        for (const other of ["c", name]) if (!list.includes(other)) list.push(other);
+        count = list.length;
+        groups.set(group, list);`,
+      ],
+    ])("with %s", async (_title, body) => {
+      await checkAsNode(getSource(body));
+    });
+
+    it.each([
+      [
+        "a function reads the entries before the set",
+        `const list = groups.get(group) ?? [];
+        count += countGroups();
+        list.push(name);
+        groups.set(group, list);`,
+      ],
+      [
+        "an error leaves before the set",
+        `try {
+          const list = groups.get(group) ?? [];
+          reject(count);
+          list.push(name);
+          groups.set(group, list);
+          count += 1;
+        } catch {
+          count += 2;
+        }`,
+      ],
+      [
+        "the step returns before the set",
+        `const list = groups.get(group) ?? [];
+        if (count === 0) {
+          count = 1;
+          return;
+        }
+        list.push(name);
+        groups.set(group, list);`,
+      ],
+      [
+        "the entry is replaced",
+        `let list = groups.get(group);
+        if (!list) {
+          list = [];
+          groups.set(group, list);
+        }
+        groups.set(group, ["new"]);
+        list.push(name);
+        count += list.length;`,
+      ],
+      [
+        "null isn't undefined",
+        `let list = table[group];
+        if (list === undefined) {
+          list = [];
+          table[group] = list;
+        }
+        if (list === null) count += 1;
+        else list.push(name);
+        if (count === 0) table["y"] = null;`,
+      ],
+    ])("where %s", async (_title, body) => {
+      await checkAsNode(getSource(body));
+    });
+
+    it("sets the entry at the key that the step leaves", async () => {
+      await checkAsNode(
+        getSource(`if (count > 0) return;
+        const list = groups.get(item.id) ?? [];
+        item.id = group;
+        list.push(name);
+        groups.set(item.id, list);
+        count += 1;`),
+      );
+    });
+
+    it("takes a step that only sets the entry again", async () => {
+      const source = `
+        const groups = new Map<string, string[]>();
+        export const step = (group: "x" | "y") => {
+          const list = groups.get(group) ?? [];
+          groups.set(group, list);
+        };
+      `;
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(["success", 5, 11]);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 5, 11]);
+    });
+  });
+
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
     const source = `
       const bits = (x: number, bit: number): number =>
