@@ -3648,6 +3648,122 @@ export const double = (value: 1 | 2): number => value * 2;
     });
   });
 
+  describe("places the error of an undeclared name as Node does", () => {
+    const SHAPES = [
+      "() => ({ size: missing })",
+      "() => ({ first: 1, size: missing.size })",
+      "() => ({ missing })",
+      "() => ({ [missing]: 1 })",
+      "() => ({ ...missing })",
+      "() => ({ first: 1, ...missing })",
+      "() => ({ outer: { size: missing } })",
+      "() => [...missing]",
+      "() => [1, ...missing]",
+      "() => `size ${missing}`",
+      "() => `${missing} size`",
+      "() => new (class { size = missing; })()",
+      "() => class { [missing]() {} }",
+      "() => (state.size = missing)",
+      "() => (state.size = missing(1))",
+      "() => (0, missing)",
+      "() => typeof missing.size",
+      "() => delete missing.size",
+      "() => missing.size",
+      "() => missing.size.first",
+      "() => missing[0]",
+      "() => missing + 1",
+      "() => missing || 1",
+      "() => missing || state || 1",
+      "() => (missing ?? 1)",
+      "() => ((missing) ? 1 : 2)",
+      "() => missing(1)",
+      "() => missing.read(1)",
+      "() => read(missing(1))",
+      "() => state.read(missing(1))",
+      "() => 1 + missing(1)",
+      "() => ({ size: missing(1) })",
+      "() => { const size = missing(1); }",
+      "() => { const { size } = missing; }",
+      "() => { const [size] = [missing]; }",
+      "() => { let size; size = missing; }",
+      "() => { let size; size = { missing }; }",
+      "() => { while (missing.size) {} }",
+      "() => { for (; missing + 1; ) {} }",
+      "() => { for (const size of missing.size) {} }",
+      "() => { for (const size in missing) {} }",
+      "() => { if (!missing) {} }",
+      "() => { return missing.size; }",
+      "() => { throw missing; }",
+      "(size = missing) => size",
+      "({ size = missing } = {}) => size",
+    ];
+    const getSource = (last: string) => `const state = { read: () => 1 };
+const read = () => 1;
+const shapes = [
+${SHAPES.map((shape) => `  ${shape},\n`).join("")}];
+const getPlace = (shape) => {
+  try {
+    shape();
+  } catch (error) {
+    const [message, frame] = error.stack.split("\\n");
+    return message + frame.replace(")", "").split(":").slice(-2).join(":");
+  }
+  return "no error";
+};
+const places = shapes.map((shape) => getPlace(shape)).join("\\n");
+${last}
+`;
+    const getPlaces = (directory: string) => {
+      writeFileSync(join(directory, "print.mjs"), getSource("console.log(places);"));
+      return runNode(directory, "print.mjs").stdout.trim().split("\n");
+    };
+    const getRun = (directory: string, places: readonly string[]) => {
+      writeFileSync(
+        join(directory, "places.mjs"),
+        getSource(
+          `if (places !== ${JSON.stringify(places.join("\n"))}) throw new Error("other places");`,
+        ),
+      );
+      return [
+        getExit(runNode(directory, "places.mjs")),
+        getExit(runCli(directory, ["places.mjs"])),
+      ];
+    };
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      const places = getPlaces(directory);
+      expect(places).toHaveLength(SHAPES.length);
+      expect(
+        places.filter((place) => !place.startsWith("ReferenceError: missing is not defined")),
+      ).toEqual([]);
+      const [node, cli] = getRun(directory, places);
+      expect(node[0]).toBe(0);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      const places = getPlaces(directory);
+      const [node, cli] = getRun(directory, [...places.slice(0, -1), `${places.at(-1)}0`]);
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["an object", "const tags = { size: missing };\n"],
+      ["a static field", "export class Box {\n  static size = missing.size;\n}\n"],
+      ["an arrow function", "const read = () => missing.size;\nread();\n"],
+      ["a loop's condition", "while (missing.size) {}\n"],
+    ])("prints the line of an uncaught one in %s", (_name, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "uncaught.mjs"), source);
+      const node = getExit(runNode(directory, "uncaught.mjs"));
+      expect(node[0]).toBe(1);
+      expect(getExit(runCli(directory, ["uncaught.mjs"]))).toEqual(node);
+    });
+  });
+
   it("collects coverage of a program's own operators within a small heap, as JS.tla's stay unexpanded", () => {
     const directory = copyFixtures("passing");
     cpSync(
