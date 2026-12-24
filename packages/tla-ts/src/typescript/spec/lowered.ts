@@ -187,6 +187,8 @@ const HEAP_OBJECT_CALLS = new Set([
   "setPrototypeOf",
 ]);
 
+const ELEMENT_METHODS = new Set(["at", "find", "findLast", "get", "pop", "shift"]);
+
 const PASSING_OPERATORS = new Set([
   SK.EqualsToken,
   SK.CommaToken,
@@ -307,13 +309,13 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     (ts.isIdentifier(node) && HEAP_NAMES.has(node.text) && !isThrown(node)) ||
     (forEachChild(node, isUsingHeap) ?? false);
   if (isUsingHeap(file)) return undefined;
+  const isCalled = (node: ts.Node) =>
+    ts.isCallExpression(node.parent) && node.parent.expression === node;
   const isReading = (node: ts.Node): boolean =>
     !ts.isTypeNode(node) &&
     ((ts.isIdentifier(node) &&
       (chosen.has(node.text) ||
-        functions.has(node.text) ||
-        (imported.has(node.text) &&
-          !(ts.isCallExpression(node.parent) && node.parent.expression === node)))) ||
+        ((functions.has(node.text) || imported.has(node.text)) && !isCalled(node)))) ||
     ts.isClassLike(node) ||
     (forEachChild(node, isReading) ?? false));
   const names = new Set(bindings.map((binding) => binding.name));
@@ -343,13 +345,37 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       primitives.add(binding.name);
     }
   }
-  const isReadingObject = (node: ts.Node): boolean =>
-    ts.isPropertyAccessExpression(node)
-      ? isReadingObject(node.expression)
-      : ts.isPropertyAssignment(node)
-        ? isReadingObject(node.initializer)
-        : (ts.isIdentifier(node) && names.has(node.text) && !primitives.has(node.text)) ||
-          (forEachChild(node, isReadingObject) ?? false);
+  const isSharing = (node: ts.Expression): boolean =>
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isElementAccessExpression(node) ||
+    ts.isSpreadElement(node)
+      ? isSharing(node.expression)
+      : ts.isConditionalExpression(node)
+        ? isSharing(node.whenTrue) || isSharing(node.whenFalse)
+        : ts.isBinaryExpression(node) && PASSING_OPERATORS.has(node.operatorToken.kind)
+          ? isSharing(node.left) || isSharing(node.right)
+          : ts.isPropertyAccessExpression(node)
+            ? node.name.text !== "length" &&
+              node.name.text !== "size" &&
+              isSharing(node.expression)
+            : ts.isArrayLiteralExpression(node)
+              ? node.elements.some(isSharing)
+              : ts.isObjectLiteralExpression(node)
+                ? node.properties.some((property) =>
+                    ts.isPropertyAssignment(property)
+                      ? isSharing(property.initializer)
+                      : ts.isShorthandPropertyAssignment(property)
+                        ? isSharing(property.name)
+                        : ts.isSpreadAssignment(property) && isSharing(property.expression),
+                  )
+                : ts.isCallExpression(node)
+                  ? ts.isPropertyAccessExpression(node.expression) &&
+                    ELEMENT_METHODS.has(node.expression.name.text) &&
+                    isSharing(node.expression.expression)
+                  : ts.isIdentifier(node) && names.has(node.text) && !primitives.has(node.text);
   const isReadingSymbol = (node: ts.Node): boolean =>
     (ts.isIdentifier(node) && node.text === "Symbol") ||
     (forEachChild(node, isReadingSymbol) ?? false);
@@ -389,12 +415,36 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
                     node.expression.expression.text === "Object" &&
                     HEAP_OBJECT_CALLS.has(node.expression.name.text)
                   : ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+  const made = new Set<ts.Node>();
+  const isMakingFunctions = (node: ts.Node): boolean => {
+    const body = ts.isIdentifier(node) && isCalled(node) ? bodies.get(node.text) : undefined;
+    if (body !== undefined && !made.has(body)) {
+      made.add(body);
+      if (isHoldingFunctions(body)) return true;
+    }
+    return forEachChild(node, isMakingFunctions) ?? false;
+  };
+  const isHoldingFunctions = (node: ts.Node): boolean =>
+    ts.isClassLike(node) ||
+    ((ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node)) &&
+      isHeldOnHeap(node)) ||
+    (ts.isReturnStatement(node) &&
+      node.expression !== undefined &&
+      isHeldOnHeap(node.expression)) ||
+    (ts.isVariableDeclaration(node) &&
+      node.initializer !== undefined &&
+      ts.isArrowFunction(node.initializer) &&
+      !ts.isBlock(node.initializer.body) &&
+      isHeldOnHeap(node.initializer.body)) ||
+    isMakingFunctions(node) ||
+    (forEachChild(node, isHoldingFunctions) ?? false);
   return bindings.some(
     (binding) =>
       binding.initializer !== undefined &&
       (isReading(binding.initializer) ||
-        isReadingObject(binding.initializer) ||
-        isHeldOnHeap(binding.initializer)),
+        isSharing(binding.initializer) ||
+        isHeldOnHeap(binding.initializer) ||
+        isMakingFunctions(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
     : bindings.map((binding) => binding.name);
