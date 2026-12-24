@@ -4400,10 +4400,7 @@ export const small = () => count < 2;
       ["reads it on one branch", "orders = addLarge(orders, users[orders].address!.city);"],
       ["changes the state", "record(users[orders].address!.city);"],
       ["reads another property", "orders = addTo({ orders, city: users[orders].address!.city });"],
-      [
-        "is a Math function",
-        "orders = Math.abs(orders + 1, users[orders].address!.city);",
-      ],
+      ["is a Math function", "orders = Math.abs(orders + 1, users[orders].address!.city);"],
     ])("where the function %s", async (_title, call) => {
       const source = `
         const users: { address?: { city: number } }[] = [{ address: { city: 7 } }, {}];
