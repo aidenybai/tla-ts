@@ -8034,6 +8034,28 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    ["[a |-> {<<1>>, 0}][1]", "Attempted to access record by a non-string argument: 1"],
+    ["<<{<<1>>, 0}>>[<<1>>]", "Attempted to access tuple at a non integral index: <<1>>"],
+    [
+      "[[a |-> {<<1>>, 0}] EXCEPT ![1] = 5]",
+      "Attempted to access record by a non-string argument: 1",
+    ],
+    [
+      '[<<{<<1>>, 0}>> EXCEPT !["a"] = 5]',
+      'Attempted to access tuple at a non integral index: "a"',
+    ],
+  ])(
+    "reports the bad argument of %s without sorting the set inside, as the message doesn't show the function",
+    async (value, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(`${UNEXPECTED_EXCEPTION}${message}`);
+    },
+  );
+
   const checkSetBound = (next: string, invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == ${invariant}\n====`,
