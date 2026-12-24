@@ -35,7 +35,7 @@ export interface Frame {
   focus: number;
 }
 
-const CUBE_SIDES: { normal: Place; right: Place; down: Place }[] = [
+export const CUBE_SIDES: { normal: Place; right: Place; down: Place }[] = [
   { normal: [0, 0, 1], right: [1, 0, 0], down: [0, 1, 0] },
   { normal: [0, 0, -1], right: [-1, 0, 0], down: [0, 1, 0] },
   { normal: [1, 0, 0], right: [0, 0, -1], down: [0, 1, 0] },
