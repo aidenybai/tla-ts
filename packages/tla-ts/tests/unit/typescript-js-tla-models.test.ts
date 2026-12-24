@@ -6871,6 +6871,71 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs patterns, rest parameters, Object.assign, in and split natively, as Node runs the same module", () => {
+    const SETTINGS = `
+      let settings = { volume: 1, theme: "light" };
+      let opened: Record<string, number> = {};
+      const step = ({ volume, theme }: { volume: number; theme: string }, by = 1) =>
+        theme === "light" ? volume + by : volume;
+      const total = (first: number, ...others: number[]) => others.reduce((sum, value) => sum + value, first);
+      export const raise = () => {
+        Object.assign(settings, { volume: total(step(settings), 1, 0) % 3 });
+      };
+      export const recolor = (theme: "light" | "dark") => {
+        settings = Object.assign({}, settings, { theme });
+      };
+      export const toggle = (name: "menu" | "toString") => {
+        if (Object.hasOwn(opened, name)) delete opened[name];
+        else opened[name] = "menu" in opened ? 2 : 1;
+      };
+      export const isBounded = () => settings.volume < 3 && Object.keys(opened).length <= 2;
+    `;
+    const PATH = `
+      let path = "a/b";
+      export const rotate = () => {
+        const [first, ...others] = path.split("/");
+        path = [...others, first].join("/");
+      };
+      export const spell = (text: "" | "abcabd" | "/a//b/") => {
+        path = \`\${text.split("").length}/\${text.split("/").join("-")}/\${text.split("ab").join("+")}\`;
+      };
+      export const isPath = () => path.split("/").length <= 3;
+    `;
+
+    it.each([
+      ["settings that a step assigns", SETTINGS, ["raise", "recolor(theme)", "toggle(name)"]],
+      ["a path that a step splits", PATH, ["rotate", "spell(text)"]],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("tells a split that keeps a part of its separator", async () => {
+      const result = await checkModel(PATH, "spec.ts", "native", [
+        "SubSeq(units, at + Len(separator) + 1, Len(units))",
+        "SubSeq(units, at + 2, Len(units))",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("tells an own property that another key gives", async () => {
+      const result = await checkModel(SETTINGS, "spec.ts", "native", [
+        "THEN Bool(k.value \\in DOMAIN o.vals)",
+        "THEN Bool(o.keys # <<>>)",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
     const source = `
       const bits = (x: number, bit: number): number =>

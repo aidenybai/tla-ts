@@ -153,6 +153,14 @@ LSpreadOwned(o, a) ==
 LSpread(o, a, replaced) ==
   IF a.type = "lobject" /\ \E i \in DOMAIN a.keys : a.keys[i] \notin replaced /\ IsLComposite(a.vals[a.keys[i]]) THEN LBail
   ELSE LSpreadOwned(o, a)
+\* Object.assign of one source, whose Set of __proto__ changes the prototype instead.
+LAssigned(o, a, isOwned) ==
+  IF a.type = "lobject" /\ N("__proto__") \in DOMAIN a.vals THEN LBail
+  ELSE IF isOwned THEN LSpreadOwned(o, a) ELSE LSpread(o, a, {})
+LHasOwn(o, k) == IF o.type = "lobject" /\ k.type = "string" THEN Bool(k.value \in DOMAIN o.vals) ELSE LBail
+LIn(o, k, inherited) ==
+  IF o.type = "lobject" /\ k.type = "string" /\ (k.value \in DOMAIN o.vals \/ k.value \notin inherited)
+  THEN LHasOwn(o, k) ELSE LBail
 LArray(list) == IF \E i \in DOMAIN list : list[i].type = "bail" THEN LBail ELSE [type |-> "larray", elems |-> list]
 \* The entries that a Map's iterator gives, each a new array of a key and its value.
 LPairs(v) == [i \in DOMAIN v.keys |-> LArray(<<v.keys[i], v.vals[i]>>)]
@@ -323,6 +331,14 @@ LMethod(c, m, args) ==
          ELSE [c |-> [c EXCEPT !.keys = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@)),
                                !.vals = SubSeq(@, 1, i - 1) \o SubSeq(@, i + 1, Len(@))], v |-> True]
     [] OTHER -> [c |-> LBail, v |-> LBail]
+RECURSIVE LSplitUnits(_, _)
+LSplitUnits(units, separator) ==
+  LET at == StringIndexOf(units, separator, 0) IN
+  IF at = -1 THEN <<Str(units)>>
+  ELSE <<Str(SubSeq(units, 1, at))>> \o LSplitUnits(SubSeq(units, at + Len(separator) + 1, Len(units)), separator)
+LSplit(v, separator) ==
+  IF v.type # "string" \/ separator.type # "string" THEN LBail
+  ELSE LArray(IF separator.value = <<>> THEN [i \in DOMAIN v.value |-> Str(<<v.value[i]>>)] ELSE LSplitUnits(v.value, separator.value))
 \* A callback's results on an array's elements and their indices, in order.
 LResults(elems, F(_, _)) == [i \in DOMAIN elems |-> F(elems[i], IntV(i - 1))]
 \* The index of the first result that bails or fails test, or 0, where the method that calls the
