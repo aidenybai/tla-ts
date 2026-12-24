@@ -1,12 +1,12 @@
-import qs from "qs";
+import queryString from "qs";
 
-let query = qs.parse("");
+let query = queryString.parse("");
 
 export const setFilter = (key: "a" | "b[c]" | "d[]", value: "1" | "x y" | "é&") => {
-  query = qs.parse(`${key}=${encodeURIComponent(value)}`);
+  query = queryString.parse(`${key}=${encodeURIComponent(value)}`);
 };
 
 export const isQueryKept = () => {
-  const text = qs.stringify(query);
-  return qs.stringify(qs.parse(text)) === text;
+  const text = queryString.stringify(query);
+  return queryString.stringify(queryString.parse(text)) === text;
 };

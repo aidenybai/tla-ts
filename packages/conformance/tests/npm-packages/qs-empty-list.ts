@@ -1,4 +1,4 @@
-import qs from "qs";
+import queryString from "qs";
 
 let tags = ["new"];
 
@@ -6,4 +6,5 @@ export const removeTag = () => {
   tags = [];
 };
 
-export const isListKept = () => Array.isArray(qs.parse(qs.stringify({ tags })).tags);
+export const isListKept = () =>
+  Array.isArray(queryString.parse(queryString.stringify({ tags })).tags);
