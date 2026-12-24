@@ -1,7 +1,10 @@
 import ts from "@typescript/typescript6";
 import { isProcessDeclared, isProcessExit } from "../common-js";
-import { hasModifier } from "../context";
+import { findTimerValue, hasModifier, hasTopLevelAwait } from "../context";
+import { parseFile } from "../program";
+import type { ProgramSystem } from "../system";
 import { foldNames } from "./library";
+import { createModuleResolver, resolveTypedModule } from "./resolve";
 
 const SK = ts.SyntaxKind;
 const NF = ts.NodeFlags;
@@ -205,8 +208,367 @@ export const getExitCondition = (statement: ts.Statement) => {
   return isProcessExit(body) ? statement.expression : undefined;
 };
 
-export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
+export type PureConstantValue =
+  | { kind: "string"; value: string }
+  | { kind: "number"; value: number }
+  | { kind: "boolean"; value: boolean }
+  | { kind: "null" }
+  | { kind: "undefined" };
+
+export type PureFunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+
+export interface PureImportedModule {
+  id: string;
+  functions: ReadonlyMap<string, PureFunctionNode>;
+  constants: ReadonlyMap<string, PureConstantValue>;
+  exports: ReadonlyMap<string, { kind: "function" | "constant"; localName: string }>;
+  imports: ReadonlyMap<string, { module: PureImportedModule; exportName: string }>;
+}
+
+export interface PureImportGraph {
+  entryImports: ReadonlyMap<string, { module: PureImportedModule; exportName: string }>;
+}
+
+const IMPURE_MODULE_GLOBALS = new Set([
+  "globalThis",
+  "window",
+  "self",
+  "global",
+  "process",
+  "console",
+  "Reflect",
+  "Proxy",
+  "eval",
+  "Date",
+  "performance",
+  "Function",
+]);
+
+const isUsingHeapAst = (node: ts.Node): boolean =>
+  node.kind === SK.AsyncKeyword ||
+  ts.isCatchClause(node) ||
+  ts.isRegularExpressionLiteral(node) ||
+  (ts.isIdentifier(node) && HEAP_NAMES.has(node.text)) ||
+  (forEachChild(node, isUsingHeapAst) ?? false);
+
+const isReadingImpureModuleGlobal = (node: ts.Node): boolean =>
+  (ts.isIdentifier(node) && IMPURE_MODULE_GLOBALS.has(node.text)) ||
+  (ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "Math" &&
+    ts.isIdentifier(node.name) &&
+    node.name.text === "random") ||
+  (ts.isMetaProperty(node) && node.keywordToken === SK.ImportKeyword) ||
+  (forEachChild(node, isReadingImpureModuleGlobal) ?? false);
+
+const isMutatingPrototypeAtInit = (node: ts.Node): boolean =>
+  (ts.isIdentifier(node) &&
+    (node.text === "prototype" || node.text === "__proto__" || node.text === "Reflect")) ||
+  (ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "Object" &&
+    ts.isIdentifier(node.name) &&
+    (node.name.text === "assign" ||
+      node.name.text === "setPrototypeOf" ||
+      node.name.text === "defineProperty" ||
+      node.name.text === "defineProperties")) ||
+  (forEachChild(node, isMutatingPrototypeAtInit) ?? false);
+
+const evalPureConstant = (
+  node: ts.Expression,
+  constants: ReadonlyMap<string, PureConstantValue>,
+): PureConstantValue | undefined => {
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+  ) {
+    return evalPureConstant(node.expression, constants);
+  }
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    return { kind: "string", value: node.text };
+  }
+  if (ts.isNumericLiteral(node)) {
+    return { kind: "number", value: Number(node.text) };
+  }
+  if (
+    ts.isPrefixUnaryExpression(node) &&
+    (node.operator === SK.MinusToken || node.operator === SK.PlusToken)
+  ) {
+    const inner = evalPureConstant(node.operand, constants);
+    if (inner?.kind === "number") {
+      return {
+        kind: "number",
+        value: node.operator === SK.MinusToken ? -inner.value : inner.value,
+      };
+    }
+    return undefined;
+  }
+  if (node.kind === SK.TrueKeyword) return { kind: "boolean", value: true };
+  if (node.kind === SK.FalseKeyword) return { kind: "boolean", value: false };
+  if (node.kind === SK.NullKeyword) return { kind: "null" };
+  if (ts.isIdentifier(node)) {
+    if (node.text === "undefined") return { kind: "undefined" };
+    return constants.get(node.text);
+  }
+  return undefined;
+};
+
+export const resolvePureImportedModules = (
+  entryFile: ts.SourceFile,
+  entryFileName: string,
+  system: ProgramSystem,
+): PureImportGraph | undefined => {
+  const loaded = new Map<string, PureImportedModule | undefined>();
+  const visiting = new Set<string>();
+  let nextId = 0;
+
+  const isPureFuncExpr = (
+    node: ts.Expression | undefined,
+  ): node is ts.ArrowFunction | ts.FunctionExpression =>
+    node !== undefined &&
+    (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+    node.asteriskToken === undefined &&
+    !hasModifier(node, SK.AsyncKeyword);
+
+  const loadModule = (resolvedPath: string): PureImportedModule | undefined => {
+    if (loaded.has(resolvedPath)) return loaded.get(resolvedPath);
+    if (visiting.has(resolvedPath)) return undefined;
+    if (resolvedPath.includes("/node_modules/") || resolvedPath.startsWith("node:")) {
+      return undefined;
+    }
+    const content = system.readFile(resolvedPath);
+    if (content === undefined) return undefined;
+    visiting.add(resolvedPath);
+    const modFile = parseFile(resolvedPath, content);
+    if (
+      isUsingHeapAst(modFile) ||
+      isReadingImpureModuleGlobal(modFile) ||
+      hasTopLevelAwait(modFile) ||
+      findTimerValue(modFile) !== undefined
+    ) {
+      visiting.delete(resolvedPath);
+      loaded.set(resolvedPath, undefined);
+      return undefined;
+    }
+    const resolveModule = createModuleResolver(resolvedPath, system);
+    const functions = new Map<string, PureFunctionNode>();
+    const constants = new Map<string, PureConstantValue>();
+    const exports = new Map<string, { kind: "function" | "constant"; localName: string }>();
+    const imports = new Map<string, { module: PureImportedModule; exportName: string }>();
+    const pendingExports: { localName: string; exportName: string }[] = [];
+
+    for (const statement of modFile.statements) {
+      if (
+        ts.isTypeAliasDeclaration(statement) ||
+        ts.isInterfaceDeclaration(statement) ||
+        ts.isEmptyStatement(statement)
+      ) {
+        continue;
+      }
+      if (ts.isImportDeclaration(statement)) {
+        if (statement.importClause?.isTypeOnly === true) continue;
+        if (
+          !ts.isStringLiteral(statement.moduleSpecifier) ||
+          statement.importClause === undefined ||
+          statement.importClause.name !== undefined ||
+          statement.importClause.namedBindings === undefined ||
+          !ts.isNamedImports(statement.importClause.namedBindings)
+        ) {
+          visiting.delete(resolvedPath);
+          loaded.set(resolvedPath, undefined);
+          return undefined;
+        }
+        const elements = statement.importClause.namedBindings.elements.filter(
+          (el) => !el.isTypeOnly,
+        );
+        let targetPath: string | undefined;
+        try {
+          targetPath = resolveTypedModule(
+            resolveModule,
+            statement.moduleSpecifier,
+            false,
+            resolvedPath,
+            system,
+          );
+        } catch {
+          targetPath = undefined;
+        }
+        if (targetPath === undefined) {
+          visiting.delete(resolvedPath);
+          loaded.set(resolvedPath, undefined);
+          return undefined;
+        }
+        const target = loadModule(targetPath);
+        if (target === undefined) {
+          visiting.delete(resolvedPath);
+          loaded.set(resolvedPath, undefined);
+          return undefined;
+        }
+        for (const el of elements) {
+          const exportName = el.propertyName?.text ?? el.name.text;
+          if (!target.exports.has(exportName)) {
+            visiting.delete(resolvedPath);
+            loaded.set(resolvedPath, undefined);
+            return undefined;
+          }
+          imports.set(el.name.text, { module: target, exportName });
+        }
+        continue;
+      }
+      if (ts.isExportDeclaration(statement)) {
+        if (statement.isTypeOnly) continue;
+        if (
+          statement.moduleSpecifier === undefined &&
+          statement.exportClause !== undefined &&
+          ts.isNamedExports(statement.exportClause)
+        ) {
+          for (const el of statement.exportClause.elements) {
+            if (el.isTypeOnly) continue;
+            pendingExports.push({
+              localName: el.propertyName?.text ?? el.name.text,
+              exportName: el.name.text,
+            });
+          }
+          continue;
+        }
+        visiting.delete(resolvedPath);
+        loaded.set(resolvedPath, undefined);
+        return undefined;
+      }
+      if (ts.isFunctionDeclaration(statement)) {
+        if (
+          statement.name === undefined ||
+          statement.body === undefined ||
+          statement.asteriskToken !== undefined ||
+          hasModifier(statement, SK.AsyncKeyword) ||
+          hasModifier(statement, SK.DeclareKeyword) ||
+          hasModifier(statement, SK.DefaultKeyword)
+        ) {
+          visiting.delete(resolvedPath);
+          loaded.set(resolvedPath, undefined);
+          return undefined;
+        }
+        const name = statement.name.text;
+        functions.set(name, statement);
+        if (hasModifier(statement, SK.ExportKeyword)) {
+          exports.set(name, { kind: "function", localName: name });
+        }
+        continue;
+      }
+      if (
+        ts.isVariableStatement(statement) &&
+        (statement.declarationList.flags & NF.Const) !== 0 &&
+        !hasModifier(statement, SK.DeclareKeyword)
+      ) {
+        const isExported = hasModifier(statement, SK.ExportKeyword);
+        for (const decl of statement.declarationList.declarations) {
+          if (!ts.isIdentifier(decl.name) || decl.initializer === undefined) {
+            visiting.delete(resolvedPath);
+            loaded.set(resolvedPath, undefined);
+            return undefined;
+          }
+          const name = decl.name.text;
+          if (isPureFuncExpr(decl.initializer)) {
+            functions.set(name, decl.initializer);
+            if (isExported) exports.set(name, { kind: "function", localName: name });
+          } else {
+            const constant = evalPureConstant(decl.initializer, constants);
+            if (constant === undefined) {
+              visiting.delete(resolvedPath);
+              loaded.set(resolvedPath, undefined);
+              return undefined;
+            }
+            constants.set(name, constant);
+            if (isExported) exports.set(name, { kind: "constant", localName: name });
+          }
+        }
+        continue;
+      }
+      visiting.delete(resolvedPath);
+      loaded.set(resolvedPath, undefined);
+      return undefined;
+    }
+
+    for (const pending of pendingExports) {
+      if (functions.has(pending.localName)) {
+        exports.set(pending.exportName, { kind: "function", localName: pending.localName });
+      } else if (constants.has(pending.localName)) {
+        exports.set(pending.exportName, { kind: "constant", localName: pending.localName });
+      } else {
+        visiting.delete(resolvedPath);
+        loaded.set(resolvedPath, undefined);
+        return undefined;
+      }
+    }
+
+    visiting.delete(resolvedPath);
+    nextId += 1;
+    const mod: PureImportedModule = {
+      id: `m${nextId}`,
+      functions,
+      constants,
+      exports,
+      imports,
+    };
+    loaded.set(resolvedPath, mod);
+    return mod;
+  };
+
+  const entryResolve = createModuleResolver(entryFileName, system);
+  const entryImports = new Map<string, { module: PureImportedModule; exportName: string }>();
+  for (const statement of entryFile.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly === true) continue;
+    if (
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.importClause === undefined ||
+      statement.importClause.name !== undefined ||
+      statement.importClause.namedBindings === undefined ||
+      !ts.isNamedImports(statement.importClause.namedBindings)
+    ) {
+      return undefined;
+    }
+    const elements = statement.importClause.namedBindings.elements.filter((el) => !el.isTypeOnly);
+    let targetPath: string | undefined;
+    try {
+      targetPath = resolveTypedModule(
+        entryResolve,
+        statement.moduleSpecifier,
+        false,
+        entryFileName,
+        system,
+      );
+    } catch {
+      targetPath = undefined;
+    }
+    if (targetPath === undefined) return undefined;
+    const target = loadModule(targetPath);
+    if (target === undefined) return undefined;
+    for (const el of elements) {
+      const exportName = el.propertyName?.text ?? el.name.text;
+      if (!target.exports.has(exportName)) return undefined;
+      entryImports.set(el.name.text, { module: target, exportName });
+    }
+  }
+  return { entryImports };
+};
+
+export const getLoweredBindings = (
+  file: ts.SourceFile,
+  chosen: ReadonlySet<string>,
+  pureImports?: PureImportGraph,
+) => {
   const functions = new Set<string>();
+  const importedPrimitives = new Set<string>();
+  if (pureImports !== undefined) {
+    for (const [localName, target] of pureImports.entryImports) {
+      const exp = target.module.exports.get(target.exportName);
+      if (exp?.kind === "function") functions.add(localName);
+      else if (exp?.kind === "constant") importedPrimitives.add(localName);
+    }
+  }
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
   const isFunction = (node: ts.Expression | undefined) =>
     node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
@@ -250,6 +612,10 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       continue;
     }
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
+    if (ts.isImportDeclaration(statement)) {
+      if (statement.importClause?.isTypeOnly === true || pureImports !== undefined) continue;
+      return undefined;
+    }
     const condition = isExiting ? getExitCondition(statement) : undefined;
     if (condition !== undefined && !isReadingUndeclared(condition)) {
       isGuarded = true;
@@ -289,7 +655,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     ts.isClassLike(node) ||
     (forEachChild(node, isReading) ?? false);
   const names = new Set(bindings.map((binding) => binding.name));
-  const primitives = new Set<string>();
+  const primitives = new Set<string>(importedPrimitives);
   const isPrimitive = (node: ts.Expression): boolean =>
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
@@ -366,7 +732,8 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       binding.initializer !== undefined &&
       (isReading(binding.initializer) ||
         isReadingObject(binding.initializer) ||
-        isHeldOnHeap(binding.initializer)),
+        isHeldOnHeap(binding.initializer) ||
+        isMutatingPrototypeAtInit(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
     : bindings.map((binding) => binding.name);

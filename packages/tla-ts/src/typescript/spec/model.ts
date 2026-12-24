@@ -14,7 +14,12 @@ import {
 } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
-import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
+import {
+  getExitCondition,
+  getLoweredBindings,
+  LOWERED_DEFINITIONS,
+  resolvePureImportedModules,
+} from "./lowered";
 import { getClockRuns } from "./clock";
 import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
@@ -669,15 +674,25 @@ const filterStaticBlocks = (
   );
 };
 
-const getLoweredSteps = (names: string[], loweredText = LOWERED_DEFINITIONS) => {
+const getLoweredSteps = (names: string[], loweredText = LOWERED_DEFINITIONS, isModule = false) => {
   const reset = (environment: string) =>
     `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
+  const envSteps = isModule
+    ? [
+        "ModelRawEnv == ModuleAt(ModelRun, ModelRun.moduleIds[<<ModelRun.realmId, HostEntryFile>>]).env",
+        `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelRawEnv, ${reset("E(ModelRun, ModelRawEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
+        "ModelEnv == ModuleAt(ModelBase, ModelBase.moduleIds[<<ModelBase.realmId, HostEntryFile>>]).env",
+        `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ModelRawEnv).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+      ]
+    : [
+        "ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec",
+        `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
+        `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+      ];
   return [
     loweredText,
     "ModelRun == ApplyTo(ModelStart, InitialState)",
-    "ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec",
-    `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
-    `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    ...envSteps,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN [v${names.length}.s EXCEPT !.envs = HeapSet(@, ModelEnv, [E(v${names.length}.s, ModelEnv) EXCEPT ${names.map((name, index) => `!.b[${getUnitsOf(name)}].value = v${index + 1}.v`).join(", ")}])]`,
     `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnitsOf(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     "StepEnd(s) == LowerModel(s)",
@@ -2107,8 +2122,34 @@ const planModel = (
   );
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
+  const isPureLowerableModule =
+    isModule &&
+    !file.statements.some(
+      (statement) =>
+        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
+        (ts.isExportDeclaration(statement) &&
+          statement.moduleSpecifier !== undefined &&
+          !statement.isTypeOnly),
+    ) &&
+    !hasTopLevelAwait(file) &&
+    findTimerValue(file) === undefined &&
+    !hostGlobals.some((name) => name !== "process" && identifiers.has(name)) &&
+    !isReadingImportMeta(file) &&
+    today.imported.size === 0 &&
+    ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
+  const pureImports =
+    isPureLowerableModule &&
+    !isCommonJs &&
+    options.isLowerable !== false &&
+    options.isService !== true &&
+    !isRenamed &&
+    !isDriven &&
+    today.prevConstBindings.length === 0
+      ? resolvePureImportedModules(file, fileName, system)
+      : undefined;
   const lowered =
-    isModule ||
+    (isModule && pureImports === undefined) ||
     isCommonJs ||
     options.isLowerable === false ||
     options.isService === true ||
@@ -2116,7 +2157,7 @@ const planModel = (
     isDriven ||
     today.prevConstBindings.length > 0
       ? undefined
-      : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
+      : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)), pureImports);
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
     const condition = getExitCondition(statement);
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
@@ -2198,7 +2239,9 @@ const planModel = (
   const useViewSymmetry = canUseViewSymmetry && symmetric.length > 0;
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
-    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered);
+    lowered === undefined || useTlcSymmetry
+      ? undefined
+      : getNativeFunctions(file, lowered, pureImports);
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
     return definitions.has(term)
@@ -3368,7 +3411,7 @@ const planModel = (
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, "").slice(1),
+            ...getLoweredSteps(lowered, "", isModule).slice(1),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ];
@@ -3400,7 +3443,7 @@ const planModel = (
         ? loweredTail
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, filteredLowered),
+            ...getLoweredSteps(lowered, filteredLowered, isModule),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),
