@@ -447,7 +447,7 @@ const COMBINATORICS_OPERATORS: Builtin[] = [
     defineOperator("choose", 2, (args) => {
       const size = getNatural(args, 0, "first", "choose");
       const chosen = getNatural(args, 1, "second", "choose");
-      // Deviation from TLC: its table index overflows for a size of 65536 or more, and choose fails with an ArrayIndexOutOfBoundsException.
+      // Deviation from TLC: its table index overflows from a size of 46345, and choose fails with an ArrayIndexOutOfBoundsException.
       const factors = Math.min(chosen, size - chosen);
       if (factors < 0) return 0;
       let result = 1;
