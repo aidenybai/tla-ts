@@ -6572,6 +6572,14 @@ export const grow = (size: number) => add(size, STEP);
       expect(result.code).toContain("ModelRawEnv");
     });
 
+    it("lowers a model whose host adds process, though the host changes the global object", async () => {
+      write("exiting.ts", "export const grow = (size: number) => size + 1;\n");
+      const text = `${source("exiting.ts")}export const end = () => {\n  if (size === 4) process.exit(0);\n};\n`;
+      const result = await checkModel(text, write("exiting-model.ts", text), "native");
+      expectCounts(result).toEqual(["success", 5, 6]);
+      expect(result.code).toContain("ModelRawEnv");
+    });
+
     const plain = "export function grow(size: number) {\n  return size + 1;\n}\n";
     it.each([
       ["assigns the function", `${plain}grow = (size) => size + 3;\n`],
