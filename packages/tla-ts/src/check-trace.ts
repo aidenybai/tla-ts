@@ -423,24 +423,26 @@ export const createTraceBuilder = (context: TraceContext) => {
       isUnconstrainedAtRuntime &&
       known > 0 &&
       traceOptions.incomplete === undefined;
+    const toKnownStep = (
+      position: number,
+      action: SpecAction,
+    ): ReturnType<typeof findPositionAction> => ({
+      result: { action, state: steps[position].state, isMissed: false, error: undefined },
+      lines: [],
+    });
     const findTraceAction = (position: number) => {
+      const taken =
+        options.isTakenStepTraced && context.parents[path[position]] === path[position - 1]
+          ? context.stepActions[path[position]]
+          : undefined;
+      if (taken !== undefined) return toKnownStep(position, taken);
       if (canSkipActionSearch && position > 0 && steps[position].action !== "Stuttering") {
         if (position < last) {
           const resolved = resolvePureStepAction(
             context.stepActions[path[position]],
             steps[position].action,
           );
-          if (resolved !== undefined) {
-            return {
-              result: {
-                action: resolved,
-                state: steps[position].state,
-                isMissed: false,
-                error: undefined as TlaEvaluationError | undefined,
-              },
-              lines: [] as OutputLine[],
-            };
-          }
+          if (resolved !== undefined) return toKnownStep(position, resolved);
         } else if (
           position === last &&
           known === 2 &&
@@ -449,15 +451,7 @@ export const createTraceBuilder = (context: TraceContext) => {
         ) {
           const resolved = resolvePureStepAction(traceOptions.specAction, steps[last].action);
           if (resolved !== undefined && isLastStateFingerprintClean()) {
-            return {
-              result: {
-                action: resolved,
-                state: steps[last].state,
-                isMissed: false,
-                error: undefined as TlaEvaluationError | undefined,
-              },
-              lines: [] as OutputLine[],
-            };
+            return toKnownStep(position, resolved);
           }
         }
       }
