@@ -604,9 +604,9 @@ NodeZstdInit(s, this, a, IsRight(_, _)) ==
       size == Arg(a, 2)
       dictionary == IF Arg(a, 5) = Undefined THEN <<>> ELSE NodeOctets(s, a[5], NodeRaw)
       zlib == Slots(s, this).zlib
-      s1 == SetSlots(s, this, [zlib |-> [zlib EXCEPT !.params = params, !.dictionary = dictionary, !.pledged = IF size = Undefined THEN Absent ELSE size.value, !.rejects = Arg(a, 6) = True], result |-> a[3], told |-> a[4]])
+      s1 == SetSlots(s, this, [zlib |-> [zlib EXCEPT !.params = params, !.dictionary = dictionary, !.pledged = IF size = Undefined THEN Absent ELSE NumAbs(size.value), !.rejects = Arg(a, 6) = True], result |-> a[3], told |-> a[4]])
       Fail(text, code) == NodeThrow(NodeZlibFail(s1, this, [text |-> text, code |-> code, number |-> 0 - 1]), "Error", N("ERR_ZLIB_INITIALIZATION_FAILED"), text)
-      isSafe == LET top == StrToNum(N("9007199254740991")) IN size.value = MathFloor(size.value) /\ ~NumLess(top, NumAbs(size.value))
+      isSafe == size.value = MathFloor(size.value) /\ NumLess(NumAbs(size.value), StrToNum(N("9007199254740992")))
   IN IF size # Undefined /\ ~IsNumber(size) THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("pledgedSrcSize must be a number"))
      ELSE IF size # Undefined /\ ~isSafe THEN NodeThrow(s, "RangeError", N("ERR_OUT_OF_RANGE"), N("pledgedSrcSize must be a safe integer"))
      ELSE IF size # Undefined /\ NumLess(size.value, PosZero) THEN NodeThrow(s, "RangeError", N("ERR_OUT_OF_RANGE"), N("pledgedSrcSize must be non-negative"))
