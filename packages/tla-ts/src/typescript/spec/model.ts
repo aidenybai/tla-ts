@@ -3100,7 +3100,7 @@ const planModel = (
     `Init == ${variable} \\in InitialSet${idleInit}`,
   ];
   const initialSteps = [
-    `InitialEnd(s) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {StepEnd(s)}`,
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {StepEnd(s)}`,
     `InitialChoice(a) ==\n  LET s0 == a[1]${choose
       .map(
         (choice, index) =>
@@ -3110,7 +3110,7 @@ const planModel = (
       choose.length === 0
         ? "\n      runs == ModelLoads(s0)"
         : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      runs == ModelLoads(g.s)`
-    }\n  IN UNION {ApplyTo(InitialEnd, s) : s \\in runs}`,
+    }\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
     ...initialSet,
   ];
