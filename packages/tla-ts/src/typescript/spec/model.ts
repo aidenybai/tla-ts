@@ -2329,22 +2329,24 @@ const planModel = (
     );
     return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
   };
-  const getNativeOperator = (name: string) => {
+  const getNativeName = (name: string) => {
     const method = today.methods.get(bindings.get(name) ?? "");
-    if (method === undefined) return native?.getOperator(name);
-    const methodName = loweredInstance?.methods.get(method.name);
-    return methodName === undefined ? undefined : native?.getOperator(methodName);
+    return method === undefined ? name : loweredInstance?.methods.get(method.name);
   };
   const getNativeCall = (
     name: string,
     model: string,
     values: (index: number) => string,
     argumentsOf = name,
+    isStep = false,
   ) => {
+    const nativeName = getNativeName(name);
     const operator =
-      hasRest(argumentsOf) || today.callSites.has(argumentsOf)
+      hasRest(argumentsOf) || today.callSites.has(argumentsOf) || nativeName === undefined
         ? undefined
-        : getNativeOperator(name);
+        : isStep
+          ? native?.getStepOperator(nativeName)
+          : native?.getOperator(nativeName);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
       const guard = guardChoices.get(argumentsOf)?.get(index);
@@ -2512,7 +2514,7 @@ const planModel = (
       );
       continue;
     }
-    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`);
+    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`, action, true);
     const run =
       nativeCall === undefined
         ? step
