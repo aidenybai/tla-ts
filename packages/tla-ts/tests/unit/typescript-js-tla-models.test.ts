@@ -206,6 +206,11 @@ const ready = new Promise((resolve) => {
 });
 beforeAll(() => ready);
 
+const died = new Promise<never>((_resolve, reject) => {
+  worker.on("error", reject);
+});
+died.catch(() => {});
+
 const checkModel = (
   source: string,
   fileName = "spec.ts",
@@ -222,19 +227,22 @@ const checkModel = (
   isStrict = true,
   calls?: number,
 ) =>
-  new Promise<ModelResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      source,
-      fileName,
-      mode,
-      mutation,
-      operators,
-      isStrict,
-      calls,
-    });
-    pending.push(resolve);
-  });
+  Promise.race([
+    died,
+    new Promise<ModelResult>((resolve) => {
+      worker.postMessage({
+        id: pending.length,
+        source,
+        fileName,
+        mode,
+        mutation,
+        operators,
+        isStrict,
+        calls,
+      });
+      pending.push(resolve);
+    }),
+  ]);
 
 const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
 
@@ -5559,7 +5567,7 @@ export const small = () => count < 2;
       expect(explored.error).toBeUndefined();
       const stopped = await checkModel(shared);
       expect(stopped.message).toContain("an object that two places hold");
-      expectCounts(await checkModel(shared, "spec.ts", "raw")).toEqual([
+      expectCounts(await checkModel(shared, "spec.ts", "compared")).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
