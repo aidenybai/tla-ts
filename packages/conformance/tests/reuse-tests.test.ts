@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { getTestedMerge, isSameMerge } from "../../../scripts/reuse-tests";
+import {
+  getTestedMerge,
+  hasFullConformance,
+  hasPackageChecks,
+  isSameMerge,
+} from "../../../scripts/reuse-tests";
 
 describe("unit tests on a pull request", () => {
   const merge = "665778f161f4b78c62961929aee0c8a6660fe3e4";
@@ -51,5 +56,71 @@ describe("unit tests on a pull request", () => {
   it("runs tests again if a passing job ran a different command", () => {
     expect(getTestedMerge(jobs, [plan, first, second, `${cli} -t exports`])).toBeUndefined();
     expect(getTestedMerge(jobs, [plan, first, second, "test cli"])).toBeUndefined();
+  });
+});
+
+describe("package checks on a pull request", () => {
+  const steps = [
+    "build, typecheck and lint\tRun pnpm install --frozen-lockfile",
+    "build, typecheck and lint\tRun ./.github/actions/build",
+    "build, typecheck and lint\tRun pnpm run publint",
+    "build, typecheck and lint\tRun pnpm run typecheck",
+    "build, typecheck and lint\tRun pnpm run check",
+  ];
+
+  it("accepts all package checks even when there are no unit tests to run", () => {
+    const merge = "24a77a0b76fc52ee09f13ba5f97b338d2dfe53fb";
+    expect(hasPackageChecks(steps)).toBe(true);
+    expect(getTestedMerge([], [...steps, `Plan checks for ${merge}`])).toBe(merge);
+  });
+
+  it("requires all planned checks when the parent has no passing push", () => {
+    const merge = "dd535ff901c47a4103018acae4af1132395db5ca";
+    const jobs = [{ task: "test cli", command: "pnpm test" }];
+    const successes = [
+      `Plan checks for ${merge}`,
+      "test cli\tRun pnpm test",
+      "conformance 0/2\tRun full conformance",
+      "conformance 1/2\tRun full conformance",
+      ...steps,
+    ];
+    expect(getTestedMerge(jobs, successes, [0, 1])).toBe(merge);
+    expect(getTestedMerge([], successes, [0, 1])).toBeUndefined();
+    expect(getTestedMerge(jobs, successes, [])).toBeUndefined();
+    for (const step of successes) {
+      const partial = successes.filter((name) => name !== step);
+      expect(getTestedMerge(jobs, partial, [0, 1])).toBeUndefined();
+    }
+  });
+
+  it("requires each command in the package job", () => {
+    for (const step of steps) {
+      const partial = steps.filter((name) => name !== step);
+      expect(hasPackageChecks(partial)).toBe(false);
+      expect(
+        hasPackageChecks([...partial, step.replace("build, typecheck and lint", "test")]),
+      ).toBe(false);
+    }
+  });
+});
+
+describe("conformance reports on a pull request", () => {
+  const first = "conformance 0/2\tRun full conformance";
+  const second = "conformance 1/2\tRun full conformance";
+
+  it("accepts all shards of a full run", () => {
+    expect(hasFullConformance([0, 1], [second, first])).toBe(true);
+  });
+
+  it("rejects missing shards and a different shard count", () => {
+    expect(hasFullConformance([0, 1], [first, first])).toBe(false);
+    expect(hasFullConformance([0], [first, second])).toBe(false);
+    expect(hasFullConformance([], [])).toBe(false);
+  });
+
+  it("rejects a filtered run with the same job names", () => {
+    expect(hasFullConformance([0, 1], [first, "conformance 1/2\tRun filtered conformance"])).toBe(
+      false,
+    );
   });
 });

@@ -573,13 +573,14 @@ export const fromTla = (value: Value): NativeValue => {
 };
 
 export const descriptorFromTla = (record: Value): NDesc => {
+  const isFn = typeof record === "object" && record.kind === "Function";
+  if (isFn) {
+    const cached = registers.nativeHeap.descriptorCache.get(record);
+    if (cached !== undefined) return cached;
+  }
   const constants = registers.constants;
   let descriptor: NDesc;
-  if (
-    typeof record === "object" &&
-    record.kind === "Function" &&
-    record.shape === constants.makeDescriptor.shape
-  ) {
+  if (isFn && record.shape === constants.makeDescriptor.shape) {
     const range = record.range;
     const rawVal = range[constants.descriptorSlotValue];
     const rawWritable = range[constants.descriptorSlotWritable];
@@ -590,31 +591,58 @@ export const descriptorFromTla = (record: Value): NDesc => {
     const absent = constants.absent;
     const trueVal = constants.trueValue;
     const falseVal = constants.falseValue;
+    const typedShape = constants.makeTyped.shape;
+    const typedSlotType = constants.typedSlotType;
+    const typedSlotValue = constants.typedSlotValue;
+    let writable: NativeValue;
+    if (rawWritable === trueVal) writable = true;
+    else if (rawWritable === falseVal) writable = false;
+    else if (rawWritable === absent) writable = ABSENT;
+    else if (
+      typeof rawWritable === "object" &&
+      rawWritable.kind === "Function" &&
+      rawWritable.shape === typedShape &&
+      rawWritable.range[typedSlotType] === "boolean"
+    ) {
+      writable = rawWritable.range[typedSlotValue] === true;
+    } else {
+      writable = fromTla(rawWritable);
+    }
+    let enumerable: NativeValue;
+    if (rawEnumerable === trueVal) enumerable = true;
+    else if (rawEnumerable === falseVal) enumerable = false;
+    else if (rawEnumerable === absent) enumerable = ABSENT;
+    else if (
+      typeof rawEnumerable === "object" &&
+      rawEnumerable.kind === "Function" &&
+      rawEnumerable.shape === typedShape &&
+      rawEnumerable.range[typedSlotType] === "boolean"
+    ) {
+      enumerable = rawEnumerable.range[typedSlotValue] === true;
+    } else {
+      enumerable = fromTla(rawEnumerable);
+    }
+    let configurable: NativeValue;
+    if (rawConfigurable === trueVal) configurable = true;
+    else if (rawConfigurable === falseVal) configurable = false;
+    else if (rawConfigurable === absent) configurable = ABSENT;
+    else if (
+      typeof rawConfigurable === "object" &&
+      rawConfigurable.kind === "Function" &&
+      rawConfigurable.shape === typedShape &&
+      rawConfigurable.range[typedSlotType] === "boolean"
+    ) {
+      configurable = rawConfigurable.range[typedSlotValue] === true;
+    } else {
+      configurable = fromTla(rawConfigurable);
+    }
     descriptor = new NDesc(
       rawVal === absent ? ABSENT : fromTla(rawVal),
-      rawWritable === trueVal
-        ? true
-        : rawWritable === falseVal
-          ? false
-          : rawWritable === absent
-            ? ABSENT
-            : fromTla(rawWritable),
+      writable,
       rawGet === absent ? ABSENT : fromTla(rawGet),
       rawSet === absent ? ABSENT : fromTla(rawSet),
-      rawEnumerable === trueVal
-        ? true
-        : rawEnumerable === falseVal
-          ? false
-          : rawEnumerable === absent
-            ? ABSENT
-            : fromTla(rawEnumerable),
-      rawConfigurable === trueVal
-        ? true
-        : rawConfigurable === falseVal
-          ? false
-          : rawConfigurable === absent
-            ? ABSENT
-            : fromTla(rawConfigurable),
+      enumerable,
+      configurable,
     );
   } else if (typeof record === "object" && record.kind === "LazyFunction") {
     descriptor = new NDesc(
@@ -636,6 +664,7 @@ export const descriptorFromTla = (record: Value): NDesc => {
     );
   }
   descriptor.tla = record;
+  if (isFn) registers.nativeHeap.descriptorCache.set(record, descriptor);
   return descriptor;
 };
 

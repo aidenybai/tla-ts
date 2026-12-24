@@ -12,13 +12,18 @@ beforeAll(() => {
   runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
 }, 60_000);
 
+interface RunOptions {
+  isLowerable?: boolean;
+}
+
 const runModel = async (
   source: string,
   files: ReadonlyMap<string, string> = new Map(),
   fileName = "model.tla.ts",
+  options: RunOptions = {},
 ) => {
   const system = createMemorySystem(files, { fileName, source });
-  const compiled = compileModelToJsTla(source, fileName, runtime, { system });
+  const compiled = compileModelToJsTla(source, fileName, runtime, { ...options, system });
   if (compiled.isScript) throw new Error("Expected a stateful model, got a script");
   const result = await check({
     ...compiled,
@@ -106,6 +111,120 @@ export const small = () => count < 2;
 `;
     const { result } = await runModel(model);
     expect(result.status).toBe("invariant-violation");
+  });
+
+  const DECLARATIONS = `
+class Cat { age = 1; }
+class Box { value: unknown; constructor(value: unknown) { this.value = value; } }
+class Bound { read = () => this; }
+const speak = () => 1;
+const makeSpeak = () => () => 1;
+`;
+
+  const runPair = (first: string, second: string) =>
+    runModel(
+      `${DECLARATIONS}
+let value: unknown = 1;
+export const setFirst = () => { if (value === 1) value = ${first}; };
+export const setSecond = () => { if (value === 1) value = ${second}; };
+export const reset = () => { value = 1; };
+/** @view */
+export const view = () => value;
+export const isKnown = (): boolean => value !== 2;
+`,
+      new Map(),
+      "model.tla.ts",
+      { isLowerable: false },
+    );
+
+  it.each([
+    ["1.5 and its text", "1.5", '"1.5"'],
+    ["NaN and its text", "NaN", '"NaN"'],
+    ["-0 and 0", "-0", "0"],
+    ["a BigInt and its number", "2n", "3"],
+    ["two BigInts", "2n", "3n"],
+    ["an empty array and an empty object", "[]", "{}"],
+    ["an empty Map and an empty object", "new Map()", "{}"],
+    ["an array and an object with its keys", '["a", "b"]', '{ 1: "a", 2: "b" }'],
+    ["a Map and an object with its keys", 'new Map([["a", 1]])', "{ a: 1 }"],
+    ["a Set and an array", "new Set([1])", "[1]"],
+    ["a hole and undefined", "[, 1]", "[undefined, 1]"],
+    [
+      "Sets that hold equal objects a different number of times",
+      "new Set([{ a: 1 }, { a: 1 }, { a: 2 }])",
+      "new Set([{ a: 1 }, { a: 2 }, { a: 2 }])",
+    ],
+    ["Sets of mixed values", 'new Set([1, "a", null])', 'new Set([1, "a", undefined])'],
+    ["nested values", "{ a: [NaN] }", '{ a: ["NaN"] }'],
+    ["two Dates", "new Date(1)", "new Date(2)"],
+    ["an invalid Date and a valid one", "new Date(NaN)", "new Date(0)"],
+    ["instances whose fields hold a number and its text", "new Box(1.5)", 'new Box("1.5")'],
+    ["a function and an object that names it", "speak", '{ function: "speak" }'],
+  ])("keeps %s apart", async (_pair, first, second) => {
+    const run = await runPair(first, second);
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(3);
+  });
+
+  it.each([
+    ["Sets in another order", 'new Set([1, "a"])', 'new Set(["a", 1])'],
+    ["Maps in another order", "new Map([[1, 2], [3, 4]])", "new Map([[3, 4], [1, 2]])"],
+    ["objects in another order", "{ a: 1, b: 2 }", "{ b: 2, a: 1 }"],
+    ["two Dates of one time", "new Date(1)", "new Date(1)"],
+    ["two instances of one class", "new Cat()", "new Cat()"],
+  ])("takes %s as one value", async (_pair, first, second) => {
+    const run = await runPair(first, second);
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(2);
+  });
+
+  it.each([
+    ["a function made inside a function", "makeSpeak()"],
+    ["a bound function", "speak.bind(null)"],
+    ["an instance with an arrow function in a field", "new Bound()"],
+    ["an error", 'new Error("a")'],
+    ["a regular expression", "/a/"],
+    ["a Date of the clock's time", "new Date()"],
+  ])("accepts %s", async (_kind, value) => {
+    const run = await runPair(value, "2.5");
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(3);
+  });
+
+  it.each([
+    ["setNumber runs first", "zText"],
+    ["setText runs first", "aText"],
+  ])("finds a violation behind a number and its text where %s", async (_order, setText) => {
+    const run = await runModel(`
+let price: number | string = 0;
+export const setNumber = () => { if (price === 0) price = 1.5; };
+export const ${setText} = () => { if (price === 0) price = "1.5"; };
+export const reset = () => { price = 0; };
+/** @view */
+export const view = () => price;
+export const isNumber = (): boolean => typeof price === "number";
+`);
+    expect(run.result.status).toBe("invariant-violation");
+  });
+
+  it("counts an object keyed by a @symmetric type up to permutations", async () => {
+    const run = await runModel(
+      `
+/** @symmetric */
+type User = "u1" | "u2" | "u3";
+const scores: Record<string, number | string> = { total: 0 };
+export const score = (user: User) => { if (!(user in scores)) scores[user] = 1.5; };
+export const done = () => { if (Object.keys(scores).length === 4) process.exit(0); };
+/** @view */
+export const view = () => ({ ...scores });
+export const isBounded = (): boolean => Object.keys(scores).length <= 4;
+`,
+      new Map(),
+      "model.tla.ts",
+      { isLowerable: false },
+    );
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(4);
   });
 
   it("rejects multiple @view functions", () => {
@@ -361,6 +480,131 @@ export const maxFive = () => counter.value <= 5;
     const { result } = await runModel(model, files);
     expect(result.status).toBe("success");
     expect(result.distinctStates).toBe(6);
+  });
+});
+
+describe("a before-state with an imported class instance and two Sets", () => {
+  const files = new Map([
+    ["box.ts", "export class Box { n = 0; bump() { this.n = (this.n + 1) % 3; } }"],
+  ]);
+  const getModel = (property: string) => `
+import { Box } from "./box.ts";
+
+let box = new Box();
+let s = new Set<number>();
+let t = new Set<number>();
+
+export const step = () => {
+  box.bump();
+};
+
+${property}
+`;
+
+  it("checks an @always function", async () => {
+    const checked = await runModel(
+      getModel(`/** @always */
+export const grows = (prev: { box: typeof box; s: typeof s; t: typeof t }) => prev.box.n <= box.n;`),
+      files,
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
+  it("checks an @always function whose before-state type has 2^64 values", async () => {
+    const flags = Array.from({ length: 64 }, (_value, index) => `flag${index}: boolean`).join("; ");
+    const checked = await runModel(
+      getModel(`/** @always */
+export const grows = (prev: { box: typeof box; ${flags} }) => prev.box.n <= box.n;`),
+      files,
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
+  it("applies an @actionConstraint function", async () => {
+    const checked = await runModel(
+      getModel(`/** @actionConstraint */
+export const stopsAtOne = (prev: { box: typeof box; s: typeof s; t: typeof t }) =>
+  prev.box.n + box.n < 3;`),
+      files,
+    );
+    expect(checked.result.status).toBe("success");
+    expect(checked.result.distinctStates).toBe(2);
+  });
+});
+
+describe("a before-state that holds a top-level const", () => {
+  const getModel = (declaration: string, property: string) => `
+${declaration}
+let count = 0;
+
+export const step = () => {
+  count = (count + 1) % 3;
+};
+
+${property}
+`;
+  const limits = "const limits = { max: 1 };";
+
+  const files = new Map([["lib.ts", "export const limits = { max: 1 };"]]);
+  const parameter = "before: { limits: typeof limits }";
+
+  it.each([
+    ["an object", limits, `(${parameter}) => before.limits.max === limits.max`],
+    ["an array", "const limits = [1];", `(${parameter}) => before.limits[0] === limits[0]`],
+    ["an object of an untyped state", limits, "(before) => before.limits.max === limits.max"],
+    ["a number", "const max = 1;", "(before: { max: number }) => before.max === max"],
+    [
+      "an imported object",
+      'import { limits } from "./lib.ts";',
+      `(${parameter}) => before.limits.max === limits.max`,
+    ],
+    [
+      "a renamed import",
+      'import { limits as caps } from "./lib.ts";',
+      "(before: { caps: typeof caps }) => before.caps.max === caps.max",
+    ],
+    [
+      "a destructured object",
+      limits,
+      `(${parameter}) => { const { limits: old } = before; return old.max === limits.max; }`,
+    ],
+    [
+      "an object that a helper reads",
+      `${limits}\nconst getMax = (state: { limits: typeof limits }) => state.limits.max;`,
+      `(${parameter}) => getMax(before) === limits.max`,
+    ],
+  ])("reads %s", async (_kind, declaration, property) => {
+    const checked = await runModel(
+      getModel(declaration, `/** @always */\nexport const isSame = ${property};`),
+      files,
+    );
+    expect(checked.result.status).toBe("success");
+    expect(checked.result.distinctStates).toBe(3);
+  });
+
+  it("reports an @always function that a step makes false", async () => {
+    const checked = await runModel(
+      getModel(
+        limits,
+        `/** @always */
+export const staysBelow = (before: { limits: typeof limits; count: number }) =>
+  before.count < before.limits.max;`,
+      ),
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
+  it("applies an @actionConstraint function", async () => {
+    const checked = await runModel(
+      getModel(
+        limits,
+        `/** @actionConstraint */
+export const starts = (before: { limits: typeof limits; count: number }) =>
+  before.count < before.limits.max;`,
+      ),
+    );
+    expect(checked.result.status).toBe("success");
+    expect(checked.result.distinctStates).toBe(2);
   });
 });
 

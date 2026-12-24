@@ -38,6 +38,7 @@ export const DRIVER = {
   view: "$tlaTsView",
   timed: "$tlaTsTimed",
   act: "$tlaTsAct",
+  rethrow: "$tlaTsRethrow",
 };
 
 const NAMESPACES = [
@@ -816,6 +817,9 @@ class Node {
     const siblings = this.parentNode === null ? [] : this.parentNode.childNodes;
     return siblings[siblings.indexOf(this) + 1] ?? null;
   }
+  get parentElement() {
+    return this.parentNode?.nodeType === 1 ? this.parentNode : null;
+  }
   get textContent() {
     return this.nodeType === 3 || this.nodeType === 8
       ? this.nodeValue
@@ -881,6 +885,40 @@ const HTML = "http://www.w3.org/1999/xhtml";
 const getAttributeName = (element, name) =>
   element.namespaceURI === HTML ? name.replace(/[A-Z]/g, (letter) => letter.toLowerCase()) : name;
 
+const readSelector = (text) => {
+  const pattern = /(^|[#.])(-?[a-zA-Z_][\\w-]*)|\\[(-?[a-zA-Z_][\\w-]*)(?:=(["'])([^"'\\\\\\n]*)\\4)?\\]/y;
+  const parts = [];
+  while (pattern.lastIndex < text.length) {
+    const part = pattern.exec(text);
+    if (part === null) return [];
+    parts.push(part);
+  }
+  return parts;
+};
+
+const matchesName = (names, name, stop) =>
+  names.includes(name) || (names.some((inner) => inner.toLowerCase() === name.toLowerCase()) && stop());
+
+const matchesPart = (element, part, stop) => {
+  const [, prefix, name, attribute, , expected] = part;
+  if (prefix === "") return matchesName([element.localName], getAttributeName(element, name), stop);
+  if (prefix === "#") return element.getAttribute("id") === name;
+  if (prefix === ".") return (element.getAttribute("class") ?? "").split(/[\\t\\n\\f\\r ]+/).includes(name);
+  const key = getAttributeName(element, attribute);
+  if (key === "style" || (key === "type" && element.tagName === "INPUT")) return stop();
+  if (!matchesName([...element.attributes.keys()], key, stop)) return false;
+  const value = element.getAttribute(key);
+  if (expected === undefined || value === expected) return true;
+  return value.toLowerCase() === expected.toLowerCase() ? stop() : false;
+};
+
+const findMatch = (node, member, selector, elements) => {
+  const stop = () => getMissing(node, member);
+  const parts = readSelector(String(selector));
+  if (parts.length === 0) return stop();
+  return elements.find((element) => parts.every((part) => matchesPart(element, part, stop))) ?? null;
+};
+
 class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
     super(1, tagName.toUpperCase(), ownerDocument, null);
@@ -900,6 +938,17 @@ class Element extends Node {
   }
   hasAttribute(name) {
     return this.attributes.has(getAttributeName(this, name));
+  }
+  matches(selector) {
+    return findMatch(this, "matches", selector, [this]) !== null;
+  }
+  closest(selector) {
+    const path = [];
+    for (let node = this; node !== null; node = node.parentElement) path.push(node);
+    return findMatch(this, "closest", selector, path);
+  }
+  querySelector(selector) {
+    return findMatch(this, "querySelector", selector, getElements(this));
   }
   get contentEditable() {
     if (this.namespaceURI !== HTML) return getMissing(this, "contentEditable");
@@ -1010,6 +1059,9 @@ class Document extends Node {
   }
   get activeElement() {
     return this.body;
+  }
+  querySelector(selector) {
+    return findMatch(this, "querySelector", selector, getElements(this));
   }
   createElement(tagName) {
     return new Element(tagName.toLowerCase(), this, HTML);
@@ -1281,7 +1333,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as ${DRIVER.rethrow}, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
@@ -1313,7 +1365,7 @@ const ${DRIVER.mount} = (component, props) => {
   try {
     $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
   } finally {
-    $tlaTsRethrow();
+    ${DRIVER.rethrow}();
   }
   return $tlaTsTakeTimed();
 };
@@ -1323,7 +1375,7 @@ const ${DRIVER.fire} = (kind, label, value) => {
   try {
     $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
   } finally {
-    $tlaTsRethrow();
+    ${DRIVER.rethrow}();
   }
   return $tlaTsTakeTimed();
 };

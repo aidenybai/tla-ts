@@ -10,6 +10,8 @@ const SKELETON_WALLS = MAZE_MAP.flatMap((row, y) =>
 interface MazeBoardProps {
   view: MazeView;
   label: string;
+  /** Holds the last frame, while something covers the board. */
+  isCovered?: boolean;
   onPick?: (square: Square) => void;
   className?: string;
   children?: ReactNode;
@@ -18,6 +20,7 @@ interface MazeBoardProps {
 export const MazeBoard = (props: MazeBoardProps) => {
   const boardRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(boardRef, { amount: 0.5 });
+  const isPainting = isInView && !props.isCovered;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawn, setIsDrawn] = useState(false);
   const sceneRef = useRef<ReturnType<typeof createMazeScene>>(undefined);
@@ -26,7 +29,7 @@ export const MazeBoard = (props: MazeBoardProps) => {
     viewRef.current = props.view;
   });
   useEffect(() => {
-    if (!isInView || !canvasRef.current) return;
+    if (!isPainting || !canvasRef.current) return;
     sceneRef.current ??= createMazeScene(canvasRef.current, true);
     const scene = sceneRef.current;
     if (!scene) return;
@@ -36,7 +39,7 @@ export const MazeBoard = (props: MazeBoardProps) => {
       frame = requestAnimationFrame(paint);
     });
     return () => cancelAnimationFrame(frame);
-  }, [isInView]);
+  }, [isPainting]);
   const onPick = props.onPick;
   return (
     <div

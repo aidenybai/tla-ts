@@ -117,8 +117,6 @@ export interface Chapter {
   sections: ContentSection[];
 }
 
-export type BugCategory = "correctness" | "security" | "performance";
-
 export interface Logo {
   viewBox: string;
   path: string;
@@ -133,8 +131,8 @@ export interface BugPreview {
 }
 
 export interface BugListing extends BugPreview {
-  category: BugCategory;
   downloads: number;
+  finder: string;
   summary: string;
   additions: number;
   deletions: number;

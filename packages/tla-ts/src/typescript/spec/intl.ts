@@ -1594,27 +1594,23 @@ const getTemporalEntries = (literals: Literals) => {
   return entries;
 };
 
+const isZoneKnown = (hostTimeZone: string, bag: Record<string, unknown>) =>
+  hostTimeZone === "UTC" || bag.timeZone !== undefined;
+
 const DATE_METHODS = ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"];
 const MAX_DATE_FORMAT_CONFIG_CACHE = 2048;
 const dateFormatConfigCache = new Map<string, Map<number, string | undefined>>();
 
-const getDateEntries = (literals: Literals, words: ReadonlySet<string>) => {
+const getDateEntries = (literals: Literals, words: ReadonlySet<string>, hostTimeZone: string) => {
   const entries = new Map<string, string>();
   const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
   const methods = DATE_METHODS.filter((method) => words.has(method));
-  if (
-    service === undefined ||
-    methods.length === 0 ||
-    !words.has("Date") ||
-    new Intl.DateTimeFormat().resolvedOptions().timeZone !== "UTC"
-  ) {
-    return entries;
-  }
+  if (service === undefined || methods.length === 0 || !words.has("Date")) return entries;
   const times = [...new Set([...getNumbers(literals), ...literals.times].map(getTimeClip))].filter(
     (time) => !Number.isNaN(time),
   );
   const timeArgs = times.map(getNumberArgument);
-  const bags = getBags(service, literals);
+  const bags = getBags(service, literals).filter((bag) => isZoneKnown(hostTimeZone, bag));
   const bagKeys = bags.map(getBagCacheKey);
   const bagReads = bags.map((bag, idx) => getCachedRead(service, bag, bagKeys[idx]));
   for (const method of methods) {
@@ -1949,7 +1945,7 @@ const getServiceMethod = (
   object: LocaleInformation,
   method: string,
   args: readonly Decoded[],
-  timeZone: string,
+  hasKnownZone: boolean,
 ): { args: string; answer: string | undefined } | undefined => {
   if (method === "resolvedOptions" && args.length === 0) {
     return { args: "<<>>", answer: getOptionsAnswer(object) };
@@ -1964,7 +1960,7 @@ const getServiceMethod = (
       : { args: `<<${value.key}>>`, answer: getPartsAnswer(object, method, [value.value]) };
   }
   if (
-    (name === "NumberFormat" || (name === "DateTimeFormat" && timeZone === "UTC")) &&
+    (name === "NumberFormat" || (name === "DateTimeFormat" && hasKnownZone)) &&
     method === "formatRangeToParts" &&
     args.length === 2
   ) {
@@ -1982,7 +1978,7 @@ const getServiceMethod = (
     name === "DateTimeFormat" &&
     method === "formatToParts" &&
     args.length === 1 &&
-    timeZone === "UTC"
+    hasKnownZone
   ) {
     const time = getDecodedNumber(args[0]);
     return time === undefined
@@ -2080,7 +2076,7 @@ const getServiceAnswer = (
     }
     const found =
       constructed.kind === "object"
-        ? getServiceMethod(name, constructed.object, method, args, timeZone)
+        ? getServiceMethod(name, constructed.object, method, args, isZoneKnown(timeZone, bag))
         : undefined;
     if (found !== undefined && isKey(key(found.args)))
       return { key: key(found.args), answer: found.answer };
@@ -2132,7 +2128,7 @@ const getDecodedAnswer = (
       answer: getValue(Reflect.apply(Reflect.get(String.prototype, method), text, [tags])),
     };
   }
-  if (name === "Date" && DATE_METHODS.includes(method) && timeZone === "UTC") {
+  if (name === "Date" && DATE_METHODS.includes(method)) {
     const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
     const tags = getList(config[0]).map(getText);
     const time = getDecodedNumber(args[0]);
@@ -2140,7 +2136,7 @@ const getDecodedAnswer = (
       return undefined;
     const bag = getBag(Object.keys(service.options), getList(config[1]));
     const read = getRead(service, bag);
-    return read === undefined
+    return read === undefined || !isZoneKnown(timeZone, bag)
       ? undefined
       : {
           key: `<<"Date", <<<<${tags.map((tag) => getUnitsOf(tag ?? "")).join(", ")}>>, ${read}>>, "${method}", <<${time.key}>>>>`,
@@ -2800,7 +2796,10 @@ export const getHostIntl = (
         );
       }
     }
-    const configs = new Map<string, { object: object; resolvedEntry: string }>();
+    const configs = new Map<
+      string,
+      { object: object; resolvedEntry: string; isAnswering: boolean }
+    >();
     for (const [requestedKey, requested, rawLocales] of supportedLocales) {
       const units = requested.map(getUnitsOf).join(", ");
       for (const [position, bag] of bags.entries()) {
@@ -2864,7 +2863,11 @@ export const getHostIntl = (
         if (read === undefined || resolvedEntry === undefined || object === undefined) continue;
         const config = `<<<<${units}>>, ${read}>>`;
         if (configs.has(config)) continue;
-        configs.set(config, { object, resolvedEntry });
+        configs.set(config, {
+          object,
+          resolvedEntry,
+          isAnswering: service.name !== "DateTimeFormat" || isZoneKnown(hostTimeZone, bag),
+        });
         if (service.name === "DurationFormat") {
           recordEntry(
             `<<"${service.name}", ${config}, "construct", <<>>>>`,
@@ -2874,10 +2877,10 @@ export const getHostIntl = (
         recordEntry(`<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`, resolvedEntry);
       }
     }
-    const isAnswering = service.name !== "DateTimeFormat" || hostTimeZone === "UTC";
     const answersByResolved = new Map<string, Map<string, string | undefined> | undefined>();
-    for (const [config, { object, resolvedEntry }] of isAnswering ? configs : []) {
+    for (const [config, { object, resolvedEntry, isAnswering }] of configs) {
       if (entries.size >= MOST_ENTRIES) break;
+      if (!isAnswering) continue;
       let answers: Map<string, string | undefined> | undefined;
       if (answersByResolved.has(resolvedEntry)) {
         answers = answersByResolved.get(resolvedEntry);
@@ -2945,7 +2948,8 @@ export const getHostIntl = (
       }
     }
   }
-  for (const [key, answer] of getDateEntries(literals, words)) entries.set(key, answer);
+  for (const [key, answer] of getDateEntries(literals, words, hostTimeZone))
+    entries.set(key, answer);
   if (words.has("supportedValuesOf")) {
     for (const key of [
       "calendar",

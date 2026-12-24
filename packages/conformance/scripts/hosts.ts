@@ -12,22 +12,8 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
-import {
-  GENERATED_DIRECTORY,
-  getBackendInput,
-  type SuiteTest,
-  type TestContext,
-} from "./test-file";
-import {
-  getBackend,
-  getBackendOracleCommand,
-  getBackendVerdict,
-  getEncodings,
-  getTlapmArguments,
-  isSmtScript,
-  normalizeTlapmTranscript,
-  TLAPM_BINARY,
-} from "./tlapm";
+import { GENERATED_DIRECTORY, getLongRange, type SuiteTest, type TestContext } from "./test-file";
+import { getEncodings, getTlapmArguments, normalizeTlapmTranscript, TLAPM_BINARY } from "./tlapm";
 import { normalizeFile, normalizeTranscript } from "./transcript";
 import { getValueFileText } from "./value-file";
 import { MissingCommandError } from "./errors";
@@ -38,9 +24,11 @@ export const TLC_JAR = join(PACKAGE_DIRECTORY, ".oracles/tla2tools.jar");
 
 export const TLC_ARCHIVE = join(PACKAGE_DIRECTORY, ".oracles/tla2tools.jsa");
 
+const JAVA_STARTUP_TIER = "-XX:TieredStopAtLevel=1";
+
 export const TLC_JAVA_OPTIONS = [
   "-XX:+UseSerialGC",
-  "-XX:TieredStopAtLevel=1",
+  JAVA_STARTUP_TIER,
   "-XX:-UsePerfData",
   "-Xmx1g",
   "-Xss2m",
@@ -62,15 +50,28 @@ export const DETERMINISTIC_ARGUMENTS = [
   "-noGenerateSpecTE",
 ];
 
+const TLC = [
+  "java",
+  ...TLC_JAVA_OPTIONS,
+  `-XX:SharedArchiveFile=${TLC_ARCHIVE}`,
+  // A JVM that can't use the archive warns on stdout, where TLC's transcript goes.
+  "-Xlog:cds*=off",
+  "-cp",
+  TLC_JAR,
+  "tlc2.TLC",
+];
+
 const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 
 const TLA_TS_OPTIONS = ["--stack-size=8000", "--max-old-space-size=2048"];
 const TLA_TS = ["node", ...TLA_TS_OPTIONS, TLA_TS_CLI];
 const TLA_TS_TLAPM = [...TLA_TS, "tlapm"];
-const TLA_TS_BACKEND = ["node", join(PACKAGE_DIRECTORY, ".scripts/tla-ts-backend.js")];
 
-// V8 enumerates these two billion-element ranges faster in a fresh process.
-const SLOW_RANDOM_EXPRESSIONS = new Set(["random_02309", "random_06973"]);
+// tla-ts looks for its provers next to the tlapm on the PATH.
+const ENVIRONMENT = {
+  ...process.env,
+  PATH: [dirname(TLAPM_BINARY), process.env.PATH].join(delimiter),
+};
 
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
@@ -88,32 +89,16 @@ export class MissingHostFileError extends Error {
 interface Host {
   tlc?: string[];
   tlapm?: string[];
-  backend?: string[] | "oracle";
 }
 
 export const HOSTS = new Map<string, Host>([
-  [
-    "tlc",
-    {
-      tlc: [
-        "java",
-        ...TLC_JAVA_OPTIONS,
-        `-XX:SharedArchiveFile=${TLC_ARCHIVE}`,
-        // A JVM that can't use the archive warns on stdout, where TLC's transcript goes.
-        "-Xlog:cds*=off",
-        "-cp",
-        TLC_JAR,
-        "tlc2.TLC",
-      ],
-    },
-  ],
-  ["tlapm", { tlapm: [TLAPM_BINARY], backend: "oracle" }],
+  ["tlc", { tlc: TLC }],
+  ["tlapm", { tlapm: [TLAPM_BINARY] }],
   [
     "tla-ts",
     {
       tlc: TLA_TS,
       tlapm: TLA_TS_TLAPM,
-      backend: TLA_TS_BACKEND,
     },
   ],
 ]);
@@ -140,9 +125,9 @@ export const getHost = (name: string): Host => {
         .split(delimiter)
         .some((directory) => existsSync(join(directory, command[0]))));
   if (!namedHost && !isProgramFound) throw new UnknownHostError(name);
-  const host = namedHost ?? { tlc: command, tlapm: command, backend: command };
-  const missing = [host.tlc, host.tlapm, host.backend]
-    .flatMap((hostCommand) => (Array.isArray(hostCommand) ? hostCommand : []))
+  const host = namedHost ?? { tlc: command, tlapm: command };
+  const missing = [host.tlc, host.tlapm]
+    .flatMap((hostCommand) => hostCommand ?? [])
     .find((argument) => isAbsolute(argument) && !existsSync(argument));
   if (missing !== undefined) throw new MissingHostFileError(missing, SETUP_COMMANDS.get(missing));
   return host;
@@ -214,6 +199,7 @@ const createPool = (script: string, execArgv: string[]): WorkerPool => {
       execArgv,
       stdio: ["ignore", "inherit", "inherit", "ipc"],
       detached: true,
+      env: ENVIRONMENT,
     });
     children.add(child);
     child.once("exit", () => {
@@ -247,8 +233,7 @@ const createPool = (script: string, execArgv: string[]): WorkerPool => {
 
 export const createWorkers = (directory: string) => {
   const cli = createPool(join(directory, "cli-worker.js"), TLA_TS_OPTIONS);
-  const backend = createPool(join(directory, "tla-ts-backend.js"), []);
-  return { cli, backend, close: () => Promise.all([cli.close(), backend.close()]) };
+  return { cli, close: cli.close };
 };
 
 const spawnRun = (run: Run) =>
@@ -261,6 +246,7 @@ const spawnRun = (run: Run) =>
           cwd: run.directory,
           stdio: ["ignore", "pipe", "pipe"],
           detached: true,
+          env: ENVIRONMENT,
         });
       const groupId = child.pid;
       let exceeded: "time" | "memory" | undefined;
@@ -331,19 +317,22 @@ const runTlc = async (
   const javaDirectory = join(directory, ".java");
   const isJava = basename(command[0]) === "java";
   if (isJava) mkdirSync(javaDirectory);
+  const range = getLongRange(test);
   const shouldReuseWorker = test.path.startsWith(GENERATED_DIRECTORY)
-    ? !SLOW_RANDOM_EXPRESSIONS.has(test.moduleName)
+    ? !range?.shouldStartFreshNode
     : test.metadata.contexts === undefined &&
       (context.name !== "model" || (test.metadata.stack === undefined && !isExitOnly));
   const result = await spawnRun({
     command: [
       command[0],
       ...(isJava ? [`-Djava.io.tmpdir=${javaDirectory}`] : []),
-      ...command
-        .slice(1)
-        .map((argument) =>
-          argument === "-Xss2m" && test.metadata.stack ? `-Xss${test.metadata.stack}` : argument,
-        ),
+      ...command.slice(1).flatMap((argument) => {
+        if (argument === "-Xss2m" && test.metadata.stack) return `-Xss${test.metadata.stack}`;
+        if (argument !== JAVA_STARTUP_TIER || command !== TLC) return argument;
+        return range?.shouldOptimizeJava
+          ? "-XX:TieredStopAtLevel=4"
+          : [argument, "-XX:CICompilerCount=1", "-XX:CompileThresholdScaling=2"];
+      }),
       ...(isExitOnly ? [] : ["-tool"]),
       ...DETERMINISTIC_ARGUMENTS,
       "-metadir",
@@ -406,35 +395,6 @@ const runTlapm = async (
   };
 };
 
-const runBackend = async (
-  command: string[] | "oracle",
-  test: SuiteTest,
-  directory: string,
-  options: RunOptions,
-) => {
-  const backend = getBackend(test.path);
-  writeFileSync(join(directory, test.fileName), getBackendInput(test));
-  const result = await spawnRun({
-    command:
-      command === "oracle"
-        ? getBackendOracleCommand(backend, join(directory, test.fileName))
-        : [...command, backend, test.fileName],
-    directory,
-    limits: options,
-    workers: command === TLA_TS_BACKEND ? options.workers?.backend : undefined,
-  });
-  return {
-    exit: result.exceeded ? CRASH_EXIT : command === "oracle" ? 0 : result.exit,
-    exceeded: result.exceeded,
-    transcript:
-      command !== "oracle"
-        ? result.stdout.trimEnd()
-        : isSmtScript(test.path)
-          ? `${result.stdout}${result.stderr}`.trimEnd()
-          : getBackendVerdict(backend, `${result.stdout}${result.stderr}`, result.exit),
-  };
-};
-
 export const runTest = async (
   host: Host,
   test: SuiteTest,
@@ -446,11 +406,9 @@ export const runTest = async (
   const directory = realpathSync(mkdtempSync(join(tmpdir(), "conformance-")));
   try {
     copyIncludes(test, directory);
-    return test.kind === "backend" || command === "oracle"
-      ? await runBackend(command, test, directory, options)
-      : test.kind === "tlc"
-        ? await runTlc(command, test, context, directory, options)
-        : await runTlapm(command, test, directory, options);
+    return test.kind === "tlc"
+      ? await runTlc(command, test, context, directory, options)
+      : await runTlapm(command, test, directory, options);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
@@ -7,7 +7,7 @@ import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
 import {
   BlogLink,
-  BugsLink,
+  BugsButton,
   DocsLink,
   ExamplesLink,
   ProjectLinks,
@@ -31,12 +31,11 @@ const BugMap = lazy(() =>
 const HomeBugMap = () => {
   const frame = useRef<HTMLElement>(null);
   const shouldLoad = useInView(frame, { amount: 0, isOnce: true });
-  const [isRotating, setIsRotating] = useState(true);
   return (
     <BugMapFrame ref={frame}>
       {shouldLoad && (
         <Suspense fallback={<Spinner className="m-auto size-5 text-faint" />}>
-          <BugMap isRotating={isRotating} setIsRotating={setIsRotating} />
+          <BugMap />
         </Suspense>
       )}
     </BugMapFrame>
@@ -81,8 +80,8 @@ const Page = () => (
         <Section.Root>
           <Section.Title>{bugsHead.title}</Section.Title>
           <p className="text-pretty">{bugsHead.summary}</p>
+          <BugsButton />
           <HomeBugMap />
-          <BugsLink />
         </Section.Root>
         <Content sections={reference} />
         <Section.Root>

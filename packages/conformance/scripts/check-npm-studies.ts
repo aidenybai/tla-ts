@@ -5,6 +5,7 @@ import { fileSystem } from "../../tla-ts/src/file-system";
 import { NPM_FUZZ_STUDIES } from "../fuzz-studies";
 import { NPM_STUDIES } from "../npm-studies";
 import { checkNpmFile, fetchNpmRepository, getNpmRepositories } from "./npm-corpus";
+import { getStudyRepository, getStudyRevision } from "./study-revision";
 import { buildStudy, checkOutStudy, createStudyDirectory } from "./npm-study";
 
 process.env.TZ = "UTC";
@@ -14,11 +15,20 @@ const repositories = [
   ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
 ];
 
-const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES];
+const args = process.argv.slice(2);
+const revision = args[0] === "--study" ? undefined : getStudyRevision(args);
+const slug = args[0] === "--study" ? args[1] : revision?.slug;
+const allStudies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES];
+const studies =
+  args.length === 0
+    ? allStudies
+    : allStudies.filter((study) => (study.slug ?? study.name) === slug);
+if (args.length !== 0 && studies.length !== 1)
+  throw new TlaConfigError(`Unknown npm study: ${slug}`);
 
-for (const study of studies) {
-  const repository = repositories.find((entry) => entry.packages.includes(study.name));
-  if (!repository) throw new TlaConfigError(`Unknown npm package: ${study.name}`);
+for (const original of studies) {
+  const study = revision ? { ...original, ...revision.changes } : original;
+  const repository = getStudyRepository(repositories, study.name, revision);
   if (!fileSystem.existsSync(join(repository.directory, ".git")))
     await fetchNpmRepository(repository);
   const directory = createStudyDirectory();

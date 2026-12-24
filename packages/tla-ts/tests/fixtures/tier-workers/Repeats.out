@@ -1,0 +1,17 @@
+Starting... (_)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at _.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 5, col 12 to line 5, col 35 of module Repeats>
+x = 20000
+
+State 3: <Next line 6, col 12 to line 6, col 34 of module Repeats>
+x = 20001
+
+99998 states generated, 20002 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+Finished in _ at (_)
