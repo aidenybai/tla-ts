@@ -222,7 +222,7 @@ export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
 
 const UNDEFINED_NAME =
-  /(?:^|\n\n)(?:ReferenceError: )?([\p{ID_Start}$_][\p{ID_Continue}$]*) is not defined$/u;
+  /(?:^|\n\n|(?:throws|rejects|handler): )(?:ReferenceError: )?([\p{ID_Start}$_][\p{ID_Continue}$]*) is not defined(?: \(arguments [^]*\))?$/u;
 
 export const getMissingConstantNote = async (message: string, path: string) => {
   const name = UNDEFINED_NAME.exec(getAssertText(message) ?? "")?.at(1);

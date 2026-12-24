@@ -1115,6 +1115,41 @@ registerHooks({
 
     it.each([
       [
+        "a step throws",
+        "throws: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = (by: 1 | 2) => {\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + by;\n};\n",
+      ],
+      [
+        "a step throws under -strictThrows",
+        "throws: __DEV__",
+        ["-strictThrows"],
+        "let count = 0;\nexport const add = () => {\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + 1;\n};\n",
+      ],
+      [
+        "an async step rejects",
+        "rejects: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = async () => {\n    await null;\n    count = count > 1 ? (__DEV__ ? 0 : 1) : count + 1;\n};\n",
+      ],
+      [
+        "a step leaves a promise rejected",
+        "no handler: ReferenceError: __DEV__",
+        [],
+        "let count = 0;\nexport const add = () => {\n    if (count < 2) count++;\n    else void Promise.resolve().then(() => __DEV__);\n};\n",
+      ],
+    ])("where %s", (_name, shown, args, source) => {
+      const directory = writeBundlerProject({ "src/env.d.ts": CONSTANT, "main.ts": source });
+      const plain = runCli(directory, [...args, "main.ts"]);
+      const tool = runCli(directory, ["-tool", ...args, "main.ts"]);
+      expect(plain.stdout).toContain(`${shown} is not defined`);
+      expect([plain.status, plain.stderr]).toEqual([14, NOTE]);
+      expect([tool.status, tool.stderr]).toEqual([14, NOTE]);
+      expect(plain.stdout + tool.stdout).not.toContain("nothing defines it");
+    });
+
+    it.each([
+      [
         "a caught error",
         'let mode = "none";\ntry {\n    mode = __DEV__ ? "dev" : "prod";\n}\ncatch { }\nexport const getMode = (isOn: boolean) => (isOn ? mode : "");\n',
         {},
@@ -1131,6 +1166,14 @@ registerHooks({
       ],
     ])("prints nothing for %s", (_name, source, files) => {
       const runs = getRuns(CONSTANT, source, files);
+      expect([runs.node.status, runs.cli.status, runs.cli.stderr]).toEqual([0, 0, ""]);
+    });
+
+    it("prints nothing where the program throws an error of its own", () => {
+      const runs = getRuns(
+        "declare const size: number;\n",
+        'export const add = (by: 0 | 1) => {\n    if (by) throw new Error("size is not defined");\n    return by;\n};\n',
+      );
       expect([runs.node.status, runs.cli.status, runs.cli.stderr]).toEqual([0, 0, ""]);
     });
 
