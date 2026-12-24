@@ -328525,4 +328525,130 @@ rmSync(base, { recursive: true, force: true })
            );
 `,
   },
+  {
+    name: "effect",
+    version: "4.2.1",
+    slug: "effect-prometheus-empty-name",
+    file: "packages/effect/src/observability/PrometheusMetrics.ts",
+    line: 142,
+    project: "Effect",
+    finder: "Chandraprakash-Darji",
+    title: "Effect wrote a Prometheus metric with no name",
+    summary:
+      "`PrometheusMetrics` wrote an empty name for a metric named `请求数`, which is not valid Prometheus text.",
+    example:
+      "A service counts requests in a metric named `请求数` and exposes its metrics to Prometheus. The page has the lines `# TYPE  counter` and ` 2`, with no name in either. Prometheus's Go parser rejects the whole page, so the service's other metrics are lost too.",
+    cause:
+      "Effect replaces each invalid character with an underscore, joins repeated underscores and removes a trailing one. When every character is invalid, one underscore is left and the last step removes it. The patch uses `_` when the whole name is empty. Two such metrics still share the name `_`.",
+    action: 'scrape("请求数")',
+    observation: "sample",
+    actual: " 1",
+    expected: "_ 1",
+    invariant: "hasValidName",
+    property:
+      "`scrape` updates one counter and reads its sample line. The names are valid, need a replacement, start with a digit, or have no valid character. `hasValidName` requires the name to match `[a-zA-Z_:][a-zA-Z0-9_:]*`, the rule in the comment on `sanitizeMetricName`.",
+    trace: String.raw`State 1: <Initial predicate>
+sample = ""
+
+State 2: <scrape("请求数")>
+sample = " 1"`,
+    states: 5,
+    bundle: "browser",
+    entry: "entry-effect-prometheus.mjs",
+    model: `import { Context, formatUnsafe, Metric } from "./module.js";
+
+let sample = "";
+
+export const scrape = (
+  name: "http_requests" | "http.requests" | "123_metric" | "请求数" | "请求数_total",
+) => {
+  const context = Context.make(Metric.MetricRegistry, new Map());
+  Metric.counter(name).updateUnsafe(1, context);
+  sample = formatUnsafe(context).split("\\n")[1];
+};
+
+export const hasValidName = () => sample === "" || /^[a-zA-Z_:][a-zA-Z0-9_:]* 1$/.test(sample);
+`,
+    patch: `diff --git a/packages/effect/src/observability/PrometheusMetrics.ts b/packages/effect/src/observability/PrometheusMetrics.ts
+index 5b1c838..32fc854 100644
+--- a/packages/effect/src/observability/PrometheusMetrics.ts
++++ b/packages/effect/src/observability/PrometheusMetrics.ts
+@@ -139,7 +139,7 @@ export const formatUnsafe = (
+   const metricsByName = new Map<string, Array<Metric.Metric.Snapshot>>()
+   for (let i = 0; i < snapshot.length; i++) {
+     const metric = snapshot[i]
+-    const name = prefix + sanitizeMetricName(mapper(metric.id))
++    const name = prefix + sanitizeMetricName(mapper(metric.id)) || "_"
+     const existing = metricsByName.get(name)
+     if (existing) {
+       existing.push(metric)
+`,
+  },
+  {
+    name: "@effect/sql-pg",
+    version: "4.2.2",
+    slug: "effect-pg-timestamp-far-future",
+    file: "packages/sql/pg/src/PgTypes.ts",
+    line: 1137,
+    project: "Effect SQL PostgreSQL",
+    finder: "Chandraprakash-Darji",
+    title: "Effect sent far-future dates to PostgreSQL a few microseconds off",
+    summary:
+      "`9823-07-20T10:00:45.541Z` was sent as a `timestamptz` parameter and read back 1 millisecond early.",
+    example:
+      "An app stores `9999-12-31T23:59:59.999Z` in `expires_at` to mean that a row never expires. PostgreSQL gets `9999-12-31 23:59:59.999008`, so a query for the exact date finds no rows. Everyday dates are exact. The error starts in the year 4253.",
+    cause:
+      "Effect multiplied the milliseconds by 1,000 as a number and then converted the result to a `BigInt`. Past 2^56 microseconds the number is rounded before the conversion. The patch converts the whole milliseconds first and multiplies them as a `BigInt`.",
+    action: 'roundTrip("9823-07-20T10:00:45.541Z")',
+    observation: "received",
+    actual: "9823-07-20T10:00:45.540Z",
+    expected: "9823-07-20T10:00:45.541Z",
+    invariant: "keepsInstant",
+    property:
+      "`roundTrip` encodes a date as a `timestamptz` parameter and decodes the same bytes. The dates are before 1970, in 2024, in 9823 and at the end of 9999. `keepsInstant` requires the same date back. The module's documentation states that `timestamptz` round trips preserve the instant.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ written = ""
+/\ received = ""
+
+State 2: <roundTrip("9823-07-20T10:00:45.541Z")>
+/\ written = "9823-07-20T10:00:45.541Z"
+/\ received = "9823-07-20T10:00:45.540Z"`,
+    states: 9,
+    bundle: "browser",
+    dependencies: ["effect@4.2.2"],
+    model: `import { decode, encode, OID } from "./module.js";
+
+let written = "";
+let received = "";
+
+export const roundTrip = (
+  instant:
+    | "1969-12-31T23:59:59.999Z"
+    | "2024-05-31T16:08:37.123Z"
+    | "9823-07-20T10:00:45.541Z"
+    | "9999-12-31T23:59:59.000Z",
+) => {
+  const parameter = encode(new Date(instant), OID.timestamptz);
+  written = instant;
+  received = decode(parameter.success, OID.timestamptz, 1).success.toISOString();
+};
+
+export const keepsInstant = () => received === written;
+`,
+    patch: `diff --git a/packages/sql/pg/src/PgTypes.ts b/packages/sql/pg/src/PgTypes.ts
+index 2cf523a..95e032c 100644
+--- a/packages/sql/pg/src/PgTypes.ts
++++ b/packages/sql/pg/src/PgTypes.ts
+@@ -1143,7 +1143,8 @@ const timestampInt64 = (value: unknown): void => {
+       timestampHigh = Math.floor(micros / 4294967296)
+       timestampLow = micros - timestampHigh * 4294967296
+     } else {
+-      const exact = BigInt(unixMicros) - BigInt(PG_EPOCH_MICROS)
++      // \`ms * 1000\` is not exact here, so scale the whole milliseconds as a BigInt
++      const exact = BigInt(Math.trunc(ms)) * THOUSAND + BigInt(Math.trunc((ms % 1) * 1000)) - BigInt(PG_EPOCH_MICROS)
+       if (exact < INT64_MIN || exact > INT64_MAX) {
+         fail(\`timestamp out of range: \${ms}\`)
+       }
+`,
+  },
 ];

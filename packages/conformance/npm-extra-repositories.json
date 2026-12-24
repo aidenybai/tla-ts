@@ -4913,5 +4913,10 @@
     "name": "path-intersection",
     "repository": "https://github.com/bpmn-io/path-intersection.git",
     "commit": "ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754"
+  },
+  {
+    "name": "@effect/sql-pg",
+    "repository": "https://github.com/Effect-TS/effect.git",
+    "commit": "dae59779ac627a6c5ba76f1f6e9a5977d52aa2ac"
   }
 ]
