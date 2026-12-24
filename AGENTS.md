@@ -5,6 +5,7 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 ## tla-ts rules
 
 - Match TLC's semantics. When behavior is unclear, run the spec through TLC and compare.
+- In a script, run TLC with `java -Djava.io.tmpdir=<folder> @<repo>/packages/conformance/.oracles/tlc.args tlc2.TLC`, and delete the folder when the script ends. TLC leaves a directory there on every run. The file sets a 1 GB heap and only the C1 compiler, so add `-Xmx4g -XX:TieredStopAtLevel=4` after it for a model with a million states or more.
 - Match SANY and tlapm the same way. Read the reference source at the commit the port tracks, and compare output byte for byte.
 - Never copy a reference bug. Where the reference gives a wrong answer, crashes or hangs, keep tla-ts correct, add a one-line `// Deviation from <tool>: …` comment and a test, and list the deviation in the PR. Any other difference from the reference is a bug to fix.
 - Never port unsound reference behavior, such as tlapm's equality of sets that checks only the first inclusion.
