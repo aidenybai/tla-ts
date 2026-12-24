@@ -280,6 +280,86 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "an invariant on a number",
+      "Init == y = 0\nNext == y' = 1 \\/ y = 0\nInv == y = 0",
+      "INVARIANT Inv",
+      { status: "invariant-violation", name: "Inv" },
+    ],
+    [
+      "an invariant on a sequence",
+      "Init == y = <<>>\nNext == y' = <<1>> \\/ y = <<>>\nInv == y = <<>>",
+      "INVARIANT Inv",
+      { status: "invariant-violation", name: "Inv" },
+    ],
+    [
+      "an action property",
+      "Init == y = 0\nNext == y' = 1 \\/ y = 0\nProp == [][FALSE]_y",
+      "PROPERTY Prop",
+      { status: "liveness-violation", name: "Prop" },
+    ],
+  ])(
+    "stops at the first step that violates %s, before the disjunct that leaves y unassigned, as TLC does",
+    async (_title, definitions, property, violation) => {
+      let isTierDeclined = false;
+      const result = await checkSequentially(
+        {
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\n${definitions}\n====`,
+          config: `INIT Init\nNEXT Next\n${property}`,
+        },
+        0,
+        { now: () => 0 },
+        {
+          checkInParallel: () => {
+            isTierDeclined = true;
+            return undefined;
+          },
+        },
+      );
+      expect({
+        isTierDeclined,
+        status: result.status,
+        name: result.violation?.name,
+        counts: [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+      }).toEqual({ isTierDeclined: false, ...violation, counts: [2, 2, 0, 2] });
+    },
+  );
+
+  it.each([
+    ["32 numbers", "i \\in 1..32", undefined, [2, 2, 0, 2]],
+    ["the subsets of a set of five", "i \\in SUBSET (1..5)", undefined, [2, 2, 0, 2]],
+    ["six numbers", "i \\in 1..6", undefined, [2, 2, 0, 2]],
+    ["six numbers", "i \\in 1..6", true, [131, 2, 0, 2]],
+  ])(
+    "takes a step once for each way a disjunction holds for all of %s (%s) until a violation stops the check, as TLC does (isContinued: %s)",
+    async (_title, bound, isContinued, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nInit == y = 0\nNext == y' = 1 \\/ ((\\A ${bound} : TRUE \\/ TRUE) /\\ y' = y)\nInv == y = 0\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        isContinued,
+        onProgress: () => {},
+      });
+      expect([
+        result.status,
+        [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+      ]).toEqual(["invariant-violation", counts]);
+    },
+  );
+
+  it("stops at the first initial state that violates an invariant, before the 2^32 ways the next one holds, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nInit == y = 1 \\/ ((\\A i \\in 1..32 : TRUE \\/ TRUE) /\\ y = 0)\nNext == y' = 0\nInv == y = 0\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "invariant-violation",
+      1,
+      1,
+    ]);
+  });
+
   it("reads the fourth variable in a map over a set of keys, past the values the map builds, as TLC does", async () => {
     const result = await check({
       source:
@@ -489,6 +569,46 @@ describe("typed tier matches TLC", () => {
           config: "CONSTANT P = {p1, p2}\nINIT Init\nNEXT Next",
         }),
       ).toMatchObject({ counts });
+    },
+  );
+
+  it.each([
+    [
+      "the VIEW of the state before it",
+      "VARIABLES x, s\nInit == x = 0 /\\ s = 1\nNext == s = 1 /\\ s' = 0 /\\ UNCHANGED x\nInv == s # 0\nProp == [][FALSE]_<<x, s>>\nView == x",
+      "VIEW View",
+      [2, 1, 0, 1],
+      2,
+    ],
+    [
+      "the VIEW of a state on another path",
+      "VARIABLES x, s\nInit == x = 0 /\\ s = 1\nNext ==\n  \\/ x = 0 /\\ x' \\in {1, 2} /\\ s' = 1\n  \\/ x = 2 /\\ x' = 1 /\\ s' = 0\nInv == s # 0\nProp == [][s' # 0]_<<x, s>>\nView == x",
+      "VIEW View",
+      [4, 3, 0, 2],
+      3,
+    ],
+    [
+      "a permutation of a state",
+      "CONSTANTS a, b\nVARIABLE x\nInit == x = a\nNext == x = a /\\ x' = b\nInv == x # b\nProp == [][FALSE]_x\nSym == Permutations({a, b})",
+      "CONSTANTS a = a b = b\nSYMMETRY Sym",
+      [2, 1, 0, 1],
+      2,
+    ],
+  ])(
+    "reports the action property that a step to %s violates, not the invariant TLC checks only on new states",
+    async (_title, definitions, config, counts, traceLength) => {
+      const options = {
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\n${definitions}\n====`,
+        config: `${config}\nINIT Init\nNEXT Next\nINVARIANT Inv\nPROPERTY Prop\nCHECK_DEADLOCK FALSE`,
+      };
+      const typed = await check(options);
+      expect([
+        typed.status,
+        typed.violation?.name,
+        [typed.generatedStates, typed.distinctStates, typed.queuedStates, typed.depth],
+        typed.violation?.trace.length,
+      ]).toEqual(["liveness-violation", "Prop", counts, traceLength]);
+      expect(typed).toEqual(await check({ ...options, maxSetSize: INTERPRETED_SET_SIZE }));
     },
   );
 
@@ -1641,6 +1761,72 @@ Next ==
     ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
   });
 
+  it.each([
+    ["[b : 1..7000, a : 1..7000]", "x.a + x.b = 7001", "x.a < 5000", "[b |-> 1, a |-> 7000]"],
+    ["(1..7000) \\X (1..7000)", "x[1] + x[2] = 7001", "x[2] < 5000", "<<1, 7000>>"],
+    [
+      "[b : 1..7000, a : 1..7000] \\cup {[c |-> 1]}",
+      "x \\in [b : 1..1, a : 1..7000]",
+      "x.a < 5000",
+      "[b |-> 1, a |-> 5000]",
+    ],
+  ])(
+    "streams the initial values of %s, which it can't hold at once",
+    async (set, predicate, invariant, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in ${set} /\\ ${predicate}\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => formatValue(step.state.x)),
+      ]).toEqual(["invariant-violation", [expected]]);
+    },
+  );
+
+  it.each([
+    [
+      "an invariant",
+      "[1..40 -> {0, 1}]",
+      "INVARIANT Bad",
+      "Attempted to check equality of the function",
+    ],
+    [
+      "an invariant",
+      "((1..100000) \\X (1..100000)) \\cap ((5..9) \\X Nat)",
+      "INVARIANT Bad",
+      "Attempted to check equality of the function <<5, 1>> with the value:\n0",
+    ],
+    [
+      "a constraint",
+      "SUBSET (1..60)",
+      "CONSTRAINT Bad",
+      "Attempted to check equality of the set {} with the value:\n0",
+    ],
+  ])(
+    "stops at the first initial state where %s fails to evaluate, not after all of %s",
+    async (_kind, set, property, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in ${set}\nNext == UNCHANGED x\nBad == x = 0\n====`,
+        config: `INIT Init\nNEXT Next\n${property}`,
+      });
+      expect([result.status, result.generatedStates]).toEqual(["error", 1]);
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
+  it("doesn't list the left side of a \\cap in Next to size the set", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x' \\in ((1..100000) \\X (1..100000)) \\cap ((5..9) \\X Nat) /\\ x' # 7\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to check equality of the function <<5, 1>> with the value:\n7`,
+    ]);
+  });
+
   it("streams the bound of an ASSUME that filters a power set too large to keep as a constant", async () => {
     const result = await check({
       source:
@@ -1839,6 +2025,99 @@ Next ==
     async (invariant, message) => {
       const result = await check({
         source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE s\nIsOutside(element, S) == element \\notin S\nInit == s = {1}\nNext == s' = s\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
+  describe("a \\A in a step, which TLC runs from its first element and then from its last", () => {
+    const checkStep = (step: string, row: string) =>
+      check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES row, n\nHolds(i) == [value \\in 0..1 |-> value = 0][row[i]]\nInit == row = ${row} /\\ n = 0\nNext == n < 1 /\\ (${step}) /\\ n' = n + 1 /\\ UNCHANGED row\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+
+    it.each([
+      "\\A i \\in 1..3 : Holds(i)",
+      "\\A j \\in 1..1 : \\A i \\in 1..3 : Holds(i)",
+      "n = 0 => \\A i \\in 1..3 : Holds(i)",
+      "\\A i \\in 1..3 : CASE n = 0 -> Holds(i)",
+      "\\A i \\in 1..3 : (Holds(i) \\/ Holds(i))",
+    ])("fails in %s on an element after the false one", async (step) => {
+      expect((await checkStep(step, "<<0, 1, 2>>")).status).toBe("error");
+    });
+
+    it.each(["<<1, 0, 2>>", "<<0, 2, 1>>"])(
+      "stops at the false element of %s before the failing one",
+      async (row) => {
+        const result = await checkStep("\\A i \\in 1..3 : Holds(i)", row);
+        expect(result.status).toBe("success");
+        expect(result.generatedStates).toBe(1);
+      },
+    );
+  });
+
+  describe("a function applied outside its domain to a value of another kind", () => {
+    const checkApplication = (domain: string, argument: string, step: string) =>
+      check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANTS P, p1\nVARIABLES t, c\nInit == t = [key \\in ${domain} |-> 0] /\\ c = ${argument}\nNext == ${step} /\\ UNCHANGED c\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nCONSTANTS p1 = p1\nP = {p1, p2, p3}",
+      });
+
+    const integerDomainMessage =
+      "Attempted to apply function with integer domain to the non-integer argument p1";
+
+    it.each([
+      ["P", "0", "t[c] < 2 /\\ t' = t", "to argument 0, which is not in the domain"],
+      ["0..2", "p1", "t[c] < 2 /\\ t' = t", integerDomainMessage],
+      ["0..2", "p1", "t' = [t EXCEPT ![c] = 1]", integerDomainMessage],
+    ])("fails on a function on %s at %s in %s", async (domain, argument, step, message) => {
+      const result = await checkApplication(domain, argument, step);
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
+    });
+
+    it.each([
+      ["0", 1],
+      ["p1", 2],
+    ])(
+      "updates a function on model values at %s only if it is in the domain",
+      async (argument, distinctStates) => {
+        const result = await checkApplication("P", argument, "t' = [t EXCEPT ![c] = 1]");
+        expect(result.status).toBe("success");
+        expect(result.distinctStates).toBe(distinctStates);
+      },
+    );
+  });
+
+  it.each([
+    [
+      "f \\notin Seq({1}) \\cap [1..2 -> {1}]",
+      "Attempted to check if the value:\n(3 :> 3 @@ 4 :> 4)\nis an element of Seq({1}).",
+    ],
+    [
+      "LET S == {w \\in Seq({1}) \\cap [1..2 -> {1}] : TRUE} IN f \\notin S",
+      "Cannot decide if element:\n(3 :> 3 @@ 4 :> 4)\n is element of:\n{<<1, 1>>}",
+    ],
+    [
+      "LET S == SUBSET [a: {}] IN {s} \\notin S",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "LET S == {1} \\cup [a: {}] IN 2 \\notin S",
+      "Attempted to check if non-record\n2\nis in the set of records:\n{}",
+    ],
+    [
+      "LET S == (SUBSET [a: {}]) \\X {1} IN <<{s}, 1>> \\notin S",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+  ])(
+    "fails as TLC does on a value that a part of the set in %s rejects",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLES s, f\nInit == s = {1} /\\ f = [i \\in {3, 4} |-> i]\nNext == UNCHANGED <<s, f>>\nInv == ${invariant}\n====`,
         config: "INIT Init\nNEXT Next\nINVARIANT Inv",
       });
       expect(result.status).toBe("error");

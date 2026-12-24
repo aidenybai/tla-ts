@@ -2,15 +2,8 @@ import type { Definition, Expression, Module, OperatorDefinition, OperatorParam 
 import { TlaTypeScriptError } from "../../errors";
 import { parse } from "../../parser";
 import { printDefinition } from "../../printer";
-import {
-  collectDefinitionReferences,
-  getBoundNames,
-  getPatternNames,
-  mapBounds,
-  mapChildren,
-  mapExpression,
-} from "./proof-expressions";
-import { getRecursionAxioms } from "./proof-recursion";
+import { collectDefinitionReferences, mapExpression } from "./proof-expressions";
+import { getRecursionAxioms, printOperator } from "./proof-recursion";
 import { HOOKS } from "./library";
 
 export interface SliceModule {
@@ -22,8 +15,6 @@ export interface SliceOptions {
   roots: readonly string[];
   /** Whether a definition stays opaque, declared with its arity and never expanded. */
   isCut: (name: string) => boolean;
-  /** Whether a definition's LET definitions become top-level operators. */
-  isLifted: (name: string) => boolean;
   /** The definition of a constant that the config replaces, as `CONSTANT Slots <- StubSlots` does. */
   replaced: ReadonlyMap<string, string>;
 }
@@ -34,20 +25,24 @@ export interface Slice {
   cut: OperatorParam[];
   /** The definitions in the order TLA+ needs them, each a unit of text. */
   units: string[];
-  /** The operators that the slice defines by LET lifting, each with its defining equation. */
-  lifted: OperatorDefinition[];
-  /** The definitions that isLifted picks, as the slice defines them after lifting. */
-  programs: ReadonlyMap<string, OperatorDefinition>;
   defined: ReadonlySet<string>;
   recursive: ReadonlySet<string>;
   /** The axioms that unfold each recursive operator where its recursion finishes. */
   unfoldings: ReadonlyMap<string, Unfolding>;
+  /** Each definition that the roots reach, as the slice renders it. */
+  definitions: ReadonlyMap<string, Definition>;
 }
 
 export interface Unfolding {
   domain: string;
+  /** The operator that the recursive operator equals where its recursion finishes. */
+  body: string;
   unfold: string;
+  /** The operator whose truth shows that the recursion finishes, with the axiom that says so. */
+  premise: string | undefined;
   enter: string | undefined;
+  /** What the premise states. */
+  condition: Expression | undefined;
 }
 
 interface Pooled {
@@ -91,152 +86,30 @@ const getUnitTexts = (text: string, module: Module) => {
 
 const HOOK_NAMES = new RegExp(`(?<![A-Za-z0-9_])(${[...HOOKS.keys()].join("|")})(?=\\()`, "g");
 
-const renameHooks = (expression: Expression): Expression => {
-  const rename = (name: string) => (HOOKS.has(name) ? `Program${name}` : name);
-  return mapExpression(expression, (inner) =>
+const renameHooks = (expression: Expression, getHook: (name: string) => string): Expression =>
+  mapExpression(expression, (inner) =>
     inner.kind === "Apply" && HOOKS.has(inner.operator)
-      ? { ...inner, operator: rename(inner.operator) }
+      ? { ...inner, operator: getHook(inner.operator) }
       : inner,
   );
-};
 
-interface LetTarget {
-  name: string;
-  args: Expression[];
-}
-
-const liftDefinition = (
-  definition: OperatorDefinition,
-  getName: (base: string) => string,
-): OperatorDefinition[] | undefined => {
-  const lifted: OperatorDefinition[] = [];
-  let isLiftable = true;
-  const location = definition.location;
-  const toArgument = (param: OperatorParam): Expression => ({
-    kind: "Identifier",
-    name: param.name,
-    location,
+const sortFields = (definition: OperatorDefinition) => {
+  let isSorted = true;
+  const body = mapExpression(definition.body, (inner) => {
+    if (inner.kind !== "Record" && inner.kind !== "RecordSet") return inner;
+    const fields = inner.fields.toSorted((left, right) => (left.name < right.name ? -1 : 1));
+    if (fields.every((field, index) => field === inner.fields[index])) return inner;
+    isSorted = false;
+    return { ...inner, fields };
   });
-  const lift = (
-    expression: Expression,
-    scope: readonly OperatorParam[],
-    targets: ReadonlyMap<string, LetTarget>,
-  ): Expression => {
-    const recurse = (inner: Expression, names: readonly string[] = []) => {
-      const shadowed = names.filter((name) => targets.has(name));
-      const narrowed =
-        shadowed.length === 0
-          ? targets
-          : new Map([...targets].filter((entry) => !shadowed.includes(entry[0])));
-      return lift(
-        inner,
-        names.length === 0 ? scope : [...scope, ...names.map((name) => ({ name, arity: 0 }))],
-        narrowed,
-      );
-    };
-    switch (expression.kind) {
-      case "Identifier": {
-        const target = targets.get(expression.name);
-        if (target === undefined) return expression;
-        return target.args.length === 0
-          ? { ...expression, name: target.name }
-          : {
-              kind: "Apply",
-              operator: target.name,
-              args: target.args,
-              location: expression.location,
-            };
-      }
-      case "Apply": {
-        const args = expression.args.map((argument) => recurse(argument));
-        const target = targets.get(expression.operator);
-        return target === undefined
-          ? { ...expression, args }
-          : { ...expression, operator: target.name, args: [...target.args, ...args] };
-      }
-      case "OperatorReference":
-        if (targets.has(expression.operator)) isLiftable = false;
-        return expression;
-      case "Let": {
-        if (expression.recursive !== undefined && expression.recursive.length > 0) {
-          isLiftable = false;
-          return expression;
-        }
-        let inner = targets;
-        for (const letDefinition of expression.definitions) {
-          if (letDefinition.kind !== "Operator") {
-            isLiftable = false;
-            return expression;
-          }
-          const name = getName(`${definition.name}_${letDefinition.name}`);
-          const own = letDefinition.params;
-          const body = lift(letDefinition.body, [...scope, ...own], inner);
-          lifted.push({
-            kind: "Operator",
-            name,
-            params: [...scope, ...own],
-            body,
-            isLocal: false,
-            isRecursive: false,
-            location: letDefinition.location,
-          });
-          inner = new Map([...inner, [letDefinition.name, { name, args: scope.map(toArgument) }]]);
-        }
-        return lift(expression.body, scope, inner);
-      }
-      case "Lambda":
-        return { ...expression, body: recurse(expression.body, expression.params) };
-      case "Forall":
-      case "Exists":
-        return {
-          ...expression,
-          bounds: mapBounds(expression.bounds, (inner) => recurse(inner)),
-          body: recurse(expression.body, getBoundNames(expression.bounds)),
-        };
-      case "UnboundedQuantifier":
-        return { ...expression, body: recurse(expression.body, expression.names) };
-      case "Choose":
-        return {
-          ...expression,
-          set: expression.set === undefined ? undefined : recurse(expression.set),
-          body: recurse(expression.body, getPatternNames(expression.pattern)),
-        };
-      case "SetFilter":
-        return {
-          ...expression,
-          bound: { ...expression.bound, set: recurse(expression.bound.set) },
-          predicate: recurse(expression.predicate, getPatternNames(expression.bound.pattern)),
-        };
-      case "SetMap":
-        return {
-          ...expression,
-          bounds: mapBounds(expression.bounds, (inner) => recurse(inner)),
-          expression: recurse(expression.expression, getBoundNames(expression.bounds)),
-        };
-      case "FunctionConstruction":
-        return {
-          ...expression,
-          bounds: mapBounds(expression.bounds, (inner) => recurse(inner)),
-          body: recurse(expression.body, getBoundNames(expression.bounds)),
-        };
-      case "Label":
-        return { ...expression, body: recurse(expression.body, expression.params) };
-      default:
-        return mapChildren(expression, (inner) => recurse(inner));
-    }
-  };
-  const body = lift(definition.body, definition.params, new Map());
-  return isLiftable ? [...lifted, { ...definition, body }] : undefined;
+  if (isSorted) return undefined;
+  const sorted = { ...definition, body };
+  const text = printOperator(sorted);
+  return text === undefined ? undefined : { definition: sorted, text };
 };
 
 const getShape = (name: string, arity: number) =>
   arity === 0 ? name : `${name}(${Array.from({ length: arity }, () => "_").join(", ")})`;
-
-const printRoundTrip = (definition: OperatorDefinition) => {
-  const printed = printDefinition(definition);
-  const reparsed = parse(`---- MODULE Lifted ----\n${printed}\n====\n`, "tlc").definitions[0];
-  return reparsed !== undefined && printDefinition(reparsed) === printed ? printed : undefined;
-};
 
 const getComponents = (graph: ReadonlyMap<string, readonly string[]>, roots: readonly string[]) => {
   const indices = new Map<string, number>();
@@ -313,6 +186,7 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
   const constants = new Map<string, number>();
   const replacedArities = new Map<string, number>();
   const variables: string[] = [];
+  const getHook = (name: string) => options.replaced.get(name) ?? `Program${name}`;
   for (const source of modules) {
     const module = parse(source.text, "tlc");
     const texts = getUnitTexts(source.text, module);
@@ -335,11 +209,12 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
       const rendered =
         isProgram || definition.kind !== "Operator"
           ? definition
-          : { ...definition, body: renameHooks(definition.body) };
+          : { ...definition, body: renameHooks(definition.body, getHook) };
       collectDefinitionReferences(rendered, new Set(), found);
+      const sorted = rendered.kind === "Operator" ? sortFields(rendered) : undefined;
       pool.set(definition.name, {
-        definition: rendered,
-        text: isProgram ? text : text.replace(HOOK_NAMES, "Program$1"),
+        definition: sorted?.definition ?? rendered,
+        text: sorted?.text ?? (isProgram ? text : text.replace(HOOK_NAMES, getHook)),
         references: [...found],
       });
     }
@@ -402,8 +277,6 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
   };
   const isCutName = new Set(cut.map((param) => param.name));
   const units: string[] = [];
-  const lifted: OperatorDefinition[] = [];
-  const programs = new Map<string, OperatorDefinition>();
   const defined = new Set<string>();
   const recursive = new Set<string>();
   const unfoldings = new Map<string, Unfolding>();
@@ -430,28 +303,7 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
       const pooled = pool.get(name);
       if (pooled === undefined) continue;
       defined.add(name);
-      const definition = pooled.definition;
-      const parts =
-        !isCyclic && definition.kind === "Operator" && options.isLifted(name)
-          ? liftDefinition(definition, getName)
-          : undefined;
-      const printed = parts?.map(printRoundTrip);
-      if (
-        parts === undefined ||
-        printed === undefined ||
-        printed.some((text) => text === undefined)
-      ) {
-        units.push(pooled.text);
-        if (definition.kind === "Operator" && options.isLifted(name))
-          programs.set(name, definition);
-        continue;
-      }
-      for (const text of printed) if (text !== undefined) units.push(text);
-      lifted.push(...parts.slice(0, -1));
-      for (const part of parts) {
-        programs.set(part.name, part);
-        defined.add(part.name);
-      }
+      units.push(pooled.text);
     }
     if (!isCyclic) continue;
     const cycle = new Map(
@@ -471,7 +323,14 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
       const axioms = getRecursionAxioms(name, cycle, getName);
       if (axioms === undefined || member.domain === undefined) continue;
       units.push(...axioms.units);
-      unfoldings.set(name, { domain: member.domain, unfold: axioms.unfold, enter: axioms.enter });
+      unfoldings.set(name, {
+        domain: member.domain,
+        body: axioms.body,
+        unfold: axioms.unfold,
+        premise: axioms.premise,
+        enter: axioms.enter,
+        condition: axioms.condition,
+      });
     }
   }
   return {
@@ -479,11 +338,15 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
     variables: [...new Set(variables)],
     cut,
     units,
-    lifted,
-    programs,
     defined,
     recursive,
     unfoldings,
+    definitions: new Map(
+      [...graph.keys()].flatMap((name) => {
+        const definition = pool.get(name)?.definition;
+        return definition === undefined ? [] : [[name, definition] as const];
+      }),
+    ),
   };
 };
 

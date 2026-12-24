@@ -1,5 +1,6 @@
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../js-tla-frames";
 import { CLOCK_CANONICAL } from "./clock";
+import { INSPECTED_TEXT } from "./inspected";
 
 const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
 
@@ -319,12 +320,15 @@ RenameArg(kind, a, number, r) ==
          [a EXCEPT !.s = Empty, !.c.value.f = RenameMaybe(@, number, r), !.c.value.this = RenameMaybe(@, number, r)]
     [] OTHER -> a
 \* The entries that a Map or Set iterator has passed and the canonical form drops, of the collection
-\* in r.objs that it iterates.
-DroppedBefore(it, r) ==
+\* in objs that it iterates.
+DroppedBefore(it, objs) ==
   IF it.slots.collection = Undefined THEN 0
-  ELSE LET slots == HeapGet(r.objs, it.slots.collection.id).slots
+  ELSE LET slots == HeapGet(objs, it.slots.collection.id).slots
            list == IF it.class = "mapIterator" THEN slots.mapData ELSE slots.setData
        IN Cardinality({j \in 1..it.slots.index : list[j] = Empty})
+\* A Map or Set iterator o of a state whose objects are objs without the entries that the canonical form drops.
+WithoutDropped(o, objs) ==
+  IF o.class \in {"mapIterator", "setIterator"} THEN [o EXCEPT !.slots.index = @ - DroppedBefore(o, objs)] ELSE o
 RenameHelper(h, number, r) ==
   CASE h.kind = "concat" ->
          [h EXCEPT !.items = [i \in DOMAIN @ |-> [method |-> RenameValue(@[i].method, number, r),
@@ -381,7 +385,7 @@ RenameSlots(o, number, r) ==
     [] o.class = "asyncFromSync" -> [o.slots EXCEPT !.sync = RenameIterator(@, number, r)]
     [] o.class = "stringIterator" -> o.slots
     [] o.class \in {"mapIterator", "setIterator"} ->
-         [o.slots EXCEPT !.collection = RenameValue(@, number, r), !.index = @ - DroppedBefore(o, r)]
+         [o.slots EXCEPT !.collection = RenameValue(@, number, r)]
     [] o.class = "regexpStringIterator" -> [o.slots EXCEPT !.r = RenameValue(@, number, r)]
     [] o.class = "forInIterator" -> [o.slots EXCEPT !.object = RenameValue(@, number, r)]
     [] o.class = "wrapForValidIterator" -> [o.slots EXCEPT !.iterated = RenameIterator(@, number, r)]
@@ -423,6 +427,7 @@ RenameSlots(o, number, r) ==
                 [o.slots EXCEPT !.data.onFinally = RenameValue(@, number, r), !.data.c = RenameValue(@, number, r)]
            [] o.slots.id = AsyncFromSyncClose -> [o.slots EXCEPT !.data = RenameIterator(@, number, r)]
            [] OTHER -> o.slots
+    [] OTHER -> ModelStop("an object of class " \o o.class)
 RenameObject(o, number, r) ==
   [o EXCEPT !.proto = RenameMaybe(@, number, r),
             !.props = [b \in {c \in DOMAIN @ : DOMAIN @[c] # {}} |-> [k \in DOMAIN @[b] |-> RenameDescriptor(@[b][k], number, r)]],
@@ -443,9 +448,10 @@ RenameModule(m, number, r) ==
             !.meta = RenameMaybe(@, number, r), !.value = RenameMaybe(@, number, r),
             !.moduleSource = RenameMaybe(@, number, r), !.error = RenameMaybe(@, number, r),
             !.capability = RenameCapability(@, number, r)]
-RECURSIVE RenameObjectsIn(_, _, _, _)
-RenameObjectsIn(h, ids, number, r) ==
-  IF ids = <<>> THEN h ELSE RenameObjectsIn(HeapSet(h, Head(ids), RenameObject(HeapGet(h, Head(ids)), number, r)), Tail(ids), number, r)
+RECURSIVE RenameObjectsIn(_, _, _, _, _)
+RenameObjectsIn(h, ids, objs, number, r) ==
+  IF ids = <<>> THEN h
+  ELSE RenameObjectsIn(HeapSet(h, Head(ids), RenameObject(WithoutDropped(HeapGet(h, Head(ids)), objs), number, r)), Tail(ids), objs, number, r)
 RECURSIVE RenameEnvironmentsIn(_, _, _, _)
 RenameEnvironmentsIn(h, ids, number, r) ==
   IF ids = <<>> THEN h ELSE RenameEnvironmentsIn(HeapSet(h, Head(ids), RenameEnvironmentRecord(HeapGet(h, Head(ids)), number, r)), Tail(ids), number, r)
@@ -458,7 +464,7 @@ CanonicalStateOf(s, initial, files) ==
   THEN ModelStop("pending work")
   ELSE IF \E k \in DOMAIN s.required : ~s.required[k].loaded THEN ModelStop("a module that require is loading")
   ELSE
-  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, clocks |-> FALSE, objs |-> s.objs]
+  LET r == [objects |-> initial.objs.size, environments |-> initial.envs.size, clocks |-> FALSE]
       changed == ChangedRealmObjects(s, initial)
       roots == ConcatMap([e \in 1..r.environments |-> e], LAMBDA e : EnvironmentRefs(HeapGet(s.envs, e), r))
                \o ConcatMap(changed, LAMBDA i : ObjectRefs(HeapGet(s.objs, i), r))
@@ -470,11 +476,11 @@ CanonicalStateOf(s, initial, files) ==
       number == walk.number
       objects == SelectSeq(walk.order, LAMBDA n : n > 0)
       environments == SelectSeq(walk.order, LAMBDA n : n < 0)
-      realmObjects == RenameObjectsIn(HeapTruncate(s.objs, r.objects), changed, number, r)
+      realmObjects == RenameObjectsIn(HeapTruncate(s.objs, r.objects), changed, s.objs, number, r)
       realmEnvironments == RenameEnvironmentsIn(HeapTruncate(s.envs, r.environments), [e \in 1..r.environments |-> e], number, r)
       envs == HeapAppendFrom(realmEnvironments, [i \in DOMAIN environments |-> RenameEnvironmentRecord(HeapGet(s.envs, -environments[i]), number, r)], 1)
   IN [s EXCEPT
-        !.objs = HeapAppendFrom(realmObjects, [i \in DOMAIN objects |-> RenameObject(HeapGet(s.objs, objects[i]), number, r)], 1),
+        !.objs = HeapAppendFrom(realmObjects, [i \in DOMAIN objects |-> RenameObject(WithoutDropped(HeapGet(s.objs, objects[i]), s.objs), number, r)], 1),
         !.envs = envs,
         !.envsHeld = envs.size,
         !.templates = [k \in DOMAIN @ |-> RenameValue(@[k], number, r)],
@@ -491,5 +497,7 @@ CanonicalSymHeap(s, initial, sets) == s
 RefinementStepHolds(edgePairs, from, to) ==
   \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
 RefinementValue(tag, state, value) == value
+ShownOr(value, text) == value
+${INSPECTED_TEXT}
 ====
 `;

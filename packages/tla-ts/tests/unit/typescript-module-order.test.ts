@@ -650,12 +650,9 @@ console.log = (...values) => {
 `,
       );
       const build = join(directory, "build");
-      mkdirSync(join(build, "dist"), { recursive: true });
+      cpSync(join(PACKAGE, "dist"), join(build, "dist"), { recursive: true });
       for (const name of ["package.json", "ecmascript", "node_modules"]) {
         symlinkSync(join(PACKAGE, name), join(build, name));
-      }
-      for (const name of readdirSync(join(PACKAGE, "dist"))) {
-        if (name !== "cli.js") symlinkSync(join(PACKAGE, "dist", name), join(build, "dist", name));
       }
       writeFileSync(
         join(build, "dist/cli.js"),
@@ -851,7 +848,7 @@ console.log = (...values) => {
         .map((entry) => join(entry.parentPath, entry.name));
     try {
       writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
-      writeFileSync(join(directory, "dep.ts"), "export const limit = 3;\n");
+      writeFileSync(join(directory, "dep.ts"), "export let limit = 3;\n");
       writeFileSync(
         join(directory, "model.ts"),
         'import { limit } from "./dep.ts";\nlet x = 0;\nexport const step = () => { if (x < limit) x += 1; };\nexport const inv = () => x <= limit;\n',
