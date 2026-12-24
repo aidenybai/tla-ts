@@ -5198,9 +5198,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       let b: string | typeof NONE;
       const madeBy = getField(oSlots, FIELD_MADE_BY);
       if (madeBy !== undefined) {
-        const sn = valuesEqual(madeBy, empty) ? NONE : literalName(madeBy);
-        if (sn === NONE) return NONE;
-        b = sn === "Object" ? "" : sn;
+        const maker = valuesEqual(madeBy, empty) ? NONE : literalName(madeBy);
+        if (maker === NONE) return NONE;
+        b = maker === "Object" ? "" : maker;
       } else if (cls === "ordinary" || cls === "error") {
         b = "";
       } else if (cls === "generator") {
@@ -10061,7 +10061,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         ["inferred", name],
       ]);
     }
-    return getField(getFieldOf(slots, FIELDS.body), FIELD_NAMING) ?? empty;
+    return getField(getFieldOf(slots, FIELDS.body), FIELD_NAMING) ?? registers.constants.empty;
   };
   const ordinaryConstruct = (func: NObj, args: NativeValue[], newTarget: NativeValue): Result => {
     const slots = heap().getSlots(func.id);

@@ -1933,11 +1933,11 @@ export const getNativeFunctions = (
 
   const getRootText = (root: string, scope: Scope) =>
     root.startsWith(LOCAL_ROOT)
-      ? getPresent(scope.locals.get(root.slice(LOCAL_ROOT.length)), "a changed local's value")
+      ? getPresent(scope.locals.get(root.slice(LOCAL_ROOT.length)))
       : `${scope.m}.${root}`;
 
   const getPlaceKeys = (place: Place, scope: Scope) =>
-    place.keys.map((key) => getPresent(scope.locals.get(key), "a place's key"));
+    place.keys.map((key) => getPresent(scope.locals.get(key)));
 
   const readPlace = (place: Place, scope: Scope) =>
     getPlaceKeys(place, scope).reduce(
@@ -2419,9 +2419,9 @@ export const getNativeFunctions = (
     scope.assignable === undefined || scope.assignable.size === 0
       ? scope.locals
       : new Map(
-          [...scope.locals].map(([name, value]) => [
-            name,
-            scope.assignable?.has(name) ? (locals.get(name) ?? value) : value,
+          [...scope.locals].map((local) => [
+            local[0],
+            scope.assignable?.has(local[0]) ? (locals.get(local[0]) ?? local[1]) : local[1],
           ]),
         );
 
@@ -2647,9 +2647,9 @@ export const getNativeFunctions = (
       fields:
         scope.fields &&
         new Map(
-          [...scope.fields].map(([name, fields]) => [
-            name,
-            new Map([...fields.keys()].map((field) => [field, fresh("p")])),
+          [...scope.fields].map((parameter) => [
+            parameter[0],
+            new Map([...parameter[1].keys()].map((field) => [field, fresh("p")])),
           ]),
         ),
     };
@@ -2859,7 +2859,7 @@ export const getNativeFunctions = (
       walk.kind === "entries" ||
       (walk.kind === "visit" && (isPlaced || walk.key !== undefined));
     const list = fresh("e");
-    const keys = isPlaced ? path.keys.map((key) => [fresh("k"), key] as const) : [];
+    const keys = isPlaced ? path.keys.map((key) => ({ name: fresh("k"), key })) : [];
     const loop = compileLoop(
       {
         body: walk.body,
@@ -2867,13 +2867,13 @@ export const getNativeFunctions = (
           walk,
           list,
           isPaired,
-          place: isPlaced ? { root: path.root, keys: keys.map(([name]) => name) } : undefined,
+          place: isPlaced ? { root: path.root, keys: keys.map((held) => held.name) } : undefined,
         },
       },
       walk.node,
       {
         ...scope,
-        locals: new Map([...scope.locals, ...keys.map(([name]) => [name, name] as const)]),
+        locals: new Map([...scope.locals, ...keys.map((held) => [held.name, held.name] as const)]),
       },
       next,
       state,
@@ -2890,7 +2890,7 @@ export const getNativeFunctions = (
           ? `LIterated(${source.text})`
           : `LSpreadElems(${source.text})`;
     const chosen = test === undefined ? elements : `LChosenEntries(${elements}, ${test.text})`;
-    return `LET ${[...keys.map(([name, key]) => `${name} == ${key}`), `${list} == ${chosen}`].join("\n      ")} IN IF ${keys.map(([name]) => `${name}.type = "bail" \\/ `).join("")}Len(${list}) > ${LOOP_LIMIT} \\/ (Len(${list}) = 1 /\\ ${list}[1].type = "bail") THEN LBail ELSE\n  ${loop}`;
+    return `LET ${[...keys.map((held) => `${held.name} == ${held.key}`), `${list} == ${chosen}`].join("\n      ")} IN IF ${keys.map((held) => `${held.name}.type = "bail" \\/ `).join("")}Len(${list}) > ${LOOP_LIMIT} \\/ (Len(${list}) = 1 /\\ ${list}[1].type = "bail") THEN LBail ELSE\n  ${loop}`;
   };
 
   const compileSwitch = (
