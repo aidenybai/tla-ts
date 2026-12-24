@@ -26,6 +26,10 @@
       "destination": "/playground.html"
     },
     {
+      "source": "/font",
+      "destination": "/font.html"
+    },
+    {
       "source": "/blog",
       "destination": "/blog.html"
     },

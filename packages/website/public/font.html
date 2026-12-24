@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TLA Mono · TLA-ts</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="description" content="A font that model checks a counter while you type." />
+    <link rel="canonical" href="https://tla-ts.com/font" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TLA-ts" />
+    <meta property="og:title" content="TLA Mono" />
+    <meta property="og:description" content="A font that model checks a counter while you type." />
+    <meta property="og:url" content="https://tla-ts.com/font" />
+    <meta property="og:image" content="https://tla-ts.com/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="preload" href="/font/tla-mono.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      @font-face {
+        font-family: "TLA Mono";
+        src: url("/font/tla-mono.woff2") format("woff2");
+      }
+      :root {
+        color-scheme: light dark;
+        --background: light-dark(#fff, #0a0a0a);
+        --foreground: light-dark(#1f1f1f, #ededed);
+        --muted: light-dark(#f2f2f2, #1a1a1a);
+        --muted-foreground: light-dark(#636363, #a1a1a1);
+        --border: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.1));
+        --ring: light-dark(#6b6b6b, #8a8a8a);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+      }
+      main {
+        display: grid;
+        gap: 40px;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 48px 20px 80px;
+      }
+      header,
+      section {
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      h1,
+      h2 {
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      h1 {
+        font-size: 28px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      p,
+      li {
+        max-width: 68ch;
+        color: var(--muted-foreground);
+      }
+      ul {
+        padding-left: 20px;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      code {
+        color: var(--foreground);
+        font-family: "TLA Mono", monospace;
+        font-size: 0.9em;
+        font-variant-ligatures: none;
+      }
+      textarea {
+        width: 100%;
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--muted);
+        color: var(--foreground);
+        font:
+          14px/1.8 "TLA Mono",
+          monospace;
+        font-palette: light;
+        letter-spacing: 0;
+        white-space: pre;
+        resize: vertical;
+      }
+      textarea:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+      @media (prefers-color-scheme: dark) {
+        textarea {
+          font-palette: dark;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p><a href="/">TLA-ts</a></p>
+        <h1>TLA Mono</h1>
+        <p>
+          This font model checks a counter while you type. The page has no JavaScript. Your browser
+          works out each verdict when it shapes the text, from substitution rules in the font. Edit
+          a line to change its verdict.
+        </p>
+      </header>
+      <section aria-labelledby="check">
+        <h2 id="check">Check every state</h2>
+        <p id="check-help">
+          End a line with <code>?</code> to ask if the last definition holds in every state.
+        </p>
+        <textarea
+          aria-labelledby="check"
+          aria-describedby="check-help"
+          rows="7"
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+        >
+let count = 0; export const inc = () => { count += 1 }; export const small = () => count < 3; // ?
+let count = 0; export const inc = () => { if (count < 2) count += 1 }; export const small = () => count < 3; // ?
+let count = 0; export const inc = () => { if (count < 3) count += 1 }; export const small = () => count < 3; // ?
+let count = 0; export const inc = () => { if (count < 3) count += 1 }; export const small = () => count <= 3; // ?
+let count = 5; export const inc = () => { if (count < 2) count += 1 }; export const small = () => count < 3; // ?
+let count = 0; export const tick = () => { count = (count + 1) % 3 }; export const small = () => count < 3; // ?
+Init == count = 0 Next == count' = count + 1 small == count < 3 \* ?</textarea>
+      </section>
+      <section aria-labelledby="trace">
+        <h2 id="trace">Step through a trace</h2>
+        <p id="trace-help">
+          Write an invariant, a first state and some steps. The first step that breaks the invariant
+          turns red.
+        </p>
+        <textarea
+          aria-labelledby="trace"
+          aria-describedby="trace-help"
+          rows="7"
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+        >
+inv count<3 | count=0 -> inc -> inc ?
+inv count<3 | count=0 -> inc -> inc -> inc ?
+inv count<3 | count=0 -> inc -> inc -> dec -> inc ?
+inv count>=0 | count=0 -> inc -> dec -> dec ?
+inv x<4 | x=0 -> +2 -> +1 ?
+inv x<4 | x=0 -> +2 -> +2 ?
+inv x<=50 | x=12 -> +30 -> -5 -> +20 ?</textarea>
+      </section>
+      <section aria-labelledby="limits">
+        <h2 id="limits">What it reads</h2>
+        <ul>
+          <li>One line at a time, with one variable named <code>count</code> or <code>x</code>.</li>
+          <li>Whole numbers from 0 to 99.</li>
+          <li>
+            In a check, actions that add, subtract or wrap around, with an optional
+            <code>if</code>, then a <code>&lt;</code> or <code>&lt;=</code> invariant.
+          </li>
+          <li>
+            In a trace, <code>inc</code>, <code>dec</code>, <code>+2</code> and <code>-2</code>,
+            with a <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> or
+            <code>&gt;=</code> invariant.
+          </li>
+        </ul>
+        <p>
+          The font leaves <code>?</code> as it is on a line that it can’t read. For real programs,
+          use the <a href="/playground">playground</a>.
+        </p>
+        <p>
+          <a href="/font/tla-mono.woff2" download>Download the font</a>. It’s based on Geist Mono,
+          under the <a href="/font/OFL.txt">SIL Open Font License</a>.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
