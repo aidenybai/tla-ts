@@ -7953,32 +7953,33 @@ export const describeMissingArgument = (
   argument: Value,
   version?: TlcVersion,
 ) => {
-  const shown = prettyPrint(formatValue(functionValue));
-  const shownArgument = prettyPrint(formatValue(argument));
+  // TLC sorts the sets inside a value as it formats it, so formatting a function that the message leaves out can fail.
+  const showFunction = () => prettyPrint(formatValue(functionValue));
+  const showArgument = () => prettyPrint(formatValue(argument));
   const is174 = version === "1.7.4";
   switch (getFunctionClass(functionValue)) {
     case "lambda":
-      return `In applying the function\n${shown},\nthe first argument is:\n${shownArgument}\nwhich is not in its domain.\n`;
+      return `In applying the function\n${showFunction()},\nthe first argument is:\n${showArgument()}\nwhich is not in its domain.\n`;
     case "tuple":
       if (typeof argument !== "number") {
         return is174
           ? "Attempted to apply tuple to a non-integer argument."
-          : `Attempted to access tuple at a non integral index: ${shownArgument}`;
+          : `Attempted to access tuple at a non integral index: ${showArgument()}`;
       }
       return is174
-        ? `Attempted to apply tuple\n${shown}\nto integer ${argument} which is out of domain.`
-        : `Attempted to access index ${argument} of tuple\n${shown}\nwhich is out of bounds.`;
+        ? `Attempted to apply tuple\n${showFunction()}\nto integer ${argument} which is out of domain.`
+        : `Attempted to access index ${argument} of tuple\n${showFunction()}\nwhich is out of bounds.`;
     case "record":
       if (typeof argument !== "string") {
         return is174
-          ? `Attempted to apply record to a non-string value ${shownArgument}.`
-          : `Attempted to access record by a non-string argument: ${shownArgument}`;
+          ? `Attempted to apply record to a non-string value ${showArgument()}.`
+          : `Attempted to access record by a non-string argument: ${showArgument()}`;
       }
       return is174
-        ? `Attempted to apply the record\n${shown}\nto nonexistent record field ${argument}.`
-        : `Attempted to access nonexistent field '${argument}' of record\n${shown}`;
+        ? `Attempted to apply the record\n${showFunction()}\nto nonexistent record field ${argument}.`
+        : `Attempted to access nonexistent field '${argument}' of record\n${showFunction()}`;
     default:
-      return `Attempted to apply function:\n${shown}\nto argument ${shownArgument}, which is not in the domain of the function.`;
+      return `Attempted to apply function:\n${showFunction()}\nto argument ${showArgument()}, which is not in the domain of the function.`;
   }
 };
 

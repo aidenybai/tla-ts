@@ -8100,6 +8100,28 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ["[a |-> {<<1>>, 0}][1]", "Attempted to access record by a non-string argument: 1"],
+    ["<<{<<1>>, 0}>>[<<1>>]", "Attempted to access tuple at a non integral index: <<1>>"],
+    [
+      "[[a |-> {<<1>>, 0}] EXCEPT ![1] = 5]",
+      "Attempted to access record by a non-string argument: 1",
+    ],
+    [
+      '[<<{<<1>>, 0}>> EXCEPT !["a"] = 5]',
+      'Attempted to access tuple at a non integral index: "a"',
+    ],
+  ])(
+    "reports the bad argument of %s without sorting the set inside, as the message doesn't show the function",
+    async (value, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(`${UNEXPECTED_EXCEPTION}${message}`);
+    },
+  );
+
+  it.each([
     [
       "[e \\in {1, 2} |-> {<<1>>, 0}][5]",
       "In applying the function\n[e \\in {1, 2} |-> <expression line 5, col 32 to line 5, col 41 of module M>],\nthe first argument is:\n5\nwhich is not in its domain.\n",
