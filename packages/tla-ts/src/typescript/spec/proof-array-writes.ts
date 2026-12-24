@@ -382,7 +382,7 @@ export const writeLoweredLemma = (set: string) => {
         <4> QED BY <4>1, <4>3
       <3> QED BY <3>1, <3>2
     <2>2. o.props = [c \in DOMAIN o.props |-> o.props[c]] BY <1>2 DEF JsArrayProps
-    <2>3. [c \in {x \in DOMAIN o.props : DOMAIN o.props[x] # {}} |-> o.props[c]] = o.props BY <2>1, <2>2
+    <2>3. [c \in {x \in DOMAIN o.props : DOMAIN o.props[x] # {}} |-> o.props[c]] = o.props BY Zenon, <2>1, <2>2
     <2>4. [o EXCEPT !.props = o.props] = o BY DEF JsArrayObject
     <2> HIDE DEF o
     <2>5. NormalObject(o) = [o EXCEPT !.props = [c \in {x \in DOMAIN @ : DOMAIN @[x] # {}} |-> @[c]]] BY <1>2 DEF NormalObject
@@ -404,7 +404,7 @@ export const writeLoweredLemma = (set: string) => {
     <2>2. (-1 :> (l :> z)) @@ <<>> = [c \in {-1} |-> l :> z]
       <3>1. DOMAIN <<>> = {} /\ {-1} \cup {} = {-1} OBVIOUS
       <3> QED BY <3>1 DEF :>, @@
-    <2>3. Append(<<>>, l) = <<l>> OBVIOUS
+    <2>3. Append(<<>>, l) = <<l>> BY Isa
     <2>4. q = [m EXCEPT !.props = [c \in {-1} |-> l :> z], !.keys = <<l>>]
       BY <2>1, <2>2, <2>3, JsLengthKey DEF PutProp, NamedBucket
     <2>5. q = [proto |-> Intrinsic(s, "ArrayPrototype"), ext |-> TRUE, props |-> [c \in {-1} |-> l :> z], keys |-> <<l>>,
