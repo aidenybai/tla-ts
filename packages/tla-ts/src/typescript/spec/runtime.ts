@@ -1332,8 +1332,7 @@ const DEFINITIONS = [
   IF names = <<>> THEN s ELSE
   LET f == CreateBuiltinFunction(s, <<"Module", "consoleWrite">>, 0, Head(names), Head(names)) IN
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
-  // util.inspect reads toStringTag and an unlisted symbol's method of any object, name of a function or
-  // an error, message, stack, cause and errors of an error, and size and the iterator of a Map or a Set.
+  // Node's util.inspect reads toStringTag of any object, and calls a method under a symbol it knows.
   `IsQuietProperty(s, o, k) ==
   ~HasProp(o, k) \\/ LET d == o.props[PropBucket(k)][k] IN
   \\A f \\in {d.get, IF k = SymIterator THEN d.value ELSE Absent} : f \\in {Absent, Undefined} \\/ (IsObject(f) /\\ O(s, f).class = "builtin")`,
@@ -1351,7 +1350,6 @@ const DEFINITIONS = [
   LET o == O(s, v) IN
   IF ~HasProp(o, k) THEN o.proto = Null \\/ IsQuietText(s, o.proto, k)
   ELSE LET value == OwnDataValue(o, k) IN value = Absent \\/ IsString(value)`,
-  // Whether Node writes v without running the program's code, where it formats objects three deep.
   `IsQuiet(s, v, depth) ==
   ~IsObject(v) \\/ LET o == O(s, v) IN
   /\\ o.class \\in {"array", "map", "set", "date", "error", "function", "builtin", "bound"} \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots)
@@ -1376,7 +1374,6 @@ const DEFINITIONS = [
   ~IsObject(v) \\/ (/\\ \\A b \\in DOMAIN O(s, v).props : \\A k \\in DOMAIN O(s, v).props[b] :
                        LET d == O(s, v).props[b][k] IN d.enumerable # True \\/ (d.value # Absent /\\ (depth = 0 \\/ HasNoGetter(s, d.value, depth - 1)))
                   /\\ O(s, v).class \\notin {"map", "set"})`,
-  // console.assert joins a string that it's given to its own text, and a label is made a string.
   `IsQuietWrite(s, name, args) ==
   CASE name = N("assert") -> ToBooleanValue(Arg(args, 1)) \\/ IsQuietList(s, Rest(args, 2))
     [] name \\in {N("count"), N("countReset"), N("time"), N("timeEnd")} -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1))
