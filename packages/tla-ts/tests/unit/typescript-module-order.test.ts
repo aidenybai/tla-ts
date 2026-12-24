@@ -587,7 +587,7 @@ for (const size of [1, 2]) {
       const units = join(directory, "units");
       try {
         writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
-        writeFileSync(join(directory, "main.mjs"), "export const value = 1;\n");
+        writeFileSync(join(directory, "main.mjs"), "export const isOk = () => true;\n");
         run(
           units,
           () =>
@@ -629,7 +629,8 @@ for (const size of [1, 2]) {
       });
     });
 
-    it.each([0o755, 0o770, 0o701])("writes nothing to a directory of mode %o", (mode) => {
+    it.each(["755", "770", "701"])("writes nothing to a directory of mode %s", (digits) => {
+      const mode = Number.parseInt(digits, 8);
       withModel((units, check) => {
         mkdirSync(units);
         chmodSync(units, mode);
