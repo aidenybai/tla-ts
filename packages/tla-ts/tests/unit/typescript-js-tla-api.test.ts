@@ -36,6 +36,14 @@ interface Budget {
   heldExports: [number, string][];
 }
 
+type TextEdit = [string, string];
+
+interface SpecEdit {
+  config?: TextEdit;
+  source?: TextEdit;
+  module?: { name: string; edit: TextEdit };
+}
+
 const getLibraries = () => {
   const directory = dirname(ts.getDefaultLibFilePath({}));
   return readdirSync(directory)
@@ -103,14 +111,19 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       setNodeGlobals(nodeGlobals);
       process.getBuiltinModule = getBuiltinModule;
       // The website checks a spec again, as it is, where its search passes the states it graphs.
-      const getEditedConfig = () => {
-        const [first, second] = spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm);
-        return spec.config.replace(...request.configEdit).replace("FirstCode", first).replace("SecondCode", second);
+      const getEditedConfig = (edit) => {
+        const [first, second] = spec.loadModule("ProgramCode").match(/^Code\\w+_[12](?=\\()/gm) ?? [];
+        return spec.config.replace(...edit).replace("FirstCode", first).replace("SecondCode", second);
       };
+      const { config, source, module } = request.specEdit ?? {};
       const checkSpec = () =>
         parallel.check({
           ...spec,
-          config: request.configEdit === undefined ? spec.config : getEditedConfig(),
+          config: config === undefined ? spec.config : getEditedConfig(config),
+          source: source === undefined ? spec.source : spec.source.replace(...source),
+          loadModule: module === undefined
+            ? spec.loadModule
+            : (name) => name === module.name ? spec.loadModule(name).replace(...module.edit) : spec.loadModule(name),
           onPrint: () => {},
           maxHeapObjects: request.budget?.maxHeapObjects,
           exportChecks: request.budget && { tables: spec.exportTables, mark: () => {} },
@@ -166,7 +179,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
     files?: Record<string, string>,
     isCheckedTwice = false,
     budget?: Budget,
-    configEdit?: [string, string],
+    specEdit?: SpecEdit,
   ) =>
     new Promise<Outcome>((resolve) => {
       worker.postMessage({
@@ -178,7 +191,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
         files: files && Object.entries(files),
         isCheckedTwice,
         budget,
-        configEdit,
+        specEdit,
       });
       pending.push(resolve);
     });
@@ -440,7 +453,7 @@ describe("compile and check a model whose actions Node runs", () => {
 });
 
 describe("check a compiled model whose config differs from the generated one", () => {
-  const getEditedOutcome = (configEdit?: [string, string]) =>
+  const getEditedOutcome = (config?: TextEdit) =>
     getOutcome(
       `import { pick, take } from "./part.ts";\nlet total = 0;\nexport const add = () => {\n  if (total === 0) total = pick();\n};\nexport const other = () => {\n  if (total === 99) total = take();\n};\nexport const isRight = () => total === 0 || total === 41;\n`,
       "model.ts",
@@ -452,11 +465,11 @@ describe("check a compiled model whose config differs from the generated one", (
       },
       false,
       undefined,
-      configEdit,
+      { config },
     );
 
   it("violates the invariant that TLC violates where one function's code replaces another's", async () => {
-    const edit: [string, string] = [
+    const edit: TextEdit = [
       "INVARIANT isRight",
       "INVARIANT isRight\nCONSTANT FirstCode <- SecondCode",
     ];
@@ -487,6 +500,96 @@ describe("check a compiled model whose config differs from the generated one", (
 
   it("holds the invariant that TLC holds with the generated config", async () => {
     expect(await getEditedOutcome()).toMatchObject({ status: "success", distinctStates: 2 });
+  });
+});
+
+describe("check an edited spec whose program tla-ts compiles again during the check", () => {
+  const RECOMPILED_ERROR = {
+    error: {
+      name: "TlaUnsupportedError",
+      isTlaError: true,
+      message:
+        "This check had to compile the program again to run an eval string or use a host answer. tla-ts can't carry your changes to the compiled source or its modules over to the new one. Make your changes in the program's files or in the config instead, then compile again.",
+      exportIndex: undefined,
+    },
+  };
+  const HOST_ANSWER = `new Intl.NumberFormat("de-DE").format(1234.5 + total)`;
+
+  for (const [title, declaration, text] of [
+    ["an eval string", `const text = eval(['"', "1.234,5", '"'].join(""));\n`, "text"],
+    ["a host answer", "", HOST_ANSWER],
+  ]) {
+    describe(title, () => {
+      const getEditedOutcome = (specEdit?: SpecEdit) =>
+        getOutcome(
+          `${declaration}let total = 0;\nexport const add = () => {\n  if (total === 0) {\n    total = 1;\n    total = ${text}.length;\n  }\n};\nexport const isRight = () => total === 0 || total === 7;\nexport const isLow = () => total < 1;\n`,
+          "model.ts",
+          false,
+          true,
+          undefined,
+          false,
+          undefined,
+          specEdit,
+        );
+
+      it("violates an invariant of the generated config", async () => {
+        expect(await getEditedOutcome()).toMatchObject({
+          status: "invariant-violation",
+          name: "isLow",
+          trace: [{ total: "0" }, { total: "7" }],
+        });
+      });
+
+      it("leaves out an invariant that the config leaves out", async () => {
+        const outcome = await getEditedOutcome({ config: ["INVARIANT isLow\n", ""] });
+        expect(outcome).toMatchObject({ status: "success", distinctStates: 2 });
+      });
+
+      it("violates an invariant that the config adds", async () => {
+        const config: TextEdit = ["INVARIANT isLow\n", "INVARIANT Init\n"];
+        expect(await getEditedOutcome({ config })).toMatchObject({
+          status: "invariant-violation",
+          name: "Init",
+          trace: [{ total: "0" }, { total: "7" }],
+        });
+      });
+
+      it("stops where the source is edited", async () => {
+        const source: TextEdit = ["\n====", "\nNoTotal == TRUE\n===="];
+        expect(await getEditedOutcome({ source })).toEqual(RECOMPILED_ERROR);
+      });
+    });
+  }
+
+  describe("a refinement whose abstract module is edited", () => {
+    const getEditedOutcome = (text: string, module?: SpecEdit["module"]) =>
+      getOutcome(
+        `let total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\n/** @refines ./Abstract.tla */\nexport const refines = () => ({ total });\n`,
+        "model.tla.ts",
+        false,
+        true,
+        {
+          "Abstract.tla":
+            "---- MODULE Abstract ----\nEXTENDS Integers\nVARIABLES total\nInit == total = 0\nNext == total < 2 /\\ total' = total + 1\nSpec == Init /\\ [][Next]_total\n====\n",
+        },
+        false,
+        undefined,
+        { module },
+      );
+    const module = { name: "Abstract", edit: ["total < 2", "total < 1"] satisfies TextEdit };
+
+    it("holds as compiled", async () => {
+      expect(await getEditedOutcome(HOST_ANSWER)).toMatchObject({ status: "success" });
+    });
+
+    it("is violated where the check compiles the program once", async () => {
+      const outcome = await getEditedOutcome(`"1.234,5"`, module);
+      expect(outcome).toMatchObject({ status: "liveness-violation" });
+    });
+
+    it("stops where the check compiles the program again", async () => {
+      expect(await getEditedOutcome(HOST_ANSWER, module)).toEqual(RECOMPILED_ERROR);
+    });
   });
 });
 
