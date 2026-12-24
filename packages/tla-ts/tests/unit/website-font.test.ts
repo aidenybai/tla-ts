@@ -151,9 +151,8 @@ describe("match tla-ts on the lines that TLA Mono reads", () => {
         `small == ${invariant}`,
       ].join("\n"),
     );
-    const isViolated = result.status === "invariant-violation";
-    const safeCount = isViolated ? result.violation.trace.length - 1 : steps.length + 1;
-    expect(getVerdict(line)).toBe(isViolated ? FAIL : PASS);
+    const safeCount = (result.violation?.trace.length ?? steps.length + 2) - 1;
+    expect(getVerdict(line)).toBe(result.status === "success" ? PASS : FAIL);
     expect(getTinted(line, "pass").filter((text) => text !== PASS)).toHaveLength(safeCount);
   });
 });
