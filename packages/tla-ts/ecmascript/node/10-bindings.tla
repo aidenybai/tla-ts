@@ -92,12 +92,12 @@ NodeRecord(s, pairs) == LET made == Alloc(s, WithDataProps(MakeObject(Intrinsic(
 NodeBare(s, pairs) == LET made == Alloc(s, WithDataProps(MakeObject(Null, "ordinary", [none |-> TRUE]), pairs)) IN Ok(made.s, made.v)
 NodeListOf(s, units) == CreateArrayFromList(s, [i \in DOMAIN units |-> Str(units[i])])
 NodeIsGiven(a, i) == Arg(a, i) # Undefined
-NodeInt(v) == IF IsNumber(v) THEN NumToSmallInt(v.value) ELSE 0
+NodeInt(v) == IF IsNumber(v) THEN NumToInt32(v.value) ELSE 0
 NodeIsTrue(v) == v = True
 
 \* The arrays of numbers that a binding shares with the library.
 NodeField(s, binding, name) == LET o == O(s, NodeState(s).bindings[binding]) IN o.props[NamedBucket][Str(name)].value
 NodeRead(s, field, i) == TypedArrayGetElement(s, field, NumFromInt(i)).value
-NodeReadInt(s, field, i) == NumToSmallInt(NodeRead(s, field, i))
+NodeReadInt(s, field, i) == NumToInt32(NodeRead(s, field, i))
 NodeWrite(s, field, i, number) == TypedArrayStore(s, field, NumFromInt(i), Num(number))
 NodeWriteInt(s, field, i, n) == NodeWrite(s, field, i, NumFromInt(n))

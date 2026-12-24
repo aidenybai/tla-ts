@@ -16,13 +16,15 @@ NodeNames(path) == SelectSeq(WebSplitOn(path, 47), LAMBDA name : name # <<>>)
 NodeJoin(names) == ConcatMap(names, LAMBDA name : <<47>> \o name)
 NodePathText(names) == IF names = <<>> THEN <<47>> ELSE NodeJoin(names)
 
+\* The program file of Node itself has the first octets of a Mach-O file and then zeros.
+NodeExecOctets == <<207, 250, 237, 254>> \o [i \in 1 .. 262140 |-> 0]
 \* The files that a program starts with, below directories that it knows in whole but for those in its lazy root.
 NodeTree(s, given) ==
   LET stamp == NodeStamp(s)
       root == [NodeInode("directory", stamp) EXCEPT !.uid = 0, !.gid = 0]
       shared == [NodeInode("directory", stamp) EXCEPT !.mode = 511]
       fixed == <<<<N("/tmp"), shared>>, <<given.directory, NodeInode("directory", stamp)>>, <<N("/home/node"), NodeInode("directory", stamp)>>,
-                 <<NodeExecPath, [NodeInode("file", stamp) EXCEPT !.mode = 493]>>, <<N("/dev/null"), [NodeInode("device", stamp) EXCEPT !.mode = 438, !.uid = 0]>>>>
+                 <<NodeExecPath, [NodeInode("file", stamp) EXCEPT !.mode = 493, !.bytes = NodeExecOctets]>>, <<N("/dev/null"), [NodeInode("device", stamp) EXCEPT !.mode = 438, !.uid = 0]>>>>
       Of(file) ==
         IF file.kind = "file" THEN [NodeInode("file", stamp) EXCEPT !.isHost = TRUE, !.bytes = file.data] ELSE NodeInode("directory", stamp)
       Step(tree, file) ==

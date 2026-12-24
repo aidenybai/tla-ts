@@ -271,7 +271,7 @@ NodeReleaseSocket(s, v, isAbrupt) ==
       s2 == IF socket.other = 0 THEN s1 ELSE NodeLoseSocket(s1, socket.other, isReset)
       s3 == WebFold(LAMBDA state, waiting : NodeLoseSocket(state, NodeSocketAt(state, waiting).other, TRUE), s2, SelectSeq(socket.backlog, LAMBDA waiting : NodeSocketAt(s, waiting).other # 0))
   IN IF n = 0 THEN s ELSE IF others # <<>> THEN NodeSetSocket(stopped, n, [owner |-> others[1], sharers |-> Tail(others)]) ELSE IF NodeIsLinked(unlinked, n) THEN NodeSetSocket(stopped, n, [owner |-> Absent]) ELSE IF socket.kind = "pipe" /\ socket.isListening /\ socket.local # Absent THEN NodeRemovePath(s3, socket.local).s ELSE s3
-NodeLoseSocket(s, n, isReset) == NodePollReader(NodeSetSocket(s, n, IF isReset THEN [other |-> 0, isReset |-> TRUE, inbox |-> <<>>] ELSE [other |-> 0, isEnded |-> TRUE]), n)
+NodeLoseSocket(s, n, isReset) == NodePollReader(NodeSetSocket(s, n, IF isReset THEN [other |-> 0, isReset |-> TRUE] ELSE [other |-> 0, isEnded |-> TRUE]), n)
 NodeStreamClosed(s, v) ==
   LET slots == Slots(s, v)
       connected == IF slots.connecting = Absent THEN s

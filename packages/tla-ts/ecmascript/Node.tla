@@ -3195,6 +3195,7 @@ NodeChange(s, found, Changed(_)) ==
        IF inode.uid # NodeUser THEN NodeFailed(s, "EPERM") ELSE NodeDid(NodeTouch(NodeSetInode(s, found.at, Changed(inode)), found.at, FALSE), Undefined)
 NodeErrnos ==
   LET entries == NodeShape_uv_getErrorMap.entries
+NodeExecOctets == <<207, 250, 237, 254>> \o [i \in 1 .. 262140 |-> 0]
       Step(known, entry) == (NodeNameOf(entry[2].items[1].v) :> [name |-> entry[2].items[1].v.value, code |-> entry[1].v, text |-> entry[2].items[2].v.value]) @@ known
   IN WebFold(Step, <<>>, entries)
 NodeRandomNames == N("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
@@ -6057,11 +6058,11 @@ NodeRecord(s, pairs) == LET made == Alloc(s, WithDataProps(MakeObject(Intrinsic(
 NodeBare(s, pairs) == LET made == Alloc(s, WithDataProps(MakeObject(Null, "ordinary", [none |-> TRUE]), pairs)) IN Ok(made.s, made.v)
 NodeListOf(s, units) == CreateArrayFromList(s, [i \in DOMAIN units |-> Str(units[i])])
 NodeIsGiven(a, i) == Arg(a, i) # Undefined
-NodeInt(v) == IF IsNumber(v) THEN NumToSmallInt(v.value) ELSE 0
+NodeInt(v) == IF IsNumber(v) THEN NumToInt32(v.value) ELSE 0
 NodeIsTrue(v) == v = True
 NodeField(s, binding, name) == LET o == O(s, NodeState(s).bindings[binding]) IN o.props[NamedBucket][Str(name)].value
 NodeRead(s, field, i) == TypedArrayGetElement(s, field, NumFromInt(i)).value
-NodeReadInt(s, field, i) == NumToSmallInt(NodeRead(s, field, i))
+NodeReadInt(s, field, i) == NumToInt32(NodeRead(s, field, i))
 NodeWrite(s, field, i, number) == TypedArrayStore(s, field, NumFromInt(i), Num(number))
 NodeWriteInt(s, field, i, n) == NodeWrite(s, field, i, NumFromInt(n))
 NodeHooks(s) == NodeField(s, "async_wrap", N("async_hook_fields"))
@@ -6998,7 +6999,7 @@ NodeTree(s, given) ==
       root == [NodeInode("directory", stamp) EXCEPT !.uid = 0, !.gid = 0]
       shared == [NodeInode("directory", stamp) EXCEPT !.mode = 511]
       fixed == <<<<N("/tmp"), shared>>, <<given.directory, NodeInode("directory", stamp)>>, <<N("/home/node"), NodeInode("directory", stamp)>>,
-                 <<NodeExecPath, [NodeInode("file", stamp) EXCEPT !.mode = 493]>>, <<N("/dev/null"), [NodeInode("device", stamp) EXCEPT !.mode = 438, !.uid = 0]>>>>
+                 <<NodeExecPath, [NodeInode("file", stamp) EXCEPT !.mode = 493, !.bytes = NodeExecOctets]>>, <<N("/dev/null"), [NodeInode("device", stamp) EXCEPT !.mode = 438, !.uid = 0]>>>>
       Of(file) ==
         IF file.kind = "file" THEN [NodeInode("file", stamp) EXCEPT !.isHost = TRUE, !.bytes = file.data] ELSE NodeInode("directory", stamp)
       Step(tree, file) ==
@@ -8924,7 +8925,7 @@ NodeReleaseSocket(s, v, isAbrupt) ==
       s2 == IF socket.other = 0 THEN s1 ELSE NodeLoseSocket(s1, socket.other, isReset)
       s3 == WebFold(LAMBDA state, waiting : NodeLoseSocket(state, NodeSocketAt(state, waiting).other, TRUE), s2, SelectSeq(socket.backlog, LAMBDA waiting : NodeSocketAt(s, waiting).other # 0))
   IN IF n = 0 THEN s ELSE IF others # <<>> THEN NodeSetSocket(stopped, n, [owner |-> others[1], sharers |-> Tail(others)]) ELSE IF NodeIsLinked(unlinked, n) THEN NodeSetSocket(stopped, n, [owner |-> Absent]) ELSE IF socket.kind = "pipe" /\ socket.isListening /\ socket.local # Absent THEN NodeRemovePath(s3, socket.local).s ELSE s3
-NodeLoseSocket(s, n, isReset) == NodePollReader(NodeSetSocket(s, n, IF isReset THEN [other |-> 0, isReset |-> TRUE, inbox |-> <<>>] ELSE [other |-> 0, isEnded |-> TRUE]), n)
+NodeLoseSocket(s, n, isReset) == NodePollReader(NodeSetSocket(s, n, IF isReset THEN [other |-> 0, isReset |-> TRUE] ELSE [other |-> 0, isEnded |-> TRUE]), n)
 NodeStreamClosed(s, v) ==
   LET slots == Slots(s, v)
       connected == IF slots.connecting = Absent THEN s
