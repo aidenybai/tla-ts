@@ -24,6 +24,36 @@ export const step = (amounts: number[]) => {
 export const isCounted = () => count >= 0;
 `;
 
+const CELLS = `interface Cell { value: number }
+let cur: Cell = { value: 0 };
+let saved: Cell = cur;
+let count = 0;
+export const bump = () => {
+  cur.value += 1;
+  count += 1;
+};
+export const fresh = () => {
+  cur = { value: 0 };
+  saved = cur;
+  count = 0;
+};
+export const isShared = () => saved === cur;
+export const tracks = () => saved.value === count;
+`;
+
+const getProofObligations = async (source: string) => {
+  const proof = await getProgramProof({ source, fileName: "program.ts" });
+  expect(proof.isCompiled).toBe(true);
+  return getObligations(
+    [{ file: "program.tla", source: proof.source }],
+    (name) => {
+      const text = proof.modules.get(name) ?? TLAPM_LIBRARY.get(name);
+      return text === undefined ? undefined : { file: `${name}.tla`, source: text };
+    },
+    { isRecursionOpaque: true, isContextPruned: true },
+  ).flatMap((result) => result.obligations);
+};
+
 describe("getProgramProof picks the proof of a program", () => {
   it("takes the translation of a program that it covers", async () => {
     const program = { source: COUNTER, fileName: "counter.ts" };
@@ -37,17 +67,14 @@ describe("getProgramProof picks the proof of a program", () => {
   it("writes a proof through JS.tla that parses for a program that the translation rejects", async () => {
     const program = { source: CLOSURE, fileName: "closure.ts" };
     expect(() => compileProofSpec(program)).toThrow("tla-ts can't prove a function returned from");
-    const proof = await getProgramProof(program);
-    expect(proof.isCompiled).toBe(true);
-    const results = getObligations(
-      [{ file: "closure.tla", source: proof.source }],
-      (name) => {
-        const source = proof.modules.get(name) ?? TLAPM_LIBRARY.get(name);
-        return source === undefined ? undefined : { file: `${name}.tla`, source };
-      },
-      { isRecursionOpaque: true, isContextPruned: true },
-    );
-    expect(results.flatMap((result) => result.obligations).length).toBeGreaterThan(0);
+    expect((await getProofObligations(CLOSURE)).length).toBeGreaterThan(0);
+  });
+
+  it("adds fewer than 100 obligations for a further write to an object", async () => {
+    const written = CELLS.replace("cur.value += 1;", "cur.value += 1;\n  cur.value += 1;");
+    const before = await getProofObligations(CELLS);
+    const after = await getProofObligations(written);
+    expect(after.length - before.length).toBeLessThan(100);
   });
 
   it.each([

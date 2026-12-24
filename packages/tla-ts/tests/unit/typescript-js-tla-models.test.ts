@@ -3356,18 +3356,18 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(runStepsInNode(path, ["listen", "listen", "tick", "mute", "tick"])).toEqual(
         Array.from({ length: 6 }, () => ({ isHeard: true })),
       );
-      expectCounts(await checkModel(getSource(2))).toEqual(["success", 21, 33]);
+      expectCounts(await checkModel(getSource(2))).toEqual(["success", 15, 24]);
     });
 
     it("rejects another result", async () => {
-      expectCounts(await checkModel(getSource(1))).toEqual(["invariant-violation", 11, 11]);
+      expectCounts(await checkModel(getSource(1))).toEqual(["invariant-violation", 10, 11]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await checkModel(getSource(2), "spec.ts", "compared")).toEqual([
         "success",
-        21,
-        33,
+        15,
+        24,
       ]);
     });
   });
@@ -5762,6 +5762,33 @@ export const small = () => count < 2;
         export const isSafe = () => !failed;
       `);
       expect(result.status).toBe("invariant-violation");
+    });
+  });
+
+  describe("counts an object that a class declared in a step makes, as Node does", () => {
+    it("counts one state where another object is made before or after it", async () => {
+      const getSource = (made: string) => `
+        let first: { size: number } | null = null;
+        let item: { size: number } | null = null;
+        export const fill = () => {
+          first = { size: 1 };
+        };
+        export const make = () => {
+          ${made}
+        };
+        export const drop = () => {
+          first = null;
+          item = null;
+        };
+      `;
+      const explored = await exploreInNode(getSource("item = { size: 1 };"), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const source = getSource("class Item { size = 1; } item = new Item();");
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 

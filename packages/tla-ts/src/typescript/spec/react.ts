@@ -38,6 +38,7 @@ export const DRIVER = {
   view: "$tlaTsView",
   timed: "$tlaTsTimed",
   act: "$tlaTsAct",
+  rethrow: "$tlaTsRethrow",
 };
 
 const NAMESPACES = [
@@ -1324,7 +1325,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as ${DRIVER.rethrow}, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
@@ -1356,7 +1357,7 @@ const ${DRIVER.mount} = (component, props) => {
   try {
     $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
   } finally {
-    $tlaTsRethrow();
+    ${DRIVER.rethrow}();
   }
   return $tlaTsTakeTimed();
 };
@@ -1366,7 +1367,7 @@ const ${DRIVER.fire} = (kind, label, value) => {
   try {
     $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
   } finally {
-    $tlaTsRethrow();
+    ${DRIVER.rethrow}();
   }
   return $tlaTsTakeTimed();
 };
