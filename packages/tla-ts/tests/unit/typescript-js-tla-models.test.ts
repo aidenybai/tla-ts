@@ -5717,8 +5717,10 @@ export const small = () => count < 2;
       );
       expect(explored.error).toBeUndefined();
       const result = await checkModel(QUEUE, "spec.ts", "native");
-      for (const action of ["Queue_add(id)", "Queue_finish(id)", "Queue_clear"]) {
-        expect(result.code).toContain(`${action} == model' \\in ApplyTo(Native`);
+      for (const action of ["Queue_add", "Queue_finish", "Queue_clear"]) {
+        expect(result.code).toMatch(
+          new RegExp(`^${action}(\\(.*\\))? == model' \\\\in ApplyTo\\(Native`, "m"),
+        );
       }
       expectCounts(result).toEqual([
         explored.status,
@@ -5778,7 +5780,19 @@ export const small = () => count < 2;
     });
 
     it("tells a materialized state whose fields changed places", async () => {
-      const result = await checkModel(QUEUE, "spec.ts", "lowered", [
+      const source = `
+        export class Pair {
+          #left = 0;
+          right = 0;
+          bump() {
+            if (this.#left < 2) this.#left += 1;
+          }
+          isSmall() {
+            return this.right <= 2;
+          }
+        }
+      `;
+      const result = await checkModel(source, "spec.ts", "lowered", [
         ", <<v1.v, v2.v>>)",
         ", <<v2.v, v1.v>>)",
       ]);
