@@ -285667,6 +285667,1512 @@ index 3df509d95..9a3e7efc1 100644
  })
 `,
   },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-cluster-slow-lock-shared-shard",
+    file: "packages/effect/src/cluster/Sharding.ts",
+    line: 657,
+    project: "Effect",
+    title: "Two runners ran the same singleton",
+    summary:
+      "With a slow database, a cluster runner kept using a shard lock after it expired. A second runner then started the same singletons.",
+    example:
+      "The docs say a singleton should have one active owner in the cluster. A lock lasts 35 seconds by default. One runner's lock queries each took 9.5 seconds, inside the 10 seconds they may take. Its singletons still ran when the lock expired, and a second runner started some of them too. This affects locks stored as table rows, as with SQLite.",
+    cause:
+      "A runner refreshes its locks at least three times per lifetime, so a slow refresh still arrives in time. It didn't count the time it spent taking the lock and resetting the shard. With those steps, a lock can be 40 seconds old before the refresh ends. The patch renews a lock before its first use if taking it needed more than one refresh interval.",
+    action: "joinRunner()",
+    observation: "mostOwners",
+    actual: "2",
+    expected: "1",
+    invariant: "hasOneOwner",
+    property:
+      "`joinRunner` starts a slow runner, then a fast one, and counts how many run the same singleton. `hasOneOwner` requires `1`. It also requires a cluster with fast queries to run all ten singletons once each.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ mostOwners = ""
+/\ keepsOthers = TRUE
+
+State 2: <joinRunner>
+/\ tested = TRUE
+/\ mostOwners = "2"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Clock from "./package/packages/effect/src/Clock.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as RunnerAddress from "./package/packages/effect/src/cluster/RunnerAddress.ts";
+import * as RunnerHealth from "./package/packages/effect/src/cluster/RunnerHealth.ts";
+import * as Runners from "./package/packages/effect/src/cluster/Runners.ts";
+import * as RunnerStorage from "./package/packages/effect/src/cluster/RunnerStorage.ts";
+import * as Sharding from "./package/packages/effect/src/cluster/Sharding.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Singleton from "./package/packages/effect/src/cluster/Singleton.ts";
+import * as Snowflake from "./package/packages/effect/src/cluster/Snowflake.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as TestClock from "./package/packages/effect/src/testing/TestClock.ts";
+
+const EXPIRATION = 35_000;
+const countOwners = Effect.fnUntraced(function* (latency) {
+  const clock = yield* Clock.Clock;
+  const memory = yield* RunnerStorage.makeMemory;
+  const leases = new Map();
+  const running = new Map();
+  let mostOwners = 0;
+  const takeLeases = (address, shards, canTake) =>
+    Effect.sync(() =>
+      Array.from(shards).filter((shard) => {
+        const now = clock.currentTimeMillisUnsafe();
+        const lease = leases.get(String(shard));
+        if (!canTake(lease, now)) return false;
+        leases.set(String(shard), { port: address.port, end: now + EXPIRATION });
+        return true;
+      }),
+    );
+  const makeRunner = (port, delay) => {
+    const runnerStorage = RunnerStorage.RunnerStorage.of({
+      ...memory,
+      acquire: (address, shards) =>
+        takeLeases(
+          address,
+          shards,
+          (lease, now) => !lease || lease.port === address.port || lease.end <= now,
+        ).pipe(Effect.tap(Effect.sleep(delay))),
+      refresh: (address, shards) =>
+        takeLeases(address, shards, (lease) => lease?.port === address.port).pipe(
+          Effect.delay(delay),
+        ),
+      getRunners: Effect.delay(memory.getRunners, delay / 6),
+      release: (_address, shard) => Effect.sync(() => leases.delete(String(shard))),
+    });
+    const messageStorage = Layer.effect(
+      MessageStorage.MessageStorage,
+      Effect.map(MessageStorage.MessageStorage, (storage) =>
+        MessageStorage.MessageStorage.of({
+          ...storage,
+          resetShards: (shards) => Effect.delay(storage.resetShards(shards), delay),
+        }),
+      ),
+    ).pipe(Layer.provide(MessageStorage.layerMemory));
+    const singletons = Array.from({ length: 10 }, (_value, index) =>
+      Singleton.make(
+        "job " + index,
+        Effect.acquireUseRelease(
+          Effect.sync(() => {
+            running.set(index, (running.get(index) ?? 0) + 1);
+            mostOwners = Math.max(mostOwners, running.get(index));
+          }),
+          () => Effect.never,
+          () => Effect.sync(() => running.set(index, running.get(index) - 1)),
+        ),
+      ),
+    );
+    return Layer.mergeAll(...singletons).pipe(
+      Layer.provide(Sharding.layer),
+      Layer.provide([
+        Layer.succeed(RunnerStorage.RunnerStorage, runnerStorage),
+        RunnerHealth.layerNoop,
+        Runners.layerNoop,
+      ]),
+      Layer.provide([messageStorage, Snowflake.layerGenerator]),
+      Layer.provide(
+        ShardingConfig.layer({
+          runnerAddress: Option.some(RunnerAddress.make("localhost", port)),
+          shardsPerGroup: 20,
+        }),
+      ),
+    );
+  };
+  yield* Effect.forkScoped(Layer.launch(makeRunner(1, latency)));
+  yield* TestClock.adjust(38_000);
+  yield* Effect.forkScoped(Layer.launch(makeRunner(2, 0)));
+  for (let second = 0; second < 60; second++) yield* TestClock.adjust(1000);
+  return {
+    mostOwners,
+    runningCount: Array.from(running.values()).filter((count) => count === 1).length,
+  };
+}, Effect.scoped);
+
+const run = (latency) => Effect.runPromise(Effect.provide(countOwners(latency), TestClock.layer()));
+
+const slow = await run(9500);
+const fast = await run(0);
+console.log(
+  JSON.stringify({
+    mostOwners: String(slow.mostOwners),
+    keepsOthers: fast.mostOwners === 1 && fast.runningCount === 10,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let mostOwners = "";
+let keepsOthers = true;
+
+export const joinRunner = () => {
+  tested = true;
+  mostOwners = outputs.mostOwners;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const hasOneOwner = () => !tested || (mostOwners === "1" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/Sharding.ts b/packages/effect/src/cluster/Sharding.ts
+index e69b44051..fe0f568d1 100644
+--- a/packages/effect/src/cluster/Sharding.ts
++++ b/packages/effect/src/cluster/Sharding.ts
+@@ -654,6 +654,7 @@ const make = Effect.gen(function*() {
+           continue
+         }
+ 
++        const startedAt = clock.currentTimeMillisUnsafe()
+         const oacquired = yield* runnerStorage.acquire(selfAddress, unacquiredShards).pipe(
+           Effect.timeoutOption(shardLockInterval)
+         )
+@@ -662,11 +663,23 @@ const make = Effect.gen(function*() {
+           continue
+         }
+ 
+-        const acquired = oacquired.value
++        let acquired = oacquired.value
+         yield* storage.resetShards(acquired).pipe(
+           Effect.ignore,
+           Effect.timeoutOption(shardLockInterval)
+         )
++        // The first refresh can take two more intervals, so renew locks that are
++        // already older than one before they are used.
++        if (clock.currentTimeMillisUnsafe() - startedAt > Duration.toMillis(shardLockInterval)) {
++          const orenewed = yield* runnerStorage.refresh(selfAddress, acquired, { heartbeat: false }).pipe(
++            Effect.timeoutOption(shardLockInterval)
++          )
++          if (Option.isNone(orenewed)) {
++            activeShardsLatch.openUnsafe()
++            continue
++          }
++          acquired = orenewed.value
++        }
+         // A forced release or a pending join can begin while \`acquire\` is in
+         // flight, so re-check both. Shards locked meanwhile are released
+         // without running anything on them, together when the release is forced.
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-cluster-full-runner-hang",
+    file: "packages/effect/src/cluster/Sharding.ts",
+    line: 1052,
+    project: "Effect",
+    title: "A full runner never answered a finished request",
+    summary:
+      "When a cluster runner reached `maxResidentEntities`, a caller waited forever for a request whose reply was already stored.",
+    example:
+      "A runner also reads requests from storage, so it can finish one before the call for it arrives. With a free slot, it answered `EntityNotAssignedToRunner`, and the caller then reads the stored reply. With every slot taken, it gave no answer in 10 minutes. The limit is 10,000 entities by default.",
+    cause:
+      "At the limit, the runner assumed that a request it didn't read from storage was still waiting for a slot. It reported success and then waited for a reply that was saved before it began to listen. The patch asks storage which requests are still waiting, and answers the others as it does below the limit.",
+    action: "sendLate()",
+    observation: "answer",
+    actual: "no answer",
+    expected: "EntityNotAssignedToRunner",
+    invariant: "answersCaller",
+    property:
+      "`sendLate` lets a full runner finish a request from storage, then sends it the call for that request. `answersCaller` requires an answer. It also requires one stored reply, and the same answer from a runner with a free slot.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ answer = ""
+/\ keepsOthers = TRUE
+
+State 2: <sendLate>
+/\ tested = TRUE
+/\ answer = "no answer"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as ClusterSchema from "./package/packages/effect/src/cluster/ClusterSchema.ts";
+import * as Entity from "./package/packages/effect/src/cluster/Entity.ts";
+import * as EntityAddress from "./package/packages/effect/src/cluster/EntityAddress.ts";
+import * as EntityId from "./package/packages/effect/src/cluster/EntityId.ts";
+import * as EntityType from "./package/packages/effect/src/cluster/EntityType.ts";
+import * as Envelope from "./package/packages/effect/src/cluster/Envelope.ts";
+import * as Message from "./package/packages/effect/src/cluster/Message.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as RunnerHealth from "./package/packages/effect/src/cluster/RunnerHealth.ts";
+import * as Runners from "./package/packages/effect/src/cluster/Runners.ts";
+import * as RunnerServer from "./package/packages/effect/src/cluster/RunnerServer.ts";
+import * as RunnerStorage from "./package/packages/effect/src/cluster/RunnerStorage.ts";
+import * as Sharding from "./package/packages/effect/src/cluster/Sharding.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Snowflake from "./package/packages/effect/src/cluster/Snowflake.ts";
+import * as Context from "./package/packages/effect/src/Context.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Headers from "./package/packages/effect/src/http/Headers.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as Queue from "./package/packages/effect/src/Queue.ts";
+import * as Rpc from "./package/packages/effect/src/rpc/Rpc.ts";
+import * as RpcServer from "./package/packages/effect/src/rpc/RpcServer.ts";
+import * as RpcTest from "./package/packages/effect/src/rpc/RpcTest.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+import * as TestClock from "./package/packages/effect/src/testing/TestClock.ts";
+
+const codecFor = Schema.toCodecJson;
+const add = Rpc.make("Add", { payload: { by: Schema.Number }, success: Schema.Number }).annotate(
+  ClusterSchema.Persisted,
+  true,
+);
+const Counter = Entity.make("Counter", [add]);
+const protocol = Layer.effect(
+  RpcServer.Protocol,
+  Effect.map(Queue.unbounded(), (disconnects) =>
+    RpcServer.Protocol.of({
+      run: () => Effect.never,
+      disconnects,
+      send: () => Effect.void,
+      end: () => Effect.void,
+      clientIds: Effect.succeed(new Set()),
+      initialMessage: Effect.succeedNone,
+      supportsAck: false,
+      supportsTransferables: false,
+      supportsSpanPropagation: false,
+      supportsNotifications: false,
+      codecFor,
+    }),
+  ),
+);
+const makeRunner = (maxResidentEntities) =>
+  RunnerServer.layerHandlers.pipe(
+    Layer.provide(protocol),
+    Layer.provideMerge(
+      Counter.toLayer({ Add: (request) => Effect.succeed(request.payload.by + 1) }),
+    ),
+    Layer.provideMerge(Sharding.layer),
+    Layer.provideMerge(Snowflake.layerGenerator),
+    Layer.provide([RunnerStorage.layerMemory, RunnerHealth.layerNoop, Runners.layerNoop]),
+    Layer.provideMerge(MessageStorage.layerMemory),
+    Layer.provide(ShardingConfig.layer({ maxResidentEntities })),
+  );
+
+const sendLate = Effect.fnUntraced(function* () {
+  const sharding = yield* Sharding.Sharding;
+  const storage = yield* MessageStorage.MessageStorage;
+  const snowflake = yield* Snowflake.Generator;
+  const client = yield* RpcTest.makeClient(Runners.Rpcs);
+  yield* TestClock.adjust("1 minute");
+  const entityId = EntityId.make("1");
+  const message = new Message.OutgoingRequest({
+    envelope: Envelope.makeRequest({
+      requestId: snowflake.nextUnsafe(),
+      address: EntityAddress.make({
+        shardId: sharding.getShardId(entityId, "default"),
+        entityType: EntityType.make("Counter"),
+        entityId,
+      }),
+      tag: "Add",
+      payload: { by: 1 },
+      headers: Headers.empty,
+    }),
+    annotations: add.annotations,
+    context: Context.empty(),
+    rpc: add,
+    lastReceivedReply: Option.none(),
+    respond: () => Effect.void,
+  });
+  yield* storage.saveRequest(message);
+  yield* TestClock.adjust("1 minute");
+  const replies = yield* storage.repliesForUnfiltered([message.envelope.requestId]);
+  const request = yield* Message.serializeRequest(message, codecFor);
+  const answer = yield* client
+    .Effect({ request, persisted: true })
+    .pipe(
+      Effect.match({ onFailure: (error) => error._tag, onSuccess: (reply) => reply._tag }),
+      Effect.timeoutOption("10 minutes"),
+      Effect.forkChild,
+    );
+  yield* TestClock.adjust("10 minutes");
+  return {
+    replyCount: replies.length,
+    answer: Option.getOrElse(yield* Fiber.join(answer), () => "no answer"),
+  };
+}, Effect.scoped);
+const run = (maxResidentEntities) =>
+  Effect.runPromise(
+    sendLate().pipe(
+      Effect.provide(makeRunner(maxResidentEntities)),
+      Effect.provide(TestClock.layer()),
+    ),
+  );
+
+const full = await run(1);
+const spare = await run(2);
+console.log(
+  JSON.stringify({
+    answer: full.answer,
+    keepsOthers:
+      full.replyCount === 1 &&
+      spare.replyCount === 1 &&
+      spare.answer === "EntityNotAssignedToRunner",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let answer = "";
+let keepsOthers = true;
+
+export const sendLate = () => {
+  tested = true;
+  answer = outputs.answer;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const answersCaller = () => !tested || (answer === "EntityNotAssignedToRunner" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/Sharding.ts b/packages/effect/src/cluster/Sharding.ts
+index e69b44051..f908c4e35 100644
+--- a/packages/effect/src/cluster/Sharding.ts
++++ b/packages/effect/src/cluster/Sharding.ts
+@@ -1049,12 +1049,19 @@ const make = Effect.gen(function*() {
+           // for the immediately following read.
+           const capped = MutableHashSet.size(cappedAddresses) > 0 || residencyAtCapacityUnsafe()
+           if (exhaustive || capped) {
++            const waiting = new Set<Snowflake.Snowflake>()
++            if (!exhaustive) {
++              const requestIds = Array.from(removableNotifications, (entry) => entry.message.envelope.requestId)
++              for (const message of yield* storage.unprocessedMessagesById(requestIds)) {
++                waiting.add(message.envelope.requestId)
++              }
++            }
+             removableNotifications.forEach(({ message, resume }) => {
+               pendingNotifications.delete(message.envelope.requestId)
+               resume(
+-                exhaustive
+-                  ? Effect.fail(new EntityNotAssignedToRunner({ address: message.envelope.address }))
+-                  : Effect.void
++                waiting.has(message.envelope.requestId)
++                  ? Effect.void
++                  : Effect.fail(new EntityNotAssignedToRunner({ address: message.envelope.address }))
+               )
+             })
+           }
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-cluster-skipped-reply-handler",
+    file: "packages/effect/src/cluster/MessageStorage.ts",
+    line: 743,
+    project: "Effect",
+    title: "Interrupting one caller cost another a reply",
+    summary:
+      "Two callers waited for one streaming request. Interrupting the first as a chunk arrived made the second miss that chunk.",
+    example:
+      "The docs of `registerReplyHandler` say that callers rely on it to see every reply saved after they register. The second caller stayed registered and saw 0 of 1 chunks. When nobody was interrupted, it saw the chunk.",
+    cause:
+      "`saveReply` looped over the live list of callers. An interrupted caller removes itself from that list. The next caller moved into its place, and the loop passed it. The patch loops over a copy and skips callers that have left.",
+    action: "saveChunk()",
+    observation: "chunkCount",
+    actual: "0",
+    expected: "1",
+    invariant: "seesEveryReply",
+    property:
+      "`saveChunk` saves one chunk for two callers and interrupts the first during delivery. `seesEveryReply` requires the second caller to see the chunk. It also requires that without an interrupt.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ chunkCount = ""
+/\ keepsOthers = TRUE
+
+State 2: <saveChunk>
+/\ tested = TRUE
+/\ chunkCount = "0"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as EntityAddress from "./package/packages/effect/src/cluster/EntityAddress.ts";
+import * as EntityId from "./package/packages/effect/src/cluster/EntityId.ts";
+import * as EntityType from "./package/packages/effect/src/cluster/EntityType.ts";
+import * as Envelope from "./package/packages/effect/src/cluster/Envelope.ts";
+import * as Message from "./package/packages/effect/src/cluster/Message.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as Reply from "./package/packages/effect/src/cluster/Reply.ts";
+import * as ShardId from "./package/packages/effect/src/cluster/ShardId.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Snowflake from "./package/packages/effect/src/cluster/Snowflake.ts";
+import * as Context from "./package/packages/effect/src/Context.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Headers from "./package/packages/effect/src/http/Headers.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as Rpc from "./package/packages/effect/src/rpc/Rpc.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+
+const rpc = Rpc.make("Numbers", { payload: {}, success: Schema.Number, stream: true });
+const context = Context.empty();
+const startNow = { startImmediately: true };
+
+const countChunks = Effect.fnUntraced(function* (isInterrupted) {
+  const storage = yield* MessageStorage.MessageStorage;
+  const snowflake = yield* Snowflake.Generator;
+  const requestId = snowflake.nextUnsafe();
+  const address = EntityAddress.make({
+    shardId: ShardId.make("default", 1),
+    entityType: EntityType.make("Counter"),
+    entityId: EntityId.make("1"),
+  });
+  const makeRequest = (respond) =>
+    new Message.OutgoingRequest({
+      envelope: Envelope.makeRequest({
+        requestId,
+        address,
+        tag: rpc._tag,
+        payload: {},
+        headers: Headers.empty,
+      }),
+      annotations: rpc.annotations,
+      context,
+      rpc,
+      lastReceivedReply: Option.none(),
+      respond: () => respond,
+    });
+  let chunkCount = 0;
+  const first = makeRequest(Effect.yieldNow);
+  const second = makeRequest(Effect.sync(() => chunkCount++));
+  yield* storage.saveRequest(first);
+  const waiting = yield* Effect.forkChild(storage.registerReplyHandler(first), startNow);
+  yield* Effect.forkChild(storage.registerReplyHandler(second), startNow);
+  const reply = new Reply.Chunk({
+    id: snowflake.nextUnsafe(),
+    requestId,
+    sequence: 0,
+    values: [1],
+  });
+  const saving = yield* Effect.forkChild(
+    storage.saveReply(new Reply.ReplyWithContext({ reply, context, rpc })),
+    startNow,
+  );
+  if (isInterrupted) yield* Fiber.interrupt(waiting);
+  yield* Fiber.join(saving);
+  return chunkCount;
+});
+const layer = MessageStorage.layerMemory.pipe(
+  Layer.provideMerge(Snowflake.layerGenerator),
+  Layer.provide(ShardingConfig.layerDefaults),
+);
+const run = (isInterrupted) => Effect.runPromise(Effect.provide(countChunks(isInterrupted), layer));
+
+console.log(
+  JSON.stringify({
+    chunkCount: String(await run(true)),
+    keepsOthers: (await run(false)) === 1,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let chunkCount = "";
+let keepsOthers = true;
+
+export const saveChunk = () => {
+  tested = true;
+  chunkCount = outputs.chunkCount;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const seesEveryReply = () => !tested || (chunkCount === "1" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/MessageStorage.ts b/packages/effect/src/cluster/MessageStorage.ts
+index 8dadde838..b96991038 100644
+--- a/packages/effect/src/cluster/MessageStorage.ts
++++ b/packages/effect/src/cluster/MessageStorage.ts
+@@ -740,7 +740,11 @@ export const make = (
+             }
+             return handlers.length === 1
+               ? handlers[0].respond(persisted)
+-              : Effect.forEach(handlers, (handler) => handler.respond(persisted), { discard: true })
++              : Effect.forEach(
++                handlers.slice(),
++                (handler) => handlers.includes(handler) ? handler.respond(persisted) : Effect.void,
++                { discard: true }
++              )
+           })
+           if (persisted.reply._tag !== "WithExit") return notify
+           return TransactionNotifications.use((notifications) =>
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-cluster-sql-reset-chunks",
+    file: "packages/effect/src/cluster/SqlMessageStorage.ts",
+    line: 824,
+    project: "Effect",
+    title: "A reset request kept its old chunks in SQL",
+    summary:
+      "After `clearReplies` on a streaming request, `SqlMessageStorage` kept its chunks. The request was never delivered again.",
+    example:
+      "The docs say `clearReplies` clears the replies for the request, and the memory storage clears all of them. On SQLite, the chunk stayed. Storage holds back a request with an unacknowledged chunk, so it never ran again. If the chunk was acknowledged, the request ran again, but saving its first chunk failed.",
+    cause:
+      "The query deleted only the final reply, which has `kind = 0`. The patch deletes every reply to the request. It also deletes old chunk acknowledgements, which storage would otherwise deliver to the next run.",
+    action: "resetStream()",
+    observation: "afterReset",
+    actual: "1 left, 0 delivered, Failure",
+    expected: "0 left, 1 delivered, Success",
+    invariant: "startsOver",
+    property:
+      "`resetStream` saves a chunk and a final reply on SQLite, then calls `clearReplies`. `startsOver` requires no replies, one delivery and room for another first chunk. It also requires the same from the memory storage.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ afterReset = ""
+/\ keepsOthers = TRUE
+
+State 2: <resetStream>
+/\ tested = TRUE
+/\ afterReset = "1 left, 0 delivered, Failure"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import * as EntityAddress from "./package/packages/effect/src/cluster/EntityAddress.ts";
+import * as EntityId from "./package/packages/effect/src/cluster/EntityId.ts";
+import * as EntityType from "./package/packages/effect/src/cluster/EntityType.ts";
+import * as Envelope from "./package/packages/effect/src/cluster/Envelope.ts";
+import * as Message from "./package/packages/effect/src/cluster/Message.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as Reply from "./package/packages/effect/src/cluster/Reply.ts";
+import * as ShardId from "./package/packages/effect/src/cluster/ShardId.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Snowflake from "./package/packages/effect/src/cluster/Snowflake.ts";
+import * as SqlMessageStorage from "./package/packages/effect/src/cluster/SqlMessageStorage.ts";
+import * as Context from "./package/packages/effect/src/Context.ts";
+import * as Digest from "./package/packages/effect/src/crypto/Digest.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Exit from "./package/packages/effect/src/Exit.ts";
+import * as Headers from "./package/packages/effect/src/http/Headers.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as Rpc from "./package/packages/effect/src/rpc/Rpc.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+
+mkdirSync("node_modules", { recursive: true });
+rmSync("node_modules/effect", { recursive: true, force: true });
+symlinkSync("../package/packages/effect", "node_modules/effect");
+const SqliteClient = await import("./package/packages/sql/sqlite-node/src/SqliteClient.ts");
+
+const rpc = Rpc.make("Numbers", { payload: {}, success: Schema.Number, stream: true });
+const context = Context.empty();
+const shardId = ShardId.make("default", 1);
+
+const resetStream = Effect.gen(function* () {
+  const storage = yield* MessageStorage.MessageStorage;
+  const snowflake = yield* Snowflake.Generator;
+  const requestId = snowflake.nextUnsafe();
+  const address = EntityAddress.make({
+    shardId,
+    entityType: EntityType.make("Counter"),
+    entityId: EntityId.make("1"),
+  });
+  const saveReply = (reply) =>
+    storage.saveReply(new Reply.ReplyWithContext({ reply, context, rpc }));
+  const saveChunk = Effect.suspend(() =>
+    saveReply(new Reply.Chunk({ id: snowflake.nextUnsafe(), requestId, sequence: 0, values: [1] })),
+  );
+  yield* storage.saveRequest(
+    new Message.OutgoingRequest({
+      envelope: Envelope.makeRequest({
+        requestId,
+        address,
+        tag: rpc._tag,
+        payload: {},
+        headers: Headers.empty,
+      }),
+      annotations: rpc.annotations,
+      context,
+      rpc,
+      lastReceivedReply: Option.none(),
+      respond: () => Effect.void,
+    }),
+  );
+  yield* saveChunk;
+  yield* saveReply(new Reply.WithExit({ id: snowflake.nextUnsafe(), requestId, exit: Exit.void }));
+  yield* storage.clearReplies(requestId);
+  const replies = yield* storage.repliesForUnfiltered([requestId]);
+  const delivered = yield* storage.unprocessedMessages([shardId]);
+  const rerun = yield* Effect.exit(saveChunk);
+  return [replies.length + " left", delivered.length + " delivered", rerun._tag].join(", ");
+});
+const sql = SqlMessageStorage.layer.pipe(
+  Layer.provideMerge(Snowflake.layerGenerator),
+  Layer.provide([
+    ShardingConfig.layerDefaults,
+    Digest.layerWebCrypto,
+    SqliteClient.layer({ filename: ":memory:" }),
+  ]),
+);
+const memory = MessageStorage.layerMemory.pipe(
+  Layer.provideMerge(Snowflake.layerGenerator),
+  Layer.provide(ShardingConfig.layerDefaults),
+);
+const run = (layer) => Effect.runPromise(Effect.provide(resetStream, layer));
+
+console.log(
+  JSON.stringify({
+    afterReset: await run(sql),
+    keepsOthers: (await run(memory)) === "0 left, 1 delivered, Success",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let afterReset = "";
+let keepsOthers = true;
+
+export const resetStream = () => {
+  tested = true;
+  afterReset = outputs.afterReset;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const startsOver = () => !tested || (afterReset === "0 left, 1 delivered, Success" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/SqlMessageStorage.ts b/packages/effect/src/cluster/SqlMessageStorage.ts
+index fef2743ea..dace5e8d4 100644
+--- a/packages/effect/src/cluster/SqlMessageStorage.ts
++++ b/packages/effect/src/cluster/SqlMessageStorage.ts
+@@ -821,8 +821,8 @@ export const makeEncodedStorage: (options?: {
+         // Lock and check the current reply before mutating any of the request family.
+         const current = yield* lockRequest(id, stamped)
+         if (expectedReplyId !== undefined && current.length === 0) return
+-        yield* sql\`DELETE FROM \${repliesTableSql} WHERE request_id = \${id} AND kind = 0\`
+-        yield* sql\`DELETE FROM \${messagesTableSql} WHERE request_id = \${id} AND kind = \${messageKindInterrupt} \${stamped}\`
++        yield* sql\`DELETE FROM \${repliesTableSql} WHERE request_id = \${id}\`
++        yield* sql\`DELETE FROM \${messagesTableSql} WHERE request_id = \${id} AND kind IN (\${messageKindInterrupt}, \${messageKindAckChunk}) \${stamped}\`
+         yield* sql\`UPDATE \${messagesTableSql} SET processed = \${sqlFalse}, last_reply_id = NULL, last_read = NULL
+           WHERE request_id = \${id} \${stamped}\`
+       },
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-entity-resource-leak",
+    file: "packages/effect/src/cluster/EntityResource.ts",
+    line: 121,
+    project: "Effect",
+    title: "An interrupted call kept an entity in memory",
+    summary:
+      "Interrupting the first call that used an `EntityResource` could keep its entity in memory forever, whatever its `maxIdleTime`.",
+    example:
+      "An `EntityResource` keeps its entity alive until an idle timeout or an explicit close. Both idle limits were set to one minute, and each storage write took 100 milliseconds. An hour later, the entity of a finished call was gone. The entity of a call interrupted after 50 milliseconds was still in memory.",
+    cause:
+      "The resource told the entity to stay alive before it registered the cleanup that ends this. An interrupt during the first step skipped the cleanup. The patch registers the cleanup first.",
+    action: "interruptCall()",
+    observation: "isEvicted",
+    actual: false,
+    expected: true,
+    invariant: "freesEntity",
+    property:
+      "`interruptCall` interrupts a call while the keep alive message is being saved, then waits an hour. `freesEntity` requires the entity to be gone. It also requires the entity of a finished call to be gone.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isEvicted = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <interruptCall>
+/\ tested = TRUE
+/\ isEvicted = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Entity from "./package/packages/effect/src/cluster/Entity.ts";
+import * as EntityResource from "./package/packages/effect/src/cluster/EntityResource.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as RunnerHealth from "./package/packages/effect/src/cluster/RunnerHealth.ts";
+import * as Runners from "./package/packages/effect/src/cluster/Runners.ts";
+import * as RunnerStorage from "./package/packages/effect/src/cluster/RunnerStorage.ts";
+import * as Sharding from "./package/packages/effect/src/cluster/Sharding.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Rpc from "./package/packages/effect/src/rpc/Rpc.ts";
+import * as TestClock from "./package/packages/effect/src/testing/TestClock.ts";
+
+const evicted = new Set();
+const User = Entity.make("User", [Rpc.make("Use")]);
+const UserLayer = User.toLayer(
+  Effect.gen(function* () {
+    const address = yield* Entity.CurrentAddress;
+    yield* Effect.addFinalizer(() => Effect.sync(() => evicted.add(address.entityId)));
+    const resource = yield* EntityResource.make({
+      acquire: Effect.void,
+      idleTimeToLive: "1 minute",
+    });
+    return { Use: () => Effect.scoped(resource.get) };
+  }),
+  { maxIdleTime: "1 minute" },
+);
+const slowStorage = Layer.effect(
+  MessageStorage.MessageStorage,
+  Effect.map(MessageStorage.MessageStorage, (storage) =>
+    MessageStorage.MessageStorage.of({
+      ...storage,
+      saveRequest: (message) => Effect.tap(storage.saveRequest(message), Effect.sleep(100)),
+    }),
+  ),
+).pipe(Layer.provide(MessageStorage.layerMemory));
+const layer = UserLayer.pipe(
+  Layer.provideMerge(Sharding.layer),
+  Layer.provide(Runners.layerNoop),
+  Layer.provide([slowStorage, RunnerStorage.layerMemory, RunnerHealth.layerNoop]),
+  Layer.provide(ShardingConfig.layerDefaults),
+);
+const program = Effect.gen(function* () {
+  yield* TestClock.adjust("1 minute");
+  const client = yield* User.client;
+  const complete = yield* Effect.forkChild(client("complete").Use());
+  const interrupted = yield* Effect.forkChild(client("interrupted").Use());
+  yield* TestClock.adjust(50);
+  yield* Fiber.interrupt(interrupted);
+  yield* TestClock.adjust(50);
+  yield* Fiber.join(complete);
+  yield* TestClock.adjust("1 hour");
+});
+await Effect.runPromise(
+  program.pipe(
+    Effect.andThen(
+      Effect.sync(() =>
+        console.log(
+          JSON.stringify({
+            isEvicted: evicted.has("interrupted"),
+            keepsOthers: evicted.has("complete"),
+          }),
+        ),
+      ),
+    ),
+    Effect.provide(layer),
+    Effect.provide(TestClock.layer()),
+  ),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isEvicted = false;
+let keepsOthers = true;
+
+export const interruptCall = () => {
+  tested = true;
+  isEvicted = outputs.isEvicted;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const freesEntity = () => !tested || (isEvicted && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/EntityResource.ts b/packages/effect/src/cluster/EntityResource.ts
+index f7501d641..20fe9c4e4 100644
+--- a/packages/effect/src/cluster/EntityResource.ts
++++ b/packages/effect/src/cluster/EntityResource.ts
+@@ -118,8 +118,6 @@ export const make: <A, E, R>(options: {
+ 
+   const ref = yield* RcRef.make({
+     acquire: Effect.gen(function*() {
+-      yield* Entity.keepAlive(true)
+-
+       const closeable = yield* Scope.make()
+ 
+       yield* Effect.addFinalizer(
+@@ -130,6 +128,8 @@ export const make: <A, E, R>(options: {
+         })
+       )
+ 
++      yield* Entity.keepAlive(true)
++
+       return yield* options.acquire.pipe(
+         Effect.provideService(CloseScope, closeable)
+       )
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-persisted-queue-memory-loss",
+    file: "packages/effect/src/persistence/PersistedQueue.ts",
+    line: 706,
+    project: "Effect",
+    title: "An interrupted take lost a job from the queue",
+    summary:
+      "With the memory store of `PersistedQueue`, interrupting `take` could lose the job. No handler ran, and no later `take` returned it.",
+    example:
+      "The docs say an interrupted `take` releases its element immediately. A fiber pauses after 2,048 steps to let others run. When that pause fell inside `take`, an interrupt lost the job. You can't offer it again under the same id, because the store still counts it as being processed.",
+    cause:
+      "The store marked the job as being processed before it registered the cleanup that puts it back. The patch blocks interrupts between those two steps and still allows them while `take` waits. The Redis store already works this way.",
+    action: "interruptTakes()",
+    observation: "isLost",
+    actual: true,
+    expected: false,
+    invariant: "keepsJob",
+    property:
+      "`interruptTakes` interrupts `take` after each number of steps from 1,950 to 2,059. `keepsJob` requires each job to be handled or delivered again. It also requires both outcomes to occur.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isLost = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <interruptTakes>
+/\ tested = TRUE
+/\ isLost = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as PersistedQueue from "./package/packages/effect/src/persistence/PersistedQueue.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+
+const layer = PersistedQueue.layer.pipe(Layer.provide(PersistedQueue.layerStoreMemory));
+const interruptTake = Effect.fnUntraced(function* (steps) {
+  const queue = yield* PersistedQueue.make({ name: "jobs", schema: Schema.String });
+  yield* queue.offer("job");
+  let isHandled = false;
+  const taker = yield* Effect.forkChild(
+    Effect.gen(function* () {
+      for (let step = 0; step < steps; step++) yield* Effect.sync(() => step);
+      yield* queue.take(() => Effect.sync(() => (isHandled = true)));
+    }),
+  );
+  yield* Fiber.await(yield* Effect.forkChild(Fiber.interrupt(taker)));
+  if (isHandled) return "handled";
+  const again = yield* queue.take(Effect.succeed).pipe(Effect.timeoutOption(50));
+  return Option.isSome(again) ? "redelivered" : "lost";
+}, Effect.provide(layer));
+
+const outcomes = new Set();
+for (let steps = 1950; steps < 2060; steps++) {
+  outcomes.add(await Effect.runPromise(interruptTake(steps)));
+}
+console.log(
+  JSON.stringify({
+    isLost: outcomes.has("lost"),
+    keepsOthers: outcomes.has("handled") && outcomes.has("redelivered"),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isLost = false;
+let keepsOthers = true;
+
+export const interruptTakes = () => {
+  tested = true;
+  isLost = outputs.isLost;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsJob = () => !tested || (!isLost && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/persistence/PersistedQueue.ts b/packages/effect/src/persistence/PersistedQueue.ts
+index e10ecfa9c..9aa3f6757 100644
+--- a/packages/effect/src/persistence/PersistedQueue.ts
++++ b/packages/effect/src/persistence/PersistedQueue.ts
+@@ -680,63 +680,66 @@ export const layerStoreMemory: Layer.Layer<
+           queue.pending.add(entry)
+           queue.latch.openUnsafe()
+         }),
+-      take: Effect.fnUntraced(function*(options) {
+-        const queue = getOrCreateQueue(options.name)
+-        while (true) {
+-          // close before scanning so a mutation after the scan reopens the latch
+-          queue.latch.closeUnsafe()
+-          const now = clock.currentTimeMillisUnsafe()
+-          let item: Entry | undefined
+-          let nextVisibleAt = Infinity
+-          for (const entry of queue.pending) {
+-            if (entry.attempts >= options.maxAttempts) continue
+-            if (entry.visibleAt <= now) {
+-              item = entry
+-              break
++      take: (options) =>
++        Effect.uninterruptibleMask(Effect.fnUntraced(function*(restore) {
++          const queue = getOrCreateQueue(options.name)
++          while (true) {
++            // close before scanning so a mutation after the scan reopens the latch
++            queue.latch.closeUnsafe()
++            const now = clock.currentTimeMillisUnsafe()
++            let item: Entry | undefined
++            let nextVisibleAt = Infinity
++            for (const entry of queue.pending) {
++              if (entry.attempts >= options.maxAttempts) continue
++              if (entry.visibleAt <= now) {
++                item = entry
++                break
++              }
++              nextVisibleAt = Math.min(nextVisibleAt, entry.visibleAt)
+             }
+-            nextVisibleAt = Math.min(nextVisibleAt, entry.visibleAt)
+-          }
+-          if (item === undefined) {
+-            yield* nextVisibleAt === Infinity
+-              ? queue.latch.await
+-              : Effect.race(queue.latch.await, Effect.sleep(Duration.millis(nextVisibleAt - now)))
+-            continue
++            if (item === undefined) {
++              yield* restore(
++                nextVisibleAt === Infinity
++                  ? queue.latch.await
++                  : Effect.race(queue.latch.await, Effect.sleep(Duration.millis(nextVisibleAt - now)))
++              )
++              continue
++            }
++            const entry = item
++            entry.state = "processing"
++            entry.attempts += 1
++            queue.pending.delete(entry)
++            queue.latch.openUnsafe()
++            yield* Effect.addFinalizer(
++              Effect.fnUntraced(function*(exit) {
++                const now = clock.currentTimeMillisUnsafe()
++                if (exit._tag === "Success") {
++                  entry.state = "completed"
++                  entry.stateChangedAt = now
++                  return
++                }
++                if (isDeadLetterCause(exit.cause)) {
++                  entry.state = "failed"
++                  entry.stateChangedAt = now
++                  return
++                }
++                if (Cause.hasInterruptsOnly(exit.cause)) {
++                  entry.attempts -= 1
++                } else if (entry.attempts >= options.maxAttempts) {
++                  entry.state = "failed"
++                  entry.stateChangedAt = now
++                  return
++                } else {
++                  entry.visibleAt = now + Duration.toMillis(yield* options.retryDelay(entry.attempts))
++                }
++                entry.state = "pending"
++                queue.pending.add(entry)
++                queue.latch.openUnsafe()
++              })
++            )
++            return { id: entry.id, attempts: entry.attempts, element: entry.element }
+           }
+-          const entry = item
+-          entry.state = "processing"
+-          entry.attempts += 1
+-          queue.pending.delete(entry)
+-          queue.latch.openUnsafe()
+-          yield* Effect.addFinalizer(
+-            Effect.fnUntraced(function*(exit) {
+-              const now = clock.currentTimeMillisUnsafe()
+-              if (exit._tag === "Success") {
+-                entry.state = "completed"
+-                entry.stateChangedAt = now
+-                return
+-              }
+-              if (isDeadLetterCause(exit.cause)) {
+-                entry.state = "failed"
+-                entry.stateChangedAt = now
+-                return
+-              }
+-              if (Cause.hasInterruptsOnly(exit.cause)) {
+-                entry.attempts -= 1
+-              } else if (entry.attempts >= options.maxAttempts) {
+-                entry.state = "failed"
+-                entry.stateChangedAt = now
+-                return
+-              } else {
+-                entry.visibleAt = now + Duration.toMillis(yield* options.retryDelay(entry.attempts))
+-              }
+-              entry.state = "pending"
+-              queue.pending.add(entry)
+-              queue.latch.openUnsafe()
+-            })
+-          )
+-          return { id: entry.id, attempts: entry.attempts, element: entry.element }
+-        }
+-      }),
++        })),
+       cleanup: (options) =>
+         Effect.sync(() => {
+           const now = clock.currentTimeMillisUnsafe()
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-persisted-queue-sql-loss",
+    file: "packages/effect/src/persistence/PersistedQueue.ts",
+    line: 2200,
+    project: "Effect",
+    title: "An interrupted take left a SQL job locked",
+    summary:
+      "With the SQL store of `PersistedQueue`, interrupting `take` could lock a job for as long as the process ran.",
+    example:
+      "The docs say an interrupted `take` releases its element immediately. Here nobody had the job, but the process kept renewing its lock. Another `take` got nothing after three times the lock's lifetime. It takes two interrupted workers. The first stops as the job arrives, and the second as it picks the job up.",
+    cause:
+      "The store still allowed interrupts after `take` had received the job and before it registered the cleanup that releases it. The patch allows them only while `take` waits for a job. The Redis store already works this way.",
+    action: "interruptWorkers()",
+    observation: "isStuck",
+    actual: true,
+    expected: false,
+    invariant: "releasesJob",
+    property:
+      "`interruptWorkers` interrupts two workers on SQLite, the second after each number of steps from 1,990 to 2,049. `releasesJob` requires each job to be handled or delivered again. It also requires a delivery after an interrupt.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isStuck = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <interruptWorkers>
+/\ tested = TRUE
+/\ isStuck = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as PersistedQueue from "./package/packages/effect/src/persistence/PersistedQueue.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+
+mkdirSync("node_modules", { recursive: true });
+rmSync("node_modules/effect", { recursive: true, force: true });
+symlinkSync("../package/packages/effect", "node_modules/effect");
+const SqliteClient = await import("./package/packages/sql/sqlite-node/src/SqliteClient.ts");
+
+const layer = PersistedQueue.layer.pipe(
+  Layer.provide(
+    PersistedQueue.layerStoreSql({
+      pollInterval: 5,
+      lockExpiration: 1000,
+      lockRefreshInterval: 100,
+    }),
+  ),
+  Layer.provide(SqliteClient.layer({ filename: ":memory:" })),
+);
+const interruptTake = Effect.fnUntraced(function* (steps) {
+  const queue = yield* PersistedQueue.make({ name: "jobs", schema: Schema.String });
+  let isHandled = false;
+  const take = queue.take(() => Effect.sync(() => (isHandled = true)));
+  const first = yield* Effect.forkChild(take);
+  yield* Effect.sleep(1);
+  yield* queue.offer("job");
+  yield* Effect.yieldNow;
+  const second = yield* Effect.forkChild(
+    Effect.gen(function* () {
+      for (let step = 0; step < steps; step++) yield* Effect.sync(() => step);
+      yield* take;
+    }),
+  );
+  first.interruptUnsafe();
+  yield* Effect.yieldNow;
+  yield* Fiber.interrupt(second);
+  if (isHandled) return "handled";
+  const again = yield* queue.take(Effect.succeed).pipe(Effect.timeoutOption(3000));
+  return Option.isSome(again) ? "redelivered" : "lost";
+}, Effect.provide(layer));
+
+const outcomes = new Set();
+for (let steps = 1990; steps < 2050 && !outcomes.has("lost"); steps++) {
+  outcomes.add(await Effect.runPromise(interruptTake(steps)));
+}
+console.log(
+  JSON.stringify({ isStuck: outcomes.has("lost"), keepsOthers: outcomes.has("redelivered") }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isStuck = false;
+let keepsOthers = true;
+
+export const interruptWorkers = () => {
+  tested = true;
+  isStuck = outputs.isStuck;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const releasesJob = () => !tested || (!isStuck && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/persistence/PersistedQueue.ts b/packages/effect/src/persistence/PersistedQueue.ts
+index e10ecfa9c..b6561d1e2 100644
+--- a/packages/effect/src/persistence/PersistedQueue.ts
++++ b/packages/effect/src/persistence/PersistedQueue.ts
+@@ -2197,7 +2197,6 @@ export const makeStorageSql: (
+               }))
+           }),
+           Effect.scoped,
+-          restore,
+           Effect.flatMap((element) => {
+             let parsed: unknown
+             try {
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-stream-interrupt-when-busy",
+    file: "packages/effect/src/Channel.ts",
+    line: 6806,
+    project: "Effect",
+    title: "A stopped stream kept taking queue messages",
+    summary:
+      "After `Stream.interruptWhen` got its signal, it kept taking messages from a queue while your code was busy. It dropped them all.",
+    example:
+      "The docs say `interruptWhen` also interrupts any element being pulled from upstream. Here the signal came while your code handled the first message. Five more messages arrived before it finished. None reached your code, and none stayed in the queue. `Stream.merge` lost the same five when its `haltStrategy` stopped it.",
+    cause:
+      "Both functions share one merge loop. It pulled a message, offered it to a queue that had already closed, and ignored the refusal. The patch interrupts the other side as soon as the merge ends. A message that was already waiting for your code still arrives.",
+    action: "stopStreams()",
+    observation: "lost",
+    actual: "5 and 5",
+    expected: "0 and 0",
+    invariant: "keepsMessages",
+    property:
+      "`stopStreams` stops a queue stream with `interruptWhen`, then with `merge`, and counts the messages lost. `keepsMessages` requires none. It also requires that `Stream.take(1)` loses none.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ lost = ""
+/\ keepsOthers = TRUE
+
+State 2: <stopStreams>
+/\ tested = TRUE
+/\ lost = "5 and 5"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Deferred from "./package/packages/effect/src/Deferred.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Queue from "./package/packages/effect/src/Queue.ts";
+import * as Stream from "./package/packages/effect/src/Stream.ts";
+
+const countLost = (end) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const signal = yield* Deferred.make();
+      const messages = yield* Queue.unbounded();
+      yield* Queue.offer(messages, 0);
+      const seen = [];
+      yield* Stream.fromQueue(messages).pipe(
+        end(Deferred.await(signal)),
+        Stream.runForEach(
+          Effect.fnUntraced(function* (message) {
+            seen.push(message);
+            if (message > 0) return;
+            yield* Deferred.succeed(signal, undefined);
+            yield* Effect.sleep(10);
+            for (let next = 1; next <= 5; next++) {
+              yield* Queue.offer(messages, next);
+              yield* Effect.sleep(1);
+            }
+          }),
+        ),
+      );
+      const left = yield* Queue.clear(messages);
+      return 6 - seen.length - left.length;
+    }),
+  );
+const lost = [
+  await countLost(Stream.interruptWhen),
+  await countLost((signal) =>
+    Stream.merge(Stream.fromEffectDrain(signal), { haltStrategy: "right" }),
+  ),
+];
+const isKept = (await countLost(() => Stream.take(1))) === 0;
+
+console.log(JSON.stringify({ lost: lost.join(" and "), keepsOthers: isKept }));
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let lost = "";
+let keepsOthers = true;
+
+export const stopStreams = () => {
+  tested = true;
+  lost = outputs.lost;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsMessages = () => !tested || (lost === "0 and 0" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Channel.ts b/packages/effect/src/Channel.ts
+index c0c78a0af..10f518b71 100644
+--- a/packages/effect/src/Channel.ts
++++ b/packages/effect/src/Channel.ts
+@@ -6752,24 +6752,38 @@ export const merge: {
+     const queue = yield* Queue.bounded<OutElem | OutElem1, OutErr | OutErr1 | Cause.Done<OutDone | OutDone1>>(0)
+     yield* Scope.addFinalizer(forkedScope, Queue.shutdown(queue))
+     let done = 0
++    let isEnded = false
++    const fibers = new Map<"left" | "right", Fiber.Fiber<unknown, unknown>>()
++    const offering = new Set<"left" | "right">()
++    // A side that waits in \`Queue.offer\` keeps its element, and stops afterwards.
++    function end(
++      side: "left" | "right",
++      cause: Cause.Cause<OutErr | OutErr1 | Cause.Done<OutDone | OutDone1>>
++    ): Effect.Effect<void> {
++      return Effect.map(Queue.failCause(queue, cause), () => {
++        isEnded = true
++        const other = side === "left" ? "right" : "left"
++        if (!offering.has(other)) fibers.get(other)?.interruptUnsafe()
++      })
++    }
+     function onExit(
+       side: "left" | "right",
+       cause: Cause.Cause<OutErr | OutErr1 | Cause.Done<OutDone | OutDone1>>
+     ): Effect.Effect<void> {
+       done++
+       if (!Pull.isDoneCause(cause)) {
+-        return Queue.failCause(queue, cause)
++        return end(side, cause)
+       }
+       switch (strategy) {
+         case "both": {
+-          return done === 2 ? Queue.failCause(queue, cause) : Effect.void
++          return done === 2 ? end(side, cause) : Effect.void
+         }
+         case "left":
+         case "right": {
+-          return side === strategy ? Queue.failCause(queue, cause) : Effect.void
++          return side === strategy ? end(side, cause) : Effect.void
+         }
+         case "either": {
+-          return Queue.failCause(queue, cause)
++          return end(side, cause)
+         }
+       }
+     }
+@@ -6788,8 +6802,12 @@ export const merge: {
+     ) =>
+       toTransform(channel)(upstream, scope).pipe(
+         Effect.flatMap((pull) =>
+-          pull.pipe(
+-            Effect.flatMap((value) => Queue.offer(queue, value)),
++          Effect.suspend(() => isEnded ? Cause.done<OutDone | OutDone1>() : pull).pipe(
++            Effect.flatMap((value) => {
++              offering.add(side)
++              return Queue.offer(queue, value)
++            }),
++            Effect.tap(() => Effect.sync(() => offering.delete(side))),
+             Effect.forever
+           )
+         ),
+@@ -6803,8 +6821,8 @@ export const merge: {
+         ),
+         Effect.forkIn(forkedScope, { startImmediately: true })
+       )
+-    yield* runSide("left", left, Scope.forkUnsafe(forkedScope))
+-    yield* runSide("right", right, Scope.forkUnsafe(forkedScope))
++    fibers.set("left", yield* runSide("left", left, Scope.forkUnsafe(forkedScope)))
++    fibers.set("right", yield* runSide("right", right, Scope.forkUnsafe(forkedScope)))
+     return Queue.take(queue)
+   })))
+ 
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-stream-race-error-not-caught",
+    file: "packages/effect/src/Stream.ts",
+    line: 4262,
+    project: "Effect",
+    title: "Stream.catch missed an error from a race",
+    summary:
+      "When `Stream.race` ran an empty stream against a failing one, `Stream.catch` couldn't recover from the error.",
+    example:
+      "The docs say a race fails or completes only when both sides do so before emitting. One side was empty and the other failed with `offline`. The race failed with `offline`, which is in its error type. `Stream.catch` didn't run its handler, so the whole stream failed. When both sides failed, the handler ran.",
+    cause:
+      "Effect signals the end of a stream with a special `Done` error. The race reported the `Done` of the empty side together with the real error. `Stream.catch` treats anything with a `Done` in it as a normal end. The patch removes the `Done` when there's also a real error.",
+    action: "recoverRace()",
+    observation: "result",
+    actual: "failed",
+    expected: "caught offline",
+    invariant: "catchesError",
+    property:
+      "`recoverRace` races an empty stream against a failing one and handles the error with `Stream.catch`. `catchesError` requires the handler's value. It also checks two failing sides, two empty sides and a side that emits.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ result = ""
+/\ keepsOthers = TRUE
+
+State 2: <recoverRace>
+/\ tested = TRUE
+/\ result = "failed"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Stream from "./package/packages/effect/src/Stream.ts";
+
+const failing = Stream.fail("offline");
+const recover = async (first, second) => {
+  const stream = Stream.race(first, second).pipe(
+    Stream.catch((error) => Stream.make(\`caught \${error}\`)),
+  );
+  const exit = await Effect.runPromiseExit(Stream.runCollect(stream));
+  return exit._tag === "Success" ? exit.value.join() : "failed";
+};
+
+console.log(
+  JSON.stringify({
+    result: await recover(Stream.empty, failing),
+    keepsOthers:
+      (await recover(failing, failing)) === "caught offline" &&
+      (await recover(failing, Stream.make(1, 2))) === "1,2" &&
+      (await recover(Stream.empty, Stream.empty)) === "",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let result = "";
+let keepsOthers = true;
+
+export const recoverRace = () => {
+  tested = true;
+  result = outputs.result;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const catchesError = () => !tested || (result === "caught offline" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Stream.ts b/packages/effect/src/Stream.ts
+index 918293a5c..e0b9ac5de 100644
+--- a/packages/effect/src/Stream.ts
++++ b/packages/effect/src/Stream.ts
+@@ -4258,7 +4258,13 @@ export const raceAll = <S extends ReadonlyArray<Stream<any, any, any>>>(
+           }),
+           Effect.map(([, chunk]) => chunk)
+         )
+-      }))
++      })).pipe(
++        // A stream that ended without a value must not hide the failure of another.
++        Effect.catchCause((cause) => {
++          const halt = Pull.filterDone(cause)
++          return Effect.failCause(Result.isFailure(halt) ? halt.failure : cause)
++        })
++      )
+       return Effect.suspend(() => winner ?? race)
+     })
+   ))
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-stream-zip-latest-goes-back",
+    file: "packages/effect/src/Stream.ts",
+    line: 4085,
+    project: "Effect",
+    title: "Stream.zipLatest ended on an outdated pair",
+    summary:
+      "`Stream.zipLatest` could emit an older pair after a newer one. If it came last, your code kept the outdated value.",
+    example:
+      "The docs say it pairs each element with the latest value from the other stream. The right side had already reached 3, but the output was `[1,1]`, `[1,2]`, `[2,3]`, `[2,2]`. A fiber pauses after 2,048 steps to let others run. The bug needs that pause to fall right after a pair is made.",
+    cause:
+      "Each side made its pair first and waited to deliver it afterwards. During that wait, the other side could make and deliver a newer pair. The patch makes the pair on delivery, so the order of pairs matches the values in them.",
+    action: "zipStreams()",
+    observation: "goesBack",
+    actual: true,
+    expected: false,
+    invariant: "staysCurrent",
+    property:
+      "`zipStreams` zips two streams, with the left side doing 1,950 to 2,059 steps per element. `staysCurrent` requires that no pair holds an older value than the pair before it. It also checks the order of a run without extra steps.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ goesBack = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <zipStreams>
+/\ tested = TRUE
+/\ goesBack = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Stream from "./package/packages/effect/src/Stream.ts";
+
+const zip = (steps) => {
+  const work = Effect.gen(function* () {
+    for (let step = 0; step < steps; step++) yield* Effect.sync(() => step);
+  });
+  const left = Stream.make(1, 2).pipe(
+    Stream.rechunk(1),
+    Stream.mapEffect((value) => Effect.as(work, value)),
+  );
+  const right = Stream.make(1, 2, 3).pipe(Stream.rechunk(1));
+  return Effect.runPromise(Stream.runCollect(Stream.zipLatest(left, right)));
+};
+const isBackwards = (pairs) =>
+  pairs.some(
+    (pair, index) => index > 0 && (pair[0] < pairs[index - 1][0] || pair[1] < pairs[index - 1][1]),
+  );
+
+const runs = [];
+for (let steps = 1950; steps < 2060; steps++) runs.push(await zip(steps));
+const documented = Stream.zipLatest(Stream.make(1, 2, 3), Stream.make("a", "b", "c", "d"));
+const pairs = await Effect.runPromise(Stream.runCollect(documented));
+
+console.log(
+  JSON.stringify({
+    goesBack: runs.some(isBackwards),
+    keepsOthers:
+      pairs.map((pair) => pair.join("")).join() === "1a,2a,2b,3b,3c,3d" &&
+      runs.every((run) => run.at(-1).join() === "2,3" || isBackwards(run)),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let goesBack = false;
+let keepsOthers = true;
+
+export const zipStreams = () => {
+  tested = true;
+  goesBack = outputs.goesBack;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const staysCurrent = () => !tested || (!goesBack && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Stream.ts b/packages/effect/src/Stream.ts
+index 918293a5c..919bbcf12 100644
+--- a/packages/effect/src/Stream.ts
++++ b/packages/effect/src/Stream.ts
+@@ -4074,15 +4074,15 @@ export const zipLatestAll = <T extends ReadonlyArray<Stream<any, any, any>>>(
+           s.channel.pipe(
+             Channel.flattenArray,
+             Channel.mapEffect((a) => {
+-              latest[i] = a
+               if (!emitted.has(i)) {
+                 emitted.add(i)
++                latest[i] = a
+                 if (emitted.size < streams.length) {
+                   return readyLatch.await as Effect.Effect<undefined>
+                 }
+-                return Effect.as(readyLatch.open, Arr.of(latest.slice()))
++                return Effect.as(readyLatch.open, [i, a] as const)
+               }
+-              return Effect.succeed(Arr.of(latest.slice()))
++              return Effect.succeed([i, a] as const)
+             }),
+             Channel.filter(isNotUndefined),
+             // An input ending without a value makes a complete tuple impossible.
+@@ -4094,7 +4094,14 @@ export const zipLatestAll = <T extends ReadonlyArray<Stream<any, any, any>>>(
+         concurrency: "unbounded",
+         bufferSize: 0
+       }
+-    ).pipe(Channel.interruptWhen(emptyLatch.await))
++    ).pipe(
++      // Combine in the order of delivery, because an input can be delayed after \`mapEffect\`.
++      Channel.map(([i, a]) => {
++        latest[i] = a
++        return Arr.of(latest.slice())
++      }),
++      Channel.interruptWhen(emptyLatch.await)
++    )
+   })) as any
+ 
+ /**
+`,
+  },
 ];
 
 export const NPM_STUDIES: NpmStudy[] = [
