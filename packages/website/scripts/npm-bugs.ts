@@ -5,6 +5,7 @@ import extraRepositories from "../../conformance/npm-extra-repositories.json";
 import corpus from "../../conformance/npm-repositories.json";
 import { NPM_STUDIES } from "../../conformance/npm-studies";
 import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
+import { getInlineParts } from "../src/lib/inline-parts";
 import packages from "./npm-packages.json";
 import popularity from "./popularity.json";
 import { PROJECT_NAMES } from "./project-names";
@@ -129,11 +130,15 @@ const getStudyBody = (study: (typeof studies)[number], revision: string, commit:
     : `[${entry}](${revision}/${entry})`;
   const packageName = PACKAGES[study.name] ?? study.name;
   const release = `https://www.npmjs.com/package/${packageName}/v/${study.version}`;
+  const isTextExample =
+    study.example.includes("\n") &&
+    !study.example.includes("```") &&
+    !getInlineParts(study.example).some((part) => part.href);
   const releaseLink = `See [${packageName}@${study.version}](${release}) on npm.`;
   return `
 ## The bug
 
-${study.example.includes("\n") && !study.example.includes("```") ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${releaseLink}` : `${capitalize(study.example)} ${releaseLink}`}
+${isTextExample ? `\`\`\`text\n${study.example}\n\`\`\`\n\n${releaseLink}` : `${capitalize(study.example)} ${releaseLink}`}
 
 ## The model
 
@@ -194,6 +199,7 @@ export const NPM_BUGS = new Map(
       {
         project: PROJECT_NAMES.get(study.project) ?? study.project,
         file: study.file,
+        finder: study.finder ?? "aidenybai",
         isFixed: FIXED_PACKAGES.has(study.name) || FIXED_SLUGS.has(study.slug ?? study.name),
         title: capitalize(study.title),
         summary: capitalize(study.summary),

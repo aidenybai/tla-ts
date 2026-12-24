@@ -71,3 +71,11 @@ export const checkSteps = (definitions: string, config: string, version?: TlcVer
     config,
     version,
   });
+
+export const formatCoverage = (result: Awaited<ReturnType<typeof check>>) =>
+  result.coverage?.relations.map((relation) =>
+    relation.expressions.map(
+      (expression) =>
+        `${"|".repeat(expression.depth)}${expression.location}: ${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
+    ),
+  );

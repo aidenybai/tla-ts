@@ -36,8 +36,8 @@ import {
   getEntryEvaluator,
   getLetSites,
   getMissingArgumentDescriber,
+  createBoundOrder,
   getQuantifierElements,
-  getRandomizedElements,
   getReevaluatedDefinitions,
   getEnteredFunctionBody,
   hasStartupValue,
@@ -52,7 +52,7 @@ import {
   isActionCompositionEnabled,
   isUnchangedState,
   lookupScope,
-  mapBoundSets,
+  mapBoundValues,
   resolveApplyOperator,
   resolveGlobalOperator,
   toEmptyContext,
@@ -66,13 +66,7 @@ import {
   isComplete,
 } from "./evaluate";
 import { forEachChild } from "./instances";
-import {
-  createRandomInterval,
-  getRandomSubset,
-  getSizedElements,
-  nextPrime,
-  type JavaRandom,
-} from "./tlc/random";
+import { createRandomOrder, nextPrime, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
   createBoundValueError,
@@ -104,6 +98,7 @@ import {
   markSortedSet,
   someStreamedElement,
   type Value,
+  getSetBound,
 } from "./values";
 
 export interface Successor {
@@ -740,31 +735,13 @@ const compileMembership = (
       throw createRunError(run, getNotEnumerableMessage(run, expression));
     const generator = run.generator;
     const runtime = run.environment.runtime;
-    const isInterval = typeof value === "object" && value.kind === "Interval";
     if (
       generator &&
-      isInterval &&
-      createRandomInterval(value, runtime.getRandom(), runtime.version).some((element) => {
+      createRandomOrder(value, runtime.getRandom(), runtime.version).some((element) => {
         onComplete(assign(partial, index, element), action);
         return generator.kept > 0 || run.isStopped;
       })
     ) {
-      return;
-    }
-    if (generator && !isInterval) {
-      const elements = getSizedElements(value);
-      for (const element of getRandomSubset(
-        elements.length,
-        value,
-        runtime.getRandom(),
-        runtime.version,
-      )) {
-        onComplete(assign(partial, index, element), action);
-        if (generator.kept > 0 || run.isStopped) return;
-      }
-      for (let position = 0; position < elements.length && !run.isStopped; position++) {
-        onComplete(assign(partial, index, elements[position]), action);
-      }
       return;
     }
     if (typeof value === "object" && value.kind === "Set") {
@@ -1370,15 +1347,10 @@ const compileRandomExists = (
   const body = getRunner(expression.body, environment, false);
   return (run, scope, partial, action, isFixed, onComplete) => {
     const context = getContext(run, scope, partial);
-    const version = environment.runtime.version;
-    const orders = mapBoundSets(expression.bounds, (set) => evaluate(set, context)).map(
-      (set, index) => {
-        const elements = getRandomizedElements(set, expression.bounds[index].set, version);
-        const random = environment.runtime.getRandom();
-        return !Array.isArray(elements) && elements.kind === "Interval"
-          ? createRandomInterval(elements, random, version)
-          : getRandomSubset(getElementCount(elements), set, random, version);
-      },
+    const orders = mapBoundValues(
+      expression.bounds,
+      (set) => evaluate(set, context),
+      (value, set) => createBoundOrder(value, set, environment.runtime),
     );
     forEachBoundElement(expression.bounds, orders, scope, (boundScope) => {
       body(run, boundScope, partial, action, isFixed, onComplete);
@@ -1976,22 +1948,28 @@ export const findMatchingSuccessor = (
   scope?: Scope,
 ) => {
   const generated: (Successor | TlaIncompleteSuccessorError)[] = [];
+  let match: Successor | undefined;
+  const addSuccessor = (successor: Successor | TlaIncompleteSuccessorError) => {
+    generated.push(successor);
+    if (generated.length > getSetBound()) {
+      match ??= findGeneratedMatch(generated, isMatch);
+      generated.length = 0;
+    }
+    return match !== undefined;
+  };
   forEachSuccessor(
     expression,
     state,
     environment,
-    (successor) => {
-      generated.push(successor);
-      return false;
-    },
+    addSuccessor,
     scope,
     undefined,
     undefined,
     (partial, action) => {
-      generated.push(createIncompleteSuccessorError([...partial], action, environment));
+      addSuccessor(createIncompleteSuccessorError([...partial], action, environment));
     },
   );
-  return findGeneratedMatch(generated, isMatch);
+  return match ?? findGeneratedMatch(generated, isMatch);
 };
 
 export const findIncompleteSuccessor = (

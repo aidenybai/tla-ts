@@ -36,13 +36,11 @@ export const verify = async (modulePath) => {
 };
 
 const builds = process.argv.slice(2);
-if (builds.length > 0) {
-  for (const specifier of builds) {
-    const result = await verify(specifier);
-    console.log(specifier, JSON.stringify(result.out));
-    console.log(
-      specifier,
-      JSON.stringify({ leaked: result.leaked, fixed: result.fixed, controls: result.controls }),
-    );
-  }
+for (const specifier of builds) {
+  const result = await verify(specifier);
+  console.log(specifier, JSON.stringify(result.out));
+  console.log(
+    specifier,
+    JSON.stringify({ leaked: result.leaked, fixed: result.fixed, controls: result.controls }),
+  );
 }
