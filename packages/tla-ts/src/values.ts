@@ -1894,6 +1894,16 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
+  }
+  const sets = setTrace.sets;
+  sets?.push(value);
+  const isSettled = compareLazySetWithItself(value, isEquality);
+  sets?.pop();
+  return isSettled;
+};
+
+const compareLazySetWithItself = (value: ObjectValue, isEquality: boolean): boolean => {
+  switch (value.kind) {
     case "Subset":
       return compareWithItself(value.base, isEquality);
     case "FunctionSet": {
