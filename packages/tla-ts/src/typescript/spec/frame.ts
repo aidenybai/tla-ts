@@ -35,7 +35,13 @@ import { createProgram, getCompiledText, type Library, parseFile } from "../prog
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
-import { type ClassInstance, type EndlessInstance, getEndlessGrowth } from "./instances";
+import {
+  type ClassInstance,
+  type LimitedInstance,
+  getEndlessGrowth,
+  isReadOnly,
+  TOTAL_OPERATORS,
+} from "./instances";
 
 const {
   isArrayBindingPattern,
@@ -574,13 +580,6 @@ const INSTANTIATED_LISTS = 10_000;
 const MOST_DOMAIN_CHARACTERS = 1_000_000;
 
 const GUARDED = "GuardedSet";
-const TOTAL_OPERATORS = new Set([
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-]);
-
 const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
 
 const getRoot = (node: ts.Expression): ts.Expression =>
@@ -811,7 +810,7 @@ interface FrameOptions {
   isService?: boolean;
   instances?: readonly ClassInstance[];
   unbuiltInstances?: ReadonlyMap<string, string>;
-  endlessInstances?: ReadonlyMap<string, EndlessInstance>;
+  limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
   isModule?: boolean;
 }
@@ -4110,7 +4109,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const callSites = new Map<string, CallSite[]>();
   const isPartlyChecked = (definition: Exported) =>
     definition.method !== undefined &&
-    options.endlessInstances?.has(definition.method.instance.name) === true;
+    options.limitedInstances?.has(definition.method.instance.name) === true;
   const isExiting = !isProcessDeclared(sourceFile);
   const exits = exported.filter((definition) => {
     const body = definition.body;
@@ -4360,12 +4359,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return growth === undefined ? [] : [[method.node, growth] as const];
     }),
   );
-  for (const [name, endless] of options.endlessInstances ?? []) {
+  for (const [name, limited] of options.limitedInstances ?? []) {
     const classMethods = callable.filter((definition) => definition.method?.instance.name === name);
     const growing = classMethods.filter((definition) => growths.has(definition.node));
     const others = classMethods.filter((definition) => !growths.has(definition.node));
+    const count = limited.states.toLocaleString("en-US");
+    const everyNew = `${others.map(getShownName).join(", ")} on every new instance but not in every later state`;
     notes.push(
-      `tla-ts checked only the first ${endless.states.toLocaleString("en-US")} states of ${name}: ${endless.growth}, so its states never end. It called ${others.length === 0 ? "" : `${others.map(getShownName).join(", ")} on every new instance but not in every later state, and `}${growing.map(getShownName).join(", ")} in only some states, so it may have missed a fault`,
+      `tla-ts stopped ${limited.growth === undefined ? `a check with ${name} at ${count} states, and there may be more` : `the check of ${name} at ${count} states: ${limited.growth}, so its states never end`}. It called ${[...(others.length === 0 ? [] : [everyNew]), ...(growing.length === 0 ? [] : [`${growing.map(getShownName).join(", ")} in only some states`])].join(", and ")}, so it may have missed a fault`,
+    );
+  }
+  if (options.limitedInstances !== undefined) {
+    notes.push(
+      `To choose the states that tla-ts checks instead, add a method with the tag @constraint to ${[...options.limitedInstances.keys()].join(" or ")} that returns true in them and false in the others`,
     );
   }
   for (const [type, trees] of domainRows) {
@@ -4822,14 +4828,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       runner: constructor.runner,
     });
   }
-  const endlessGrowths = new Map(
+  const readOnly = new Set<ts.Node>(
+    instanceMethods.flatMap((method) => (isReadOnly(method.node, checker) ? [method.node] : [])),
+  );
+  const classGrowths = new Map<string, string | undefined>(
     instances.flatMap((instance) => {
-      const found = called.find(
-        (definition) => definition.method?.instance === instance && growths.has(definition.node),
-      );
-      return found === undefined
+      const classMethods = called.filter((definition) => definition.method?.instance === instance);
+      const found = classMethods.find((definition) => growths.has(definition.node));
+      return classMethods.every((definition) => readOnly.has(definition.node))
         ? []
-        : [[instance.name, `${getShownName(found)} ${growths.get(found.node)}`] as const];
+        : [[instance.name, found && `${getShownName(found)} ${growths.get(found.node)}`] as const];
     }),
   );
   return {
@@ -4876,8 +4884,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
     endlessCount: endlessText,
-    endlessGrowths,
-    endlessMethods: new Set(
+    classGrowths,
+    growingMethods: new Set(
       called.flatMap((definition) => (growths.has(definition.node) ? [definition.name] : [])),
     ),
     components: new Set(
