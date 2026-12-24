@@ -7025,6 +7025,8 @@ export const small = () => count < 2;
     });
   });
 
+=======
+>>>>>>> more-steps
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
       export const stop = () => process.exit();

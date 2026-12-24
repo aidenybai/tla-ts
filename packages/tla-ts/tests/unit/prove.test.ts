@@ -175,6 +175,29 @@ THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
     await expect(proving).rejects.toThrow(controller.signal.reason);
   });
 
+  it("doesn't bound an SMT query by the budget of the one before it", async () => {
+    const result = await prove({
+      cache: false,
+      workers: 1,
+      loadModule,
+      source: [
+        "---- MODULE Budgets ----",
+        "EXTENDS Integers",
+        'Small == TRUE (*{ by (prover:"smt3"; timeout:"r0.0001") }*)',
+        'Unbounded == TRUE (*{ by (prover:"smt3") }*)',
+        "THEOREM \\A x, y \\in Int : x > y => 2 * x > 2 * y BY Small",
+        "THEOREM \\A x, y \\in Int : x > y => 3 * x > 3 * y BY Unbounded",
+        "====",
+      ].join("\n"),
+    });
+    expect(result.obligations.map((obligation) => obligation.status)).toEqual([
+      "failed",
+      "trivial",
+      "proved",
+      "trivial",
+    ]);
+  });
+
   it("fails only the obligation whose method is malformed", async () => {
     const result = await proveFixture("smt_rlimit_bad_test");
     expect(result.obligations.map((obligation) => [obligation.id, obligation.status])).toEqual([
