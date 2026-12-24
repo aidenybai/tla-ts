@@ -10,6 +10,6 @@ Checks TypeScript models faster. More of a model's functions run on the fast pat
 - functions from imported files that also export a table, an object or a class that the model reads
 - models whose starting values come from a function, as in `let board = makeBoard(3)`
 
-A job queue with 3,085 states takes 1.3 s of CPU time instead of 5.5 s.
+A job queue with 3,085 states takes 1.3 s of CPU time instead of 5.3 s.
 
 This also fixes a wrong pass: Node throws a `TypeError` where a function declares a `using` variable with an object that has no `Symbol.dispose` method.
