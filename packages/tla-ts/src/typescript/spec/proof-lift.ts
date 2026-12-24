@@ -125,14 +125,13 @@ const replaceAt = (value: Expression, previous: Expression, name: string): Expre
         isUpdate || names.includes(name) ? inner : replaceAt(inner, previous, name),
       );
 
-const writeFieldReads = (body: Expression): Expression => {
-  const expression = mapScoped(body, writeFieldReads);
-  if (expression.kind !== "Except" || expression.function.kind !== "Identifier") return expression;
+const getFieldReads = (expression: Expression): Expression | undefined => {
+  if (expression.kind !== "Except" || expression.function.kind !== "Identifier") return undefined;
   const state = expression.function;
   const fields = expression.updates.flatMap((update) =>
     update.path.length === 1 && update.path[0].kind === "Field" ? [update.path[0].name] : [],
   );
-  if (new Set(fields).size < expression.updates.length) return expression;
+  if (new Set(fields).size < expression.updates.length) return undefined;
   return {
     ...expression,
     updates: expression.updates.map((update, index) => ({
@@ -144,6 +143,48 @@ const writeFieldReads = (body: Expression): Expression => {
       ),
     })),
   };
+};
+
+const writeFieldReads = (body: Expression): Expression => {
+  const expression = mapScoped(body, writeFieldReads);
+  return getFieldReads(expression) ?? expression;
+};
+
+interface NamedUpdate {
+  application: string;
+  update: string;
+  /** The update, with the fields it replaces read from the state. */
+  reads: string;
+  params: string[];
+}
+
+/** Names the updates of several fields that read what they replace, which only their field reads equal by more than the definitions. */
+const nameUpdates = (
+  expression: Expression,
+  locals: ReadonlySet<string>,
+  named: NamedUpdate[],
+): Expression => {
+  const isReading =
+    expression.kind === "Except" &&
+    expression.updates.length > 1 &&
+    expression.updates.some((update) => isReadingAt(update.value));
+  if (!isReading || getFieldReads(expression) === undefined) {
+    return mapScoped(expression, (inner, names) =>
+      nameUpdates(inner, addNames(locals, names), named),
+    );
+  }
+  const params = [...getExpressionReferences(expression)].filter((name) => locals.has(name));
+  const application = getApplication(
+    `JsUpdate_${named.length + 1}`,
+    params.map((param) => getApplication(param, [])),
+  );
+  named.push({
+    application: printExpression(application),
+    update: printExpression(expression),
+    reads: printExpression(writeFieldReads(expression)),
+    params,
+  });
+  return application;
 };
 
 const isBuilding = (expression: Expression) =>
@@ -236,10 +277,19 @@ export const liftOperator = (
   if (texts.length < printed.length) return undefined;
   const args = params.length === 0 ? "" : `(${params.join(", ")})`;
   const quantifier = params.length === 0 ? "" : `\\A ${params.join(", ")} : `;
-  const unfolded = printExpression(built);
-  const isSame = unfolded === printExpression(body);
-  const getBy = (names: readonly string[]) => `BY JsSMT, IsaM("fast") DEF ${names.join(", ")}`;
-  const defined = [operator, ...context.parts.keys(), ...inlined];
+  const named: NamedUpdate[] = [];
+  const stated = printExpression(nameUpdates(built, new Set(params), named));
+  const updates = named.map((_value, index) => `JsUpdate_${index + 1}`).join(", ");
+  const defined = [operator, ...context.parts.keys(), ...inlined].join(", ");
+  const applied = `${quantifier}${operator}${args} = `;
+  const getUnfolding = (level: string, right: string, names: string) =>
+    [
+      `${level}1. ${applied}${operator}${args} OBVIOUS`,
+      `${level} USE DEF ${names}`,
+      `${level} USE ${level.trim()}1, (${applied}${right})`,
+      `${level} HIDE DEF ${names}`,
+      `${level} QED OBVIOUS`,
+    ].join("\n");
   return {
     name,
     body,
@@ -247,13 +297,19 @@ export const liftOperator = (
     lemma,
     definitions: texts,
     proof: [
-      `LEMMA ${lemma} == ${quantifier}${operator}${args} = ${name}${args}`,
-      ...(isSame
-        ? [`  ${getBy([name, ...defined])}`]
+      `LEMMA ${lemma} == ${applied}${name}${args}`,
+      ...(named.length === 0
+        ? [getUnfolding("  <1>", `${name}${args}`, `${defined}, ${name}`)]
         : [
-            `  <1>1. ${quantifier}${operator}${args} = ${unfolded}`,
-            `    ${getBy(defined)}`,
-            `  <1> QED BY JsSMT, IsaM("fast"), <1>1 DEF ${name}`,
+            `  <1> DEFINE ${named.map((update) => `${update.application} == ${update.update}`).join("\n")}`,
+            `  <1>1. ${applied}${stated}`,
+            getUnfolding("    <2>", stated, `${defined}, ${updates}`),
+            ...named.map(
+              (update, index) =>
+                `  <1>${index + 2}. \\A ${update.params.join(", ")} : ${update.application} = ${update.reads} BY JsSMT`,
+            ),
+            `  <1> HIDE DEF ${updates}`,
+            `  <1> QED BY JsSMT, ${named.map((_value, index) => `<1>${index + 2}`).join(", ")}, <1>1 DEF ${name}`,
           ]),
     ].join("\n"),
   };
