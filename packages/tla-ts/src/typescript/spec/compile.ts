@@ -7551,7 +7551,11 @@ export const compileToJsTla = (
     regions: program.regions,
     loadModule: code.loadModule,
     codeLength: laidOut.length,
-    preparedModules: [...runtime.modules, view, code.programCode],
+    preparedModules: [
+      ...runtime.modules,
+      view,
+      Object.assign(code.programCode, { pushingLoops: program.pushingLoops }),
+    ],
     typelessModules: compiled.typelessModules,
     learnKeys: (keys) =>
       compileToJsTla(source, fileName, runtime, {

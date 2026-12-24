@@ -230,6 +230,18 @@ export class TlaHeapBudgetError extends TlaError {
   }
 }
 
+export class TlaEndlessLoopError extends TlaError {
+  exportIndex: number | undefined = undefined;
+  readonly reason: string;
+
+  constructor(place: string) {
+    const reason = `the loop on ${place} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
+    super(`tla-ts can't finish a call: ${reason}`);
+    this.name = "TlaEndlessLoopError";
+    this.reason = reason;
+  }
+}
+
 export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
     super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);

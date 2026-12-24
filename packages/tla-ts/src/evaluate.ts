@@ -401,6 +401,16 @@ export class DeferredStartupTable {
   }
 }
 
+export interface PushedArray {
+  name: string;
+  slot: number | undefined;
+}
+
+export interface PushingLoop {
+  place: string;
+  arrays: readonly PushedArray[];
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -427,6 +437,7 @@ export interface Environment {
   narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
     readonly hasModule?: (moduleName: string) => boolean;
   };
+  pushingLoops: ReadonlyMap<number, PushingLoop> | undefined;
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
