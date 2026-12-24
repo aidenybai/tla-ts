@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { check } from "../../src";
 import { natives } from "../../src/js-tla-native";
@@ -12,12 +12,7 @@ const PARAMETER_RE = /\w+(\([^()]*\))?/g;
 const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, name), "utf8");
 
 const DEFINITIONS = new Map(
-  [
-    ...readdirSync(join(ECMASCRIPT_DIRECTORY, "dom")).map((name) => `dom/${name}`),
-    "JS.tla",
-    "ESNumber.tla",
-    "ESBigNat.tla",
-  ]
+  ["DOM.tla", "JS.tla", "ESNumber.tla", "ESBigNat.tla"]
     .flatMap((name) => readModule(name).split(DEFINITION_RE))
     .flatMap((text) => {
       const name = HEAD_RE.exec(text)?.[1];

@@ -1508,12 +1508,15 @@ RECURSIVE WebNoteThrow(_, _)
 RECURSIVE WebThrownAt(_, _)
 RECURSIVE WebCalledAt(_)
 RECURSIVE WebFileAt(_, _)
+RECURSIVE WebFloor(_)
+RECURSIVE WebHold(_, _)
 RECURSIVE WebCheckpoint(_)
 RECURSIVE WebNotifyRejected(_)
 RECURSIVE WebRejecting(_, _)
 RECURSIVE WebRunRejected(_, _)
 RECURSIVE WebRunHandled(_, _)
 RECURSIVE WebRunJobs(_)
+RECURSIVE WebRunJobsFrom(_, _)
 RECURSIVE WebContinue(_, _)
 RECURSIVE Window_queueMicrotask(_, _, _)
 RECURSIVE WebAddTimer(_, _, _)
@@ -1534,6 +1537,7 @@ RECURSIVE WebRunFrameTask(_)
 RECURSIVE WebLoadLater(_, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
+RECURSIVE WebRunTasksFrom(_, _)
 RECURSIVE WebBottomFrames(_, _, _, _)
 RECURSIVE WebWalkUnshown(_, _, _, _)
 RECURSIVE WebUnknownStackName(_)
@@ -1694,6 +1698,7 @@ RECURSIVE DocumentFragment_new(_, _, _)
 RECURSIVE WebObservers(_, _)
 RECURSIVE WebHasOption(_, _)
 RECURSIVE WebQueueTree(_, _, _, _, _, _)
+RECURSIVE WebCountChange(_, _)
 RECURSIVE WebQueueRecord(_, _, _, _)
 RECURSIVE WebInterested(_, _, _, _, _, _)
 RECURSIVE WebInterestedAt(_, _, _, _, _, _)
@@ -3411,6 +3416,8 @@ RECURSIVE WebExecuteScript(_, _, _)
 RECURSIVE Document_get_currentScript(_, _)
 RECURSIVE HTMLScriptElement_get_async(_, _)
 RECURSIVE HTMLScriptElement_set_async(_, _, _)
+RECURSIVE WebIsRenderBlocking(_, _, _)
+RECURSIVE SheetBlocks(_, _)
 RECURSIVE WebLoadStyle(_, _)
 RECURSIVE WebRels(_, _)
 RECURSIVE WebPrefer(_, _)
@@ -4736,6 +4743,7 @@ RECURSIVE CssMake(_, _, _, _)
 RECURSIVE CssMakeAll(_, _, _, _, _)
 RECURSIVE CssBaseOf(_, _)
 RECURSIVE CssImported(_, _, _, _)
+RECURSIVE CssIsBlocking(_, _)
 RECURSIVE CssImportDepth(_, _)
 RECURSIVE CssOrdered(_)
 RECURSIVE CssNewSheet(_, _, _)
@@ -7245,6 +7253,92 @@ RECURSIVE XmlOneOf(_, _)
 RECURSIVE XmlSerialize(_, _)
 RECURSIVE XMLSerializer_new(_, _, _)
 RECURSIVE XMLSerializer_serializeToString(_, _, _)
+RECURSIVE XpIsNameUnit(_)
+RECURSIVE XpNameEnd(_, _)
+RECURSIVE XpDigitsEnd(_, _)
+RECURSIVE XpUnitAt(_, _)
+RECURSIVE XpNumberEnd(_, _)
+RECURSIVE XpToken(_, _, _)
+RECURSIVE XpSigns(_, _)
+RECURSIVE XpOperatorNames(_)
+RECURSIVE XpTokens(_, _, _)
+RECURSIVE XpAt(_, _)
+RECURSIVE XpBinary(_, _, _)
+RECURSIVE XpBinaryRest(_, _, _)
+RECURSIVE XpUnary(_, _)
+RECURSIVE XpUnionRest(_, _)
+RECURSIVE XpIsType(_)
+RECURSIVE XpPath(_, _)
+RECURSIVE XpPrimary(_, _)
+RECURSIVE XpArguments(_, _, _)
+RECURSIVE XpPredicates(_, _, _)
+RECURSIVE XpSteps(_, _, _)
+RECURSIVE XpStepAt(_, _)
+RECURSIVE XpNameFunction(_)
+RECURSIVE XpFunction(_)
+RECURSIVE XpAreGood(_)
+RECURSIVE XpType(_)
+RECURSIVE XpAsks(_)
+RECURSIVE XpIsAttr(_, _)
+RECURSIVE XpScopes(_, _, _)
+RECURSIVE XpScopeOf(_, _)
+RECURSIVE XpAttrOf(_, _)
+RECURSIVE XpValueOf(_, _)
+RECURSIVE XpNameOf(_, _)
+RECURSIVE XpParentOf(_, _)
+RECURSIVE XpItems(_)
+RECURSIVE XpUp(_, _, _)
+RECURSIVE XpBack(_, _, _)
+RECURSIVE XpAxis(_, _, _, _)
+RECURSIVE XpPasses(_, _, _, _, _)
+RECURSIVE XpRank(_)
+RECURSIVE XpRanked(_, _)
+RECURSIVE XpOrdered(_, _)
+RECURSIVE XpFilter(_, _, _, _)
+RECURSIVE XpStep(_, _, _, _)
+RECURSIVE XpWalk(_, _, _, _)
+RECURSIVE XpText(_)
+RECURSIVE XpNumber(_)
+RECURSIVE XpTruth(_)
+RECURSIVE XpSet(_)
+RECURSIVE XpBool(_)
+RECURSIVE XpPlain(_)
+RECURSIVE XpStr(_, _)
+RECURSIVE XpParse(_)
+RECURSIVE XpNum(_, _)
+RECURSIVE XpCompares(_, _, _, _)
+RECURSIVE XpCompare(_, _, _, _)
+RECURSIVE XpArithmetic(_, _, _)
+RECURSIVE XpEval(_, _, _)
+RECURSIVE XpWords(_, _, _)
+RECURSIVE XpLang(_, _, _)
+RECURSIVE XpCall(_, _, _, _)
+RECURSIVE XpCompile(_, _, _)
+RECURSIVE XpResolve(_, _, _, _, _)
+RECURSIVE XpNodes(_, _, _)
+RECURSIVE XPathExpression_evaluate(_, _, _)
+RECURSIVE XPathEvaluator_new(_, _, _)
+RECURSIVE XPathEvaluatorBase_createExpression(_, _, _)
+RECURSIVE XPathEvaluatorBase_createNSResolver(_, _, _)
+RECURSIVE XPathEvaluatorBase_evaluate(_, _, _)
+RECURSIVE XpGive(_, _, _, _)
+RECURSIVE XPathResult_get_resultType(_, _)
+RECURSIVE XPathResult_get_numberValue(_, _)
+RECURSIVE XPathResult_get_stringValue(_, _)
+RECURSIVE XPathResult_get_booleanValue(_, _)
+RECURSIVE XPathResult_get_singleNodeValue(_, _)
+RECURSIVE XPathResult_get_snapshotLength(_, _)
+RECURSIVE XpIsStale(_, _)
+RECURSIVE XPathResult_get_invalidIteratorState(_, _)
+RECURSIVE XPathResult_iterateNext(_, _, _)
+RECURSIVE XPathResult_snapshotItem(_, _, _)
+RECURSIVE NsHolder(_, _)
+RECURSIVE NsAbove(_, _)
+RECURSIVE NsLocate(_, _, _)
+RECURSIVE NsPrefixOf(_, _, _)
+RECURSIVE Node_lookupPrefix(_, _, _)
+RECURSIVE Node_lookupNamespaceURI(_, _, _)
+RECURSIVE Node_isDefaultNamespace(_, _, _)
 RECURSIVE WebClockTick(_)
 RECURSIVE WebClockNumber(_)
 RECURSIVE WebNowNumber(_)
@@ -7349,7 +7443,7 @@ RECURSIVE PerformanceTimingConfidence_get_randomizedTriggerRate(_, _)
 RECURSIVE PerformanceTimingConfidence_get_value(_, _)
 RECURSIVE PerformanceTimingConfidence_toJSON(_, _, _)
 RECURSIVE PerfFetch(_, _)
-RECURSIVE PerfFile(_, _, _, _)
+RECURSIVE PerfFile(_, _, _, _, _)
 RECURSIVE PerfResource(_, _)
 RECURSIVE PerfResources(_, _)
 RECURSIVE PerfHasRoom(_, _)
@@ -7952,7 +8046,7 @@ RECURSIVE ScriptCreate(_, _, _, _, _)
 RECURSIVE ScriptAccept(_)
 RECURSIVE ScriptQuery(_, _, _)
 RECURSIVE ScriptGet(_, _, _, _)
-RECURSIVE ScriptTimed(_, _, _, _)
+RECURSIVE ScriptTimed(_, _, _, _, _)
 RECURSIVE ScriptFetch(_, _, _, _, _)
 RECURSIVE ScriptTypeOf(_)
 RECURSIVE ScriptAllows(_)
@@ -31888,9 +31982,9 @@ WebNumericKinds == {"integer", "float"}
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 WebPageStart ==
   [declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
@@ -34425,6 +34519,18 @@ XmlErrorEvents ==
   <<[k |-> "open", element |-> [name |-> N("parsererror"), prefix |-> <<>>, local |-> N("parsererror"), ns |-> N("http://www.mozilla.org/newlayout/xml/parsererror.xml")], attributes |-> <<>>],
     [k |-> "text", text |-> N("The document isn't well-formed XML.")], [k |-> "close"]>>
 XmlFirstMap == <<<<WebXmlNamespace, N("xml")>>>>
+XpBefore == {"@", "::", "(", "[", ",", "/", "//", "|", "+", "-", "=", "!=", "<", "<=", ">", ">=", "and", "or", "mod", "div", "*"}
+XpNone == [i |-> 0, e |-> Absent]
+XpLevels == <<{"or"}, {"and"}, {"=", "!="}, {"<", "<=", ">", ">="}, {"+", "-"}, {"*", "div", "mod"}>>
+XpAnyNode == [k |-> "node"]
+XpInside == [axis |-> "descendant-or-self", test |-> XpAnyNode, preds |-> <<>>]
+XpStepStarts == {".", "..", "@", "axis", "name"}
+XpAxes == <<"ancestor", "ancestor-or-self", "attribute", "child", "descendant", "descendant-or-self", "following", "following-sibling", "namespace",
+            "parent", "preceding", "preceding-sibling", "self">>
+XpAxisNames == <<N("ancestor"), N("ancestor-or-self"), N("attribute"), N("child"), N("descendant"), N("descendant-or-self"), N("following"),
+                 N("following-sibling"), N("namespace"), N("parent"), N("preceding"), N("preceding-sibling"), N("self")>>
+XpReversed == {"ancestor", "ancestor-or-self", "preceding", "preceding-sibling"}
+XpIterators == {4, 5}
 PerfTypes == <<SV("longtask"), SV("mark"), SV("measure"), SV("navigation"), SV("paint"), SV("resource"), SV("visibility-state")>>
 PerfTimingNames ==
   {N("navigationStart"), N("unloadEventStart"), N("unloadEventEnd"), N("redirectStart"), N("redirectEnd"), N("fetchStart"), N("domainLookupStart"), N("domainLookupEnd"), N("connectStart"), N("connectEnd"),
@@ -35230,6 +35336,9 @@ WebNodeBuiltin(s, f, m, this, args, nt) ==
     [] m = "isSameNode" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Node_isSameNode(r.s, Val(r).this, Val(r).args)
     [] m = "compareDocumentPosition" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Node_compareDocumentPosition(r.s, Val(r).this, Val(r).args)
     [] m = "contains" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Node_contains(r.s, Val(r).this, Val(r).args)
+    [] m = "lookupPrefix" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Node_lookupPrefix(r.s, Val(r).this, Val(r).args)
+    [] m = "lookupNamespaceURI" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Node_lookupNamespaceURI(r.s, Val(r).this, Val(r).args)
+    [] m = "isDefaultNamespace" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Node_isDefaultNamespace(r.s, Val(r).this, Val(r).args)
     [] m = "insertBefore" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Node_insertBefore(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "appendChild" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Node_appendChild(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "replaceChild" -> LET r == WebOperation(s, "Node", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Node_replaceChild(WebReactions(r.s), Val(r).this, Val(r).args))
@@ -37364,6 +37473,9 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "moveBefore" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(ParentNode_moveBefore(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "querySelector" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_querySelector(r.s, Val(r).this, Val(r).args)
     [] m = "querySelectorAll" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_querySelectorAll(r.s, Val(r).this, Val(r).args)
+    [] m = "createExpression" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "XPathNSResolver"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathEvaluatorBase_createExpression(r.s, Val(r).this, Val(r).args)
+    [] m = "createNSResolver" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathEvaluatorBase_createNSResolver(r.s, Val(r).this, Val(r).args)
+    [] m = "evaluate" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "XPathNSResolver"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "XPathResult"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathEvaluatorBase_evaluate(r.s, Val(r).this, Val(r).args)
     [] m = "static parseHTMLUnsafe" -> LET r == WebOperation(s, "Document", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "dictionary", name |-> "ParseHTMLUnsafeOptions"], [k |-> "interface", name |-> "TrustedHTMLParserOptions"]>>], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_parseHTMLUnsafe(r.s, Val(r).this, Val(r).args)
     [] m = "static parseHTML" -> LET r == WebOperation(s, "Document", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SetHTMLOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_parseHTML(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Document", m>>)
@@ -44674,12 +44786,26 @@ WebXMLSerializerBuiltin(s, f, m, this, args, nt) ==
     [] m = "serializeToString" -> LET r == WebOperation(s, "XMLSerializer", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XMLSerializer_serializeToString(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"XMLSerializer", m>>)
 WebXPathEvaluatorBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"XPathEvaluator", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "XPathEvaluator", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathEvaluator_new(r.s, Val(r).this, Val(r).args)
+    [] m = "createExpression" -> LET r == WebOperation(s, "XPathEvaluator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "XPathNSResolver"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathEvaluatorBase_createExpression(r.s, Val(r).this, Val(r).args)
+    [] m = "createNSResolver" -> LET r == WebOperation(s, "XPathEvaluator", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathEvaluatorBase_createNSResolver(r.s, Val(r).this, Val(r).args)
+    [] m = "evaluate" -> LET r == WebOperation(s, "XPathEvaluator", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "callbackInterface", name |-> "XPathNSResolver"]], opt |-> TRUE, rest |-> FALSE, default |-> Null], [t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "XPathResult"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathEvaluatorBase_evaluate(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"XPathEvaluator", m>>)
 WebXPathExpressionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "evaluate" -> LET r == WebOperation(s, "XPathExpression", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 16, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "XPathResult"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathExpression_evaluate(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"XPathExpression", m>>)
 WebXPathResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get resultType" -> IF ~WebIs(s, this, "XPathResult") THEN ThrowTypeError(s) ELSE XPathResult_get_resultType(s, this)
+    [] m = "get numberValue" -> IF ~WebIs(s, this, "XPathResult") THEN ThrowTypeError(s) ELSE XPathResult_get_numberValue(s, this)
+    [] m = "get stringValue" -> IF ~WebIs(s, this, "XPathResult") THEN ThrowTypeError(s) ELSE XPathResult_get_stringValue(s, this)
+    [] m = "get booleanValue" -> IF ~WebIs(s, this, "XPathResult") THEN ThrowTypeError(s) ELSE XPathResult_get_booleanValue(s, this)
+    [] m = "get singleNodeValue" -> IF ~WebIs(s, this, "XPathResult") THEN ThrowTypeError(s) ELSE XPathResult_get_singleNodeValue(s, this)
+    [] m = "get invalidIteratorState" -> IF ~WebIs(s, this, "XPathResult") THEN ThrowTypeError(s) ELSE XPathResult_get_invalidIteratorState(s, this)
+    [] m = "get snapshotLength" -> IF ~WebIs(s, this, "XPathResult") THEN ThrowTypeError(s) ELSE XPathResult_get_snapshotLength(s, this)
+    [] m = "iterateNext" -> LET r == WebOperation(s, "XPathResult", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathResult_iterateNext(r.s, Val(r).this, Val(r).args)
+    [] m = "snapshotItem" -> LET r == WebOperation(s, "XPathResult", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE XPathResult_snapshotItem(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"XPathResult", m>>)
 WebXRAnchorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -46461,9 +46587,12 @@ WebCalledAt(s) ==
       first == Find(s.callers)
   IN IF first = Null THEN Find(s.callers.next) ELSE first
 WebFileAt(pos, default) == IF pos = <<>> THEN default ELSE LET file == HostFileLocation(PositionFile(pos)) IN IF file = Empty THEN default ELSE file
+WebFloor(s) ==
+  LET mark == HeapMark(s) IN IF WebState(s).floor = Absent THEN mark ELSE [WebState(s).floor.mark EXCEPT !.next = mark.next]
+WebHold(s, held) == IF WebState(s).floor = Absent THEN s ELSE SetWebState(s, [held |-> held])
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
-  ELSE IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, layouts |-> <<>>])))
+  ELSE IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, held |-> Absent, layouts |-> <<>>])))
 WebNotifyRejected(s) ==
   LET pages == WebState(s).rejecting
       Of(state, id) ==
@@ -46492,7 +46621,8 @@ WebRunRejected(s, promises) ==
 WebRunHandled(s, promises) ==
   WebFold(LAMBDA state, promise : WebFireWith(state, Intrinsic(state, "GlobalObject"), "PromiseRejectionEvent", N("rejectionhandled"),
                                               [promise |-> promise, reason |-> Slots(state, promise).result]).s, s, promises)
-WebRunJobs(s) ==
+WebRunJobs(s) == WebRunJobsFrom(s, IF WebState(s).held = Absent THEN HeapMark(s) ELSE WebFloor(s))
+WebRunJobsFrom(s, mark) ==
   IF s.jobs = <<>> THEN s ELSE
   LET job == Head(s.jobs)
       s1 == [s EXCEPT !.jobs = Tail(@)]
@@ -46511,7 +46641,8 @@ WebRunJobs(s) ==
                       s2 == IF handler = Empty THEN s1 ELSE SetWebState(s1, [scriptPage |-> WebPageOfCallback(s1, handler)])
                       ran == RunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
                   IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE SetWebState(@, [scriptPage |-> WebState(s1).scriptPage]), s1)]
-  IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
+      next == IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s
+  IN WebRunJobsFrom(HeapSwept(next, mark), HeapMarked(next, mark))
 WebContinue(s, from) == IF "contextFrame" \in DOMAIN s /\ "contextFrame" \in DOMAIN from THEN [s EXCEPT !.contextFrame = from.contextFrame] ELSE s
 Window_queueMicrotask(s, this, a) == Ok(EnqueueJob(s, [kind |-> "microtask", callback |-> a[1]]), Undefined)
 WebAddTimer(s, delay, task) ==
@@ -46677,8 +46808,9 @@ WebRunTask(s, timer) ==
          IN CASE task.handle \notin DOMAIN handles \/ handles[task.handle] # timer.order -> s1
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
               [] OTHER -> SetWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
-WebRunTasks(s) ==
-  LET settled == MotionAwaited(WebCheckpoint(s))
+WebRunTasks(s) == WebRunTasksFrom(s, WebFloor(s))
+WebRunTasksFrom(s, mark) ==
+  LET settled == MotionAwaited(WebCheckpoint(WebHold(s, <<>>)))
       rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
       s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
       tasks == WebState(s1).tasks
@@ -46687,7 +46819,8 @@ WebRunTasks(s) ==
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
-     IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
+         rest == SetWebState(next, [nesting |-> 0])
+     IN WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
@@ -47349,7 +47482,10 @@ WebObservers(s, node) == LET slots == O(s, node).slots IN IF "observers" \in DOM
 WebHasOption(options, name) == name \in DOMAIN options /\ options[name] = True
 WebQueueTree(s, target, added, removed, prev, next) ==
   WebQueueRecord(s, "childList", target, [WebMutation EXCEPT !.added = added, !.removed = removed, !.prev = prev, !.next = next])
-WebQueueRecord(s, type, target, change) ==
+WebCountChange(s, target) ==
+  LET doc == IF WebIs(s, target, "Document") THEN target ELSE O(s, target).slots.doc IN SetSlots(s, doc, [changes |-> WebSlotOr(s, doc, "changes", 0) + 1])
+WebQueueRecord(from, type, target, change) ==
+  LET s == IF WebState(from).hasIterators THEN WebCountChange(from, target) ELSE from IN
   IF ~WebState(s).hasObservers THEN s ELSE
   LET interested == WebInterested(s, target, target, type, change, <<>>) IN
   IF interested = <<>> THEN s ELSE WebQueueNotify(WebEnqueueRecords(s, interested, type, target, change, 1))
@@ -51990,7 +52126,7 @@ HtmlCreate(h, given, ns, at) ==
       free == IF isCustom THEN HtmlGuard(element.s, doc, -1) ELSE element.s
       s0 == IF isKept THEN SetSlots(free, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(free, element.v, [registry |-> above]) ELSE free
       s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc])
-            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE]) ELSE s0
+            ELSE IF ns # "html" THEN s0 ELSE IF t.tag = "select" THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
   IN [s |-> IF isCustom THEN WebReact(Ok(s2, Undefined)).s ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
@@ -53753,13 +53889,13 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       isMoved == CspIsGated(s) /\ CspUpgraded(s, query) # query
       resource == IF ~isPlain \/ file = Absent \/ isMoved THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
       policed == IF CspIsGated(s) THEN CspRequest(s, query) ELSE [s |-> s, isBlocked |-> FALSE]
-      s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE PerfFile(policed.s, url.url, resource, N("script")), element, [isExternal |-> TRUE])
+      s1 == SetSlots(IF policed.isBlocked THEN policed.s ELSE PerfFile(policed.s, url.url, resource, N("script"), WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer")))), element, [isExternal |-> TRUE])
       allowed == FetchGet(resource.list, N("access-control-allow-origin"))
       isRefused == isFar /\ isShared /\ (IF allowed = Absent THEN TRUE ELSE allowed # <<42>> /\ allowed # WebWriteOrigin(WebOriginUrl(s)))
       script == [url |-> WebWriteUrl(url.url), base |-> Absent, isMuted |-> isFar /\ ~isShared, credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
       code == [kind |-> "classic", at |-> resource.code, text |-> resource.text, script |-> script]
       now == WebState(s).time
-      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("script"), now)
+      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("script"), now, WebIsRenderBlocking(s, element, isParserInserted /\ ~isAsync /\ ~WebHasAttr(s, element, N("defer"))))
       s2 == SetSlots(got.s, element, [isExternal |-> TRUE])
       mime == FetchMime(got.r.list)
       sentLabel == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
@@ -53793,7 +53929,11 @@ WebExecuteScript(s, element, code) ==
       Ignore(t, n) == IF code = Absent THEN t ELSE SetSlots(t, doc, [ignoring |-> WebSlotOr(t, doc, "ignoring", 0) + n])
       s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(s, 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF isModule THEN Null ELSE IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
       r == IF isModule THEN ScriptRunModule(s1, code.result) ELSE IF code = Absent THEN EvalScript(s1, Str(TrustScriptText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
-      left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(WebNoteThrow(r.s, r.c), r.c.value) ELSE r.s])
+      floor == WebState(s).floor
+      parser == MarkupParser(s, doc)
+      isOutermost == WebState(s).depth = 0 /\ ~WebState(s).isCheckpoint /\ (IF floor = Absent \/ parser = Absent THEN FALSE ELSE floor.doc = doc /\ parser.nesting = 1)
+      Hold(t) == IF isOutermost THEN WebHold(t, <<doc, element, old, code, script, r.c>>) ELSE t
+      left == WebLeaveScript([r EXCEPT !.s = Hold(IF r.c.type = "throw" THEN WebReport(WebNoteThrow(r.s, r.c), r.c.value) ELSE r.s)])
       s2 == SetWebPage(SetWebState(Ignore(left.s, -1), [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
       isExternal == code # Absent /\ WebFlag(s, element, "isExternal")
   IN IF ~WebIsActive(s, doc) \/ WebSlotOr(s, element, "preparedIn", doc) # doc THEN s ELSE IF isFailed THEN WebFire(s, element, N("error")).s
@@ -53806,7 +53946,15 @@ HTMLScriptElement_set_async(s, this, v) ==
   LET s1 == SetSlots(s, this, [isForcedAsync |-> FALSE])
       i == WebAttrAt(s, this, Null, N("async"))
   IN Ok(IF v = True THEN WebPutAttr(s1, this, Null, Null, N("async"), <<>>) ELSE IF i = 0 THEN s1 ELSE WebRemoveAttr(s1, this, i), Undefined)
-WebLoadStyle(s, element) == IF WebFlag(s, element, "isOpen") THEN s ELSE WebInPage(WebPrefer(s, element), WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
+WebIsRenderBlocking(s, element, isImplicit) ==
+  LET doc == O(s, element).slots.doc IN
+  /\ O(s, doc).slots.contentType = N("text/html") /\ WebBody(s, doc) = Null
+  /\ isImplicit \/ N("render") \in Range(WebSplit(WebLower(WebAttrOr(s, element, N("blocking"), <<>>)), 1, 1, <<>>))
+SheetBlocks(s, element) ==
+  LET isSheet == ~WebIsHtml(s, element, {N("link")}) \/ N("stylesheet") \in WebRels(s, element)
+      isBlocking == isSheet /\ WebIsRenderBlocking(s, element, WebSlotOr(s, element, "madeBy", Null) = O(s, element).slots.doc) /\ CssMediaMet(CssMediaQueries(CssTokensOf(SheetAttr(s, element, N("media"), <<>>))))
+  IN IF isBlocking = WebFlag(s, element, "isBlocking") THEN s ELSE SetSlots(s, element, [isBlocking |-> isBlocking])
+WebLoadStyle(s, element) == IF WebFlag(s, element, "isOpen") THEN s ELSE WebInPage(WebPrefer(SheetBlocks(s, element), element), WebPageOfNode(s, element), LAMBDA t : [s |-> WebLoadStyleIn(t, element)]).s
 WebRels(s, element) == Range(WebSplit(WebLower(WebAttrOr(s, element, N("rel"), <<>>)), 1, 1, <<>>))
 WebPrefer(s, element) ==
   LET doc == O(s, element).slots.doc
@@ -53834,7 +53982,7 @@ WebLoadStyleIn(s, element) ==
        [] ~isWanted -> s
        [] ~url.ok -> WebQueueFire(s, element, N("error"))
        [] resource = Absent -> SheetLoad(s, element, url.url, isSheet)
-       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link")), element, Loaded)
+       [] OTHER -> WebQueueFire(PerfFile(s, url.url, resource, N("link"), WebFlag(s, element, "isBlocking")), element, Loaded)
 WebLinkChanged(s, element, local, value) ==
   LET s1 == IF local = N("disabled") /\ value = Null THEN SetSlots(s, element, [isEnabled |-> TRUE]) ELSE s
   IN IF local \notin WebLinkAttributes \/ ~WebIsConnected(s, element) THEN s1 ELSE WebLoadStyle(s1, element)
@@ -53877,7 +54025,7 @@ WebRunPage(s, url, markup) ==
       csp == CspSent(list, address)
       flags == CspFlags(csp)
       s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
-      s2 == WebRunTasks(WebParsePage(UserGiven(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1)), doc, markup))
+      s2 == WebRunTasks(WebParsePage(UserGiven(SetWebState(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])
 WebSelection(s) == WebSame(s, WebPage(s).document, "selection", "Selection", [isBackward |-> FALSE, isDirected |-> FALSE])
@@ -59209,11 +59357,13 @@ CssImported(s, sheet, v, rule) ==
   LET url == WebParseUrl(rule.url, CssBaseOf(s, sheet))
       found == IF url.ok /\ rule.mods = <<>> THEN WebTextAt(url.url) ELSE Absent
       isNeeded == url.ok /\ found = Absent /\ CssImportDepth(s, sheet) <= 8 /\ rule.isMet
-      got == SheetGet(s, url.url, CssRequested([initiator |-> N("css"), mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
+      got == SheetGet(s, url.url, CssRequested([initiator |-> IF O(s, sheet).slots.isClean THEN N("css") ELSE Absent, isBlocking |-> CssIsBlocking(s, sheet), mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
       resource == IF isNeeded THEN IF got.text = Absent THEN Absent ELSE [text |-> got.text] ELSE IF found = Absent THEN Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
       isClean == IF isNeeded THEN got.isClean ELSE NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme = N("data")
       made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, isQuirky |-> WebSlotOr(s, sheet, "isQuirky", FALSE), base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
   IN IF CssImportDepth(s, sheet) > 8 \/ ~rule.isMet THEN s ELSE SetSlots(made.s, v, [imported |-> made.v])
+CssIsBlocking(s, sheet) ==
+  LET slots == O(s, sheet).slots IN IF slots.parentSheet # Null THEN CssIsBlocking(s, slots.parentSheet) ELSE slots.owner # Null /\ WebFlag(s, slots.owner, "isBlocking")
 CssImportDepth(s, sheet) == LET parent == O(s, sheet).slots.parentSheet IN IF parent = Null THEN 0 ELSE 1 + CssImportDepth(s, parent)
 CssOrdered(rules) ==
   LET IsLead(rule, kinds) == rule.k \in kinds
@@ -59225,7 +59375,7 @@ CssNewSheet(s, text, fields) ==
       rules == CssMakeAll(made.s, made.v, Null, CssOrdered(CssRulesOf(text, WebFieldOr(fields, "isQuirky", FALSE))), <<>>)
   IN [s |-> SetSlots(rules.s, made.v, [rules |-> rules.v]), v |-> made.v]
 SheetGet(s, url, options, charset, isLoose) ==
-  LET got == ScriptTimed(ScriptGet(s, url, options, WebState(s).time), url, WebFieldOr(options, "initiator", N("link")), WebState(s).time)
+  LET got == ScriptTimed(ScriptGet(s, url, options, WebState(s).time), url, WebFieldOr(options, "initiator", N("link")), WebState(s).time, WebFieldOr(options, "isBlocking", FALSE))
       mime == FetchMime(got.r.list)
       label == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
       sent == IF label = Absent THEN Absent ELSE EncodingGet(label)
@@ -59243,7 +59393,7 @@ SheetLoad(s, element, url, isSheet) ==
       mode == IF ~isInstruction /\ WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
       asked == [options EXCEPT !.credentials = IF mode = N("cors") THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE IF as = N("fetch") THEN <<>> ELSE as]
       isLoose == ~isSheet \/ (O(s, doc).slots.mode = "quirks" /\ NetIsSame(WebOriginUrl(s), url))
-      got == SheetGet(s, url, [mode |-> mode] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
+      got == SheetGet(s, url, [mode |-> mode, isBlocking |-> WebFlag(s, element, "isBlocking")] @@ asked, WebSlotOr(s, doc, "charset", "UTF-8"), isLoose)
       parser == MarkupParser(s, doc)
       isParsing == isSheet /\ O(s, doc).slots.readiness = "loading" /\ (IF parser = Absent THEN TRUE ELSE parser.nesting = 0)
       next == WebNextId(got.s)
@@ -61326,7 +61476,7 @@ FontValue(s, face, field) == LET slots == O(s, face).slots IN IF slots.rule = Nu
 FontName(text) == LET first == CssTokensOf(text) IN IF first = <<>> THEN <<>> ELSE IF first[1].t = "string" THEN first[1].v ELSE LET words == SelectSeq(first, LAMBDA token : token.t = "ident") IN JoinUnits([i \in DOMAIN words |-> words[i].v], <<32>>)
 FontCapability(s) == LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise")) IN [s |-> StreamHandled(cap.s, Val(cap).promise), v |-> Val(cap)]
 FontPromised(s, resolve, value) == WebLeaveScript(Call(WebEnterScript(s), resolve, Undefined, <<value>>)).s
-FontSlots(cap) == [rule |-> Null, values |-> FontDefaults, src |-> Absent, base |-> Absent, bytes |-> Absent, status |-> "unloaded", font |-> Absent, capability |-> cap]
+FontSlots(cap) == [isClean |-> TRUE, rule |-> Null, values |-> FontDefaults, src |-> Absent, base |-> Absent, bytes |-> Absent, status |-> "unloaded", font |-> Absent, capability |-> cap]
 FontFace_new(s, this, a) ==
   LET cap == FontCapability(s)
       given == a[3]
@@ -61390,7 +61540,7 @@ FontTry(s, face, sources, ready) ==
       IsFit(token) == token.t # "function" \/ ((WebLower(token.v) = N("format") => Named(token) \subseteq FontFormats) /\ (WebLower(token.v) = N("tech") => Named(token) \subseteq FontTechs))
       isKnown == \A i \in 2..Len(source) : IsFit(source[i])
       url == WebParseUrl(address, O(s, face).slots.base)
-      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], CssModifiersOf(first)), ready), url.url, N("css"), ready)
+      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], CssModifiersOf(first)), ready), url.url, IF O(s, face).slots.isClean THEN N("css") ELSE Absent, ready, FALSE)
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299
       font == IF isGood THEN FontRead(got.r.bytes) ELSE Absent
   IN IF sources = <<>> THEN [s |-> s, font |-> Absent, ready |-> ready]
@@ -61442,7 +61592,7 @@ FontOfFaceRule(s, rule) ==
       src == WebStyleFind(slots.block, N("src")).value
       kept == WebSlotOr(s, rule, "face", Absent)
       cap == FontCapability(s)
-      made == WebAlloc(cap.s, "FontFace", [FontSlots(cap.v) EXCEPT !.rule = rule, !.src = src, !.base = CssBaseOf(s, slots.sheet)])
+      made == WebAlloc(cap.s, "FontFace", [FontSlots(cap.v) EXCEPT !.rule = rule, !.src = src, !.base = CssBaseOf(s, slots.sheet), !.isClean = O(s, slots.sheet).slots.isClean])
       isSame == IF kept = Absent THEN FALSE ELSE O(s, kept).slots.src = src /\ O(s, kept).slots.rule = rule
   IN IF isSame THEN [s |-> s, v |-> kept] ELSE [s |-> SetSlots(made.s, rule, [face |-> made.v]), v |-> made.v]
 FontSetSync(s, set) ==
@@ -70659,6 +70809,470 @@ XmlOneOf(s, node) == XmlOut(s, node, Null, XmlFirstMap, 1)
 XmlSerialize(s, node) == XmlOneOf(s, node).t
 XMLSerializer_new(s, this, a) == Ok(s, this)
 XMLSerializer_serializeToString(s, this, a) == Ok(s, Str(XmlSerialize(s, a[1])))
+XpIsNameUnit(c) == c # 58 /\ (WebIsIn(c, WebNameStarts) \/ WebIsIn(c, WebNameRest) \/ c \in 55296..57343)
+XpNameEnd(units, i) == IF i > Len(units) THEN i ELSE IF XpIsNameUnit(units[i]) THEN XpNameEnd(units, i + 1) ELSE i
+XpDigitsEnd(units, i) == IF i > Len(units) THEN i ELSE IF units[i] \in 48..57 THEN XpDigitsEnd(units, i + 1) ELSE i
+XpUnitAt(units, i) == IF i <= Len(units) THEN units[i] ELSE 0
+XpNumberEnd(units, i) ==
+  LET whole == XpDigitsEnd(units, i)
+      after == IF XpUnitAt(units, whole) = 46 THEN XpDigitsEnd(units, whole + 1) ELSE whole
+  IN IF whole = i /\ after = i + 1 THEN i ELSE after
+XpToken(kind, units, prefix) == [k |-> kind, v |-> units, p |-> prefix]
+XpSigns(first, second) ==
+  CASE first = 47 -> IF second = 47 THEN "//" ELSE "/"
+    [] first = 124 -> "|"
+    [] first = 43 -> "+"
+    [] first = 45 -> "-"
+    [] first = 61 -> "="
+    [] first = 33 /\ second = 61 -> "!="
+    [] first = 60 -> IF second = 61 THEN "<=" ELSE "<"
+    [] first = 62 -> IF second = 61 THEN ">=" ELSE ">"
+    [] first = 40 -> "("
+    [] first = 41 -> ")"
+    [] first = 91 -> "["
+    [] first = 93 -> "]"
+    [] first = 44 -> ","
+    [] first = 64 -> "@"
+    [] first = 46 -> IF second = 46 THEN ".." ELSE "."
+    [] first = 58 /\ second = 58 -> "::"
+    [] OTHER -> "none"
+XpOperatorNames(name) ==
+  CASE name = N("and") -> "and" [] name = N("or") -> "or" [] name = N("mod") -> "mod" [] name = N("div") -> "div" [] OTHER -> "none"
+XpTokens(units, at, acc) ==
+  LET i == WebSkip(units, at, XmlSpace)
+      first == XpUnitAt(units, i)
+      second == XpUnitAt(units, i + 1)
+      isAfterOperand == IF acc = <<>> THEN FALSE ELSE acc[Len(acc)].k \notin XpBefore
+      number == XpNumberEnd(units, i)
+      quote == WebFirstOf(units, {first}, i + 1)
+      isVariable == first = 36
+      start == IF isVariable THEN i + 1 ELSE i
+      isName == XpIsNameUnit(XpUnitAt(units, start)) /\ ~WebIsIn(XpUnitAt(units, start), WebNameRest)
+      end == XpNameEnd(units, start)
+      name == SubSeq(units, start, end - 1)
+      isPrefix == XpUnitAt(units, end) = 58 /\ XpUnitAt(units, end + 1) # 58
+      isAll == isPrefix /\ XpUnitAt(units, end + 1) = 42
+      last == IF isAll THEN end + 2 ELSE IF isPrefix THEN XpNameEnd(units, end + 1) ELSE end
+      local == IF isPrefix THEN SubSeq(units, end + 1, last - 1) ELSE name
+      prefix == IF isPrefix THEN name ELSE Absent
+      next == WebSkip(units, last, XmlSpace)
+      follower == XpSigns(XpUnitAt(units, next), XpUnitAt(units, next + 1))
+      isBadName == isPrefix /\ ~isAll /\ (local = <<>> \/ (IF local = <<>> THEN TRUE ELSE WebIsIn(local[1], WebNameRest)))
+      sign == XpSigns(first, second)
+      Go(token, to) == XpTokens(units, to, Append(acc, token))
+  IN CASE i > Len(units) -> acc
+       [] number > i -> Go(XpToken("num", SubSeq(units, i, number - 1), Absent), number)
+       [] first \in {34, 39} -> IF quote > Len(units) THEN Absent ELSE Go(XpToken("str", SubSeq(units, i + 1, quote - 1), Absent), quote + 1)
+       [] first = 42 -> Go(IF isAfterOperand THEN XpToken("*", <<>>, Absent) ELSE XpToken("name", Absent, Absent), i + 1)
+       [] isName /\ isAfterOperand /\ ~isVariable -> IF XpOperatorNames(name) = "none" THEN Absent ELSE Go(XpToken(XpOperatorNames(name), <<>>, Absent), end)
+       [] isName -> IF isBadName \/ (isVariable /\ isAll) THEN Absent
+                    ELSE Go(XpToken(CASE isVariable -> "var" [] isAll -> "name" [] follower = "(" -> "call" [] follower = "::" -> "axis" [] OTHER -> "name", IF isAll THEN Absent ELSE local, prefix), last)
+       [] sign # "none" -> Go(XpToken(sign, <<>>, Absent), i + (IF sign \in {"//", "!=", "<=", ">=", "..", "::"} THEN 2 ELSE 1))
+       [] OTHER -> Absent
+XpAt(tokens, i) == IF i <= Len(tokens) THEN tokens[i].k ELSE "end"
+XpBinary(tokens, i, level) == IF level > 6 THEN XpUnary(tokens, i) ELSE XpBinaryRest(tokens, XpBinary(tokens, i, level + 1), level)
+XpBinaryRest(tokens, left, level) ==
+  LET right == XpBinary(tokens, left.i + 1, level + 1) IN
+  IF left.e = Absent THEN left ELSE IF XpAt(tokens, left.i) \notin XpLevels[level] THEN left ELSE IF right.e = Absent THEN right
+  ELSE XpBinaryRest(tokens, [i |-> right.i, e |-> [k |-> "binary", op |-> tokens[left.i].k, l |-> left.e, r |-> right.e]], level)
+XpUnary(tokens, i) ==
+  LET inner == XpUnary(tokens, i + 1) IN
+  IF XpAt(tokens, i) # "-" THEN XpUnionRest(tokens, XpPath(tokens, i)) ELSE IF inner.e = Absent THEN inner ELSE [i |-> inner.i, e |-> [k |-> "neg", e |-> inner.e]]
+XpUnionRest(tokens, left) ==
+  LET right == XpPath(tokens, left.i + 1) IN
+  IF left.e = Absent THEN left ELSE IF XpAt(tokens, left.i) # "|" THEN left ELSE IF right.e = Absent THEN right
+  ELSE XpUnionRest(tokens, [i |-> right.i, e |-> [k |-> "union", l |-> left.e, r |-> right.e]])
+XpIsType(token) == token.k = "call" /\ token.p = Absent /\ token.v \in {N("comment"), N("text"), N("processing-instruction"), N("node")}
+XpPath(tokens, i) ==
+  LET kind == XpAt(tokens, i)
+      isStep == kind \in XpStepStarts \/ (IF kind = "call" THEN XpIsType(tokens[i]) ELSE FALSE)
+      primary == XpPrimary(tokens, i)
+      preds == XpPredicates(tokens, primary.i, <<>>)
+      base == IF preds.e = <<>> THEN primary.e ELSE [k |-> "filter", e |-> primary.e, preds |-> preds.e]
+      next == XpAt(tokens, i + 1)
+      isRootOnly == ~(next \in XpStepStarts \/ (IF next = "call" THEN XpIsType(tokens[i + 1]) ELSE FALSE))
+      From(start, steps) == IF steps.e = Absent THEN XpNone ELSE [i |-> steps.i, e |-> [k |-> "path", from |-> start, steps |-> steps.e]]
+      here == [k |-> "here"]
+      root == [k |-> "root"]
+  IN CASE isStep -> From(here, XpSteps(tokens, i, <<>>))
+       [] kind = "/" -> IF isRootOnly THEN [i |-> i + 1, e |-> [k |-> "path", from |-> root, steps |-> <<>>]] ELSE From(root, XpSteps(tokens, i + 1, <<>>))
+       [] kind = "//" -> From(root, XpSteps(tokens, i + 1, <<XpInside>>))
+       [] primary.e = Absent -> XpNone
+       [] preds.e = Absent -> XpNone
+       [] XpAt(tokens, preds.i) = "/" -> From(base, XpSteps(tokens, preds.i + 1, <<>>))
+       [] XpAt(tokens, preds.i) = "//" -> From(base, XpSteps(tokens, preds.i + 1, <<XpInside>>))
+       [] OTHER -> [i |-> preds.i, e |-> base]
+XpPrimary(tokens, i) ==
+  LET token == tokens[i]
+      inner == XpBinary(tokens, i + 1, 1)
+      args == IF XpAt(tokens, i + 2) = ")" THEN [i |-> i + 3, e |-> <<>>] ELSE XpArguments(tokens, i + 2, <<>>)
+  IN CASE XpAt(tokens, i) = "str" -> [i |-> i + 1, e |-> [k |-> "str", v |-> token.v]]
+       [] XpAt(tokens, i) = "num" -> [i |-> i + 1, e |-> [k |-> "num", v |-> StrToNum(token.v)]]
+       [] XpAt(tokens, i) = "var" -> [i |-> i + 1, e |-> [k |-> "var", p |-> token.p, v |-> token.v]]
+       [] XpAt(tokens, i) = "(" -> IF inner.e = Absent THEN XpNone ELSE IF XpAt(tokens, inner.i) # ")" THEN XpNone ELSE [i |-> inner.i + 1, e |-> inner.e]
+       [] XpAt(tokens, i) = "call" -> IF args.e = Absent THEN XpNone ELSE [i |-> args.i, e |-> [k |-> "call", p |-> token.p, v |-> token.v, args |-> args.e]]
+       [] OTHER -> XpNone
+XpArguments(tokens, i, acc) ==
+  LET arg == XpBinary(tokens, i, 1) IN
+  IF arg.e = Absent THEN XpNone ELSE IF XpAt(tokens, arg.i) = "," THEN XpArguments(tokens, arg.i + 1, Append(acc, arg.e))
+  ELSE IF XpAt(tokens, arg.i) = ")" THEN [i |-> arg.i + 1, e |-> Append(acc, arg.e)] ELSE XpNone
+XpPredicates(tokens, i, acc) ==
+  LET pred == XpBinary(tokens, i + 1, 1) IN
+  IF XpAt(tokens, i) # "[" THEN [i |-> i, e |-> acc] ELSE IF pred.e = Absent THEN XpNone
+  ELSE IF XpAt(tokens, pred.i) # "]" THEN XpNone ELSE XpPredicates(tokens, pred.i + 1, Append(acc, pred.e))
+XpSteps(tokens, i, acc) ==
+  LET step == XpStepAt(tokens, i) IN
+  IF step.e = Absent THEN XpNone ELSE IF XpAt(tokens, step.i) = "/" THEN XpSteps(tokens, step.i + 1, Append(acc, step.e))
+  ELSE IF XpAt(tokens, step.i) = "//" THEN XpSteps(tokens, step.i + 1, Append(Append(acc, step.e), XpInside)) ELSE [i |-> step.i, e |-> Append(acc, step.e)]
+XpStepAt(tokens, i) ==
+  LET kind == XpAt(tokens, i)
+      named == {a \in DOMAIN XpAxisNames : XpAxisNames[a] = tokens[i].v}
+      axis == CASE kind = "@" -> "attribute" [] kind # "axis" -> "child" [] named = {} -> "none" [] OTHER -> XpAxes[CHOOSE a \in named : TRUE]
+      at == IF kind = "@" THEN i + 1 ELSE IF kind = "axis" THEN i + 2 ELSE i
+      token == tokens[at]
+      isType == IF XpAt(tokens, at) = "call" THEN XpIsType(token) ELSE FALSE
+      hasTarget == XpAt(tokens, at + 2) = "str" /\ token.v = N("processing-instruction")
+      close == IF hasTarget THEN at + 3 ELSE at + 2
+      test == CASE ~isType -> [k |-> "name", p |-> token.p, v |-> token.v]
+                [] token.v = N("processing-instruction") -> [k |-> "pi", v |-> IF hasTarget THEN tokens[at + 2].v ELSE Absent]
+                [] token.v = N("comment") -> [k |-> "comment"]
+                [] token.v = N("text") -> [k |-> "text"]
+                [] OTHER -> XpAnyNode
+      preds == XpPredicates(tokens, IF isType THEN close + 1 ELSE at + 1, <<>>)
+  IN CASE kind = "." -> [i |-> i + 1, e |-> [axis |-> "self", test |-> XpAnyNode, preds |-> <<>>]]
+       [] kind = ".." -> [i |-> i + 1, e |-> [axis |-> "parent", test |-> XpAnyNode, preds |-> <<>>]]
+       [] axis = "none" \/ ~(isType \/ XpAt(tokens, at) = "name") -> XpNone
+       [] isType /\ XpAt(tokens, close) # ")" -> XpNone
+       [] preds.e = Absent -> XpNone
+       [] OTHER -> [i |-> preds.i, e |-> [axis |-> axis, test |-> test, preds |-> preds.e]]
+XpNameFunction(id) == [id |-> id, gives |-> "str", min |-> 0, max |-> 1, takes |-> "set"]
+XpFunction(name) ==
+  CASE name = N("last") -> [id |-> "last", gives |-> "num", min |-> 0, max |-> 0, takes |-> "any"]
+    [] name = N("position") -> [id |-> "position", gives |-> "num", min |-> 0, max |-> 0, takes |-> "any"]
+    [] name = N("count") -> [id |-> "count", gives |-> "num", min |-> 1, max |-> 1, takes |-> "set"]
+    [] name = N("id") -> [id |-> "id", gives |-> "set", min |-> 1, max |-> 1, takes |-> "any"]
+    [] name = N("local-name") -> XpNameFunction("local-name")
+    [] name = N("namespace-uri") -> XpNameFunction("namespace-uri")
+    [] name = N("name") -> XpNameFunction("name")
+    [] name = N("string") -> [id |-> "string", gives |-> "str", min |-> 0, max |-> 1, takes |-> "any"]
+    [] name = N("concat") -> [id |-> "concat", gives |-> "str", min |-> 2, max |-> 1000000, takes |-> "any"]
+    [] name = N("starts-with") -> [id |-> "starts-with", gives |-> "bool", min |-> 2, max |-> 2, takes |-> "any"]
+    [] name = N("contains") -> [id |-> "contains", gives |-> "bool", min |-> 2, max |-> 2, takes |-> "any"]
+    [] name = N("substring-before") -> [id |-> "substring-before", gives |-> "str", min |-> 2, max |-> 2, takes |-> "any"]
+    [] name = N("substring-after") -> [id |-> "substring-after", gives |-> "str", min |-> 2, max |-> 2, takes |-> "any"]
+    [] name = N("substring") -> [id |-> "substring", gives |-> "str", min |-> 2, max |-> 3, takes |-> "any"]
+    [] name = N("string-length") -> [id |-> "string-length", gives |-> "num", min |-> 0, max |-> 1, takes |-> "any"]
+    [] name = N("normalize-space") -> [id |-> "normalize-space", gives |-> "str", min |-> 0, max |-> 1, takes |-> "any"]
+    [] name = N("translate") -> [id |-> "translate", gives |-> "str", min |-> 3, max |-> 3, takes |-> "any"]
+    [] name = N("boolean") -> [id |-> "boolean", gives |-> "bool", min |-> 1, max |-> 1, takes |-> "any"]
+    [] name = N("not") -> [id |-> "not", gives |-> "bool", min |-> 1, max |-> 1, takes |-> "any"]
+    [] name = N("true") -> [id |-> "true", gives |-> "bool", min |-> 0, max |-> 0, takes |-> "any"]
+    [] name = N("false") -> [id |-> "false", gives |-> "bool", min |-> 0, max |-> 0, takes |-> "any"]
+    [] name = N("lang") -> [id |-> "lang", gives |-> "bool", min |-> 1, max |-> 1, takes |-> "any"]
+    [] name = N("number") -> [id |-> "number", gives |-> "num", min |-> 0, max |-> 1, takes |-> "any"]
+    [] name = N("sum") -> [id |-> "sum", gives |-> "num", min |-> 1, max |-> 1, takes |-> "set"]
+    [] name = N("floor") -> [id |-> "floor", gives |-> "num", min |-> 1, max |-> 1, takes |-> "any"]
+    [] name = N("ceiling") -> [id |-> "ceiling", gives |-> "num", min |-> 1, max |-> 1, takes |-> "any"]
+    [] name = N("round") -> [id |-> "round", gives |-> "num", min |-> 1, max |-> 1, takes |-> "any"]
+    [] OTHER -> [id |-> "none", gives |-> "bad", min |-> 0, max |-> 0, takes |-> "any"]
+XpAreGood(list) == \A i \in DOMAIN list : XpType(list[i]) # "bad"
+XpType(e) ==
+  CASE e.k \in {"str", "num"} -> e.k
+    [] e.k \in {"here", "root"} -> "set"
+    [] e.k = "var" -> "bad"
+    [] e.k = "neg" -> IF XpType(e.e) = "bad" THEN "bad" ELSE "num"
+    [] e.k = "union" -> IF XpType(e.l) = "set" /\ XpType(e.r) = "set" THEN "set" ELSE "bad"
+    [] e.k = "binary" -> IF XpType(e.l) = "bad" \/ XpType(e.r) = "bad" THEN "bad" ELSE IF e.op \in {"+", "-", "*", "div", "mod"} THEN "num" ELSE "bool"
+    [] e.k = "filter" -> IF XpType(e.e) = "set" /\ XpAreGood(e.preds) THEN "set" ELSE "bad"
+    [] e.k = "path" -> IF XpType(e.from) = "set" /\ \A i \in DOMAIN e.steps : XpAreGood(e.steps[i].preds) THEN "set" ELSE "bad"
+    [] OTHER -> LET known == XpFunction(e.v) IN
+                IF e.p # Absent \/ Len(e.args) < known.min \/ Len(e.args) > known.max \/ ~XpAreGood(e.args) THEN "bad"
+                ELSE IF known.takes = "set" /\ \E i \in DOMAIN e.args : XpType(e.args[i]) # "set" THEN "bad" ELSE known.gives
+XpAsks(e) ==
+  CASE e.k = "call" -> e.v \in {N("last"), N("position")} \/ \E i \in DOMAIN e.args : XpAsks(e.args[i])
+    [] e.k \in {"binary", "union"} -> XpAsks(e.l) \/ XpAsks(e.r)
+    [] e.k \in {"neg", "filter"} -> XpAsks(e.e)
+    [] e.k = "path" -> XpAsks(e.from)
+    [] OTHER -> FALSE
+XpIsAttr(s, item) == item[2] > 0 \/ (item[2] = 0 /\ WebIs(s, item[1], "Attr"))
+XpScopes(s, element, acc) ==
+  LET slots == O(s, element).slots
+      own == [i \in DOMAIN slots.attrs |->
+                LET attr == slots.attrs[i] IN
+                IF attr.ns # WebXmlnsNamespace THEN <<>> ELSE <<<<IF attr.prefix = Null THEN <<>> ELSE attr.local, attr.value>>>>]
+      implied == IF slots.ns = Null THEN <<>> ELSE <<<<IF slots.prefix = Null THEN <<>> ELSE slots.prefix.value, slots.ns.value>>>>
+      Add(list, one) == IF \E i \in DOMAIN list : list[i][1] = one[1] THEN list ELSE Append(list, one)
+      all == WebFold(Add, acc, FoldLeftSeq(own) \o implied)
+  IN IF ~WebIs(s, slots.parent, "Element") THEN SelectSeq(Add(all, <<N("xml"), WebXmlNamespace.value>>), LAMBDA one : one[2] # <<>>) ELSE XpScopes(s, slots.parent, all)
+XpScopeOf(s, item) == XpScopes(s, item[1], <<>>)[0 - item[2]]
+XpAttrOf(s, item) == IF item[2] = 0 THEN O(s, item[1]).slots ELSE O(s, item[1]).slots.attrs[item[2]]
+XpValueOf(s, item) ==
+  LET node == item[1]
+      texts == SelectSeq(WebDescendants(s, node), LAMBDA x : WebIs(s, x, "Text"))
+  IN CASE item[2] < 0 -> XpScopeOf(s, item)[2]
+       [] XpIsAttr(s, item) -> IF item[2] = 0 THEN WebAttrValue(s, node) ELSE XpAttrOf(s, item).value
+       [] WebIs(s, node, "CharacterData") -> O(s, node).slots.data
+       [] OTHER -> ConcatMap(texts, LAMBDA x : O(s, x).slots.data)
+XpNameOf(s, item) ==
+  LET slots == IF XpIsAttr(s, item) THEN XpAttrOf(s, item) ELSE O(s, item[1]).slots
+      Plain(units) == [ns |-> <<>>, local |-> units, name |-> units]
+  IN CASE item[2] < 0 -> Plain(XpScopeOf(s, item)[1])
+       [] XpIsAttr(s, item) \/ WebIs(s, item[1], "Element") -> [ns |-> IF slots.ns = Null THEN <<>> ELSE slots.ns.value, local |-> slots.local, name |-> slots.name]
+       [] WebIs(s, item[1], "ProcessingInstruction") -> Plain(slots.piTarget)
+       [] OTHER -> Plain(<<>>)
+XpParentOf(s, item) == IF item[2] # 0 THEN item[1] ELSE IF WebIs(s, item[1], "Attr") THEN Null ELSE O(s, item[1]).slots.parent
+XpItems(nodes) == [i \in DOMAIN nodes |-> <<nodes[i], 0>>]
+XpUp(s, node, acc) == IF node = Null THEN acc ELSE XpUp(s, O(s, node).slots.parent, Append(acc, <<node, 0>>))
+XpBack(s, node, acc) == IF node = Null THEN acc ELSE XpBack(s, O(s, node).slots.prev, Append(acc, <<node, 0>>))
+XpAxis(s, c, item, axis) ==
+  LET node == item[1]
+      isWhole == item[2] = 0
+      isElement == isWhole /\ WebIs(s, node, "Element")
+      slots == O(s, node).slots
+      parent == XpParentOf(s, item)
+      isOwn == SelectSeq([i \in DOMAIN slots.attrs |-> i], LAMBDA i : slots.attrs[i].ns # WebXmlnsNamespace)
+      after == IF isWhole THEN WebAfter(s, node, c.root) ELSE WebFollowing(s, node, c.root)
+      place == CHOOSE i \in DOMAIN c.all : c.all[i] = node
+      above == {up[1] : up \in Range(XpUp(s, node, <<>>))}
+      earlier == SelectSeq(SubSeq(c.all, 1, place - 1), LAMBDA x : x \notin above)
+  IN CASE axis = "self" -> <<item>>
+       [] axis = "child" -> IF isWhole THEN XpItems(WebChildren(s, node)) ELSE <<>>
+       [] axis = "descendant" -> IF isWhole THEN XpItems(WebDescendants(s, node)) ELSE <<>>
+       [] axis = "descendant-or-self" -> IF isWhole THEN XpItems(WebInclusiveDescendants(s, node)) ELSE <<item>>
+       [] axis = "parent" -> IF parent = Null THEN <<>> ELSE <<<<parent, 0>>>>
+       [] axis = "ancestor" -> XpUp(s, parent, <<>>)
+       [] axis = "ancestor-or-self" -> XpUp(s, parent, <<item>>)
+       [] axis = "following-sibling" -> IF isWhole THEN XpItems(WebSiblings(s, slots.next, <<>>)) ELSE <<>>
+       [] axis = "preceding-sibling" -> IF isWhole THEN XpBack(s, slots.prev, <<>>) ELSE <<>>
+       [] axis = "following" -> XpItems(WebDescendantsFrom(s, after, c.root, <<>>))
+       [] axis = "preceding" -> XpItems(Reverse(earlier))
+       [] axis = "attribute" -> IF isElement THEN [i \in DOMAIN isOwn |-> <<node, isOwn[i]>>] ELSE <<>>
+       [] axis = "namespace" -> IF isElement THEN [i \in DOMAIN XpScopes(s, node, <<>>) |-> <<node, 0 - i>>] ELSE <<>>
+XpPasses(s, c, axis, test, item) ==
+  LET node == item[1]
+      isHtml == c.isHtml /\ O(s, node).slots.ns = WebHtmlNamespace
+      isAttr == XpIsAttr(s, item)
+      name == XpNameOf(s, item)
+      isPrincipal == CASE axis = "attribute" -> TRUE [] axis = "namespace" -> TRUE [] OTHER -> item[2] = 0 /\ WebIs(s, node, "Element")
+      ns == IF test.p # Absent THEN c.names[test.p] ELSE IF c.isHtml /\ axis \notin {"attribute", "namespace"} THEN WebHtmlNamespace.value ELSE <<>>
+      sought == IF isHtml /\ test.p = Absent /\ axis # "namespace" THEN WebLower(test.v) ELSE test.v
+  IN CASE test.k = "node" -> item[2] # 0 \/ ~WebIs(s, node, "DocumentType")
+       [] test.k = "text" -> item[2] = 0 /\ WebIs(s, node, "Text")
+       [] test.k = "comment" -> item[2] = 0 /\ WebIs(s, node, "Comment")
+       [] test.k = "pi" -> item[2] = 0 /\ WebIs(s, node, "ProcessingInstruction") /\ (test.v = Absent \/ name.name = test.v)
+       [] ~isPrincipal -> FALSE
+       [] test.v = Absent -> test.p = Absent \/ name.ns = ns
+       [] OTHER -> name.local = sought /\ name.ns = ns
+XpRank(i) == IF i <= 0 THEN 0 - i ELSE 1000000 + i
+XpRanked(places, acc) ==
+  LET next == CHOOSE i \in places : \A j \in places : XpRank(i) <= XpRank(j) IN IF places = {} THEN acc ELSE XpRanked(places \ {next}, Append(acc, next))
+XpOrdered(c, items) ==
+  LET found == Range(items)
+      nodes == {item[1] : item \in found}
+      Of(node) == LET places == XpRanked({item[2] : item \in {one \in found : one[1] = node}}, <<>>) IN [i \in DOMAIN places |-> <<node, places[i]>>]
+      kept == SelectSeq(c.all, LAMBDA node : node \in nodes)
+  IN IF \A item \in found : item[2] = 0 THEN XpItems(kept) ELSE ConcatMap(kept, Of)
+XpFilter(s, c, items, preds) ==
+  LET size == Len(items)
+      Holds(i) == LET x == XpEval(s, [c EXCEPT !.item = items[i], !.pos = i, !.size = size], Head(preds)) IN IF x.t = "num" THEN NumEqual(x.v, NumFromInt(i)) ELSE XpBool(x)
+  IN IF preds = <<>> THEN items ELSE XpFilter(s, c, FoldLeftSeq([i \in DOMAIN items |-> IF Holds(i) THEN <<items[i]>> ELSE <<>>]), Tail(preds))
+XpStep(s, c, items, step) ==
+  LET One(item) == XpFilter(s, c, SelectSeq(XpAxis(s, c, item, step.axis), LAMBDA x : XpPasses(s, c, step.axis, step.test, x)), step.preds)
+      only == One(items[1])
+  IN IF items = <<>> THEN <<>> ELSE IF Len(items) > 1 THEN XpOrdered(c, ConcatMap(items, One)) ELSE IF step.axis \in XpReversed THEN Reverse(only) ELSE only
+XpWalk(s, c, items, steps) ==
+  LET isDeep == Len(steps) > 1 /\ steps[1] = XpInside /\ Len(items) = 1
+                /\ (IF Len(steps) > 1 THEN steps[2].axis = "child" /\ \A i \in DOMAIN steps[2].preds : XpType(steps[2].preds[i]) # "num" /\ ~XpAsks(steps[2].preds[i]) ELSE FALSE)
+  IN IF steps = <<>> THEN items ELSE IF isDeep THEN XpWalk(s, c, XpStep(s, c, items, [steps[2] EXCEPT !.axis = "descendant"]), SubSeq(steps, 3, Len(steps)))
+     ELSE XpWalk(s, c, XpStep(s, c, items, Head(steps)), Tail(steps))
+XpText(units) == [t |-> "str", v |-> units]
+XpNumber(x) == [t |-> "num", v |-> x]
+XpTruth(b) == [t |-> "bool", v |-> b]
+XpSet(items) == [t |-> "set", v |-> items]
+XpBool(x) == CASE x.t = "bool" -> x.v [] x.t = "num" -> ~NumIsZero(x.v) /\ NumEqual(x.v, x.v) [] OTHER -> x.v # <<>>
+XpPlain(units) ==
+  LET at == WebFirstOf(units, {101}, 1)
+      sign == IF units[1] = 45 THEN <<45>> ELSE <<>>
+      mantissa == SubSeq(units, Len(sign) + 1, at - 1)
+      digits == SelectSeq(mantissa, LAMBDA c : c # 46)
+      exponent == NumToInt(StrToNum(SubSeq(units, at + 2, Len(units))))
+  IN IF at > Len(units) THEN units ELSE IF units[at + 1] = 45 THEN sign \o N("0.") \o RepeatUnits(<<48>>, exponent - 1) \o digits
+     ELSE sign \o digits \o RepeatUnits(<<48>>, exponent + 1 - Len(digits))
+XpStr(s, x) ==
+  CASE x.t = "str" -> x.v
+    [] x.t = "bool" -> IF x.v THEN N("true") ELSE N("false")
+    [] x.t = "num" -> IF NumIsZero(x.v) THEN N("0") ELSE XpPlain(NumToString(x.v))
+    [] OTHER -> IF x.v = <<>> THEN <<>> ELSE XpValueOf(s, x.v[1])
+XpParse(units) ==
+  LET start == WebSkip(units, 1, XmlSpace)
+      first == IF XpUnitAt(units, start) = 45 THEN start + 1 ELSE start
+      end == XpNumberEnd(units, first)
+  IN IF end = first \/ WebSkip(units, end, XmlSpace) <= Len(units) THEN NaN ELSE StrToNum(SubSeq(units, start, end - 1))
+XpNum(s, x) == CASE x.t = "num" -> x.v [] x.t = "bool" -> IF x.v THEN OneNum ELSE PosZero [] OTHER -> XpParse(XpStr(s, x))
+XpCompares(s, op, x, y) ==
+  LET left == XpNum(s, x)
+      right == XpNum(s, y)
+      isEqual == IF x.t = "bool" \/ y.t = "bool" THEN XpBool(x) = XpBool(y) ELSE IF x.t = "num" \/ y.t = "num" THEN NumEqual(left, right) ELSE XpStr(s, x) = XpStr(s, y)
+  IN CASE op = "=" -> isEqual
+       [] op = "!=" -> ~isEqual
+       [] op = "<" -> NumLess(left, right)
+       [] op = "<=" -> NumLess(left, right) \/ NumEqual(left, right)
+       [] op = ">" -> NumLess(right, left)
+       [] op = ">=" -> NumLess(right, left) \/ NumEqual(left, right)
+XpCompare(s, op, x, y) ==
+  LET Texts(value) == IF value.t = "set" THEN {XpText(XpValueOf(s, item)) : item \in Range(value.v)} ELSE {value}
+  IN IF (x.t = "set" /\ y.t = "bool") \/ (y.t = "set" /\ x.t = "bool") THEN XpCompares(s, op, XpTruth(XpBool(x)), XpTruth(XpBool(y)))
+     ELSE \E left \in Texts(x) : \E right \in Texts(y) : XpCompares(s, op, left, right)
+XpArithmetic(op, x, y) ==
+  CASE op = "+" -> NumAdd(x, y) [] op = "-" -> NumSubtract(x, y) [] op = "*" -> NumMultiply(x, y) [] op = "div" -> NumDivide(x, y) [] op = "mod" -> NumRemainder(x, y)
+XpEval(s, c, e) ==
+  CASE e.k \in {"str", "num"} -> [t |-> e.k, v |-> e.v]
+    [] e.k = "here" -> XpSet(<<c.item>>)
+    [] e.k = "root" -> XpSet(IF WebIs(s, c.root, "Attr") THEN <<>> ELSE <<<<c.root, 0>>>>)
+    [] e.k = "neg" -> XpNumber(NumNeg(XpNum(s, XpEval(s, c, e.e))))
+    [] e.k = "union" -> XpSet(XpOrdered(c, XpEval(s, c, e.l).v \o XpEval(s, c, e.r).v))
+    [] e.k = "filter" -> XpSet(XpFilter(s, c, XpEval(s, c, e.e).v, e.preds))
+    [] e.k = "path" -> XpSet(XpWalk(s, c, XpEval(s, c, e.from).v, e.steps))
+    [] e.k = "binary" -> CASE e.op = "or" -> XpTruth(XpBool(XpEval(s, c, e.l)) \/ XpBool(XpEval(s, c, e.r)))
+                           [] e.op = "and" -> XpTruth(XpBool(XpEval(s, c, e.l)) /\ XpBool(XpEval(s, c, e.r)))
+                           [] e.op \in {"+", "-", "*", "div", "mod"} -> XpNumber(XpArithmetic(e.op, XpNum(s, XpEval(s, c, e.l)), XpNum(s, XpEval(s, c, e.r))))
+                           [] OTHER -> XpTruth(XpCompare(s, e.op, XpEval(s, c, e.l), XpEval(s, c, e.r)))
+    [] OTHER -> XpCall(s, c, XpFunction(e.v).id, [i \in DOMAIN e.args |-> XpEval(s, c, e.args[i])] \o <<>>)
+XpWords(units, at, acc) ==
+  LET start == WebSkip(units, at, XmlSpace)
+      end == WebFirstOf(units, XmlSpace, start)
+  IN IF start > Len(units) THEN acc ELSE XpWords(units, end, Append(acc, SubSeq(units, start, end - 1)))
+XpLang(s, node, sought) ==
+  LET at == IF WebIs(s, node, "Element") THEN WebXmlLang(s, node) ELSE 0
+      value == WebLower(O(s, node).slots.attrs[at].value)
+  IN IF node = Null THEN FALSE ELSE IF at = 0 THEN XpLang(s, O(s, node).slots.parent, sought)
+     ELSE value = sought \/ (Len(value) > Len(sought) /\ SubSeq(value, 1, Len(sought) + 1) = sought \o <<45>>)
+XpCall(s, c, id, args) ==
+  LET first == IF args = <<>> THEN XpSet(<<c.item>>) ELSE args[1]
+      text == XpStr(s, first)
+      second == XpStr(s, args[2])
+      third == XpStr(s, args[3])
+      number == XpNum(s, first)
+      found == IF second = <<>> THEN 1 ELSE FetchFind(text, second, 1)
+      points == StringToCodePoints(text, 0, <<>>)
+      from == MathRound(XpNum(s, args[2]))
+      to == NumAdd(from, MathRound(XpNum(s, args[3])))
+      IsKept(i) == ~NumLess(NumFromInt(i), from) /\ NumEqual(from, from) /\ (Len(args) = 2 \/ NumLess(NumFromInt(i), to))
+      old == StringToCodePoints(second, 0, <<>>)
+      new == StringToCodePoints(third, 0, <<>>)
+      Changed(point) ==
+        LET at == WebFirstOf(old, {point}, 1) IN IF at > Len(old) THEN <<point>> ELSE IF at > Len(new) THEN <<>> ELSE <<new[at]>>
+      words == IF first.t = "set" THEN ConcatMap(first.v, LAMBDA item : XpWords(XpValueOf(s, item), 1, <<>>)) ELSE XpWords(text, 1, <<>>)
+      named == SelectSeq([i \in DOMAIN words |-> WebById(s, c.root, words[i])], LAMBDA node : node # Null)
+      name == XpNameOf(s, first.v[1])
+      Add(sum, item) == NumAdd(sum, XpParse(XpValueOf(s, item)))
+  IN CASE id = "last" -> XpNumber(NumFromInt(c.size))
+       [] id = "position" -> XpNumber(NumFromInt(c.pos))
+       [] id = "count" -> XpNumber(NumFromInt(Len(first.v)))
+       [] id = "id" -> XpSet(XpOrdered(c, XpItems(named)))
+       [] id \in {"local-name", "namespace-uri", "name"} -> XpText(IF first.v = <<>> THEN <<>> ELSE IF id = "name" THEN name.name ELSE IF id = "local-name" THEN name.local ELSE name.ns)
+       [] id = "string" -> XpText(text)
+       [] id = "concat" -> XpText(ConcatMap(args, LAMBDA arg : XpStr(s, arg)))
+       [] id = "starts-with" -> XpTruth(Len(text) >= Len(second) /\ SubSeq(text, 1, IntegerMin(Len(text), Len(second))) = second)
+       [] id = "contains" -> XpTruth(found # 0)
+       [] id = "substring-before" -> XpText(IF found = 0 THEN <<>> ELSE SubSeq(text, 1, found - 1))
+       [] id = "substring-after" -> XpText(IF found = 0 THEN <<>> ELSE SubSeq(text, found + Len(second), Len(text)))
+       [] id = "substring" -> XpText(CodePointsToUnits(FoldLeftSeq([i \in DOMAIN points |-> IF IsKept(i) THEN <<points[i]>> ELSE <<>>])))
+       [] id = "string-length" -> XpNumber(NumFromInt(Len(points)))
+       [] id = "normalize-space" -> XpText(JoinUnits(XpWords(text, 1, <<>>), <<32>>))
+       [] id = "translate" -> XpText(CodePointsToUnits(ConcatMap(points, Changed)))
+       [] id = "boolean" -> XpTruth(XpBool(first))
+       [] id = "not" -> XpTruth(~XpBool(first))
+       [] id = "true" -> XpTruth(TRUE)
+       [] id = "false" -> XpTruth(FALSE)
+       [] id = "lang" -> XpTruth(XpLang(s, IF WebIs(s, c.item[1], "Attr") THEN Null ELSE c.item[1], WebLower(text)))
+       [] id = "number" -> XpNumber(number)
+       [] id = "sum" -> XpNumber(WebFold(Add, PosZero, first.v))
+       [] id = "floor" -> XpNumber(MathFloor(number))
+       [] id = "ceiling" -> XpNumber(MathCeil(number))
+       [] id = "round" -> XpNumber(MathRound(number))
+XpCompile(s, units, resolver) ==
+  LET tokens == XpTokens(units, 1, <<>>)
+      parsed == IF tokens = Absent THEN XpNone ELSE XpBinary(tokens, 1, 1)
+      isLegal == IF parsed.e = Absent THEN FALSE ELSE parsed.i > Len(tokens) /\ XpType(parsed.e) # "bad"
+      prefixes == ConcatMap(tokens, LAMBDA token : IF token.p = Absent THEN <<>> ELSE <<token.p>>)
+  IN IF isLegal THEN XpResolve(s, resolver, prefixes, parsed.e, <<>>) ELSE WebThrow(s, "SyntaxError")
+XpResolve(s, resolver, prefixes, e, acc) ==
+  LET names == [prefix \in {pair[1] : pair \in Range(acc)} |-> (CHOOSE pair \in Range(acc) : pair[1] = prefix)[2]]
+      made == WebAlloc(s, "XPathExpression", [e |-> e, names |-> names])
+      got == WebCallInterface(s, resolver, SV("lookupNamespaceURI"), Undefined, <<Str(Head(prefixes))>>)
+      text == ToStr(got.s, Val(got))
+  IN IF prefixes = <<>> THEN Ok(made.s, made.v)
+     ELSE IF resolver = Null THEN WebThrow(s, "NamespaceError")
+     ELSE IF IsAbrupt(got) THEN WebThrow(WebReport(got.s, got.c.value), "NamespaceError") ELSE IF Val(got) \in {Undefined, Null} THEN WebThrow(got.s, "NamespaceError")
+     ELSE IF IsAbrupt(text) THEN WebThrow(WebReport(text.s, text.c.value), "NamespaceError")
+     ELSE XpResolve(text.s, resolver, Tail(prefixes), e, SelectSeq(acc, LAMBDA pair : pair[1] # Head(prefixes)) \o <<<<Head(prefixes), Val(text).value>>>>)
+XpNodes(s, items, acc) ==
+  LET item == Head(items)
+      attr == WebAttrNode(s, item[1], item[2])
+  IN IF items = <<>> THEN Ok(s, acc) ELSE IF item[2] = 0 THEN XpNodes(s, Tail(items), Append(acc, item[1]))
+     ELSE IF item[2] < 0 THEN WebStopWhere("an XPath expression that gives namespace nodes") ELSE XpNodes(attr.s, Tail(items), Append(acc, Val(attr)))
+XPathExpression_evaluate(s, this, a) ==
+  LET node == a[1]
+      type == NumToInt(a[2].value)
+      own == O(s, this).slots
+      doc == IF WebIs(s, node, "Document") THEN node ELSE O(s, node).slots.doc
+      owner == IF WebIs(s, node, "Attr") THEN O(s, node).slots.element ELSE Null
+      item == IF owner = Null THEN <<node, 0>> ELSE <<owner, WebAttrPlace(s, node)>>
+      root == WebRoot(s, item[1])
+      x == XpEval(s, [item |-> item, pos |-> 1, size |-> 1, root |-> root, all |-> WebInclusiveDescendants(s, root), names |-> own.names, isHtml |-> WebIsHtmlDocument(s, doc)], own.e)
+      natural == CASE x.t = "num" -> 1 [] x.t = "str" -> 2 [] x.t = "bool" -> 3 [] OTHER -> 4
+      kind == IF type = 0 THEN natural ELSE type
+      wanted == IF kind < 4 THEN <<>> ELSE IF kind \in {8, 9} THEN SubSeq(x.v, 1, IntegerMin(Len(x.v), 1)) ELSE x.v
+      nodes == XpNodes(s, wanted, <<>>)
+      value == CASE kind = 1 -> Num(XpNum(s, x)) [] kind = 2 -> Str(XpStr(s, x)) [] kind = 3 -> Bool(XpBool(x)) [] OTHER -> Undefined
+      tracked == IF kind \notin XpIterators THEN nodes.s ELSE SetWebState(nodes.s, [hasIterators |-> TRUE])
+      made == WebAlloc(tracked, "XPathResult", [type |-> kind, value |-> value, nodes |-> Val(nodes), at |-> 1, of |-> doc, changes |-> WebSlotOr(s, doc, "changes", 0)])
+  IN IF WebIs(s, node, "DocumentType") \/ WebIs(s, node, "DocumentFragment") \/ type > 9 THEN WebThrow(s, "NotSupportedError")
+     ELSE IF kind > 3 /\ x.t # "set" THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
+XPathEvaluator_new(s, this, a) == Ok(s, this)
+XPathEvaluatorBase_createExpression(s, this, a) == XpCompile(s, a[1].value, a[2])
+XPathEvaluatorBase_createNSResolver(s, this, a) == Ok(s, a[1])
+XPathEvaluatorBase_evaluate(s, this, a) ==
+  LET made == XpCompile(s, a[1].value, a[3]) IN IF IsAbrupt(made) THEN made ELSE XPathExpression_evaluate(made.s, Val(made), <<a[2], a[4], a[5]>>)
+XpGive(s, this, types, value) == IF O(s, this).slots.type \in types THEN Ok(s, value) ELSE ThrowTypeError(s)
+XPathResult_get_resultType(s, this) == Ok(s, IntV(O(s, this).slots.type))
+XPathResult_get_numberValue(s, this) == XpGive(s, this, {1}, O(s, this).slots.value)
+XPathResult_get_stringValue(s, this) == XpGive(s, this, {2}, O(s, this).slots.value)
+XPathResult_get_booleanValue(s, this) == XpGive(s, this, {3}, O(s, this).slots.value)
+XPathResult_get_singleNodeValue(s, this) == LET nodes == O(s, this).slots.nodes IN XpGive(s, this, {8, 9}, IF nodes = <<>> THEN Null ELSE nodes[1])
+XPathResult_get_snapshotLength(s, this) == XpGive(s, this, {6, 7}, IntV(Len(O(s, this).slots.nodes)))
+XpIsStale(s, this) == LET slots == O(s, this).slots IN slots.type \in XpIterators /\ WebSlotOr(s, slots.of, "changes", 0) # slots.changes
+XPathResult_get_invalidIteratorState(s, this) == Ok(s, Bool(XpIsStale(s, this)))
+XPathResult_iterateNext(s, this, a) ==
+  LET slots == O(s, this).slots IN
+  IF slots.type \notin XpIterators THEN ThrowTypeError(s) ELSE IF XpIsStale(s, this) THEN WebThrow(s, "InvalidStateError")
+  ELSE IF slots.at > Len(slots.nodes) THEN Ok(s, Null) ELSE Ok(SetSlots(s, this, [at |-> slots.at + 1]), slots.nodes[slots.at])
+XPathResult_snapshotItem(s, this, a) ==
+  LET nodes == O(s, this).slots.nodes IN
+  XpGive(s, this, {6, 7}, IF NumLess(a[1].value, NumFromInt(Len(nodes))) THEN nodes[NumToInt(a[1].value) + 1] ELSE Null)
+NsHolder(s, node) ==
+  CASE node = Null -> Null
+    [] WebIs(s, node, "Element") -> node
+    [] WebIs(s, node, "Document") -> WebDocumentElement(s, node)
+    [] WebIs(s, node, "DocumentType") \/ WebIs(s, node, "DocumentFragment") -> Null
+    [] WebIs(s, node, "Attr") -> O(s, node).slots.element
+    [] OTHER -> LET parent == O(s, node).slots.parent IN IF WebIs(s, parent, "Element") THEN parent ELSE Null
+NsAbove(s, element) == LET parent == O(s, element).slots.parent IN IF WebIs(s, parent, "Element") THEN parent ELSE Null
+NsLocate(s, element, prefix) ==
+  LET slots == O(s, element).slots
+      IsOwn(attr) == attr.ns = WebXmlnsNamespace /\ (IF prefix = Null THEN attr.prefix = Null /\ attr.local = N("xmlns") ELSE attr.prefix = SV("xmlns") /\ attr.local = prefix.value)
+      own == SelectSeq(slots.attrs, IsOwn)
+  IN IF element = Null THEN Null ELSE IF prefix = SV("xml") THEN WebXmlNamespace ELSE IF prefix = SV("xmlns") THEN WebXmlnsNamespace
+     ELSE IF slots.ns # Null /\ slots.prefix = prefix THEN slots.ns ELSE IF own # <<>> THEN IF own[1].value = <<>> THEN Null ELSE Str(own[1].value)
+     ELSE NsLocate(s, NsAbove(s, element), prefix)
+NsPrefixOf(s, element, ns) ==
+  LET slots == O(s, element).slots
+      own == SelectSeq(slots.attrs, LAMBDA attr : attr.prefix = SV("xmlns") /\ attr.value = ns.value)
+  IN IF element = Null THEN Null ELSE IF slots.ns = ns /\ slots.prefix # Null THEN slots.prefix ELSE IF own # <<>> THEN Str(own[1].local) ELSE NsPrefixOf(s, NsAbove(s, element), ns)
+Node_lookupPrefix(s, this, a) == Ok(s, IF a[1] \in {Null, EmptyStr} THEN Null ELSE NsPrefixOf(s, NsHolder(s, this), a[1]))
+Node_lookupNamespaceURI(s, this, a) == Ok(s, NsLocate(s, NsHolder(s, this), WebNamespace(a[1])))
+Node_isDefaultNamespace(s, this, a) == Ok(s, Bool(NsLocate(s, NsHolder(s, this), Null) = WebNamespace(a[1])))
 WebClockTick(s) == LET state == WebState(s) IN SetWebState(s, IF state.tenths = 9 THEN [time |-> state.time + 1, tenths |-> 0] ELSE [tenths |-> state.tenths + 1])
 WebClockNumber(s) == LET state == WebState(s) IN IF state.tenths = 0 THEN NumFromInt(state.time) ELSE NumDivide(NumFromInt(state.time * 10 + state.tenths), NumFromInt(10))
 WebNowNumber(s) == WebClockSince(s, WebPage(s).born)
@@ -70887,13 +71501,13 @@ PerfFetch(s, got) ==
       rest == IF got.r.kind = "error" THEN Absent ELSE got.r.rest
   IN IF ~NetIsHttp(got.url) THEN s ELSE IF rest = Absent THEN PerfResource(s, resource)
      ELSE IF rest.end.kind = "never" THEN s ELSE WebAddTimer(s, NumFromInt(rest.end.at), [kind |-> "resource", resource |-> resource]).s
-PerfFile(s, url, file, initiator) ==
+PerfFile(s, url, file, initiator, isBlocking) ==
   LET allowed == NetTokens(file.list, N("timing-allow-origin"))
       origin == WebOriginUrl(s)
       isShared == NetIsSame(origin, url) \/ (IF allowed = Absent THEN FALSE ELSE Range(allowed) \cap {<<42>>, WebWriteOrigin(origin)} # {})
       now == WebNowNumber(s)
   IN IF file = Absent \/ ~NetIsHttp(url) THEN s
-     ELSE PerfResource(s, [url |-> WebWriteUrlWithout(url), initiator |-> initiator, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> file.status, size |-> -1, content |-> file.type, server |-> FetchGet(file.list, N("server-timing"))]])
+     ELSE PerfResource(s, [url |-> WebWriteUrlWithout(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> file.status, size |-> -1, content |-> file.type, server |-> FetchGet(file.list, N("server-timing"))]])
 PerfResource(s, resource) ==
   LET window == Intrinsic(s, "GlobalObject")
       isAsked == IF "performance" \in DOMAIN O(s, window).slots THEN Slots(s, O(s, window).slots.performance).isNavigated ELSE FALSE
@@ -70901,7 +71515,7 @@ PerfResource(s, resource) ==
       now == WebNowNumber(s)
       end == IF "end" \in DOMAIN resource THEN resource.end ELSE now
       entry == PerfEntry(s, "PerformanceResourceTiming", resource.url, N("resource"), resource.start, NumSubtract(end, resource.start),
-                         [initiator |-> resource.initiator, times |-> [fetch |-> resource.start, response |-> resource.response, end |-> end]] @@ resource.timing)
+                         [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE), times |-> [fetch |-> resource.start, response |-> resource.response, end |-> end]] @@ resource.timing)
   IN IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE SetWebPage(s, [resources |-> Append(WebPage(s).resources, [end |-> now] @@ resource)])
 PerfResources(s, here) == Len(SelectSeq(Slots(s, here).buffer, LAMBDA v : PerfKind(s, v) = N("resource")))
 PerfHasRoom(s, here) == PerfResources(s, here) < Slots(s, here).limit
@@ -70948,7 +71562,7 @@ PerformanceResourceTiming_get_transferSize(s, this) == Ok(s, IntV(IF PerfMore(s,
 PerformanceResourceTiming_get_encodedBodySize(s, this) == Ok(s, IntV(IF PerfMore(s, this).isShared THEN PerfSize(s, this) ELSE 0))
 PerformanceResourceTiming_get_decodedBodySize(s, this) == PerformanceResourceTiming_get_encodedBodySize(s, this)
 PerformanceResourceTiming_get_responseStatus(s, this) == LET more == PerfMore(s, this) IN Ok(s, IntV(IF more.isShared THEN more.status ELSE 0))
-PerformanceResourceTiming_get_renderBlockingStatus(s, this) == Ok(s, IF PerfMore(s, this).initiator \in {N("css"), N("script"), N("link")} THEN SV("blocking") ELSE SV("non-blocking"))
+PerformanceResourceTiming_get_renderBlockingStatus(s, this) == Ok(s, IF PerfMore(s, this).isBlocking THEN SV("blocking") ELSE SV("non-blocking"))
 PerformanceResourceTiming_get_contentType(s, this) == LET more == PerfMore(s, this) IN Ok(s, IF more.isShared THEN Str(more.content) ELSE EmptyStr)
 PerformanceResourceTiming_get_contentEncoding(s, this) == Ok(s, EmptyStr)
 ServerTokenEnd(units, i) == WebSkip(units, i, {33} \cup (35..39) \cup {42, 43, 45, 46} \cup (48..57) \cup (65..90) \cup (94..122) \cup {124, 126})
@@ -73562,17 +74176,17 @@ ScriptGet(s, url, options, start) ==
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
   IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
-ScriptTimed(got, url, initiator, start) ==
+ScriptTimed(got, url, initiator, start, isBlocking) ==
   LET now == WebState(got.s).time
       At(time) == NumAdd(WebNowNumber(got.s), NumFromInt(time - now))
       timing == IF got.r = Absent THEN [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent] ELSE got.r.timing
-      resource == [url |-> WebWriteUrlWithout(url), initiator |-> initiator, start |-> At(start), response |-> At(got.ready), timing |-> timing]
+      resource == [url |-> WebWriteUrlWithout(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> At(start), response |-> At(got.ready), timing |-> timing]
   IN IF initiator = Absent \/ ~NetIsHttp(url) THEN got
      ELSE [got EXCEPT !.s = IF got.ready <= now THEN PerfResource(@, resource) ELSE WebAddTimer(@, NumFromInt(got.ready - now), [kind |-> "resource", resource |-> resource]).s]
 ScriptFetch(s, url, type, options, start) ==
   LET key == <<WebWriteUrl(url), type>>
       known == WebPage(s).modules
-      got == ScriptTimed(ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start), url, WebFieldOr(options, "initiator", N("script")), start)
+      got == ScriptTimed(ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start), url, WebFieldOr(options, "initiator", N("script")), start, FALSE)
       isGood == got.r # Absent /\ (IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299)
       mime == FetchMime(got.r.list)
       essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)

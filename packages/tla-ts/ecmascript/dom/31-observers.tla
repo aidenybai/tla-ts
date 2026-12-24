@@ -9,7 +9,11 @@ WebHasOption(options, name) == name \in DOMAIN options /\ options[name] = True
 WebMutation == [name |-> Null, ns |-> Null, old |-> Null, added |-> <<>>, removed |-> <<>>, prev |-> Null, next |-> Null]
 WebQueueTree(s, target, added, removed, prev, next) ==
   WebQueueRecord(s, "childList", target, [WebMutation EXCEPT !.added = added, !.removed = removed, !.prev = prev, !.next = next])
-WebQueueRecord(s, type, target, change) ==
+\* A document's slot changes counts its changes once the agent's hasIterators says that an XPath result iterates.
+WebCountChange(s, target) ==
+  LET doc == IF WebIs(s, target, "Document") THEN target ELSE O(s, target).slots.doc IN SetSlots(s, doc, [changes |-> WebSlotOr(s, doc, "changes", 0) + 1])
+WebQueueRecord(from, type, target, change) ==
+  LET s == IF WebState(from).hasIterators THEN WebCountChange(from, target) ELSE from IN
   IF ~WebState(s).hasObservers THEN s ELSE
   LET interested == WebInterested(s, target, target, type, change, <<>>) IN
   IF interested = <<>> THEN s ELSE WebQueueNotify(WebEnqueueRecords(s, interested, type, target, change, 1))

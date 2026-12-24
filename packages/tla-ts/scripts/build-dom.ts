@@ -159,6 +159,15 @@ const UNREACHABLE = new Map([
   ["SerialPort", "the host has no serial port"],
 ]);
 
+const calledBack = new Set(
+  [...domParts, ...workerParts].flatMap((text) =>
+    [...text.matchAll(/WebCallInterface\(.*?SV\("(\w+)"\)/g)].map((match) => match[1]),
+  ),
+);
+const isCalledBack = (key: string) => {
+  const [name, operation] = key.split(".");
+  return idl.callbackInterfaces.has(name) && calledBack.has(operation);
+};
 const missing = new Set(
   tables.members.filter((member) => !member.isImplemented).map((member) => member.key),
 );
@@ -174,7 +183,8 @@ for (const member of idl.declared) {
   coverage.set(member.spec, spec);
   spec.members += 1;
   const reason = UNREACHABLE.get(member.key.slice(0, member.key.indexOf(".")));
-  if (known.has(member.key) && !missing.has(member.key)) spec.implemented += 1;
+  if ((known.has(member.key) && !missing.has(member.key)) || isCalledBack(member.key))
+    spec.implemented += 1;
   else if (reason !== undefined) spec.unreachable.push(`${member.key}: ${reason}`);
   else if (!spec.missing.includes(member.key)) spec.missing.push(member.key);
 }

@@ -92,6 +92,10 @@ RECURSIVE IsDataDescriptor(_)
 RECURSIVE IsGenericDescriptor(_)
 RECURSIVE Truthy(_)
 RECURSIVE MakeObject(_, _, _)
+RECURSIVE HeapMark(_)
+RECURSIVE HeapSwept(_, _)
+RECURSIVE HeapMarked(_, _)
+RECURSIVE ReleaseHeap(_, _, _)
 RECURSIVE Alloc(_, _)
 RECURSIVE UnitsValue(_)
 RECURSIVE PropBucket(_)
@@ -1461,6 +1465,7 @@ RECURSIVE NewPromiseCapability(_, _)
 RECURSIVE PromiseResolve(_, _, _)
 RECURSIVE AddPromiseReactions(_, _, _, _, _)
 RECURSIVE RunJobs(_)
+RECURSIVE RunJobsFrom(_, _)
 RECURSIVE RunJob(_, _)
 RECURSIVE GetPromiseResolve(_, _)
 RECURSIVE PromiseCombinator(_, _, _, _)
@@ -5919,6 +5924,12 @@ Truthy(b) == b = True
 MakeObject(proto, class, slots) ==
   [proto |-> proto, ext |-> TRUE, props |-> <<>>, keys |-> <<>>, class |-> class, slots |-> slots,
    privs |-> <<>>]
+\* What a loop's callers may hold, the objects and environments from before it. A host may free the rest that its state
+\* can't reach, whose ids no later object gets.
+HeapMark(s) == [objects |-> s.objs.size, environments |-> s.envs.size, next |-> s.objs.size + s.envs.size + 65536]
+HeapSwept(s, mark) == IF s.objs.size + s.envs.size < mark.next THEN s ELSE ReleaseHeap(s, mark.objects, mark.environments)
+HeapMarked(s, mark) == IF s.objs.size + s.envs.size < mark.next THEN mark ELSE [mark EXCEPT !.next = s.objs.size + s.envs.size + 65536]
+ReleaseHeap(s, objects, environments) == s
 \* Allocates an object, and returns the new state and the object.
 Alloc(s, o) == [s |-> [s EXCEPT !.objs = HeapAppend(@, o), !.envsHeld = s.envs.size], v |-> Obj(s.objs.size + 1)]
 \* props maps a bucket to a function from key to descriptor. An array index i is in bucket
@@ -16801,12 +16812,13 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
   IN Ok(SetSlots(s1, promise, [isHandled |-> TRUE]), IF cap = Empty THEN Undefined ELSE cap.promise)
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
-RunJobs(s) ==
+RunJobs(s) == RunJobsFrom(s, HeapMark(s))
+RunJobsFrom(s, mark) ==
   IF IsExiting(s) THEN Exited(s)
   ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
-  ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
+  ELSE IF s.jobs = <<>> THEN RunJobsFrom(TimeOutWaiter(s), mark)
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
-       IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)
+       IF IsAbrupt(r) THEN r ELSE RunJobsFrom(HeapSwept(r.s, mark), HeapMarked(r.s, mark))
 RunJob(s, job) ==
   IF job.kind = "thenable" THEN
     LET fns == CreateResolvingFunctions(s, job.promise)
