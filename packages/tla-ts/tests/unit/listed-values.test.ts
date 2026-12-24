@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
+import { check } from "../../src";
+import { UNEXPECTED_EXCEPTION } from "../../src/errors";
 import {
   areAmbiguous,
   areComparable,
@@ -52,4 +54,37 @@ it("adds null to an object with a numeric and a named key", () => {
 it("finds literals that TLC can't compare in one member", () => {
   expect(areComparable([getPrimitives(['"a"', "1"])])).toBe(false);
   expect(areComparable([getPrimitives(['"a"', '"b"', "Null"])])).toBe(true);
+});
+
+describe("refuses the sets of a Set whose own elements mix a number, a boolean, sets and tuples", () => {
+  it("as values that TLC can't compare", () => {
+    const first = getPrimitives(['"b"', "Undefined"]);
+    const nulls: ListedValues = { kind: "set", element: getPrimitives(["Null"]) };
+    const elements = getUnionValues([
+      getPrimitives(["2"]),
+      getPrimitives(["Undefined", "Null"]),
+      getPrimitives(["TRUE"]),
+      nulls,
+      getSequence([first, getPrimitives(["2"])], 1),
+    ]);
+    expect(areComparable([{ kind: "set", element: elements }, nulls])).toBe(false);
+  });
+
+  it("where TLC stops when it fingerprints them", async () => {
+    const result = await check({
+      source: String.raw`---- MODULE Million ----
+EXTENDS Sequences
+CONSTANTS Null, Undefined
+VARIABLE seen
+Elements == ({2} \cup {Undefined, Null} \cup {TRUE}) \cup (SUBSET {Null}) \cup ({<<first>> : first \in {"b", Undefined}} \cup {<<first, 2>> : first \in {"b", Undefined}})
+Init == seen = Null
+Next == \E value \in (SUBSET Elements) \cup (SUBSET {Null}) : seen' = value
+====`,
+      config: "CONSTANTS Null = Null Undefined = Undefined\nINIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to check equality of integer 2 with non-integer:\nTRUE`,
+    ]);
+  });
 });
