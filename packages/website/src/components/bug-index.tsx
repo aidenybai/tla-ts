@@ -9,10 +9,14 @@ import type { BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
 import { TitleText } from "@/components/ui/title-text";
 
+type PointedRow = { kind: "bug"; slug: string } | { kind: "project"; project: string };
+
 interface BugIndexState {
   query: string;
   setQuery: (query: string) => void;
   matches: BugListing[];
+  pointed: PointedRow | undefined;
+  setPointed: (row: PointedRow | undefined) => void;
 }
 
 const bugIndexContext = createPartsContext<BugIndexState>("BugIndex.Root");
@@ -24,13 +28,14 @@ interface BugIndexRootProps {
 
 const BugIndexRoot = (props: BugIndexRootProps) => {
   const [query, setQuery] = useState("");
+  const [pointed, setPointed] = useState<PointedRow>();
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = props.bugs.filter((bug) => {
     const text = `${bug.project} ${bug.title} ${bug.summary}`.toLowerCase();
     return terms.every((term) => text.includes(term));
   });
   return (
-    <bugIndexContext.PartsContext value={{ query, setQuery, matches }}>
+    <bugIndexContext.PartsContext value={{ query, setQuery, matches, pointed, setPointed }}>
       {props.children}
     </bugIndexContext.PartsContext>
   );
@@ -65,10 +70,19 @@ const BugIndexSearch = () => {
 const BugIndexMap = () => {
   const index = bugIndexContext.useParts();
   const isBeside = useMediaQuery("(min-width: 64rem)");
+  const pointed = index.pointed;
   return (
     <BugMapFrame className="lg:sticky lg:top-0 lg:z-40 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:ml-0 lg:h-svh lg:w-full">
       {index.matches.length ? (
-        <BugMap matches={index.matches} isTall={isBeside} />
+        <BugMap
+          matches={
+            pointed?.kind === "project"
+              ? index.matches.filter((bug) => bug.project === pointed.project)
+              : index.matches
+          }
+          pointedSlug={pointed?.kind === "bug" ? pointed.slug : undefined}
+          isTall={isBeside}
+        />
       ) : (
         <p role="status" className="m-auto max-h-full overflow-auto p-4 text-center wrap-anywhere">
           No bugs match “{index.query.trim()}”.
@@ -157,6 +171,12 @@ const BugIndexList = () => {
     setOpenKeys(
       openKeys.has(key) ? openKeys.difference(new Set([key])) : new Set(openKeys).add(key),
     );
+  const point = (row: IndexRow) =>
+    index.setPointed(
+      row.kind === "bug"
+        ? { kind: "bug", slug: row.bug.slug }
+        : { kind: "project", project: row.bug.project },
+    );
   const positions =
     virtualRows.length > 0
       ? virtualRows.map((row) => row.index)
@@ -169,6 +189,8 @@ const BugIndexList = () => {
     >
       <ul
         className="absolute inset-x-0 top-0"
+        onPointerLeave={() => index.setPointed(undefined)}
+        onBlur={() => index.setPointed(undefined)}
         style={{
           transform: `translateY(${(virtualRows[0]?.start ?? scrollMargin) - scrollMargin}px)`,
         }}
@@ -181,6 +203,12 @@ const BugIndexList = () => {
               ref={virtualizer.measureElement}
               data-index={position}
               data-kind={row.kind}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") point(row);
+              }}
+              onFocus={(event) => {
+                if (event.target.matches(":focus-visible")) point(row);
+              }}
               className={cn(ROW_CLASS_NAME, position < indexRows.length - 1 && "border-b")}
             >
               {row.kind === "project" && (

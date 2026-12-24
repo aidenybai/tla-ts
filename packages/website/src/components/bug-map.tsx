@@ -28,6 +28,7 @@ const DRAG_PX = 4;
 
 interface BugMapProps {
   matches?: BugPreview[];
+  pointedSlug?: string;
   isTall?: boolean;
 }
 
@@ -56,7 +57,10 @@ export const BugMap = (props: BugMapProps) => {
   const plot = useMemo(() => createBugScene(props.matches), [props.matches]);
   const featured = useMemo(() => (isHydrated ? getFeaturedBugs(plot) : []), [plot, isHydrated]);
 
-  const focused = hovered && plot.markers.has(hovered) ? hovered : undefined;
+  const focused =
+    hovered && plot.markers.has(hovered)
+      ? hovered
+      : plot.shown.find((point) => point.bug.slug === props.pointedSlug)?.bug;
   const markers = focused && !featured.includes(focused) ? [...featured, focused] : featured;
   const state = useMemo(
     () => ({
