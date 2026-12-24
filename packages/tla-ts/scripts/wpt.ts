@@ -323,6 +323,10 @@ const readResource = (path: string, origin: string): PageResource[] => {
   if (WORKER_SCRIPT_RE.test(path) && existsSync(join(root, getTestFile(path)))) {
     return [{ url, type, source: getWorkerScript(path), headers: readHeaders(getTestFile(path)) }];
   }
+  const pageId = path.replace(/\.(any|window)\.html$/, ".$1.js");
+  if (pageId !== path && existsSync(join(root, pageId))) {
+    return [{ url, type, source: getMarkup(pageId, "") }];
+  }
   if (replaced === undefined && !existsSync(join(root, REWRITES.get(path) ?? path))) {
     return suitePaths === undefined || suitePaths.has(path)
       ? []
@@ -506,6 +510,7 @@ const SERVER_TEXT = [
   "wpt-server-sockets.tla",
   "wpt-server-workers.tla",
   "wpt-server-sources.tla",
+  "wpt-server-services.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");

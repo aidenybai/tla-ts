@@ -4100,6 +4100,7 @@ RECURSIVE WriterRelease(_, _)
 RECURSIVE WriterWrite(_, _, _)
 RECURSIVE WritableSetUp(_, _, _, _, _)
 RECURSIVE WritableCreate(_, _, _, _, _, _, _)
+RECURSIVE WritableWith(_, _, _, _, _, _, _)
 RECURSIVE WritableRoom(_, _)
 RECURSIVE WritableIsPressed(_, _)
 RECURSIVE WritableMeasure(_, _)
@@ -7819,6 +7820,90 @@ RECURSIVE BeaconPlan(_, _, _, _)
 RECURSIVE BeaconLater(_, _, _)
 RECURSIVE BeaconPing(_, _, _)
 RECURSIVE BeaconRun(_, _)
+RECURSIVE FsDisk(_)
+RECURSIVE SetFsDisk(_, _)
+RECURSIVE FsNode(_, _)
+RECURSIVE SetFsNode(_, _, _)
+RECURSIVE FsNew(_, _)
+RECURSIVE FsAdd(_, _)
+RECURSIVE FsRoot(_, _)
+RECURSIVE FsAt(_, _)
+RECURSIVE FsPut(_, _, _, _)
+RECURSIVE FsWalk(_, _, _)
+RECURSIVE FsLocate(_, _)
+RECURSIVE FsHolders(_, _)
+RECURSIVE FsIsLocked(_, _)
+RECURSIVE FsTake(_, _, _)
+RECURSIVE FsRelease(_, _)
+RECURSIVE FsSave(_, _, _)
+RECURSIVE FsBelow(_, _)
+RECURSIVE FsErase(_, _)
+RECURSIVE FsUsage(_, _)
+RECURSIVE FsHasRoom(_, _, _, _)
+RECURSIVE FsWritten(_, _, _)
+RECURSIVE FsResized(_, _)
+RECURSIVE FsHandle(_, _, _, _)
+RECURSIVE FsAsk(_, _, _)
+RECURSIVE FsRunTask(_, _)
+RECURSIVE FsIsSame(_, _, _)
+RECURSIVE FsIsName(_)
+RECURSIVE FsDo(_, _)
+RECURSIVE FileSystemHandle_get_kind(_, _)
+RECURSIVE FileSystemHandle_get_name(_, _)
+RECURSIVE FileSystemHandle_isSameEntry(_, _, _)
+RECURSIVE FileSystemFileHandle_getFile(_, _, _)
+RECURSIVE FileSystemFileHandle_createWritable(_, _, _)
+RECURSIVE FileSystemFileHandle_createSyncAccessHandle(_, _, _)
+RECURSIVE FileSystemDirectoryHandle_getFileHandle(_, _, _)
+RECURSIVE FileSystemDirectoryHandle_getDirectoryHandle(_, _, _)
+RECURSIVE FileSystemDirectoryHandle_removeEntry(_, _, _)
+RECURSIVE FileSystemDirectoryHandle_resolve(_, _, _)
+RECURSIVE FileSystemDirectoryHandle_iterate(_, _, _)
+RECURSIVE FsNext(_, _, _)
+RECURSIVE FsNextOf(_, _)
+RECURSIVE FsFault(_, _)
+RECURSIVE FsStream(_, _, _, _)
+RECURSIVE FsRun(_, _, _)
+RECURSIVE FsIsPlain(_)
+RECURSIVE FsConverted(_, _)
+RECURSIVE FsPlain(_)
+RECURSIVE FsWriteChunk(_, _, _)
+RECURSIVE FsWrite(_, _, _)
+RECURSIVE FsSend(_, _, _)
+RECURSIVE FileSystemWritableFileStream_write(_, _, _)
+RECURSIVE FileSystemWritableFileStream_seek(_, _, _)
+RECURSIVE FileSystemWritableFileStream_truncate(_, _, _)
+RECURSIVE FsStart(_, _)
+RECURSIVE FileSystemSyncAccessHandle_read(_, _, _)
+RECURSIVE FsIsOver(_, _, _, _)
+RECURSIVE FileSystemSyncAccessHandle_write(_, _, _)
+RECURSIVE FileSystemSyncAccessHandle_truncate(_, _, _)
+RECURSIVE FileSystemSyncAccessHandle_getSize(_, _, _)
+RECURSIVE FileSystemSyncAccessHandle_flush(_, _, _)
+RECURSIVE FileSystemSyncAccessHandle_close(_, _, _)
+RECURSIVE FsOpen(_, _, _)
+RECURSIVE StorageManager_getDirectory(_, _, _)
+RECURSIVE NavigatorStorageBuckets_get_storageBuckets(_, _)
+RECURSIVE BucketIsName(_)
+RECURSIVE BucketShelf(_, _)
+RECURSIVE BucketIsOver(_, _)
+RECURSIVE BucketDrop(_, _, _)
+RECURSIVE BucketTidy(_, _)
+RECURSIVE BucketNamed(_, _, _)
+RECURSIVE BucketAsk(_, _, _)
+RECURSIVE StorageBucketManager_open(_, _, _)
+RECURSIVE StorageBucketManager_keys(_, _, _)
+RECURSIVE StorageBucketManager_delete(_, _, _)
+RECURSIVE BucketRunTask(_, _)
+RECURSIVE BucketDo(_, _)
+RECURSIVE StorageBucket_get_name(_, _)
+RECURSIVE StorageBucket_persist(_, _, _)
+RECURSIVE StorageBucket_persisted(_, _, _)
+RECURSIVE StorageBucket_estimate(_, _, _)
+RECURSIVE StorageBucket_setExpires(_, _, _)
+RECURSIVE StorageBucket_expires(_, _, _)
+RECURSIVE StorageBucket_get_indexedDB(_, _)
+RECURSIVE StorageBucket_getDirectory(_, _, _)
 RECURSIVE NavOpaque(_)
 RECURSIVE NavSameOrigin(_, _)
 RECURSIVE NavOriginAt(_, _)
@@ -7896,6 +7981,46 @@ RECURSIVE NavCopy(_, _)
 RECURSIVE NavForeignOwn(_, _, _)
 RECURSIVE NavUnreadable(_, _)
 RECURSIVE NavForeign(_, _, _, _)
+RECURSIVE CacheNames(_, _)
+RECURSIVE SetCacheNames(_, _, _)
+RECURSIVE CacheKey(_, _)
+RECURSIVE CacheUsage(_, _)
+RECURSIVE CacheHeaders(_, _)
+RECURSIVE CacheRequest(_, _)
+RECURSIVE CacheVaries(_)
+RECURSIVE CacheMatches(_, _, _, _)
+RECURSIVE CacheOptions(_)
+RECURSIVE CacheQuery(_, _, _, _)
+RECURSIVE CacheAnswer(_, _)
+RECURSIVE CacheAsked(_, _)
+RECURSIVE CacheAsk(_, _, _)
+RECURSIVE CacheRunTask(_, _)
+RECURSIVE CacheDo(_, _)
+RECURSIVE CacheCommit(_, _)
+RECURSIVE CacheFind(_, _, _, _, _)
+RECURSIVE Cache_match(_, _, _)
+RECURSIVE Cache_matchAll(_, _, _)
+RECURSIVE Cache_delete(_, _, _)
+RECURSIVE Cache_keys(_, _, _)
+RECURSIVE CacheCell(_, _, _)
+RECURSIVE CacheStore(_, _)
+RECURSIVE CacheKeep(_, _, _)
+RECURSIVE CacheRead(_, _)
+RECURSIVE CacheIsVague(_, _)
+RECURSIVE CacheStep(_, _, _, _)
+RECURSIVE CacheIsFit(_, _)
+RECURSIVE Cache_put(_, _, _)
+RECURSIVE Cache_add(_, _, _)
+RECURSIVE Cache_addAll(_, _, _)
+RECURSIVE CacheAddAll(_, _, _)
+RECURSIVE WindowOrWorkerGlobalScope_get_caches(_, _)
+RECURSIVE StorageBucket_get_caches(_, _)
+RECURSIVE CachesAsk(_, _, _)
+RECURSIVE CacheStorage_match(_, _, _)
+RECURSIVE CacheStorage_has(_, _, _)
+RECURSIVE CacheStorage_open(_, _, _)
+RECURSIVE CacheStorage_delete(_, _, _)
+RECURSIVE CacheStorage_keys(_, _, _)
 RECURSIVE MarkupParser(_, _)
 RECURSIVE MarkupKeep(_, _, _)
 RECURSIVE MarkupStart(_)
@@ -8369,6 +8494,15 @@ RECURSIVE IDBKeyRange_get_upperOpen(_, _)
 RECURSIVE IDBKeyRange_includes(_, _, _)
 RECURSIVE WindowOrWorkerGlobalScope_get_indexedDB(_, _)
 RECURSIVE IDBFactory_cmp(_, _, _)
+RECURSIVE IdbOriginOf(_)
+RECURSIVE IdbOrigin(_, _)
+RECURSIVE IdbCost(_)
+RECURSIVE IdbKeyCost(_)
+RECURSIVE IdbValueCost(_)
+RECURSIVE IdbItemCost(_)
+RECURSIVE IdbStoreCost(_)
+RECURSIVE IdbUsage(_, _)
+RECURSIVE IdbIsOver(_, _)
 RECURSIVE IDBFactory_open(_, _, _)
 RECURSIVE IDBFactory_deleteDatabase(_, _, _)
 RECURSIVE IdbNewRequest(_, _, _, _)
@@ -8396,6 +8530,7 @@ RECURSIVE IdbStep(_, _)
 RECURSIVE IdbAfter(_, _, _)
 RECURSIVE IdbRelease(_, _, _)
 RECURSIVE IdbFinish(_, _)
+RECURSIVE IdbCommit(_, _)
 RECURSIVE IdbAbort(_, _, _)
 RECURSIVE IDBRequest_get_result(_, _)
 RECURSIVE IDBRequest_get_error(_, _)
@@ -14432,7 +14567,7 @@ DomRealmMembers ==
      WebM("WebFileSystemDirectoryHandlePrototype", SV("getDirectoryHandle"), "WebFileSystemDirectoryHandle", "getDirectoryHandle", 1, TRUE),
      WebM("WebFileSystemDirectoryHandlePrototype", SV("removeEntry"), "WebFileSystemDirectoryHandle", "removeEntry", 1, TRUE),
      WebM("WebFileSystemDirectoryHandlePrototype", SV("resolve"), "WebFileSystemDirectoryHandle", "resolve", 1, TRUE),
-     [t |-> "iterable", o |-> "WebFileSystemDirectoryHandlePrototype", interface |-> "FileSystemDirectoryHandle", kind |-> "async_iterable", names |-> <<>>],
+     [t |-> "iterable", o |-> "WebFileSystemDirectoryHandlePrototype", interface |-> "FileSystemDirectoryHandle", kind |-> "asyncPair", names |-> <<>>],
      WebM("WebFileSystemDirectoryReaderPrototype", SV("readEntries"), "WebFileSystemDirectoryReader", "readEntries", 1, TRUE),
      WebM("WebFileSystemFileEntryPrototype", SV("file"), "WebFileSystemFileEntry", "file", 1, TRUE),
      WebM("WebFileSystemFileHandlePrototype", SV("getFile"), "WebFileSystemFileHandle", "getFile", 0, TRUE),
@@ -31984,7 +32119,7 @@ ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials 
 WebAgentStart ==
   [floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
-   backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
+   backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
 WebPageStart ==
   [declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
@@ -33691,7 +33826,7 @@ WebErrorNames ==
    SyntaxError |-> SV("SyntaxError"), TypeError |-> SV("TypeError"), URIError |-> SV("URIError")]
 WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
-   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module"}
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle"}
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 SanitizerSvg == SV("http://www.w3.org/2000/svg")
 SanitizerMath == SV("http://www.w3.org/1998/Math/MathML")
@@ -34583,12 +34718,22 @@ StorageAnswer(s, this, Make(_)) ==
   IN IF isOpaque THEN Ok(StreamReject(e.s, promise.v, e.v), promise.v)
      ELSE Ok(WebAddTimer(made.s, NumFromInt(0), [kind |-> "resolve", promise |-> promise.v, value |-> made.v]).s, promise.v)
 PermissionExtras == (N("midi") :> SV("sysex")) @@ (N("push") :> SV("userVisibleOnly")) @@ (N("camera") :> SV("panTiltZoom"))
+FsQuota == StrToNum(N("10737418240"))
+FsMost == 67108864
+FsAccess(s, this, Do(_, _)) == LET slots == Slots(s, this) IN IF slots.isOpen THEN Do(slots, FsNode(s, slots.file).bytes) ELSE WebThrow(s, "InvalidStateError")
 NavPlain == [isForm |-> FALSE, isReplacing |-> FALSE, isReload |-> FALSE, markup |-> Absent, body |-> Absent, policy |-> <<>>, at |-> 0, from |-> Absent,
              isPushing |-> FALSE, saved |-> Absent, tracker |-> 0, element |-> Null, data |-> Absent, isFar |-> FALSE]
 NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "origin", "forms", "pointerLock", "scripts", "domain", "escape", "modals", "orientation", "presentation", "downloads", "custom"}
 NavError == [kind |-> "error", type |-> N("text/html"), charset |-> N("utf-8"), text |-> <<>>]
 WebHistoryIn(s, this, Run(_)) == LET page == O(s, this).slots.page IN IF WebPageAt(s, page).isClosed THEN WebThrow(s, "SecurityError") ELSE WebInPage(s, page, Run)
 NavQuietNames == <<SV("then"), SymToStringTag, SymHasInstance, SymIsConcatSpreadable>>
+CacheRequestSlots == {"url", "method", "referrer", "referrerPolicy", "mode", "credentials", "cache", "redirect", "integrity", "keepalive", "destination"}
+CacheResponseSlots == {"kind", "url", "isRedirected", "status", "statusText"}
+CacheExact == [isAnySearch |-> FALSE, isAnyVary |-> FALSE]
+CacheFrozen(s, items, Make(_, _)) ==
+  LET all == WebFold(LAMBDA acc, item : LET r == Make(acc.s, item) IN [s |-> r.s, v |-> Append(acc.v, Val(r))], [s |-> s, v |-> <<>>], items)
+      list == CreateArrayFromList(all.s, all.v)
+  IN Ok(SetIntegrityLevel(list.s, Val(list), "frozen").s, Val(list))
 MarkupDuring(h, Run(_)) ==
   LET doc == h.doc
       old == MarkupParser(h.s, doc)
@@ -36598,9 +36743,21 @@ WebCSSViewTransitionRuleBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CSSViewTransitionRule", m>>)
 WebCacheBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "match" -> WebPromise(LET r == WebOperation(s, "Cache", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CacheQueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Cache_match(r.s, Val(r).this, Val(r).args))
+    [] m = "matchAll" -> WebPromise(LET r == WebOperation(s, "Cache", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CacheQueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Cache_matchAll(r.s, Val(r).this, Val(r).args))
+    [] m = "add" -> WebPromise(LET r == WebOperation(s, "Cache", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Cache_add(r.s, Val(r).this, Val(r).args))
+    [] m = "addAll" -> WebPromise(LET r == WebOperation(s, "Cache", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Cache_addAll(r.s, Val(r).this, Val(r).args))
+    [] m = "put" -> WebPromise(LET r == WebOperation(s, "Cache", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "Response"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Cache_put(r.s, Val(r).this, Val(r).args))
+    [] m = "delete" -> WebPromise(LET r == WebOperation(s, "Cache", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CacheQueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Cache_delete(r.s, Val(r).this, Val(r).args))
+    [] m = "keys" -> WebPromise(LET r == WebOperation(s, "Cache", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CacheQueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Cache_keys(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"Cache", m>>)
 WebCacheStorageBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "match" -> WebPromise(LET r == WebOperation(s, "CacheStorage", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MultiCacheQueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CacheStorage_match(r.s, Val(r).this, Val(r).args))
+    [] m = "has" -> WebPromise(LET r == WebOperation(s, "CacheStorage", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CacheStorage_has(r.s, Val(r).this, Val(r).args))
+    [] m = "open" -> WebPromise(LET r == WebOperation(s, "CacheStorage", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CacheStorage_open(r.s, Val(r).this, Val(r).args))
+    [] m = "delete" -> WebPromise(LET r == WebOperation(s, "CacheStorage", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE CacheStorage_delete(r.s, Val(r).this, Val(r).args))
+    [] m = "keys" -> WebPromise(LET r == WebOperation(s, "CacheStorage", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE CacheStorage_keys(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"CacheStorage", m>>)
 WebCanvasCaptureMediaStreamTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -38066,9 +38223,17 @@ WebFileSystemDirectoryEntryBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"FileSystemDirectoryEntry", m>>)
 WebFileSystemHandleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get kind" -> IF ~WebIs(s, this, "FileSystemHandle") THEN ThrowTypeError(s) ELSE FileSystemHandle_get_kind(s, this)
+    [] m = "get name" -> IF ~WebIs(s, this, "FileSystemHandle") THEN ThrowTypeError(s) ELSE FileSystemHandle_get_name(s, this)
+    [] m = "isSameEntry" -> WebPromise(LET r == WebOperation(s, "FileSystemHandle", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "FileSystemHandle"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemHandle_isSameEntry(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"FileSystemHandle", m>>)
 WebFileSystemDirectoryHandleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "getFileHandle" -> WebPromise(LET r == WebOperation(s, "FileSystemDirectoryHandle", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FileSystemGetFileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemDirectoryHandle_getFileHandle(r.s, Val(r).this, Val(r).args))
+    [] m = "getDirectoryHandle" -> WebPromise(LET r == WebOperation(s, "FileSystemDirectoryHandle", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FileSystemGetDirectoryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemDirectoryHandle_getDirectoryHandle(r.s, Val(r).this, Val(r).args))
+    [] m = "removeEntry" -> WebPromise(LET r == WebOperation(s, "FileSystemDirectoryHandle", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FileSystemRemoveOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemDirectoryHandle_removeEntry(r.s, Val(r).this, Val(r).args))
+    [] m = "resolve" -> WebPromise(LET r == WebOperation(s, "FileSystemDirectoryHandle", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "FileSystemHandle"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemDirectoryHandle_resolve(r.s, Val(r).this, Val(r).args))
+    [] m \in {"entries", "keys", "values"} -> LET r == WebOperation(s, "FileSystemDirectoryHandle", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAsyncIteration(r.s, Val(r).this, "FileSystemDirectoryHandle", m)
     [] OTHER -> WebStop(<<"FileSystemDirectoryHandle", m>>)
 WebFileSystemDirectoryReaderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -38078,6 +38243,9 @@ WebFileSystemFileEntryBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"FileSystemFileEntry", m>>)
 WebFileSystemFileHandleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "getFile" -> WebPromise(LET r == WebOperation(s, "FileSystemFileHandle", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemFileHandle_getFile(r.s, Val(r).this, Val(r).args))
+    [] m = "createWritable" -> WebPromise(LET r == WebOperation(s, "FileSystemFileHandle", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FileSystemCreateWritableOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemFileHandle_createWritable(r.s, Val(r).this, Val(r).args))
+    [] m = "createSyncAccessHandle" -> WebPromise(LET r == WebOperation(s, "FileSystemFileHandle", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemFileHandle_createSyncAccessHandle(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"FileSystemFileHandle", m>>)
 WebWritableStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "WritableStream", args, nt, <<<<[t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "QueuingStrategy"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WritableStream_new(r.s, Val(r).this, Val(r).args)
@@ -38088,6 +38256,9 @@ WebWritableStreamBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"WritableStream", m>>)
 WebFileSystemWritableFileStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "write" -> WebPromise(LET r == WebOperation(s, "FileSystemWritableFileStream", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], [k |-> "interface", name |-> "Blob"], [k |-> "USVString", isNullEmpty |-> FALSE], [k |-> "dictionary", name |-> "WriteParams"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemWritableFileStream_write(r.s, Val(r).this, Val(r).args))
+    [] m = "seek" -> WebPromise(LET r == WebOperation(s, "FileSystemWritableFileStream", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemWritableFileStream_seek(r.s, Val(r).this, Val(r).args))
+    [] m = "truncate" -> WebPromise(LET r == WebOperation(s, "FileSystemWritableFileStream", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemWritableFileStream_truncate(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"FileSystemWritableFileStream", m>>)
 WebFocusEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FocusEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FocusEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -41201,6 +41372,7 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get pdfViewerEnabled" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorPlugins_get_pdfViewerEnabled(s, this)
     [] m = "get hardwareConcurrency" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorConcurrentHardware_get_hardwareConcurrency(s, this)
     [] m = "get connection" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorNetworkInformation_get_connection(s, this)
+    [] m = "get storageBuckets" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorageBuckets_get_storageBuckets(s, this)
     [] m = "get storage" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorStorage_get_storage(s, this)
     [] m = "get locks" -> IF ~WebIs(s, this, "Navigator") THEN ThrowTypeError(s) ELSE NavigatorLocks_get_locks(s, this)
     [] m = "getBattery" -> WebPromise(LET r == WebOperation(s, "Navigator", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Navigator_getBattery(r.s, Val(r).this, Val(r).args))
@@ -43526,9 +43698,21 @@ WebStorageAccessHandleBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"StorageAccessHandle", m>>)
 WebStorageBucketBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get name" -> IF ~WebIs(s, this, "StorageBucket") THEN ThrowTypeError(s) ELSE StorageBucket_get_name(s, this)
+    [] m = "get indexedDB" -> IF ~WebIs(s, this, "StorageBucket") THEN ThrowTypeError(s) ELSE StorageBucket_get_indexedDB(s, this)
+    [] m = "get caches" -> IF ~WebIs(s, this, "StorageBucket") THEN ThrowTypeError(s) ELSE StorageBucket_get_caches(s, this)
+    [] m = "persist" -> WebPromise(LET r == WebOperation(s, "StorageBucket", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucket_persist(r.s, Val(r).this, Val(r).args))
+    [] m = "persisted" -> WebPromise(LET r == WebOperation(s, "StorageBucket", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucket_persisted(r.s, Val(r).this, Val(r).args))
+    [] m = "estimate" -> WebPromise(LET r == WebOperation(s, "StorageBucket", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucket_estimate(r.s, Val(r).this, Val(r).args))
+    [] m = "setExpires" -> WebPromise(LET r == WebOperation(s, "StorageBucket", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucket_setExpires(r.s, Val(r).this, Val(r).args))
+    [] m = "expires" -> WebPromise(LET r == WebOperation(s, "StorageBucket", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucket_expires(r.s, Val(r).this, Val(r).args))
+    [] m = "getDirectory" -> WebPromise(LET r == WebOperation(s, "StorageBucket", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucket_getDirectory(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"StorageBucket", m>>)
 WebStorageBucketManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "open" -> WebPromise(LET r == WebOperation(s, "StorageBucketManager", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StorageBucketOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucketManager_open(r.s, Val(r).this, Val(r).args))
+    [] m = "keys" -> WebPromise(LET r == WebOperation(s, "StorageBucketManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucketManager_keys(r.s, Val(r).this, Val(r).args))
+    [] m = "delete" -> WebPromise(LET r == WebOperation(s, "StorageBucketManager", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageBucketManager_delete(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"StorageBucketManager", m>>)
 WebStorageEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "StorageEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "StorageEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -43544,6 +43728,7 @@ WebStorageManagerBuiltin(s, f, m, this, args, nt) ==
     [] m = "persisted" -> WebPromise(LET r == WebOperation(s, "StorageManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageManager_persisted(r.s, Val(r).this, Val(r).args))
     [] m = "persist" -> WebPromise(LET r == WebOperation(s, "StorageManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageManager_persist(r.s, Val(r).this, Val(r).args))
     [] m = "estimate" -> WebPromise(LET r == WebOperation(s, "StorageManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageManager_estimate(r.s, Val(r).this, Val(r).args))
+    [] m = "getDirectory" -> WebPromise(LET r == WebOperation(s, "StorageManager", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE StorageManager_getDirectory(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"StorageManager", m>>)
 WebStylePropertyMapReadOnlyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -44664,6 +44849,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
     [] m = "get scheduler" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_scheduler(s, self)
     [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
+    [] m = "get caches" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_caches(s, self)
     [] m = "get trustedTypes" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_trustedTypes(s, self)
     [] m = "get crypto" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowOrWorkerGlobalScope_get_crypto(s, self)
     [] m = "get sessionStorage" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WindowSessionStorage_get_sessionStorage(s, self)
@@ -45358,7 +45544,7 @@ WebIteratorPrototype(s, name, kind) ==
       next == BuiltinForKey(made.s, <<family, "next">>, 0, SV("next"), <<>>)
       s1 == Put(next.s, SV("next"), next.v)
       back == BuiltinForKey(s1, <<family, "return">>, 1, SV("return"), <<>>)
-      s2 == IF kind = "" THEN s1 ELSE Put(back.s, SV("return"), back.v)
+      s2 == IF kind = "" \/ name = "FileSystemDirectoryHandle" THEN s1 ELSE Put(back.s, SV("return"), back.v)
   IN IF key \in DOMAIN known THEN [s |-> s, v |-> known[key]]
      ELSE [s |-> SetWebPage(s2, [iteratorPrototypes |-> (key :> made.v) @@ known]), v |-> made.v]
 WebForEachPair(s, this, name, callback, thisArg, i) ==
@@ -45447,6 +45633,11 @@ AddWebIterable(s, owner, p) ==
                 values == Method(WithValue(keys.s, SV("keys"), keys.v, TRUE), SV("values"), "values", 0)
                 each == Method(WithValue(values.s, SV("values"), values.v, TRUE), SV("forEach"), "forEach", 1)
             IN WithValue(each.s, SV("forEach"), each.v, TRUE)
+       [] p.kind = "asyncPair" ->
+            LET entries == Method(s, SV("entries"), "entries", 0)
+                keys == Method(WithValue(WithValue(entries.s, SV("entries"), entries.v, TRUE), SymAsyncIterator, entries.v, FALSE), SV("keys"), "keys", 0)
+                values == Method(WithValue(keys.s, SV("keys"), keys.v, TRUE), SV("values"), "values", 0)
+            IN WithValue(values.s, SV("values"), values.v, TRUE)
        [] p.kind = "asyncValue" ->
             LET values == Method(s, SV("values"), "values", 0) IN WithValue(WithValue(values.s, SV("values"), values.v, TRUE), SymAsyncIterator, values.v, FALSE)
        [] OTHER -> \* A maplike or setlike declaration (§3.7.11 and §3.7.12).
@@ -46745,6 +46936,9 @@ WebRunTask(s, timer) ==
     [] task.kind = "close" -> NavRunClose(s)
     [] task.kind = "message" -> WebRunMessage(s, task)
     [] task.kind = "port" -> WebRunPort(s, task)
+    [] task.kind = "fs" -> FsRunTask(s, task)
+    [] task.kind = "cache" -> CacheRunTask(s, task)
+    [] task.kind = "bucket" -> BucketRunTask(s, task)
     [] task.kind = "blob" -> WebRunBlob(s, task)
     [] task.kind = "read" -> WebRunRead(s, task)
     [] task.kind = "broadcast" -> WebRunBroadcast(s, task)
@@ -55924,7 +56118,10 @@ WebDeserializeWith(s, message) ==
   LET received == WebReceiveEach(s, message.holders, <<>>)
       r == WebDeserialize([s |-> received.s, made |-> received.v, records |-> message.records], message.value)
       hasModule == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind = "platform" THEN record.slots.iface = "Module" ELSE FALSE
-  IN IF hasModule /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
+      hasForeign == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind # "platform" THEN FALSE ELSE
+                      IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle", "CryptoKey"} /\ ~WebIsSecure(s) THEN TRUE ELSE
+                      IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle"} THEN WebSplitOn(record.slots.key[1], 32)[1] # WebUrlOrigin(WebOriginUrl(s)) ELSE FALSE
+  IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF hasModule /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
   LET message == WebSerializeWith(s, a[1], WebTransferOf(a[2]))
@@ -56316,6 +56513,7 @@ StreamRun(s, algorithm, args) ==
     [] algorithm.kind = "tee" -> IF algorithm.op = "pull" THEN TeePull(s, algorithm.cell, algorithm.branch) ELSE TeeCancel(s, algorithm.cell, algorithm.branch, args[1])
     [] algorithm.kind = "transform" -> TransformRun(s, algorithm.stream, algorithm.op, args)
     [] algorithm.kind = "iterate" -> StreamIterate(s, algorithm, args)
+    [] algorithm.kind = "fs" -> FsRun(s, algorithm, args)
     [] algorithm.kind = "port" -> StreamPortRun(s, algorithm, args)
     [] algorithm.kind = "markup" -> InsertionRun(s, algorithm, args)
     [] algorithm.kind = "parts" -> StreamResolved(IF algorithm.op = "cancel" THEN NetGone(s, Slots(s, algorithm.cell).rest) ELSE s, Undefined)
@@ -57112,8 +57310,9 @@ WritableSetUp(s, stream, c, start, slots) ==
       started == StreamResolved(r.s, Val(r))
   IN IF IsAbrupt(r) THEN r ELSE Ok(StreamUpon(started.s, started.v, "writableStarted", "writableStartFailed", c), stream)
 WritableCreate(s, start, write, close, abort, mark, size) ==
-  LET stream == WebAlloc(s, "WritableStream", WritableStart)
-      c == WebAlloc(stream.s, "WritableStreamDefaultController", <<>>)
+  WritableWith(WebAlloc(s, "WritableStream", WritableStart), start, write, close, abort, mark, size)
+WritableWith(stream, start, write, close, abort, mark, size) ==
+  LET c == WebAlloc(stream.s, "WritableStreamDefaultController", <<>>)
   IN [s |-> WritableSetUp(c.s, stream.v, c.v, start, [write |-> write, close |-> close, abort |-> abort, mark |-> mark, size |-> size]).s, v |-> stream.v]
 WritableRoom(s, c) == NumSubtract(Slots(s, c).mark, Slots(s, c).total)
 WritableIsPressed(s, c) == ~NumLess(PosZero, WritableRoom(s, c))
@@ -57369,14 +57568,14 @@ StreamReceive(s, holder) ==
        [] holder.kind = "writable" -> writable
        [] OTHER -> WebAlloc(writable.s, "TransformStream", [readable |-> readable.v, writable |-> writable.v, controller |-> Undefined])
 WebAsyncIteration(s, this, name, options) ==
-  LET state == ReadableStream_iterate(s, this, options)
+  LET state == IF name = "ReadableStream" THEN ReadableStream_iterate(s, this, options) ELSE FileSystemDirectoryHandle_iterate(s, this, options)
       proto == WebIteratorPrototype(state.s, name, "Async")
-      it == Alloc(proto.s, MakeObject(proto.v, "webAsyncIterator", [state |-> Val(state), ongoing |-> Null, isFinished |-> FALSE]))
+      it == Alloc(proto.s, MakeObject(proto.v, "webAsyncIterator", [isStream |-> name = "ReadableStream", state |-> Val(state), ongoing |-> Null, isFinished |-> FALSE]))
   IN IF IsAbrupt(state) THEN state ELSE Ok(it.s, it.v)
 AsyncRunNext(s, it) ==
   LET slots == Slots(s, it)
       done == CreateIterResultObject(s, Undefined, TRUE)
-      next == ReadableStreamNext(s, slots.state)
+      next == IF slots.isStream THEN ReadableStreamNext(s, slots.state) ELSE FsNextOf(s, slots.state)
   IN IF slots.isFinished THEN StreamResolved(done.s, Val(done)) ELSE StreamThen(next.s, next.v, "asyncItem", "asyncFailed", it)
 AsyncRunReturn(s, it, v) ==
   LET slots == Slots(s, it)
@@ -57403,6 +57602,7 @@ AsyncStep(s, m, data, v) ==
        [] m = "asyncReturned" -> CreateIterResultObject(s, data.v, TRUE)
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
+    [] m \in {"cacheGot", "cacheBody", "cacheFailed"} -> CacheStep(s, m, data, args)
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
     [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)
@@ -57738,7 +57938,8 @@ Blob_slice(s, this, a) ==
       from == BlobAt(a[1], Len(bytes), 0)
       to == BlobAt(a[2], Len(bytes), Len(bytes))
       made == BlobMake(s, IF to > from THEN SubSeq(bytes, from + 1, to) ELSE <<>>, IF a[3] = Absent THEN <<>> ELSE BlobType(a[3].value))
-  IN Ok(made.s, made.v)
+      disk == WebSlotOr(s, this, "disk", Absent)
+  IN Ok(IF disk = Absent THEN made.s ELSE SetSlots(made.s, made.v, [disk |-> disk]), made.v)
 StreamOfBytes(s, bytes) ==
   LET cell == StreamCell(s, [bytes |-> bytes, stream |-> Null])
       Run(op) == [kind |-> "bytes", op |-> op, cell |-> cell.v]
@@ -57754,10 +57955,13 @@ Blob_textStream(s, this, a) ==
   IN Ok(StreamHandled(piped.s, piped.v), transform.readable)
 BlobRead(s, this, kind) ==
   LET promise == StreamNewPromise(s)
-      task == [kind |-> "blob", promise |-> promise.v, as |-> kind, bytes |-> Slots(s, this).bytes]
+      task == [kind |-> "blob", promise |-> promise.v, blob |-> this, as |-> kind, bytes |-> Slots(s, this).bytes]
   IN Ok(WebAddTimer(promise.s, PosZero, task).s, promise.v)
 WebRunBlob(s, task) ==
-  LET made == BlobPackage(s, task.bytes, task.as, <<>>, Absent) IN StreamResolve(made.s, task.promise, made.v)
+  LET made == BlobPackage(s, task.bytes, task.as, <<>>, Absent)
+      fault == FsFault(s, task.blob)
+      e == WebException(s, fault, WebExceptionNames[fault])
+  IN IF fault = "none" THEN StreamResolve(made.s, task.promise, made.v) ELSE StreamReject(e.s, task.promise, e.v)
 Blob_text(s, this, a) == BlobRead(s, this, "utf-8")
 Blob_arrayBuffer(s, this, a) == BlobRead(s, this, "buffer")
 Blob_bytes(s, this, a) == BlobRead(s, this, "bytes")
@@ -57793,14 +57997,17 @@ FileReaderStart(s, this, blob, kind, label) ==
   LET id == WebNextId(s)
       slots == Slots(s, blob)
       s1 == SetSlots(id.s, this, [state |-> 1, result |-> Null, error |-> Null, read |-> id.v])
-      Add(state, step) == WebAddTimer(state, PosZero, [kind |-> "read", step |-> step, read |-> id.v, reader |-> this, as |-> kind, label |-> label, bytes |-> slots.bytes, mime |-> slots.mime]).s
+      Add(state, step) == WebAddTimer(state, PosZero, [kind |-> "read", step |-> step, blob |-> blob, read |-> id.v, reader |-> this, as |-> kind, label |-> label, bytes |-> slots.bytes, mime |-> slots.mime]).s
       s2 == Add(s1, "start")
       s3 == IF slots.bytes = <<>> THEN s2 ELSE Add(s2, "progress")
   IN IF Slots(s, this).state = 1 THEN WebThrow(s, "InvalidStateError") ELSE Ok(Add(s3, "end"), Undefined)
 WebRunRead(s, task) ==
   LET size == Len(task.bytes)
       made == BlobPackage(s, task.bytes, task.as, task.mime, task.label)
-      s1 == WebFireProgress(SetSlots(made.s, task.reader, [state |-> 2, result |-> made.v]), task.reader, N("load"), size, size)
+      fault == FsFault(s, task.blob)
+      e == WebException(s, fault, WebExceptionNames[fault])
+      s1 == IF fault = "none" THEN WebFireProgress(SetSlots(made.s, task.reader, [state |-> 2, result |-> made.v]), task.reader, N("load"), size, size)
+            ELSE WebFireProgress(SetSlots(e.s, task.reader, [state |-> 2, error |-> e.v]), task.reader, N("error"), 0, 0)
   IN CASE Slots(s, task.reader).read # task.read -> s
        [] task.step = "start" -> WebFireProgress(s, task.reader, N("loadstart"), 0, size)
        [] task.step = "progress" -> WebFireProgress(s, task.reader, N("progress"), size, size)
@@ -72984,9 +73191,9 @@ NavigatorStorage_get_storage(s, this) == WebSame(s, this, "storage", "StorageMan
 StorageManager_persisted(s, this, a) == StorageAnswer(s, this, LAMBDA t : [s |-> t, v |-> False])
 StorageManager_persist(s, this, a) == StorageAnswer(s, this, LAMBDA t : [s |-> t, v |-> False])
 StorageManager_estimate(s, this, a) ==
-  LET origin == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebWriteOrigin(WebOriginUrl(t))]).v
+  LET origin == LockOrigin(s, this)
       areas == WebState(s).areas
-      used == WebFold(LAMBDA acc, area : acc + 2 * areas[area].size, 0, StorageList({area \in DOMAIN areas : area.isLocal /\ area.origin = origin}))
+      used == WebFold(LAMBDA acc, area : acc + 2 * areas[area].size, FsUsage(s, <<origin, 0>>), StorageList({area \in DOMAIN areas : area.isLocal /\ area.origin = origin}))
   IN StorageAnswer(s, this, LAMBDA t : WebRecord(t, <<<<SV("usage"), IntV(used)>>, <<SV("quota"), Num(StrToNum(N("10737418240")))>>>>))
 Navigator_get_permissions(s, this) == WebSame(s, this, "permissions", "Permissions", <<>>)
 NetInFlight(s) ==
@@ -73026,6 +73233,262 @@ BeaconPing(s, link, target) ==
 BeaconRun(s, task) ==
   LET got == NetFetch(SetWebState(s, [netDelay |-> 0]), task.plan) IN
   PerfFetch(got.s, [kind |-> "fetchGot", r |-> got.r, size |-> 0, start |-> task.start, url |-> task.plan.urls[1], initiator |-> task.initiator])
+FsDisk(s) == WebState(s).disk
+SetFsDisk(s, disk) == SetWebState(s, [disk |-> disk])
+FsNode(s, id) == FsDisk(s).nodes[id]
+SetFsNode(s, id, node) == SetFsDisk(s, [FsDisk(s) EXCEPT !.nodes[id] = node])
+FsNew(s, isDirectory) ==
+  [isDirectory |-> isDirectory, names |-> <<>>, ids |-> <<>>, bytes |-> <<>>, modified |-> SystemTime(s), version |-> 0, isGone |-> FALSE, lock |-> "open", holders |-> <<>>]
+FsAdd(s, node) == LET disk == FsDisk(s) IN [s |-> SetFsDisk(s, [disk EXCEPT !.nodes = Append(@, node)]), v |-> Len(disk.nodes) + 1]
+FsRoot(s, key) ==
+  LET made == FsAdd(s, FsNew(s, TRUE)) IN IF key \in DOMAIN FsDisk(s).roots THEN s ELSE SetFsDisk(made.s, [FsDisk(made.s) EXCEPT !.roots = (key :> made.v) @@ @])
+FsAt(node, name) == LET at == {i \in DOMAIN node.names : node.names[i] = name} IN IF at = {} THEN 0 ELSE CHOOSE i \in at : TRUE
+FsPut(s, id, name, node) ==
+  LET made == FsAdd(s, node)
+      parent == FsNode(s, id)
+  IN SetFsNode(made.s, id, [parent EXCEPT !.names = Append(@, name), !.ids = Append(@, made.v)])
+FsWalk(s, id, path) ==
+  LET at == FsAt(FsNode(s, id), Head(path)) IN IF path = <<>> THEN id ELSE IF at = 0 THEN 0 ELSE FsWalk(s, FsNode(s, id).ids[at], Tail(path))
+FsLocate(s, handle) ==
+  LET slots == Slots(s, handle)
+      roots == FsDisk(s).roots
+      found == FsWalk(s, roots[slots.key], Tail(slots.path))
+  IN IF slots.key \notin DOMAIN roots THEN 0 ELSE IF found = 0 THEN 0 ELSE IF FsNode(s, found).isDirectory # slots.isDirectory THEN 0 ELSE found
+FsHolders(s, node) == SelectSeq(node.holders, LAMBDA page : ~WebPageAt(s, page).isClosed)
+FsIsLocked(s, id) == FsHolders(s, FsNode(s, id)) # <<>>
+FsTake(s, id, lock) ==
+  LET node == FsNode(s, id)
+      holders == FsHolders(s, node)
+  IN IF holders # <<>> /\ (lock = "exclusive" \/ node.lock = "exclusive") THEN Empty ELSE SetFsNode(s, id, [node EXCEPT !.lock = lock, !.holders = Append(holders, s.realmId)])
+FsRelease(s, id) ==
+  LET node == FsNode(s, id)
+      at == CHOOSE i \in DOMAIN node.holders : node.holders[i] = s.realmId
+      rest == SubSeq(node.holders, 1, at - 1) \o SubSeq(node.holders, at + 1, Len(node.holders))
+  IN SetFsNode(s, id, [node EXCEPT !.holders = rest])
+FsSave(s, id, bytes) == SetFsNode(s, id, [FsNode(s, id) EXCEPT !.bytes = bytes, !.modified = SystemTime(s), !.version = @ + 1])
+FsBelow(s, id) == <<id>> \o ConcatMap(FsNode(s, id).ids, LAMBDA inner : FsBelow(s, inner))
+FsErase(s, id) == SetFsNode(s, id, [FsNode(s, id) EXCEPT !.isGone = TRUE, !.names = <<>>, !.ids = <<>>, !.bytes = <<>>])
+FsUsage(s, key) ==
+  LET Size(id) == LET node == FsNode(s, id) IN Len(node.bytes) + WebFold(LAMBDA sum, name : sum + 146 + 2 * Len(name), 0, node.names)
+      roots == FsDisk(s).roots
+  IN CacheUsage(s, key) + IdbUsage(s, key) + (IF key \notin DOMAIN roots THEN 0 ELSE WebFold(LAMBDA sum, id : sum + Size(id), 0, FsBelow(s, roots[key])))
+FsHasRoom(s, key, size, from) ==
+  LET bucket == IF key[2] = 0 THEN Absent ELSE WebState(s).buckets[key[2]]
+      quota == IF bucket = Absent THEN FsQuota ELSE IF bucket.quota = Absent THEN FsQuota ELSE MathMin2(bucket.quota, FsQuota)
+  IN IF NumLess(NumAdd(size, NumFromInt(FsUsage(s, key) - from)), quota) THEN IF NumLess(NumFromInt(FsMost), size) THEN WebStopWhere("a file over 64 MB") ELSE TRUE ELSE FALSE
+FsWritten(old, at, bytes) ==
+  LET end == at + Len(bytes) IN
+  IF at >= Len(old) THEN old \o RepeatUnits(<<0>>, at - Len(old)) \o bytes ELSE SubSeq(old, 1, at) \o bytes \o SubSeq(old, end + 1, Len(old))
+FsResized(old, size) == IF size > Len(old) THEN old \o RepeatUnits(<<0>>, size - Len(old)) ELSE SubSeq(old, 1, size)
+FsHandle(s, key, path, isDirectory) == WebAlloc(s, IF isDirectory THEN "FileSystemDirectoryHandle" ELSE "FileSystemFileHandle", [key |-> key, path |-> path, isDirectory |-> isDirectory])
+FsAsk(s, this, task) ==
+  WebInPage(s, WebHomeOf(s, this), LAMBDA t :
+    LET promise == StreamNewPromise(t) IN Ok(WebAddTimer(promise.s, NumFromInt(0), task @@ [kind |-> "fs", this |-> this, promise |-> promise.v]).s, promise.v))
+FsRunTask(s, task) ==
+  LET r == FsDo(s, task) IN
+  IF IsAbrupt(r) THEN StreamReject(r.s, task.promise, r.c.value) ELSE IF task.step = "next" THEN FulfillPromise(r.s, task.promise, Val(r)) ELSE StreamResolve(r.s, task.promise, Val(r))
+FsIsSame(s, one, other) == LET from == Slots(s, one) to == Slots(s, other) IN from.isDirectory = to.isDirectory /\ from.key = to.key /\ from.path = to.path
+FsIsName(name) == name \notin {<<>>, <<46>>, <<46, 46>>} /\ WebHasNone(name, {47})
+FsDo(s, task) ==
+  LET this == task.this
+      slots == Slots(s, this)
+      Child(state, name, isDirectory) == LET made == FsHandle(state, slots.key, Append(slots.path, name), isDirectory) IN Ok(made.s, made.v)
+      id == FsLocate(s, this)
+      node == FsNode(s, id)
+      file == WebAlloc(s, "File", [bytes |-> node.bytes, mime |-> <<>>, name |-> Str(slots.path[Len(slots.path)]), modified |-> Num(node.modified), disk |-> <<id, node.version>>])
+      lock == FsTake(s, id, IF task.step = "stream" THEN "shared" ELSE "exclusive")
+      stream == FsStream(lock, id, slots.key, IF task.step = "stream" /\ task.isKept THEN node.bytes ELSE <<>>)
+      access == WebAlloc(lock, "FileSystemSyncAccessHandle", [file |-> id, key |-> slots.key, at |-> 0, isOpen |-> TRUE])
+      name == task.name
+      at == FsAt(node, name)
+      child == node.ids[at]
+      below == FsBelow(s, child)
+      cut == SetFsNode(s, id, [node EXCEPT !.names = SubSeq(@, 1, at - 1) \o SubSeq(@, at + 1, Len(@)), !.ids = SubSeq(@, 1, at - 1) \o SubSeq(@, at + 1, Len(@))])
+      base == Slots(s, task.from).path
+      isInside == Slots(s, task.from).key = slots.key /\ Len(base) <= Len(slots.path) /\ SubSeq(slots.path, 1, IntegerMin(Len(base), Len(slots.path))) = base
+      rest == CreateArrayFromList(s, [i \in 1..(Len(slots.path) - Len(base)) |-> Str(slots.path[Len(base) + i])])
+  IN CASE task.step = "same" -> Ok(s, Bool(FsIsSame(s, this, task.other)))
+       [] task.step = "resolve" -> IF isInside THEN rest ELSE Ok(s, Null)
+       [] task.step = "write" -> FsWriteChunk(s, this, task.chunk)
+       [] task.step = "close" -> Ok(FsRelease(FsSave(s, slots.file, slots.buffer), slots.file), Undefined)
+       [] task.step \in {"get", "remove"} /\ ~FsIsName(name) -> ThrowTypeError(s)
+       [] id = 0 -> WebThrow(s, "NotFoundError")
+       [] task.step = "file" -> Ok(file.s, file.v)
+       [] task.step \in {"stream", "access"} /\ lock = Empty -> WebThrow(s, "NoModificationAllowedError")
+       [] task.step = "stream" -> Ok(stream.s, stream.v)
+       [] task.step = "access" -> Ok(access.s, access.v)
+       [] task.step = "next" -> FsNext(s, task.state, node)
+       [] task.step = "get" /\ at # 0 -> IF FsNode(s, child).isDirectory # task.isDirectory THEN WebThrow(s, "TypeMismatchError") ELSE Child(s, name, task.isDirectory)
+       [] at = 0 -> IF task.step = "remove" \/ ~task.isMade THEN WebThrow(s, "NotFoundError") ELSE Child(FsPut(s, id, name, FsNew(s, task.isDirectory)), name, task.isDirectory)
+       [] FsNode(s, child).names # <<>> /\ ~task.isDeep -> WebThrow(s, "InvalidModificationError")
+       \* The standard leaves the errors of the file system open. Browsers refuse to remove a locked file with this one.
+       [] \E i \in DOMAIN below : FsIsLocked(s, below[i]) -> WebThrow(s, "NoModificationAllowedError")
+       [] OTHER -> Ok(WebFold(FsErase, cut, below), Undefined)
+FileSystemHandle_get_kind(s, this) == Ok(s, IF Slots(s, this).isDirectory THEN SV("directory") ELSE SV("file"))
+FileSystemHandle_get_name(s, this) == LET path == Slots(s, this).path IN Ok(s, Str(path[Len(path)]))
+FileSystemHandle_isSameEntry(s, this, a) == FsAsk(s, this, [step |-> "same", other |-> a[1]])
+FileSystemFileHandle_getFile(s, this, a) == FsAsk(s, this, [step |-> "file"])
+FileSystemFileHandle_createWritable(s, this, a) == FsAsk(s, this, [step |-> "stream", isKept |-> a[1]["keepExistingData"] = True])
+FileSystemFileHandle_createSyncAccessHandle(s, this, a) == FsAsk(s, this, [step |-> "access"])
+FileSystemDirectoryHandle_getFileHandle(s, this, a) == FsAsk(s, this, [step |-> "get", name |-> a[1].value, isDirectory |-> FALSE, isMade |-> a[2]["create"] = True])
+FileSystemDirectoryHandle_getDirectoryHandle(s, this, a) == FsAsk(s, this, [step |-> "get", name |-> a[1].value, isDirectory |-> TRUE, isMade |-> a[2]["create"] = True])
+FileSystemDirectoryHandle_removeEntry(s, this, a) == FsAsk(s, this, [step |-> "remove", name |-> a[1].value, isDeep |-> a[2]["recursive"] = True])
+FileSystemDirectoryHandle_resolve(s, this, a) == FsAsk(s, a[1], [step |-> "resolve", from |-> this])
+FileSystemDirectoryHandle_iterate(s, this, as) == LET made == StreamCell(s, [handle |-> this, as |-> as, past |-> {}]) IN Ok(made.s, made.v)
+FsNext(s, state, node) ==
+  LET slots == Slots(s, state)
+      left == {i \in DOMAIN node.names : node.names[i] \notin slots.past}
+      at == CHOOSE i \in left : \A j \in left : i <= j
+      name == node.names[at]
+      from == Slots(s, slots.handle)
+      s1 == SetSlots(s, state, [past |-> slots.past \cup {name}])
+      child == FsHandle(s1, from.key, Append(from.path, name), FsNode(s, node.ids[at]).isDirectory)
+      pair == CreateArrayFromList(child.s, <<Str(name), child.v>>)
+  IN IF left = {} THEN Ok(s, Empty) ELSE IF slots.as = "keys" THEN Ok(s1, [item |-> Str(name)]) ELSE IF slots.as = "values" THEN Ok(child.s, [item |-> child.v]) ELSE Ok(pair.s, [item |-> Val(pair)])
+FsNextOf(s, state) == LET r == FsAsk(s, Slots(s, state).handle, [step |-> "next", state |-> state]) IN [s |-> r.s, v |-> Val(r)]
+FsFault(s, blob) ==
+  LET disk == WebSlotOr(s, blob, "disk", Absent)
+      node == FsNode(s, disk[1])
+  IN CASE disk = Absent -> "none" [] node.isGone -> "NotFoundError" [] node.version # disk[2] -> "NotReadableError" [] OTHER -> "none"
+FsStream(s, file, key, buffer) ==
+  LET stream == WebAlloc(s, "FileSystemWritableFileStream", WritableStart @@ [file |-> file, key |-> key, buffer |-> buffer, seek |-> PosZero])
+      Run(op) == [kind |-> "fs", op |-> op, stream |-> stream.v]
+  IN WritableWith(stream, StreamNone, Run("write"), Run("close"), Run("abort"), OneNum, Absent)
+FsRun(s, algorithm, args) ==
+  LET stream == algorithm.stream
+      asked == FsAsk(s, stream, IF algorithm.op = "write" THEN [step |-> "write", chunk |-> args[1]] ELSE [step |-> "close"])
+  IN IF algorithm.op = "abort" THEN StreamResolved(FsRelease(s, Slots(s, stream).file), Undefined) ELSE [s |-> asked.s, v |-> Val(asked)]
+FsIsPlain(v) == DOMAIN v \cap {"value", "id"} # {}
+FsConverted(s, v) ==
+  LET isBytes == WebIsSource(s, v) \/ WebIs(s, v, "Blob")
+      r == IF v \in {Undefined, Null} \/ IsObject(v) THEN WebConvert(s, v, [k |-> "dictionary", name |-> "WriteParams"]) ELSE WebConvert(s, v, [k |-> "USVString"])
+  IN IF v.type = "converted" THEN Ok(s, v.params) ELSE IF isBytes THEN Ok(s, FsPlain(v)) ELSE IF IsAbrupt(r) \/ v \in {Undefined, Null} \/ IsObject(v) THEN r ELSE Ok(r.s, FsPlain(Val(r)))
+FsPlain(v) == [type |-> SV("write"), data |-> v]
+FsWriteChunk(s, stream, chunk) ==
+  LET input == FsConverted(s, chunk)
+      r == IF IsAbrupt(input) THEN input ELSE FsWrite(input.s, stream, Val(input))
+  \* A failed write leaves the stream errored for good. The standard doesn't release the lock then, but its tests expect it.
+  IN IF IsAbrupt(r) THEN [r EXCEPT !.s = FsRelease(r.s, Slots(s, stream).file)] ELSE r
+FsWrite(s, stream, params) ==
+  LET slots == Slots(s, stream)
+      Given(name) == IF name \in DOMAIN params THEN params[name] ELSE Null
+      command == params["type"].value
+      data == Given("data")
+      fault == IF WebIs(s, data, "Blob") THEN FsFault(s, data) ELSE "none"
+      bytes == IF data.type = "string" THEN WebUtf8Encode(data.value) ELSE IF WebIs(s, data, "Blob") THEN Slots(s, data).bytes ELSE WebSourceBytes(s, data)
+      position == Given("position")
+      size == Given("size")
+      at == IF position = Null THEN slots.seek ELSE position.value
+      end == NumAdd(at, NumFromInt(Len(bytes)))
+      Change(buffer, seek) == Ok(SetSlots(s, stream, [buffer |-> buffer, seek |-> seek]), Undefined)
+      old == Len(slots.buffer)
+      Fits(to) == ~NumLess(NumFromInt(old), to) \/ FsHasRoom(s, slots.key, to, 0)
+  IN CASE command = N("write") -> IF data = Null THEN ThrowTypeError(s) ELSE IF fault # "none" THEN WebThrow(s, fault) ELSE IF ~Fits(end) THEN WebThrowQuota(s, Null, Null)
+                                  ELSE Change(FsWritten(slots.buffer, NumToInt(at), bytes), end)
+       [] command = N("seek") -> IF position = Null THEN ThrowTypeError(s) ELSE Change(slots.buffer, position.value)
+       [] OTHER -> IF size = Null THEN ThrowTypeError(s) ELSE IF ~Fits(size.value) THEN WebThrowQuota(s, Null, Null)
+                   ELSE Change(FsResized(slots.buffer, NumToInt(size.value)), MathMin2(slots.seek, size.value))
+FsSend(s, this, params) ==
+  LET writer == WriterAcquire(s, this)
+      r == WriterWrite(writer.s, Val(writer), [type |-> "converted", params |-> params])
+  IN IF IsAbrupt(writer) THEN writer ELSE Ok(WriterRelease(r.s, Val(writer)), r.v)
+FileSystemWritableFileStream_write(s, this, a) == FsSend(s, this, IF FsIsPlain(a[1]) THEN FsPlain(a[1]) ELSE a[1])
+FileSystemWritableFileStream_seek(s, this, a) == FsSend(s, this, [type |-> SV("seek"), position |-> a[1]])
+FileSystemWritableFileStream_truncate(s, this, a) == FsSend(s, this, [type |-> SV("truncate"), size |-> a[1]])
+FsStart(slots, options) == IF "at" \in DOMAIN options THEN options["at"].value ELSE NumFromInt(slots.at)
+FileSystemSyncAccessHandle_read(s, this, a) ==
+  FsAccess(s, this, LAMBDA slots, bytes :
+    LET target == a[1]
+        isBuffer == O(s, target).class = "arrayBuffer"
+        view == StreamViewOf(s, target)
+        room == IF ~isBuffer THEN view.length ELSE IF IsDetachedBuffer(s, target) THEN 0 ELSE ArrayBufferByteLength(s, target)
+        start == FsStart(slots, a[2])
+        from == NumToInt(start)
+        count == IntegerMin(room, Len(bytes) - from)
+        s1 == IF count = 0 THEN s ELSE SetBufferBytes(s, IF isBuffer THEN target ELSE view.buffer, IF isBuffer THEN 0 ELSE view.offset, SubSeq(bytes, from + 1, from + count))
+    IN IF NumLess(NumFromInt(Len(bytes)), start) THEN Ok(SetSlots(s, this, [at |-> Len(bytes)]), IntV(0)) ELSE Ok(SetSlots(s1, this, [at |-> from + count]), IntV(count)))
+FsIsOver(s, slots, old, size) == IF NumLess(NumFromInt(old), size) THEN ~FsHasRoom(s, slots.key, size, old) ELSE FALSE
+FileSystemSyncAccessHandle_write(s, this, a) ==
+  FsAccess(s, this, LAMBDA slots, bytes :
+    LET given == WebSourceBytes(s, a[1])
+        start == FsStart(slots, a[2])
+        from == NumToInt(start)
+        end == NumAdd(start, NumFromInt(Len(given)))
+    IN IF FsIsOver(s, slots, Len(bytes), end) THEN WebThrowQuota(s, Null, Null)
+       ELSE Ok(SetSlots(FsSave(s, slots.file, FsWritten(bytes, from, given)), this, [at |-> from + Len(given)]), IntV(Len(given))))
+FileSystemSyncAccessHandle_truncate(s, this, a) ==
+  FsAccess(s, this, LAMBDA slots, bytes :
+    LET size == NumToInt(a[1].value)
+    IN IF FsIsOver(s, slots, Len(bytes), a[1].value) THEN WebThrowQuota(s, Null, Null)
+       ELSE Ok(SetSlots(FsSave(s, slots.file, FsResized(bytes, size)), this, [at |-> IntegerMin(slots.at, size)]), Undefined))
+FileSystemSyncAccessHandle_getSize(s, this, a) == FsAccess(s, this, LAMBDA slots, bytes : Ok(s, IntV(Len(bytes))))
+FileSystemSyncAccessHandle_flush(s, this, a) == FsAccess(s, this, LAMBDA slots, bytes : Ok(s, Undefined))
+FileSystemSyncAccessHandle_close(s, this, a) ==
+  LET slots == Slots(s, this) IN Ok(IF slots.isOpen THEN FsRelease(SetSlots(s, this, [isOpen |-> FALSE]), slots.file) ELSE s, Undefined)
+FsOpen(s, this, bucket) ==
+  LET key == <<LockOrigin(s, this), bucket>>
+      made == WebInPage(FsRoot(s, key), WebHomeOf(s, this), LAMBDA t : FsHandle(t, key, <<<<>>>>, TRUE))
+      done == StreamResolved(made.s, made.v)
+  IN IF key[1] = <<>> THEN WebThrow(s, "SecurityError") ELSE Ok(done.s, done.v)
+StorageManager_getDirectory(s, this, a) == FsOpen(s, this, 0)
+NavigatorStorageBuckets_get_storageBuckets(s, this) == WebSame(s, this, "storageBuckets", "StorageBucketManager", <<>>)
+BucketIsName(name) == Len(name) \in 1..64 /\ name[1] \notin {45, 95} /\ \A i \in DOMAIN name : name[i] \in 97..122 \cup 48..57 \cup {45, 95}
+BucketShelf(s, origin) == LET shelves == WebState(s).shelves IN IF origin \in DOMAIN shelves THEN shelves[origin] ELSE <<>>
+BucketIsOver(s, id) == LET bucket == WebState(s).buckets[id] IN IF bucket.expires = Null THEN FALSE ELSE NumLess(bucket.expires.value, SystemTime(s))
+BucketDrop(s, origin, id) ==
+  LET key == <<origin, id>>
+      disk == FsDisk(s)
+      s1 == SetWebState(s, [shelves |-> (origin :> SelectSeq(BucketShelf(s, origin), LAMBDA x : x # id)) @@ WebState(s).shelves, buckets |-> [WebState(s).buckets EXCEPT ![id].isRemoved = TRUE]])
+      emptied == SetCacheNames(s1, key, <<>>)
+      erased == WebFold(FsErase, emptied, FsBelow(s, disk.roots[key]))
+  IN IF key \notin DOMAIN disk.roots THEN emptied ELSE SetFsDisk(erased, [FsDisk(erased) EXCEPT !.roots = [x \in DOMAIN @ \ {key} |-> @[x]]])
+BucketTidy(s, origin) == WebFold(LAMBDA t, id : IF BucketIsOver(t, id) THEN BucketDrop(t, origin, id) ELSE t, s, BucketShelf(s, origin))
+BucketNamed(s, origin, name) == SelectSeq(BucketShelf(s, origin), LAMBDA id : WebState(s).buckets[id].name = name)
+BucketAsk(s, this, task) ==
+  LET origin == LockOrigin(s, this) IN
+  IF origin = <<>> \/ WebPageAt(s, WebHomeOf(s, this)).isClosed THEN WebInPage(s, WebHomeOf(s, this), LAMBDA t : WebPromise(ThrowTypeError(t)))
+  ELSE FsAsk(s, this, [kind |-> "bucket", origin |-> origin] @@ task)
+StorageBucketManager_open(s, this, a) ==
+  IF BucketIsName(a[1].value) THEN BucketAsk(s, this, [step |-> "open", name |-> a[1].value, options |-> a[2]]) ELSE ThrowTypeError(s)
+StorageBucketManager_keys(s, this, a) == BucketAsk(s, this, [step |-> "keys"])
+StorageBucketManager_delete(s, this, a) == IF BucketIsName(a[1].value) THEN BucketAsk(s, this, [step |-> "delete", name |-> a[1].value]) ELSE WebThrow(s, "InvalidCharacterError")
+BucketRunTask(s, task) ==
+  LET r == BucketDo(s, task) IN IF IsAbrupt(r) THEN StreamReject(r.s, task.promise, r.c.value) ELSE StreamResolve(r.s, task.promise, Val(r))
+BucketDo(from, task) ==
+  LET s == IF task.step \in {"open", "keys"} THEN BucketTidy(from, task.origin) ELSE from
+      buckets == WebState(s).buckets
+      Option(name, default) == IF name \in DOMAIN task.options THEN task.options[name] ELSE default
+      quota == Option("quota", Absent)
+      expires == Option("expires", Null)
+      known == BucketNamed(s, task.origin, task.name)
+      id == IF known = <<>> THEN Len(buckets) + 1 ELSE known[1]
+      new == [name |-> task.name, origin |-> task.origin, isRemoved |-> FALSE, quota |-> IF quota = Absent THEN Absent ELSE quota.value, expires |-> Null]
+      s1 == IF known # <<>> THEN s ELSE SetWebState(s, [buckets |-> Append(buckets, new), shelves |-> (task.origin :> Append(BucketShelf(s, task.origin), id)) @@ WebState(s).shelves])
+      made == WebAlloc(SetWebState(s1, [buckets |-> [WebState(s1).buckets EXCEPT ![id].expires = expires]]), "StorageBucket", [bucket |-> id])
+      isLate == IF expires = Null THEN FALSE ELSE NumLess(expires.value, SystemTime(s))
+      isNothing == IF quota = Absent THEN FALSE ELSE NumIsZero(quota.value)
+      shelf == BucketShelf(s, task.origin)
+      own == Slots(s, task.this).bucket
+      bucket == buckets[own]
+      usage == Num(NumFromInt(FsUsage(s, <<bucket.origin, own>>)))
+      estimate == WebRecord(s, <<<<SV("usage"), usage>>, <<SV("quota"), Num(IF bucket.quota = Absent THEN FsQuota ELSE MathMin2(bucket.quota, FsQuota))>>>>)
+  IN CASE task.step = "open" -> IF isLate \/ isNothing THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
+       [] task.step = "keys" -> CreateArrayFromList(s, [i \in DOMAIN shelf |-> Str(buckets[shelf[i]].name)])
+       [] task.step = "delete" -> Ok(IF known = <<>> THEN s ELSE BucketDrop(s, task.origin, id), Undefined)
+       [] bucket.isRemoved -> WebThrow(s, "InvalidStateError")
+       [] task.step = "persisted" -> Ok(s, False)
+       [] task.step = "estimate" -> Ok(estimate.s, estimate.v)
+       [] task.step = "expire" -> Ok(SetWebState(s, [buckets |-> [buckets EXCEPT ![own].expires = task.expires]]), Undefined)
+       [] task.step = "expires" -> Ok(s, bucket.expires)
+StorageBucket_get_name(s, this) == Ok(s, Str(WebState(s).buckets[Slots(s, this).bucket].name))
+StorageBucket_persist(s, this, a) == BucketAsk(s, this, [step |-> "persisted"])
+StorageBucket_persisted(s, this, a) == BucketAsk(s, this, [step |-> "persisted"])
+StorageBucket_estimate(s, this, a) == BucketAsk(s, this, [step |-> "estimate"])
+StorageBucket_setExpires(s, this, a) == BucketAsk(s, this, [step |-> "expire", expires |-> a[1]])
+StorageBucket_expires(s, this, a) == BucketAsk(s, this, [step |-> "expires"])
+StorageBucket_get_indexedDB(s, this) == WebSame(s, this, "indexedDB", "IDBFactory", [bucket |-> Slots(s, this).bucket])
+StorageBucket_getDirectory(s, this, a) ==
+  LET id == Slots(s, this).bucket IN IF WebState(s).buckets[id].isRemoved THEN WebThrow(s, "InvalidStateError") ELSE FsOpen(s, this, id)
 NavOpaque(id) == [WebNoUrl EXCEPT !.scheme = N("opaque"), !.path = <<IntUnits(id)>>]
 NavSameOrigin(one, other) == IF WebUrlOrigin(one) = <<>> THEN one = other ELSE WebUrlOrigin(one) = WebUrlOrigin(other)
 NavOriginAt(s, id) == IF id = s.realmId THEN WebOriginUrl(s) ELSE WebOriginUrl(EnterRealm(s, id))
@@ -73573,6 +74036,153 @@ NavForeign(s, m, this, args) ==
             ELSE IF Val(own) = Absent THEN Ok(s, True) ELSE IF Val(own).configurable = False THEN Ok(s, False) ELSE Ok(SetO(s, this, DropProp(O(s, this), args[1])), True)
        [] m = "keys" -> Ok(s, (IF isWindow THEN indices ELSE <<>>) \o (IF isNear THEN OwnKeysOf(O(s, this)) ELSE opened))
        [] OTHER -> Ok(s, IF isNear THEN O(s, this).proto ELSE Null)
+CacheNames(s, key) == LET names == WebState(s).cacheNames IN IF key \in DOMAIN names THEN names[key] ELSE <<>>
+SetCacheNames(s, key, names) == SetWebState(s, [cacheNames |-> (key :> names) @@ WebState(s).cacheNames])
+CacheKey(s, this) == <<LockOrigin(s, this), Slots(s, this).bucket>>
+CacheUsage(s, key) ==
+  LET Size(item) == Len(item.bytes) + Len(WebWriteUrl(item.request.url))
+      Whole(list) == WebFold(LAMBDA sum, item : sum + (IF item.bytes = Absent THEN 0 ELSE Size(item)), 0, list)
+  IN WebFold(LAMBDA sum, named : sum + Whole(WebState(s).cacheLists[named[2]]), 0, CacheNames(s, key))
+CacheHeaders(s, v) == FetchList(s, Slots(s, v).headers)
+CacheRequest(s, v) == IF IsObject(v) THEN Ok(s, v) ELSE FetchStart(s, <<v, <<>>>>)
+CacheVaries(list) ==
+  LET vary == FetchGet(list, N("vary"))
+      parts == WebSplitOn(vary, 44)
+  IN IF vary = Absent THEN <<>> ELSE [i \in DOMAIN parts |-> WebLower(WebStrip(parts[i]))]
+CacheMatches(url, headers, item, options) ==
+  LET Address(x) == WebWriteUrlWithout(IF options.isAnySearch THEN [x EXCEPT !.query = Empty] ELSE x)
+      varies == CacheVaries(item.answer)
+  IN /\ Address(url) = Address(item.request.url)
+     /\ (options.isAnyVary \/ \A i \in DOMAIN varies : varies[i] # <<42>> /\ FetchGet(headers, varies[i]) = FetchGet(item.list, varies[i]))
+CacheOptions(given) == [isAnySearch |-> given["ignoreSearch"] = True, isAnyVary |-> given["ignoreVary"] = True]
+CacheQuery(s, list, request, options) ==
+  LET url == Slots(s, request).url
+      headers == CacheHeaders(s, request)
+  IN SelectSeq(list, LAMBDA item : CacheMatches(url, headers, item, options))
+CacheAnswer(s, item) ==
+  LET stream == ReadableOfBytes(s, item.bytes)
+      body == IF item.bytes = Absent THEN Null ELSE [stream |-> stream.v, source |-> Absent]
+  IN FetchNewResponse(IF item.bytes = Absent THEN s ELSE stream.s, [body |-> body] @@ item.response, item.answer, "immutable")
+CacheAsked(s, item) ==
+  LET signal == AbortSignal_any(s, Undefined, <<<<>>>>)
+      headers == FetchNewHeaders(signal.s, item.list, "immutable")
+      made == WebAlloc(headers.s, "Request", [body |-> Null, signal |-> Val(signal), headers |-> headers.v] @@ item.request)
+  IN Ok(made.s, made.v)
+CacheAsk(s, this, task) == FsAsk(s, this, [kind |-> "cache"] @@ task)
+CacheRunTask(s, task) ==
+  LET r == IF task.step = "commit" THEN CacheCommit(s, task) ELSE CacheDo(s, task) IN
+  IF IsAbrupt(r) THEN StreamReject(r.s, task.promise, r.c.value) ELSE StreamResolve(r.s, task.promise, Val(r))
+CacheDo(s, task) ==
+  LET slots == Slots(s, task.this)
+      lists == WebState(s).cacheLists
+      Find(at) == IF task.request = Absent THEN lists[at] ELSE CacheQuery(s, lists[at], task.request, task.options)
+      found == Find(slots.list)
+      key == CacheKey(s, task.this)
+      names == CacheNames(s, key)
+      known == SelectSeq(names, LAMBDA named : named[1] = task.name)
+      s1 == SetWebState(s, [cacheLists |-> Append(lists, <<>>)])
+      opened == WebAlloc(IF known = <<>> THEN SetCacheNames(s1, key, Append(names, <<task.name, Len(lists) + 1>>)) ELSE s, "Cache", [list |-> IF known = <<>> THEN Len(lists) + 1 ELSE known[1][2]])
+      searched == SelectSeq(names, LAMBDA named : (task.name = Absent \/ named[1] = task.name) /\ Find(named[2]) # <<>>)
+  IN CASE task.step = "match" -> IF found = <<>> THEN Ok(s, Undefined) ELSE CacheAnswer(s, found[1])
+       [] task.step = "matchAll" -> CacheFrozen(s, found, CacheAnswer)
+       [] task.step = "keys" -> CacheFrozen(s, found, CacheAsked)
+       [] task.step = "delete" -> Ok(SetWebState(s, [cacheLists |-> [lists EXCEPT ![slots.list] = SelectSeq(@, LAMBDA item : ~\E i \in DOMAIN found : found[i].id = item.id)]]), Bool(found # <<>>))
+       [] slots.bucket # 0 /\ (IF slots.bucket = 0 THEN FALSE ELSE WebState(s).buckets[slots.bucket].isRemoved) -> WebThrow(s, "UnknownError")
+       [] task.step = "search" -> IF searched = <<>> THEN Ok(s, Undefined) ELSE CacheAnswer(s, Find(searched[1][2])[1])
+       [] task.step = "has" -> Ok(s, Bool(known # <<>>))
+       [] task.step = "open" -> Ok(opened.s, opened.v)
+       [] task.step = "names" -> CreateArrayFromList(s, [i \in DOMAIN names |-> Str(names[i][1])])
+       [] task.step = "drop" -> Ok(SetCacheNames(s, key, SelectSeq(names, LAMBDA named : named[1] # task.name)), Bool(known # <<>>))
+CacheCommit(s, task) ==
+  LET at == Slots(s, task.this).list
+      Matches(item, list) == SelectSeq(list, LAMBDA one : CacheMatches(item.request.url, item.list, one, CacheExact))
+      Put(acc, item) ==
+        LET gone == Matches(item, acc.list)
+            id == WebNextId(acc.s)
+        IN IF acc.isBad \/ Matches(item, acc.added) # <<>> THEN [acc EXCEPT !.isBad = TRUE]
+           ELSE [s |-> id.s, isBad |-> FALSE, added |-> Append(acc.added, item),
+                 list |-> Append(SelectSeq(acc.list, LAMBDA one : ~\E i \in DOMAIN gone : gone[i].id = one.id), item @@ [id |-> id.v])]
+      r == WebFold(Put, [s |-> s, isBad |-> FALSE, added |-> <<>>, list |-> WebState(s).cacheLists[at]], task.items)
+      s1 == SetWebState(r.s, [cacheLists |-> [WebState(s).cacheLists EXCEPT ![at] = r.list]])
+      owners == {key \in DOMAIN WebState(s).cacheNames : \E i \in DOMAIN CacheNames(s, key) : CacheNames(s, key)[i][2] = at}
+  IN IF r.isBad THEN WebThrow(s, "InvalidStateError") ELSE IF \E key \in owners : ~FsHasRoom(s1, key, PosZero, 0) THEN WebThrowQuota(s, Null, Null) ELSE Ok(s1, Undefined)
+CacheFind(s, this, step, request, given) ==
+  LET made == CacheRequest(s, request)
+      isOther == IF IsAbrupt(made) THEN FALSE ELSE Slots(made.s, Val(made)).method # N("GET") /\ given["ignoreMethod"] = False
+      none == StreamResolved(s, IF step = "match" THEN Undefined ELSE False)
+      empty == CacheFrozen(s, <<>>, CacheAnswer)
+      nothing == StreamResolved(empty.s, Val(empty))
+  IN IF request = Absent THEN CacheAsk(s, this, [step |-> step, request |-> Absent]) ELSE IF IsAbrupt(made) THEN made
+     ELSE IF ~isOther THEN CacheAsk(made.s, this, [step |-> step, request |-> Val(made), options |-> CacheOptions(given)])
+     ELSE IF step \in {"match", "delete"} THEN Ok(none.s, none.v) ELSE Ok(nothing.s, nothing.v)
+Cache_match(s, this, a) == CacheFind(s, this, "match", a[1], a[2])
+Cache_matchAll(s, this, a) == CacheFind(s, this, "matchAll", a[1], a[2])
+Cache_delete(s, this, a) == CacheFind(s, this, "delete", a[1], a[2])
+Cache_keys(s, this, a) == CacheFind(s, this, "keys", a[1], a[2])
+CacheCell(s, this, count) ==
+  LET promise == StreamNewPromise(s)
+      cell == StreamCell(promise.s, [this |-> this, promise |-> promise.v, left |-> count, items |-> [i \in 1..count |-> Absent] \o <<>>])
+  IN [s |-> IF count = 0 THEN CacheStore(cell.s, cell.v) ELSE cell.s, v |-> cell.v, promise |-> promise.v]
+CacheStore(s, cell) ==
+  LET slots == Slots(s, cell) IN
+  IF slots.left > 0 THEN s ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "cache", step |-> "commit", this |-> slots.this, promise |-> slots.promise, items |-> slots.items]).s
+CacheKeep(s, data, bytes) ==
+  LET slots == Slots(s, data.cell)
+      request == Slots(s, data.request)
+      response == Slots(s, data.response)
+      item == [request |-> [name \in CacheRequestSlots |-> request[name]], response |-> [name \in CacheResponseSlots |-> response[name]],
+               list |-> CacheHeaders(s, data.request), answer |-> CacheHeaders(s, data.response), bytes |-> bytes]
+  IN CacheStore(SetSlots(s, data.cell, [left |-> slots.left - 1, items |-> [slots.items EXCEPT ![data.at] = item]]), data.cell)
+CacheRead(s, data) ==
+  LET body == FetchBody(s, data.response)
+      reader == ReaderAcquire(s, body.stream, "ReadableStreamDefaultReader")
+      all == StreamReadAll(reader.s, Val(reader))
+  IN IF body = Null THEN CacheKeep(s, data, Absent) ELSE StreamUpon(all.s, all.v, "cacheBody", "cacheFailed", data)
+CacheIsVague(s, response) == LET varies == CacheVaries(CacheHeaders(s, response)) IN \E i \in DOMAIN varies : varies[i] = <<42>>
+CacheStep(s, m, data, args) ==
+  LET v == args[1]
+      status == Slots(s, v).status
+      e == StreamTypeError(s)
+      promise == Slots(s, data.cell).promise
+  IN CASE m = "cacheBody" -> Ok(CacheKeep(s, data, v.item), Undefined)
+       [] m = "cacheFailed" -> Ok(StreamReject(s, promise, v), Undefined)
+       [] m = "cacheGot" -> Ok(IF status \notin 200..299 \/ status = 206 \/ CacheIsVague(s, v) THEN StreamReject(e.s, promise, e.v) ELSE CacheRead(s, data @@ [response |-> v]), Undefined)
+CacheIsFit(s, request) == NetIsHttp(Slots(s, request).url) /\ Slots(s, request).method = N("GET")
+Cache_put(s, this, a) ==
+  LET request == CacheRequest(s, a[1])
+      cell == CacheCell(request.s, this, 1)
+  IN IF IsAbrupt(request) THEN request
+     ELSE IF ~CacheIsFit(request.s, Val(request)) \/ Slots(s, a[2]).status = 206 \/ CacheIsVague(s, a[2]) \/ FetchIsUnusable(s, a[2]) THEN ThrowTypeError(request.s)
+     ELSE Ok(CacheRead(cell.s, [cell |-> cell.v, at |-> 1, request |-> Val(request), response |-> a[2]]), cell.promise)
+Cache_add(s, this, a) == CacheAddAll(s, this, <<a[1]>>)
+Cache_addAll(s, this, a) == CacheAddAll(s, this, a[1])
+CacheAddAll(s, this, given) ==
+  LET Make(acc, v) == IF IsAbrupt(acc) THEN acc ELSE LET r == FetchStart(acc.s, <<v, <<>>>>) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Append(Val(acc), Val(r)))
+      made == WebFold(Make, Ok(s, <<>>), given)
+      requests == Val(made)
+      cell == CacheCell(made.s, this, Len(requests))
+      Send(state, i) ==
+        LET sent == Window_fetch(state, Intrinsic(state, "GlobalObject"), <<requests[i], <<>>>>)
+        IN StreamUpon(sent.s, Val(sent), "cacheGot", "cacheFailed", [cell |-> cell.v, at |-> i, request |-> requests[i]])
+  IN IF \E i \in DOMAIN given : IsObject(given[i]) /\ (IF IsObject(given[i]) THEN ~CacheIsFit(s, given[i]) ELSE FALSE) THEN ThrowTypeError(s)
+     ELSE IF IsAbrupt(made) THEN made ELSE IF \E i \in DOMAIN requests : ~NetIsHttp(Slots(made.s, requests[i]).url) THEN ThrowTypeError(made.s)
+     ELSE Ok(WebFold(Send, cell.s, [i \in DOMAIN requests |-> i]), cell.promise)
+WindowOrWorkerGlobalScope_get_caches(s, this) == WebSame(s, this, "caches", "CacheStorage", [bucket |-> 0])
+StorageBucket_get_caches(s, this) == WebSame(s, this, "caches", "CacheStorage", [bucket |-> Slots(s, this).bucket])
+CachesAsk(s, this, task) == IF CacheKey(s, this)[1] = <<>> THEN WebThrow(s, "SecurityError") ELSE CacheAsk(s, this, task)
+CacheStorage_match(s, this, a) ==
+  LET name == IF "cacheName" \in DOMAIN a[2] THEN a[2]["cacheName"].value ELSE Absent
+      names == CacheNames(s, CacheKey(s, this))
+      isKnown == \E i \in DOMAIN names : name = Absent \/ names[i][1] = name
+      made == CacheRequest(s, a[1])
+      isOther == Slots(made.s, Val(made)).method # N("GET") /\ a[2]["ignoreMethod"] = False
+      none == StreamResolved(s, Undefined)
+  IN IF CacheKey(s, this)[1] = <<>> THEN WebThrow(s, "SecurityError") ELSE IF ~isKnown THEN Ok(none.s, none.v) ELSE IF IsAbrupt(made) THEN made
+     ELSE IF isOther THEN Ok(none.s, none.v) ELSE CacheAsk(made.s, this, [step |-> "search", name |-> name, request |-> Val(made), options |-> CacheOptions(a[2])])
+CacheStorage_has(s, this, a) == CachesAsk(s, this, [step |-> "has", name |-> a[1].value])
+CacheStorage_open(s, this, a) == CachesAsk(s, this, [step |-> "open", name |-> a[1].value])
+CacheStorage_delete(s, this, a) == CachesAsk(s, this, [step |-> "drop", name |-> a[1].value])
+CacheStorage_keys(s, this, a) == CachesAsk(s, this, [step |-> "names"])
 MarkupParser(s, doc) == WebSlotOr(s, doc, "parser", Absent)
 MarkupKeep(s, doc, p) == SetSlots(s, doc, [parser |-> p])
 MarkupStart(h) == [h |-> [h EXCEPT !.s = Absent], written |-> <<>>, nesting |-> 0, isCreated |-> FALSE, isClosed |-> FALSE, blocking |-> Absent, stream |-> 0]
@@ -75537,13 +76147,39 @@ WindowOrWorkerGlobalScope_get_indexedDB(s, this) == WebSame(s, this, "indexedDB"
 IDBFactory_cmp(s, this, a) ==
   LET first == IdbNeedKey(s, a[1]) IN IF IsAbrupt(first) THEN first ELSE
   LET second == IdbNeedKey(first.s, a[2]) IN IF IsAbrupt(second) THEN second ELSE Ok(second.s, IntV(IdbCompare(Val(first), Val(second))))
+IdbOriginOf(key) == key[1] \o (IF key[2] = 0 THEN <<>> ELSE <<32>> \o IntUnits(key[2]))
+IdbOrigin(s, this) == IdbOriginOf(<<LockOrigin(s, this), WebSlotOr(s, this, "bucket", 0)>>)
+IdbCost(units) == 8 + 2 * Len(units)
+IdbKeyCost(key) ==
+  CASE key.kind \in {"number", "date"} -> 8 [] key.kind = "array" -> WebFold(LAMBDA sum, one : sum + IdbKeyCost(one), 8, key.value) [] OTHER -> IdbCost(key.value)
+IdbValueCost(v) == IF v.type = "string" THEN IdbCost(v.value) ELSE 8
+IdbItemCost(record) ==
+  CASE record.kind = "arrayBuffer" -> 8 + record.data.size
+    [] record.kind \in {"map", "array", "object"} -> WebFold(LAMBDA sum, pair : sum + IdbValueCost(pair[1]) + IdbValueCost(pair[2]), 8, record.entries)
+    [] record.kind = "set" -> WebFold(LAMBDA sum, one : sum + IdbValueCost(one), 8, record.entries)
+    [] record.kind = "string" -> IdbValueCost(record.data)
+    [] record.kind = "platform" -> 8 + (IF "bytes" \in DOMAIN record.slots THEN Len(record.slots.bytes) ELSE 0)
+    [] OTHER -> 8
+IdbStoreCost(store) ==
+  LET Message(one) == WebFold(LAMBDA sum, record : sum + IdbItemCost(record), IdbValueCost(one.value), one.records)
+      records == WebFold(LAMBDA sum, one : sum + IdbKeyCost(one.key) + Message(one.value), IdbCost(store.name), store.records)
+      Listed(index) == WebFold(LAMBDA sum, one : sum + IdbKeyCost(one.key) + IdbKeyCost(one.primary), IdbCost(index.name), index.records)
+  IN WebFold(LAMBDA sum, index : sum + Listed(index), records, store.indexes)
+IdbUsage(s, key) ==
+  LET databases == IdbState(s).databases
+      origin == IdbOriginOf(key)
+      Cost(name) == WebFold(LAMBDA sum, store : sum + IdbStoreCost(store), IdbCost(name[2]), databases[name].stores)
+  IN WebFold(LAMBDA sum, name : sum + Cost(name), 0, StorageList({name \in DOMAIN databases : name[1] = origin}))
+IdbIsOver(s, slots) ==
+  LET buckets == WebState(s).buckets IN
+  slots.mode # SV("readonly") /\ \E id \in DOMAIN buckets : IdbOriginOf(<<buckets[id].origin, id>>) = slots.key[1] /\ ~FsHasRoom(s, <<buckets[id].origin, id>>, PosZero, 0)
 IDBFactory_open(s, this, a) ==
   IF (IF a[2] = Absent THEN FALSE ELSE NumLess(a[2].value, OneNum)) THEN ThrowTypeError(s)
   ELSE IdbAsk(s, this, a[1].value, [kind |-> "open", version |-> IF a[2] = Absent THEN Absent ELSE a[2].value])
 IDBFactory_deleteDatabase(s, this, a) == IdbAsk(s, this, a[1].value, [kind |-> "delete", version |-> Absent])
 IdbNewRequest(s, name, source, tx) == WebAlloc(s, name, [result |-> Undefined, error |-> Null, source |-> source, tx |-> tx, isDone |-> FALSE])
 IdbAsk(s, this, name, asked) ==
-  LET origin == LockOrigin(s, this)
+  LET origin == IdbOrigin(s, this)
       key == <<origin, name>>
       request == IdbNewRequest(s, "IDBOpenDBRequest", Null, Null)
       id == WebNextId(request.s)
@@ -75553,7 +76189,7 @@ IdbAsk(s, this, name, asked) ==
       s1 == SetIdb(id.s, [idb EXCEPT !.opens = (key :> Append(known, entry)) @@ @])
   IN IF origin = <<>> THEN WebThrow(s, "SecurityError") ELSE Ok(IF known = <<>> THEN IdbTurn(s1, key) ELSE s1, request.v)
 IDBFactory_databases(s, this, a) ==
-  LET origin == LockOrigin(s, this)
+  LET origin == IdbOrigin(s, this)
       databases == IdbState(s).databases
       live == IdbState(s).live
       Upgrade(key) == {i \in DOMAIN live : LET slots == Slots(s, live[i]) IN slots.key = key /\ IdbIsUpgrade(slots)}
@@ -75719,6 +76355,9 @@ IdbRelease(s, tx, final) ==
       s2 == IF Slots(s1, link).isPending THEN IdbCloseLink(s1, link) ELSE s1
   IN WebFold(IdbKick, s2, IdbState(s2).live)
 IdbFinish(s, tx) ==
+  LET quota == WebThrowQuota(s, Null, Null) IN
+  IF IdbIsOver(s, Slots(s, tx)) THEN IdbAbort(quota.s, tx, quota.c.value) ELSE IdbCommit(s, tx)
+IdbCommit(s, tx) ==
   LET slots == Slots(s, tx)
       stores == IdbStores(s, slots.key)
       isUpgrade == IdbIsUpgrade(slots)

@@ -60,6 +60,7 @@ Blob_new(s, this, a) ==
   Ok(SetSlots(s, this, [bytes |-> IF a[1] = Absent THEN <<>> ELSE BlobParts(s, a[1], a[2]), mime |-> BlobType(a[2]["type"].value)]), this)
 Blob_get_size(s, this) == Ok(s, IntV(Len(Slots(s, this).bytes)))
 Blob_get_type(s, this) == Ok(s, Str(Slots(s, this).mime))
+\* A File from the file system has the slot disk, which its slices share.
 BlobMake(s, bytes, mime) == WebAlloc(s, "Blob", [bytes |-> bytes, mime |-> mime])
 BlobAt(v, size, default) ==
   LET n == NumToSmallInt(v.value) IN
@@ -72,7 +73,8 @@ Blob_slice(s, this, a) ==
       from == BlobAt(a[1], Len(bytes), 0)
       to == BlobAt(a[2], Len(bytes), Len(bytes))
       made == BlobMake(s, IF to > from THEN SubSeq(bytes, from + 1, to) ELSE <<>>, IF a[3] = Absent THEN <<>> ELSE BlobType(a[3].value))
-  IN Ok(made.s, made.v)
+      disk == WebSlotOr(s, this, "disk", Absent)
+  IN Ok(IF disk = Absent THEN made.s ELSE SetSlots(made.s, made.v, [disk |-> disk]), made.v)
 \* A byte stream of some octets, which its first pull gives as one chunk.
 StreamOfBytes(s, bytes) ==
   LET cell == StreamCell(s, [bytes |-> bytes, stream |-> Null])
@@ -90,10 +92,13 @@ Blob_textStream(s, this, a) ==
 \* A promise that a later task fulfills with what some octets package as.
 BlobRead(s, this, kind) ==
   LET promise == StreamNewPromise(s)
-      task == [kind |-> "blob", promise |-> promise.v, as |-> kind, bytes |-> Slots(s, this).bytes]
+      task == [kind |-> "blob", promise |-> promise.v, blob |-> this, as |-> kind, bytes |-> Slots(s, this).bytes]
   IN Ok(WebAddTimer(promise.s, PosZero, task).s, promise.v)
 WebRunBlob(s, task) ==
-  LET made == BlobPackage(s, task.bytes, task.as, <<>>, Absent) IN StreamResolve(made.s, task.promise, made.v)
+  LET made == BlobPackage(s, task.bytes, task.as, <<>>, Absent)
+      fault == FsFault(s, task.blob)
+      e == WebException(s, fault, WebExceptionNames[fault])
+  IN IF fault = "none" THEN StreamResolve(made.s, task.promise, made.v) ELSE StreamReject(e.s, task.promise, e.v)
 Blob_text(s, this, a) == BlobRead(s, this, "utf-8")
 Blob_arrayBuffer(s, this, a) == BlobRead(s, this, "buffer")
 Blob_bytes(s, this, a) == BlobRead(s, this, "bytes")
@@ -134,14 +139,17 @@ FileReaderStart(s, this, blob, kind, label) ==
   LET id == WebNextId(s)
       slots == Slots(s, blob)
       s1 == SetSlots(id.s, this, [state |-> 1, result |-> Null, error |-> Null, read |-> id.v])
-      Add(state, step) == WebAddTimer(state, PosZero, [kind |-> "read", step |-> step, read |-> id.v, reader |-> this, as |-> kind, label |-> label, bytes |-> slots.bytes, mime |-> slots.mime]).s
+      Add(state, step) == WebAddTimer(state, PosZero, [kind |-> "read", step |-> step, blob |-> blob, read |-> id.v, reader |-> this, as |-> kind, label |-> label, bytes |-> slots.bytes, mime |-> slots.mime]).s
       s2 == Add(s1, "start")
       s3 == IF slots.bytes = <<>> THEN s2 ELSE Add(s2, "progress")
   IN IF Slots(s, this).state = 1 THEN WebThrow(s, "InvalidStateError") ELSE Ok(Add(s3, "end"), Undefined)
 WebRunRead(s, task) ==
   LET size == Len(task.bytes)
       made == BlobPackage(s, task.bytes, task.as, task.mime, task.label)
-      s1 == WebFireProgress(SetSlots(made.s, task.reader, [state |-> 2, result |-> made.v]), task.reader, N("load"), size, size)
+      fault == FsFault(s, task.blob)
+      e == WebException(s, fault, WebExceptionNames[fault])
+      s1 == IF fault = "none" THEN WebFireProgress(SetSlots(made.s, task.reader, [state |-> 2, result |-> made.v]), task.reader, N("load"), size, size)
+            ELSE WebFireProgress(SetSlots(e.s, task.reader, [state |-> 2, error |-> e.v]), task.reader, N("error"), 0, 0)
   IN CASE Slots(s, task.reader).read # task.read -> s
        [] task.step = "start" -> WebFireProgress(s, task.reader, N("loadstart"), 0, size)
        [] task.step = "progress" -> WebFireProgress(s, task.reader, N("progress"), size, size)

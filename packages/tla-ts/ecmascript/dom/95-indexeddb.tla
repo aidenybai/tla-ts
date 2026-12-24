@@ -171,6 +171,34 @@ WindowOrWorkerGlobalScope_get_indexedDB(s, this) == WebSame(s, this, "indexedDB"
 IDBFactory_cmp(s, this, a) ==
   LET first == IdbNeedKey(s, a[1]) IN IF IsAbrupt(first) THEN first ELSE
   LET second == IdbNeedKey(first.s, a[2]) IN IF IsAbrupt(second) THEN second ELSE Ok(second.s, IntV(IdbCompare(Val(first), Val(second))))
+\* The place of a factory's databases: its origin, and its bucket after a space if it has one.
+IdbOriginOf(key) == key[1] \o (IF key[2] = 0 THEN <<>> ELSE <<32>> \o IntUnits(key[2]))
+IdbOrigin(s, this) == IdbOriginOf(<<LockOrigin(s, this), WebSlotOr(s, this, "bucket", 0)>>)
+\* The space that a bucket's databases take, which the standard leaves open: the bytes and code units that they hold, and 8 for everything else.
+IdbCost(units) == 8 + 2 * Len(units)
+IdbKeyCost(key) ==
+  CASE key.kind \in {"number", "date"} -> 8 [] key.kind = "array" -> WebFold(LAMBDA sum, one : sum + IdbKeyCost(one), 8, key.value) [] OTHER -> IdbCost(key.value)
+IdbValueCost(v) == IF v.type = "string" THEN IdbCost(v.value) ELSE 8
+IdbItemCost(record) ==
+  CASE record.kind = "arrayBuffer" -> 8 + record.data.size
+    [] record.kind \in {"map", "array", "object"} -> WebFold(LAMBDA sum, pair : sum + IdbValueCost(pair[1]) + IdbValueCost(pair[2]), 8, record.entries)
+    [] record.kind = "set" -> WebFold(LAMBDA sum, one : sum + IdbValueCost(one), 8, record.entries)
+    [] record.kind = "string" -> IdbValueCost(record.data)
+    [] record.kind = "platform" -> 8 + (IF "bytes" \in DOMAIN record.slots THEN Len(record.slots.bytes) ELSE 0)
+    [] OTHER -> 8
+IdbStoreCost(store) ==
+  LET Message(one) == WebFold(LAMBDA sum, record : sum + IdbItemCost(record), IdbValueCost(one.value), one.records)
+      records == WebFold(LAMBDA sum, one : sum + IdbKeyCost(one.key) + Message(one.value), IdbCost(store.name), store.records)
+      Listed(index) == WebFold(LAMBDA sum, one : sum + IdbKeyCost(one.key) + IdbKeyCost(one.primary), IdbCost(index.name), index.records)
+  IN WebFold(LAMBDA sum, index : sum + Listed(index), records, store.indexes)
+IdbUsage(s, key) ==
+  LET databases == IdbState(s).databases
+      origin == IdbOriginOf(key)
+      Cost(name) == WebFold(LAMBDA sum, store : sum + IdbStoreCost(store), IdbCost(name[2]), databases[name].stores)
+  IN WebFold(LAMBDA sum, name : sum + Cost(name), 0, StorageList({name \in DOMAIN databases : name[1] = origin}))
+IdbIsOver(s, slots) ==
+  LET buckets == WebState(s).buckets IN
+  slots.mode # SV("readonly") /\ \E id \in DOMAIN buckets : IdbOriginOf(<<buckets[id].origin, id>>) = slots.key[1] /\ ~FsHasRoom(s, <<buckets[id].origin, id>>, PosZero, 0)
 IDBFactory_open(s, this, a) ==
   IF (IF a[2] = Absent THEN FALSE ELSE NumLess(a[2].value, OneNum)) THEN ThrowTypeError(s)
   ELSE IdbAsk(s, this, a[1].value, [kind |-> "open", version |-> IF a[2] = Absent THEN Absent ELSE a[2].value])
@@ -179,7 +207,7 @@ IDBFactory_deleteDatabase(s, this, a) == IdbAsk(s, this, a[1].value, [kind |-> "
 IdbNewRequest(s, name, source, tx) == WebAlloc(s, name, [result |-> Undefined, error |-> Null, source |-> source, tx |-> tx, isDone |-> FALSE])
 \* Adds a request to a connection queue. An entry's phase tells what it waits for, link its connection and tx its upgrade transaction.
 IdbAsk(s, this, name, asked) ==
-  LET origin == LockOrigin(s, this)
+  LET origin == IdbOrigin(s, this)
       key == <<origin, name>>
       request == IdbNewRequest(s, "IDBOpenDBRequest", Null, Null)
       id == WebNextId(request.s)
@@ -189,7 +217,7 @@ IdbAsk(s, this, name, asked) ==
       s1 == SetIdb(id.s, [idb EXCEPT !.opens = (key :> Append(known, entry)) @@ @])
   IN IF origin = <<>> THEN WebThrow(s, "SecurityError") ELSE Ok(IF known = <<>> THEN IdbTurn(s1, key) ELSE s1, request.v)
 IDBFactory_databases(s, this, a) ==
-  LET origin == LockOrigin(s, this)
+  LET origin == IdbOrigin(s, this)
       databases == IdbState(s).databases
       live == IdbState(s).live
       Upgrade(key) == {i \in DOMAIN live : LET slots == Slots(s, live[i]) IN slots.key = key /\ IdbIsUpgrade(slots)}
@@ -375,6 +403,9 @@ IdbRelease(s, tx, final) ==
       s2 == IF Slots(s1, link).isPending THEN IdbCloseLink(s1, link) ELSE s1
   IN WebFold(IdbKick, s2, IdbState(s2).live)
 IdbFinish(s, tx) ==
+  LET quota == WebThrowQuota(s, Null, Null) IN
+  IF IdbIsOver(s, Slots(s, tx)) THEN IdbAbort(quota.s, tx, quota.c.value) ELSE IdbCommit(s, tx)
+IdbCommit(s, tx) ==
   LET slots == Slots(s, tx)
       stores == IdbStores(s, slots.key)
       isUpgrade == IdbIsUpgrade(slots)

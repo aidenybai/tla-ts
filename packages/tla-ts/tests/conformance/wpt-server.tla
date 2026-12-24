@@ -193,6 +193,15 @@ ServerPipes(units, i, name, args, acc) ==
               [] OTHER -> ServerPipes(units, i + 1, name, [args EXCEPT ![last] = Append(@, units[i])], acc)
        [] units[i] \in {32, 124} -> ServerPipes(units, i + 1, <<>>, <<<<>>>>, IF name = <<>> THEN acc ELSE Append(acc, <<name, <<<<>>>>>>))
        [] OTHER -> ServerPipes(units, i + 1, Append(name, units[i]), <<<<>>>>, acc)
+\* The bytes between two offsets, which count from the end where they are negative.
+ServerSlice(answer, from, to) ==
+  LET bytes == answer.response.bytes
+      Offset(units, default) ==
+        LET n == ServerNumber(units)
+            place == IF n < 0 THEN Len(bytes) + n ELSE n
+        IN IF units = N("null") THEN default ELSE IF place < 0 THEN 0 ELSE IF place > Len(bytes) THEN Len(bytes) ELSE place
+      part == SubSeq(bytes, Offset(from, 0) + 1, Offset(to, Len(bytes)))
+  IN [answer EXCEPT !.response.bytes = part, !.response.list = FetchPut(@, N("Content-Length"), IntUnits(Len(part)))]
 \* A file of the suite, with the changes that the query's pipe makes (header and status).
 ServerIsMarkup(path) == \E end \in {N(".html"), N(".htm"), N(".xht"), N(".xhtml"), N(".xml"), N(".svg")} : Len(path) >= Len(end) /\ SubSeq(path, Len(path) - Len(end) + 1, Len(path)) = end
 \* The value of what a file has between {{ and }}, or Absent.
@@ -235,6 +244,7 @@ ServerFile(request, store, q) ==
              [] name = N("status") -> [answer EXCEPT !.response.status = ServerNumber(args[1])]
              [] name = N("trickle") /\ args[1] # <<>> /\ args[1][1] = 100 -> ServerWait(answer, ServerMs(SubSeq(args[1], 2, Len(args[1]))))
              [] name = N("sub") -> [answer EXCEPT !.response.bytes = ServerSub(request, q, @, args[1] # N("none"))]
+             [] name = N("slice") -> ServerSlice(answer, args[1], IF Len(args) = 1 THEN N("null") ELSE args[2])
              [] OTHER -> Assert(FALSE, "tla-ts can't run a pipe of the web platform tests' server")
       path == WebWritePath(request.url)
       isSub == FetchFind(path, N(".sub."), 1) # 0
@@ -323,6 +333,7 @@ PageAnswer(request, store) ==
        [] FetchStarts(path, N("/eventsource/resources/")) /\ (Is(N(".py")) \/ Is(N(".event_stream"))) -> ServerSource(request, store, q, WebFrom(path, 24))
        [] ~Is(N(".py")) -> ServerFile(request, store, q)
        [] FetchStarts(path, N("/workers/")) -> ServerWorkers(request, store, q)
+       [] FetchStarts(path, N("/service-workers/")) -> ServerServices(request, store, q)
        [] IsApi(N("redirect.py")) \/ IsApi(N("redirect.h2.py")) -> ServerRedirect(request, store, q)
        [] path = N("/cookiestore/resources/cookie_helper.py") -> ServerCookieHelper(request, store, q)
        [] path = N("/wasm/webapi/status.py") -> ServerReply(store, ServerNumber(ServerFirst(q, N("status"), N("200"))), <<<<N("Content-Type"), N("application/wasm")>>>>, <<0, 97, 115, 109, 1, 0, 0, 0>>)

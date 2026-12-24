@@ -102,8 +102,9 @@ WritableSetUp(s, stream, c, start, slots) ==
       started == StreamResolved(r.s, Val(r))
   IN IF IsAbrupt(r) THEN r ELSE Ok(StreamUpon(started.s, started.v, "writableStarted", "writableStartFailed", c), stream)
 WritableCreate(s, start, write, close, abort, mark, size) ==
-  LET stream == WebAlloc(s, "WritableStream", WritableStart)
-      c == WebAlloc(stream.s, "WritableStreamDefaultController", <<>>)
+  WritableWith(WebAlloc(s, "WritableStream", WritableStart), start, write, close, abort, mark, size)
+WritableWith(stream, start, write, close, abort, mark, size) ==
+  LET c == WebAlloc(stream.s, "WritableStreamDefaultController", <<>>)
   IN [s |-> WritableSetUp(c.s, stream.v, c.v, start, [write |-> write, close |-> close, abort |-> abort, mark |-> mark, size |-> size]).s, v |-> stream.v]
 WritableRoom(s, c) == NumSubtract(Slots(s, c).mark, Slots(s, c).total)
 WritableIsPressed(s, c) == ~NumLess(PosZero, WritableRoom(s, c))
@@ -374,14 +375,14 @@ StreamReceive(s, holder) ==
 \* Asynchronous iterators of an interface (Web IDL §3.7.10.2), whose state the interface's own steps read.
 AsyncSteps == {"asyncNext", "asyncReturn", "asyncItem", "asyncFailed", "asyncReturned"}
 WebAsyncIteration(s, this, name, options) ==
-  LET state == ReadableStream_iterate(s, this, options)
+  LET state == IF name = "ReadableStream" THEN ReadableStream_iterate(s, this, options) ELSE FileSystemDirectoryHandle_iterate(s, this, options)
       proto == WebIteratorPrototype(state.s, name, "Async")
-      it == Alloc(proto.s, MakeObject(proto.v, "webAsyncIterator", [state |-> Val(state), ongoing |-> Null, isFinished |-> FALSE]))
+      it == Alloc(proto.s, MakeObject(proto.v, "webAsyncIterator", [isStream |-> name = "ReadableStream", state |-> Val(state), ongoing |-> Null, isFinished |-> FALSE]))
   IN IF IsAbrupt(state) THEN state ELSE Ok(it.s, it.v)
 AsyncRunNext(s, it) ==
   LET slots == Slots(s, it)
       done == CreateIterResultObject(s, Undefined, TRUE)
-      next == ReadableStreamNext(s, slots.state)
+      next == IF slots.isStream THEN ReadableStreamNext(s, slots.state) ELSE FsNextOf(s, slots.state)
   IN IF slots.isFinished THEN StreamResolved(done.s, Val(done)) ELSE StreamThen(next.s, next.v, "asyncItem", "asyncFailed", it)
 AsyncRunReturn(s, it, v) ==
   LET slots == Slots(s, it)
@@ -410,6 +411,7 @@ AsyncStep(s, m, data, v) ==
 \* The steps and the algorithms of other modules.
 WebOtherStep(s, m, data, args) ==
   CASE m = "portWrite" -> StreamPortWrite(s, data)
+    [] m \in {"cacheGot", "cacheBody", "cacheFailed"} -> CacheStep(s, m, data, args)
     [] m = "lockDone" -> Ok(LockDone(s, data), Undefined)
     [] m \in {"obsKept", "obsFailed", "obsPulled", "obsReturned"} -> ObsStep(s, m, data, args)
     [] m = "fetchSent" -> Ok(FetchSend(s, data, args[1].item), Undefined)

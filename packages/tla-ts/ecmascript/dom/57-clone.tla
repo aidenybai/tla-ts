@@ -75,7 +75,7 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
 \* and WebNestedSlots names the slots of the others that hold objects, and whether each holds a sequence.
 WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
-   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module"}
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module", "FileSystemFileHandle", "FileSystemDirectoryHandle"}
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
@@ -193,7 +193,10 @@ WebDeserializeWith(s, message) ==
   LET received == WebReceiveEach(s, message.holders, <<>>)
       r == WebDeserialize([s |-> received.s, made |-> received.v, records |-> message.records], message.value)
       hasModule == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind = "platform" THEN record.slots.iface = "Module" ELSE FALSE
-  IN IF hasModule /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
+      hasForeign == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind # "platform" THEN FALSE ELSE
+                      IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle", "CryptoKey"} /\ ~WebIsSecure(s) THEN TRUE ELSE
+                      IF record.slots.iface \in {"FileSystemFileHandle", "FileSystemDirectoryHandle"} THEN WebSplitOn(record.slots.key[1], 32)[1] # WebUrlOrigin(WebOriginUrl(s)) ELSE FALSE
+  IN IF hasForeign THEN WebThrow(received.s, "DataCloneError") ELSE IF hasModule /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
   LET message == WebSerializeWith(s, a[1], WebTransferOf(a[2]))

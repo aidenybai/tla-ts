@@ -41,6 +41,7 @@ StreamRun(s, algorithm, args) ==
     [] algorithm.kind = "tee" -> IF algorithm.op = "pull" THEN TeePull(s, algorithm.cell, algorithm.branch) ELSE TeeCancel(s, algorithm.cell, algorithm.branch, args[1])
     [] algorithm.kind = "transform" -> TransformRun(s, algorithm.stream, algorithm.op, args)
     [] algorithm.kind = "iterate" -> StreamIterate(s, algorithm, args)
+    [] algorithm.kind = "fs" -> FsRun(s, algorithm, args)
     [] algorithm.kind = "port" -> StreamPortRun(s, algorithm, args)
     [] algorithm.kind = "markup" -> InsertionRun(s, algorithm, args)
     [] algorithm.kind = "parts" -> StreamResolved(IF algorithm.op = "cancel" THEN NetGone(s, Slots(s, algorithm.cell).rest) ELSE s, Undefined)

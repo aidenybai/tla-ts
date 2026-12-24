@@ -7798,5 +7798,755 @@
     "test": "content-security-policy/wasm-unsafe-eval/postMessage-wasm-module.html",
     "subtest": "Got the expected securitypolicyviolation in the iframe",
     "reason": "Deserialization steps compile the module's bytes and don't ask the content security policy (https://webassembly.github.io/spec/web-api/#serialization)"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.js",
+    "subtest": "WriteParams: truncate missing size param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.js",
+    "subtest": "WriteParams: write missing data param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.js",
+    "subtest": "WriteParams: seek missing position param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemDirectoryHandle-removeEntry.https.any.js",
+    "subtest": "removeEntry() of a directory while a containing file has an open writable fails",
+    "reason": "The standard refuses to remove a directory that has entries before it looks at locks: https://fs.spec.whatwg.org/#dom-filesystemdirectoryhandle-removeentry"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.worker.html",
+    "subtest": "WriteParams: truncate missing size param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.worker.html",
+    "subtest": "WriteParams: write missing data param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.worker.html",
+    "subtest": "WriteParams: seek missing position param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemDirectoryHandle-removeEntry.https.any.worker.html",
+    "subtest": "removeEntry() of a directory while a containing file has an open writable fails",
+    "reason": "The standard refuses to remove a directory that has entries before it looks at locks: https://fs.spec.whatwg.org/#dom-filesystemdirectoryhandle-removeentry"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.sharedworker.html",
+    "subtest": "WriteParams: truncate missing size param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.sharedworker.html",
+    "subtest": "WriteParams: write missing data param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemWritableFileStream-write.https.any.sharedworker.html",
+    "subtest": "WriteParams: seek missing position param",
+    "reason": "The standard rejects a write with a missing member with a TypeError: https://fs.spec.whatwg.org/#write-a-chunk"
+  },
+  {
+    "test": "fs/FileSystemDirectoryHandle-removeEntry.https.any.sharedworker.html",
+    "subtest": "removeEntry() of a directory while a containing file has an open writable fails",
+    "reason": "The standard refuses to remove a directory that has entries before it looks at locks: https://fs.spec.whatwg.org/#dom-filesystemdirectoryhandle-removeentry"
+  },
+  {
+    "test": "storage/buckets/opaque-origin.https.window.js",
+    "subtest": "StorageBucketManager methods must reject in a sandboxed iframe.",
+    "reason": "The standard rejects with a TypeError where an origin has no storage shelf: https://wicg.github.io/storage-buckets/#storage-bucket-manager"
+  },
+  {
+    "test": "storage/buckets/opaque-origin.https.window.js",
+    "subtest": "StorageBucketManager methods must reject in a sandboxed opened window.",
+    "reason": "The standard rejects with a TypeError where an origin has no storage shelf: https://wicg.github.io/storage-buckets/#storage-bucket-manager"
+  },
+  {
+    "test": "resource-timing/render-blocking-status-link.html",
+    "subtest": "Validate render blocking status of link resources in PerformanceResourceTiming",
+    "reason": "A preload's own request never blocks rendering: https://html.spec.whatwg.org/multipage/links.html#preload"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "identical directory handles return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "different directories return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "different handles for the same directory return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "identical file handles return the same unique ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "different files return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "different handles for the same file return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "two files of the same name in different directories return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "a file and a directory return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "a file and a directory of the same path return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "unique ID of a file handle does not change after writes",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.js",
+    "subtest": "unique ID is in GUID version 4 format",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "identical directory handles return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "different directories return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "different handles for the same directory return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "identical file handles return the same unique ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "different files return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "different handles for the same file return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "two files of the same name in different directories return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "a file and a directory return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "a file and a directory of the same path return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "unique ID of a file handle does not change after writes",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.worker.html",
+    "subtest": "unique ID is in GUID version 4 format",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "identical directory handles return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "different directories return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "different handles for the same directory return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "identical file handles return the same unique ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "different files return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "different handles for the same file return the same ID",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "two files of the same name in different directories return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "a file and a directory return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "a file and a directory of the same path return different IDs",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "unique ID of a file handle does not change after writes",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-getUniqueId.https.any.sharedworker.html",
+    "subtest": "unique ID is in GUID version 4 format",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "remove() to remove a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "remove() on an already removed file should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "remove() to remove an empty directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "remove() on an already removed directory should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "remove() on a non-empty directory should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "remove() on a directory recursively should delete all sub-items",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "remove() on a file should ignore the recursive option",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "remove() while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.js",
+    "subtest": "can remove the root of a sandbox file system",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "remove() to remove a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "remove() on an already removed file should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "remove() to remove an empty directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "remove() on an already removed directory should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "remove() on a non-empty directory should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "remove() on a directory recursively should delete all sub-items",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "remove() on a file should ignore the recursive option",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "remove() while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.worker.html",
+    "subtest": "can remove the root of a sandbox file system",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "remove() to remove a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "remove() on an already removed file should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "remove() to remove an empty directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "remove() on an already removed directory should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "remove() on a non-empty directory should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "remove() on a directory recursively should delete all sub-items",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "remove() on a file should ignore the recursive option",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "remove() while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemBaseHandle-remove.https.any.sharedworker.html",
+    "subtest": "can remove the root of a sandbox file system",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(name) to rename a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "get a handle to a moved file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(name) to rename a file the same name",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(\"\") to rename a file fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(name) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(name) with a name with path separators should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(name) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(name) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(name) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, name) to rename a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, name) to rename a file the same name",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir) to move a file to a new directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, \"\") to move a file to a new directory fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, name) to move a file to a new directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, name) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, name) with a name with invalid characters should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, name) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, name) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "move(dir, name) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.js",
+    "subtest": "FileSystemFileHandles are references, not paths",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(name) to rename a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "get a handle to a moved file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(name) to rename a file the same name",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(\"\") to rename a file fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(name) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(name) with a name with path separators should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(name) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(name) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(name) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, name) to rename a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, name) to rename a file the same name",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir) to move a file to a new directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, \"\") to move a file to a new directory fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, name) to move a file to a new directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, name) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, name) with a name with invalid characters should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, name) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, name) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "move(dir, name) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.worker.html",
+    "subtest": "FileSystemFileHandles are references, not paths",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(name) to rename a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "get a handle to a moved file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(name) to rename a file the same name",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(\"\") to rename a file fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(name) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(name) with a name with path separators should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(name) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(name) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(name) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, name) to rename a file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, name) to rename a file the same name",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir) to move a file to a new directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, \"\") to move a file to a new directory fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, name) to move a file to a new directory",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, name) can be called multiple times",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, name) with a name with invalid characters should fail",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, name) while the file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, name) while the destination file has an open writable fails",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "move(dir, name) can overwrite an existing file",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "fs/FileSystemFileHandle-move.https.any.sharedworker.html",
+    "subtest": "FileSystemFileHandles are references, not paths",
+    "reason": "The standard has no such method: https://fs.spec.whatwg.org/#api-filesystemhandle"
+  },
+  {
+    "test": "html/browsers/sandboxing/sandbox-disallow-forms.html",
+    "subtest": "A form adopted during formdata into a live sandboxed document without allow-forms cannot submit",
+    "reason": "The standard looks at the sandbox only when a submission begins: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm"
+  },
+  {
+    "test": "html/semantics/rellist-feature-detection.html",
+    "subtest": "Make sure that relList based feature detection is working for <link>",
+    "reason": "The standard's possible supported tokens of a link leave out prerender, canonical and apple-touch-icon: https://html.spec.whatwg.org/multipage/semantics.html#attr-link-rel"
+  },
+  {
+    "test": "mixed-content/csp.https.window.js",
+    "subtest": "Mixed content checks apply to fetches in sandboxed documents",
+    "reason": "A sandboxed document's opaque origin isn't potentially trustworthy, so its settings don't prohibit mixed content: https://w3c.github.io/webappsec-mixed-content/#categorize-settings-object"
   }
 ]

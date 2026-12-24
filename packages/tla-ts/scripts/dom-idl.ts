@@ -1019,8 +1019,10 @@ export const writeWebTables = (
           ? types.length === 2
             ? "pair"
             : "value"
-          : member.type === "async_iterable" && types.length === 1
-            ? "asyncValue"
+          : member.type === "async_iterable"
+            ? types.length === 1
+              ? "asyncValue"
+              : "asyncPair"
             : member.type;
       const isCollection = member.type === "maplike" || member.type === "setlike";
       const isReadonly = "readonly" in member && member.readonly === true;
@@ -1051,11 +1053,16 @@ export const writeWebTables = (
         kind === "value" ||
           isCollection ||
           hasEntries ||
-          (kind === "asyncValue" && implemented.has(`${name}_iterate`)),
+          (member.type === "async_iterable" && implemented.has(`${name}_iterate`)),
       );
       if (kind === "asyncValue" && "arguments" in member && implemented.has(`${name}_iterate`)) {
         arms.push(
           `m = "values" -> LET r == WebOperation(s, ${getText(name)}, FALSE, this, args, ${writeOverloads([member])}) IN IF IsAbrupt(r) THEN r ELSE WebAsyncIteration(r.s, Val(r).this, ${getText(name)}, Val(r).args[1])`,
+        );
+      }
+      if (kind === "asyncPair" && implemented.has(`${name}_iterate`)) {
+        arms.push(
+          `m \\in {"entries", "keys", "values"} -> LET r == WebOperation(s, ${getText(name)}, FALSE, this, args, ${writeOverloads([{ arguments: [] }])}) IN IF IsAbrupt(r) THEN r ELSE WebAsyncIteration(r.s, Val(r).this, ${getText(name)}, m)`,
         );
       }
       if (hasEntries) {

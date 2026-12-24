@@ -392,7 +392,7 @@ WebPairIteration(s, this, name, m, args) ==
   ELSE LET proto == WebIteratorPrototype(s, name, "")
            it == Alloc(proto.s, MakeObject(proto.v, "webIterator", [target |-> this, name |-> name, kind |-> m, index |-> 1])) IN Ok(it.s, it.v)
 \* The iterator prototype object of an interface, made where a script first iterates, for which kind is
-\* "" or "Async".
+\* "" or "Async". A directory's asynchronous iterator has no steps for its return, so it lacks that method.
 WebIteratorPrototype(s, name, kind) ==
   LET known == WebPage(s).iteratorPrototypes
       key == kind \o name
@@ -404,7 +404,7 @@ WebIteratorPrototype(s, name, kind) ==
       next == BuiltinForKey(made.s, <<family, "next">>, 0, SV("next"), <<>>)
       s1 == Put(next.s, SV("next"), next.v)
       back == BuiltinForKey(s1, <<family, "return">>, 1, SV("return"), <<>>)
-      s2 == IF kind = "" THEN s1 ELSE Put(back.s, SV("return"), back.v)
+      s2 == IF kind = "" \/ name = "FileSystemDirectoryHandle" THEN s1 ELSE Put(back.s, SV("return"), back.v)
   IN IF key \in DOMAIN known THEN [s |-> s, v |-> known[key]]
      ELSE [s |-> SetWebPage(s2, [iteratorPrototypes |-> (key :> made.v) @@ known]), v |-> made.v]
 WebForEachPair(s, this, name, callback, thisArg, i) ==

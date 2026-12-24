@@ -106,9 +106,9 @@ StorageAnswer(s, this, Make(_)) ==
 StorageManager_persisted(s, this, a) == StorageAnswer(s, this, LAMBDA t : [s |-> t, v |-> False])
 StorageManager_persist(s, this, a) == StorageAnswer(s, this, LAMBDA t : [s |-> t, v |-> False])
 StorageManager_estimate(s, this, a) ==
-  LET origin == WebInPage(s, WebHomeOf(s, this), LAMBDA t : [s |-> t, v |-> WebWriteOrigin(WebOriginUrl(t))]).v
+  LET origin == LockOrigin(s, this)
       areas == WebState(s).areas
-      used == WebFold(LAMBDA acc, area : acc + 2 * areas[area].size, 0, StorageList({area \in DOMAIN areas : area.isLocal /\ area.origin = origin}))
+      used == WebFold(LAMBDA acc, area : acc + 2 * areas[area].size, FsUsage(s, <<origin, 0>>), StorageList({area \in DOMAIN areas : area.isLocal /\ area.origin = origin}))
   IN StorageAnswer(s, this, LAMBDA t : WebRecord(t, <<<<SV("usage"), IntV(used)>>, <<SV("quota"), Num(StrToNum(N("10737418240")))>>>>))
 
 \* Permissions, https://w3c.github.io/permissions.
