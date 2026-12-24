@@ -7397,6 +7397,111 @@ export const small = () => count < 2;
     });
   });
 
+  describe("writes to the console and copies with structuredClone natively, as Node does", () => {
+    const getSource = (body: string) => `
+      const orders: { total: number }[] = [{ total: 1 }, { total: 2 }];
+      const box = { first: { size: 1 }, second: { size: 2 } };
+      const groups = new Map([["a", 1]]);
+      let saved: { total: number }[] = [];
+      let copies = new Map<string, number>();
+      let sum = 0;
+      export const step = (index: 0 | 1) => {
+        if (sum >= 6) return;
+        sum += 1;
+        ${body}
+      };
+      export const grow = () => {
+        if (box.first.size < 3) box.first.size += 1;
+      };
+    `;
+
+    it.each([
+      ["a write of a number", `console.log("sum", sum);`],
+      ["a write of an object that the state holds", `console.error(orders[index], orders);`],
+      ["a write in a callback", `orders.forEach((order) => console.debug(order));`],
+      ["a format of a number", `console.info("%d of 6", sum);`],
+    ])("with %s", async (_title, body) => {
+      const source = getSource(body);
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("step(index) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      [
+        "that a step changes",
+        `const copy = structuredClone(orders);
+        copy[index]!.total += 1;
+        sum += copy[index]!.total - orders[index]!.total;`,
+        "orders.map((order) => ({ ...order }))",
+      ],
+      [
+        "that the state keeps",
+        `saved = structuredClone(orders);`,
+        "orders.map((order) => ({ ...order }))",
+      ],
+      [
+        "of an object that the state holds beside it",
+        `box.second = structuredClone(box.first);`,
+        "{ ...box.first }",
+      ],
+      [
+        "of a Map that a step then changes",
+        `copies = structuredClone(groups);
+        groups.set("a", sum);`,
+        "new Map(groups)",
+      ],
+    ])("with a copy %s", async (_title, body, copy) => {
+      const explored = await exploreInNode(
+        getSource(body.replace(/structuredClone\([a-z.]+\)/, copy)),
+        "spec.ts",
+      );
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(getSource(body), "spec.ts", "native");
+      expect(result.code).toContain("step(index) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("stops where the program replaces console.log", async () => {
+      const result = await checkModel(
+        getSource(`console.log("sum");`).replace(
+          "let sum = 0;",
+          "let sum = 0; console.log = () => { sum += 2; };",
+        ),
+        "spec.ts",
+        "native",
+      );
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("tla-ts can't run the host's console");
+    });
+
+    it("reports an argument that throws", async () => {
+      const result = await checkModel(
+        getSource(`console.log(saved[index]!.total);`),
+        "spec.ts",
+        "native",
+      );
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("Cannot read properties of undefined (reading 'total')");
+    });
+
+    it("stops at an object after a string with a format", async () => {
+      const result = await checkModel(getSource(`console.log("%o", orders);`), "spec.ts", "native");
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("tla-ts can't write");
+    });
+  });
+
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
     const source = `
       const bits = (x: number, bit: number): number =>
