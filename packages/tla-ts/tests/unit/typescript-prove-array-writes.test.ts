@@ -16,7 +16,12 @@ export const isPositive = () => entries.every((entry) => entry >= 0);
 
 const proveUnproved = async (source: string) => {
   const spec = await tlaTs.compile({ source, fileName: "entries.ts" });
-  const result = await tlaTs.prove({ ...spec, workers: 4, cache: false, stretch: 2 });
+  const result = await tlaTs.prove({
+    ...spec,
+    workers: 4,
+    cache: false,
+    backends: [{ name: "smt", timeLimitMs: 10_000 }, "zenon", "isabelle"],
+  });
   expect(result.missingProofCount + result.omittedProofCount).toBe(0);
   return result.obligations.filter(
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",
