@@ -68,6 +68,7 @@ export interface LimitedClasses {
   stop: string;
   growths: ReadonlyMap<string, string | undefined>;
   isDroppable: boolean;
+  hasGuardedSteps: boolean;
   mostStates: number;
 }
 
@@ -3439,6 +3440,7 @@ const planModel = (
         stop: `tla-ts can't check every state of ${[...growths.keys()].join(" or ")}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}`,
         growths,
         isDroppable: options.isClassKept !== true && config.properties.length === 0,
+        hasGuardedSteps: today.growingMethods.size > 0,
         mostStates: MOST_CLASS_STATES,
       };
   if (limitedClasses !== undefined) {
