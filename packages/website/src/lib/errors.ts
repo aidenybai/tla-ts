@@ -11,3 +11,10 @@ export class UnsupportedProseError extends Error {
     this.name = "UnsupportedProseError";
   }
 }
+
+export class FontBuildError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FontBuildError";
+  }
+}
