@@ -747,7 +747,6 @@ const searchStates = (
   const getFailureOutDegrees = () => (is174 ? [...outDegrees] : getPartialOutDegrees());
   // Deviation from TLC: LiveWorker#printTrace rebuilds the lasso without ids, so Trace in Liveness#findViolatedProperties starts from the thread's current state and fails after stuttering or past depth 2.
   const getViolatedProperties = (checker: LivenessChecker, path: Value[][], cycleStart: number) => {
-    if (is174) return { result: [], lines: [] };
     const searchLevel = runtime.getLevel;
     const searchBehavior = runtime.getBehavior;
     runtime.getLevel = (state) => path.findIndex((step) => step === state) + 1;
@@ -2551,6 +2550,29 @@ const searchStates = (
     );
     return replay.isOverflowed ? reportFailureThenOverflow(failure, index) : failure;
   };
+  const traceLasso = (
+    checker: LivenessChecker,
+    steps: Successor[],
+    path: number[],
+    cycleStart: number,
+    loopStart?: number,
+  ) => {
+    let properties: string[] = [];
+    const behavior = traces.toTrace(steps, path, {
+      loopStart,
+      known: 0,
+      onAliased: () => {
+        const attributed = getViolatedProperties(
+          checker,
+          steps.map((step) => step.state),
+          cycleStart,
+        );
+        properties = attributed.result;
+        return attributed.lines;
+      },
+    });
+    return { behavior, properties };
+  };
   const addLiveState = (
     index: number,
     liveSuccessors: LiveSuccessor[],
@@ -2568,19 +2590,12 @@ const searchStates = (
     if (!liveness || !accepted) return undefined;
     // Deviation from TLC: LiveCheck#printErrorTrace sets printedLivenessErrorStack before it rebuilds the behavior, so Worker#doNextCheckLiveness drops a failure to rebuild it and TLC reports no error.
     const steps = traces.getPathSteps(accepted);
-    const attributed = getViolatedProperties(
-      liveness,
-      steps.map((step) => step.state),
-      steps.length - 1,
-    );
-    const properties = attributed.result;
-    const traced = traces.toTrace(steps, accepted, { known: 0 });
-    traced.trace[0].output = [...(traced.trace[0].output ?? []), ...attributed.lines];
+    const traced = traceLasso(liveness, steps, accepted, steps.length - 1);
     // Deviation from TLC: under -continue, TLC's LiveCheck throws an InvariantViolatedException after it reports the property, which its Worker reports as unexpected.
     return reportViolation("property-violation", {
-      name: properties[0],
-      properties,
-      ...traced,
+      name: traced.properties[0],
+      properties: traced.properties,
+      ...traced.behavior,
     });
   };
   const reportLiveFailure = (error: unknown, index: number, liveSuccessors: LiveSuccessor[]) => {
@@ -2775,14 +2790,9 @@ const searchStates = (
     const path = [...lasso.prefix, ...lasso.cycle];
     const loopStart = lasso.prefix.length;
     const steps = getLassoSteps(path);
-    const trace = traces.toTrace(steps, path, { loopStart, known: 0 }).trace;
-    const attributed = getViolatedProperties(
-      checker,
-      steps.map((step) => step.state),
-      loopStart,
-    );
-    const properties = attributed.result;
-    trace[0].output = [...(trace[0].output ?? []), ...attributed.lines];
+    const traced = traceLasso(checker, steps, path, loopStart, loopStart);
+    const properties = traced.properties;
+    const trace = traced.behavior.trace;
     const cycleStart = path[loopStart];
     const cycleEnd = path[path.length - 1];
     const lastState = steps[steps.length - 1].state;
