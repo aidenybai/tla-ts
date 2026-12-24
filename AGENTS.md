@@ -17,9 +17,9 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 ## Verifying changes
 
-Run `pnpm check`, `pnpm typecheck`, and `pnpm test` before you finish.
+Run the test files your change affects, then push. CI runs `pnpm check`, `pnpm typecheck`, `pnpm lint:changed` and every test on each pull request. Fix every issue it reports before you finish. Run one of these locally only to reproduce a failure.
 
-Run `pnpm lint:changed` every time before you push, and fix every issue it reports. It lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
+`pnpm lint:changed` lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
 
 ## Branch names
 
