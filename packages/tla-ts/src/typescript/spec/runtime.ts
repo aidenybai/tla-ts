@@ -580,6 +580,7 @@ const DEFINITIONS = [
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "clearTimeout", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind = "structuredClone" -> HostMethod(target.s, p.name, 2, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "captureStackTrace" -> CreateBuiltinFunction(target.s, <<"Module", "captureStackTrace">>, 2, p.name, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "Headers" -> HeadersConstructor(target.s)
@@ -767,6 +768,49 @@ const DEFINITIONS = [
   `ThrowInvalidCharacter(s, message) ==
   LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
   IN ThrowValue(e.s, Val(e))`,
+  `ThrowDataClone(s, units) ==
+  LET e == DOMExceptionObject(s, [name |-> SV("DataCloneError"), message |-> Str(units \\o N(" could not be cloned.")), code |-> IntV(25)])
+  IN ThrowValue(e.s, Val(e))`,
+  `StructuredClone(s, v, seen) ==
+  IF IsSymbol(v) THEN ThrowDataClone(s, SymbolDescriptiveString(s, v).value)
+  ELSE IF ~IsObject(v) THEN Ok(s, [value |-> v, seen |-> seen])
+  ELSE IF \\E i \\in DOMAIN seen : seen[i][1] = v
+  THEN Ok(s, [value |-> seen[CHOOSE i \\in DOMAIN seen : seen[i][1] = v][2], seen |-> seen])
+  ELSE LET o == O(s, v) IN
+  CASE o.class \\in {"function", "builtin", "bound"} ->
+         LET text == FunctionBuiltin(s, v, "toString", v, <<>>, Undefined) IN ThrowDataClone(text.s, Val(text).value)
+    [] o.class = "array" \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots) ->
+         LET to == IF o.class = "array" THEN ArrayCreateLength(s, OwnDataValue(o, SV("length")).value)
+                   ELSE OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+             ks == EnumerableOwnProperties(to.s, v, "key")
+         IN CloneProperties(ks.s, v, Val(to), Val(ks), Append(seen, <<v, Val(to)>>))
+    [] o.class = "map" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "MapPrototype"), "map", [mapData |-> <<>>]))
+             live == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+             values == CloneValues(to.s, ConcatMap(live, LAMBDA e : <<e.key, e.value>>), <<>>, Append(seen, <<v, to.v>>))
+         IN IF IsAbrupt(values) THEN values
+            ELSE Ok(SetMapData(values.s, to.v, [i \\in DOMAIN live |-> [key |-> Val(values).value[2 * i - 1], value |-> Val(values).value[2 * i]]]),
+                    [value |-> to.v, seen |-> Val(values).seen])
+    [] o.class = "set" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "SetPrototype"), "set", [setData |-> <<>>]))
+             values == CloneValues(to.s, SelectSeq(o.slots.setData, LAMBDA e : e # Empty), <<>>, Append(seen, <<v, to.v>>))
+         IN IF IsAbrupt(values) THEN values
+            ELSE Ok(SetSetData(values.s, to.v, Val(values).value), [value |-> to.v, seen |-> Val(values).seen])
+    [] o.class = "date" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "DatePrototype"), "date", [data |-> o.slots.data]))
+         IN Ok(to.s, [value |-> to.v, seen |-> Append(seen, <<v, to.v>>)])
+    [] OTHER -> HostStop(N("structuredClone"))`,
+  `CloneProperties(s, from, to, ks, seen) ==
+  IF ks = <<>> THEN Ok(s, [value |-> to, seen |-> seen])
+  ELSE IF Val(HasOwnProperty(s, from, Head(ks))) = False THEN CloneProperties(s, from, to, Tail(ks), seen)
+  ELSE LET value == Get(s, from, Head(ks)) IN IF IsAbrupt(value) THEN value
+  ELSE LET made == StructuredClone(value.s, Val(value), seen) IN IF IsAbrupt(made) THEN made
+  ELSE LET added == CreateDataProperty(made.s, to, Head(ks), Val(made).value)
+  IN CloneProperties(added.s, from, to, Tail(ks), Val(made).seen)`,
+  `CloneValues(s, values, acc, seen) ==
+  IF values = <<>> THEN Ok(s, [value |-> acc, seen |-> seen])
+  ELSE LET made == StructuredClone(s, Head(values), seen) IN IF IsAbrupt(made) THEN made
+  ELSE CloneValues(made.s, Tail(values), Append(acc, Val(made).value), Val(made).seen)`,
   `Base64Digit(u) ==
   CASE u >= 65 /\\ u <= 90 -> u - 65
     [] u >= 97 /\\ u <= 122 -> u - 71
@@ -2385,6 +2429,12 @@ const HOST_PATCHES = [
          IF IsAbrupt(list) THEN list
          ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("queueMicrotask"))
          ELSE Ok(EnqueueJob(list.s, [kind |-> "microtask", callback |-> Arg(Val(list), 1), contextFrame |-> list.s.contextFrame]), Undefined)
+    [] m = "structuredClone" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF Val(list) = <<>> THEN Assert(FALSE, "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet")
+         ELSE IF Arg(Val(list), 2) \\notin {Undefined, Null} THEN HostStop(N("structuredClone")) ELSE
+         LET made == StructuredClone(list.s, Arg(Val(list), 1), <<>>) IN IF IsAbrupt(made) THEN made ELSE Ok(made.s, Val(made).value)
     [] m \\in {"atob", "btoa"} ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
