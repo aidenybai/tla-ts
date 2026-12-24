@@ -1,0 +1,40 @@
+name: Outside pull request
+
+# pull_request_target runs this file from main, so a pull request can't change the check.
+# Never check out or run the pull request's code here.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: outside-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  protected-files:
+    name: protected files
+    if: github.event.pull_request.head.repo.id != github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Look for changes to protected files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          PROTECTED: '^(\.[^/]+/|\.[^/]+$|scripts/|skills/|packages/lint-plugin/)|(^|/)(package\.json|pnpm-[^/]+|\.npmrc|\.pnpmfile\.[^/]+|vercel\.json|[^/]+\.config\.[^/]+|tsconfig[^/]*\.json|AGENTS\.md|CLAUDE\.md|bugs\.md|llms\.txt)$'
+        run: |
+          # GitHub lists at most 3000 files of a pull request.
+          if [ "$CHANGED_FILES" -gt 3000 ]; then
+            echo "This pull request changes too many files to check."
+            exit 1
+          fi
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
+          if found=$(grep -E "$PROTECTED" <<< "$files"); then
+            echo "A maintainer has to review these files before merging:"
+            sed 's/^/  /' <<< "$found"
+            exit 1
+          fi

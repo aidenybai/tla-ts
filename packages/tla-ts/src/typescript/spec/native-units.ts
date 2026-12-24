@@ -132,7 +132,9 @@ const readUnitFile = (file: ts.SourceFile, isEntry: boolean): UnitFile => {
       if (isExported) exports.set(name, name);
       if (initializer === undefined || !(isConst || isEntry)) continue;
       if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) {
-        functions.set(name, initializer);
+        if (initializer.name === undefined || initializer.name.text === name) {
+          functions.set(name, initializer);
+        }
       } else if (isConst && !isEntry && isPrimitive(initializer)) {
         constants.set(name, initializer);
       }
