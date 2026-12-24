@@ -307,22 +307,49 @@ export const getDependencies = (module: Mule) => {
   const addInstances = (unit: ModuleUnit) => {
     pending.push(unit.kind === "Theorem" ? unit.sequent : unit);
     while (pending.length > 0) {
-      const value = pending[pending.length - 1];
-      pending.pop();
-      if ("instance" in value && isInstanceDefinition(value.instance)) {
-        addDependency(value.instance.module, value.instance.location);
-        pending.push(value.instance.substitutions);
+      const value = pending.pop()!;
+      if (Array.isArray(value)) {
+        for (let index = value.length - 1; index >= 0; index--) {
+          const child = value[index];
+          if (typeof child === "object" && child !== null) pending.push(child);
+        }
+        continue;
+      }
+      const record = value as Record<string, unknown>;
+      const kind = record.kind;
+      if (
+        kind === "Ix" ||
+        kind === "Internal" ||
+        kind === "Opaque" ||
+        kind === "String" ||
+        kind === "Num" ||
+        kind === "At" ||
+        kind === "Flex" ||
+        kind === "NoDomain" ||
+        kind === "Ditto" ||
+        (kind === "Dot" && "field" in record && !("expression" in record))
+      ) {
+        continue;
+      }
+      const inst = record.instance;
+      if (inst !== undefined && isInstanceDefinition(inst)) {
+        addDependency(inst.module, inst.location);
+        pending.push(inst.substitutions);
         continue;
       }
       // tlapm visits the bounds of a set comprehension before its element.
-      const children: unknown[] =
-        "kind" in value && value.kind === "SetOf" && "bounds" in value && "element" in value
-          ? [value.bounds, value.element]
-          : Array.isArray(value)
-            ? value
-            : Object.values(value);
-      for (let index = children.length - 1; index >= 0; index--) {
-        const child = children[index];
+      if (kind === "SetOf" && "bounds" in record && "element" in record) {
+        const element = record.element;
+        const bounds = record.bounds;
+        if (typeof element === "object" && element !== null) pending.push(element);
+        if (typeof bounds === "object" && bounds !== null) pending.push(bounds);
+        continue;
+      }
+      const keys = Object.keys(record);
+      for (let index = keys.length - 1; index >= 0; index--) {
+        const key = keys[index];
+        if (key === "location" || key === "useLocation") continue;
+        const child = record[key];
         if (typeof child === "object" && child !== null) pending.push(child);
       }
     }

@@ -418,41 +418,227 @@ const STATIC_SPECS = new Map(
   }),
 );
 
-export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => {
-  const symbol = tla(name);
-  const enumeration = /^SetEnum_(\d+)$/.exec(name);
-  if (enumeration)
-    return declareSpec(
+const TYPED_OPERATOR_SPECS = new Map<string, SymbolSpec>(
+  Object.entries(TYPED_OPERATORS).map(([name, typed]) => [
+    name,
+    declareSpec(
       name,
-      Number(enumeration[1]),
-      ["Mem"],
-      getEnumeration(Number(enumeration[1])),
-    );
-  const setOf = /^SetOf_(\d+)$/.exec(name);
-  if (setOf) {
-    const count = Number(setOf[1]);
-    const axioms = [
-      axiom("SetOfIntro", [count], undefined),
-      axiom("SetOfElim", [count], undefined),
-    ];
-    if (!state.encoding.isSetExtensional)
-      return createSpec(getOmittedDeclaration(name), ["Mem"], axioms);
-    return createSpec(
-      getOmittedDeclaration(name),
-      ["Mem", "IsSetOf"],
-      [
-        ...axioms,
-        axiom("AssertIsSetOf", [count], undefined),
-        axiom(
-          "CompareSetOfTrigger",
-          [],
-          forall(["a", "b"], `(${SET_EXT_TRIGGER} a b)`, [
-            [`(${IS_SET_OF} a)`, `(${IS_SET_OF} b)`],
-          ]),
-        ),
-      ],
-    );
+      typed[1],
+      ["Cast_Int"],
+      [getTyping(name)],
+      name === "IntLteq" ? "Bool" : "Idv",
+    ),
+  ]),
+);
+
+const TINT_LIT_SPEC = createSpec(undefined, [], []);
+
+const SELECT_SEQ_ARITH = createSpec(
+  getOmittedDeclaration("SelectSeq"),
+  ["Mem", "Seq", "Len", "Append", "FunApp", "FunDom", "IntSet", "NatSet", "Tuple_0", "Proj_Int"],
+  [
+    axiom("SeqSelectseqTyping", [], undefined),
+    axiom("SeqSelectseqLen", [], undefined),
+    axiom("SeqSelectseqNil", [], undefined),
+    axiom("SeqSelectseqApp", [], undefined),
+    axiom("SeqSelectseqAppend", [], undefined),
+  ],
+);
+
+const SELECT_SEQ_NO_ARITH = createSpec(
+  getOmittedDeclaration("SelectSeq"),
+  ["Mem", "Seq", "Len", "Append", "FunApp", "FunDom", "IntSet", "NatSet", "Tuple_0", "IntLteq"],
+  SELECT_SEQ_ARITH.axioms,
+);
+
+const MEM_SPEC_EXT = declareSpec(
+  "Mem",
+  2,
+  ["SetExtTrigger"],
+  [
+    axiom(
+      "SetExt",
+      [],
+      `(forall ((x Idv) (y Idv)) (! (=> (forall ((z Idv)) (= (${MEM} z x) (${MEM} z y))) (= x y)) :pattern ((${SET_EXT_TRIGGER} x y))))`,
+    ),
+  ],
+  "Bool",
+);
+
+const MEM_SPEC_NO_EXT = declareSpec("Mem", 2, [], [], "Bool");
+
+const CAP_DEF_AXIOM = getSetOperationDef("Cap", `(and (${MEM} x a) (${MEM} x b))`);
+const CAP_SPEC_EXT = declareSpec(
+  "Cap",
+  2,
+  ["Mem", "SetEnum_0", "SetExtTrigger"],
+  [
+    CAP_DEF_AXIOM,
+    axiom(
+      "DisjointTrigger",
+      [],
+      `(forall ((x Idv) (y Idv)) (! (${SET_EXT_TRIGGER} (${CAP} x y) ${tla("SetEnum_0")}) :pattern ((${CAP} x y))))`,
+    ),
+  ],
+);
+const CAP_SPEC_NO_EXT = declareSpec("Cap", 2, ["Mem"], [CAP_DEF_AXIOM]);
+
+const SET_ST_DEF_AXIOM = axiom("SetStDef", [], undefined);
+const SET_ST_SPEC_EXT = createSpec(
+  getOmittedDeclaration("SetSt"),
+  ["Mem", "SetEnum_0", "SetExtTrigger"],
+  [SET_ST_DEF_AXIOM, axiom("EmptyComprehensionTrigger", [], undefined)],
+);
+const SET_ST_SPEC_NO_EXT = createSpec(getOmittedDeclaration("SetSt"), ["Mem"], [SET_ST_DEF_AXIOM]);
+
+const FUN_TYPING_AXIOM = axiom("FunTyping", [], undefined);
+const FUN_SET_BASE_AXIOMS = [
+  axiom(
+    "FunSetIntro",
+    [],
+    `(forall ((a Idv) (b Idv) (f Idv)) (! (=> (and (${FUN_ISAFCN} f) (= (${FUN_DOM} f) a) (forall ((x Idv)) (=> (${MEM} x a) (${MEM} (${FUN_APP} f x) b)))) (${MEM} f (${FUN_SET} a b))) :pattern ((${MEM} f (${FUN_SET} a b)))))`,
+  ),
+  axiom(
+    "FunSetElim1",
+    [],
+    `(forall ((a Idv) (b Idv) (f Idv)) (! (=> (${MEM} f (${FUN_SET} a b)) (and (${FUN_ISAFCN} f) (= (${FUN_DOM} f) a))) :pattern ((${MEM} f (${FUN_SET} a b)))))`,
+  ),
+  axiom(
+    "FunSetElim2",
+    [],
+    `(forall ((a Idv) (b Idv) (f Idv) (x Idv)) (! (=> (and (${MEM} f (${FUN_SET} a b)) (${MEM} x a)) (${MEM} (${FUN_APP} f x) b)) :pattern ((${MEM} f (${FUN_SET} a b)) (${MEM} x a)) :pattern ((${MEM} f (${FUN_SET} a b)) (${FUN_APP} f x))))`,
+  ),
+];
+const FUN_SET_BASE = declareSpec(
+  "FunSet",
+  2,
+  ["Mem", "FunIsafcn", "FunDom", "FunApp"],
+  FUN_SET_BASE_AXIOMS,
+);
+const FUN_SET_WITH_TYPING = declareSpec("FunSet", 2, FUN_SET_BASE.deps, [
+  ...FUN_SET_BASE_AXIOMS,
+  FUN_TYPING_AXIOM,
+]);
+
+const FUN_CONSTR_ISAFCN = axiom("FunConstrIsafcn", [], undefined);
+const FUN_FCN_BASE = createSpec(
+  getOmittedDeclaration("FunFcn"),
+  ["FunIsafcn"],
+  [FUN_CONSTR_ISAFCN],
+);
+const FUN_FCN_WITH_TYPING = createSpec(FUN_FCN_BASE.declaration, FUN_FCN_BASE.deps, [
+  FUN_CONSTR_ISAFCN,
+  FUN_TYPING_AXIOM,
+]);
+
+const FUN_EXCEPT_UPDATED = `(${FUN_EXCEPT} f x y)`;
+const FUN_EXCEPT_BASE_AXIOMS = [
+  axiom(
+    "FunExceptIsafcn",
+    [],
+    `(forall ((f Idv) (x Idv) (y Idv)) (! (${FUN_ISAFCN} ${FUN_EXCEPT_UPDATED}) :pattern (${FUN_EXCEPT_UPDATED})))`,
+  ),
+  axiom(
+    "FunExceptDomDef",
+    [],
+    `(forall ((f Idv) (x Idv) (y Idv)) (! (= (${FUN_DOM} ${FUN_EXCEPT_UPDATED}) (${FUN_DOM} f)) :pattern (${FUN_EXCEPT_UPDATED})))`,
+  ),
+  axiom(
+    "FunExceptAppDef1",
+    [],
+    `(forall ((f Idv) (x Idv) (y Idv)) (! (=> (${MEM} x (${FUN_DOM} f)) (= (${FUN_APP} ${FUN_EXCEPT_UPDATED} x) y)) :pattern (${FUN_EXCEPT_UPDATED})))`,
+  ),
+  axiom(
+    "FunExceptAppDef2",
+    [],
+    `(forall ((f Idv) (x Idv) (y Idv) (z Idv)) (! (=> (${MEM} z (${FUN_DOM} f)) (and (=> (= z x) (= (${FUN_APP} ${FUN_EXCEPT_UPDATED} z) y)) (=> (distinct z x) (= (${FUN_APP} ${FUN_EXCEPT_UPDATED} z) (${FUN_APP} f z))))) :pattern ((${FUN_APP} ${FUN_EXCEPT_UPDATED} z)) :pattern (${FUN_EXCEPT_UPDATED} (${FUN_APP} f z))))`,
+  ),
+];
+const FUN_EXCEPT_BASE = declareSpec(
+  "FunExcept",
+  3,
+  ["Mem", "FunIsafcn", "FunDom", "FunApp"],
+  FUN_EXCEPT_BASE_AXIOMS,
+);
+
+export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => {
+  if (state.anonymous.size > 0) {
+    const anonymous = state.anonymous.get(name);
+    if (anonymous !== undefined) return declareSpec(name, anonymous, [], []);
   }
+  const isArithmetic = state.encoding.isArithmetic;
+  if (!isArithmetic) {
+    const untyped = getUntypedSpec(name);
+    if (untyped) return untyped;
+  }
+  const known = STATIC_SPECS.get(name);
+  if (known !== undefined) return known;
+  const typed = TYPED_OPERATOR_SPECS.get(name);
+  if (typed !== undefined) return typed;
+  switch (name) {
+    case "Mem":
+      return state.encoding.isSetExtensional ? MEM_SPEC_EXT : MEM_SPEC_NO_EXT;
+    case "Cap":
+      return state.encoding.isSetExtensional ? CAP_SPEC_EXT : CAP_SPEC_NO_EXT;
+    case "SetSt":
+      return state.encoding.isSetExtensional ? SET_ST_SPEC_EXT : SET_ST_SPEC_NO_EXT;
+    case "SelectSeq":
+      return isArithmetic ? SELECT_SEQ_ARITH : SELECT_SEQ_NO_ARITH;
+    case "FunSet":
+      state.isFunSet = true;
+      return state.isFunConstr ? FUN_SET_WITH_TYPING : FUN_SET_BASE;
+    case "FunFcn":
+      state.isFunConstr = true;
+      return state.isFunSet ? FUN_FCN_WITH_TYPING : FUN_FCN_BASE;
+    case "FunExcept": {
+      state.isExcept = true;
+      if (state.tuples.length === 0 && state.records.length === 0) return FUN_EXCEPT_BASE;
+      return createSpec(FUN_EXCEPT_BASE.declaration, FUN_EXCEPT_BASE.deps, [
+        ...FUN_EXCEPT_BASE_AXIOMS,
+        ...state.tuples.flatMap((count) => getTupleExcepts(count, isArithmetic)),
+        ...state.records.flatMap(getRecordExcepts),
+      ]);
+    }
+  }
+  if (name.startsWith("TIntLit_")) return TINT_LIT_SPEC;
+  if (name.startsWith("SetEnum_")) {
+    const enumeration = /^SetEnum_(\d+)$/.exec(name);
+    if (enumeration)
+      return declareSpec(
+        name,
+        Number(enumeration[1]),
+        ["Mem"],
+        getEnumeration(Number(enumeration[1])),
+      );
+  }
+  if (name.startsWith("SetOf_")) {
+    const setOf = /^SetOf_(\d+)$/.exec(name);
+    if (setOf) {
+      const count = Number(setOf[1]);
+      const axioms = [
+        axiom("SetOfIntro", [count], undefined),
+        axiom("SetOfElim", [count], undefined),
+      ];
+      if (!state.encoding.isSetExtensional)
+        return createSpec(getOmittedDeclaration(name), ["Mem"], axioms);
+      return createSpec(
+        getOmittedDeclaration(name),
+        ["Mem", "IsSetOf"],
+        [
+          ...axioms,
+          axiom("AssertIsSetOf", [count], undefined),
+          axiom(
+            "CompareSetOfTrigger",
+            [],
+            forall(["a", "b"], `(${SET_EXT_TRIGGER} a b)`, [
+              [`(${IS_SET_OF} a)`, `(${IS_SET_OF} b)`],
+            ]),
+          ),
+        ],
+      );
+    }
+  }
+  const symbol = tla(name);
   if (name.startsWith("StrLit_")) {
     const value = name.slice("StrLit_".length);
     const distinct = state.strings.map((other) =>
@@ -466,84 +652,85 @@ export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => 
       [axiom("StrLitIsstr", [value], `(${MEM} ${symbol} ${STR_SET})`), ...distinct],
     );
   }
-  const integer = /^IntLit_(\d+)$/.exec(name);
-  if (integer) {
-    const value = integer[1];
-    const distinct = state.integers.map((other) =>
-      axiom(
-        "IntLitDistinct",
-        [BigInt(other), BigInt(value)],
-        `(distinct ${tla(`IntLit_${other}`)} ${symbol})`,
-      ),
-    );
-    state.integers.push(value);
-    const zero = tla("IntLit_0");
-    const isPositivityNeeded = value === "0" && !state.encoding.isArithmetic;
-    return declareSpec(
-      name,
-      0,
-      ["Mem", "IntSet", "IntLit_0", "IntLteq", ...(isPositivityNeeded ? ["IntLit_1"] : [])],
-      [
-        axiom("IntLitIsint", [BigInt(value)], `(${MEM} ${symbol} ${INT_SET})`),
+  if (name.startsWith("IntLit_")) {
+    const integer = /^IntLit_(\d+)$/.exec(name);
+    if (integer) {
+      const value = integer[1];
+      const distinct = state.integers.map((other) =>
         axiom(
-          "IntLitZeroCmp",
-          [BigInt(value)],
-          value === "0" ? `(${INT_LTEQ} ${symbol} ${zero})` : `(${INT_LTEQ} ${zero} ${symbol})`,
+          "IntLitDistinct",
+          [BigInt(other), BigInt(value)],
+          `(distinct ${tla(`IntLit_${other}`)} ${symbol})`,
         ),
-        ...distinct,
-        ...(isPositivityNeeded
-          ? [
-              axiom(
-                "NonNegIsPos",
-                [],
-                `(forall ((x Idv)) (! (=> (and (${INT_LTEQ} ${zero} x) (distinct ${zero} x)) (${INT_LTEQ} ${tla("IntLit_1")} x)) :pattern ((${INT_LTEQ} ${zero} x))))`,
-              ),
-            ]
-          : []),
-      ],
-    );
+      );
+      state.integers.push(value);
+      const zero = tla("IntLit_0");
+      const isPositivityNeeded = value === "0" && !isArithmetic;
+      return declareSpec(
+        name,
+        0,
+        ["Mem", "IntSet", "IntLit_0", "IntLteq", ...(isPositivityNeeded ? ["IntLit_1"] : [])],
+        [
+          axiom("IntLitIsint", [BigInt(value)], `(${MEM} ${symbol} ${INT_SET})`),
+          axiom(
+            "IntLitZeroCmp",
+            [BigInt(value)],
+            value === "0" ? `(${INT_LTEQ} ${symbol} ${zero})` : `(${INT_LTEQ} ${zero} ${symbol})`,
+          ),
+          ...distinct,
+          ...(isPositivityNeeded
+            ? [
+                axiom(
+                  "NonNegIsPos",
+                  [],
+                  `(forall ((x Idv)) (! (=> (and (${INT_LTEQ} ${zero} x) (distinct ${zero} x)) (${INT_LTEQ} ${tla("IntLit_1")} x)) :pattern ((${INT_LTEQ} ${zero} x))))`,
+                ),
+              ]
+            : []),
+        ],
+      );
+    }
   }
-  const tuple = /^Tuple_(\d+)$/.exec(name);
-  if (tuple) {
-    const count = Number(tuple[1]);
-    state.tuples.push(count);
-    const indexes = state.encoding.isArithmetic
-      ? ["Cast_Int"]
-      : count === 0
-        ? ["IntLit_0"]
-        : getLiteralNames(count);
-    const deps =
-      count === 0
-        ? ["FunIsafcn", ...indexes, "Seq", "Len"]
-        : ["FunIsafcn", "FunDom", "FunApp", `SetEnum_${count}`, ...indexes, "Mem", "Seq", "Len"];
-    return declareSpec(
-      name,
-      count,
-      deps,
-      getTupleAxioms(count, state.isExcept, state.encoding.isArithmetic),
-    );
+  if (name.startsWith("Tuple_")) {
+    const tuple = /^Tuple_(\d+)$/.exec(name);
+    if (tuple) {
+      const count = Number(tuple[1]);
+      state.tuples.push(count);
+      const indexes = isArithmetic
+        ? ["Cast_Int"]
+        : count === 0
+          ? ["IntLit_0"]
+          : getLiteralNames(count);
+      const deps =
+        count === 0
+          ? ["FunIsafcn", ...indexes, "Seq", "Len"]
+          : ["FunIsafcn", "FunDom", "FunApp", `SetEnum_${count}`, ...indexes, "Mem", "Seq", "Len"];
+      return declareSpec(name, count, deps, getTupleAxioms(count, state.isExcept, isArithmetic));
+    }
   }
-  const product = /^Product_(\d+)$/.exec(name);
-  if (product) {
-    const count = Number(product[1]);
-    return declareSpec(
-      name,
-      count,
-      [
-        "Mem",
-        `Tuple_${count}`,
-        "FunApp",
-        ...(state.encoding.isArithmetic ? ["Cast_Int", "Proj_Int"] : getLiteralNames(count)),
-      ],
-      getComponentSet(
-        "Product",
-        [count],
-        symbol,
-        tla(`Tuple_${count}`),
-        getIntegers(count, state.encoding.isArithmetic),
-        "t",
-      ),
-    );
+  if (name.startsWith("Product_")) {
+    const product = /^Product_(\d+)$/.exec(name);
+    if (product) {
+      const count = Number(product[1]);
+      return declareSpec(
+        name,
+        count,
+        [
+          "Mem",
+          `Tuple_${count}`,
+          "FunApp",
+          ...(isArithmetic ? ["Cast_Int", "Proj_Int"] : getLiteralNames(count)),
+        ],
+        getComponentSet(
+          "Product",
+          [count],
+          symbol,
+          tla(`Tuple_${count}`),
+          getIntegers(count, isArithmetic),
+          "t",
+        ),
+      );
+    }
   }
   if (name.startsWith("TrigEq_")) {
     const type = state.setTypes.get(name) ?? SET_OF_IDV;
@@ -569,187 +756,37 @@ export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => 
       "Bool",
     );
   }
-  const record = state.recordFields.get(name.slice(name.indexOf("_") + 1));
-  if (record && name.startsWith("Record_")) {
-    const fields = record.fields;
-    state.records.push(record);
-    return declareSpec(
-      name,
-      fields.length,
-      [
-        "FunIsafcn",
-        "FunDom",
-        "FunApp",
-        `SetEnum_${fields.length}`,
-        ...fields.map((field) => `StrLit_${field}`),
-      ],
-      getRecordAxioms(record, state.isExcept),
-    );
-  }
-  if (record && name.startsWith("RecordSet_")) {
-    const fields = record.fields;
-    const constructor = `Record_${record.suffix}`;
-    return declareSpec(
-      name,
-      fields.length,
-      ["Mem", constructor, "FunApp", ...fields.map((field) => `StrLit_${field}`)],
-      getComponentSet("RecSet", [fields], symbol, tla(constructor), getFieldKeys(fields), "r"),
-    );
-  }
-  const anonymous = state.anonymous.get(name);
-  if (anonymous !== undefined) return declareSpec(name, anonymous, [], []);
-  const untyped = state.encoding.isArithmetic ? undefined : getUntypedSpec(name);
-  if (untyped) return untyped;
-  const known = STATIC_SPECS.get(name);
-  if (known) return known;
-  const typed = TYPED_OPERATORS[name];
-  if (typed)
-    return declareSpec(
-      name,
-      typed[1],
-      ["Cast_Int"],
-      [getTyping(name)],
-      name === "IntLteq" ? "Bool" : "Idv",
-    );
-  switch (name) {
-    case "SelectSeq":
-      return createSpec(
-        getOmittedDeclaration(name),
+  if (name.startsWith("Record_")) {
+    const record = state.recordFields.get(name.slice(7));
+    if (record) {
+      const fields = record.fields;
+      state.records.push(record);
+      return declareSpec(
+        name,
+        fields.length,
         [
-          "Mem",
-          "Seq",
-          "Len",
-          "Append",
-          "FunApp",
+          "FunIsafcn",
           "FunDom",
-          "IntSet",
-          "NatSet",
-          "Tuple_0",
-          state.encoding.isArithmetic ? "Proj_Int" : "IntLteq",
+          "FunApp",
+          `SetEnum_${fields.length}`,
+          ...fields.map((field) => `StrLit_${field}`),
         ],
-        [
-          axiom("SeqSelectseqTyping", [], undefined),
-          axiom("SeqSelectseqLen", [], undefined),
-          axiom("SeqSelectseqNil", [], undefined),
-          axiom("SeqSelectseqApp", [], undefined),
-          axiom("SeqSelectseqAppend", [], undefined),
-        ],
-      );
-    case "Mem":
-      return declareSpec(
-        name,
-        2,
-        state.encoding.isSetExtensional ? ["SetExtTrigger"] : [],
-        state.encoding.isSetExtensional
-          ? [
-              axiom(
-                "SetExt",
-                [],
-                `(forall ((x Idv) (y Idv)) (! (=> (forall ((z Idv)) (= (${MEM} z x) (${MEM} z y))) (= x y)) :pattern ((${SET_EXT_TRIGGER} x y))))`,
-              ),
-            ]
-          : [],
-        "Bool",
-      );
-    case "Cap":
-      return declareSpec(
-        name,
-        2,
-        ["Mem", ...(state.encoding.isSetExtensional ? ["SetEnum_0", "SetExtTrigger"] : [])],
-        [
-          getSetOperationDef("Cap", `(and (${MEM} x a) (${MEM} x b))`),
-          ...(state.encoding.isSetExtensional
-            ? [
-                axiom(
-                  "DisjointTrigger",
-                  [],
-                  `(forall ((x Idv) (y Idv)) (! (${SET_EXT_TRIGGER} (${CAP} x y) ${tla("SetEnum_0")}) :pattern ((${CAP} x y))))`,
-                ),
-              ]
-            : []),
-        ],
-      );
-    case "SetSt":
-      return createSpec(
-        getOmittedDeclaration(name),
-        ["Mem", ...(state.encoding.isSetExtensional ? ["SetEnum_0", "SetExtTrigger"] : [])],
-        [
-          axiom("SetStDef", [], undefined),
-          ...(state.encoding.isSetExtensional
-            ? [axiom("EmptyComprehensionTrigger", [], undefined)]
-            : []),
-        ],
-      );
-    case "FunSet":
-      state.isFunSet = true;
-      return declareSpec(
-        name,
-        2,
-        ["Mem", "FunIsafcn", "FunDom", "FunApp"],
-        [
-          axiom(
-            "FunSetIntro",
-            [],
-            `(forall ((a Idv) (b Idv) (f Idv)) (! (=> (and (${FUN_ISAFCN} f) (= (${FUN_DOM} f) a) (forall ((x Idv)) (=> (${MEM} x a) (${MEM} (${FUN_APP} f x) b)))) (${MEM} f (${FUN_SET} a b))) :pattern ((${MEM} f (${FUN_SET} a b)))))`,
-          ),
-          axiom(
-            "FunSetElim1",
-            [],
-            `(forall ((a Idv) (b Idv) (f Idv)) (! (=> (${MEM} f (${FUN_SET} a b)) (and (${FUN_ISAFCN} f) (= (${FUN_DOM} f) a))) :pattern ((${MEM} f (${FUN_SET} a b)))))`,
-          ),
-          axiom(
-            "FunSetElim2",
-            [],
-            `(forall ((a Idv) (b Idv) (f Idv) (x Idv)) (! (=> (and (${MEM} f (${FUN_SET} a b)) (${MEM} x a)) (${MEM} (${FUN_APP} f x) b)) :pattern ((${MEM} f (${FUN_SET} a b)) (${MEM} x a)) :pattern ((${MEM} f (${FUN_SET} a b)) (${FUN_APP} f x))))`,
-          ),
-          ...(state.isFunConstr ? [axiom("FunTyping", [], undefined)] : []),
-        ],
-      );
-    case "FunFcn":
-      state.isFunConstr = true;
-      return createSpec(
-        getOmittedDeclaration(name),
-        ["FunIsafcn"],
-        [
-          axiom("FunConstrIsafcn", [], undefined),
-          ...(state.isFunSet ? [axiom("FunTyping", [], undefined)] : []),
-        ],
-      );
-    case "FunExcept": {
-      state.isExcept = true;
-      const updated = `(${FUN_EXCEPT} f x y)`;
-      return declareSpec(
-        name,
-        3,
-        ["Mem", "FunIsafcn", "FunDom", "FunApp"],
-        [
-          axiom(
-            "FunExceptIsafcn",
-            [],
-            `(forall ((f Idv) (x Idv) (y Idv)) (! (${FUN_ISAFCN} ${updated}) :pattern (${updated})))`,
-          ),
-          axiom(
-            "FunExceptDomDef",
-            [],
-            `(forall ((f Idv) (x Idv) (y Idv)) (! (= (${FUN_DOM} ${updated}) (${FUN_DOM} f)) :pattern (${updated})))`,
-          ),
-          axiom(
-            "FunExceptAppDef1",
-            [],
-            `(forall ((f Idv) (x Idv) (y Idv)) (! (=> (${MEM} x (${FUN_DOM} f)) (= (${FUN_APP} ${updated} x) y)) :pattern (${updated})))`,
-          ),
-          axiom(
-            "FunExceptAppDef2",
-            [],
-            `(forall ((f Idv) (x Idv) (y Idv) (z Idv)) (! (=> (${MEM} z (${FUN_DOM} f)) (and (=> (= z x) (= (${FUN_APP} ${updated} z) y)) (=> (distinct z x) (= (${FUN_APP} ${updated} z) (${FUN_APP} f z))))) :pattern ((${FUN_APP} ${updated} z)) :pattern (${updated} (${FUN_APP} f z))))`,
-          ),
-          ...state.tuples.flatMap((count) => getTupleExcepts(count, state.encoding.isArithmetic)),
-          ...state.records.flatMap(getRecordExcepts),
-        ],
+        getRecordAxioms(record, state.isExcept),
       );
     }
-    default:
-      if (name.startsWith("TIntLit_")) return createSpec(undefined, [], []);
-      throw new TlaUnsupportedError(`the symbol ${name}`);
   }
+  if (name.startsWith("RecordSet_")) {
+    const record = state.recordFields.get(name.slice(10));
+    if (record) {
+      const fields = record.fields;
+      const constructor = `Record_${record.suffix}`;
+      return declareSpec(
+        name,
+        fields.length,
+        ["Mem", constructor, "FunApp", ...fields.map((field) => `StrLit_${field}`)],
+        getComponentSet("RecSet", [fields], symbol, tla(constructor), getFieldKeys(fields), "r"),
+      );
+    }
+  }
+  throw new TlaUnsupportedError(`the symbol ${name}`);
 };

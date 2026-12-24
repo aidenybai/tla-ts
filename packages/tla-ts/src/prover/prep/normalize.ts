@@ -3,97 +3,216 @@ import { expandActionOperators, lambdify } from "../../obligations/action";
 import { createAnonymizer } from "../../obligations/anonymize";
 import { isEqualExpr } from "../../obligations/equality";
 import {
+  getHypLevelInfoFlat,
+  LEVEL_FLAG_EXCEPT,
+  LEVEL_FLAG_LET,
+  levelScanFlags,
+  resetLevelScanFlags,
+} from "../../obligations/levels";
+import {
   placeAt,
-  createContextMap,
-  getChildren,
-  getHypExpression,
   mapChildren,
   mapExceptSpecs,
   mapHyp,
   type Bound,
   type ExceptPoint,
   type Expr,
+  type ExprCore,
   type Hyp,
+  type LevelInfo,
   type Locus,
   type Sequent,
   type Warn,
 } from "../../obligations/expression";
 import {
-  bumpBy,
   consSubstitution,
   shift,
   shiftExpr,
   substituteExpr,
   substituteHyp,
-  type Substitution,
+  type TableSubstitution,
 } from "../../obligations/substitution";
 import { implicationToEnabled } from "./enabled-axioms";
 import { checkLevelChange } from "./level-comparison";
 import { findMethods } from "./methods";
 import type { MethodObligation } from "./methods";
 
-const createDefinitionExpander = (isPragmaExpanded: boolean) =>
-  createContextMap(shift(0), (current, hyp) => {
-    if (
-      hyp.kind === "Defn" &&
-      ((isPragmaExpanded && hyp.definition.kind === "Bpragma") ||
-        (hyp.definition.kind === "Operator" && hyp.visibility === "Visible"))
-    ) {
-      return [consSubstitution(substituteExpr(current, hyp.definition.body), current), undefined];
+const createDefinitionExpander = (isPragmaExpanded: boolean) => {
+  let lastKeys: readonly Hyp[] = [];
+  const outPos: number[] = [];
+  const exprs: (ExprCore | undefined)[] = [];
+  const rawExprs: (Expr | undefined)[] = [];
+  let lastOutLens: number[] = [];
+  let lastHyps: (Hyp | undefined)[] = [];
+  let lastIdentities: boolean[] = [];
+
+  return (sequent: Sequent): Sequent => {
+    const keys = sequent.context;
+    const count = keys.length;
+    const shared = Math.min(count, lastKeys.length);
+    let kept = 0;
+    while (kept < shared && keys[kept] === lastKeys[kept]) kept++;
+
+    const outLens: number[] = [];
+    const hyps: (Hyp | undefined)[] = [];
+    const identities: boolean[] = [];
+    outLens.length = count;
+    hyps.length = count;
+    identities.length = count;
+    outPos.length = count;
+    exprs.length = count;
+    rawExprs.length = count;
+
+    const context: Hyp[] = [];
+    let outLen = 0;
+    let isIdentity = true;
+
+    for (let index = 0; index < kept; index++) {
+      outLen = lastOutLens[index];
+      isIdentity = lastIdentities[index];
+      const hyp = lastHyps[index];
+      outLens[index] = outLen;
+      identities[index] = isIdentity;
+      hyps[index] = hyp;
+      if (hyp !== undefined) context.push(hyp);
     }
-    return [bumpBy(1, current), substituteHyp(current, hyp)];
-  });
+
+    const sub: TableSubstitution = {
+      kind: "Table",
+      inLen: kept,
+      outLen,
+      outPos,
+      exprs,
+      rawExprs,
+      tailDelta: outLen - kept,
+      isIdentity,
+    };
+
+    for (let index = kept; index < count; index++) {
+      const hyp = keys[index];
+      sub.inLen = index;
+      sub.outLen = outLen;
+      sub.tailDelta = outLen - index;
+      sub.isIdentity = isIdentity;
+      if (
+        hyp.kind === "Defn" &&
+        ((isPragmaExpanded && hyp.definition.kind === "Bpragma") ||
+          (hyp.definition.kind === "Operator" && hyp.visibility === "Visible"))
+      ) {
+        outPos[index] = ~outLen;
+        rawExprs[index] = hyp.definition.body;
+        exprs[index] = undefined;
+        isIdentity = false;
+        outLens[index] = outLen;
+        identities[index] = false;
+        hyps[index] = undefined;
+      } else {
+        const mapped = isIdentity ? hyp : substituteHyp(sub, hyp);
+        outPos[index] = outLen;
+        rawExprs[index] = undefined;
+        exprs[index] = undefined;
+        outLen++;
+        outLens[index] = outLen;
+        identities[index] = isIdentity;
+        hyps[index] = mapped;
+        context.push(mapped);
+      }
+    }
+
+    lastKeys = keys;
+    lastOutLens = outLens;
+    lastHyps = hyps;
+    lastIdentities = identities;
+
+    sub.inLen = count;
+    sub.outLen = outLen;
+    sub.tailDelta = outLen - count;
+    sub.isIdentity = isIdentity;
+    return { context, active: isIdentity ? sequent.active : substituteExpr(sub, sequent.active) };
+  };
+};
 
 const expandDefinitionsAndPragmas = createDefinitionExpander(true);
 
 const expandDefinitions = createDefinitionExpander(false);
 
-export const expandDefs = (sequent: Sequent, isPragmaExpanded = true): Sequent => {
-  const expanded = (isPragmaExpanded ? expandDefinitionsAndPragmas : expandDefinitions)(
-    sequent.context,
-  );
-  return { context: expanded.context, active: substituteExpr(expanded.state, sequent.active) };
-};
+export const expandDefs = (sequent: Sequent, isPragmaExpanded = true): Sequent =>
+  (isPragmaExpanded ? expandDefinitionsAndPragmas : expandDefinitions)(sequent);
 
 type ExceptSpec = Extract<Expr, { kind: "Except" }>["specs"][number];
 
-const TEMPORAL_BUILTINS = new Set(["BoxTrue", "BoxFalse", "Diamond", "Actplus", "Leadsto", "Cdot"]);
+const isTemporalBuiltin = (builtin: string) =>
+  builtin === "BoxTrue" ||
+  builtin === "BoxFalse" ||
+  builtin === "Diamond" ||
+  builtin === "Actplus" ||
+  builtin === "Leadsto" ||
+  builtin === "Cdot";
 
-const isNonTemporalHyp = (hyp: Hyp) => {
-  if ((hyp.kind === "Fact" || hyp.kind === "Defn") && hyp.visibility === "Hidden") return true;
-  const expression = getHypExpression(hyp);
-  return expression === undefined || isNonTemporal(expression);
-};
+let scanHasTemporal = false;
+let scanHasExcept = false;
 
-const isNonTemporal = (expression: Expr): boolean => {
-  if (expression.kind === "Tsub" || expression.kind === "Fair") return false;
-  if (
-    expression.kind === "Apply" &&
-    expression.operator.kind === "Internal" &&
-    TEMPORAL_BUILTINS.has(expression.operator.builtin)
-  )
-    return false;
-  if (expression.kind === "Sequent") {
-    const sequent = expression.sequent;
-    return sequent.context.every(isNonTemporalHyp) && isNonTemporal(sequent.active);
+const scanAndNormalizeLet = (expression: Expr): Expr => {
+  switch (expression.kind) {
+    case "Ix":
+    case "Internal":
+    case "Opaque":
+    case "String":
+    case "Num":
+    case "At":
+      return expression;
+    case "Tsub":
+    case "Fair":
+      scanHasTemporal = true;
+      return mapChildren(expression, scanAndNormalizeLet);
+    case "Except":
+      scanHasExcept = true;
+      return mapChildren(expression, scanAndNormalizeLet);
+    case "Apply":
+      if (
+        expression.operator.kind === "Internal" &&
+        isTemporalBuiltin(expression.operator.builtin)
+      ) {
+        scanHasTemporal = true;
+      }
+      return mapChildren(expression, scanAndNormalizeLet);
+    case "Let": {
+      const definition = expression.definitions[0];
+      if (!definition) return scanAndNormalizeLet(expression.body);
+      if (definition.kind !== "Operator" && definition.kind !== "Bpragma") {
+        throw new TlaProofError(
+          definition.kind === "Instance"
+            ? "Found INSTANCE in Expr.Elab.let_normalize, all INSTANCE statements have been replaced with definitions in Module.Elab "
+            : "Expr.Elab.let_normalize",
+        );
+      }
+      const operator = scanAndNormalizeLet(definition.body);
+      const rest: Expr = { ...expression, definitions: expression.definitions.slice(1) };
+      return scanAndNormalizeLet(substituteExpr(consSubstitution(operator, shift(0)), rest));
+    }
+    case "Sequent": {
+      const oldContext = expression.sequent.context;
+      let context: Hyp[] | undefined;
+      for (let index = 0; index < oldContext.length; index++) {
+        const hyp = oldContext[index];
+        const savedTemporal = scanHasTemporal;
+        const isHidden =
+          (hyp.kind === "Fact" || hyp.kind === "Defn") && hyp.visibility === "Hidden";
+        const mapped = mapHyp(hyp, scanAndNormalizeLet, "all");
+        if (isHidden) scanHasTemporal = savedTemporal;
+        if (mapped !== hyp) {
+          if (context === undefined) context = oldContext.slice();
+          context[index] = mapped;
+        }
+      }
+      const active = scanAndNormalizeLet(expression.sequent.active);
+      return context === undefined && active === expression.sequent.active
+        ? expression
+        : { ...expression, sequent: { context: context ?? oldContext, active } };
+    }
+    default:
+      return mapChildren(expression, scanAndNormalizeLet);
   }
-  return getChildren(expression).every(isNonTemporal);
-};
-
-const normalizeLet = (expression: Expr): Expr => {
-  if (expression.kind !== "Let") return mapChildren(expression, normalizeLet);
-  const definition = expression.definitions[0];
-  if (!definition) return normalizeLet(expression.body);
-  if (definition.kind !== "Operator" && definition.kind !== "Bpragma") {
-    throw new TlaProofError(
-      definition.kind === "Instance"
-        ? "Found INSTANCE in Expr.Elab.let_normalize, all INSTANCE statements have been replaced with definitions in Module.Elab "
-        : "Expr.Elab.let_normalize",
-    );
-  }
-  const operator = normalizeLet(definition.body);
-  const rest: Expr = { ...expression, definitions: expression.definitions.slice(1) };
-  return normalizeLet(substituteExpr(consSubstitution(operator, shift(0)), rest));
 };
 
 const getAccess = (base: Expr, point: ExceptPoint): Expr =>
@@ -152,25 +271,83 @@ const normalizeExcept = (expression: Expr): Expr => {
   return apply(normalizeExcept(except.function), mapExceptSpecs(except.specs, normalizeExcept));
 };
 
-const normalizeLetContext = createContextMap(true, (isContextNonTemporal, hyp) => [
-  isContextNonTemporal && isNonTemporalHyp(hyp),
-  mapHyp(hyp, normalizeLet, "all"),
-]);
-
-const normalizeExceptContext = createContextMap(undefined, (_state, hyp) => [
-  undefined,
-  mapHyp(hyp, normalizeExcept, "all"),
-]);
+let lastNormKeys: readonly Hyp[] = [];
+let lastNormNonTemporal: boolean[] = [];
+let lastNormLetHyps: Hyp[] = [];
+let lastNormHasExcept: boolean[] = [];
+let lastNormExceptHyps: (Hyp | undefined)[] = [];
 
 export const normalizeSequent = (sequent: Sequent): Sequent => {
-  const inlined = normalizeLetContext(sequent.context);
-  const active = normalizeLet(sequent.active);
-  return inlined.state && isNonTemporal(sequent.active)
-    ? {
-        context: normalizeExceptContext(sequent.context, inlined.context).context,
-        active: normalizeExcept(active),
+  const keys = sequent.context;
+  const count = keys.length;
+  const shared = Math.min(count, lastNormKeys.length);
+  let kept = 0;
+  while (kept < shared && keys[kept] === lastNormKeys[kept]) kept++;
+
+  const nonTemporals: boolean[] = [];
+  const letHyps: Hyp[] = [];
+  const hasExcepts: boolean[] = [];
+  const exceptHyps: (Hyp | undefined)[] = [];
+  nonTemporals.length = count;
+  letHyps.length = count;
+  hasExcepts.length = count;
+  exceptHyps.length = count;
+
+  let isContextNonTemporal = true;
+  for (let index = 0; index < kept; index++) {
+    isContextNonTemporal = lastNormNonTemporal[index];
+    nonTemporals[index] = isContextNonTemporal;
+    letHyps[index] = lastNormLetHyps[index];
+    hasExcepts[index] = lastNormHasExcept[index];
+    exceptHyps[index] = lastNormExceptHyps[index];
+  }
+
+  for (let index = kept; index < count; index++) {
+    const hyp = keys[index];
+    const isHidden = (hyp.kind === "Fact" || hyp.kind === "Defn") && hyp.visibility === "Hidden";
+    scanHasTemporal = false;
+    scanHasExcept = false;
+    const mapped = mapHyp(hyp, scanAndNormalizeLet, "all");
+    if (!isHidden && scanHasTemporal) isContextNonTemporal = false;
+    nonTemporals[index] = isContextNonTemporal;
+    letHyps[index] = mapped;
+    hasExcepts[index] = scanHasExcept;
+    exceptHyps[index] = undefined;
+  }
+
+  scanHasTemporal = false;
+  scanHasExcept = false;
+  const active = scanAndNormalizeLet(sequent.active);
+  const activeHasExcept = scanHasExcept;
+  const isAllNonTemporal = isContextNonTemporal && !scanHasTemporal;
+
+  let finalContext = letHyps;
+  if (isAllNonTemporal) {
+    let copied: Hyp[] | undefined;
+    for (let index = 0; index < count; index++) {
+      if (!hasExcepts[index]) continue;
+      let normalized = exceptHyps[index];
+      if (normalized === undefined) {
+        normalized = mapHyp(letHyps[index], normalizeExcept, "all");
+        exceptHyps[index] = normalized;
       }
-    : { context: inlined.context, active };
+      if (normalized !== letHyps[index]) {
+        if (copied === undefined) copied = letHyps.slice();
+        copied[index] = normalized;
+      }
+    }
+    if (copied !== undefined) finalContext = copied;
+  }
+
+  lastNormKeys = keys;
+  lastNormNonTemporal = nonTemporals;
+  lastNormLetHyps = letHyps;
+  lastNormHasExcept = hasExcepts;
+  lastNormExceptHyps = exceptHyps;
+
+  return isAllNonTemporal
+    ? { context: finalContext, active: activeHasExcept ? normalizeExcept(active) : active }
+    : { context: letHyps, active };
 };
 
 // Only the first frontend the methods cite, in tlapm's order, transforms the obligation.
@@ -220,6 +397,332 @@ const expandEnabledCdot = (
   return result.sequent;
 };
 
+export interface DeferredHiddenTable {
+  origContext: readonly Hyp[];
+  outPos: number[];
+  rawExprs: (Expr | undefined)[];
+  exprs: (ExprCore | undefined)[];
+  outToOrig: Int32Array;
+  isAllNonTemporal: boolean;
+}
+
+export const deferredHiddenMap = new WeakMap<Sequent, DeferredHiddenTable>();
+
+let lastOrigLvlKeys: readonly Hyp[] = [];
+let lastOrigLvlInfos: LevelInfo[] = [];
+let lastOrigLvlHasExcept: Uint8Array = new Uint8Array(0);
+
+const isSameLevelHyp = (a: Hyp, b: Hyp): boolean => {
+  if (a === b) return true;
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case "Defn":
+      return a.definition === (b as typeof a).definition;
+    case "Fact":
+      return a.expression === (b as typeof a).expression;
+    case "Fresh": {
+      const bf = b as typeof a;
+      return a.level === bf.level && a.shape === bf.shape && a.name === bf.name;
+    }
+    case "Flex":
+      return true;
+  }
+};
+
+export const getOrigLevelInfos = (
+  origContext: readonly Hyp[],
+): { infos: LevelInfo[]; hasExcept: Uint8Array } => {
+  const count = origContext.length;
+  const shared = Math.min(count, lastOrigLvlKeys.length);
+  let kept = 0;
+  while (kept < shared && isSameLevelHyp(origContext[kept], lastOrigLvlKeys[kept])) kept++;
+
+  const infos: LevelInfo[] = [];
+  infos.length = count;
+  const hasExcept = new Uint8Array(count);
+  for (let i = 0; i < kept; i++) {
+    infos[i] = lastOrigLvlInfos[i];
+    hasExcept[i] = lastOrigLvlHasExcept[i];
+  }
+  for (let i = kept; i < count; i++) {
+    resetLevelScanFlags();
+    const hyp = origContext[i];
+    let info = getHypLevelInfoFlat(origContext, infos, i, hyp);
+    if ((levelScanFlags & LEVEL_FLAG_LET) !== 0 && hyp.kind === "Defn") {
+      const letNormalized = mapHyp(hyp, scanAndNormalizeLet, "all");
+      resetLevelScanFlags();
+      info = getHypLevelInfoFlat(origContext, infos, i, letNormalized);
+    }
+    infos[i] = info;
+    hasExcept[i] = (levelScanFlags & LEVEL_FLAG_EXCEPT) !== 0 ? 1 : 0;
+  }
+  lastOrigLvlKeys = origContext;
+  lastOrigLvlInfos = infos;
+  lastOrigLvlHasExcept = hasExcept;
+  return { infos, hasExcept };
+};
+
+export const materializeDeferredHyp = (
+  table: DeferredHiddenTable,
+  outIndex: number,
+  hyp: Hyp,
+): Hyp => {
+  const origIndex = table.outToOrig[outIndex];
+  if (origIndex < 0) return hyp;
+  let mapped = hyp;
+  if (outIndex !== origIndex) {
+    const sub: TableSubstitution = {
+      kind: "Table",
+      inLen: origIndex,
+      outLen: outIndex,
+      outPos: table.outPos,
+      exprs: table.exprs,
+      rawExprs: table.rawExprs,
+      tailDelta: outIndex - origIndex,
+      isIdentity: false,
+    };
+    mapped = substituteHyp(sub, hyp);
+  }
+  scanHasExcept = false;
+  mapped = mapHyp(mapped, scanAndNormalizeLet, "all");
+  if (table.isAllNonTemporal && scanHasExcept) {
+    mapped = mapHyp(mapped, normalizeExcept, "all");
+  }
+  return mapped;
+};
+
+const isSequentOrIxToSequent = (
+  expr: Expr,
+  index: number,
+  rawExprs: readonly (Expr | undefined)[],
+): boolean => {
+  if (expr.kind === "Sequent") return true;
+  if (expr.kind === "Ix") {
+    let cur: Expr | undefined = expr;
+    let curIndex = index;
+    while (cur !== undefined && cur.kind === "Ix") {
+      const slot: number = curIndex - cur.index;
+      if (slot < 0) return false;
+      cur = rawExprs[slot];
+      curIndex = slot;
+    }
+    return cur !== undefined && cur.kind === "Sequent";
+  }
+  if (expr.kind === "Apply" && expr.operator.kind === "Ix") {
+    let cur: Expr | undefined = expr.operator;
+    let curIndex = index;
+    while (cur !== undefined && cur.kind === "Ix") {
+      const slot: number = curIndex - cur.index;
+      if (slot < 0) return false;
+      cur = rawExprs[slot];
+      curIndex = slot;
+    }
+    return (
+      cur !== undefined &&
+      cur.kind === "Lambda" &&
+      cur.params.length === expr.args.length &&
+      cur.body.kind === "Sequent"
+    );
+  }
+  return false;
+};
+
+let lastFastKeys: readonly Hyp[] = [];
+const fastOutPos: number[] = [];
+const fastExprs: (ExprCore | undefined)[] = [];
+const fastRawExprs: (Expr | undefined)[] = [];
+const fastOutLens: number[] = [];
+const fastIdentities: boolean[] = [];
+const fastHyps: (Hyp | undefined)[] = [];
+const fastDeferred: number[] = [];
+const fastNonTemporal: boolean[] = [];
+const fastHasExcept: number[] = [];
+const fastExceptHyps: (Hyp | undefined)[] = [];
+
+const normalizeExpandFast = (sequent: Sequent): Sequent => {
+  const keys = sequent.context;
+  const count = keys.length;
+  const shared = Math.min(count, lastFastKeys.length);
+  let kept = 0;
+  while (kept < shared && keys[kept] === lastFastKeys[kept]) kept++;
+
+  fastOutPos.length = count;
+  fastExprs.length = count;
+  fastRawExprs.length = count;
+  fastOutLens.length = count;
+  fastIdentities.length = count;
+  fastHyps.length = count;
+  fastDeferred.length = count;
+  fastNonTemporal.length = count;
+  fastHasExcept.length = count;
+  fastExceptHyps.length = count;
+
+  const context: Hyp[] = [];
+  const outToOrigBuf = new Int32Array(count);
+  let outLen = 0;
+  let isIdentity = true;
+  let isContextNonTemporal = true;
+  let hasAnyDeferred = false;
+
+  for (let index = 0; index < kept; index++) {
+    const hyp = fastHyps[index];
+    if (hyp !== undefined) {
+      const defFlag = fastDeferred[index];
+      context.push(hyp);
+      if (defFlag === 1) {
+        outToOrigBuf[outLen] = index;
+        hasAnyDeferred = true;
+      } else if (defFlag === 2) {
+        outToOrigBuf[outLen] = -index - 2;
+        hasAnyDeferred = true;
+      } else {
+        outToOrigBuf[outLen] = -1;
+      }
+      outLen++;
+    }
+  }
+  if (kept > 0) {
+    outLen = fastOutLens[kept - 1];
+    isIdentity = fastIdentities[kept - 1];
+    isContextNonTemporal = fastNonTemporal[kept - 1];
+  }
+
+  const sub: TableSubstitution = {
+    kind: "Table",
+    inLen: kept,
+    outLen,
+    outPos: fastOutPos,
+    exprs: fastExprs,
+    rawExprs: fastRawExprs,
+    tailDelta: outLen - kept,
+    isIdentity,
+  };
+
+  for (let index = kept; index < count; index++) {
+    const hyp = keys[index];
+    sub.inLen = index;
+    sub.outLen = outLen;
+    sub.tailDelta = outLen - index;
+    sub.isIdentity = isIdentity;
+    if (
+      hyp.kind === "Defn" &&
+      (hyp.definition.kind === "Bpragma" ||
+        (hyp.definition.kind === "Operator" && hyp.visibility === "Visible"))
+    ) {
+      fastOutPos[index] = ~outLen;
+      fastRawExprs[index] = hyp.definition.body;
+      fastExprs[index] = undefined;
+      isIdentity = false;
+      fastOutLens[index] = outLen;
+      fastIdentities[index] = false;
+      fastNonTemporal[index] = isContextNonTemporal;
+      fastHyps[index] = undefined;
+      fastDeferred[index] = 0;
+      fastHasExcept[index] = 0;
+      fastExceptHyps[index] = undefined;
+    } else if (
+      (hyp.kind === "Fact" &&
+        hyp.visibility === "Hidden" &&
+        isSequentOrIxToSequent(hyp.expression, index, fastRawExprs)) ||
+      (hyp.kind === "Defn" && hyp.visibility === "Hidden" && hyp.definition.kind === "Operator")
+    ) {
+      fastOutPos[index] = outLen;
+      fastRawExprs[index] = undefined;
+      fastExprs[index] = undefined;
+      outToOrigBuf[outLen] = index;
+      context.push(hyp);
+      outLen++;
+      fastOutLens[index] = outLen;
+      fastIdentities[index] = isIdentity;
+      fastNonTemporal[index] = isContextNonTemporal;
+      fastHyps[index] = hyp;
+      fastDeferred[index] = 1;
+      fastHasExcept[index] = 0;
+      fastExceptHyps[index] = undefined;
+      hasAnyDeferred = true;
+    } else {
+      const expanded = isIdentity ? hyp : substituteHyp(sub, hyp);
+      const isHidden =
+        (expanded.kind === "Fact" || expanded.kind === "Defn") && expanded.visibility === "Hidden";
+      scanHasTemporal = false;
+      scanHasExcept = false;
+      const mapped = mapHyp(expanded, scanAndNormalizeLet, "all");
+      if (!isHidden && scanHasTemporal) isContextNonTemporal = false;
+      fastOutPos[index] = outLen;
+      fastRawExprs[index] = undefined;
+      fastExprs[index] = undefined;
+      if (expanded.kind === "Fact" && expanded.visibility === "Hidden") {
+        outToOrigBuf[outLen] = -index - 2;
+        fastDeferred[index] = 2;
+        hasAnyDeferred = true;
+      } else {
+        outToOrigBuf[outLen] = -1;
+        fastDeferred[index] = 0;
+      }
+      context.push(mapped);
+      outLen++;
+      fastOutLens[index] = outLen;
+      fastIdentities[index] = isIdentity;
+      fastNonTemporal[index] = isContextNonTemporal;
+      fastHyps[index] = mapped;
+      fastHasExcept[index] = scanHasExcept ? 1 : 0;
+      fastExceptHyps[index] = undefined;
+    }
+  }
+
+  sub.inLen = count;
+  sub.outLen = outLen;
+  sub.tailDelta = outLen - count;
+  sub.isIdentity = isIdentity;
+  const expandedActive = isIdentity ? sequent.active : substituteExpr(sub, sequent.active);
+  scanHasTemporal = false;
+  scanHasExcept = false;
+  const letActive = scanAndNormalizeLet(expandedActive);
+  const activeHasExcept = scanHasExcept;
+  const isAllNonTemporal = isContextNonTemporal && !scanHasTemporal;
+
+  let finalContext = context;
+  if (isAllNonTemporal) {
+    let copied: Hyp[] | undefined;
+    let outIdx = 0;
+    for (let index = 0; index < count; index++) {
+      const h = fastHyps[index];
+      if (h === undefined) continue;
+      if (fastHasExcept[index] === 1) {
+        let normalized = fastExceptHyps[index];
+        if (normalized === undefined) {
+          normalized = mapHyp(h, normalizeExcept, "all");
+          fastExceptHyps[index] = normalized;
+        }
+        if (normalized !== h) {
+          if (copied === undefined) copied = context.slice();
+          copied[outIdx] = normalized;
+        }
+      }
+      outIdx++;
+    }
+    if (copied !== undefined) finalContext = copied;
+  }
+
+  lastFastKeys = keys;
+
+  const result: Sequent = {
+    context: finalContext,
+    active: isAllNonTemporal && activeHasExcept ? normalizeExcept(letActive) : letActive,
+  };
+  if (hasAnyDeferred) {
+    deferredHiddenMap.set(result, {
+      origContext: keys,
+      outPos: fastOutPos.slice(0, count),
+      rawExprs: fastRawExprs.slice(0, count),
+      exprs: fastExprs.slice(0, count),
+      outToOrig: outToOrigBuf.subarray(0, outLen),
+      isAllNonTemporal,
+    });
+  }
+  return result;
+};
+
 interface ExpandedObligation extends MethodObligation {
   locus?: Locus;
 }
@@ -228,18 +731,24 @@ export const normalizeExpand = (
   obligation: ExpandedObligation,
   methods = findMethods(obligation),
   onWarning: Warn = () => {},
-) =>
-  expandEnabledCdot(
+  isMaterializingHidden = false,
+) => {
+  if (methods.frontends.size === 0 && !isMaterializingHidden) {
+    return normalizeExpandFast(obligation.sequent);
+  }
+  return expandEnabledCdot(
     normalizeSequent(expandDefs(obligation.sequent)),
     obligation.locus,
     methods.isEnabledAxiomsSound,
     methods.frontends,
     onWarning,
   );
+};
 
 export const isTrivial = (sequent: Sequent) => {
   const active = sequent.active;
   if (active.kind === "Internal" && active.builtin === "TRUE") return true;
+  const deferred = deferredHiddenMap.get(sequent);
   const context = sequent.context;
   const count = context.length;
   const isMemActive =
@@ -252,11 +761,33 @@ export const isTrivial = (sequent: Sequent) => {
   for (let index = 0; index < count; index++) {
     const hyp = context[index];
     if (hyp.kind === "Fact") {
-      if (
-        hyp.expression.kind === active.kind &&
-        isEqualExpr(hyp.expression, shiftExpr(index - count, active))
-      ) {
-        return true;
+      if (deferred !== undefined && hyp.visibility === "Hidden" && deferred.outToOrig[index] >= 0) {
+        if (active.kind !== "Sequent") continue;
+        const mat = materializeDeferredHyp(deferred, index, hyp);
+        if (
+          mat.kind === "Fact" &&
+          mat.expression.kind === active.kind &&
+          isEqualExpr(mat.expression, shiftExpr(index - count, active))
+        ) {
+          return true;
+        }
+        continue;
+      }
+      if (hyp.expression.kind === active.kind) {
+        if (
+          active.kind === "Apply" &&
+          hyp.expression.kind === "Apply" &&
+          (hyp.expression.args.length !== active.args.length ||
+            hyp.expression.operator.kind !== active.operator.kind ||
+            (hyp.expression.operator.kind === "Internal" &&
+              active.operator.kind === "Internal" &&
+              hyp.expression.operator.builtin !== active.operator.builtin))
+        ) {
+          continue;
+        }
+        if (isEqualExpr(hyp.expression, shiftExpr(index - count, active))) {
+          return true;
+        }
       }
       continue;
     }
@@ -314,32 +845,70 @@ const extractEqualities = (expression: Expr): [Expr[], Expr | undefined] => {
   return [[], expression];
 };
 
+const EMPTY_EXPRS: (ExprCore | undefined)[] = [];
+
 export const flatten = (sequent: Sequent): Sequent => {
-  const context: Hyp[] = [];
-  let current: Substitution = shift(0);
   const hyps = sequent.context;
-  for (let hypIndex = 0; hypIndex < hyps.length; hypIndex++) {
+  const count = hyps.length;
+  const context: Hyp[] = [];
+  const outPos: number[] = [];
+  outPos.length = count;
+  let outLen = 0;
+  let isIdentity = true;
+  const sub: TableSubstitution = {
+    kind: "Table",
+    inLen: 0,
+    outLen: 0,
+    outPos,
+    exprs: EMPTY_EXPRS,
+    tailDelta: 0,
+    isIdentity: true,
+  };
+  for (let hypIndex = 0; hypIndex < count; hypIndex++) {
     const hyp = hyps[hypIndex];
+    sub.inLen = hypIndex;
+    sub.outLen = outLen;
+    sub.tailDelta = outLen - hypIndex;
+    sub.isIdentity = isIdentity;
     if (hyp.kind !== "Fact" || hyp.visibility !== "Visible") {
-      context.push(substituteHyp(current, hyp));
-      current = bumpBy(1, current);
+      const skipSub =
+        isIdentity ||
+        (hyp.kind === "Fact" && hyp.visibility === "Hidden") ||
+        (hyp.kind === "Defn" && hyp.visibility === "Hidden");
+      context.push(skipSub ? hyp : substituteHyp(sub, hyp));
+      outPos[hypIndex] = outLen;
+      outLen++;
       continue;
     }
     const extracted = extractEqualities(hyp.expression);
-    const facts = [...(extracted[1] ? [extracted[1]] : []), ...extracted[0]];
-    for (let index = 0; index < facts.length; index++) {
-      const fact = facts[index];
-      context.push({ ...hyp, expression: shiftExpr(index, substituteExpr(current, fact)) });
+    const eqs = extracted[0];
+    const rest = extracted[1];
+    const factCount = (rest ? 1 : 0) + eqs.length;
+    outPos[hypIndex] = outLen;
+    if (factCount === 1) {
+      const fact = rest ?? eqs[0];
+      const mapped = isIdentity ? fact : substituteExpr(sub, fact);
+      context.push(mapped === hyp.expression ? hyp : { ...hyp, expression: mapped });
+      outLen++;
+      continue;
     }
-    const delta = facts.length - 1;
-    const bumped = bumpBy(1, current);
-    if (delta === 0) {
-      current = bumped;
-    } else if (bumped.kind === "Shift") {
-      current = shift(bumped.amount + delta);
-    } else {
-      current = { kind: "Compose", outer: shift(delta), inner: bumped };
+    let idx = 0;
+    if (rest) {
+      const mapped = isIdentity ? rest : substituteExpr(sub, rest);
+      context.push({ ...hyp, expression: mapped });
+      idx = 1;
     }
+    for (let i = 0; i < eqs.length; i++) {
+      const mapped = isIdentity ? eqs[i] : substituteExpr(sub, eqs[i]);
+      context.push({ ...hyp, expression: idx === 0 ? mapped : shiftExpr(idx, mapped) });
+      idx++;
+    }
+    outLen += factCount;
+    isIdentity = false;
   }
-  return { context, active: substituteExpr(current, sequent.active) };
+  sub.inLen = count;
+  sub.outLen = outLen;
+  sub.tailDelta = outLen - count;
+  sub.isIdentity = isIdentity;
+  return { context, active: isIdentity ? sequent.active : substituteExpr(sub, sequent.active) };
 };
