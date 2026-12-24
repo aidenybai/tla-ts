@@ -4401,6 +4401,10 @@ export const small = () => count < 2;
       ["changes the state", "record(users[orders].address!.city);"],
       ["reads another property", "orders = addTo({ orders, city: users[orders].address!.city });"],
       ["is a Math function", "orders = Math.abs(orders + 1, users[orders].address!.city);"],
+      [
+        "changes the state and returns a value",
+        "if (take(orders, users[orders].address!.city) > 5) orders = 0;",
+      ],
     ])("where the function %s", async (_title, call) => {
       const source = `
         const users: { address?: { city: number } }[] = [{ address: { city: 7 } }, {}];
@@ -4411,6 +4415,10 @@ export const small = () => count < 2;
           orders += 1;
         };
         const addTo = (order: { orders: number; city: number }) => order.orders + 1;
+        const take = (count: number, _city: number) => {
+          orders = count + 1;
+          return orders;
+        };
         export const order = () => {
           if (orders === 2) return;
           ${call}
