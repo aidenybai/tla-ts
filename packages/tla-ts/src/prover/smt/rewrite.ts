@@ -90,9 +90,20 @@ export type Binding =
   | { kind: "unsupported"; reason: string };
 
 export interface Env {
-  binding: Binding;
+  base: readonly Binding[] | undefined;
+  baseLen: number;
+  binding: Binding | undefined;
   rest: Env | undefined;
+  localLen: number;
 }
+
+export const createBaseEnv = (base: readonly Binding[]): Env => ({
+  base,
+  baseLen: base.length,
+  binding: undefined,
+  rest: undefined,
+  localLen: 0,
+});
 
 export interface Encoder {
   session: EncodingSession;
@@ -208,13 +219,31 @@ const getElementType = (term: Term) => {
 };
 
 const getBinding = (env: Env | undefined, index: number): Binding => {
-  let found = env;
-  for (let step = 1; step < index && found !== undefined; step++) found = found.rest;
-  if (!found) throw new TlaUnsupportedError("a reference outside the obligation");
-  return found.binding;
+  if (env === undefined || index < 1) {
+    throw new TlaUnsupportedError("a reference outside the obligation");
+  }
+  if (index <= env.localLen) {
+    let found: Env | undefined = env;
+    for (let step = 1; step < index && found !== undefined; step++) found = found.rest;
+    if (!found || !found.binding) {
+      throw new TlaUnsupportedError("a reference outside the obligation");
+    }
+    return found.binding;
+  }
+  const baseIndex = env.baseLen - (index - env.localLen);
+  if (env.base === undefined || baseIndex < 0 || baseIndex >= env.baseLen) {
+    throw new TlaUnsupportedError("a reference outside the obligation");
+  }
+  return env.base[baseIndex];
 };
 
-export const push = (env: Env | undefined, binding: Binding): Env => ({ binding, rest: env });
+export const push = (env: Env | undefined, binding: Binding): Env => ({
+  base: env?.base,
+  baseLen: env?.baseLen ?? 0,
+  binding,
+  rest: env,
+  localLen: (env?.localLen ?? 0) + 1,
+});
 
 const UNTYPED_DECL_BINDING: Binding = {
   kind: "unsupported",
@@ -727,11 +756,25 @@ const encodeReference = (
 };
 
 const getPrimed = (env: Env | undefined, name: string): Term => {
-  if (!env) throw new TlaUnsupportedError(`a primed declaration that isn't a variable`);
-  const binding = env.binding;
-  return binding.kind === "variable" && binding.name === name
-    ? getTyped(binding.primed, binding.primedType)
-    : getPrimed(env.rest, name);
+  if (env === undefined) {
+    throw new TlaUnsupportedError(`a primed declaration that isn't a variable`);
+  }
+  for (let cur: Env | undefined = env; cur !== undefined && cur.localLen > 0; cur = cur.rest) {
+    const binding = cur.binding;
+    if (binding !== undefined && binding.kind === "variable" && binding.name === name) {
+      return getTyped(binding.primed, binding.primedType);
+    }
+  }
+  const base = env.base;
+  if (base !== undefined) {
+    for (let i = env.baseLen - 1; i >= 0; i--) {
+      const binding = base[i];
+      if (binding.kind === "variable" && binding.name === name) {
+        return getTyped(binding.primed, binding.primedType);
+      }
+    }
+  }
+  throw new TlaUnsupportedError(`a primed declaration that isn't a variable`);
 };
 
 const encodeOpaque = (

@@ -6794,6 +6794,28 @@ export const small = () => count < 2;
     });
   });
 
+  describe("calls a named function expression by its own name, as Node does", () => {
+    it("calls itself where the module has another function of that name", async () => {
+      const source = `
+        let depth = 0;
+        const step = (value: number) => value + 5;
+        const countDown = function step(value: number): number {
+          return value <= 0 ? 0 : step(value - 1);
+        };
+        export const turn = (by: 1 | 2) => {
+          depth = countDown(by) + step(1) - 6;
+        };
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source)).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
       export const stop = () => process.exit();
@@ -7853,6 +7875,10 @@ export const grow = (size: number) => add(size, STEP);
       [
         "assigns a function that the function calls",
         "function add(size: number) {\n  return size + 1;\n}\nadd = (size) => size + 3;\nexport const grow = (size: number) => add(size);\n",
+      ],
+      [
+        "names a function expression as another function",
+        "const step = (size: number) => size + 3;\nexport const grow = function step(size: number): number {\n  return size > 3 ? 1 : step(size * 2 + 1);\n};\n",
       ],
       [
         "changes an object",

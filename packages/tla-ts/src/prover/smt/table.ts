@@ -1,4 +1,5 @@
 import { compareValues } from "../ocaml";
+import { preResolveStaticFormula } from "./context";
 import { formatLabel } from "./format";
 
 const CONSTANT_AXIOMS = [
@@ -131,6 +132,12 @@ export const TYPED_SYMBOLS = [
   "TIntLteq",
 ];
 
+const AXIOM_RANKS = new Map<string, number>();
+for (let i = 0; i < CONSTANT_AXIOMS.length; i++) AXIOM_RANKS.set(CONSTANT_AXIOMS[i], i);
+for (let i = 0; i < BLOCK_AXIOMS.length; i++)
+  AXIOM_RANKS.set(BLOCK_AXIOMS[i], CONSTANT_AXIOMS.length + i);
+const MISSING_AXIOM_RANK = CONSTANT_AXIOMS.length - 1;
+
 export type AxiomArgument = number | bigint | string | AxiomArgument[];
 
 export interface Axiom {
@@ -138,27 +145,38 @@ export interface Axiom {
   args: AxiomArgument[];
   label: string;
   formula: string | undefined;
+  resolvedFormula?: string;
+  boundNames?: readonly string[];
+  key: string;
+  rank: number;
 }
+
+const serializeArgs = (args: AxiomArgument[]): string =>
+  JSON.stringify(args, (_key, value: unknown) => (typeof value === "bigint" ? `${value}n` : value));
 
 export const axiom = (
   name: string,
   args: AxiomArgument[],
   formula: string | undefined,
   label?: string,
-): Axiom => ({
-  name,
-  args,
-  label: formatLabel(label ?? [name, ...args.flat()].join(" ")),
-  formula,
-});
-
-export const getAxiomKey = (entry: Axiom) =>
-  `${entry.name} ${JSON.stringify(entry.args, (_key, value: unknown) => (typeof value === "bigint" ? `${value}n` : value))}`;
-
-const getAxiomRank = (entry: Axiom) => {
-  const constant = CONSTANT_AXIOMS.indexOf(entry.name);
-  return constant === -1 ? CONSTANT_AXIOMS.length + BLOCK_AXIOMS.indexOf(entry.name) : constant;
+): Axiom => {
+  const entry: Axiom = {
+    name,
+    args,
+    label: formatLabel(label ?? (args.length === 0 ? name : [name, ...args.flat()].join(" "))),
+    formula,
+    key: args.length === 0 ? `${name} []` : `${name} ${serializeArgs(args)}`,
+    rank: AXIOM_RANKS.get(name) ?? MISSING_AXIOM_RANK,
+  };
+  if (args.length === 0 && formula !== undefined && !formula.includes("(let")) {
+    const pre = preResolveStaticFormula(formula);
+    entry.resolvedFormula = pre.resolved;
+    entry.boundNames = pre.boundNames;
+  }
+  return entry;
 };
 
+export const getAxiomKey = (entry: Axiom) => entry.key;
+
 export const compareAxioms = (left: Axiom, right: Axiom) =>
-  getAxiomRank(left) - getAxiomRank(right) || compareValues(left.args, right.args);
+  left.rank - right.rank || compareValues(left.args, right.args);
