@@ -315,7 +315,9 @@ describe("prove survives solvers that misbehave", () => {
   it("kills what a solver's wrapper script started", async () => {
     const directory = useScripts({ z3: `sleep 60 & echo $! > "$(dirname "$0")/pid"; wait` });
     expect(
-      await proveTheorem("THEOREM x = 1 OBVIOUS", { backends: [{ name: "z3", timeLimitMs: 1500 }] }),
+      await proveTheorem("THEOREM x = 1 OBVIOUS", {
+        backends: [{ name: "z3", timeLimitMs: 1500 }],
+      }),
     ).toMatchObject([{ reason: "z3 timed out after 1.5 s" }]);
     expect(isAlive(readFileSync(join(directory, "pid"), "utf8"))).toBe(false);
   });
