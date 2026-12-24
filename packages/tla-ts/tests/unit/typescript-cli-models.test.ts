@@ -2522,7 +2522,7 @@ export const measure = (box: Box) => {
       },
     );
 
-    it("stops where it printed the file's output before the stop, as a run of several files does", () => {
+    it("passes in a run of several files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "model.ts"), stepped);
       writeFileSync(
@@ -2530,10 +2530,8 @@ export const measure = (box: Box) => {
         "export const isOne = (value: 1) => value === 1;\n",
       );
       const result = runCli(directory, ["model.ts", "other.ts"]);
-      expect(getExit(result)).toEqual([75, ""]);
-      expect(result.stdout).toContain(
-        "\"tla-ts can't keep an object other than one of data properties in a model's lowered state yet\"",
-      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("lowered state");
       expect(getStarts(result.stdout)).toBe(2);
     });
   });

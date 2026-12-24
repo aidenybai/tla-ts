@@ -11,6 +11,7 @@ import {
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
+import { version } from "../../package.json";
 import { DIST_CLI } from "./cli-harness";
 import { copyFixtures, FIXTURES, getExit, runCli, runNode } from "./typescript-cli-harness";
 
@@ -1810,6 +1811,76 @@ export const isValid = (at: Date) => {
         });
       },
     );
+
+    describe("starts a check again on the full engine", () => {
+      const HOLES = `let count = 0;
+const list: number[] = [1];
+export const spread = (): void => {
+  if (count < 3) count += 1;
+  else if (list.length < 5) list[list.length + 1] = 1;
+};
+export const isShort = (): boolean => list.length < 5;
+`;
+      const GROWS = `export class Log {
+  readonly #lines: string[] = [];
+  add(line: "a"): void {
+    this.#lines.push(line);
+  }
+}
+`;
+      const LEAPING_CLOCK =
+        "data:text/javascript,let now = Date.now(); Date.now = () => (now += 5000);";
+      const writeModels = () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "holes.ts"), HOLES);
+        writeFileSync(join(directory, "log.ts"), GROWS);
+        return directory;
+      };
+      const runLeaping = (file: string) =>
+        spawnSync(process.execPath, ["--import", LEAPING_CLOCK, DIST_CLI, file], {
+          cwd: writeModels(),
+          encoding: "utf8",
+        });
+      const getOutline = (stdout: string) =>
+        stdout.match(/^(?:Checking|TLC2 Version|tla-ts stopped|Error: Invariant) \S+/gm);
+
+      it.each([[[]], [["-shared"]]])("where it checks several files with %j", (flags: string[]) => {
+        const result = runCli(writeModels(), [...flags, "log.ts", "holes.ts"]);
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(getOutline(result.stdout)).toEqual([
+          "Checking log.ts",
+          "tla-ts stopped the",
+          `TLC2 Version ${version}`,
+          "Checking holes.ts",
+          `TLC2 Version ${version}`,
+          "Error: Invariant isShort",
+        ]);
+      });
+
+      it("where it has printed its progress", () => {
+        const result = runLeaping("holes.ts");
+        expect([result.status, result.stderr]).toEqual([12, ""]);
+        expect(result.stdout).toMatch(/^Progress\(/m);
+        expect(result.stdout).toContain(
+          "tla-ts starts this check again on its full engine: the fast one can't run this program to its end\n",
+        );
+        expect(result.stdout).not.toContain("lowered state");
+        expect(getOutline(result.stdout)).toEqual([
+          `TLC2 Version ${version}`,
+          "Error: Invariant isShort",
+        ]);
+      });
+
+      it("prints its version once where a class reaches its limit after its progress", () => {
+        const result = runLeaping("log.ts");
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(result.stdout).toMatch(/^Progress\(/m);
+        expect(getOutline(result.stdout)).toEqual([
+          `TLC2 Version ${version}`,
+          "tla-ts stopped the",
+        ]);
+      });
+    });
 
     describe("stops a class at the limit of its states", () => {
       const HALF = `export const half = (value: 1 | 2): number => {
