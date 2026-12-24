@@ -2011,6 +2011,7 @@ const createRootsProgram = (
       }
       return getSourceFile(fileName, languageVersion);
     },
+    getModuleResolutionCache: system.isHost ? () => resolutionCache : undefined,
     fileExists: (fileName) => fileName === source?.path || host.fileExists(fileName),
     readFile: (fileName) =>
       fileName === source?.path ? source.text : trackedHost.readFile(fileName),
