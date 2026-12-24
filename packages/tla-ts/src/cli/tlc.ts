@@ -645,6 +645,7 @@ const checkSpec = async (
             deferredSany.accept();
           }),
         isWarningEnabled: args.isWarningEnabled,
+        isTakenStepTraced: compiled?.limitedClasses?.hasGuardedSteps === true,
         errorCodes: args.errorCodes,
         version,
         onProgress: (progress) => {

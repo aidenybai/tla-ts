@@ -217,6 +217,8 @@ export interface CheckOptions {
   traceSpec?: TraceSpecOptions;
   /** Whether the caller printed SANY's report, its warnings included, before the check. */
   isSanyReported?: boolean;
+  /** Names the steps of a trace as the search took them, for a spec whose next steps depend on how far the search is. */
+  isTakenStepTraced?: boolean;
   /** False for TLC's -nowarning, which changes how TLC computes some successors. */
   isWarningEnabled?: boolean;
   /** TLC's -coverage, in minutes. */
