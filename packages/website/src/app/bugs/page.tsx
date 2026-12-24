@@ -10,7 +10,6 @@ import { BugIndex } from "@/components/bug-index";
 import { BugSource } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import { CopyPrompt } from "@/components/project-links";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { ScrollFade } from "@/components/scroll-fade";
 import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
@@ -55,11 +54,8 @@ const Page = (props: PageProps) => {
                 </p>
               </Docs.Summary>
             </div>
-            <div className="flex flex-wrap gap-2 lg:mb-6">
+            <div className="lg:mb-6">
               <CopyPrompt text="Read https://tla-ts.com/bugs.md, then help me find, audit or submit a bug." />
-              <a href="/bugs.md" className={buttonVariants()}>
-                Read the instructions
-              </a>
             </div>
           </div>
           <BugIndex.Map />
