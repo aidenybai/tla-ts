@@ -31,7 +31,7 @@ import {
   isEvalException,
   MESSAGE_CODE,
 } from "./tlc/messages";
-import { fingerprintValue, getFingerprintFailure, type Value } from "./values";
+import { fingerprintValue, formatInitialState, getFingerprintFailure, type Value } from "./values";
 
 export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[]): TraceFailure => ({
   ...getFailureMessage(
@@ -182,6 +182,15 @@ export const traceFingerprintFailure = <Input>(
   const failure = runUncounted(coverage, () => getFingerprintFailure(fingerprint, input));
   callStack.expressions.length = depth;
   return freezeFingerprintFailure(error, failure?.receivers ?? [], callStack);
+};
+
+export const formatReplayed = (state: Record<string, Value>, callStack: CallStack) => {
+  let text = "";
+  const failure = getFingerprintFailure((printed: Record<string, Value>) => {
+    text = formatInitialState(printed);
+  }, state);
+  if (failure) throw freezeFingerprintFailure(failure.error, failure.receivers, callStack);
+  return text;
 };
 
 export const fingerprintReplayed = (

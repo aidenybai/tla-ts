@@ -41,6 +41,7 @@ interface TraceOptions {
   isSuccessorWritten?: boolean;
   isSearchPath?: boolean;
   specAction?: SpecAction;
+  aliasEnvironment?: Environment;
   onAliased?: () => OutputLine[];
 }
 
@@ -200,6 +201,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     successor: State,
     level: number,
     getBehavior: () => Value[][],
+    aliasEnvironment?: Environment,
   ) => {
     const searchLevel = runtime.getLevel;
     const searchBehavior = runtime.getBehavior;
@@ -217,7 +219,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     runtime.getLevel = getAliasLevel;
     runtime.getBehavior = getAliasBehavior;
     try {
-      return captureOutput(() => search.evaluateAlias(alias, state, successor));
+      return captureOutput(() => search.evaluateAlias(alias, state, successor, aliasEnvironment));
     } finally {
       runtime.getLevel = searchLevel;
       runtime.getBehavior = searchBehavior;
@@ -486,6 +488,7 @@ export const createTraceBuilder = (context: TraceContext) => {
               if (rebuild.isPathRebuilt) rebuildPath(path[position - 1], steps[position].state);
               return steps.slice(0, position + 1).map((inner) => inner.state);
             },
+            traceOptions.aliasEnvironment,
           ),
         ),
       );
