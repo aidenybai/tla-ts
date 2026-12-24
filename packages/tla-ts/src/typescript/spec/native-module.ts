@@ -192,7 +192,9 @@ LJoined(v) == IF v.type \in {"undefined", "null"} THEN <<>> ELSE PrimitiveToUnit
 LMethod(c, m, args) ==
   LET a == IF args = <<>> THEN Undefined ELSE args[1] IN
   CASE \E i \in DOMAIN args : args[i].type = "bail" \/ (IsLComposite(args[i]) /\ ~LIsOwnedArgument(m, i)) -> [c |-> LBail, v |-> LBail]
-    [] c.type = "lset" /\ m = "addOwned" /\ IsLComposite(a) -> [c |-> [c EXCEPT !.elems = Append(@, a)], v |-> c]
+    [] c.type = "lset" /\ (m = "add" \/ (m = "addOwned" /\ LIsPrimitive(a))) ->
+         [c |-> IF KeyIndex(c.elems, a) # 0 THEN c ELSE [c EXCEPT !.elems = Append(@, CanonicalizeKeyedCollectionKey(a))], v |-> c]
+    [] c.type = "lset" /\ m = "addOwned" -> [c |-> [c EXCEPT !.elems = Append(@, a)], v |-> c]
     [] c.type = "larray" /\ m = "push" -> [c |-> [c EXCEPT !.elems = @ \o args], v |-> IntV(Len(c.elems) + Len(args))]
     [] c.type = "larray" /\ m = "pop" ->
          IF c.elems = <<>> THEN [c |-> c, v |-> Undefined] ELSE [c |-> [c EXCEPT !.elems = SubSeq(@, 1, Len(@) - 1)], v |-> c.elems[Len(c.elems)]]
@@ -220,8 +222,6 @@ LMethod(c, m, args) ==
              units == [i \in DOMAIN c.elems |-> IF i = 1 THEN LJoined(c.elems[i]) ELSE separator \o LJoined(c.elems[i])]
          IN [c |-> c, v |-> IF LPrimitives(c) THEN Str(ConcatMap(units, LAMBDA u : u)) ELSE LBail]
     [] c.type = "lset" /\ m = "has" -> [c |-> c, v |-> Bool(KeyIndex(c.elems, a) # 0)]
-    [] c.type = "lset" /\ m \in {"add", "addOwned"} ->
-         [c |-> IF KeyIndex(c.elems, a) # 0 THEN c ELSE [c EXCEPT !.elems = Append(@, CanonicalizeKeyedCollectionKey(a))], v |-> c]
     [] c.type = "lset" /\ m = "delete" ->
          LET i == KeyIndex(c.elems, a) IN
          IF i = 0 THEN [c |-> c, v |-> False]

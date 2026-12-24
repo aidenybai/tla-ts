@@ -5341,8 +5341,8 @@ export const small = () => count < 2;
       ["a splice that keeps the item", "SubSeq(@, 1, k) \\o SubSeq(args", "@ \\o SubSeq(args"],
       [
         "a Set that keeps a number twice",
-        'm = "addOwned" /\\ IsLComposite(a) ->',
-        'm = "addOwned" ->',
+        '(m = "addOwned" /\\ LIsPrimitive(a))',
+        "FALSE",
       ],
     ])("tells %s", async (_name, from, to) => {
       const result = await checkModel(source, "spec.ts", "native", [from, to]);
