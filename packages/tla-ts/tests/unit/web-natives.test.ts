@@ -1,4 +1,4 @@
-import { createCipheriv, createHash, pbkdf2Sync, scryptSync } from "node:crypto";
+import { createCipheriv, createECDH, createHash, pbkdf2Sync, scryptSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -21,6 +21,7 @@ const DEFINITIONS = new Map(
         .map((name) => `${folder}/${name}`),
     ),
     "JS.tla",
+    "Node.tla",
     "ESNumber.tla",
     "ESBigNat.tla",
   ]
@@ -63,6 +64,7 @@ const evaluate = async (
   const definitions = getUsedDefinitions(expressions.join(" "));
   const library = `---- MODULE ${module} ----
 EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANTS None, Empty, Absent
 ${definitions.map(getDeclaration).join("")}${definitions.join("\n")}
 ====`;
   const printed: string[] = [];
@@ -71,7 +73,7 @@ ${definitions.map(getDeclaration).join("")}${definitions.join("\n")}
 EXTENDS ${module}
 ${foldNames(expressions.map((expression) => `ASSUME PrintT(${expression})`).join("\n"))}
 ====`,
-    config: "",
+    config: "CONSTANTS None = None Empty = Empty Absent = Absent",
     loadModule: (name) => (name === module ? library : undefined),
     natives: isNative ? natives : undefined,
     onPrint: (text) => printed.push(text),
@@ -87,6 +89,9 @@ const getOctets = (size: number) =>
 
 const PASSWORD = Buffer.from("password");
 const NONCE = Buffer.from("somesalt");
+
+const CERTIFICATE =
+  "MIIBlTCCAUegAwIBAgIUd+OX8juiBfU1iuNil/eZJ/j1nEswBQYDK2VwMDoxCzAJBgNVBAYTAlVTMRUwEwYDVQQKDAx0bGEtdHMsIEluYy4xFDASBgNVBAMMC2V4YW1wbGUuY29tMB4XDTI2MTIyNDAzMjYzNFoXDTM2MTIyMTAzMjYzNFowOjELMAkGA1UEBhMCVVMxFTATBgNVBAoMDHRsYS10cywgSW5jLjEUMBIGA1UEAwwLZXhhbXBsZS5jb20wKjAFBgMrZXADIQDU8priI5FzyREpF5Np5ImoftgxczcGerQ2euOEmXATGaNfMF0wHQYDVR0OBBYEFJAsT1S0BU2tVKxeMDeGQhkqsNyBMA8GA1UdEwEB/wQFMAMBAf8wKwYDVR0RBCQwIoILZXhhbXBsZS5jb22CDSouZXhhbXBsZS5vcmeHBH8AAAEwBQYDK2VwA0EAhHpXj7H/zrhKt75inkaS2+bTK6y18tb0KUtPcR2nj0g/4PFFgNMmNFdbDVS/yzdNhAz40Mj1yoI3sbkET1UuDw==";
 
 const DIGESTS = ["SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512"];
 
@@ -182,6 +187,39 @@ describe.each([
     expect(results).toEqual([[...scryptSync(PASSWORD, NONCE, 40, kind.scrypt)]]);
   });
 
+  it("hash the nodes and leaves of SLH-DSA", async () => {
+    const seed = getOctets(24);
+    const place = getOctets(32);
+    const short = Buffer.concat([place.subarray(3, 4), place.subarray(8, 16), place.subarray(19)]);
+    const hash = (name: string, block: number, octets: Uint8Array) => [
+      ...createHash(name)
+        .update(Buffer.concat([seed, Buffer.alloc(block - 24), short, octets]))
+        .digest()
+        .subarray(0, 24),
+    ];
+    const run = (isSponge: string, octets: Uint8Array) =>
+      `SlhHash(24, ${isSponge}, ${getSequence(seed)}, ${getSequence(place)}, ${getSequence(octets)})`;
+    const results = await evaluate(
+      [
+        run("FALSE", getOctets(24)),
+        run("FALSE", getOctets(48)),
+        run("TRUE", getOctets(48)),
+        "SlhLeaf(1, FALSE, <<7>>, <<9>>, 3, <<5, 6>>, 11)",
+      ],
+      kind.isNative,
+    );
+    expect(results).toEqual([
+      hash("sha256", 64, getOctets(24)),
+      hash("sha512", 128, getOctets(48)),
+      [
+        ...createHash("shake256", { outputLength: 24 })
+          .update(Buffer.concat([seed, place, getOctets(48)]))
+          .digest(),
+      ],
+      [140],
+    ]);
+  });
+
   it("raise numbers to a power", async () => {
     const modulus = 2n ** 521n - 1n;
     const base = 3n ** 200n;
@@ -196,6 +234,28 @@ describe.each([
       kind.isNative,
     );
     expect(octets).toEqual([...toOctets(power)]);
+  });
+});
+
+describe("SLH-DSA", () => {
+  it.each([
+    {
+      name: "SLH-DSA-SHA2-128f",
+      key: "92cc1c3d1863826a903db920e65b0ccae41cbbe64e1d259b7d184bfb6962f801a4c08f576e0143e97f3525b1fd1df26e257c7cbd8d61455519bf9735a84f75ca",
+    },
+    {
+      name: "SLH-DSA-SHAKE-128f",
+      key: "676ed18b226f772093076639c94634d0c3edd58c01b1e89f59e861160abfa9b4d40bbf34543d12aeab3c2ec05cc3153a29be9f1f41b43fa1f4c4ef879b41a357",
+    },
+    {
+      name: "SLH-DSA-SHA2-192f",
+      key: "9ae9a67052d883de521cc2f9ef22780b7c3b326eb1a455e4d017e4da7e079e27aaa9a5a4325d2276044e75af102b8b0dc8059d3a9abc5234404fc423f2cd4be634e5539cd3aac53530a18243c4aa52cf6f18555065301f9566262e1b04040be8",
+    },
+  ])("make the keys of $name like Node", async (kind) => {
+    const key = Buffer.from(kind.key, "hex");
+    const seeds = key.subarray(0, (3 * key.length) / 4);
+    const results = await evaluate([`SlhKey("${kind.name}", ${getSequence(seeds)})`], true);
+    expect(results).toEqual([[...key]]);
   });
 });
 
@@ -233,5 +293,85 @@ describe("the operators of Node's crypto binding", () => {
       `NodeChain([family |-> "${kind.family}", mode |-> "cbc"], NodeBlockKeys([family |-> "${kind.family}"], ${getSequence(key)}), ${getSequence(start)}, ${getSequence(input)}, ${isBack}).out`;
     const results = await evaluate([run(octets, "FALSE"), run(covered, "TRUE")], true, "ESNode");
     expect(results).toEqual([[...covered], [...octets]]);
+  });
+
+  it.each(["secp224r1", "secp256k1", "brainpoolP256r1"])(
+    "find the public point of a secret on %s like Node",
+    async (name) => {
+      const secret = Buffer.from(getOctets(28));
+      const exchange = createECDH(name);
+      exchange.setPrivateKey(secret);
+      const point = exchange.getPublicKey();
+      const short = exchange.getPublicKey(null, "compressed");
+      const curve = `NodeCurveOf(N("${name}"))`;
+      const results = await evaluate(
+        [
+          `CurveWrite(${curve}, CurvePlain(${curve}, CurveTimes(${curve}, BigFrom(${getSequence(secret)}), ${curve}.start)))`,
+          `CurveWrite(${curve}, CurveRead(${curve}, ${getSequence(short)}))`,
+        ],
+        true,
+      );
+      expect(results).toEqual([[...point], [...point]]);
+    },
+  );
+
+  it("make the codes of CMAC and SipHash like their specifications", async () => {
+    const key = getSequence(Uint8Array.from({ length: 16 }, (_value, index) => index));
+    const message = getSequence(Uint8Array.from({ length: 15 }, (_value, index) => index));
+    const cipherKey = getSequence(Buffer.from("2b7e151628aed2a6abf7158809cf4f3c", "hex"));
+    const block = getSequence(Buffer.from("6bc1bee22e409f96e93d7e117393172a", "hex"));
+    const cipher = '[family |-> "aes", mode |-> "cbc"]';
+    const results = await evaluate(
+      [
+        `NodeCipherMac(${cipher}, ${cipherKey}, <<>>)`,
+        `NodeCipherMac(${cipher}, ${cipherKey}, ${block})`,
+        `NodeSipOf(${key}, ${message}, 8)`,
+      ],
+      true,
+      "ESNode",
+    );
+    expect(results).toEqual([
+      toList("bb1d6929e95937287fa37d129b756746"),
+      toList("070a16b46b4d4144f79bdd9dd04a287c"),
+      toList("e545be4961ca29a1"),
+    ]);
+  });
+
+  it("derive the keys of PKCS #12 like OpenSSL", async () => {
+    const results = await evaluate(
+      [
+        `NodeWideKey("SHA-1", 1, N("smeg"), ${getSequence(Buffer.from("0a58cf64530d823f", "hex"))}, 1, 24)`,
+        `NodeWideKey("SHA-1", 2, N("smeg"), ${getSequence(Buffer.from("0a58cf64530d823f", "hex"))}, 1, 8)`,
+      ],
+      true,
+      "ESNode",
+    );
+    expect(results).toEqual([
+      toList("8aaae6297b6cb04642ab5b077851284eb7128f1a2a7fbca3"),
+      toList("79993dfe048d3b76"),
+    ]);
+  });
+
+  it("read a certificate like Node", async () => {
+    const certificate = `NodeReadCertificate(${getSequence(Buffer.from(CERTIFICATE, "base64"))})`;
+    const results = await evaluate(
+      [
+        `NodeNameText(${certificate}.subject, FALSE)`,
+        `JoinUnits([i \\in 1..3 |-> NodeGeneralText(NodeAltNames(${certificate})[i])], N(", "))`,
+        `NodeHexNumber(BigFrom(${certificate}.serial))`,
+        `NodeCertifies(${certificate}, 130, N("a.example.org"), 0)`,
+        `IF NodeCertifies(${certificate}, 130, N("example.org"), 0) = Absent THEN <<0>> ELSE <<1>>`,
+        `IF NodeHasIssued(${certificate}, ${certificate}) THEN <<1>> ELSE <<0>>`,
+      ],
+      true,
+    );
+    expect(results).toEqual([
+      [...Buffer.from("C=US\nO=tla-ts\\, Inc.\nCN=example.com")],
+      [...Buffer.from("DNS:example.com, DNS:*.example.org, IP Address:127.0.0.1")],
+      [...Buffer.from("77E397F23BA205F5358AE36297F79927F8F59C4B")],
+      [...Buffer.from("*.example.org")],
+      [0],
+      [1],
+    ]);
   });
 });
