@@ -260,9 +260,15 @@ LRestElements(v, i) ==
   IF v.type \notin {"larray", "lset"} THEN LBail
   ELSE LET kept == SubSeq(v.elems, i, Len(v.elems)) IN
        IF \E k \in DOMAIN kept : IsLComposite(kept[k]) THEN LBail ELSE LArray(kept)
+LJoined(v) == IF v.type \in {"undefined", "null"} THEN <<>> ELSE PrimitiveToUnits(v)
+LReversed(elems) == [i \in DOMAIN elems |-> elems[Len(elems) + 1 - i]]
+LIndexOf(elems, x) ==
+  LET at == {i \in DOMAIN elems : IsStrictlyEqual(elems[i], x)} IN
+  IF at = {} THEN IntV(-1) ELSE IntV((CHOOSE i \in at : \A j \in at : i <= j) - 1)
+LJoin(elems, separator) ==
+  Str(Concat([i \in DOMAIN elems |-> IF i = 1 THEN LJoined(elems[i]) ELSE separator \o LJoined(elems[i])]))
 \* The built-in methods on a lowered receiver, as [c, v]: the receiver after the call and its result,
 \* each LBail where the call bails.
-LJoined(v) == IF v.type \in {"undefined", "null"} THEN <<>> ELSE PrimitiveToUnits(v)
 LMethod(c, m, args) ==
   LET a == IF args = <<>> THEN Undefined ELSE args[1] IN
   CASE \E i \in DOMAIN args : args[i].type = "bail" \/ (IsLComposite(args[i]) /\ ~LIsOwnedArgument(m, i)) -> [c |-> LBail, v |-> LBail]
@@ -275,7 +281,7 @@ LMethod(c, m, args) ==
     [] c.type = "larray" /\ m = "shift" ->
          IF c.elems = <<>> THEN [c |-> c, v |-> Undefined] ELSE [c |-> [c EXCEPT !.elems = Tail(@)], v |-> Head(c.elems)]
     [] c.type = "larray" /\ m = "reverse" ->
-         LET turned == [c EXCEPT !.elems = [i \in DOMAIN @ |-> @[Len(@) + 1 - i]]] IN [c |-> turned, v |-> turned]
+         LET turned == [c EXCEPT !.elems = LReversed(@)] IN [c |-> turned, v |-> turned]
     [] c.type = "lset" /\ m = "clear" -> [c |-> [c EXCEPT !.elems = <<>>], v |-> Undefined]
     [] c.type = "lmap" /\ m = "clear" -> [c |-> [c EXCEPT !.keys = <<>>, !.vals = <<>>], v |-> Undefined]
     [] c.type = "larray" /\ m = "includes" /\ Len(args) = 1 -> [c |-> c, v |-> Bool(KeyIndex(c.elems, a) # 0)]
@@ -290,15 +296,12 @@ LMethod(c, m, args) ==
             ELSE [c |-> [c EXCEPT !.elems = SubSeq(@, 1, k) \o SubSeq(args, 3, Len(args)) \o SubSeq(@, k + d + 1, n)],
                   v |-> LArray(SubSeq(c.elems, k + 1, k + d))]
     [] c.type = "larray" /\ m = "indexOf" /\ Len(args) = 1 ->
-         LET at == {i \in DOMAIN c.elems : IsStrictlyEqual(c.elems[i], a)} IN
-         [c |-> c, v |-> IF at = {} THEN IntV(-1) ELSE IntV((CHOOSE i \in at : \A j \in at : i <= j) - 1)]
+         [c |-> c, v |-> LIndexOf(c.elems, a)]
     [] c.type = "larray" /\ m = "at" /\ Len(args) = 1 /\ a.type = "number" /\ a.value.k = "int" ->
          LET k == IF a.value.i < 0 THEN Len(c.elems) + a.value.i ELSE a.value.i IN
          [c |-> c, v |-> IF k < 0 \/ k >= Len(c.elems) THEN Undefined ELSE c.elems[k + 1]]
     [] c.type = "larray" /\ m = "join" /\ (a.type = "string" \/ args = <<>>) ->
-         LET separator == IF args = <<>> THEN <<44>> ELSE a.value
-             units == [i \in DOMAIN c.elems |-> IF i = 1 THEN LJoined(c.elems[i]) ELSE separator \o LJoined(c.elems[i])]
-         IN [c |-> c, v |-> IF LPrimitives(c) THEN Str(ConcatMap(units, LAMBDA u : u)) ELSE LBail]
+         [c |-> c, v |-> IF LPrimitives(c) THEN LJoin(c.elems, IF args = <<>> THEN <<44>> ELSE a.value) ELSE LBail]
     [] c.type = "string" /\ m \in {"includes", "indexOf"} /\ Len(args) = 1 /\ a.type = "string" ->
          LET at == StringIndexOf(c.value, a.value, 0) IN [c |-> c, v |-> IF m = "indexOf" THEN IntV(at) ELSE Bool(at # -1)]
     [] c.type = "string" /\ m = "at" /\ Len(args) = 1 /\ a.type = "number" /\ a.value.k = "int" ->
