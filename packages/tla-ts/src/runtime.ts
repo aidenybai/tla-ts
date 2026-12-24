@@ -2,6 +2,7 @@ import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
 import type { EvalControl, State } from "./evaluate";
+import type { FileSystem } from "./json";
 import type { LiveSource } from "./liveness-checker";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
@@ -48,6 +49,7 @@ export interface CheckerRuntime {
   sumPossibleCounts: (() => Map<string, number>) | undefined;
   evaluateAtStartup: <Result>(evaluate: () => Result, name: string) => Result;
   pause: (() => void) | undefined;
+  files: FileSystem;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
   printed: number;
@@ -201,6 +203,12 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     },
     evaluateAtStartup: (evaluate) => runtime.runWithStartupRandom(evaluate),
     pause: undefined,
+    files: {
+      readFile: undefined,
+      writeFile: undefined,
+      appendFile: undefined,
+      makeDirectory: undefined,
+    },
     readLine: undefined,
     printPrompt: () => {},
     printed: 0,
@@ -234,6 +242,10 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
 };
 
 export const EMPTY_STATE: (Value | undefined)[] = [];
+export const UNROLL_STATE: (Value | undefined)[] = [];
+
+export const isBeforeChecker = (state: (Value | undefined)[] | undefined) =>
+  state === EMPTY_STATE || state === UNROLL_STATE;
 
 export const PERIODIC_STATE: (Value | undefined)[] = [];
 

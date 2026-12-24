@@ -32,6 +32,42 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each([
+    [
+      "an instance that a fault stops",
+      14,
+      "TypeError: Cannot read properties of undefined (reading 'length')",
+      `  read(): number {
+    return this.names[this.count === 3 ? 1 : 0].length;
+  }
+`,
+    ],
+    [
+      "an instance that grows without end",
+      75,
+      "tla-ts checked only the first 1,001 states of Counter: Counter.increment",
+      "",
+    ],
+  ])("writes no trace spec for %s", (_label, status, message, method) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "counter.ts"),
+      `export class Counter {
+  private count = 0;
+  private names = ["a"];
+  increment(): void {
+    this.count += 1;
+  }
+${method}}
+`,
+    );
+    const files = readdirSync(directory);
+    const result = runCli(directory, ["counter.ts"]);
+    expect(result.stdout).toContain(message);
+    expect(result.status).toBe(status);
+    expect(readdirSync(directory)).toEqual(files);
+  });
+
   it("lists globalThis's names in the order of Node's main thread, not of the CLI's worker", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -544,16 +580,42 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     );
   });
 
-  it("checks the SMT solver's mix as a function that leaves the program's state as it was", () => {
+  it("checks a hash mix as a function that leaves the program's state as it was", () => {
     const directory = copyFixtures("passing");
-    const hash = join(import.meta.dirname, "../../src/prover/smt/solver/hash.ts");
+    writeFileSync(
+      join(directory, "hash.ts"),
+      `const sharedState = new Uint32Array(3);
+
+const mix = (state: Uint32Array) => {
+  let a = state[0];
+  let b = state[1];
+  let c = state[2];
+  a = ((a - b - c) ^ (c >>> 13)) >>> 0;
+  b = ((b - c - a) ^ (a << 8)) >>> 0;
+  c = ((c - a - b) ^ (b >>> 13)) >>> 0;
+  state[0] = a;
+  state[1] = b;
+  state[2] = c;
+};
+
+export const getMix = (a: number, b: number, c: number) => {
+  sharedState[0] = a;
+  sharedState[1] = b;
+  sharedState[2] = c;
+  mix(sharedState);
+  const hash = sharedState[2];
+  sharedState.fill(0);
+  return hash;
+};
+`,
+    );
     writeFileSync(
       join(directory, "mix.ts"),
-      `import { mkMix } from ${JSON.stringify(hash)};\nexport const mixOnce = (value: number) => mkMix(value, 1, 2);\n`,
+      'import { getMix } from "./hash.ts";\nexport const mixOnce = (value: number) => getMix(value, 1, 2);\n',
     );
     const result = runCli(directory, ["mix.ts"]);
-    expect(result.status).toBe(0);
     expect(result.stdout).toContain("0 states generated, 0 distinct states found");
+    expect(result.status).toBe(0);
   });
 
   describe("stops where the spec binds an export's name again after it defines it", () => {
@@ -1093,7 +1155,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
         "export interface Point { x: number; y: number }\nexport const point = (x: number): Point => ({ x }) as Point;\n",
         "point(-3)",
         '{"x":-3}',
-        '"point returns an object, outside its declared return type Point"',
+        '"point returns an object whose y is undefined, outside its declared return type Point"',
       ],
       [
         "pick.ts",
@@ -1138,7 +1200,7 @@ export const channel = (tag: "a" | "b"): Channel<string, number> =>
         "channel",
         '"_OutDone" in channel("a")["~channel"]',
         "false",
-        '"channel returns an object, outside its declared return type Channel<string, number>"',
+        '"channel returns an object whose [\\"~channel\\"]._OutDone is undefined, outside its declared return type Channel<string, number>"',
       ],
       [
         "logger.ts",
@@ -1158,7 +1220,7 @@ export const logger = (prefix: "a" | "b"): Logger => Object.assign(Object.create
         "logger",
         'typeof logger("a")["~logger"]',
         "object",
-        '"logger returns an object, outside its declared return type Logger"',
+        '"logger returns an object whose [\\"~logger\\"] is an object, outside its declared return type Logger"',
       ],
       [
         "bytes.ts",
@@ -1194,6 +1256,68 @@ export const bytes = (count: 1 | 2): Bytes => BigInt(count) as Bytes;
         expect(result.stdout).toContain(shown);
       },
     );
+
+    it("names the first part of a value that is outside its declared type", () => {
+      const directory = copyFixtures("passing");
+      const source = `const TypeId = "~channel";
+interface Channel {
+  readonly [TypeId]: { readonly _Out: () => void; readonly _Done: () => void };
+}
+interface Empty {
+  readonly tag: "Empty";
+}
+interface Streamed {
+  readonly tag: "Streamed";
+  readonly channel: Channel;
+}
+export interface Reply {
+  readonly status: number;
+  readonly body: Empty | Streamed;
+}
+const out = () => {};
+const getReply = (body: unknown) => ({ status: 200, body }) as Reply;
+export const lacking = (status: 1 | 2): Reply => ({
+  ...getReply({ tag: "Streamed", channel: { [TypeId]: { _Out: out } } }),
+  status,
+});
+export const mistyped = (status: 1 | 2): Reply => ({
+  ...getReply({ tag: "Streamed", channel: { [TypeId]: { _Out: out, _Done: 1 } } }),
+  status,
+});
+export const untagged = (status: 1 | 2): Reply => ({ ...getReply({ tag: "Other" }), status });
+export const listed = (size: 1 | 2): { sizes: number[] } => ({ sizes: [size, "2"] as number[] });
+export const paired = (size: 1 | 2): [string, { size: number }] => ["a", { size: String(size) }] as any;
+export const either = (size: 1 | 2): { a: number } | { b: number } => ({ c: size }) as any;
+export const streamed = (status: 1 | 2): Reply => ({
+  ...getReply({ tag: "Streamed", channel: { [TypeId]: { _Out: out, _Done: out } } }),
+  status,
+});
+export const empty = (status: 1 | 2): Reply => ({ ...getReply({ tag: "Empty" }), status });
+`;
+      writeFileSync(join(directory, "reply.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import * as reply from "./reply.ts";
+const getDone = (value) => typeof value.body.channel["~channel"]._Done;
+console.log(getDone(reply.lacking(1)), getDone(reply.mistyped(1)), getDone(reply.streamed(1)), reply.untagged(1).body.tag, typeof reply.listed(1).sizes[1], typeof reply.paired(1)[1].size);`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe("undefined number function Other string string");
+      const result = runCli(directory, ["reply.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout.split("\n").filter((line) => line.includes(" returns "))).toEqual([
+        '"lacking returns an object whose body.channel[\\"~channel\\"]._Done is undefined, outside its declared return type Reply"',
+        '"mistyped returns an object whose body.channel[\\"~channel\\"]._Done is 1, outside its declared return type Reply"',
+        '"untagged returns an object whose body is an object, outside its declared return type Reply"',
+        '"listed returns an object whose sizes[1] is \\"2\\", outside its declared return type { sizes: number[] }"',
+        '"paired returns an array whose [1].size is \\"1\\", outside its declared return type [string, { size: number }]"',
+        '"either returns an object, outside its declared return type { a: number } | { b: number }"',
+      ]);
+    });
 
     it("fails a function that reads a property its type declares but its value lacks", () => {
       const directory = copyFixtures("passing");
@@ -1314,7 +1438,7 @@ export const right = (size: 1 | 2): Right => ({ left: size, size }) as unknown a
       const result = runCli(directory, ["pair.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(
-        '"right returns an object, outside its declared return type Right"',
+        '"right returns an object whose left is 1, outside its declared return type Right"',
       );
       expect(result.stdout).not.toContain("left returns");
     });
@@ -1686,6 +1810,245 @@ export const isValid = (at: Date) => {
         });
       },
     );
+
+    describe("stops a class whose method grows its instance at each call", () => {
+      const HALF = `export const half = (value: 1 | 2): number => {
+  if (WRONG) return (undefined as unknown as { odd: number }).odd;
+  return value / 2;
+};
+`;
+      const COUNTER = `export class Counter {
+  private count = 0;
+  increment(): void {
+    this.count += 1;
+  }
+  reset(): void {
+    this.count = 0;
+  }
+}
+`;
+      const LOG = `export class Log {
+  readonly #lines: string[] = [];
+  add(line: "a"): this {
+    this.#lines.push(line);
+    return this;
+  }
+  getLength(): number {
+    return this.#lines.length;
+  }
+}
+`;
+      const check = (source: string, options: string[] = []) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "model.ts"), source);
+        return runCli(directory, ["-noGenerateSpecTE", ...options, "model.ts"]);
+      };
+      const cases: [string, string, string][] = [
+        [
+          "counts",
+          COUNTER,
+          "Counter: Counter.increment makes count larger at each call, so its states never end. It called Counter.reset on every new instance but not in every later state, and Counter.increment in only some states, so it may have missed a fault",
+        ],
+        [
+          "pushes",
+          LOG,
+          "Log: Log.add makes #lines longer at each call, so its states never end. It called Log.getLength on every new instance but not in every later state, and Log.add in only some states, so it may have missed a fault",
+        ],
+      ];
+
+      it.each(cases)("says so where it %s, and checks the other export", (_verb, source, note) => {
+        const result = check(`${source}${HALF.replace("WRONG", "false")}`);
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(result.stdout).toMatch(/^tla-ts checked only the first 1,\d{3} states of /m);
+        expect(result.stdout).toContain(` states of ${note}\n`);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+        expect(result.stdout).toContain(
+          "tla-ts checks 1 of the 3 functions that model.ts exports: the lines above say which 2 it called only in the first states of their class\n",
+        );
+        expect(result.stdout.match(/^TLC2 Version /gm)).toHaveLength(1);
+      });
+
+      it("fails where the other export throws", () => {
+        const result = check(`${COUNTER}${HALF.replace("WRONG", "value === 1")}`);
+        expect(result.status).toBe(10);
+        expect(result.stdout).toContain(
+          "half throws: TypeError: Cannot read properties of undefined (reading 'odd')",
+        );
+      });
+
+      it("stops the class where a top-level process.exit leaves out some initial states", () => {
+        const result = check(
+          `let start!: 0 | 1 | 2;\nif (start === 2) process.exit();\n${COUNTER}${HALF.replace("WRONG", "false")}`,
+        );
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(" states of Counter: Counter.increment makes count larger");
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      });
+
+      it("doesn't pass a class whose fault needs more states than the limit", () => {
+        const result = check(`export class Counter {
+  private count = 0;
+  private names: { [count: number]: string } = {};
+  increment(): void {
+    this.count += 1;
+  }
+  getLength(): number {
+    return this.count === 5000 ? this.names[this.count].length : 0;
+  }
+}
+${HALF.replace("WRONG", "false")}`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "It called Counter.getLength on every new instance but not in every later state, and Counter.increment in only some states, so it may have missed a fault\n",
+        );
+      });
+
+      it("exits with an error where the module exports nothing else", () => {
+        const result = check(COUNTER);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't check any export of model.ts in every state, for the reasons above\n",
+        );
+      });
+
+      it("finds a fault that a few calls reach", () => {
+        const result = check(`export class Counter {
+  private count = 0;
+  private names = ["a", "b", "c"];
+  increment(): void {
+    this.count += 1;
+  }
+  getName(): string {
+    return this.names[this.count].toUpperCase();
+  }
+}
+`);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain("State 4: <Counter_increment line ");
+      });
+
+      it.each([
+        ["returns a value", "number", "return this.names[this.start + step].length;"],
+        ["returns nothing", "void", "this.last = this.names[this.start + step].length;"],
+      ])("tries each first call of a method that %s, past the limit", (_title, returned, body) => {
+        const digits = Array.from({ length: 16 }, (_value, index) => index).join(" | ");
+        const result = check(`export class Reader {
+  private steps: number[] = [];
+  private last = 0;
+  private names = ["a", "b", "c", "d", "e", "f", "g"];
+  private start: number;
+  constructor(start: 0 | 1 | 2 | 3 | 4 | 5) {
+    this.start = start;
+  }
+  add(high: ${digits}, low: ${digits}): this {
+    this.steps.push(high, low);
+    return this;
+  }
+  read(step: 0 | 1 | 2): ${returned} {
+    ${body}
+  }
+}
+`);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain("start |-> 5");
+      });
+
+      it("shows the calls that lead to a fault found past the limit", () => {
+        const digits = Array.from({ length: 32 }, (_value, index) => index).join(" | ");
+        const result = check(`export class Reader {
+  private steps: number[] = [];
+  private names = ["a"];
+  read(): number {
+    return this.names[this.steps.length].length;
+  }
+  add(high: ${digits}, low: ${digits}): this {
+    this.steps.push(high, low);
+    return this;
+  }
+}
+`);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain(
+          'State 2: <Reader_add>\nReader$this = [names |-> <<"a">>, steps |-> <<0, 0>>]\n',
+        );
+      });
+
+      it("stops at the same state with one worker and with four", () => {
+        const source = `export class Grid {
+  private across = 0;
+  private up = 0;
+  move(step: 1 | 2): void {
+    this.across += 1;
+  }
+  climb(): void {
+    this.up += 1;
+  }
+}
+${HALF.replace("WRONG", "false")}`;
+        const getNote = (workers: string) =>
+          /^tla-ts checked only .*$/m.exec(check(source, ["-workers", workers]).stdout)?.[0];
+        expect(getNote("1")).toMatch(
+          /states of Grid: Grid\.move makes across larger at each call, so its states never end\. It called Grid\.move, Grid\.climb in only some states, so it may have missed a fault$/,
+        );
+        expect(getNote("4")).toBe(getNote("1"));
+      });
+
+      it.each([
+        ["a cap inside the method", "if (this.count < 3) this.count += 1;", "", 4],
+        ["a step back in the same call", "this.count += 1; this.count -= 1;", "", 1],
+        [
+          "a cap on the module's state",
+          "if (total < 3) total += 1; this.count = total;",
+          "let total = 0;\n",
+          4,
+        ],
+      ])("checks every state where %s ends them", (_title, body, module, distinct) => {
+        const result = check(
+          `${module}export class Counter {\n  private count = 0;\n  increment(): void {\n    ${body}\n  }\n}\n`,
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(`, ${distinct} distinct state`);
+        expect(result.stdout).not.toContain("tla-ts checked only");
+      });
+
+      it("checks every state of a class with more states than the limit where they end", () => {
+        const result = check(`export class Grid {
+  private across = 0;
+  private up = 0;
+  move(): void {
+    if (this.across < 35) this.across += 1;
+  }
+  climb(): void {
+    if (this.up < 35) this.up += 1;
+  }
+}
+`);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+      });
+
+      it("exits with an error where an invariant reads what a method changes after the limit", () => {
+        const result = check(`let total = 0;
+export class Counter {
+  private count = 0;
+  increment(): void {
+    this.count += 1;
+  }
+  addToTotal(): void {
+    total += 1;
+  }
+}
+export const isSmall = () => total < 100;
+`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't check every state of Counter: Counter.increment makes count larger at each call, so the states never end, and the check stopped once it had more than 1,000 of them",
+        );
+      });
+    });
 
     it("checks a class whose constructor takes no chosen argument beside a function that takes an instance", () => {
       const directory = copyFixtures("passing");
@@ -3359,6 +3722,50 @@ export const double = (value: 1 | 2): number => value * 2;
         );
       },
     );
+
+    describe.each([
+      ["exports.load = LOAD;"],
+      ["module.exports.load = LOAD;"],
+      ["module.exports = { load: LOAD };"],
+      ["const load = LOAD;\nmodule.exports = { load };"],
+      [
+        "exports.load = (/** @type {boolean} */ flag) => exports.read(flag);\nexports.read = (/** @type {true} */ flag) => (LOAD)(flag);",
+      ],
+    ])("agrees with Node on a rejected promise where %s", (exported) => {
+      const runBoth = (returned: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "model.cjs"),
+          `${exported.replace("LOAD", `(/** @type {boolean} */ flag) => (flag ? 1 : ${returned})`)}\n`,
+        );
+        const node = spawnSync(
+          process.execPath,
+          [
+            "-e",
+            'Promise.resolve(require("./model.cjs").load(false)).catch((error) => console.log(error.message));',
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        return { node, result: runCli(directory, ["model.cjs"]) };
+      };
+
+      it("accepts one that a call returns, which its caller handles", () => {
+        const ran = runBoth('Promise.reject(new Error("offline"))');
+        expect([ran.node.status, ran.node.stdout]).toEqual([0, "offline\n"]);
+        expect(ran.result.stdout).toContain("No error has been found");
+        expect(ran.result.status).toBe(0);
+      });
+
+      it("fails at one that a call leaves with no handler", () => {
+        const ran = runBoth('[void Promise.reject(new Error("offline"))]');
+        expect([ran.node.status, ran.node.stderr]).toEqual([
+          1,
+          expect.stringContaining("Error: offline"),
+        ]);
+        expect(ran.result.stdout).toContain("a promise is left rejected with no handler: offline");
+        expect(ran.result.status).toBe(10);
+      });
+    });
 
     // Node's TypeError names the caller's own expression, which no model has.
     it("stops where the key that a check calls holds no function", () => {

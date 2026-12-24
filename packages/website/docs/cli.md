@@ -70,6 +70,7 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 
 | Option           | Description                                                                                                                                                                       |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-calls <num>`   | Sets the most calls of each function that run at once when TLA-ts checks a directory as a service. The default is 2                                                               |
 | `-checkDeadlock` | Checks the model of a TypeScript file for deadlocks. Without it, a TypeScript check doesn't report one                                                                            |
 | `-frame`         | Prints a short TLA+ module named `Frame` and its configuration before the check. It lists the state variables, actions and invariants of a TypeScript file                        |
 | `-strictThrows`  | Fails a TypeScript check on every value an action or check throws, with status 14. Without it, only a `TypeError`, `RangeError` or `ReferenceError` from the engine fails the run |
@@ -81,8 +82,8 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 
 | Option                    | Description                                                                                                 |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `--threads <num>`         | Sets the number of worker threads. The default is every core                                                |
-| `--method <methods>`      | Sets the default proof method                                                                               |
+| `--threads <num>`         | Sets how many provers run at once. The default is one for each core                                         |
+| `--method <methods>`      | Sets the backends of a step that names none, such as `zenon,z3`                                             |
 | `--solver <command>`      | Runs this command as the SMT solver                                                                         |
 | `--smt-logic <logic>`     | Sets the SMT logic. The default is `UFNIA`                                                                  |
 | `--stretch <factor>`      | Multiplies every time limit by the factor                                                                   |
@@ -103,6 +104,7 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 | `--usefp <file>`          | Loads stored results from this file                                                                         |
 | `--noflatten`             | Doesn't flatten obligations                                                                                 |
 | `--debug <flags>`         | Turns debugging flags on or off. The option can repeat                                                      |
+| `--config`                | Prints the path of each installed prover and exits                                                          |
 | `--version`               | Prints the tlapm revision that TLA-ts ports and exits                                                       |
 
 ## Exit codes of a check

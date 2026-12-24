@@ -42,7 +42,7 @@ const getStatuses = async (theorem: string) => {
     },
     { isRecursionOpaque: true },
   ).flatMap((result) => result.obligations);
-  const reports = await proveObligations(obligations, { isProofOmitted: true });
+  const reports = await proveObligations(obligations, {});
   return reports.map((report) => report.obligation.status).filter((status) => status !== "trivial");
 };
 

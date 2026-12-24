@@ -1,0 +1,74 @@
+import { foldNames } from "./library";
+
+export const INSPECTED_TEXT =
+  foldNames(String.raw`ShortEscapes == (8 :> "b") @@ (9 :> "t") @@ (10 :> "n") @@ (12 :> "f") @@ (13 :> "r") @@ (39 :> "'") @@ (92 :> "\\")
+EscapedUnits == 0..31 \cup 127..159 \cup {39, 92}
+RECURSIVE EscapedText(_, _)
+EscapedText(units, escaped) ==
+  IF units = <<>> THEN "" ELSE
+  LET unit == Head(units)
+      hex(length) == UnitsText([i \in 1..length |-> HexDigit((unit \div (16 ^ (length - i))) % 16)])
+  IN (IF unit \in escaped THEN "\\" \o (IF unit \in DOMAIN ShortEscapes THEN ShortEscapes[unit] ELSE "x" \o hex(2))
+      ELSE IF unit \in Range(CharacterUnits) THEN UnitsText(<<unit>>) ELSE "\\u" \o hex(4)) \o EscapedText(Tail(units), escaped)
+QuotedText(units) ==
+  LET held == Range(units)
+      quote == IF 39 \notin held THEN 39
+               ELSE IF 34 \notin held THEN 34
+               ELSE IF 96 \notin held /\ ~(\E i \in 2..Len(units) : units[i - 1] = 36 /\ units[i] = 123) THEN 96
+               ELSE 39
+  IN UnitsText(<<quote>>) \o EscapedText(units, IF quote = 39 THEN EscapedUnits ELSE EscapedUnits \ {39}) \o UnitsText(<<quote>>)
+InspectedKey(s, k) ==
+  IF IsSymbol(k) THEN EscapedText(SymbolDescriptiveString(s, k).value, EscapedUnits)
+  ELSE IF k.value = N("__proto__") THEN "['__proto__']"
+  ELSE IF k.value # <<>> /\ k.value[1] \notin 48..57 /\ Range(k.value) \subseteq (48..57 \cup 65..90 \cup {95} \cup 97..122) THEN UnitsText(k.value)
+  ELSE QuotedText(k.value)
+RECURSIVE ListedText(_)
+ListedText(parts) == Head(parts) \o (IF Len(parts) = 1 THEN "" ELSE ", " \o ListedText(Tail(parts)))
+\* A value that Shown can't show, in the form that Node's util.inspect gives it, where path holds the objects around it.
+RECURSIVE InspectedText(_, _, _)
+InspectedText(s, v, path) ==
+  CASE IsRandomValue(v) ->
+         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] IsClock(v) -> ClockStop
+    [] v.type \in {"undefined", "null"} -> v.type
+    [] v.type = "boolean" -> IF v.value THEN "true" ELSE "false"
+    [] v.type = "number" -> IF v.value = NegZero THEN "-0" ELSE UnitsText(NumToString(v.value))
+    [] v.type = "bigint" -> UnitsText(BigIntToString(v.value, 10)) \o "n"
+    [] v.type = "string" -> QuotedText(v.value)
+    [] v.type = "symbol" -> EscapedText(SymbolDescriptiveString(s, v).value, {})
+    [] v.type = "object" ->
+         LET o == O(s, v)
+             inner(value) == InspectedText(s, value, path \cup {v.id})
+             data(k) == IF HasProp(o, k) THEN o.props[PropBucket(k)][k].value ELSE Undefined
+             part(k) ==
+               LET property == o.props[PropBucket(k)][k]
+                   isGiven(accessor) == accessor # Absent /\ accessor # Undefined
+               IN CASE ~IsAccessorDescriptor(property) -> inner(property.value)
+                    [] isGiven(property.get) -> IF isGiven(property.set) THEN "[Getter/Setter]" ELSE "[Getter]"
+                    [] OTHER -> IF isGiven(property.set) THEN "[Setter]" ELSE "undefined"
+             count(n) == "(" \o UnitsText(IntUnits(n)) \o ") {"
+             listed(open, parts, close) == IF parts = <<>> THEN open \o close ELSE open \o " " \o ListedText(parts) \o " " \o close
+         IN CASE v.id \in path -> "[Circular]"
+              [] o.class = "array" ->
+                   LET length == NumToInt(data(SV("length")).value)
+                       key(i) == Str(NumToString(NumFromInt(i - 1)))
+                       isHeld(i) == HasProp(o, key(i))
+                       starts == SelectSeq([i \in 1..length |-> i], LAMBDA i : isHeld(i) \/ i = 1 \/ isHeld(i - 1))
+                       holes(i) == Cardinality({j \in i..length : \A between \in i..j : ~isHeld(between)})
+                   IN listed("[", [i \in DOMAIN starts |->
+                        IF isHeld(starts[i]) THEN part(key(starts[i]))
+                        ELSE "<" \o UnitsText(IntUnits(holes(starts[i]))) \o " empty item" \o (IF holes(starts[i]) = 1 THEN "" ELSE "s") \o ">"], "]")
+              [] o.class = "set" ->
+                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty)
+                   IN listed("Set" \o count(Len(elements)), [i \in DOMAIN elements |-> inner(elements[i])], "}")
+              [] o.class = "map" ->
+                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+                   IN listed("Map" \o count(Len(entries)), [i \in DOMAIN entries |-> inner(entries[i].key) \o " => " \o inner(entries[i].value)], "}")
+              [] o.class \in {"function", "builtin", "bound"} ->
+                   LET name == data(SV("name"))
+                   IN IF name = Absent \/ ~IsString(name) \/ name.value = <<>> THEN "[Function (anonymous)]" ELSE "[Function: " \o EscapedText(name.value, {}) \o "]"
+              [] "randomKeys" \in DOMAIN o ->
+                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
+              [] OTHER ->
+                   LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : o.props[PropBucket(k)][k].enumerable = True)
+                   IN listed("{", [i \in DOMAIN keys |-> InspectedKey(s, keys[i]) \o ": " \o part(keys[i])], "}")`);

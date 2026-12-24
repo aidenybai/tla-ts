@@ -1,9 +1,9 @@
 import type { Expression } from "./ast";
 import type { CheckOptions } from "./check";
+import { getUnexpectedPrefix } from "./check-failure";
 import type { CoverageOutput } from "./coverage";
 import {
   getErrorExitCode,
-  getUnexpectedException,
   isStackOverflow,
   isTraceStateFailure,
   isVirtualMachineError,
@@ -37,7 +37,6 @@ import {
   formatNestedMessage,
   formatTlcDate,
   getFailureMessage,
-  isEvalException,
   MESSAGE_CODE,
   TOO_MANY_INIT_MESSAGE,
   withUnexpectedException,
@@ -68,7 +67,7 @@ interface DepthFirstOptions extends CheckOptions {
 
 export type DepthFirstOutput =
   | { kind: "message"; code: number; isError: boolean; message: string; toolMessage: string }
-  | { kind: "behavior"; states: string[]; isInvariant: boolean }
+  | { kind: "state"; number: number; text: string; isInvariant: boolean }
   | { kind: "nested-expressions"; callStack: Expression[] }
   | CoverageOutput
   | TraceSpecOutput
@@ -131,14 +130,11 @@ const getFingerprintDistance = (fingerprints: bigint[], buckets: bigint) => {
   return [...gaps, ...wraps].reduce((min, gap) => (gap < min ? gap : min), LONG_MAX);
 };
 
-const getUnexpectedMessage = (cause: string, error: TlaEvaluationError) => {
-  const exception = isEvalException(error)
-    ? "tlc2.tool.EvalException"
-    : "java.lang.RuntimeException";
-  return cause === ""
-    ? getUnexpectedException(exception)
-    : `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nThe error occurred when TLC was ${cause}.\nThe exception was a ${exception}\n: `;
-};
+const getUnexpectedMessage = (cause: string, error: TlaEvaluationError) =>
+  getUnexpectedPrefix(error).replace(
+    "See the User Output or TLC Console for clues to what happened.",
+    `The error occurred when TLC was ${cause}.`,
+  );
 
 // Deviation from TLC: DFIDWorker picks the next initial state and successor with an unseeded generator, so tla-ts picks the first one.
 export const checkDepthFirst = (options: DepthFirstOptions): number => {
@@ -458,12 +454,13 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const records = states.map(toRecord);
     const isInvariant =
       options.version !== "1.7.4" && code === MESSAGE_CODE.invariantViolatedBehavior;
-    const printed: string[] = [];
     try {
       for (let index = 0; index < records.length; index++) {
         const record = records[index];
-        printed.push(
-          isInvariant
+        output({
+          kind: "state",
+          number: index + 1,
+          text: isInvariant
             ? formatFingerprintedState(
                 record,
                 options.isDiffTrace ? records[index - 1] : undefined,
@@ -471,13 +468,13 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
                 index + 1,
               )
             : formatState(record, undefined, index + 1),
-        );
+          isInvariant,
+        });
       }
     } catch (error) {
       // TLC's DFIDWorker drops an exception it raises printing a trace, since its error state is already set.
       if (!isTraceStateFailure(error)) throw error;
     }
-    output({ kind: "behavior", states: printed, isInvariant });
     const traceSpec = isInvariant
       ? prepared.getTraceSpec?.(records.map(formatTraceSpecState), undefined)
       : undefined;
@@ -645,7 +642,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         message(MESSAGE_CODE.general, UNEXPECTED_STACK_OVERFLOW);
         return;
       }
-      const unexpected = getUnexpectedMessage("", error);
+      const unexpected = getUnexpectedPrefix(error);
       message(
         MESSAGE_CODE.general,
         `${unexpected}${error.message}`,
@@ -660,19 +657,24 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     evaluatedLevel = level;
     const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
     let isViolated = false;
+    let unfinished = 0;
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         if (isLiteralAction(action)) return true;
-        const successors = getReplayedSuccessors(action, entry.state, tracing);
+        const successors = getReplayedSuccessors(action, entry.state, tracing, () => {
+          throw new TlaTooManyStatesError();
+        });
         generatedCount += successors.length;
-        return successors.every((successor) =>
-          search.checkReplayedSuccessor(
+        return successors.every((successor) => {
+          checkedSuccessor = successor;
+          return search.checkReplayedSuccessor(
             entry.state,
             successor,
             tracing,
             () => {
               const fingerprint = runtime.getFingerprint(successor);
-              const isNew = setStatus(fingerprint, 0) === 0;
+              const status = setStatus(fingerprint, 0);
+              const isNew = status === 0;
               if (source) {
                 stateWriter?.writeUnlabeledSuccessor(
                   source,
@@ -680,14 +682,17 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
                   !isNew,
                 );
               }
+              if (!isCompleted(status) && unfinished++ === getSetBound()) {
+                throw new TlaTooManyStatesError();
+              }
               return isNew;
             },
             () => {
               isViolated = true;
               return false;
             },
-          ),
-        );
+          );
+        });
       });
       // TLC's printTrace throws a ClassCastException on the main thread, which its invariant and action-property catches swallow without -continue, so a violation ends the replay with no nested expressions.
       if (isPassed || (isViolated && !isContinued)) return;

@@ -376,10 +376,7 @@ const getNextPage = (index: number, tail: number, ids: number[], cursor: number)
 const getRecordAt = (page: Value, slot: number) =>
   isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
 
-const areSameLocations = (
-  left: number[] | Int32Array | undefined,
-  right: number[] | Int32Array | undefined,
-): boolean => {
+const areSameLocations = (left: Int32Array | undefined, right: Int32Array | undefined): boolean => {
   if (left === right) return true;
   if (left === undefined || right === undefined || left.length !== right.length) return false;
   for (let i = 0; i < left.length; i++) {
@@ -2971,6 +2968,13 @@ export class NativeHeap {
     }
     buckets.set(bucket, written);
     return written;
+  }
+
+  getMostBuckets(id: number) {
+    this.checkObject(id);
+    const source = this.propsTla[id];
+    if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
+    return source.domain.length + (this.buckets[id]?.size ?? 0) + 1;
   }
 
   getIndexKeys(id: number): string[] {

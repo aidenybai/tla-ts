@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, assert, describe, expect, it } from "vite-plus/test";
+import { NPM_STUDIES } from "../../../conformance/npm-studies";
 import { checkNpmFile } from "../../../conformance/scripts/npm-corpus";
 import { fileSystem } from "../../src/file-system";
 
@@ -28,6 +29,71 @@ describe("npm source file checking", () => {
     const result = await checkNpmFile(directory, "failing.ts");
     expect(result.kind).toBe("failure");
     expect(result.stdout).toContain("isBounded is violated");
+  });
+
+  it("rejects an empty conversion after the point model runs", async () => {
+    const study = NPM_STUDIES.find((entry) => entry.slug === "js-quantities-point-pint-base-cache");
+    assert.isDefined(study);
+    fileSystem.writeFileSync(join(directory, "point.ts"), study.model);
+    fileSystem.writeFileSync(
+      join(directory, "module.js"),
+      'export default () => ({ toBase: () => "" });\n',
+    );
+
+    const result = await checkNpmFile(directory, "point.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant pointStaysLength is violated");
+    expect(result.stdout).toContain("State 2: <checkPoint");
+  });
+
+  it("rejects an incomplete sorted copy even when the remaining items are in order", async () => {
+    const study = NPM_STUDIES.find(
+      (entry) => entry.slug === "alphanum-sort-trailing-space-compares-equal",
+    );
+    assert.isDefined(study);
+    const source = join(directory, "package", "lib");
+    fileSystem.mkdirSync(source, { recursive: true });
+    fileSystem.writeFileSync(join(directory, "sort.ts"), study.model);
+    fileSystem.writeFileSync(
+      join(source, "index.js"),
+      "export default (items) => [items[1], items[0]];\n",
+    );
+
+    const result = await checkNpmFile(directory, "sort.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant resultIsSorted is violated");
+    expect(result.stdout).toContain("State 2: <sortWithTrailingSpace");
+  });
+
+  it("rejects equal but incorrect byte counts", async () => {
+    const study = NPM_STUDIES.find((entry) => entry.slug === "filesize-parser-gigabit-constant");
+    assert.isDefined(study);
+    fileSystem.mkdirSync(join(directory, "package"), { recursive: true });
+    fileSystem.writeFileSync(join(directory, "filesize-parser.ts"), study.model);
+    fileSystem.writeFileSync(join(directory, "package", "index.js"), "export default () => 0;\n");
+
+    const result = await checkNpmFile(directory, "filesize-parser.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant eightBitsMakeOneByte is violated");
+    expect(result.stdout).toContain("State 2: <checkGigabit");
+  });
+
+  it("rejects a move that leaves the document unchanged", async () => {
+    const study = NPM_STUDIES.find(
+      (entry) => entry.slug === "immutable-json-patch-revert-move-child-to-parent-nests-document",
+    );
+    assert.isDefined(study);
+    fileSystem.mkdirSync(join(directory, "package"), { recursive: true });
+    fileSystem.writeFileSync(join(directory, "immutable-json-patch.ts"), study.model);
+    fileSystem.writeFileSync(
+      join(directory, "module.js"),
+      "export const immutableJSONPatch = (document) => document; export const revertJSONPatch = () => [];\n",
+    );
+
+    const result = await checkNpmFile(directory, "immutable-json-patch.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("Invariant revertRestoresDocument is violated");
+    expect(result.stdout).toContain("State 2: <revertMoveToParent");
   });
 
   it("does not pass a file whose exports the checker cannot call", async () => {

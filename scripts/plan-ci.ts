@@ -42,10 +42,7 @@ const WEBSITE_TEST = "tests/unit/website-properties.test.ts";
 const STUDY_TESTS = [WEBSITE_TEST, "tests/unit/npm-measurements.test.ts"];
 const NPM_CONFORMANCE_TEST = "tests/unit/npm-conformance.test.ts";
 const CONFORMANCE_TEST_COMMAND = "pnpm --filter @tla-ts/conformance test";
-const TLA_TS_HOST_PATHS = new Set([
-  "packages/conformance/baselines/tla-ts.json",
-  "packages/conformance/scripts/tla-ts-backend.ts",
-]);
+const TLA_TS_BASELINE = "packages/conformance/baselines/tla-ts.json";
 const RECORDING_SCRIPT = /^packages\/conformance\/scripts\/(generate|import-|record|coverage)/;
 const UNIT_TEST = /^packages\/tla-ts\/(tests\/unit\/[^/]+\.test\.ts)$/;
 const CORPUS = "tests/unit/typescript-js-tla-corpus.test.ts";
@@ -154,14 +151,15 @@ const getEffects = (path: string): Effects => {
     return { isTesting: false, isConforming: false, isRecording: false };
   if (path === ".github/workflows/conformance-oracles.yml")
     return { isTesting: false, isConforming: false, isRecording: true };
+  if (path.startsWith(".github/actions/solvers/"))
+    return { isTesting: true, isConforming: true, isRecording: true };
   if (
     TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
     getStudyTests(path) !== undefined ||
     RECORDING_SCRIPT.test(path)
   )
     return { isTesting: true, isConforming: false, isRecording: false };
-  if (TLA_TS_HOST_PATHS.has(path))
-    return { isTesting: true, isConforming: true, isRecording: false };
+  if (path === TLA_TS_BASELINE) return { isTesting: true, isConforming: true, isRecording: false };
   if (path.startsWith("packages/conformance/") || path === "scripts/plan-ci.ts")
     return { isTesting: true, isConforming: true, isRecording: true };
   return { isTesting: true, isConforming: true, isRecording: false };
