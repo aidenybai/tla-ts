@@ -1813,8 +1813,10 @@ const compareOverriddenSets = (
   right: Value,
   verb: "compare" | "check equality of",
 ) => {
-  if (!isOverriddenSet(left))
-    throw createAttemptError(describeSetAgainstOverridden, verb, left, right);
+  if (!isOverriddenSet(left)) {
+    const set = isEnumeratedSet(left) ? left : convertAndCacheReceiver(left);
+    throw createAttemptError(describeSetAgainstOverridden, verb, set, right);
+  }
   if (!isOverriddenSet(right)) throw createComparisonError(left, right);
   const leftName = left.kind === "InfiniteSet" ? left.name : undefined;
   const rightName = right.kind === "InfiniteSet" ? right.name : undefined;
@@ -3153,21 +3155,14 @@ const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean)
     !isEquality &&
     (left.kind === "FunctionSet" || left.kind === "RecordSet" || left.kind === "ProductSet")
   ) {
-    const charged = getChargedSet(left);
-    return compareSetLikeTlc(
-      charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(left),
-      right,
-      false,
-    );
+    return compareSetLikeTlc(convertAndCacheReceiver(left), right, false);
   }
   if (isComparedByClass(left, right)) {
     if (!isEquality) return compareValues(left, right);
     return valuesEqual(left, right) ? 0 : 1;
   }
   if (!isEnumeratedSet(left)) {
-    const charged = getChargedSet(left);
-    const set = charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(left);
-    return compareSetLikeTlc(set, right, isEquality);
+    return compareSetLikeTlc(convertAndCacheReceiver(left), right, isEquality);
   }
   if (!isSetValue(right)) {
     if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
@@ -5403,6 +5398,11 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   cacheSet(value);
   normalizeCachedSet(value);
   return set;
+};
+
+const convertAndCacheReceiver = (value: Value) => {
+  const charged = getChargedSet(value);
+  return charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(value);
 };
 
 // TLC's lazy sets give the set that toSetEnum builds their cost model, so enumerating it again charges them.
