@@ -98,7 +98,7 @@ jobs:
           name: tla-package
           path: ${{ runner.temp }}/tla.tgz
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pnpm run typecheck:packages
+        run: pnpm run typecheck
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run check
       - name: JS.tla matches its parts
