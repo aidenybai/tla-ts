@@ -111,13 +111,16 @@ LEMMA JsFolded == \A K : \A q \in Seq(Seq(K)) : JsDomain_FoldLeftSeq(q) /\ FoldL
     <2> TAKE q \in Seq(Seq(K))
     <2>1. Len(q) \in Nat /\ P(Len(q)) BY <1>4
     <2> QED BY <2>1 DEF P
-LEMMA JsFoldedEmpty == \A n \in Nat : \A f : (\A i \in 1..n : f[i] = <<>>) => FoldLeftSeq([i \in 1..n |-> f[i]]) = <<>>
-  <1> SUFFICES ASSUME NEW n \in Nat, NEW f, \A i \in 1..n : f[i] = <<>> PROVE FoldLeftSeq([i \in 1..n |-> f[i]]) = <<>> OBVIOUS
-  <1>1. [i \in 1..n |-> f[i]] \in Seq(Seq({}))
-    <2>1. \A i \in 1..n : f[i] \in Seq({}) OBVIOUS
-    <2> QED BY <2>1, IsASeq
-  <1>2. FoldLeftSeq([i \in 1..n |-> f[i]]) \in Seq({}) BY <1>1, JsFolded
-  <1> QED BY <1>2
+LEMMA JsEmptySeq == \A s \in Seq({}) : s = <<>>
+  <1> SUFFICES ASSUME NEW s \in Seq({}), s # <<>> PROVE FALSE OBVIOUS
+  <1>1. Len(s) \in Nat /\ Len(s) # 0 OBVIOUS
+  <1>2. 1 \in 1..Len(s) BY <1>1
+  <1>3. s[1] \in {} BY <1>2
+  <1> QED BY <1>3
+LEMMA JsFoldedEmpty == \A q \in Seq(Seq({})) : FoldLeftSeq(q) = <<>>
+  <1> SUFFICES ASSUME NEW q \in Seq(Seq({})) PROVE FoldLeftSeq(q) = <<>> OBVIOUS
+  <1>1. FoldLeftSeq(q) \in Seq({}) BY JsFolded
+  <1> QED BY <1>1, JsEmptySeq
 LEMMA JsPlainRefs == \A S : \A e \in Seq(S) : \A r : (\A v \in S : v.type # "object") /\ r.clocks = FALSE => ValueRefs(e, r) = <<>>
   <1> SUFFICES ASSUME NEW S, NEW e \in Seq(S), NEW r, \A v \in S : v.type # "object", r.clocks = FALSE PROVE ValueRefs(e, r) = <<>> OBVIOUS
   <1> DEFINE f == [i \in DOMAIN e |-> MaybeRef(e[i], r)]
@@ -126,9 +129,9 @@ LEMMA JsPlainRefs == \A S : \A e \in Seq(S) : \A r : (\A v \in S : v.type # "obj
     <2>1. \A i \in 1..Len(e) : e[i] \in S OBVIOUS
     <2> QED BY <1>1, <2>1, JsPlainKept, Zenon
   <1>3. ValueRefs(e, r) = FoldLeftSeq(f) BY DEF ValueRefs, ConcatMap
-  <1>4. f = [i \in 1..Len(e) |-> f[i]] BY <1>1
+  <1>4. f \in Seq(Seq({})) BY <1>1, <1>2
   <1> HIDE DEF f
-  <1> QED BY <1>1, <1>2, <1>3, <1>4, JsFoldedEmpty
+  <1> QED BY <1>3, <1>4, JsFoldedEmpty
 LEMMA JsPlainRenamed == \A S : \A e \in Seq(S) : \A number, r : (\A v \in S : v.type # "object") /\ r.clocks = FALSE => RenameValues(e, number, r) = e
   <1> SUFFICES ASSUME NEW S, NEW e \in Seq(S), NEW number, NEW r, \A v \in S : v.type # "object", r.clocks = FALSE PROVE RenameValues(e, number, r) = e OBVIOUS
   <1>1. \A i \in DOMAIN e : RenameMaybe(e[i], number, r) = e[i] BY JsPlainKept
@@ -156,8 +159,23 @@ JsBareObject(o, r, number) ==
   /\ {"proto", "props", "privs", "slots"} \subseteq DOMAIN o /\ o = [jsField \in DOMAIN o |-> o[jsField]]
 LEMMA JsNoneFolded == FoldLeftSeq(<<>>) = <<>> /\ <<>> \o <<>> = <<>>
   <1>1. <<>> \in Seq(Seq({})) OBVIOUS
-  <1>2. FoldLeftSeq(<<>>) \in Seq({}) BY <1>1, JsFolded
-  <1> QED BY <1>2
+  <1> QED BY <1>1, JsFoldedEmpty
+JsRenamedProps(p, number, r) ==
+  [b \in {c \in DOMAIN p : DOMAIN p[c] # {}} |-> [k \in DOMAIN p[b] |-> RenameDescriptor(p[b][k], number, r)]]
+LEMMA JsBareRenamed == \A o, r, number :
+    JsBareObject(o, r, number) /\ JsRenamedProps(o.props, number, r) = o.props /\ RenameSlots(o, number, r) = o.slots
+    => RenameObject(o, number, r) = o
+  <1> TAKE o, r, number
+  <1>1. RenameObject(o, number, r) = [o EXCEPT !.proto = RenameMaybe(@, number, r), !.props = JsRenamedProps(@, number, r),
+             !.privs = RenameElements(@, number, r), !.slots = RenameSlots(o, number, r)]
+    BY Zenon DEF RenameObject, JsRenamedProps
+  <1>2. RenameElements(<<>>, number, r) = <<>> BY DEF RenameElements
+  <1>3. SUFFICES ASSUME JsBareObject(o, r, number), JsRenamedProps(o.props, number, r) = o.props, RenameSlots(o, number, r) = o.slots
+        PROVE RenameObject(o, number, r) = o
+    OBVIOUS
+  <1>4. RenameObject(o, number, r) = [o EXCEPT !.proto = o.proto, !.props = o.props, !.privs = o.privs, !.slots = o.slots]
+    BY <1>1, <1>2, <1>3 DEF JsBareObject
+  <1> QED BY <1>3, <1>4 DEF JsBareObject
 LEMMA JsSetRefs == \A S : \A e \in Seq(S) : \A o, r, number :
     /\ JsBareObject(o, r, number) /\ (\A v \in S : v.type # "object")
     /\ o.class = "set" /\ o.props = <<>> /\ o.keys = <<>> /\ o.slots = [setData |-> e]
@@ -172,7 +190,7 @@ LEMMA JsSetRefs == \A S : \A e \in Seq(S) : \A o, r, number :
   <1>2. OwnKeysOf(o) = <<>>
     <2>1. SortInts(DOMAIN o.props \ {NamedBucket}) = <<>>
       <3>1. DOMAIN o.props \ {NamedBucket} = {} OBVIOUS
-      <3>2. JsDomain_SortInts({}) BY JsEnter_SortInts DEF JsPremise_SortInts
+      <3>2. JsDomain_SortInts({}) BY Zenon, JsEnter_SortInts DEF JsPremise_SortInts
       <3> QED BY <3>1, <3>2, JsUnfold_SortInts DEF JsBody_SortInts
     <2>2. OwnIndexKeys(o) = <<>> BY <2>1, JsNoneFolded DEF OwnIndexKeys, ConcatMap
     <2>3. SelectSeq(o.keys, IsString) = <<>> /\ SelectSeq(o.keys, IsSymbol) = <<>> OBVIOUS
@@ -194,13 +212,10 @@ LEMMA JsSetCanonical == \A S : \A e \in Seq(S) : \A o, r, number :
     <2>2. SelectSeq(e, LAMBDA x : x # Empty) = e BY JsHeldAll
     <2>3. RenameValues(e, number, r) = e BY JsPlainRenamed DEF JsBareObject
     <2> QED BY <2>1, <2>2, <2>3
-  <1>2. [b \in {c \in DOMAIN <<>> : DOMAIN <<>>[c] # {}} |-> [k \in DOMAIN <<>>[b] |-> RenameDescriptor(<<>>[b][k], number, r)]] = <<>>
+  <1>2. JsRenamedProps(<<>>, number, r) = <<>>
     <2>1. {c \in DOMAIN <<>> : DOMAIN <<>>[c] # {}} = {} OBVIOUS
-    <2> QED BY <2>1
-  <1>3. RenameElements(<<>>, number, r) = <<>> BY DEF RenameElements
-  <1>4. RenameObject(o, number, r) = [o EXCEPT !.proto = o.proto, !.props = o.props, !.privs = o.privs, !.slots = o.slots]
-    BY <1>1, <1>2, <1>3 DEF RenameObject, JsBareObject
-  <1> QED BY <1>4 DEF JsBareObject`;
+    <2> QED BY <2>1 DEF JsRenamedProps
+  <1> QED BY <1>1, <1>2, JsBareRenamed`;
 
 /** Lemmas that an array object of values refers to no object and that no renumbering changes it. */
 export const CANONICAL_ARRAY_LEMMAS = String.raw`LEMMA JsSortedRange == \A n \in Nat : \A a \in Nat :
@@ -209,7 +224,7 @@ export const CANONICAL_ARRAY_LEMMAS = String.raw`LEMMA JsSortedRange == \A n \in
   <1>1. P(0)
     <2> SUFFICES ASSUME NEW a \in Nat PROVE JsDomain_SortInts(a..(a + 0 - 1)) /\ SortInts(a..(a + 0 - 1)) \in Seq(a..(a + 0 - 1)) OBVIOUS
     <2>1. a..(a + 0 - 1) = {} OBVIOUS
-    <2>2. JsDomain_SortInts({}) BY JsEnter_SortInts DEF JsPremise_SortInts
+    <2>2. JsDomain_SortInts({}) BY Zenon, JsEnter_SortInts DEF JsPremise_SortInts
     <2>3. SortInts({}) = <<>> BY <2>2, JsUnfold_SortInts DEF JsBody_SortInts
     <2> QED BY <2>1, <2>2, <2>3
   <1>2. ASSUME NEW n \in Nat, P(n) PROVE P(n + 1)
@@ -218,12 +233,12 @@ export const CANONICAL_ARRAY_LEMMAS = String.raw`LEMMA JsSortedRange == \A n \in
                R == (a + 1)..((a + 1) + n - 1)
     <2>1. D # {} /\ a \in D /\ D \ {a} = R /\ R \subseteq D OBVIOUS
     <2>2. (CHOOSE x \in D : \A y \in D : x <= y) = a
-      <3>1. \A x : (x \in D /\ \A y \in D : x <= y) <=> x = a OBVIOUS
+      <3>1. \A x : (x \in D /\ \A y \in D : x <= y) <=> x = a BY Isa
       <3> QED BY <3>1, Zenon
     <2>3. JsDomain_SortInts(R) /\ SortInts(R) \in Seq(R) BY <1>2
     <2> HIDE DEF D, R
-    <2>4. JsDomain_SortInts(D) BY <2>1, <2>2, <2>3, JsEnter_SortInts DEF JsPremise_SortInts
-    <2>5. SortInts(D) = <<a>> \o SortInts(R) BY <2>1, <2>2, <2>4, JsUnfold_SortInts DEF JsBody_SortInts
+    <2>4. JsDomain_SortInts(D) BY Zenon, <2>1, <2>2, <2>3, JsEnter_SortInts DEF JsPremise_SortInts
+    <2>5. SortInts(D) = <<a>> \o SortInts(R) BY Zenon, <2>1, <2>2, <2>4, JsUnfold_SortInts DEF JsBody_SortInts
     <2>6. SortInts(R) \in Seq(D) /\ <<a>> \in Seq(D) BY <2>1, <2>3
     <2> QED BY <2>4, <2>5, <2>6 DEF D
   <1> HIDE DEF P
@@ -338,7 +353,7 @@ LEMMA JsArrayRefs == \A S : \A e \in Seq(S) : \A o, r, number, n, k :
       <3>3. PropBucket(x) = b BY <3>1, JsBucketEntry
       <3>4. b # -1 /\ o.props[b] = JsBucket(e, b) BY <3>1 DEF JsArrayProps, JsBuckets, JsLength
       <3>5. e[i].type # "object" OBVIOUS
-      <3> QED BY <3>2, <3>3, <3>4, <3>5, JsDataKept DEF JsBareObject
+      <3> QED BY Isa, <3>2, <3>3, <3>4, <3>5, JsDataKept DEF JsBareObject
     <2> QED BY <2>1, <2>2
   <1>3. DOMAIN q = 1..Len(q) /\ Len(q) \in Nat
     <2> HIDE DEF q, K
@@ -346,10 +361,12 @@ LEMMA JsArrayRefs == \A S : \A e \in Seq(S) : \A o, r, number, n, k :
   <1>4. \A i \in 1..Len(q) : f[i] = <<>>
     <2> HIDE DEF q, K
     <2> QED BY <1>1, <1>2, <1>3
-  <1>5. f = [i \in 1..Len(q) |-> f[i]] BY <1>3
+  <1>5. f \in Seq(Seq({}))
+    <2> HIDE DEF q
+    <2> QED BY <1>3, <1>4
   <1>6. FoldLeftSeq(f) = <<>>
     <2> HIDE DEF f, q
-    <2> QED BY <1>3, <1>4, <1>5, JsFoldedEmpty
+    <2> QED BY <1>5, JsFoldedEmpty
   <1>7. SlotRefs(o, r) = <<>> BY JsSMT DEF SlotRefs, PlainClasses
   <1>8. ObjectRefs(o, r) = MaybeRef(o.proto, r) \o FoldLeftSeq(f) \o FoldLeftSeq(<<>>) \o SlotRefs(o, r)
     BY DEF ObjectRefs, ConcatMap, JsBareObject
@@ -389,16 +406,12 @@ LEMMA JsArrayCanonical == \A S : \A e \in Seq(S) : \A o, r, number, n, k :
       <3> HIDE DEF p
       <3> QED BY <3>2, <3>3, <3>4
     <2> QED BY <2>1, <2>2
-  <1>3. [b \in {c \in DOMAIN p : DOMAIN p[c] # {}} |-> [x \in DOMAIN p[b] |-> RenameDescriptor(p[b][x], number, r)]] = p
+  <1>3. JsRenamedProps(p, number, r) = p
     <2> HIDE DEF p, D
     <2>1. {c \in DOMAIN p : DOMAIN p[c] # {}} = D BY <1>1, <1>2
-    <2> QED BY <1>1, <1>2, <2>1
+    <2> QED BY <1>1, <1>2, <2>1 DEF JsRenamedProps
   <1>4. RenameSlots(o, number, r) = o.slots BY JsSMT DEF RenameSlots, PlainClasses
-  <1>5. RenameElements(<<>>, number, r) = <<>> BY DEF RenameElements
-  <1> HIDE DEF p
-  <1>6. RenameObject(o, number, r) = [o EXCEPT !.proto = o.proto, !.props = o.props, !.privs = o.privs, !.slots = o.slots]
-    BY <1>3, <1>4, <1>5 DEF RenameObject, JsBareObject, p
-  <1> QED BY <1>6 DEF JsBareObject`;
+  <1> QED BY <1>3, <1>4, JsBareRenamed`;
 
 const summarizeObject = (tracer: Tracer, isRefs: boolean, args: readonly Value[]) => {
   const symbols = tracer.symbols;

@@ -1813,8 +1813,10 @@ const compareOverriddenSets = (
   right: Value,
   verb: "compare" | "check equality of",
 ) => {
-  if (!isOverriddenSet(left))
-    throw createAttemptError(describeSetAgainstOverridden, verb, left, right);
+  if (!isOverriddenSet(left)) {
+    const set = isEnumeratedSet(left) ? left : convertAndCacheReceiver(left);
+    throw createAttemptError(describeSetAgainstOverridden, verb, set, right);
+  }
   if (!isOverriddenSet(right)) throw createComparisonError(left, right);
   const leftName = left.kind === "InfiniteSet" ? left.name : undefined;
   const rightName = right.kind === "InfiniteSet" ? right.name : undefined;
@@ -1938,11 +1940,10 @@ const compareLazySetWithItself = (value: ObjectValue, isEquality: boolean): bool
   compareWithItself(
     charged &&
       (literalSort !== "none" || charged.kind === "SetOperation" || charged.kind === "Union")
-      ? toFramedSet(charged, true, toFiniteSet)
-      : toFiniteSet(value),
+      ? toFramedSet(charged, true, toCachedSet)
+      : toCachedSet(value),
     isEquality,
   );
-  cacheSet(value);
   return false;
 };
 
@@ -2010,9 +2011,7 @@ export const compareValues = (left: Value, right: Value): number => {
       }
       const leftCharged = leftKind === "Set" ? undefined : getChargedSet(left);
       const rightCharged = rightKind === "Set" ? undefined : getChargedSet(right);
-      const leftSet = leftCharged ? toFramedSet(leftCharged, true, toFiniteSet) : toFiniteSet(left);
-      cacheSet(left);
-      normalizeCachedSet(left);
+      const leftSet = leftCharged ? toFramedSet(leftCharged, true, toCachedSet) : toCachedSet(left);
       return compareSets(leftSet, toArgumentSet(right, rightCharged));
     }
     if (leftKind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
@@ -3156,21 +3155,14 @@ const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean)
     !isEquality &&
     (left.kind === "FunctionSet" || left.kind === "RecordSet" || left.kind === "ProductSet")
   ) {
-    const charged = getChargedSet(left);
-    return compareSetLikeTlc(
-      charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(left),
-      right,
-      false,
-    );
+    return compareSetLikeTlc(convertAndCacheReceiver(left), right, false);
   }
   if (isComparedByClass(left, right)) {
     if (!isEquality) return compareValues(left, right);
     return valuesEqual(left, right) ? 0 : 1;
   }
   if (!isEnumeratedSet(left)) {
-    const charged = getChargedSet(left);
-    const set = charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(left);
-    return compareSetLikeTlc(set, right, isEquality);
+    return compareSetLikeTlc(convertAndCacheReceiver(left), right, isEquality);
   }
   if (!isSetValue(right)) {
     if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
@@ -5361,6 +5353,47 @@ export const isCostedSet = (charges: ChargeTable, value: Value) => {
   }
 };
 
+const normalizeElements = (elements: Value[]) => {
+  for (let index = 0; index < elements.length; index++) normalizeDeeply(elements[index]);
+};
+
+const listElements = (value: ConvertibleSetValue) => {
+  if (isCartesianProduct(value)) return getPulledElements(openProductStream(value), true);
+  const elements: Value[] = [];
+  const add = (element: Value) => {
+    addBoundedElement(elements, element);
+    return false;
+  };
+  someOpenedElement(value, openSetStream(value), add, elements);
+  return elements;
+};
+
+const convertDeeplyNormalizedSet = (value: ConvertibleSetValue, isSortedRead: boolean) => {
+  const set = toFiniteSet(value, isSortedRead);
+  normalizeDeeply(set);
+  return set;
+};
+
+const reconvertNormalizedSet = (value: ConvertibleSetValue, isSortedRead: boolean) => {
+  value.enumerated = undefined;
+  normalizeElements(computeOnFailure(listElements, () => [], value, undefined));
+  return toFiniteSet(value, isSortedRead);
+};
+
+// TLC's convertAndCache normalizes the elements in the order it lists them before it sorts the set, so an element fails before a comparison does.
+const convertNormalizedSet = (value: Value, isSortedRead?: boolean) =>
+  isDeeplyNormalizedSet(value) &&
+  value.kind !== "Subset" &&
+  value.enumerated === undefined &&
+  !hasObservedPass(value)
+    ? computeOnFailure(
+        convertDeeplyNormalizedSet,
+        reconvertNormalizedSet,
+        value,
+        isSortedRead ?? isConvertedSortedLikeTlc(value),
+      )
+    : toFiniteSet(value, isSortedRead);
+
 const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   if (typeof value === "object" && value.kind === "FilteredSet") {
     if (value.charges) drainChargedSet(value.charges, value, true);
@@ -5368,10 +5401,15 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
     value.isCached = true;
     return set;
   }
-  const set = toFiniteSet(value, isSortedRead);
+  const set = convertNormalizedSet(value, isSortedRead);
   cacheSet(value);
   normalizeCachedSet(value);
   return set;
+};
+
+const convertAndCacheReceiver = (value: Value) => {
+  const charged = getChargedSet(value);
+  return charged ? toFramedSet(charged, true, toCachedSet) : toCachedSet(value);
 };
 
 // TLC's lazy sets give the set that toSetEnum builds their cost model, so enumerating it again charges them.
@@ -5390,7 +5428,7 @@ export const convertAndCacheSet = (value: Value) => {
   if (typeof value === "object" && value.kind === "FilteredSet" && value.charges) {
     drainChargedSet(value.charges, value, true);
   }
-  const set = charged ? toFramedSet(charged, true, toFiniteSet) : toFiniteSet(value);
+  const set = charged ? toFramedSet(charged, true, toFiniteSet) : convertNormalizedSet(value);
   cacheSet(value);
   return set;
 };
@@ -5420,7 +5458,7 @@ const toChargedSet = (
   // TLC reads whether the sets are normalized before it normalizes them.
   const isSortedRead = isConvertedSortedLikeTlc(value);
   stopFirstAttempt();
-  const set = cost.charges.convertCharged(value, convert, isSortedRead);
+  const set = cost.charges.convertCharged(value, convert, isSortedRead, isCached);
   if (isCached) cost.charges = undefined;
   return set;
 };
@@ -5888,6 +5926,7 @@ export interface ChargeTable {
     set: CostedSetValue,
     convert: (value: Value, isSortedRead: boolean) => SetValue,
     isSortedRead: boolean,
+    isCached: boolean,
   ) => SetValue;
   chargeIsEmpty: (set: Value) => void;
   isFinite: (set: Value) => boolean;
@@ -6226,8 +6265,12 @@ export const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): 
 };
 
 const isEmptyLikeTlc = (charges: ChargeTable, value: Value) => {
+  const sets = setTrace.sets;
+  sets?.push(value);
   charges.chargeIsEmpty(value);
-  return isEmptySet(value);
+  const isEmpty = isEmptySet(value);
+  sets?.pop();
+  return isEmpty;
 };
 
 const hasChargedEmptySet = (charges: ChargeTable, sets: Value[]) => {
@@ -6505,7 +6548,12 @@ export const isChargedMember = (
 };
 
 // TLC's toSetEnum drains the enumerator of [S -> T], [a : S], S \X T, S \cup T, S \cap T, S \ T or { x \in S : p(x) }, which charges its draws, then charges the set its size. It keeps nothing, but convertAndCache keeps what it drains.
-export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: boolean) => {
+export const drainChargedSet = (
+  charges: ChargeTable,
+  value: Value,
+  isKept: boolean,
+  isCached = false,
+) => {
   if (typeof value !== "object") return undefined;
   if (value.kind === "FilteredSet") return drainChargedFilter(charges, value, isKept);
   const node = getValueNode(charges, value);
@@ -6528,6 +6576,7 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
   sets?.pop();
   const elements = drainChargedStream(charges, stream);
   if (node !== undefined) charges.secondary[node] += elements.length;
+  if (isCached) normalizeElements(elements);
   const sorted =
     isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
   const set =
@@ -7017,10 +7066,13 @@ export const getCardinality = (
       return size;
     }
     case "SetOperation":
-    case "Union":
-      return charges
-        ? toFramedSet(value, true, toCachedSet).elements.length
-        : toCachedSet(value).elements.length;
+    case "Union": {
+      const sets = setTrace.sets;
+      sets?.push(value);
+      const set = charges ? toChargedSet(value, true, toCachedSet) : toCachedSet(value);
+      sets?.pop();
+      return set.elements.length;
+    }
     default:
       markSortedSet(value);
       return toCachedSet(value).elements.length;
@@ -7266,10 +7318,9 @@ const getDomainTest = (value: LazyFunctionValue) => {
 
 // TLC's FcnLambdaValue#toTuple applies the function at 1, 2, ... until a key breaks the run, and caches nothing.
 const getAppliedSequenceElements = (value: LazyFunctionValue) => {
-  const charged = getChargedSet(value.domain);
-  if (charged) stopFirstAttempt();
-  const keys = toArgumentSet(value.domain, charged).elements;
   const isMember = getDomainTest(value);
+  if (isMember !== isElementOf) stopFirstAttempt();
+  const keys = toArgumentSet(value.domain, getChargedSet(value.domain)).elements;
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
@@ -9083,10 +9134,9 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
   } else {
     for (let index = 0; index < length; index++) {
       const keyHash = getValueHash(domain[index]);
+      if (keyHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
       const itemHash = getValueHash(range[index]);
-      if (keyHash === UNFINGERPRINTABLE_HASH || itemHash === UNFINGERPRINTABLE_HASH) {
-        return UNFINGERPRINTABLE_HASH;
-      }
+      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
       hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
     }
   }
@@ -9144,7 +9194,9 @@ export const fingerprintValue = (value: Value): void => {
       return;
     }
     if (isSetValue(value)) {
-      fingerprintValue(isEnumerable(value) ? convertAndCacheSet(value) : toFiniteSet(value));
+      const set = isEnumerable(value) ? convertAndCacheSet(value) : toFiniteSet(value);
+      normalizeCachedSet(value);
+      fingerprintValue(set);
       return;
     }
     const functionValue = toFiniteFunction(value);
@@ -10320,6 +10372,41 @@ const writeFunction = (
   return writeText(writer, ")");
 };
 
+const writeExpandedOrLazyForm = <Lazy extends Value, Expanded extends Value>(
+  writer: ValueWriter,
+  value: Lazy,
+  expanded: Expanded,
+  writeExpanded: (
+    writer: ValueWriter,
+    value: Lazy,
+    expanded: Expanded,
+    isStrict: boolean,
+    isNormalized: boolean,
+  ) => void,
+  writeLazyForm: (writer: ValueWriter, value: Lazy, isStrict: boolean) => void,
+  isStrict: boolean,
+  isNormalized: boolean,
+) => {
+  const length = writer.parts.length;
+  const depth = writer.depth;
+  const pending = writer.pending;
+  const mark = markTrace();
+  try {
+    writeExpanded(writer, value, expanded, isStrict, isNormalized);
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    dropFingerprint(mark);
+    // Deviation from TLC: toString keeps what it printed before the failure, so the lazy form of a function starts as <<[e \in S |-> ...].
+    writer.parts.length = length;
+    writer.depth = depth;
+    writer.pending = pending;
+    writeLazyForm(writer, value, isStrict);
+  }
+};
+
+const writeLazyFunctionForm = (writer: ValueWriter, value: LazyFunctionValue) =>
+  writeLazyFunction(writer, value.source);
+
 const writeFunctionOrLazyForm = (
   writer: ValueWriter,
   value: LazyFunctionValue,
@@ -10328,22 +10415,24 @@ const writeFunctionOrLazyForm = (
 ) => {
   const functionValue = printing.isExpanded || !value.source ? toPrintedFunction(value) : undefined;
   if (functionValue === undefined) return writeLazyFunction(writer, value.source);
-  const length = writer.parts.length;
-  const depth = writer.depth;
-  const pending = writer.pending;
-  const mark = markTrace();
-  try {
-    writeFunction(writer, value, functionValue, isStrict, isNormalized);
-  } catch (error) {
-    if (!(error instanceof TlaEvaluationError)) throw error;
-    dropFingerprint(mark);
-    // Deviation from TLC: FcnLambdaValue#toString keeps what it printed before the failure, so its lazy form starts as <<[e \in S |-> ...].
-    writer.parts.length = length;
-    writer.depth = depth;
-    writer.pending = pending;
-    writeLazyFunction(writer, value.source);
-  }
+  writeExpandedOrLazyForm(
+    writer,
+    value,
+    functionValue,
+    writeFunction,
+    writeLazyFunctionForm,
+    isStrict,
+    isNormalized,
+  );
 };
+
+const writeExpandedSet = (
+  writer: ValueWriter,
+  _value: LazySetValue,
+  expanded: SetValue,
+  isStrict: boolean,
+  isNormalized: boolean,
+) => writeInner(writer, expanded, isStrict, isNormalized);
 
 const writeValue = (
   writer: ValueWriter,
@@ -10386,8 +10475,19 @@ const writeValue = (
       const sets = setTrace.sets;
       sets?.push(value);
       const expanded = printing.isExpanded ? getExpandedLazySet(value, isStrict) : undefined;
-      if (expanded) writeInner(writer, expanded, isStrict, isNormalized);
-      else writeLazySet(writer, value, isStrict);
+      if (!expanded) writeLazySet(writer, value, isStrict);
+      // TLC's SetCupValue, SetCapValue, SetDiffValue and SetPredValue swallow a failure to print an element too.
+      else if (!isStrict && (value.kind === "SetOperation" || value.kind === "FilteredSet")) {
+        writeExpandedOrLazyForm(
+          writer,
+          value,
+          expanded,
+          writeExpandedSet,
+          writeLazySet,
+          isStrict,
+          isNormalized,
+        );
+      } else writeInner(writer, expanded, isStrict, isNormalized);
       return writeSetEnd(writer, sets);
     }
 
@@ -10525,16 +10625,10 @@ export const formatState = (
     .join("");
 };
 
-// TLC's StatePrinter fingerprints a state right after it prints it, which sorts the records that later states and the trace spec share with it.
-export const formatFingerprintedState = (
-  state: Record<string, Value>,
-  previous: Record<string, Value> | undefined,
-  fingerprinted: Value[],
-  level: number,
-) => {
-  const text = formatState(state, previous, level);
-  for (const item of fingerprinted) markNormalized(item);
-  return text;
+// TLC's StatePrinter fingerprints a state right after it prints it, which enumerates its lazy sets again and sorts the records that later states and the trace spec share with it.
+export const markFingerprinted = (value: Value) => {
+  getFingerprintError(value);
+  markNormalized(value);
 };
 
 export const formatInitialState = (state: Record<string, Value>) =>

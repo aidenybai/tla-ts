@@ -11790,13 +11790,13 @@ const search = (
     },
   );
   const level = { depth: 1, end: statistics.distinct };
-  const depthEnds: number[] = [];
+  const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
     let low = 0;
-    let high = depthEnds.length;
+    let high = depthEnds.size;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (index >= depthEnds[middle]) low = middle + 1;
+      if (index >= depthEnds.data[middle]) low = middle + 1;
       else high = middle;
     }
     return low + 1;
@@ -12063,7 +12063,7 @@ const search = (
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
         if (index === level.end) {
-          depthEnds.push(level.end);
+          pushWord(depthEnds, level.end);
           level.depth++;
           level.end = statistics.distinct;
         }
@@ -12192,7 +12192,7 @@ const search = (
     const fpWords = stateFingerprinter.words;
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
-        depthEnds.push(level.end);
+        pushWord(depthEnds, level.end);
         level.depth++;
         level.end = statistics.distinct;
       }
@@ -12266,7 +12266,7 @@ const search = (
   } else {
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
-        depthEnds.push(level.end);
+        pushWord(depthEnds, level.end);
         level.depth++;
         level.end = statistics.distinct;
       }

@@ -627,6 +627,8 @@ const isShownStackBuiltin = (builtin: string, method: string): boolean => {
       return method === "forEach" || method === "groupBy";
     case "Set":
       return method === "forEach";
+    case "Module":
+      return method === "captureStackTrace";
     case "Object":
       return STACK_SHOWN_OBJECT_METHODS.has(method);
     default:
@@ -5015,6 +5017,19 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return cachedHostEntryFrames;
   };
+  const getStackHolder = (start: NativeValue): NObj | undefined => {
+    let current = start;
+    while (current instanceof NObj) {
+      const currentClass = heap().getClass(current.id);
+      if (currentClass === "proxy") return undefined;
+      if (currentClass === "error") return current;
+      const slots = heap().getSlots(current.id);
+      if (getField(slots, FIELD_TRACE) !== undefined || getField(slots, FIELD_STACK) !== undefined)
+        return current;
+      current = heap().getProto(current.id);
+    }
+    return undefined;
+  };
   const formatStackNative = (errorObj: NObj, trace: Value, limit: number): string | typeof NONE => {
     if (getField(trace, FIELDS.realm) !== 1 || heap().realmId !== 1) return NONE;
     const h = heap();
@@ -5183,9 +5198,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       let b: string | typeof NONE;
       const madeBy = getField(oSlots, FIELD_MADE_BY);
       if (madeBy !== undefined) {
-        const sn = sfiNameOf(fromTla(madeBy));
-        if (sn === NONE) return NONE;
-        b = sn === "Object" ? "" : sn;
+        const maker = valuesEqual(madeBy, empty) ? NONE : literalName(madeBy);
+        if (maker === NONE) return NONE;
+        b = maker === "Object" ? "" : maker;
       } else if (cls === "ordinary" || cls === "error") {
         b = "";
       } else if (cls === "generator") {
@@ -9439,21 +9454,19 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (hasFormatStack) {
           if (method === "setStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
-            const slots = heap().getSlots(thisValue.id);
+            const holder = getStackHolder(thisValue);
+            if (holder === undefined) return undefined;
+            const slots = heap().getSlots(holder.id);
             heap().setSlots(
-              thisValue.id,
+              holder.id,
               combineFunctions(createFunction([["stack", toTla(first)]]), getFunction(slots)),
             );
             return undefined;
           }
           if (method === "getStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
-            const slots = heap().getSlots(thisValue.id);
+            const holder = getStackHolder(thisValue);
+            if (holder === undefined) return undefined;
+            const slots = heap().getSlots(holder.id);
             const existingStack = getField(slots, FIELD_STACK);
             if (existingStack !== undefined) return fromTla(existingStack);
             const trace = getField(slots, FIELD_TRACE);
@@ -9461,10 +9474,10 @@ export const createNativePorts = (program: Program): NativePorts => {
             const limit = getField(trace, FIELD_LIMIT);
             if (typeof limit === "number" && limit < 0) return undefined;
             if (typeof limit === "number" && limit >= 0) {
-              const text = formatStackNative(thisValue, trace, limit);
+              const text = formatStackNative(holder, trace, limit);
               if (text !== NONE) {
                 heap().setSlots(
-                  thisValue.id,
+                  holder.id,
                   combineFunctions(createFunction([["stack", toTla(text)]]), getFunction(slots)),
                 );
                 return text;
@@ -10039,6 +10052,17 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
     return heap().getRef(getNumber(lookup(getFieldOf(realm, FIELDS.intrinsics), name)));
   };
+  const getConstructorNaming = (constructor: NObj): Value => {
+    const slots = heap().getSlots(constructor.id);
+    if (heap().getClass(constructor.id) === "builtin") {
+      const name = getFieldOf(slots, FIELD_INITIAL_NAME);
+      return createRecord([
+        ["sfi", name],
+        ["inferred", name],
+      ]);
+    }
+    return getField(getFieldOf(slots, FIELDS.body), FIELD_NAMING) ?? registers.constants.empty;
+  };
   const ordinaryConstruct = (func: NObj, args: NativeValue[], newTarget: NativeValue): Result => {
     const slots = heap().getSlots(func.id);
     const isBase = getField(slots, FIELDS.ctorKind) === "base";
@@ -10055,7 +10079,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (proto === ABRUPT) return ABRUPT;
       const none =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       thisValue = heap().getRef(
         heap().allocObject(
@@ -10762,7 +10786,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           ? [
               ["data", empty],
               ["trace", trace],
-              ["madeBy", toTla(target)],
+              ["madeBy", getConstructorNaming(target)],
             ]
           : [
               ["data", empty],
@@ -11030,7 +11054,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const slots =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       made = heap().getRef(heap().allocObject(prototype.value, "ordinary", slots));
     }
@@ -11125,6 +11149,12 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("BindingValue", ["state", "raw"], "result", (_state: unknown, name: Value) =>
     readModelBinding(unitsToString(name)),
   );
+  const hasRethrow = getTlaDefinition(program, "ModelRethrow@ProgramCode") !== undefined;
+  const rethrowModel = (): Slot => {
+    const rethrow = getFragment(natives, "ModelRethrow@ProgramCode");
+    if (rethrow === null) throw new TlaStepEngineFallback("ModelRethrow that doesn't compile");
+    return runFragment(rethrow, []);
+  };
   const settleModel = (result: Slot): Slot => {
     if (result instanceof NObj && heap().getClass(result.id) === "promise") {
       throw new TlaStepEngineFallback("a model call that returns a promise");
@@ -11132,10 +11162,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
     const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
+    const rethrown = settled === ABRUPT || !hasRethrow ? settled : rethrowModel();
     if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a checked call that exits");
     }
-    return settled === ABRUPT ? ABRUPT : result;
+    return rethrown === ABRUPT ? ABRUPT : result;
   };
   define("SettleModel", ["result"], "result", settleModel);
   define(

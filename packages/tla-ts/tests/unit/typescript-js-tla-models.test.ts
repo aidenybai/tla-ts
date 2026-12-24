@@ -334,6 +334,70 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("starts a model each way a comparison of the host's times goes as it loads", () => {
+    const getSource = (excluded: number) => `
+      let last = 0;
+      let way = 0;
+      let turns = 0;
+      const load = () => {
+        const stamp = Date.now();
+        way = 16 - (stamp - last) > 0 ? 1 : 2;
+        last = stamp;
+      };
+      load();
+      export const turn = () => {
+        turns = (turns + 1) % 3;
+      };
+      export const isOther = () => way !== ${excluded};
+    `;
+
+    it("starts once for each way", async () => {
+      expectCounts(await checkModel(getSource(0))).toEqual(["success", 6, 8]);
+    });
+
+    it.each([1, 2])("rejects an invariant that way %i breaks", async (way) => {
+      expect((await checkModel(getSource(way))).status).toBe("invariant-violation");
+    });
+  });
+
+  describe("takes a check that leaves a RegExp's lastIndex as it was as one that changes nothing", () => {
+    const getSource = (read: string) => `
+      const words = /[a-z]+/g;
+      let text = "";
+      export const setText = (value: "one two" | "three") => {
+        text = value;
+      };
+      const read = () => ${read};
+      export const isRead = () => read() !== "none";
+    `;
+
+    it.each(['text.replace(words, "x")', '(words.test(text), (words.lastIndex = 0), "read")'])(
+      "agrees with Node on %s",
+      async (read) => {
+        expectCounts(await checkModel(getSource(read))).toEqual(["success", 3, 7]);
+        expectCounts(await checkModel(getSource(read), "spec.ts", "raw")).toEqual([
+          "success",
+          3,
+          7,
+        ]);
+      },
+    );
+
+    it("stops where the check leaves another lastIndex", async () => {
+      const result = await checkModel(getSource("String(words.test(text))"));
+      expect(result.message).toContain(
+        "tla-ts can't check isRead as a function that changes nothing: its call changes the program's state",
+      );
+    });
+
+    it("stops where the check reads the last match, which its calls write", async () => {
+      const result = await checkModel(getSource('(text.replace(words, "x"), RegExp.lastMatch)'));
+      expect(result.message).toContain(
+        "tla-ts can't read or set a legacy static property of RegExp",
+      );
+    });
+  });
+
   describe("calls an export that a call builds, by its inferred type's signature", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-built-exports-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -1803,6 +1867,60 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         'value.set("b", [2, null])',
         false,
       ],
+      [
+        "a Map with the keys NaN and its text",
+        "new Map<unknown, number>([[NaN, 1]])",
+        'value.set("NaN", 2)',
+        false,
+      ],
+      [
+        "a Map with the keys 1.5 and its text",
+        "new Map<unknown, number>([[1.5, 1]])",
+        'value.set("1.5", 2)',
+        false,
+      ],
+      [
+        "a Map with the keys 1 and its text",
+        "new Map<unknown, number>([[1, 1]])",
+        'value.set("1", 2)',
+        false,
+      ],
+      [
+        "a Map with the keys true and its text",
+        "new Map<unknown, number>([[true, 1]])",
+        'value.set("true", 2)',
+        false,
+      ],
+      [
+        "a Map with the keys 1 and 1n",
+        "new Map<unknown, number>([[1, 1]])",
+        "value.set(1n, 2)",
+        false,
+      ],
+      [
+        "a Map with two equal objects as keys",
+        "new Map<unknown, number>([[{ a: 1 }, 1]])",
+        "value.set({ a: 1 }, 2)",
+        false,
+      ],
+      [
+        "a Set of Infinity and its text",
+        "new Set<unknown>([Infinity])",
+        'value.add("Infinity")',
+        false,
+      ],
+      [
+        "a Set of -1.5 and its text in an object in an array",
+        "[] as unknown[]",
+        'value.push({ seen: new Set<unknown>([-1.5, "-1.5"]) })',
+        false,
+      ],
+      [
+        "a Map value that holds NaN and its text",
+        'new Map<unknown, unknown>([["a", 1]])',
+        'value.set("b", new Set<unknown>([NaN, "NaN"]))',
+        false,
+      ],
       ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)", false],
       [
         "a BigInt five levels deep",
@@ -1893,6 +2011,26 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         expect(result.trace?.at(-1)).toEqual({ value: JSON.stringify(inspected), count: "1" });
       },
     );
+
+    it.each([
+      [
+        "undefined and its text",
+        'new Map<unknown, number>([[undefined, 1], ["undefined", 2]])',
+        '(Undefined :> 1 @@ "undefined" :> 2)',
+      ],
+      [
+        "null and its text",
+        'new Map<unknown, number>([[null, 1], ["null", 2]])',
+        '(Null :> 1 @@ "null" :> 2)',
+      ],
+      ["-0 and 0", "new Map<unknown, number>([[-0, 1], [0, 2]])", "(0 :> 2)"],
+      ["NaN alone", "new Map<unknown, number>([[NaN, 1]])", "[NaN |-> 1]"],
+    ])("shows a Map with the keys %s as a TLA+ function", async (_keys, value, shown) => {
+      const result = await checkModel(
+        `const value = ${value};\nexport const clear = () => {\n  value.clear();\n};\nexport const isEmpty = () => value.size === 0;\n`,
+      );
+      expect(result.trace).toEqual([{ value: shown }]);
+    });
 
     it("shows an object that holds itself in a trace, and the state's other variables as before", async () => {
       const result = await checkModel(
@@ -3218,18 +3356,18 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(runStepsInNode(path, ["listen", "listen", "tick", "mute", "tick"])).toEqual(
         Array.from({ length: 6 }, () => ({ isHeard: true })),
       );
-      expectCounts(await checkModel(getSource(2))).toEqual(["success", 21, 33]);
+      expectCounts(await checkModel(getSource(2))).toEqual(["success", 15, 24]);
     });
 
     it("rejects another result", async () => {
-      expectCounts(await checkModel(getSource(1))).toEqual(["invariant-violation", 11, 11]);
+      expectCounts(await checkModel(getSource(1))).toEqual(["invariant-violation", 10, 11]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await checkModel(getSource(2), "spec.ts", "compared")).toEqual([
         "success",
-        21,
-        33,
+        15,
+        24,
       ]);
     });
   });
@@ -4330,6 +4468,36 @@ export const small = () => count < 2;
     });
   });
 
+  describe("reports what an argument throws in a native call", () => {
+    it.each([
+      ["never reads it", "orders = addOrder(orders, users[orders].address!.city);"],
+      ["reads it on one branch", "orders = addLarge(orders, users[orders].address!.city);"],
+      ["changes the state", "record(users[orders].address!.city);"],
+      ["reads another property", "orders = addTo({ orders, city: users[orders].address!.city });"],
+      ["is a Math function", "orders = Math.abs(orders + 1, users[orders].address!.city);"],
+    ])("where the function %s", async (_title, call) => {
+      const source = `
+        const users: { address?: { city: number } }[] = [{ address: { city: 7 } }, {}];
+        let orders = 0;
+        const addOrder = (count: number, _city: number) => count + 1;
+        const addLarge = (count: number, city: number) => (count > 5 ? city : count + 1);
+        const record = (_city: number) => {
+          orders += 1;
+        };
+        const addTo = (order: { orders: number; city: number }) => order.orders + 1;
+        export const order = () => {
+          if (orders === 2) return;
+          ${call}
+        };
+        export const isBounded = () => orders <= 2;
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.message).toContain("Cannot read properties of undefined (reading 'city')");
+      expectCounts(result).toEqual(["error", 2, 2]);
+      expect((await exploreInNode(source, "spec.ts")).status).toBe("error");
+    });
+  });
+
   describe("drops a native call's writes where it bails, and runs the call on JS.tla", () => {
     const source = `
       let count = 0;
@@ -4729,6 +4897,51 @@ export const small = () => count < 2;
       expectCounts(await checkModel(source, "spec.ts")).toEqual(counts);
       expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
+    });
+  });
+
+  describe("reads the innermost variable that has the name of a parameter", () => {
+    const source = `
+      let total = 0;
+      let label = "";
+
+      const sum = (item: { price: number }) => {
+        const prices = [{ price: 7 }, { price: 5 }].map((item) => item.price);
+        return prices[0] + prices[1] + item.price;
+      };
+      const name = (item: { tag: string }) => {
+        if (item.tag === "a") {
+          const item = { tag: "b" };
+          return item.tag;
+        }
+        return item.tag;
+      };
+
+      export const add = (price: 1 | 2) => {
+        total = sum({ price });
+      };
+
+      export const rename = (tag: "a" | "c") => {
+        label = name({ tag });
+      };
+
+      export const isRight = () =>
+        [0, 13, 14].includes(total) && (label === "" || label === "b" || label === "c");
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expect(counts[0]).toBe("success");
+      expectCounts(await checkModel(source, "spec.ts")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
+    });
+
+    it("finds the invariant that the parameter's field would satisfy", async () => {
+      const wrong = source.replace("[0, 13, 14].includes(total)", "total < 7");
+      expect((await exploreInNode(wrong, "spec.ts")).status).toBe("invariant-violation");
+      expect((await checkModel(wrong, "spec.ts")).status).toBe("invariant-violation");
     });
   });
 
@@ -5549,6 +5762,55 @@ export const small = () => count < 2;
         export const isSafe = () => !failed;
       `);
       expect(result.status).toBe("invariant-violation");
+    });
+  });
+
+  describe("counts an object that a class declared in a step makes, as Node does", () => {
+    it("counts one state where another object is made before or after it", async () => {
+      const getSource = (made: string) => `
+        let first: { size: number } | null = null;
+        let item: { size: number } | null = null;
+        export const fill = () => {
+          first = { size: 1 };
+        };
+        export const make = () => {
+          ${made}
+        };
+        export const drop = () => {
+          first = null;
+          item = null;
+        };
+      `;
+      const explored = await exploreInNode(getSource("item = { size: 1 };"), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const source = getSource("class Item { size = 1; } item = new Item();");
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("calls a named function expression by its own name, as Node does", () => {
+    it("calls itself where the module has another function of that name", async () => {
+      const source = `
+        let depth = 0;
+        const step = (value: number) => value + 5;
+        const countDown = function step(value: number): number {
+          return value <= 0 ? 0 : step(value - 1);
+        };
+        export const turn = (by: 1 | 2) => {
+          depth = countDown(by) + step(1) - 6;
+        };
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source)).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 
@@ -6592,6 +6854,10 @@ export const grow = (size: number) => add(size, STEP);
       [
         "assigns a function that the function calls",
         "function add(size: number) {\n  return size + 1;\n}\nadd = (size) => size + 3;\nexport const grow = (size: number) => add(size);\n",
+      ],
+      [
+        "names a function expression as another function",
+        "const add = (size: number) => size + 3;\nexport const grow = function add(size: number): number {\n  return size > 3 ? 1 : add(size * 2 + 1);\n};\n",
       ],
       [
         "declares its own Math",

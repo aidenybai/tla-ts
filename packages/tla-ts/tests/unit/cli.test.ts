@@ -3553,6 +3553,29 @@ describe("the CLI reruns a failed Init for TLC's positions without keeping each 
   });
 });
 
+describe("the CLI checks a spec with one state on each of millions of levels in a small heap", () => {
+  it("counts the states and the depth", () => {
+    const directory = mkdtempSync(join(tmpdir(), "many-levels-"));
+    writeFileSync(
+      join(directory, "Chain.tla"),
+      "---- MODULE Chain ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 3000000 /\\ x' = x + 1\n====\n",
+    );
+    writeFileSync(join(directory, "Chain.cfg"), "INIT Init\nNEXT Next\n");
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=24", DIST_CLI, "-deadlock", "-workers", "1", "Chain.tla"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stdout]).toEqual([
+      0,
+      expect.stringContaining(
+        "\n3000001 states generated, 3000001 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 3000001.\n",
+      ),
+    ]);
+  });
+});
+
 describe("the CLI prints a file it parses through a link or an unnormalized path, as TLC's ParseUnit#parseFile does", () => {
   const ODD_DIRECTORY = "dir with space%é\u00a0#";
   const createFiles = () => {
@@ -4088,6 +4111,30 @@ describe("the CLI reports a trace state longer than V8's strings and keeps the v
     );
     expect(result.stdout).toContain(
       "\n2 states generated, 2 distinct states found, 0 states left on queue.\n",
+    );
+  });
+});
+
+describe("the CLI stops at a state of a lasso that it can't print, as TLC's LiveCheck#check does", () => {
+  it("prints the states before it and the error, and exits 1 without a summary", () => {
+    const directory = mkdtempSync(join(tmpdir(), "unprintable-lasso-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x\' = 1\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(x = 7)\nAl == [x |-> IF x = 0 THEN 0 ELSE {{"a"}, {2}}]\n====\n',
+    );
+    writeFileSync(
+      join(directory, "M.cfg"),
+      "SPECIFICATION Spec\nPROPERTY Prop\nALIAS Al\nCHECK_DEADLOCK FALSE\n",
+    );
+    const result = spawnSync(
+      process.execPath,
+      [DIST_CLI, "M.tla", "-noGenerateSpecTE", "-metadir", join(directory, "states")],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stderr]).toEqual([1, ""]);
+    expect(result.stdout.slice(result.stdout.indexOf("State 1:")).trimEnd()).toBe(
+      'State 1: <Initial predicate>\nx = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare integer 2 with non-integer:\n"a"',
     );
   });
 });

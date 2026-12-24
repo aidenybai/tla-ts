@@ -94,6 +94,9 @@ LEMMA JsRunTyped == \A next, start, S : start \in S /\ (\A n \in Nat, r \in S : 
   <1> HIDE DEF T
   <1>2. \A n \in Nat : n \in T BY <1>1, JsNaturals
   <1> QED BY <1>2 DEF T
+JsSquare(n) == n * n
+LEMMA JsSquareNext == JsSquare(0) = 0 /\ \A n \in Nat : JsSquare(n) \in Int /\ JsSquare(n + 1) = JsSquare(n) + 2 * n + 1
+  BY SMT DEF JsSquare
 ====
 `;
 
@@ -120,8 +123,8 @@ LEMMA JsEveryResult == \A rs, n : JsNormal(rs, n) => JsEvery(rs) = [type |-> "bo
   <1>1. stops \in SUBSET Nat /\ 0 \notin stops BY DEF JsNormal
   <1>2. CASE stops = {} BY <1>2 DEF JsNormal, JsEvery, LFirst, True
   <1>3. CASE stops # {}
-    <2>1. (CHOOSE i \in stops : \A k \in stops : i <= k) \in stops BY <1>1, <1>3, JsLeast
-    <2> QED BY <1>1, <1>3, <2>1 DEF JsNormal, JsEvery, LFirst, False
+    <2>1. (CHOOSE i \in stops : \A k \in stops : i <= k) \in stops BY Zenon, <1>1, <1>3, JsLeast
+    <2> QED BY Zenon, <1>1, <1>3, <2>1 DEF JsNormal, JsEvery, LFirst, False
   <1> QED BY <1>2, <1>3
 LEMMA JsSomeResult == \A rs, n : JsNormal(rs, n) => JsSome(rs) = [type |-> "boolean", value |-> \E i \in 1..n : LTruthy(rs[i])]
   <1> SUFFICES ASSUME NEW rs, NEW n, JsNormal(rs, n) PROVE JsSome(rs) = [type |-> "boolean", value |-> \E i \in 1..n : LTruthy(rs[i])]
@@ -130,8 +133,8 @@ LEMMA JsSomeResult == \A rs, n : JsNormal(rs, n) => JsSome(rs) = [type |-> "bool
   <1>1. stops \in SUBSET Nat /\ 0 \notin stops BY DEF JsNormal
   <1>2. CASE stops = {} BY <1>2 DEF JsNormal, JsSome, LFirst, False
   <1>3. CASE stops # {}
-    <2>1. (CHOOSE i \in stops : \A k \in stops : i <= k) \in stops BY <1>1, <1>3, JsLeast
-    <2> QED BY <1>1, <1>3, <2>1 DEF JsNormal, JsSome, LFirst, True
+    <2>1. (CHOOSE i \in stops : \A k \in stops : i <= k) \in stops BY Zenon, <1>1, <1>3, JsLeast
+    <2> QED BY Zenon, <1>1, <1>3, <2>1 DEF JsNormal, JsSome, LFirst, True
   <1> QED BY <1>2, <1>3
 LEMMA JsKeptNext == \A rs : JsKept(rs, 0) = <<>> /\ \A n \in Nat :
      JsKept(rs, n + 1) = IF LTruthy(rs[n + 1]) THEN Append(JsKept(rs, n), n + 1) ELSE JsKept(rs, n)
@@ -141,7 +144,7 @@ LEMMA JsKeptNext == \A rs : JsKept(rs, 0) = <<>> /\ \A n \in Nat :
     <2>1. [i \in 1..n |-> i] \in Seq(Int) /\ Len([i \in 1..n |-> i]) = n /\ [i \in 1..(n + 1) |-> i] \in Seq(Int) OBVIOUS
     <2>2. Append([i \in 1..n |-> i], n + 1) \in Seq(Int) /\ Len(Append([i \in 1..n |-> i], n + 1)) = n + 1
           /\ \A i \in 1..(n + 1) : Append([i \in 1..n |-> i], n + 1)[i] = i
-      BY <2>1, AppendProperties
+      BY Isa, <2>1, AppendProperties
     <2>3. Len([i \in 1..(n + 1) |-> i]) = n + 1 OBVIOUS
     <2>4. [i \in 1..(n + 1) |-> i] = Append([i \in 1..n |-> i], n + 1) BY <2>1, <2>2, <2>3, SeqEqual
     <2> QED BY <2>4 DEF JsKept

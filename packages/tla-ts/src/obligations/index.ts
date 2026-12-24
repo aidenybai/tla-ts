@@ -27,7 +27,7 @@ import {
   type SelectedObligation,
 } from "./proof";
 import { createPragmas, type OldMethod } from "./pragma";
-import { pruneSequent } from "./prune";
+import { isStated, pruneSequent } from "./prune";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
 import { tokenize, MODULE_HEADER } from "../lexer";
@@ -61,7 +61,7 @@ interface ObligationOptions extends AnonymizerOptions {
   lines?: LineRange;
   onWarning?: Warn;
   printing?: PrinterOptions;
-  /** Whether to drop the definitions and hidden facts that a goal doesn't reach, which tlapm keeps, and generate each sequent when it's read. */
+  /** Whether to drop the definitions and hidden facts that a goal doesn't reach and the citations that a fact states, which tlapm keeps, and generate each sequent when it's read. */
   isContextPruned?: boolean;
 }
 
@@ -301,7 +301,7 @@ interface GeneratedModule {
 const generate = (
   source: GeneratedModule,
   lines: LineRange,
-  keepSequent: (sequent: Sequent) => Sequent,
+  keepSequent: (sequent: Sequent, kind: ObligationKind) => Sequent | undefined,
   onWarning: Warn = () => {},
 ) => {
   const obligations: Obligation[] = [];
@@ -339,10 +339,18 @@ const getStepLines = (module: Mule, lines: LineRange) => {
 
 const DROPPED: Sequent = { context: [], active: AT_NOWHERE };
 
+const isUnstated = (sequent: Sequent, kind: ObligationKind) =>
+  kind.kind !== "Support" || !isStated(sequent);
+
 interface Slice {
   index: number;
-  sequents: Sequent[];
+  sequents: (() => Sequent)[];
 }
+
+const createPruned = (sequent: Sequent) => {
+  let pruned: Sequent | undefined;
+  return () => (pruned ??= pruneSequent(sequent));
+};
 
 const createSliceReader = (source: GeneratedModule, lines: LineRange) => {
   const starts = [
@@ -357,9 +365,9 @@ const createSliceReader = (source: GeneratedModule, lines: LineRange) => {
     const known = recent.find((slice) => slice.index === index);
     if (known !== undefined) return known.sequents;
     const end = index + 1 < starts.length ? starts[index + 1] - 1 : lines.end;
-    const sequents = generate(source, { start: starts[index], end }, pruneSequent).obligations.map(
-      (generated) => generated.obligation.sequent,
-    );
+    const sequents = generate(source, { start: starts[index], end }, (sequent, kind) =>
+      isUnstated(sequent, kind) ? sequent : undefined,
+    ).obligations.map((generated) => createPruned(generated.obligation.sequent));
     recent = [{ index, sequents }, ...recent.slice(0, 1)];
     return sequents;
   };
@@ -367,7 +375,7 @@ const createSliceReader = (source: GeneratedModule, lines: LineRange) => {
     const line = location?.startLine ?? 0;
     const index = starts.findLastIndex((start) => start <= line);
     const position = counts[index]++;
-    return () => readSlice(index)[position];
+    return () => readSlice(index)[position]();
   };
 };
 
@@ -380,7 +388,10 @@ export const getObligations = (
     const lines = options.lines ?? WHOLE_MODULE;
     const source = { inputFiles, module };
     const readSequent = options.isContextPruned ? createSliceReader(source, lines) : undefined;
-    const keepSequent = (sequent: Sequent) => (readSequent === undefined ? sequent : DROPPED);
+    const keepSequent = (sequent: Sequent, kind: ObligationKind) => {
+      if (readSequent === undefined) return sequent;
+      return isUnstated(sequent, kind) ? DROPPED : undefined;
+    };
     const generated = generate(source, lines, keepSequent, options.onWarning);
     return {
       name: module.name,

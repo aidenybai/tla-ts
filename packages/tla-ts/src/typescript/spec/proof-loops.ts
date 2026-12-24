@@ -3,8 +3,12 @@ import { applyFunction, formatValue, updateFunction, type Value } from "../../va
 import {
   createPlaces,
   definePlaces,
+  findClosedForm,
   findEmptiness,
   findIteration,
+  getClosedFact,
+  getClosedTotal,
+  getFields,
   getEmptinessFacts,
   getEmptinessLemma,
   getOpaqueValues,
@@ -17,6 +21,7 @@ import {
   getStartReads,
   isRunning,
   writePlaceLemmas,
+  type ClosedForm,
   type Given,
   type Iteration,
   type Places,
@@ -34,6 +39,7 @@ import {
   getVariableLinear,
   getVariables,
   isAtLeastZero,
+  isSameLinear,
   isSameValue,
   mentions,
   narrow,
@@ -102,6 +108,11 @@ export interface LoopEnding {
   result: Value;
 }
 
+interface ClosedLoop {
+  count: number;
+  forms: ClosedForm[];
+}
+
 /** A loop that goes through a family of states, which a lemma proves ends for every start. */
 export interface LoopSummary {
   /** The name of its lemma. */
@@ -139,6 +150,7 @@ export interface LoopSummary {
   isVarying: boolean;
   /** The parts of the state that nothing reads, with when each is JS.tla's Empty. */
   emptiness: Emptiness[];
+  closed: ClosedLoop | undefined;
 }
 
 const ITERATION_LIMIT = 8;
@@ -240,6 +252,38 @@ const isStated = (path: TracedPath) => {
   return path.facts.every((fact) => read.has(fact));
 };
 
+const findClosed = (
+  symbols: Symbols,
+  places: Places,
+  iterations: readonly Iteration[],
+  parameter: string,
+  bounds: readonly Linear[],
+): ClosedLoop | undefined => {
+  const isCounting = (linear: Linear) =>
+    linear.terms.every((term) => term.variable === parameter) &&
+    bounds.some((bound) => isSameLinear(bound, linear));
+  const iteration = iterations[0];
+  if (
+    iterations.length !== 1 ||
+    !iteration.path.decisions.every(
+      (decision) => decision.bounds.length > 0 && decision.bounds.every(isCounting),
+    )
+  ) {
+    return undefined;
+  }
+  const count = Math.min(
+    ...iteration.path.decisions
+      .flatMap((decision) => decision.bounds)
+      .flatMap((linear) =>
+        linear.terms.map((term) => Math.floor(linear.offset / -term.coefficient) + 1),
+      ),
+  );
+  const fields = getFields(places);
+  const forms = fields.flatMap((place) => findClosedForm(symbols, places, iteration, place) ?? []);
+  const isExact = forms.every((form) => Number.isSafeInteger(getClosedTotal(form, count).offset));
+  return forms.length === fields.length && isExact ? { count, forms } : undefined;
+};
+
 type LoopAttempt =
   | { kind: "none" }
   | { kind: "open"; start: Linear }
@@ -250,6 +294,7 @@ const summarizeLoop = (
   args: readonly Value[],
   index: number,
   parameters: readonly string[],
+  later: readonly Value[] = [],
 ): LoopAttempt => {
   const symbols = tracer.symbols;
   const [context, loop] = [args[1], args[2]];
@@ -293,6 +338,7 @@ const summarizeLoop = (
       places,
       inner,
       firsts.map((after) => after[position]),
+      later.at(position),
     ),
   );
   const state = growState(symbols, growth, family[0], args[0]);
@@ -364,6 +410,14 @@ const summarizeLoop = (
           )
         : [],
     );
+  const goings = paths.filter(isGoing);
+  if (later.length === 0 && iterations.length === 0 && goings.length === 1) {
+    const [next] = settle(getNextState(goings[0].result));
+    if (next !== undefined) return summarizeLoop(tracer, args, index, parameters, next);
+  }
+  const closed =
+    later.length === 0 ? undefined : findClosed(symbols, places, iterations, parameter, bounds);
+  if (later.length > 0 && closed === undefined) return { kind: "none" };
   const exits = paths.filter((path) => EXIT_TYPES.has(String(getCompletionType(path.result))));
   if (
     iterations.length === 0 ||
@@ -433,6 +487,7 @@ const summarizeLoop = (
         ),
       ),
     emptiness,
+    closed,
   };
   return { kind: "summary", summary };
 };
@@ -530,12 +585,23 @@ const getLastAssumed = (summary: LoopSummary) => {
   ];
 };
 
+const getTotalFacts = (summary: LoopSummary, count: string) => {
+  const closed = summary.closed;
+  return closed === undefined
+    ? []
+    : closed.forms.map(
+        (form) =>
+          `${substituteText(form.place.term, summary.parameter, count)} = ${getLinearText(getClosedTotal(form, closed.count))}`,
+      );
+};
+
 const getCounterFacts = (summary: LoopSummary) => [
   `${summary.counter} \\in Nat`,
   `(${substituteText(`(${getReachedText(summary)}) /\\ (${getStopText(summary)})`, summary.parameter, summary.counter)})`,
   ...(summary.isVarying ? [`(${getPastText(summary, summary.counter)})`] : []),
   ...getPlaceFacts(summary.places, summary.counter),
   ...getEmptinessFacts(summary.places, summary.emptiness, summary.counter),
+  ...getTotalFacts(summary, summary.counter),
   ...(summary.growth === undefined ? [] : getGrowthFacts(summary.growth, summary.counter)),
   ...getLastAssumed(summary),
 ];
@@ -858,6 +924,58 @@ const writeGrowthStart = (
   ];
 };
 
+const writeClosedLemma = (summary: LoopSummary, premises: readonly string[]) => {
+  const closed = summary.closed;
+  if (closed === undefined) return [];
+  const read = getGiven(summary);
+  const places = summary.places;
+  const parameter = summary.parameter;
+  const next = `${parameter} + 1`;
+  const cited = read === undefined ? "" : ", <1>0";
+  const getReached = (count: string) => substituteText(getReachedText(summary), parameter, count);
+  const getFacts = (count: string) =>
+    closed.forms.map((form) => getClosedFact(places, form, count)).join(" /\\ ");
+  const path = summary.iterations[0].path;
+  const given = [
+    ...(getAssumptions(summary).length === 0 ? [] : [getOperatorName("JsGiven", summary)]),
+    ...(isSafe(summary) ? [getOperatorName("JsSafe", summary)] : []),
+  ];
+  return [
+    [
+      `LEMMA ${getOperatorName("JsAtClosed", summary)} ==`,
+      ...(premises.length === 0 ? [] : [`  ASSUME ${premises.join(", ")}`, "  PROVE"]),
+      `  ${getTotalFacts(summary, String(closed.count)).join(" /\\ ")}`,
+      `<1> DEFINE T == {jsCount \\in Nat : (${getReached("jsCount")}) => ${getFacts("jsCount")}}`,
+      ...(read === undefined
+        ? []
+        : [
+            `<1>0. ${[read.term, ...read.facts].join(" /\\ ")}`,
+            `  BY DEF ${[getOperatorName("JsRead", summary), ...given].join(", ")}`,
+          ]),
+      "<1>1. 0 \\in T",
+      `  BY SMT, JsAtStart${places.index}, JsSquareNext${cited}`,
+      `<1>2. ASSUME NEW ${parameter} \\in Nat, ${parameter} \\in T PROVE ${next} \\in T`,
+      `  <2> SUFFICES ASSUME ${getReached(next)} PROVE ${getFacts(next)}`,
+      "    OBVIOUS",
+      `  <2>1. ${[getReachedText(summary), getCondition(path), ...path.assumed].join(" /\\ ")}`,
+      `    BY SMT${given.length === 0 ? "" : ` DEF ${given.join(", ")}`}`,
+      `  <2>2. ${getPlaceFacts(places, parameter).join(" /\\ ")}`,
+      `    BY JsAtTyped${places.index}${cited} DEF JsPlaces${places.index}, JsLists`,
+      `  <2> QED BY SMT, <1>2, <2>1, <2>2, JsAtNext${places.index}_1, JsSquareNext${cited} DEF JsIntRange`,
+      "<1>3. \\A jsCount \\in Nat : jsCount \\in T",
+      "  <2> HIDE DEF T",
+      "  <2> QED BY <1>1, <1>2, JsNaturals",
+      `<1>4. ${getFacts(String(closed.count))}`,
+      "  BY <1>3",
+      `<1>5. ${getPlaceFacts(places, String(closed.count)).join(" /\\ ")}`,
+      `  BY JsAtTyped${places.index}${cited} DEF JsPlaces${places.index}, JsLists`,
+      `<1>6. JsSquare(${closed.count}) = ${closed.count ** 2}`,
+      "  BY SMT DEF JsSquare",
+      `<1> QED BY SMT, <1>4, <1>5, <1>6${cited} DEF JsIntRange`,
+    ].join("\n"),
+  ];
+};
+
 /** A theorem that the summary's LoopFrom call finishes with its result from every start, by induction. */
 export const writeLoopLemma = (
   summary: LoopSummary,
@@ -1087,9 +1205,10 @@ export const writeLoopLemma = (
   return [
     ...writeEmptinessLemmas(summary.places, summary.emptiness, EMPTY_FACT),
     ...writePlaceLemmas(summary.places, summary.iterations, read, terms),
+    ...writeClosedLemma(summary, premises),
     `THEOREM ${summary.name} ==`,
-    ...(premises.length === 0 ? [] : [`  ASSUME ${premises.join(", ")}`]),
-    `  PROVE (${substitute(getReachedText(summary), "0")}) =>`,
+    ...(premises.length === 0 ? [] : [`  ASSUME ${premises.join(", ")}`, "  PROVE"]),
+    `  (${substitute(getReachedText(summary), "0")}) =>`,
     `    /\\ JsDomain_LoopFrom(${starts})`,
     `    /\\ LoopFrom(${starts}) = ${ended(summary.counter)}`,
     `    /\\ ${getCounterFact(summary)}`,
@@ -1336,6 +1455,7 @@ export const writeLoopLemma = (
       ...(growth === undefined ? [] : ["<1>20"]),
       ...(isAssuming ? ["<1>16"] : []),
       ...(isRunning(summary.places) ? ["<1>0"] : []),
+      ...(summary.closed === undefined ? [] : [getOperatorName("JsAtClosed", summary)]),
       ...summary.emptiness.map(getEmptinessLemma),
     ]
       .map((label) => `, ${label}`)
