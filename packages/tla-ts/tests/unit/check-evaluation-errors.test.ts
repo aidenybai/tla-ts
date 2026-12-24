@@ -8395,6 +8395,38 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "SUBSET ([{1} -> {{<<1>>, 0}}] \\cup [a : {{<<1>>, 0}}]) = {}",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 66 in M",
+        "Line 6, column 8 to line 6, column 61 in M",
+        "Line 6, column 16 to line 6, column 60 in M",
+        "Line 6, column 25 to line 6, column 34 in M",
+      ],
+    ],
+    [
+      "\\E e \\in SUBSET ([{1} -> {{<<1>>, 0}}] \\cup [a : {{<<1>>, 0}}]) : FALSE",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 78 in M",
+        "Line 6, column 17 to line 6, column 70 in M",
+        "Line 6, column 25 to line 6, column 69 in M",
+        "Line 6, column 34 to line 6, column 43 in M",
+      ],
+    ],
+  ])(
+    "names the union that %s sizes on the call stack, as TLC's SetCupValue#size does",
+    async (invariant, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
   const checkSetBound = (next: string, invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == ${invariant}\n====`,
