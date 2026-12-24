@@ -1064,7 +1064,7 @@ registerHooks({
     });
   });
 
-  describe("names a constant that the project declares and nothing defines", () => {
+  describe("names a constant that the project only declares", () => {
     const getRuns = (declaration: string, source: string, files: Record<string, string> = {}) => {
       const directory = writeBundlerProject({
         "src/env.d.ts": declaration,
@@ -1074,7 +1074,7 @@ registerHooks({
       return { node: runNode(directory, "main.ts"), cli: runCli(directory, ["main.ts"]) };
     };
     const NOTE =
-      "src/env.d.ts:2 declares __DEV__, but nothing defines it when the program runs. If your build sets it, set it on globalThis in a file that is imported first.\n";
+      "src/env.d.ts:2 only declares __DEV__. If your build sets it, set it on globalThis in a file that is imported first.\n";
     const CONSTANT = "// Set by the build.\ndeclare const __DEV__: boolean;\n";
 
     describe.each([
@@ -1145,7 +1145,7 @@ registerHooks({
       expect(plain.stdout).toContain(`${shown} is not defined`);
       expect([plain.status, plain.stderr]).toEqual([14, NOTE]);
       expect([tool.status, tool.stderr]).toEqual([14, NOTE]);
-      expect(plain.stdout + tool.stdout).not.toContain("nothing defines it");
+      expect(plain.stdout + tool.stdout).not.toContain("only declares");
     });
 
     it.each([
@@ -1175,6 +1175,21 @@ registerHooks({
         'export const add = (by: 0 | 1) => {\n    if (by) throw new Error("size is not defined");\n    return by;\n};\n',
       );
       expect([runs.node.status, runs.cli.status, runs.cli.stderr]).toEqual([0, 0, ""]);
+    });
+
+    it("prints a note that is still true where the program sets the name and throws the same text", () => {
+      const directory = writeBundlerProject({
+        "src/env.d.ts": "declare const size: number;\n",
+        "setup.ts": "Object.assign(globalThis, { size: 1 });\n",
+        "main.ts":
+          'import "./setup.ts";\nlet count = 0;\nexport const add = () => {\n    if (count + size > 2) throw new Error("size is not defined");\n    count++;\n};\n',
+      });
+      const run = runCli(directory, ["-strictThrows", "main.ts"]);
+      expect(run.stdout).toContain("add throws: size is not defined");
+      expect([run.status, run.stderr]).toEqual([
+        14,
+        "src/env.d.ts:1 only declares size. If your build sets it, set it on globalThis in a file that is imported first.\n",
+      ]);
     });
 
     it("prints nothing for a name that no file declares", () => {

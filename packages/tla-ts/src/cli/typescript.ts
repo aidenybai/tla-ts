@@ -231,7 +231,7 @@ export const getMissingConstantNote = async (message: string, path: string) => {
   const declaration = findAmbientDeclaration(path, name);
   if (declaration === undefined) return undefined;
   const place = `${getSlashPath(relative(process.cwd(), declaration.path))}:${declaration.line}`;
-  return `${place} declares ${name}, but nothing defines it when the program runs. If your build sets it, set it on globalThis in a file that is imported first.`;
+  return `${place} only declares ${name}. If your build sets it, set it on globalThis in a file that is imported first.`;
 };
 
 export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
