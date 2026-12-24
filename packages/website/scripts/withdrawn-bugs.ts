@@ -102,6 +102,7 @@ export const WITHDRAWN_SLUGS = new Set([
   "d3-format-yocto-rounding-carry",
   "d3-geo-closing-arc",
   "d3-geo-graticule-extents",
+  "d3-geo-projection-aitoff-inverse-arctic",
   "d3-geo-ring-radians",
   "d3-geo-same-meridian",
   "d3-hierarchy-fixed-layout",
