@@ -2665,19 +2665,9 @@ export const run = (n: number) => {
       [3, 0],
       [3, 0],
     ],
-    fix: "Check the date and both endpoints before comparing them. The existing comparison still handles reversed bounds and all four choices of open and closed ends.",
-    patch: `diff --git a/src/plugin/isBetween/index.js b/src/plugin/isBetween/index.js
---- a/src/plugin/isBetween/index.js
-+++ b/src/plugin/isBetween/index.js
-@@ -2,6 +2,7 @@ export default (o, c, d) => {
-   c.prototype.isBetween = function (a, b, u, i) {
-     const dA = d(a)
-     const dB = d(b)
-+    if (!this.isValid() || !dA.isValid() || !dB.isValid()) return false
-     i = i || '()'
-     const dAi = i[0] === '('
-     const dBi = i[1] === ')'
-`,
+    fix: "Check the date and both endpoints before comparing them. The existing comparison still handles reversed bounds and all four choices of open and closed ends. [Issue 2097](https://github.com/iamkun/dayjs/issues/2097) reports the invalid date. This patch combines the endpoint checks from [pull request 1578](https://github.com/iamkun/dayjs/pull/1578) with the check on the date being tested from [pull request 3130](https://github.com/iamkun/dayjs/pull/3130). The test covers all three positions, both endpoint orders and all four boundary settings. The example uses explicit `null`. Omitting a date instead asks Day.js for the current time.",
+    patch:
+      "diff --git a/src/plugin/isBetween/index.js b/src/plugin/isBetween/index.js\n--- a/src/plugin/isBetween/index.js\n+++ b/src/plugin/isBetween/index.js\n@@ -2,6 +2,7 @@ export default (o, c, d) => {\n   c.prototype.isBetween = function (a, b, u, i) {\n     const dA = d(a)\n     const dB = d(b)\n+    if (!this.isValid() || !dA.isValid() || !dB.isValid()) return false\n     i = i || '()'\n     const dAi = i[0] === '('\n     const dBi = i[1] === ')'\ndiff --git a/test/plugin/isBetween.test.js b/test/plugin/isBetween.test.js\n--- a/test/plugin/isBetween.test.js\n+++ b/test/plugin/isBetween.test.js\n@@ -686,3 +686,17 @@\n \n   expect(+m).toEqual(+mCopy, 'isBetween second should not change moment')\n })\n+\n+it('rejects an invalid date in any position and keeps valid intervals', () => {\n+  const middle = dayjs(1)\n+  const intervals = [[0, 2], [2, 0]]\n+  const bounds = ['()', '[]', '(]', '[)']\n+  intervals.forEach(([a, b]) => {\n+    bounds.forEach((mode) => {\n+      expect(dayjs(null).isBetween(a, b, 'millisecond', mode)).toBe(false)\n+      expect(middle.isBetween(null, b, 'millisecond', mode)).toBe(false)\n+      expect(middle.isBetween(a, null, 'millisecond', mode)).toBe(false)\n+      expect(middle.isBetween(a, b, 'millisecond', mode)).toBe(true)\n+    })\n+  })\n+})\n",
   },
   {
     kind: "correctness",
