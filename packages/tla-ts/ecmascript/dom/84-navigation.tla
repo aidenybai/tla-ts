@@ -392,7 +392,7 @@ WebHistoryIn(s, this, Run(_)) == LET page == O(s, this).slots.page IN IF WebPage
 History_get_length(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, IntV(Cardinality(NavSteps(t, WebTopPage(t, t.realmId))))))
 WebUpdateHistory(s, a, isReplacing) ==
   LET doc == WebPage(s).document
-      message == WebSerializeWith(s, a[1], <<>>)
+      message == WebSerializeStored(s, a[1])
       parsed == IF a[3] \in {Null, Absent, EmptyStr} THEN [ok |-> TRUE, url |-> WebDocumentUrl(s, doc)] ELSE WebEncodingParse(message.s, doc, a[3].value)
       type == IF isReplacing \/ WebPage(s).isInitial THEN "replace" ELSE "push"
       fired == NaviFire(message.s, type, parsed.url, TRUE, [NaviRequest EXCEPT !.classic = <<Val(message)>>])

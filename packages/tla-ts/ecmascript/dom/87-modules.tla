@@ -159,10 +159,18 @@ ScriptGet(s, url, options, start) ==
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
   IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
+\* Records when a file that a page asked for came (Resource Timing §3), with initiator Absent for what the page doesn't see.
+ScriptTimed(got, url, initiator, start) ==
+  LET now == WebState(got.s).time
+      At(time) == NumAdd(WebNowNumber(got.s), NumFromInt(time - now))
+      timing == IF got.r = Absent THEN [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent] ELSE got.r.timing
+      resource == [url |-> WebWriteUrlWithout(url), initiator |-> initiator, start |-> At(start), response |-> At(got.ready), timing |-> timing]
+  IN IF initiator = Absent \/ ~NetIsHttp(url) THEN got
+     ELSE [got EXCEPT !.s = IF got.ready <= now THEN PerfResource(@, resource) ELSE WebAddTimer(@, NumFromInt(got.ready - now), [kind |-> "resource", resource |-> resource]).s]
 ScriptFetch(s, url, type, options, start) ==
   LET key == <<WebWriteUrl(url), type>>
       known == WebPage(s).modules
-      got == ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start)
+      got == ScriptTimed(ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start), url, WebFieldOr(options, "initiator", N("script")), start)
       isGood == got.r # Absent /\ (IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299)
       mime == FetchMime(got.r.list)
       essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
@@ -176,7 +184,7 @@ ScriptFetch(s, url, type, options, start) ==
       isKnown == key \in DOMAIN known /\ (IF key \in DOMAIN known THEN known[key].error # Absent \/ known[key].ready > start ELSE FALSE)
   IN IF isKnown THEN [s |-> s, entry |-> IF known[key].error = Absent THEN Absent ELSE known[key], ready |-> known[key].ready]
      ELSE IF ~isGood THEN Fail(got.ready)
-     ELSE IF type = <<>> /\ essence = N("application/wasm") THEN WebStopWhere("a WebAssembly module")
+     ELSE IF type = <<>> /\ essence = N("application/wasm") THEN LET wasm == WasmModule(got.s, got.r.bytes, host, got.ready) IN [s |-> SetWebPage(wasm.s, [modules |-> (key :> wasm.entry) @@ WebPage(wasm.s).modules]), entry |-> wasm.entry, ready |-> got.ready, list |-> got.r.list]
      ELSE IF ~isRight THEN Fail(got.ready)
      ELSE [s |-> SetWebPage(made.s, [modules |-> (key :> made.entry) @@ WebPage(made.s).modules]), entry |-> made.entry, ready |-> got.ready, list |-> got.r.list]
 
@@ -299,7 +307,7 @@ ScriptMetaResolve(s, m, specifier) ==
 ScriptPreload(s, element, url) ==
   LET as == WebLower(WebAttrOr(s, element, N("as"), <<>>))
       type == CASE as = N("json") -> N("json") [] as = N("style") -> N("css") [] as = N("text") -> N("text") [] OTHER -> <<>>
-      options == [ScriptElementOptions(s, element) EXCEPT !.destination = IF as = <<>> THEN @ ELSE as]
+      options == [initiator |-> N("other")] @@ [ScriptElementOptions(s, element) EXCEPT !.destination = IF as = <<>> THEN @ ELSE as]
       got == ScriptFetch(s, url, type, IF WebHasAttr(s, element, N("integrity")) THEN options ELSE [options EXCEPT !.integrity = ScriptIntegrity(s, url)], WebState(s).time)
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {element}])
       fired == [kind |-> "fire", element |-> element, type |-> IF got.entry = Absent THEN N("error") ELSE N("load")]

@@ -56,20 +56,20 @@ RECURSIVE FileReaderSync_readAsText(_, _, _)
 RECURSIVE FileReaderSync_readAsDataURL(_, _, _)
 
 WorkerInterfaces ==
-  DomInterfaces \o << [name |-> "WorkerGlobalScope", units |-> N("WorkerGlobalScope"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DedicatedWorkerGlobalScope", units |-> N("DedicatedWorkerGlobalScope"), parent |-> "WorkerGlobalScope", kind |-> "interface", length |-> 0, isGlobal |-> TRUE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileReaderSync", units |-> N("FileReaderSync"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemSyncAccessHandle", units |-> N("FileSystemSyncAccessHandle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "KeyFrameRequestEvent", units |-> N("KeyFrameRequestEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamTrackProcessor", units |-> N("MediaStreamTrackProcessor"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCRtpScriptTransformer", units |-> N("RTCRtpScriptTransformer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCTransformEvent", units |-> N("RTCTransformEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SharedWorker", units |-> N("SharedWorker"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SharedWorkerGlobalScope", units |-> N("SharedWorkerGlobalScope"), parent |-> "WorkerGlobalScope", kind |-> "interface", length |-> 0, isGlobal |-> TRUE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VideoTrackGenerator", units |-> N("VideoTrackGenerator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Worker", units |-> N("Worker"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WorkerLocation", units |-> N("WorkerLocation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WorkerNavigator", units |-> N("WorkerNavigator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>] >>
+  DomInterfaces \o << [name |-> "WorkerGlobalScope", units |-> N("WorkerGlobalScope"), tag |-> N("WorkerGlobalScope"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DedicatedWorkerGlobalScope", units |-> N("DedicatedWorkerGlobalScope"), tag |-> N("DedicatedWorkerGlobalScope"), parent |-> "WorkerGlobalScope", kind |-> "interface", length |-> 0, isGlobal |-> TRUE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileReaderSync", units |-> N("FileReaderSync"), tag |-> N("FileReaderSync"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemSyncAccessHandle", units |-> N("FileSystemSyncAccessHandle"), tag |-> N("FileSystemSyncAccessHandle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "KeyFrameRequestEvent", units |-> N("KeyFrameRequestEvent"), tag |-> N("KeyFrameRequestEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamTrackProcessor", units |-> N("MediaStreamTrackProcessor"), tag |-> N("MediaStreamTrackProcessor"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCRtpScriptTransformer", units |-> N("RTCRtpScriptTransformer"), tag |-> N("RTCRtpScriptTransformer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCTransformEvent", units |-> N("RTCTransformEvent"), tag |-> N("RTCTransformEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SharedWorker", units |-> N("SharedWorker"), tag |-> N("SharedWorker"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SharedWorkerGlobalScope", units |-> N("SharedWorkerGlobalScope"), tag |-> N("SharedWorkerGlobalScope"), parent |-> "WorkerGlobalScope", kind |-> "interface", length |-> 0, isGlobal |-> TRUE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VideoTrackGenerator", units |-> N("VideoTrackGenerator"), tag |-> N("VideoTrackGenerator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Worker", units |-> N("Worker"), tag |-> N("Worker"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WorkerLocation", units |-> N("WorkerLocation"), tag |-> N("WorkerLocation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WorkerNavigator", units |-> N("WorkerNavigator"), tag |-> N("WorkerNavigator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>] >>
 WorkerHeirs ==
   DomHeirs \o << <<"WebOwnKeyFrameRequestEvent", "WebOwnEvent">>,
      <<"WebOwnRTCTransformEvent", "WebOwnEvent">> >>
@@ -498,7 +498,7 @@ WorkerStart(s, task) ==
       inside == EnterRealm(opened.s, opened.v)
       now == WebState(s).time
       isModule == task.type = N("module")
-      options == [mode |-> N("same-origin"), credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), waited |-> task.plan.waited,
+      options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), waited |-> task.plan.waited,
                   destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
       got == WorkerGet(inside, task.url, options)
       module == ScriptFetch(inside, task.url, <<>>, options, now)

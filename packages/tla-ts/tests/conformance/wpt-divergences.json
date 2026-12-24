@@ -7448,5 +7448,355 @@
     "test": "permissions-policy/permissions-policy-header-policy-declined.https.sub.html",
     "subtest": "Permissions-Policy: fullscreen=(self \"https://www.web-platform.test:8443\" \"https://www.example.com\" -- test allowlist is [cross_origin, https://www.example.com]",
     "reason": "The test expects an allowlist for a feature that the iframe's document may not use (https://w3c.github.io/webappsec-permissions-policy/#dom-permissionspolicy-getallowlistforfeature)"
+  },
+  {
+    "test": "wasm/jsapi/constructor/instantiate.any.js",
+    "subtest": "stray argument: Module argument",
+    "reason": "The overload that takes a module has two arguments, so a call with three has only the overload that takes bytes (https://webidl.spec.whatwg.org/#dfn-overload-resolution-algorithm)"
+  },
+  {
+    "test": "wasm/jsapi/constructor/instantiate.any.worker.html",
+    "subtest": "stray argument: Module argument",
+    "reason": "The overload that takes a module has two arguments, so a call with three has only the overload that takes bytes (https://webidl.spec.whatwg.org/#dfn-overload-resolution-algorithm)"
+  },
+  {
+    "test": "wasm/jsapi/memory/constructor.any.js",
+    "subtest": "Order of evaluation for descriptor",
+    "reason": "A descriptor's initial and maximum have the type any, so the constructor converts them only after Web IDL has read both (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/memory/constructor.any.worker.html",
+    "subtest": "Order of evaluation for descriptor",
+    "reason": "A descriptor's initial and maximum have the type any, so the constructor converts them only after Web IDL has read both (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/table/constructor.any.js",
+    "subtest": "Order of evaluation for descriptor",
+    "reason": "A descriptor's initial and maximum have the type any, so the constructor converts them only after Web IDL has read both (https://webassembly.github.io/spec/js-api/#dictdef-tabledescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/table/constructor.any.worker.html",
+    "subtest": "Order of evaluation for descriptor",
+    "reason": "A descriptor's initial and maximum have the type any, so the constructor converts them only after Web IDL has read both (https://webassembly.github.io/spec/js-api/#dictdef-tabledescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/table/get-set.any.js",
+    "subtest": "Setting non-function",
+    "reason": "An optional argument that is undefined is missing (https://webidl.spec.whatwg.org/#dfn-overload-resolution-algorithm), so set(0, undefined) stores the element type's default value (https://webassembly.github.io/spec/js-api/#dom-table-set)"
+  },
+  {
+    "test": "wasm/jsapi/table/get-set.any.worker.html",
+    "subtest": "Setting non-function",
+    "reason": "An optional argument that is undefined is missing (https://webidl.spec.whatwg.org/#dfn-overload-resolution-algorithm), so set(0, undefined) stores the element type's default value (https://webassembly.github.io/spec/js-api/#dom-table-set)"
+  },
+  {
+    "test": "wasm/jsapi/memory/grow.any.js",
+    "subtest": "Growing shared memory does not detach old buffer",
+    "reason": "Shared memories come from the threads proposal, and a MemoryDescriptor has no shared member (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/memory/grow.any.worker.html",
+    "subtest": "Growing shared memory does not detach old buffer",
+    "reason": "Shared memories come from the threads proposal, and a MemoryDescriptor has no shared member (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/memory/to-fixed-length-buffer-shared.any.js",
+    "subtest": "toFixedLengthBuffer caching behavior",
+    "reason": "Shared memories come from the threads proposal, and a MemoryDescriptor has no shared member (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/memory/to-fixed-length-buffer-shared.any.worker.html",
+    "subtest": "toFixedLengthBuffer caching behavior",
+    "reason": "Shared memories come from the threads proposal, and a MemoryDescriptor has no shared member (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/memory/to-resizable-buffer-shared.any.js",
+    "subtest": "toResizableBuffer caching behavior",
+    "reason": "Shared memories come from the threads proposal, and a MemoryDescriptor has no shared member (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/memory/to-resizable-buffer-shared.any.js",
+    "subtest": "Resizing a Memory's resizable buffer",
+    "reason": "Shared memories come from the threads proposal, and a MemoryDescriptor has no shared member (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/memory/to-resizable-buffer-shared.any.worker.html",
+    "subtest": "toResizableBuffer caching behavior",
+    "reason": "Shared memories come from the threads proposal, and a MemoryDescriptor has no shared member (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/memory/to-resizable-buffer-shared.any.worker.html",
+    "subtest": "Resizing a Memory's resizable buffer",
+    "reason": "Shared memories come from the threads proposal, and a MemoryDescriptor has no shared member (https://webassembly.github.io/spec/js-api/#dictdef-memorydescriptor)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Promising function always entered",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Always get a Promise",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Suspend once",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Suspend/resume in a loop",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Suspending with mismatched args and via Proxy",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Make sure we actually suspend",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Do suspend even if the import's return value is not a Promise by wrapping it with Promise.resolve",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Catch rejected promise",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Test sandwich with suspension",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Test sandwich with no suspension",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Promising with no return",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.js",
+    "subtest": "Suspend two modules",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Promising function always entered",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Always get a Promise",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Suspend once",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Suspend/resume in a loop",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Suspending with mismatched args and via Proxy",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Make sure we actually suspend",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Do suspend even if the import's return value is not a Promise by wrapping it with Promise.resolve",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Catch rejected promise",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Test sandwich with suspension",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Test sandwich with no suspension",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Promising with no return",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/js-promise-integration.any.worker.html",
+    "subtest": "Suspend two modules",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/notraps.any.js",
+    "subtest": "catch SuspendError",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/notraps.any.js",
+    "subtest": "throw on reentrance",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/notraps.any.js",
+    "subtest": "unwrapped export",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/notraps.any.worker.html",
+    "subtest": "catch SuspendError",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/notraps.any.worker.html",
+    "subtest": "throw on reentrance",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/notraps.any.worker.html",
+    "subtest": "unwrapped export",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.js",
+    "subtest": "Throw after the first suspension",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.js",
+    "subtest": "Throw before suspending",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.js",
+    "subtest": "Throw and propagate via Promise",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.js",
+    "subtest": "Stack overflow",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.js",
+    "subtest": "Try to suspend JS",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.worker.html",
+    "subtest": "Throw after the first suspension",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.worker.html",
+    "subtest": "Throw before suspending",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.worker.html",
+    "subtest": "Throw and propagate via Promise",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.worker.html",
+    "subtest": "Stack overflow",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/jsapi/jspi/rejects.any.worker.html",
+    "subtest": "Try to suspend JS",
+    "reason": "WebAssembly.promising and WebAssembly.Suspending come from the JavaScript Promise Integration proposal, and the namespace has neither (https://webassembly.github.io/spec/js-api/#webassembly-namespace)"
+  },
+  {
+    "test": "wasm/core/memory64/memory64.wast.js.html",
+    "subtest": "#6 Test that WebAssembly compilation succeeds (memory64.wast:8)",
+    "reason": "The module declares a memory above the limit of 2^37 - 1 pages of 64-bit memories (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/memory64/memory64.wast.js.html",
+    "subtest": "#7 Test that WebAssembly compilation succeeds (memory64.wast:9)",
+    "reason": "The module declares a memory above the limit of 2^37 - 1 pages of 64-bit memories (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/memory64/memory64.wast.js.html",
+    "subtest": "#36 Test that WebAssembly compilation succeeds (memory64.wast:8)",
+    "reason": "The module declares a memory above the limit of 2^37 - 1 pages of 64-bit memories (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/memory64/memory64.wast.js.html",
+    "subtest": "#37 Test that WebAssembly compilation succeeds (memory64.wast:9)",
+    "reason": "The module declares a memory above the limit of 2^37 - 1 pages of 64-bit memories (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/memory64/memory64.wast.js.html",
+    "subtest": "#38 Test that WebAssembly instantiation succeeds",
+    "reason": "The module declares a memory above the limit of 2^37 - 1 pages of 64-bit memories (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/memory64/table64.wast.js.html",
+    "subtest": "#10 Test that WebAssembly compilation succeeds (table64.wast:9)",
+    "reason": "The module declares a table with an initial size above the limit of 10,000,000 elements (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/memory64/table64.wast.js.html",
+    "subtest": "#33 Test that WebAssembly compilation succeeds (table64.wast:9)",
+    "reason": "The module declares a table with an initial size above the limit of 10,000,000 elements (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/table.wast.js.html",
+    "subtest": "#8 Test that WebAssembly compilation succeeds (table.wast:9)",
+    "reason": "The module declares a table with an initial size above the limit of 10,000,000 elements (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/table.wast.js.html",
+    "subtest": "#55 Test that WebAssembly compilation succeeds (table.wast:9)",
+    "reason": "The module declares a table with an initial size above the limit of 10,000,000 elements (https://webassembly.github.io/spec/js-api/#limits)"
+  },
+  {
+    "test": "wasm/core/memory64/memory_grow64.wast.js.html",
+    "subtest": "#65 Test that a WebAssembly code returns a specific result (memory_grow64.wast:105)",
+    "reason": "The harness compares the result with a list of the two results that the script allows as if the list were one value"
+  },
+  {
+    "test": "wasm/core/memory64/memory_grow64.wast.js.html",
+    "subtest": "#66 Test that a WebAssembly code returns a specific result (memory_grow64.wast:108)",
+    "reason": "The harness compares the result with a list of the two results that the script allows as if the list were one value"
+  },
+  {
+    "test": "wasm/core/memory64/table_grow64.wast.js.html",
+    "subtest": "#32 Test that a WebAssembly code returns a specific result (table_grow64.wast:46)",
+    "reason": "The harness compares the result with a list of the two results that the script allows as if the list were one value"
+  },
+  {
+    "test": "wasm/core/memory64/table_grow64.wast.js.html",
+    "subtest": "#33 Test that a WebAssembly code returns a specific result (table_grow64.wast:49)",
+    "reason": "The harness compares the result with a list of the two results that the script allows as if the list were one value"
+  },
+  {
+    "test": "content-security-policy/wasm-unsafe-eval/postMessage-wasm-module.html",
+    "subtest": "Got the expected securitypolicyviolation in the iframe",
+    "reason": "Deserialization steps compile the module's bytes and don't ask the content security policy (https://webassembly.github.io/spec/web-api/#serialization)"
   }
 ]

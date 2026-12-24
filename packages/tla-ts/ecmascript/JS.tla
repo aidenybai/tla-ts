@@ -1300,6 +1300,7 @@ RECURSIVE BufferBlock(_, _)
 RECURSIVE SetBufferBlock(_, _, _)
 RECURSIVE ArrayBufferByteLength(_, _)
 RECURSIVE CopyBufferBytes(_, _, _, _, _, _)
+RECURSIVE HostResizeArrayBuffer(_, _, _)
 RECURSIVE ResizeBuffer(_, _, _)
 RECURSIVE BufferBytes(_, _, _, _)
 RECURSIVE SetBufferBytes(_, _, _, _)
@@ -1308,6 +1309,7 @@ RECURSIVE SetValueInBuffer(_, _, _, _, _, _)
 RECURSIVE AllocateBuffer(_, _, _, _, _)
 RECURSIVE AllocateImmutableArrayBuffer(_, _, _)
 RECURSIVE CloneArrayBuffer(_, _, _, _)
+RECURSIVE HasDetachKey(_, _)
 RECURSIVE DetachArrayBuffer(_, _)
 RECURSIVE GetArrayBufferMaxByteLengthOption(_, _)
 RECURSIVE BufferConstructor(_, _, _, _)
@@ -1504,11 +1506,12 @@ RECURSIVE ModuleRecord(_, _, _, _, _, _, _, _, _, _)
 RECURSIVE SourceTextModule(_)
 RECURSIVE HostLoadModule(_, _)
 RECURSIVE LoadRequestedModules(_, _)
-RECURSIVE InnerModuleLoading(_, _, _)
+RECURSIVE IsSourceRequest(_, _)
+RECURSIVE InnerModuleLoading(_, _, _, _)
 RECURSIVE LoadRequests(_, _, _, _)
 RECURSIVE MarkUnlinked(_, _)
 RECURSIVE FinishLoadingImportedModule(_, _, _, _)
-RECURSIVE ContinueModuleLoading(_, _, _)
+RECURSIVE ContinueModuleLoading(_, _, _, _)
 RECURSIVE GetExportedNames(_, _, _)
 RECURSIVE StarExportedNames(_, _, _, _, _)
 RECURSIVE AppendNewNames(_, _)
@@ -1544,6 +1547,8 @@ RECURSIVE InnerModuleLinking(_, _, _, _)
 RECURSIVE LinkRequests(_, _, _, _, _)
 RECURSIVE PopComponent(_, _, _, _)
 RECURSIVE ModuleContext(_)
+RECURSIVE HostInitializeEnvironment(_, _)
+RECURSIVE HostExecuteModule(_, _)
 RECURSIVE InitializeEnvironment(_, _)
 RECURSIVE BindImports(_, _, _, _)
 RECURSIVE InitializeModuleFunctions(_, _, _, _)
@@ -15347,8 +15352,7 @@ AtomicsOperation(s, m, args) ==
 \*   immutable whether it has [[ArrayBufferIsImmutable]] (proposal-immutable-arraybuffer)
 \*   max       its [[ArrayBufferMaxByteLength]] as a Number, or Empty when it is fixed-length
 \*   shared    whether it is a SharedArrayBuffer
-\* Its byte length is the length of its block. No host gives a buffer a detach key, so
-\* [[ArrayBufferDetachKey]] is always empty and isn't kept. With a single agent no other buffer can
+\* Its byte length is the length of its block. With a single agent no other buffer can
 \* hold a SharedArrayBuffer's block, so two buffers share a block exactly when they are the same
 \* buffer, and a growable one's block grows with its byte length.
 \* The agent's [[LittleEndian]].
@@ -15481,6 +15485,8 @@ SetBufferBlock(s, b, block) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])
 ArrayBufferByteLength(s, b) == BufferBlock(s, b).size
 CopyBufferBytes(s, to, toIndex, from, fromIndex, count) ==
   SetBufferBlock(s, to, BlockCopy(BufferBlock(s, to), toIndex, BufferBlock(s, from), fromIndex, count))
+\* HostResizeArrayBuffer (§25.1.3.9): a completion with Empty where the host hasn't resized the buffer.
+HostResizeArrayBuffer(s, b, size) == Ok(s, Empty)
 ResizeBuffer(s, b, size) ==
   LET block == BufferBlock(s, b)
   IN SetBufferBlock(s, b, BlockCopy(ZeroBlock(size), 0, block, 0, IntegerMin(block.size, size)))
@@ -15516,6 +15522,8 @@ CloneArrayBuffer(s, b, byteOffset, length) ==
   IF IsAbrupt(a) THEN a
   ELSE Ok(CopyBufferBytes(a.s, Val(a), 0, b, byteOffset, length), Val(a))
 \* DetachArrayBuffer (§25.1.3.5) without a key.
+\* Whether a buffer has an [[ArrayBufferDetachKey]], which only the buffer of a host's memory has, in the slot memory.
+HasDetachKey(s, b) == "memory" \in DOMAIN O(s, b).slots
 DetachArrayBuffer(s, b) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = ZeroBlock(0), !.slots.detached = TRUE])
 \* GetArrayBufferMaxByteLengthOption (§25.1.3.7): a Number or Empty.
 GetArrayBufferMaxByteLengthOption(s, options) ==
@@ -15535,7 +15543,7 @@ BufferConstructor(s, args, nt, shared) ==
 ArrayBufferCopyAndDetach(s, b, newLength, preserveResizability) ==
   LET n == IF newLength = Undefined THEN Ok(s, IntV(ArrayBufferByteLength(s, b))) ELSE ToIndex(s, newLength) IN
   IF IsAbrupt(n) THEN n
-  ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) THEN ThrowTypeError(n.s)
+  ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) \/ HasDetachKey(n.s, b) THEN ThrowTypeError(n.s)
   ELSE LET max == IF preserveResizability = "preserve-resizability" /\ ~IsFixedLengthArrayBuffer(n.s, b)
                   THEN O(n.s, b).slots.max ELSE Empty
            new == AllocateBuffer(n.s, Intrinsic(n.s, "ArrayBuffer"), Val(n).value, max, FALSE)
@@ -15592,7 +15600,10 @@ ArrayBufferBuiltin(s, f, m, this, args, nt) ==
          ELSE IF IsDetachedBuffer(n.s, this) THEN ThrowTypeError(n.s)
          ELSE IF NumLess(O(n.s, this).slots.max, Val(n).value) THEN ThrowError(n.s, "RangeError")
          ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
-         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
+         ELSE LET handled == HostResizeArrayBuffer(n.s, this, NumToSmallInt(Val(n).value)) IN
+              IF IsAbrupt(handled) THEN handled
+              ELSE IF Val(handled) # Empty THEN handled
+              ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, a1, Arg(args, 2), FALSE)
     \* ArrayBuffer.prototype.sliceToImmutable (proposal-immutable-arraybuffer).
     [] m = "sliceToImmutable" ->
@@ -17145,8 +17156,8 @@ JoinWithCommas(strings) ==
 \* (§16.2.1.8), module namespace objects (§10.4.6), import() (§13.3.10), and import.meta
 \* (§13.3.12). The state's modules holds the module records by index, and moduleIds maps a realm
 \* and the host's name for each module it loaded in that realm to the index. A module record has:
-\*   kind              "source", or "synthetic" for a JSON, text or bytes module, whose value is its
-\*                     default export
+\*   kind              "source", "synthetic" for a JSON, text or bytes module, whose value is its
+\*                     default export, or "host" for a cyclic module that the host links and runs
 \*   moduleSource      its [[ModuleSource]] object of the source-phase-imports proposal, or Empty
 \*   node              a source module's Module parse node
 \*   status            "new", "unlinked", "linking", "linked", "evaluating", "evaluating-async", or
@@ -17303,12 +17314,14 @@ HostLoadModule(s, request) ==
 LoadRequestedModules(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN PromiseResolve(s, Intrinsic(s, "Promise"), Undefined) ELSE
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
-      r == InnerModuleLoading(cap.s, [loading |-> TRUE, pending |-> 1, visited |-> <<>>, capability |-> Val(cap)], m)
+      r == InnerModuleLoading(cap.s, [loading |-> TRUE, pending |-> 1, visited |-> <<>>, capability |-> Val(cap)], m, FALSE)
   IN Ok(r.s, Val(cap).promise)
+\* Whether a module imports only another's source, which loads and links nothing of the other.
+IsSourceRequest(rec, request) == \A i \in DOMAIN rec.phases : rec.phases[i].request # request \/ rec.phases[i].phase = "source"
 \* InnerModuleLoading (§16.2.1.6.1.1.1), returning [s, state].
-InnerModuleLoading(s, state, m) ==
+InnerModuleLoading(s, state, m, isSource) ==
   LET rec == ModuleAt(s, m)
-      loaded == IF rec.kind = "source" /\ rec.status = "new" /\ m \notin Range(state.visited)
+      loaded == IF rec.kind # "synthetic" /\ ~isSource /\ rec.status = "new" /\ m \notin Range(state.visited)
                 THEN LoadRequests(s, [state EXCEPT !.visited = Append(@, m), !.pending = @ + Len(rec.requests)], m, rec.requests)
                 ELSE [s |-> s, state |-> state]
       left == [loaded.state EXCEPT !.pending = @ - 1]
@@ -17319,9 +17332,10 @@ InnerModuleLoading(s, state, m) ==
 LoadRequests(s, state, m, requests) ==
   IF requests = <<>> \/ ~state.loading THEN [s |-> s, state |-> state] ELSE
   LET request == Head(requests)
+      isSource == IsSourceRequest(ModuleAt(s, m), request)
       next == CASE ~(DOMAIN request.attributes \subseteq {N("type")}) ->
-                     LET e == ThrowError(s, "SyntaxError") IN ContinueModuleLoading(e.s, state, e)
-                [] request \in DOMAIN ModuleAt(s, m).loaded -> InnerModuleLoading(s, state, ModuleAt(s, m).loaded[request])
+                     LET e == ThrowError(s, "SyntaxError") IN ContinueModuleLoading(e.s, state, e, isSource)
+                [] request \in DOMAIN ModuleAt(s, m).loaded -> InnerModuleLoading(s, state, ModuleAt(s, m).loaded[request], isSource)
                 [] OTHER -> FinishLoadingImportedModule(m, request, state, HostLoadModule(s, request))
   IN LoadRequests(next.s, next.state, m, Tail(requests))
 MarkUnlinked(s, visited) ==
@@ -17333,11 +17347,11 @@ FinishLoadingImportedModule(referrer, request, state, r) ==
   ContinueModuleLoading(IF ~IsAbrupt(r) /\ request \notin DOMAIN ModuleAt(r.s, referrer).loaded
                         THEN SetModule(r.s, referrer, [loaded |-> (request :> Val(r)) @@ ModuleAt(r.s, referrer).loaded])
                         ELSE r.s,
-                        state, r)
+                        state, r, IsSourceRequest(ModuleAt(r.s, referrer), request))
 \* ContinueModuleLoading (§16.2.1.6.1.1.2).
-ContinueModuleLoading(s, state, r) ==
+ContinueModuleLoading(s, state, r, isSource) ==
   IF ~state.loading THEN [s |-> s, state |-> state]
-  ELSE IF ~IsAbrupt(r) THEN InnerModuleLoading(s, state, Val(r))
+  ELSE IF ~IsAbrupt(r) THEN InnerModuleLoading(s, state, Val(r), isSource)
   ELSE LET rejected == Call(s, state.capability.reject, Undefined, <<r.c.value>>)
        IN [s |-> rejected.s, state |-> [state EXCEPT !.loading = FALSE]]
 \* GetExportedNames (§16.2.1.7.2.1, §16.2.1.8.4.2), returning [names, set] with set the
@@ -17504,7 +17518,7 @@ ModuleLink(s, m) ==
 SetStatuses(s, from, fields) ==
   LET modules == s.modules IN
   [s EXCEPT !.modules = [m \in DOMAIN modules |->
-                           IF modules[m].kind = "source" /\ modules[m].status = from THEN fields @@ modules[m] ELSE modules[m]]]
+                           IF modules[m].kind # "synthetic" /\ modules[m].status = from THEN fields @@ modules[m] ELSE modules[m]]]
 SyntheticLink(s, m) ==
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
       created == CreateMutableBinding(env.s, env.e, N("default"), FALSE)
@@ -17527,8 +17541,9 @@ LinkRequests(s, m, requests, stack, index) ==
   IF requests = <<>> THEN Ok(s, [stack |-> stack, index |-> index]) ELSE
   LET required == ModuleAt(s, m).loaded[Head(requests)]
       r == InnerModuleLinking(s, required, stack, index)
-  IN IF IsAbrupt(r) THEN r
-     ELSE LinkRequests(IF ModuleAt(r.s, required).kind = "source" /\ ModuleAt(r.s, required).status = "linking"
+  IN IF IsSourceRequest(ModuleAt(s, m), Head(requests)) THEN LinkRequests(s, m, Tail(requests), stack, index)
+     ELSE IF IsAbrupt(r) THEN r
+     ELSE LinkRequests(IF ModuleAt(r.s, required).kind # "synthetic" /\ ModuleAt(r.s, required).status = "linking"
                        THEN SetModule(r.s, m, [dfsAncestorIndex |-> Lesser(ModuleAt(r.s, m).dfsAncestorIndex, ModuleAt(r.s, required).dfsAncestorIndex)])
                        ELSE r.s,
                        m, Tail(requests), Val(r).stack, Val(r).index)
@@ -17544,8 +17559,11 @@ PopComponent(s, stack, m, isEvaluated) ==
   IN IF top = m THEN [s |-> s1, stack |-> rest] ELSE PopComponent(s1, rest, m, isEvaluated)
 \* InitializeEnvironment (§16.2.1.7.3.1).
 ModuleContext(env) == Context(env, env, NoPrivateEnvironment, Null)
+HostInitializeEnvironment(s, m) == Ok(s, Empty)
+HostExecuteModule(s, m) == Ok(s, Empty)
 InitializeEnvironment(s, m) ==
   LET rec == ModuleAt(s, m) IN
+  IF rec.kind = "host" THEN HostInitializeEnvironment(s, m) ELSE
   IF \E i \in DOMAIN rec.indirectExports : ~IsResolvable(s, m, rec.indirectExports[i].exportName)
   THEN ThrowError(s, "SyntaxError") ELSE
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
@@ -17649,6 +17667,7 @@ EvaluateRequests(s, m, modules, stack, index) ==
        [] OTHER -> EvaluateRequests(waiting, m, Tail(modules), Val(r).stack, Val(r).index)
 \* ExecuteModule (§16.2.1.7.3.2) for a module without top-level await.
 ExecuteModule(s, m) ==
+  IF ModuleAt(s, m).kind = "host" THEN HostExecuteModule(s, m) ELSE
   LET r == EvaluateDisposing(s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node)) IN
   IF IsAbrupt(r) THEN r ELSE Ok(r.s, Empty)
 \* ExecuteAsyncModule (§16.2.1.6.1.3.2), with ExecuteModule's AsyncBlockStart, returning the state.

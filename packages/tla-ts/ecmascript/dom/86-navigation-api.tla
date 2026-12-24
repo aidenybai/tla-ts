@@ -75,7 +75,7 @@ NaviSave(s, object, saved) ==
                 [entries |-> [i \in DOMAIN entries |-> IF entries[i].id = entry.id THEN [entries[i] EXCEPT !.saved = saved] ELSE entries[i]], entry |-> at])
 Navigation_updateCurrentEntry(s, this, a) ==
   LET current == NaviCurrent(s, this)
-      message == WebSerializeWith(s, a[1]["state"], <<>>)
+      message == WebSerializeStored(s, a[1]["state"])
       fired == WebFireWith(NaviSave(message.s, current, Val(message)), this, "NavigationCurrentEntryChangeEvent", N("currententrychange"), [navigationType |-> Null, from |-> current])
   IN IF current = Null THEN WebThrow(s, "InvalidStateError") ELSE IF IsAbrupt(message) THEN message ELSE Ok(fired.s, Undefined)
 
@@ -304,7 +304,7 @@ NavigationPrecommitController_redirect(s, this, a) ==
       url == WebEncodingParse(s, doc, a[1].value)
       type == IF "history" \in DOMAIN options /\ options["history"] # SV("auto") THEN options["history"] ELSE NaviType(slots.type2)
       hasState == "state" \in DOMAIN options
-      message == IF hasState THEN WebSerializeWith(s, options["state"], <<>>) ELSE Ok(s, Absent)
+      message == IF hasState THEN WebSerializeStored(s, options["state"]) ELSE Ok(s, Absent)
       dest == slots.init["destination"]
       tracker == NaviGet(s, slots.nav, "tracker")
       s1 == IF hasState THEN SetSlots(message.s, dest, [saved |-> Val(message)]) ELSE s
@@ -334,7 +334,7 @@ Navigation_navigate(s, this, a) ==
       url == WebEncodingParse(s, doc, a[1].value)
       history == options["history"]
       isPush == history = SV("push") /\ (url.url.scheme = N("javascript") \/ WebPage(s).isInitial)
-      message == IF "state" \in DOMAIN options THEN WebSerializeWith(s, options["state"], <<>>) ELSE Ok(s, Absent)
+      message == IF "state" \in DOMAIN options THEN WebSerializeStored(s, options["state"]) ELSE Ok(s, Absent)
       tracker == NaviNewTracker(message.s, this, 0, NaviInfo(options), <<Val(message)>>, ~NaviIsOff(message.s))
       how == [NavPlain EXCEPT !.isReplacing = history = SV("replace"), !.isPushing = history = SV("push"), !.saved = Val(message), !.tracker = tracker.v]
   IN CASE ~url.ok -> NaviError(s, "SyntaxError")
@@ -345,7 +345,7 @@ Navigation_navigate(s, this, a) ==
 Navigation_reload(s, this, a) ==
   LET options == a[1]
       current == NaviCurrent(s, this)
-      message == IF "state" \in DOMAIN options THEN WebSerializeWith(s, options["state"], <<>>) ELSE Ok(s, IF current = Null THEN Absent ELSE NaviGet(s, current, "entry").saved)
+      message == IF "state" \in DOMAIN options THEN WebSerializeStored(s, options["state"]) ELSE Ok(s, IF current = Null THEN Absent ELSE NaviGet(s, current, "entry").saved)
       tracker == NaviNewTracker(message.s, this, 0, NaviInfo(options), <<Val(message)>>, ~NaviIsOff(message.s))
   IN IF IsAbrupt(message) THEN NaviRefuse(message.s, message.c.value) ELSE IF NaviIsBusy(message.s) THEN NaviError(message.s, "InvalidStateError")
      ELSE NaviDerived(NavReloadWith(tracker.s, Val(message), tracker.v), this, tracker.v)

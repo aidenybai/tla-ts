@@ -232,6 +232,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "rejectionHandled" -> WebRunHandled(s, task.promises)
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
     [] task.kind = "source" -> SourceRun(s, task)
+    [] task.kind = "wasm" -> WasmRunTask(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "scroll" -> ViewRunTask(s, task)
@@ -266,6 +267,7 @@ WebRunTasks(s) ==
      IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.
+WebCallDepth == 8000
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>

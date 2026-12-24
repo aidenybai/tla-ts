@@ -554,7 +554,7 @@ CssImported(s, sheet, v, rule) ==
   LET url == WebParseUrl(rule.url, CssBaseOf(s, sheet))
       found == IF url.ok /\ rule.mods = <<>> THEN WebTextAt(url.url) ELSE Absent
       isNeeded == url.ok /\ found = Absent /\ CssImportDepth(s, sheet) <= 8 /\ rule.isMet
-      got == SheetGet(s, url.url, CssRequested([mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
+      got == SheetGet(s, url.url, CssRequested([initiator |-> N("css"), mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
       resource == IF isNeeded THEN IF got.text = Absent THEN Absent ELSE [text |-> got.text] ELSE IF found = Absent THEN Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
       isClean == IF isNeeded THEN got.isClean ELSE NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme = N("data")
       made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, isQuirky |-> WebSlotOr(s, sheet, "isQuirky", FALSE), base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
@@ -575,7 +575,7 @@ CssNewSheet(s, text, fields) ==
 \* its other sources change.
 \* A sheet that the server answers with, as [s, text, ready], with text Absent where that fails.
 SheetGet(s, url, options, charset, isLoose) ==
-  LET got == ScriptGet(s, url, options, WebState(s).time)
+  LET got == ScriptTimed(ScriptGet(s, url, options, WebState(s).time), url, WebFieldOr(options, "initiator", N("link")), WebState(s).time)
       mime == FetchMime(got.r.list)
       label == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
       sent == IF label = Absent THEN Absent ELSE EncodingGet(label)

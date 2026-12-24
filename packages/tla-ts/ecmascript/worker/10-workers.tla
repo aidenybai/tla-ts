@@ -78,7 +78,7 @@ WorkerStart(s, task) ==
       inside == EnterRealm(opened.s, opened.v)
       now == WebState(s).time
       isModule == task.type = N("module")
-      options == [mode |-> N("same-origin"), credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), waited |-> task.plan.waited,
+      options == [mode |-> N("same-origin"), initiator |-> Absent, credentials |-> IF isModule THEN task.credentials ELSE N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), waited |-> task.plan.waited,
                   destination |-> IF isShared THEN N("sharedworker") ELSE N("worker")]
       got == WorkerGet(inside, task.url, options)
       module == ScriptFetch(inside, task.url, <<>>, options, now)

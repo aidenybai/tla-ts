@@ -332,7 +332,9 @@ StreamPortMessage(s, sink, message) ==
       Read(key) == O(r.s, Val(r).value).props[NamedBucket][key].value
       type == Read(SV("type")).value
       Wake(state) == StreamResolve(state, Slots(state, sink.cell).waiting, Undefined)
-  IN CASE sink.kind = "writable" -> IF type = N("pull") THEN Wake(r.s) ELSE Wake(WritableFail(r.s, sink.c, Read(SV("value"))))
+      told == StreamPost(r.s, sink.port, N("error"), r.c.value).s
+  IN CASE IsAbrupt(r) -> StreamPortEnd(IF sink.kind = "writable" THEN WritableFail(told, sink.c, r.c.value) ELSE ControllerFail(told, sink.c, r.c.value), sink.port)
+       [] sink.kind = "writable" -> IF type = N("pull") THEN Wake(r.s) ELSE Wake(WritableFail(r.s, sink.c, Read(SV("value"))))
        [] type = N("chunk") -> DefaultEnqueue(r.s, sink.c, Read(SV("value"))).s
        [] type = N("close") -> StreamPortEnd(DefaultClose(r.s, sink.c), sink.port)
        [] OTHER -> StreamPortEnd(ControllerFail(r.s, sink.c, Read(SV("value"))), sink.port)

@@ -3754,7 +3754,7 @@ RECURSIVE Window_get_name(_, _)
 RECURSIVE Window_set_name(_, _, _)
 RECURSIVE Window_get_opener(_, _)
 RECURSIVE Window_set_opener(_, _, _)
-RECURSIVE WebCloneStart(_)
+RECURSIVE WebCloneStart(_, _)
 RECURSIVE WebCloneAt(_)
 RECURSIVE WebCloneWith(_, _)
 RECURSIVE WebCloneError(_)
@@ -3779,8 +3779,12 @@ RECURSIVE WebDeserializeOwn(_, _, _)
 RECURSIVE WebDeserializeSlots(_, _)
 RECURSIVE WebIsTransferable(_, _)
 RECURSIVE WebSerializeWith(_, _, _)
+RECURSIVE WebSerializeStored(_, _)
+RECURSIVE WebSerializeFrom(_, _, _, _)
 RECURSIVE WebTakeEach(_, _, _)
 RECURSIVE WebReceiveEach(_, _, _)
+RECURSIVE WebClusterPage(_, _)
+RECURSIVE WebSharesCluster(_, _, _)
 RECURSIVE WebDeserializeWith(_, _)
 RECURSIVE WebTransferOf(_)
 RECURSIVE Window_structuredClone(_, _, _)
@@ -7948,6 +7952,7 @@ RECURSIVE ScriptCreate(_, _, _, _, _)
 RECURSIVE ScriptAccept(_)
 RECURSIVE ScriptQuery(_, _, _)
 RECURSIVE ScriptGet(_, _, _, _)
+RECURSIVE ScriptTimed(_, _, _, _)
 RECURSIVE ScriptFetch(_, _, _, _, _)
 RECURSIVE ScriptTypeOf(_)
 RECURSIVE ScriptAllows(_)
@@ -8059,7 +8064,9 @@ RECURSIVE CspAllowsAll(_, _)
 RECURSIVE CspAllowsInline(_, _, _, _, _)
 RECURSIVE CspInlineIn(_, _, _, _, _)
 RECURSIVE CspInline(_, _, _, _)
+RECURSIVE CspScripts(_)
 RECURSIVE CspCompile(_, _)
+RECURSIVE CspCompileWasm(_)
 RECURSIVE CspBase(_, _)
 RECURSIVE CspAbove(_, _)
 RECURSIVE CspRefusals(_, _)
@@ -8778,1126 +8785,1515 @@ RECURSIVE SpongeLanes(_, _)
 RECURSIVE SpongeSqueeze(_, _, _, _, _)
 RECURSIVE SpongeRun(_, _, _, _, _)
 RECURSIVE SpongeOf(_, _, _)
+RECURSIVE WasmThrow(_, _, _)
+RECURSIVE WasmIsRefused(_)
+RECURSIVE WasmAdd(_, _, _)
+RECURSIVE WasmFuncId(_, _, _)
+RECURSIVE WasmAddTag(_, _)
+RECURSIVE WasmWithScriptTag(_)
+RECURSIVE WasmRemember(_, _, _, _)
+RECURSIVE WasmObject(_, _, _)
+RECURSIVE WasmExotic(_, _)
+RECURSIVE WasmToScript(_, _, _)
+RECURSIVE WasmToScripts(_, _, _, _, _)
+RECURSIVE WasmIsFunction(_, _)
+RECURSIVE WasmAnyOf(_, _)
+RECURSIVE WasmExternOf(_, _)
+RECURSIVE WasmFromScript(_, _, _)
+RECURSIVE WasmFromScripts(_, _, _, _, _)
+RECURSIVE WasmStart(_)
+RECURSIVE WasmFromOptional(_, _, _)
+RECURSIVE WasmAddressOf(_, _, _)
+RECURSIVE WasmAddressValue(_, _)
+RECURSIVE WasmSmall(_)
+RECURSIVE WasmExportFunction(_, _, _)
+RECURSIVE WasmOutcome(_)
+RECURSIVE WebWasmBuiltin(_, _, _, _, _, _)
+RECURSIVE WasmRunHost(_, _, _)
+RECURSIVE WasmThrown(_, _)
+RECURSIVE WasmBuiltinTrap(_, _)
+RECURSIVE WasmBuiltinOf(_, _)
+RECURSIVE WasmBuiltinId(_, _)
+RECURSIVE WasmRunBuiltin(_, _, _, _)
+RECURSIVE WasmOptions(_)
+RECURSIVE WasmImportFits(_, _, _)
+RECURSIVE WasmCompile(_, _, _, _)
+RECURSIVE WasmCompileAllowed(_, _, _, _)
+RECURSIVE WebAssembly_validate(_, _, _)
+RECURSIVE Module_new(_, _, _)
+RECURSIVE WasmKindUnits(_)
+RECURSIVE Module_exports(_, _, _)
+RECURSIVE Module_imports(_, _, _)
+RECURSIVE Module_customSections(_, _, _)
+RECURSIVE WasmImportFault(_, _, _, _)
+RECURSIVE WasmImported(_, _, _, _, _)
+RECURSIVE WasmReadImports(_, _, _, _, _, _, _)
+RECURSIVE WasmHasImport(_, _, _)
+RECURSIVE WasmGrowHere(_, _, _)
+RECURSIVE WasmAddMemory(_, _)
+RECURSIVE WasmWorkedOut(_, _)
+RECURSIVE WasmAddGlobal(_, _, _)
+RECURSIVE WasmAddTable(_, _, _)
+RECURSIVE WasmItemsFrom(_, _, _, _)
+RECURSIVE WasmAddElement(_, _)
+RECURSIVE WasmPlaceElement(_, _, _)
+RECURSIVE WasmPlaceData(_, _, _)
+RECURSIVE WasmBuild(_, _, _)
+RECURSIVE WasmInstantiate(_, _, _, _)
+RECURSIVE WasmLink(_, _, _, _)
+RECURSIVE Instance_new(_, _, _)
+RECURSIVE WasmCompileLater(_, _, _, _)
+RECURSIVE WasmInstantiateLater(_, _, _)
+RECURSIVE WasmRunTask(_, _)
+RECURSIVE WasmInstantiateWhen(_, _, _)
+RECURSIVE WasmWhenStep(_, _, _, _)
+RECURSIVE WebAssembly_compile(_, _, _)
+RECURSIVE WebAssembly_instantiate(_, _, _)
+RECURSIVE WasmStream(_, _, _, _)
+RECURSIVE WebAssembly_compileStreaming(_, _, _)
+RECURSIVE WebAssembly_instantiateStreaming(_, _, _)
+RECURSIVE WebAssembly_get_JSTag(_, _)
+RECURSIVE WasmTypeNamed(_)
+RECURSIVE WasmDescribed(_, _)
+RECURSIVE WasmIsLimits(_, _)
+RECURSIVE Memory_new(_, _, _)
+RECURSIVE WasmMemoryRow(_, _)
+RECURSIVE Memory_get_buffer(_, _)
+RECURSIVE Memory_grow(_, _, _)
+RECURSIVE WasmChangeBuffer(_, _, _)
+RECURSIVE Memory_toFixedLengthBuffer(_, _, _)
+RECURSIVE Memory_toResizableBuffer(_, _, _)
+RECURSIVE WasmResize(_, _, _)
+RECURSIVE WasmTableRow(_, _)
+RECURSIVE Table_new(_, _, _)
+RECURSIVE Table_get_length(_, _)
+RECURSIVE WasmTableValue(_, _, _)
+RECURSIVE Table_grow(_, _, _)
+RECURSIVE Table_get(_, _, _)
+RECURSIVE Table_set(_, _, _)
+RECURSIVE Global_new(_, _, _)
+RECURSIVE Global_get_value(_, _)
+RECURSIVE Global_valueOf(_, _, _)
+RECURSIVE Global_set_value(_, _, _)
+RECURSIVE Tag_new(_, _, _)
+RECURSIVE WasmTagTypes(_, _)
+RECURSIVE Exception_new(_, _, _)
+RECURSIVE WasmExceptionRow(_, _)
+RECURSIVE Exception_is(_, _, _)
+RECURSIVE Exception_getArg(_, _, _)
+RECURSIVE Exception_get_stack(_, _)
+RECURSIVE WasmRequest(_)
+RECURSIVE WasmExternal(_)
+RECURSIVE WasmModule(_, _, _, _)
+RECURSIVE WasmResolve(_, _, _)
+RECURSIVE WasmLinkModule(_, _)
+RECURSIVE WasmResolved(_, _, _, _, _)
+RECURSIVE WasmRunModule(_, _)
+RECURSIVE WasmBind(_, _)
+RECURSIVE WasmBlock(_, _, _, _, _, _, _)
+RECURSIVE WasmTop(_)
+RECURSIVE WasmFault(_, _)
+RECURSIVE WasmEmit(_, _)
+RECURSIVE WasmPush(_, _)
+RECURSIVE WasmPushAll(_, _)
+RECURSIVE WasmPop(_, _, _)
+RECURSIVE WasmPopAll(_, _, _)
+RECURSIVE WasmPopRef(_, _)
+RECURSIVE WasmApply(_, _, _, _, _)
+RECURSIVE WasmStopHere(_)
+RECURSIVE WasmLabel(_)
+RECURSIVE WasmMark(_, _)
+RECURSIVE WasmOpen(_, _, _, _)
+RECURSIVE WasmClose(_, _)
+RECURSIVE WasmLabelTypes(_)
+RECURSIVE WasmHasLabel(_, _)
+RECURSIVE WasmLabelAt(_, _)
+RECURSIVE WasmTarget(_, _)
+RECURSIVE WasmBlockType(_, _)
+RECURSIVE WasmAccess(_, _, _)
+RECURSIVE WasmAddress(_)
+RECURSIVE WasmLeastAddress(_, _)
+RECURSIVE WasmCheckBlock(_, _, _, _)
+RECURSIVE WasmCheckElse(_, _)
+RECURSIVE WasmCheckEnd(_, _)
+RECURSIVE WasmCatches(_, _, _, _, _)
+RECURSIVE WasmCheckTry(_, _, _)
+RECURSIVE WasmCheckBranch(_, _, _, _)
+RECURSIVE WasmCheckTable(_, _, _)
+RECURSIVE WasmCheckCall(_, _, _, _, _)
+RECURSIVE WasmCheckVariable(_, _, _, _, _)
+RECURSIVE WasmCheckAccess(_, _, _, _)
+RECURSIVE WasmCheckMemory(_, _, _, _)
+RECURSIVE WasmCheckConstant(_, _, _, _)
+RECURSIVE WasmCheckSelect(_, _)
+RECURSIVE WasmCheckReference(_, _, _, _)
+RECURSIVE WasmCheckBulk(_, _, _, _)
+RECURSIVE WasmCheckTableItem(_, _, _, _)
+RECURSIVE WasmCheckObject(_, _, _, _)
+RECURSIVE WasmCheckPlain(_, _, _)
+RECURSIVE WasmTopHeap(_, _)
+RECURSIVE WasmCheckCast(_, _, _, _)
+RECURSIVE WasmVectorTypes(_)
+RECURSIVE WasmCheckVector(_, _, _, _)
+RECURSIVE WasmCheckControl(_, _, _, _, _)
+RECURSIVE WasmCheckOne(_, _, _)
+RECURSIVE WasmCheckAll(_, _, _)
+RECURSIVE WasmBody(_, _, _, _, _, _)
+RECURSIVE WasmConstant(_, _, _)
+RECURSIVE WasmByte(_, _)
+RECURSIVE WasmLebSize(_, _, _, _)
+RECURSIVE WasmLebInt(_, _, _)
+RECURSIVE WasmLebNat(_, _, _)
+RECURSIVE WasmU32(_, _)
+RECURSIVE WasmS32(_, _)
+RECURSIVE WasmS33(_, _)
+RECURSIVE WasmU64(_, _)
+RECURSIVE WasmS64(_, _)
+RECURSIVE WasmSpan(_, _)
+RECURSIVE WasmName(_, _)
+RECURSIVE WasmModuleOf(_, _)
+RECURSIVE WasmBad(_, _)
+RECURSIVE WasmHeapType(_, _)
+RECURSIVE WasmValueType(_, _)
+RECURSIVE WasmRefType(_, _)
+RECURSIVE WasmListFrom(_, _, _, _, _)
+RECURSIVE WasmList(_, _, _)
+RECURSIVE WasmBodyType(_, _, _, _)
+RECURSIVE WasmSubType(_, _, _)
+RECURSIVE WasmGroupFrom(_, _, _, _, _)
+RECURSIVE WasmReadType(_)
+RECURSIVE WasmLimits(_, _, _, _)
+RECURSIVE WasmMemoryType(_, _)
+RECURSIVE WasmTableType(_, _)
+RECURSIVE WasmGlobalType(_, _)
+RECURSIVE WasmIndexIn(_, _)
+RECURSIVE WasmFuncType(_, _)
+RECURSIVE WasmTagType(_, _)
+RECURSIVE WasmDefine(_, _, _)
+RECURSIVE WasmReadImport(_)
+RECURSIVE WasmReadFunction(_)
+RECURSIVE WasmReadTable(_)
+RECURSIVE WasmReadMemory(_)
+RECURSIVE WasmReadTag(_)
+RECURSIVE WasmReadGlobal(_)
+RECURSIVE WasmReadExport(_)
+RECURSIVE WasmReadStart(_)
+RECURSIVE WasmConstantsFrom(_, _, _, _, _, _)
+RECURSIVE WasmReadElement(_)
+RECURSIVE WasmReadData(_)
+RECURSIVE WasmReadCount(_)
+RECURSIVE WasmLocalsFrom(_, _, _, _, _)
+RECURSIVE WasmReadCode(_)
+RECURSIVE WasmReadItem(_, _)
+RECURSIVE WasmReadItems(_, _, _)
+RECURSIVE WasmReadSection(_, _, _)
+RECURSIVE WasmReadSections(_, _)
+RECURSIVE WasmRead(_, _)
+RECURSIVE WasmWord(_, _)
+RECURSIVE WasmBool(_)
+RECURSIVE WasmNatOf(_)
+RECURSIVE WasmIntOf(_)
+RECURSIVE WasmUnsigned(_)
+RECURSIVE WasmAdd32(_, _)
+RECURSIVE WasmSub32(_, _)
+RECURSIVE WasmMul32(_, _)
+RECURSIVE WasmLess32(_, _)
+RECURSIVE WasmDivide32(_, _)
+RECURSIVE WasmRemainder32(_, _)
+RECURSIVE WasmDivideU32(_, _)
+RECURSIVE WasmRemainderU32(_, _)
+RECURSIVE WasmShiftLeft32(_, _)
+RECURSIVE WasmShiftRight32(_, _)
+RECURSIVE WasmShiftRightU32(_, _)
+RECURSIVE WasmBitwise32(_, _, _)
+RECURSIVE WasmRotateLeft32(_, _)
+RECURSIVE WasmTrailing32(_)
+RECURSIVE WasmOnes(_)
+RECURSIVE WasmExtend32(_, _)
+RECURSIVE WasmIsNegative64(_)
+RECURSIVE WasmSize64(_)
+RECURSIVE WasmSigned64(_, _)
+RECURSIVE WasmAdd64(_, _)
+RECURSIVE WasmSub64(_, _)
+RECURSIVE WasmMul64(_, _)
+RECURSIVE WasmLess64(_, _)
+RECURSIVE WasmDivide64(_, _)
+RECURSIVE WasmRemainder64(_, _)
+RECURSIVE WasmBitwise64(_, _, _)
+RECURSIVE WasmCount64(_)
+RECURSIVE WasmShiftLeft64(_, _)
+RECURSIVE WasmShiftRight64(_, _)
+RECURSIVE WasmRotateLeft64(_, _)
+RECURSIVE WasmTrailing64(_)
+RECURSIVE WasmOnes64(_)
+RECURSIVE WasmExtend64(_, _)
+RECURSIVE WasmLong(_)
+RECURSIVE WasmNum32(_)
+RECURSIVE WasmNum64(_)
+RECURSIVE WasmBits32(_)
+RECURSIVE WasmBits64(_)
+RECURSIVE WasmNearest(_)
+RECURSIVE WasmFloatUnary(_, _)
+RECURSIVE WasmFloatBinary(_, _, _)
+RECURSIVE WasmFloatRelation(_, _, _)
+RECURSIVE WasmAbs32(_)
+RECURSIVE WasmNegate32(_)
+RECURSIVE WasmAbs64(_)
+RECURSIVE WasmNegate64(_)
+RECURSIVE WasmWhole(_)
+RECURSIVE WasmFits(_, _, _)
+RECURSIVE WasmTruncate(_, _)
+RECURSIVE WasmSaturate(_, _, _)
+RECURSIVE WasmConvert32(_, _)
+RECURSIVE WasmConvert64(_, _)
+RECURSIVE WasmSize32(_)
+RECURSIVE WasmTrap32(_, _, _)
+RECURSIVE WasmTrap64(_, _, _)
+RECURSIVE WasmTrapBinary(_, _, _)
+RECURSIVE WasmTrapUnary(_, _)
+RECURSIVE WasmUnaryTypes(_)
+RECURSIVE WasmBinaryTypes(_)
+RECURSIVE WasmUnary(_, _)
+RECURSIVE WasmRelation32(_, _, _)
+RECURSIVE WasmRelation64(_, _, _)
+RECURSIVE WasmInteger32(_, _, _)
+RECURSIVE WasmInteger64(_, _, _)
+RECURSIVE WasmBinary(_, _, _)
+RECURSIVE WasmSaturated(_, _)
+RECURSIVE WasmFused(_, _, _, _)
+RECURSIVE WasmRefTo(_, _)
+RECURSIVE WasmStoreOf(_)
+RECURSIVE WasmKeep(_, _)
+RECURSIVE WasmMachine(_)
+RECURSIVE WasmBlockAt(_, _, _)
+RECURSIVE WasmLoad(_, _)
+RECURSIVE WasmLoadAll(_, _)
+RECURSIVE WasmPutBack(_, _, _, _)
+RECURSIVE WasmFlush(_)
+RECURSIVE WasmReload(_, _)
+RECURSIVE WasmTrap(_, _)
+RECURSIVE WasmPushFrame(_, _, _, _)
+RECURSIVE WasmPopFrame(_)
+RECURSIVE WasmLast(_, _)
+RECURSIVE WasmLess(_, _)
+RECURSIVE WasmNext(_, _, _)
+RECURSIVE WasmGive(_, _, _)
+RECURSIVE WasmReturn(_, _)
+RECURSIVE WasmJump(_, _, _)
+RECURSIVE WasmClause(_, _, _, _)
+RECURSIVE WasmHandler(_, _, _, _, _)
+RECURSIVE WasmRaise(_, _)
+RECURSIVE WasmAddException(_, _, _)
+RECURSIVE WasmCall(_, _, _, _)
+RECURSIVE WasmInvoke(_, _, _)
+RECURSIVE WasmEvaluate(_, _, _)
+RECURSIVE WasmIndexOf(_, _)
+RECURSIVE WasmSizeAs(_, _)
+RECURSIVE WasmIsWithin(_, _, _)
+RECURSIVE WasmPlace(_, _, _, _, _)
+RECURSIVE WasmWidth(_)
+RECURSIVE WasmLittle(_)
+RECURSIVE WasmOctets(_, _)
+RECURSIVE WasmFromOctets(_, _)
+RECURSIVE WasmToOctets(_, _)
+RECURSIVE WasmLoaded(_, _)
+RECURSIVE WasmStored(_, _)
+RECURSIVE WasmStepAccess(_, _, _)
+RECURSIVE WasmBuffer(_, _, _, _)
+RECURSIVE WasmGrow(_, _, _)
+RECURSIVE WasmFilled(_, _)
+RECURSIVE WasmGrowTable(_, _, _, _)
+RECURSIVE WasmStepMemory(_, _, _)
+RECURSIVE WasmStepTable(_, _, _)
+RECURSIVE WasmStepBulk(_, _, _)
+RECURSIVE WasmPacked(_, _)
+RECURSIVE WasmUnpackedAs(_, _, _)
+RECURSIVE WasmBlockOf(_)
+RECURSIVE WasmMakeArray(_, _, _, _)
+RECURSIVE WasmMakeStruct(_, _, _, _)
+RECURSIVE WasmMostItemsOf(_)
+RECURSIVE WasmDataItems(_, _, _, _)
+RECURSIVE WasmIsOf(_, _, _)
+RECURSIVE WasmIsNothing(_)
+RECURSIVE WasmNullTrap(_)
+RECURSIVE WasmStepMake(_, _, _)
+RECURSIVE WasmStepField(_, _, _)
+RECURSIVE WasmStepArray(_, _, _)
+RECURSIVE WasmStepCast(_, _, _)
+RECURSIVE WasmStepObject(_, _, _)
+RECURSIVE WasmStepCall(_, _, _)
+RECURSIVE WasmStepControl(_, _, _)
+RECURSIVE WasmStepReference(_, _, _)
+RECURSIVE WasmStepVariable(_, _, _)
+RECURSIVE WasmStepNumber(_, _)
+RECURSIVE WasmStep(_)
+RECURSIVE WasmRun(_)
+RECURSIVE WasmRef(_, _)
+RECURSIVE WasmIsRef(_)
+RECURSIVE WasmHeap(_)
+RECURSIVE WasmIsNullable(_)
+RECURSIVE WasmTypeRef(_, _)
+RECURSIVE WasmSuperHeaps(_)
+RECURSIVE WasmHeapSub(_, _, _)
+RECURSIVE WasmSub(_, _, _)
+RECURSIVE WasmSubAll(_, _, _)
+RECURSIVE WasmFieldSub(_, _, _)
+RECURSIVE WasmRowSub(_, _, _)
+RECURSIVE WasmUnpacked(_)
+RECURSIVE WasmHasDefault(_)
+RECURSIVE WasmDefault(_)
+RECURSIVE WasmFuncRow(_, _)
+RECURSIVE WasmRowKey(_, _)
+RECURSIVE WasmChained(_, _)
+RECURSIVE WasmAddGroup(_, _)
+RECURSIVE WasmLimitsSub(_, _)
+RECURSIVE WasmExternSub(_, _, _, _)
+RECURSIVE WasmLanes(_, _, _)
+RECURSIVE WasmLaneOctets(_, _)
+RECURSIVE WasmVector(_, _)
+RECURSIVE WasmHalf(_, _)
+RECURSIVE WasmRelationOf(_)
+RECURSIVE WasmRelate(_, _, _)
+RECURSIVE WasmBits(_, _, _)
+RECURSIVE WasmFlip(_)
+RECURSIVE WasmSelect(_, _, _)
+RECURSIVE WasmClamp(_, _, _)
+RECURSIVE WasmFloatUnaryOf(_)
+RECURSIVE WasmAbs(_)
+RECURSIVE WasmCount(_)
+RECURSIVE WasmVectorUnary(_, _)
+RECURSIVE WasmNarrowBinary(_, _, _, _)
+RECURSIVE WasmWideBinaryOf(_)
+RECURSIVE WasmVectorBinary(_, _, _)
+RECURSIVE WasmVectorShift(_, _, _)
+RECURSIVE WasmVectorTernary(_, _, _, _)
+RECURSIVE WasmVectorTest(_, _)
+RECURSIVE WasmWithLane(_, _, _, _)
+RECURSIVE WasmLaneAt(_, _, _)
+RECURSIVE WasmVectorLoaded(_, _, _, _)
+RECURSIVE WasmStepVectorAccess(_, _, _)
+RECURSIVE WasmStepLane(_, _, _)
+RECURSIVE WasmStepVector(_, _, _)
 
 DomInterfaces ==
-  << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "AbortController", units |-> N("AbortController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "EventTarget", units |-> N("EventTarget"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AbortSignal", units |-> N("AbortSignal"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Sensor", units |-> N("Sensor"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OrientationSensor", units |-> N("OrientationSensor"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AbsoluteOrientationSensor", units |-> N("AbsoluteOrientationSensor"), parent |-> "OrientationSensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AbstractRange", units |-> N("AbstractRange"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Accelerometer", units |-> N("Accelerometer"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AmbientLightSensor", units |-> N("AmbientLightSensor"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioNode", units |-> N("AudioNode"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AnalyserNode", units |-> N("AnalyserNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Animation", units |-> N("Animation"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AnimationEffect", units |-> N("AnimationEffect"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Event", units |-> N("Event"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AnimationEvent", units |-> N("AnimationEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AnimationNodeList", units |-> N("AnimationNodeList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AnimationPlaybackEvent", units |-> N("AnimationPlaybackEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AnimationTimeline", units |-> N("AnimationTimeline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AnimationTrigger", units |-> N("AnimationTrigger"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Node", units |-> N("Node"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Attr", units |-> N("Attr"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Attribution", units |-> N("Attribution"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AttributionAggregationServices", units |-> N("AttributionAggregationServices"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioBuffer", units |-> N("AudioBuffer"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioScheduledSourceNode", units |-> N("AudioScheduledSourceNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioBufferSourceNode", units |-> N("AudioBufferSourceNode"), parent |-> "AudioScheduledSourceNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BaseAudioContext", units |-> N("BaseAudioContext"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioContext", units |-> N("AudioContext"), parent |-> "BaseAudioContext", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioData", units |-> N("AudioData"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioDecoder", units |-> N("AudioDecoder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioDestinationNode", units |-> N("AudioDestinationNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioEncoder", units |-> N("AudioEncoder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioListener", units |-> N("AudioListener"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioParam", units |-> N("AudioParam"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioParamMap", units |-> N("AudioParamMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioPlaybackStats", units |-> N("AudioPlaybackStats"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioProcessingEvent", units |-> N("AudioProcessingEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioSession", units |-> N("AudioSession"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioSinkInfo", units |-> N("AudioSinkInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioTrack", units |-> N("AudioTrack"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioTrackList", units |-> N("AudioTrackList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Worklet", units |-> N("Worklet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioWorklet", units |-> N("AudioWorklet"), parent |-> "Worklet", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AudioWorkletNode", units |-> N("AudioWorkletNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AuthenticatorResponse", units |-> N("AuthenticatorResponse"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AuthenticatorAssertionResponse", units |-> N("AuthenticatorAssertionResponse"), parent |-> "AuthenticatorResponse", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AuthenticatorAttestationResponse", units |-> N("AuthenticatorAttestationResponse"), parent |-> "AuthenticatorResponse", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "AutofillEvent", units |-> N("AutofillEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BackgroundFetchManager", units |-> N("BackgroundFetchManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BackgroundFetchRecord", units |-> N("BackgroundFetchRecord"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BackgroundFetchRegistration", units |-> N("BackgroundFetchRegistration"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BarProp", units |-> N("BarProp"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BarcodeDetector", units |-> N("BarcodeDetector"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Baseline", units |-> N("Baseline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BatteryManager", units |-> N("BatteryManager"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BeforeInstallPromptEvent", units |-> N("BeforeInstallPromptEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BeforeUnloadEvent", units |-> N("BeforeUnloadEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BiquadFilterNode", units |-> N("BiquadFilterNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Blob", units |-> N("Blob"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BlobEvent", units |-> N("BlobEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Bluetooth", units |-> N("Bluetooth"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothAdvertisingEvent", units |-> N("BluetoothAdvertisingEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothCharacteristicProperties", units |-> N("BluetoothCharacteristicProperties"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothDataFilter", units |-> N("BluetoothDataFilter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothDevice", units |-> N("BluetoothDevice"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothLEScan", units |-> N("BluetoothLEScan"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothLEScanFilter", units |-> N("BluetoothLEScanFilter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PermissionStatus", units |-> N("PermissionStatus"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothLEScanPermissionResult", units |-> N("BluetoothLEScanPermissionResult"), parent |-> "PermissionStatus", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothManufacturerDataFilter", units |-> N("BluetoothManufacturerDataFilter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothManufacturerDataMap", units |-> N("BluetoothManufacturerDataMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothPermissionResult", units |-> N("BluetoothPermissionResult"), parent |-> "PermissionStatus", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothRemoteGATTCharacteristic", units |-> N("BluetoothRemoteGATTCharacteristic"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothRemoteGATTDescriptor", units |-> N("BluetoothRemoteGATTDescriptor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothRemoteGATTServer", units |-> N("BluetoothRemoteGATTServer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothRemoteGATTService", units |-> N("BluetoothRemoteGATTService"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothServiceDataFilter", units |-> N("BluetoothServiceDataFilter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothServiceDataMap", units |-> N("BluetoothServiceDataMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BluetoothUUID", units |-> N("BluetoothUUID"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BroadcastChannel", units |-> N("BroadcastChannel"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamTrack", units |-> N("MediaStreamTrack"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BrowserCaptureMediaStreamTrack", units |-> N("BrowserCaptureMediaStreamTrack"), parent |-> "MediaStreamTrack", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "BufferedChangeEvent", units |-> N("BufferedChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ByteLengthQueuingStrategy", units |-> N("ByteLengthQueuingStrategy"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CharacterData", units |-> N("CharacterData"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Text", units |-> N("Text"), parent |-> "CharacterData", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CDATASection", units |-> N("CDATASection"), parent |-> "Text", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSS", units |-> N("CSS"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSAnimation", units |-> N("CSSAnimation"), parent |-> "Animation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSRule", units |-> N("CSSRule"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSGroupingRule", units |-> N("CSSGroupingRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSApplyBlockRule", units |-> N("CSSApplyBlockRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSApplyStatementRule", units |-> N("CSSApplyStatementRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSStyleValue", units |-> N("CSSStyleValue"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSColorValue", units |-> N("CSSColorValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSColor", units |-> N("CSSColor"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSColorProfileRule", units |-> N("CSSColorProfileRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSConditionRule", units |-> N("CSSConditionRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSContainerRule", units |-> N("CSSContainerRule"), parent |-> "CSSConditionRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSContentsBlockRule", units |-> N("CSSContentsBlockRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSContentsStatementRule", units |-> N("CSSContentsStatementRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSCounterStyleRule", units |-> N("CSSCounterStyleRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSCustomMediaRule", units |-> N("CSSCustomMediaRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSStyleDeclaration", units |-> N("CSSStyleDeclaration"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSFontFaceDescriptors", units |-> N("CSSFontFaceDescriptors"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSFontFaceRule", units |-> N("CSSFontFaceRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSFontFeatureValuesMap", units |-> N("CSSFontFeatureValuesMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSFontFeatureValuesRule", units |-> N("CSSFontFeatureValuesRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSFontPaletteValuesRule", units |-> N("CSSFontPaletteValuesRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSFunctionDeclarations", units |-> N("CSSFunctionDeclarations"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSFunctionDescriptors", units |-> N("CSSFunctionDescriptors"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSFunctionRule", units |-> N("CSSFunctionRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSHSL", units |-> N("CSSHSL"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSHWB", units |-> N("CSSHWB"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSImageValue", units |-> N("CSSImageValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSImportRule", units |-> N("CSSImportRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSKeyframeRule", units |-> N("CSSKeyframeRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSKeyframesRule", units |-> N("CSSKeyframesRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSKeywordValue", units |-> N("CSSKeywordValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSLCH", units |-> N("CSSLCH"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSLab", units |-> N("CSSLab"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSLayerBlockRule", units |-> N("CSSLayerBlockRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSLayerStatementRule", units |-> N("CSSLayerStatementRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMarginRule", units |-> N("CSSMarginRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSNumericValue", units |-> N("CSSNumericValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMathValue", units |-> N("CSSMathValue"), parent |-> "CSSNumericValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMathClamp", units |-> N("CSSMathClamp"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMathInvert", units |-> N("CSSMathInvert"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMathMax", units |-> N("CSSMathMax"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMathMin", units |-> N("CSSMathMin"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMathNegate", units |-> N("CSSMathNegate"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMathProduct", units |-> N("CSSMathProduct"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMathSum", units |-> N("CSSMathSum"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSTransformComponent", units |-> N("CSSTransformComponent"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMatrixComponent", units |-> N("CSSMatrixComponent"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMediaRule", units |-> N("CSSMediaRule"), parent |-> "CSSConditionRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSMixinRule", units |-> N("CSSMixinRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSNamespaceRule", units |-> N("CSSNamespaceRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSNestedDeclarations", units |-> N("CSSNestedDeclarations"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSNumericArray", units |-> N("CSSNumericArray"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSOKLCH", units |-> N("CSSOKLCH"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSOKLab", units |-> N("CSSOKLab"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSPageDescriptors", units |-> N("CSSPageDescriptors"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSPageRule", units |-> N("CSSPageRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSParserRule", units |-> N("CSSParserRule"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSParserAtRule", units |-> N("CSSParserAtRule"), parent |-> "CSSParserRule", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSParserValue", units |-> N("CSSParserValue"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSParserBlock", units |-> N("CSSParserBlock"), parent |-> "CSSParserValue", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSParserDeclaration", units |-> N("CSSParserDeclaration"), parent |-> "CSSParserRule", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSParserFunction", units |-> N("CSSParserFunction"), parent |-> "CSSParserValue", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSParserQualifiedRule", units |-> N("CSSParserQualifiedRule"), parent |-> "CSSParserRule", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSPerspective", units |-> N("CSSPerspective"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSPositionTryDescriptors", units |-> N("CSSPositionTryDescriptors"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSPositionTryRule", units |-> N("CSSPositionTryRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSPropertyRule", units |-> N("CSSPropertyRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSPseudoElement", units |-> N("CSSPseudoElement"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSRGB", units |-> N("CSSRGB"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSRotate", units |-> N("CSSRotate"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSRuleList", units |-> N("CSSRuleList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSScale", units |-> N("CSSScale"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSScopeRule", units |-> N("CSSScopeRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSSkew", units |-> N("CSSSkew"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSSkewX", units |-> N("CSSSkewX"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSSkewY", units |-> N("CSSSkewY"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSStartingStyleRule", units |-> N("CSSStartingStyleRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSStyleProperties", units |-> N("CSSStyleProperties"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSStyleRule", units |-> N("CSSStyleRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StyleSheet", units |-> N("StyleSheet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSStyleSheet", units |-> N("CSSStyleSheet"), parent |-> "StyleSheet", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSSupportsConditionRule", units |-> N("CSSSupportsConditionRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSSupportsRule", units |-> N("CSSSupportsRule"), parent |-> "CSSConditionRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSTransformValue", units |-> N("CSSTransformValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSTransition", units |-> N("CSSTransition"), parent |-> "Animation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSTranslate", units |-> N("CSSTranslate"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSUnitValue", units |-> N("CSSUnitValue"), parent |-> "CSSNumericValue", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSUnparsedValue", units |-> N("CSSUnparsedValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSVariableReferenceValue", units |-> N("CSSVariableReferenceValue"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CSSViewTransitionRule", units |-> N("CSSViewTransitionRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Cache", units |-> N("Cache"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CacheStorage", units |-> N("CacheStorage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CanvasCaptureMediaStreamTrack", units |-> N("CanvasCaptureMediaStreamTrack"), parent |-> "MediaStreamTrack", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CanvasGradient", units |-> N("CanvasGradient"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CanvasPattern", units |-> N("CanvasPattern"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CanvasRenderingContext2D", units |-> N("CanvasRenderingContext2D"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CaptureActionEvent", units |-> N("CaptureActionEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CaptureController", units |-> N("CaptureController"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CapturedMouseEvent", units |-> N("CapturedMouseEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CaretPosition", units |-> N("CaretPosition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ChannelMergerNode", units |-> N("ChannelMergerNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ChannelSplitterNode", units |-> N("ChannelSplitterNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ChapterInformation", units |-> N("ChapterInformation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CharacterBoundsUpdateEvent", units |-> N("CharacterBoundsUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Clipboard", units |-> N("Clipboard"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ClipboardChangeEvent", units |-> N("ClipboardChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ClipboardEvent", units |-> N("ClipboardEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ClipboardItem", units |-> N("ClipboardItem"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CloseEvent", units |-> N("CloseEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CloseWatcher", units |-> N("CloseWatcher"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CommandEvent", units |-> N("CommandEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Comment", units |-> N("Comment"), parent |-> "CharacterData", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "UIEvent", units |-> N("UIEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CompositionEvent", units |-> N("CompositionEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CompressionStream", units |-> N("CompressionStream"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ConstantSourceNode", units |-> N("ConstantSourceNode"), parent |-> "AudioScheduledSourceNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ContactAddress", units |-> N("ContactAddress"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ContactsManager", units |-> N("ContactsManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ContainerQueryList", units |-> N("ContainerQueryList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ContentIndex", units |-> N("ContentIndex"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ContentVisibilityAutoStateChangeEvent", units |-> N("ContentVisibilityAutoStateChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceEntry", units |-> N("PerformanceEntry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ContentfulPaint", units |-> N("ContentfulPaint"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ConvolverNode", units |-> N("ConvolverNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CookieChangeEvent", units |-> N("CookieChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CookieStore", units |-> N("CookieStore"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CookieStoreManager", units |-> N("CookieStoreManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CountQueuingStrategy", units |-> N("CountQueuingStrategy"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CrashReportContext", units |-> N("CrashReportContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CreateMonitor", units |-> N("CreateMonitor"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Credential", units |-> N("Credential"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CredentialsContainer", units |-> N("CredentialsContainer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CropTarget", units |-> N("CropTarget"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CrossOriginStorageManager", units |-> N("CrossOriginStorageManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Crypto", units |-> N("Crypto"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CryptoKey", units |-> N("CryptoKey"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CustomElementRegistry", units |-> N("CustomElementRegistry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CustomEvent", units |-> N("CustomEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "CustomStateSet", units |-> N("CustomStateSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMException", units |-> N("DOMException"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMImplementation", units |-> N("DOMImplementation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMMatrixReadOnly", units |-> N("DOMMatrixReadOnly"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMMatrix", units |-> N("DOMMatrix"), parent |-> "DOMMatrixReadOnly", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("SVGMatrix"), N("WebKitCSSMatrix")>>],
-     [name |-> "DOMParser", units |-> N("DOMParser"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMPointReadOnly", units |-> N("DOMPointReadOnly"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMPoint", units |-> N("DOMPoint"), parent |-> "DOMPointReadOnly", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("SVGPoint")>>],
-     [name |-> "DOMQuad", units |-> N("DOMQuad"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMRectReadOnly", units |-> N("DOMRectReadOnly"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMRect", units |-> N("DOMRect"), parent |-> "DOMRectReadOnly", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("SVGRect")>>],
-     [name |-> "DOMRectList", units |-> N("DOMRectList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMStringList", units |-> N("DOMStringList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMStringMap", units |-> N("DOMStringMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DOMTokenList", units |-> N("DOMTokenList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextTrackCue", units |-> N("TextTrackCue"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DataCue", units |-> N("DataCue"), parent |-> "TextTrackCue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DataTransfer", units |-> N("DataTransfer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DataTransferItem", units |-> N("DataTransferItem"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DataTransferItemList", units |-> N("DataTransferItemList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DecompressionStream", units |-> N("DecompressionStream"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DelayNode", units |-> N("DelayNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DelegatedInkTrailPresenter", units |-> N("DelegatedInkTrailPresenter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DeviceChangeEvent", units |-> N("DeviceChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DeviceMotionEvent", units |-> N("DeviceMotionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DeviceMotionEventAcceleration", units |-> N("DeviceMotionEventAcceleration"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DeviceMotionEventRotationRate", units |-> N("DeviceMotionEventRotationRate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DeviceOrientationEvent", units |-> N("DeviceOrientationEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DevicePosture", units |-> N("DevicePosture"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DigitalCredential", units |-> N("DigitalCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DigitalGoodsService", units |-> N("DigitalGoodsService"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Document", units |-> N("Document"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("HTMLDocument")>>],
-     [name |-> "DocumentFragment", units |-> N("DocumentFragment"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DocumentPictureInPicture", units |-> N("DocumentPictureInPicture"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DocumentPictureInPictureEvent", units |-> N("DocumentPictureInPictureEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DocumentTimeline", units |-> N("DocumentTimeline"), parent |-> "AnimationTimeline", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DocumentType", units |-> N("DocumentType"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MouseEvent", units |-> N("MouseEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DragEvent", units |-> N("DragEvent"), parent |-> "MouseEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "DynamicsCompressorNode", units |-> N("DynamicsCompressorNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "EXT_blend_minmax", units |-> N("EXT_blend_minmax"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_clip_control", units |-> N("EXT_clip_control"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_color_buffer_float", units |-> N("EXT_color_buffer_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_color_buffer_half_float", units |-> N("EXT_color_buffer_half_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_conservative_depth", units |-> N("EXT_conservative_depth"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_depth_clamp", units |-> N("EXT_depth_clamp"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_disjoint_timer_query", units |-> N("EXT_disjoint_timer_query"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_disjoint_timer_query_webgl2", units |-> N("EXT_disjoint_timer_query_webgl2"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_float_blend", units |-> N("EXT_float_blend"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_frag_depth", units |-> N("EXT_frag_depth"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_polygon_offset_clamp", units |-> N("EXT_polygon_offset_clamp"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_render_snorm", units |-> N("EXT_render_snorm"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_sRGB", units |-> N("EXT_sRGB"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_shader_texture_lod", units |-> N("EXT_shader_texture_lod"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_texture_compression_bptc", units |-> N("EXT_texture_compression_bptc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_texture_compression_rgtc", units |-> N("EXT_texture_compression_rgtc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_texture_filter_anisotropic", units |-> N("EXT_texture_filter_anisotropic"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_texture_mirror_clamp_to_edge", units |-> N("EXT_texture_mirror_clamp_to_edge"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EXT_texture_norm16", units |-> N("EXT_texture_norm16"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "EditContext", units |-> N("EditContext"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Element", units |-> N("Element"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ElementInternals", units |-> N("ElementInternals"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "EncodedAudioChunk", units |-> N("EncodedAudioChunk"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "EncodedVideoChunk", units |-> N("EncodedVideoChunk"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ErrorEvent", units |-> N("ErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "EventCounts", units |-> N("EventCounts"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "EventSource", units |-> N("EventSource"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Exception", units |-> N("Exception"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "External", units |-> N("External"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "EyeDropper", units |-> N("EyeDropper"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FaceDetector", units |-> N("FaceDetector"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FederatedCredential", units |-> N("FederatedCredential"), parent |-> "Credential", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Fence", units |-> N("Fence"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FencedFrameConfig", units |-> N("FencedFrameConfig"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FetchLaterResult", units |-> N("FetchLaterResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "File", units |-> N("File"), parent |-> "Blob", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileList", units |-> N("FileList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileReader", units |-> N("FileReader"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystem", units |-> N("FileSystem"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemEntry", units |-> N("FileSystemEntry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemDirectoryEntry", units |-> N("FileSystemDirectoryEntry"), parent |-> "FileSystemEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemHandle", units |-> N("FileSystemHandle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemDirectoryHandle", units |-> N("FileSystemDirectoryHandle"), parent |-> "FileSystemHandle", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemDirectoryReader", units |-> N("FileSystemDirectoryReader"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemFileEntry", units |-> N("FileSystemFileEntry"), parent |-> "FileSystemEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemFileHandle", units |-> N("FileSystemFileHandle"), parent |-> "FileSystemHandle", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WritableStream", units |-> N("WritableStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FileSystemWritableFileStream", units |-> N("FileSystemWritableFileStream"), parent |-> "WritableStream", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FocusEvent", units |-> N("FocusEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Font", units |-> N("Font"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontData", units |-> N("FontData"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontFace", units |-> N("FontFace"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontFaceFeatures", units |-> N("FontFaceFeatures"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontFacePalette", units |-> N("FontFacePalette"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontFacePalettes", units |-> N("FontFacePalettes"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontFaceSet", units |-> N("FontFaceSet"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontFaceSetLoadEvent", units |-> N("FontFaceSetLoadEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontFaceVariationAxis", units |-> N("FontFaceVariationAxis"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontFaceVariations", units |-> N("FontFaceVariations"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FontMetrics", units |-> N("FontMetrics"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FormData", units |-> N("FormData"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FormDataEvent", units |-> N("FormDataEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "FragmentDirective", units |-> N("FragmentDirective"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPU", units |-> N("GPU"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUAdapter", units |-> N("GPUAdapter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUAdapterInfo", units |-> N("GPUAdapterInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUBindGroup", units |-> N("GPUBindGroup"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUBindGroupLayout", units |-> N("GPUBindGroupLayout"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUBuffer", units |-> N("GPUBuffer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUBufferUsage", units |-> N("GPUBufferUsage"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUCanvasContext", units |-> N("GPUCanvasContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUColorWrite", units |-> N("GPUColorWrite"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUCommandBuffer", units |-> N("GPUCommandBuffer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUCommandEncoder", units |-> N("GPUCommandEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUCompilationInfo", units |-> N("GPUCompilationInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUCompilationMessage", units |-> N("GPUCompilationMessage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUComputePassEncoder", units |-> N("GPUComputePassEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUComputePipeline", units |-> N("GPUComputePipeline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUDevice", units |-> N("GPUDevice"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUDeviceLostInfo", units |-> N("GPUDeviceLostInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUError", units |-> N("GPUError"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUExternalTexture", units |-> N("GPUExternalTexture"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUInternalError", units |-> N("GPUInternalError"), parent |-> "GPUError", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUMapMode", units |-> N("GPUMapMode"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUOutOfMemoryError", units |-> N("GPUOutOfMemoryError"), parent |-> "GPUError", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUPipelineError", units |-> N("GPUPipelineError"), parent |-> "DOMException", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUPipelineLayout", units |-> N("GPUPipelineLayout"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUQuerySet", units |-> N("GPUQuerySet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUQueue", units |-> N("GPUQueue"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPURenderBundle", units |-> N("GPURenderBundle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPURenderBundleEncoder", units |-> N("GPURenderBundleEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPURenderPassEncoder", units |-> N("GPURenderPassEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPURenderPipeline", units |-> N("GPURenderPipeline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUSampler", units |-> N("GPUSampler"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUShaderModule", units |-> N("GPUShaderModule"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUShaderStage", units |-> N("GPUShaderStage"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUSupportedFeatures", units |-> N("GPUSupportedFeatures"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUSupportedLimits", units |-> N("GPUSupportedLimits"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUTexture", units |-> N("GPUTexture"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUTextureUsage", units |-> N("GPUTextureUsage"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUTextureView", units |-> N("GPUTextureView"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUUncapturedErrorEvent", units |-> N("GPUUncapturedErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GPUValidationError", units |-> N("GPUValidationError"), parent |-> "GPUError", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GainNode", units |-> N("GainNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Gamepad", units |-> N("Gamepad"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GamepadButton", units |-> N("GamepadButton"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GamepadEvent", units |-> N("GamepadEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GamepadHapticActuator", units |-> N("GamepadHapticActuator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Geolocation", units |-> N("Geolocation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GeolocationCoordinates", units |-> N("GeolocationCoordinates"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GeolocationPosition", units |-> N("GeolocationPosition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GeolocationPositionError", units |-> N("GeolocationPositionError"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Global", units |-> N("Global"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "GravitySensor", units |-> N("GravitySensor"), parent |-> "Accelerometer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "GroupEffect", units |-> N("GroupEffect"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Gyroscope", units |-> N("Gyroscope"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HID", units |-> N("HID"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HIDConnectionEvent", units |-> N("HIDConnectionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HIDDevice", units |-> N("HIDDevice"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HIDInputReportEvent", units |-> N("HIDInputReportEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLAllCollection", units |-> N("HTMLAllCollection"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLElement", units |-> N("HTMLElement"), parent |-> "Element", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLAnchorElement", units |-> N("HTMLAnchorElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLAreaElement", units |-> N("HTMLAreaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLMediaElement", units |-> N("HTMLMediaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLAudioElement", units |-> N("HTMLAudioElement"), parent |-> "HTMLMediaElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLBRElement", units |-> N("HTMLBRElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLBaseElement", units |-> N("HTMLBaseElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLBodyElement", units |-> N("HTMLBodyElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLButtonElement", units |-> N("HTMLButtonElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLCameraElement", units |-> N("HTMLCameraElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLCanvasElement", units |-> N("HTMLCanvasElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLCollection", units |-> N("HTMLCollection"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLDListElement", units |-> N("HTMLDListElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLDataElement", units |-> N("HTMLDataElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLDataListElement", units |-> N("HTMLDataListElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLDetailsElement", units |-> N("HTMLDetailsElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLDialogElement", units |-> N("HTMLDialogElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLDirectoryElement", units |-> N("HTMLDirectoryElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLDivElement", units |-> N("HTMLDivElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLEmbedElement", units |-> N("HTMLEmbedElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLFencedFrameElement", units |-> N("HTMLFencedFrameElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLFieldSetElement", units |-> N("HTMLFieldSetElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLFontElement", units |-> N("HTMLFontElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLFormControlsCollection", units |-> N("HTMLFormControlsCollection"), parent |-> "HTMLCollection", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLFormElement", units |-> N("HTMLFormElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLFrameElement", units |-> N("HTMLFrameElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLFrameSetElement", units |-> N("HTMLFrameSetElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLGeolocationElement", units |-> N("HTMLGeolocationElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLHRElement", units |-> N("HTMLHRElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLHeadElement", units |-> N("HTMLHeadElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLHeadingElement", units |-> N("HTMLHeadingElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLHtmlElement", units |-> N("HTMLHtmlElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLIFrameElement", units |-> N("HTMLIFrameElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLImageElement", units |-> N("HTMLImageElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLInputElement", units |-> N("HTMLInputElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLInstallElement", units |-> N("HTMLInstallElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLLIElement", units |-> N("HTMLLIElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLLabelElement", units |-> N("HTMLLabelElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLLegendElement", units |-> N("HTMLLegendElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLLinkElement", units |-> N("HTMLLinkElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLMapElement", units |-> N("HTMLMapElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLMarqueeElement", units |-> N("HTMLMarqueeElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLMenuElement", units |-> N("HTMLMenuElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLMetaElement", units |-> N("HTMLMetaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLMeterElement", units |-> N("HTMLMeterElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLMicrophoneElement", units |-> N("HTMLMicrophoneElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLModElement", units |-> N("HTMLModElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLModelElement", units |-> N("HTMLModelElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLOListElement", units |-> N("HTMLOListElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLObjectElement", units |-> N("HTMLObjectElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLOptGroupElement", units |-> N("HTMLOptGroupElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLOptionElement", units |-> N("HTMLOptionElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLOptionsCollection", units |-> N("HTMLOptionsCollection"), parent |-> "HTMLCollection", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLOutputElement", units |-> N("HTMLOutputElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLParagraphElement", units |-> N("HTMLParagraphElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLParamElement", units |-> N("HTMLParamElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLPictureElement", units |-> N("HTMLPictureElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLPortalElement", units |-> N("HTMLPortalElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLPreElement", units |-> N("HTMLPreElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLProgressElement", units |-> N("HTMLProgressElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLQuoteElement", units |-> N("HTMLQuoteElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLScriptElement", units |-> N("HTMLScriptElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLSelectElement", units |-> N("HTMLSelectElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLSelectedContentElement", units |-> N("HTMLSelectedContentElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLSlotElement", units |-> N("HTMLSlotElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLSourceElement", units |-> N("HTMLSourceElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLSpanElement", units |-> N("HTMLSpanElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLStyleElement", units |-> N("HTMLStyleElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTableCaptionElement", units |-> N("HTMLTableCaptionElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTableCellElement", units |-> N("HTMLTableCellElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTableColElement", units |-> N("HTMLTableColElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTableElement", units |-> N("HTMLTableElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTableRowElement", units |-> N("HTMLTableRowElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTableSectionElement", units |-> N("HTMLTableSectionElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTemplateElement", units |-> N("HTMLTemplateElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTextAreaElement", units |-> N("HTMLTextAreaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTimeElement", units |-> N("HTMLTimeElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTitleElement", units |-> N("HTMLTitleElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLTrackElement", units |-> N("HTMLTrackElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLUListElement", units |-> N("HTMLUListElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLUnknownElement", units |-> N("HTMLUnknownElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLUserMediaElement", units |-> N("HTMLUserMediaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HTMLVideoElement", units |-> N("HTMLVideoElement"), parent |-> "HTMLMediaElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HandwritingDrawing", units |-> N("HandwritingDrawing"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HandwritingRecognizer", units |-> N("HandwritingRecognizer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HandwritingStroke", units |-> N("HandwritingStroke"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HashChangeEvent", units |-> N("HashChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Headers", units |-> N("Headers"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Highlight", units |-> N("Highlight"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "HighlightRegistry", units |-> N("HighlightRegistry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "History", units |-> N("History"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBCursor", units |-> N("IDBCursor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBCursorWithValue", units |-> N("IDBCursorWithValue"), parent |-> "IDBCursor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBDatabase", units |-> N("IDBDatabase"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBFactory", units |-> N("IDBFactory"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBIndex", units |-> N("IDBIndex"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBKeyRange", units |-> N("IDBKeyRange"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBObjectStore", units |-> N("IDBObjectStore"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBRequest", units |-> N("IDBRequest"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBOpenDBRequest", units |-> N("IDBOpenDBRequest"), parent |-> "IDBRequest", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBRecord", units |-> N("IDBRecord"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBTransaction", units |-> N("IDBTransaction"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IDBVersionChangeEvent", units |-> N("IDBVersionChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IIRFilterNode", units |-> N("IIRFilterNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IdentityCredential", units |-> N("IdentityCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IdentityCredentialError", units |-> N("IdentityCredentialError"), parent |-> "DOMException", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IdentityProvider", units |-> N("IdentityProvider"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IdleDeadline", units |-> N("IdleDeadline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IdleDetector", units |-> N("IdleDetector"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ImageBitmap", units |-> N("ImageBitmap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ImageBitmapRenderingContext", units |-> N("ImageBitmapRenderingContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ImageCapture", units |-> N("ImageCapture"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ImageData", units |-> N("ImageData"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ImageDecoder", units |-> N("ImageDecoder"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ImageTrack", units |-> N("ImageTrack"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ImageTrackList", units |-> N("ImageTrackList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Ink", units |-> N("Ink"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "InputDeviceCapabilities", units |-> N("InputDeviceCapabilities"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaDeviceInfo", units |-> N("MediaDeviceInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "InputDeviceInfo", units |-> N("InputDeviceInfo"), parent |-> "MediaDeviceInfo", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "InputEvent", units |-> N("InputEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "InstallResultEvent", units |-> N("InstallResultEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Instance", units |-> N("Instance"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "InteractionContentfulPaint", units |-> N("InteractionContentfulPaint"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IntersectionObserver", units |-> N("IntersectionObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "IntersectionObserverEntry", units |-> N("IntersectionObserverEntry"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "KHR_parallel_shader_compile", units |-> N("KHR_parallel_shader_compile"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "Keyboard", units |-> N("Keyboard"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "KeyboardEvent", units |-> N("KeyboardEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "KeyboardLayoutMap", units |-> N("KeyboardLayoutMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "KeyframeEffect", units |-> N("KeyframeEffect"), parent |-> "AnimationEffect", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LanguageDetector", units |-> N("LanguageDetector"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LanguageModel", units |-> N("LanguageModel"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LanguageModelParams", units |-> N("LanguageModelParams"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LanguageModelToolCall", units |-> N("LanguageModelToolCall"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LanguageModelToolError", units |-> N("LanguageModelToolError"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LanguageModelToolSuccess", units |-> N("LanguageModelToolSuccess"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LargestContentfulPaint", units |-> N("LargestContentfulPaint"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LaunchParams", units |-> N("LaunchParams"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LaunchQueue", units |-> N("LaunchQueue"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LayoutShift", units |-> N("LayoutShift"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LayoutShiftAttribution", units |-> N("LayoutShiftAttribution"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LinearAccelerationSensor", units |-> N("LinearAccelerationSensor"), parent |-> "Accelerometer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Location", units |-> N("Location"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Lock", units |-> N("Lock"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "LockManager", units |-> N("LockManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MIDIAccess", units |-> N("MIDIAccess"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MIDIConnectionEvent", units |-> N("MIDIConnectionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MIDIPort", units |-> N("MIDIPort"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MIDIInput", units |-> N("MIDIInput"), parent |-> "MIDIPort", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MIDIInputMap", units |-> N("MIDIInputMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MIDIMessageEvent", units |-> N("MIDIMessageEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MIDIOutput", units |-> N("MIDIOutput"), parent |-> "MIDIPort", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MIDIOutputMap", units |-> N("MIDIOutputMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ML", units |-> N("ML"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MLContext", units |-> N("MLContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MLGraph", units |-> N("MLGraph"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MLGraphBuilder", units |-> N("MLGraphBuilder"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MLOperand", units |-> N("MLOperand"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MLTensor", units |-> N("MLTensor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Magnetometer", units |-> N("Magnetometer"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaSource", units |-> N("MediaSource"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ManagedMediaSource", units |-> N("ManagedMediaSource"), parent |-> "MediaSource", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SourceBuffer", units |-> N("SourceBuffer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ManagedSourceBuffer", units |-> N("ManagedSourceBuffer"), parent |-> "SourceBuffer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MathMLElement", units |-> N("MathMLElement"), parent |-> "Element", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MathMLAnchorElement", units |-> N("MathMLAnchorElement"), parent |-> "MathMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaCapabilities", units |-> N("MediaCapabilities"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaDevices", units |-> N("MediaDevices"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaElementAudioSourceNode", units |-> N("MediaElementAudioSourceNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaEncryptedEvent", units |-> N("MediaEncryptedEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaError", units |-> N("MediaError"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaKeyMessageEvent", units |-> N("MediaKeyMessageEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaKeySession", units |-> N("MediaKeySession"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaKeyStatusMap", units |-> N("MediaKeyStatusMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaKeySystemAccess", units |-> N("MediaKeySystemAccess"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaKeys", units |-> N("MediaKeys"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaList", units |-> N("MediaList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaMetadata", units |-> N("MediaMetadata"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaQueryList", units |-> N("MediaQueryList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaQueryListEvent", units |-> N("MediaQueryListEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaRecorder", units |-> N("MediaRecorder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaSession", units |-> N("MediaSession"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaSourceHandle", units |-> N("MediaSourceHandle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStream", units |-> N("MediaStream"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamAudioDestinationNode", units |-> N("MediaStreamAudioDestinationNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamAudioSourceNode", units |-> N("MediaStreamAudioSourceNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamTrackAudioSourceNode", units |-> N("MediaStreamTrackAudioSourceNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamTrackAudioStats", units |-> N("MediaStreamTrackAudioStats"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamTrackEvent", units |-> N("MediaStreamTrackEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamTrackHandle", units |-> N("MediaStreamTrackHandle"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MediaStreamTrackVideoStats", units |-> N("MediaStreamTrackVideoStats"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Memory", units |-> N("Memory"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "MessageChannel", units |-> N("MessageChannel"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MessageEvent", units |-> N("MessageEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MessagePort", units |-> N("MessagePort"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MimeType", units |-> N("MimeType"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MimeTypeArray", units |-> N("MimeTypeArray"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ModelContext", units |-> N("ModelContext"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Module", units |-> N("Module"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "MutationObserver", units |-> N("MutationObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "MutationRecord", units |-> N("MutationRecord"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NDEFMessage", units |-> N("NDEFMessage"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NDEFReader", units |-> N("NDEFReader"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NDEFReadingEvent", units |-> N("NDEFReadingEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NDEFRecord", units |-> N("NDEFRecord"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NV_shader_noperspective_interpolation", units |-> N("NV_shader_noperspective_interpolation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "NamedFlow", units |-> N("NamedFlow"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NamedFlowMap", units |-> N("NamedFlowMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NamedNodeMap", units |-> N("NamedNodeMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigateEvent", units |-> N("NavigateEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Navigation", units |-> N("Navigation"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationActivation", units |-> N("NavigationActivation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationCurrentEntryChangeEvent", units |-> N("NavigationCurrentEntryChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationDestination", units |-> N("NavigationDestination"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationEvent", units |-> N("NavigationEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationHistoryEntry", units |-> N("NavigationHistoryEntry"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationPrecommitController", units |-> N("NavigationPrecommitController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationPreloadManager", units |-> N("NavigationPreloadManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigationTransition", units |-> N("NavigationTransition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Navigator", units |-> N("Navigator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigatorLogin", units |-> N("NavigatorLogin"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigatorManagedData", units |-> N("NavigatorManagedData"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NavigatorUAData", units |-> N("NavigatorUAData"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NetworkInformation", units |-> N("NetworkInformation"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NodeFilter", units |-> N("NodeFilter"), parent |-> "", kind |-> "callback", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NodeIterator", units |-> N("NodeIterator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NodeList", units |-> N("NodeList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NodeRange", units |-> N("NodeRange"), parent |-> "AbstractRange", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NotRestoredReasonDetails", units |-> N("NotRestoredReasonDetails"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "NotRestoredReasons", units |-> N("NotRestoredReasons"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Notification", units |-> N("Notification"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OES_draw_buffers_indexed", units |-> N("OES_draw_buffers_indexed"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_element_index_uint", units |-> N("OES_element_index_uint"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_fbo_render_mipmap", units |-> N("OES_fbo_render_mipmap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_sample_variables", units |-> N("OES_sample_variables"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_shader_multisample_interpolation", units |-> N("OES_shader_multisample_interpolation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_standard_derivatives", units |-> N("OES_standard_derivatives"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_texture_float", units |-> N("OES_texture_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_texture_float_linear", units |-> N("OES_texture_float_linear"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_texture_half_float", units |-> N("OES_texture_half_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_texture_half_float_linear", units |-> N("OES_texture_half_float_linear"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OES_vertex_array_object", units |-> N("OES_vertex_array_object"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "OTPCredential", units |-> N("OTPCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OVR_multiview2", units |-> N("OVR_multiview2"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "Observable", units |-> N("Observable"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OfflineAudioCompletionEvent", units |-> N("OfflineAudioCompletionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OfflineAudioContext", units |-> N("OfflineAudioContext"), parent |-> "BaseAudioContext", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OffscreenCanvas", units |-> N("OffscreenCanvas"), parent |-> "EventTarget", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OffscreenCanvasRenderingContext2D", units |-> N("OffscreenCanvasRenderingContext2D"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Origin", units |-> N("Origin"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OscillatorNode", units |-> N("OscillatorNode"), parent |-> "AudioScheduledSourceNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OverconstrainedError", units |-> N("OverconstrainedError"), parent |-> "DOMException", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "OverscrollEvent", units |-> N("OverscrollEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PageRevealEvent", units |-> N("PageRevealEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PageSwapEvent", units |-> N("PageSwapEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PageTransitionEvent", units |-> N("PageTransitionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PannerNode", units |-> N("PannerNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PasswordCredential", units |-> N("PasswordCredential"), parent |-> "Credential", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Path2D", units |-> N("Path2D"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PaymentManager", units |-> N("PaymentManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PaymentRequestUpdateEvent", units |-> N("PaymentRequestUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PaymentMethodChangeEvent", units |-> N("PaymentMethodChangeEvent"), parent |-> "PaymentRequestUpdateEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PaymentRequest", units |-> N("PaymentRequest"), parent |-> "EventTarget", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PaymentResponse", units |-> N("PaymentResponse"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Performance", units |-> N("Performance"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceContainerTiming", units |-> N("PerformanceContainerTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceElementTiming", units |-> N("PerformanceElementTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceEventTiming", units |-> N("PerformanceEventTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceLongAnimationFrameTiming", units |-> N("PerformanceLongAnimationFrameTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceLongTaskTiming", units |-> N("PerformanceLongTaskTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceMark", units |-> N("PerformanceMark"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceMeasure", units |-> N("PerformanceMeasure"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceNavigation", units |-> N("PerformanceNavigation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceResourceTiming", units |-> N("PerformanceResourceTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceNavigationTiming", units |-> N("PerformanceNavigationTiming"), parent |-> "PerformanceResourceTiming", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceObserver", units |-> N("PerformanceObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceObserverEntryList", units |-> N("PerformanceObserverEntryList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformancePaintTiming", units |-> N("PerformancePaintTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceScriptTiming", units |-> N("PerformanceScriptTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceServerTiming", units |-> N("PerformanceServerTiming"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceSoftNavigation", units |-> N("PerformanceSoftNavigation"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceTiming", units |-> N("PerformanceTiming"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PerformanceTimingConfidence", units |-> N("PerformanceTimingConfidence"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PeriodicSyncManager", units |-> N("PeriodicSyncManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PeriodicWave", units |-> N("PeriodicWave"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Permissions", units |-> N("Permissions"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PermissionsPolicy", units |-> N("PermissionsPolicy"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PictureInPictureEvent", units |-> N("PictureInPictureEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PictureInPictureWindow", units |-> N("PictureInPictureWindow"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Plugin", units |-> N("Plugin"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PluginArray", units |-> N("PluginArray"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PointerEvent", units |-> N("PointerEvent"), parent |-> "MouseEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PointerTimeline", units |-> N("PointerTimeline"), parent |-> "AnimationTimeline", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PopStateEvent", units |-> N("PopStateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PortalActivateEvent", units |-> N("PortalActivateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PortalHost", units |-> N("PortalHost"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PreferenceManager", units |-> N("PreferenceManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PreferenceObject", units |-> N("PreferenceObject"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Presentation", units |-> N("Presentation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PresentationAvailability", units |-> N("PresentationAvailability"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PresentationConnection", units |-> N("PresentationConnection"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PresentationConnectionAvailableEvent", units |-> N("PresentationConnectionAvailableEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PresentationConnectionCloseEvent", units |-> N("PresentationConnectionCloseEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PresentationConnectionList", units |-> N("PresentationConnectionList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PresentationReceiver", units |-> N("PresentationReceiver"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PresentationRequest", units |-> N("PresentationRequest"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PressureObserver", units |-> N("PressureObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PressureRecord", units |-> N("PressureRecord"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ProcessingInstruction", units |-> N("ProcessingInstruction"), parent |-> "CharacterData", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Profiler", units |-> N("Profiler"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ProgressEvent", units |-> N("ProgressEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PromiseRejectionEvent", units |-> N("PromiseRejectionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Proofreader", units |-> N("Proofreader"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ProximitySensor", units |-> N("ProximitySensor"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PublicKeyCredential", units |-> N("PublicKeyCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PushManager", units |-> N("PushManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PushSubscription", units |-> N("PushSubscription"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "PushSubscriptionOptions", units |-> N("PushSubscriptionOptions"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "QuotaExceededError", units |-> N("QuotaExceededError"), parent |-> "DOMException", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCCertificate", units |-> N("RTCCertificate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCDTMFSender", units |-> N("RTCDTMFSender"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCDTMFToneChangeEvent", units |-> N("RTCDTMFToneChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCDataChannel", units |-> N("RTCDataChannel"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCDataChannelEvent", units |-> N("RTCDataChannelEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCDtlsTransport", units |-> N("RTCDtlsTransport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCEncodedAudioFrame", units |-> N("RTCEncodedAudioFrame"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCEncodedVideoFrame", units |-> N("RTCEncodedVideoFrame"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCError", units |-> N("RTCError"), parent |-> "DOMException", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCErrorEvent", units |-> N("RTCErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCIceCandidate", units |-> N("RTCIceCandidate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCIceCandidatePair", units |-> N("RTCIceCandidatePair"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCIceCandidatePairEvent", units |-> N("RTCIceCandidatePairEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCIceTransport", units |-> N("RTCIceTransport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCIdentityAssertion", units |-> N("RTCIdentityAssertion"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCPeerConnection", units |-> N("RTCPeerConnection"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCPeerConnectionIceErrorEvent", units |-> N("RTCPeerConnectionIceErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCPeerConnectionIceEvent", units |-> N("RTCPeerConnectionIceEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCRtpReceiver", units |-> N("RTCRtpReceiver"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCRtpSFrameDecryptor", units |-> N("RTCRtpSFrameDecryptor"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCRtpSFrameEncryptor", units |-> N("RTCRtpSFrameEncryptor"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCRtpScriptTransform", units |-> N("RTCRtpScriptTransform"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCRtpSender", units |-> N("RTCRtpSender"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCRtpTransceiver", units |-> N("RTCRtpTransceiver"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCSctpTransport", units |-> N("RTCSctpTransport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCSessionDescription", units |-> N("RTCSessionDescription"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCStatsReport", units |-> N("RTCStatsReport"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RTCTrackEvent", units |-> N("RTCTrackEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RadioNodeList", units |-> N("RadioNodeList"), parent |-> "NodeList", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Range", units |-> N("Range"), parent |-> "NodeRange", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ReadableByteStreamController", units |-> N("ReadableByteStreamController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ReadableStream", units |-> N("ReadableStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ReadableStreamBYOBReader", units |-> N("ReadableStreamBYOBReader"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ReadableStreamBYOBRequest", units |-> N("ReadableStreamBYOBRequest"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ReadableStreamDefaultController", units |-> N("ReadableStreamDefaultController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ReadableStreamDefaultReader", units |-> N("ReadableStreamDefaultReader"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RelativeOrientationSensor", units |-> N("RelativeOrientationSensor"), parent |-> "OrientationSensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RemotePlayback", units |-> N("RemotePlayback"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ReportingObserver", units |-> N("ReportingObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Request", units |-> N("Request"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ResizeObserver", units |-> N("ResizeObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ResizeObserverEntry", units |-> N("ResizeObserverEntry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ResizeObserverSize", units |-> N("ResizeObserverSize"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Response", units |-> N("Response"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "RestrictionTarget", units |-> N("RestrictionTarget"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Rewriter", units |-> N("Rewriter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SFrameDecryptorStream", units |-> N("SFrameDecryptorStream"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SFrameEncryptorStream", units |-> N("SFrameEncryptorStream"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SFrameTransformErrorEvent", units |-> N("SFrameTransformErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGElement", units |-> N("SVGElement"), parent |-> "Element", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGGraphicsElement", units |-> N("SVGGraphicsElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAElement", units |-> N("SVGAElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAngle", units |-> N("SVGAngle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimationElement", units |-> N("SVGAnimationElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimateElement", units |-> N("SVGAnimateElement"), parent |-> "SVGAnimationElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimateMotionElement", units |-> N("SVGAnimateMotionElement"), parent |-> "SVGAnimationElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimateTransformElement", units |-> N("SVGAnimateTransformElement"), parent |-> "SVGAnimationElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedAngle", units |-> N("SVGAnimatedAngle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedBoolean", units |-> N("SVGAnimatedBoolean"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedEnumeration", units |-> N("SVGAnimatedEnumeration"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedInteger", units |-> N("SVGAnimatedInteger"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedLength", units |-> N("SVGAnimatedLength"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedLengthList", units |-> N("SVGAnimatedLengthList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedNumber", units |-> N("SVGAnimatedNumber"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedNumberList", units |-> N("SVGAnimatedNumberList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedPreserveAspectRatio", units |-> N("SVGAnimatedPreserveAspectRatio"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedRect", units |-> N("SVGAnimatedRect"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedString", units |-> N("SVGAnimatedString"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGAnimatedTransformList", units |-> N("SVGAnimatedTransformList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGGeometryElement", units |-> N("SVGGeometryElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGCircleElement", units |-> N("SVGCircleElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGClipPathElement", units |-> N("SVGClipPathElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGComponentTransferFunctionElement", units |-> N("SVGComponentTransferFunctionElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGDefsElement", units |-> N("SVGDefsElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGDescElement", units |-> N("SVGDescElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGEllipseElement", units |-> N("SVGEllipseElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEBlendElement", units |-> N("SVGFEBlendElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEColorMatrixElement", units |-> N("SVGFEColorMatrixElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEComponentTransferElement", units |-> N("SVGFEComponentTransferElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFECompositeElement", units |-> N("SVGFECompositeElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEConvolveMatrixElement", units |-> N("SVGFEConvolveMatrixElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEDiffuseLightingElement", units |-> N("SVGFEDiffuseLightingElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEDisplacementMapElement", units |-> N("SVGFEDisplacementMapElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEDistantLightElement", units |-> N("SVGFEDistantLightElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEDropShadowElement", units |-> N("SVGFEDropShadowElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEFloodElement", units |-> N("SVGFEFloodElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEFuncAElement", units |-> N("SVGFEFuncAElement"), parent |-> "SVGComponentTransferFunctionElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEFuncBElement", units |-> N("SVGFEFuncBElement"), parent |-> "SVGComponentTransferFunctionElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEFuncGElement", units |-> N("SVGFEFuncGElement"), parent |-> "SVGComponentTransferFunctionElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEFuncRElement", units |-> N("SVGFEFuncRElement"), parent |-> "SVGComponentTransferFunctionElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEGaussianBlurElement", units |-> N("SVGFEGaussianBlurElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEImageElement", units |-> N("SVGFEImageElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEMergeElement", units |-> N("SVGFEMergeElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEMergeNodeElement", units |-> N("SVGFEMergeNodeElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEMorphologyElement", units |-> N("SVGFEMorphologyElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEOffsetElement", units |-> N("SVGFEOffsetElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFEPointLightElement", units |-> N("SVGFEPointLightElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFESpecularLightingElement", units |-> N("SVGFESpecularLightingElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFESpotLightElement", units |-> N("SVGFESpotLightElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFETileElement", units |-> N("SVGFETileElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFETurbulenceElement", units |-> N("SVGFETurbulenceElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGFilterElement", units |-> N("SVGFilterElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGForeignObjectElement", units |-> N("SVGForeignObjectElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGGElement", units |-> N("SVGGElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGGradientElement", units |-> N("SVGGradientElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGImageElement", units |-> N("SVGImageElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGLength", units |-> N("SVGLength"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGLengthList", units |-> N("SVGLengthList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGLineElement", units |-> N("SVGLineElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGLinearGradientElement", units |-> N("SVGLinearGradientElement"), parent |-> "SVGGradientElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGMPathElement", units |-> N("SVGMPathElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGMarkerElement", units |-> N("SVGMarkerElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGMaskElement", units |-> N("SVGMaskElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGMetadataElement", units |-> N("SVGMetadataElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGNumber", units |-> N("SVGNumber"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGNumberList", units |-> N("SVGNumberList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGPathElement", units |-> N("SVGPathElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGPathSegment", units |-> N("SVGPathSegment"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "SVGPatternElement", units |-> N("SVGPatternElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGPointList", units |-> N("SVGPointList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGPolygonElement", units |-> N("SVGPolygonElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGPolylineElement", units |-> N("SVGPolylineElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGPreserveAspectRatio", units |-> N("SVGPreserveAspectRatio"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGRadialGradientElement", units |-> N("SVGRadialGradientElement"), parent |-> "SVGGradientElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGRectElement", units |-> N("SVGRectElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGSVGElement", units |-> N("SVGSVGElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGScriptElement", units |-> N("SVGScriptElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGSetElement", units |-> N("SVGSetElement"), parent |-> "SVGAnimationElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGStopElement", units |-> N("SVGStopElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGStringList", units |-> N("SVGStringList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGStyleElement", units |-> N("SVGStyleElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGSwitchElement", units |-> N("SVGSwitchElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGSymbolElement", units |-> N("SVGSymbolElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGTextContentElement", units |-> N("SVGTextContentElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGTextPositioningElement", units |-> N("SVGTextPositioningElement"), parent |-> "SVGTextContentElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGTSpanElement", units |-> N("SVGTSpanElement"), parent |-> "SVGTextPositioningElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGTextElement", units |-> N("SVGTextElement"), parent |-> "SVGTextPositioningElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGTextPathElement", units |-> N("SVGTextPathElement"), parent |-> "SVGTextContentElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGTitleElement", units |-> N("SVGTitleElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGTransform", units |-> N("SVGTransform"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGTransformList", units |-> N("SVGTransformList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGUnitTypes", units |-> N("SVGUnitTypes"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGUseElement", units |-> N("SVGUseElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SVGViewElement", units |-> N("SVGViewElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Sanitizer", units |-> N("Sanitizer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Scheduler", units |-> N("Scheduler"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Scheduling", units |-> N("Scheduling"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Screen", units |-> N("Screen"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ScreenDetailed", units |-> N("ScreenDetailed"), parent |-> "Screen", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ScreenDetails", units |-> N("ScreenDetails"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ScreenOrientation", units |-> N("ScreenOrientation"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ScriptProcessorNode", units |-> N("ScriptProcessorNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ScrollTimeline", units |-> N("ScrollTimeline"), parent |-> "AnimationTimeline", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SecurityPolicyViolationEvent", units |-> N("SecurityPolicyViolationEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Selection", units |-> N("Selection"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SensorErrorEvent", units |-> N("SensorErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SequenceEffect", units |-> N("SequenceEffect"), parent |-> "GroupEffect", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Serial", units |-> N("Serial"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SerialPort", units |-> N("SerialPort"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ServiceWorker", units |-> N("ServiceWorker"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ServiceWorkerContainer", units |-> N("ServiceWorkerContainer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ServiceWorkerRegistration", units |-> N("ServiceWorkerRegistration"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ShadowAnimation", units |-> N("ShadowAnimation"), parent |-> "Animation", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ShadowRoot", units |-> N("ShadowRoot"), parent |-> "DocumentFragment", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SnapEvent", units |-> N("SnapEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SourceBufferList", units |-> N("SourceBufferList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechGrammar", units |-> N("SpeechGrammar"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechGrammarList", units |-> N("SpeechGrammarList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechRecognition", units |-> N("SpeechRecognition"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechRecognitionAlternative", units |-> N("SpeechRecognitionAlternative"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechRecognitionErrorEvent", units |-> N("SpeechRecognitionErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechRecognitionEvent", units |-> N("SpeechRecognitionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechRecognitionPhrase", units |-> N("SpeechRecognitionPhrase"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechRecognitionResult", units |-> N("SpeechRecognitionResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechRecognitionResultList", units |-> N("SpeechRecognitionResultList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechSynthesis", units |-> N("SpeechSynthesis"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechSynthesisEvent", units |-> N("SpeechSynthesisEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechSynthesisErrorEvent", units |-> N("SpeechSynthesisErrorEvent"), parent |-> "SpeechSynthesisEvent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechSynthesisUtterance", units |-> N("SpeechSynthesisUtterance"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SpeechSynthesisVoice", units |-> N("SpeechSynthesisVoice"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StaticRange", units |-> N("StaticRange"), parent |-> "NodeRange", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StereoPannerNode", units |-> N("StereoPannerNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Storage", units |-> N("Storage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StorageAccessHandle", units |-> N("StorageAccessHandle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StorageBucket", units |-> N("StorageBucket"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StorageBucketManager", units |-> N("StorageBucketManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StorageEvent", units |-> N("StorageEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StorageManager", units |-> N("StorageManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StylePropertyMapReadOnly", units |-> N("StylePropertyMapReadOnly"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StylePropertyMap", units |-> N("StylePropertyMap"), parent |-> "StylePropertyMapReadOnly", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "StyleSheetList", units |-> N("StyleSheetList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SubmitEvent", units |-> N("SubmitEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Subscriber", units |-> N("Subscriber"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SubtleCrypto", units |-> N("SubtleCrypto"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Summarizer", units |-> N("Summarizer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "SyncManager", units |-> N("SyncManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Table", units |-> N("Table"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "Tag", units |-> N("Tag"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "TaskAttributionTiming", units |-> N("TaskAttributionTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TaskController", units |-> N("TaskController"), parent |-> "AbortController", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TaskPriorityChangeEvent", units |-> N("TaskPriorityChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TaskSignal", units |-> N("TaskSignal"), parent |-> "AbortSignal", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextDecoder", units |-> N("TextDecoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextDecoderStream", units |-> N("TextDecoderStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextDetector", units |-> N("TextDetector"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextEncoder", units |-> N("TextEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextEncoderStream", units |-> N("TextEncoderStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextEvent", units |-> N("TextEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextFormat", units |-> N("TextFormat"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextFormatUpdateEvent", units |-> N("TextFormatUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextMetrics", units |-> N("TextMetrics"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextTrack", units |-> N("TextTrack"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextTrackCueList", units |-> N("TextTrackCueList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextTrackList", units |-> N("TextTrackList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TextUpdateEvent", units |-> N("TextUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TimeEvent", units |-> N("TimeEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TimeRanges", units |-> N("TimeRanges"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TimelineTriggerRange", units |-> N("TimelineTriggerRange"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ToggleEvent", units |-> N("ToggleEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Tool", units |-> N("Tool"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ToolActivatedEvent", units |-> N("ToolActivatedEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ToolCancelEvent", units |-> N("ToolCancelEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ToolManager", units |-> N("ToolManager"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Touch", units |-> N("Touch"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TouchEvent", units |-> N("TouchEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TouchList", units |-> N("TouchList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TrackEvent", units |-> N("TrackEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TransformStream", units |-> N("TransformStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TransformStreamDefaultController", units |-> N("TransformStreamDefaultController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TransitionEvent", units |-> N("TransitionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Translator", units |-> N("Translator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TreeWalker", units |-> N("TreeWalker"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TrustedHTML", units |-> N("TrustedHTML"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TrustedHTMLParserOptions", units |-> N("TrustedHTMLParserOptions"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TrustedScript", units |-> N("TrustedScript"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TrustedScriptURL", units |-> N("TrustedScriptURL"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TrustedTypePolicy", units |-> N("TrustedTypePolicy"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "TrustedTypePolicyFactory", units |-> N("TrustedTypePolicyFactory"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "URL", units |-> N("URL"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("webkitURL")>>],
-     [name |-> "URLPattern", units |-> N("URLPattern"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "URLSearchParams", units |-> N("URLSearchParams"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USB", units |-> N("USB"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBAlternateInterface", units |-> N("USBAlternateInterface"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBConfiguration", units |-> N("USBConfiguration"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBConnectionEvent", units |-> N("USBConnectionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBDevice", units |-> N("USBDevice"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBEndpoint", units |-> N("USBEndpoint"), parent |-> "", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBInTransferResult", units |-> N("USBInTransferResult"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBInterface", units |-> N("USBInterface"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBIsochronousInTransferPacket", units |-> N("USBIsochronousInTransferPacket"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBIsochronousInTransferResult", units |-> N("USBIsochronousInTransferResult"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBIsochronousOutTransferPacket", units |-> N("USBIsochronousOutTransferPacket"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBIsochronousOutTransferResult", units |-> N("USBIsochronousOutTransferResult"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBOutTransferResult", units |-> N("USBOutTransferResult"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "USBPermissionResult", units |-> N("USBPermissionResult"), parent |-> "PermissionStatus", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "UncalibratedMagnetometer", units |-> N("UncalibratedMagnetometer"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "UserActivation", units |-> N("UserActivation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VTTCue", units |-> N("VTTCue"), parent |-> "TextTrackCue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VTTRegion", units |-> N("VTTRegion"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ValidityState", units |-> N("ValidityState"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ValueEvent", units |-> N("ValueEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VideoColorSpace", units |-> N("VideoColorSpace"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VideoDecoder", units |-> N("VideoDecoder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VideoEncoder", units |-> N("VideoEncoder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VideoFrame", units |-> N("VideoFrame"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VideoPlaybackQuality", units |-> N("VideoPlaybackQuality"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VideoTrack", units |-> N("VideoTrack"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VideoTrackList", units |-> N("VideoTrackList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ViewTimeline", units |-> N("ViewTimeline"), parent |-> "ScrollTimeline", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ViewTransition", units |-> N("ViewTransition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "ViewTransitionTypeSet", units |-> N("ViewTransitionTypeSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Viewport", units |-> N("Viewport"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VirtualKeyboard", units |-> N("VirtualKeyboard"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VisibilityStateEntry", units |-> N("VisibilityStateEntry"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "VisualViewport", units |-> N("VisualViewport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WEBGL_blend_equation_advanced_coherent", units |-> N("WEBGL_blend_equation_advanced_coherent"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_blend_func_extended", units |-> N("WEBGL_blend_func_extended"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_clip_cull_distance", units |-> N("WEBGL_clip_cull_distance"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_color_buffer_float", units |-> N("WEBGL_color_buffer_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_compressed_texture_astc", units |-> N("WEBGL_compressed_texture_astc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_compressed_texture_etc", units |-> N("WEBGL_compressed_texture_etc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_compressed_texture_etc1", units |-> N("WEBGL_compressed_texture_etc1"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_compressed_texture_pvrtc", units |-> N("WEBGL_compressed_texture_pvrtc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_compressed_texture_s3tc", units |-> N("WEBGL_compressed_texture_s3tc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_compressed_texture_s3tc_srgb", units |-> N("WEBGL_compressed_texture_s3tc_srgb"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_debug_renderer_info", units |-> N("WEBGL_debug_renderer_info"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_debug_shaders", units |-> N("WEBGL_debug_shaders"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_depth_texture", units |-> N("WEBGL_depth_texture"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_draw_buffers", units |-> N("WEBGL_draw_buffers"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_draw_instanced_base_vertex_base_instance", units |-> N("WEBGL_draw_instanced_base_vertex_base_instance"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_lose_context", units |-> N("WEBGL_lose_context"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_multi_draw", units |-> N("WEBGL_multi_draw"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_multi_draw_instanced_base_vertex_base_instance", units |-> N("WEBGL_multi_draw_instanced_base_vertex_base_instance"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_polygon_mode", units |-> N("WEBGL_polygon_mode"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_provoking_vertex", units |-> N("WEBGL_provoking_vertex"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_render_shared_exponent", units |-> N("WEBGL_render_shared_exponent"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_shader_pixel_local_storage", units |-> N("WEBGL_shader_pixel_local_storage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WEBGL_stencil_texturing", units |-> N("WEBGL_stencil_texturing"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WGSLLanguageFeatures", units |-> N("WGSLLanguageFeatures"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WakeLock", units |-> N("WakeLock"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WakeLockSentinel", units |-> N("WakeLockSentinel"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WaveShaperNode", units |-> N("WaveShaperNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebAssembly", units |-> N("WebAssembly"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGL2RenderingContext", units |-> N("WebGL2RenderingContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLActiveInfo", units |-> N("WebGLActiveInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLObject", units |-> N("WebGLObject"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLBuffer", units |-> N("WebGLBuffer"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLContextEvent", units |-> N("WebGLContextEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLFramebuffer", units |-> N("WebGLFramebuffer"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLProgram", units |-> N("WebGLProgram"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLQuery", units |-> N("WebGLQuery"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLRenderbuffer", units |-> N("WebGLRenderbuffer"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLRenderingContext", units |-> N("WebGLRenderingContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLSampler", units |-> N("WebGLSampler"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLShader", units |-> N("WebGLShader"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLShaderPrecisionFormat", units |-> N("WebGLShaderPrecisionFormat"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLSync", units |-> N("WebGLSync"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLTexture", units |-> N("WebGLTexture"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLTimerQueryEXT", units |-> N("WebGLTimerQueryEXT"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WebGLTransformFeedback", units |-> N("WebGLTransformFeedback"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLUniformLocation", units |-> N("WebGLUniformLocation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLVertexArrayObject", units |-> N("WebGLVertexArrayObject"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebGLVertexArrayObjectOES", units |-> N("WebGLVertexArrayObjectOES"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
-     [name |-> "WebSocket", units |-> N("WebSocket"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransport", units |-> N("WebTransport"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransportBidirectionalStream", units |-> N("WebTransportBidirectionalStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransportDatagramDuplexStream", units |-> N("WebTransportDatagramDuplexStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransportDatagramsWritable", units |-> N("WebTransportDatagramsWritable"), parent |-> "WritableStream", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransportError", units |-> N("WebTransportError"), parent |-> "DOMException", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransportReceiveStream", units |-> N("WebTransportReceiveStream"), parent |-> "ReadableStream", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransportSendGroup", units |-> N("WebTransportSendGroup"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransportSendStream", units |-> N("WebTransportSendStream"), parent |-> "WritableStream", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WritableStreamDefaultWriter", units |-> N("WritableStreamDefaultWriter"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WebTransportWriter", units |-> N("WebTransportWriter"), parent |-> "WritableStreamDefaultWriter", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WheelEvent", units |-> N("WheelEvent"), parent |-> "MouseEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Window", units |-> N("Window"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> TRUE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WindowControlsOverlay", units |-> N("WindowControlsOverlay"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WindowControlsOverlayGeometryChangeEvent", units |-> N("WindowControlsOverlayGeometryChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WorkletAnimation", units |-> N("WorkletAnimation"), parent |-> "Animation", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "WritableStreamDefaultController", units |-> N("WritableStreamDefaultController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "Writer", units |-> N("Writer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XMLDocument", units |-> N("XMLDocument"), parent |-> "Document", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XMLHttpRequestEventTarget", units |-> N("XMLHttpRequestEventTarget"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XMLHttpRequest", units |-> N("XMLHttpRequest"), parent |-> "XMLHttpRequestEventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XMLHttpRequestUpload", units |-> N("XMLHttpRequestUpload"), parent |-> "XMLHttpRequestEventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XMLSerializer", units |-> N("XMLSerializer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XPathEvaluator", units |-> N("XPathEvaluator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XPathExpression", units |-> N("XPathExpression"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XPathResult", units |-> N("XPathResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRAnchor", units |-> N("XRAnchor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRAnchorSet", units |-> N("XRAnchorSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRBody", units |-> N("XRBody"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRSpace", units |-> N("XRSpace"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRBodySpace", units |-> N("XRBodySpace"), parent |-> "XRSpace", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRReferenceSpace", units |-> N("XRReferenceSpace"), parent |-> "XRSpace", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRBoundedReferenceSpace", units |-> N("XRBoundedReferenceSpace"), parent |-> "XRReferenceSpace", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRDepthInformation", units |-> N("XRDepthInformation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRCPUDepthInformation", units |-> N("XRCPUDepthInformation"), parent |-> "XRDepthInformation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRCamera", units |-> N("XRCamera"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRLayer", units |-> N("XRLayer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRCompositionLayer", units |-> N("XRCompositionLayer"), parent |-> "XRLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRCubeLayer", units |-> N("XRCubeLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRCylinderLayer", units |-> N("XRCylinderLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XREquirectLayer", units |-> N("XREquirectLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRFisheyeLayer", units |-> N("XRFisheyeLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRFrame", units |-> N("XRFrame"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRGPUBinding", units |-> N("XRGPUBinding"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRGPUDepthInformation", units |-> N("XRGPUDepthInformation"), parent |-> "XRDepthInformation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRSubImage", units |-> N("XRSubImage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRGPUSubImage", units |-> N("XRGPUSubImage"), parent |-> "XRSubImage", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRHand", units |-> N("XRHand"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRHitTestResult", units |-> N("XRHitTestResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRHitTestSource", units |-> N("XRHitTestSource"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRInputSource", units |-> N("XRInputSource"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRInputSourceArray", units |-> N("XRInputSourceArray"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRInputSourceEvent", units |-> N("XRInputSourceEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRInputSourcesChangeEvent", units |-> N("XRInputSourcesChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRPose", units |-> N("XRPose"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRJointPose", units |-> N("XRJointPose"), parent |-> "XRPose", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRJointSpace", units |-> N("XRJointSpace"), parent |-> "XRSpace", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRLayerEvent", units |-> N("XRLayerEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRLightEstimate", units |-> N("XRLightEstimate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRLightProbe", units |-> N("XRLightProbe"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRMediaBinding", units |-> N("XRMediaBinding"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRMesh", units |-> N("XRMesh"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRMeshSet", units |-> N("XRMeshSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRPermissionStatus", units |-> N("XRPermissionStatus"), parent |-> "PermissionStatus", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRPlane", units |-> N("XRPlane"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRPlaneSet", units |-> N("XRPlaneSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRProjectionLayer", units |-> N("XRProjectionLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRQuadLayer", units |-> N("XRQuadLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRRay", units |-> N("XRRay"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRReferenceSpaceEvent", units |-> N("XRReferenceSpaceEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRRenderState", units |-> N("XRRenderState"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRRigidTransform", units |-> N("XRRigidTransform"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRSession", units |-> N("XRSession"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRSessionEvent", units |-> N("XRSessionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRSystem", units |-> N("XRSystem"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRTransientInputHitTestResult", units |-> N("XRTransientInputHitTestResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRTransientInputHitTestSource", units |-> N("XRTransientInputHitTestSource"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRView", units |-> N("XRView"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRViewerPose", units |-> N("XRViewerPose"), parent |-> "XRPose", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRViewport", units |-> N("XRViewport"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRVisibilityMaskChangeEvent", units |-> N("XRVisibilityMaskChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRWebGLBinding", units |-> N("XRWebGLBinding"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRWebGLDepthInformation", units |-> N("XRWebGLDepthInformation"), parent |-> "XRDepthInformation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRWebGLLayer", units |-> N("XRWebGLLayer"), parent |-> "XRLayer", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XRWebGLSubImage", units |-> N("XRWebGLSubImage"), parent |-> "XRSubImage", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "XSLTProcessor", units |-> N("XSLTProcessor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
-     [name |-> "console", units |-> N("console"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>] >>
+  << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), tag |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "AbortController", units |-> N("AbortController"), tag |-> N("AbortController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "EventTarget", units |-> N("EventTarget"), tag |-> N("EventTarget"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AbortSignal", units |-> N("AbortSignal"), tag |-> N("AbortSignal"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Sensor", units |-> N("Sensor"), tag |-> N("Sensor"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OrientationSensor", units |-> N("OrientationSensor"), tag |-> N("OrientationSensor"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AbsoluteOrientationSensor", units |-> N("AbsoluteOrientationSensor"), tag |-> N("AbsoluteOrientationSensor"), parent |-> "OrientationSensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AbstractRange", units |-> N("AbstractRange"), tag |-> N("AbstractRange"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Accelerometer", units |-> N("Accelerometer"), tag |-> N("Accelerometer"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AmbientLightSensor", units |-> N("AmbientLightSensor"), tag |-> N("AmbientLightSensor"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioNode", units |-> N("AudioNode"), tag |-> N("AudioNode"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AnalyserNode", units |-> N("AnalyserNode"), tag |-> N("AnalyserNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Animation", units |-> N("Animation"), tag |-> N("Animation"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AnimationEffect", units |-> N("AnimationEffect"), tag |-> N("AnimationEffect"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Event", units |-> N("Event"), tag |-> N("Event"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AnimationEvent", units |-> N("AnimationEvent"), tag |-> N("AnimationEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AnimationNodeList", units |-> N("AnimationNodeList"), tag |-> N("AnimationNodeList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AnimationPlaybackEvent", units |-> N("AnimationPlaybackEvent"), tag |-> N("AnimationPlaybackEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AnimationTimeline", units |-> N("AnimationTimeline"), tag |-> N("AnimationTimeline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AnimationTrigger", units |-> N("AnimationTrigger"), tag |-> N("AnimationTrigger"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Node", units |-> N("Node"), tag |-> N("Node"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Attr", units |-> N("Attr"), tag |-> N("Attr"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Attribution", units |-> N("Attribution"), tag |-> N("Attribution"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AttributionAggregationServices", units |-> N("AttributionAggregationServices"), tag |-> N("AttributionAggregationServices"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioBuffer", units |-> N("AudioBuffer"), tag |-> N("AudioBuffer"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioScheduledSourceNode", units |-> N("AudioScheduledSourceNode"), tag |-> N("AudioScheduledSourceNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioBufferSourceNode", units |-> N("AudioBufferSourceNode"), tag |-> N("AudioBufferSourceNode"), parent |-> "AudioScheduledSourceNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BaseAudioContext", units |-> N("BaseAudioContext"), tag |-> N("BaseAudioContext"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioContext", units |-> N("AudioContext"), tag |-> N("AudioContext"), parent |-> "BaseAudioContext", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioData", units |-> N("AudioData"), tag |-> N("AudioData"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioDecoder", units |-> N("AudioDecoder"), tag |-> N("AudioDecoder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioDestinationNode", units |-> N("AudioDestinationNode"), tag |-> N("AudioDestinationNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioEncoder", units |-> N("AudioEncoder"), tag |-> N("AudioEncoder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioListener", units |-> N("AudioListener"), tag |-> N("AudioListener"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioParam", units |-> N("AudioParam"), tag |-> N("AudioParam"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioParamMap", units |-> N("AudioParamMap"), tag |-> N("AudioParamMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioPlaybackStats", units |-> N("AudioPlaybackStats"), tag |-> N("AudioPlaybackStats"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioProcessingEvent", units |-> N("AudioProcessingEvent"), tag |-> N("AudioProcessingEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioSession", units |-> N("AudioSession"), tag |-> N("AudioSession"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioSinkInfo", units |-> N("AudioSinkInfo"), tag |-> N("AudioSinkInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioTrack", units |-> N("AudioTrack"), tag |-> N("AudioTrack"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioTrackList", units |-> N("AudioTrackList"), tag |-> N("AudioTrackList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Worklet", units |-> N("Worklet"), tag |-> N("Worklet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioWorklet", units |-> N("AudioWorklet"), tag |-> N("AudioWorklet"), parent |-> "Worklet", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AudioWorkletNode", units |-> N("AudioWorkletNode"), tag |-> N("AudioWorkletNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AuthenticatorResponse", units |-> N("AuthenticatorResponse"), tag |-> N("AuthenticatorResponse"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AuthenticatorAssertionResponse", units |-> N("AuthenticatorAssertionResponse"), tag |-> N("AuthenticatorAssertionResponse"), parent |-> "AuthenticatorResponse", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AuthenticatorAttestationResponse", units |-> N("AuthenticatorAttestationResponse"), tag |-> N("AuthenticatorAttestationResponse"), parent |-> "AuthenticatorResponse", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "AutofillEvent", units |-> N("AutofillEvent"), tag |-> N("AutofillEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BackgroundFetchManager", units |-> N("BackgroundFetchManager"), tag |-> N("BackgroundFetchManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BackgroundFetchRecord", units |-> N("BackgroundFetchRecord"), tag |-> N("BackgroundFetchRecord"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BackgroundFetchRegistration", units |-> N("BackgroundFetchRegistration"), tag |-> N("BackgroundFetchRegistration"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BarProp", units |-> N("BarProp"), tag |-> N("BarProp"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BarcodeDetector", units |-> N("BarcodeDetector"), tag |-> N("BarcodeDetector"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Baseline", units |-> N("Baseline"), tag |-> N("Baseline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BatteryManager", units |-> N("BatteryManager"), tag |-> N("BatteryManager"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BeforeInstallPromptEvent", units |-> N("BeforeInstallPromptEvent"), tag |-> N("BeforeInstallPromptEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BeforeUnloadEvent", units |-> N("BeforeUnloadEvent"), tag |-> N("BeforeUnloadEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BiquadFilterNode", units |-> N("BiquadFilterNode"), tag |-> N("BiquadFilterNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Blob", units |-> N("Blob"), tag |-> N("Blob"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BlobEvent", units |-> N("BlobEvent"), tag |-> N("BlobEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Bluetooth", units |-> N("Bluetooth"), tag |-> N("Bluetooth"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothAdvertisingEvent", units |-> N("BluetoothAdvertisingEvent"), tag |-> N("BluetoothAdvertisingEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothCharacteristicProperties", units |-> N("BluetoothCharacteristicProperties"), tag |-> N("BluetoothCharacteristicProperties"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothDataFilter", units |-> N("BluetoothDataFilter"), tag |-> N("BluetoothDataFilter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothDevice", units |-> N("BluetoothDevice"), tag |-> N("BluetoothDevice"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothLEScan", units |-> N("BluetoothLEScan"), tag |-> N("BluetoothLEScan"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothLEScanFilter", units |-> N("BluetoothLEScanFilter"), tag |-> N("BluetoothLEScanFilter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PermissionStatus", units |-> N("PermissionStatus"), tag |-> N("PermissionStatus"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothLEScanPermissionResult", units |-> N("BluetoothLEScanPermissionResult"), tag |-> N("BluetoothLEScanPermissionResult"), parent |-> "PermissionStatus", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothManufacturerDataFilter", units |-> N("BluetoothManufacturerDataFilter"), tag |-> N("BluetoothManufacturerDataFilter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothManufacturerDataMap", units |-> N("BluetoothManufacturerDataMap"), tag |-> N("BluetoothManufacturerDataMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothPermissionResult", units |-> N("BluetoothPermissionResult"), tag |-> N("BluetoothPermissionResult"), parent |-> "PermissionStatus", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothRemoteGATTCharacteristic", units |-> N("BluetoothRemoteGATTCharacteristic"), tag |-> N("BluetoothRemoteGATTCharacteristic"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothRemoteGATTDescriptor", units |-> N("BluetoothRemoteGATTDescriptor"), tag |-> N("BluetoothRemoteGATTDescriptor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothRemoteGATTServer", units |-> N("BluetoothRemoteGATTServer"), tag |-> N("BluetoothRemoteGATTServer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothRemoteGATTService", units |-> N("BluetoothRemoteGATTService"), tag |-> N("BluetoothRemoteGATTService"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothServiceDataFilter", units |-> N("BluetoothServiceDataFilter"), tag |-> N("BluetoothServiceDataFilter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothServiceDataMap", units |-> N("BluetoothServiceDataMap"), tag |-> N("BluetoothServiceDataMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BluetoothUUID", units |-> N("BluetoothUUID"), tag |-> N("BluetoothUUID"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BroadcastChannel", units |-> N("BroadcastChannel"), tag |-> N("BroadcastChannel"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamTrack", units |-> N("MediaStreamTrack"), tag |-> N("MediaStreamTrack"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BrowserCaptureMediaStreamTrack", units |-> N("BrowserCaptureMediaStreamTrack"), tag |-> N("BrowserCaptureMediaStreamTrack"), parent |-> "MediaStreamTrack", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "BufferedChangeEvent", units |-> N("BufferedChangeEvent"), tag |-> N("BufferedChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ByteLengthQueuingStrategy", units |-> N("ByteLengthQueuingStrategy"), tag |-> N("ByteLengthQueuingStrategy"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CharacterData", units |-> N("CharacterData"), tag |-> N("CharacterData"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Text", units |-> N("Text"), tag |-> N("Text"), parent |-> "CharacterData", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CDATASection", units |-> N("CDATASection"), tag |-> N("CDATASection"), parent |-> "Text", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSS", units |-> N("CSS"), tag |-> N("CSS"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSAnimation", units |-> N("CSSAnimation"), tag |-> N("CSSAnimation"), parent |-> "Animation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSRule", units |-> N("CSSRule"), tag |-> N("CSSRule"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSGroupingRule", units |-> N("CSSGroupingRule"), tag |-> N("CSSGroupingRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSApplyBlockRule", units |-> N("CSSApplyBlockRule"), tag |-> N("CSSApplyBlockRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSApplyStatementRule", units |-> N("CSSApplyStatementRule"), tag |-> N("CSSApplyStatementRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSStyleValue", units |-> N("CSSStyleValue"), tag |-> N("CSSStyleValue"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSColorValue", units |-> N("CSSColorValue"), tag |-> N("CSSColorValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSColor", units |-> N("CSSColor"), tag |-> N("CSSColor"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSColorProfileRule", units |-> N("CSSColorProfileRule"), tag |-> N("CSSColorProfileRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSConditionRule", units |-> N("CSSConditionRule"), tag |-> N("CSSConditionRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSContainerRule", units |-> N("CSSContainerRule"), tag |-> N("CSSContainerRule"), parent |-> "CSSConditionRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSContentsBlockRule", units |-> N("CSSContentsBlockRule"), tag |-> N("CSSContentsBlockRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSContentsStatementRule", units |-> N("CSSContentsStatementRule"), tag |-> N("CSSContentsStatementRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSCounterStyleRule", units |-> N("CSSCounterStyleRule"), tag |-> N("CSSCounterStyleRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSCustomMediaRule", units |-> N("CSSCustomMediaRule"), tag |-> N("CSSCustomMediaRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSStyleDeclaration", units |-> N("CSSStyleDeclaration"), tag |-> N("CSSStyleDeclaration"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSFontFaceDescriptors", units |-> N("CSSFontFaceDescriptors"), tag |-> N("CSSFontFaceDescriptors"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSFontFaceRule", units |-> N("CSSFontFaceRule"), tag |-> N("CSSFontFaceRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSFontFeatureValuesMap", units |-> N("CSSFontFeatureValuesMap"), tag |-> N("CSSFontFeatureValuesMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSFontFeatureValuesRule", units |-> N("CSSFontFeatureValuesRule"), tag |-> N("CSSFontFeatureValuesRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSFontPaletteValuesRule", units |-> N("CSSFontPaletteValuesRule"), tag |-> N("CSSFontPaletteValuesRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSFunctionDeclarations", units |-> N("CSSFunctionDeclarations"), tag |-> N("CSSFunctionDeclarations"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSFunctionDescriptors", units |-> N("CSSFunctionDescriptors"), tag |-> N("CSSFunctionDescriptors"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSFunctionRule", units |-> N("CSSFunctionRule"), tag |-> N("CSSFunctionRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSHSL", units |-> N("CSSHSL"), tag |-> N("CSSHSL"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSHWB", units |-> N("CSSHWB"), tag |-> N("CSSHWB"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSImageValue", units |-> N("CSSImageValue"), tag |-> N("CSSImageValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSImportRule", units |-> N("CSSImportRule"), tag |-> N("CSSImportRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSKeyframeRule", units |-> N("CSSKeyframeRule"), tag |-> N("CSSKeyframeRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSKeyframesRule", units |-> N("CSSKeyframesRule"), tag |-> N("CSSKeyframesRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSKeywordValue", units |-> N("CSSKeywordValue"), tag |-> N("CSSKeywordValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSLCH", units |-> N("CSSLCH"), tag |-> N("CSSLCH"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSLab", units |-> N("CSSLab"), tag |-> N("CSSLab"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSLayerBlockRule", units |-> N("CSSLayerBlockRule"), tag |-> N("CSSLayerBlockRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSLayerStatementRule", units |-> N("CSSLayerStatementRule"), tag |-> N("CSSLayerStatementRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMarginRule", units |-> N("CSSMarginRule"), tag |-> N("CSSMarginRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSNumericValue", units |-> N("CSSNumericValue"), tag |-> N("CSSNumericValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMathValue", units |-> N("CSSMathValue"), tag |-> N("CSSMathValue"), parent |-> "CSSNumericValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMathClamp", units |-> N("CSSMathClamp"), tag |-> N("CSSMathClamp"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMathInvert", units |-> N("CSSMathInvert"), tag |-> N("CSSMathInvert"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMathMax", units |-> N("CSSMathMax"), tag |-> N("CSSMathMax"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMathMin", units |-> N("CSSMathMin"), tag |-> N("CSSMathMin"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMathNegate", units |-> N("CSSMathNegate"), tag |-> N("CSSMathNegate"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMathProduct", units |-> N("CSSMathProduct"), tag |-> N("CSSMathProduct"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMathSum", units |-> N("CSSMathSum"), tag |-> N("CSSMathSum"), parent |-> "CSSMathValue", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSTransformComponent", units |-> N("CSSTransformComponent"), tag |-> N("CSSTransformComponent"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMatrixComponent", units |-> N("CSSMatrixComponent"), tag |-> N("CSSMatrixComponent"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMediaRule", units |-> N("CSSMediaRule"), tag |-> N("CSSMediaRule"), parent |-> "CSSConditionRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSMixinRule", units |-> N("CSSMixinRule"), tag |-> N("CSSMixinRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSNamespaceRule", units |-> N("CSSNamespaceRule"), tag |-> N("CSSNamespaceRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSNestedDeclarations", units |-> N("CSSNestedDeclarations"), tag |-> N("CSSNestedDeclarations"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSNumericArray", units |-> N("CSSNumericArray"), tag |-> N("CSSNumericArray"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSOKLCH", units |-> N("CSSOKLCH"), tag |-> N("CSSOKLCH"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSOKLab", units |-> N("CSSOKLab"), tag |-> N("CSSOKLab"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSPageDescriptors", units |-> N("CSSPageDescriptors"), tag |-> N("CSSPageDescriptors"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSPageRule", units |-> N("CSSPageRule"), tag |-> N("CSSPageRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSParserRule", units |-> N("CSSParserRule"), tag |-> N("CSSParserRule"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSParserAtRule", units |-> N("CSSParserAtRule"), tag |-> N("CSSParserAtRule"), parent |-> "CSSParserRule", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSParserValue", units |-> N("CSSParserValue"), tag |-> N("CSSParserValue"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSParserBlock", units |-> N("CSSParserBlock"), tag |-> N("CSSParserBlock"), parent |-> "CSSParserValue", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSParserDeclaration", units |-> N("CSSParserDeclaration"), tag |-> N("CSSParserDeclaration"), parent |-> "CSSParserRule", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSParserFunction", units |-> N("CSSParserFunction"), tag |-> N("CSSParserFunction"), parent |-> "CSSParserValue", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSParserQualifiedRule", units |-> N("CSSParserQualifiedRule"), tag |-> N("CSSParserQualifiedRule"), parent |-> "CSSParserRule", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSPerspective", units |-> N("CSSPerspective"), tag |-> N("CSSPerspective"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSPositionTryDescriptors", units |-> N("CSSPositionTryDescriptors"), tag |-> N("CSSPositionTryDescriptors"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSPositionTryRule", units |-> N("CSSPositionTryRule"), tag |-> N("CSSPositionTryRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSPropertyRule", units |-> N("CSSPropertyRule"), tag |-> N("CSSPropertyRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSPseudoElement", units |-> N("CSSPseudoElement"), tag |-> N("CSSPseudoElement"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSRGB", units |-> N("CSSRGB"), tag |-> N("CSSRGB"), parent |-> "CSSColorValue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSRotate", units |-> N("CSSRotate"), tag |-> N("CSSRotate"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSRuleList", units |-> N("CSSRuleList"), tag |-> N("CSSRuleList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSScale", units |-> N("CSSScale"), tag |-> N("CSSScale"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSScopeRule", units |-> N("CSSScopeRule"), tag |-> N("CSSScopeRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSSkew", units |-> N("CSSSkew"), tag |-> N("CSSSkew"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSSkewX", units |-> N("CSSSkewX"), tag |-> N("CSSSkewX"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSSkewY", units |-> N("CSSSkewY"), tag |-> N("CSSSkewY"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSStartingStyleRule", units |-> N("CSSStartingStyleRule"), tag |-> N("CSSStartingStyleRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSStyleProperties", units |-> N("CSSStyleProperties"), tag |-> N("CSSStyleProperties"), parent |-> "CSSStyleDeclaration", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSStyleRule", units |-> N("CSSStyleRule"), tag |-> N("CSSStyleRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StyleSheet", units |-> N("StyleSheet"), tag |-> N("StyleSheet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSStyleSheet", units |-> N("CSSStyleSheet"), tag |-> N("CSSStyleSheet"), parent |-> "StyleSheet", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSSupportsConditionRule", units |-> N("CSSSupportsConditionRule"), tag |-> N("CSSSupportsConditionRule"), parent |-> "CSSGroupingRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSSupportsRule", units |-> N("CSSSupportsRule"), tag |-> N("CSSSupportsRule"), parent |-> "CSSConditionRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSTransformValue", units |-> N("CSSTransformValue"), tag |-> N("CSSTransformValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSTransition", units |-> N("CSSTransition"), tag |-> N("CSSTransition"), parent |-> "Animation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSTranslate", units |-> N("CSSTranslate"), tag |-> N("CSSTranslate"), parent |-> "CSSTransformComponent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSUnitValue", units |-> N("CSSUnitValue"), tag |-> N("CSSUnitValue"), parent |-> "CSSNumericValue", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSUnparsedValue", units |-> N("CSSUnparsedValue"), tag |-> N("CSSUnparsedValue"), parent |-> "CSSStyleValue", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSVariableReferenceValue", units |-> N("CSSVariableReferenceValue"), tag |-> N("CSSVariableReferenceValue"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CSSViewTransitionRule", units |-> N("CSSViewTransitionRule"), tag |-> N("CSSViewTransitionRule"), parent |-> "CSSRule", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Cache", units |-> N("Cache"), tag |-> N("Cache"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CacheStorage", units |-> N("CacheStorage"), tag |-> N("CacheStorage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CanvasCaptureMediaStreamTrack", units |-> N("CanvasCaptureMediaStreamTrack"), tag |-> N("CanvasCaptureMediaStreamTrack"), parent |-> "MediaStreamTrack", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CanvasGradient", units |-> N("CanvasGradient"), tag |-> N("CanvasGradient"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CanvasPattern", units |-> N("CanvasPattern"), tag |-> N("CanvasPattern"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CanvasRenderingContext2D", units |-> N("CanvasRenderingContext2D"), tag |-> N("CanvasRenderingContext2D"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CaptureActionEvent", units |-> N("CaptureActionEvent"), tag |-> N("CaptureActionEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CaptureController", units |-> N("CaptureController"), tag |-> N("CaptureController"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CapturedMouseEvent", units |-> N("CapturedMouseEvent"), tag |-> N("CapturedMouseEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CaretPosition", units |-> N("CaretPosition"), tag |-> N("CaretPosition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ChannelMergerNode", units |-> N("ChannelMergerNode"), tag |-> N("ChannelMergerNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ChannelSplitterNode", units |-> N("ChannelSplitterNode"), tag |-> N("ChannelSplitterNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ChapterInformation", units |-> N("ChapterInformation"), tag |-> N("ChapterInformation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CharacterBoundsUpdateEvent", units |-> N("CharacterBoundsUpdateEvent"), tag |-> N("CharacterBoundsUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Clipboard", units |-> N("Clipboard"), tag |-> N("Clipboard"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ClipboardChangeEvent", units |-> N("ClipboardChangeEvent"), tag |-> N("ClipboardChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ClipboardEvent", units |-> N("ClipboardEvent"), tag |-> N("ClipboardEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ClipboardItem", units |-> N("ClipboardItem"), tag |-> N("ClipboardItem"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CloseEvent", units |-> N("CloseEvent"), tag |-> N("CloseEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CloseWatcher", units |-> N("CloseWatcher"), tag |-> N("CloseWatcher"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CommandEvent", units |-> N("CommandEvent"), tag |-> N("CommandEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Comment", units |-> N("Comment"), tag |-> N("Comment"), parent |-> "CharacterData", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "UIEvent", units |-> N("UIEvent"), tag |-> N("UIEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CompositionEvent", units |-> N("CompositionEvent"), tag |-> N("CompositionEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CompressionStream", units |-> N("CompressionStream"), tag |-> N("CompressionStream"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ConstantSourceNode", units |-> N("ConstantSourceNode"), tag |-> N("ConstantSourceNode"), parent |-> "AudioScheduledSourceNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ContactAddress", units |-> N("ContactAddress"), tag |-> N("ContactAddress"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ContactsManager", units |-> N("ContactsManager"), tag |-> N("ContactsManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ContainerQueryList", units |-> N("ContainerQueryList"), tag |-> N("ContainerQueryList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ContentIndex", units |-> N("ContentIndex"), tag |-> N("ContentIndex"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ContentVisibilityAutoStateChangeEvent", units |-> N("ContentVisibilityAutoStateChangeEvent"), tag |-> N("ContentVisibilityAutoStateChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceEntry", units |-> N("PerformanceEntry"), tag |-> N("PerformanceEntry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ContentfulPaint", units |-> N("ContentfulPaint"), tag |-> N("ContentfulPaint"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ConvolverNode", units |-> N("ConvolverNode"), tag |-> N("ConvolverNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CookieChangeEvent", units |-> N("CookieChangeEvent"), tag |-> N("CookieChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CookieStore", units |-> N("CookieStore"), tag |-> N("CookieStore"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CookieStoreManager", units |-> N("CookieStoreManager"), tag |-> N("CookieStoreManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CountQueuingStrategy", units |-> N("CountQueuingStrategy"), tag |-> N("CountQueuingStrategy"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CrashReportContext", units |-> N("CrashReportContext"), tag |-> N("CrashReportContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CreateMonitor", units |-> N("CreateMonitor"), tag |-> N("CreateMonitor"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Credential", units |-> N("Credential"), tag |-> N("Credential"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CredentialsContainer", units |-> N("CredentialsContainer"), tag |-> N("CredentialsContainer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CropTarget", units |-> N("CropTarget"), tag |-> N("CropTarget"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CrossOriginStorageManager", units |-> N("CrossOriginStorageManager"), tag |-> N("CrossOriginStorageManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Crypto", units |-> N("Crypto"), tag |-> N("Crypto"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CryptoKey", units |-> N("CryptoKey"), tag |-> N("CryptoKey"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CustomElementRegistry", units |-> N("CustomElementRegistry"), tag |-> N("CustomElementRegistry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CustomEvent", units |-> N("CustomEvent"), tag |-> N("CustomEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "CustomStateSet", units |-> N("CustomStateSet"), tag |-> N("CustomStateSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMException", units |-> N("DOMException"), tag |-> N("DOMException"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMImplementation", units |-> N("DOMImplementation"), tag |-> N("DOMImplementation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMMatrixReadOnly", units |-> N("DOMMatrixReadOnly"), tag |-> N("DOMMatrixReadOnly"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMMatrix", units |-> N("DOMMatrix"), tag |-> N("DOMMatrix"), parent |-> "DOMMatrixReadOnly", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("SVGMatrix"), N("WebKitCSSMatrix")>>],
+     [name |-> "DOMParser", units |-> N("DOMParser"), tag |-> N("DOMParser"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMPointReadOnly", units |-> N("DOMPointReadOnly"), tag |-> N("DOMPointReadOnly"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMPoint", units |-> N("DOMPoint"), tag |-> N("DOMPoint"), parent |-> "DOMPointReadOnly", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("SVGPoint")>>],
+     [name |-> "DOMQuad", units |-> N("DOMQuad"), tag |-> N("DOMQuad"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMRectReadOnly", units |-> N("DOMRectReadOnly"), tag |-> N("DOMRectReadOnly"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMRect", units |-> N("DOMRect"), tag |-> N("DOMRect"), parent |-> "DOMRectReadOnly", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("SVGRect")>>],
+     [name |-> "DOMRectList", units |-> N("DOMRectList"), tag |-> N("DOMRectList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMStringList", units |-> N("DOMStringList"), tag |-> N("DOMStringList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMStringMap", units |-> N("DOMStringMap"), tag |-> N("DOMStringMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DOMTokenList", units |-> N("DOMTokenList"), tag |-> N("DOMTokenList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextTrackCue", units |-> N("TextTrackCue"), tag |-> N("TextTrackCue"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DataCue", units |-> N("DataCue"), tag |-> N("DataCue"), parent |-> "TextTrackCue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DataTransfer", units |-> N("DataTransfer"), tag |-> N("DataTransfer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DataTransferItem", units |-> N("DataTransferItem"), tag |-> N("DataTransferItem"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DataTransferItemList", units |-> N("DataTransferItemList"), tag |-> N("DataTransferItemList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DecompressionStream", units |-> N("DecompressionStream"), tag |-> N("DecompressionStream"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DelayNode", units |-> N("DelayNode"), tag |-> N("DelayNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DelegatedInkTrailPresenter", units |-> N("DelegatedInkTrailPresenter"), tag |-> N("DelegatedInkTrailPresenter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DeviceChangeEvent", units |-> N("DeviceChangeEvent"), tag |-> N("DeviceChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DeviceMotionEvent", units |-> N("DeviceMotionEvent"), tag |-> N("DeviceMotionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DeviceMotionEventAcceleration", units |-> N("DeviceMotionEventAcceleration"), tag |-> N("DeviceMotionEventAcceleration"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DeviceMotionEventRotationRate", units |-> N("DeviceMotionEventRotationRate"), tag |-> N("DeviceMotionEventRotationRate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DeviceOrientationEvent", units |-> N("DeviceOrientationEvent"), tag |-> N("DeviceOrientationEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DevicePosture", units |-> N("DevicePosture"), tag |-> N("DevicePosture"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DigitalCredential", units |-> N("DigitalCredential"), tag |-> N("DigitalCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DigitalGoodsService", units |-> N("DigitalGoodsService"), tag |-> N("DigitalGoodsService"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Document", units |-> N("Document"), tag |-> N("Document"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("HTMLDocument")>>],
+     [name |-> "DocumentFragment", units |-> N("DocumentFragment"), tag |-> N("DocumentFragment"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DocumentPictureInPicture", units |-> N("DocumentPictureInPicture"), tag |-> N("DocumentPictureInPicture"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DocumentPictureInPictureEvent", units |-> N("DocumentPictureInPictureEvent"), tag |-> N("DocumentPictureInPictureEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DocumentTimeline", units |-> N("DocumentTimeline"), tag |-> N("DocumentTimeline"), parent |-> "AnimationTimeline", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DocumentType", units |-> N("DocumentType"), tag |-> N("DocumentType"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MouseEvent", units |-> N("MouseEvent"), tag |-> N("MouseEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DragEvent", units |-> N("DragEvent"), tag |-> N("DragEvent"), parent |-> "MouseEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DynamicsCompressorNode", units |-> N("DynamicsCompressorNode"), tag |-> N("DynamicsCompressorNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "EXT_blend_minmax", units |-> N("EXT_blend_minmax"), tag |-> N("EXT_blend_minmax"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_clip_control", units |-> N("EXT_clip_control"), tag |-> N("EXT_clip_control"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_color_buffer_float", units |-> N("EXT_color_buffer_float"), tag |-> N("EXT_color_buffer_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_color_buffer_half_float", units |-> N("EXT_color_buffer_half_float"), tag |-> N("EXT_color_buffer_half_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_conservative_depth", units |-> N("EXT_conservative_depth"), tag |-> N("EXT_conservative_depth"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_depth_clamp", units |-> N("EXT_depth_clamp"), tag |-> N("EXT_depth_clamp"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_disjoint_timer_query", units |-> N("EXT_disjoint_timer_query"), tag |-> N("EXT_disjoint_timer_query"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_disjoint_timer_query_webgl2", units |-> N("EXT_disjoint_timer_query_webgl2"), tag |-> N("EXT_disjoint_timer_query_webgl2"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_float_blend", units |-> N("EXT_float_blend"), tag |-> N("EXT_float_blend"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_frag_depth", units |-> N("EXT_frag_depth"), tag |-> N("EXT_frag_depth"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_polygon_offset_clamp", units |-> N("EXT_polygon_offset_clamp"), tag |-> N("EXT_polygon_offset_clamp"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_render_snorm", units |-> N("EXT_render_snorm"), tag |-> N("EXT_render_snorm"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_sRGB", units |-> N("EXT_sRGB"), tag |-> N("EXT_sRGB"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_shader_texture_lod", units |-> N("EXT_shader_texture_lod"), tag |-> N("EXT_shader_texture_lod"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_compression_bptc", units |-> N("EXT_texture_compression_bptc"), tag |-> N("EXT_texture_compression_bptc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_compression_rgtc", units |-> N("EXT_texture_compression_rgtc"), tag |-> N("EXT_texture_compression_rgtc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_filter_anisotropic", units |-> N("EXT_texture_filter_anisotropic"), tag |-> N("EXT_texture_filter_anisotropic"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_mirror_clamp_to_edge", units |-> N("EXT_texture_mirror_clamp_to_edge"), tag |-> N("EXT_texture_mirror_clamp_to_edge"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_norm16", units |-> N("EXT_texture_norm16"), tag |-> N("EXT_texture_norm16"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EditContext", units |-> N("EditContext"), tag |-> N("EditContext"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Element", units |-> N("Element"), tag |-> N("Element"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ElementInternals", units |-> N("ElementInternals"), tag |-> N("ElementInternals"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "EncodedAudioChunk", units |-> N("EncodedAudioChunk"), tag |-> N("EncodedAudioChunk"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "EncodedVideoChunk", units |-> N("EncodedVideoChunk"), tag |-> N("EncodedVideoChunk"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ErrorEvent", units |-> N("ErrorEvent"), tag |-> N("ErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "EventCounts", units |-> N("EventCounts"), tag |-> N("EventCounts"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "EventSource", units |-> N("EventSource"), tag |-> N("EventSource"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Exception", units |-> N("Exception"), tag |-> N("WebAssembly.Exception"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "External", units |-> N("External"), tag |-> N("External"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "EyeDropper", units |-> N("EyeDropper"), tag |-> N("EyeDropper"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FaceDetector", units |-> N("FaceDetector"), tag |-> N("FaceDetector"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FederatedCredential", units |-> N("FederatedCredential"), tag |-> N("FederatedCredential"), parent |-> "Credential", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Fence", units |-> N("Fence"), tag |-> N("Fence"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FencedFrameConfig", units |-> N("FencedFrameConfig"), tag |-> N("FencedFrameConfig"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FetchLaterResult", units |-> N("FetchLaterResult"), tag |-> N("FetchLaterResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "File", units |-> N("File"), tag |-> N("File"), parent |-> "Blob", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileList", units |-> N("FileList"), tag |-> N("FileList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileReader", units |-> N("FileReader"), tag |-> N("FileReader"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystem", units |-> N("FileSystem"), tag |-> N("FileSystem"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemEntry", units |-> N("FileSystemEntry"), tag |-> N("FileSystemEntry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemDirectoryEntry", units |-> N("FileSystemDirectoryEntry"), tag |-> N("FileSystemDirectoryEntry"), parent |-> "FileSystemEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemHandle", units |-> N("FileSystemHandle"), tag |-> N("FileSystemHandle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemDirectoryHandle", units |-> N("FileSystemDirectoryHandle"), tag |-> N("FileSystemDirectoryHandle"), parent |-> "FileSystemHandle", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemDirectoryReader", units |-> N("FileSystemDirectoryReader"), tag |-> N("FileSystemDirectoryReader"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemFileEntry", units |-> N("FileSystemFileEntry"), tag |-> N("FileSystemFileEntry"), parent |-> "FileSystemEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemFileHandle", units |-> N("FileSystemFileHandle"), tag |-> N("FileSystemFileHandle"), parent |-> "FileSystemHandle", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WritableStream", units |-> N("WritableStream"), tag |-> N("WritableStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FileSystemWritableFileStream", units |-> N("FileSystemWritableFileStream"), tag |-> N("FileSystemWritableFileStream"), parent |-> "WritableStream", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FocusEvent", units |-> N("FocusEvent"), tag |-> N("FocusEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Font", units |-> N("Font"), tag |-> N("Font"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontData", units |-> N("FontData"), tag |-> N("FontData"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontFace", units |-> N("FontFace"), tag |-> N("FontFace"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontFaceFeatures", units |-> N("FontFaceFeatures"), tag |-> N("FontFaceFeatures"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontFacePalette", units |-> N("FontFacePalette"), tag |-> N("FontFacePalette"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontFacePalettes", units |-> N("FontFacePalettes"), tag |-> N("FontFacePalettes"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontFaceSet", units |-> N("FontFaceSet"), tag |-> N("FontFaceSet"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontFaceSetLoadEvent", units |-> N("FontFaceSetLoadEvent"), tag |-> N("FontFaceSetLoadEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontFaceVariationAxis", units |-> N("FontFaceVariationAxis"), tag |-> N("FontFaceVariationAxis"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontFaceVariations", units |-> N("FontFaceVariations"), tag |-> N("FontFaceVariations"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FontMetrics", units |-> N("FontMetrics"), tag |-> N("FontMetrics"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FormData", units |-> N("FormData"), tag |-> N("FormData"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FormDataEvent", units |-> N("FormDataEvent"), tag |-> N("FormDataEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "FragmentDirective", units |-> N("FragmentDirective"), tag |-> N("FragmentDirective"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPU", units |-> N("GPU"), tag |-> N("GPU"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUAdapter", units |-> N("GPUAdapter"), tag |-> N("GPUAdapter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUAdapterInfo", units |-> N("GPUAdapterInfo"), tag |-> N("GPUAdapterInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUBindGroup", units |-> N("GPUBindGroup"), tag |-> N("GPUBindGroup"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUBindGroupLayout", units |-> N("GPUBindGroupLayout"), tag |-> N("GPUBindGroupLayout"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUBuffer", units |-> N("GPUBuffer"), tag |-> N("GPUBuffer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUBufferUsage", units |-> N("GPUBufferUsage"), tag |-> N("GPUBufferUsage"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUCanvasContext", units |-> N("GPUCanvasContext"), tag |-> N("GPUCanvasContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUColorWrite", units |-> N("GPUColorWrite"), tag |-> N("GPUColorWrite"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUCommandBuffer", units |-> N("GPUCommandBuffer"), tag |-> N("GPUCommandBuffer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUCommandEncoder", units |-> N("GPUCommandEncoder"), tag |-> N("GPUCommandEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUCompilationInfo", units |-> N("GPUCompilationInfo"), tag |-> N("GPUCompilationInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUCompilationMessage", units |-> N("GPUCompilationMessage"), tag |-> N("GPUCompilationMessage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUComputePassEncoder", units |-> N("GPUComputePassEncoder"), tag |-> N("GPUComputePassEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUComputePipeline", units |-> N("GPUComputePipeline"), tag |-> N("GPUComputePipeline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUDevice", units |-> N("GPUDevice"), tag |-> N("GPUDevice"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUDeviceLostInfo", units |-> N("GPUDeviceLostInfo"), tag |-> N("GPUDeviceLostInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUError", units |-> N("GPUError"), tag |-> N("GPUError"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUExternalTexture", units |-> N("GPUExternalTexture"), tag |-> N("GPUExternalTexture"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUInternalError", units |-> N("GPUInternalError"), tag |-> N("GPUInternalError"), parent |-> "GPUError", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUMapMode", units |-> N("GPUMapMode"), tag |-> N("GPUMapMode"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUOutOfMemoryError", units |-> N("GPUOutOfMemoryError"), tag |-> N("GPUOutOfMemoryError"), parent |-> "GPUError", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUPipelineError", units |-> N("GPUPipelineError"), tag |-> N("GPUPipelineError"), parent |-> "DOMException", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUPipelineLayout", units |-> N("GPUPipelineLayout"), tag |-> N("GPUPipelineLayout"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUQuerySet", units |-> N("GPUQuerySet"), tag |-> N("GPUQuerySet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUQueue", units |-> N("GPUQueue"), tag |-> N("GPUQueue"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPURenderBundle", units |-> N("GPURenderBundle"), tag |-> N("GPURenderBundle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPURenderBundleEncoder", units |-> N("GPURenderBundleEncoder"), tag |-> N("GPURenderBundleEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPURenderPassEncoder", units |-> N("GPURenderPassEncoder"), tag |-> N("GPURenderPassEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPURenderPipeline", units |-> N("GPURenderPipeline"), tag |-> N("GPURenderPipeline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUSampler", units |-> N("GPUSampler"), tag |-> N("GPUSampler"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUShaderModule", units |-> N("GPUShaderModule"), tag |-> N("GPUShaderModule"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUShaderStage", units |-> N("GPUShaderStage"), tag |-> N("GPUShaderStage"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUSupportedFeatures", units |-> N("GPUSupportedFeatures"), tag |-> N("GPUSupportedFeatures"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUSupportedLimits", units |-> N("GPUSupportedLimits"), tag |-> N("GPUSupportedLimits"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUTexture", units |-> N("GPUTexture"), tag |-> N("GPUTexture"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUTextureUsage", units |-> N("GPUTextureUsage"), tag |-> N("GPUTextureUsage"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUTextureView", units |-> N("GPUTextureView"), tag |-> N("GPUTextureView"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUUncapturedErrorEvent", units |-> N("GPUUncapturedErrorEvent"), tag |-> N("GPUUncapturedErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GPUValidationError", units |-> N("GPUValidationError"), tag |-> N("GPUValidationError"), parent |-> "GPUError", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GainNode", units |-> N("GainNode"), tag |-> N("GainNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Gamepad", units |-> N("Gamepad"), tag |-> N("Gamepad"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GamepadButton", units |-> N("GamepadButton"), tag |-> N("GamepadButton"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GamepadEvent", units |-> N("GamepadEvent"), tag |-> N("GamepadEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GamepadHapticActuator", units |-> N("GamepadHapticActuator"), tag |-> N("GamepadHapticActuator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Geolocation", units |-> N("Geolocation"), tag |-> N("Geolocation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GeolocationCoordinates", units |-> N("GeolocationCoordinates"), tag |-> N("GeolocationCoordinates"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GeolocationPosition", units |-> N("GeolocationPosition"), tag |-> N("GeolocationPosition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GeolocationPositionError", units |-> N("GeolocationPositionError"), tag |-> N("GeolocationPositionError"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Global", units |-> N("Global"), tag |-> N("WebAssembly.Global"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "GravitySensor", units |-> N("GravitySensor"), tag |-> N("GravitySensor"), parent |-> "Accelerometer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "GroupEffect", units |-> N("GroupEffect"), tag |-> N("GroupEffect"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Gyroscope", units |-> N("Gyroscope"), tag |-> N("Gyroscope"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HID", units |-> N("HID"), tag |-> N("HID"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HIDConnectionEvent", units |-> N("HIDConnectionEvent"), tag |-> N("HIDConnectionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HIDDevice", units |-> N("HIDDevice"), tag |-> N("HIDDevice"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HIDInputReportEvent", units |-> N("HIDInputReportEvent"), tag |-> N("HIDInputReportEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLAllCollection", units |-> N("HTMLAllCollection"), tag |-> N("HTMLAllCollection"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLElement", units |-> N("HTMLElement"), tag |-> N("HTMLElement"), parent |-> "Element", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLAnchorElement", units |-> N("HTMLAnchorElement"), tag |-> N("HTMLAnchorElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLAreaElement", units |-> N("HTMLAreaElement"), tag |-> N("HTMLAreaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLMediaElement", units |-> N("HTMLMediaElement"), tag |-> N("HTMLMediaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLAudioElement", units |-> N("HTMLAudioElement"), tag |-> N("HTMLAudioElement"), parent |-> "HTMLMediaElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLBRElement", units |-> N("HTMLBRElement"), tag |-> N("HTMLBRElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLBaseElement", units |-> N("HTMLBaseElement"), tag |-> N("HTMLBaseElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLBodyElement", units |-> N("HTMLBodyElement"), tag |-> N("HTMLBodyElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLButtonElement", units |-> N("HTMLButtonElement"), tag |-> N("HTMLButtonElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLCameraElement", units |-> N("HTMLCameraElement"), tag |-> N("HTMLCameraElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLCanvasElement", units |-> N("HTMLCanvasElement"), tag |-> N("HTMLCanvasElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLCollection", units |-> N("HTMLCollection"), tag |-> N("HTMLCollection"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLDListElement", units |-> N("HTMLDListElement"), tag |-> N("HTMLDListElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLDataElement", units |-> N("HTMLDataElement"), tag |-> N("HTMLDataElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLDataListElement", units |-> N("HTMLDataListElement"), tag |-> N("HTMLDataListElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLDetailsElement", units |-> N("HTMLDetailsElement"), tag |-> N("HTMLDetailsElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLDialogElement", units |-> N("HTMLDialogElement"), tag |-> N("HTMLDialogElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLDirectoryElement", units |-> N("HTMLDirectoryElement"), tag |-> N("HTMLDirectoryElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLDivElement", units |-> N("HTMLDivElement"), tag |-> N("HTMLDivElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLEmbedElement", units |-> N("HTMLEmbedElement"), tag |-> N("HTMLEmbedElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLFencedFrameElement", units |-> N("HTMLFencedFrameElement"), tag |-> N("HTMLFencedFrameElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLFieldSetElement", units |-> N("HTMLFieldSetElement"), tag |-> N("HTMLFieldSetElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLFontElement", units |-> N("HTMLFontElement"), tag |-> N("HTMLFontElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLFormControlsCollection", units |-> N("HTMLFormControlsCollection"), tag |-> N("HTMLFormControlsCollection"), parent |-> "HTMLCollection", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLFormElement", units |-> N("HTMLFormElement"), tag |-> N("HTMLFormElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLFrameElement", units |-> N("HTMLFrameElement"), tag |-> N("HTMLFrameElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLFrameSetElement", units |-> N("HTMLFrameSetElement"), tag |-> N("HTMLFrameSetElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLGeolocationElement", units |-> N("HTMLGeolocationElement"), tag |-> N("HTMLGeolocationElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLHRElement", units |-> N("HTMLHRElement"), tag |-> N("HTMLHRElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLHeadElement", units |-> N("HTMLHeadElement"), tag |-> N("HTMLHeadElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLHeadingElement", units |-> N("HTMLHeadingElement"), tag |-> N("HTMLHeadingElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLHtmlElement", units |-> N("HTMLHtmlElement"), tag |-> N("HTMLHtmlElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLIFrameElement", units |-> N("HTMLIFrameElement"), tag |-> N("HTMLIFrameElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLImageElement", units |-> N("HTMLImageElement"), tag |-> N("HTMLImageElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLInputElement", units |-> N("HTMLInputElement"), tag |-> N("HTMLInputElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLInstallElement", units |-> N("HTMLInstallElement"), tag |-> N("HTMLInstallElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLLIElement", units |-> N("HTMLLIElement"), tag |-> N("HTMLLIElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLLabelElement", units |-> N("HTMLLabelElement"), tag |-> N("HTMLLabelElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLLegendElement", units |-> N("HTMLLegendElement"), tag |-> N("HTMLLegendElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLLinkElement", units |-> N("HTMLLinkElement"), tag |-> N("HTMLLinkElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLMapElement", units |-> N("HTMLMapElement"), tag |-> N("HTMLMapElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLMarqueeElement", units |-> N("HTMLMarqueeElement"), tag |-> N("HTMLMarqueeElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLMenuElement", units |-> N("HTMLMenuElement"), tag |-> N("HTMLMenuElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLMetaElement", units |-> N("HTMLMetaElement"), tag |-> N("HTMLMetaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLMeterElement", units |-> N("HTMLMeterElement"), tag |-> N("HTMLMeterElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLMicrophoneElement", units |-> N("HTMLMicrophoneElement"), tag |-> N("HTMLMicrophoneElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLModElement", units |-> N("HTMLModElement"), tag |-> N("HTMLModElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLModelElement", units |-> N("HTMLModelElement"), tag |-> N("HTMLModelElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLOListElement", units |-> N("HTMLOListElement"), tag |-> N("HTMLOListElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLObjectElement", units |-> N("HTMLObjectElement"), tag |-> N("HTMLObjectElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLOptGroupElement", units |-> N("HTMLOptGroupElement"), tag |-> N("HTMLOptGroupElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLOptionElement", units |-> N("HTMLOptionElement"), tag |-> N("HTMLOptionElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLOptionsCollection", units |-> N("HTMLOptionsCollection"), tag |-> N("HTMLOptionsCollection"), parent |-> "HTMLCollection", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLOutputElement", units |-> N("HTMLOutputElement"), tag |-> N("HTMLOutputElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLParagraphElement", units |-> N("HTMLParagraphElement"), tag |-> N("HTMLParagraphElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLParamElement", units |-> N("HTMLParamElement"), tag |-> N("HTMLParamElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLPictureElement", units |-> N("HTMLPictureElement"), tag |-> N("HTMLPictureElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLPortalElement", units |-> N("HTMLPortalElement"), tag |-> N("HTMLPortalElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLPreElement", units |-> N("HTMLPreElement"), tag |-> N("HTMLPreElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLProgressElement", units |-> N("HTMLProgressElement"), tag |-> N("HTMLProgressElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLQuoteElement", units |-> N("HTMLQuoteElement"), tag |-> N("HTMLQuoteElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLScriptElement", units |-> N("HTMLScriptElement"), tag |-> N("HTMLScriptElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLSelectElement", units |-> N("HTMLSelectElement"), tag |-> N("HTMLSelectElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLSelectedContentElement", units |-> N("HTMLSelectedContentElement"), tag |-> N("HTMLSelectedContentElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLSlotElement", units |-> N("HTMLSlotElement"), tag |-> N("HTMLSlotElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLSourceElement", units |-> N("HTMLSourceElement"), tag |-> N("HTMLSourceElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLSpanElement", units |-> N("HTMLSpanElement"), tag |-> N("HTMLSpanElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLStyleElement", units |-> N("HTMLStyleElement"), tag |-> N("HTMLStyleElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTableCaptionElement", units |-> N("HTMLTableCaptionElement"), tag |-> N("HTMLTableCaptionElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTableCellElement", units |-> N("HTMLTableCellElement"), tag |-> N("HTMLTableCellElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTableColElement", units |-> N("HTMLTableColElement"), tag |-> N("HTMLTableColElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTableElement", units |-> N("HTMLTableElement"), tag |-> N("HTMLTableElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTableRowElement", units |-> N("HTMLTableRowElement"), tag |-> N("HTMLTableRowElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTableSectionElement", units |-> N("HTMLTableSectionElement"), tag |-> N("HTMLTableSectionElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTemplateElement", units |-> N("HTMLTemplateElement"), tag |-> N("HTMLTemplateElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTextAreaElement", units |-> N("HTMLTextAreaElement"), tag |-> N("HTMLTextAreaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTimeElement", units |-> N("HTMLTimeElement"), tag |-> N("HTMLTimeElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTitleElement", units |-> N("HTMLTitleElement"), tag |-> N("HTMLTitleElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLTrackElement", units |-> N("HTMLTrackElement"), tag |-> N("HTMLTrackElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLUListElement", units |-> N("HTMLUListElement"), tag |-> N("HTMLUListElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLUnknownElement", units |-> N("HTMLUnknownElement"), tag |-> N("HTMLUnknownElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLUserMediaElement", units |-> N("HTMLUserMediaElement"), tag |-> N("HTMLUserMediaElement"), parent |-> "HTMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HTMLVideoElement", units |-> N("HTMLVideoElement"), tag |-> N("HTMLVideoElement"), parent |-> "HTMLMediaElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HandwritingDrawing", units |-> N("HandwritingDrawing"), tag |-> N("HandwritingDrawing"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HandwritingRecognizer", units |-> N("HandwritingRecognizer"), tag |-> N("HandwritingRecognizer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HandwritingStroke", units |-> N("HandwritingStroke"), tag |-> N("HandwritingStroke"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HashChangeEvent", units |-> N("HashChangeEvent"), tag |-> N("HashChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Headers", units |-> N("Headers"), tag |-> N("Headers"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Highlight", units |-> N("Highlight"), tag |-> N("Highlight"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "HighlightRegistry", units |-> N("HighlightRegistry"), tag |-> N("HighlightRegistry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "History", units |-> N("History"), tag |-> N("History"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBCursor", units |-> N("IDBCursor"), tag |-> N("IDBCursor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBCursorWithValue", units |-> N("IDBCursorWithValue"), tag |-> N("IDBCursorWithValue"), parent |-> "IDBCursor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBDatabase", units |-> N("IDBDatabase"), tag |-> N("IDBDatabase"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBFactory", units |-> N("IDBFactory"), tag |-> N("IDBFactory"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBIndex", units |-> N("IDBIndex"), tag |-> N("IDBIndex"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBKeyRange", units |-> N("IDBKeyRange"), tag |-> N("IDBKeyRange"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBObjectStore", units |-> N("IDBObjectStore"), tag |-> N("IDBObjectStore"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBRequest", units |-> N("IDBRequest"), tag |-> N("IDBRequest"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBOpenDBRequest", units |-> N("IDBOpenDBRequest"), tag |-> N("IDBOpenDBRequest"), parent |-> "IDBRequest", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBRecord", units |-> N("IDBRecord"), tag |-> N("IDBRecord"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBTransaction", units |-> N("IDBTransaction"), tag |-> N("IDBTransaction"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IDBVersionChangeEvent", units |-> N("IDBVersionChangeEvent"), tag |-> N("IDBVersionChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IIRFilterNode", units |-> N("IIRFilterNode"), tag |-> N("IIRFilterNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IdentityCredential", units |-> N("IdentityCredential"), tag |-> N("IdentityCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IdentityCredentialError", units |-> N("IdentityCredentialError"), tag |-> N("IdentityCredentialError"), parent |-> "DOMException", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IdentityProvider", units |-> N("IdentityProvider"), tag |-> N("IdentityProvider"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IdleDeadline", units |-> N("IdleDeadline"), tag |-> N("IdleDeadline"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IdleDetector", units |-> N("IdleDetector"), tag |-> N("IdleDetector"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ImageBitmap", units |-> N("ImageBitmap"), tag |-> N("ImageBitmap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ImageBitmapRenderingContext", units |-> N("ImageBitmapRenderingContext"), tag |-> N("ImageBitmapRenderingContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ImageCapture", units |-> N("ImageCapture"), tag |-> N("ImageCapture"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ImageData", units |-> N("ImageData"), tag |-> N("ImageData"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ImageDecoder", units |-> N("ImageDecoder"), tag |-> N("ImageDecoder"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ImageTrack", units |-> N("ImageTrack"), tag |-> N("ImageTrack"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ImageTrackList", units |-> N("ImageTrackList"), tag |-> N("ImageTrackList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Ink", units |-> N("Ink"), tag |-> N("Ink"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "InputDeviceCapabilities", units |-> N("InputDeviceCapabilities"), tag |-> N("InputDeviceCapabilities"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaDeviceInfo", units |-> N("MediaDeviceInfo"), tag |-> N("MediaDeviceInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "InputDeviceInfo", units |-> N("InputDeviceInfo"), tag |-> N("InputDeviceInfo"), parent |-> "MediaDeviceInfo", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "InputEvent", units |-> N("InputEvent"), tag |-> N("InputEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "InstallResultEvent", units |-> N("InstallResultEvent"), tag |-> N("InstallResultEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Instance", units |-> N("Instance"), tag |-> N("WebAssembly.Instance"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "InteractionContentfulPaint", units |-> N("InteractionContentfulPaint"), tag |-> N("InteractionContentfulPaint"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IntersectionObserver", units |-> N("IntersectionObserver"), tag |-> N("IntersectionObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "IntersectionObserverEntry", units |-> N("IntersectionObserverEntry"), tag |-> N("IntersectionObserverEntry"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "KHR_parallel_shader_compile", units |-> N("KHR_parallel_shader_compile"), tag |-> N("KHR_parallel_shader_compile"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "Keyboard", units |-> N("Keyboard"), tag |-> N("Keyboard"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "KeyboardEvent", units |-> N("KeyboardEvent"), tag |-> N("KeyboardEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "KeyboardLayoutMap", units |-> N("KeyboardLayoutMap"), tag |-> N("KeyboardLayoutMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "KeyframeEffect", units |-> N("KeyframeEffect"), tag |-> N("KeyframeEffect"), parent |-> "AnimationEffect", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LanguageDetector", units |-> N("LanguageDetector"), tag |-> N("LanguageDetector"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LanguageModel", units |-> N("LanguageModel"), tag |-> N("LanguageModel"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LanguageModelParams", units |-> N("LanguageModelParams"), tag |-> N("LanguageModelParams"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LanguageModelToolCall", units |-> N("LanguageModelToolCall"), tag |-> N("LanguageModelToolCall"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LanguageModelToolError", units |-> N("LanguageModelToolError"), tag |-> N("LanguageModelToolError"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LanguageModelToolSuccess", units |-> N("LanguageModelToolSuccess"), tag |-> N("LanguageModelToolSuccess"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LargestContentfulPaint", units |-> N("LargestContentfulPaint"), tag |-> N("LargestContentfulPaint"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LaunchParams", units |-> N("LaunchParams"), tag |-> N("LaunchParams"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LaunchQueue", units |-> N("LaunchQueue"), tag |-> N("LaunchQueue"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LayoutShift", units |-> N("LayoutShift"), tag |-> N("LayoutShift"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LayoutShiftAttribution", units |-> N("LayoutShiftAttribution"), tag |-> N("LayoutShiftAttribution"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LinearAccelerationSensor", units |-> N("LinearAccelerationSensor"), tag |-> N("LinearAccelerationSensor"), parent |-> "Accelerometer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Location", units |-> N("Location"), tag |-> N("Location"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Lock", units |-> N("Lock"), tag |-> N("Lock"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "LockManager", units |-> N("LockManager"), tag |-> N("LockManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MIDIAccess", units |-> N("MIDIAccess"), tag |-> N("MIDIAccess"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MIDIConnectionEvent", units |-> N("MIDIConnectionEvent"), tag |-> N("MIDIConnectionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MIDIPort", units |-> N("MIDIPort"), tag |-> N("MIDIPort"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MIDIInput", units |-> N("MIDIInput"), tag |-> N("MIDIInput"), parent |-> "MIDIPort", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MIDIInputMap", units |-> N("MIDIInputMap"), tag |-> N("MIDIInputMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MIDIMessageEvent", units |-> N("MIDIMessageEvent"), tag |-> N("MIDIMessageEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MIDIOutput", units |-> N("MIDIOutput"), tag |-> N("MIDIOutput"), parent |-> "MIDIPort", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MIDIOutputMap", units |-> N("MIDIOutputMap"), tag |-> N("MIDIOutputMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ML", units |-> N("ML"), tag |-> N("ML"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MLContext", units |-> N("MLContext"), tag |-> N("MLContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MLGraph", units |-> N("MLGraph"), tag |-> N("MLGraph"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MLGraphBuilder", units |-> N("MLGraphBuilder"), tag |-> N("MLGraphBuilder"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MLOperand", units |-> N("MLOperand"), tag |-> N("MLOperand"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MLTensor", units |-> N("MLTensor"), tag |-> N("MLTensor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Magnetometer", units |-> N("Magnetometer"), tag |-> N("Magnetometer"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaSource", units |-> N("MediaSource"), tag |-> N("MediaSource"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ManagedMediaSource", units |-> N("ManagedMediaSource"), tag |-> N("ManagedMediaSource"), parent |-> "MediaSource", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SourceBuffer", units |-> N("SourceBuffer"), tag |-> N("SourceBuffer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ManagedSourceBuffer", units |-> N("ManagedSourceBuffer"), tag |-> N("ManagedSourceBuffer"), parent |-> "SourceBuffer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MathMLElement", units |-> N("MathMLElement"), tag |-> N("MathMLElement"), parent |-> "Element", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MathMLAnchorElement", units |-> N("MathMLAnchorElement"), tag |-> N("MathMLAnchorElement"), parent |-> "MathMLElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaCapabilities", units |-> N("MediaCapabilities"), tag |-> N("MediaCapabilities"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaDevices", units |-> N("MediaDevices"), tag |-> N("MediaDevices"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaElementAudioSourceNode", units |-> N("MediaElementAudioSourceNode"), tag |-> N("MediaElementAudioSourceNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaEncryptedEvent", units |-> N("MediaEncryptedEvent"), tag |-> N("MediaEncryptedEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaError", units |-> N("MediaError"), tag |-> N("MediaError"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaKeyMessageEvent", units |-> N("MediaKeyMessageEvent"), tag |-> N("MediaKeyMessageEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaKeySession", units |-> N("MediaKeySession"), tag |-> N("MediaKeySession"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaKeyStatusMap", units |-> N("MediaKeyStatusMap"), tag |-> N("MediaKeyStatusMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaKeySystemAccess", units |-> N("MediaKeySystemAccess"), tag |-> N("MediaKeySystemAccess"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaKeys", units |-> N("MediaKeys"), tag |-> N("MediaKeys"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaList", units |-> N("MediaList"), tag |-> N("MediaList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaMetadata", units |-> N("MediaMetadata"), tag |-> N("MediaMetadata"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaQueryList", units |-> N("MediaQueryList"), tag |-> N("MediaQueryList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaQueryListEvent", units |-> N("MediaQueryListEvent"), tag |-> N("MediaQueryListEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaRecorder", units |-> N("MediaRecorder"), tag |-> N("MediaRecorder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaSession", units |-> N("MediaSession"), tag |-> N("MediaSession"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaSourceHandle", units |-> N("MediaSourceHandle"), tag |-> N("MediaSourceHandle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStream", units |-> N("MediaStream"), tag |-> N("MediaStream"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamAudioDestinationNode", units |-> N("MediaStreamAudioDestinationNode"), tag |-> N("MediaStreamAudioDestinationNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamAudioSourceNode", units |-> N("MediaStreamAudioSourceNode"), tag |-> N("MediaStreamAudioSourceNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamTrackAudioSourceNode", units |-> N("MediaStreamTrackAudioSourceNode"), tag |-> N("MediaStreamTrackAudioSourceNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamTrackAudioStats", units |-> N("MediaStreamTrackAudioStats"), tag |-> N("MediaStreamTrackAudioStats"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamTrackEvent", units |-> N("MediaStreamTrackEvent"), tag |-> N("MediaStreamTrackEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamTrackHandle", units |-> N("MediaStreamTrackHandle"), tag |-> N("MediaStreamTrackHandle"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MediaStreamTrackVideoStats", units |-> N("MediaStreamTrackVideoStats"), tag |-> N("MediaStreamTrackVideoStats"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Memory", units |-> N("Memory"), tag |-> N("WebAssembly.Memory"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "MessageChannel", units |-> N("MessageChannel"), tag |-> N("MessageChannel"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MessageEvent", units |-> N("MessageEvent"), tag |-> N("MessageEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MessagePort", units |-> N("MessagePort"), tag |-> N("MessagePort"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MimeType", units |-> N("MimeType"), tag |-> N("MimeType"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MimeTypeArray", units |-> N("MimeTypeArray"), tag |-> N("MimeTypeArray"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ModelContext", units |-> N("ModelContext"), tag |-> N("ModelContext"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Module", units |-> N("Module"), tag |-> N("WebAssembly.Module"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "MutationObserver", units |-> N("MutationObserver"), tag |-> N("MutationObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "MutationRecord", units |-> N("MutationRecord"), tag |-> N("MutationRecord"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NDEFMessage", units |-> N("NDEFMessage"), tag |-> N("NDEFMessage"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NDEFReader", units |-> N("NDEFReader"), tag |-> N("NDEFReader"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NDEFReadingEvent", units |-> N("NDEFReadingEvent"), tag |-> N("NDEFReadingEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NDEFRecord", units |-> N("NDEFRecord"), tag |-> N("NDEFRecord"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NV_shader_noperspective_interpolation", units |-> N("NV_shader_noperspective_interpolation"), tag |-> N("NV_shader_noperspective_interpolation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "NamedFlow", units |-> N("NamedFlow"), tag |-> N("NamedFlow"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NamedFlowMap", units |-> N("NamedFlowMap"), tag |-> N("NamedFlowMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NamedNodeMap", units |-> N("NamedNodeMap"), tag |-> N("NamedNodeMap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigateEvent", units |-> N("NavigateEvent"), tag |-> N("NavigateEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Navigation", units |-> N("Navigation"), tag |-> N("Navigation"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigationActivation", units |-> N("NavigationActivation"), tag |-> N("NavigationActivation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigationCurrentEntryChangeEvent", units |-> N("NavigationCurrentEntryChangeEvent"), tag |-> N("NavigationCurrentEntryChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigationDestination", units |-> N("NavigationDestination"), tag |-> N("NavigationDestination"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigationEvent", units |-> N("NavigationEvent"), tag |-> N("NavigationEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigationHistoryEntry", units |-> N("NavigationHistoryEntry"), tag |-> N("NavigationHistoryEntry"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigationPrecommitController", units |-> N("NavigationPrecommitController"), tag |-> N("NavigationPrecommitController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigationPreloadManager", units |-> N("NavigationPreloadManager"), tag |-> N("NavigationPreloadManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigationTransition", units |-> N("NavigationTransition"), tag |-> N("NavigationTransition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Navigator", units |-> N("Navigator"), tag |-> N("Navigator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigatorLogin", units |-> N("NavigatorLogin"), tag |-> N("NavigatorLogin"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigatorManagedData", units |-> N("NavigatorManagedData"), tag |-> N("NavigatorManagedData"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NavigatorUAData", units |-> N("NavigatorUAData"), tag |-> N("NavigatorUAData"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NetworkInformation", units |-> N("NetworkInformation"), tag |-> N("NetworkInformation"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NodeFilter", units |-> N("NodeFilter"), tag |-> N("NodeFilter"), parent |-> "", kind |-> "callback", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NodeIterator", units |-> N("NodeIterator"), tag |-> N("NodeIterator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NodeList", units |-> N("NodeList"), tag |-> N("NodeList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NodeRange", units |-> N("NodeRange"), tag |-> N("NodeRange"), parent |-> "AbstractRange", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NotRestoredReasonDetails", units |-> N("NotRestoredReasonDetails"), tag |-> N("NotRestoredReasonDetails"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "NotRestoredReasons", units |-> N("NotRestoredReasons"), tag |-> N("NotRestoredReasons"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Notification", units |-> N("Notification"), tag |-> N("Notification"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OES_draw_buffers_indexed", units |-> N("OES_draw_buffers_indexed"), tag |-> N("OES_draw_buffers_indexed"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_element_index_uint", units |-> N("OES_element_index_uint"), tag |-> N("OES_element_index_uint"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_fbo_render_mipmap", units |-> N("OES_fbo_render_mipmap"), tag |-> N("OES_fbo_render_mipmap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_sample_variables", units |-> N("OES_sample_variables"), tag |-> N("OES_sample_variables"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_shader_multisample_interpolation", units |-> N("OES_shader_multisample_interpolation"), tag |-> N("OES_shader_multisample_interpolation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_standard_derivatives", units |-> N("OES_standard_derivatives"), tag |-> N("OES_standard_derivatives"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_texture_float", units |-> N("OES_texture_float"), tag |-> N("OES_texture_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_texture_float_linear", units |-> N("OES_texture_float_linear"), tag |-> N("OES_texture_float_linear"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_texture_half_float", units |-> N("OES_texture_half_float"), tag |-> N("OES_texture_half_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_texture_half_float_linear", units |-> N("OES_texture_half_float_linear"), tag |-> N("OES_texture_half_float_linear"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_vertex_array_object", units |-> N("OES_vertex_array_object"), tag |-> N("OES_vertex_array_object"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OTPCredential", units |-> N("OTPCredential"), tag |-> N("OTPCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OVR_multiview2", units |-> N("OVR_multiview2"), tag |-> N("OVR_multiview2"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "Observable", units |-> N("Observable"), tag |-> N("Observable"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OfflineAudioCompletionEvent", units |-> N("OfflineAudioCompletionEvent"), tag |-> N("OfflineAudioCompletionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OfflineAudioContext", units |-> N("OfflineAudioContext"), tag |-> N("OfflineAudioContext"), parent |-> "BaseAudioContext", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OffscreenCanvas", units |-> N("OffscreenCanvas"), tag |-> N("OffscreenCanvas"), parent |-> "EventTarget", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OffscreenCanvasRenderingContext2D", units |-> N("OffscreenCanvasRenderingContext2D"), tag |-> N("OffscreenCanvasRenderingContext2D"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Origin", units |-> N("Origin"), tag |-> N("Origin"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OscillatorNode", units |-> N("OscillatorNode"), tag |-> N("OscillatorNode"), parent |-> "AudioScheduledSourceNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OverconstrainedError", units |-> N("OverconstrainedError"), tag |-> N("OverconstrainedError"), parent |-> "DOMException", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OverscrollEvent", units |-> N("OverscrollEvent"), tag |-> N("OverscrollEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PageRevealEvent", units |-> N("PageRevealEvent"), tag |-> N("PageRevealEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PageSwapEvent", units |-> N("PageSwapEvent"), tag |-> N("PageSwapEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PageTransitionEvent", units |-> N("PageTransitionEvent"), tag |-> N("PageTransitionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PannerNode", units |-> N("PannerNode"), tag |-> N("PannerNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PasswordCredential", units |-> N("PasswordCredential"), tag |-> N("PasswordCredential"), parent |-> "Credential", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Path2D", units |-> N("Path2D"), tag |-> N("Path2D"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PaymentManager", units |-> N("PaymentManager"), tag |-> N("PaymentManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PaymentRequestUpdateEvent", units |-> N("PaymentRequestUpdateEvent"), tag |-> N("PaymentRequestUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PaymentMethodChangeEvent", units |-> N("PaymentMethodChangeEvent"), tag |-> N("PaymentMethodChangeEvent"), parent |-> "PaymentRequestUpdateEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PaymentRequest", units |-> N("PaymentRequest"), tag |-> N("PaymentRequest"), parent |-> "EventTarget", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PaymentResponse", units |-> N("PaymentResponse"), tag |-> N("PaymentResponse"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Performance", units |-> N("Performance"), tag |-> N("Performance"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceContainerTiming", units |-> N("PerformanceContainerTiming"), tag |-> N("PerformanceContainerTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceElementTiming", units |-> N("PerformanceElementTiming"), tag |-> N("PerformanceElementTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceEventTiming", units |-> N("PerformanceEventTiming"), tag |-> N("PerformanceEventTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceLongAnimationFrameTiming", units |-> N("PerformanceLongAnimationFrameTiming"), tag |-> N("PerformanceLongAnimationFrameTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceLongTaskTiming", units |-> N("PerformanceLongTaskTiming"), tag |-> N("PerformanceLongTaskTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceMark", units |-> N("PerformanceMark"), tag |-> N("PerformanceMark"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceMeasure", units |-> N("PerformanceMeasure"), tag |-> N("PerformanceMeasure"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceNavigation", units |-> N("PerformanceNavigation"), tag |-> N("PerformanceNavigation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceResourceTiming", units |-> N("PerformanceResourceTiming"), tag |-> N("PerformanceResourceTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceNavigationTiming", units |-> N("PerformanceNavigationTiming"), tag |-> N("PerformanceNavigationTiming"), parent |-> "PerformanceResourceTiming", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceObserver", units |-> N("PerformanceObserver"), tag |-> N("PerformanceObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceObserverEntryList", units |-> N("PerformanceObserverEntryList"), tag |-> N("PerformanceObserverEntryList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformancePaintTiming", units |-> N("PerformancePaintTiming"), tag |-> N("PerformancePaintTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceScriptTiming", units |-> N("PerformanceScriptTiming"), tag |-> N("PerformanceScriptTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceServerTiming", units |-> N("PerformanceServerTiming"), tag |-> N("PerformanceServerTiming"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceSoftNavigation", units |-> N("PerformanceSoftNavigation"), tag |-> N("PerformanceSoftNavigation"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceTiming", units |-> N("PerformanceTiming"), tag |-> N("PerformanceTiming"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PerformanceTimingConfidence", units |-> N("PerformanceTimingConfidence"), tag |-> N("PerformanceTimingConfidence"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PeriodicSyncManager", units |-> N("PeriodicSyncManager"), tag |-> N("PeriodicSyncManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PeriodicWave", units |-> N("PeriodicWave"), tag |-> N("PeriodicWave"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Permissions", units |-> N("Permissions"), tag |-> N("Permissions"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PermissionsPolicy", units |-> N("PermissionsPolicy"), tag |-> N("PermissionsPolicy"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PictureInPictureEvent", units |-> N("PictureInPictureEvent"), tag |-> N("PictureInPictureEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PictureInPictureWindow", units |-> N("PictureInPictureWindow"), tag |-> N("PictureInPictureWindow"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Plugin", units |-> N("Plugin"), tag |-> N("Plugin"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PluginArray", units |-> N("PluginArray"), tag |-> N("PluginArray"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PointerEvent", units |-> N("PointerEvent"), tag |-> N("PointerEvent"), parent |-> "MouseEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PointerTimeline", units |-> N("PointerTimeline"), tag |-> N("PointerTimeline"), parent |-> "AnimationTimeline", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PopStateEvent", units |-> N("PopStateEvent"), tag |-> N("PopStateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PortalActivateEvent", units |-> N("PortalActivateEvent"), tag |-> N("PortalActivateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PortalHost", units |-> N("PortalHost"), tag |-> N("PortalHost"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PreferenceManager", units |-> N("PreferenceManager"), tag |-> N("PreferenceManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PreferenceObject", units |-> N("PreferenceObject"), tag |-> N("PreferenceObject"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Presentation", units |-> N("Presentation"), tag |-> N("Presentation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PresentationAvailability", units |-> N("PresentationAvailability"), tag |-> N("PresentationAvailability"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PresentationConnection", units |-> N("PresentationConnection"), tag |-> N("PresentationConnection"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PresentationConnectionAvailableEvent", units |-> N("PresentationConnectionAvailableEvent"), tag |-> N("PresentationConnectionAvailableEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PresentationConnectionCloseEvent", units |-> N("PresentationConnectionCloseEvent"), tag |-> N("PresentationConnectionCloseEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PresentationConnectionList", units |-> N("PresentationConnectionList"), tag |-> N("PresentationConnectionList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PresentationReceiver", units |-> N("PresentationReceiver"), tag |-> N("PresentationReceiver"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PresentationRequest", units |-> N("PresentationRequest"), tag |-> N("PresentationRequest"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PressureObserver", units |-> N("PressureObserver"), tag |-> N("PressureObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PressureRecord", units |-> N("PressureRecord"), tag |-> N("PressureRecord"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ProcessingInstruction", units |-> N("ProcessingInstruction"), tag |-> N("ProcessingInstruction"), parent |-> "CharacterData", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Profiler", units |-> N("Profiler"), tag |-> N("Profiler"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ProgressEvent", units |-> N("ProgressEvent"), tag |-> N("ProgressEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PromiseRejectionEvent", units |-> N("PromiseRejectionEvent"), tag |-> N("PromiseRejectionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Proofreader", units |-> N("Proofreader"), tag |-> N("Proofreader"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ProximitySensor", units |-> N("ProximitySensor"), tag |-> N("ProximitySensor"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PublicKeyCredential", units |-> N("PublicKeyCredential"), tag |-> N("PublicKeyCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PushManager", units |-> N("PushManager"), tag |-> N("PushManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PushSubscription", units |-> N("PushSubscription"), tag |-> N("PushSubscription"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "PushSubscriptionOptions", units |-> N("PushSubscriptionOptions"), tag |-> N("PushSubscriptionOptions"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "QuotaExceededError", units |-> N("QuotaExceededError"), tag |-> N("QuotaExceededError"), parent |-> "DOMException", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCCertificate", units |-> N("RTCCertificate"), tag |-> N("RTCCertificate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCDTMFSender", units |-> N("RTCDTMFSender"), tag |-> N("RTCDTMFSender"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCDTMFToneChangeEvent", units |-> N("RTCDTMFToneChangeEvent"), tag |-> N("RTCDTMFToneChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCDataChannel", units |-> N("RTCDataChannel"), tag |-> N("RTCDataChannel"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCDataChannelEvent", units |-> N("RTCDataChannelEvent"), tag |-> N("RTCDataChannelEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCDtlsTransport", units |-> N("RTCDtlsTransport"), tag |-> N("RTCDtlsTransport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCEncodedAudioFrame", units |-> N("RTCEncodedAudioFrame"), tag |-> N("RTCEncodedAudioFrame"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCEncodedVideoFrame", units |-> N("RTCEncodedVideoFrame"), tag |-> N("RTCEncodedVideoFrame"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCError", units |-> N("RTCError"), tag |-> N("RTCError"), parent |-> "DOMException", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCErrorEvent", units |-> N("RTCErrorEvent"), tag |-> N("RTCErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCIceCandidate", units |-> N("RTCIceCandidate"), tag |-> N("RTCIceCandidate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCIceCandidatePair", units |-> N("RTCIceCandidatePair"), tag |-> N("RTCIceCandidatePair"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCIceCandidatePairEvent", units |-> N("RTCIceCandidatePairEvent"), tag |-> N("RTCIceCandidatePairEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCIceTransport", units |-> N("RTCIceTransport"), tag |-> N("RTCIceTransport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCIdentityAssertion", units |-> N("RTCIdentityAssertion"), tag |-> N("RTCIdentityAssertion"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCPeerConnection", units |-> N("RTCPeerConnection"), tag |-> N("RTCPeerConnection"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCPeerConnectionIceErrorEvent", units |-> N("RTCPeerConnectionIceErrorEvent"), tag |-> N("RTCPeerConnectionIceErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCPeerConnectionIceEvent", units |-> N("RTCPeerConnectionIceEvent"), tag |-> N("RTCPeerConnectionIceEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCRtpReceiver", units |-> N("RTCRtpReceiver"), tag |-> N("RTCRtpReceiver"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCRtpSFrameDecryptor", units |-> N("RTCRtpSFrameDecryptor"), tag |-> N("RTCRtpSFrameDecryptor"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCRtpSFrameEncryptor", units |-> N("RTCRtpSFrameEncryptor"), tag |-> N("RTCRtpSFrameEncryptor"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCRtpScriptTransform", units |-> N("RTCRtpScriptTransform"), tag |-> N("RTCRtpScriptTransform"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCRtpSender", units |-> N("RTCRtpSender"), tag |-> N("RTCRtpSender"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCRtpTransceiver", units |-> N("RTCRtpTransceiver"), tag |-> N("RTCRtpTransceiver"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCSctpTransport", units |-> N("RTCSctpTransport"), tag |-> N("RTCSctpTransport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCSessionDescription", units |-> N("RTCSessionDescription"), tag |-> N("RTCSessionDescription"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCStatsReport", units |-> N("RTCStatsReport"), tag |-> N("RTCStatsReport"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCTrackEvent", units |-> N("RTCTrackEvent"), tag |-> N("RTCTrackEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RadioNodeList", units |-> N("RadioNodeList"), tag |-> N("RadioNodeList"), parent |-> "NodeList", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Range", units |-> N("Range"), tag |-> N("Range"), parent |-> "NodeRange", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ReadableByteStreamController", units |-> N("ReadableByteStreamController"), tag |-> N("ReadableByteStreamController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ReadableStream", units |-> N("ReadableStream"), tag |-> N("ReadableStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ReadableStreamBYOBReader", units |-> N("ReadableStreamBYOBReader"), tag |-> N("ReadableStreamBYOBReader"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ReadableStreamBYOBRequest", units |-> N("ReadableStreamBYOBRequest"), tag |-> N("ReadableStreamBYOBRequest"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ReadableStreamDefaultController", units |-> N("ReadableStreamDefaultController"), tag |-> N("ReadableStreamDefaultController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ReadableStreamDefaultReader", units |-> N("ReadableStreamDefaultReader"), tag |-> N("ReadableStreamDefaultReader"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RelativeOrientationSensor", units |-> N("RelativeOrientationSensor"), tag |-> N("RelativeOrientationSensor"), parent |-> "OrientationSensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RemotePlayback", units |-> N("RemotePlayback"), tag |-> N("RemotePlayback"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ReportingObserver", units |-> N("ReportingObserver"), tag |-> N("ReportingObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Request", units |-> N("Request"), tag |-> N("Request"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ResizeObserver", units |-> N("ResizeObserver"), tag |-> N("ResizeObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ResizeObserverEntry", units |-> N("ResizeObserverEntry"), tag |-> N("ResizeObserverEntry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ResizeObserverSize", units |-> N("ResizeObserverSize"), tag |-> N("ResizeObserverSize"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Response", units |-> N("Response"), tag |-> N("Response"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RestrictionTarget", units |-> N("RestrictionTarget"), tag |-> N("RestrictionTarget"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Rewriter", units |-> N("Rewriter"), tag |-> N("Rewriter"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SFrameDecryptorStream", units |-> N("SFrameDecryptorStream"), tag |-> N("SFrameDecryptorStream"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SFrameEncryptorStream", units |-> N("SFrameEncryptorStream"), tag |-> N("SFrameEncryptorStream"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SFrameTransformErrorEvent", units |-> N("SFrameTransformErrorEvent"), tag |-> N("SFrameTransformErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGElement", units |-> N("SVGElement"), tag |-> N("SVGElement"), parent |-> "Element", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGGraphicsElement", units |-> N("SVGGraphicsElement"), tag |-> N("SVGGraphicsElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAElement", units |-> N("SVGAElement"), tag |-> N("SVGAElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAngle", units |-> N("SVGAngle"), tag |-> N("SVGAngle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimationElement", units |-> N("SVGAnimationElement"), tag |-> N("SVGAnimationElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimateElement", units |-> N("SVGAnimateElement"), tag |-> N("SVGAnimateElement"), parent |-> "SVGAnimationElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimateMotionElement", units |-> N("SVGAnimateMotionElement"), tag |-> N("SVGAnimateMotionElement"), parent |-> "SVGAnimationElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimateTransformElement", units |-> N("SVGAnimateTransformElement"), tag |-> N("SVGAnimateTransformElement"), parent |-> "SVGAnimationElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedAngle", units |-> N("SVGAnimatedAngle"), tag |-> N("SVGAnimatedAngle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedBoolean", units |-> N("SVGAnimatedBoolean"), tag |-> N("SVGAnimatedBoolean"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedEnumeration", units |-> N("SVGAnimatedEnumeration"), tag |-> N("SVGAnimatedEnumeration"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedInteger", units |-> N("SVGAnimatedInteger"), tag |-> N("SVGAnimatedInteger"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedLength", units |-> N("SVGAnimatedLength"), tag |-> N("SVGAnimatedLength"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedLengthList", units |-> N("SVGAnimatedLengthList"), tag |-> N("SVGAnimatedLengthList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedNumber", units |-> N("SVGAnimatedNumber"), tag |-> N("SVGAnimatedNumber"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedNumberList", units |-> N("SVGAnimatedNumberList"), tag |-> N("SVGAnimatedNumberList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedPreserveAspectRatio", units |-> N("SVGAnimatedPreserveAspectRatio"), tag |-> N("SVGAnimatedPreserveAspectRatio"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedRect", units |-> N("SVGAnimatedRect"), tag |-> N("SVGAnimatedRect"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedString", units |-> N("SVGAnimatedString"), tag |-> N("SVGAnimatedString"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGAnimatedTransformList", units |-> N("SVGAnimatedTransformList"), tag |-> N("SVGAnimatedTransformList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGGeometryElement", units |-> N("SVGGeometryElement"), tag |-> N("SVGGeometryElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGCircleElement", units |-> N("SVGCircleElement"), tag |-> N("SVGCircleElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGClipPathElement", units |-> N("SVGClipPathElement"), tag |-> N("SVGClipPathElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGComponentTransferFunctionElement", units |-> N("SVGComponentTransferFunctionElement"), tag |-> N("SVGComponentTransferFunctionElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGDefsElement", units |-> N("SVGDefsElement"), tag |-> N("SVGDefsElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGDescElement", units |-> N("SVGDescElement"), tag |-> N("SVGDescElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGEllipseElement", units |-> N("SVGEllipseElement"), tag |-> N("SVGEllipseElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEBlendElement", units |-> N("SVGFEBlendElement"), tag |-> N("SVGFEBlendElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEColorMatrixElement", units |-> N("SVGFEColorMatrixElement"), tag |-> N("SVGFEColorMatrixElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEComponentTransferElement", units |-> N("SVGFEComponentTransferElement"), tag |-> N("SVGFEComponentTransferElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFECompositeElement", units |-> N("SVGFECompositeElement"), tag |-> N("SVGFECompositeElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEConvolveMatrixElement", units |-> N("SVGFEConvolveMatrixElement"), tag |-> N("SVGFEConvolveMatrixElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEDiffuseLightingElement", units |-> N("SVGFEDiffuseLightingElement"), tag |-> N("SVGFEDiffuseLightingElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEDisplacementMapElement", units |-> N("SVGFEDisplacementMapElement"), tag |-> N("SVGFEDisplacementMapElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEDistantLightElement", units |-> N("SVGFEDistantLightElement"), tag |-> N("SVGFEDistantLightElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEDropShadowElement", units |-> N("SVGFEDropShadowElement"), tag |-> N("SVGFEDropShadowElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEFloodElement", units |-> N("SVGFEFloodElement"), tag |-> N("SVGFEFloodElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEFuncAElement", units |-> N("SVGFEFuncAElement"), tag |-> N("SVGFEFuncAElement"), parent |-> "SVGComponentTransferFunctionElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEFuncBElement", units |-> N("SVGFEFuncBElement"), tag |-> N("SVGFEFuncBElement"), parent |-> "SVGComponentTransferFunctionElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEFuncGElement", units |-> N("SVGFEFuncGElement"), tag |-> N("SVGFEFuncGElement"), parent |-> "SVGComponentTransferFunctionElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEFuncRElement", units |-> N("SVGFEFuncRElement"), tag |-> N("SVGFEFuncRElement"), parent |-> "SVGComponentTransferFunctionElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEGaussianBlurElement", units |-> N("SVGFEGaussianBlurElement"), tag |-> N("SVGFEGaussianBlurElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEImageElement", units |-> N("SVGFEImageElement"), tag |-> N("SVGFEImageElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEMergeElement", units |-> N("SVGFEMergeElement"), tag |-> N("SVGFEMergeElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEMergeNodeElement", units |-> N("SVGFEMergeNodeElement"), tag |-> N("SVGFEMergeNodeElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEMorphologyElement", units |-> N("SVGFEMorphologyElement"), tag |-> N("SVGFEMorphologyElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEOffsetElement", units |-> N("SVGFEOffsetElement"), tag |-> N("SVGFEOffsetElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFEPointLightElement", units |-> N("SVGFEPointLightElement"), tag |-> N("SVGFEPointLightElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFESpecularLightingElement", units |-> N("SVGFESpecularLightingElement"), tag |-> N("SVGFESpecularLightingElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFESpotLightElement", units |-> N("SVGFESpotLightElement"), tag |-> N("SVGFESpotLightElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFETileElement", units |-> N("SVGFETileElement"), tag |-> N("SVGFETileElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFETurbulenceElement", units |-> N("SVGFETurbulenceElement"), tag |-> N("SVGFETurbulenceElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGFilterElement", units |-> N("SVGFilterElement"), tag |-> N("SVGFilterElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGForeignObjectElement", units |-> N("SVGForeignObjectElement"), tag |-> N("SVGForeignObjectElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGGElement", units |-> N("SVGGElement"), tag |-> N("SVGGElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGGradientElement", units |-> N("SVGGradientElement"), tag |-> N("SVGGradientElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGImageElement", units |-> N("SVGImageElement"), tag |-> N("SVGImageElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGLength", units |-> N("SVGLength"), tag |-> N("SVGLength"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGLengthList", units |-> N("SVGLengthList"), tag |-> N("SVGLengthList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGLineElement", units |-> N("SVGLineElement"), tag |-> N("SVGLineElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGLinearGradientElement", units |-> N("SVGLinearGradientElement"), tag |-> N("SVGLinearGradientElement"), parent |-> "SVGGradientElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGMPathElement", units |-> N("SVGMPathElement"), tag |-> N("SVGMPathElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGMarkerElement", units |-> N("SVGMarkerElement"), tag |-> N("SVGMarkerElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGMaskElement", units |-> N("SVGMaskElement"), tag |-> N("SVGMaskElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGMetadataElement", units |-> N("SVGMetadataElement"), tag |-> N("SVGMetadataElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGNumber", units |-> N("SVGNumber"), tag |-> N("SVGNumber"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGNumberList", units |-> N("SVGNumberList"), tag |-> N("SVGNumberList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGPathElement", units |-> N("SVGPathElement"), tag |-> N("SVGPathElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGPathSegment", units |-> N("SVGPathSegment"), tag |-> N("SVGPathSegment"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "SVGPatternElement", units |-> N("SVGPatternElement"), tag |-> N("SVGPatternElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGPointList", units |-> N("SVGPointList"), tag |-> N("SVGPointList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGPolygonElement", units |-> N("SVGPolygonElement"), tag |-> N("SVGPolygonElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGPolylineElement", units |-> N("SVGPolylineElement"), tag |-> N("SVGPolylineElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGPreserveAspectRatio", units |-> N("SVGPreserveAspectRatio"), tag |-> N("SVGPreserveAspectRatio"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGRadialGradientElement", units |-> N("SVGRadialGradientElement"), tag |-> N("SVGRadialGradientElement"), parent |-> "SVGGradientElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGRectElement", units |-> N("SVGRectElement"), tag |-> N("SVGRectElement"), parent |-> "SVGGeometryElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGSVGElement", units |-> N("SVGSVGElement"), tag |-> N("SVGSVGElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGScriptElement", units |-> N("SVGScriptElement"), tag |-> N("SVGScriptElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGSetElement", units |-> N("SVGSetElement"), tag |-> N("SVGSetElement"), parent |-> "SVGAnimationElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGStopElement", units |-> N("SVGStopElement"), tag |-> N("SVGStopElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGStringList", units |-> N("SVGStringList"), tag |-> N("SVGStringList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGStyleElement", units |-> N("SVGStyleElement"), tag |-> N("SVGStyleElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGSwitchElement", units |-> N("SVGSwitchElement"), tag |-> N("SVGSwitchElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGSymbolElement", units |-> N("SVGSymbolElement"), tag |-> N("SVGSymbolElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGTextContentElement", units |-> N("SVGTextContentElement"), tag |-> N("SVGTextContentElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGTextPositioningElement", units |-> N("SVGTextPositioningElement"), tag |-> N("SVGTextPositioningElement"), parent |-> "SVGTextContentElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGTSpanElement", units |-> N("SVGTSpanElement"), tag |-> N("SVGTSpanElement"), parent |-> "SVGTextPositioningElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGTextElement", units |-> N("SVGTextElement"), tag |-> N("SVGTextElement"), parent |-> "SVGTextPositioningElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGTextPathElement", units |-> N("SVGTextPathElement"), tag |-> N("SVGTextPathElement"), parent |-> "SVGTextContentElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGTitleElement", units |-> N("SVGTitleElement"), tag |-> N("SVGTitleElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGTransform", units |-> N("SVGTransform"), tag |-> N("SVGTransform"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGTransformList", units |-> N("SVGTransformList"), tag |-> N("SVGTransformList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGUnitTypes", units |-> N("SVGUnitTypes"), tag |-> N("SVGUnitTypes"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGUseElement", units |-> N("SVGUseElement"), tag |-> N("SVGUseElement"), parent |-> "SVGGraphicsElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SVGViewElement", units |-> N("SVGViewElement"), tag |-> N("SVGViewElement"), parent |-> "SVGElement", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Sanitizer", units |-> N("Sanitizer"), tag |-> N("Sanitizer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Scheduler", units |-> N("Scheduler"), tag |-> N("Scheduler"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Scheduling", units |-> N("Scheduling"), tag |-> N("Scheduling"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Screen", units |-> N("Screen"), tag |-> N("Screen"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ScreenDetailed", units |-> N("ScreenDetailed"), tag |-> N("ScreenDetailed"), parent |-> "Screen", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ScreenDetails", units |-> N("ScreenDetails"), tag |-> N("ScreenDetails"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ScreenOrientation", units |-> N("ScreenOrientation"), tag |-> N("ScreenOrientation"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ScriptProcessorNode", units |-> N("ScriptProcessorNode"), tag |-> N("ScriptProcessorNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ScrollTimeline", units |-> N("ScrollTimeline"), tag |-> N("ScrollTimeline"), parent |-> "AnimationTimeline", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SecurityPolicyViolationEvent", units |-> N("SecurityPolicyViolationEvent"), tag |-> N("SecurityPolicyViolationEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Selection", units |-> N("Selection"), tag |-> N("Selection"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SensorErrorEvent", units |-> N("SensorErrorEvent"), tag |-> N("SensorErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SequenceEffect", units |-> N("SequenceEffect"), tag |-> N("SequenceEffect"), parent |-> "GroupEffect", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Serial", units |-> N("Serial"), tag |-> N("Serial"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SerialPort", units |-> N("SerialPort"), tag |-> N("SerialPort"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ServiceWorker", units |-> N("ServiceWorker"), tag |-> N("ServiceWorker"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ServiceWorkerContainer", units |-> N("ServiceWorkerContainer"), tag |-> N("ServiceWorkerContainer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ServiceWorkerRegistration", units |-> N("ServiceWorkerRegistration"), tag |-> N("ServiceWorkerRegistration"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ShadowAnimation", units |-> N("ShadowAnimation"), tag |-> N("ShadowAnimation"), parent |-> "Animation", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ShadowRoot", units |-> N("ShadowRoot"), tag |-> N("ShadowRoot"), parent |-> "DocumentFragment", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SnapEvent", units |-> N("SnapEvent"), tag |-> N("SnapEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SourceBufferList", units |-> N("SourceBufferList"), tag |-> N("SourceBufferList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechGrammar", units |-> N("SpeechGrammar"), tag |-> N("SpeechGrammar"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechGrammarList", units |-> N("SpeechGrammarList"), tag |-> N("SpeechGrammarList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechRecognition", units |-> N("SpeechRecognition"), tag |-> N("SpeechRecognition"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechRecognitionAlternative", units |-> N("SpeechRecognitionAlternative"), tag |-> N("SpeechRecognitionAlternative"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechRecognitionErrorEvent", units |-> N("SpeechRecognitionErrorEvent"), tag |-> N("SpeechRecognitionErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechRecognitionEvent", units |-> N("SpeechRecognitionEvent"), tag |-> N("SpeechRecognitionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechRecognitionPhrase", units |-> N("SpeechRecognitionPhrase"), tag |-> N("SpeechRecognitionPhrase"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechRecognitionResult", units |-> N("SpeechRecognitionResult"), tag |-> N("SpeechRecognitionResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechRecognitionResultList", units |-> N("SpeechRecognitionResultList"), tag |-> N("SpeechRecognitionResultList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechSynthesis", units |-> N("SpeechSynthesis"), tag |-> N("SpeechSynthesis"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechSynthesisEvent", units |-> N("SpeechSynthesisEvent"), tag |-> N("SpeechSynthesisEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechSynthesisErrorEvent", units |-> N("SpeechSynthesisErrorEvent"), tag |-> N("SpeechSynthesisErrorEvent"), parent |-> "SpeechSynthesisEvent", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechSynthesisUtterance", units |-> N("SpeechSynthesisUtterance"), tag |-> N("SpeechSynthesisUtterance"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SpeechSynthesisVoice", units |-> N("SpeechSynthesisVoice"), tag |-> N("SpeechSynthesisVoice"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StaticRange", units |-> N("StaticRange"), tag |-> N("StaticRange"), parent |-> "NodeRange", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StereoPannerNode", units |-> N("StereoPannerNode"), tag |-> N("StereoPannerNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Storage", units |-> N("Storage"), tag |-> N("Storage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StorageAccessHandle", units |-> N("StorageAccessHandle"), tag |-> N("StorageAccessHandle"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StorageBucket", units |-> N("StorageBucket"), tag |-> N("StorageBucket"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StorageBucketManager", units |-> N("StorageBucketManager"), tag |-> N("StorageBucketManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StorageEvent", units |-> N("StorageEvent"), tag |-> N("StorageEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StorageManager", units |-> N("StorageManager"), tag |-> N("StorageManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StylePropertyMapReadOnly", units |-> N("StylePropertyMapReadOnly"), tag |-> N("StylePropertyMapReadOnly"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StylePropertyMap", units |-> N("StylePropertyMap"), tag |-> N("StylePropertyMap"), parent |-> "StylePropertyMapReadOnly", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "StyleSheetList", units |-> N("StyleSheetList"), tag |-> N("StyleSheetList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SubmitEvent", units |-> N("SubmitEvent"), tag |-> N("SubmitEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Subscriber", units |-> N("Subscriber"), tag |-> N("Subscriber"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SubtleCrypto", units |-> N("SubtleCrypto"), tag |-> N("SubtleCrypto"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Summarizer", units |-> N("Summarizer"), tag |-> N("Summarizer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "SyncManager", units |-> N("SyncManager"), tag |-> N("SyncManager"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Table", units |-> N("Table"), tag |-> N("WebAssembly.Table"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "Tag", units |-> N("Tag"), tag |-> N("WebAssembly.Tag"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "TaskAttributionTiming", units |-> N("TaskAttributionTiming"), tag |-> N("TaskAttributionTiming"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TaskController", units |-> N("TaskController"), tag |-> N("TaskController"), parent |-> "AbortController", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TaskPriorityChangeEvent", units |-> N("TaskPriorityChangeEvent"), tag |-> N("TaskPriorityChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TaskSignal", units |-> N("TaskSignal"), tag |-> N("TaskSignal"), parent |-> "AbortSignal", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextDecoder", units |-> N("TextDecoder"), tag |-> N("TextDecoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextDecoderStream", units |-> N("TextDecoderStream"), tag |-> N("TextDecoderStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextDetector", units |-> N("TextDetector"), tag |-> N("TextDetector"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextEncoder", units |-> N("TextEncoder"), tag |-> N("TextEncoder"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextEncoderStream", units |-> N("TextEncoderStream"), tag |-> N("TextEncoderStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextEvent", units |-> N("TextEvent"), tag |-> N("TextEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextFormat", units |-> N("TextFormat"), tag |-> N("TextFormat"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextFormatUpdateEvent", units |-> N("TextFormatUpdateEvent"), tag |-> N("TextFormatUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextMetrics", units |-> N("TextMetrics"), tag |-> N("TextMetrics"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextTrack", units |-> N("TextTrack"), tag |-> N("TextTrack"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextTrackCueList", units |-> N("TextTrackCueList"), tag |-> N("TextTrackCueList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextTrackList", units |-> N("TextTrackList"), tag |-> N("TextTrackList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TextUpdateEvent", units |-> N("TextUpdateEvent"), tag |-> N("TextUpdateEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TimeEvent", units |-> N("TimeEvent"), tag |-> N("TimeEvent"), parent |-> "Event", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TimeRanges", units |-> N("TimeRanges"), tag |-> N("TimeRanges"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TimelineTriggerRange", units |-> N("TimelineTriggerRange"), tag |-> N("TimelineTriggerRange"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ToggleEvent", units |-> N("ToggleEvent"), tag |-> N("ToggleEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Tool", units |-> N("Tool"), tag |-> N("Tool"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ToolActivatedEvent", units |-> N("ToolActivatedEvent"), tag |-> N("ToolActivatedEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ToolCancelEvent", units |-> N("ToolCancelEvent"), tag |-> N("ToolCancelEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ToolManager", units |-> N("ToolManager"), tag |-> N("ToolManager"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Touch", units |-> N("Touch"), tag |-> N("Touch"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TouchEvent", units |-> N("TouchEvent"), tag |-> N("TouchEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TouchList", units |-> N("TouchList"), tag |-> N("TouchList"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TrackEvent", units |-> N("TrackEvent"), tag |-> N("TrackEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TransformStream", units |-> N("TransformStream"), tag |-> N("TransformStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TransformStreamDefaultController", units |-> N("TransformStreamDefaultController"), tag |-> N("TransformStreamDefaultController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TransitionEvent", units |-> N("TransitionEvent"), tag |-> N("TransitionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Translator", units |-> N("Translator"), tag |-> N("Translator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TreeWalker", units |-> N("TreeWalker"), tag |-> N("TreeWalker"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TrustedHTML", units |-> N("TrustedHTML"), tag |-> N("TrustedHTML"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TrustedHTMLParserOptions", units |-> N("TrustedHTMLParserOptions"), tag |-> N("TrustedHTMLParserOptions"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TrustedScript", units |-> N("TrustedScript"), tag |-> N("TrustedScript"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TrustedScriptURL", units |-> N("TrustedScriptURL"), tag |-> N("TrustedScriptURL"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TrustedTypePolicy", units |-> N("TrustedTypePolicy"), tag |-> N("TrustedTypePolicy"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "TrustedTypePolicyFactory", units |-> N("TrustedTypePolicyFactory"), tag |-> N("TrustedTypePolicyFactory"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "URL", units |-> N("URL"), tag |-> N("URL"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<N("webkitURL")>>],
+     [name |-> "URLPattern", units |-> N("URLPattern"), tag |-> N("URLPattern"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "URLSearchParams", units |-> N("URLSearchParams"), tag |-> N("URLSearchParams"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USB", units |-> N("USB"), tag |-> N("USB"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBAlternateInterface", units |-> N("USBAlternateInterface"), tag |-> N("USBAlternateInterface"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBConfiguration", units |-> N("USBConfiguration"), tag |-> N("USBConfiguration"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBConnectionEvent", units |-> N("USBConnectionEvent"), tag |-> N("USBConnectionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBDevice", units |-> N("USBDevice"), tag |-> N("USBDevice"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBEndpoint", units |-> N("USBEndpoint"), tag |-> N("USBEndpoint"), parent |-> "", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBInTransferResult", units |-> N("USBInTransferResult"), tag |-> N("USBInTransferResult"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBInterface", units |-> N("USBInterface"), tag |-> N("USBInterface"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBIsochronousInTransferPacket", units |-> N("USBIsochronousInTransferPacket"), tag |-> N("USBIsochronousInTransferPacket"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBIsochronousInTransferResult", units |-> N("USBIsochronousInTransferResult"), tag |-> N("USBIsochronousInTransferResult"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBIsochronousOutTransferPacket", units |-> N("USBIsochronousOutTransferPacket"), tag |-> N("USBIsochronousOutTransferPacket"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBIsochronousOutTransferResult", units |-> N("USBIsochronousOutTransferResult"), tag |-> N("USBIsochronousOutTransferResult"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBOutTransferResult", units |-> N("USBOutTransferResult"), tag |-> N("USBOutTransferResult"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "USBPermissionResult", units |-> N("USBPermissionResult"), tag |-> N("USBPermissionResult"), parent |-> "PermissionStatus", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "UncalibratedMagnetometer", units |-> N("UncalibratedMagnetometer"), tag |-> N("UncalibratedMagnetometer"), parent |-> "Sensor", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "UserActivation", units |-> N("UserActivation"), tag |-> N("UserActivation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VTTCue", units |-> N("VTTCue"), tag |-> N("VTTCue"), parent |-> "TextTrackCue", kind |-> "interface", length |-> 3, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VTTRegion", units |-> N("VTTRegion"), tag |-> N("VTTRegion"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ValidityState", units |-> N("ValidityState"), tag |-> N("ValidityState"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ValueEvent", units |-> N("ValueEvent"), tag |-> N("ValueEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VideoColorSpace", units |-> N("VideoColorSpace"), tag |-> N("VideoColorSpace"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VideoDecoder", units |-> N("VideoDecoder"), tag |-> N("VideoDecoder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VideoEncoder", units |-> N("VideoEncoder"), tag |-> N("VideoEncoder"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VideoFrame", units |-> N("VideoFrame"), tag |-> N("VideoFrame"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VideoPlaybackQuality", units |-> N("VideoPlaybackQuality"), tag |-> N("VideoPlaybackQuality"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VideoTrack", units |-> N("VideoTrack"), tag |-> N("VideoTrack"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VideoTrackList", units |-> N("VideoTrackList"), tag |-> N("VideoTrackList"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ViewTimeline", units |-> N("ViewTimeline"), tag |-> N("ViewTimeline"), parent |-> "ScrollTimeline", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ViewTransition", units |-> N("ViewTransition"), tag |-> N("ViewTransition"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "ViewTransitionTypeSet", units |-> N("ViewTransitionTypeSet"), tag |-> N("ViewTransitionTypeSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Viewport", units |-> N("Viewport"), tag |-> N("Viewport"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VirtualKeyboard", units |-> N("VirtualKeyboard"), tag |-> N("VirtualKeyboard"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VisibilityStateEntry", units |-> N("VisibilityStateEntry"), tag |-> N("VisibilityStateEntry"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "VisualViewport", units |-> N("VisualViewport"), tag |-> N("VisualViewport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WEBGL_blend_equation_advanced_coherent", units |-> N("WEBGL_blend_equation_advanced_coherent"), tag |-> N("WEBGL_blend_equation_advanced_coherent"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_blend_func_extended", units |-> N("WEBGL_blend_func_extended"), tag |-> N("WEBGL_blend_func_extended"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_clip_cull_distance", units |-> N("WEBGL_clip_cull_distance"), tag |-> N("WEBGL_clip_cull_distance"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_color_buffer_float", units |-> N("WEBGL_color_buffer_float"), tag |-> N("WEBGL_color_buffer_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_astc", units |-> N("WEBGL_compressed_texture_astc"), tag |-> N("WEBGL_compressed_texture_astc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_etc", units |-> N("WEBGL_compressed_texture_etc"), tag |-> N("WEBGL_compressed_texture_etc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_etc1", units |-> N("WEBGL_compressed_texture_etc1"), tag |-> N("WEBGL_compressed_texture_etc1"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_pvrtc", units |-> N("WEBGL_compressed_texture_pvrtc"), tag |-> N("WEBGL_compressed_texture_pvrtc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_s3tc", units |-> N("WEBGL_compressed_texture_s3tc"), tag |-> N("WEBGL_compressed_texture_s3tc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_s3tc_srgb", units |-> N("WEBGL_compressed_texture_s3tc_srgb"), tag |-> N("WEBGL_compressed_texture_s3tc_srgb"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_debug_renderer_info", units |-> N("WEBGL_debug_renderer_info"), tag |-> N("WEBGL_debug_renderer_info"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_debug_shaders", units |-> N("WEBGL_debug_shaders"), tag |-> N("WEBGL_debug_shaders"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_depth_texture", units |-> N("WEBGL_depth_texture"), tag |-> N("WEBGL_depth_texture"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_draw_buffers", units |-> N("WEBGL_draw_buffers"), tag |-> N("WEBGL_draw_buffers"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_draw_instanced_base_vertex_base_instance", units |-> N("WEBGL_draw_instanced_base_vertex_base_instance"), tag |-> N("WEBGL_draw_instanced_base_vertex_base_instance"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_lose_context", units |-> N("WEBGL_lose_context"), tag |-> N("WEBGL_lose_context"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_multi_draw", units |-> N("WEBGL_multi_draw"), tag |-> N("WEBGL_multi_draw"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_multi_draw_instanced_base_vertex_base_instance", units |-> N("WEBGL_multi_draw_instanced_base_vertex_base_instance"), tag |-> N("WEBGL_multi_draw_instanced_base_vertex_base_instance"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_polygon_mode", units |-> N("WEBGL_polygon_mode"), tag |-> N("WEBGL_polygon_mode"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_provoking_vertex", units |-> N("WEBGL_provoking_vertex"), tag |-> N("WEBGL_provoking_vertex"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_render_shared_exponent", units |-> N("WEBGL_render_shared_exponent"), tag |-> N("WEBGL_render_shared_exponent"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_shader_pixel_local_storage", units |-> N("WEBGL_shader_pixel_local_storage"), tag |-> N("WEBGL_shader_pixel_local_storage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_stencil_texturing", units |-> N("WEBGL_stencil_texturing"), tag |-> N("WEBGL_stencil_texturing"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WGSLLanguageFeatures", units |-> N("WGSLLanguageFeatures"), tag |-> N("WGSLLanguageFeatures"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WakeLock", units |-> N("WakeLock"), tag |-> N("WakeLock"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WakeLockSentinel", units |-> N("WakeLockSentinel"), tag |-> N("WakeLockSentinel"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WaveShaperNode", units |-> N("WaveShaperNode"), tag |-> N("WaveShaperNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebAssembly", units |-> N("WebAssembly"), tag |-> N("WebAssembly"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGL2RenderingContext", units |-> N("WebGL2RenderingContext"), tag |-> N("WebGL2RenderingContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLActiveInfo", units |-> N("WebGLActiveInfo"), tag |-> N("WebGLActiveInfo"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLObject", units |-> N("WebGLObject"), tag |-> N("WebGLObject"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLBuffer", units |-> N("WebGLBuffer"), tag |-> N("WebGLBuffer"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLContextEvent", units |-> N("WebGLContextEvent"), tag |-> N("WebGLContextEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLFramebuffer", units |-> N("WebGLFramebuffer"), tag |-> N("WebGLFramebuffer"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLProgram", units |-> N("WebGLProgram"), tag |-> N("WebGLProgram"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLQuery", units |-> N("WebGLQuery"), tag |-> N("WebGLQuery"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLRenderbuffer", units |-> N("WebGLRenderbuffer"), tag |-> N("WebGLRenderbuffer"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLRenderingContext", units |-> N("WebGLRenderingContext"), tag |-> N("WebGLRenderingContext"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLSampler", units |-> N("WebGLSampler"), tag |-> N("WebGLSampler"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLShader", units |-> N("WebGLShader"), tag |-> N("WebGLShader"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLShaderPrecisionFormat", units |-> N("WebGLShaderPrecisionFormat"), tag |-> N("WebGLShaderPrecisionFormat"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLSync", units |-> N("WebGLSync"), tag |-> N("WebGLSync"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLTexture", units |-> N("WebGLTexture"), tag |-> N("WebGLTexture"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLTimerQueryEXT", units |-> N("WebGLTimerQueryEXT"), tag |-> N("WebGLTimerQueryEXT"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WebGLTransformFeedback", units |-> N("WebGLTransformFeedback"), tag |-> N("WebGLTransformFeedback"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLUniformLocation", units |-> N("WebGLUniformLocation"), tag |-> N("WebGLUniformLocation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLVertexArrayObject", units |-> N("WebGLVertexArrayObject"), tag |-> N("WebGLVertexArrayObject"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLVertexArrayObjectOES", units |-> N("WebGLVertexArrayObjectOES"), tag |-> N("WebGLVertexArrayObjectOES"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WebSocket", units |-> N("WebSocket"), tag |-> N("WebSocket"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransport", units |-> N("WebTransport"), tag |-> N("WebTransport"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransportBidirectionalStream", units |-> N("WebTransportBidirectionalStream"), tag |-> N("WebTransportBidirectionalStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransportDatagramDuplexStream", units |-> N("WebTransportDatagramDuplexStream"), tag |-> N("WebTransportDatagramDuplexStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransportDatagramsWritable", units |-> N("WebTransportDatagramsWritable"), tag |-> N("WebTransportDatagramsWritable"), parent |-> "WritableStream", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransportError", units |-> N("WebTransportError"), tag |-> N("WebTransportError"), parent |-> "DOMException", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransportReceiveStream", units |-> N("WebTransportReceiveStream"), tag |-> N("WebTransportReceiveStream"), parent |-> "ReadableStream", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransportSendGroup", units |-> N("WebTransportSendGroup"), tag |-> N("WebTransportSendGroup"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransportSendStream", units |-> N("WebTransportSendStream"), tag |-> N("WebTransportSendStream"), parent |-> "WritableStream", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WritableStreamDefaultWriter", units |-> N("WritableStreamDefaultWriter"), tag |-> N("WritableStreamDefaultWriter"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebTransportWriter", units |-> N("WebTransportWriter"), tag |-> N("WebTransportWriter"), parent |-> "WritableStreamDefaultWriter", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WheelEvent", units |-> N("WheelEvent"), tag |-> N("WheelEvent"), parent |-> "MouseEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Window", units |-> N("Window"), tag |-> N("Window"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> TRUE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WindowControlsOverlay", units |-> N("WindowControlsOverlay"), tag |-> N("WindowControlsOverlay"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WindowControlsOverlayGeometryChangeEvent", units |-> N("WindowControlsOverlayGeometryChangeEvent"), tag |-> N("WindowControlsOverlayGeometryChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WorkletAnimation", units |-> N("WorkletAnimation"), tag |-> N("WorkletAnimation"), parent |-> "Animation", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WritableStreamDefaultController", units |-> N("WritableStreamDefaultController"), tag |-> N("WritableStreamDefaultController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "Writer", units |-> N("Writer"), tag |-> N("Writer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XMLDocument", units |-> N("XMLDocument"), tag |-> N("XMLDocument"), parent |-> "Document", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XMLHttpRequestEventTarget", units |-> N("XMLHttpRequestEventTarget"), tag |-> N("XMLHttpRequestEventTarget"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XMLHttpRequest", units |-> N("XMLHttpRequest"), tag |-> N("XMLHttpRequest"), parent |-> "XMLHttpRequestEventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XMLHttpRequestUpload", units |-> N("XMLHttpRequestUpload"), tag |-> N("XMLHttpRequestUpload"), parent |-> "XMLHttpRequestEventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XMLSerializer", units |-> N("XMLSerializer"), tag |-> N("XMLSerializer"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XPathEvaluator", units |-> N("XPathEvaluator"), tag |-> N("XPathEvaluator"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XPathExpression", units |-> N("XPathExpression"), tag |-> N("XPathExpression"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XPathResult", units |-> N("XPathResult"), tag |-> N("XPathResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRAnchor", units |-> N("XRAnchor"), tag |-> N("XRAnchor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRAnchorSet", units |-> N("XRAnchorSet"), tag |-> N("XRAnchorSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRBody", units |-> N("XRBody"), tag |-> N("XRBody"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRSpace", units |-> N("XRSpace"), tag |-> N("XRSpace"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRBodySpace", units |-> N("XRBodySpace"), tag |-> N("XRBodySpace"), parent |-> "XRSpace", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRReferenceSpace", units |-> N("XRReferenceSpace"), tag |-> N("XRReferenceSpace"), parent |-> "XRSpace", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRBoundedReferenceSpace", units |-> N("XRBoundedReferenceSpace"), tag |-> N("XRBoundedReferenceSpace"), parent |-> "XRReferenceSpace", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRDepthInformation", units |-> N("XRDepthInformation"), tag |-> N("XRDepthInformation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRCPUDepthInformation", units |-> N("XRCPUDepthInformation"), tag |-> N("XRCPUDepthInformation"), parent |-> "XRDepthInformation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRCamera", units |-> N("XRCamera"), tag |-> N("XRCamera"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRLayer", units |-> N("XRLayer"), tag |-> N("XRLayer"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRCompositionLayer", units |-> N("XRCompositionLayer"), tag |-> N("XRCompositionLayer"), parent |-> "XRLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRCubeLayer", units |-> N("XRCubeLayer"), tag |-> N("XRCubeLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRCylinderLayer", units |-> N("XRCylinderLayer"), tag |-> N("XRCylinderLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XREquirectLayer", units |-> N("XREquirectLayer"), tag |-> N("XREquirectLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRFisheyeLayer", units |-> N("XRFisheyeLayer"), tag |-> N("XRFisheyeLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRFrame", units |-> N("XRFrame"), tag |-> N("XRFrame"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRGPUBinding", units |-> N("XRGPUBinding"), tag |-> N("XRGPUBinding"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRGPUDepthInformation", units |-> N("XRGPUDepthInformation"), tag |-> N("XRGPUDepthInformation"), parent |-> "XRDepthInformation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRSubImage", units |-> N("XRSubImage"), tag |-> N("XRSubImage"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRGPUSubImage", units |-> N("XRGPUSubImage"), tag |-> N("XRGPUSubImage"), parent |-> "XRSubImage", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRHand", units |-> N("XRHand"), tag |-> N("XRHand"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRHitTestResult", units |-> N("XRHitTestResult"), tag |-> N("XRHitTestResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRHitTestSource", units |-> N("XRHitTestSource"), tag |-> N("XRHitTestSource"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRInputSource", units |-> N("XRInputSource"), tag |-> N("XRInputSource"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRInputSourceArray", units |-> N("XRInputSourceArray"), tag |-> N("XRInputSourceArray"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRInputSourceEvent", units |-> N("XRInputSourceEvent"), tag |-> N("XRInputSourceEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRInputSourcesChangeEvent", units |-> N("XRInputSourcesChangeEvent"), tag |-> N("XRInputSourcesChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRPose", units |-> N("XRPose"), tag |-> N("XRPose"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRJointPose", units |-> N("XRJointPose"), tag |-> N("XRJointPose"), parent |-> "XRPose", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRJointSpace", units |-> N("XRJointSpace"), tag |-> N("XRJointSpace"), parent |-> "XRSpace", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRLayerEvent", units |-> N("XRLayerEvent"), tag |-> N("XRLayerEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRLightEstimate", units |-> N("XRLightEstimate"), tag |-> N("XRLightEstimate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRLightProbe", units |-> N("XRLightProbe"), tag |-> N("XRLightProbe"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRMediaBinding", units |-> N("XRMediaBinding"), tag |-> N("XRMediaBinding"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRMesh", units |-> N("XRMesh"), tag |-> N("XRMesh"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRMeshSet", units |-> N("XRMeshSet"), tag |-> N("XRMeshSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRPermissionStatus", units |-> N("XRPermissionStatus"), tag |-> N("XRPermissionStatus"), parent |-> "PermissionStatus", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRPlane", units |-> N("XRPlane"), tag |-> N("XRPlane"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRPlaneSet", units |-> N("XRPlaneSet"), tag |-> N("XRPlaneSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRProjectionLayer", units |-> N("XRProjectionLayer"), tag |-> N("XRProjectionLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRQuadLayer", units |-> N("XRQuadLayer"), tag |-> N("XRQuadLayer"), parent |-> "XRCompositionLayer", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRRay", units |-> N("XRRay"), tag |-> N("XRRay"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRReferenceSpaceEvent", units |-> N("XRReferenceSpaceEvent"), tag |-> N("XRReferenceSpaceEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRRenderState", units |-> N("XRRenderState"), tag |-> N("XRRenderState"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRRigidTransform", units |-> N("XRRigidTransform"), tag |-> N("XRRigidTransform"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRSession", units |-> N("XRSession"), tag |-> N("XRSession"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRSessionEvent", units |-> N("XRSessionEvent"), tag |-> N("XRSessionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRSystem", units |-> N("XRSystem"), tag |-> N("XRSystem"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRTransientInputHitTestResult", units |-> N("XRTransientInputHitTestResult"), tag |-> N("XRTransientInputHitTestResult"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRTransientInputHitTestSource", units |-> N("XRTransientInputHitTestSource"), tag |-> N("XRTransientInputHitTestSource"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRView", units |-> N("XRView"), tag |-> N("XRView"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRViewerPose", units |-> N("XRViewerPose"), tag |-> N("XRViewerPose"), parent |-> "XRPose", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRViewport", units |-> N("XRViewport"), tag |-> N("XRViewport"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRVisibilityMaskChangeEvent", units |-> N("XRVisibilityMaskChangeEvent"), tag |-> N("XRVisibilityMaskChangeEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRWebGLBinding", units |-> N("XRWebGLBinding"), tag |-> N("XRWebGLBinding"), parent |-> "", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRWebGLDepthInformation", units |-> N("XRWebGLDepthInformation"), tag |-> N("XRWebGLDepthInformation"), parent |-> "XRDepthInformation", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRWebGLLayer", units |-> N("XRWebGLLayer"), tag |-> N("XRWebGLLayer"), parent |-> "XRLayer", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XRWebGLSubImage", units |-> N("XRWebGLSubImage"), tag |-> N("XRWebGLSubImage"), parent |-> "XRSubImage", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "XSLTProcessor", units |-> N("XSLTProcessor"), tag |-> N("XSLTProcessor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "console", units |-> N("console"), tag |-> N("console"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>] >>
 WebInterfaces == DomInterfaces
 DomHeirs ==
   << <<"WebOwnAnimationEvent", "WebOwnEvent">>,
@@ -13877,6 +14273,7 @@ DomRealmMembers ==
      WebG("WebEventSourcePrototype", SV("onmessage"), "WebEventSource", "get onmessage", "set onmessage", TRUE),
      WebG("WebEventSourcePrototype", SV("onerror"), "WebEventSource", "get onerror", "set onerror", TRUE),
      WebM("WebEventSourcePrototype", SV("close"), "WebEventSource", "close", 0, TRUE),
+     [t |-> "link", o |-> "WebWebAssembly", k |-> SV("Exception"), to |-> "WebException"],
      WebG("WebExceptionPrototype", SV("stack"), "WebException", "get stack", "", TRUE),
      WebM("WebExceptionPrototype", SV("getArg"), "WebException", "getArg", 2, TRUE),
      WebM("WebExceptionPrototype", SV("is"), "WebException", "is", 1, TRUE),
@@ -14288,6 +14685,7 @@ DomRealmMembers ==
      V("WebGeolocationPositionErrorPrototype", SV("TIMEOUT"), IntV(3), FALSE, TRUE, FALSE),
      WebG("WebGeolocationPositionErrorPrototype", SV("code"), "WebGeolocationPositionError", "get code", "", TRUE),
      WebG("WebGeolocationPositionErrorPrototype", SV("message"), "WebGeolocationPositionError", "get message", "", TRUE),
+     [t |-> "link", o |-> "WebWebAssembly", k |-> SV("Global"), to |-> "WebGlobal"],
      WebG("WebGlobalPrototype", SV("value"), "WebGlobal", "get value", "set value", TRUE),
      WebM("WebGlobalPrototype", SV("valueOf"), "WebGlobal", "valueOf", 0, TRUE),
      WebG("WebGroupEffectPrototype", SV("children"), "WebGroupEffect", "get children", "", TRUE),
@@ -15440,6 +15838,7 @@ DomRealmMembers ==
      WebG("WebInputEventPrototype", SV("dataTransfer"), "WebInputEvent", "get dataTransfer", "", TRUE),
      WebM("WebInputEventPrototype", SV("getTargetRanges"), "WebInputEvent", "getTargetRanges", 0, TRUE),
      WebG("WebInstallResultEventPrototype", SV("result"), "WebInstallResultEvent", "get result", "", TRUE),
+     [t |-> "link", o |-> "WebWebAssembly", k |-> SV("Instance"), to |-> "WebInstance"],
      WebG("WebInstancePrototype", SV("exports"), "WebInstance", "get exports", "", TRUE),
      WebG("WebInteractionContentfulPaintPrototype", SV("largestContentfulPaint"), "WebInteractionContentfulPaint", "get largestContentfulPaint", "", TRUE),
      WebG("WebInteractionContentfulPaintPrototype", SV("interactionId"), "WebInteractionContentfulPaint", "get interactionId", "", TRUE),
@@ -16010,6 +16409,7 @@ DomRealmMembers ==
      WebG("WebMediaStreamTrackVideoStatsPrototype", SV("discardedFrames"), "WebMediaStreamTrackVideoStats", "get discardedFrames", "", TRUE),
      WebG("WebMediaStreamTrackVideoStatsPrototype", SV("totalFrames"), "WebMediaStreamTrackVideoStats", "get totalFrames", "", TRUE),
      WebM("WebMediaStreamTrackVideoStatsPrototype", SV("toJSON"), "WebMediaStreamTrackVideoStats", "toJSON", 0, TRUE),
+     [t |-> "link", o |-> "WebWebAssembly", k |-> SV("Memory"), to |-> "WebMemory"],
      WebG("WebMemoryPrototype", SV("buffer"), "WebMemory", "get buffer", "", TRUE),
      WebM("WebMemoryPrototype", SV("grow"), "WebMemory", "grow", 1, TRUE),
      WebM("WebMemoryPrototype", SV("toFixedLengthBuffer"), "WebMemory", "toFixedLengthBuffer", 0, TRUE),
@@ -16038,6 +16438,7 @@ DomRealmMembers ==
      WebG("WebModelContextPrototype", SV("ontoolchange"), "WebModelContext", "get ontoolchange", "set ontoolchange", TRUE),
      WebM("WebModelContextPrototype", SV("getTools"), "WebModelContext", "getTools", 0, TRUE),
      WebM("WebModelContextPrototype", SV("executeTool"), "WebModelContext", "executeTool", 1, TRUE),
+     [t |-> "link", o |-> "WebWebAssembly", k |-> SV("Module"), to |-> "WebModule"],
      WebM("WebModule", SV("exports"), "WebModule", "static exports", 1, TRUE),
      WebM("WebModule", SV("imports"), "WebModule", "static imports", 1, TRUE),
      WebM("WebModule", SV("customSections"), "WebModule", "static customSections", 2, TRUE),
@@ -18415,10 +18816,12 @@ DomRealmMembers ==
      WebM("WebSummarizer", SV("availability"), "WebSummarizer", "static availability", 0, TRUE),
      WebM("WebSyncManagerPrototype", SV("register"), "WebSyncManager", "register", 1, TRUE),
      WebM("WebSyncManagerPrototype", SV("getTags"), "WebSyncManager", "getTags", 0, TRUE),
+     [t |-> "link", o |-> "WebWebAssembly", k |-> SV("Table"), to |-> "WebTable"],
      WebG("WebTablePrototype", SV("length"), "WebTable", "get length", "", TRUE),
      WebM("WebTablePrototype", SV("grow"), "WebTable", "grow", 1, TRUE),
      WebM("WebTablePrototype", SV("get"), "WebTable", "get", 1, TRUE),
      WebM("WebTablePrototype", SV("set"), "WebTable", "set", 1, TRUE),
+     [t |-> "link", o |-> "WebWebAssembly", k |-> SV("Tag"), to |-> "WebTag"],
      WebG("WebTaskAttributionTimingPrototype", SV("startTime"), "WebTaskAttributionTiming", "get startTime", "", TRUE),
      WebG("WebTaskAttributionTimingPrototype", SV("duration"), "WebTaskAttributionTiming", "get duration", "", TRUE),
      WebG("WebTaskAttributionTimingPrototype", SV("name"), "WebTaskAttributionTiming", "get name", "", TRUE),
@@ -19159,6 +19562,9 @@ DomRealmMembers ==
      WebM("WebWakeLockSentinelPrototype", SV("release"), "WebWakeLockSentinel", "release", 0, TRUE),
      WebG("WebWaveShaperNodePrototype", SV("curve"), "WebWaveShaperNode", "get curve", "set curve", TRUE),
      WebG("WebWaveShaperNodePrototype", SV("oversample"), "WebWaveShaperNode", "get oversample", "set oversample", TRUE),
+     [t |-> "error", o |-> "WebWebAssembly", k |-> SV("CompileError"), name |-> "CompileError"],
+     [t |-> "error", o |-> "WebWebAssembly", k |-> SV("LinkError"), name |-> "LinkError"],
+     [t |-> "error", o |-> "WebWebAssembly", k |-> SV("RuntimeError"), name |-> "RuntimeError"],
      WebG("WebWebAssembly", SV("JSTag"), "WebWebAssembly", "get JSTag", "", TRUE),
      WebM("WebWebAssembly", SV("validate"), "WebWebAssembly", "validate", 1, TRUE),
      WebM("WebWebAssembly", SV("compile"), "WebWebAssembly", "compile", 1, TRUE),
@@ -31482,7 +31888,7 @@ WebNumericKinds == {"integer", "float"}
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 CspNone == [list |-> <<>>, self |-> Absent]
@@ -31861,6 +32267,7 @@ WebWindowHandlers ==
    N("pagereveal"), N("pageshow"), N("pageswap"), N("popstate"), N("rejectionhandled"), N("storage"),
    N("unhandledrejection"), N("unload")}
 WebSignalStart == [reason |-> Undefined, algorithms |-> <<>>, isDependent |-> FALSE, sources |-> <<>>, dependents |-> <<>>]
+WebCallDepth == 8000
 WebLifecycle ==
   <<<<"connectedCallback", SV("connectedCallback")>>, <<"disconnectedCallback", SV("disconnectedCallback")>>,
     <<"connectedMoveCallback", SV("connectedMoveCallback")>>, <<"adoptedCallback", SV("adoptedCallback")>>,
@@ -33190,7 +33597,7 @@ WebErrorNames ==
    SyntaxError |-> SV("SyntaxError"), TypeError |-> SV("TypeError"), URIError |-> SV("URIError")]
 WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
-   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey"}
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module"}
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 SanitizerSvg == SV("http://www.w3.org/2000/svg")
 SanitizerMath == SV("http://www.w3.org/1998/Math/MathML")
@@ -34467,6 +34874,70 @@ BlakeTurn(state, places, Sum(_, _, _), first, second) ==
   IN WebWhole([state EXCEPT ![places[1]] = nextA, ![places[2]] = nextB, ![places[3]] = nextC, ![places[4]] = nextD])
 SpongeRounds == DigestWords(DigestHex(N("00000000000000010000000000008082800000000000808a8000000080008000000000000000808b000000008000000180000000800080818000000000008009") \o N("000000000000008a00000000000000880000000080008009000000008000000a000000008000808b800000000000008b80000000000080898000000000008003") \o N("80000000000080028000000000000080000000000000800a800000008000000a8000000080008081800000000000808000000000800000018000000080008008")), 4, 1, 4)
 SpongeTurns == <<0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14>>
+WasmInterfaces == [memory |-> "Memory", table |-> "Table", global |-> "Global", tag |-> "Tag", exception |-> "Exception"]
+WasmFunctionId == <<"WebWasm", "function">>
+WasmBuiltinSets == {N("js/string"), N("js-string")}
+WasmString == WasmRef(111, FALSE)
+WasmExternRef == WasmRef(111, TRUE)
+WasmBuiltinTypes ==
+  [cast |-> <<<<WasmExternRef>>, WasmString>>, test |-> <<<<WasmExternRef>>, 127>>, fromCharCodeArray |-> <<<<1, 127, 127>>, WasmString>>, intoCharCodeArray |-> <<<<WasmExternRef, 1, 127>>, 127>>,
+   fromCharCode |-> <<<<127>>, WasmString>>, fromCodePoint |-> <<<<127>>, WasmString>>, charCodeAt |-> <<<<WasmExternRef, 127>>, 127>>, codePointAt |-> <<<<WasmExternRef, 127>>, 127>>,
+   length |-> <<<<WasmExternRef>>, 127>>, concat |-> <<<<WasmExternRef, WasmExternRef>>, WasmString>>, substring |-> <<<<WasmExternRef, 127, 127>>, WasmString>>,
+   equals |-> <<<<WasmExternRef, WasmExternRef>>, 127>>, compare |-> <<<<WasmExternRef, WasmExternRef>>, 127>>]
+WasmBuiltinNames ==
+  (N("cast") :> "cast") @@ (N("test") :> "test") @@ (N("fromCharCodeArray") :> "fromCharCodeArray") @@ (N("intoCharCodeArray") :> "intoCharCodeArray") @@ (N("fromCharCode") :> "fromCharCode")
+  @@ (N("fromCodePoint") :> "fromCodePoint") @@ (N("charCodeAt") :> "charCodeAt") @@ (N("codePointAt") :> "codePointAt") @@ (N("length") :> "length") @@ (N("concat") :> "concat")
+  @@ (N("substring") :> "substring") @@ (N("equals") :> "equals") @@ (N("compare") :> "compare")
+WasmListed(s, items, Pairs(_)) ==
+  LET Add(acc, item) == LET made == Alloc(acc.s, WithDataProps(MakeObject(Intrinsic(acc.s, "ObjectPrototype"), "ordinary", [none |-> TRUE]), Pairs(item))) IN [s |-> made.s, list |-> Append(acc.list, made.v)]
+      done == WebFold(Add, [s |-> s, list |-> <<>>], items)
+  IN CreateArrayFromList(done.s, done.list)
+WasmConstants == {11, 35, 65, 66, 67, 68, 106, 107, 108, 124, 125, 126, 208, 210, 1000, 1001, 1006, 1007, 1008, 1026, 1027, 1028, 3012}
+WasmLoadWidths == <<4, 8, 4, 8, 1, 1, 2, 2, 1, 1, 2, 2, 4, 4, 4, 8, 4, 8, 1, 2, 1, 2, 4>>
+WasmLoadTypes == <<127, 126, 125, 124, 127, 127, 127, 127, 126, 126, 126, 126, 126, 126, 127, 126, 125, 124, 127, 127, 126, 126, 126>>
+WasmVectorWidths == [n \in 0..93 |->
+  CASE n \in {0, 11} -> 16 [] n \in (1..6) \cup {10, 87, 91, 93} -> 8 [] n \in {7, 84, 88} -> 1 [] n \in {8, 85, 89} -> 2 [] n \in {9, 86, 90, 92} -> 4 [] OTHER -> 0] @@ <<>>
+WasmLaneCounts == <<16, 16, 16, 8, 8, 8, 4, 4, 2, 2, 4, 4, 2, 2>>
+WasmLaneTypes == <<127, 127, 127, 127, 127, 127, 127, 127, 126, 126, 125, 125, 124, 124>>
+WasmFail == <<0, 0>>
+WasmMalformed == N("malformed module")
+WasmMostItems == <<1000000, 1000000, 1000000, 100000, 100, 1000000, 1000000, 1, 10000000, 1000000, 100000, 1, 1000000>>
+WasmMostPages32 == BNPow2(16)
+WasmMostPages64 == BNSub(BNPow2(37), <<1>>)
+WasmTwo32 == BNPow2(32)
+WasmMostEntries32 == BNSub(WasmTwo32, <<1>>)
+WasmTwo64 == BNPow2(64)
+WasmMostEntries64 == BNSub(WasmTwo64, <<1>>)
+WasmKinds == <<"function", "table", "memory", "global", "tag">>
+WasmLists == [function |-> "funcs", table |-> "tables", memory |-> "memories", global |-> "globals", tag |-> "tags"]
+WasmSectionRanks == <<1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 11, 6>>
+WasmTwo31 == BNPow2(31)
+WasmTwo63 == BNPow2(63)
+WasmLeast == 0 - 2147483647 - 1
+WasmFloats == [f32 |-> FloatFormat("float32"), f64 |-> FloatFormat("float64")]
+WasmUnaryTable == [op \in 69..196 |-> WasmUnaryTypes(op)] @@ <<>>
+WasmBinaryTable == [op \in 69..196 |-> WasmBinaryTypes(op)] @@ <<>>
+WasmNothing == [size |-> 0, pages |-> <<>>]
+WasmNoTypes == [rows |-> <<>>, keys |-> <<>>]
+WasmStoreStart ==
+  [types |-> WasmNoTypes, funcs |-> WasmNothing, tables |-> WasmNothing, memories |-> WasmNothing, globals |-> WasmNothing, tags |-> WasmNothing, elements |-> WasmNothing,
+   datas |-> WasmNothing, structs |-> WasmNothing, arrays |-> WasmNothing, exceptions |-> WasmNothing, instances |-> WasmNothing, objects |-> <<>>, scriptTag |-> 0,
+   modules |-> <<>>, bound |-> <<>>]
+WasmRoot == [id |-> 0, index |-> 0, count |-> 0, results |-> 0, locals |-> <<>>, code |-> <<<<999>>>>, labels |-> <<>>, handlers |-> <<>>]
+WasmNowhere == [funcs |-> <<>>, tables |-> <<>>, memories |-> <<>>, globals |-> <<>>, tags |-> <<>>, elements |-> <<>>, datas |-> <<>>]
+WasmMostDepth == 12000
+WasmOutside == N("memory access out of bounds")
+WasmTableOutside == N("table index is out of bounds")
+WasmHostPages == 32767
+WasmMostRows == 10000000
+WasmArrayOutside == N("array element access out of bounds")
+WasmAnyRef == WasmRef(110, TRUE)
+WasmFuncRef == WasmRef(112, TRUE)
+WasmExnRef == WasmRef(105, TRUE)
+WasmNull == [k |-> "null"]
+WasmZeros == Repeat(0, 16) \o <<>>
+WasmEight == Repeat(0, 8) \o <<>>
+WasmSplatWidths == <<1, 2, 4, 8, 4, 8>>
 
 WebPairs(s, this, name) ==
   CASE name = "FormData" -> FormData_pairs(s, this)
@@ -37412,7 +37883,11 @@ WebEventSourceBuiltin(s, f, m, this, args, nt) ==
     [] m = "close" -> LET r == WebOperation(s, "EventSource", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE EventSource_close(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"EventSource", m>>)
 WebExceptionBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Exception", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Exception", args, nt, <<<<[t |-> [k |-> "interface", name |-> "Tag"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "sequence", t |-> [k |-> "any"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ExceptionOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Exception_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get stack" -> IF ~WebIs(s, this, "Exception") THEN ThrowTypeError(s) ELSE Exception_get_stack(s, this)
+    [] m = "getArg" -> LET r == WebOperation(s, "Exception", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Tag"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Exception_getArg(r.s, Val(r).this, Val(r).args)
+    [] m = "is" -> LET r == WebOperation(s, "Exception", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Tag"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Exception_is(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Exception", m>>)
 WebExternalBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "AddSearchProvider" -> LET r == WebOperation(s, "External", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE External_AddSearchProvider(r.s, Val(r).this, Val(r).args)
@@ -37774,7 +38249,11 @@ WebGeolocationPositionErrorBuiltin(s, f, m, this, args, nt) ==
     [] m = "get message" -> IF ~WebIs(s, this, "GeolocationPositionError") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).message)
     [] OTHER -> WebStop(<<"GeolocationPositionError", m>>)
 WebGlobalBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Global", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Global", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "GlobalDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Global_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get value" -> IF ~WebIs(s, this, "Global") THEN ThrowTypeError(s) ELSE Global_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "Global") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "any"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Global_set_value(r.s, this, Val(r))
+    [] m = "valueOf" -> LET r == WebOperation(s, "Global", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Global_valueOf(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Global", m>>)
 WebGravitySensorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "GravitySensor", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "AccelerometerSensorOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GravitySensor_new(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"GravitySensor", m>>)
@@ -39740,7 +40219,9 @@ WebInstallResultEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get result" -> IF ~WebIs(s, this, "InstallResultEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "result", Null)
     [] OTHER -> WebStop(<<"InstallResultEvent", m>>)
 WebInstanceBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Instance", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Instance", args, nt, <<<<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Instance_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get exports" -> IF ~WebIs(s, this, "Instance") THEN ThrowTypeError(s) ELSE Ok(s, Slots(s, this).exports)
+    [] OTHER -> WebStop(<<"Instance", m>>)
 WebInteractionContentfulPaintBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get paintTime" -> IF ~WebIs(s, this, "InteractionContentfulPaint") THEN ThrowTypeError(s) ELSE PaintTimingMixin_get_paintTime(s, this)
@@ -40363,7 +40844,12 @@ WebMediaStreamTrackVideoStatsBuiltin(s, f, m, this, args, nt) ==
     [] m = "toJSON" -> IF ~WebIs(s, this, "MediaStreamTrackVideoStats") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("deliveredFrames"), SV("discardedFrames"), SV("totalFrames")>>)
     [] OTHER -> WebStop(<<"MediaStreamTrackVideoStats", m>>)
 WebMemoryBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Memory", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Memory", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "MemoryDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Memory_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get buffer" -> IF ~WebIs(s, this, "Memory") THEN ThrowTypeError(s) ELSE Memory_get_buffer(s, this)
+    [] m = "grow" -> LET r == WebOperation(s, "Memory", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Memory_grow(r.s, Val(r).this, Val(r).args)
+    [] m = "toFixedLengthBuffer" -> LET r == WebOperation(s, "Memory", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Memory_toFixedLengthBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "toResizableBuffer" -> LET r == WebOperation(s, "Memory", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Memory_toResizableBuffer(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Memory", m>>)
 WebMessageChannelBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MessageChannel", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MessageChannel_new(r.s, Val(r).this, Val(r).args)
     [] m = "get port1" -> IF ~WebIs(s, this, "MessageChannel") THEN ThrowTypeError(s) ELSE MessageChannel_get_port1(s, this)
@@ -40403,7 +40889,11 @@ WebModelContextBuiltin(s, f, m, this, args, nt) ==
     [] m = "set ontoolchange" -> IF ~WebIs(s, this, "ModelContext") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("toolchange"), Val(r))
     [] OTHER -> WebStop(<<"ModelContext", m>>)
 WebModuleBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Module", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Module", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_new(r.s, Val(r).this, Val(r).args)
+    [] m = "static exports" -> LET r == WebOperation(s, "Module", TRUE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_exports(r.s, Val(r).this, Val(r).args)
+    [] m = "static imports" -> LET r == WebOperation(s, "Module", TRUE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_imports(r.s, Val(r).this, Val(r).args)
+    [] m = "static customSections" -> LET r == WebOperation(s, "Module", TRUE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Module_customSections(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Module", m>>)
 WebMutationObserverBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MutationObserver", args, nt, <<<<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MutationObserver_new(r.s, Val(r).this, Val(r).args)
     [] m = "observe" -> LET r == WebOperation(s, "MutationObserver", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MutationObserverInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE MutationObserver_observe(r.s, Val(r).this, Val(r).args)
@@ -43004,9 +43494,15 @@ WebSyncManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SyncManager", m>>)
 WebTableBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Table", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Table", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "TableDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Table_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get length" -> IF ~WebIs(s, this, "Table") THEN ThrowTypeError(s) ELSE Table_get_length(s, this)
+    [] m = "grow" -> LET r == WebOperation(s, "Table", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Table_grow(r.s, Val(r).this, Val(r).args)
+    [] m = "get" -> LET r == WebOperation(s, "Table", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Table_get(r.s, Val(r).this, Val(r).args)
+    [] m = "set" -> LET r == WebOperation(s, "Table", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "any"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Table_set(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Table", m>>)
 WebTagBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"Tag", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "Tag", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "TagType"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Tag_new(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"Tag", m>>)
 WebTaskAttributionTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get startTime" -> IF ~WebIs(s, this, "TaskAttributionTiming") THEN ThrowTypeError(s) ELSE TaskAttributionTiming_get_startTime(s, this)
@@ -43562,7 +44058,13 @@ WebWakeLockSentinelBuiltin(s, f, m, this, args, nt) ==
 WebWaveShaperNodeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"WaveShaperNode", m>>)
 WebWebAssemblyBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"WebAssembly", m>>)
+  CASE m = "get JSTag" -> WebAssembly_get_JSTag(s, this)
+    [] m = "validate" -> LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_validate(r.s, Val(r).this, Val(r).args)
+    [] m = "compile" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_compile(r.s, Val(r).this, Val(r).args))
+    [] m = "instantiate" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer"], [k |-> "buffer", name |-> "SharedArrayBuffer"], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array"], [k |-> "buffer", name |-> "Int16Array"], [k |-> "buffer", name |-> "Int32Array"], [k |-> "buffer", name |-> "Uint8Array"], [k |-> "buffer", name |-> "Uint16Array"], [k |-> "buffer", name |-> "Uint32Array"], [k |-> "buffer", name |-> "Uint8ClampedArray"], [k |-> "buffer", name |-> "BigInt64Array"], [k |-> "buffer", name |-> "BigUint64Array"], [k |-> "buffer", name |-> "Float16Array"], [k |-> "buffer", name |-> "Float32Array"], [k |-> "buffer", name |-> "Float64Array"], [k |-> "buffer", name |-> "DataView"]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "interface", name |-> "Module"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_instantiate(r.s, Val(r).this, Val(r).args))
+    [] m = "compileStreaming" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "interface", name |-> "Response"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_compileStreaming(r.s, Val(r).this, Val(r).args))
+    [] m = "instantiateStreaming" -> WebPromise(LET r == WebOperation(s, "WebAssembly", TRUE, this, args, <<<<[t |-> [k |-> "Promise", t |-> [k |-> "interface", name |-> "Response"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "object"], opt |-> TRUE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WebAssemblyCompileOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebAssembly_instantiateStreaming(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"WebAssembly", m>>)
 WebWebGL2RenderingContextBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"WebGL2RenderingContext", m>>)
@@ -44687,11 +45189,10 @@ WebConstruct(s, f, name, args, nt, overloads) ==
   LET o == WebAllocWith(proto.s, name, Val(proto), WebClass(name), <<>>)
   IN Ok(o.s, [this |-> o.v, args |-> Val(r).args])
 WebConvertSetter(s, args, t) ==
-  IF args = <<>> THEN ThrowTypeError(s)
-  ELSE IF t.k = "enum" THEN
-    LET r == ToStr(s, args[1]) IN
+  IF t.k = "enum" THEN
+    LET r == ToStr(s, Arg(args, 1)) IN
     IF IsAbrupt(r) \/ Val(r).value \in WebEnums[t.name] THEN r ELSE Abrupt(r.s, Completion("return", Undefined, Empty))
-  ELSE WebConvert(s, args[1], t)
+  ELSE WebConvert(s, Arg(args, 1), t)
 WebPutForwards(s, this, name, target, args) ==
   LET q == Get(s, this, Str(name)) IN
   IF IsAbrupt(q) THEN q ELSE IF ~IsObject(Val(q)) THEN ThrowTypeError(q.s) ELSE Set(q.s, Val(q), Str(target), Arg(args, 1), FALSE)
@@ -44756,12 +45257,13 @@ WebG(o, k, family, get, set, c) == [t |-> "wg", o |-> o, k |-> k, get |-> <<fami
 WebInterfaceObjects(s, realm, x) ==
   LET At(name) == Obj(realm[name])
       parent == CASE x.name = "DOMException" -> <<"FunctionPrototype", "ErrorPrototype">>
+                  [] x.name = "Module" -> <<"AbstractModuleSource", "AbstractModuleSourcePrototype">>
                   [] x.parent = "" -> <<"FunctionPrototype", "ObjectPrototype">>
                   [] x.name = "Window" -> <<"WebEventTarget", "WebWindowProperties">>
                   [] OTHER -> <<"Web" \o x.parent, "Web" \o x.parent \o "Prototype">>
       prototype == PutProp(PutProp(MakeObject(At(parent[2]), "ordinary", [none |-> TRUE]), SV("constructor"),
                                    DataDesc(At("Web" \o x.name), TRUE, FALSE, TRUE)),
-                           SymToStringTag, DataDesc(Str(x.units), FALSE, FALSE, TRUE))
+                           SymToStringTag, DataDesc(Str(x.tag), FALSE, FALSE, TRUE))
       interface == [BuiltinObject(At(parent[1]), <<"Web" \o x.name, "constructor">>, x.length, x.units, TRUE, Empty, s.realmId)
                     EXCEPT !.slots.initialName = x.units]
       own == MakeObject(Null, "ordinary", [none |-> TRUE])
@@ -44785,6 +45287,14 @@ AddWebProperty(s, p) ==
              f == Alloc(s, PutProp(BuiltinObject(Intrinsic(s, "FunctionPrototype"), p.id, p.len, units, TRUE, Empty, s.realmId), SV("prototype"),
                                    DataDesc(Intrinsic(s, "Web" \o p.interface \o "Prototype"), FALSE, FALSE, FALSE)))
          IN SetO(f.s, owner, PutProp(O(f.s, owner), p.k, DataDesc(f.v, TRUE, FALSE, TRUE)))
+    [] p.t = "link" -> SetO(s, owner, PutProp(O(s, owner), p.k, DataDesc(Intrinsic(s, p.to), TRUE, FALSE, TRUE)))
+    [] p.t = "error" ->
+         LET Values(o, pairs) == WebFold(LAMBDA made, pair : PutProp(made, pair[1], DataDesc(pair[2], TRUE, FALSE, TRUE)), o, pairs)
+             proto == Alloc(s, MakeObject(Intrinsic(s, "ErrorPrototype"), "ordinary", [none |-> TRUE]))
+             f == Alloc(proto.s, PutProp(BuiltinObject(Intrinsic(s, "Error"), <<"NativeError", p.name>>, 1, p.k.value, TRUE, Empty, s.realmId), SV("prototype"), DataDesc(proto.v, FALSE, FALSE, FALSE)))
+             realm == f.s.realm @@ (p.name :> f.v.id) @@ ((p.name \o "Prototype") :> proto.v.id)
+             s1 == [f.s EXCEPT !.realm = realm, !.realms[s.realmId].intrinsics = realm]
+         IN SetO(SetO(s1, proto.v, Values(O(s1, proto.v), <<<<SV("constructor"), f.v>>, <<SV("name"), p.k>>, <<SV("message"), EmptyStr>>>>)), owner, Values(O(s1, owner), <<<<p.k, f.v>>>>))
     [] p.t = "v" -> SetO(s, owner, PutProp(O(s, owner), p.k, DataDesc(p.v, p.w, p.e, p.c)))
     [] p.t = "unscopables" ->
          LET known == IF HasProp(O(s, owner), SymUnscopables) THEN O(s, owner).props[NamedBucket][SymUnscopables].value ELSE Empty
@@ -44971,7 +45481,8 @@ WebExoticSetProto(s, v, proto) ==
   IN IF SameValue(proto, Val(now)) THEN Ok(s, True) ELSE IF isFixed \/ ~O(s, v).ext THEN Ok(s, False)
      ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False) ELSE Ok(SetO(s, v, [O(s, v) EXCEPT !.proto = proto]), True)
 WebExoticBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "setProto" -> WebExoticSetProto(s, this, args[1])
+  CASE "wasm" \in DOMAIN O(s, this).slots -> WasmExotic(s, m)
+    [] m = "setProto" -> WebExoticSetProto(s, this, args[1])
     [] "isWindowProperties" \in DOMAIN O(s, this).slots ->
          CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
            [] m = "keys" -> Ok(s, OwnKeysOf(O(s, this)))
@@ -46145,6 +46656,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "rejectionHandled" -> WebRunHandled(s, task.promises)
     [] task.kind = "postLater" -> IF PostIsAborted(s, task.post) THEN s ELSE PostAdd(s, task.post)
     [] task.kind = "source" -> SourceRun(s, task)
+    [] task.kind = "wasm" -> WasmRunTask(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "scroll" -> ViewRunTask(s, task)
@@ -53247,7 +53759,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       script == [url |-> WebWriteUrl(url.url), base |-> Absent, isMuted |-> isFar /\ ~isShared, credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
       code == [kind |-> "classic", at |-> resource.code, text |-> resource.text, script |-> script]
       now == WebState(s).time
-      got == ScriptGet(s, url.url, asked, now)
+      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("script"), now)
       s2 == SetSlots(got.s, element, [isExternal |-> TRUE])
       mime == FetchMime(got.r.list)
       sentLabel == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
@@ -55091,7 +55603,7 @@ Window_get_opener(s, this) ==
   LET opener == WebPage(s).opener IN Ok(s, IF opener = Null THEN Null ELSE IF WebPageAt(s, WebPageOf(s, opener)).isClosed THEN Null ELSE opener)
 Window_set_opener(s, this, v) ==
   IF v = Null THEN Ok(SetWebPage(s, [opener |-> Null]), Undefined) ELSE WebDone(DefinePropertyOrThrow(s, this, SV("opener"), DataDesc(v, TRUE, TRUE, TRUE)))
-WebCloneStart(s) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>]
+WebCloneStart(s, isStored) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>, isStored |-> isStored]
 WebCloneAt(n) == [type |-> "clone", at |-> n]
 WebCloneWith(r, completed) == [r EXCEPT !.s = completed.s, !.c = completed.c]
 WebCloneError(r) == WebCloneWith(r, WebThrow(r.s, "DataCloneError"))
@@ -55160,7 +55672,7 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
       plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
-  IN IF slots.iface \notin WebSerializables THEN WebCloneError(r)
+  IN IF slots.iface \notin WebSerializables \/ (slots.iface = "Module" /\ r.isStored) THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
   IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE
@@ -55222,16 +55734,18 @@ WebDeserializeSlots(r, entries) ==
       all == WebDeserializeEach(r.d, entry.items, <<>>)
   IN WebDeserializeSlots([r EXCEPT !.d = [all.d EXCEPT !.s = SetSlots(@, r.v, (entry.name :> (IF entry.isMany THEN all.v ELSE all.v[1])))]], Tail(entries))
 WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ StreamIsTransferable(s, v)
-WebSerializeWith(s, value, transfer) ==
+WebSerializeWith(s, value, transfer) == WebSerializeFrom(s, value, transfer, FALSE)
+WebSerializeStored(s, value) == WebSerializeFrom(s, value, <<>>, TRUE)
+WebSerializeFrom(s, value, transfer, isStored) ==
   LET n == Len(transfer)
-      start == [WebCloneStart(s) EXCEPT !.known = [id \in {transfer[i].id : i \in 1..n} |-> CHOOSE i \in 1..n : transfer[i].id = id],
+      start == [WebCloneStart(s, isStored) EXCEPT !.known = [id \in {transfer[i].id : i \in 1..n} |-> CHOOSE i \in 1..n : transfer[i].id = id],
                                         !.records = [i \in 1..n |-> [kind |-> "transferred"]]]
       r == WebSerialize(start, value)
       isBad == (\E i \in 1..n : ~WebIsTransferable(s, transfer[i])) \/ Cardinality(DOMAIN start.known) # n
       isGone == \E i \in 1..n : ~StreamIsTransferable(s, transfer[i]) /\ O(r.s, transfer[i]).slots["detached"]
   IN IF isBad THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(r) THEN Abrupt(r.s, r.c) ELSE IF isGone THEN WebThrow(r.s, "DataCloneError")
      ELSE LET taken == WebTakeEach(r.s, transfer, <<>>)
-          IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken)])
+          IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken), from |-> s.realmId])
 WebTakeEach(s, transfer, acc) ==
   IF transfer = <<>> THEN Ok(s, acc) ELSE
   LET v == Head(transfer)
@@ -55240,6 +55754,7 @@ WebTakeEach(s, transfer, acc) ==
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
      ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
+     ELSE IF HasDetachKey(s, v) THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
 WebReceiveEach(s, holders, acc) ==
   IF holders = <<>> THEN [s |-> s, v |-> acc] ELSE
@@ -55249,10 +55764,19 @@ WebReceiveEach(s, holders, acc) ==
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
+WebClusterPage(s, id) == LET worker == WebPageAt(s, id).worker IN IF worker = Absent THEN id ELSE IF worker.kind # "DedicatedWorker" \/ worker.owners = {} THEN id ELSE WebClusterPage(s, CHOOSE owner \in worker.owners : TRUE)
+WebSharesCluster(s, one, two) ==
+  LET first == WebClusterPage(s, one)
+      second == WebClusterPage(s, two)
+      from == WebOriginUrl(EnterRealm(s, first))
+      to == WebOriginUrl(EnterRealm(s, second))
+  IN IF first = second THEN TRUE ELSE IF WebPageAt(s, first).worker # Absent \/ WebPageAt(s, second).worker # Absent THEN FALSE
+     ELSE NavSameOrigin(from, to) \/ (WebWriteOrigin(from) # N("null") /\ WebWriteOrigin(to) # N("null") /\ WebSameSite(from, to))
 WebDeserializeWith(s, message) ==
   LET received == WebReceiveEach(s, message.holders, <<>>)
       r == WebDeserialize([s |-> received.s, made |-> received.v, records |-> message.records], message.value)
-  IN Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
+      hasModule == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind = "platform" THEN record.slots.iface = "Module" ELSE FALSE
+  IN IF hasModule /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
   LET message == WebSerializeWith(s, a[1], WebTransferOf(a[2]))
@@ -55262,7 +55786,7 @@ WebFrozenArray(s, values) == LET array == CreateArrayFromList(s, values) IN Ok(S
 WebFireMessage(s, target, message, fields) ==
   LET r == WebDeserializeWith(s, message)
       ports == SelectSeq(Val(r).transferred, LAMBDA v : WebIs(r.s, v, "MessagePort"))
-  IN WebFireWith(r.s, target, "MessageEvent", N("message"), [data |-> Val(r).value, ports |-> ports] @@ fields).s
+  IN IF IsAbrupt(r) THEN WebFireWith(r.s, target, "MessageEvent", N("messageerror"), fields).s ELSE WebFireWith(r.s, target, "MessageEvent", N("message"), [data |-> Val(r).value, ports |-> ports] @@ fields).s
 WebCallingPage(s) == WebCallerOf(s, s.callers)
 WebCallerOf(s, frame) ==
   IF frame = Null THEN WebState(s).scriptPage
@@ -56053,6 +56577,7 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
       v == Arg(args, 1)
       Finished(state) == Ok(state, Undefined)
   IN CASE m = "nothing" -> Ok(s, Undefined)
+       [] m \in {"wasmModule", "wasmInstance", "wasmFail", "wasmResponse", "wasmBytes", "wasmDone"} -> WasmWhenStep(s, m, data, v)
        [] m = "fontReady" -> Finished(FontNext(s, data))
        [] m = "fontFailed" -> Finished(FontPromised(s, O(s, data).slots.capability.reject, v))
        [] m = "observed" -> ObservedTrap(s, this, data, args)
@@ -56101,7 +56626,7 @@ StreamBuffer(s, block) ==
                       [data |-> block, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> Empty]))
 StreamBufferOf(s, bytes) == StreamBuffer(s, BlockStore(ZeroBlock(Len(bytes)), 0, bytes))
 StreamBytes(s, bytes) == LET buffer == StreamBufferOf(s, bytes) IN StreamView(buffer.s, "Uint8Array", buffer.v, 0, Len(bytes), 1)
-StreamCanTransfer(s, buffer) == ~O(s, buffer).slots.detached /\ ~O(s, buffer).slots.immutable /\ ~O(s, buffer).slots.shared
+StreamCanTransfer(s, buffer) == ~O(s, buffer).slots.detached /\ ~O(s, buffer).slots.immutable /\ ~O(s, buffer).slots.shared /\ ~HasDetachKey(s, buffer)
 StreamTransfer(s, buffer) ==
   LET block == O(s, buffer).slots.data
       made == StreamBuffer(DetachArrayBuffer(s, buffer), block)
@@ -56658,7 +57183,9 @@ StreamPortMessage(s, sink, message) ==
       Read(key) == O(r.s, Val(r).value).props[NamedBucket][key].value
       type == Read(SV("type")).value
       Wake(state) == StreamResolve(state, Slots(state, sink.cell).waiting, Undefined)
-  IN CASE sink.kind = "writable" -> IF type = N("pull") THEN Wake(r.s) ELSE Wake(WritableFail(r.s, sink.c, Read(SV("value"))))
+      told == StreamPost(r.s, sink.port, N("error"), r.c.value).s
+  IN CASE IsAbrupt(r) -> StreamPortEnd(IF sink.kind = "writable" THEN WritableFail(told, sink.c, r.c.value) ELSE ControllerFail(told, sink.c, r.c.value), sink.port)
+       [] sink.kind = "writable" -> IF type = N("pull") THEN Wake(r.s) ELSE Wake(WritableFail(r.s, sink.c, Read(SV("value"))))
        [] type = N("chunk") -> DefaultEnqueue(r.s, sink.c, Read(SV("value"))).s
        [] type = N("close") -> StreamPortEnd(DefaultClose(r.s, sink.c), sink.port)
        [] OTHER -> StreamPortEnd(ControllerFail(r.s, sink.c, Read(SV("value"))), sink.port)
@@ -58682,7 +59209,7 @@ CssImported(s, sheet, v, rule) ==
   LET url == WebParseUrl(rule.url, CssBaseOf(s, sheet))
       found == IF url.ok /\ rule.mods = <<>> THEN WebTextAt(url.url) ELSE Absent
       isNeeded == url.ok /\ found = Absent /\ CssImportDepth(s, sheet) <= 8 /\ rule.isMet
-      got == SheetGet(s, url.url, CssRequested([mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
+      got == SheetGet(s, url.url, CssRequested([initiator |-> N("css"), mode |-> N("no-cors"), credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> WebWriteUrl(CssBaseOf(s, sheet)), destination |-> N("style")], rule.mods), "UTF-8", FALSE)
       resource == IF isNeeded THEN IF got.text = Absent THEN Absent ELSE [text |-> got.text] ELSE IF found = Absent THEN Absent ELSE IF found.status = 200 /\ found.type = N("text/css") THEN found ELSE Absent
       isClean == IF isNeeded THEN got.isClean ELSE NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme = N("data")
       made == CssNewSheet(IF isNeeded THEN got.s ELSE s, IF resource = Absent THEN <<>> ELSE resource.text, [ownerRule |-> v, isClean |-> ~url.ok \/ isClean, parentSheet |-> sheet, isQuirky |-> WebSlotOr(s, sheet, "isQuirky", FALSE), base |-> IF url.ok THEN url.url ELSE CssBaseOf(s, sheet), href |-> IF url.ok THEN Str(WebWriteUrl(url.url)) ELSE Null, queries |-> rule.media])
@@ -58698,7 +59225,7 @@ CssNewSheet(s, text, fields) ==
       rules == CssMakeAll(made.s, made.v, Null, CssOrdered(CssRulesOf(text, WebFieldOr(fields, "isQuirky", FALSE))), <<>>)
   IN [s |-> SetSlots(rules.s, made.v, [rules |-> rules.v]), v |-> made.v]
 SheetGet(s, url, options, charset, isLoose) ==
-  LET got == ScriptGet(s, url, options, WebState(s).time)
+  LET got == ScriptTimed(ScriptGet(s, url, options, WebState(s).time), url, WebFieldOr(options, "initiator", N("link")), WebState(s).time)
       mime == FetchMime(got.r.list)
       label == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
       sent == IF label = Absent THEN Absent ELSE EncodingGet(label)
@@ -60863,7 +61390,7 @@ FontTry(s, face, sources, ready) ==
       IsFit(token) == token.t # "function" \/ ((WebLower(token.v) = N("format") => Named(token) \subseteq FontFormats) /\ (WebLower(token.v) = N("tech") => Named(token) \subseteq FontTechs))
       isKnown == \A i \in 2..Len(source) : IsFit(source[i])
       url == WebParseUrl(address, O(s, face).slots.base)
-      got == ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], CssModifiersOf(first)), ready)
+      got == ScriptTimed(ScriptGet(s, url.url, CssRequested([mode |-> N("cors"), credentials |-> N("same-origin"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("font")], CssModifiersOf(first)), ready), url.url, N("css"), ready)
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299
       font == IF isGood THEN FontRead(got.r.bytes) ELSE Absent
   IN IF sources = <<>> THEN [s |-> s, font |-> Absent, ready |-> ready]
@@ -72231,7 +72758,7 @@ Window_get_history(s, this) == WebSame(s, this, "history", "History", [page |-> 
 History_get_length(s, this) == WebHistoryIn(s, this, LAMBDA t : Ok(t, IntV(Cardinality(NavSteps(t, WebTopPage(t, t.realmId))))))
 WebUpdateHistory(s, a, isReplacing) ==
   LET doc == WebPage(s).document
-      message == WebSerializeWith(s, a[1], <<>>)
+      message == WebSerializeStored(s, a[1])
       parsed == IF a[3] \in {Null, Absent, EmptyStr} THEN [ok |-> TRUE, url |-> WebDocumentUrl(s, doc)] ELSE WebEncodingParse(message.s, doc, a[3].value)
       type == IF isReplacing \/ WebPage(s).isInitial THEN "replace" ELSE "push"
       fired == NaviFire(message.s, type, parsed.url, TRUE, [NaviRequest EXCEPT !.classic = <<Val(message)>>])
@@ -72614,7 +73141,7 @@ NaviSave(s, object, saved) ==
                 [entries |-> [i \in DOMAIN entries |-> IF entries[i].id = entry.id THEN [entries[i] EXCEPT !.saved = saved] ELSE entries[i]], entry |-> at])
 Navigation_updateCurrentEntry(s, this, a) ==
   LET current == NaviCurrent(s, this)
-      message == WebSerializeWith(s, a[1]["state"], <<>>)
+      message == WebSerializeStored(s, a[1]["state"])
       fired == WebFireWith(NaviSave(message.s, current, Val(message)), this, "NavigationCurrentEntryChangeEvent", N("currententrychange"), [navigationType |-> Null, from |-> current])
   IN IF current = Null THEN WebThrow(s, "InvalidStateError") ELSE IF IsAbrupt(message) THEN message ELSE Ok(fired.s, Undefined)
 NaviTracker(s, nav, id) == NaviGet(s, nav, "trackers")[id]
@@ -72825,7 +73352,7 @@ NavigationPrecommitController_redirect(s, this, a) ==
       url == WebEncodingParse(s, doc, a[1].value)
       type == IF "history" \in DOMAIN options /\ options["history"] # SV("auto") THEN options["history"] ELSE NaviType(slots.type2)
       hasState == "state" \in DOMAIN options
-      message == IF hasState THEN WebSerializeWith(s, options["state"], <<>>) ELSE Ok(s, Absent)
+      message == IF hasState THEN WebSerializeStored(s, options["state"]) ELSE Ok(s, Absent)
       dest == slots.init["destination"]
       tracker == NaviGet(s, slots.nav, "tracker")
       s1 == IF hasState THEN SetSlots(message.s, dest, [saved |-> Val(message)]) ELSE s
@@ -72853,7 +73380,7 @@ Navigation_navigate(s, this, a) ==
       url == WebEncodingParse(s, doc, a[1].value)
       history == options["history"]
       isPush == history = SV("push") /\ (url.url.scheme = N("javascript") \/ WebPage(s).isInitial)
-      message == IF "state" \in DOMAIN options THEN WebSerializeWith(s, options["state"], <<>>) ELSE Ok(s, Absent)
+      message == IF "state" \in DOMAIN options THEN WebSerializeStored(s, options["state"]) ELSE Ok(s, Absent)
       tracker == NaviNewTracker(message.s, this, 0, NaviInfo(options), <<Val(message)>>, ~NaviIsOff(message.s))
       how == [NavPlain EXCEPT !.isReplacing = history = SV("replace"), !.isPushing = history = SV("push"), !.saved = Val(message), !.tracker = tracker.v]
   IN CASE ~url.ok -> NaviError(s, "SyntaxError")
@@ -72864,7 +73391,7 @@ Navigation_navigate(s, this, a) ==
 Navigation_reload(s, this, a) ==
   LET options == a[1]
       current == NaviCurrent(s, this)
-      message == IF "state" \in DOMAIN options THEN WebSerializeWith(s, options["state"], <<>>) ELSE Ok(s, IF current = Null THEN Absent ELSE NaviGet(s, current, "entry").saved)
+      message == IF "state" \in DOMAIN options THEN WebSerializeStored(s, options["state"]) ELSE Ok(s, IF current = Null THEN Absent ELSE NaviGet(s, current, "entry").saved)
       tracker == NaviNewTracker(message.s, this, 0, NaviInfo(options), <<Val(message)>>, ~NaviIsOff(message.s))
   IN IF IsAbrupt(message) THEN NaviRefuse(message.s, message.c.value) ELSE IF NaviIsBusy(message.s) THEN NaviError(message.s, "InvalidStateError")
      ELSE NaviDerived(NavReloadWith(tracker.s, Val(message), tracker.v), this, tracker.v)
@@ -73035,10 +73562,17 @@ ScriptGet(s, url, options, start) ==
       bytes == IF isError THEN <<>> ELSE IF rest = Absent THEN inner.bytes ELSE inner.bytes \o ConcatMap(rest.parts, LAMBDA part : part.bytes)
       ready == start + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
   IN [s |-> SetWebState(got.s, [netDelay |-> WebState(s).netDelay]), r |-> IF isError \/ isBroken THEN Absent ELSE [bytes |-> bytes, status |-> got.r.timing.status, list |-> inner.list, urls |-> inner.urls] @@ got.r, ready |-> ready]
+ScriptTimed(got, url, initiator, start) ==
+  LET now == WebState(got.s).time
+      At(time) == NumAdd(WebNowNumber(got.s), NumFromInt(time - now))
+      timing == IF got.r = Absent THEN [isShared |-> FALSE, status |-> 0, size |-> 0, content |-> <<>>, server |-> Absent] ELSE got.r.timing
+      resource == [url |-> WebWriteUrlWithout(url), initiator |-> initiator, start |-> At(start), response |-> At(got.ready), timing |-> timing]
+  IN IF initiator = Absent \/ ~NetIsHttp(url) THEN got
+     ELSE [got EXCEPT !.s = IF got.ready <= now THEN PerfResource(@, resource) ELSE WebAddTimer(@, NumFromInt(got.ready - now), [kind |-> "resource", resource |-> resource]).s]
 ScriptFetch(s, url, type, options, start) ==
   LET key == <<WebWriteUrl(url), type>>
       known == WebPage(s).modules
-      got == ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start)
+      got == ScriptTimed(ScriptGet(s, url, IF "mode" \in DOMAIN options THEN options ELSE [mode |-> N("cors")] @@ options, start), url, WebFieldOr(options, "initiator", N("script")), start)
       isGood == got.r # Absent /\ (IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299)
       mime == FetchMime(got.r.list)
       essence == IF mime = Absent THEN <<>> ELSE MimeEssence(mime)
@@ -73052,7 +73586,7 @@ ScriptFetch(s, url, type, options, start) ==
       isKnown == key \in DOMAIN known /\ (IF key \in DOMAIN known THEN known[key].error # Absent \/ known[key].ready > start ELSE FALSE)
   IN IF isKnown THEN [s |-> s, entry |-> IF known[key].error = Absent THEN Absent ELSE known[key], ready |-> known[key].ready]
      ELSE IF ~isGood THEN Fail(got.ready)
-     ELSE IF type = <<>> /\ essence = N("application/wasm") THEN WebStopWhere("a WebAssembly module")
+     ELSE IF type = <<>> /\ essence = N("application/wasm") THEN LET wasm == WasmModule(got.s, got.r.bytes, host, got.ready) IN [s |-> SetWebPage(wasm.s, [modules |-> (key :> wasm.entry) @@ WebPage(wasm.s).modules]), entry |-> wasm.entry, ready |-> got.ready, list |-> got.r.list]
      ELSE IF ~isRight THEN Fail(got.ready)
      ELSE [s |-> SetWebPage(made.s, [modules |-> (key :> made.entry) @@ WebPage(made.s).modules]), entry |-> made.entry, ready |-> got.ready, list |-> got.r.list]
 ScriptTypeOf(request) == IF N("type") \in DOMAIN request.attributes THEN request.attributes[N("type")] ELSE <<>>
@@ -73161,7 +73695,7 @@ ScriptMetaResolve(s, m, specifier) ==
 ScriptPreload(s, element, url) ==
   LET as == WebLower(WebAttrOr(s, element, N("as"), <<>>))
       type == CASE as = N("json") -> N("json") [] as = N("style") -> N("css") [] as = N("text") -> N("text") [] OTHER -> <<>>
-      options == [ScriptElementOptions(s, element) EXCEPT !.destination = IF as = <<>> THEN @ ELSE as]
+      options == [initiator |-> N("other")] @@ [ScriptElementOptions(s, element) EXCEPT !.destination = IF as = <<>> THEN @ ELSE as]
       got == ScriptFetch(s, url, type, IF WebHasAttr(s, element, N("integrity")) THEN options ELSE [options EXCEPT !.integrity = ScriptIntegrity(s, url)], WebState(s).time)
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {element}])
       fired == [kind |-> "fire", element |-> element, type |-> IF got.entry = Absent THEN N("error") ELSE N("load")]
@@ -73486,14 +74020,20 @@ CspInline(s, kind, element, source) ==
   LET page == WebPageOfNode(s, element) IN
   IF page = 0 THEN [s |-> s, isBlocked |-> FALSE] ELSE IF WebPageAt(s, page).csp.list = <<>> THEN [s |-> s, isBlocked |-> FALSE]
   ELSE WebInPage(s, page, LAMBDA t : CspInlineIn(t, WebPage(t).csp, kind, element, source))
+CspScripts(policy) == LET values == CspRule(policy, N("script-src")) IN IF values # Absent THEN values ELSE CspRule(policy, N("default-src"))
 CspCompile(s, source) ==
   LET csp == WebPage(s).csp
-      ValuesOf(policy) == LET values == CspRule(policy, N("script-src")) IN IF values # Absent THEN values ELSE CspRule(policy, N("default-src"))
+      ValuesOf(policy) == CspScripts(policy)
       IsBroken(policy) == LET values == ValuesOf(policy) IN IF values = Absent THEN FALSE ELSE ~CspHas(values, N("'unsafe-eval'")) /\ ~(CspHas(values, N("'trusted-types-eval'")) /\ TrustNeeds(s, TRUE))
       broken == SelectSeq(csp.list, IsBroken)
       Report(t, policy) == CspReport(t, policy, N("script-src"), N("eval"), Null, IF CspHas(ValuesOf(policy), N("'report-sample'")) THEN source ELSE <<>>)
   IN IF csp.list = <<>> THEN Ok(s, Undefined)
      ELSE IF \E i \in DOMAIN broken : broken[i].isEnforced THEN ThrowError(WebFold(Report, s, broken), "EvalError") ELSE Ok(WebFold(Report, s, broken), Undefined)
+CspCompileWasm(s) ==
+  LET csp == WebPage(s).csp
+      IsBroken(policy) == LET values == CspScripts(policy) IN IF values = Absent THEN FALSE ELSE ~CspHas(values, N("'unsafe-eval'")) /\ ~CspHas(values, N("'wasm-unsafe-eval'"))
+      broken == SelectSeq(csp.list, IsBroken)
+  IN [s |-> WebFold(LAMBDA t, policy : CspReport(t, policy, N("script-src"), N("wasm-eval"), Null, <<>>), s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
 CspBase(s, url) ==
   LET csp == WebPage(s).csp
       IsBroken(policy) == LET values == CspRule(policy, N("base-uri")) IN IF values = Absent THEN FALSE ELSE ~CspMatches(url, values, csp.self, 0)
@@ -74730,7 +75270,7 @@ IDBIndex_get_keyPath(s, this) == IdbPathValue(s, this, IdbIndexOf(s, this).path)
 IDBIndex_get_multiEntry(s, this) == Ok(s, Bool(IdbIndexOf(s, this).isMulti))
 IDBIndex_get_unique(s, this) == Ok(s, Bool(IdbIndexOf(s, this).isUnique))
 IdbClone(s, tx, v) ==
-  LET message == WebSerializeWith(SetSlots(s, tx, [state |-> "inactive"]), v, <<>>)
+  LET message == WebSerializeStored(SetSlots(s, tx, [state |-> "inactive"]), v)
       Awake(state) == IF Slots(state, tx).state = "inactive" THEN SetSlots(state, tx, [state |-> "active"]) ELSE state
       copy == WebDeserializeWith(message.s, Val(message))
   IN IF IsAbrupt(message) THEN [message EXCEPT !.s = Awake(@)] ELSE Ok(Awake(copy.s), [message |-> Val(message), value |-> Val(copy).value])
@@ -77037,4 +77577,2287 @@ SpongeOf(name, octets, size) ==
     [] name = "SHA3-256" -> SpongeRun(octets, 136, 6, 24, 32)
     [] name = "SHA3-384" -> SpongeRun(octets, 104, 6, 24, 48)
     [] name = "SHA3-512" -> SpongeRun(octets, 72, 6, 24, 64)
+WasmThrow(s, kind, units) == LET r == ThrowError(s, kind) IN ThrowValue(CreateMethodProperty(DropSlot(r.s, r.c.value, "hostMessage"), r.c.value, SV("message"), Str(units)).s, r.c.value)
+WasmIsRefused(type) == type = 123 \/ (IF WasmIsRef(type) THEN WasmHeap(type) \in {105, 116} ELSE FALSE)
+WasmAdd(store, list, row) == [store EXCEPT ![list] = HeapAppend(@, row)]
+WasmFuncId(types, params, results) == LET added == WasmAddGroup(types, <<WasmFuncRow(params, results)>>) IN [types |-> added.types, id |-> added.base + 1]
+WasmAddTag(store, params) == LET type == WasmFuncId(store.types, params, <<>>) IN WasmAdd([store EXCEPT !.types = type.types], "tags", type.id)
+WasmWithScriptTag(store) == IF store.scriptTag # 0 THEN store ELSE LET added == WasmAddTag(store, <<WasmExternRef>>) IN [added EXCEPT !.scriptTag = added.tags.size]
+WasmRemember(s, kind, address, object) == LET store == WasmStoreOf(s) IN WasmKeep(s, [store EXCEPT !.objects = (<<kind, address>> :> object) @@ @])
+WasmObject(s, kind, address) ==
+  LET store == WasmStoreOf(s)
+      made == CASE kind = "function" -> WasmExportFunction(s, store, address)
+                [] kind \in {"struct", "array"} -> Alloc(s, [MakeObject(Null, "exotic", [wasm |-> WasmRefTo(kind, address)]) EXCEPT !.ext = FALSE])
+                [] OTHER -> WebAlloc(s, WasmInterfaces[kind], [address |-> address])
+  IN IF <<kind, address>> \in DOMAIN store.objects THEN [s |-> s, v |-> store.objects[<<kind, address>>]]
+     ELSE [s |-> WasmRemember(made.s, kind, address, made.v), v |-> made.v]
+WasmExotic(s, m) ==
+  CASE m \in {"set", "delete"} -> ThrowTypeError(s)
+    [] m = "getOwn" -> Ok(s, Absent)
+    [] m = "proto" -> Ok(s, Null)
+    [] m = "keys" -> Ok(s, <<>>)
+    [] m = "unreadable" -> Ok(s, Undefined)
+    [] OTHER -> Ok(s, False)
+WasmToScript(s, value, type) ==
+  CASE type = 127 -> [s |-> s, v |-> IntV(value)]
+    [] type = 126 -> [s |-> s, v |-> BigInt(BigIntFromBits64(value))]
+    [] type = 125 -> [s |-> s, v |-> Num(WasmNum32(value))]
+    [] type = 124 -> [s |-> s, v |-> Num(WasmNum64(value))]
+    [] OTHER ->
+         CASE value.k = "null" -> [s |-> s, v |-> Null]
+           [] value.k = "i31" -> [s |-> s, v |-> IntV(value.a)]
+           [] value.k = "host" -> [s |-> s, v |-> value.a]
+           [] value.k = "extern" -> WasmToScript(s, value.a, WasmAnyRef)
+           [] value.k = "func" -> WasmObject(s, "function", value.a)
+           [] OTHER -> WasmObject(s, value.k, value.a)
+WasmToScripts(s, values, types, i, list) ==
+  IF i > Len(types) THEN [s |-> s, v |-> list]
+  ELSE LET made == WasmToScript(s, values[i], types[i]) IN WasmToScripts(made.s, values, types, i + 1, Append(list, made.v))
+WasmIsFunction(s, v) == IsObject(v) /\ (IF O(s, v).class = "builtin" THEN O(s, v).slots.id = WasmFunctionId ELSE FALSE)
+WasmAnyOf(s, v) ==
+  LET isSmall == IF IsNumber(v) THEN v.value.k = "int" /\ (IF v.value.k = "int" THEN v.value.i < 1073741824 /\ v.value.i >= 0 - 1073741824 ELSE FALSE) ELSE FALSE
+      isObject == IsObject(v) /\ (IF IsObject(v) THEN "wasm" \in DOMAIN O(s, v).slots ELSE FALSE)
+  IN IF isSmall THEN WasmRefTo("i31", v.value.i) ELSE IF isObject THEN O(s, v).slots.wasm ELSE WasmRefTo("host", v)
+WasmExternOf(s, v) == IF v = Null THEN WasmNull ELSE LET any == WasmAnyOf(s, v) IN IF any.k = "host" THEN any ELSE WasmRefTo("extern", any)
+WasmFromScript(s, v, type) ==
+  LET store == WasmStoreOf(s)
+      number == ToNumber(s, v)
+      whole == ToInt32(s, v)
+      big == ToBigInt(s, v)
+      isFunction == WasmIsFunction(s, v) /\ WasmSub(store.types, type, WasmFuncRef)
+      ref == CASE v = Null -> WasmNull
+               [] WasmSub(store.types, type, WasmExternRef) -> WasmExternOf(s, v)
+               [] isFunction -> WasmRefTo("func", O(s, v).slots.data)
+               [] OTHER -> WasmAnyOf(s, v)
+  IN CASE type = 127 -> IF IsAbrupt(whole) THEN whole ELSE Ok(whole.s, NumToInt32(Val(whole).value))
+       [] type = 126 -> IF IsAbrupt(big) THEN big ELSE Ok(big.s, BigInt64Bits(Val(big).value))
+       [] type = 125 -> IF IsAbrupt(number) THEN number ELSE Ok(number.s, WasmBits32(MathFround(Val(number).value)))
+       [] type = 124 -> IF IsAbrupt(number) THEN number ELSE Ok(number.s, WasmBits64(Val(number).value))
+       [] OTHER -> IF WasmIsOf(store, ref, type) THEN Ok(s, ref) ELSE WasmThrow(s, "TypeError", N("type incompatibility when transforming from/to JS"))
+WasmFromScripts(s, values, types, i, list) ==
+  IF i > Len(types) THEN Ok(s, list)
+  ELSE LET made == WasmFromScript(s, IF i > Len(values) THEN Undefined ELSE values[i], types[i]) IN IF IsAbrupt(made) THEN made ELSE WasmFromScripts(made.s, values, types, i + 1, Append(list, Val(made)))
+WasmStart(type) == IF type = WasmExternRef THEN WasmRefTo("host", Undefined) ELSE WasmDefault(type)
+WasmFromOptional(s, v, type) == IF v = Absent THEN Ok(s, WasmStart(type)) ELSE WasmFromScript(s, v, type)
+WasmAddressOf(s, v, is64) ==
+  LET big == ToBigInt(s, v)
+      number == ToNumber(s, v)
+      whole == MathTrunc(Val(number).value)
+      isWrong == Val(number).value.k \in {"nan", "inf"} \/ NumLess(whole, PosZero) \/ NumLess(NumSub(NumFromBigNat(FALSE, <<1>>, 32), OneNum), whole)
+  IN IF is64 THEN IF IsAbrupt(big) THEN big ELSE IF (Val(big).value.neg /\ Val(big).value.mag # <<>>) \/ BNBitLength(Val(big).value.mag) > 64 THEN ThrowTypeError(big.s) ELSE Ok(big.s, Val(big).value.mag)
+     ELSE IF IsAbrupt(number) THEN number
+     ELSE IF isWrong THEN ThrowTypeError(number.s)
+     ELSE Ok(number.s, WasmNatOf(NumToInt32(whole)))
+WasmAddressValue(size, is64) == IF is64 THEN BigInt(BigIntOf(FALSE, BNFromInt(size))) ELSE IntV(size)
+WasmSmall(nat) == IF BNFits(nat) THEN BNToInt(nat) ELSE 0 - 1
+WasmExportFunction(s, store, address) ==
+  LET row == HeapGet(store.funcs, address)
+      index == IF row.kind = "wasm" THEN row.code.index - 1 ELSE row.index
+      made == CreateBuiltinFunction(s, WasmFunctionId, Len(store.types.rows[row.type].params), IntUnits(index), address)
+  IN [s |-> made.s, v |-> Val(made)]
+WasmOutcome(m) ==
+  LET s == WasmFlush(m)
+      exception == HeapGet(m.w.exceptions, m.out)
+      thrown == IF exception.tag = m.w.scriptTag THEN WasmToScript(s, exception.values[1], WasmExternRef) ELSE WasmObject(s, "exception", m.out)
+  IN CASE m.state = "done" -> Ok(s, m.stack)
+       [] m.state = "trap" -> WasmThrow(s, "RuntimeError", m.out)
+       [] m.state = "deep" -> WasmThrow(s, "RangeError", N("Maximum call stack size exceeded"))
+       [] m.state = "throw" -> ThrowValue(thrown.s, thrown.v)
+       [] m.state = "stop" -> [m.out EXCEPT !.s = s]
+WebWasmBuiltin(s, f, m, this, args, nt) ==
+  LET address == O(s, f).slots.data
+      store == WasmStoreOf(s)
+      row == HeapGet(store.funcs, address)
+      type == store.types.rows[row.type]
+      given == WasmFromScripts(s, args, type.params, 1, <<>>)
+      done == WasmOutcome(WasmInvoke(WasmMachine(given.s), address, Val(given)))
+      values == WasmToScripts(done.s, Val(done), type.results, 1, <<>>)
+  IN IF \E x \in Range(type.params \o type.results) : WasmIsRefused(x) THEN WasmThrow(s, "TypeError", N("type incompatibility when transforming from/to JS"))
+     ELSE IF IsAbrupt(given) THEN given
+     ELSE IF IsAbrupt(done) THEN done
+     ELSE CASE type.results = <<>> -> Ok(done.s, Undefined)
+            [] Len(type.results) = 1 -> Ok(values.s, values.v[1])
+            [] OTHER -> CreateArrayFromList(values.s, values.v)
+WasmRunHost(s, function, args) ==
+  LET type == WasmStoreOf(s).types.rows[function.type]
+      given == WasmToScripts(s, args, type.params, 1, <<>>)
+      done == Call(given.s, function.f, Undefined, given.v)
+      one == WasmFromScript(done.s, Val(done), type.results[1])
+      method == GetMethod(done.s, Val(done), SymIterator)
+      iterator == GetIteratorFromMethod(method.s, Val(done), Val(method))
+      list == IteratorToList(iterator.s, Val(iterator), <<>>)
+  IN CASE function.kind = "builtin" -> WasmRunBuiltin(given.s, function.name, given.v, args)
+       [] \E x \in Range(type.params \o type.results) : WasmIsRefused(x) -> WasmThrow(s, "TypeError", N("type incompatibility when transforming from/to JS"))
+       [] IsAbrupt(done) -> done
+       [] type.results = <<>> -> Ok(done.s, <<>>)
+       [] Len(type.results) = 1 -> IF IsAbrupt(one) THEN one ELSE Ok(one.s, <<Val(one)>>)
+       [] IsAbrupt(method) -> method
+       [] Val(method) = Undefined -> WasmThrow(method.s, "TypeError", N("multi-return value must be iterable"))
+       [] IsAbrupt(iterator) -> iterator
+       [] IsAbrupt(list) -> list
+       [] Len(Val(list)) # Len(type.results) -> WasmThrow(list.s, "TypeError", N("multi-return length mismatch"))
+       [] OTHER -> WasmFromScripts(list.s, Val(list), type.results, 1, <<>>)
+WasmThrown(s, completion) ==
+  LET v == completion.value
+      store == WasmWithScriptTag(WasmStoreOf(s))
+      added == WasmAddException(store, store.scriptTag, <<WasmExternOf(s, v)>>)
+  IN IF WebIs(s, v, "Exception") THEN [s |-> s, v |-> Slots(s, v).address] ELSE [s |-> WasmKeep(s, added), v |-> added.exceptions.size]
+WasmBuiltinTrap(name, args) ==
+  CASE name \in {"charCodeAt", "codePointAt", "intoCharCodeArray"} /\ ~(args[1].k = "host" /\ (IF args[1].k = "host" THEN IsString(args[1].a) ELSE FALSE)) -> N("illegal cast")
+    [] name \in {"cast", "test", "length", "concat", "equals", "compare", "substring"} -> N("illegal cast")
+    [] name = "fromCodePoint" -> N("Invalid code point")
+    [] name \in {"charCodeAt", "codePointAt"} -> N("string offset out of bounds")
+    [] OTHER -> WasmArrayOutside
+WasmBuiltinOf(builtins, import) ==
+  IF import.name \in DOMAIN WasmBuiltinNames /\ (\E set \in Range(builtins) \cap WasmBuiltinSets : import.module = N("wasm:") \o set) THEN WasmBuiltinNames[import.name] ELSE ""
+WasmBuiltinId(types, name) ==
+  LET array == WasmAddGroup(types, <<[kind |-> "array", params |-> <<>>, results |-> <<>>, fields |-> <<<<119, TRUE>>>>, isFinal |-> TRUE, super |-> 0]>>)
+      type == WasmBuiltinTypes[name]
+  IN WasmFuncId(array.types, [i \in DOMAIN type[1] |-> IF type[1][i] = 1 THEN WasmTypeRef(array.base + 1, TRUE) ELSE type[1][i]] \o <<>>, <<type[2]>>)
+WasmRunBuiltin(s, name, given, args) ==
+  LET one == given[1]
+      two == given[2]
+      Unsigned(i) == IF args[i] < 0 THEN 2147483647 ELSE args[i]
+      fail == ThrowValue(s, Undefined)
+      Text(units) == Ok(s, <<WasmRefTo("host", Str(units))>>)
+      units == one.value
+      size == Len(units)
+      store == WasmStoreOf(s)
+      row(ref) == HeapGet(store.arrays, ref.a)
+      isText == IsString(one)
+      Point(at) == IF at + 1 < Len(units) /\ units[at + 1] \in 55296..56319 /\ (IF at + 1 < Len(units) THEN units[at + 2] \in 56320..57343 ELSE FALSE) THEN (units[at + 1] - 55296) * 1024 + units[at + 2] - 56320 + 65536 ELSE units[at + 1]
+      point == args[1]
+      IsTextOrNull(v) == v = Null \/ IsString(v)
+      first == Unsigned(2)
+      last == IF Unsigned(3) > size THEN size ELSE Unsigned(3)
+  IN CASE name = "cast" -> IF isText THEN Ok(s, args) ELSE fail
+       [] name = "test" -> Ok(s, <<WasmBool(isText)>>)
+       [] name = "fromCharCodeArray" ->
+            IF one = Null THEN fail ELSE IF Unsigned(2) > Unsigned(3) \/ Unsigned(3) > row(args[1]).block.size THEN fail ELSE Text(BlockBytes(row(args[1]).block, Unsigned(2), Unsigned(3) - Unsigned(2)))
+       [] name = "intoCharCodeArray" ->
+            IF two = Null \/ ~isText THEN fail
+            ELSE IF Unsigned(3) > row(args[2]).block.size - size THEN fail
+            ELSE Ok(WasmKeep(s, [store EXCEPT !.arrays = HeapSet(@, args[2].a, [row(args[2]) EXCEPT !.block = BlockStore(@, args[3], units)])]), <<size>>)
+       [] name = "fromCharCode" -> Text(<<args[1] % 65536>>)
+       [] name = "fromCodePoint" -> IF point < 0 \/ point > 1114111 THEN fail ELSE Text(CodePointsToUnits(<<point>>))
+       [] name \in {"charCodeAt", "codePointAt"} -> IF ~isText THEN fail ELSE IF Unsigned(2) >= size THEN fail ELSE Ok(s, <<IF name = "charCodeAt" THEN units[args[2] + 1] ELSE Point(args[2])>>)
+       [] name = "length" -> IF isText THEN Ok(s, <<size>>) ELSE fail
+       [] name = "concat" -> IF isText /\ IsString(two) THEN Text(units \o two.value) ELSE fail
+       [] name = "substring" -> IF ~isText THEN fail ELSE IF first > Unsigned(3) \/ first > size THEN Text(<<>>) ELSE Text(SubSeq(units, first + 1, last))
+       [] name = "equals" -> IF IsTextOrNull(one) /\ IsTextOrNull(two) THEN Ok(s, <<WasmBool(one = two)>>) ELSE fail
+       [] name = "compare" -> IF isText /\ IsString(two) THEN Ok(s, <<IF one = two THEN 0 ELSE IF LexLess(units, two.value) THEN 0 - 1 ELSE 1>>) ELSE fail
+WasmOptions(options) == [builtins |-> [i \in DOMAIN options["builtins"] |-> options["builtins"][i].value] \o <<>>, strings |-> options["importedStringConstants"]]
+WasmImportFits(types, options, import) ==
+  LET name == WasmBuiltinOf(options.builtins, import)
+      type == WasmBuiltinId(types, name)
+      isText == IF options.strings = Null THEN FALSE ELSE import.module = options.strings.value
+  IN CASE isText -> IF import.kind # "global" THEN FALSE ELSE WasmFieldSub(types, <<WasmString, FALSE>>, <<import.type.value, import.type.isMutable>>)
+       [] name # "" -> IF import.kind # "function" THEN FALSE ELSE WasmHeapSub(type.types, 128 + type.id, 128 + import.type)
+       [] OTHER -> TRUE
+WasmCompile(s, octets, options, where) ==
+  LET checked == CspCompileWasm(s) IN
+  IF checked.isBlocked THEN WasmThrow(checked.s, "CompileError", where \o N(": Wasm code generation disallowed by embedder")) ELSE WasmCompileAllowed(checked.s, octets, options, where)
+WasmCompileAllowed(s, octets, options, where) ==
+  LET store == WasmStoreOf(s)
+      module == WasmRead(octets, store.types)
+      isGood == /\ Cardinality(Range(options.builtins)) = Len(options.builtins)
+                /\ \A i \in DOMAIN module.imports : WasmImportFits(module.types, options, module.imports[i])
+  IN IF module.at = 0 THEN WasmThrow(s, "CompileError", where \o N(": ") \o module.fault)
+     ELSE IF ~isGood THEN WasmThrow(s, "CompileError", where \o N(": an import doesn't match its builtin"))
+     ELSE Ok(WasmKeep(s, [store EXCEPT !.types = module.types]), [module |-> [module EXCEPT !.types = WasmNoTypes, !.names = {}], builtins |-> options.builtins, strings |-> options.strings])
+WebAssembly_validate(s, this, a) ==
+  LET done == WasmCompileAllowed(s, WebSourceBytes(s, a[1]), WasmOptions(a[2]), <<>>) IN IF IsAbrupt(done) THEN Ok(s, False) ELSE Ok(done.s, True)
+Module_new(s, this, a) ==
+  LET done == WasmCompile(s, WebSourceBytes(s, a[1]), WasmOptions(a[2]), N("WebAssembly.Module()")) IN IF IsAbrupt(done) THEN done ELSE Ok(SetSlots(done.s, this, Val(done)), this)
+WasmKindUnits(kind) == CASE kind = "function" -> N("function") [] kind = "table" -> N("table") [] kind = "memory" -> N("memory") [] kind = "global" -> N("global") [] kind = "tag" -> N("tag")
+Module_exports(s, this, a) ==
+  WasmListed(s, Slots(s, a[1]).module.exports, LAMBDA item : <<<<SV("kind"), Str(WasmKindUnits(item.kind))>>, <<SV("name"), Str(item.name)>>>>)
+Module_imports(s, this, a) ==
+  LET slots == Slots(s, a[1])
+      IsShown(import) == WasmBuiltinOf(slots.builtins, import) = "" /\ (IF slots.strings = Null THEN TRUE ELSE import.module # slots.strings.value)
+  IN WasmListed(s, SelectSeq(slots.module.imports, IsShown), LAMBDA item : <<<<SV("kind"), Str(WasmKindUnits(item.kind))>>, <<SV("module"), Str(item.module)>>, <<SV("name"), Str(item.name)>>>>)
+Module_customSections(s, this, a) ==
+  LET module == Slots(s, a[1]).module
+      Add(acc, section) == LET made == StreamBufferOf(acc.s, SubSeq(module.bytes, section.from, section.to)) IN [s |-> made.s, list |-> Append(acc.list, made.v)]
+      done == WebFold(Add, [s |-> s, list |-> <<>>], SelectSeq(module.customs, LAMBDA section : section.name = a[2].value))
+  IN CreateArrayFromList(done.s, done.list)
+WasmImportFault(where, import, i, text) == where \o N(": Import #") \o IntUnits(i - 1) \o N(" \"") \o import.module \o N("\"") \o (IF text[1] = 58 THEN <<>> ELSE N(" \"") \o import.name \o N("\"")) \o (IF text[1] = 58 THEN text ELSE N(": ") \o text)
+WasmImported(s, from, where, import, i) ==
+  LET holder == Get(s, from, Str(import.module)) IN
+  IF "module" \in DOMAIN from THEN WasmResolved(s, from.module, where, import, i)
+  ELSE IF IsAbrupt(holder) THEN holder
+  ELSE IF ~IsObject(Val(holder)) THEN WasmThrow(holder.s, "TypeError", WasmImportFault(where, import, i, N(": module is not an object or function")))
+  ELSE Get(holder.s, Val(holder), Str(import.name))
+WasmReadImports(s, slots, from, where, i, list, count) ==
+  LET module == slots.module
+      import == module.imports[i]
+      builtin == WasmBuiltinOf(slots.builtins, import)
+      isText == IF slots.strings = Null THEN FALSE ELSE import.module = slots.strings.value
+      got == IF isText THEN Ok(s, Str(import.name)) ELSE WasmImported(s, from, where, import, i)
+      v == Val(got)
+      store == WasmStoreOf(IF builtin = "" THEN got.s ELSE s)
+      type == import.type
+      made == WasmBuiltinId(store.types, builtin)
+      Row(kind, id, f, name) == [kind |-> kind, type |-> id, instance |-> 1, code |-> Empty, f |-> f, index |-> count, name |-> name]
+      Next(state, address) == WasmReadImports(state, slots, from, where, i + 1, Append(list, address), IF import.kind = "function" THEN count + 1 ELSE count)
+      Add(kept, kind, row) == LET added == WasmAdd(kept, kind, row) IN Next(WasmKeep(got.s, added), added[kind].size)
+      Fail(text) == WasmThrow(got.s, "LinkError", WasmImportFault(where, import, i, text))
+      converted == WasmFromScript(got.s, v, type.value)
+      isPlain == CASE type.value = 126 -> v.type = "bigint" [] type.value \in {127, 125, 124} -> IsNumber(v) [] type.value = 123 -> FALSE [] OTHER -> TRUE
+      cell == [type |-> [value |-> type.value, isMutable |-> FALSE], value |-> Val(converted)]
+  IN CASE i > Len(module.imports) -> Ok(s, list)
+       [] builtin # "" -> LET added == WasmAdd([store EXCEPT !.types = made.types], "funcs", Row("builtin", made.id, Empty, builtin)) IN Next(WasmKeep(s, added), added.funcs.size)
+       [] IsAbrupt(got) -> got
+       [] import.kind = "function" ->
+            IF ~IsCallable(got.s, v) THEN Fail(N("function import requires a callable"))
+            ELSE IF WasmIsFunction(got.s, v) THEN Next(got.s, O(got.s, v).slots.data)
+            ELSE Add(store, "funcs", Row("host", type, v, ""))
+       [] import.kind = "global" ->
+            IF WebIs(got.s, v, "Global") THEN Next(got.s, Slots(got.s, v).address)
+            ELSE IF ~isPlain THEN Fail(N("global import must be a number, valid Wasm reference, or WebAssembly.Global object"))
+            ELSE IF IsAbrupt(converted) THEN IF converted.c.type = "throw" THEN Fail(N("type incompatibility when transforming from/to JS")) ELSE converted
+            ELSE Add(WasmStoreOf(converted.s), "globals", cell)
+       [] import.kind = "memory" -> IF WebIs(got.s, v, "Memory") THEN Next(got.s, Slots(got.s, v).address) ELSE Fail(N("memory import must be a WebAssembly.Memory object"))
+       [] import.kind = "table" -> IF WebIs(got.s, v, "Table") THEN Next(got.s, Slots(got.s, v).address) ELSE Fail(N("table import requires a WebAssembly.Table"))
+       [] import.kind = "tag" -> IF WebIs(got.s, v, "Tag") THEN Next(got.s, Slots(got.s, v).address) ELSE Fail(N("tag import requires a WebAssembly.Tag"))
+WasmHasImport(store, import, address) ==
+  LET kind == import.kind
+      row == HeapGet(store[WasmLists[kind]], address)
+  IN WasmExternSub(store.types, kind, IF kind = "tag" THEN row ELSE row.type, import.type)
+WasmGrowHere(m, kind, row) == [m EXCEPT !.w[kind] = HeapAppend(@, row), !.here[kind] = Append(@, m.w[kind].size + 1)]
+WasmAddMemory(m, type) ==
+  LET address == m.w.memories.size + 1
+      size == WasmSmall(type.min) * 65536
+      block == ZeroBlock(size)
+      buffer == WasmBuffer(m.s, address, block, Empty)
+      added == WasmGrowHere([m EXCEPT !.s = buffer.s], "memories", [type |-> type, buffer |-> buffer.v])
+  IN IF m.state # "run" THEN m
+     ELSE IF BNCompare(type.min, BNFromInt(WasmHostPages)) > 0 THEN [m EXCEPT !.state = "memory"]
+     ELSE [added EXCEPT !.blocks = (address :> block) @@ @]
+WasmWorkedOut(m, code) == IF m.state # "run" THEN m ELSE LET done == WasmEvaluate(m, m.here, code) IN IF done.state = "done" THEN [done EXCEPT !.state = "run", !.here = m.here] ELSE done
+WasmAddGlobal(m, type, code) == LET done == WasmWorkedOut(m, code) IN IF done.state # "run" THEN done ELSE WasmGrowHere(done, "globals", [type |-> type, value |-> done.stack[1]])
+WasmAddTable(m, type, code) ==
+  LET done == IF code = Empty THEN m ELSE WasmWorkedOut(m, code)
+      value == IF code = Empty THEN WasmNull ELSE done.stack[1]
+  IN IF done.state # "run" THEN done
+     ELSE WasmGrowHere(done, "tables", [type |-> [is64 |-> type.is64, min |-> type.min, max |-> type.max, element |-> type.element], block |-> WasmFilled(value, BNToInt(type.min))])
+WasmItemsFrom(m, codes, i, list) ==
+  IF m.state # "run" \/ i > Len(codes) THEN [m |-> m, list |-> list]
+  ELSE LET done == WasmWorkedOut(m, codes[i]) IN WasmItemsFrom(done, codes, i + 1, IF done.state = "run" THEN Append(list, done.stack[1]) ELSE list)
+WasmAddElement(m, element) ==
+  LET made == WasmItemsFrom(m, element.items, 1, <<>>)
+      items == [i \in DOMAIN element.items |-> WasmRefTo("func", m.here.funcs[element.items[i]])] \o <<>>
+  IN IF element.hasCodes THEN WasmGrowHere(made.m, "elements", made.list) ELSE WasmGrowHere(m, "elements", items)
+WasmPlaceElement(m, element, i) ==
+  LET done == WasmWorkedOut(m, element.place)
+      address == m.here.tables[element.table]
+      row == HeapGet(done.w.tables, address)
+      items == HeapGet(done.w.elements, m.here.elements[i])
+      at == WasmIndexOf(done.stack[1], row.type.is64)
+      dropped == [done EXCEPT !.w.elements = HeapSet(@, m.here.elements[i], <<>>)]
+  IN IF m.state # "run" \/ element.mode = "passive" THEN m
+     ELSE IF element.mode = "declared" THEN [m EXCEPT !.w.elements = HeapSet(@, m.here.elements[i], <<>>)]
+     ELSE IF done.state # "run" THEN done
+     ELSE IF ~WasmIsWithin(at, Len(items), row.block.size) THEN WasmTrap(done, WasmTableOutside)
+     ELSE [dropped EXCEPT !.w.tables = HeapSet(@, address, [row EXCEPT !.block = BlockStore(@, at, items)])]
+WasmPlaceData(m, data, i) ==
+  LET done == WasmWorkedOut(m, data.place)
+      address == m.here.memories[data.memory]
+      octets == HeapGet(done.w.datas, m.here.datas[i])
+      loaded == WasmLoad(done, address)
+      at == WasmIndexOf(done.stack[1], HeapGet(done.w.memories, address).type.is64)
+  IN IF m.state # "run" \/ ~data.isActive THEN m
+     ELSE IF done.state # "run" THEN done
+     ELSE IF ~WasmIsWithin(at, Len(octets), loaded.blocks[address].size) THEN WasmTrap(done, N("data segment is out of bounds"))
+     ELSE [loaded EXCEPT !.blocks[address] = BlockStore(@, at, octets), !.w.datas = HeapSet(@, m.here.datas[i], <<>>)]
+WasmBuild(s, module, addresses) ==
+  LET store == WasmStoreOf(s)
+      instance == store.instances.size + 1
+      kept == Len(SelectSeq(module.imports, LAMBDA import : import.kind = "global"))
+      Imported(kind) == LET places == SelectSeq([i \in DOMAIN module.imports |-> i] \o <<>>, LAMBDA i : module.imports[i].kind = kind) IN [i \in DOMAIN places |-> addresses[places[i]]] \o <<>>
+      Own(kind, list) == SubSeq(list, Len(Imported(kind)) + 1, Len(list))
+      start == [WasmMachine(s) EXCEPT !.here = [WasmNowhere EXCEPT !.funcs = Imported("function"), !.tables = Imported("table"), !.memories = Imported("memory"), !.globals = Imported("global"), !.tags = Imported("tag")],
+                                      !.w.instances = HeapAppend(@, WasmNowhere)]
+      m1 == WebFold(LAMBDA m, code : WasmGrowHere(m, "funcs", [kind |-> "wasm", type |-> code.id, instance |-> instance, code |-> code, f |-> Empty, index |-> 0, name |-> ""]), start, module.codes)
+      m2 == WebFold(LAMBDA m, id : WasmGrowHere(m, "tags", id), m1, Own("tag", module.tags))
+      m3 == WebFold(WasmAddMemory, m2, Own("memory", module.memories))
+      globals == Own("global", module.globals)
+      m4 == WebFold(LAMBDA m, i : WasmAddGlobal(m, globals[i], module.globalStarts[i]), m3, [i \in DOMAIN globals |-> i] \o <<>>)
+      tables == Own("table", module.tables)
+      m5 == WebFold(LAMBDA m, i : WasmAddTable(m, tables[i], module.tableStarts[i]), m4, [i \in DOMAIN tables |-> i] \o <<>>)
+      m6 == WebFold(WasmAddElement, m5, module.elements)
+      m7 == WebFold(LAMBDA m, data : WasmGrowHere(m, "datas", SubSeq(module.bytes, data.from, data.to)), m6, module.datas)
+      m8 == [m7 EXCEPT !.w.instances = HeapSet(@, instance, m7.here)]
+      m9 == WebFold(LAMBDA m, i : WasmPlaceElement(m, module.elements[i], i), m8, [i \in DOMAIN module.elements |-> i] \o <<>>)
+      m10 == WebFold(LAMBDA m, i : WasmPlaceData(m, module.datas[i], i), m9, [i \in DOMAIN module.datas |-> i] \o <<>>)
+  IN [m |-> IF m10.state # "run" THEN m10 ELSE IF module.start = 0 THEN [m10 EXCEPT !.state = "done"] ELSE WasmInvoke(m10, m7.here.funcs[module.start], <<>>), here |-> m7.here]
+WasmInstantiate(s, slots, addresses, where) ==
+  LET module == slots.module
+      store == WasmStoreOf(s)
+      wrong == SelectSeq([i \in DOMAIN module.imports |-> i] \o <<>>, LAMBDA i : ~WasmHasImport(store, module.imports[i], addresses[i]))
+      Reason(kind) == CASE kind = "function" -> N("imported function does not match the expected type") [] kind = "tag" -> N("imported tag does not match the expected type")
+                        [] kind = "global" -> N("imported global does not match the expected type") [] kind = "table" -> N("imported table does not match the expected type")
+                        [] kind = "memory" -> N("imported memory does not match the expected type")
+      built == WasmBuild(s, module, addresses)
+      done == WasmOutcome(built.m)
+      Add(acc, item) == LET made == WasmObject(acc.s, item.kind, built.here[WasmLists[item.kind]][item.index]) IN [s |-> made.s, list |-> Append(acc.list, <<Str(item.name), made.v>>)]
+      listed == WebFold(Add, [s |-> done.s, list |-> <<>>], module.exports)
+      exports == Alloc(listed.s, WithDataProps(MakeObject(Null, "ordinary", [none |-> TRUE]), listed.list))
+  IN IF wrong # <<>> THEN WasmThrow(s, "LinkError", WasmImportFault(where, module.imports[wrong[1]], wrong[1], Reason(module.imports[wrong[1]].kind)))
+     ELSE IF built.m.state = "memory" THEN WasmThrow(s, "RangeError", where \o N(": Out of memory: Cannot allocate Wasm memory for new instance"))
+     ELSE IF IsAbrupt(done) THEN done
+     ELSE Ok(SetIntegrityLevel(exports.s, exports.v, "frozen").s, exports.v)
+WasmLink(s, slots, from, where) ==
+  IF slots.module.imports # <<>> /\ from = Absent THEN WasmThrow(s, "TypeError", where \o N(": Imports argument must be present and must be an object"))
+  ELSE WasmReadImports(s, slots, from, where, 1, <<>>, 0)
+Instance_new(s, this, a) ==
+  LET slots == Slots(s, a[1])
+      where == N("WebAssembly.Instance()")
+      linked == WasmLink(s, slots, a[2], where)
+      made == WasmInstantiate(linked.s, slots, Val(linked), where)
+  IN IF IsAbrupt(linked) THEN linked ELSE IF IsAbrupt(made) THEN made ELSE Ok(SetSlots(made.s, this, [exports |-> Val(made)]), this)
+WasmCompileLater(s, octets, options, where) ==
+  LET promise == StreamNewPromise(s) IN
+  [s |-> WebAddTimer(promise.s, NumFromInt(0), [kind |-> "wasm", step |-> "compile", octets |-> octets, options |-> options, where |-> where, promise |-> promise.v]).s, v |-> promise.v]
+WasmInstantiateLater(s, object, from) ==
+  LET slots == Slots(s, object)
+      where == N("WebAssembly.instantiate()")
+      linked == WasmLink(s, slots, from, where)
+      promise == StreamNewPromise(linked.s)
+      rejected == StreamRejected(linked.s, linked.c.value)
+  IN IF ~IsAbrupt(linked)
+     THEN [s |-> WebAddTimer(promise.s, NumFromInt(0), [kind |-> "wasm", step |-> "instantiate", slots |-> slots, addresses |-> Val(linked), where |-> where, promise |-> promise.v]).s, v |-> promise.v]
+     ELSE rejected
+WasmRunTask(s, task) ==
+  LET compiled == WasmCompile(s, task.octets, task.options, task.where)
+      module == WebAlloc(compiled.s, "Module", Val(compiled))
+      made == WasmInstantiate(s, task.slots, task.addresses, task.where)
+      instance == WebAlloc(made.s, "Instance", [exports |-> Val(made)])
+      r == IF task.step = "compile" THEN compiled ELSE made
+      object == IF task.step = "compile" THEN module ELSE instance
+  IN IF IsAbrupt(r) THEN IF r.c.type = "throw" THEN StreamReject(r.s, task.promise, r.c.value) ELSE r.s ELSE StreamResolve(object.s, task.promise, object.v)
+WasmInstantiateWhen(s, compiled, from) ==
+  LET promise == StreamNewPromise(s) IN Ok(StreamUpon(promise.s, compiled, "wasmModule", "wasmFail", [promise |-> promise.v, imports |-> from]), promise.v)
+WasmWhenStep(s, m, data, v) ==
+  LET later == WasmInstantiateLater(s, v, data.imports)
+      both == Alloc(s, WithDataProps(MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [none |-> TRUE]), <<<<SV("module"), data.module>>, <<SV("instance"), v>>>>))
+  IN CASE m = "wasmModule" -> Ok(StreamUpon(later.s, later.v, "wasmInstance", "wasmFail", [promise |-> data.promise, module |-> v]), Undefined)
+       [] m = "wasmInstance" -> Ok(StreamResolve(both.s, data.promise, both.v), Undefined)
+       [] m = "wasmFail" -> Ok(StreamReject(s, data.promise, v), Undefined)
+       [] m = "wasmDone" -> Ok(StreamResolve(s, data.promise, v), Undefined)
+       [] m = "wasmBytes" -> LET compiled == WasmCompileLater(s, WebSourceBytes(s, v), data.options, data.where) IN Ok(StreamUpon(compiled.s, compiled.v, "wasmDone", "wasmFail", data), Undefined)
+       [] m = "wasmResponse" ->
+            LET mime == FetchGet(FetchList(s, Slots(s, v).headers), N("content-type"))
+                body == Body_arrayBuffer(s, v, <<>>)
+                error == ThrowTypeError(s)
+                isResponse == WebIs(s, v, "Response")
+                isRight == IF ~isResponse THEN FALSE ELSE IF mime = Absent THEN FALSE ELSE WebLower(WebStrip(mime)) = N("application/wasm") /\ Slots(s, v).kind.value \in {N("basic"), N("cors"), N("default")} /\ Slots(s, v).status \in 200..299
+            IN Ok(IF isRight THEN StreamUpon(body.s, Val(body), "wasmBytes", "wasmFail", data) ELSE StreamReject(error.s, data.promise, error.c.value), Undefined)
+WebAssembly_compile(s, this, a) == LET later == WasmCompileLater(s, WebSourceBytes(s, a[1]), WasmOptions(a[2]), N("WebAssembly.compile()")) IN Ok(later.s, later.v)
+WebAssembly_instantiate(s, this, a) ==
+  LET later == WasmInstantiateLater(s, a[1], a[2])
+      compiled == WasmCompileLater(s, WebSourceBytes(s, a[1]), WasmOptions(a[3]), N("WebAssembly.instantiate()"))
+  IN IF WebIs(s, a[1], "Module") THEN Ok(later.s, later.v) ELSE WasmInstantiateWhen(compiled.s, compiled.v, a[2])
+WasmStream(s, source, options, where) ==
+  LET promise == StreamNewPromise(s) IN [s |-> StreamUpon(promise.s, source, "wasmResponse", "wasmFail", [promise |-> promise.v, options |-> WasmOptions(options), where |-> where]), v |-> promise.v]
+WebAssembly_compileStreaming(s, this, a) == LET compiled == WasmStream(s, a[1], a[2], N("WebAssembly.compileStreaming()")) IN Ok(compiled.s, compiled.v)
+WebAssembly_instantiateStreaming(s, this, a) == LET compiled == WasmStream(s, a[1], a[3], N("WebAssembly.instantiateStreaming()")) IN WasmInstantiateWhen(compiled.s, compiled.v, a[2])
+WebAssembly_get_JSTag(s, this) ==
+  LET store == WasmWithScriptTag(WasmStoreOf(s))
+      tag == WasmObject(WasmKeep(s, store), "tag", store.scriptTag)
+  IN Ok(tag.s, tag.v)
+WasmTypeNamed(units) ==
+  CASE units = N("i32") -> 127 [] units = N("i64") -> 126 [] units = N("f32") -> 125 [] units = N("f64") -> 124 [] units = N("v128") -> 123 [] units = N("anyfunc") -> WasmFuncRef [] units = N("externref") -> WasmExternRef
+WasmDescribed(s, descriptor) ==
+  LET is64 == IF "address" \in DOMAIN descriptor THEN descriptor["address"].value = N("i64") ELSE FALSE
+      least == WasmAddressOf(s, descriptor["initial"], is64)
+      most == IF "maximum" \in DOMAIN descriptor THEN WasmAddressOf(least.s, descriptor["maximum"], is64) ELSE Ok(least.s, Empty)
+  IN IF IsAbrupt(least) THEN least ELSE IF IsAbrupt(most) THEN most ELSE Ok(most.s, [is64 |-> is64, min |-> Val(least), max |-> Val(most)])
+WasmIsLimits(type, most) ==
+  BNCompare(type.min, most) <= 0 /\ (IF type.max = Empty THEN TRUE ELSE BNCompare(type.max, most) <= 0 /\ BNCompare(type.min, type.max) <= 0)
+Memory_new(s, this, a) ==
+  LET read == WasmDescribed(s, a[1])
+      type == Val(read)
+      made == WasmAddMemory(WasmMachine(read.s), type)
+      address == made.w.memories.size
+  IN IF IsAbrupt(read) THEN read
+     ELSE IF ~WasmIsLimits(type, IF type.is64 THEN WasmMostPages64 ELSE WasmMostPages32) THEN WasmThrow(read.s, "RangeError", N("WebAssembly.Memory(): invalid limits"))
+     ELSE IF made.state # "run" THEN WasmThrow(read.s, "RangeError", N("WebAssembly.Memory(): could not allocate memory"))
+     ELSE Ok(WasmRemember(SetSlots(WasmFlush(made), this, [address |-> address]), "memory", address, this), this)
+WasmMemoryRow(s, this) == HeapGet(WasmStoreOf(s).memories, Slots(s, this).address)
+Memory_get_buffer(s, this) == Ok(s, WasmMemoryRow(s, this).buffer)
+Memory_grow(s, this, a) ==
+  LET address == Slots(s, this).address
+      is64 == WasmMemoryRow(s, this).type.is64
+      delta == WasmAddressOf(s, a[1], is64)
+      m == WasmLoad(WasmMachine(delta.s), address)
+      done == WasmGrow(m, address, WasmSmall(Val(delta)))
+  IN IF IsAbrupt(delta) THEN delta
+     ELSE IF ~done.isGrown THEN WasmThrow(delta.s, "RangeError", N("WebAssembly.Memory.grow(): Unable to grow instance memory"))
+     ELSE Ok(WasmFlush(done.m), WasmAddressValue(m.blocks[address].size \div 65536, is64))
+WasmChangeBuffer(s, this, max) ==
+  LET address == Slots(s, this).address
+      row == WasmMemoryRow(s, this)
+      made == WasmBuffer(DetachArrayBuffer(s, row.buffer), address, BufferBlock(s, row.buffer), max)
+      store == WasmStoreOf(s)
+  IN Ok(WasmKeep(made.s, [store EXCEPT !.memories = HeapSet(@, address, [row EXCEPT !.buffer = made.v])]), made.v)
+Memory_toFixedLengthBuffer(s, this, a) == LET buffer == WasmMemoryRow(s, this).buffer IN IF O(s, buffer).slots.max = Empty THEN Ok(s, buffer) ELSE WasmChangeBuffer(s, this, Empty)
+Memory_toResizableBuffer(s, this, a) ==
+  LET row == WasmMemoryRow(s, this)
+      most == IF BNCompare(row.type.max, BNPow2(37)) >= 0 THEN BNSub(BNPow2(37), <<1>>) ELSE row.type.max
+  IN IF row.type.max = Empty THEN WasmThrow(s, "TypeError", N("WebAssembly.Memory.toResizableBuffer(): Memory must have a maximum"))
+     ELSE IF O(s, row.buffer).slots.max # Empty THEN Ok(s, row.buffer)
+     ELSE WasmChangeBuffer(s, this, NumFromBigNat(FALSE, BNShiftLeft(most, 16), 0))
+WasmResize(s, buffer, size) ==
+  LET address == O(s, buffer).slots.memory
+      m == WasmLoad(WasmMachine(s), address)
+      more == size - m.blocks[address].size
+      done == WasmGrow(m, address, more \div 65536)
+  IN IF "memory" \notin DOMAIN O(s, buffer).slots THEN Ok(s, Empty)
+     ELSE IF more < 0 \/ more % 65536 # 0 THEN ThrowError(s, "RangeError")
+     ELSE IF ~done.isGrown THEN ThrowError(s, "RangeError")
+     ELSE Ok(WasmFlush(done.m), Undefined)
+WasmTableRow(s, this) == HeapGet(WasmStoreOf(s).tables, Slots(s, this).address)
+Table_new(s, this, a) ==
+  LET element == WasmTypeNamed(a[1]["element"].value)
+      read == WasmDescribed(s, a[1])
+      type == Val(read)
+      value == WasmFromOptional(read.s, a[2], element)
+      store == WasmAdd(WasmStoreOf(value.s), "tables", [type |-> [is64 |-> type.is64, min |-> type.min, max |-> type.max, element |-> element], block |-> WasmFilled(Val(value), WasmSmall(type.min))])
+  IN IF IsAbrupt(read) THEN read
+     ELSE IF ~WasmIsLimits(type, IF type.is64 THEN WasmMostEntries64 ELSE WasmMostEntries32) THEN WasmThrow(read.s, "RangeError", N("WebAssembly.Table(): invalid limits"))
+     ELSE IF IsAbrupt(value) THEN value
+     ELSE IF BNCompare(type.min, BNFromInt(WasmMostRows)) > 0 THEN WasmThrow(value.s, "RangeError", N("WebAssembly.Table(): could not allocate table"))
+     ELSE Ok(WasmRemember(SetSlots(WasmKeep(value.s, store), this, [address |-> store.tables.size]), "table", store.tables.size, this), this)
+Table_get_length(s, this) == LET row == WasmTableRow(s, this) IN Ok(s, WasmAddressValue(row.block.size, row.type.is64))
+WasmTableValue(s, v, type) == IF v = Absent /\ ~WasmHasDefault(type) THEN WasmThrow(s, "TypeError", N("Argument 1 must be specified for non-nullable element type")) ELSE WasmFromOptional(s, v, type)
+Table_grow(s, this, a) ==
+  LET row == WasmTableRow(s, this)
+      delta == WasmAddressOf(s, a[1], row.type.is64)
+      value == WasmTableValue(delta.s, a[2], row.type.element)
+      grown == WasmGrowTable(WasmStoreOf(value.s), Slots(s, this).address, WasmSmall(Val(delta)), Val(value))
+  IN IF IsAbrupt(delta) THEN delta
+     ELSE IF IsAbrupt(value) THEN value
+     ELSE IF grown = Empty THEN WasmThrow(value.s, "RangeError", N("WebAssembly.Table.grow(): failed to grow table"))
+     ELSE Ok(WasmKeep(value.s, grown), WasmAddressValue(row.block.size, row.type.is64))
+Table_get(s, this, a) ==
+  LET row == WasmTableRow(s, this)
+      index == WasmAddressOf(s, a[1], row.type.is64)
+      at == WasmSmall(Val(index))
+      now == WasmTableRow(index.s, this)
+      made == WasmToScript(index.s, BlockBytes(now.block, at, 1)[1], row.type.element)
+  IN IF WasmIsRefused(row.type.element) THEN ThrowTypeError(s)
+     ELSE IF IsAbrupt(index) THEN index
+     ELSE IF at < 0 \/ at >= now.block.size THEN WasmThrow(index.s, "RangeError", N("WebAssembly.Table.get(): invalid address in table"))
+     ELSE Ok(made.s, made.v)
+Table_set(s, this, a) ==
+  LET address == Slots(s, this).address
+      row == WasmTableRow(s, this)
+      index == WasmAddressOf(s, a[1], row.type.is64)
+      value == WasmTableValue(index.s, a[2], row.type.element)
+      at == WasmSmall(Val(index))
+      store == WasmStoreOf(value.s)
+      now == HeapGet(store.tables, address)
+  IN IF WasmIsRefused(row.type.element) THEN ThrowTypeError(s)
+     ELSE IF IsAbrupt(index) THEN index
+     ELSE IF IsAbrupt(value) THEN value
+     ELSE IF at < 0 \/ at >= now.block.size THEN WasmThrow(value.s, "RangeError", N("WebAssembly.Table.set(): invalid address in table"))
+     ELSE Ok(WasmKeep(value.s, [store EXCEPT !.tables = HeapSet(@, address, [now EXCEPT !.block = BlockStore(@, at, <<Val(value)>>)])]), Undefined)
+Global_new(s, this, a) ==
+  LET type == WasmTypeNamed(a[1]["value"].value)
+      value == WasmFromOptional(s, a[2], type)
+      store == WasmAdd(WasmStoreOf(value.s), "globals", [type |-> [value |-> type, isMutable |-> a[1]["mutable"] = True], value |-> Val(value)])
+  IN IF type = 123 THEN WasmThrow(s, "TypeError", N("WebAssembly.Global(): a v128 can't be read or set"))
+     ELSE IF IsAbrupt(value) THEN value
+     ELSE Ok(WasmRemember(SetSlots(WasmKeep(value.s, store), this, [address |-> store.globals.size]), "global", store.globals.size, this), this)
+Global_get_value(s, this) ==
+  LET row == HeapGet(WasmStoreOf(s).globals, Slots(s, this).address)
+      made == WasmToScript(s, row.value, row.type.value)
+  IN IF WasmIsRefused(row.type.value) THEN ThrowTypeError(s) ELSE Ok(made.s, made.v)
+Global_valueOf(s, this, a) == Global_get_value(s, this)
+Global_set_value(s, this, v) ==
+  LET address == Slots(s, this).address
+      row == HeapGet(WasmStoreOf(s).globals, address)
+      value == WasmFromScript(s, v, row.type.value)
+      store == WasmStoreOf(value.s)
+      changed == [store EXCEPT !.globals = HeapSet(@, address, [row EXCEPT !.value = Val(value)])]
+  IN IF WasmIsRefused(row.type.value) THEN ThrowTypeError(s)
+     ELSE IF ~row.type.isMutable THEN WasmThrow(s, "TypeError", N("set WebAssembly.Global.value: Can't set the value of an immutable global."))
+     ELSE IF IsAbrupt(value) THEN value
+     ELSE Ok(WasmKeep(WasmBind(value.s, changed), changed), Undefined)
+Tag_new(s, this, a) ==
+  LET types == a[1]["parameters"]
+      store == WasmAddTag(WasmStoreOf(s), [i \in DOMAIN types |-> WasmTypeNamed(types[i].value)] \o <<>>)
+  IN Ok(WasmRemember(SetSlots(WasmKeep(s, store), this, [address |-> store.tags.size]), "tag", store.tags.size, this), this)
+WasmTagTypes(s, address) == LET store == WasmStoreOf(s) IN store.types.rows[HeapGet(store.tags, address)].params
+Exception_new(s, this, a) ==
+  LET tag == Slots(s, a[1]).address
+      types == WasmTagTypes(s, tag)
+      values == WasmFromScripts(s, a[2], types, 1, <<>>)
+      store == WasmAddException(WasmStoreOf(values.s), tag, Val(values))
+  IN IF tag = WasmStoreOf(s).scriptTag \/ Len(types) # Len(a[2]) THEN ThrowTypeError(s)
+     ELSE IF \E x \in Range(types) : WasmIsRefused(x) THEN ThrowTypeError(s)
+     ELSE IF IsAbrupt(values) THEN values
+     ELSE Ok(WasmRemember(SetSlots(WasmKeep(values.s, store), this, [address |-> store.exceptions.size]), "exception", store.exceptions.size, this), this)
+WasmExceptionRow(s, this) == HeapGet(WasmStoreOf(s).exceptions, Slots(s, this).address)
+Exception_is(s, this, a) == Ok(s, Bool(WasmExceptionRow(s, this).tag = Slots(s, a[1]).address))
+Exception_getArg(s, this, a) ==
+  LET row == WasmExceptionRow(s, this)
+      types == WasmTagTypes(s, row.tag)
+      at == IF a[2].value.k = "int" THEN a[2].value.i + 1 ELSE Len(types) + 1
+      made == WasmToScript(s, row.values[at], types[at])
+  IN IF row.tag # Slots(s, a[1]).address THEN ThrowTypeError(s)
+     ELSE IF at > Len(types) THEN ThrowError(s, "RangeError")
+     ELSE IF WasmIsRefused(types[at]) THEN ThrowTypeError(s)
+     ELSE Ok(made.s, made.v)
+Exception_get_stack(s, this) == Ok(s, Undefined)
+WasmRequest(import) == [specifier |-> import.module, attributes |-> NoAttributes]
+WasmExternal(slots) == SelectSeq(slots.module.imports, LAMBDA import : WasmBuiltinOf(slots.builtins, import) = "" /\ import.module # slots.strings.value)
+WasmModule(s, octets, host, ready) ==
+  LET compiled == WasmCompileAllowed(s, octets, [builtins |-> <<N("js-string"), N("js/string")>>, strings |-> SV("wasm:js/string-constants")], N("WebAssembly.compile()"))
+      external == WasmExternal(Val(compiled))
+      exports == Val(compiled).module.exports
+      IsKept(units) == FetchFind(units, N("wasm-js:"), 1) = 1
+      IsReserved(units) == IsKept(units) \/ FetchFind(units, N("wasm:"), 1) = 1
+      isWrong == (\E i \in DOMAIN external : IsKept(external[i].module) \/ IsReserved(external[i].name)) \/ \E i \in DOMAIN exports : IsReserved(exports[i].name)
+      checked == IF IsAbrupt(compiled) THEN compiled ELSE IF isWrong THEN WasmThrow(compiled.s, "LinkError", N("WebAssembly.compile(): a name is reserved")) ELSE compiled
+      object == WebAlloc(checked.s, "Module", Val(compiled))
+      requests == Dedupe([i \in DOMAIN external |-> WasmRequest(external[i])] \o <<>>)
+      record == ModuleRecord("host", None, Undefined, requests, [i \in DOMAIN requests |-> [request |-> requests[i], phase |-> "evaluation"]] \o <<>>, FALSE, <<>>,
+                             [i \in DOMAIN exports |-> [exportName |-> exports[i].name, localName |-> exports[i].name]] \o <<>>, <<>>, <<>>)
+      made == ScriptAdd(object.s, [record EXCEPT !.moduleSource = object.v], host, ready)
+  IN IF IsAbrupt(checked) THEN [s |-> checked.s, entry |-> [m |-> 0, error |-> checked.c.value, ready |-> ready]] ELSE [s |-> made.s, entry |-> [m |-> Val(made), error |-> Empty, ready |-> ready]]
+WasmResolve(s, m, import) == ResolveExport(s, ModuleAt(s, m).loaded[WasmRequest(import)], import.name, {}).result
+WasmLinkModule(s, m) ==
+  LET rec == ModuleAt(s, m)
+      env == NewModuleEnvironment(s, s.globalEnv, m)
+      Add(t, export) == CreateImmutableBinding(t, env.e, export.localName, TRUE).s
+      external == WasmExternal(Slots(s, rec.moduleSource))
+  IN IF \E i \in DOMAIN external : WasmResolve(s, m, external[i]).kind # "binding" THEN ThrowError(s, "SyntaxError")
+     ELSE Ok(WebFold(Add, SetModule(env.s, m, [env |-> env.e]), rec.localExports), Empty)
+WasmResolved(s, m, where, import, i) ==
+  LET binding == WasmResolve(s, m, import)
+      modules == WasmStoreOf(s).modules
+      target == ModuleAt(s, binding.module)
+  IN CASE binding.namespace -> GetModuleNamespace(s, binding.module, FALSE)
+       [] binding.source -> GetModuleSource(s, binding.module)
+       [] target.kind # "host" -> GetBindingValue(s, target.env, binding.name, TRUE)
+       [] binding.module \notin DOMAIN modules -> WasmThrow(s, "LinkError", WasmImportFault(where, import, i, N("the module of the import hasn't run")))
+       [] OTHER -> Get(s, modules[binding.module], Str(binding.name))
+WasmRunModule(s, m) ==
+  LET rec == ModuleAt(s, m)
+      slots == Slots(s, rec.moduleSource)
+      where == N("WebAssembly.Instance()")
+      linked == WasmReadImports(s, slots, [module |-> m], where, 1, <<>>, 0)
+      made == WasmInstantiate(linked.s, slots, Val(linked), where)
+      store == WasmStoreOf(made.s)
+      Add(t, export) ==
+        LET v == Val(Get(t, Val(made), Str(export.localName)))
+            address == Slots(t, v).address
+            row == HeapGet(WasmStoreOf(t).globals, address)
+            shown == WasmToScript(t, row.value, row.type.value)
+            Bind(state, value) == InitializeBinding(state, rec.env, export.localName, value).s
+            bound == [address |-> address, env |-> rec.env, name |-> export.localName]
+        IN IF ~WebIs(t, v, "Global") THEN Bind(t, v) ELSE IF WasmIsRefused(row.type.value) THEN t
+           ELSE IF row.type.isMutable THEN WasmKeep(Bind(shown.s, shown.v), [WasmStoreOf(shown.s) EXCEPT !.bound = Append(@, bound)]) ELSE Bind(shown.s, shown.v)
+  IN IF IsAbrupt(linked) THEN linked ELSE IF IsAbrupt(made) THEN made
+     ELSE Ok(WebFold(Add, WasmKeep(made.s, [store EXCEPT !.modules = (m :> Val(made)) @@ @]), rec.localExports), Empty)
+WasmBind(s, store) ==
+  LET Show(t, bound) ==
+        LET row == HeapGet(store.globals, bound.address)
+            shown == WasmToScript(t, row.value, row.type.value)
+        IN InitializeBinding(shown.s, bound.env, bound.name, shown.v).s
+  IN IF store.bound = <<>> THEN s ELSE WebFold(Show, s, store.bound)
+WasmBlock(op, starts, ends, height, unset, isDead, label) ==
+  [op |-> op, starts |-> starts, ends |-> ends, height |-> height, unset |-> unset, isUnreachable |-> FALSE, isDead |-> isDead, label |-> label, other |-> 0, from |-> 0, catches |-> <<>>]
+WasmTop(v) == v.blocks[Len(v.blocks)]
+WasmFault(v, text) == [v EXCEPT !.fault = IF @ = <<>> THEN text ELSE @]
+WasmEmit(v, code) == LET top == WasmTop(v) IN IF top.isDead \/ top.isUnreachable THEN v ELSE [v EXCEPT !.code = ChunkAppend(@, code)]
+WasmPush(v, type) == [v EXCEPT !.stack = Append(@, type)]
+WasmPushAll(v, types) == [v EXCEPT !.stack = @ \o types]
+WasmPop(module, v, type) ==
+  LET top == WasmTop(v)
+      size == Len(v.stack)
+      isEmpty == size = top.height
+      got == IF isEmpty THEN 0 ELSE v.stack[size]
+  IN IF isEmpty /\ ~top.isUnreachable THEN WasmFault(v, N("not enough arguments on the stack"))
+     ELSE IF type # 1 /\ ~WasmSub(module.types, got, type) THEN WasmFault(v, N("type error in an operand"))
+     ELSE [v EXCEPT !.stack = IF isEmpty THEN @ ELSE SubSeq(@, 1, size - 1), !.got = got]
+WasmPopAll(module, v, types) ==
+  LET size == Len(types)
+      from == Len(v.stack) - size
+  IN IF size = 0 THEN v
+     ELSE IF from >= WasmTop(v).height /\ SubSeq(v.stack, from + 1, Len(v.stack)) = types THEN [v EXCEPT !.stack = SubSeq(@, 1, from)]
+     ELSE WasmPopAll(module, WasmPop(module, v, types[size]), SubSeq(types, 1, size - 1))
+WasmPopRef(module, v) ==
+  LET done == WasmPop(module, v, 1) IN
+  IF done.fault # <<>> THEN done
+  ELSE IF done.got = 0 THEN [done EXCEPT !.got = WasmRef(104, FALSE)]
+  ELSE IF WasmIsRef(done.got) THEN done ELSE WasmFault(done, N("expected a reference"))
+WasmApply(module, v, ins, outs, code) == WasmEmit(WasmPushAll(WasmPopAll(module, v, ins), outs), code)
+WasmStopHere(v) ==
+  LET last == Len(v.blocks) IN [v EXCEPT !.stack = SubSeq(@, 1, v.blocks[last].height), !.blocks[last].isUnreachable = TRUE]
+WasmLabel(v) == [v EXCEPT !.labels = HeapAppend(@, 0)]
+WasmMark(v, label) == [v EXCEPT !.labels = HeapSet(@, label, ChunkLen(v.code) + 1)]
+WasmOpen(module, v, op, type) ==
+  LET popped == WasmLabel(WasmPopAll(module, v, type[1]))
+      top == WasmTop(v)
+      block == WasmBlock(op, type[1], type[2], Len(popped.stack), popped.unset, top.isDead \/ top.isUnreachable, popped.labels.size)
+  IN IF popped.fault # <<>> THEN popped ELSE [popped EXCEPT !.blocks = Append(@, block), !.stack = @ \o type[1]]
+WasmClose(module, v) ==
+  LET top == WasmTop(v)
+      popped == WasmPopAll(module, v, top.ends)
+  IN CASE popped.fault # <<>> -> popped
+       [] Len(popped.stack) # top.height -> WasmFault(popped, N("values are left on the stack at the end of a block"))
+       [] OTHER -> [popped EXCEPT !.blocks = SubSeq(@, 1, Len(@) - 1), !.unset = top.unset]
+WasmLabelTypes(block) == IF block.op = 3 THEN block.starts ELSE block.ends
+WasmHasLabel(v, depth) == depth >= 0 /\ depth < Len(v.blocks)
+WasmLabelAt(v, depth) == WasmLabelTypes(v.blocks[Len(v.blocks) - depth])
+WasmTarget(v, depth) == LET block == v.blocks[Len(v.blocks) - depth] IN <<block.label, Len(WasmLabelTypes(block)), block.height>>
+WasmBlockType(module, at) ==
+  LET first == WasmByte(module.bytes, at)
+      index == WasmS33(module.bytes, at)
+      value == WasmValueType(module, at)
+      row == module.types.rows[module.ids[index[1] + 1]]
+  IN CASE first[2] = 0 -> WasmFail
+       [] first[1] = 64 -> <<<<<<>>, <<>>>>, first[2]>>
+       [] first[1] > 64 /\ first[1] < 128 -> IF value[2] = 0 THEN WasmFail ELSE <<<<<<>>, <<value[1]>>>>, value[2]>>
+       [] ~WasmIndexIn(index, module.ids) -> WasmFail
+       [] row.kind # "func" -> WasmFail
+       [] OTHER -> <<<<row.params, row.results>>, index[2]>>
+WasmAccess(module, at, width) ==
+  LET align == WasmU32(module.bytes, at)
+      isNamed == align[1] >= 64
+      memory == IF isNamed THEN WasmU32(module.bytes, align[2]) ELSE <<0, align[2]>>
+      offset == WasmU64(module.bytes, memory[2])
+      is64 == module.memories[memory[1] + 1].is64
+      power == IF isNamed THEN align[1] - 64 ELSE align[1]
+  IN IF offset[2] = 0 \/ align[1] < 0 \/ align[1] > 127 \/ ~WasmIndexIn(memory, module.memories) THEN [at |-> 0]
+     ELSE IF power > 4 \/ (~is64 /\ BNBitLength(offset[1]) > 32) THEN [at |-> 0]
+     ELSE IF 2 ^ power > width THEN [at |-> 0]
+     ELSE [at |-> offset[2], memory |-> memory[1] + 1, offset |-> IF BNFits(offset[1]) THEN BNToInt(offset[1]) ELSE 0 - 1, address |-> IF is64 THEN 126 ELSE 127]
+WasmAddress(limits) == IF limits.is64 THEN 126 ELSE 127
+WasmLeastAddress(one, two) == IF one.is64 /\ two.is64 THEN 126 ELSE 127
+WasmCheckBlock(module, v, op, at) ==
+  LET type == WasmBlockType(module, at)
+      tested == IF op = 4 THEN WasmPop(module, v, 127) ELSE v
+      opened == WasmOpen(module, tested, op, type[1])
+      label == Len(opened.blocks)
+      chosen == WasmLabel(opened)
+      other == chosen.labels.size
+  IN IF type[2] = 0 THEN WasmFault(v, N("invalid block type"))
+     ELSE IF opened.fault # <<>> THEN opened
+     ELSE CASE op = 2 -> [opened EXCEPT !.at = type[2]]
+            [] op = 3 -> [WasmMark(opened, WasmTop(opened).label) EXCEPT !.at = type[2]]
+            [] op = 4 -> [WasmEmit([chosen EXCEPT !.blocks[label].other = other], <<4, other>>) EXCEPT !.at = type[2]]
+WasmCheckElse(module, v) ==
+  LET top == WasmTop(v)
+      closed == WasmClose(module, WasmEmit(v, <<5, top.label>>))
+      block == [top EXCEPT !.op = 5, !.isUnreachable = FALSE]
+  IN IF top.op # 4 THEN WasmFault(v, N("else doesn't match an if"))
+     ELSE IF closed.fault # <<>> THEN closed
+     ELSE WasmMark([closed EXCEPT !.blocks = Append(@, block), !.stack = @ \o top.starts], top.other)
+WasmCheckEnd(module, v) ==
+  LET top == WasmTop(v)
+      closed == WasmClose(module, v)
+      isLast == Len(v.blocks) = 1
+      other == IF top.op = 4 THEN WasmMark(closed, top.other) ELSE closed
+      marked == IF top.op = 3 THEN other ELSE WasmMark(other, top.label)
+      caught == IF top.op = 31 THEN [marked EXCEPT !.handlers = Append(@, <<top.from, ChunkLen(marked.code), top.catches>>)] ELSE marked
+  IN CASE closed.fault # <<>> -> closed
+       [] top.op = 4 /\ ~WasmSubAll(module.types, top.starts, top.ends) -> WasmFault(v, N("an if without else must have results that match its parameters"))
+       [] isLast -> [marked EXCEPT !.code = ChunkAppend(@, <<15>>)]
+       [] OTHER -> [caught EXCEPT !.stack = @ \o top.ends]
+WasmCatches(module, v, at, left, list) ==
+  LET form == WasmByte(module.bytes, at)
+      tag == IF form[1] < 2 THEN WasmU32(module.bytes, form[2]) ELSE <<0, form[2]>>
+      label == WasmU32(module.bytes, tag[2])
+      given == (IF form[1] < 2 THEN module.types.rows[module.tags[tag[1] + 1]].params ELSE <<>>) \o (IF form[1] % 2 = 1 THEN <<WasmRef(105, FALSE)>> ELSE <<>>)
+      isGood == IF label[2] = 0 \/ form[1] > 3 \/ ~WasmHasLabel(v, label[1]) \/ (form[1] < 2 /\ ~WasmIndexIn(tag, module.tags)) THEN FALSE
+                ELSE WasmSubAll(module.types, given, WasmLabelAt(v, label[1]))
+  IN IF left = 0 \/ at = 0 THEN <<list, at>>
+     ELSE IF ~isGood THEN WasmFail
+     ELSE WasmCatches(module, v, label[2], left - 1, Append(list, <<form[1], tag[1] + 1, WasmTarget(v, label[1])>>))
+WasmCheckTry(module, v, at) ==
+  LET type == WasmBlockType(module, at)
+      count == WasmU32(module.bytes, type[2])
+      catches == WasmCatches(module, v, count[2], count[1], <<>>)
+      opened == WasmOpen(module, v, 31, type[1])
+      last == Len(opened.blocks)
+  IN IF type[2] = 0 \/ count[2] = 0 \/ count[1] < 0 \/ count[1] > Len(module.bytes) THEN WasmFault(v, N("invalid try_table"))
+     ELSE IF catches[2] = 0 THEN WasmFault(v, N("invalid catch clause"))
+     ELSE IF opened.fault # <<>> THEN opened
+     ELSE [opened EXCEPT !.at = catches[2], !.blocks[last].from = ChunkLen(opened.code) + 1, !.blocks[last].catches = IF opened.blocks[last].isDead THEN <<>> ELSE catches[1]]
+WasmCheckBranch(module, v, op, at) ==
+  LET label == WasmU32(module.bytes, at)
+      types == WasmLabelAt(v, label[1])
+      target == WasmTarget(v, label[1])
+      tested == WasmPop(module, v, 127)
+      ref == WasmPopRef(module, v)
+      heap == WasmHeap(ref.got)
+      last == Len(types)
+      Kept(state, list) == WasmPushAll(WasmPopAll(module, state, list), list)
+  IN IF label[2] = 0 \/ ~WasmHasLabel(v, label[1]) THEN WasmFault(v, N("invalid branch depth"))
+     ELSE [CASE op = 12 -> WasmStopHere(WasmEmit(WasmPopAll(module, v, types), <<12, target>>))
+             [] op = 13 -> WasmEmit(Kept(tested, types), <<13, target>>)
+             [] op = 213 -> IF ref.fault # <<>> THEN ref ELSE WasmEmit(WasmPush(Kept(ref, types), WasmRef(heap, FALSE)), <<213, target>>)
+             [] op = 214 ->
+                  IF ref.fault # <<>> THEN ref
+                  ELSE IF last = 0 THEN WasmFault(v, N("br_on_non_null needs a reference"))
+                  ELSE IF ~WasmIsRef(types[last]) THEN WasmFault(v, N("br_on_non_null needs a reference"))
+                  ELSE LET kept == Kept(WasmPush(ref, WasmRef(heap, FALSE)), types) IN WasmEmit([kept EXCEPT !.stack = SubSeq(@, 1, Len(@) - 1)], <<214, target>>)
+           EXCEPT !.at = label[2]]
+WasmCheckTable(module, v, at) ==
+  LET list == WasmList("index", module, at)
+      default == WasmU32(module.bytes, list[2])
+      labels == Append(list[1], default[1])
+      distinct == Range(labels)
+      popped == WasmPop(module, v, 127)
+      size == Len(WasmLabelAt(v, default[1]))
+      Fits(label) == Len(WasmLabelAt(v, label)) = size /\ WasmPopAll(module, popped, WasmLabelAt(v, label)).fault = <<>>
+      done == WasmPopAll(module, popped, WasmLabelAt(v, default[1]))
+      targets == [i \in DOMAIN labels |-> WasmTarget(v, labels[i])] \o <<>>
+  IN CASE default[2] = 0 -> WasmFault(v, WasmMalformed)
+       [] \E label \in distinct : ~WasmHasLabel(v, label) -> WasmFault(v, N("invalid branch depth"))
+       [] popped.fault # <<>> -> popped
+       [] \E label \in distinct : ~Fits(label) -> WasmFault(v, N("type error in a branch table"))
+       [] OTHER -> [WasmStopHere(WasmEmit(done, <<14, targets>>)) EXCEPT !.at = default[2]]
+WasmCheckCall(module, v, op, results, at) ==
+  LET index == WasmU32(module.bytes, at)
+      table == WasmU32(module.bytes, index[2])
+      form == IF op >= 20 THEN 2 ELSE op % 2
+      isTail == op \in {18, 19, 21}
+      id == IF form = 0 THEN module.funcs[index[1] + 1] ELSE module.ids[index[1] + 1]
+      row == module.types.rows[id]
+      taken == CASE form = 0 -> v
+                 [] form = 1 -> WasmPop(module, v, WasmAddress(module.tables[table[1] + 1]))
+                 [] form = 2 -> WasmPop(module, v, WasmTypeRef(id, TRUE))
+      popped == WasmPopAll(module, taken, row.params)
+      code == CASE form = 0 -> <<op, index[1] + 1>> [] form = 1 -> <<op, id, table[1] + 1, module.tables[table[1] + 1].is64>> [] form = 2 -> <<op>>
+      done == IF isTail THEN WasmStopHere(WasmEmit(popped, code)) ELSE WasmEmit(WasmPushAll(popped, row.results), code)
+  IN CASE ~WasmIndexIn(index, IF form = 0 THEN module.funcs ELSE module.ids) -> WasmFault(v, N("invalid function or type index"))
+       [] form = 1 /\ ~WasmIndexIn(table, module.tables) -> WasmFault(v, N("invalid table index"))
+       [] form = 1 /\ ~WasmSub(module.types, module.tables[table[1] + 1].element, WasmFuncRef) -> WasmFault(v, N("call_indirect needs a table of functions"))
+       [] row.kind # "func" -> WasmFault(v, N("a call needs a function type"))
+       [] isTail /\ ~WasmSubAll(module.types, row.results, results) -> WasmFault(v, N("a tail call's results don't match the function's"))
+       [] OTHER -> [done EXCEPT !.at = IF form = 1 THEN table[2] ELSE index[2]]
+WasmCheckVariable(module, body, v, op, at) ==
+  LET index == WasmU32(module.bytes, at)
+      place == index[1] + 1
+      isGlobal == op >= 35
+      type == IF isGlobal THEN module.globals[place].value ELSE body.locals[place]
+      code == <<op, place>>
+      popped == WasmPop(module, v, type)
+      set == [popped EXCEPT !.unset = @ \ {place}]
+  IN IF ~WasmIndexIn(index, IF isGlobal THEN module.globals ELSE body.locals) THEN WasmFault(v, N("invalid local or global index"))
+     ELSE [CASE op = 32 -> IF place \in v.unset THEN WasmFault(v, N("a local is read before it has a value")) ELSE WasmEmit(WasmPush(v, type), code)
+             [] op = 33 -> WasmEmit(set, code)
+             [] op = 34 -> WasmEmit(WasmPush(set, type), code)
+             [] op = 35 -> IF body.isConstant /\ module.globals[place].isMutable THEN WasmFault(v, N("mutable globals cannot be used in constant expressions")) ELSE WasmEmit(WasmPush(v, type), code)
+             [] op = 36 -> IF ~module.globals[place].isMutable THEN WasmFault(v, N("an immutable global can't be set")) ELSE WasmEmit(popped, code)
+           EXCEPT !.at = index[2]]
+WasmCheckAccess(module, v, op, at) ==
+  LET n == op - 39
+      access == WasmAccess(module, at, WasmLoadWidths[n])
+      type == WasmLoadTypes[n]
+      code == <<op, access.memory, access.offset>>
+  IN IF access.at = 0 THEN WasmFault(v, N("invalid memory access"))
+     ELSE [IF op < 54 THEN WasmApply(module, v, <<access.address>>, <<type>>, code) ELSE WasmApply(module, v, <<access.address, type>>, <<>>, code) EXCEPT !.at = access.at]
+WasmCheckMemory(module, v, op, at) ==
+  LET index == WasmU32(module.bytes, at)
+      address == WasmAddress(module.memories[index[1] + 1])
+      code == <<op, index[1] + 1>>
+  IN IF ~WasmIndexIn(index, module.memories) THEN WasmFault(v, N("invalid memory index"))
+     ELSE [IF op = 63 THEN WasmApply(module, v, <<>>, <<address>>, code) ELSE WasmApply(module, v, <<address>>, <<address>>, code) EXCEPT !.at = index[2]]
+WasmCheckConstant(module, v, op, at) ==
+  LET bytes == module.bytes
+      number == CASE op = 65 -> WasmS32(bytes, at)
+                  [] op = 66 -> WasmS64(bytes, at)
+                  [] op = 67 -> IF at + 3 > Len(bytes) THEN WasmFail ELSE <<WasmWord(bytes[at + 2] + 256 * bytes[at + 3], bytes[at] + 256 * bytes[at + 1]), at + 4>>
+                  [] op = 68 -> IF at + 7 > Len(bytes) THEN WasmFail ELSE <<BytesBigNat(SubSeq(bytes, at, at + 7)), at + 8>>
+  IN IF number[2] = 0 THEN WasmFault(v, WasmMalformed) ELSE [WasmEmit(WasmPush(v, 192 - op), <<65, number[1]>>) EXCEPT !.at = number[2]]
+WasmCheckSelect(module, v) ==
+  LET tested == WasmPop(module, v, 127)
+      one == WasmPop(module, tested, 1)
+      two == WasmPop(module, one, 1)
+      type == IF one.got = 0 THEN two.got ELSE one.got
+  IN CASE two.fault # <<>> -> two
+       [] WasmIsRef(one.got) \/ WasmIsRef(two.got) -> WasmFault(v, N("select without a type needs numbers"))
+       [] one.got # two.got /\ one.got # 0 /\ two.got # 0 -> WasmFault(v, N("type error in select"))
+       [] OTHER -> WasmEmit(WasmPush(two, type), <<27>>)
+WasmCheckReference(module, v, op, at) ==
+  LET heap == WasmHeapType(module, at)
+      index == WasmU32(module.bytes, at)
+      ref == WasmPopRef(module, v)
+      eq == WasmRef(109, TRUE)
+  IN CASE op = 208 -> IF heap[2] = 0 THEN WasmFault(v, N("invalid heap type")) ELSE [WasmEmit(WasmPush(v, WasmRef(heap[1], TRUE)), <<65, WasmNull>>) EXCEPT !.at = heap[2]]
+       [] op = 209 -> IF ref.fault # <<>> THEN ref ELSE WasmEmit(WasmPush(ref, 127), <<209>>)
+       [] op = 210 ->
+            IF ~WasmIndexIn(index, module.funcs) THEN WasmFault(v, N("invalid function index"))
+            ELSE IF ~v.isConstant /\ index[1] + 1 \notin module.refs THEN WasmFault(v, N("undeclared reference to a function"))
+            ELSE [WasmEmit(WasmPush(v, WasmTypeRef(module.funcs[index[1] + 1], FALSE)), <<210, index[1] + 1>>) EXCEPT !.at = index[2], !.refs = IF v.isConstant THEN @ \cup {index[1] + 1} ELSE @]
+       [] op = 211 -> WasmApply(module, v, <<eq, eq>>, <<127>>, <<211>>)
+       [] op = 212 -> IF ref.fault # <<>> THEN ref ELSE WasmEmit(WasmPush(ref, WasmRef(WasmHeap(ref.got), FALSE)), <<212>>)
+WasmCheckBulk(module, v, n, at) ==
+  LET one == WasmU32(module.bytes, at)
+      two == WasmU32(module.bytes, one[2])
+      code == <<2000 + n, one[1] + 1, two[1] + 1>>
+      isPair == n \in {8, 10, 12, 14}
+      memory == module.memories[(IF n = 8 THEN two[1] ELSE one[1]) + 1]
+      table == module.tables[(IF n = 12 THEN two[1] ELSE one[1]) + 1]
+      wide == WasmAddress(IF n < 12 THEN memory ELSE table)
+      memoryTwo == module.memories[two[1] + 1]
+      tableTwo == module.tables[two[1] + 1]
+      HasData(index) == index[2] # 0 /\ index[1] >= 0 /\ index[1] < module.dataCount
+      isGood ==
+        CASE n = 8 -> HasData(one) /\ WasmIndexIn(two, module.memories)
+          [] n = 9 -> HasData(one)
+          [] n = 10 -> WasmIndexIn(one, module.memories) /\ WasmIndexIn(two, module.memories)
+          [] n = 11 -> WasmIndexIn(one, module.memories)
+          [] n = 12 -> IF WasmIndexIn(one, module.elements) /\ WasmIndexIn(two, module.tables) THEN WasmSub(module.types, module.elements[one[1] + 1].type, table.element) ELSE FALSE
+          [] n = 13 -> WasmIndexIn(one, module.elements)
+          [] n = 14 -> IF WasmIndexIn(one, module.tables) /\ WasmIndexIn(two, module.tables) THEN WasmSub(module.types, tableTwo.element, table.element) ELSE FALSE
+          [] OTHER -> WasmIndexIn(one, module.tables)
+      ins == CASE n \in {8, 12} -> <<wide, 127, 127>>
+               [] n \in {9, 13, 16} -> <<>>
+               [] n = 10 -> <<wide, WasmAddress(memoryTwo), WasmLeastAddress(memory, memoryTwo)>>
+               [] n = 14 -> <<wide, WasmAddress(tableTwo), WasmLeastAddress(table, tableTwo)>>
+               [] n = 11 -> <<wide, 127, wide>>
+               [] n = 15 -> <<table.element, wide>>
+               [] n = 17 -> <<wide, table.element, wide>>
+  IN IF n < 8 THEN WasmApply(module, v, <<IF n % 4 < 2 THEN 125 ELSE 124>>, <<IF n < 4 THEN 127 ELSE 126>>, <<2000 + n>>)
+     ELSE IF n > 17 THEN WasmFault(v, N("invalid opcode"))
+     ELSE IF ~isGood THEN WasmFault(v, N("invalid index or type of a bulk instruction"))
+     ELSE [WasmApply(module, v, ins, IF n \in {15, 16} THEN <<wide>> ELSE <<>>, IF isPair THEN code ELSE SubSeq(code, 1, 2)) EXCEPT !.at = IF isPair THEN two[2] ELSE one[2]]
+WasmCheckTableItem(module, v, op, at) ==
+  LET index == WasmU32(module.bytes, at)
+      table == module.tables[index[1] + 1]
+      code == <<op, index[1] + 1>>
+  IN IF ~WasmIndexIn(index, module.tables) THEN WasmFault(v, N("invalid table index"))
+     ELSE [IF op = 37 THEN WasmApply(module, v, <<WasmAddress(table)>>, <<table.element>>, code) ELSE WasmApply(module, v, <<WasmAddress(table), table.element>>, <<>>, code) EXCEPT !.at = index[2]]
+WasmCheckObject(module, v, n, at) ==
+  LET one == WasmU32(module.bytes, at)
+      two == WasmU32(module.bytes, one[2])
+      id == module.ids[one[1] + 1]
+      row == module.types.rows[id]
+      kind == IF n < 6 THEN "struct" ELSE "array"
+      other == module.ids[two[1] + 1]
+      otherRow == module.types.rows[other]
+      field == IF n < 6 THEN row.fields[two[1] + 1] ELSE row.fields[1]
+      value == WasmUnpacked(field[1])
+      isPacked == field[1] \in {119, 120}
+      own == WasmTypeRef(id, TRUE)
+      made == <<WasmTypeRef(id, FALSE)>>
+      HasRow == IF WasmIndexIn(one, module.ids) THEN row.kind = kind ELSE FALSE
+      isBytes == value < 256
+      element == module.elements[two[1] + 1].type
+      Apply(ins, outs, code, next) == [WasmApply(module, v, ins, outs, code) EXCEPT !.at = next]
+      Invalid == WasmFault(v, N("invalid type or index of an object's instruction"))
+      values == [i \in DOMAIN row.fields |-> WasmUnpacked(row.fields[i][1])] \o <<>>
+  IN IF n \in {15, 26, 27, 28, 29, 30} THEN WasmCheckPlain(module, v, n)
+     ELSE IF n \in 20..25 THEN WasmCheckCast(module, v, n, at)
+     ELSE IF n > 30 \/ ~HasRow THEN Invalid
+     ELSE CASE n = 0 -> Apply(values, made, <<1000, id, Len(values)>>, one[2])
+            [] n = 1 -> IF \A i \in DOMAIN values : WasmHasDefault(values[i]) THEN Apply(<<>>, made, <<1001, id>>, one[2]) ELSE Invalid
+            [] n \in {2, 3, 4} -> IF ~WasmIndexIn(two, row.fields) THEN Invalid ELSE IF isPacked # (n # 2) THEN Invalid ELSE Apply(<<own>>, <<value>>, <<1000 + n, two[1] + 1, field[1]>>, two[2])
+            [] n = 5 -> IF ~WasmIndexIn(two, row.fields) THEN Invalid ELSE IF ~field[2] THEN Invalid ELSE Apply(<<own, value>>, <<>>, <<1005, two[1] + 1, field[1]>>, two[2])
+            [] n = 6 -> Apply(<<value, 127>>, made, <<1006, id, field[1]>>, one[2])
+            [] n = 7 -> IF WasmHasDefault(value) THEN Apply(<<127>>, made, <<1007, id, WasmDefault(value)>>, one[2]) ELSE Invalid
+            [] n = 8 -> IF two[2] = 0 \/ two[1] < 0 \/ two[1] > 10000 THEN Invalid ELSE Apply(Repeat(value, two[1]), made, <<1008, id, two[1], field[1]>>, two[2])
+            [] n = 9 -> IF ~isBytes \/ two[2] = 0 \/ two[1] < 0 \/ two[1] >= module.dataCount THEN Invalid ELSE Apply(<<127, 127>>, made, <<1009, id, two[1] + 1, field[1]>>, two[2])
+            [] n = 10 -> IF ~WasmIndexIn(two, module.elements) THEN Invalid ELSE IF ~WasmSub(module.types, element, field[1]) THEN Invalid ELSE Apply(<<127, 127>>, made, <<1010, id, two[1] + 1>>, two[2])
+            [] n \in {11, 12, 13} -> IF isPacked # (n # 11) THEN Invalid ELSE Apply(<<own, 127>>, <<value>>, <<1000 + n, field[1]>>, one[2])
+            [] n = 14 -> IF ~field[2] THEN Invalid ELSE Apply(<<own, 127, value>>, <<>>, <<1014, field[1]>>, one[2])
+            [] n = 16 -> IF ~field[2] THEN Invalid ELSE Apply(<<own, 127, value, 127>>, <<>>, <<1016, field[1]>>, one[2])
+            [] n = 17 ->
+                 IF ~field[2] \/ ~WasmIndexIn(two, module.ids) THEN Invalid
+                 ELSE IF otherRow.kind # "array" THEN Invalid
+                 ELSE IF ~WasmSub(module.types, otherRow.fields[1][1], field[1]) THEN Invalid
+                 ELSE Apply(<<own, 127, WasmTypeRef(other, TRUE), 127, 127>>, <<>>, <<1017>>, two[2])
+            [] n = 18 -> IF ~field[2] \/ ~isBytes \/ two[2] = 0 \/ two[1] < 0 \/ two[1] >= module.dataCount THEN Invalid ELSE Apply(<<own, 127, 127, 127>>, <<>>, <<1018, two[1] + 1, field[1]>>, two[2])
+            [] n = 19 -> IF ~field[2] \/ ~WasmIndexIn(two, module.elements) THEN Invalid ELSE IF ~WasmSub(module.types, element, field[1]) THEN Invalid ELSE Apply(<<own, 127, 127, 127>>, <<>>, <<1019, two[1] + 1>>, two[2])
+WasmCheckPlain(module, v, n) ==
+  LET ref == WasmPopRef(module, v)
+      isNull == WasmIsNullable(ref.got)
+      Convert(from, to) ==
+        IF ref.fault # <<>> THEN ref
+        ELSE IF ~WasmSub(module.types, ref.got, WasmRef(from, TRUE)) THEN WasmFault(v, N("type error in a conversion"))
+        ELSE WasmEmit(WasmPush(ref, WasmRef(to, isNull)), <<1000 + n>>)
+  IN CASE n = 15 -> WasmApply(module, v, <<WasmRef(106, TRUE)>>, <<127>>, <<1015>>)
+       [] n = 26 -> Convert(111, 110)
+       [] n = 27 -> Convert(110, 111)
+       [] n = 28 -> WasmApply(module, v, <<127>>, <<WasmRef(108, FALSE)>>, <<1028>>)
+       [] OTHER -> WasmApply(module, v, <<WasmRef(108, TRUE)>>, <<127>>, <<1000 + n>>)
+WasmTopHeap(types, heap) ==
+  CASE heap > 128 -> IF types.rows[heap - 128].kind = "func" THEN 112 ELSE 110
+    [] heap \in {112, 115} -> 112
+    [] heap \in {111, 114} -> 111
+    [] heap \in {105, 116} -> 105
+    [] OTHER -> 110
+WasmCheckCast(module, v, n, at) ==
+  LET heap == WasmHeapType(module, at)
+      type == WasmRef(heap[1], n % 2 = 1)
+      super == WasmRef(WasmTopHeap(module.types, heap[1]), TRUE)
+      flags == WasmByte(module.bytes, at)
+      label == WasmU32(module.bytes, flags[2])
+      from == WasmHeapType(module, label[2])
+      to == WasmHeapType(module, from[2])
+      one == WasmRef(from[1], flags[1] % 2 = 1)
+      two == WasmRef(to[1], flags[1] >= 2)
+      rest == WasmRef(from[1], flags[1] % 2 = 1 /\ flags[1] < 2)
+      types == WasmLabelAt(v, label[1])
+      sent == IF n = 24 THEN two ELSE rest
+      left == IF n = 24 THEN rest ELSE two
+      popped == WasmPop(module, v, one)
+      kept == WasmPushAll(WasmPopAll(module, WasmPush(popped, sent), types), types)
+  IN IF n < 24 THEN
+       IF heap[2] = 0 THEN WasmFault(v, N("invalid heap type"))
+       ELSE [WasmApply(module, v, <<super>>, <<IF n < 22 THEN 127 ELSE type>>, <<1000 + n - (n % 2), type>>) EXCEPT !.at = heap[2]]
+     ELSE IF to[2] = 0 \/ flags[1] > 3 \/ ~WasmHasLabel(v, label[1]) THEN WasmFault(v, N("invalid cast"))
+     ELSE IF types = <<>> \/ ~WasmSub(module.types, two, one) THEN WasmFault(v, N("invalid types of a cast"))
+     ELSE IF popped.fault # <<>> \/ kept.fault # <<>> THEN WasmFault(v, N("type error in a cast"))
+     ELSE [WasmEmit(WasmPush([kept EXCEPT !.stack = SubSeq(@, 1, Len(@) - 1)], left), <<1000 + n, WasmTarget(v, label[1]), two>>) EXCEPT !.at = to[2]]
+WasmVectorTypes(n) ==
+  CASE n \in {77} \cup (96..98) \cup (103..106) \cup {94, 95, 116, 117, 122, 148} \cup (124..129) \cup (135..138) \cup {160, 161} \cup (167..170) \cup {192, 193} \cup (199..202)
+          \cup {224, 225, 227, 236, 237, 239} \cup (248..255) \cup (257..260) -> <<<<123>>, <<123>>>>
+    [] n \in {83, 99, 100, 131, 132, 163, 164, 195, 196} -> <<<<123>>, <<127>>>>
+    [] n \in (107..109) \cup (139..141) \cup (171..173) \cup (203..205) -> <<<<123, 127>>, <<123>>>>
+    [] n \in {82, 275} \cup (261..268) -> <<<<123, 123, 123>>, <<123>>>>
+    [] n \in {14, 256} \cup (35..76) \cup (78..81) \cup {101, 102} \cup (110..115) \cup (118..121) \cup {123, 130, 133, 134} \cup (142..147) \cup (149..153) \cup (155..159)
+          \cup {174, 177} \cup (181..186) \cup (188..191) \cup {206, 209} \cup (213..223) \cup (228..235) \cup (240..247) \cup (269..274) -> <<<<123, 123>>, <<123>>>>
+    [] n \in 15..20 -> <<<<<<127, 127, 127, 126, 125, 124>>[n - 14]>>, <<123>>>>
+    [] OTHER -> <<>>
+WasmCheckVector(module, v, n, at) ==
+  LET bytes == module.bytes
+      access == WasmAccess(module, at, WasmVectorWidths[n])
+      isAccess == n <= 11 \/ (n >= 84 /\ n <= 93)
+      hasLane == n >= 84 /\ n <= 91
+      lane == WasmByte(bytes, IF isAccess THEN access.at ELSE at)
+      spot == n - 20
+      type == WasmLaneTypes[spot]
+      isReplacing == n \in {23, 26, 28, 30, 32, 34}
+      types == WasmVectorTypes(n)
+      octets == SubSeq(bytes, at, at + 15)
+      ins == CASE n = 11 \/ hasLane -> <<access.address, 123>> [] OTHER -> <<access.address>>
+      outs == IF n = 11 \/ (n >= 88 /\ n <= 91) THEN <<>> ELSE <<123>>
+  IN CASE n < 0 \/ n > 275 -> WasmFault(v, N("invalid opcode"))
+       [] isAccess ->
+            IF access.at = 0 THEN WasmFault(v, N("invalid memory access"))
+            ELSE IF hasLane /\ (lane[2] = 0 \/ lane[1] * WasmVectorWidths[n] >= 16) THEN WasmFault(v, N("invalid lane index"))
+            ELSE [WasmApply(module, v, ins, outs, IF hasLane THEN <<3000 + n, access.memory, access.offset, lane[1]>> ELSE <<3000 + n, access.memory, access.offset>>) EXCEPT !.at = IF hasLane THEN lane[2] ELSE access.at]
+       [] n \in {12, 13} ->
+            IF at + 15 > Len(bytes) THEN WasmFault(v, WasmMalformed)
+            ELSE IF n = 13 /\ (\E i \in 1..16 : octets[i] >= 32) THEN WasmFault(v, N("invalid lane index"))
+            ELSE [IF n = 12 THEN WasmApply(module, v, <<>>, <<123>>, <<65, octets>>) ELSE WasmApply(module, v, <<123, 123>>, <<123>>, <<3013, octets>>) EXCEPT !.at = at + 16]
+       [] n \in 21..34 ->
+            IF lane[2] = 0 \/ lane[1] >= WasmLaneCounts[spot] THEN WasmFault(v, N("invalid lane index"))
+            ELSE [WasmApply(module, v, IF isReplacing THEN <<123, type>> ELSE <<123>>, <<IF isReplacing THEN 123 ELSE type>>, <<3000 + n, lane[1]>>) EXCEPT !.at = lane[2]]
+       [] types = <<>> -> WasmFault(v, N("invalid opcode"))
+       [] OTHER -> WasmApply(module, v, types[1], types[2], <<3000 + n>>)
+WasmCheckControl(module, body, start, op, at) ==
+  LET v == [start EXCEPT !.at = at]
+      index == WasmU32(module.bytes, at)
+      params == module.types.rows[module.tags[index[1] + 1]].params
+      list == WasmList("value", module, at)
+  IN CASE op = 0 -> WasmStopHere(WasmEmit(v, <<0>>))
+       [] op = 1 -> v
+       [] op \in {2, 3, 4} -> WasmCheckBlock(module, v, op, at)
+       [] op = 5 -> WasmCheckElse(module, v)
+       [] op = 8 -> IF ~WasmIndexIn(index, module.tags) THEN WasmFault(v, N("invalid tag index")) ELSE [WasmStopHere(WasmEmit(WasmPopAll(module, v, params), <<8, index[1] + 1, Len(params)>>)) EXCEPT !.at = index[2]]
+       [] op = 10 -> WasmStopHere(WasmEmit(WasmPop(module, v, WasmExnRef), <<10>>))
+       [] op = 11 -> WasmCheckEnd(module, v)
+       [] op \in {12, 13} -> WasmCheckBranch(module, v, op, at)
+       [] op = 14 -> WasmCheckTable(module, v, at)
+       [] op = 15 -> WasmStopHere(WasmEmit(WasmPopAll(module, v, body.results), <<15>>))
+       [] op \in 16..21 -> WasmCheckCall(module, v, op, body.results, at)
+       [] op = 26 -> WasmEmit(WasmPop(module, v, 1), <<26>>)
+       [] op = 27 -> WasmCheckSelect(module, v)
+       [] op = 28 -> IF list[2] = 0 THEN WasmFault(v, WasmMalformed) ELSE IF Len(list[1]) # 1 THEN WasmFault(v, N("select must have one type")) ELSE [WasmApply(module, v, <<list[1][1], list[1][1], 127>>, list[1], <<27>>) EXCEPT !.at = list[2]]
+       [] op = 31 -> WasmCheckTry(module, v, at)
+       [] op \in 32..36 -> WasmCheckVariable(module, body, v, op, at)
+       [] op \in {37, 38} -> WasmCheckTableItem(module, v, op, at)
+       [] op \in 40..62 -> WasmCheckAccess(module, v, op, at)
+       [] op \in {63, 64} -> WasmCheckMemory(module, v, op, at)
+       [] op \in 65..68 -> WasmCheckConstant(module, v, op, at)
+       [] OTHER -> WasmFault(v, N("invalid opcode"))
+WasmCheckOne(module, body, v) ==
+  LET first == WasmByte(module.bytes, v.at)
+      isPrefixed == first[1] >= 251 /\ first[1] <= 253
+      second == WasmU32(module.bytes, first[2])
+      op == IF isPrefixed THEN 1000 * (first[1] - 250) + second[1] ELSE first[1]
+      at == IF isPrefixed THEN second[2] ELSE first[2]
+      next == [v EXCEPT !.at = at]
+      one == WasmUnaryTable[op]
+      two == WasmBinaryTable[op]
+  IN CASE at = 0 -> WasmFault(v, N("function body must end with \"end\" opcode"))
+       [] v.isConstant /\ op \notin WasmConstants -> WasmFault(v, N("an opcode is not allowed in constant expressions"))
+       [] isPrefixed /\ (second[1] < 0 \/ second[1] > 999) -> WasmFault(v, N("invalid opcode"))
+       [] op < 69 -> WasmCheckControl(module, body, v, op, at)
+       [] op <= 196 ->
+            IF two # <<>> THEN WasmApply(module, next, <<two[1], two[1]>>, <<two[2]>>, <<op>>)
+            ELSE WasmApply(module, next, <<one[1]>>, <<one[2]>>, <<op>>)
+       [] op \in 208..212 -> WasmCheckReference(module, next, op, at)
+       [] op \in {213, 214} -> WasmCheckBranch(module, next, op, at)
+       [] op < 1000 -> WasmFault(v, N("invalid opcode"))
+       [] op < 2000 -> WasmCheckObject(module, next, op - 1000, at)
+       [] op < 3000 -> WasmCheckBulk(module, next, op - 2000, at)
+       [] OTHER -> WasmCheckVector(module, next, op - 3000, at)
+WasmCheckAll(module, body, v) == IF v.fault # <<>> \/ v.blocks = <<>> THEN v ELSE WasmCheckAll(module, body, WasmCheckOne(module, body, v))
+WasmBody(module, at, locals, count, results, isConstant) ==
+  LET block == WasmBlock(2, <<>>, results, 0, {}, FALSE, 1)
+      unset == {i \in (count + 1)..Len(locals) : ~WasmHasDefault(locals[i])}
+      start == [at |-> at, stack |-> <<>>, blocks |-> <<block>>, unset |-> unset, code |-> NoChunks, labels |-> HeapOf(<<0>>), handlers |-> <<>>, refs |-> {}, got |-> 0, fault |-> <<>>, isConstant |-> isConstant]
+      done == WasmCheckAll(module, [locals |-> locals, results |-> results, isConstant |-> isConstant], start)
+      code == [id |-> 0, index |-> 0, count |-> count, results |-> Len(results), locals |-> [i \in 1..(Len(locals) - count) |-> WasmDefault(locals[count + i])] \o <<>>,
+               code |-> ChunkValues(done.code), labels |-> FoldLeftSeq(done.labels.pages), handlers |-> done.handlers]
+  IN IF at = 0 THEN [at |-> 0, fault |-> WasmMalformed, code |-> Empty, refs |-> {}]
+     ELSE IF done.fault # <<>> THEN [at |-> 0, fault |-> done.fault, code |-> Empty, refs |-> {}]
+     ELSE [at |-> done.at, fault |-> <<>>, code |-> code, refs |-> done.refs]
+WasmConstant(module, at, type) == WasmBody(module, at, <<>>, 0, <<type>>, TRUE)
+WasmByte(bytes, at) == IF at >= 1 /\ at <= Len(bytes) THEN <<bytes[at], at + 1>> ELSE WasmFail
+WasmLebSize(bytes, at, count, most) ==
+  CASE at < 1 \/ at + count - 1 > Len(bytes) -> 0
+    [] bytes[at + count - 1] < 128 -> count
+    [] count = most -> 0
+    [] OTHER -> WasmLebSize(bytes, at, count + 1, most)
+WasmLebInt(bytes, at, size) ==
+  LET Part(i) == IF i > size THEN 0 ELSE (bytes[at + i - 1] % 128) * (2 ^ (7 * (i - 1)))
+      top == IF size < 5 THEN 0 ELSE bytes[at + 4] % 16
+  IN Part(1) + Part(2) + Part(3) + Part(4) + ((IF top >= 8 THEN top - 16 ELSE top) * 268435456)
+WasmLebNat(bytes, at, size) ==
+  IF size = 0 THEN <<>> ELSE BNAdd(BNShiftLeft(WasmLebNat(bytes, at + 1, size - 1), 7), BNFromInt(bytes[at] % 128))
+WasmU32(bytes, at) ==
+  LET size == WasmLebSize(bytes, at, 1, 5) IN
+  CASE size = 1 -> <<bytes[at], at + 1>>
+    [] size = 0 -> WasmFail
+    [] size = 5 /\ bytes[at + 4] > 15 -> WasmFail
+    [] OTHER -> <<WasmLebInt(bytes, at, size), at + size>>
+WasmS32(bytes, at) ==
+  LET size == WasmLebSize(bytes, at, 1, 5)
+      last == bytes[at + size - 1]
+      number == WasmLebInt(bytes, at, size)
+  IN CASE size = 0 -> WasmFail
+       [] size = 5 -> IF last < 8 \/ last >= 120 THEN <<number, at + 5>> ELSE WasmFail
+       [] OTHER -> <<IF last >= 64 THEN number - (2 ^ (7 * size)) ELSE number, at + size>>
+WasmS33(bytes, at) ==
+  LET size == WasmLebSize(bytes, at, 1, 5) IN
+  IF size = 0 THEN WasmFail
+  ELSE IF bytes[at + size - 1] >= (IF size = 5 THEN 16 ELSE 64) THEN WasmFail
+  ELSE <<WasmLebInt(bytes, at, size), at + size>>
+WasmU64(bytes, at) ==
+  LET size == WasmLebSize(bytes, at, 1, 10) IN
+  CASE size = 0 -> WasmFail
+    [] size = 10 /\ bytes[at + 9] > 1 -> WasmFail
+    [] OTHER -> <<WasmLebNat(bytes, at, size), at + size>>
+WasmS64(bytes, at) ==
+  LET size == WasmLebSize(bytes, at, 1, 10)
+      last == bytes[at + size - 1]
+      nat == WasmLebNat(bytes, at, size)
+  IN CASE size = 0 -> WasmFail
+       [] size = 10 -> IF last \in {0, 127} THEN <<BNLowBits(nat, 64), at + 10>> ELSE WasmFail
+       [] OTHER -> <<IF last >= 64 THEN BNSub(BNAdd(nat, WasmTwo64), BNPow2(7 * size)) ELSE nat, at + size>>
+WasmSpan(bytes, at) ==
+  LET size == WasmU32(bytes, at) IN
+  IF size[2] = 0 \/ size[1] < 0 THEN WasmFail ELSE IF size[1] > Len(bytes) - size[2] + 1 THEN WasmFail ELSE <<size[2], size[2] + size[1]>>
+WasmName(bytes, at) ==
+  LET span == WasmSpan(bytes, at)
+      octets == SubSeq(bytes, span[1], span[2] - 1)
+      units == WebUtf8Decode(octets)
+  IN IF span[2] = 0 THEN <<<<>>, 0>> ELSE IF WebUtf8Encode(units) # octets THEN <<<<>>, 0>> ELSE <<units, span[2]>>
+WasmModuleOf(bytes, types) ==
+  [bytes |-> bytes, at |-> 9, fault |-> <<>>, types |-> types, ids |-> <<>>, funcs |-> <<>>, tables |-> <<>>, memories |-> <<>>, globals |-> <<>>, tags |-> <<>>,
+   imports |-> <<>>, exports |-> <<>>, names |-> {}, start |-> 0, elements |-> <<>>, datas |-> <<>>, dataCount |-> 0 - 1, codes |-> <<>>, customs |-> <<>>, refs |-> {},
+   tableStarts |-> <<>>, globalStarts |-> <<>>]
+WasmBad(module, text) == [module EXCEPT !.at = 0, !.fault = IF @ = <<>> THEN text ELSE @]
+WasmHeapType(module, at) ==
+  LET first == WasmByte(module.bytes, at)
+      index == WasmS33(module.bytes, at)
+  IN CASE first[1] \in 105..116 -> first
+       [] index[2] = 0 -> WasmFail
+       [] index[1] < 0 \/ index[1] >= Len(module.ids) -> WasmFail
+       [] OTHER -> <<128 + module.ids[index[1] + 1], index[2]>>
+WasmValueType(module, at) ==
+  LET first == WasmByte(module.bytes, at)
+      heap == WasmHeapType(module, first[2])
+  IN CASE first[2] = 0 -> WasmFail
+       [] first[1] \in 123..127 -> first
+       [] first[1] \in 105..116 -> <<WasmRef(first[1], TRUE), first[2]>>
+       [] first[1] \in {99, 100} -> IF heap[2] = 0 THEN WasmFail ELSE <<WasmRef(heap[1], first[1] = 99), heap[2]>>
+       [] OTHER -> WasmFail
+WasmRefType(module, at) == LET type == WasmValueType(module, at) IN IF WasmIsRef(type[1]) THEN type ELSE WasmFail
+WasmListFrom(kind, module, at, left, list) ==
+  IF at = 0 THEN <<Absent, 0>>
+  ELSE IF Len(list.chunk) >= 0 /\ left = 0 THEN <<ChunkValues(list), at>>
+  ELSE LET packed == WasmByte(module.bytes, at)
+           type == CASE kind = "index" -> WasmU32(module.bytes, at)
+                     [] kind = "field" /\ packed[1] \in {119, 120} -> packed
+                     [] OTHER -> WasmValueType(module, at)
+           flag == WasmByte(module.bytes, type[2])
+       IN IF kind = "field" THEN
+            IF flag[2] = 0 \/ flag[1] > 1 THEN <<Absent, 0>>
+            ELSE WasmListFrom(kind, module, flag[2], left - 1, ChunkAppend(list, <<type[1], flag[1] = 1>>))
+          ELSE WasmListFrom(kind, module, type[2], left - 1, ChunkAppend(list, type[1]))
+WasmList(kind, module, at) ==
+  LET count == WasmU32(module.bytes, at) IN
+  IF count[2] = 0 \/ count[1] < 0 \/ count[1] > Len(module.bytes) THEN <<Absent, 0>> ELSE WasmListFrom(kind, module, count[2], count[1], NoChunks)
+WasmBodyType(module, at, isFinal, super) ==
+  LET form == WasmByte(module.bytes, at)
+      one == WasmList("value", module, form[2])
+      two == WasmList("value", module, one[2])
+      fields == IF form[1] = 94 THEN WasmListFrom("field", module, form[2], 1, NoChunks) ELSE WasmList("field", module, form[2])
+      Row(kind, params, results, list) == [kind |-> kind, params |-> params, results |-> results, fields |-> list, isFinal |-> isFinal, super |-> super]
+  IN CASE form[1] = 96 -> IF two[2] = 0 THEN <<Absent, 0>> ELSE IF Len(one[1]) > 1000 \/ Len(two[1]) > 1000 THEN <<Absent, 0>> ELSE <<Row("func", one[1], two[1], <<>>), two[2]>>
+       [] form[1] \in {94, 95} ->
+            IF fields[2] = 0 THEN <<Absent, 0>> ELSE IF Len(fields[1]) > 10000 THEN <<Absent, 0>>
+            ELSE <<Row(IF form[1] = 94 THEN "array" ELSE "struct", <<>>, <<>>, fields[1]), fields[2]>>
+       [] OTHER -> <<Absent, 0>>
+WasmSubType(module, at, self) ==
+  LET form == WasmByte(module.bytes, at)
+      supers == WasmList("index", module, form[2])
+  IN IF form[1] \notin {79, 80} THEN WasmBodyType(module, at, TRUE, 0)
+     ELSE IF supers[2] = 0 THEN <<Absent, 0>>
+     ELSE IF supers[1] = <<>> THEN WasmBodyType(module, supers[2], form[1] = 79, 0)
+     ELSE IF Len(supers[1]) > 1 \/ supers[1][1] < 0 \/ supers[1][1] >= self THEN <<Absent, 0>>
+     ELSE WasmBodyType(module, supers[2], form[1] = 79, module.ids[supers[1][1] + 1])
+WasmGroupFrom(module, at, self, left, rows) ==
+  IF at = 0 \/ left = 0 THEN <<rows, at>>
+  ELSE LET row == WasmSubType(module, at, self) IN WasmGroupFrom(module, row[2], self + 1, left - 1, IF row[2] = 0 THEN rows ELSE Append(rows, row[1]))
+WasmReadType(module) ==
+  LET form == WasmByte(module.bytes, module.at)
+      isGroup == form[1] = 78
+      size == IF isGroup THEN WasmU32(module.bytes, form[2]) ELSE <<1, module.at>>
+      base == Len(module.types.rows)
+      isSized == form[2] # 0 /\ size[2] # 0 /\ size[1] >= 0 /\ size[1] <= Len(module.bytes)
+      inner == [module EXCEPT !.ids = @ \o [i \in 1..size[1] |-> base + i]]
+      group == WasmGroupFrom(inner, size[2], Len(module.ids), size[1], <<>>)
+      added == WasmAddGroup(module.types, group[1])
+  IN IF ~isSized THEN WasmBad(module, WasmMalformed)
+     ELSE IF group[2] = 0 THEN WasmBad(module, N("invalid type definition"))
+     ELSE IF added.base < 0 THEN WasmBad(module, N("type doesn't match its supertype"))
+     ELSE [module EXCEPT !.types = added.types, !.ids = @ \o [i \in 1..size[1] |-> added.base + i], !.at = group[2]]
+WasmLimits(module, at, most32, most64) ==
+  LET flag == WasmByte(module.bytes, at)
+      least == WasmU64(module.bytes, flag[2])
+      top == WasmU64(module.bytes, least[2])
+      hasTop == flag[1] % 2 = 1
+      is64 == flag[1] >= 4
+      most == IF is64 THEN most64 ELSE most32
+      next == IF hasTop THEN top[2] ELSE least[2]
+  IN CASE flag[2] = 0 \/ flag[1] \notin {0, 1, 4, 5} \/ next = 0 -> <<Absent, 0>>
+       [] BNCompare(least[1], most) > 0 -> <<Absent, 0>>
+       [] hasTop -> IF BNCompare(top[1], most) > 0 \/ BNCompare(least[1], top[1]) > 0 THEN <<Absent, 0>> ELSE <<[is64 |-> is64, min |-> least[1], max |-> top[1]], next>>
+       [] OTHER -> <<[is64 |-> is64, min |-> least[1], max |-> Empty], next>>
+WasmMemoryType(module, at) == WasmLimits(module, at, WasmMostPages32, WasmMostPages64)
+WasmTableType(module, at) ==
+  LET element == WasmRefType(module, at)
+      limits == WasmLimits(module, element[2], WasmMostEntries32, WasmMostEntries64)
+  IN IF element[2] = 0 \/ limits[2] = 0 THEN <<Absent, 0>> ELSE IF BNCompare(limits[1].min, BNFromInt(10000000)) > 0 THEN <<Absent, 0>> ELSE <<limits[1] @@ [element |-> element[1]], limits[2]>>
+WasmGlobalType(module, at) ==
+  LET type == WasmValueType(module, at)
+      flag == WasmByte(module.bytes, type[2])
+  IN IF flag[2] = 0 \/ flag[1] > 1 THEN <<Absent, 0>> ELSE <<[value |-> type[1], isMutable |-> flag[1] = 1], flag[2]>>
+WasmIndexIn(index, list) == index[2] # 0 /\ index[1] >= 0 /\ index[1] < Len(list)
+WasmFuncType(module, at) ==
+  LET index == WasmU32(module.bytes, at) IN
+  IF ~WasmIndexIn(index, module.ids) THEN <<Absent, 0>>
+  ELSE IF module.types.rows[module.ids[index[1] + 1]].kind # "func" THEN <<Absent, 0>>
+  ELSE <<module.ids[index[1] + 1], index[2]>>
+WasmTagType(module, at) ==
+  LET attribute == WasmByte(module.bytes, at)
+      type == WasmFuncType(module, attribute[2])
+  IN IF attribute[2] = 0 \/ attribute[1] # 0 \/ type[2] = 0 THEN <<Absent, 0>>
+     ELSE IF module.types.rows[type[1]].results # <<>> THEN <<Absent, 0>> ELSE type
+WasmDefine(module, kind, type) == [module EXCEPT ![WasmLists[kind]] = Append(@, type)]
+WasmReadImport(module) ==
+  LET one == WasmName(module.bytes, module.at)
+      two == WasmName(module.bytes, one[2])
+      form == WasmByte(module.bytes, two[2])
+      type == CASE form[1] = 0 -> WasmFuncType(module, form[2])
+                [] form[1] = 1 -> WasmTableType(module, form[2])
+                [] form[1] = 2 -> WasmMemoryType(module, form[2])
+                [] form[1] = 3 -> WasmGlobalType(module, form[2])
+                [] form[1] = 4 -> WasmTagType(module, form[2])
+      kind == WasmKinds[form[1] + 1]
+  IN IF form[2] = 0 \/ form[1] > 4 THEN WasmBad(module, WasmMalformed)
+     ELSE IF type[2] = 0 THEN WasmBad(module, N("invalid import"))
+     ELSE [WasmDefine(module, kind, type[1]) EXCEPT !.imports = Append(@, [module |-> one[1], name |-> two[1], kind |-> kind, type |-> type[1]]), !.at = type[2]]
+WasmReadFunction(module) ==
+  LET type == WasmFuncType(module, module.at) IN
+  IF type[2] = 0 THEN WasmBad(module, N("invalid function type")) ELSE [module EXCEPT !.funcs = Append(@, type[1]), !.at = type[2]]
+WasmReadTable(module) ==
+  LET hasStart == WasmByte(module.bytes, module.at)[1] = 64
+      flag == WasmByte(module.bytes, module.at + 1)
+      type == WasmTableType(module, IF hasStart THEN flag[2] ELSE module.at)
+      start == WasmConstant(module, type[2], type[1].element)
+  IN CASE type[2] = 0 \/ (hasStart /\ flag[1] # 0) -> WasmBad(module, N("invalid table"))
+       [] hasStart -> IF start.at = 0 THEN WasmBad(module, start.fault) ELSE [module EXCEPT !.tables = Append(@, type[1]), !.tableStarts = Append(@, start.code), !.refs = @ \cup start.refs, !.at = start.at]
+       [] ~WasmIsNullable(type[1].element) -> WasmBad(module, N("a table of non-null references needs an initializer"))
+       [] OTHER -> [module EXCEPT !.tables = Append(@, type[1]), !.tableStarts = Append(@, Empty), !.at = type[2]]
+WasmReadMemory(module) ==
+  LET type == WasmMemoryType(module, module.at) IN
+  IF type[2] = 0 THEN WasmBad(module, N("invalid memory limits")) ELSE [module EXCEPT !.memories = Append(@, type[1]), !.at = type[2]]
+WasmReadTag(module) ==
+  LET type == WasmTagType(module, module.at) IN
+  IF type[2] = 0 THEN WasmBad(module, N("invalid tag type")) ELSE [module EXCEPT !.tags = Append(@, type[1]), !.at = type[2]]
+WasmReadGlobal(module) ==
+  LET type == WasmGlobalType(module, module.at)
+      start == WasmConstant(module, type[2], type[1].value)
+  IN IF type[2] = 0 THEN WasmBad(module, N("invalid global type"))
+     ELSE IF start.at = 0 THEN WasmBad(module, start.fault)
+     ELSE [module EXCEPT !.globals = Append(@, type[1]), !.globalStarts = Append(@, start.code), !.refs = @ \cup start.refs, !.at = start.at]
+WasmReadExport(module) ==
+  LET name == WasmName(module.bytes, module.at)
+      form == WasmByte(module.bytes, name[2])
+      index == WasmU32(module.bytes, form[2])
+      kind == WasmKinds[form[1] + 1]
+      list == module[WasmLists[kind]]
+  IN IF index[2] = 0 \/ form[1] > 4 THEN WasmBad(module, WasmMalformed)
+     ELSE IF ~WasmIndexIn(index, list) THEN WasmBad(module, N("invalid export index"))
+     ELSE IF name[1] \in module.names THEN WasmBad(module, N("duplicate export name"))
+     ELSE [module EXCEPT !.exports = Append(@, [name |-> name[1], kind |-> kind, index |-> index[1] + 1, type |-> list[index[1] + 1]]), !.names = @ \cup {name[1]},
+                         !.refs = IF kind = "function" THEN @ \cup {index[1] + 1} ELSE @, !.at = index[2]]
+WasmReadStart(module) ==
+  LET index == WasmU32(module.bytes, module.at)
+      row == module.types.rows[module.funcs[index[1] + 1]]
+  IN IF ~WasmIndexIn(index, module.funcs) THEN WasmBad(module, N("invalid start function index"))
+     ELSE IF row.params # <<>> \/ row.results # <<>> THEN WasmBad(module, N("invalid start function type"))
+     ELSE [module EXCEPT !.start = index[1] + 1, !.at = index[2]]
+WasmConstantsFrom(module, at, type, left, codes, refs) ==
+  IF at = 0 \/ left = 0 THEN [at |-> at, codes |-> codes, refs |-> refs]
+  ELSE LET start == WasmConstant(module, at, type) IN WasmConstantsFrom(module, start.at, type, left - 1, Append(codes, start.code), refs \cup start.refs)
+WasmReadElement(module) ==
+  LET form == WasmU32(module.bytes, module.at)
+      isActive == form[1] % 2 = 0
+      isNamed == (form[1] \div 2) % 2 = 1
+      hasCodes == form[1] >= 4
+      table == IF isActive /\ isNamed THEN WasmU32(module.bytes, form[2]) ELSE <<0, form[2]>>
+      place == WasmConstant(module, table[2], IF module.tables[table[1] + 1].is64 THEN 126 ELSE 127)
+      from == IF isActive THEN place.at ELSE table[2]
+      hasType == ~isActive \/ isNamed
+      kind == WasmByte(module.bytes, from)
+      type == CASE ~hasType -> <<IF hasCodes THEN WasmFuncRef ELSE WasmRef(112, FALSE), from>>
+                [] hasCodes -> WasmRefType(module, from)
+                [] OTHER -> IF kind[1] = 0 THEN <<WasmRef(112, FALSE), kind[2]>> ELSE WasmFail
+      count == WasmU32(module.bytes, type[2])
+      codes == WasmConstantsFrom(module, count[2], type[1], count[1], <<>>, {})
+      indexes == WasmList("index", module, type[2])
+      list == IF hasCodes THEN codes.codes ELSE [i \in DOMAIN indexes[1] |-> indexes[1][i] + 1] \o <<>>
+      row == [type |-> type[1], hasCodes |-> hasCodes, items |-> list, mode |-> IF isActive THEN "active" ELSE IF isNamed THEN "declared" ELSE "passive",
+              table |-> table[1] + 1, place |-> IF isActive THEN place.code ELSE Empty]
+      refs == (IF hasCodes THEN codes.refs ELSE Range(list)) \cup (IF isActive THEN place.refs ELSE {})
+      Add(at) == [module EXCEPT !.elements = Append(@, row), !.refs = @ \cup refs, !.at = at]
+  IN CASE form[2] = 0 \/ form[1] < 0 \/ form[1] > 7 -> WasmBad(module, WasmMalformed)
+       [] isActive /\ ~WasmIndexIn(table, module.tables) -> WasmBad(module, N("invalid table index"))
+       [] isActive /\ place.at = 0 -> WasmBad(module, place.fault)
+       [] type[2] = 0 \/ count[2] = 0 \/ count[1] < 0 \/ count[1] > Len(module.bytes) -> WasmBad(module, WasmMalformed)
+       [] isActive /\ ~WasmSub(module.types, type[1], module.tables[table[1] + 1].element) -> WasmBad(module, N("element segment doesn't match its table"))
+       [] hasCodes -> IF codes.at = 0 THEN WasmBad(module, N("invalid element segment")) ELSE Add(codes.at)
+       [] OTHER -> IF indexes[2] = 0 THEN WasmBad(module, WasmMalformed) ELSE IF \E x \in Range(indexes[1]) : x < 0 \/ x >= Len(module.funcs) THEN WasmBad(module, N("invalid function index")) ELSE Add(indexes[2])
+WasmReadData(module) ==
+  LET form == WasmU32(module.bytes, module.at)
+      memory == IF form[1] = 2 THEN WasmU32(module.bytes, form[2]) ELSE <<0, form[2]>>
+      place == WasmConstant(module, memory[2], IF module.memories[memory[1] + 1].is64 THEN 126 ELSE 127)
+      isActive == form[1] # 1
+      span == WasmSpan(module.bytes, IF isActive THEN place.at ELSE memory[2])
+  IN CASE form[2] = 0 \/ form[1] < 0 \/ form[1] > 2 -> WasmBad(module, WasmMalformed)
+       [] isActive /\ ~WasmIndexIn(memory, module.memories) -> WasmBad(module, N("invalid memory index"))
+       [] isActive /\ place.at = 0 -> WasmBad(module, place.fault)
+       [] span[2] = 0 -> WasmBad(module, WasmMalformed)
+       [] OTHER -> [module EXCEPT !.datas = Append(@, [from |-> span[1], to |-> span[2] - 1, isActive |-> isActive, memory |-> memory[1] + 1, place |-> IF isActive THEN place.code ELSE Empty]),
+                                  !.refs = IF isActive THEN @ \cup place.refs ELSE @, !.at = span[2]]
+WasmReadCount(module) == LET count == WasmU32(module.bytes, module.at) IN IF count[2] = 0 \/ count[1] < 0 THEN WasmBad(module, WasmMalformed) ELSE [module EXCEPT !.dataCount = count[1], !.at = count[2]]
+WasmLocalsFrom(module, at, left, runs, total) ==
+  IF at = 0 \/ left = 0 THEN <<runs, at>>
+  ELSE LET count == WasmU32(module.bytes, at)
+           type == WasmValueType(module, count[2])
+           isGood == type[2] # 0 /\ count[1] >= 0 /\ count[1] <= 50000 - total
+       IN WasmLocalsFrom(module, IF isGood THEN type[2] ELSE 0, left - 1, IF isGood THEN Append(runs, Repeat(type[1], count[1])) ELSE runs, IF isGood THEN total + count[1] ELSE total)
+WasmReadCode(module) ==
+  LET span == WasmSpan(module.bytes, module.at)
+      groups == WasmU32(module.bytes, span[1])
+      index == Len(module.funcs) - module.ownCount + Len(module.codes) + 1
+      id == module.funcs[index]
+      row == module.types.rows[id]
+      runs == WasmLocalsFrom(module, groups[2], groups[1], <<>>, Len(row.params))
+      own == FoldLeftSeq(runs[1])
+      body == WasmBody(module, runs[2], row.params \o own, Len(row.params), row.results, FALSE)
+  IN CASE span[2] = 0 \/ groups[2] = 0 \/ groups[1] < 0 \/ span[2] - span[1] > 7654321 -> WasmBad(module, WasmMalformed)
+       [] runs[2] = 0 -> WasmBad(module, N("invalid locals"))
+       [] body.at = 0 -> WasmBad(module, body.fault)
+       [] body.at # span[2] -> WasmBad(module, N("function body must end with its last \"end\""))
+       [] OTHER -> [module EXCEPT !.codes = Append(@, [body.code EXCEPT !.id = id, !.index = index]), !.at = body.at]
+WasmReadItem(section, module) ==
+  CASE section = 1 -> WasmReadType(module)
+    [] section = 2 -> WasmReadImport(module)
+    [] section = 3 -> WasmReadFunction(module)
+    [] section = 4 -> WasmReadTable(module)
+    [] section = 5 -> WasmReadMemory(module)
+    [] section = 6 -> WasmReadGlobal(module)
+    [] section = 7 -> WasmReadExport(module)
+    [] section = 8 -> WasmReadStart(module)
+    [] section = 9 -> WasmReadElement(module)
+    [] section = 10 -> WasmReadCode(module)
+    [] section = 11 -> WasmReadData(module)
+    [] section = 12 -> WasmReadCount(module)
+    [] section = 13 -> WasmReadTag(module)
+WasmReadItems(section, module, left) == IF module.at = 0 \/ left = 0 THEN module ELSE WasmReadItems(section, WasmReadItem(section, module), left - 1)
+WasmReadSection(section, module, span) ==
+  LET count == IF section \in {8, 12} THEN <<1, span[1]>> ELSE WasmU32(module.bytes, span[1])
+      imported == Len(SelectSeq(module.imports, LAMBDA import : import.kind = "function"))
+      own == Len(module.funcs) - imported
+      start == [module EXCEPT !.at = count[2]]
+      done == WasmReadItems(section, IF section = 10 THEN start @@ [ownCount |-> own] ELSE start, count[1])
+  IN CASE count[2] = 0 -> WasmBad(module, WasmMalformed)
+       [] section \notin {8, 12} /\ count[1] < 0 -> WasmBad(module, WasmMalformed)
+       [] count[1] > WasmMostItems[section] -> WasmBad(module, N("a section has too many items"))
+       [] section = 10 /\ count[1] # own -> WasmBad(module, N("function and code section have inconsistent lengths"))
+       [] section = 11 /\ module.dataCount >= 0 /\ count[1] # module.dataCount -> WasmBad(module, N("data segments count doesn't match the data count section"))
+       [] done.at = 0 -> done
+       [] done.at # span[2] -> WasmBad(module, N("section was not as long as its size"))
+       [] OTHER -> IF section = 10 THEN [name \in DOMAIN module |-> done[name]] @@ <<>> ELSE done
+WasmReadSections(module, rank) ==
+  LET section == WasmByte(module.bytes, module.at)
+      span == WasmSpan(module.bytes, section[2])
+      name == WasmName(module.bytes, span[1])
+  IN IF module.at = 0 \/ module.at > Len(module.bytes) THEN module
+     ELSE IF section[1] > 13 \/ span[2] = 0 THEN WasmBad(module, WasmMalformed)
+     ELSE IF section[1] = 0 THEN
+       IF name[2] = 0 \/ name[2] > span[2] THEN WasmBad(module, WasmMalformed)
+       ELSE WasmReadSections([module EXCEPT !.customs = Append(@, [name |-> name[1], from |-> name[2], to |-> span[2] - 1]), !.at = span[2]], rank)
+     ELSE IF WasmSectionRanks[section[1]] <= rank THEN WasmBad(module, N("unexpected section"))
+     ELSE WasmReadSections(WasmReadSection(section[1], module, span), WasmSectionRanks[section[1]])
+WasmRead(bytes, types) ==
+  LET module == WasmModuleOf(bytes, types)
+      done == WasmReadSections(module, 0)
+      imported == Len(SelectSeq(done.imports, LAMBDA import : import.kind = "function"))
+  IN IF Len(bytes) < 8 THEN WasmBad(module, N("BufferSource argument is empty or too short"))
+     ELSE IF SubSeq(bytes, 1, 4) # <<0, 97, 115, 109>> THEN WasmBad(module, N("expected magic word 00 61 73 6d"))
+     ELSE IF SubSeq(bytes, 5, 8) # <<1, 0, 0, 0>> THEN WasmBad(module, N("expected version 01 00 00 00"))
+     ELSE IF done.at = 0 THEN done
+     ELSE IF Len(done.funcs) - imported # Len(done.codes) THEN WasmBad(done, N("function count is not the code count"))
+     ELSE IF Len(done.memories) > 100 \/ Len(done.tables) > 100000 THEN WasmBad(done, N("a module has too many memories or tables"))
+     ELSE IF done.dataCount > 0 /\ done.datas = <<>> THEN WasmBad(done, N("data segments count doesn't match the data count section"))
+     ELSE done
+WasmWord(high, low) == (IF high >= 32768 THEN high - 65536 ELSE high) * 65536 + low
+WasmBool(truth) == IF truth THEN 1 ELSE 0
+WasmNatOf(x) == IF x >= 0 THEN BNFromInt(x) ELSE BNAdd(BNFromInt(x + 2147483647 + 1), WasmTwo31)
+WasmIntOf(nat) ==
+  LET low == BNLowBits(nat, 32) IN
+  IF BNTestBit(low, 31) THEN BNToInt(BNSub(low, WasmTwo31)) - 2147483647 - 1 ELSE BNToInt(low)
+WasmUnsigned(x) == NumToUint32(NumFromInt(x))
+WasmAdd32(x, y) ==
+  LET low == (x % 65536) + (y % 65536) IN
+  WasmWord(((x \div 65536) + (y \div 65536) + (low \div 65536)) % 65536, low % 65536)
+WasmSub32(x, y) ==
+  LET low == (x % 65536) - (y % 65536) IN
+  WasmWord(((x \div 65536) - (y \div 65536) + (low \div 65536)) % 65536, low % 65536)
+WasmMul32(x, y) == NumToInt32(MathImul(NumFromInt(x), NumFromInt(y)))
+WasmLess32(x, y) == IF (x < 0) = (y < 0) THEN x < y ELSE y < 0
+WasmDivide32(x, y) ==
+  IF y = WasmLeast THEN WasmBool(x = WasmLeast)
+  ELSE LET size == IF y < 0 THEN 0 - y ELSE y
+           quotient == IF x >= 0 THEN x \div size ELSE (x + size - 1) \div size
+       IN IF y < 0 THEN 0 - quotient ELSE quotient
+WasmRemainder32(x, y) ==
+  CASE y = WasmLeast -> IF x = WasmLeast THEN 0 ELSE x
+    [] y = 0 - 1 -> 0
+    [] OTHER -> x - WasmDivide32(x, y) * y
+WasmDivideU32(x, y) == IF x >= 0 /\ y > 0 THEN x \div y ELSE NumToInt32(MathFloor(NumDivide(WasmUnsigned(x), WasmUnsigned(y))))
+WasmRemainderU32(x, y) == IF x >= 0 /\ y > 0 THEN x % y ELSE NumToInt32(NumRemainder(WasmUnsigned(x), WasmUnsigned(y)))
+WasmShiftLeft32(x, y) == NumToInt32(NumLeftShift(NumFromInt(x), NumFromInt(y)))
+WasmShiftRight32(x, y) == NumToInt32(NumSignedRightShift(NumFromInt(x), NumFromInt(y)))
+WasmShiftRightU32(x, y) == NumToInt32(NumUnsignedRightShift(NumFromInt(x), NumFromInt(y)))
+WasmBitwise32(op, x, y) == NumToInt32(NumBitwise(op, NumFromInt(x), NumFromInt(y)))
+WasmRotateLeft32(x, y) ==
+  IF y % 32 = 0 THEN x ELSE WasmBitwise32("or", WasmShiftLeft32(x, y % 32), WasmShiftRightU32(x, 32 - (y % 32)))
+WasmTrailing32(x) == IF x = 0 THEN 32 ELSE BNIntTrailingZeros(x)
+WasmOnes(x) == IF x = 0 THEN 0 ELSE IF x < 0 THEN 1 + WasmOnes(x + 2147483647 + 1) ELSE (x % 2) + WasmOnes(x \div 2)
+WasmExtend32(x, bits) ==
+  LET half == 2 ^ (bits - 1)
+      low == x % half
+  IN IF (x \div half) % 2 = 1 THEN low - half ELSE low
+WasmIsNegative64(x) == BNTestBit(x, 63)
+WasmSize64(x) == IF WasmIsNegative64(x) THEN BNSub(WasmTwo64, x) ELSE x
+WasmSigned64(isNegative, size) == IF isNegative /\ size # <<>> THEN BNSub(WasmTwo64, size) ELSE size
+WasmAdd64(x, y) == BNLowBits(BNAdd(x, y), 64)
+WasmSub64(x, y) == BNLowBits(BNSub(BNAdd(x, WasmTwo64), y), 64)
+WasmMul64(x, y) == BNLowBits(BNMul(x, y), 64)
+WasmLess64(x, y) ==
+  IF WasmIsNegative64(x) = WasmIsNegative64(y) THEN BNCompare(x, y) < 0 ELSE WasmIsNegative64(x)
+WasmDivide64(x, y) ==
+  WasmSigned64(WasmIsNegative64(x) # WasmIsNegative64(y), BNDivMod(WasmSize64(x), WasmSize64(y))[1])
+WasmRemainder64(x, y) == WasmSigned64(WasmIsNegative64(x), BNDivMod(WasmSize64(x), WasmSize64(y))[2])
+WasmBitwise64(op, x, y) ==
+  BNNorm([i \in 1..5 |-> BitwiseInt(op, BNLimb(x, i), BNLimb(y, i))] \o <<>>)
+WasmCount64(y) == BNToInt(BNLowBits(y, 6))
+WasmShiftLeft64(x, count) == BNLowBits(BNShiftLeft(x, count), 64)
+WasmShiftRight64(x, count) ==
+  LET shifted == BNShiftRight(x, count) IN
+  IF WasmIsNegative64(x) THEN BNAdd(shifted, BNSub(WasmTwo64, BNPow2(64 - count))) ELSE shifted
+WasmRotateLeft64(x, count) == IF count = 0 THEN x ELSE BNAdd(WasmShiftLeft64(x, count), BNShiftRight(x, 64 - count))
+WasmTrailing64(x) == IF x = <<>> THEN 64 ELSE BNTrailingZeros(x)
+WasmOnes64(x) == IF x = <<>> THEN 0 ELSE WasmOnes(Head(x)) + WasmOnes64(Tail(x))
+WasmExtend64(x, bits) ==
+  LET low == BNLowBits(x, bits) IN
+  IF BNTestBit(low, bits - 1) THEN BNSub(BNAdd(low, WasmTwo64), BNPow2(bits)) ELSE low
+WasmLong(x) == WasmExtend64(WasmNatOf(x), 32)
+WasmNum32(bits) == FloatFromBits(WasmNatOf(bits), WasmFloats.f32)
+WasmNum64(bits) == FloatFromBits(bits, WasmFloats.f64)
+WasmBits32(x) == WasmIntOf(FloatBits(x, WasmFloats.f32))
+WasmBits64(x) == FloatBits(x, WasmFloats.f64)
+WasmNearest(x) ==
+  LET floor == MathFloor(x)
+      rest == NumSubtract(x, floor)
+      order == NumCompare(rest, NumDivide(NumFromInt(1), NumFromInt(2)))
+      nearest == IF order < 0 \/ (order = 0 /\ ~NumIsOddIntegral(floor)) THEN floor ELSE NumAdd(floor, NumFromInt(1))
+  IN IF ~NumIsNonintegral(x) THEN x ELSE IF NumIsZero(nearest) /\ x.neg THEN NegZero ELSE nearest
+WasmFloatUnary(n, x) ==
+  CASE n = 2 -> MathCeil(x)
+    [] n = 3 -> MathFloor(x)
+    [] n = 4 -> MathTrunc(x)
+    [] n = 5 -> WasmNearest(x)
+    [] n = 6 -> MathSqrt(x)
+WasmFloatBinary(n, x, y) ==
+  CASE n = 0 -> NumAdd(x, y)
+    [] n = 1 -> NumSubtract(x, y)
+    [] n = 2 -> NumMultiply(x, y)
+    [] n = 3 -> NumDivide(x, y)
+    [] n = 4 -> MathMin2(x, y)
+    [] n = 5 -> MathMax2(x, y)
+WasmFloatRelation(n, x, y) ==
+  WasmBool(CASE n = 0 -> NumEqual(x, y)
+             [] n = 1 -> ~NumEqual(x, y)
+             [] n = 2 -> NumLess(x, y)
+             [] n = 3 -> NumLess(y, x)
+             [] n = 4 -> NumLess(x, y) \/ NumEqual(x, y)
+             [] n = 5 -> NumLess(y, x) \/ NumEqual(x, y))
+WasmAbs32(x) == IF x < 0 THEN x + 2147483647 + 1 ELSE x
+WasmNegate32(x) == IF x < 0 THEN x + 2147483647 + 1 ELSE x - 2147483647 - 1
+WasmAbs64(x) == BNLowBits(x, 63)
+WasmNegate64(x) == IF WasmIsNegative64(x) THEN WasmAbs64(x) ELSE BNAdd(x, WasmTwo63)
+WasmWhole(x) == LET whole == MathTrunc(x) IN BNShift(NumMag(whole), NumExponent(whole))
+WasmFits(x, bits, isSigned) ==
+  IF ~NumIsFinite(x) THEN FALSE
+  ELSE LET whole == WasmWhole(x) IN
+       CASE whole = <<>> -> TRUE
+         [] NumTop(x) >= 64 -> FALSE
+         [] ~isSigned -> ~x.neg /\ BNBitLength(whole) <= bits
+         [] x.neg -> BNCompare(whole, BNPow2(bits - 1)) <= 0
+         [] OTHER -> BNBitLength(whole) < bits
+WasmTruncate(x, bits) ==
+  LET whole == WasmWhole(x) IN IF x.neg /\ whole # <<>> THEN BNSub(BNPow2(bits), whole) ELSE whole
+WasmSaturate(x, bits, isSigned) ==
+  CASE x.k = "nan" -> <<>>
+    [] WasmFits(x, bits, isSigned) -> WasmTruncate(x, bits)
+    [] x.neg -> IF isSigned THEN BNPow2(bits - 1) ELSE <<>>
+    [] OTHER -> BNSub(BNPow2(IF isSigned THEN bits - 1 ELSE bits), <<1>>)
+WasmConvert32(isNegative, size) == WasmBits32(RoundBits(isNegative, size, 0, FALSE, 24, 0 - 126, 127))
+WasmConvert64(isNegative, size) == WasmBits64(NumFromBigNat(isNegative, size, 0))
+WasmSize32(x) == IF x < 0 THEN BNSub(WasmTwo32, WasmNatOf(x)) ELSE BNFromInt(x)
+WasmTrap32(op, x, y) ==
+  CASE y = 0 -> IF op <= 110 THEN N("divide by zero") ELSE N("remainder by zero")
+    [] op = 109 /\ x = WasmLeast /\ y = 0 - 1 -> N("divide result unrepresentable")
+    [] OTHER -> <<>>
+WasmTrap64(op, x, y) ==
+  CASE y = <<>> -> IF op <= 128 THEN N("divide by zero") ELSE N("remainder by zero")
+    [] op = 127 /\ x = WasmTwo63 /\ BNBitLength(BNAdd(y, <<1>>)) = 65 -> N("divide result unrepresentable")
+    [] OTHER -> <<>>
+WasmTrapBinary(op, x, y) ==
+  IF op >= 109 /\ op <= 112 THEN WasmTrap32(op, x, y)
+  ELSE IF op >= 127 /\ op <= 130 THEN WasmTrap64(op, x, y)
+  ELSE <<>>
+WasmTrapUnary(op, x) ==
+  IF ~(op >= 168 /\ op <= 177) \/ op \in {172, 173} THEN <<>>
+  ELSE LET n == op - (IF op < 172 THEN 168 ELSE 174) IN
+       IF WasmFits(IF n < 2 THEN WasmNum32(x) ELSE WasmNum64(x), IF op < 172 THEN 32 ELSE 64, n % 2 = 0) THEN <<>>
+       ELSE N("float unrepresentable in integer range")
+WasmUnaryTypes(op) ==
+  CASE op = 69 \/ (op >= 103 /\ op <= 105) \/ op \in {192, 193} -> <<127, 127>>
+    [] op = 80 \/ op = 167 -> <<126, 127>>
+    [] (op >= 121 /\ op <= 123) \/ (op >= 194 /\ op <= 196) -> <<126, 126>>
+    [] op >= 139 /\ op <= 145 -> <<125, 125>>
+    [] op >= 153 /\ op <= 159 -> <<124, 124>>
+    [] op \in {168, 169, 188} -> <<125, 127>>
+    [] op \in {170, 171} -> <<124, 127>>
+    [] op \in {172, 173} -> <<127, 126>>
+    [] op \in {174, 175} -> <<125, 126>>
+    [] op \in {176, 177, 189} -> <<124, 126>>
+    [] op \in {178, 179, 190} -> <<127, 125>>
+    [] op \in {180, 181} -> <<126, 125>>
+    [] op = 182 -> <<124, 125>>
+    [] op \in {183, 184} -> <<127, 124>>
+    [] op \in {185, 186, 191} -> <<126, 124>>
+    [] op = 187 -> <<125, 124>>
+    [] OTHER -> <<>>
+WasmBinaryTypes(op) ==
+  CASE (op >= 70 /\ op <= 79) \/ (op >= 106 /\ op <= 120) -> <<127, 127>>
+    [] op >= 81 /\ op <= 90 -> <<126, 127>>
+    [] op >= 91 /\ op <= 96 -> <<125, 127>>
+    [] op >= 97 /\ op <= 102 -> <<124, 127>>
+    [] op >= 124 /\ op <= 138 -> <<126, 126>>
+    [] op >= 146 /\ op <= 152 -> <<125, 125>>
+    [] op >= 160 /\ op <= 166 -> <<124, 124>>
+    [] OTHER -> <<>>
+WasmUnary(op, x) ==
+  IF op < 139 THEN
+    CASE op = 69 -> WasmBool(x = 0)
+      [] op = 80 -> WasmBool(x = <<>>)
+      [] op = 103 -> NumToInt(MathClz32(NumFromInt(x)))
+      [] op = 104 -> WasmTrailing32(x)
+      [] op = 105 -> WasmOnes(x)
+      [] op = 121 -> BNFromInt(64 - BNBitLength(x))
+      [] op = 122 -> BNFromInt(WasmTrailing64(x))
+      [] op = 123 -> BNFromInt(WasmOnes64(x))
+  ELSE IF op < 167 THEN
+    CASE op = 139 -> WasmAbs32(x)
+      [] op = 140 -> WasmNegate32(x)
+      [] op <= 145 -> WasmBits32(WasmFloatUnary(op - 139, WasmNum32(x)))
+      [] op = 153 -> WasmAbs64(x)
+      [] op = 154 -> WasmNegate64(x)
+      [] OTHER -> WasmBits64(WasmFloatUnary(op - 153, WasmNum64(x)))
+  ELSE IF op < 178 THEN
+    CASE op = 167 -> WasmIntOf(x)
+      [] op \in {168, 169} -> WasmIntOf(WasmTruncate(WasmNum32(x), 32))
+      [] op \in {170, 171} -> WasmIntOf(WasmTruncate(WasmNum64(x), 32))
+      [] op = 172 -> WasmLong(x)
+      [] op = 173 -> WasmNatOf(x)
+      [] op \in {174, 175} -> WasmTruncate(WasmNum32(x), 64)
+      [] op \in {176, 177} -> WasmTruncate(WasmNum64(x), 64)
+  ELSE CASE op = 178 -> WasmConvert32(x < 0, WasmSize32(x))
+         [] op = 179 -> WasmConvert32(FALSE, WasmNatOf(x))
+         [] op = 180 -> WasmConvert32(WasmIsNegative64(x), WasmSize64(x))
+         [] op = 181 -> WasmConvert32(FALSE, x)
+         [] op = 182 -> WasmBits32(WasmNum64(x))
+         [] op = 183 -> WasmBits64(NumFromInt(x))
+         [] op = 184 -> WasmBits64(WasmUnsigned(x))
+         [] op = 185 -> WasmConvert64(WasmIsNegative64(x), WasmSize64(x))
+         [] op = 186 -> WasmConvert64(FALSE, x)
+         [] op = 187 -> WasmBits64(WasmNum32(x))
+         [] op \in {188, 190, 191} -> x
+         [] op = 189 -> x
+         [] op = 192 -> WasmExtend32(x, 8)
+         [] op = 193 -> WasmExtend32(x, 16)
+         [] op = 194 -> WasmExtend64(x, 8)
+         [] op = 195 -> WasmExtend64(x, 16)
+         [] op = 196 -> WasmExtend64(x, 32)
+WasmRelation32(n, x, y) ==
+  CASE n = 0 -> x = y
+    [] n = 1 -> x # y
+    [] n = 2 -> x < y
+    [] n = 3 -> WasmLess32(x, y)
+    [] n = 4 -> x > y
+    [] n = 5 -> WasmLess32(y, x)
+    [] n = 6 -> x <= y
+    [] n = 7 -> ~WasmLess32(y, x)
+    [] n = 8 -> x >= y
+    [] n = 9 -> ~WasmLess32(x, y)
+WasmRelation64(n, x, y) ==
+  CASE n = 0 -> x = y
+    [] n = 1 -> x # y
+    [] n = 2 -> WasmLess64(x, y)
+    [] n = 3 -> BNCompare(x, y) < 0
+    [] n = 4 -> WasmLess64(y, x)
+    [] n = 5 -> BNCompare(x, y) > 0
+    [] n = 6 -> ~WasmLess64(y, x)
+    [] n = 7 -> BNCompare(x, y) <= 0
+    [] n = 8 -> ~WasmLess64(x, y)
+    [] n = 9 -> BNCompare(x, y) >= 0
+WasmInteger32(n, x, y) ==
+  CASE n = 0 -> WasmAdd32(x, y)
+    [] n = 1 -> WasmSub32(x, y)
+    [] n = 2 -> WasmMul32(x, y)
+    [] n = 3 -> WasmDivide32(x, y)
+    [] n = 4 -> WasmDivideU32(x, y)
+    [] n = 5 -> WasmRemainder32(x, y)
+    [] n = 6 -> WasmRemainderU32(x, y)
+    [] n = 7 -> WasmBitwise32("and", x, y)
+    [] n = 8 -> WasmBitwise32("or", x, y)
+    [] n = 9 -> WasmBitwise32("xor", x, y)
+    [] n = 10 -> WasmShiftLeft32(x, y)
+    [] n = 11 -> WasmShiftRight32(x, y)
+    [] n = 12 -> WasmShiftRightU32(x, y)
+    [] n = 13 -> WasmRotateLeft32(x, y)
+    [] n = 14 -> WasmRotateLeft32(x, 32 - (y % 32))
+WasmInteger64(n, x, y) ==
+  CASE n = 0 -> WasmAdd64(x, y)
+    [] n = 1 -> WasmSub64(x, y)
+    [] n = 2 -> WasmMul64(x, y)
+    [] n = 3 -> WasmDivide64(x, y)
+    [] n = 4 -> BNDivMod(x, y)[1]
+    [] n = 5 -> WasmRemainder64(x, y)
+    [] n = 6 -> BNDivMod(x, y)[2]
+    [] n = 7 -> WasmBitwise64("and", x, y)
+    [] n = 8 -> WasmBitwise64("or", x, y)
+    [] n = 9 -> WasmBitwise64("xor", x, y)
+    [] n = 10 -> WasmShiftLeft64(x, WasmCount64(y))
+    [] n = 11 -> WasmShiftRight64(x, WasmCount64(y))
+    [] n = 12 -> BNShiftRight(x, WasmCount64(y))
+    [] n = 13 -> WasmRotateLeft64(x, WasmCount64(y))
+    [] n = 14 -> WasmRotateLeft64(x, (64 - WasmCount64(y)) % 64)
+WasmBinary(op, x, y) ==
+  IF op < 103 THEN
+    IF op < 80 THEN WasmBool(WasmRelation32(op - 70, x, y))
+    ELSE IF op < 91 THEN WasmBool(WasmRelation64(op - 81, x, y))
+    ELSE IF op < 97 THEN WasmFloatRelation(op - 91, WasmNum32(x), WasmNum32(y))
+    ELSE WasmFloatRelation(op - 97, WasmNum64(x), WasmNum64(y))
+  ELSE IF op < 121 THEN WasmInteger32(op - 106, x, y)
+  ELSE IF op < 139 THEN WasmInteger64(op - 124, x, y)
+  ELSE IF op = 152 THEN IF (x < 0) = (y < 0) THEN x ELSE WasmNegate32(x)
+  ELSE IF op = 166 THEN IF WasmIsNegative64(x) = WasmIsNegative64(y) THEN x ELSE WasmNegate64(x)
+  ELSE IF op < 153 THEN WasmBits32(WasmFloatBinary(op - 146, WasmNum32(x), WasmNum32(y)))
+  ELSE WasmBits64(WasmFloatBinary(op - 160, WasmNum64(x), WasmNum64(y)))
+WasmSaturated(n, x) ==
+  LET number == IF n % 4 < 2 THEN WasmNum32(x) ELSE WasmNum64(x)
+      whole == WasmSaturate(number, IF n < 4 THEN 32 ELSE 64, n % 2 = 0)
+  IN IF n < 4 THEN WasmIntOf(whole) ELSE whole
+WasmFused(x, y, z, isWide) ==
+  LET lone == NumMultiply(x, y)
+      neg == x.neg # y.neg
+      from == NumExponent(x) + NumExponent(y)
+      e == IF NumIsZero(z) \/ from < NumExponent(z) THEN from ELSE NumExponent(z)
+      product == BNShiftLeft(BNMul(NumMag(x), NumMag(y)), from - e)
+      added == IF NumIsZero(z) THEN <<>> ELSE BNShiftLeft(NumMag(z), NumExponent(z) - e)
+      order == BNCompare(product, added)
+      Round(isNegative, m) == IF isWide THEN RoundDouble(isNegative, m, e, FALSE) ELSE RoundBits(isNegative, m, e, FALSE, 24, 0 - 126, 127)
+  IN IF {x.k, y.k} \cap {"nan", "inf"} # {} \/ NumIsZero(x) \/ NumIsZero(y) THEN NumAdd(lone, z)
+     ELSE IF z.k \in {"nan", "inf"} THEN z
+     ELSE IF neg = z.neg THEN Round(neg, BNAdd(product, added))
+     ELSE IF order = 0 THEN PosZero
+     ELSE IF order > 0 THEN Round(neg, BNSub(product, added)) ELSE Round(z.neg, BNSub(added, product))
+WasmRefTo(kind, address) == [k |-> kind, a |-> address]
+WasmStoreOf(s) == LET store == WebState(s).wasm IN IF store = Empty THEN WasmStoreStart ELSE store
+WasmKeep(s, store) == SetWebState(s, [wasm |-> store])
+WasmMachine(s) ==
+  [s |-> s, w |-> WasmStoreOf(s), code |-> WasmRoot, here |-> WasmNowhere, pc |-> 0, locals |-> <<>>, stack |-> <<>>, frame |-> Empty, depth |-> 0, blocks |-> <<>>, state |-> "run", out |-> <<>>]
+WasmBlockAt(s, store, address) == BufferBlock(s, HeapGet(store.memories, address).buffer)
+WasmLoad(m, address) == IF address \in DOMAIN m.blocks THEN m ELSE [m EXCEPT !.blocks = (address :> WasmBlockAt(m.s, m.w, address)) @@ @]
+WasmLoadAll(m, addresses) == IF addresses = <<>> THEN m ELSE WasmLoadAll(WasmLoad(m, Head(addresses)), Tail(addresses))
+WasmPutBack(s, store, blocks, left) ==
+  IF left = {} THEN s
+  ELSE LET address == CHOOSE x \in left : TRUE IN WasmPutBack(SetBufferBlock(s, HeapGet(store.memories, address).buffer, blocks[address]), store, blocks, left \ {address})
+WasmFlush(m) == WasmKeep(WasmBind(WasmPutBack(m.s, m.w, m.blocks, DOMAIN m.blocks), m.w), m.w)
+WasmReload(m, s) == LET store == WasmStoreOf(s) IN [m EXCEPT !.s = s, !.w = store, !.blocks = [address \in DOMAIN @ |-> WasmBlockAt(s, store, address)] @@ <<>>]
+WasmTrap(m, text) == [m EXCEPT !.state = "trap", !.out = text]
+WasmPushFrame(m, code, here, locals) ==
+  LET frame == [code |-> m.code, here |-> m.here, pc |-> m.pc, locals |-> m.locals, stack |-> m.stack, frame |-> m.frame]
+  IN IF m.depth >= WasmMostDepth THEN [m EXCEPT !.state = "deep"]
+     ELSE [WasmLoadAll(m, here.memories) EXCEPT !.code = code, !.here = here, !.pc = 1, !.locals = locals, !.stack = <<>>, !.frame = frame, !.depth = @ + 1]
+WasmPopFrame(m) ==
+  LET frame == m.frame IN
+  [m EXCEPT !.code = frame.code, !.here = frame.here, !.pc = frame.pc, !.locals = frame.locals, !.stack = frame.stack, !.frame = frame.frame, !.depth = @ - 1]
+WasmLast(stack, count) == SubSeq(stack, Len(stack) - count + 1, Len(stack))
+WasmLess(stack, count) == SubSeq(stack, 1, Len(stack) - count)
+WasmNext(m, taken, given) == [m EXCEPT !.stack = WasmLess(@, taken) \o given, !.pc = @ + 1]
+WasmGive(m, taken, value) == [m EXCEPT !.stack = Append(WasmLess(@, taken), value), !.pc = @ + 1]
+WasmReturn(m, results) == LET back == WasmPopFrame(m) IN [back EXCEPT !.stack = @ \o results, !.pc = @ + 1]
+WasmJump(m, target, stack) ==
+  [m EXCEPT !.pc = m.code.labels[target[1]],
+            !.stack = IF target[2] + target[3] = Len(stack) THEN stack ELSE SubSeq(stack, 1, target[3]) \o WasmLast(stack, target[2])]
+WasmClause(clauses, i, tag, tags) ==
+  IF i > Len(clauses) THEN <<>>
+  ELSE IF clauses[i][1] >= 2 THEN clauses[i]
+  ELSE IF tags[clauses[i][2]] = tag THEN clauses[i]
+  ELSE WasmClause(clauses, i + 1, tag, tags)
+WasmHandler(handlers, i, pc, tag, tags) ==
+  IF i > Len(handlers) THEN <<>>
+  ELSE IF pc < handlers[i][1] \/ pc > handlers[i][2] THEN WasmHandler(handlers, i + 1, pc, tag, tags)
+  ELSE LET clause == WasmClause(handlers[i][3], 1, tag, tags) IN IF clause # <<>> THEN clause ELSE WasmHandler(handlers, i + 1, pc, tag, tags)
+WasmRaise(m, address) ==
+  LET exception == HeapGet(m.w.exceptions, address)
+      clause == WasmHandler(m.code.handlers, 1, m.pc, exception.tag, m.here.tags)
+      values == (IF clause[1] < 2 THEN exception.values ELSE <<>>) \o (IF clause[1] % 2 = 1 THEN <<WasmRefTo("exn", address)>> ELSE <<>>)
+  IN IF clause # <<>> THEN WasmJump(m, clause[3], m.stack \o values)
+     ELSE IF m.frame = Empty THEN [m EXCEPT !.state = "throw", !.out = address]
+     ELSE WasmRaise(WasmPopFrame(m), address)
+WasmAddException(store, tag, values) == [store EXCEPT !.exceptions = HeapAppend(@, [tag |-> tag, values |-> values])]
+WasmCall(m, address, args, isTail) ==
+  LET function == HeapGet(m.w.funcs, address)
+      from == IF isTail THEN WasmPopFrame(m) ELSE m
+      here == HeapGet(m.w.instances, function.instance)
+      done == WasmRunHost(WasmFlush(from), function, args)
+      back == WasmReload(from, done.s)
+      thrown == WasmThrown(done.s, done.c)
+  IN CASE function.kind = "wasm" -> WasmPushFrame(from, function.code, here, args \o function.code.locals)
+       [] ~IsAbrupt(done) -> [back EXCEPT !.stack = @ \o Val(done), !.pc = @ + 1]
+       [] IsExiting(done.s) -> [back EXCEPT !.state = "stop", !.out = done]
+       [] function.kind = "builtin" -> WasmTrap(back, WasmBuiltinTrap(function.name, args))
+       [] OTHER -> WasmRaise(WasmReload(from, thrown.s), thrown.v)
+WasmInvoke(m, address, args) == WasmRun(WasmCall([m EXCEPT !.pc = 0, !.stack = <<>>, !.state = "run"], address, args, FALSE))
+WasmEvaluate(m, here, code) == WasmRun(WasmPushFrame([m EXCEPT !.pc = 0, !.stack = <<>>, !.state = "run"], code, here, <<>>))
+WasmIndexOf(value, is64) == IF ~is64 THEN (IF value < 0 THEN 0 - 1 ELSE value) ELSE IF BNFits(value) THEN BNToInt(value) ELSE 0 - 1
+WasmSizeAs(size, is64) == IF is64 THEN BNFromInt(size) ELSE size
+WasmIsWithin(at, count, size) == at >= 0 /\ count >= 0 /\ at <= size /\ count <= size - at
+WasmPlace(value, is64, offset, width, size) ==
+  LET at == WasmIndexOf(value, is64) IN IF at < 0 \/ offset < 0 \/ offset > size - width THEN 0 - 1 ELSE IF at > size - width - offset THEN 0 - 1 ELSE at + offset
+WasmWidth(type) == CASE type = 120 -> 1 [] type = 119 -> 2 [] type \in {125, 127} -> 4 [] type \in {124, 126} -> 8 [] type = 123 -> 16
+WasmLittle(octets) == CASE Len(octets) = 1 -> octets[1] [] Len(octets) = 2 -> octets[1] + 256 * octets[2] [] OTHER -> WasmWord(octets[3] + 256 * octets[4], octets[1] + 256 * octets[2])
+WasmOctets(x, count) ==
+  LET low == x % 65536
+      high == (x \div 65536) % 65536
+  IN CASE count = 1 -> <<x % 256>> [] count = 2 -> <<low % 256, low \div 256>> [] OTHER -> <<low % 256, low \div 256, high % 256, high \div 256>>
+WasmFromOctets(type, octets) == IF type = 123 THEN octets ELSE IF type \in {124, 126} THEN BytesBigNat(octets) ELSE WasmLittle(octets)
+WasmToOctets(type, value) == IF type = 123 THEN value ELSE IF type \in {124, 126} THEN BigNatBytes(value, 8) \o <<>> ELSE WasmOctets(value, WasmWidth(type))
+WasmLoaded(op, octets) ==
+  CASE op \in {40, 42} -> WasmLittle(octets)
+    [] op \in {41, 43} -> BytesBigNat(octets)
+    [] op \in {44, 46} -> WasmExtend32(WasmLittle(octets), 8 * Len(octets))
+    [] op \in {45, 47} -> WasmLittle(octets)
+    [] op \in {48, 50} -> WasmLong(WasmExtend32(WasmLittle(octets), 8 * Len(octets)))
+    [] op = 52 -> WasmLong(WasmLittle(octets))
+    [] op \in {49, 51, 53} -> WasmNatOf(WasmLittle(octets))
+WasmStored(op, value) ==
+  CASE op \in {54, 56} -> WasmOctets(value, 4)
+    [] op \in {55, 57} -> BigNatBytes(value, 8) \o <<>>
+    [] op \in {58, 59} -> WasmOctets(value, op - 57)
+    [] OTHER -> WasmOctets(WasmIntOf(value), CASE op = 60 -> 1 [] op = 61 -> 2 [] op = 62 -> 4)
+WasmStepAccess(m, code, op) ==
+  LET address == m.here.memories[code[2]]
+      is64 == HeapGet(m.w.memories, address).type.is64
+      block == m.blocks[address]
+      width == WasmLoadWidths[op - 39]
+      taken == IF op < 54 THEN 1 ELSE 2
+      at == WasmPlace(m.stack[Len(m.stack) - taken + 1], is64, code[3], width, block.size)
+  IN IF at < 0 THEN WasmTrap(m, WasmOutside)
+     ELSE IF op < 54 THEN WasmGive(m, 1, WasmLoaded(op, BlockBytes(block, at, width)))
+     ELSE [m EXCEPT !.blocks[address] = BlockStore(@, at, WasmStored(op, m.stack[Len(m.stack)])), !.stack = WasmLess(@, 2), !.pc = @ + 1]
+WasmBuffer(s, address, block, max) ==
+  Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer", [data |-> block, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> max, memory |-> address]))
+WasmGrow(m, address, delta) ==
+  LET row == HeapGet(m.w.memories, address)
+      block == m.blocks[address]
+      pages == block.size \div 65536
+      most == IF row.type.max = Empty THEN WasmHostPages ELSE IF BNCompare(row.type.max, BNFromInt(WasmHostPages)) < 0 THEN BNToInt(row.type.max) ELSE WasmHostPages
+      grown == IF delta = 0 THEN block ELSE [size |-> block.size + 65536 * delta, pages |-> block.pages \o ZeroBlock(65536 * delta).pages]
+      isFixed == O(m.s, row.buffer).slots.max = Empty
+      made == WasmBuffer(DetachArrayBuffer(m.s, row.buffer), address, grown, Empty)
+      type == [row.type EXCEPT !.min = BNFromInt(pages + delta)]
+  IN IF delta < 0 \/ delta > most - pages THEN [m |-> m, isGrown |-> FALSE]
+     ELSE [m |-> [m EXCEPT !.s = IF isFixed THEN made.s ELSE @, !.blocks[address] = grown,
+                           !.w.memories = HeapSet(@, address, [row EXCEPT !.type = type, !.buffer = IF isFixed THEN made.v ELSE @])],
+           isGrown |-> TRUE]
+WasmFilled(value, size) ==
+  LET rest == size % BlockPageSize
+      pages == Repeat(Repeat(value, BlockPageSize), size \div BlockPageSize)
+  IN [size |-> size, pages |-> IF rest = 0 THEN pages \o <<>> ELSE Append(pages, Repeat(value, rest))]
+WasmGrowTable(store, address, delta, value) ==
+  LET row == HeapGet(store.tables, address)
+      size == row.block.size
+      most == IF row.type.max = Empty THEN WasmMostRows ELSE IF BNCompare(row.type.max, BNFromInt(WasmMostRows)) < 0 THEN BNToInt(row.type.max) ELSE WasmMostRows
+      grown == BlockCopy(WasmFilled(value, size + delta), 0, row.block, 0, size)
+  IN IF delta < 0 \/ delta > most - size THEN Empty
+     ELSE [store EXCEPT !.tables = HeapSet(@, address, [row EXCEPT !.type.min = BNFromInt(size + delta), !.block = grown])]
+WasmStepMemory(m, code, op) ==
+  LET address == m.here.memories[code[2]]
+      is64 == HeapGet(m.w.memories, address).type.is64
+      pages == m.blocks[address].size \div 65536
+      grown == WasmGrow(m, address, WasmIndexOf(m.stack[Len(m.stack)], is64))
+      failed == IF is64 THEN BNSub(WasmTwo64, <<1>>) ELSE 0 - 1
+  IN IF op = 63 THEN WasmGive(m, 0, WasmSizeAs(pages, is64)) ELSE WasmGive(grown.m, 1, IF grown.isGrown THEN WasmSizeAs(pages, is64) ELSE failed)
+WasmStepTable(m, code, op) ==
+  LET address == m.here.tables[code[2]]
+      row == HeapGet(m.w.tables, address)
+      size == Len(m.stack)
+      at == WasmIndexOf(m.stack[IF op = 37 THEN size ELSE size - 1], row.type.is64)
+  IN IF at < 0 \/ at >= row.block.size THEN WasmTrap(m, WasmTableOutside)
+     ELSE IF op = 37 THEN WasmGive(m, 1, BlockBytes(row.block, at, 1)[1])
+     ELSE [m EXCEPT !.w.tables = HeapSet(@, address, [row EXCEPT !.block = BlockStore(@, at, <<m.stack[size]>>)]), !.stack = WasmLess(@, 2), !.pc = @ + 1]
+WasmStepBulk(m, code, n) ==
+  LET size == Len(m.stack)
+      isTable == n >= 12
+      place == IF n \in {8, 12} THEN code[3] ELSE code[2]
+      address == IF isTable THEN m.here.tables[place] ELSE m.here.memories[place]
+      row == HeapGet(IF isTable THEN m.w.tables ELSE m.w.memories, address)
+      block == IF isTable THEN row.block ELSE m.blocks[address]
+      from == IF isTable THEN m.here.tables[code[3]] ELSE m.here.memories[code[3]]
+      fromRow == HeapGet(IF isTable THEN m.w.tables ELSE m.w.memories, from)
+      source == IF isTable THEN fromRow.block ELSE m.blocks[from]
+      to == WasmIndexOf(m.stack[size - 2], row.type.is64)
+      Put(made) == IF isTable THEN [m EXCEPT !.w.tables = HeapSet(@, address, [row EXCEPT !.block = made]), !.stack = WasmLess(@, 3), !.pc = @ + 1]
+                   ELSE [m EXCEPT !.blocks[address] = made, !.stack = WasmLess(@, 3), !.pc = @ + 1]
+      outside == IF isTable THEN WasmTableOutside ELSE WasmOutside
+      part == IF isTable THEN m.here.elements[code[2]] ELSE m.here.datas[code[2]]
+      items == HeapGet(IF isTable THEN m.w.elements ELSE m.w.datas, part)
+      at == WasmIndexOf(m.stack[size - 1], FALSE)
+      count == WasmIndexOf(m.stack[size], FALSE)
+      copyFrom == WasmIndexOf(m.stack[size - 1], fromRow.type.is64)
+      copyCount == WasmIndexOf(m.stack[size], row.type.is64 /\ fromRow.type.is64)
+      fillCount == WasmIndexOf(m.stack[size], row.type.is64)
+      grown == WasmGrowTable(m.w, address, fillCount, m.stack[size - 1])
+      value == IF isTable THEN m.stack[size - 1] ELSE m.stack[size - 1] % 256
+  IN CASE n \in {8, 12} ->
+            IF ~WasmIsWithin(at, count, Len(items)) THEN WasmTrap(m, IF isTable THEN N("element segment out of bounds") ELSE outside)
+            ELSE IF ~WasmIsWithin(to, count, block.size) THEN WasmTrap(m, outside)
+            ELSE Put(BlockStore(block, to, SubSeq(items, at + 1, at + count)))
+       [] n = 9 -> [m EXCEPT !.w.datas = HeapSet(@, m.here.datas[code[2]], <<>>), !.pc = @ + 1]
+       [] n = 13 -> [m EXCEPT !.w.elements = HeapSet(@, m.here.elements[code[2]], <<>>), !.pc = @ + 1]
+       [] n \in {10, 14} ->
+            IF ~WasmIsWithin(to, copyCount, block.size) \/ ~WasmIsWithin(copyFrom, copyCount, source.size) THEN WasmTrap(m, outside)
+            ELSE Put(BlockCopy(block, to, source, copyFrom, copyCount))
+       [] n \in {11, 17} -> IF ~WasmIsWithin(to, fillCount, block.size) THEN WasmTrap(m, outside) ELSE Put(BlockCopy(block, to, WasmFilled(value, fillCount), 0, fillCount))
+       [] n = 15 -> WasmGive(IF grown = Empty THEN m ELSE [m EXCEPT !.w = grown], 2, IF grown # Empty THEN WasmSizeAs(block.size, row.type.is64) ELSE IF row.type.is64 THEN BNSub(WasmTwo64, <<1>>) ELSE 0 - 1)
+       [] n = 16 -> WasmGive(m, 0, WasmSizeAs(block.size, row.type.is64))
+WasmPacked(type, value) == IF type = 120 THEN value % 256 ELSE IF type = 119 THEN value % 65536 ELSE value
+WasmUnpackedAs(type, value, isSigned) == IF isSigned THEN WasmExtend32(value, IF type = 120 THEN 8 ELSE 16) ELSE value
+WasmBlockOf(list) == BlockStore(ZeroBlock(Len(list)), 0, list)
+WasmMakeArray(m, taken, type, block) ==
+  [m EXCEPT !.w.arrays = HeapAppend(@, [type |-> type, block |-> block]), !.stack = Append(WasmLess(@, taken), WasmRefTo("array", m.w.arrays.size + 1)), !.pc = @ + 1]
+WasmMakeStruct(m, taken, type, fields) ==
+  [m EXCEPT !.w.structs = HeapAppend(@, [type |-> type, fields |-> fields]), !.stack = Append(WasmLess(@, taken), WasmRefTo("struct", m.w.structs.size + 1)), !.pc = @ + 1]
+WasmMostItemsOf(type) == IF type >= 256 THEN 33554432 ELSE 134217728 \div WasmWidth(type)
+WasmDataItems(octets, from, count, type) ==
+  LET width == WasmWidth(type) IN
+  IF width = 1 THEN SubSeq(octets, from + 1, from + count)
+  ELSE [i \in 1..count |-> WasmFromOctets(type, SubSeq(octets, from + width * (i - 1) + 1, from + width * i))] \o <<>>
+WasmIsOf(store, value, type) ==
+  LET heap == WasmHeap(type)
+      actual == CASE value.k = "func" -> 128 + HeapGet(store.funcs, value.a).type
+                  [] value.k = "struct" -> 128 + HeapGet(store.structs, value.a).type
+                  [] value.k = "array" -> 128 + HeapGet(store.arrays, value.a).type
+                  [] value.k = "i31" -> 108
+                  [] value.k = "exn" -> 105
+                  [] value.k = "extern" -> 111
+                  [] value.k = "host" -> IF heap \in {111, 114} THEN 111 ELSE 110
+  IN IF value.k = "null" THEN WasmIsNullable(type) ELSE WasmHeapSub(store.types, actual, heap)
+WasmIsNothing(value) == value.k = "null"
+WasmNullTrap(m) == WasmTrap(m, N("dereferencing a null pointer"))
+WasmStepMake(m, code, n) ==
+  LET size == Len(m.stack)
+      type == code[2]
+      row == m.w.types.rows[type]
+      fields == row.fields
+      top == m.stack[size]
+      count == WasmIndexOf(top, FALSE)
+      item == IF row.kind = "array" THEN fields[1][1] ELSE 0
+      isTooLarge == count < 0 \/ count > WasmMostItemsOf(item)
+      tooLarge == WasmTrap(m, N("requested new array is too large"))
+      from == WasmIndexOf(m.stack[size - 1], FALSE)
+      octets == HeapGet(m.w.datas, m.here.datas[code[3]])
+      items == HeapGet(m.w.elements, m.here.elements[code[3]])
+      given == WasmLast(m.stack, code[3])
+  IN CASE n = 0 -> WasmMakeStruct(m, code[3], type, [i \in 1..code[3] |-> WasmPacked(fields[i][1], given[i])] \o <<>>)
+       [] n = 1 -> WasmMakeStruct(m, 0, type, [i \in DOMAIN fields |-> WasmDefault(WasmUnpacked(fields[i][1]))] \o <<>>)
+       [] n = 6 -> IF isTooLarge THEN tooLarge ELSE WasmMakeArray(m, 2, type, WasmFilled(WasmPacked(item, m.stack[size - 1]), count))
+       [] n = 7 -> IF isTooLarge THEN tooLarge ELSE WasmMakeArray(m, 1, type, WasmFilled(code[3], count))
+       [] n = 8 -> WasmMakeArray(m, code[3], type, WasmBlockOf([i \in 1..code[3] |-> WasmPacked(item, given[i])] \o <<>>))
+       [] n = 9 ->
+            IF isTooLarge THEN tooLarge
+            ELSE IF ~WasmIsWithin(from, count * WasmWidth(item), Len(octets)) THEN WasmTrap(m, N("data segment out of bounds"))
+            ELSE WasmMakeArray(m, 2, type, WasmBlockOf(WasmDataItems(octets, from, count, item)))
+       [] n = 10 ->
+            IF isTooLarge THEN tooLarge
+            ELSE IF ~WasmIsWithin(from, count, Len(items)) THEN WasmTrap(m, N("element segment out of bounds"))
+            ELSE WasmMakeArray(m, 2, type, WasmBlockOf(SubSeq(items, from + 1, from + count)))
+WasmStepField(m, code, n) ==
+  LET size == Len(m.stack)
+      ref == m.stack[IF n = 5 THEN size - 1 ELSE size]
+      row == HeapGet(m.w.structs, ref.a)
+      type == code[3]
+  IN CASE WasmIsNothing(ref) -> WasmNullTrap(m)
+       [] n = 5 -> [m EXCEPT !.w.structs = HeapSet(@, ref.a, [row EXCEPT !.fields[code[2]] = WasmPacked(type, m.stack[size])]), !.stack = WasmLess(@, 2), !.pc = @ + 1]
+       [] OTHER -> WasmGive(m, 1, WasmUnpackedAs(type, row.fields[code[2]], n = 3))
+WasmStepArray(m, code, n) ==
+  LET size == Len(m.stack)
+      taken == CASE n = 15 -> 1 [] n \in {11, 12, 13} -> 2 [] n = 14 -> 3 [] n = 17 -> 5 [] OTHER -> 4
+      ref == m.stack[size - taken + 1]
+      row == HeapGet(m.w.arrays, ref.a)
+      block == row.block
+      at == WasmIndexOf(m.stack[size - taken + 2], FALSE)
+      other == m.stack[size - 2]
+      source == HeapGet(m.w.arrays, other.a).block
+      from == WasmIndexOf(m.stack[size - 1], FALSE)
+      count == WasmIndexOf(m.stack[size], FALSE)
+      octets == HeapGet(m.w.datas, m.here.datas[code[2]])
+      items == HeapGet(m.w.elements, m.here.elements[code[2]])
+      Put(made) == [m EXCEPT !.w.arrays = HeapSet(@, ref.a, [row EXCEPT !.block = made]), !.stack = WasmLess(@, taken), !.pc = @ + 1]
+      isInside == WasmIsWithin(at, count, block.size)
+      outside == WasmTrap(m, WasmArrayOutside)
+  IN CASE WasmIsNothing(ref) -> WasmNullTrap(m)
+       [] n = 15 -> WasmGive(m, 1, block.size)
+       [] n \in {11, 12, 13} -> IF at < 0 \/ at >= block.size THEN outside ELSE WasmGive(m, 2, WasmUnpackedAs(code[2], BlockBytes(block, at, 1)[1], n = 12))
+       [] n = 14 -> IF at < 0 \/ at >= block.size THEN outside ELSE Put(BlockStore(block, at, <<WasmPacked(code[2], m.stack[size])>>))
+       [] n = 16 -> IF ~isInside THEN outside ELSE Put(BlockCopy(block, at, WasmFilled(WasmPacked(code[2], m.stack[size - 1]), count), 0, count))
+       [] n = 17 -> IF WasmIsNothing(other) THEN WasmNullTrap(m) ELSE IF ~isInside \/ ~WasmIsWithin(from, count, source.size) THEN outside ELSE Put(BlockCopy(block, at, source, from, count))
+       [] n = 18 -> IF ~isInside THEN outside ELSE IF ~WasmIsWithin(from, count * WasmWidth(code[3]), Len(octets)) THEN WasmTrap(m, WasmOutside) ELSE Put(BlockStore(block, at, WasmDataItems(octets, from, count, code[3])))
+       [] n = 19 -> IF ~isInside THEN outside ELSE IF ~WasmIsWithin(from, count, Len(items)) THEN WasmTrap(m, WasmTableOutside) ELSE Put(BlockStore(block, at, SubSeq(items, from + 1, from + count)))
+WasmStepCast(m, code, n) ==
+  LET top == m.stack[Len(m.stack)]
+      isOf == WasmIsOf(m.w, top, IF n >= 24 THEN code[3] ELSE code[2])
+  IN CASE n = 20 -> WasmGive(m, 1, WasmBool(isOf))
+       [] n = 22 -> IF isOf THEN [m EXCEPT !.pc = @ + 1] ELSE WasmTrap(m, N("illegal cast"))
+       [] n \in {24, 25} -> IF isOf = (n = 24) THEN WasmJump(m, code[2], m.stack) ELSE [m EXCEPT !.pc = @ + 1]
+       [] n = 26 -> IF top.k = "extern" THEN WasmGive(m, 1, top.a) ELSE [m EXCEPT !.pc = @ + 1]
+       [] n = 27 -> IF top.k \in {"null", "host"} THEN [m EXCEPT !.pc = @ + 1] ELSE WasmGive(m, 1, WasmRefTo("extern", top))
+       [] n = 28 -> WasmGive(m, 1, WasmRefTo("i31", WasmExtend32(top, 31)))
+       [] n \in {29, 30} -> IF WasmIsNothing(top) THEN WasmNullTrap(m) ELSE WasmGive(m, 1, IF n = 29 \/ top.a >= 0 THEN top.a ELSE top.a + 2147483647 + 1)
+WasmStepObject(m, code, n) ==
+  CASE n \in {0, 1, 6, 7, 8, 9, 10} -> WasmStepMake(m, code, n)
+    [] n \in 2..5 -> WasmStepField(m, code, n)
+    [] n \in 11..19 -> WasmStepArray(m, code, n)
+    [] OTHER -> WasmStepCast(m, code, n)
+WasmStepCall(m, code, op) ==
+  LET size == Len(m.stack)
+      row == HeapGet(m.w.tables, m.here.tables[code[3]])
+      at == WasmIndexOf(m.stack[size], code[4])
+      isDirect == op \in {16, 18}
+      isTail == op \in {18, 19, 21}
+      isIndirect == op \in {17, 19}
+      ref == IF isIndirect THEN BlockBytes(row.block, at, 1)[1] ELSE m.stack[size]
+      address == IF isDirect THEN m.here.funcs[code[2]] ELSE ref.a
+      function == HeapGet(m.w.funcs, address)
+      left == IF isDirect THEN m.stack ELSE WasmLess(m.stack, 1)
+      count == Len(m.w.types.rows[function.type].params)
+      Run == WasmCall([m EXCEPT !.stack = WasmLess(left, count)], address, WasmLast(left, count), isTail)
+  IN IF isDirect THEN Run
+     ELSE IF isIndirect THEN
+       IF at < 0 \/ at >= row.block.size THEN WasmTrap(m, WasmTableOutside)
+       ELSE IF ref.k = "null" THEN WasmTrap(m, N("null function or function signature mismatch"))
+       ELSE IF ~WasmHeapSub(m.w.types, 128 + function.type, 128 + code[2]) THEN WasmTrap(m, N("null function or function signature mismatch"))
+       ELSE Run
+     ELSE IF ref.k = "null" THEN WasmNullTrap(m) ELSE Run
+WasmStepControl(m, code, op) ==
+  LET size == Len(m.stack)
+      top == m.stack[size]
+      rest == WasmLess(m.stack, 1)
+      targets == code[2]
+      choice == IF top < 0 \/ top >= Len(targets) THEN Len(targets) ELSE top + 1
+      raised == [m EXCEPT !.w = WasmAddException(@, m.here.tags[code[2]], WasmLast(m.stack, code[3]))]
+  IN CASE op = 0 -> WasmTrap(m, N("unreachable"))
+       [] op = 4 -> [m EXCEPT !.stack = rest, !.pc = IF top = 0 THEN m.code.labels[code[2]] ELSE @ + 1]
+       [] op = 5 -> [m EXCEPT !.pc = m.code.labels[code[2]]]
+       [] op = 8 -> WasmRaise(raised, raised.w.exceptions.size)
+       [] op = 10 -> IF WasmIsNothing(top) THEN WasmTrap(m, N("rethrowing null value")) ELSE WasmRaise(m, top.a)
+       [] op = 12 -> WasmJump(m, code[2], m.stack)
+       [] op = 13 -> IF top = 0 THEN [m EXCEPT !.stack = rest, !.pc = @ + 1] ELSE WasmJump(m, code[2], rest)
+       [] op = 14 -> WasmJump(m, targets[choice], rest)
+       [] op = 15 -> WasmReturn(m, WasmLast(m.stack, m.code.results))
+       [] op \in 16..21 -> WasmStepCall(m, code, op)
+       [] op = 26 -> [m EXCEPT !.stack = rest, !.pc = @ + 1]
+       [] op = 27 -> WasmGive(m, 3, m.stack[IF top = 0 THEN size - 1 ELSE size - 2])
+WasmStepReference(m, code, op) ==
+  LET size == Len(m.stack)
+      top == m.stack[size]
+      isNull == WasmIsNothing(top)
+      rest == WasmLess(m.stack, 1)
+  IN CASE op = 209 -> WasmGive(m, 1, WasmBool(isNull))
+       [] op = 210 -> WasmGive(m, 0, WasmRefTo("func", m.here.funcs[code[2]]))
+       [] op = 211 -> WasmGive(m, 2, WasmBool(top = m.stack[size - 1]))
+       [] op = 212 -> IF isNull THEN WasmNullTrap(m) ELSE [m EXCEPT !.pc = @ + 1]
+       [] op = 213 -> IF isNull THEN WasmJump(m, code[2], rest) ELSE [m EXCEPT !.pc = @ + 1]
+       [] op = 214 -> IF isNull THEN [m EXCEPT !.stack = rest, !.pc = @ + 1] ELSE WasmJump(m, code[2], m.stack)
+WasmStepVariable(m, code, op) ==
+  LET top == m.stack[Len(m.stack)]
+      address == m.here.globals[code[2]]
+  IN CASE op = 32 -> [m EXCEPT !.stack = Append(@, m.locals[code[2]]), !.pc = @ + 1]
+       [] op = 33 -> [m EXCEPT !.locals[code[2]] = top, !.stack = WasmLess(@, 1), !.pc = @ + 1]
+       [] op = 34 -> [m EXCEPT !.locals[code[2]] = top, !.pc = @ + 1]
+       [] op = 35 -> WasmGive(m, 0, HeapGet(m.w.globals, address).value)
+       [] op = 36 -> [m EXCEPT !.w.globals = HeapSet(@, address, [HeapGet(@, address) EXCEPT !.value = top]), !.stack = WasmLess(@, 1), !.pc = @ + 1]
+WasmStepNumber(m, op) ==
+  LET size == Len(m.stack)
+      top == m.stack[size]
+      isBinary == WasmBinaryTable[op] # <<>>
+      trap == IF isBinary THEN WasmTrapBinary(op, m.stack[size - 1], top) ELSE WasmTrapUnary(op, top)
+  IN IF trap # <<>> THEN WasmTrap(m, trap)
+     ELSE IF isBinary THEN WasmGive(m, 2, WasmBinary(op, m.stack[size - 1], top))
+     ELSE WasmGive(m, 1, WasmUnary(op, top))
+WasmStep(m) ==
+  LET code == m.code.code[m.pc]
+      op == code[1]
+  IN IF op < 32 THEN WasmStepControl(m, code, op)
+     ELSE IF op <= 36 THEN WasmStepVariable(m, code, op)
+     ELSE IF op = 65 THEN WasmGive(m, 0, code[2])
+     ELSE IF op >= 69 /\ op <= 196 THEN WasmStepNumber(m, op)
+     ELSE IF op <= 38 THEN WasmStepTable(m, code, op)
+     ELSE IF op <= 62 THEN WasmStepAccess(m, code, op)
+     ELSE IF op <= 64 THEN WasmStepMemory(m, code, op)
+     ELSE IF op < 999 THEN WasmStepReference(m, code, op)
+     ELSE IF op = 999 THEN [m EXCEPT !.state = "done"]
+     ELSE IF op < 2000 THEN WasmStepObject(m, code, op - 1000)
+     ELSE IF op < 2008 THEN WasmGive(m, 1, WasmSaturated(op - 2000, m.stack[Len(m.stack)]))
+     ELSE IF op < 3000 THEN WasmStepBulk(m, code, op - 2000)
+     ELSE WasmStepVector(m, code, op - 3000)
+WasmRun(m) == IF m.state # "run" THEN m ELSE WasmRun(WasmStep(m))
+WasmRef(heap, isNull) == 256 + 2 * heap + WasmBool(isNull)
+WasmIsRef(type) == type >= 256
+WasmHeap(type) == (type - 256) \div 2
+WasmIsNullable(type) == type % 2 = 1
+WasmTypeRef(id, isNull) == WasmRef(128 + id, isNull)
+WasmSuperHeaps(kind) ==
+  CASE kind = "func" -> {112}
+    [] kind = "struct" -> {107, 109, 110}
+    [] kind = "array" -> {106, 109, 110}
+WasmHeapSub(types, one, two) ==
+  CASE one = two \/ one = 104 -> TRUE
+    [] one > 128 /\ two > 128 ->
+         LET chain == types.rows[one - 128].chain
+             depth == Len(types.rows[two - 128].chain)
+         IN IF depth > Len(chain) THEN FALSE ELSE chain[depth] = two - 128
+    [] one > 128 -> two \in WasmSuperHeaps(types.rows[one - 128].kind)
+    [] one = 113 -> IF two > 128 THEN types.rows[two - 128].kind # "func" ELSE two \in 106..110
+    [] one = 115 -> IF two > 128 THEN types.rows[two - 128].kind = "func" ELSE two = 112
+    [] one = 109 -> two = 110
+    [] one \in 106..108 -> two \in {109, 110}
+    [] one = 114 -> two = 111
+    [] one = 116 -> two = 105
+    [] OTHER -> FALSE
+WasmSub(types, one, two) ==
+  one = two \/ one = 0
+  \/ (one >= 256 /\ two >= 256 /\ (one % 2 <= two % 2) /\ WasmHeapSub(types, WasmHeap(one), WasmHeap(two)))
+WasmSubAll(types, ones, twos) == Len(ones) = Len(twos) /\ \A i \in DOMAIN ones : WasmSub(types, ones[i], twos[i])
+WasmFieldSub(types, one, two) == one[2] = two[2] /\ WasmSub(types, one[1], two[1]) /\ (~one[2] \/ WasmSub(types, two[1], one[1]))
+WasmRowSub(types, one, two) ==
+  /\ one.kind = two.kind
+  /\ WasmSubAll(types, two.params, one.params)
+  /\ WasmSubAll(types, one.results, two.results)
+  /\ Len(one.fields) >= Len(two.fields)
+  /\ \A i \in DOMAIN two.fields : WasmFieldSub(types, one.fields[i], two.fields[i])
+WasmUnpacked(type) == IF type \in {119, 120} THEN 127 ELSE type
+WasmHasDefault(type) == type < 256 \/ WasmIsNullable(type)
+WasmDefault(type) ==
+  CASE type \in {126, 124} -> <<>>
+    [] type = 123 -> WasmZeros
+    [] type < 256 -> 0
+    [] OTHER -> WasmNull
+WasmFuncRow(params, results) == [kind |-> "func", params |-> params, results |-> results, fields |-> <<>>, isFinal |-> TRUE, super |-> 0]
+WasmRowKey(row, base) ==
+  LET Place(type) == IF type >= 256 + 2 * (129 + base) THEN 256 + 2 * (128 + base) - type ELSE type
+      Places(list) == <<Len(list)>> \o [i \in DOMAIN list |-> Place(list[i])]
+  IN <<CASE row.kind = "func" -> 0 [] row.kind = "struct" -> 1 [] row.kind = "array" -> 2, WasmBool(row.isFinal), IF row.super > base THEN base - row.super ELSE row.super>>
+     \o Places(row.params) \o Places(row.results) \o Places([i \in DOMAIN row.fields |-> row.fields[i][1]])
+     \o [i \in DOMAIN row.fields |-> WasmBool(row.fields[i][2])]
+WasmChained(rows, more) ==
+  IF more = <<>> THEN rows
+  ELSE LET row == Head(more)
+           chain == (IF row.super = 0 THEN <<>> ELSE rows[row.super].chain) \o <<Len(rows) + 1>>
+       IN WasmChained(Append(rows, [kind |-> row.kind, params |-> row.params, results |-> row.results, fields |-> row.fields, isFinal |-> row.isFinal, chain |-> chain]), Tail(more))
+WasmAddGroup(types, group) ==
+  LET base == Len(types.rows)
+      key == ConcatMap(group, LAMBDA row : WasmRowKey(row, base))
+      rows == WasmChained(types.rows, group)
+      added == [rows |-> rows, keys |-> (key :> base) @@ types.keys]
+      IsGood(row) ==
+        IF row.super = 0 THEN TRUE
+        ELSE ~rows[row.super].isFinal /\ Len(rows[row.super].chain) <= 63 /\ WasmRowSub(added, row @@ [chain |-> <<>>], rows[row.super])
+  IN IF key \in DOMAIN types.keys THEN [types |-> types, base |-> types.keys[key]]
+     ELSE IF \A i \in DOMAIN group : IsGood(group[i]) THEN [types |-> added, base |-> base]
+     ELSE [types |-> types, base |-> 0 - 1]
+WasmLimitsSub(one, two) ==
+  /\ one.is64 = two.is64
+  /\ BNCompare(one.min, two.min) >= 0
+  /\ (two.max = Empty \/ (IF one.max = Empty THEN FALSE ELSE BNCompare(one.max, two.max) <= 0))
+WasmExternSub(types, kind, one, two) ==
+  CASE kind = "function" -> WasmHeapSub(types, 128 + one, 128 + two)
+    [] kind = "tag" -> one = two
+    [] kind = "memory" -> WasmLimitsSub(one, two)
+    [] kind = "table" -> WasmLimitsSub(one, two) /\ one.element = two.element
+    [] kind = "global" -> WasmFieldSub(types, <<one.value, one.isMutable>>, <<two.value, two.isMutable>>)
+WasmLanes(vector, width, isSigned) ==
+  LET Lane(i) == LET part == SubSeq(vector, width * (i - 1) + 1, width * i)
+                     x == WasmLittle(part)
+                 IN IF width = 8 THEN BytesBigNat(part) ELSE IF isSigned /\ width < 4 THEN WasmExtend32(x, 8 * width) ELSE x
+  IN [i \in 1..(Len(vector) \div width) |-> Lane(i)] \o <<>>
+WasmLaneOctets(width, x) == IF width = 8 THEN BigNatBytes(x, 8) \o <<>> ELSE WasmOctets(x, width)
+WasmVector(width, lanes) == LET parts == [i \in DOMAIN lanes |-> WasmLaneOctets(width, lanes[i])] \o <<>> IN FoldLeftSeq(parts)
+WasmHalf(lanes, isHigh) == LET half == Len(lanes) \div 2 IN IF isHigh THEN SubSeq(lanes, half + 1, 2 * half) ELSE SubSeq(lanes, 1, half)
+WasmRelationOf(n) ==
+  CASE n <= 44 -> <<n + 35, 1>>
+    [] n <= 54 -> <<n + 25, 2>>
+    [] n <= 64 -> <<n + 15, 4>>
+    [] n <= 70 -> <<n + 26, 4>>
+    [] n <= 76 -> <<n + 26, 8>>
+    [] n <= 216 -> <<n - 133, 8>>
+    [] OTHER -> <<2 * n - 349, 8>>
+WasmRelate(n, x, y) ==
+  LET row == WasmRelationOf(n)
+      isSigned == n % 2 = 1
+      ones == WasmLanes(x, row[2], isSigned)
+      twos == WasmLanes(y, row[2], isSigned)
+      parts == [i \in DOMAIN ones |-> Repeat(IF WasmBinary(row[1], ones[i], twos[i]) = 1 THEN 255 ELSE 0, row[2]) \o <<>>] \o <<>>
+  IN FoldLeftSeq(parts)
+WasmBits(op, x, y) == [i \in 1..16 |-> BitwiseInt(op, x[i], y[i])] \o <<>>
+WasmFlip(x) == [i \in 1..16 |-> 255 - x[i]] \o <<>>
+WasmSelect(x, y, mask) == WasmBits("or", WasmBits("and", x, mask), WasmBits("and", y, WasmFlip(mask)))
+WasmClamp(x, least, most) == IF x < least THEN least ELSE IF x > most THEN most ELSE x
+WasmFloatUnaryOf(n) ==
+  CASE n \in 103..106 -> <<n + 38, 4, 4>>
+    [] n \in {224, 225} -> <<n - 85, 4, 4>>
+    [] n = 227 -> <<145, 4, 4>>
+    [] n \in {116, 117} -> <<n + 39, 8, 8>>
+    [] n = 122 -> <<157, 8, 8>>
+    [] n = 148 -> <<158, 8, 8>>
+    [] n \in {236, 237} -> <<n - 83, 8, 8>>
+    [] n = 239 -> <<159, 8, 8>>
+    [] n \in {250, 251} -> <<n - 72, 4, 4>>
+    [] n = 94 -> <<182, 8, 4>>
+    [] OTHER -> <<>>
+WasmAbs(x) == IF x < 0 THEN 0 - x ELSE x
+WasmCount(x) == IF x = 0 THEN 0 ELSE (x % 2) + WasmCount(x \div 2)
+WasmVectorUnary(n, v) ==
+  LET row == WasmFloatUnaryOf(n)
+      Each(width, isSigned, given, Do(_)) == LET lanes == WasmLanes(v, width, isSigned) IN WasmVector(given, [i \in DOMAIN lanes |-> Do(lanes[i])] \o <<>>)
+      narrow == IF n < 99 THEN 1 ELSE 2
+      Pairs(width, isSigned) == LET lanes == WasmLanes(v, width, isSigned) IN WasmVector(2 * width, [i \in 1..(Len(lanes) \div 2) |-> lanes[2 * i - 1] + lanes[2 * i]] \o <<>>)
+      extended == CASE n < 139 -> 1 [] n < 171 -> 2 [] OTHER -> 4
+      part == (n - (CASE extended = 1 -> 135 [] extended = 2 -> 167 [] extended = 4 -> 199))
+      half == WasmHalf(WasmLanes(v, extended, part < 2), part % 2 = 1)
+      wide == IF extended < 4 THEN half ELSE [i \in DOMAIN half |-> IF part < 2 THEN WasmLong(half[i]) ELSE WasmNatOf(half[i])] \o <<>>
+      saturated == IF n >= 257 THEN n - 257 ELSE IF n < 252 THEN n - 248 ELSE n - 250
+  IN CASE n = 94 -> Each(8, FALSE, 4, LAMBDA x : WasmUnary(182, x)) \o WasmEight
+       [] row # <<>> -> Each(row[2], TRUE, row[3], LAMBDA x : WasmUnary(row[1], x))
+       [] n = 77 -> WasmFlip(v)
+       [] n = 95 -> LET low == WasmHalf(WasmLanes(v, 4, TRUE), FALSE) IN WasmVector(8, <<WasmUnary(187, low[1]), WasmUnary(187, low[2])>>)
+       [] n \in {96, 128} -> Each(narrow, TRUE, narrow, WasmAbs)
+       [] n \in {97, 129} -> Each(narrow, TRUE, narrow, LAMBDA x : 0 - x)
+       [] n = 98 -> Each(1, FALSE, 1, WasmCount)
+       [] n = 160 -> Each(4, TRUE, 4, LAMBDA x : IF x < 0 THEN WasmBinary(107, 0, x) ELSE x)
+       [] n = 161 -> Each(4, TRUE, 4, LAMBDA x : WasmBinary(107, 0, x))
+       [] n = 192 -> Each(8, TRUE, 8, LAMBDA x : IF WasmIsNegative64(x) THEN WasmBinary(125, <<>>, x) ELSE x)
+       [] n = 193 -> Each(8, TRUE, 8, LAMBDA x : WasmBinary(125, <<>>, x))
+       [] n \in {124, 125} -> Pairs(1, n = 124)
+       [] n \in {126, 127} -> Pairs(2, n = 126)
+       [] n \in (135..138) \cup (167..170) \cup (199..202) -> WasmVector(2 * extended, wide)
+       [] n \in {254, 255} -> LET low == WasmHalf(WasmLanes(v, 4, TRUE), FALSE) IN WasmVector(8, <<WasmUnary(n - 71, low[1]), WasmUnary(n - 71, low[2])>>)
+       [] OTHER -> IF saturated < 2 THEN Each(4, TRUE, 4, LAMBDA x : WasmSaturated(saturated, x)) ELSE Each(8, TRUE, 4, LAMBDA x : WasmSaturated(saturated, x)) \o WasmEight
+WasmNarrowBinary(k, bits, x, y) ==
+  LET most == 2 ^ (bits - 1) IN
+  CASE k = 110 -> x + y
+    [] k = 111 -> WasmClamp(x + y, 0 - most, most - 1)
+    [] k = 112 -> WasmClamp(x + y, 0, 2 * most - 1)
+    [] k = 113 -> x - y
+    [] k = 114 -> WasmClamp(x - y, 0 - most, most - 1)
+    [] k = 115 -> WasmClamp(x - y, 0, 2 * most - 1)
+    [] k = 117 -> x * y
+    [] k \in {118, 119} -> IF y < x THEN y ELSE x
+    [] k \in {120, 121} -> IF y > x THEN y ELSE x
+    [] k = 123 -> (x + y + 1) \div 2
+    [] k = 98 -> WasmClamp((x * y + 16384) \div 32768, 0 - 32768, 32767)
+WasmWideBinaryOf(n) ==
+  CASE n = 174 -> <<106, 4>> [] n = 177 -> <<107, 4>> [] n = 181 -> <<108, 4>>
+    [] n = 206 -> <<124, 8>> [] n = 209 -> <<125, 8>> [] n = 213 -> <<126, 8>>
+    [] n \in 228..233 -> <<n - 82, 4>>
+    [] n \in 240..245 -> <<n - 80, 8>>
+    [] n \in {269, 270} -> <<n - 119, 4>>
+    [] n \in {271, 272} -> <<n - 107, 8>>
+    [] OTHER -> <<>>
+WasmVectorBinary(n, x, y) ==
+  LET row == WasmWideBinaryOf(n)
+      Each(width, isSigned, given, Do(_, _)) ==
+        LET ones == WasmLanes(x, width, isSigned)
+            twos == WasmLanes(y, width, isSigned)
+        IN WasmVector(given, [i \in DOMAIN ones |-> Do(ones[i], twos[i])] \o <<>>)
+      isByte == n < 128
+      k == IF isByte THEN n ELSE IF n = 273 THEN 98 ELSE n - 32
+      \* How extmul names its half and its sign.
+      part == (n % 32) - 28
+      from == CASE n < 188 -> 1 [] n < 220 -> 2 [] OTHER -> 4
+      Halves(v) == WasmHalf(WasmLanes(v, from, part < 2), part % 2 = 1)
+      Product(a, b) == IF from < 4 THEN WasmBinary(108, a, b) ELSE IF part < 2 THEN WasmBinary(126, WasmLong(a), WasmLong(b)) ELSE WasmBinary(126, WasmNatOf(a), WasmNatOf(b))
+      products == [i \in 1..(8 \div from) |-> Product(Halves(x)[i], Halves(y)[i])] \o <<>>
+      Dots(width) ==
+        LET ones == WasmLanes(x, width, TRUE)
+            twos == WasmLanes(y, width, TRUE)
+        IN WasmVector(2 * width, [i \in 1..(8 \div width) |-> WasmBinary(106, ones[2 * i - 1] * twos[2 * i - 1], ones[2 * i] * twos[2 * i])] \o <<>>)
+      wide == IF n < 128 THEN 2 ELSE 4
+      least == IF n % 2 = 1 THEN 0 - (2 ^ (4 * wide - 1)) ELSE 0
+      most == IF n % 2 = 1 THEN 2 ^ (4 * wide - 1) - 1 ELSE 2 ^ (4 * wide) - 1
+      both == WasmLanes(x, wide, TRUE) \o WasmLanes(y, wide, TRUE)
+      relation == IF n \in 234..235 THEN 93 ELSE 99
+      size == IF n \in 234..235 THEN 4 ELSE 8
+  IN CASE n \in (35..76) \cup (214..219) -> WasmRelate(n, x, y)
+       [] n \in {14, 256} -> [i \in 1..16 |-> IF y[i] < 16 THEN x[y[i] + 1] ELSE 0] \o <<>>
+       [] n = 78 -> WasmBits("and", x, y)
+       [] n = 79 -> WasmBits("and", x, WasmFlip(y))
+       [] n = 80 -> WasmBits("or", x, y)
+       [] n = 81 -> WasmBits("xor", x, y)
+       [] row # <<>> -> Each(row[2], TRUE, row[2], LAMBDA a, b : WasmBinary(row[1], a, b))
+       [] n \in {101, 102, 133, 134} -> WasmVector(wide \div 2, [i \in DOMAIN both |-> WasmClamp(both[i], least, most)] \o <<>>)
+       [] n \in 182..185 -> Each(4, TRUE, 4, LAMBDA a, b : IF (WasmBinary(IF n % 2 = 0 THEN 72 ELSE 73, b, a) = 1) = (n < 184) THEN b ELSE a)
+       [] n = 186 -> Dots(2)
+       [] n = 274 -> Dots(1)
+       [] n \in (156..159) \cup (188..191) \cup (220..223) -> WasmVector(2 * from, products)
+       [] n \in {234, 246} -> Each(size, TRUE, size, LAMBDA a, b : IF WasmBinary(relation, b, a) = 1 THEN b ELSE a)
+       [] n \in {235, 247} -> Each(size, TRUE, size, LAMBDA a, b : IF WasmBinary(relation, a, b) = 1 THEN b ELSE a)
+       [] OTHER -> LET width == IF isByte THEN 1 ELSE 2 IN Each(width, k \in {98, 110, 111, 113, 114, 117, 118, 120}, width, LAMBDA a, b : WasmNarrowBinary(k, 8 * width, a, b))
+WasmVectorShift(n, v, count) ==
+  LET base == CASE n < 110 -> 107 [] n < 142 -> 139 [] n < 174 -> 171 [] OTHER -> 203
+      width == CASE base = 107 -> 1 [] base = 139 -> 2 [] base = 171 -> 4 [] base = 203 -> 8
+      bits == count % (8 * width)
+      lanes == WasmLanes(v, width, n - base = 1)
+      Shift(x) == IF width = 8 THEN WasmBinary(134 + n - base, x, BNFromInt(bits)) ELSE WasmBinary(116 + n - base, x, bits)
+  IN WasmVector(width, [i \in DOMAIN lanes |-> Shift(lanes[i])] \o <<>>)
+WasmVectorTernary(n, x, y, z) ==
+  LET width == IF n < 263 THEN 4 ELSE 8
+      ones == WasmLanes(x, width, TRUE)
+      twos == WasmLanes(y, width, TRUE)
+      threes == WasmLanes(z, width, TRUE)
+      Fused(i) ==
+        LET one == IF width = 4 THEN WasmNum32(ones[i]) ELSE WasmNum64(ones[i])
+            two == IF width = 4 THEN WasmNum32(twos[i]) ELSE WasmNum64(twos[i])
+            three == IF width = 4 THEN WasmNum32(threes[i]) ELSE WasmNum64(threes[i])
+            fused == WasmFused(IF n % 2 = 1 THEN one ELSE NumNeg(one), two, three, width = 8)
+        IN IF width = 4 THEN WasmBits32(fused) ELSE WasmBits64(fused)
+      bytes == WasmLanes(x, 1, TRUE)
+      others == WasmLanes(y, 1, TRUE)
+      sums == WasmLanes(z, 4, TRUE)
+      Dot(i) == bytes[4 * i - 3] * others[4 * i - 3] + bytes[4 * i - 2] * others[4 * i - 2] + bytes[4 * i - 1] * others[4 * i - 1] + bytes[4 * i] * others[4 * i]
+  IN CASE n \in {82} \cup (265..268) -> WasmSelect(x, y, z)
+       [] n = 275 -> WasmVector(4, [i \in 1..4 |-> WasmBinary(106, Dot(i), sums[i])] \o <<>>)
+       [] OTHER -> WasmVector(width, [i \in DOMAIN ones |-> Fused(i)] \o <<>>)
+WasmVectorTest(n, v) ==
+  LET width == CASE n \in {99, 100} -> 1 [] n \in {131, 132} -> 2 [] n \in {163, 164} -> 4 [] n \in {195, 196} -> 8 [] OTHER -> 1
+      count == 16 \div width
+      Mask[i \in 0..count] == IF i = 0 THEN 0 ELSE Mask[i - 1] + (IF v[width * i] >= 128 THEN 2 ^ (i - 1) ELSE 0)
+  IN CASE n = 83 -> WasmBool(v # WasmZeros)
+       [] n \in {99, 131, 163, 195} -> WasmBool(\A i \in 1..count : \E j \in 1..width : v[width * (i - 1) + j] # 0)
+       [] OTHER -> Mask[count]
+WasmWithLane(v, width, lane, octets) == SubSeq(v, 1, width * lane) \o octets \o SubSeq(v, width * (lane + 1) + 1, 16)
+WasmLaneAt(v, width, lane) == SubSeq(v, width * lane + 1, width * (lane + 1))
+WasmVectorLoaded(n, octets, v, lane) ==
+  LET count == Len(octets)
+      width == CASE n <= 2 -> 1 [] n <= 4 -> 2 [] OTHER -> 4
+      lanes == WasmLanes(octets, width, n % 2 = 1)
+  IN CASE n = 0 -> octets
+       [] n \in 1..4 -> WasmVector(2 * width, lanes)
+       [] n \in {5, 6} -> WasmVector(8, [i \in DOMAIN lanes |-> IF n = 5 THEN WasmLong(lanes[i]) ELSE WasmNatOf(lanes[i])] \o <<>>)
+       [] n \in 7..10 -> FoldLeftSeq(Repeat(octets, 16 \div count) \o <<>>)
+       [] n \in {92, 93} -> octets \o SubSeq(WasmZeros, 1, 16 - count)
+       [] OTHER -> WasmWithLane(v, count, lane, octets)
+WasmStepVectorAccess(m, code, n) ==
+  LET address == m.here.memories[code[2]]
+      block == m.blocks[address]
+      size == Len(m.stack)
+      width == WasmVectorWidths[n]
+      hasVector == n = 11 \/ (n >= 84 /\ n <= 91)
+      isStore == n = 11 \/ (n >= 88 /\ n <= 91)
+      taken == IF hasVector THEN 2 ELSE 1
+      v == IF hasVector THEN m.stack[size] ELSE <<>>
+      lane == IF n >= 84 /\ n <= 91 THEN code[4] ELSE 0
+      at == WasmPlace(m.stack[size - taken + 1], HeapGet(m.w.memories, address).type.is64, code[3], width, block.size)
+  IN IF at < 0 THEN WasmTrap(m, WasmOutside)
+     ELSE IF isStore THEN [m EXCEPT !.blocks[address] = BlockStore(@, at, WasmLaneAt(v, width, lane)), !.stack = WasmLess(@, 2), !.pc = @ + 1]
+     ELSE WasmGive(m, taken, WasmVectorLoaded(n, BlockBytes(block, at, width), v, lane))
+WasmStepLane(m, code, n) ==
+  LET size == Len(m.stack)
+      top == m.stack[size]
+      width == 16 \div WasmLaneCounts[n - 20]
+      isReplacing == n \in {23, 26, 28, 30, 32, 34}
+      octets == WasmLaneAt(top, width, code[2])
+      x == IF width = 8 THEN BytesBigNat(octets) ELSE WasmLittle(octets)
+  IN IF isReplacing THEN WasmGive(m, 2, WasmWithLane(m.stack[size - 1], width, code[2], WasmLaneOctets(width, top)))
+     ELSE WasmGive(m, 1, IF n \in {21, 24} THEN WasmExtend32(x, 8 * width) ELSE x)
+WasmStepVector(m, code, n) ==
+  LET size == Len(m.stack)
+      top == m.stack[size]
+      types == WasmVectorTypes(n)
+      both == m.stack[size - 1] \o top
+      width == WasmSplatWidths[n - 14]
+  IN CASE n <= 11 \/ (n >= 84 /\ n <= 93) -> WasmStepVectorAccess(m, code, n)
+       [] n = 13 -> WasmGive(m, 2, [i \in 1..16 |-> both[code[2][i] + 1]] \o <<>>)
+       [] n \in 15..20 -> WasmGive(m, 1, FoldLeftSeq(Repeat(WasmLaneOctets(width, top), 16 \div width) \o <<>>))
+       [] n \in 21..34 -> WasmStepLane(m, code, n)
+       [] Len(types[1]) = 3 -> WasmGive(m, 3, WasmVectorTernary(n, m.stack[size - 2], m.stack[size - 1], top))
+       [] types[2] = <<127>> -> WasmGive(m, 1, WasmVectorTest(n, top))
+       [] types[1] = <<123, 127>> -> WasmGive(m, 2, WasmVectorShift(n, m.stack[size - 1], top))
+       [] Len(types[1]) = 2 -> WasmGive(m, 2, WasmVectorBinary(n, m.stack[size - 1], top))
+       [] OTHER -> WasmGive(m, 1, WasmVectorUnary(n, top))
 ====

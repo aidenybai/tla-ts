@@ -69,7 +69,8 @@ WebExoticSetProto(s, v, proto) ==
   IN IF SameValue(proto, Val(now)) THEN Ok(s, True) ELSE IF isFixed \/ ~O(s, v).ext THEN Ok(s, False)
      ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False) ELSE Ok(SetO(s, v, [O(s, v) EXCEPT !.proto = proto]), True)
 WebExoticBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "setProto" -> WebExoticSetProto(s, this, args[1])
+  CASE "wasm" \in DOMAIN O(s, this).slots -> WasmExotic(s, m)
+    [] m = "setProto" -> WebExoticSetProto(s, this, args[1])
     [] "isWindowProperties" \in DOMAIN O(s, this).slots ->
          CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
            [] m = "keys" -> Ok(s, OwnKeysOf(O(s, this)))

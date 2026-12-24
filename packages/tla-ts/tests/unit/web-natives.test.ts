@@ -1,78 +1,11 @@
 import { createHash, pbkdf2Sync } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { check } from "../../src";
-import { natives } from "../../src/js-tla-native";
-import { foldNames } from "../../src/typescript/spec/library";
-
-const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../../ecmascript");
-const DEFINITION_RE = /^(?=[A-Z]\w*(?:\([^=\n]*\))? *==)/m;
-const HEAD_RE = /^([A-Z]\w*)(\((?:[^()]|\([^()]*\))*\))?/;
-const PARAMETER_RE = /\w+(\([^()]*\))?/g;
-
-const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, name), "utf8");
-
-const DEFINITIONS = new Map(
-  [
-    ...readdirSync(join(ECMASCRIPT_DIRECTORY, "dom")).map((name) => `dom/${name}`),
-    "JS.tla",
-    "ESNumber.tla",
-    "ESBigNat.tla",
-  ]
-    .flatMap((name) => readModule(name).split(DEFINITION_RE))
-    .flatMap((text) => {
-      const name = HEAD_RE.exec(text)?.[1];
-      const body = text.replaceAll(/^(?:RECURSIVE|----|====|LOCAL|EXTENDS|\\\*|\(\*).*$/gm, "");
-      return name === undefined || name === "N" ? [] : [[name, foldNames(body)] as const];
-    })
-    .toReversed(),
-);
-
-const getNames = (text: string) =>
-  text
-    .replaceAll(/"[^"]*"/g, "")
-    .replaceAll(/\\\*.*$/gm, "")
-    .match(/\b[A-Z]\w*/g) ?? [];
-
-const getUsedDefinitions = (text: string, used = new Set<string>()): string[] =>
-  getNames(text).flatMap((name) => {
-    const definition = DEFINITIONS.get(name);
-    if (definition === undefined || used.has(name)) return [];
-    used.add(name);
-    return [...getUsedDefinitions(definition, used), definition];
-  });
-
-const getDeclaration = (text: string) => {
-  const head = HEAD_RE.exec(text);
-  const parameters = head?.[2];
-  return parameters?.includes("(_") === true
-    ? ""
-    : `RECURSIVE ${head?.[1]}${parameters?.replaceAll(PARAMETER_RE, "_") ?? ""}\n`;
-};
+import { getSequence, print } from "./web-harness";
 
 const evaluate = async (expressions: readonly string[], isNative: boolean) => {
-  const definitions = getUsedDefinitions(expressions.join(" "));
-  const library = `---- MODULE ESDom ----
-EXTENDS Integers, Sequences, FiniteSets, TLC
-${definitions.map(getDeclaration).join("")}${definitions.join("\n")}
-====`;
-  const printed: string[] = [];
-  const result = await check({
-    source: `---- MODULE Digests ----
-EXTENDS ESDom
-${foldNames(expressions.map((expression) => `ASSUME PrintT(${expression})`).join("\n"))}
-====`,
-    config: "",
-    loadModule: (name) => (name === "ESDom" ? library : undefined),
-    natives: isNative ? natives : undefined,
-    onPrint: (text) => printed.push(text),
-  });
-  expect(result.status).toBe("success");
+  const printed = await print(expressions, isNative);
   return printed.map((text) => (text.match(/\d+/g) ?? []).map(Number));
 };
-
-const getSequence = (octets: Uint8Array) => `<<${octets.join(", ")}>>`;
 
 const getOctets = (size: number) =>
   Uint8Array.from({ length: size }, (_value, index) => (index * 7 + size) % 256);

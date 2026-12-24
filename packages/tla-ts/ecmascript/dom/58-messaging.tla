@@ -6,7 +6,7 @@ WebFrozenArray(s, values) == LET array == CreateArrayFromList(s, values) IN Ok(S
 WebFireMessage(s, target, message, fields) ==
   LET r == WebDeserializeWith(s, message)
       ports == SelectSeq(Val(r).transferred, LAMBDA v : WebIs(r.s, v, "MessagePort"))
-  IN WebFireWith(r.s, target, "MessageEvent", N("message"), [data |-> Val(r).value, ports |-> ports] @@ fields).s
+  IN IF IsAbrupt(r) THEN WebFireWith(r.s, target, "MessageEvent", N("messageerror"), fields).s ELSE WebFireWith(r.s, target, "MessageEvent", N("message"), [data |-> Val(r).value, ports |-> ports] @@ fields).s
 \* The page whose script runs the current built-in function.
 WebCallingPage(s) == WebCallerOf(s, s.callers)
 WebCallerOf(s, frame) ==

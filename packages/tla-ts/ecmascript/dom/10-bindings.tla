@@ -350,11 +350,10 @@ WebConstruct(s, f, name, args, nt, overloads) ==
 \* An attribute setter's conversion (§3.7.5), which ends the setter where the value isn't one of an
 \* enumeration's.
 WebConvertSetter(s, args, t) ==
-  IF args = <<>> THEN ThrowTypeError(s)
-  ELSE IF t.k = "enum" THEN
-    LET r == ToStr(s, args[1]) IN
+  IF t.k = "enum" THEN
+    LET r == ToStr(s, Arg(args, 1)) IN
     IF IsAbrupt(r) \/ Val(r).value \in WebEnums[t.name] THEN r ELSE Abrupt(r.s, Completion("return", Undefined, Empty))
-  ELSE WebConvert(s, args[1], t)
+  ELSE WebConvert(s, Arg(args, 1), t)
 \* The setter of a [PutForwards] attribute.
 WebPutForwards(s, this, name, target, args) ==
   LET q == Get(s, this, Str(name)) IN

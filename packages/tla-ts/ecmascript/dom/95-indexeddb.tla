@@ -565,7 +565,7 @@ IDBIndex_get_unique(s, this) == Ok(s, Bool(IdbIndexOf(s, this).isUnique))
 
 \* Clones a value to store (§5.11). The value is [message, value]. The transaction is inactive while the value's getters run.
 IdbClone(s, tx, v) ==
-  LET message == WebSerializeWith(SetSlots(s, tx, [state |-> "inactive"]), v, <<>>)
+  LET message == WebSerializeStored(SetSlots(s, tx, [state |-> "inactive"]), v)
       Awake(state) == IF Slots(state, tx).state = "inactive" THEN SetSlots(state, tx, [state |-> "active"]) ELSE state
       copy == WebDeserializeWith(message.s, Val(message))
   IN IF IsAbrupt(message) THEN [message EXCEPT !.s = Awake(@)] ELSE Ok(Awake(copy.s), [message |-> Val(message), value |-> Val(copy).value])

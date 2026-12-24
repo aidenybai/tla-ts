@@ -85,7 +85,7 @@ import {
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { getSourceUnits } from "./units";
-import { getOriginalText } from "./javascript-syntax";
+import { getOriginalText, isSourceImport } from "./javascript-syntax";
 import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
 import {
   type AgentEntry,
@@ -4898,7 +4898,11 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
     };
     const key = getFunctionKey(node, escapingView, activeRecorder?.recordEscaping);
-    const isUnnamed = key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
+    const isUnnamed =
+      key !== undefined &&
+      getOccurrences(key) <= 1 &&
+      !internalKeys.has(key) &&
+      !(options.isPage && getOccurrences("WebAssembly") > 0);
     if (key !== undefined && activeRecorder !== undefined) {
       activeRecorder.recordOccurrence(key, isUnnamed);
     }
@@ -6854,11 +6858,15 @@ export const specialize = (
                 .reduce((left, right) => apply("@@", [left, right])),
         ],
       ]);
-      const phase = isImportDeclaration(node) ? node.importClause?.phaseModifier : undefined;
+      const clause = isImportDeclaration(node) ? node.importClause : undefined;
       return {
         request,
         text: printCode(request),
-        phase: phase === SK.DeferKeyword ? "defer" : "evaluation",
+        phase: isSourceImport(clause)
+          ? "source"
+          : clause?.phaseModifier === SK.DeferKeyword
+            ? "defer"
+            : "evaluation",
       };
     };
     const imports: CodeNode[] = [];
@@ -6886,18 +6894,22 @@ export const specialize = (
             innerStatement,
           );
         }
-        const getEntry = (importName: CodeNode, localName: string) => {
+        const getEntry = (importName: CodeNode, localName: string, isSource = false) => {
           importedNames.push(localName);
           return recordOf([
             ["request", request.request],
             ["isNamespace", "FALSE"],
-            ["isSource", "FALSE"],
+            ["isSource", getBool(isSource)],
             ["importName", importName],
             ["localName", codeUnits(localName)],
           ]);
         };
         if (clause?.name !== undefined)
-          imports.push(getEntry(codeUnits("default"), clause.name.text));
+          imports.push(
+            isSourceImport(clause)
+              ? getEntry(tuple([]), clause.name.text, true)
+              : getEntry(codeUnits("default"), clause.name.text),
+          );
         const bindings = clause?.namedBindings;
         if (bindings !== undefined && isNamespaceImport(bindings)) {
           importedNames.push(bindings.name.text);

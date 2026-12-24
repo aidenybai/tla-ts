@@ -2,7 +2,7 @@
 \* the place of its record in records, which holds everything that the value refers to. known maps
 \* the ids of the objects serialized so far to their places. Every operator here takes and returns
 \* the whole of that, with the state s and the completion c, whose value is the serialized value.
-WebCloneStart(s) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>]
+WebCloneStart(s, isStored) == [s |-> s, c |-> NormalCompletion(Undefined), known |-> <<>>, records |-> <<>>, isStored |-> isStored]
 WebCloneAt(n) == [type |-> "clone", at |-> n]
 WebCloneWith(r, completed) == [r EXCEPT !.s = completed.s, !.c = completed.c]
 WebCloneError(r) == WebCloneWith(r, WebThrow(r.s, "DataCloneError"))
@@ -75,12 +75,12 @@ WebSerializeKeys(r, n, v, keys, i, acc) ==
 \* and WebNestedSlots names the slots of the others that hold objects, and whether each holds a sequence.
 WebSerializables ==
   {"DOMException", "QuotaExceededError", "Blob", "File", "FileList", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly",
-   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey"}
+   "DOMMatrix", "DOMMatrixReadOnly", "DOMQuad", "ImageData", "CryptoKey", "Module"}
 WebNestedSlots == [DOMQuad |-> <<[name |-> "points", isMany |-> TRUE]>>, FileList |-> <<[name |-> "files", isMany |-> TRUE]>>, ImageData |-> <<[name |-> "data", isMany |-> FALSE]>>]
 WebSerializePlatform(r, v, slots) ==
   LET nested == IF slots.iface \in DOMAIN WebNestedSlots THEN WebNestedSlots[slots.iface] ELSE <<>>
       plain == [name \in (DOMAIN slots \ {"realm", "algorithmObject", "usagesObject"}) \ {nested[i].name : i \in DOMAIN nested} |-> slots[name]]
-  IN IF slots.iface \notin WebSerializables THEN WebCloneError(r)
+  IN IF slots.iface \notin WebSerializables \/ (slots.iface = "Module" /\ r.isStored) THEN WebCloneError(r)
      ELSE WebSerializeSlots(WebCloneAdd(r, v, [kind |-> "platform", slots |-> plain, entries |-> <<>>]), Len(r.records) + 1, slots, nested, <<>>)
 WebSerializeSlots(r, n, slots, nested, acc) ==
   IF nested = <<>> THEN WebCloneEntries(r, n, acc) ELSE
@@ -148,16 +148,19 @@ WebDeserializeSlots(r, entries) ==
 \* Serializes with a list of objects to transfer (§2.7.7), whose value is [value, records, holders], and holders
 \* gives the place and the content of each.
 WebIsTransferable(s, v) == IsBuffer(s, v, FALSE) \/ WebIs(s, v, "MessagePort") \/ StreamIsTransferable(s, v)
-WebSerializeWith(s, value, transfer) ==
+WebSerializeWith(s, value, transfer) == WebSerializeFrom(s, value, transfer, FALSE)
+\* StructuredSerializeForStorage (§2.7.5).
+WebSerializeStored(s, value) == WebSerializeFrom(s, value, <<>>, TRUE)
+WebSerializeFrom(s, value, transfer, isStored) ==
   LET n == Len(transfer)
-      start == [WebCloneStart(s) EXCEPT !.known = [id \in {transfer[i].id : i \in 1..n} |-> CHOOSE i \in 1..n : transfer[i].id = id],
+      start == [WebCloneStart(s, isStored) EXCEPT !.known = [id \in {transfer[i].id : i \in 1..n} |-> CHOOSE i \in 1..n : transfer[i].id = id],
                                         !.records = [i \in 1..n |-> [kind |-> "transferred"]]]
       r == WebSerialize(start, value)
       isBad == (\E i \in 1..n : ~WebIsTransferable(s, transfer[i])) \/ Cardinality(DOMAIN start.known) # n
       isGone == \E i \in 1..n : ~StreamIsTransferable(s, transfer[i]) /\ O(r.s, transfer[i]).slots["detached"]
   IN IF isBad THEN WebThrow(s, "DataCloneError") ELSE IF IsAbrupt(r) THEN Abrupt(r.s, r.c) ELSE IF isGone THEN WebThrow(r.s, "DataCloneError")
      ELSE LET taken == WebTakeEach(r.s, transfer, <<>>)
-          IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken)])
+          IN IF IsAbrupt(taken) THEN taken ELSE Ok(taken.s, [value |-> Val(r), records |-> r.records, holders |-> Val(taken), from |-> s.realmId])
 WebTakeEach(s, transfer, acc) ==
   IF transfer = <<>> THEN Ok(s, acc) ELSE
   LET v == Head(transfer)
@@ -166,6 +169,7 @@ WebTakeEach(s, transfer, acc) ==
   IN IF StreamIsTransferable(s, v) THEN IF IsAbrupt(sent) THEN sent ELSE WebTakeEach(sent.s, Tail(transfer), Append(acc, Val(sent)))
      ELSE IF WebIs(s, v, "MessagePort") THEN WebTakeEach(SetSlots(s, v, [detached |-> TRUE]), Tail(transfer), Append(acc, [kind |-> "port", port |-> slots.port]))
      ELSE IF slots.immutable THEN ThrowTypeError(s)
+     ELSE IF HasDetachKey(s, v) THEN ThrowTypeError(s)
      ELSE WebTakeEach(DetachArrayBuffer(s, v), Tail(transfer), Append(acc, [kind |-> "arrayBuffer", data |-> slots.data, max |-> slots.max]))
 WebReceiveEach(s, holders, acc) ==
   IF holders = <<>> THEN [s |-> s, v |-> acc] ELSE
@@ -175,11 +179,21 @@ WebReceiveEach(s, holders, acc) ==
               ELSE Alloc(s, MakeObject(Intrinsic(s, "ArrayBufferPrototype"), "arrayBuffer",
                                        [data |-> holder.data, detached |-> FALSE, immutable |-> FALSE, shared |-> FALSE, max |-> holder.max]))
   IN WebReceiveEach(made.s, Tail(holders), Append(acc, made.v))
+\* Whether two realms are of one agent cluster (§8.1.2).
+WebClusterPage(s, id) == LET worker == WebPageAt(s, id).worker IN IF worker = Absent THEN id ELSE IF worker.kind # "DedicatedWorker" \/ worker.owners = {} THEN id ELSE WebClusterPage(s, CHOOSE owner \in worker.owners : TRUE)
+WebSharesCluster(s, one, two) ==
+  LET first == WebClusterPage(s, one)
+      second == WebClusterPage(s, two)
+      from == WebOriginUrl(EnterRealm(s, first))
+      to == WebOriginUrl(EnterRealm(s, second))
+  IN IF first = second THEN TRUE ELSE IF WebPageAt(s, first).worker # Absent \/ WebPageAt(s, second).worker # Absent THEN FALSE
+     ELSE NavSameOrigin(from, to) \/ (WebWriteOrigin(from) # N("null") /\ WebWriteOrigin(to) # N("null") /\ WebSameSite(from, to))
 \* The value is [value, transferred].
 WebDeserializeWith(s, message) ==
   LET received == WebReceiveEach(s, message.holders, <<>>)
       r == WebDeserialize([s |-> received.s, made |-> received.v, records |-> message.records], message.value)
-  IN Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
+      hasModule == \E i \in DOMAIN message.records : LET record == message.records[i] IN IF record.kind = "platform" THEN record.slots.iface = "Module" ELSE FALSE
+  IN IF hasModule /\ ~WebSharesCluster(s, message.from, s.realmId) THEN WebThrow(received.s, "DataCloneError") ELSE Ok(r.d.s, [value |-> r.v, transferred |-> received.v])
 WebTransferOf(options) == IF "transfer" \in DOMAIN options THEN options["transfer"] ELSE <<>>
 Window_structuredClone(s, this, a) ==
   LET message == WebSerializeWith(s, a[1], WebTransferOf(a[2]))

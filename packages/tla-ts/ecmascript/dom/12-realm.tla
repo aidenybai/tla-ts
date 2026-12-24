@@ -8,12 +8,13 @@ WebG(o, k, family, get, set, c) == [t |-> "wg", o |-> o, k |-> k, get |-> <<fami
 WebInterfaceObjects(s, realm, x) ==
   LET At(name) == Obj(realm[name])
       parent == CASE x.name = "DOMException" -> <<"FunctionPrototype", "ErrorPrototype">>
+                  [] x.name = "Module" -> <<"AbstractModuleSource", "AbstractModuleSourcePrototype">>
                   [] x.parent = "" -> <<"FunctionPrototype", "ObjectPrototype">>
                   [] x.name = "Window" -> <<"WebEventTarget", "WebWindowProperties">>
                   [] OTHER -> <<"Web" \o x.parent, "Web" \o x.parent \o "Prototype">>
       prototype == PutProp(PutProp(MakeObject(At(parent[2]), "ordinary", [none |-> TRUE]), SV("constructor"),
                                    DataDesc(At("Web" \o x.name), TRUE, FALSE, TRUE)),
-                           SymToStringTag, DataDesc(Str(x.units), FALSE, FALSE, TRUE))
+                           SymToStringTag, DataDesc(Str(x.tag), FALSE, FALSE, TRUE))
       interface == [BuiltinObject(At(parent[1]), <<"Web" \o x.name, "constructor">>, x.length, x.units, TRUE, Empty, s.realmId)
                     EXCEPT !.slots.initialName = x.units]
       own == MakeObject(Null, "ordinary", [none |-> TRUE])
@@ -25,7 +26,7 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, hasObservers |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
@@ -54,6 +55,14 @@ AddWebProperty(s, p) ==
              f == Alloc(s, PutProp(BuiltinObject(Intrinsic(s, "FunctionPrototype"), p.id, p.len, units, TRUE, Empty, s.realmId), SV("prototype"),
                                    DataDesc(Intrinsic(s, "Web" \o p.interface \o "Prototype"), FALSE, FALSE, FALSE)))
          IN SetO(f.s, owner, PutProp(O(f.s, owner), p.k, DataDesc(f.v, TRUE, FALSE, TRUE)))
+    [] p.t = "link" -> SetO(s, owner, PutProp(O(s, owner), p.k, DataDesc(Intrinsic(s, p.to), TRUE, FALSE, TRUE)))
+    [] p.t = "error" ->
+         LET Values(o, pairs) == WebFold(LAMBDA made, pair : PutProp(made, pair[1], DataDesc(pair[2], TRUE, FALSE, TRUE)), o, pairs)
+             proto == Alloc(s, MakeObject(Intrinsic(s, "ErrorPrototype"), "ordinary", [none |-> TRUE]))
+             f == Alloc(proto.s, PutProp(BuiltinObject(Intrinsic(s, "Error"), <<"NativeError", p.name>>, 1, p.k.value, TRUE, Empty, s.realmId), SV("prototype"), DataDesc(proto.v, FALSE, FALSE, FALSE)))
+             realm == f.s.realm @@ (p.name :> f.v.id) @@ ((p.name \o "Prototype") :> proto.v.id)
+             s1 == [f.s EXCEPT !.realm = realm, !.realms[s.realmId].intrinsics = realm]
+         IN SetO(SetO(s1, proto.v, Values(O(s1, proto.v), <<<<SV("constructor"), f.v>>, <<SV("name"), p.k>>, <<SV("message"), EmptyStr>>>>)), owner, Values(O(s1, owner), <<<<p.k, f.v>>>>))
     [] p.t = "v" -> SetO(s, owner, PutProp(O(s, owner), p.k, DataDesc(p.v, p.w, p.e, p.c)))
     [] p.t = "unscopables" ->
          LET known == IF HasProp(O(s, owner), SymUnscopables) THEN O(s, owner).props[NamedBucket][SymUnscopables].value ELSE Empty

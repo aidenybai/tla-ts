@@ -1985,7 +1985,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const slots = h.getSlots(id);
     if (getField(slots, FIELDS.deferred) !== false || name === "then") return NONE;
     const record = lookup(h.getField(FIELDS.modules), getFieldOf(slots, FIELDS.module));
-    const isSourceText = record !== undefined && getField(record, FIELDS.kind) !== "synthetic";
+    const isSourceText = record !== undefined && getField(record, FIELDS.kind) === "source";
     const localExports = isSourceText
       ? getLocalExportsForNode(getFieldOf(record, FIELDS.node))
       : undefined;

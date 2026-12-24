@@ -19,13 +19,20 @@ interface CommentRespelling {
   end: number;
 }
 
-type Respelling = NameRespelling | CommentRespelling;
+interface PhaseRespelling {
+  kind: "sourcePhase";
+  start: number;
+  end: number;
+}
+
+type Respelling = NameRespelling | CommentRespelling | PhaseRespelling;
 
 const ESCAPE = String.raw`\\u(?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]+\})`;
 const IDENTIFIER_NAME = new RegExp(
   `#?(?:[\\p{ID_Start}$_]|${ESCAPE})(?:[\\p{ID_Continue}$\\u200c\\u200d]|${ESCAPE})*`,
   "uy",
 );
+const SOURCE_IMPORT = /import\s+(source\s+)[^\s"'{}*,;()]+\s+from\s*["']/y;
 const IDENTIFIER_PART = /^[\p{ID_Continue}$\u200c\u200d]$/u;
 const ENDING_ESCAPE = new RegExp(`${ESCAPE}$`);
 const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
@@ -97,6 +104,12 @@ const getRespelling = (text: string, error: ts.Diagnostic): Respelling | undefin
   if (error.code === INVALID_CHARACTER_CODE) {
     return getNameRename(text, getIdentifierStart(text, start), start);
   }
+  SOURCE_IMPORT.lastIndex = text.lastIndexOf("import", start);
+  const phase = SOURCE_IMPORT.exec(text)?.[1];
+  if (phase !== undefined && SOURCE_IMPORT.lastIndex > start) {
+    const position = text.indexOf(phase, text.lastIndexOf("import", start));
+    return { kind: "sourcePhase", start: position, end: position + "source".length };
+  }
   if (text.startsWith("<!--", start)) return { kind: "openComment", start, end: start + 4 };
   const close = [start, start - 2].find((position) => text.startsWith("-->", position));
   return close === undefined ? undefined : { kind: "closeComment", start: close, end: close + 3 };
@@ -105,7 +118,12 @@ const getRespelling = (text: string, error: ts.Diagnostic): Respelling | undefin
 const getSpelling = (respelling: Respelling) =>
   respelling.kind === "name"
     ? `${respelling.name.startsWith("#") ? "#" : "$"}${"$".repeat(respelling.end - respelling.start - 1)}`
-    : "/".repeat(respelling.end - respelling.start);
+    : respelling.kind === "sourcePhase"
+      ? "defer "
+      : "/".repeat(respelling.end - respelling.start);
+
+export const isSourceImport = (clause: ts.ImportClause | undefined) =>
+  clause?.phaseModifier === ts.SyntaxKind.DeferKeyword && clause.name !== undefined;
 
 const restoreNames = (sourceFile: ts.SourceFile, respellings: readonly Respelling[]) => {
   const names = new Map(
@@ -234,7 +252,9 @@ export const readJavaScript = (
     ]) {
       if (
         respelling !== undefined &&
-        (respelling.kind === "name" || isScript) &&
+        (respelling.kind === "openComment" || respelling.kind === "closeComment"
+          ? isScript
+          : !isScript || respelling.kind === "name") &&
         ![...found.values(), ...respellings].some(
           (other) => other.start < respelling.end && respelling.start < other.end,
         )
@@ -243,7 +263,9 @@ export const readJavaScript = (
       }
     }
     if (errors.length === 0 && found.size === 0) {
-      const comments = respellings.filter((respelling) => respelling.kind !== "name");
+      const comments = respellings.filter(
+        (respelling) => respelling.kind === "openComment" || respelling.kind === "closeComment",
+      );
       if (
         !comments.every((comment) => isComment(sourceFile, comment)) ||
         !restoreNames(sourceFile, respellings)

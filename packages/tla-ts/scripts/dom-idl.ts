@@ -596,9 +596,23 @@ export const writeWebTables = (
     const isHtml = constructors.some(
       (member) => getAttribute(member.extAttrs, "HTMLConstructor") !== undefined,
     );
+    const spaceName = getAttribute(definition.attributes, "LegacyNamespace")?.rhs;
+    const space = spaceName?.type === "identifier" ? spaceName.value : undefined;
     const hasInterfaceObject =
       getAttribute(definition.attributes, "LegacyNoInterfaceObject") === undefined &&
-      getAttribute(definition.attributes, "LegacyNamespace") === undefined;
+      space === undefined;
+    if (space !== undefined) {
+      propertyLines.push(
+        `[t |-> "link", o |-> ${getText(`Web${space}`)}, k |-> SV(${getText(name)}), to |-> ${getText(`Web${name}`)}]`,
+      );
+    }
+    if (name === "WebAssembly") {
+      for (const error of ["CompileError", "LinkError", "RuntimeError"]) {
+        propertyLines.push(
+          `[t |-> "error", o |-> "WebWebAssembly", k |-> SV(${getText(error)}), name |-> ${getText(error)}]`,
+        );
+      }
+    }
     const aliasNames = getAliases(name, definition.attributes);
     intrinsicNames.push(`Web${name}`, `Web${name}Prototype`, `WebOwn${name}`);
     const isHeir = getInclusiveAncestors(idl, name)
@@ -606,7 +620,7 @@ export const writeWebTables = (
       .some((ancestor) => hasUnforgeable(idl, ancestor));
     if (isHeir && !isGlobal) heirLines.push(`<<"WebOwn${name}", "WebOwn${definition.parent}">>`);
     interfaceLines.push(
-      `[name |-> ${getText(name)}, units |-> ${getUnits(name)}, parent |-> ${getText(definition.parent ?? "")}, kind |-> "${definition.kind}", length |-> ${constructors.length === 0 ? 0 : getLength(constructors)}, isGlobal |-> ${getBoolean(isGlobal)}, isShown |-> ${getBoolean(hasInterfaceObject)}, aliases |-> ${getTuple(aliasNames.map(getUnits))}]`,
+      `[name |-> ${getText(name)}, units |-> ${getUnits(name)}, tag |-> ${getUnits(space === undefined ? name : `${space}.${name}`)}, parent |-> ${getText(definition.parent ?? "")}, kind |-> "${definition.kind}", length |-> ${constructors.length === 0 ? 0 : getLength(constructors)}, isGlobal |-> ${getBoolean(isGlobal)}, isShown |-> ${getBoolean(hasInterfaceObject)}, aliases |-> ${getTuple(aliasNames.map(getUnits))}]`,
     );
     if (isHtml) {
       if (record(constructors[0], `${name}()`, implemented.has("WebHtmlConstructor")))

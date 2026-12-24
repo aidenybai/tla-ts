@@ -42,7 +42,7 @@ import {
 } from "../host-env";
 import { getHostSystem, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
-import { isMisread, readJavaScript } from "./javascript-syntax";
+import { isMisread, isSourceImport, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import {
@@ -3043,7 +3043,14 @@ const parseAgentModule = (source: string): EvalParse => {
     true,
     ts.ScriptKind.JS,
   );
-  if (hasEarlyError(sourceFile, undefined)) return { kind: "rejected" };
+  if (
+    hasEarlyError(sourceFile, undefined) ||
+    sourceFile.statements.some(
+      (statement) => isImportDeclaration(statement) && isSourceImport(statement.importClause),
+    )
+  ) {
+    return { kind: "rejected" };
+  }
   const parsed = getParsed(source, "module.mjs", true);
   const read =
     parsed.errors.length === 0
@@ -7574,11 +7581,21 @@ export const compileToJsTla = (
             ? []
             : ["CONSTANT RandomCall <- WebRandom"]),
           "CONSTANT HostLoadModuleFrom <- WebLoadImported",
+          ...(viewed.has("HostExecuteModule")
+            ? [
+                "CONSTANT HostInitializeEnvironment <- WasmLinkModule",
+                "CONSTANT HostExecuteModule <- WasmRunModule",
+              ]
+            : []),
           ...(viewed.has("ImportMeta") ? ["CONSTANT ImportMeta <- WebImportMeta"] : []),
+          ...(viewed.has("HostResizeArrayBuffer")
+            ? ["CONSTANT HostResizeArrayBuffer <- WasmResize"]
+            : []),
           "CONSTANT WebResource <- PageResource",
           "CONSTANT WebServed <- PageServed",
           ...(model.web?.page.server === undefined ? [] : ["CONSTANT WebAnswer <- PageAnswer"]),
           "CONSTANT BottomFrames <- WebBottomFrames",
+          ...(viewed.has("CallDepthLimit") ? ["CONSTANT CallDepthLimit <- WebCallDepth"] : []),
           "CONSTANT WalkUnshown <- WebWalkUnshown",
           "CONSTANT UnknownStackName <- WebUnknownStackName",
           ...(viewed.has("StackHeader") ? ["CONSTANT StackHeader <- WebStackHeader"] : []),

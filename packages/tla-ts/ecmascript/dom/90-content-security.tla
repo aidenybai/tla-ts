@@ -174,14 +174,21 @@ CspInline(s, kind, element, source) ==
   ELSE WebInPage(s, page, LAMBDA t : CspInlineIn(t, WebPage(t).csp, kind, element, source))
 
 \* EnsureCSPDoesNotBlockStringCompilation (§4.5.1), as a completion.
+CspScripts(policy) == LET values == CspRule(policy, N("script-src")) IN IF values # Absent THEN values ELSE CspRule(policy, N("default-src"))
 CspCompile(s, source) ==
   LET csp == WebPage(s).csp
-      ValuesOf(policy) == LET values == CspRule(policy, N("script-src")) IN IF values # Absent THEN values ELSE CspRule(policy, N("default-src"))
+      ValuesOf(policy) == CspScripts(policy)
       IsBroken(policy) == LET values == ValuesOf(policy) IN IF values = Absent THEN FALSE ELSE ~CspHas(values, N("'unsafe-eval'")) /\ ~(CspHas(values, N("'trusted-types-eval'")) /\ TrustNeeds(s, TRUE))
       broken == SelectSeq(csp.list, IsBroken)
       Report(t, policy) == CspReport(t, policy, N("script-src"), N("eval"), Null, IF CspHas(ValuesOf(policy), N("'report-sample'")) THEN source ELSE <<>>)
   IN IF csp.list = <<>> THEN Ok(s, Undefined)
      ELSE IF \E i \in DOMAIN broken : broken[i].isEnforced THEN ThrowError(WebFold(Report, s, broken), "EvalError") ELSE Ok(WebFold(Report, s, broken), Undefined)
+\* EnsureCSPDoesNotBlockWasmByteCompilation (§4.6.1), as [s, isBlocked].
+CspCompileWasm(s) ==
+  LET csp == WebPage(s).csp
+      IsBroken(policy) == LET values == CspScripts(policy) IN IF values = Absent THEN FALSE ELSE ~CspHas(values, N("'unsafe-eval'")) /\ ~CspHas(values, N("'wasm-unsafe-eval'"))
+      broken == SelectSeq(csp.list, IsBroken)
+  IN [s |-> WebFold(LAMBDA t, policy : CspReport(t, policy, N("script-src"), N("wasm-eval"), Null, <<>>), s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
 
 \* Whether a base element's URL is allowed (§6.3.1.1), as [s, isBlocked].
 CspBase(s, url) ==

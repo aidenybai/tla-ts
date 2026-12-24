@@ -21,7 +21,7 @@ StreamBuffer(s, block) ==
 \* A new ArrayBuffer or Uint8Array of some bytes.
 StreamBufferOf(s, bytes) == StreamBuffer(s, BlockStore(ZeroBlock(Len(bytes)), 0, bytes))
 StreamBytes(s, bytes) == LET buffer == StreamBufferOf(s, bytes) IN StreamView(buffer.s, "Uint8Array", buffer.v, 0, Len(bytes), 1)
-StreamCanTransfer(s, buffer) == ~O(s, buffer).slots.detached /\ ~O(s, buffer).slots.immutable /\ ~O(s, buffer).slots.shared
+StreamCanTransfer(s, buffer) == ~O(s, buffer).slots.detached /\ ~O(s, buffer).slots.immutable /\ ~O(s, buffer).slots.shared /\ ~HasDetachKey(s, buffer)
 StreamTransfer(s, buffer) ==
   LET block == O(s, buffer).slots.data
       made == StreamBuffer(DetachArrayBuffer(s, buffer), block)

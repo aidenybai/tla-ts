@@ -5,8 +5,7 @@
 \*   immutable whether it has [[ArrayBufferIsImmutable]] (proposal-immutable-arraybuffer)
 \*   max       its [[ArrayBufferMaxByteLength]] as a Number, or Empty when it is fixed-length
 \*   shared    whether it is a SharedArrayBuffer
-\* Its byte length is the length of its block. No host gives a buffer a detach key, so
-\* [[ArrayBufferDetachKey]] is always empty and isn't kept. With a single agent no other buffer can
+\* Its byte length is the length of its block. With a single agent no other buffer can
 \* hold a SharedArrayBuffer's block, so two buffers share a block exactly when they are the same
 \* buffer, and a growable one's block grows with its byte length.
 
@@ -175,6 +174,8 @@ SetBufferBlock(s, b, block) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])
 ArrayBufferByteLength(s, b) == BufferBlock(s, b).size
 CopyBufferBytes(s, to, toIndex, from, fromIndex, count) ==
   SetBufferBlock(s, to, BlockCopy(BufferBlock(s, to), toIndex, BufferBlock(s, from), fromIndex, count))
+\* HostResizeArrayBuffer (§25.1.3.9): a completion with Empty where the host hasn't resized the buffer.
+HostResizeArrayBuffer(s, b, size) == Ok(s, Empty)
 ResizeBuffer(s, b, size) ==
   LET block == BufferBlock(s, b)
   IN SetBufferBlock(s, b, BlockCopy(ZeroBlock(size), 0, block, 0, IntegerMin(block.size, size)))
@@ -215,6 +216,8 @@ CloneArrayBuffer(s, b, byteOffset, length) ==
   ELSE Ok(CopyBufferBytes(a.s, Val(a), 0, b, byteOffset, length), Val(a))
 
 \* DetachArrayBuffer (§25.1.3.5) without a key.
+\* Whether a buffer has an [[ArrayBufferDetachKey]], which only the buffer of a host's memory has, in the slot memory.
+HasDetachKey(s, b) == "memory" \in DOMAIN O(s, b).slots
 DetachArrayBuffer(s, b) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = ZeroBlock(0), !.slots.detached = TRUE])
 
 \* GetArrayBufferMaxByteLengthOption (§25.1.3.7): a Number or Empty.
@@ -237,7 +240,7 @@ BufferConstructor(s, args, nt, shared) ==
 ArrayBufferCopyAndDetach(s, b, newLength, preserveResizability) ==
   LET n == IF newLength = Undefined THEN Ok(s, IntV(ArrayBufferByteLength(s, b))) ELSE ToIndex(s, newLength) IN
   IF IsAbrupt(n) THEN n
-  ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) THEN ThrowTypeError(n.s)
+  ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) \/ HasDetachKey(n.s, b) THEN ThrowTypeError(n.s)
   ELSE LET max == IF preserveResizability = "preserve-resizability" /\ ~IsFixedLengthArrayBuffer(n.s, b)
                   THEN O(n.s, b).slots.max ELSE Empty
            new == AllocateBuffer(n.s, Intrinsic(n.s, "ArrayBuffer"), Val(n).value, max, FALSE)
@@ -319,7 +322,10 @@ ArrayBufferBuiltin(s, f, m, this, args, nt) ==
          ELSE IF IsDetachedBuffer(n.s, this) THEN ThrowTypeError(n.s)
          ELSE IF NumLess(O(n.s, this).slots.max, Val(n).value) THEN ThrowError(n.s, "RangeError")
          ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
-         ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
+         ELSE LET handled == HostResizeArrayBuffer(n.s, this, NumToSmallInt(Val(n).value)) IN
+              IF IsAbrupt(handled) THEN handled
+              ELSE IF Val(handled) # Empty THEN handled
+              ELSE Ok(ResizeBuffer(n.s, this, NumToSmallInt(Val(n).value)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, a1, Arg(args, 2), FALSE)
     \* ArrayBuffer.prototype.sliceToImmutable (proposal-immutable-arraybuffer).
     [] m = "sliceToImmutable" ->

@@ -84,7 +84,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       script == [url |-> WebWriteUrl(url.url), base |-> Absent, isMuted |-> isFar /\ ~isShared, credentials |-> options.credentials, policy |-> options.policy] @@ CspTrust(options)
       code == [kind |-> "classic", at |-> resource.code, text |-> resource.text, script |-> script]
       now == WebState(s).time
-      got == ScriptGet(s, url.url, asked, now)
+      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("script"), now)
       s2 == SetSlots(got.s, element, [isExternal |-> TRUE])
       mime == FetchMime(got.r.list)
       sentLabel == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))

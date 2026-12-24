@@ -2,8 +2,8 @@
 \* (§16.2.1.8), module namespace objects (§10.4.6), import() (§13.3.10), and import.meta
 \* (§13.3.12). The state's modules holds the module records by index, and moduleIds maps a realm
 \* and the host's name for each module it loaded in that realm to the index. A module record has:
-\*   kind              "source", or "synthetic" for a JSON, text or bytes module, whose value is its
-\*                     default export
+\*   kind              "source", "synthetic" for a JSON, text or bytes module, whose value is its
+\*                     default export, or "host" for a cyclic module that the host links and runs
 \*   moduleSource      its [[ModuleSource]] object of the source-phase-imports proposal, or Empty
 \*   node              a source module's Module parse node
 \*   status            "new", "unlinked", "linking", "linked", "evaluating", "evaluating-async", or
@@ -171,13 +171,15 @@ HostLoadModule(s, request) ==
 LoadRequestedModules(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN PromiseResolve(s, Intrinsic(s, "Promise"), Undefined) ELSE
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
-      r == InnerModuleLoading(cap.s, [loading |-> TRUE, pending |-> 1, visited |-> <<>>, capability |-> Val(cap)], m)
+      r == InnerModuleLoading(cap.s, [loading |-> TRUE, pending |-> 1, visited |-> <<>>, capability |-> Val(cap)], m, FALSE)
   IN Ok(r.s, Val(cap).promise)
 
+\* Whether a module imports only another's source, which loads and links nothing of the other.
+IsSourceRequest(rec, request) == \A i \in DOMAIN rec.phases : rec.phases[i].request # request \/ rec.phases[i].phase = "source"
 \* InnerModuleLoading (§16.2.1.6.1.1.1), returning [s, state].
-InnerModuleLoading(s, state, m) ==
+InnerModuleLoading(s, state, m, isSource) ==
   LET rec == ModuleAt(s, m)
-      loaded == IF rec.kind = "source" /\ rec.status = "new" /\ m \notin Range(state.visited)
+      loaded == IF rec.kind # "synthetic" /\ ~isSource /\ rec.status = "new" /\ m \notin Range(state.visited)
                 THEN LoadRequests(s, [state EXCEPT !.visited = Append(@, m), !.pending = @ + Len(rec.requests)], m, rec.requests)
                 ELSE [s |-> s, state |-> state]
       left == [loaded.state EXCEPT !.pending = @ - 1]
@@ -188,9 +190,10 @@ InnerModuleLoading(s, state, m) ==
 LoadRequests(s, state, m, requests) ==
   IF requests = <<>> \/ ~state.loading THEN [s |-> s, state |-> state] ELSE
   LET request == Head(requests)
+      isSource == IsSourceRequest(ModuleAt(s, m), request)
       next == CASE ~(DOMAIN request.attributes \subseteq {N("type")}) ->
-                     LET e == ThrowError(s, "SyntaxError") IN ContinueModuleLoading(e.s, state, e)
-                [] request \in DOMAIN ModuleAt(s, m).loaded -> InnerModuleLoading(s, state, ModuleAt(s, m).loaded[request])
+                     LET e == ThrowError(s, "SyntaxError") IN ContinueModuleLoading(e.s, state, e, isSource)
+                [] request \in DOMAIN ModuleAt(s, m).loaded -> InnerModuleLoading(s, state, ModuleAt(s, m).loaded[request], isSource)
                 [] OTHER -> FinishLoadingImportedModule(m, request, state, HostLoadModule(s, request))
   IN LoadRequests(next.s, next.state, m, Tail(requests))
 MarkUnlinked(s, visited) ==
@@ -203,11 +206,11 @@ FinishLoadingImportedModule(referrer, request, state, r) ==
   ContinueModuleLoading(IF ~IsAbrupt(r) /\ request \notin DOMAIN ModuleAt(r.s, referrer).loaded
                         THEN SetModule(r.s, referrer, [loaded |-> (request :> Val(r)) @@ ModuleAt(r.s, referrer).loaded])
                         ELSE r.s,
-                        state, r)
+                        state, r, IsSourceRequest(ModuleAt(r.s, referrer), request))
 \* ContinueModuleLoading (§16.2.1.6.1.1.2).
-ContinueModuleLoading(s, state, r) ==
+ContinueModuleLoading(s, state, r, isSource) ==
   IF ~state.loading THEN [s |-> s, state |-> state]
-  ELSE IF ~IsAbrupt(r) THEN InnerModuleLoading(s, state, Val(r))
+  ELSE IF ~IsAbrupt(r) THEN InnerModuleLoading(s, state, Val(r), isSource)
   ELSE LET rejected == Call(s, state.capability.reject, Undefined, <<r.c.value>>)
        IN [s |-> rejected.s, state |-> [state EXCEPT !.loading = FALSE]]
 
@@ -381,7 +384,7 @@ ModuleLink(s, m) ==
 SetStatuses(s, from, fields) ==
   LET modules == s.modules IN
   [s EXCEPT !.modules = [m \in DOMAIN modules |->
-                           IF modules[m].kind = "source" /\ modules[m].status = from THEN fields @@ modules[m] ELSE modules[m]]]
+                           IF modules[m].kind # "synthetic" /\ modules[m].status = from THEN fields @@ modules[m] ELSE modules[m]]]
 SyntheticLink(s, m) ==
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
       created == CreateMutableBinding(env.s, env.e, N("default"), FALSE)
@@ -405,8 +408,9 @@ LinkRequests(s, m, requests, stack, index) ==
   IF requests = <<>> THEN Ok(s, [stack |-> stack, index |-> index]) ELSE
   LET required == ModuleAt(s, m).loaded[Head(requests)]
       r == InnerModuleLinking(s, required, stack, index)
-  IN IF IsAbrupt(r) THEN r
-     ELSE LinkRequests(IF ModuleAt(r.s, required).kind = "source" /\ ModuleAt(r.s, required).status = "linking"
+  IN IF IsSourceRequest(ModuleAt(s, m), Head(requests)) THEN LinkRequests(s, m, Tail(requests), stack, index)
+     ELSE IF IsAbrupt(r) THEN r
+     ELSE LinkRequests(IF ModuleAt(r.s, required).kind # "synthetic" /\ ModuleAt(r.s, required).status = "linking"
                        THEN SetModule(r.s, m, [dfsAncestorIndex |-> Lesser(ModuleAt(r.s, m).dfsAncestorIndex, ModuleAt(r.s, required).dfsAncestorIndex)])
                        ELSE r.s,
                        m, Tail(requests), Val(r).stack, Val(r).index)
@@ -423,8 +427,11 @@ PopComponent(s, stack, m, isEvaluated) ==
 
 \* InitializeEnvironment (§16.2.1.7.3.1).
 ModuleContext(env) == Context(env, env, NoPrivateEnvironment, Null)
+HostInitializeEnvironment(s, m) == Ok(s, Empty)
+HostExecuteModule(s, m) == Ok(s, Empty)
 InitializeEnvironment(s, m) ==
   LET rec == ModuleAt(s, m) IN
+  IF rec.kind = "host" THEN HostInitializeEnvironment(s, m) ELSE
   IF \E i \in DOMAIN rec.indirectExports : ~IsResolvable(s, m, rec.indirectExports[i].exportName)
   THEN ThrowError(s, "SyntaxError") ELSE
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
@@ -531,6 +538,7 @@ EvaluateRequests(s, m, modules, stack, index) ==
 
 \* ExecuteModule (§16.2.1.7.3.2) for a module without top-level await.
 ExecuteModule(s, m) ==
+  IF ModuleAt(s, m).kind = "host" THEN HostExecuteModule(s, m) ELSE
   LET r == EvaluateDisposing(s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node)) IN
   IF IsAbrupt(r) THEN r ELSE Ok(r.s, Empty)
 \* ExecuteAsyncModule (§16.2.1.6.1.3.2), with ExecuteModule's AsyncBlockStart, returning the state.
