@@ -3246,7 +3246,7 @@ log.push(Buffer.alloc(4).byteOffset, Buffer.allocUnsafeSlow(100).byteOffset, Buf
   });
 });
 
-describe("gives a module the part of Node's console that writes primitives and makes tasks", () => {
+describe("gives a module the part of Node's console that writes and makes tasks", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
       `const log = [];
@@ -3286,18 +3286,88 @@ describe("gives a module the part of Node's console that writes primitives and m
     ).toContain(THREW);
   });
 
-  it.each(["console.log({});", "console.group({});"])(
-    "stops at a write of an object, which Node formats, in %s",
-    async (code) => {
-      expect((await checkModules({ "main.js": code })).message).toContain(
-        "tla-ts can't write an object to the host's console",
-      );
-    },
-  );
+  it("writes a value that Node formats without running the program's code", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `const fail = () => { throw new Error("ran"); };
+        class Item { name = "x"; #hidden = 1; get double() { return fail(); } }
+        class Failure extends Error { code = 5; name = "Failure"; }
+        const custom = Symbol.for("nodejs.util.inspect.custom");
+        const nested = {
+          a: { b: { c: { d: { [custom]: fail } } } }, list: [1, , "x"], when: new Date(5), run: fail,
+          toString: fail, valueOf: fail, toJSON: fail, *[Symbol.iterator]() { fail(); },
+          get read() { return fail(); }, get constructor() { return fail(); },
+        };
+        const loop = {};
+        loop.self = loop;
+        console.log({});
+        console.log(nested, loop, [nested]);
+        console.info(new Map([[{ k: 1 }, [1]]]), new Set([{}]));
+        console.error(new Error("a", { cause: { reason: 1 } }), new Failure("b"), new AggregateError([new Error("c")]));
+        console.warn("text", new Item(), Item, Math.max, Object.create(null));
+        console.debug("100%", 5, null);
+        console.group(nested);
+        console.groupEnd();
+        console.dir(nested);
+        console.dirxml(nested, 1);
+        console.trace("here", nested);
+        console.table([{ a: 1, b: { c: nested } }]);
+        console.table(5);
+        console.assert(true, "%s", nested);
+        console.assert(false, nested);
+        console.assert(false);
+        console.count();
+        console.count("x");
+        console.countReset("x");
+        console.time("t");
+        console.timeLog("t", nested);
+        console.timeEnd("t");
+        console.clear();`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    "console.log({ CUSTOM });",
+    "console.log(new (class { CUSTOM })());",
+    "console.log({ a: { b: { c: { CUSTOM } } } });",
+    "console.log(new Map([[{ CUSTOM }, 1]]));",
+    "console.log(new Set([{ CUSTOM }]));",
+    'console.log(new Error("a", { cause: { CUSTOM } }));',
+    "console.log(new AggregateError([{ CUSTOM }]));",
+    "console.log([new (class { get [Symbol.toStringTag]() {} })()]);",
+    "console.log(new (class { static get name() {} })());",
+    "console.log(class { static get name() {} });",
+    'console.log("%s", { toString() {} });',
+    "console.log(new (class extends Map { get size() {} })());",
+    "console.log(new (class extends Set { *[Symbol.iterator]() {} })());",
+    "console.log(new (class extends Error { get name() {} })());",
+    "const error = new Error(); error.message = { toString() {} }; console.log(error);",
+    "console.log(new (class extends RegExp { get flags() {} })('a'));",
+    "console.log(new Proxy({}, {}));",
+    "console.log(Object.create(new Proxy({}, {})));",
+    "Error.prepareStackTrace = () => {}; console.log(new Error());",
+    "Error.prepareStackTrace = () => {}; console.trace();",
+    'console.group("%s", { toString() {} });',
+    'console.assert(false, "%s", { toString() {} });',
+    "console.count({ toString() {} });",
+    "console.count(Symbol());",
+    "console.timeLog({ toString() {} });",
+    'console.timeLog("a", { CUSTOM });',
+    "console.table([{ get a() {} }]);",
+    "console.table(5, 5);",
+    "console.dir(1, { get depth() {} });",
+  ])("stops at a write that runs the program's code, or throws, in %s", async (code) => {
+    const source = code.replace("CUSTOM", '[Symbol.for("nodejs.util.inspect.custom")]() {}');
+    expect((await checkModules({ "main.js": source })).message).toContain(
+      "tla-ts can't write a value to the host's console where Node runs the program's code to format it",
+    );
+  });
 
   it("stops at another method", async () => {
-    expect((await checkModules({ "main.js": "console.table([]);" })).message).toContain(
-      "tla-ts can't use the host's console other than to write primitives and createTask",
+    expect((await checkModules({ "main.js": "console.profile();" })).message).toContain(
+      "tla-ts can't use the host's console other than to write and createTask",
     );
   });
 
