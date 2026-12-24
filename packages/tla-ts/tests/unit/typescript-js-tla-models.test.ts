@@ -6974,6 +6974,28 @@ export const small = () => count < 2;
     });
   });
 
+  describe("calls a named function expression by its own name, as Node does", () => {
+    it("calls itself where the module has another function of that name", async () => {
+      const source = `
+        let depth = 0;
+        const step = (value: number) => value + 5;
+        const countDown = function step(value: number): number {
+          return value <= 0 ? 0 : step(value - 1);
+        };
+        export const turn = (by: 1 | 2) => {
+          depth = countDown(by) + step(1) - 6;
+        };
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source)).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("counts an object that a class declared in a step makes, as Node does", () => {
     it("counts one state where another object is made before or after it", async () => {
       const source = `
@@ -7003,30 +7025,6 @@ export const small = () => count < 2;
     });
   });
 
-  describe("calls a named function expression by its own name, as Node does", () => {
-    it("calls itself where the module has another function of that name", async () => {
-      const source = `
-        let depth = 0;
-        const step = (value: number) => value + 5;
-        const countDown = function step(value: number): number {
-          return value <= 0 ? 0 : step(value - 1);
-        };
-        export const turn = (by: 1 | 2) => {
-          depth = countDown(by) + step(1) - 6;
-        };
-      `;
-      const explored = await exploreInNode(source, "spec.ts");
-      expect(explored.error).toBeUndefined();
-      expectCounts(await checkModel(source)).toEqual([
-        explored.status,
-        explored.distinctStates,
-        explored.generatedStates,
-      ]);
-    });
-  });
-
-=======
->>>>>>> more-steps
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
       export const stop = () => process.exit();
