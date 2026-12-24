@@ -1346,6 +1346,71 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "{1} = ((({1} \\X {2}) \\cup {0}) \\X {3})",
+      undefined,
+      ["Line 6, column 8 to line 6, column 45 in M", "Line 6, column 8 to line 6, column 10 in M"],
+    ],
+    [
+      "[k : ({1} \\X {2}) \\cup {0}] \\in {{1}, {2}}",
+      undefined,
+      [
+        "Line 6, column 8 to line 6, column 49 in M",
+        "Line 6, column 40 to line 6, column 49 in M",
+        "Line 6, column 41 to line 6, column 43 in M",
+      ],
+    ],
+    [
+      "{1} = SUBSET (({1} \\X {2}) \\cup {0})",
+      1,
+      [
+        "Line 6, column 8 to line 6, column 43 in M",
+        "Line 6, column 8 to line 6, column 10 in M",
+        "Line 6, column 14 to line 6, column 43 in M",
+        "Line 6, column 22 to line 6, column 42 in M",
+      ],
+    ],
+    [
+      "UNION {SUBSET (({1} \\X {2}) \\cup {0})} = {1}",
+      1,
+      [
+        "Line 6, column 8 to line 6, column 51 in M",
+        "Line 6, column 8 to line 6, column 45 in M",
+        "Line 6, column 15 to line 6, column 44 in M",
+        "Line 6, column 23 to line 6, column 43 in M",
+      ],
+    ],
+    [
+      "[(({1} \\X {2}) \\cup {0}) -> {3}] \\subseteq {1}",
+      1,
+      ["Line 6, column 8 to line 6, column 53 in M", "Line 6, column 8 to line 6, column 39 in M"],
+    ],
+    [
+      "SUBSET (({1} \\X {2}) \\cup {0}) \\in SUBSET {1}",
+      1,
+      [
+        "Line 6, column 8 to line 6, column 52 in M",
+        "Line 6, column 43 to line 6, column 52 in M",
+        "Line 6, column 8 to line 6, column 37 in M",
+        "Line 6, column 16 to line 6, column 36 in M",
+      ],
+    ],
+  ])(
+    "blames only the sets that TLC sizes or opens for the failed comparison in %s with -coverage %s",
+    async (invariant, coverage, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage,
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        "Line 4, column 9 to line 4, column 13 in M",
+        ...callStack,
+      ]);
+    },
+  );
+
+  it.each([
+    [
       "SetToBag({Ka1, Ku1, Kc2}) (+) SetToBag({Ku1})",
       "Attempted to compare the differently-typed model values a_1 and c_2",
       undefined,
