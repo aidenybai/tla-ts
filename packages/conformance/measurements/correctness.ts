@@ -1008,12 +1008,12 @@ export const run = (n: number) => {
     line: 116,
     title: "A gradient ignored a midpoint hint at zero",
     summary:
-      "With a midpoint hint of `0`, a gradient from black to white produces gray at interior samples that should be white. The lookup treats `0` as a missing hint and falls back to the global easing function.",
+      "Halfway from black to white, a gradient with a midpoint hint of zero returned a red channel of `0.5`. The equivalent easing function returned `1`.",
     workload:
-      "Interpolate from black to white with the number zero between the stops. Sample at `n / 10` and report the brightness in tenths.",
+      "Sample a black-to-white gradient with a zero midpoint hint at positions `0.1` through `0.8`. Multiply the red channel by ten and round to the nearest integer.",
     calculation:
-      "With the midpoint at the start, `easingMidpoint` returns `1` at every positive position. All samples lie strictly inside the segment, so each should be white.",
-    unit: "brightness in tenths",
+      "Culori documents [two ways to set the midpoint](https://github.com/danburzo/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L569-L582). At zero, [the easing function](https://github.com/danburzo/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/src/easing/midpoint.js#L1-L3) returns `1` at every interior sample. That gives a red channel of `1`, or ten tenths.",
+    unit: "red channel in tenths",
     example: `import { interpolate } from "./package/src/index.js";
 
 export const run = (n: number) => Math.round(10 * interpolate(["black", 0, "white"])(n / 10).r);`,
@@ -1030,20 +1030,9 @@ export const run = (n: number) => Math.round(10 * interpolate(["black", 0, "whit
       [7, 10],
       [8, 10],
     ],
-    fix: "Fall back to the global easing function only when the local hint is absent. Pass a numeric zero to the midpoint calculation.",
-    patch: `diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js
---- a/src/interpolate/interpolate.js
-+++ b/src/interpolate/interpolate.js
-@@ -113,7 +113,7 @@ const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {
- \t\tlet P = (t - start) / delta;
-\x20
- \t\t// use either the local easing, or the global easing, if any
--		let fn = fns[idx] || fns[0];
-+		let fn = fns[idx] ?? fns[0];
- \t\tif (fn !== undefined) {
- \t\t\tif (isnum(fn)) {
- \t\t\t\tfn = easingMidpoint((fn - start) / delta);
-`,
+    fix: "The lookup treated zero as a missing hint. Check for zero before falling back to the global easing function. This keeps the code compatible with [Node 12.20](https://github.com/danburzo/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/package.json#L86-L88), which cannot parse `??`.",
+    patch:
+      "diff --git a/src/interpolate/interpolate.js b/src/interpolate/interpolate.js\n--- a/src/interpolate/interpolate.js\n+++ b/src/interpolate/interpolate.js\n@@ -113,7 +113,7 @@ const interpolate_fn = (colors, mode = 'rgb', overrides, premap) => {\n \t\tlet P = (t - start) / delta;\n \n \t\t// use either the local easing, or the global easing, if any\n-\t\tlet fn = fns[idx] || fns[0];\n+\t\tlet fn = fns[idx] === 0 ? 0 : fns[idx] || fns[0];\n \t\tif (fn !== undefined) {\n \t\t\tif (isnum(fn)) {\n \t\t\t\tfn = easingMidpoint((fn - start) / delta);\ndiff --git a/test/midpoint-zero.test.js b/test/midpoint-zero.test.js\nnew file mode 100644\n--- /dev/null\n+++ b/test/midpoint-zero.test.js\n@@ -0,0 +1,29 @@\n+import test from 'node:test';\n+import assert from 'node:assert/strict';\n+import { easingMidpoint, interpolate } from '../src/index.js';\n+\n+test('zero and an explicit zero midpoint give the same gradient', () => {\n+\tconst numeric = interpolate(['black', 0, 'white']);\n+\tconst explicit = interpolate(['black', easingMidpoint(0), 'white']);\n+\tfor (let i = 0; i <= 10; i++) {\n+\t\tassert.deepEqual(numeric(i / 10), explicit(i / 10));\n+\t}\n+});\n+\n+test('a zero hint overrides a global easing only on its own segment', () => {\n+\tconst global = t => t * t;\n+\tconst numeric = interpolate([global, 'black', 0, 'white', 'black']);\n+\tconst explicit = interpolate([\n+\t\tglobal, 'black', easingMidpoint(0), 'white', 'black'\n+\t]);\n+\tfor (const t of [0, 0.25, 0.5, 0.75, 1]) {\n+\t\tassert.deepEqual(numeric(t), explicit(t));\n+\t}\n+});\n+\n+test('a positive midpoint and a missing hint keep their original meaning', () => {\n+\tconst shifted = interpolate(['black', 0.25, 'white']);\n+\tconst linear = interpolate(['black', 'white']);\n+\tassert.equal(shifted(0.25).r, 0.5);\n+\tassert.equal(linear(0.25).r, 0.25);\n+});\n",
   },
   {
     kind: "correctness",
