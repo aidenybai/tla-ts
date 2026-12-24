@@ -1237,7 +1237,7 @@ registerHooks({
     ["an invalid compiler option", '{"compilerOptions":{"jsx":"invalid"}}'],
     ["invalid JSON", '{"compilerOptions":{"jsx":"react"'],
   ])("reports TypeScript's config diagnostic for %s", (_value, config) => {
-    const directory = join(copyFixtures("passing"), "app");
+    const directory = join(realpathSync(copyFixtures("passing")), "app");
     mkdirSync(directory);
     writeFileSync(join(directory, "main.tsx"), "const value = 1;\n");
     const configPath = join(directory, "tsconfig.json");
