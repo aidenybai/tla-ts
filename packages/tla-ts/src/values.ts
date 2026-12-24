@@ -9083,10 +9083,9 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
   } else {
     for (let index = 0; index < length; index++) {
       const keyHash = getValueHash(domain[index]);
+      if (keyHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
       const itemHash = getValueHash(range[index]);
-      if (keyHash === UNFINGERPRINTABLE_HASH || itemHash === UNFINGERPRINTABLE_HASH) {
-        return UNFINGERPRINTABLE_HASH;
-      }
+      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
       hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
     }
   }
@@ -9144,7 +9143,9 @@ export const fingerprintValue = (value: Value): void => {
       return;
     }
     if (isSetValue(value)) {
-      fingerprintValue(isEnumerable(value) ? convertAndCacheSet(value) : toFiniteSet(value));
+      const set = isEnumerable(value) ? convertAndCacheSet(value) : toFiniteSet(value);
+      normalizeCachedSet(value);
+      fingerprintValue(set);
       return;
     }
     const functionValue = toFiniteFunction(value);
