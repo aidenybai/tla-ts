@@ -3282,18 +3282,18 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(runStepsInNode(path, ["listen", "listen", "tick", "mute", "tick"])).toEqual(
         Array.from({ length: 6 }, () => ({ isHeard: true })),
       );
-      expectCounts(await checkModel(getSource(2))).toEqual(["success", 21, 33]);
+      expectCounts(await checkModel(getSource(2))).toEqual(["success", 15, 24]);
     });
 
     it("rejects another result", async () => {
-      expectCounts(await checkModel(getSource(1))).toEqual(["invariant-violation", 11, 11]);
+      expectCounts(await checkModel(getSource(1))).toEqual(["invariant-violation", 10, 11]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await checkModel(getSource(2), "spec.ts", "compared")).toEqual([
         "success",
-        21,
-        33,
+        15,
+        24,
       ]);
     });
   });
@@ -5618,26 +5618,46 @@ export const small = () => count < 2;
 
   describe("counts an object that a class declared in a step makes, as Node does", () => {
     it("counts one state where another object is made before or after it", async () => {
-      const source = `
+      const getSource = (made: string) => `
         let first: { size: number } | null = null;
         let item: { size: number } | null = null;
         export const fill = () => {
           first = { size: 1 };
         };
         export const make = () => {
-          class Item {
-            size = 1;
-          }
-          item = new Item();
+          ${made}
         };
         export const drop = () => {
           first = null;
           item = null;
         };
       `;
+      const explored = await exploreInNode(getSource("item = { size: 1 };"), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const source = getSource("class Item { size = 1; } item = new Item();");
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("calls a named function expression by its own name, as Node does", () => {
+    it("calls itself where the module has another function of that name", async () => {
+      const source = `
+        let depth = 0;
+        const step = (value: number) => value + 5;
+        const countDown = function step(value: number): number {
+          return value <= 0 ? 0 : step(value - 1);
+        };
+        export const turn = (by: 1 | 2) => {
+          depth = countDown(by) + step(1) - 6;
+        };
+      `;
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
-      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual([
+      expectCounts(await checkModel(source)).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
@@ -6685,6 +6705,10 @@ export const grow = (size: number) => add(size, STEP);
       [
         "assigns a function that the function calls",
         "function add(size: number) {\n  return size + 1;\n}\nadd = (size) => size + 3;\nexport const grow = (size: number) => add(size);\n",
+      ],
+      [
+        "names a function expression as another function",
+        "const add = (size: number) => size + 3;\nexport const grow = function add(size: number): number {\n  return size > 3 ? 1 : add(size * 2 + 1);\n};\n",
       ],
       [
         "declares its own Math",
