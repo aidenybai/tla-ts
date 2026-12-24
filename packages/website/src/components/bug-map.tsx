@@ -13,7 +13,13 @@ import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { useInView } from "@/hooks/use-in-view";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TitleText } from "@/components/ui/title-text";
-import { createBugScene, getFeaturedBugs, type Rotation } from "@/lib/bug-map";
+import {
+  createBugScene,
+  getFeaturedBugs,
+  type Rotation,
+  TALL_LAYOUT,
+  WIDE_LAYOUT,
+} from "@/lib/bug-map";
 import { type BugMapView, createBugMapView } from "@/lib/bug-map-view";
 import type { BugPreview } from "@/lib/site-data";
 import { BUGS_ROUTE } from "@/router";
@@ -22,6 +28,7 @@ const DRAG_PX = 4;
 
 interface BugMapProps {
   matches?: BugPreview[];
+  isTall?: boolean;
 }
 
 interface Press {
@@ -35,6 +42,7 @@ interface Drag extends Press {
 }
 
 export const BugMap = (props: BugMapProps) => {
+  const layout = props.isTall ? TALL_LAYOUT : WIDE_LAYOUT;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labels = useRef(new Map<BugPreview, HTMLAnchorElement>());
   const drag = useRef<Drag | null>(null);
@@ -61,7 +69,7 @@ export const BugMap = (props: BugMapProps) => {
     [plot, featured, focused, isInView, isReduced],
   );
   const createView = useEffectEvent((canvas: HTMLCanvasElement) =>
-    createBugMapView(canvas, labels.current, state),
+    createBugMapView(canvas, labels.current, layout, state),
   );
 
   useLayoutEffect(() => {
@@ -82,7 +90,7 @@ export const BugMap = (props: BugMapProps) => {
       theme.disconnect();
       created.dispose();
     };
-  }, []);
+  }, [layout]);
   useLayoutEffect(() => view.current?.update(state), [state]);
 
   const pick = (event: PointerEvent<HTMLCanvasElement>) => {

@@ -4,6 +4,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { BugMap } from "@/components/bug-map";
 import { BugMapFrame, BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
 import { TitleText } from "@/components/ui/title-text";
@@ -44,7 +45,7 @@ const BugIndexSearch = () => {
   }, [setQuery]);
   return (
     <label className="relative flex min-w-0 items-center">
-      <IconSearch className="pointer-events-none absolute left-3 size-4 text-faint @max-[8rem]:hidden" />
+      <IconSearch className="pointer-events-none absolute left-4.5 size-4 text-faint @max-[8rem]:hidden" />
       <input
         ref={input}
         type="search"
@@ -52,7 +53,10 @@ const BugIndexSearch = () => {
         placeholder="Search bugs"
         value={index.query}
         onChange={(event) => index.setQuery(event.target.value)}
-        className="h-9 min-w-0 w-full rounded-lg border bg-card pr-3 pl-9 text-sm text-foreground @max-[8rem]:px-1 outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint @max-[35rem]:text-base pointer-coarse:h-11 [&::-webkit-search-cancel-button]:appearance-none"
+        className={cn(
+          "h-11 min-w-0 w-full rounded-[0.875rem] border bg-card pr-3 pl-11 text-sm text-foreground @max-[8rem]:px-1 outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint @max-[35rem]:text-base [&::-webkit-search-cancel-button]:appearance-none",
+          index.matches.length > 0 && "rounded-b-none",
+        )}
       />
     </label>
   );
@@ -60,10 +64,11 @@ const BugIndexSearch = () => {
 
 const BugIndexMap = () => {
   const index = bugIndexContext.useParts();
+  const isBeside = useMediaQuery("(min-width: 64rem)");
   return (
     <BugMapFrame className="lg:sticky lg:top-0 lg:z-40 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:ml-0 lg:h-svh lg:w-full">
       {index.matches.length ? (
-        <BugMap matches={index.matches} />
+        <BugMap matches={index.matches} isTall={isBeside} />
       ) : (
         <p role="status" className="m-auto max-h-full overflow-auto p-4 text-center wrap-anywhere">
           No bugs match “{index.query.trim()}”.
@@ -74,7 +79,7 @@ const BugIndexMap = () => {
 };
 
 const ROW_HEIGHT_PX = 40;
-const LIST_BORDER_PX = 2;
+const LIST_BORDER_PX = 1;
 const PRERENDERED_ROWS = 30;
 const ROW_CLASS_NAME =
   "relative flex items-center gap-x-3 gap-y-0.5 px-4 wrap-anywhere hover:bg-muted/50 @max-[35rem]:flex-wrap @max-[35rem]:py-2.5 pointer-coarse:min-h-11 @min-[35rem]:h-10 @min-[35rem]:pointer-coarse:h-11";
@@ -118,7 +123,7 @@ const getIndexRows = (
   return rows;
 };
 
-const STATS_CLASS_NAME = "w-32 gap-0 @max-[35rem]:hidden [&>span]:w-16";
+const STATS_CLASS_NAME = "w-16 gap-0 @max-[35rem]:hidden [&>[title='GitHub_stars']]:hidden";
 
 interface ChevronProps {
   isOpen: boolean;
@@ -159,7 +164,7 @@ const BugIndexList = () => {
   return (
     <div
       ref={listRef}
-      className="@container relative overflow-hidden rounded-[0.875rem] border font-sans text-sm"
+      className="@container relative overflow-hidden rounded-b-[0.875rem] border border-t-0 font-sans text-sm"
       style={{ height: virtualizer.getTotalSize() + LIST_BORDER_PX }}
     >
       <ul

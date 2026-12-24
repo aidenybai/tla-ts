@@ -6,10 +6,11 @@ import { Article } from "@/components/article";
 import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
-import { BugGuide } from "@/components/bug-guide";
 import { BugIndex } from "@/components/bug-index";
 import { BugSource } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
+import { CopyPrompt } from "@/components/project-links";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { ScrollFade } from "@/components/scroll-fade";
 import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
@@ -41,7 +42,7 @@ const Page = (props: PageProps) => {
         <BugIndex.Root bugs={listings}>
           <div className="lg:pt-20">
             <Article.Back href="/">Home</Article.Back>
-            <div className="mt-8 mb-8">
+            <div className="mt-8 mb-5">
               <Docs.Title>
                 {bugsHead.title}{" "}
                 <span className="text-faint tabular-nums">
@@ -49,13 +50,20 @@ const Page = (props: PageProps) => {
                 </span>
               </Docs.Title>
               <Docs.Summary>
-                <p>{bugsHead.summary}</p>
+                <p className="text-pretty">
+                  {bugsHead.summary} Give your coding agent the prompt to find, audit or submit one.
+                </p>
               </Docs.Summary>
             </div>
-            <BugGuide />
+            <div className="flex flex-wrap gap-2 lg:mb-6">
+              <CopyPrompt text="Read https://tla-ts.com/bugs.md, then help me find, audit or submit a bug." />
+              <a href="/bugs.md" className={buttonVariants()}>
+                Read the instructions
+              </a>
+            </div>
           </div>
           <BugIndex.Map />
-          <div className="flex min-w-0 flex-col gap-4 lg:pb-20">
+          <div className="flex min-w-0 flex-col lg:pb-20">
             <div className="@container">
               <BugIndex.Search />
             </div>

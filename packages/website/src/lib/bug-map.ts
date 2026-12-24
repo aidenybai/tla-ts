@@ -16,6 +16,12 @@ export interface BugMarker {
   depth: number;
 }
 
+interface Position {
+  horizontal: number;
+  vertical: number;
+  depth: number;
+}
+
 const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
 const MAX_FEATURED = 7;
 const MIN_SPACING = 0.35;
@@ -54,12 +60,6 @@ const positions = offCenter.map((position) => ({
   vertical: position.vertical - middle.vertical,
   depth: position.depth - middle.depth,
 }));
-
-export const places = positions.map((position): Place => [
-  position.horizontal,
-  position.vertical,
-  position.depth,
-]);
 
 const getDistance = (first: number, second: number) =>
   Math.hypot(
@@ -101,7 +101,7 @@ export const getFeaturedBugs = (plot: BugScene): BugPreview[] => {
   return featured.map((point) => point.bug);
 };
 
-const project = (position: (typeof positions)[number], rotation: Rotation) => {
+const project = (position: Position, rotation: Rotation) => {
   const cosine = Math.cos(rotation.yaw);
   const sine = Math.sin(rotation.yaw);
   const tilt = Math.sin(rotation.pitch);
@@ -116,24 +116,43 @@ const project = (position: (typeof positions)[number], rotation: Rotation) => {
   };
 };
 
-const drifted = [-DRIFT_RADIANS, 0, DRIFT_RADIANS].flatMap((yaw) =>
-  positions.map((position) => project(position, { yaw, pitch: 0 })),
-);
-const reach = {
-  across: Math.max(...drifted.map((spot) => Math.abs(spot.across))),
-  down: Math.max(...drifted.map((spot) => Math.abs(spot.down))),
+const createLayout = (laid: Position[]) => {
+  const drifted = [-DRIFT_RADIANS, 0, DRIFT_RADIANS].flatMap((yaw) =>
+    laid.map((position) => project(position, { yaw, pitch: 0 })),
+  );
+  return {
+    positions: laid,
+    places: laid.map((position): Place => [position.horizontal, position.vertical, position.depth]),
+    reach: {
+      across: Math.max(...drifted.map((spot) => Math.abs(spot.across))),
+      down: Math.max(...drifted.map((spot) => Math.abs(spot.down))),
+    },
+  };
 };
 
+export type BugLayout = ReturnType<typeof createLayout>;
+
+export const WIDE_LAYOUT = createLayout(positions);
+export const TALL_LAYOUT = createLayout(
+  positions.map((position) => ({
+    horizontal: -position.vertical,
+    vertical: position.horizontal,
+    depth: position.depth,
+  })),
+);
+
 interface View {
+  layout: BugLayout;
   width: number;
   height: number;
   rotation: Rotation;
 }
 
 export const projectBugs = (points: BugMarker[], view: View) => {
+  const reach = view.layout.reach;
   const scale = Math.min((view.width * 0.43) / reach.across, (view.height * 0.48) / reach.down);
   const top = view.height * 0.5;
-  const spots = positions.map((position) => project(position, view.rotation));
+  const spots = view.layout.positions.map((position) => project(position, view.rotation));
   const across = spots.map((spot) => spot.across);
   // The map is lopsided, so the middle of what shows moves as it turns.
   const left = view.width / 2 - ((Math.min(...across) + Math.max(...across)) / 2) * scale;
