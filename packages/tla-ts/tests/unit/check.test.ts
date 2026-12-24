@@ -24397,6 +24397,49 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "[([{1} -> {{<<1>>, 0}}] \\cup [a : {{<<1>>, 0}}]) -> {1}] = {}",
+      [
+        "line 6, col 8 to line 6, col 68 of module M: 2",
+        "|line 6, col 8 to line 6, col 63 of module M: 2",
+        "||line 6, col 10 to line 6, col 54 of module M: 2:12",
+        "|||line 6, col 10 to line 6, col 30 of module M: 2:4",
+        "||||line 6, col 11 to line 6, col 13 of module M: 2",
+        "||||line 6, col 18 to line 6, col 29 of module M: 2:8",
+        "|||||line 6, col 19 to line 6, col 28 of module M: 2",
+        "|||line 6, col 37 to line 6, col 54 of module M: 2:2",
+        "||||line 6, col 42 to line 6, col 53 of module M: 2:6",
+        "|||||line 6, col 43 to line 6, col 52 of module M: 2",
+        "||line 6, col 60 to line 6, col 62 of module M: 2",
+        "|line 6, col 67 to line 6, col 68 of module M: 2",
+      ],
+    ],
+    [
+      "[({e \\in {3, 4} : e > 3} \\cup SUBSET {{<<1>>, 0}}) -> {1}] = {}",
+      [
+        "line 6, col 8 to line 6, col 70 of module M: 2",
+        "|line 6, col 8 to line 6, col 65 of module M: 2",
+        "||line 6, col 10 to line 6, col 56 of module M: 2",
+        "|||line 6, col 10 to line 6, col 31 of module M: 2:26",
+        "||||line 6, col 26 to line 6, col 30 of module M: 4",
+        "||||line 6, col 17 to line 6, col 22 of module M: 2:6",
+        "|||line 6, col 38 to line 6, col 56 of module M: 2",
+        "||line 6, col 62 to line 6, col 64 of module M: 2",
+        "|line 6, col 69 to line 6, col 70 of module M: 2",
+      ],
+    ],
+  ])(
+    "counts what the domain of %s enumerates before its elements fail to compare",
+    async (invariant, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(coverage?.at(-1)).toEqual(lines);
+    },
+  );
+
   it("counts a recursive function of an instance of an instance at its definition once", async () => {
     const lines = await getCoverageLines(
       "---- MODULE G ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES a, b\nD == \\E e \\in {0, K % 4} : a' = e /\\ b' = b\nRf[n \\in 0..2] == IF n = 0 THEN K ELSE Rf[n - 1] + (a % 2)\n====\n---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT L\nVARIABLES p, q\nII == INSTANCE Inner WITH K <- L + 1, a <- p, b <- q\n====\nMd == INSTANCE Mid WITH L <- 1, p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == Md!II!D\nInv == Md!II!Rf[2] > 0\n====",

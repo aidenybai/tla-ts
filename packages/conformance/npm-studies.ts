@@ -267153,7 +267153,7 @@ const STUDIES_41: NpmStudy[] = [
     example:
       "A chart rotates a square label by a quarter turn around its center. Its corners still occupy the same four positions. The [separation routine](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vutils/src/graphics/bounds-util.ts#L70-L101) measures the largest gap in projections on the two axes of each box. These are still the horizontal and vertical axes, so the gap should stay at 3. The [upstream label examples](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vutils/__tests__/data-structure/obb.test.ts#L16-L32) use identical angles for both boxes.",
     cause:
-      "For the second box, the routine uses its own angle for the x components of its axes and the first box's angle for the y components. This produces a diagonal axis that adds the two gaps together. The patch uses the second box's angle for both components.",
+      "For the second box, the routine uses its own angle for the x components of its axes and the first box's angle for the y components. This produces a diagonal axis that adds the two gaps together. The patch uses the second box's angle for both components. For boxes that just touch, rounding can leave a tiny positive gap. In one test the gap changed from zero to about `2.22e-16`.",
     action: "turnSquare()",
     observation: "result",
     actual: "6",
@@ -267813,7 +267813,7 @@ const STUDIES_42: NpmStudy[] = [
     summary:
       'With the Egyptian Arabic definition, `numberFormatLocale(arEG).formatFloat("f")(1.25)` returned `""` instead of `"١٫٢٥"`.',
     example:
-      "An axis on a logarithmic plot has a tick at 1.25. Vega's [number locale API](https://github.com/vega/vega/blob/b9fb458657e25dce6891c6968a0c62275dd69c59/packages/vega-format/README.md#L13-L35) accepts the [Egyptian Arabic definition from d3-format](https://github.com/d3/d3-format/blob/36eed1a337bac2e38b5b4d70cf7cb127f5de554f/locale/ar-EG.json#L1-L7). The tick reads ١٫٢٥ with explicit precision. Letting Vega choose the precision leaves the tick blank.",
+      "An axis on a logarithmic plot has a tick at 1.25. Vega's [number locale API](https://github.com/vega/vega/blob/b9fb458657e25dce6891c6968a0c62275dd69c59/packages/vega-format/README.md#L13-L35) accepts the [Egyptian Arabic definition from d3-format](https://github.com/d3/d3-format/blob/36eed1a337bac2e38b5b4d70cf7cb127f5de554f/locale/ar-EG.json#L1-L7). The tick reads ١٫٢٥ with explicit precision. Letting Vega choose the precision leaves the tick blank. The same tick is blank in [vega-format 2.1.5](https://www.npmjs.com/package/vega-format/v/2.1.5).",
     cause:
       "Vega trims trailing zeros after localization, but `rightmostDigit` recognizes only ASCII digits. It finds none after the Arabic decimal mark, so the slice that should contain the number is empty. The patch uses the `d3-format` trim option before substituting localized digits. It leaves explicit precision unchanged.",
     action: "variablePrecision()",
@@ -279439,7 +279439,7 @@ const STUDIES_59: NpmStudy[] = [
     example:
       "You need a triangular frame around a round badge. The [within option](https://github.com/williamngan/pts/blob/6f666fa8be304e0b730f1ef518c7235c0486682f/src/Op.ts#L940-L945) promises that `false` puts the circle inside the triangle. The badge extends down to y = 30. Both lower corners of the frame stop at y = 25, leaving five pixels of the badge outside.",
     cause:
-      "The enclosing branch passes the circle's radius to [Triangle.fromCenter](https://github.com/williamngan/pts/blob/6f666fa8be304e0b730f1ef518c7235c0486682f/src/Op.ts#L989-L996) as the distance to a vertex. In an equilateral triangle the sides are half that far from the center. The patch doubles the distance to the vertices so each side touches the circle.",
+      "The enclosing branch passes the circle's radius to [Triangle.fromCenter](https://github.com/williamngan/pts/blob/6f666fa8be304e0b730f1ef518c7235c0486682f/src/Op.ts#L989-L996) as the distance to a vertex. In an equilateral triangle the sides are half that far from the center. The patch doubles the distance to each vertex when the triangle encloses the circle. It computes the coordinates before storing them as 32-bit floats. This avoids overflow when the doubled radius exceeds the range of a float but the vertices still fit. Rounding can shift the sides slightly.",
     action: "enclose()",
     observation: "result",
     actual: 25,
@@ -279453,7 +279453,7 @@ const STUDIES_59: NpmStudy[] = [
     model:
       'import { Circle } from "./module.js";\n\nlet tested = false;\nlet result = 0;\nlet expected = 0;\n\nexport const enclose = () => {\n  tested = true;\n  result = Circle.toTriangle(Circle.fromCenter([20, 20], 10), false)[1][1];\n  expected = 30;\n};\n\nexport const inscribe = () => {\n  tested = true;\n  result = Circle.toTriangle(Circle.fromCenter([20, 20], 10), true)[1][1];\n  expected = 25;\n};\n\nexport const baseMatchesChoice = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/src/Op.ts b/src/Op.ts\nindex b771a7f..3122e1f 100644\n--- a/src/Op.ts\n+++ b/src/Op.ts\n@@ -954,7 +954,7 @@ export class Circle {\n       }\n       return g;\n     } else {\n-      return Triangle.fromCenter(_pts[0], _pts[1][0]);\n+      return Triangle.fromCenter(_pts[0], 2 * _pts[1][0]);\n     }\n   }\n }\n",
+      "diff --git a/src/Op.ts b/src/Op.ts\n--- a/src/Op.ts\n+++ b/src/Op.ts\n@@ -944,18 +944,18 @@\n    */\n   static toTriangle(circle: PtIterable, within: boolean = true): Group {\n     let _pts = Util.iterToArray(circle);\n-    if (within) {\n-      let ang = -Math.PI / 2;\n-      let inc = (Math.PI * 2) / 3;\n-      let g = new Group();\n-      for (let i = 0; i < 3; i++) {\n-        g.push(_pts[0].clone().toAngle(ang, _pts[1][0], true));\n-        ang += inc;\n-      }\n-      return g;\n-    } else {\n-      return Triangle.fromCenter(_pts[0], _pts[1][0]);\n-    }\n+    // The distance to a vertex is twice the inradius. Keep the product\n+    // in a number until we store the final coordinates.\n+    const center = within ? _pts[0] : new Pt(_pts[0]);\n+    const distance = _pts[1][0] * (within ? 1 : 2);\n+    let ang = -Math.PI / 2;\n+    const inc = (Math.PI * 2) / 3;\n+    const g = new Group();\n+    for (let i = 0; i < 3; i++) {\n+      g.push(center.clone().toAngle(ang, distance, true));\n+      ang += inc;\n+    }\n+    return g;\n   }\n }\n \n",
   },
   {
     name: "@qtsurfer/indicators",
@@ -280111,7 +280111,7 @@ const STUDIES_60: NpmStudy[] = [
     title: "The Arabic converter used the wrong form of three in 3,000",
     summary: '`tafqeet(3000, { feminine: true })` returned `"ثلاث آلاف"` instead of `"ثلاثة آلاف"`.',
     example:
-      "A school counts female students using the [feminine option](https://github.com/Tayeb-Ali/num-arabic-words/blob/0cc087bbdf520ef978e38ef86b09869455e95221/README.md#L95-L106). Three takes the form `ثلاث`, but in 3,000 the three counts thousands. The Arabic word for a thousand, `ألف`, is masculine. [Al-Mustaqbal University's example with 3,000 female students](https://uomus.edu.iq/img/lectures21/MUCLecture_2025_32428898.pdf#page=5) uses `ثلاثة آلاف`, the same form as the [package example for 3,000](https://github.com/Tayeb-Ali/num-arabic-words/blob/0cc087bbdf520ef978e38ef86b09869455e95221/README.md#L125-L135).",
+      "A school counts female students using the [feminine option](https://github.com/Tayeb-Ali/num-arabic-words/blob/0cc087bbdf520ef978e38ef86b09869455e95221/README.md#L95-L106). Three takes the form `ثلاث`, but in 3,000 the three counts thousands. The Arabic word for a thousand, `ألف`, is masculine. The [table of counts for male and female students](https://eprints.walisongo.ac.id/id/eprint/23253/1/Skripsi_1903026084_Mukhammad_Alfi_Nuur_Fauzi.pdf#page=33) gives `ثلاثة آلاف` for both groups, the same form as the [package example for 3,000](https://github.com/Tayeb-Ali/num-arabic-words/blob/0cc087bbdf520ef978e38ef86b09869455e95221/README.md#L125-L135).",
     cause:
       "`scaleGroup` passes the final noun's gender to the converter for every group. The patch uses the masculine form for counts of thousands and larger scale nouns. The last group still uses the requested gender.",
     action: "threeThousand()",

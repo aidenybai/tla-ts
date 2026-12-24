@@ -627,6 +627,8 @@ const isShownStackBuiltin = (builtin: string, method: string): boolean => {
       return method === "forEach" || method === "groupBy";
     case "Set":
       return method === "forEach";
+    case "Module":
+      return method === "captureStackTrace";
     case "Object":
       return STACK_SHOWN_OBJECT_METHODS.has(method);
     default:
@@ -5014,6 +5016,19 @@ export const createNativePorts = (program: Program): NativePorts => {
         : getList(val).map(unitsToString);
     }
     return cachedHostEntryFrames;
+  };
+  const getStackHolder = (start: NativeValue): NObj | undefined => {
+    let current = start;
+    while (current instanceof NObj) {
+      const currentClass = heap().getClass(current.id);
+      if (currentClass === "proxy") return undefined;
+      if (currentClass === "error") return current;
+      const slots = heap().getSlots(current.id);
+      if (getField(slots, FIELD_TRACE) !== undefined || getField(slots, FIELD_STACK) !== undefined)
+        return current;
+      current = heap().getProto(current.id);
+    }
+    return undefined;
   };
   const formatStackNative = (errorObj: NObj, trace: Value, limit: number): string | typeof NONE => {
     if (getField(trace, FIELDS.realm) !== 1 || heap().realmId !== 1) return NONE;
@@ -9439,21 +9454,19 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (hasFormatStack) {
           if (method === "setStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
-            const slots = heap().getSlots(thisValue.id);
+            const holder = getStackHolder(thisValue);
+            if (holder === undefined) return undefined;
+            const slots = heap().getSlots(holder.id);
             heap().setSlots(
-              thisValue.id,
+              holder.id,
               combineFunctions(createFunction([["stack", toTla(first)]]), getFunction(slots)),
             );
             return undefined;
           }
           if (method === "getStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
-            const slots = heap().getSlots(thisValue.id);
+            const holder = getStackHolder(thisValue);
+            if (holder === undefined) return undefined;
+            const slots = heap().getSlots(holder.id);
             const existingStack = getField(slots, FIELD_STACK);
             if (existingStack !== undefined) return fromTla(existingStack);
             const trace = getField(slots, FIELD_TRACE);
@@ -9461,10 +9474,10 @@ export const createNativePorts = (program: Program): NativePorts => {
             const limit = getField(trace, FIELD_LIMIT);
             if (typeof limit === "number" && limit < 0) return undefined;
             if (typeof limit === "number" && limit >= 0) {
-              const text = formatStackNative(thisValue, trace, limit);
+              const text = formatStackNative(holder, trace, limit);
               if (text !== NONE) {
                 heap().setSlots(
-                  thisValue.id,
+                  holder.id,
                   combineFunctions(createFunction([["stack", toTla(text)]]), getFunction(slots)),
                 );
                 return text;
