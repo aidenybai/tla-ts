@@ -222,6 +222,7 @@ const CONVERSIONS = new Map([
   ["String", (value: string) => `LTemplate(<<${value}>>)`],
   ["Number", (value: string) => `LPlus(${value})`],
   ["Boolean", (value: string) => `LNot(LNot(${value}))`],
+  ["structuredClone", (value: string) => `LClone(${value})`],
 ]);
 
 const MATH_FUNCTIONS = new Set(

@@ -43,6 +43,8 @@ IsLComposite(v) == v.type \in {"lobject", "larray", "lset", "lmap"}
 LIsPrimitive(v) == v.type \in {"undefined", "null", "boolean", "number", "string"}
 \* A value that a call stores or passes, which mustn't be an object the state holds.
 LOwn(v) == IF IsLComposite(v) THEN LBail ELSE v
+\* structuredClone. Nothing else holds a copy, and a value here has no identity, so it is the value.
+LClone(v) == v
 LTruthy(v) == IF IsLComposite(v) THEN TRUE ELSE ToBooleanValue(v)
 LNot(v) == IF v.type = "bail" THEN v ELSE Bool(~LTruthy(v))
 LIsNullish(v) == IF v.type = "bail" THEN v ELSE Bool(v.type \in {"undefined", "null"})
