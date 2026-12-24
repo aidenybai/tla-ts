@@ -200,6 +200,12 @@ const getArithmetic = (shapes: Shapes, operator: Value, left: number, right: num
         ? createNegativeZero(shapes)
         : createInt(shapes, -remainder);
   }
+  if (operator === "&") return toInt(shapes, left & right);
+  if (operator === "|") return toInt(shapes, left | right);
+  if (operator === "^") return toInt(shapes, left ^ right);
+  if (operator === "<<") return toInt(shapes, left << right);
+  if (operator === ">>") return toInt(shapes, left >> right);
+  if (operator === ">>>") return toInt(shapes, left >>> right);
   return undefined;
 };
 

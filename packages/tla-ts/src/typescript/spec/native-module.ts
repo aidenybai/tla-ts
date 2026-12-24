@@ -112,6 +112,7 @@ LLoose(a, b) ==
   ELSE LBail
 LNegate(v) == IF LNumber(v) THEN Num(NumUnaryMinus(v.value)) ELSE LBail
 LPlus(v) == IF LNumber(v) THEN v ELSE LBail
+LBitwiseNot(v) == IF LNumber(v) THEN Num(NumBitwiseNOT(v.value)) ELSE LBail
 LIncrement(v, d) == IF LNumber(v) THEN Num(NumAdd(v.value, NumFromInt(d))) ELSE LBail
 LEmptyObject == [type |-> "lobject", keys |-> <<>>, vals |-> <<>>]
 \* An object literal of distinct names and their values.

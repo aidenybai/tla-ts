@@ -216,6 +216,12 @@ const ARITHMETIC = new Map([
   [SK.SlashToken, "/"],
   [SK.PercentToken, "%"],
   [SK.AsteriskAsteriskToken, "**"],
+  [SK.AmpersandToken, "&"],
+  [SK.BarToken, "|"],
+  [SK.CaretToken, "^"],
+  [SK.LessThanLessThanToken, "<<"],
+  [SK.GreaterThanGreaterThanToken, ">>"],
+  [SK.GreaterThanGreaterThanGreaterThanToken, ">>>"],
 ]);
 
 const COMPOUND = new Map([
@@ -224,6 +230,13 @@ const COMPOUND = new Map([
   [SK.AsteriskEqualsToken, "*"],
   [SK.SlashEqualsToken, "/"],
   [SK.PercentEqualsToken, "%"],
+  [SK.AsteriskAsteriskEqualsToken, "**"],
+  [SK.AmpersandEqualsToken, "&"],
+  [SK.BarEqualsToken, "|"],
+  [SK.CaretEqualsToken, "^"],
+  [SK.LessThanLessThanEqualsToken, "<<"],
+  [SK.GreaterThanGreaterThanEqualsToken, ">>"],
+  [SK.GreaterThanGreaterThanGreaterThanEqualsToken, ">>>"],
 ]);
 
 const RELATIONS = new Map([
@@ -1489,6 +1502,7 @@ export const getNativeFunctions = (
         [SK.ExclamationToken, "LNot"],
         [SK.MinusToken, "LNegate"],
         [SK.PlusToken, "LPlus"],
+        [SK.TildeToken, "LBitwiseNot"],
       ]).get(node.operator);
       return operator === undefined
         ? undefined

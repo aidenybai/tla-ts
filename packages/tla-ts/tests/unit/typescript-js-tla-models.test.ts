@@ -5248,6 +5248,47 @@ export const small = () => count < 2;
     });
   });
 
+  describe("runs bitwise operators natively, as Node runs them", () => {
+    const source = `
+      const READY = 1 << 0;
+      const DIRTY = 1 << 1;
+      let flags = [0, READY];
+      let mask = 5;
+      let shown = "";
+      const getLowest = (lanes: number) => lanes & -lanes;
+      export const mark = (index: 0 | 1, flag: 1 | 2) => {
+        flags[index] = (flags[index] & ~(READY | DIRTY)) | flag;
+        mask = getLowest(flags[0] | flags[1]);
+      };
+      export const toggle = () => {
+        flags[0] ^= DIRTY;
+        mask <<= 1;
+        mask &= 12;
+      };
+      export const show = () => {
+        const wide = (mask << 30) + 1;
+        shown = [wide >> 3, wide >>> 0, 2 ** 40 | 0, -1.7 | 0, NaN ^ mask, 1 << 32].join();
+      };
+      export const isSmall = () => mask >>> 0 < 16 && flags.every((flag) => (flag & ~7) === 0);
+    `;
+
+    it("gives what JS.tla gives in every call, with Node's states", async () => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const counts = [explored.status, explored.distinctStates, explored.generatedStates];
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+    });
+
+    it.each([
+      ["a complement that only negates", "NumBitwiseNOT(v.value)", "NumUnaryMinus(v.value)"],
+      ["operands that change places", "NumberOperation(a.value, op, b.value)", "NumberOperation(b.value, op, a.value)"],
+    ])("tells %s", async (_name, from, to) => {
+      const result = await checkModel(source, "spec.ts", "native", [from, to]);
+      expect(result.message).toContain("differs from JS.tla's");
+    });
+  });
+
   describe("runs an array's methods with an arrow function natively, as JS.tla runs them", () => {
     const source = `
       let cells = [false, false, false];
@@ -6351,6 +6392,7 @@ PoolBail == [type |-> "bail"]
 Pool == PoolPrimitives \cup PoolComposites \cup {PoolBail}
 PoolKeys == {<<97>>, <<98>>, <<99>>, <<108, 101, 110, 103, 116, 104>>, <<115, 105, 122, 101>>}
 PoolArithmetic == {"+", "-", "*", "/", "%", "**"}
+PoolBitwise == {"&", "|", "^", "<<", ">>", ">>>"}
 PoolRelations == {"<", ">", "<=", ">="}
 PoolResults == {PoolBail, [type |-> "ok", m |-> 0, w |-> FALSE, v |-> PoolInt(1)]}
 PoolIndices == {[type |-> "undefined"], PoolInt(-5), PoolInt(-1), PoolInt(0), PoolInt(1), PoolInt(5),
@@ -6390,6 +6432,7 @@ ASSUME \A v \in Pool :
   /\ PoolCallbacks(v, LAMBDA x, i : i)
   /\ PoolCallbacks(v, LAMBDA x, i : PoolBail)
   /\ PoolCallbacks(v, LAMBDA x, i : IF i = PoolInt(1) THEN PoolBail ELSE [type |-> "boolean", value |-> i = PoolInt(0)])
+ASSUME \A a \in PoolNumbers, b \in PoolNumbers, op \in PoolBitwise : LArith(op, a, b) = PlainLArith(op, a, b)
 PoolInherited == {<<98>>, <<45, 49>>, <<53>>}
 PoolArrays == {[type |-> "larray", elems |-> elems] : elems \in {
   <<PoolInt(2), PoolInt(-7), PoolInt(1)>>, <<PoolInt(1), PoolInt(1), PoolInt(0), PoolInt(2)>>,
