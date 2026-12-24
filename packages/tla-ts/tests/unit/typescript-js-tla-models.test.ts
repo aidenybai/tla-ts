@@ -7908,6 +7908,21 @@ export const grow = (size: number) => add(size, STEP);
       expect(result.code).toContain("isGrowing == ApplyTo(Native");
     });
 
+    it("runs a function on JS.tla that a CommonJS module exports", async () => {
+      write(
+        "counter.cjs",
+        "let calls = 0;\nexports.grow = (size) => {\n  calls += 1;\n  return size + calls;\n};\n",
+      );
+      const text = source("counter.cjs");
+      const result = await checkModel(text, write("counter-model.ts", text));
+      expectCounts(result).toEqual(
+        await checkInNode(
+          "let calls = 0;\nconst grow = (size: number) => {\n  calls += 1;\n  return size + calls;\n};\n",
+        ),
+      );
+      expect(result.code).not.toContain("ModelRawEnv");
+    });
+
     it("runs a function on JS.tla that reaches another module's state through a cycle", async () => {
       write(
         "cyclic.ts",

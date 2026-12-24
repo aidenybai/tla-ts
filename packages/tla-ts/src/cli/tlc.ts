@@ -392,7 +392,9 @@ const checkSpec = async (
   const isLimitStop =
     compiled === undefined ? undefined : (await import("./typescript")).isLimitStop;
   const isLoweredStop =
-    compiled?.isLowered === true ? (await import("./typescript")).isLoweredStop : undefined;
+    compiled?.isLowered === true
+      ? (await import("../typescript/spec/stop")).isLoweredStop
+      : undefined;
   const limited =
     compiled?.limitedClasses?.isDroppable === true ? compiled.limitedClasses : undefined;
   const isClassLimitStop =
@@ -600,7 +602,10 @@ const checkSpec = async (
           ? await import("../typescript/spec/worker-program")
           : undefined;
       const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
-        markAcceptedCompiledSpec(input.preparedModules, input.source, input.config);
+        markAcceptedCompiledSpec(input.preparedModules, {
+          source: input.source,
+          config: input.config,
+        });
         const learnedConfig = readConfig(input.config);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
@@ -616,7 +621,10 @@ const checkSpec = async (
         };
       };
       if (compiled !== undefined) {
-        markAcceptedCompiledSpec(compiled.preparedModules, compiled.source, compiled.config);
+        markAcceptedCompiledSpec(compiled.preparedModules, {
+          source: compiled.source,
+          config: compiled.config,
+        });
       }
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
