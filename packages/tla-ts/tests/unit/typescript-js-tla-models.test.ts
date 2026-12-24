@@ -2051,7 +2051,10 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         const directory = mkdtempSync(join(tmpdir(), "tla-ts-instance-"));
         try {
           const path = join(directory, "model.ts");
-          writeFileSync(path, `${source}export const getFields = () => ${name};\n`);
+          writeFileSync(
+            path,
+            `${source}export const getFields = () => ({ count: ${name}.count, items: [...${name}.items] });\n`,
+          );
           const states = runStepsInNode(path, ["add", "add"]);
           expect(states.map((state) => state.isSmall)).toEqual([true, true, false]);
           expect(states.map((state) => state.getFields)).toEqual([
