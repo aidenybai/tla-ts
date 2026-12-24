@@ -348,6 +348,8 @@ const getKeyText = (key: EvalKey | FunctionKey) => JSON.stringify(key);
 
 const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async", "asyncGenerator"];
 
+const MOST_LEARNED_UNITS = 65_536;
+
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
   const goal = applyFunction(key, "goal");
@@ -371,14 +373,11 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   }
   const kind = FUNCTION_GOALS.find((functionGoal) => functionGoal === goal);
   if (kind === undefined) throw new TlaInvariantError("An eval key must have a goal JS.tla parses");
-  return {
-    kind: "function",
-    key: {
-      kind,
-      params: getUnitsText(applyFunction(key, "params")),
-      body: getUnitsText(applyFunction(key, "body")),
-    },
-  };
+  const params = getUnitsText(applyFunction(key, "params"));
+  const body = getUnitsText(applyFunction(key, "body"));
+  return params.length + body.length > MOST_LEARNED_UNITS
+    ? { kind: "group" }
+    : { kind: "function", key: { kind, params, body } };
 };
 
 const GLOBAL_SCOPE: EvalScope = {
@@ -729,8 +728,6 @@ const getFunctionKey = (key: FunctionKey) =>
   `[goal |-> "${key.kind}", params |-> ${getUnitsOf(key.params)}, body |-> ${getUnitsOf(key.body)}]`;
 
 const MOST_LEARNED_SOURCES = 64;
-
-const MOST_LEARNED_UNITS = 65_536;
 
 const getLearnedUnits = (source: LearnedSource) =>
   source.kind === "eval"

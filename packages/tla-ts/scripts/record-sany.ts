@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
   CONFORMANCE_DIRECTORY,
@@ -30,6 +32,8 @@ const UNEXPORTABLE_CHARACTER = "XML 1.0 cannot represent that character";
 
 const jarPath = getToolPath("TLA2TOOLS_JAR", "tla2tools.jar");
 
+const javaDirectory = mkdtempSync(join(tmpdir(), "record-sany-"));
+
 const getError = (output: string) =>
   output
     .replaceAll(`${CORPORA_DIRECTORY}/`, "")
@@ -39,7 +43,12 @@ const getError = (output: string) =>
     .trim();
 
 const runJava = (args: string[], directory: string) =>
-  runProcess("java", ["-Xmx512m", "-cp", jarPath, ...args], { directory });
+  runProcess(
+    "java",
+    // SANY makes a tlc-<random> directory in java.io.tmpdir on every run and never removes it.
+    ["-Xmx512m", `-Djava.io.tmpdir=${javaDirectory}`, "-cp", jarPath, ...args],
+    { directory },
+  );
 
 const runSany = async (module: CorpusModule): Promise<SanyResult> => {
   const directory = dirname(module.path);
@@ -71,6 +80,7 @@ await runConcurrently(modules, CONCURRENCY, async (module) => {
   results.push(await runSany(module));
   if (results.length % 100 === 0) console.log(`${results.length}/${modules.length}`);
 });
+rmSync(javaDirectory, { recursive: true, force: true });
 writeLines(SANY_PATH, sortById(results));
 const errors = results.filter((result) => result.status === "error").length;
 console.log(`recorded ${results.length} modules, ${errors} rejected by SANY`);

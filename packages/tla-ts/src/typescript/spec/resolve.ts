@@ -866,18 +866,32 @@ export const isTypelessModule = (path: string, system = getHostSystem()) => {
   );
 };
 
-const getPackageType = (path: string, system: ProgramSystem) => {
-  const manifest = getPackageManifest(path, system);
-  const type: unknown =
-    manifest === undefined ? undefined : JSON.parse(system.readFile(manifest) ?? "{}").type;
+const getManifestType = (manifest: string, system: ProgramSystem) => {
+  const type: unknown = JSON.parse(system.readFile(manifest) ?? "{}").type;
   return type === "commonjs" || type === "module" ? type : undefined;
 };
 
-export const getTypeModuleManifest = (path: string, system: ProgramSystem) => {
-  const absolute = system.resolvePath(path);
-  return absolute.endsWith(".js") && getPackageType(absolute, system) === "module"
-    ? getPackageManifest(absolute, system)
-    : undefined;
+const getPackageType = (path: string, system: ProgramSystem) => {
+  const manifest = getPackageManifest(path, system);
+  return manifest === undefined ? undefined : getManifestType(manifest, system);
+};
+
+export const getTypeModuleManifests = (
+  files: readonly { path: string; kind: string }[],
+  system: ProgramSystem,
+) => {
+  const manifests = files.map((file) => {
+    const absolute = system.resolvePath(file.path);
+    return file.kind === "module" && absolute.endsWith(".js")
+      ? getPackageManifest(absolute, system)
+      : undefined;
+  });
+  const typeModules = new Set(
+    [...new Set(manifests)].filter(
+      (manifest) => manifest !== undefined && getManifestType(manifest, system) === "module",
+    ),
+  );
+  return manifests.map((manifest) => (typeModules.has(manifest) ? manifest : undefined));
 };
 
 const hasImportsTarget = (value: unknown): boolean =>

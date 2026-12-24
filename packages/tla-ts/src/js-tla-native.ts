@@ -314,12 +314,6 @@ const createDefine =
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
 
-const EVAL_OPERATORS = ["PerformEval", "CreateDynamicFunction"];
-
-const throwEvalGroup = (message: string) => () => {
-  throw new TlaEvalSourceError(message, undefined);
-};
-
 const getQualifiedAnswer = (
   expression: Expression,
   definitions: ReadonlyMap<string, unknown>,
@@ -535,6 +529,43 @@ const decodeValueUnits = (value: Value | undefined): string | undefined => {
   return decodeCodeUnits(units);
 };
 
+const getStringText = (value: Value) =>
+  isFunctionValue(value) &&
+  getField(value, FIELDS.type) === "string" &&
+  getField(value, FIELDS.host) === undefined
+    ? decodeValueUnits(getField(value, FIELDS.value))
+    : undefined;
+
+const getDynamicFunctionKey = (kind: Value, args: Value) => {
+  const texts = getTuple(args)?.map(getStringText);
+  return texts === undefined || !texts.every((text) => text !== undefined)
+    ? undefined
+    : createRecord([
+        ["goal", kind],
+        ["params", stringToUnits(texts.slice(0, -1).join(","))],
+        ["body", stringToUnits(texts.at(-1) ?? "")],
+      ]);
+};
+
+const createEvalStubs = (
+  define: ReturnType<typeof createDefine>,
+  prefix: string,
+  spec: string,
+): Builtin[] => [
+  define(`${prefix}PerformEval`, 5, () => {
+    throw new TlaEvalSourceError(
+      `tla-ts can't run PerformEval, which ${spec} leaves out of JS.tla`,
+      undefined,
+    );
+  }),
+  define(`${prefix}CreateDynamicFunction`, 5, (args) => {
+    throw new TlaEvalSourceError(
+      `tla-ts can't run CreateDynamicFunction, which ${spec} leaves out of JS.tla`,
+      getDynamicFunctionKey(args[3], args[4]),
+    );
+  }),
+];
+
 const createJsTlaProgramOperators = (
   callReplaced: CallReplaced,
   definitionNames: readonly string[],
@@ -713,13 +744,7 @@ const createJsTlaProgramOperators = (
         callOperatorCode(target, context, sliced),
       );
     }),
-    ...EVAL_OPERATORS.map((name) =>
-      define(
-        `Stub${name}`,
-        5,
-        throwEvalGroup(`tla-ts can't run ${name}, which this program's spec leaves out of JS.tla`),
-      ),
-    ),
+    ...createEvalStubs(define, "Stub", "this program's spec"),
     define("KeyedValues", 2, (args) => {
       const keys = getTuple(args[0]);
       const values = getTuple(args[1]);
@@ -2694,13 +2719,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
       callReplaced("HeapGet", [heap, index], context),
   };
   return [
-    ...EVAL_OPERATORS.map((name) =>
-      define(
-        name,
-        5,
-        throwEvalGroup(`tla-ts can't run ${name}, which a compiled spec leaves out of JS.tla`),
-      ),
-    ),
+    ...createEvalStubs(define, "", "a compiled spec"),
     {
       kind: "Builtin",
       name: "HeapGet",
