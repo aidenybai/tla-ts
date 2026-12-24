@@ -2,6 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { checkComponents, PASSING, type ComponentStep } from "./react-components";
 
 describe("checks the React components a file exports as React renders them in Node", () => {
+  const ENDLESS =
+    "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on";
+
   const PRESSES: ComponentStep[] = [
     { kind: "mount", name: "Counter", props: { step: 1 } },
     ...Array.from({ length: 3 }, (): ComponentStep => ({
@@ -49,9 +52,7 @@ describe("checks the React components a file exports as React renders them in No
       "click button 1: fewPresses is true",
       "click button 1: fewPresses is true",
     ]);
-    expect(outcome.stop).toBe(
-      "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events",
-    );
+    expect(outcome.stop).toBe(ENDLESS);
     expect(outcome.verdict).toBeUndefined();
   });
 
@@ -64,6 +65,33 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.node).toEqual(["<p>page</p>"]);
     expect(outcome.events).toEqual(["mount Page", ""]);
     expect(outcome.verdict).toBe("Error: Invariant neverPinged is violated.");
+  });
+
+  const SAME_VALUE: [string, string][] = [
+    ["presses += 1;", ""],
+    ["(count + step) % 3", "step"],
+  ];
+
+  it("stops at clicks that set a state to the value it holds, which React keeps as updates", () => {
+    const outcome = checkComponents("clicks.tsx", PRESSES, SAME_VALUE);
+    expect(outcome.node).toEqual([
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+    ]);
+    expect(outcome.stop).toBe(ENDLESS);
+  });
+
+  it("ends the clicks that set a state to the value it holds under a view of what the component shows", () => {
+    const outcome = checkComponents("clicks.tsx", PRESSES, [
+      ...SAME_VALUE,
+      [
+        "export const fewPresses",
+        "/** @view */\nexport const shown = () => document.body.textContent;\n\nexport const fewPresses",
+      ],
+    ]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
   });
 
   const SEARCH: ComponentStep[] = [
@@ -245,6 +273,46 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.node).toContain("Error: no tag is selected");
     expect(outcome.thrown).toEqual([
       "click button 3 leaves a promise rejected with no handler: Error: no tag is selected",
+    ]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  const CRASH = "TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+
+  it("rejects a render error that React reports after a click's handler awaits", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [
+        { kind: "mount", name: "List" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "settle", event: "click button 1" },
+      ],
+      [["export const empty = () => clear();", ""]],
+    );
+    expect(outcome.node).toEqual([`click button 1 throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([`click button 1 throws: ${CRASH}`]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("rejects a render error that React reports after an action sets a state", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [
+        { kind: "mount", name: "List" },
+        { kind: "call", name: "empty", args: [] },
+        { kind: "settle", event: "empty" },
+      ],
+      [
+        ["await Promise.resolve();", "return;"],
+        [
+          "export const empty = () => clear();",
+          "let calls = 0;\nexport const empty = () => {\n  calls += 1;\n  clear();\n};\nexport const fewCalls = () => calls < 1;",
+        ],
+      ],
+    );
+    expect(outcome.node).toEqual([`empty throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([
+      expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
     ]);
     expect(outcome.verdict).toBeUndefined();
   });

@@ -303,6 +303,15 @@ interface NestedProof {
   end: number | undefined;
 }
 
+interface NestedStep {
+  level: number;
+  step: ProofStep;
+  isLast: boolean;
+  span: Span;
+  next: number;
+  end: number;
+}
+
 interface NestedSteps {
   level: number;
   steps: ProofStep[];
@@ -1132,9 +1141,9 @@ export const parse = (
             : fieldStart !== first || token.kind === "Identifier";
           const name = isIdentifierRequired ? expectIdentifier() : advance().text;
           openModules[openModules.length - 1].recordFields.push(name);
-          fieldLocation.setRange(fieldStart, cursor - 1);
           expect(isRecord ? "|->" : ":");
           const value = isRecord ? commit(parseExpression) : parseExpression();
+          fieldLocation.setRange(fieldStart, cursor - 1);
           return { name, value, location: fieldLocation };
         });
         expect("]");
@@ -2721,7 +2730,7 @@ export const parse = (
     if (!item) return { proof: undefined, span: levelSpan, next: index, end: undefined };
     if (item.kind === "Leaf")
       return { proof: item.proof, span: item.span, next: index + 1, end: item.end };
-    const nested = nestSteps(items, index, level, levelSpan, true);
+    const nested = nestSteps(items, index, level, levelSpan);
     if (!nested) return { proof: undefined, span: levelSpan, next: index, end: undefined };
     const location = getLocation(tokens[item.first]);
     location.setRange(item.first, nested.end);
@@ -2733,13 +2742,13 @@ export const parse = (
     };
   };
 
-  const nestSteps = (
+  const nestStep = (
     items: Preproof[],
     index: number,
     level: number,
     levelSpan: Span,
     isFirst: boolean,
-  ): NestedSteps | undefined => {
+  ): NestedStep | undefined => {
     const item = items[index];
     if (!item) {
       throw createProofError(
@@ -2796,25 +2805,41 @@ export const parse = (
       proof: proof.proof,
       location,
     };
-    const span = mergeSpans(item.span, proof.span);
-    if (item.body.kind === "Qed") {
-      return { level: stepLevel, steps: [step], span, next: proof.next, end };
+    return {
+      level: stepLevel,
+      step,
+      isLast: item.body.kind === "Qed",
+      span: mergeSpans(item.span, proof.span),
+      next: proof.next,
+      end,
+    };
+  };
+
+  const nestSteps = (
+    items: Preproof[],
+    index: number,
+    level: number,
+    levelSpan: Span,
+  ): NestedSteps | undefined => {
+    const first = nestStep(items, index, level, levelSpan, true);
+    if (!first) return undefined;
+    const steps = [first.step];
+    let last = first;
+    let span = first.span;
+    while (!last.isLast) {
+      const following = nestStep(
+        items,
+        last.next,
+        last.level,
+        { start: last.span.stop, stop: last.span.stop },
+        false,
+      );
+      if (!following) return undefined;
+      steps.push(following.step);
+      span = mergeSpans(span, following.span);
+      last = following;
     }
-    const rest = nestSteps(
-      items,
-      proof.next,
-      stepLevel,
-      { start: span.stop, stop: span.stop },
-      false,
-    );
-    return (
-      rest && {
-        ...rest,
-        level: stepLevel,
-        steps: [step, ...rest.steps],
-        span: mergeSpans(span, rest.span),
-      }
-    );
+    return { level: first.level, steps, span, next: last.next, end: last.end };
   };
 
   const parseTlapmProof = () => {

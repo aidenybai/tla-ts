@@ -27,7 +27,7 @@ const createParsingFailure = (detail: string) =>
     EXIT_STATUS.specParseError,
   );
 
-const checkDebuggerExpression = (
+const getDebuggerExpressionFailure = (
   source: string,
   moduleName: string,
   name: string,
@@ -43,7 +43,7 @@ const checkDebuggerExpression = (
     parseModule(source);
   } catch (error) {
     if (!(error instanceof TlaSyntaxError)) throw error;
-    throw createParsingFailure(`Syntax error while parsing breakpoint expression "${expression}"`);
+    return createParsingFailure(`Syntax error while parsing breakpoint expression "${expression}"`);
   }
   let isSemanticCorrect = false;
   let isLevelCorrect = false;
@@ -65,17 +65,17 @@ const checkDebuggerExpression = (
       });
     } catch (error) {
       if (!(error instanceof TlaSyntaxError)) throw error;
-      throw createFailure("Semantic error");
+      return undefined;
     }
   })();
-  if (!isSemanticCorrect) throw createFailure("Semantic error");
-  if (!isLevelCorrect) throw createFailure("Level-checking error");
+  if (!specification || !isSemanticCorrect) return createFailure("Semantic error");
+  if (!isLevelCorrect) return createFailure("Level-checking error");
   const level = findDefinition(specification.root, name)?.level ?? CONSTANT_LEVEL;
-  if (level === TEMPORAL_LEVEL) {
-    throw createParsingFailure(
-      `Unknown location\n\nDebug expressions must be action-level or below; actual level: ${level} (Temporal)`,
-    );
-  }
+  return level === TEMPORAL_LEVEL
+    ? createParsingFailure(
+        `Unknown location\n\nDebug expressions must be action-level or below; actual level: ${level} (Temporal)`,
+      )
+    : undefined;
 };
 
 export const getRuntimeInvariants = (
@@ -90,12 +90,26 @@ export const getRuntimeInvariants = (
   const stamp = Date.now();
   return invariants.map((invariant, index) => {
     if (findDefinition(root, invariant.expression)) {
-      return { name: invariant.expression, module: undefined, source: undefined };
+      return {
+        name: invariant.expression,
+        module: undefined,
+        source: undefined,
+        failure: undefined,
+      };
     }
     const module = `__DebuggerModule__${stamp + index}`;
     const name = `__DebuggerExpr__${stamp + index}`;
     const text = `---- MODULE ${module} ----\nEXTENDS ${root.name}\n\n${name} == ${invariant.expression}\n====`;
-    checkDebuggerExpression(text, module, name, invariant.expression, loadDependency, version);
-    return { name, module, source: text };
+    const failure = getDebuggerExpressionFailure(
+      text,
+      module,
+      name,
+      invariant.expression,
+      loadDependency,
+      version,
+    );
+    return failure
+      ? { name, module: undefined, source: undefined, failure }
+      : { name, module, source: text, failure };
   });
 };

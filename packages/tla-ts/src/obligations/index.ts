@@ -1,5 +1,5 @@
 import { TlaProofError, TlaSyntaxError, type SyntaxFailure } from "../errors";
-import { createAnonymizer } from "./anonymize";
+import { createAnonymizer, type AnonymizerOptions } from "./anonymize";
 import {
   getAtPrefix,
   getErrorNote,
@@ -8,6 +8,7 @@ import {
   getLocusStart,
   getLocusPrefix,
   getLocusText,
+  AT_NOWHERE,
   warnError,
   type Locus,
   type Warn,
@@ -17,8 +18,16 @@ import { createGenerator, type LineRange, type ModuleSummary } from "./generate"
 import { compareNames, flatten, getDependencies, STANDARD_MODULES, type Mule } from "./module";
 import { expandInstance, normalize, type Pipeline } from "./normalize";
 import { formatObligation, type PrinterOptions } from "./printer";
-import { getUnique, type Counter, type Obligation, type ObligationKind } from "./proof";
+import {
+  getUnique,
+  type Counter,
+  type Obligation,
+  type ObligationKind,
+  type Proof,
+  type SelectedObligation,
+} from "./proof";
 import { createPragmas, type OldMethod } from "./pragma";
+import { isStated, pruneSequent } from "./prune";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
 import { tokenize, MODULE_HEADER } from "../lexer";
@@ -48,10 +57,12 @@ export interface ModuleObligations {
 
 export const WHOLE_MODULE: LineRange = { start: 0, end: Infinity };
 
-interface ObligationOptions {
+interface ObligationOptions extends AnonymizerOptions {
   lines?: LineRange;
   onWarning?: Warn;
   printing?: PrinterOptions;
+  /** Whether to drop the definitions and hidden facts that a goal doesn't reach and the citations that a fact states, which tlapm keeps, and generate each sequent when it's read. */
+  isContextPruned?: boolean;
 }
 
 export const formatLocus = (locus: Locus | undefined) =>
@@ -180,12 +191,12 @@ export const formatSummary = (result: ModuleObligations) => {
   return lines.join("\n");
 };
 
-export const getObligations = (
+const useModules = <Result>(
   mains: Iterable<ObligationSource>,
   loadModule: (name: string) => ObligationSource | undefined,
-  options: ObligationOptions = {},
-): ModuleObligations[] => {
-  const lines = options.lines ?? WHOLE_MODULE;
+  options: ObligationOptions,
+  use: (inputFiles: Set<string>, module: Mule) => Result,
+): Result[] => {
   const onWarning = options.onWarning ?? (() => {});
   const counter = { value: 0 };
   const modules = new Map<string, Mule>(STANDARD_MODULES);
@@ -242,6 +253,7 @@ export const getObligations = (
       () => `_a${getUnique(counter)}`,
       (scope, definition) => expandInstance(pipeline, scope, definition),
       onWarning,
+      { isRecursionOpaque: options.isRecursionOpaque },
     ),
     simplify: createSimplifier(counter),
     salts: { value: 0 },
@@ -251,32 +263,147 @@ export const getObligations = (
   const order = schedule(modules, dependencies).map((module) =>
     module.isStandard ? module : flatten(modules, module, new Set()),
   );
-  const generateModule = createGenerator(inputFiles, lines, onWarning);
   const normalized = new Map(order.map((module) => [module.name, module]));
-  return order.flatMap((module): ModuleObligations[] => {
+  return order.flatMap((module) => {
     if (module.isStandard) return [];
     const result = normalize(pipeline, normalized, undefined, module);
-    if (!module.isImportant) return [];
-    const generated: Obligation[] = [];
-    const summary = generateModule([], result, generated);
-    const obligations: PrintedObligation[] = [];
-    for (let index = 0; index < generated.length; index++) {
-      const obligation = generated[index];
-      if (obligation === "Skipped") continue;
-      let text = obligation.kind.kind === "Error" ? obligation.kind.message : undefined;
-      const printing = options.printing;
-      obligations.push({
-        id: index + 1,
-        locus: obligation.location,
-        get text() {
-          return (text ??= `${formatObligation(obligation.sequent, printing)}\n`);
-        },
-        kind: obligation.kind,
-        sequent: obligation.sequent,
-        method: obligation.method,
-        isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
-      });
-    }
-    return [{ name: module.name, location: module.location, obligations, summary }];
+    return module.isImportant ? [use(inputFiles, result)] : [];
   });
 };
+
+const createPrinted = (
+  obligation: SelectedObligation,
+  id: number,
+  printing: PrinterOptions | undefined,
+  readSequent: () => Sequent,
+): PrintedObligation => {
+  let text = obligation.kind.kind === "Error" ? obligation.kind.message : undefined;
+  return {
+    id,
+    locus: obligation.location,
+    get text() {
+      return (text ??= `${formatObligation(readSequent(), printing)}\n`);
+    },
+    kind: obligation.kind,
+    get sequent() {
+      return readSequent();
+    },
+    method: obligation.method,
+    isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
+  };
+};
+
+interface GeneratedModule {
+  module: Mule;
+  inputFiles: Set<string>;
+}
+
+const generate = (
+  source: GeneratedModule,
+  lines: LineRange,
+  keepSequent: (sequent: Sequent, kind: ObligationKind) => Sequent | undefined,
+  onWarning: Warn = () => {},
+) => {
+  const obligations: Obligation[] = [];
+  const summary = createGenerator(
+    source.inputFiles,
+    lines,
+    onWarning,
+    keepSequent,
+  )([], source.module, obligations);
+  return {
+    summary,
+    obligations: obligations.flatMap((obligation, index) =>
+      obligation === "Skipped" ? [] : [{ obligation, id: index + 1 }],
+    ),
+  };
+};
+
+const SLICE_STEPS = 400;
+
+const getStepLines = (module: Mule, lines: LineRange) => {
+  const starts: number[] = [];
+  const visit = (proof: Proof) => {
+    if (proof.kind !== "Steps") return;
+    for (const step of proof.steps) {
+      if (step.kind !== "Assert" && step.kind !== "Suffices") continue;
+      const line = step.location?.startLine ?? 0;
+      if (line > (starts.at(-1) ?? lines.start) && line <= lines.end) starts.push(line);
+      visit(step.proof);
+    }
+    visit(proof.qed.proof);
+  };
+  for (const unit of module.body) if (unit.kind === "Theorem") visit(unit.proof);
+  return starts;
+};
+
+const DROPPED: Sequent = { context: [], active: AT_NOWHERE };
+
+const isUnstated = (sequent: Sequent, kind: ObligationKind) =>
+  kind.kind !== "Support" || !isStated(sequent);
+
+interface Slice {
+  index: number;
+  sequents: (() => Sequent)[];
+}
+
+const createPruned = (sequent: Sequent) => {
+  let pruned: Sequent | undefined;
+  return () => (pruned ??= pruneSequent(sequent));
+};
+
+const createSliceReader = (source: GeneratedModule, lines: LineRange) => {
+  const starts = [
+    lines.start,
+    ...getStepLines(source.module, lines).filter(
+      (_line, index) => index % SLICE_STEPS === SLICE_STEPS - 1,
+    ),
+  ];
+  const counts = starts.map(() => 0);
+  let recent: Slice[] = [];
+  const readSlice = (index: number) => {
+    const known = recent.find((slice) => slice.index === index);
+    if (known !== undefined) return known.sequents;
+    const end = index + 1 < starts.length ? starts[index + 1] - 1 : lines.end;
+    const sequents = generate(source, { start: starts[index], end }, (sequent, kind) =>
+      isUnstated(sequent, kind) ? sequent : undefined,
+    ).obligations.map((generated) => createPruned(generated.obligation.sequent));
+    recent = [{ index, sequents }, ...recent.slice(0, 1)];
+    return sequents;
+  };
+  return (location: Locus | undefined) => {
+    const line = location?.startLine ?? 0;
+    const index = starts.findLastIndex((start) => start <= line);
+    const position = counts[index]++;
+    return () => readSlice(index)[position]();
+  };
+};
+
+export const getObligations = (
+  mains: Iterable<ObligationSource>,
+  loadModule: (name: string) => ObligationSource | undefined,
+  options: ObligationOptions = {},
+): ModuleObligations[] =>
+  useModules(mains, loadModule, options, (inputFiles, module) => {
+    const lines = options.lines ?? WHOLE_MODULE;
+    const source = { inputFiles, module };
+    const readSequent = options.isContextPruned ? createSliceReader(source, lines) : undefined;
+    const keepSequent = (sequent: Sequent, kind: ObligationKind) => {
+      if (readSequent === undefined) return sequent;
+      return isUnstated(sequent, kind) ? DROPPED : undefined;
+    };
+    const generated = generate(source, lines, keepSequent, options.onWarning);
+    return {
+      name: module.name,
+      location: module.location,
+      summary: generated.summary,
+      obligations: generated.obligations.map((entry) =>
+        createPrinted(
+          entry.obligation,
+          entry.id,
+          options.printing,
+          readSequent?.(entry.obligation.location) ?? (() => entry.obligation.sequent),
+        ),
+      ),
+    };
+  });

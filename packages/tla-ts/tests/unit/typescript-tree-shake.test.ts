@@ -1,16 +1,25 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import type { ProgramFile } from "../../src/typescript/spec/specialize";
 import { pruneModuleGraph } from "../../src/typescript/spec/tree-shake";
 
-const makeGraph = (
-  entries: readonly {
-    path: string;
-    code: string;
-    kind?: ProgramFile["kind"];
-    targets?: Record<string, number>;
-  }[],
-): ProgramFile[] =>
+interface GraphEntry {
+  path: string;
+  code: string;
+  kind?: ProgramFile["kind"];
+  targets?: Record<string, number>;
+}
+
+interface LinkErrorCase {
+  name: string;
+  entries: GraphEntry[];
+}
+
+const makeGraph = (entries: readonly GraphEntry[]): ProgramFile[] =>
   entries.map((entry) => ({
     sourceFile: ts.createSourceFile(entry.path, entry.code, ts.ScriptTarget.ESNext, true),
     path: entry.path,
@@ -355,5 +364,70 @@ export const dead = [view, sym, desc];
     ]);
     const prunedThrowing = pruneModuleGraph(throwingGraph);
     expect(keptText(prunedThrowing[1])).toContain("new DataView");
+  });
+
+  it.each<LinkErrorCase>([
+    {
+      name: "an export of a name its module lacks",
+      entries: [
+        {
+          path: "entry.mjs",
+          code: `import * as ns from "./faulty.mjs";\nthrow "evaluated";\n`,
+          targets: { "./faulty.mjs": 2 },
+        },
+        {
+          path: "faulty.mjs",
+          code: `export { x } from "./empty.mjs";\n`,
+          targets: { "./empty.mjs": 3 },
+        },
+        { path: "empty.mjs", code: `;\n` },
+      ],
+    },
+    {
+      name: "an import of a name its own module lacks",
+      entries: [
+        {
+          path: "entry.mjs",
+          code: `import "./self.mjs";\nthrow "evaluated";\n`,
+          targets: { "./self.mjs": 2 },
+        },
+        {
+          path: "self.mjs",
+          code: `import { nonExistent } from "./self.mjs";\n`,
+          targets: { "./self.mjs": 2 },
+        },
+      ],
+    },
+    {
+      name: "an import of a name two star exports provide",
+      entries: [
+        {
+          path: "entry.mjs",
+          code: `import "./lib.mjs";\nthrow "evaluated";\n`,
+          targets: { "./lib.mjs": 2 },
+        },
+        {
+          path: "lib.mjs",
+          code: `import { x } from "./both.mjs";\n`,
+          targets: { "./both.mjs": 3 },
+        },
+        {
+          path: "both.mjs",
+          code: `export * from "./a.mjs";\nexport * from "./b.mjs";\n`,
+          targets: { "./a.mjs": 4, "./b.mjs": 5 },
+        },
+        { path: "a.mjs", code: `export const x = 1;\n` },
+        { path: "b.mjs", code: `export const x = 2;\n` },
+      ],
+    },
+  ])("keeps $name, whose link error Node throws", (testCase) => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-tree-shake-"));
+    for (const entry of testCase.entries) writeFileSync(join(directory, entry.path), entry.code);
+    const node = spawnSync(process.execPath, ["entry.mjs"], { cwd: directory, encoding: "utf8" });
+    rmSync(directory, { recursive: true, force: true });
+    expect(node.stderr).toMatch(/^SyntaxError: /m);
+
+    const graph = makeGraph(testCase.entries);
+    expect(pruneModuleGraph(graph).map(keptText)).toEqual(graph.map(keptText));
   });
 });

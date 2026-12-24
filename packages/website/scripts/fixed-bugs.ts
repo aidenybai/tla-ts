@@ -44,7 +44,14 @@ export const FIXED_PACKAGES = new Set([
   "xml2js-old",
 ]);
 
+export const ARCHIVED_SLUGS = new Set([
+  "es-toolkit-xorby-nonadjacent-arrays",
+  "node-html-parser-replace-with-attached-node",
+  "primelocale-sorani-saturday-sunday",
+]);
+
 export const FIXED_SLUGS = new Set([
+  ...ARCHIVED_SLUGS,
   "js-yaml-deep-load-overflow",
   "js-yaml-flow-colon-4muz-00",
   "js-yaml-fold-space-6wpf",

@@ -6,23 +6,27 @@ import {
   getValue,
   overrideWithJava,
 } from "../builtins";
-import { TlaCorruptTraceError, TlaEvaluationError } from "../errors";
+import { TlaCorruptTraceError, TlaEvaluationError, TlaUnsupportedError } from "../errors";
 import type { Builtin } from "../evaluate";
-import { getPath, type FileSystem } from "../json";
+import { getFlag, getPath, readBytes, type FileSystem } from "../json";
+import { prettyPrint } from "../pretty-print";
 import {
+  convertAndCacheSet,
   createFunction,
   createRecord,
   createSet,
+  createSortedFunction,
   createTuple,
   createUnfingerprintableError,
   formatValue,
+  getDomainInterval,
+  getDomainOfInterval,
   getFunctionClass,
   getModelValues,
   getRepeatedKey,
   isSetValue,
   rankString,
   toFiniteFunction,
-  toFiniteSet,
   type Value,
 } from "../values";
 
@@ -120,12 +124,20 @@ const TAGS = {
   handle: 26,
 };
 
+const UNSORTED_DOMAIN = 2;
+
 const ACTION_CONTEXT_PATH = ["counterexample", "action", "element", 1, "context"];
 
 const getInnerDepth = (depth: number, step: string | number) =>
   depth >= 0 && ACTION_CONTEXT_PATH[depth] === step ? depth + 1 : -1;
 
-const serializeValue = (value: Value, variableNames: string[]) => {
+interface SerializerOptions {
+  createPickleError: (value: Value) => Error;
+  checkText?: (text: string) => void;
+  variableNames: string[];
+}
+
+const serializeValue = (value: Value, options: SerializerOptions) => {
   const bytes: number[] = [];
   const objectHandles = new Map<object, number>();
   const nameHandles = new Map<string, number>();
@@ -142,9 +154,10 @@ const serializeValue = (value: Value, variableNames: string[]) => {
   };
   const writeNat = (nat: number) => (nat > 0x7fff ? writeInt(-nat) : writeShort(nat));
   const writeString = (text: string) => {
+    options.checkText?.(text);
     writeByte(TAGS.string);
     writeInt(0);
-    writeInt(variableNames.indexOf(text));
+    writeInt(options.variableNames.indexOf(text));
     writeInt(text.length);
     for (let index = 0; index < text.length; index++) writeByte(text.charCodeAt(index));
   };
@@ -179,10 +192,9 @@ const serializeValue = (value: Value, variableNames: string[]) => {
       writeInt(inner.high);
       return;
     }
-    if (inner.kind === "InfiniteSet" || inner.kind === "SequenceSet") {
-      throw createUnfingerprintableError(inner);
+    if (inner.kind === "InfiniteSet" || inner.kind === "SequenceSet" || inner.kind === "Operator") {
+      throw options.createPickleError(inner);
     }
-    if (inner.kind === "Operator") throw createUnfingerprintableError(inner);
     const handle = objectHandles.get(inner);
     if (handle !== undefined) {
       writeHandle(handle);
@@ -190,9 +202,10 @@ const serializeValue = (value: Value, variableNames: string[]) => {
     }
     objectHandles.set(inner, handleCount++);
     if (isSetValue(inner)) {
-      const elements = toFiniteSet(inner).elements;
+      const elements = convertAndCacheSet(inner).elements;
       writeByte(TAGS.set);
-      writeInt(elements.length);
+      // Deviation from TLC: SetEnumValue#write and FcnRcdValue#write mark sorted elements, but TLC orders strings by their first use, so another run that trusts the mark can miss an element.
+      writeInt(-elements.length);
       for (const element of elements) write(element, getInnerDepth(depth, "element"));
       return;
     }
@@ -229,19 +242,27 @@ const serializeValue = (value: Value, variableNames: string[]) => {
     }
     writeByte(TAGS.function);
     writeNat(functionValue.domain.length);
-    writeByte(1);
+    const interval = getDomainInterval(functionValue.domain);
+    if (interval) {
+      writeByte(0);
+      writeInt(interval.low);
+      writeInt(interval.high);
+      for (const element of functionValue.range) write(element);
+      return;
+    }
+    writeByte(UNSORTED_DOMAIN);
     for (const [index, key] of functionValue.domain.entries()) {
       write(key);
       write(functionValue.range[index]);
     }
   };
   write(value, 0);
-  return process.getBuiltinModule("node:zlib").gzipSync(Uint8Array.from(bytes));
+  return Uint8Array.from(bytes);
 };
 
 // Deviation from TLC: GZIPInputStream and BufferedDataInputStream throw an EOFException without a message, so TLC prints its stack trace.
-const createCutShortError = (path: string) =>
-  new TlaCorruptTraceError(`The trace file ${path} is cut short.`);
+const createCutShortError = (source: string) =>
+  new TlaCorruptTraceError(`The ${source} is cut short.`);
 
 const readUShort = (bytes: Uint8Array, position: number) =>
   bytes[position] | (bytes[position + 1] << 8);
@@ -359,9 +380,14 @@ const inflateMember = (
   }
 };
 
-const gunzipLikeJava = (bytes: Uint8Array, path: string) => {
+interface ValueStream {
+  data: Uint8Array;
+  failure: TlaEvaluationError | undefined;
+}
+
+const gunzipLikeJava = (bytes: Uint8Array, source: string): ValueStream => {
   const header = readGzipHeader(bytes, 0);
-  if (header.kind === "CutShort") throw createCutShortError(path);
+  if (header.kind === "CutShort") throw createCutShortError(source);
   if (header.kind === "Malformed") throw new TlaEvaluationError(header.message);
   const members: Uint8Array[] = [];
   const finish = (failure: TlaEvaluationError | undefined) => {
@@ -380,11 +406,11 @@ const gunzipLikeJava = (bytes: Uint8Array, path: string) => {
     members.push(member.output);
     if (member.kind === "Failed") return finish(member.failure);
     const trailer = member.end;
-    if (trailer + 4 > bytes.length) return finish(createCutShortError(path));
+    if (trailer + 4 > bytes.length) return finish(createCutShortError(source));
     if (readUInt(bytes, trailer) !== process.getBuiltinModule("node:zlib").crc32(member.output)) {
       return finish(new TlaEvaluationError("Corrupt GZIP trailer"));
     }
-    if (trailer + 8 > bytes.length) return finish(createCutShortError(path));
+    if (trailer + 8 > bytes.length) return finish(createCutShortError(source));
     if (readUInt(bytes, trailer + 4) !== member.output.length % 2 ** 32) {
       return finish(new TlaEvaluationError("Corrupt GZIP trailer"));
     }
@@ -399,8 +425,7 @@ const gunzipLikeJava = (bytes: Uint8Array, path: string) => {
   }
 };
 
-const deserializeValue = (bytes: Uint8Array, path: string) => {
-  const stream = gunzipLikeJava(bytes, path);
+const deserializeValue = (stream: ValueStream, source: string) => {
   const data = stream.data;
   const failure = stream.failure;
   const failureEnd =
@@ -412,7 +437,7 @@ const deserializeValue = (bytes: Uint8Array, path: string) => {
   let capacity = HANDLE_TABLE_SIZE;
   let position = 0;
   const readUnsignedByte = () => {
-    if (position === data.length) throw createCutShortError(path);
+    if (position === data.length) throw createCutShortError(source);
     const byte = data[position++];
     if (failure !== undefined && position === failureEnd) throw failure;
     return byte;
@@ -442,7 +467,7 @@ const deserializeValue = (bytes: Uint8Array, path: string) => {
     // Deviation from TLC: HandleTable#getValue gives null for a value it hasn't read, and TLC fails on it later with a NullPointerException.
     if (handle === undefined) {
       throw new TlaCorruptTraceError(
-        `The trace file ${path} refers to value ${index} before it defines that value.`,
+        `The ${source} refers to value ${index} before it defines that value.`,
       );
     }
     return handle;
@@ -559,13 +584,14 @@ const deserializeValue = (bytes: Uint8Array, path: string) => {
     }
     if (frame.kind === "Interval") {
       // Deviation from TLC: FcnRcdValue#createFromExternal pairs an interval domain with however many values follow it.
-      if (frame.high - frame.low + 1 !== frame.length) {
+      if (Math.max(frame.high - frame.low + 1, 0) !== frame.length) {
         throw new TlaCorruptTraceError(
-          `The trace file ${path} holds a function from ${frame.low}..${frame.high} with ${frame.length} values.`,
+          `The ${source} holds a function from ${frame.low}..${frame.high} with ${frame.length} values.`,
         );
       }
-      return createFunction(
-        frame.values.map((value, offset): [Value, Value] => [frame.low + offset, value]),
+      return createSortedFunction(
+        getDomainOfInterval({ kind: "Interval", low: frame.low, high: frame.high }),
+        frame.values,
       );
     }
     // Deviation from TLC: SetEnumValue#createFromExternal trusts the order of a set marked normalized, so TLC prints one written out of order or with a repeated element as written and matches no state with it.
@@ -597,6 +623,53 @@ const deserializeValue = (bytes: Uint8Array, path: string) => {
   }
 };
 
+const gzip = (bytes: Uint8Array) => process.getBuiltinModule("node:zlib").gzipSync(bytes);
+
+const createPickleError = (value: Value) =>
+  new TlaEvaluationError(
+    `ValueOutputStream: Can not pickle the value\n${prettyPrint(formatValue(value))}`,
+  );
+
+const checkLatinText = (text: string) => {
+  // Deviation from TLC: BufferedDataOutputStream#writeString keeps the low byte of each character, so TLC reads back another string.
+  if (/[^\0-\u00ff]/.test(text)) {
+    throw new TlaUnsupportedError(
+      `IOUtils!IOSerialize does not support the characters of ${formatValue(text)}`,
+    );
+  }
+};
+
+export const createValueFileOperators = (files: FileSystem): Builtin[] => [
+  overrideWithJava(
+    defineOperator("IOSerialize", 3, (args) => {
+      const isCompressed = getFlag(getValue(args, 2, "IOSerialize"));
+      const path = getPath(getValue(args, 1, "IOSerialize"));
+      // Deviation from TLC: IOUtils#ioSerialize opens the file before it converts the value, so a value it can't convert leaves the file cut short.
+      const bytes = serializeValue(getValue(args, 0, "IOSerialize"), {
+        createPickleError,
+        checkText: checkLatinText,
+        variableNames: [],
+      });
+      files.writeFile?.(path, isCompressed ? gzip(bytes) : bytes);
+      return true;
+    }),
+    "public static final tlc2.value.IValue tlc2.overrides.IOUtils.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue,tlc2.value.impl.BoolValue) throws java.io.IOException",
+  ),
+  overrideWithJava(
+    defineOperator("IODeserialize", 2, (args) => {
+      const isCompressed = getFlag(getValue(args, 1, "IODeserialize"));
+      const path = getPath(getValue(args, 0, "IODeserialize"));
+      const bytes = readBytes(files, path);
+      const source = `file ${path}`;
+      return deserializeValue(
+        isCompressed ? gunzipLikeJava(bytes, source) : { data: bytes, failure: undefined },
+        source,
+      );
+    }),
+    "public static final tlc2.value.IValue tlc2.overrides.IOUtils.ioDeserialize(tlc2.value.impl.StringValue,tlc2.value.impl.BoolValue) throws java.io.IOException",
+  ),
+];
+
 export const createTlcTraceOperators = (
   files: FileSystem,
   getVariableNames: () => string[],
@@ -605,7 +678,10 @@ export const createTlcTraceOperators = (
     defineOperator("_TLCTraceDeserialize", 1, (args) => {
       const path = getPath(getValue(args, 0, "_TLCTraceDeserialize"));
       const bytes = files.readFile?.(path);
-      return bytes === undefined ? createRecord([]) : deserializeValue(bytes, path);
+      const source = `trace file ${path}`;
+      return bytes === undefined
+        ? createRecord([])
+        : deserializeValue(gunzipLikeJava(bytes, source), source);
     }),
     "public static final tlc2.value.IValue tlc2.module._TLCTrace.ioDeserialize(tlc2.value.impl.StringValue) throws java.io.IOException",
   ),
@@ -615,7 +691,12 @@ export const createTlcTraceOperators = (
       // Deviation from TLC: _TLCTrace#ioSerialize opens the trace file before it fingerprints the value, so a value it can't fingerprint leaves a 20-byte file.
       files.writeFile?.(
         path,
-        serializeValue(getValue(args, 0, "_TLCTraceSerialize"), getVariableNames()),
+        gzip(
+          serializeValue(getValue(args, 0, "_TLCTraceSerialize"), {
+            createPickleError: createUnfingerprintableError,
+            variableNames: getVariableNames(),
+          }),
+        ),
       );
       return true;
     }),

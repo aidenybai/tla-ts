@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { getHost, runPool, runTest } from "./hosts";
-import { getBackend, TLAPM_OUTCOME_EXITS } from "./tlapm";
+import { TLAPM_OUTCOME_EXITS } from "./tlapm";
 import {
   listFiles,
   parseTest,
@@ -202,53 +202,22 @@ const getSanyTest = (path: string): PendingTest => ({
   fixtures: getFixtures(dirname(path), readFileSync(path, "utf8")),
 });
 
-const getBackendTreeTest = (path: string, metadata: TestMetadata, acceptedOutcome: string) => ({
+const getZenonRegressionTest = (path: string): PendingTest => ({
   directory: relative(checkout, dirname(path)),
   sourceDirectory: dirname(path),
   fileName: basename(path),
-  metadata,
+  metadata: {
+    description: `Zenon's regression test ${relative(checkout, path)}, whose proofs tlapm must check with Zenon.`,
+    ref: relative(checkout, path),
+    features: ["zenon-test"],
+    mode: "proof",
+    outcome: "proved",
+    args: ["--method", "zenon"],
+  },
   module: readFileSync(path, "utf8"),
-  fixtures: path.endsWith(".tla") ? getFixtures(dirname(path), readFileSync(path, "utf8")) : [],
-  acceptedOutcomes: [acceptedOutcome],
+  fixtures: getFixtures(dirname(path), readFileSync(path, "utf8")),
+  acceptedOutcomes: ["proved"],
 });
-
-const getZenonTest = (path: string) =>
-  getBackendTreeTest(
-    path,
-    {
-      description: `Zenon's own test ${relative(checkout, path)}, which Zenon must prove.`,
-      ref: relative(checkout, path),
-      features: ["zenon-test"],
-      outcome: "unsat",
-    },
-    "unsat",
-  );
-
-const getZenonRegressionTest = (path: string) =>
-  getBackendTreeTest(
-    path,
-    {
-      description: `Zenon's regression test ${relative(checkout, path)}, whose proofs tlapm must check with Zenon.`,
-      ref: relative(checkout, path),
-      features: ["zenon-test"],
-      mode: "proof",
-      outcome: "proved",
-      args: ["--method", "zenon"],
-    },
-    "proved",
-  );
-
-const getIsabelleTest = (path: string) =>
-  getBackendTreeTest(
-    path,
-    {
-      description: `The theory ${relative(checkout, path)}, which a session in isabelle/ROOT checks.`,
-      ref: relative(checkout, path),
-      features: ["isabelle-test"],
-      outcome: "unsat",
-    },
-    "unsat",
-  );
 
 const files = listFiles(testDirectory).filter((path) => !path.includes(".tlaps/"));
 const skipped: string[] = [];
@@ -265,24 +234,12 @@ const candidates: PendingTest[] = [
   ...files
     .filter((path) => path.includes("/syntax_corpus/") && path.endsWith(".txt"))
     .flatMap(getCorpusTests),
-  ...listFiles(join(checkout, "zenon/test"))
-    .filter((path) => path.endsWith(".znn"))
-    .map(getZenonTest),
   ...listFiles(join(checkout, "zenon/regression"))
     .filter((path) => path.endsWith(".tla"))
     .map(getZenonRegressionTest),
-  ...["tests", "examples"].flatMap((directory) =>
-    listFiles(join(checkout, "isabelle", directory))
-      .filter((path) => path.endsWith(".thy"))
-      .map(getIsabelleTest),
-  ),
 ];
 
 const MACHINE_DEPENDENT = [
-  "zenon/test/test13.znn",
-  "zenon/test/test14.znn",
-  "zenon/test/test21.znn",
-  "zenon/test/test73.znn",
   "test/bugs/everythingisafcn_test.tla",
   "test/fast/basic/cvc3_false_test.tla",
   "test/medium/regression/select_bug_test.tla",
@@ -336,11 +293,9 @@ await runPool(pendingTests, WORKERS, async (pending) => {
   const context = { name: "model", source: test.source, config: "" };
   const first = await runTest(host, test, context, LIMITS);
   const second = first.exceeded ? first : await runTest(host, test, context, LIMITS);
-  const observed = getBackend(path)
-    ? first.transcript.split("\n")[0]
-    : Object.entries(TLAPM_OUTCOME_EXITS).find(
-        (entry) => entry[0] !== "any" && entry[1].includes(first.exit),
-      )?.[0];
+  const observed = Object.entries(TLAPM_OUTCOME_EXITS).find(
+    (entry) => entry[0] !== "any" && entry[1].includes(first.exit),
+  )?.[0];
   const reason = first.exceeded
     ? `exceeds the importer's ${first.exceeded} limit`
     : first.exit !== second.exit || first.transcript !== second.transcript
@@ -348,7 +303,7 @@ await runPool(pendingTests, WORKERS, async (pending) => {
       : Buffer.byteLength(first.transcript) > MAX_RECORDING_BYTES
         ? "records more than 1 MB"
         : !observed || (pending.acceptedOutcomes && !pending.acceptedOutcomes.includes(observed))
-          ? `${getBackend(path) ? `gives ${observed}` : `exits ${first.exit}`} here, not ${(pending.acceptedOutcomes ?? ["a tlapm outcome"]).join(" or ")}`
+          ? `exits ${first.exit} here, not ${(pending.acceptedOutcomes ?? ["a tlapm outcome"]).join(" or ")}`
           : undefined;
   if (reason || !observed) {
     skipped.push(`${test.id}: ${reason}`);
