@@ -200,9 +200,9 @@ const isPrimitiveType = (type: string) =>
   type === "undefined" ||
   type === "null";
 
-const getProperty = (nc: NativeConstants, object: Value, key: Value) => {
+const getProperty = (constants: NativeConstants, object: Value, key: Value) => {
   const values = getField(object, FIELDS.vals);
-  return isFunctionValue(values) ? (getEntry(values, key) ?? nc.bailVal) : undefined;
+  return isFunctionValue(values) ? (getEntry(values, key) ?? constants.bailVal) : undefined;
 };
 
 const setProperty = (object: Value, key: Value, value: Value) =>

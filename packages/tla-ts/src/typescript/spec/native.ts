@@ -389,10 +389,10 @@ export const getNativeFunctions = (
   const definitions: string[] = [];
   const compiled = new Map<FunctionNode, Compiled | undefined>();
   const compiling: { node: FunctionNode; operator: string; isRecursive: boolean }[] = [];
-  let count = 0;
+  let freshCount = 0;
   const fresh = (prefix: string) => {
-    count += 1;
-    return `${prefix === "Native" ? prefix : `nv${prefix}`}${count}`;
+    freshCount += 1;
+    return `${prefix === "Native" ? prefix : `nv${prefix}`}${freshCount}`;
   };
   const isStateName = (name: string, node: ts.Node) =>
     bindings.has(name) && units.getUnit(node).isEntry;
@@ -2477,12 +2477,12 @@ export const getNativeFunctions = (
     const callee = getCallee(call.expression, scope);
     const functionNode = getCalleeNode(call.expression, scope);
     if (callee === undefined || functionNode === undefined) {
-      return compileMutation(call, scope, (mName, result) =>
+      return compileMutation(call, scope, (mName, removed) =>
         rest({
           ...scope,
           m: mName,
           w: "TRUE",
-          taken: { call, value: { text: result, isFresh: true } },
+          taken: { call, value: { text: removed, isFresh: true } },
         }),
       );
     }
