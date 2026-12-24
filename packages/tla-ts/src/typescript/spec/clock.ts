@@ -441,7 +441,11 @@ export const getClockDefinitions = (
   ];
 };
 
-const getClockForks = (name: string, run: string, end: string) => String.raw`RECURSIVE ${name}ForksFrom(_, _, _, _)
+const getClockForks = (
+  name: string,
+  run: string,
+  end: string,
+) => String.raw`RECURSIVE ${name}ForksFrom(_, _, _, _)
 ${name}ForksFrom(call, s, left, runs) ==
   IF left = {} THEN runs ELSE
   LET forced == CHOOSE forced \in left : TRUE

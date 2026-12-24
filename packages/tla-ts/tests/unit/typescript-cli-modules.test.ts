@@ -2505,7 +2505,7 @@ describe("takes each way of a load whose modules compare the clock 18 times in a
   it("finds no other count of quick calls", () => {
     const result = runCli(writeLoads(`seen <= ${LOADS}`), ["main.ts"]);
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
-    expect(result.stdout).toContain(" 72 distinct states found, 0 states left on queue.");
+    expect(result.stdout).toContain(" 54 distinct states found, 0 states left on queue.");
   });
 
   it.each([1, 9, LOADS])("reaches %i quick calls, as Node does on such a clock", (count) => {

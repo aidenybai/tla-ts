@@ -1,5 +1,5 @@
 import type { TlcVersion } from "../tlc/version";
-import { CORE_STANDARD_MODULES, TLC_GET_ALL } from "./core-modules";
+import { CORE_STANDARD_MODULES, TLC_EXT, TLC_GET_ALL } from "./core-modules";
 
 export { TLC_GET_ALL };
 import { REAL_TIME, REALS, TOOLBOX } from "../bundled-modules";
@@ -347,7 +347,7 @@ TestRandomSetOfSubsets(k, n, S) ==
   ["Reals", `${REALS}\n`],
   ["Sequences", CORE_STANDARD_MODULES.get("Sequences")!],
   ["TLC", CORE_STANDARD_MODULES.get("TLC")!],
-  ["TLCExt", CORE_STANDARD_MODULES.get("TLCExt")!],
+  ["TLCExt", TLC_EXT],
   ["Toolbox", `${TOOLBOX}\n`],
   [
     "_CBORTrace",
