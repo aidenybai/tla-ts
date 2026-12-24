@@ -52,12 +52,12 @@ npx tla deposit.ts
 ```
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
-Running breadth-first search Model-Checking with fp 112 and seed 7287768367873288407 with 1 worker on 12 cores with 4288MB heap and 64MB offheap memory [pid: 90760] (Darwin 25.6.0 arm64, Node.js 26.5.1 64bit, MSBDiskFPSet, DiskStateQueue).
+TLC2 Version 0.0.24 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 97 and seed 6018519156728443155 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10827] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file deposit.ts
-Starting... (2026-12-11 18:27:49)
+Starting... (2026-12-24 04:38:44)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:27:51.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:38:44.
 Error: Invariant countsEveryDeposit is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -65,30 +65,29 @@ State 1: <Initial predicate>
 /\ seen = [alice |-> Null, bob |-> Null]
 /\ done = [alice |-> FALSE, bob |-> FALSE]
 
-State 2: <read("alice") line 811, col 17 to line 811, col 66 of module ProgramCode>
+State 2: <read("alice") line 929, col 17 to line 929, col 66 of module ProgramCode>
 /\ balance = 0
 /\ seen = [alice |-> 0, bob |-> Null]
 /\ done = [alice |-> FALSE, bob |-> FALSE]
 
-State 3: <read("bob") line 811, col 17 to line 811, col 66 of module ProgramCode>
+State 3: <read("bob") line 929, col 17 to line 929, col 66 of module ProgramCode>
 /\ balance = 0
 /\ seen = [alice |-> 0, bob |-> 0]
 /\ done = [alice |-> FALSE, bob |-> FALSE]
 
-State 4: <write("alice") line 821, col 20 to line 821, col 71 of module ProgramCode>
+State 4: <write("alice") line 939, col 20 to line 939, col 71 of module ProgramCode>
 /\ balance = 1
 /\ seen = [alice |-> Null, bob |-> 0]
 /\ done = [alice |-> TRUE, bob |-> FALSE]
 
-State 5: <write("bob") line 821, col 20 to line 821, col 71 of module ProgramCode>
+State 5: <write("bob") line 939, col 20 to line 939, col 71 of module ProgramCode>
 /\ balance = 1
 /\ seen = [alice |-> Null, bob |-> Null]
 /\ done = [alice |-> TRUE, bob |-> TRUE]
 
 12 states generated, 11 distinct states found, 3 states left on queue.
 The depth of the complete state graph search is 5.
-Finished in 06s at (2026-12-11 18:27:53)
-Trace exploration spec path: ./Program_TTrace_1797042466.tla
+Finished in 00s at (2026-12-24 04:38:44)
 ```
 
 The command exits with status 12.
@@ -136,12 +135,12 @@ npx tla deposit.ts
 ```
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
-Running breadth-first search Model-Checking with fp 81 and seed -3268652005588591410 with 1 worker on 12 cores with 4288MB heap and 64MB offheap memory [pid: 90863] (Darwin 25.6.0 arm64, Node.js 26.5.1 64bit, MSBDiskFPSet, DiskStateQueue).
+TLC2 Version 0.0.24 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 23 and seed 508975900331749179 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10842] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file deposit.ts
-Starting... (2026-12-11 18:28:14)
+Starting... (2026-12-24 04:38:45)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:28:16.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:38:45.
 Model checking completed. No error has been found.
   Estimates of the probability that TLC did not check all reachable states
   because two distinct states had the same fingerprint:
@@ -149,7 +148,7 @@ Model checking completed. No error has been found.
 15 states generated, 11 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 5.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).
-Finished in 04s at (2026-12-11 18:28:16)
+Finished in 00s at (2026-12-24 04:38:45)
 ```
 
 The command exits with status 0. The invariant held in all 11 distinct states.
@@ -163,6 +162,10 @@ export const neverTwo = () => balance < 2;
 ```
 
 Run the file again. The run fails with `Invariant neverTwo is violated` and a 5-state trace that ends at `balance = 2` with both clients done. That trace proves the fixed model can complete both deposits. Remove `neverTwo` once you've seen it.
+
+## Check the async code itself
+
+This model splits the deposit by hand. TLA-ts can also run your `async` functions whole and finish their requests in every order. [Separate models](/docs/separate-models) shows how to check a directory as a service.
 
 ## Next step
 

@@ -29,46 +29,45 @@ npx tla stock.ts
 ```
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
-Running breadth-first search Model-Checking with fp 38 and seed -5576901889272417844 with 1 worker on 12 cores with 4288MB heap and 64MB offheap memory [pid: 94025] (Darwin 25.6.0 arm64, Node.js 26.5.1 64bit, MSBDiskFPSet, DiskStateQueue).
+TLC2 Version 0.0.24 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 18 and seed 8878943126397742710 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10798] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file stock.ts
-Starting... (2026-12-11 18:44:27)
+Starting... (2026-12-24 04:38:42)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:44:29.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:38:42.
 Error: Invariant stockIsNotNegative is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
 /\ stock = 2
 /\ reserved = 0
 
-State 2: <reserve line 744, col 12 to line 744, col 53 of module ProgramCode>
+State 2: <reserve line 858, col 12 to line 858, col 53 of module ProgramCode>
 /\ stock = 2
 /\ reserved = 1
 
-State 3: <reserve line 744, col 12 to line 744, col 53 of module ProgramCode>
+State 3: <reserve line 858, col 12 to line 858, col 53 of module ProgramCode>
 /\ stock = 2
 /\ reserved = 2
 
-State 4: <reserve line 744, col 12 to line 744, col 53 of module ProgramCode>
+State 4: <reserve line 858, col 12 to line 858, col 53 of module ProgramCode>
 /\ stock = 2
 /\ reserved = 3
 
-State 5: <ship line 752, col 9 to line 752, col 50 of module ProgramCode>
+State 5: <ship line 866, col 9 to line 866, col 50 of module ProgramCode>
 /\ stock = 1
 /\ reserved = 2
 
-State 6: <ship line 752, col 9 to line 752, col 50 of module ProgramCode>
+State 6: <ship line 866, col 9 to line 866, col 50 of module ProgramCode>
 /\ stock = 0
 /\ reserved = 1
 
-State 7: <ship line 752, col 9 to line 752, col 50 of module ProgramCode>
+State 7: <ship line 866, col 9 to line 866, col 50 of module ProgramCode>
 /\ stock = -1
 /\ reserved = 0
 
 20 states generated, 16 distinct states found, 3 states left on queue.
 The depth of the complete state graph search is 7.
-Finished in 03s at (2026-12-11 18:44:29)
-Trace exploration spec path: ./Program_TTrace_1797043465.tla
+Finished in 00s at (2026-12-24 04:38:42)
 ```
 
 The command exits with status 12.
@@ -129,8 +128,6 @@ A temporal property fails on a run that goes on forever, so its trace has one of
 ## The footer
 
 `20 states generated, 16 distinct states found, 3 states left on queue` counts the search up to the failure. States left on the queue mean the search stopped before it visited everything.
-
-The last line names a file. A failing run writes `Program_TTrace_<number>.tla` and a `.bin` file with the same name into the current folder. You can delete them.
 
 ## Fix it and run again
 

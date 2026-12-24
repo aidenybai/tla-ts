@@ -1,6 +1,6 @@
 # Separate models
 
-This page shows how to keep a model in its own `[name].tla.ts` file and import the code under test into it. It also covers classes and async code.
+This page shows how to keep a model in its own `[name].tla.ts` file and import the code under test into it. It also covers classes, async code and services whose requests finish in any order.
 
 ## Name the model file
 
@@ -63,10 +63,10 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("bob","alice",1) line 606, col 31 to line 606, col 82 of module ProgramCode>
+State 2: <transfer("bob","alice",1) line 879, col 31 to line 879, col 84 of module ProgramCode>
 balances = [alice |-> 3, bob |-> 1]
 
-State 3: <transfer("bob","alice",2) line 606, col 31 to line 606, col 82 of module ProgramCode>
+State 3: <transfer("bob","alice",2) line 879, col 31 to line 879, col 84 of module ProgramCode>
 balances = [alice |-> 5, bob |-> -1]
 ```
 
@@ -77,7 +77,7 @@ balances = [alice |-> 5, bob |-> -1]
 The import above ends in `.ts`. Without a `tsconfig.json`, an import with no extension fails as it does in Node:
 
 ```text
-Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'bank' imported from bank.tla.ts
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/app/bank' imported from /app/bank.tla.ts
 ```
 
 With this `tsconfig.json` in the folder, `from "./bank"` resolves and the run gives the same trace:
@@ -105,13 +105,13 @@ export const small = () => getCount() < 3;
 Error: Invariant small is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
-heap = 995
+heap = 996
 
-State 2: <bump line 551, col 9 to line 551, col 43 of module ProgramCode>
-heap = 995
+State 2: <bump line 677, col 9 to line 677, col 43 of module ProgramCode>
+heap = 996
 ```
 
-The trace lists the calls but prints `heap = 995` in place of the count. Declare the state as a `let` in the model file and pass it to the code, as `bank.tla.ts` does.
+The trace lists the calls but prints `heap = 996` in place of the count. Declare the state as a `let` in the model file and pass it to the code, as `bank.tla.ts` does.
 
 ## Classes
 
@@ -135,11 +135,60 @@ export const withdraw = (amount: 1 | 2) => {
 export const noOverdraft = () => account.balance >= 0;
 ```
 
+### Export a class
+
+You can also export the class itself. TLA-ts makes one instance and calls each public method as an action, in every order. If the constructor takes parameters, TLA-ts tries every argument list for it too. This `History` keeps the last two entries:
+
+```ts
+export class History {
+  private entries: string[] = [];
+  private index = 0;
+
+  push(entry: "a" | "b") {
+    if (this.entries.length === 2) this.entries.shift();
+    this.entries.push(entry);
+    this.index = this.entries.length - 1;
+  }
+
+  undo() {
+    if (this.index >= 0) this.index -= 1;
+  }
+
+  current() {
+    return this.entries.length === 0 ? "" : this.entries[this.index].toUpperCase();
+  }
+}
+```
+
+The run fails with status 14 when `current` reads past the start of the list:
+
+```text
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"TypeError: Cannot read properties of undefined (reading 'toUpperCase')"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+History$this = [index |-> 0, entries |-> <<>>]
+
+State 2: <History_push("a") line 800, col 24 to line 800, col 64 of module ProgramCode>
+History$this = [index |-> 0, entries |-> <<"a">>]
+
+State 3: <History_undo line 805, col 17 to line 805, col 50 of module ProgramCode>
+History$this = [index |-> -1, entries |-> <<"a">>]
+```
+
+Change the guard in `undo` to `this.index > 0` and the run passes with 11 distinct states.
+
+A method that returns a boolean isn't an invariant. TLA-ts only checks that it doesn't throw. To check a rule about the instance, hold it in a `let` and export a function, as in the `Account` model.
+
 ## Async functions
 
 TLA-ts calls an exported `async` function as one action. The call runs to its end, through every `await`, in one step. No other action runs between its `await`s, unless the function awaits a promise that only another action settles. So the check can't find a race across such an `await`.
 
-To find one, model the function as one action per part between its `await`s. Other actions can then run between the parts, which is where races come from. This model splits a save into `beginSave` and `finishSave`:
+You have two ways to find one: split the function by hand, or check a directory as a service.
+
+### Split the function
+
+Model the function as one action per part between its `await`s. Other actions can then run between the parts, which is where races come from. This model splits a save into `beginSave` and `finishSave`:
 
 ```ts
 let draft = 0;
@@ -178,19 +227,19 @@ State 1: <Initial predicate>
 /\ pending = Null
 /\ isDirty = FALSE
 
-State 2: <beginSave line 808, col 14 to line 808, col 55 of module ProgramCode>
+State 2: <beginSave line 922, col 14 to line 922, col 55 of module ProgramCode>
 /\ draft = 0
 /\ saved = 0
 /\ pending = 0
 /\ isDirty = FALSE
 
-State 3: <edit(1) line 800, col 16 to line 800, col 64 of module ProgramCode>
+State 3: <edit(1) line 914, col 16 to line 914, col 64 of module ProgramCode>
 /\ draft = 1
 /\ saved = 0
 /\ pending = 0
 /\ isDirty = TRUE
 
-State 4: <finishSave line 816, col 15 to line 816, col 56 of module ProgramCode>
+State 4: <finishSave line 930, col 15 to line 930, col 56 of module ProgramCode>
 /\ draft = 1
 /\ saved = 0
 /\ pending = Null
@@ -198,5 +247,77 @@ State 4: <finishSave line 816, col 15 to line 816, col 56 of module ProgramCode>
 ```
 
 `finishSave` clears `isDirty` after an edit it didn't save.
+
+### Check a directory as a service
+
+Pass a directory and TLA-ts keeps your `async` functions whole. It starts each exported `async` function as a call, runs several calls at once, and finishes their requests in every order.
+
+TLA-ts needs to know where a call waits. Write a stand-in for your database or API client with `request` from `tla-ts:io`. It takes a label and the effect to run when the request finishes. This is `store.ts`:
+
+```ts
+import { request } from "tla-ts:io";
+
+let stock = 1;
+let sold = 0;
+
+export const readStock = () => request("read stock", () => stock);
+
+export const sell = () =>
+  request("sell", () => {
+    stock -= 1;
+    sold += 1;
+  });
+
+export const countSold = () => sold;
+```
+
+`tla-ts:io` exists only during a check, so keep it out of the code you ship. This is the service, in `src/shop.ts`:
+
+```ts
+import { countSold, readStock, sell } from "../store.ts";
+
+export const buy = async () => {
+  const stock = await readStock();
+  if (stock === 0) return false;
+  await sell();
+  return true;
+};
+
+export const neverOversold = () => countSold() <= 1;
+```
+
+```shell
+npx tla src
+```
+
+The run fails with status 12, because two calls both read a stock of 1. The trace lists the open requests, the running calls and what the finished calls returned. These are its last four states:
+
+```text
+State 4: <CompleteRequest line 1239, col 20 to line 1239, col 177 of module ProgramCode>
+/\ openRequests = <<"read stock", "sell">>
+/\ running = <<"shop.buy()", "shop.buy()">>
+/\ returned = <<>>
+
+State 5: <CompleteRequest line 1239, col 20 to line 1239, col 177 of module ProgramCode>
+/\ openRequests = <<"sell", "sell">>
+/\ running = <<"shop.buy()", "shop.buy()">>
+/\ returned = <<>>
+
+State 6: <CompleteRequest line 1239, col 20 to line 1239, col 177 of module ProgramCode>
+/\ openRequests = <<"sell">>
+/\ running = <<"shop.buy()">>
+/\ returned = <<"shop.buy() returns TRUE">>
+
+State 7: <CompleteRequest line 1239, col 20 to line 1239, col 177 of module ProgramCode>
+/\ openRequests = <<>>
+/\ running = <<>>
+/\ returned = <<"shop.buy() returns TRUE">>
+```
+
+To fix it, read and sell in one request. With the check inside the effect of a single `request`, the run passes with 13 distinct states.
+
+Keep the state behind the requests finite. TLA-ts starts new calls for as long as they change it.
+
+TLA-ts runs at most 2 calls of each function at once. Pass `-calls 3` to try 3. It also fails the run if no one-at-a-time order of the calls gives the results they returned, even without an invariant. A service can't be checked with `-simulate` or `-dfid`.
 
 For a longer walk through a bug of this kind, read [Finding a race](/docs/finding-a-race).

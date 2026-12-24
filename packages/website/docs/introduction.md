@@ -33,6 +33,8 @@ TLA-ts doesn't ask you for the sequence. It calls every exported action from eve
 
 The search is exhaustive over a bounded model. Bounded means each type has a small, fixed set of values. A `number` parameter takes the integers from -3 to 3, and a union of literals takes each literal. [Types and bounds](/docs/types-and-bounds) lists every type.
 
+To cover every integer, prove the file instead with `npx tla tlapm [file].ts`. A proof needs provers on your machine and handles less of TypeScript than a check. [Proving TLA+ and TypeScript](/docs/proving) shows how.
+
 The model is the code. TLA-ts rebuilds the TLA+ module from the TypeScript file on every run. There is no separate specification file to keep in sync.
 
 ## What it doesn't do
@@ -51,7 +53,7 @@ TLA-ts is an early research preview. Know these limits before you rely on a pass
 These docs have two kinds of reader:
 
 - TypeScript developers who don't know formal verification. You write no TLA+ and no proofs. You export a function that says what must stay true, then run one command.
-- TLA+ users who want TLC and the TLA+ proof manager (tlapm) without the Java virtual machine. `npx tla Counter.tla` checks a specification, and `npx tla tlapm Module.tla` proves a module.
+- TLA+ users who want TLC and the TLA+ proof manager (tlapm) without the Java virtual machine. `npx tla Counter.tla` checks a specification, and `npx tla tlapm Module.tla` proves a module with the provers you install.
 
 You can also hand the work to a coding agent. The translation is an ordinary program and not a model call, so it costs no tokens. [Use TLA-ts with a coding agent](/docs/coding-agents) has the prompt.
 
@@ -61,7 +63,7 @@ The docs have six parts:
 
 - Start here: this page, [Installation](/docs/installation), [Check your first file](/docs/quickstart) and [Concepts](/docs/concepts).
 - Checking TypeScript: how to write state, actions, invariants and temporal properties, and how to read a failure. Start with [State and actions](/docs/state-and-actions).
-- TLA+: checking specifications and proving modules. Start with [Checking TLA+](/docs/checking-tla).
+- TLA+: checking specifications, and proving TLA+ modules and TypeScript files. Start with [Checking TLA+](/docs/checking-tla).
 - Guides: worked tasks such as [Find a race condition](/docs/finding-a-race) and [Run TLA-ts in continuous integration](/docs/continuous-integration).
 - Reference: the [command line](/docs/cli), the [API](/docs/api), the [errors](/docs/errors) and a [glossary](/docs/glossary).
 - Project: [How it works](/docs/how-it-works), [Benchmarks](/docs/benchmarks) and [Contributing](/docs/contributing).

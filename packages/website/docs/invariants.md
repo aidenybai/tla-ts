@@ -33,16 +33,15 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("bob","alice",1) line 699, col 31 to line 699, col 90 of module ProgramCode>
+State 2: <transfer("bob","alice",1) line 817, col 31 to line 817, col 90 of module ProgramCode>
 balances = [alice |-> 3, bob |-> 1]
 
-State 3: <transfer("bob","alice",2) line 699, col 31 to line 699, col 90 of module ProgramCode>
+State 3: <transfer("bob","alice",2) line 817, col 31 to line 817, col 90 of module ProgramCode>
 balances = [alice |-> 5, bob |-> -1]
 
 15 states generated, 6 distinct states found, 3 states left on queue.
 The depth of the complete state graph search is 3.
-Finished in 04s at (2026-12-11 18:26:43)
-Trace exploration spec path: ./Program_TTrace_1797042398.tla
+Finished in 00s at (2026-12-24 04:38:36)
 ```
 
 The first line names the invariant. State 3 is the state where it returned `false`. The command exits with status 12.
@@ -65,7 +64,7 @@ Model checking completed. No error has been found.
 29 states generated, 5 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 4).
-Finished in 04s at (2026-12-11 18:26:19)
+Finished in 00s at (2026-12-24 04:38:35)
 ```
 
 `noOverdraft` returned `true` in all 5 states. The command exits with status 0.
@@ -103,7 +102,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 accounts = <<[owner |-> "alice", balance |-> 2], [owner |-> "bob", balance |-> 2]>>
 
-State 2: <close("alice") line 717, col 17 to line 717, col 65 of module ProgramCode>
+State 2: <close("alice") line 841, col 17 to line 841, col 65 of module ProgramCode>
 accounts = <<[owner |-> "bob", balance |-> 2]>>
 ```
 
@@ -138,8 +137,15 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 accounts = <<[owner |-> "alice", balance |-> 2], [owner |-> "bob", balance |-> 2]>>
 
-State 2: <close("alice") line 580, col 17 to line 580, col 57 of module ProgramCode>
+State 2: <close("alice") line 700, col 17 to line 700, col 57 of module ProgramCode>
 accounts = <<[owner |-> "bob", balance |-> 2]>>
+```
+
+To hold one function to that rule, tag it with `@throws {never}`. Any value it throws then fails the run, and the other functions keep the default:
+
+```ts
+/** @throws {never} */
+export const aliceBalance = () => {
 ```
 
 ## Write the invariant first

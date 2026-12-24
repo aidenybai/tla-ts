@@ -6,17 +6,22 @@ This page lists the values TLA-ts tries for each TypeScript type and shows how t
 
 TLA-ts needs a finite list of values for every action parameter and every `let` without a value. It takes the list from the type:
 
-| Type                | Values                                    | Count                               |
-| ------------------- | ----------------------------------------- | ----------------------------------- |
-| A union of literals | Each literal                              | One per literal                     |
-| `boolean`           | `true` and `false`                        | 2                                   |
-| `number`            | The integers from -3 to 3                 | 7                                   |
-| `string`            | `""`, `"a"` and `"b"`                     | 3                                   |
-| `T[]`               | Every array of `T` values up to 3 long    | 15 for `boolean[]`                  |
-| An object           | Every combination of its fields' values   | The product of the fields' counts   |
-| A tuple             | Every combination of its elements' values | The product of the elements' counts |
+| Type                | Values                                                                 | Count                               |
+| ------------------- | ---------------------------------------------------------------------- | ----------------------------------- |
+| A union of literals | Each literal                                                           | One per literal                     |
+| `boolean`           | `true` and `false`                                                     | 2                                   |
+| `number`            | The integers from -3 to 3                                              | 7                                   |
+| `string`            | `""`, `"a"` and `"b"`                                                  | 3                                   |
+| `T[]`               | Every array of `T` values up to 3 long                                 | 15 for `boolean[]`                  |
+| An object           | Every combination of its fields' values                                | The product of the fields' counts   |
+| A tuple             | Every combination of its elements' values                              | The product of the elements' counts |
+| `Set<T>`            | Every set of `T` values                                                | 4 for `Set<boolean>`                |
+| `Map<K, V>`         | Every map from some of the `K` values to `V` values                    | 27 for `Map<string, boolean>`       |
+| `Record<string, V>` | Every object with some of the keys `""`, `"a"` and `"b"`               | 27 for `Record<string, boolean>`    |
+| `bigint`            | The integers from `-3n` to `3n`                                        | 7                                   |
+| `Date`              | An invalid date, the earliest and latest dates, and three between them | 6                                   |
 
-A bound is the limit TLA-ts puts on a type that has no end, such as -3 to 3 for `number`. A union with `null` adds `null` to the list.
+A bound is the limit TLA-ts puts on a type that has no end, such as -3 to 3 for `number`. A union with `null` or `undefined` adds that value to the list.
 
 ## Print the values for your file
 
@@ -106,7 +111,7 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("bob","alice",-3) line 707, col 31 to line 707, col 90 of module ProgramCode>
+State 2: <transfer("bob","alice",-3) line 825, col 31 to line 825, col 90 of module ProgramCode>
 balances = [alice |-> -1, bob |-> 5]
 ```
 
@@ -192,5 +197,13 @@ The run passes and exits with status 0, though `run(() => true, [0, 0, 3])` sets
 ## Changing the bounds
 
 The CLI has no flag that changes the range of `number`, the three strings or the array length. To reach other values, write them as a union of literals.
+
+## A result outside its declared type
+
+TLA-ts also compares what a function returns with its declared return type. A mismatch prints a note and doesn't fail the run:
+
+```text
+"stale returns undefined, outside its declared return type string"
+```
 
 Next, read [Limits](/docs/limits) to see what the bounds mean for a passing run.
