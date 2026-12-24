@@ -5205,9 +5205,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       let b: string | typeof NONE;
       const madeBy = getField(oSlots, FIELD_MADE_BY);
       if (madeBy !== undefined) {
-        const sn = sfiNameOf(fromTla(madeBy));
-        if (sn === NONE) return NONE;
-        b = sn === "Object" ? "" : sn;
+        const maker = valuesEqual(madeBy, empty) ? NONE : literalName(madeBy);
+        if (maker === NONE) return NONE;
+        b = maker === "Object" ? "" : maker;
       } else if (cls === "ordinary" || cls === "error") {
         b = "";
       } else if (cls === "generator") {
@@ -10059,6 +10059,17 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
     return heap().getRef(getNumber(lookup(getFieldOf(realm, FIELDS.intrinsics), name)));
   };
+  const getConstructorNaming = (constructor: NObj): Value => {
+    const slots = heap().getSlots(constructor.id);
+    if (heap().getClass(constructor.id) === "builtin") {
+      const name = getFieldOf(slots, FIELD_INITIAL_NAME);
+      return createRecord([
+        ["sfi", name],
+        ["inferred", name],
+      ]);
+    }
+    return getField(getFieldOf(slots, FIELDS.body), FIELD_NAMING) ?? registers.constants.empty;
+  };
   const ordinaryConstruct = (func: NObj, args: NativeValue[], newTarget: NativeValue): Result => {
     const slots = heap().getSlots(func.id);
     const isBase = getField(slots, FIELDS.ctorKind) === "base";
@@ -10075,7 +10086,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (proto === ABRUPT) return ABRUPT;
       const none =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       thisValue = heap().getRef(
         heap().allocObject(
@@ -10782,7 +10793,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           ? [
               ["data", empty],
               ["trace", trace],
-              ["madeBy", toTla(target)],
+              ["madeBy", getConstructorNaming(target)],
             ]
           : [
               ["data", empty],
@@ -11050,7 +11061,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const slots =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       made = heap().getRef(heap().allocObject(prototype.value, "ordinary", slots));
     }
@@ -11145,6 +11156,12 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("BindingValue", ["state", "raw"], "result", (_state: unknown, name: Value) =>
     readModelBinding(unitsToString(name)),
   );
+  const hasRethrow = getTlaDefinition(program, "ModelRethrow@ProgramCode") !== undefined;
+  const rethrowModel = (): Slot => {
+    const rethrow = getFragment(natives, "ModelRethrow@ProgramCode");
+    if (rethrow === null) throw new TlaStepEngineFallback("ModelRethrow that doesn't compile");
+    return runFragment(rethrow, []);
+  };
   const settleModel = (result: Slot): Slot => {
     if (result instanceof NObj && heap().getClass(result.id) === "promise") {
       throw new TlaStepEngineFallback("a model call that returns a promise");
@@ -11152,10 +11169,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
     const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
+    const rethrown = settled === ABRUPT || !hasRethrow ? settled : rethrowModel();
     if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a checked call that exits");
     }
-    return settled === ABRUPT ? ABRUPT : result;
+    return rethrown === ABRUPT ? ABRUPT : result;
   };
   define("SettleModel", ["result"], "result", settleModel);
   define(

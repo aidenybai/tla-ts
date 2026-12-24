@@ -312,6 +312,7 @@ const READS = [
   "Array.from({ length: store.count }).length === 10",
   "[1, 2, 3].at(store.count - 10) === 1",
   "new Response(null, { status: store.count + 200 }).status === 210",
+  "structuredClone(store).count === 10",
   "((value: number) => { switch (value) { case 10: return true; default: return false; } })(store.count)",
 ];
 
