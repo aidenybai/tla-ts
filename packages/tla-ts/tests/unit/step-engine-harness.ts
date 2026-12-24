@@ -29,6 +29,8 @@ export interface CheckSettings extends Pick<
 > {
   /** Lines to add to the model's configuration. */
   config?: string;
+  /** False where a call may throw an error that isn't a fault, as without -strictThrows. */
+  isStrict?: boolean;
 }
 
 interface StepEngineHarness {
@@ -84,7 +86,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
     try {
       const compiled = spec.isTest262Host
         ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
-        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true });
+        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);

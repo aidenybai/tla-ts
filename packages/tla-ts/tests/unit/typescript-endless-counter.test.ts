@@ -92,6 +92,19 @@ describe("proves that nothing reads a counter", () => {
     });
   });
 
+  it("where a call throws an error that isn't a fault", async () => {
+    const source = `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  mode = (mode + 1) % 3;
+  if (mode === 2) throw new Error("mode 2");
+};
+`;
+    expect(await checkEarly(source, "default", { isStrict: false })).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
   it("where a setting takes 7 values, and not where it takes 9", async () => {
     const getRing = (size: number) =>
       `${STORE}${ADD}let mode = 0;
@@ -190,6 +203,27 @@ export const watch = () => {
     expect(getCounts(result)).toEqual(getCounts(expected));
     expect(result.trace).toEqual(expected.trace);
     expect(result.rankedCount).toBe(expected.rankedCount);
+  });
+});
+
+describe("finds the same fault where a call may throw an error that isn't one", () => {
+  it.each([
+    ["store.count === 12", ""],
+    ["mode === 3", MODES.replace('throw new Error("mode 3")', "mode = 3")],
+  ])("on a TypeError past %s", async (condition, members) => {
+    const source = `${STORE}${ADD}${members}const missing: { name: string } | undefined = undefined;
+export const show = () => {
+  if (${condition}) missing!.name;
+  if (store.count === 2) throw new Error("allowed");
+};
+`;
+    const expected = await late.checkModel(source, "default", undefined, undefined, {
+      isStrict: false,
+    });
+    expect(expected.message).toContain("TypeError");
+    expect(getCounts(await checkEarly(source, "default", { isStrict: false }))).toEqual(
+      getCounts(expected),
+    );
   });
 });
 
