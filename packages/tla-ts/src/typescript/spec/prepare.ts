@@ -328,7 +328,7 @@ export const prepareWeb = (given: WebSources, runtime: JsTlaRuntime): WebRuntime
       runtime.whole,
       WEB_PROGRAM,
       given.workerConfig,
-    ),
+    ).map((prepared) => ({ ...prepared, tokens: [] })),
   };
 };
 

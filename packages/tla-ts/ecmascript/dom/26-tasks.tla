@@ -26,9 +26,14 @@ WebCalledAt(s) ==
       first == Find(s.callers)
   IN IF first = Null THEN Find(s.callers.next) ELSE first
 WebFileAt(pos, default) == IF pos = <<>> THEN default ELSE LET file == HostFileLocation(PositionFile(pos)) IN IF file = Empty THEN default ELSE file
+\* The agent's slot floor is [doc, mark]: the document that the host loaded, and the heap before it, or Absent. While it parses that
+\* document or runs tasks, all that is held outside of the state is in the slot held, so what else the page made since can go.
+WebFloor(s) ==
+  LET mark == HeapMark(s) IN IF WebState(s).floor = Absent THEN mark ELSE [WebState(s).floor.mark EXCEPT !.next = mark.next]
+WebHold(s, held) == IF WebState(s).floor = Absent THEN s ELSE SetWebState(s, [held |-> held])
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
-  ELSE IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, layouts |-> <<>>])))
+  ELSE IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, held |-> Absent, layouts |-> <<>>])))
 \* Notifies about rejected promises (HTML §8.1.4.7), where the agent's rejecting are the pages that have some.
 WebNotifyRejected(s) ==
   LET pages == WebState(s).rejecting
@@ -58,7 +63,8 @@ WebRunRejected(s, promises) ==
 WebRunHandled(s, promises) ==
   WebFold(LAMBDA state, promise : WebFireWith(state, Intrinsic(state, "GlobalObject"), "PromiseRejectionEvent", N("rejectionhandled"),
                                               [promise |-> promise, reason |-> Slots(state, promise).result]).s, s, promises)
-WebRunJobs(s) ==
+WebRunJobs(s) == WebRunJobsFrom(s, IF WebState(s).held = Absent THEN HeapMark(s) ELSE WebFloor(s))
+WebRunJobsFrom(s, mark) ==
   IF s.jobs = <<>> THEN s ELSE
   LET job == Head(s.jobs)
       s1 == [s EXCEPT !.jobs = Tail(@)]
@@ -77,7 +83,8 @@ WebRunJobs(s) ==
                       s2 == IF handler = Empty THEN s1 ELSE SetWebState(s1, [scriptPage |-> WebPageOfCallback(s1, handler)])
                       ran == RunJob(WebContinue(s2, IF job.kind = "reaction" THEN job.reaction ELSE job), job)
                   IN [ran EXCEPT !.s = WebContinue(IF handler = Empty THEN @ ELSE SetWebState(@, [scriptPage |-> WebState(s1).scriptPage]), s1)]
-  IN WebRunJobs(IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s)
+      next == IF r.c.type = "throw" THEN WebReportFor(r.s, IF job.kind = "microtask" THEN job.callback ELSE Null, r.c.value) ELSE r.s
+  IN WebRunJobsFrom(HeapSwept(next, mark), HeapMarked(next, mark))
 \* The continuation state (§8.1.6.4.2), which a promise's jobs take from the script that asked for them. The compiled
 \* runtime keeps it as contextFrame, and without that every job starts with none.
 WebContinue(s, from) == IF "contextFrame" \in DOMAIN s /\ "contextFrame" \in DOMAIN from THEN [s EXCEPT !.contextFrame = from.contextFrame] ELSE s
@@ -254,8 +261,9 @@ WebRunTask(s, timer) ==
               [] task.isRepeating -> WebSetTimer(s1, task.handler, task.delay, task.args, TRUE, task.handle).s
               [] OTHER -> SetWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
 \* Runs the page's tasks until none are left.
-WebRunTasks(s) ==
-  LET settled == MotionAwaited(WebCheckpoint(s))
+WebRunTasks(s) == WebRunTasksFrom(s, WebFloor(s))
+WebRunTasksFrom(s, mark) ==
+  LET settled == MotionAwaited(WebCheckpoint(WebHold(s, <<>>)))
       rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
       s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
       tasks == WebState(s1).tasks
@@ -264,7 +272,8 @@ WebRunTasks(s) ==
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves"} THEN s2 ELSE EnterRealm(PerfWatch(WebRunTask(EnterRealm(MotionClock(s2), timer.page), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
-     IN WebRunTasks(SetWebState(next, [nesting |-> 0]))
+         rest == SetWebState(next, [nesting |-> 0])
+     IN WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.
 WebCallDepth == 8000

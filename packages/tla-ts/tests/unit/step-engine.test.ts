@@ -1317,6 +1317,38 @@ const runScript = (source: string, modes: string[], fileName = "spec.js") => {
   return results;
 };
 
+describe("frees what a script can't reach", () => {
+  const source = `const kept = new Map();
+class Counter {
+  #count = 0;
+  add() { return ++this.#count; }
+}
+const counter = new Counter();
+const pending = Promise.withResolvers();
+const rejected = [];
+const run = async () => {
+  for (let round = 0; round < 10; round++) {
+    await null;
+    let last;
+    for (let index = 0; index < 8000; index++) last = { index };
+    kept.set({ round }, () => last.index + counter.add());
+    rejected.push(Promise.reject(new Error("round " + round)));
+    rejected.at(-1).catch(() => {});
+  }
+  const sums = [...kept].map(([key, read]) => key.round + ":" + read());
+  pending.resolve(sums.length);
+  const reasons = await Promise.allSettled(rejected);
+  throw new Error([await pending.promise, sums.at(0), sums.at(-1), reasons.at(-1).reason.message].join());
+};
+run();
+`;
+
+  it("keeps what jobs still use", () => {
+    const [native] = runScript(source, ["on"]);
+    expect(native.output.join("\n")).toContain("10,0:8000,9:8009,round 9");
+  });
+});
+
 describe("keeps a loop and an assignment in separate statement blocks", () => {
   const sameFrame = `let value = 0;
 export function step(enabled: boolean) {

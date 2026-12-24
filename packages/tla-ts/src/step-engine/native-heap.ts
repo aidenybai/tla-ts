@@ -3,6 +3,7 @@ import type { CanonicalPage } from "../values";
 import {
   combineFunctions,
   createFunction,
+  createRecord,
   createTuple,
   EDGE_STARTS,
   findKeyPosition,
@@ -65,6 +66,7 @@ import {
   type NKey,
 } from "./native-values";
 import { NCollection } from "./collections";
+import { HeapTrace } from "./heap-trace";
 import { STEP_ENGINE_MODE } from "./mode";
 import { NBuffer } from "./typed-arrays";
 
@@ -1194,6 +1196,63 @@ export const unwrapHeapRow = (value: Value): Value => {
   return value;
 };
 
+const RELEASED = createRecord([["class", "released"]]);
+
+const traceObject = (record: Value, trace: HeapTrace) => {
+  if (!(record instanceof ObjectRow) || record.made !== undefined) {
+    trace.addValue(record);
+    return;
+  }
+  trace.addNative(record.proto);
+  trace.addValue(record.slots);
+  trace.addValue(record.privs);
+  trace.addValue(record.propsTla);
+  trace.addValue(record.keysTla);
+  if (record.namedBucket !== undefined) {
+    for (const [key, descriptor] of record.namedBucket) {
+      if (typeof key !== "string") trace.addValue(getKeyTla(key));
+      trace.addNative(descriptor);
+    }
+  }
+  if (record.buckets !== undefined) {
+    for (const bucket of record.buckets.values()) {
+      for (const descriptor of bucket.values()) trace.addNative(descriptor);
+    }
+  }
+};
+
+const traceEnvironment = (record: Value, trace: HeapTrace) => {
+  if (!(record instanceof EnvironmentRow) || record.made !== undefined) {
+    trace.addValue(record);
+    return;
+  }
+  trace.addEnvironment(record.outer);
+  for (const value of record.values) if (value !== undefined) trace.addValue(value);
+  if (record.hasBindings) trace.addValue(record.bindingsTla);
+  if (record.bindings !== undefined) {
+    forEachBinding(record.bindings, (binding) => trace.addNative(binding.value));
+  }
+};
+
+const releasePages = (
+  pages: Value[],
+  live: Uint8Array,
+  limit: number,
+  forget: (id: number) => void,
+) =>
+  pages.map((page, index) => {
+    const first = (index << PAGE_BITS) + 1;
+    if (first + PAGE_SIZE - 1 <= limit) return page;
+    const records = getList(page);
+    const kept = records.map((record, slot) => {
+      const id = first + slot;
+      if (id <= limit || live[id] === 1) return record;
+      if (record !== RELEASED) forget(id);
+      return RELEASED;
+    });
+    return kept.every((record, slot) => record === records[slot]) ? page : createTuple(kept);
+  });
+
 const hasBindingsField = (base: FunctionValue) => getField(base, FIELDS.b) !== undefined;
 
 const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
@@ -1768,57 +1827,69 @@ export class NativeHeap {
     this.envLazyMode = grownLazy;
   }
 
+  private getObjectColumns(): unknown[][] {
+    return [
+      this.refs,
+      this.objectSource,
+      this.objectPage,
+      this.objectBase,
+      this.objectClass,
+      this.proto,
+      this.ext,
+      this.isRandomKeyed,
+      this.slots,
+      this.funcCallInfo,
+      this.privs,
+      this.propsTla,
+      this.keysTla,
+      this.namedBuckets,
+      this.completeNamedProps,
+      this.completeBucket0Props,
+      this.sharedNamedBuckets,
+      this.buckets,
+      this.sharedBuckets,
+      this.reads,
+      this.namedPropCache,
+      this.keys,
+      this.isObjectDirty,
+    ];
+  }
+
+  private getEnvironmentColumns(): unknown[][] {
+    return [
+      this.environmentSource,
+      this.environmentPage,
+      this.environmentBase,
+      this.kind,
+      this.outer,
+      this.environmentNames,
+      this.environmentShape,
+      this.environmentValues,
+      this.bindingsTla,
+      this.bindings,
+      this.sharedBindings,
+      this.bindingReads,
+      this.completeBindings,
+      this.hasBindings,
+      this.isEnvironmentDirty,
+      this.isEnvironmentShared,
+      this.envThisValue,
+      this.envLazyThis,
+      this.envLazyFunc,
+    ];
+  }
+
   private reserveObjects() {
     const size = this.objectSize;
     this.objectReserved = size;
-    reserveIds(this.refs, size);
-    reserveIds(this.objectSource, size);
-    reserveIds(this.objectPage, size);
-    reserveIds(this.objectBase, size);
-    reserveIds(this.objectClass, size);
-    reserveIds(this.proto, size);
-    reserveIds(this.ext, size);
-    reserveIds(this.isRandomKeyed, size);
-    reserveIds(this.slots, size);
-    reserveIds(this.funcCallInfo, size);
-    reserveIds(this.privs, size);
-    reserveIds(this.propsTla, size);
-    reserveIds(this.keysTla, size);
-    reserveIds(this.namedBuckets, size);
-    reserveIds(this.completeNamedProps, size);
-    reserveIds(this.completeBucket0Props, size);
-    reserveIds(this.sharedNamedBuckets, size);
-    reserveIds(this.buckets, size);
-    reserveIds(this.sharedBuckets, size);
-    reserveIds(this.reads, size);
-    reserveIds(this.namedPropCache, size);
-    reserveIds(this.keys, size);
-    reserveIds(this.isObjectDirty, size);
+    for (const column of this.getObjectColumns()) reserveIds(column, size);
     this.ensureObjectEpochCapacity(size);
   }
 
   private reserveEnvironments() {
     const size = this.environmentSize;
     this.environmentReserved = size;
-    reserveIds(this.environmentSource, size);
-    reserveIds(this.environmentPage, size);
-    reserveIds(this.environmentBase, size);
-    reserveIds(this.kind, size);
-    reserveIds(this.outer, size);
-    reserveIds(this.environmentNames, size);
-    reserveIds(this.environmentShape, size);
-    reserveIds(this.environmentValues, size);
-    reserveIds(this.bindingsTla, size);
-    reserveIds(this.bindings, size);
-    reserveIds(this.sharedBindings, size);
-    reserveIds(this.bindingReads, size);
-    reserveIds(this.completeBindings, size);
-    reserveIds(this.hasBindings, size);
-    reserveIds(this.isEnvironmentDirty, size);
-    reserveIds(this.isEnvironmentShared, size);
-    reserveIds(this.envThisValue, size);
-    reserveIds(this.envLazyThis, size);
-    reserveIds(this.envLazyFunc, size);
+    for (const column of this.getEnvironmentColumns()) reserveIds(column, size);
     this.ensureEnvEpochCapacity(size);
   }
 
@@ -3921,6 +3992,62 @@ export class NativeHeap {
     for (let index = 0; index < madeRefs.length; index++) madeRefs[index].tla = undefined;
     madeRefs.length = 0;
     if (this.fields.size > 0) this.fields.clear();
+    return this.state;
+  }
+
+  release(objectLimit: number, environmentLimit: number): FunctionValue {
+    const state = this.materialize();
+    if (this.objectPages.some(isCanonicalPage) || this.environmentPages.some(isCanonicalPage)) {
+      return state;
+    }
+    const trace = new HeapTrace(
+      this.objectSize,
+      this.environmentSize,
+      objectLimit,
+      environmentLimit,
+    );
+    const getObject = (id: number) =>
+      getRecordAt(this.objectPages[(id - 1) >> PAGE_BITS], (id - 1) & (PAGE_SIZE - 1));
+    const getEnvironment = (id: number) =>
+      getRecordAt(this.environmentPages[(id - 1) >> PAGE_BITS], (id - 1) & (PAGE_SIZE - 1));
+    for (let index = 0; index < state.domain.length; index++) {
+      const field = state.domain[index];
+      if (field !== "objs" && field !== "envs") trace.addValue(state.range[index]);
+    }
+    for (let id = 1; id <= this.objectSize; id++) {
+      if (id <= objectLimit) traceObject(getObject(id), trace);
+      else if (isRejectedPromise(getObject(id))) trace.addObject(id);
+    }
+    for (let id = 1; id <= Math.min(this.environmentSize, environmentLimit); id++) {
+      traceEnvironment(getEnvironment(id), trace);
+    }
+    for (;;) {
+      const object = trace.takeObject();
+      const environment = trace.takeEnvironment();
+      if (object !== undefined) traceObject(getObject(object), trace);
+      if (environment !== undefined) traceEnvironment(getEnvironment(environment), trace);
+      if (object === undefined && environment === undefined) break;
+    }
+    const objectColumns = this.getObjectColumns();
+    const environmentColumns = this.getEnvironmentColumns();
+    const objectPages = createTuple(
+      releasePages(this.objectPages, trace.objects, objectLimit, (id) => {
+        for (const column of objectColumns) column[id] = undefined;
+        this.objectValidEpoch[id] = 0;
+      }),
+    );
+    const environmentPages = createTuple(
+      releasePages(this.environmentPages, trace.environments, environmentLimit, (id) => {
+        for (const column of environmentColumns) column[id] = undefined;
+        this.envValidEpoch[id] = 0;
+      }),
+    );
+    this.objectPages = getList(objectPages);
+    this.environmentPages = getList(environmentPages);
+    this.state = this.getStateWith(
+      updateFunction(getFieldOf(state, FIELDS.objs), ["pages"], 0, () => objectPages),
+      updateFunction(getFieldOf(state, FIELDS.envs), ["pages"], 0, () => environmentPages),
+    );
     return this.state;
   }
 

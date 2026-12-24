@@ -6,6 +6,7 @@ import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import {
   createStepEngineOperators,
+  createStepEngineReleaseHeap,
   createStepEngineRunModuleNode,
   IS_STEP_ENGINE_ON,
 } from "./step-engine";
@@ -2455,7 +2456,9 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
     createNamespaceGet(callReplaced, shapes),
     createIdentifierValue(callReplaced, shapes),
-    ...(IS_STEP_ENGINE_ON ? [createStepEngineRunModuleNode(callReplaced)] : []),
+    ...(IS_STEP_ENGINE_ON
+      ? [createStepEngineRunModuleNode(callReplaced), createStepEngineReleaseHeap(callReplaced)]
+      : []),
     define("SortDistinctUnits", 1, (args) => {
       const list = getTuple(getValue(args[0]));
       if (list === undefined) return undefined;

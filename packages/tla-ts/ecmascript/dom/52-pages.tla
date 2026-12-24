@@ -120,7 +120,11 @@ WebExecuteScript(s, element, code) ==
       Ignore(t, n) == IF code = Absent THEN t ELSE SetSlots(t, doc, [ignoring |-> WebSlotOr(t, doc, "ignoring", 0) + n])
       s1 == WebEnterScript(SetWebPage(SetWebState(Ignore(s, 1), [scriptPage |-> s.realmId, script |-> script]), [currentScript |-> IF isModule THEN Null ELSE IF WebIsShadowRoot(s, WebRoot(s, element)) THEN Null ELSE element]))
       r == IF isModule THEN ScriptRunModule(s1, code.result) ELSE IF code = Absent THEN EvalScript(s1, Str(TrustScriptText(s1, element))) ELSE IF code.at = 0 THEN EvalScript(s1, Str(code.text)) ELSE WebRunScript(s1, code.at)
-      left == WebLeaveScript([r EXCEPT !.s = IF r.c.type = "throw" THEN WebReport(WebNoteThrow(r.s, r.c), r.c.value) ELSE r.s])
+      floor == WebState(s).floor
+      parser == MarkupParser(s, doc)
+      isOutermost == WebState(s).depth = 0 /\ ~WebState(s).isCheckpoint /\ (IF floor = Absent \/ parser = Absent THEN FALSE ELSE floor.doc = doc /\ parser.nesting = 1)
+      Hold(t) == IF isOutermost THEN WebHold(t, <<doc, element, old, code, script, r.c>>) ELSE t
+      left == WebLeaveScript([r EXCEPT !.s = Hold(IF r.c.type = "throw" THEN WebReport(WebNoteThrow(r.s, r.c), r.c.value) ELSE r.s)])
       s2 == SetWebPage(SetWebState(Ignore(left.s, -1), [scriptPage |-> page, script |-> WebState(s).script]), [currentScript |-> old])
       isExternal == code # Absent /\ WebFlag(s, element, "isExternal")
   IN IF ~WebIsActive(s, doc) \/ WebSlotOr(s, element, "preparedIn", doc) # doc THEN s ELSE IF isFailed THEN WebFire(s, element, N("error")).s
@@ -216,6 +220,6 @@ WebRunPage(s, url, markup) ==
       csp == CspSent(list, address)
       flags == CspFlags(csp)
       s1 == SetWebPage(SetSlots(s, doc, [url |-> url]), [csp |-> csp, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
-      s2 == WebRunTasks(WebParsePage(UserGiven(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1)), doc, markup))
+      s2 == WebRunTasks(WebParsePage(UserGiven(SetWebState(IF WebIsSecure(s1) THEN s1 ELSE WebHideSecure(s1), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), doc, markup))
       errors == WebState(s2).errors
   IN IF errors = <<>> THEN Ok(s2, Undefined) ELSE ThrowValue(s2, errors[1])

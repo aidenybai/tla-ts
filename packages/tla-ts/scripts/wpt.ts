@@ -742,6 +742,7 @@ const isWorse = (expected: WptRecord, actual: WptRecord) =>
 const runWorker = async (queue: string[], onRun: (run: WptRun) => void) => {
   const worker = fork(process.argv[1], [...process.argv.slice(2), "--worker"], {
     env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "1", TZ: "UTC" },
+    execArgv: [...process.execArgv, "--max-old-space-size=8192"],
   });
   let current: string | undefined;
   const sendNext = () => {

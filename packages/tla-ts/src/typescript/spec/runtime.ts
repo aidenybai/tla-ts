@@ -2229,12 +2229,12 @@ const HOST_PATCHES = [
         result == CASE reaction.handler # Empty -> Call([s EXCEPT !.task = task], reaction.handler, Undefined, <<job.argument>>)`,
   },
   {
-    name: "RunJobs",
-    from: `IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)`,
-    to: `IF IsAbrupt(r) THEN r ELSE RunJobs([r.s EXCEPT !.task = s.task, !.contextFrame = s.contextFrame])`,
+    name: "RunJobsFrom",
+    from: `HeapSwept(r.s, mark)`,
+    to: `HeapSwept([r.s EXCEPT !.task = s.task, !.contextFrame = s.contextFrame], mark)`,
   },
   {
-    name: "RunJobs",
+    name: "RunJobsFrom",
     from: `RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs))`,
     to: `RunJob([s EXCEPT !.jobs = Tail(@), !.contextFrame = IF Head(s.jobs).kind = "reaction" THEN Head(s.jobs).reaction.contextFrame ELSE Head(s.jobs).contextFrame], Head(s.jobs))`,
   },

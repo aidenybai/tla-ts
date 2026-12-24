@@ -27,6 +27,12 @@ MakeObject(proto, class, slots) ==
   [proto |-> proto, ext |-> TRUE, props |-> <<>>, keys |-> <<>>, class |-> class, slots |-> slots,
    privs |-> <<>>]
 
+\* What a loop's callers may hold, the objects and environments from before it. A host may free the rest that its state
+\* can't reach, whose ids no later object gets.
+HeapMark(s) == [objects |-> s.objs.size, environments |-> s.envs.size, next |-> s.objs.size + s.envs.size + 65536]
+HeapSwept(s, mark) == IF s.objs.size + s.envs.size < mark.next THEN s ELSE ReleaseHeap(s, mark.objects, mark.environments)
+HeapMarked(s, mark) == IF s.objs.size + s.envs.size < mark.next THEN mark ELSE [mark EXCEPT !.next = s.objs.size + s.envs.size + 65536]
+ReleaseHeap(s, objects, environments) == s
 \* Allocates an object, and returns the new state and the object.
 Alloc(s, o) == [s |-> [s EXCEPT !.objs = HeapAppend(@, o), !.envsHeld = s.envs.size], v |-> Obj(s.objs.size + 1)]
 
