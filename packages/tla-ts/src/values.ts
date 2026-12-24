@@ -4918,7 +4918,7 @@ const openKSubsetBase = (value: KSubsetValue, charges: ChargeTable | undefined) 
 
 const getKSubsetBase = (value: KSubsetValue) => {
   const base = openKSubsetBase(value, undefined);
-  return base && toFiniteSet(base).elements;
+  return base === undefined ? undefined : toFiniteSet(base).elements;
 };
 
 export const isPowerSet = (value: Value): value is SubsetValue | KSubsetValue =>
