@@ -3669,7 +3669,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
 
     it("stops at a method, which reads locale data", async () => {
-      const source = 'new Intl.Collator().compare(String.fromCharCode(120), "b");';
+      const source = 'new Intl.Collator().compare(String.fromCharCode(233), "b");';
       expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
   });
@@ -3775,7 +3775,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
 
     const getCompareSource = (count: number) => `
-      const words = [${Array.from({ length: count }, (_value, index) => `"w${index}"`).join(", ")}];
+      const words = [${Array.from({ length: count }, (_value, index) => `"é${index}"`).join(", ")}];
       if (new Intl.Collator("en").compare(words[1], words[2]) !== -1) throw new Error("compare");`;
 
     it("compares the strings of a program whose ranks the table holds", async () => {
@@ -3922,6 +3922,25 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       });
     },
   );
+
+  describe("orders the ASCII strings that a program builds as V8 orders them in English", () => {
+    const source = `
+      const characters = [];
+      for (let code = 32; code < 127; code++) characters.push(String.fromCharCode(code));
+      characters.reverse();
+      const words = ["ab", "aB", "Ab", "a b", "a-b", "a", "b"].map((word) => word + characters[0]);
+      const compare = (left, right) => left.localeCompare(right, "en");
+      const result = characters.sort(compare).join("") + words.sort(compare).join("");
+    `;
+    const expected = String(runInNewContext(`${source}\nresult`));
+
+    it("agrees with Node", async () => {
+      const checked = await checkScript(
+        `${source}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`,
+      );
+      expect(checked.message).toBeUndefined();
+    });
+  });
 
   describe("answers for a locale that V8 resolves to its default as it answers for none", () => {
     const getSource = (expected: string) => `

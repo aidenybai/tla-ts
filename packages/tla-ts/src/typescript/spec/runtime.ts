@@ -1934,6 +1934,11 @@ const HOST_PATCHES = [
     [] OTHER ->`,
   },
   {
+    name: "IntlIsPlainOrder",
+    from: "IF tags = <<>> THEN FALSE",
+    to: `IF tags = <<>> THEN HostRealmFact("isEnglish")`,
+  },
+  {
     name: "TimeZoneString",
     from: `N("+0000")`,
     to: `N("+0000") \\o HostRealmFact("zoneName")`,

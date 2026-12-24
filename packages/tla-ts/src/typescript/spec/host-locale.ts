@@ -27,7 +27,8 @@ export const getHostRealmFacts = (realm: HostRealm) =>
   `HostRealmFact(name) ==
   CASE name = "isUtc" -> ${realm.timeZone === "UTC" ? "TRUE" : "FALSE"}
     [] name = "zoneName" -> <<${Array.from(realm.zoneName, (character) => character.charCodeAt(0)).join(", ")}>>
-    [] name = "tailorsCase" -> ${TAILORED_CASING.has(new Intl.Locale(realm.locale).language) ? "TRUE" : "FALSE"}`;
+    [] name = "tailorsCase" -> ${TAILORED_CASING.has(new Intl.Locale(realm.locale).language) ? "TRUE" : "FALSE"}
+    [] name = "isEnglish" -> ${new Intl.Locale(realm.locale).language === "en" ? "TRUE" : "FALSE"}`;
 
 export const getLocaleEntry = (locale: HostLocale | undefined) =>
   locale === undefined
