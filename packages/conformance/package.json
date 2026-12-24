@@ -35,6 +35,7 @@
     "immer": "11.2.26",
     "js-yaml": "^4.1.0",
     "lodash-es": "4.18.1",
+    "lru-cache": "11.6.6",
     "luxon": "3.7.2",
     "path-to-regexp": "9.0.1",
     "qs": "6.17.2",
