@@ -96,13 +96,29 @@ const MODALS = { Box: 0, Dia: 1 };
 
 const FAIRNESS = { Weak: 0, Strong: 1 };
 
-type Ident =
-  | { kind: "Hyp"; label: string }
-  | { kind: "HypIndex"; index: number; isEnabledOnly: boolean }
-  | { kind: "Var" }
-  | { kind: "VarIndex"; index: number }
-  | { kind: "Pragma" }
-  | { kind: "None" };
+// Flat integer encoding for fingerprint stack entries (zero object allocations):
+//   -1..-8  : unreferenced Hyp with label HYP_LABELS[-tag]
+//   -9      : Pragma
+//   -10     : None
+//   -11     : unreferenced Var
+//   <= -16  : VarIndex(index = -tag - 15)
+//   > 0     : HypIndex(index = tag >>> 1, isEnabledOnly = (tag & 1) === 1)
+const HYP_CON = -1;
+const HYP_VAR = -2;
+const HYP_HYP = -3;
+const IDENT_PRAGMA = -9;
+const IDENT_NONE = -10;
+const IDENT_VAR = -11;
+
+const HYP_LABELS = ["", "CON", "VAR", "HYP", "CONSTANT", "STATE", "ACTION", "TEMPORAL", "Unknown"];
+
+const LEVEL_HYP_TAG = {
+  Constant: -4,
+  State: -5,
+  Action: -6,
+  Temporal: -7,
+  Unknown: -8,
+};
 
 const OCAML_ESCAPES: Record<number, string> = {
   0x22: '\\"',
@@ -152,6 +168,8 @@ export interface ProofFingerprint {
   legacyResults: "all" | "failures" | "none";
 }
 
+const fpStack: number[] = [];
+
 const computeFingerprint = (
   sequent: Sequent,
   purpose: "Isabelle" | ReadonlySet<string> | undefined,
@@ -161,31 +179,31 @@ const computeFingerprint = (
   const hasFrontends = !isComment && purpose !== undefined && purpose.size > 0;
   const isEnabledAlone = hasFrontends && purpose.size === 1 && purpose.has("expandenabled");
   let legacyResults: ProofFingerprint["legacyResults"] = "all";
-  const stack: Ident[] = [];
+  const stack = fpStack;
+  const stackBase = stack.length;
   let nextHyp = 1;
   let nextVariable = 1;
   const getEntry = (index: number) => {
-    const entry = stack[stack.length - index];
-    if (!entry) throw new TlapmBugError();
-    return entry;
+    const pos = stack.length - index;
+    if (pos < stackBase || pos >= stack.length) throw new TlapmBugError();
+    return stack[pos];
   };
   const pop = () => {
-    const entry = stack.pop();
-    if (!entry) throw new TlapmBugError();
-    return entry;
+    if (stack.length <= stackBase) throw new TlapmBugError();
+    return stack.pop()!;
   };
   const pushVariables = (count: number) => {
-    for (let index = 0; index < count; index++) stack.push({ kind: "Var" });
+    for (let index = 0; index < count; index++) stack.push(IDENT_VAR);
   };
   const popVariables = (count: number) => {
-    const entries: Ident[] = [];
+    const entries: number[] = [];
     entries.length = count;
     for (let index = count - 1; index >= 0; index--) entries[index] = pop();
     return entries;
   };
-  const getVariableNumber = (entry: Ident) => {
-    if (entry.kind === "VarIndex") return entry.index;
-    if (entry.kind === "Var") return 0;
+  const getVariableNumber = (entry: number) => {
+    if (entry <= -16) return -entry - 15;
+    if (entry === IDENT_VAR) return 0;
     throw new TlapmBugError();
   };
   const printList = (items: Expr[], operator?: Expr) => {
@@ -203,7 +221,7 @@ const computeFingerprint = (
 
   // Deviation from tlapm: Omitting repeated and unbounded domains can reuse a proof for a different binder.
   const printBounds = (
-    entries: Ident[],
+    entries: number[],
     expression: Extract<Expr, { kind: "Quant" | "Fcn" | "SetOf" }>,
   ) => {
     const bounds = expression.bounds;
@@ -227,7 +245,7 @@ const computeFingerprint = (
     return { text, entries: popVariables(count) };
   };
 
-  const printNumbers = (entries: Ident[]) => {
+  const printNumbers = (entries: number[]) => {
     let result = !isComment && entries.length > 1 ? `${entries.length};` : "";
     for (let index = 0; index < entries.length; index++) {
       result += `${getVariableNumber(entries[isComment ? entries.length - index - 1 : index])}.`;
@@ -238,33 +256,30 @@ const computeFingerprint = (
   const printExpr = (expression: Expr, operator?: Expr): string => {
     switch (expression.kind) {
       case "Ix": {
-        const ident = getEntry(expression.index);
-        switch (ident.kind) {
-          case "Pragma":
-            return "";
-          case "None":
-            return `$V(${expression.index}SHOULD_NOT_APPEAR)`;
-          case "Hyp": {
-            const index = nextHyp++;
-            stack[stack.length - expression.index] = {
-              kind: "HypIndex",
-              index,
-              isEnabledOnly:
-                isEnabledAlone && operator?.kind === "Internal" && operator.builtin === "ENABLED",
-            };
-            return `$${ident.label}(${index})`;
-          }
-          case "Var": {
-            const index = nextVariable++;
-            stack[stack.length - expression.index] = { kind: "VarIndex", index };
-            return `$PRM(${index})`;
-          }
-          case "HypIndex":
-            ident.isEnabledOnly = false;
-            return `$HYP(${ident.index})`;
-          case "VarIndex":
-            return `$PRM(${ident.index})`;
+        const pos = stack.length - expression.index;
+        if (pos < stackBase || pos >= stack.length) throw new TlapmBugError();
+        const ident = stack[pos];
+        if (ident > 0) {
+          stack[pos] = ident & ~1;
+          return `$HYP(${ident >>> 1})`;
         }
+        if (ident >= -8) {
+          const index = nextHyp++;
+          const enabledBit =
+            isEnabledAlone && operator?.kind === "Internal" && operator.builtin === "ENABLED"
+              ? 1
+              : 0;
+          stack[pos] = (index << 1) | enabledBit;
+          return `$${HYP_LABELS[-ident]}(${index})`;
+        }
+        if (ident <= -16) return `$PRM(${-ident - 15})`;
+        if (ident === IDENT_VAR) {
+          const index = nextVariable++;
+          stack[pos] = -(index + 15);
+          return `$PRM(${index})`;
+        }
+        if (ident === IDENT_PRAGMA) return "";
+        return `$V(${expression.index}SHOULD_NOT_APPEAR)`;
       }
       case "Opaque":
         return expression.name;
@@ -291,7 +306,7 @@ const computeFingerprint = (
         if (
           isComment &&
           expression.operator.kind === "Ix" &&
-          getEntry(expression.operator.index).kind === "Pragma"
+          getEntry(expression.operator.index) === IDENT_PRAGMA
         )
           return "";
         return `$OpApp(${printExpr(expression.operator)};${printList(expression.args, expression.operator)})`;
@@ -309,7 +324,7 @@ const computeFingerprint = (
           if (definition.kind !== "Operator" && definition.kind !== "Bpragma")
             throw new TlapmBugError();
           definitionsText += `${printExpr(definition.body)}.`;
-          stack.push({ kind: "Var" });
+          stack.push(IDENT_VAR);
         }
         const body = printExpr(expression.body);
         // Deviation from tlapm: A proof of LET A == TRUE B == FALSE IN A must not prove IN B.
@@ -427,35 +442,30 @@ const computeFingerprint = (
 
   const printSequent = (inner: Sequent): string => {
     const context = inner.context;
-    for (let index = 0; index < context.length; index++) {
+    const count = context.length;
+    for (let index = 0; index < count; index++) {
       const hyp = context[index];
       switch (hyp.kind) {
         case "Fresh":
-          stack.push(
-            hyp.domain
-              ? { kind: "Hyp", label: "CON" }
-              : { kind: "Hyp", label: LEVEL_PREFIXES[hyp.level] },
-          );
+          stack.push(hyp.domain ? HYP_CON : LEVEL_HYP_TAG[hyp.level]);
           break;
         case "Flex":
-          stack.push({ kind: "Hyp", label: "VAR" });
+          stack.push(HYP_VAR);
           break;
         case "Defn": {
           const definition = hyp.definition;
-          if (definition.kind === "Recursive") stack.push({ kind: "Hyp", label: "CON" });
-          else if (isComment && definition.kind === "Bpragma") stack.push({ kind: "Pragma" });
+          if (definition.kind === "Recursive") stack.push(HYP_CON);
+          else if (isComment && definition.kind === "Bpragma") stack.push(IDENT_PRAGMA);
           else if (definition.kind === "Instance") throw new TlapmBugError();
-          else stack.push({ kind: "Hyp", label: "HYP" });
+          else stack.push(HYP_HYP);
           break;
         }
         case "Fact":
-          stack.push(
-            hyp.visibility === "Hidden" ? { kind: "None" } : { kind: "Hyp", label: "HYP" },
-          );
+          stack.push(hyp.visibility === "Hidden" ? IDENT_NONE : HYP_HYP);
           break;
       }
     }
-    const goal = printAssertion(context, context.length, inner.active);
+    const goal = printAssertion(context, count, inner.active);
     const parts: string[] = [`$Goal(${goal})`];
     if (goal === "") legacyResults = "none";
     let scopes: (Scope | undefined)[] | undefined;
@@ -470,43 +480,42 @@ const computeFingerprint = (
       }
       return scopes[limit];
     };
-    for (let index = context.length - 1; index >= 0; index--) {
+    for (let index = count - 1; index >= 0; index--) {
       const entry = pop();
       const hyp = context[index];
       switch (hyp.kind) {
         case "Fresh": {
           if (!hyp.domain) {
-            if (entry.kind === "HypIndex") parts.push(`${LEVEL_PREFIXES[hyp.level]}${hyp.name}`);
+            if (entry > 0) parts.push(`${LEVEL_PREFIXES[hyp.level]}${hyp.name}`);
             break;
           }
           if (hyp.domainVisibility === "Hidden") break;
-          const number = entry.kind === "HypIndex" ? String(entry.index) : "_";
+          const number = entry > 0 ? String(entry >>> 1) : "_";
           parts.push(`$Dom(${number};${printExpr(hyp.domain)})`);
           break;
         }
         case "Flex":
           break;
         case "Defn": {
+          if (entry <= 0) break;
           const definition = hyp.definition;
-          if (
-            entry.kind !== "HypIndex" ||
-            (definition.kind !== "Operator" && definition.kind !== "Bpragma")
-          )
-            break;
+          if (definition.kind !== "Operator" && definition.kind !== "Bpragma") break;
+          const hypIdx = entry >>> 1;
           if (hyp.visibility !== "Hidden" || definition.kind === "Bpragma") {
-            parts.push(`$Def(${entry.index};${printExpr(definition.body)})`);
+            parts.push(`$Def(${hypIdx};${printExpr(definition.body)})`);
             break;
           }
+          const isEnabledOnly = (entry & 1) === 1;
           // Deviation from tlapm: Level changes can invalidate an action expansion.
-          if (isEnabledAlone && !entry.isEnabledOnly) {
+          if (isEnabledAlone && !isEnabledOnly) {
             const info = getLevelInfo(getScope(index), definition.body);
-            parts.push(`$Level(${entry.index};${info.level};${info.weights.join(",")})`);
+            parts.push(`$Level(${hypIdx};${info.level};${info.weights.join(",")})`);
             break;
           }
           parts.push(
-            !hasFrontends || entry.isEnabledOnly
-              ? `$Def(${entry.index},${isConstantDefinition(definition.body, () => getScope(index)) ? 0 : 3})`
-              : `$Hidden(${entry.index};${printExpr(definition.body)})`,
+            !hasFrontends || isEnabledOnly
+              ? `$Def(${hypIdx},${isConstantDefinition(definition.body, () => getScope(index)) ? 0 : 3})`
+              : `$Hidden(${hypIdx};${printExpr(definition.body)})`,
           );
           break;
         }
@@ -523,8 +532,12 @@ const computeFingerprint = (
     return parts.join("");
   };
 
-  const key = getMd5(prefix + printSequent(sequent));
-  return { key, legacyResults };
+  try {
+    const key = getMd5(prefix + printSequent(sequent));
+    return { key, legacyResults };
+  } finally {
+    stack.length = stackBase;
+  }
 };
 
 // tlapm prints its original fingerprint in the Isabelle lemma comment.
