@@ -24474,6 +24474,39 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "UNION {1..2, {3}}",
+      "<<1, 2>> # [v \\in x |-> v]",
+      [
+        "line 4, col 9 to line 4, col 29 of module M: 1",
+        "|line 4, col 13 to line 4, col 29 of module M: 1",
+        "||line 4, col 19 to line 4, col 29 of module M: 1:15",
+        "|||line 4, col 20 to line 4, col 23 of module M: 1",
+        "|||line 4, col 26 to line 4, col 28 of module M: 1:2",
+      ],
+    ],
+    [
+      "UNION {1..2}",
+      "<<1, 2>> = [v \\in x |-> v]",
+      [
+        "line 4, col 9 to line 4, col 24 of module M: 1",
+        "|line 4, col 13 to line 4, col 24 of module M: 1",
+        "||line 4, col 19 to line 4, col 24 of module M: 1:8",
+        "|||line 4, col 20 to line 4, col 23 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the tests against %s once when %s converts the function to a tuple, as TLC's FcnLambdaValue#toTuple does",
+    async (set, invariant, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = ${set}\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(coverage?.[0]).toEqual(lines);
+    },
+  );
+
   it("counts a recursive function of an instance of an instance at its definition once", async () => {
     const lines = await getCoverageLines(
       "---- MODULE G ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES a, b\nD == \\E e \\in {0, K % 4} : a' = e /\\ b' = b\nRf[n \\in 0..2] == IF n = 0 THEN K ELSE Rf[n - 1] + (a % 2)\n====\n---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT L\nVARIABLES p, q\nII == INSTANCE Inner WITH K <- L + 1, a <- p, b <- q\n====\nMd == INSTANCE Mid WITH L <- 1, p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == Md!II!D\nInv == Md!II!Rf[2] > 0\n====",
