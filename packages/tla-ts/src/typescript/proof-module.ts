@@ -51,6 +51,7 @@ export interface ModuleParts {
   actions: readonly Action[];
   invariantDefinitions: readonly Definition[];
   invariants: readonly Operator[];
+  isEachInvariantProved: boolean;
 }
 
 const getCalledNames = (text: string): readonly string[] => text.match(/\w+(?=\()/g) ?? [];
@@ -97,13 +98,23 @@ export const formatProofModule = (parts: ModuleParts) => {
       ? invariant.name
       : `\\A ${formatBounds(invariant)} : ${formatCall(invariant)}`,
   );
+  const goals = ["TypeOK", ...invariantTexts];
+  const proveGoals = (step: string, facts: string) =>
+    parts.isEachInvariantProved
+      ? [
+          ...goals.map(
+            (goal, index) => `    <3>${index + 1}. (${goal})'\n      BY ${step} ${facts}`,
+          ),
+          `    <3>. QED BY ${goals.map((_goal, index) => `<3>${index + 1}`).join(", ")} DEF Inv`,
+        ].join("\n")
+      : `    BY ${step} ${facts}`;
   const steps = [
     ...actions.map((action, index) => {
       const assumed =
         action.parameters.length === 0
           ? action.name
           : `NEW ${action.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", NEW ")}, ${formatCall(action)}`;
-      return `  <2>${index + 1}. ASSUME ${assumed} PROVE Inv'\n    BY <2>${index + 1} ${formatDefs("Inv", "TypeOK", action.name, "vars")}`;
+      return `  <2>${index + 1}. ASSUME ${assumed} PROVE Inv'\n${proveGoals(`<2>${index + 1}`, formatDefs("Inv", "TypeOK", action.name, "vars"))}`;
     }),
     `  <2>${actions.length + 1}. CASE UNCHANGED vars\n    BY <2>${actions.length + 1} ${formatDefs("Inv", "TypeOK", "vars")}`,
   ];
@@ -136,7 +147,7 @@ export const formatProofModule = (parts: ModuleParts) => {
     ),
     "Spec == Init /\\ [][Next]_vars",
     ...parts.invariantDefinitions.map((definition) => definition.text),
-    formatList("Inv", "/\\", ["TypeOK", ...invariantTexts]),
+    formatList("Inv", "/\\", goals),
     [
       "THEOREM Invariance == Spec => []Inv",
       `<1>1. Init => Inv\n  BY ${formatDefs("Init", "Inv", "TypeOK")}`,

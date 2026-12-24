@@ -376,6 +376,7 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
     actions,
     invariantDefinitions,
     invariants,
+    isEachInvariantProved: false,
   });
 };
 

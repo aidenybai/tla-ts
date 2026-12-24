@@ -502,6 +502,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       actions,
       invariantDefinitions,
       invariants,
+      isEachInvariantProved: true,
     }),
   };
 };
