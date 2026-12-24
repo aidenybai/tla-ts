@@ -25,18 +25,21 @@ export interface CompiledSpec {
   answerHost?: (key: Value) => string | undefined;
 }
 
-const acceptedCompiledSpecs = new WeakMap<
-  readonly PreparedModule[],
-  { readonly source: string; readonly config: string; readonly program?: CompileOptions }
->();
+interface AcceptedSpec {
+  source: string;
+  config: string;
+  program?: CompileOptions;
+  /** Compiles the program for the full engine where the fast one stopped with this message. */
+  recompile?: (stopMessage: string) => CompiledSpec | undefined;
+}
+
+const acceptedCompiledSpecs = new WeakMap<readonly PreparedModule[], AcceptedSpec>();
 
 export const markAcceptedCompiledSpec = (
   preparedModules: readonly PreparedModule[],
-  source: string,
-  config: string,
-  program?: CompileOptions,
+  accepted: AcceptedSpec,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, { source, config, program });
+  acceptedCompiledSpecs.set(preparedModules, accepted);
 };
 
 const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
@@ -49,14 +52,27 @@ export const getCompiledProgram = (spec: ProveOptions): CompileOptions | undefin
   return accepted?.source === spec.source ? accepted.program : undefined;
 };
 
+const getAcceptedSpec = (
+  preparedModules: readonly PreparedModule[],
+  source: unknown,
+  config: unknown,
+) => {
+  const accepted = acceptedCompiledSpecs.get(preparedModules);
+  return accepted?.source === source && accepted?.config === config ? accepted : undefined;
+};
+
 export const isAcceptedCompiledSpec = (
   preparedModules: readonly PreparedModule[],
   source: unknown,
   config: unknown,
-): boolean => {
-  const accepted = acceptedCompiledSpecs.get(preparedModules);
-  return accepted !== undefined && accepted.source === source && accepted.config === config;
-};
+): boolean => getAcceptedSpec(preparedModules, source, config) !== undefined;
+
+export const recompileStoppedSpec = (
+  preparedModules: readonly PreparedModule[],
+  source: unknown,
+  config: unknown,
+  stopMessage: string,
+) => getAcceptedSpec(preparedModules, source, config)?.recompile?.(stopMessage);
 
 const getConstantLines = (config: string | ModelConfig, version: TlcVersion | undefined) => {
   const parsed = typeof config === "string" ? parseConfig(config, version) : config;

@@ -1019,7 +1019,9 @@ describe("a worker's program", () => {
 const expandOnWorkerValues = async (
   getReached: (environment: Environment, next: Expression) => ReadonlySet<Definition>,
 ) => {
-  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"), {
+    isLowerable: false,
+  });
   const config = parseConfig(compiled.config);
   const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
   const written = encodeWorkerModules(compiled.preparedModules)();
@@ -1126,7 +1128,9 @@ const expandGridState = async (
     next: Expression,
   ) => ReadonlySet<Definition> = getWorkerReach,
 ) => {
-  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"), {
+    isLowerable: false,
+  });
   const config = parseConfig(compiled.config);
   const laidOut = compiled.preparedModules.find((prepared) => prepared.layout !== undefined);
   const records: (() => PlainRecord)[] = [];

@@ -2056,9 +2056,54 @@ ${HALF.replace("WRONG", "false")}`);
 `);
         expect(result.status).toBe(14);
         expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain("State 2: <Reader_add(0,0) line");
         expect(result.stdout).toContain(
-          'State 2: <Reader_add>\nReader$this = [names |-> <<"a">>, steps |-> <<0, 0>>]\n',
+          ' of module ProgramCode>\nReader$this = [names |-> <<"a">>, steps |-> <<0, 0>>]\n',
         );
+      });
+
+      it("names the call that the search made where another call leads to the same state", () => {
+        const digits = Array.from({ length: 32 }, (_value, index) => index).join(" | ");
+        const result = check(`export class Reader {
+  private steps: number[] = [];
+  mark(): void {
+    this.steps.push(40, 40);
+  }
+  add(high: ${digits}, low: ${digits}): void {
+    this.steps.push(high, low);
+  }
+  put(): void {
+    this.steps = [40, 40];
+  }
+  read(): number {
+    if (this.steps[0] === 40) return (undefined as unknown as { size: number }).size;
+    return this.steps.length;
+  }
+}
+`);
+        expect(result.status).toBe(14);
+        expect(/^State 2: <\w+/m.exec(result.stdout)?.[0]).toBe("State 2: <Reader_mark");
+      });
+
+      it("shows each call that leads to a broken invariant past the limit", () => {
+        const digits = Array.from({ length: 32 }, (_value, index) => index).join(" | ");
+        const result = check(`let total = 0;
+export class Reader {
+  private steps: number[] = [];
+  add(high: ${digits}, low: ${digits}): void {
+    this.steps.push(high, low);
+  }
+  sum(): void {
+    total = this.steps.length;
+  }
+}
+export const isSmall = (): boolean => total < 2;
+`);
+        expect(result.status).toBe(12);
+        expect(result.stdout.match(/^State [23]: <[^ >]+/gm)).toEqual([
+          "State 2: <Reader_add(0,0)",
+          "State 3: <Reader_sum",
+        ]);
       });
 
       it("stops at the same state with one worker and with four", () => {
