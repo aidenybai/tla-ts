@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   createJavaError,
+  getInitCoverage,
   getNextCoverage,
   printOverridden,
   printWithoutCoverage,
@@ -1255,5 +1256,20 @@ describe("the operators of UndirectedGraphs overridden in Java, as TLC does", ()
     ],
   ])("covers %s without the operator's definition", async (expression, expected) => {
     expect(await getNextCoverage(UNDIRECTED_GRAPHS, expression)).toEqual(expected);
+  });
+});
+
+describe("a SUBSET that a state holds once a fingerprint converted it, as TLC does", () => {
+  it.each([
+    ["\\A z \\in y : TRUE", 8],
+    ["[z \\in y |-> 1] # <<>>", 8],
+    ["(CHOOSE z \\in y : TRUE) = {}", 4],
+    ["(y \\cup y) = y", 18],
+  ])("charges the subsets that %s draws", async (guard, cost) => {
+    expect(await getInitCoverage(FINITE_SETS, "SUBSET [a : {1}]", guard)).toEqual([
+      "0 line 6, col 18 to line 6, col 37 of module M: 1:0",
+      `1 line 6, col 22 to line 6, col 37 of module M: 1:${cost}`,
+      "2 line 6, col 29 to line 6, col 37 of module M: 1:2",
+    ]);
   });
 });

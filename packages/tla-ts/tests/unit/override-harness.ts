@@ -62,17 +62,27 @@ export const printOverridden = (
 export const printWithoutCoverage = (modules: string, expression: string) =>
   printAssumption(modules, expression, OVERRIDDEN_MODULES, undefined);
 
-export const getNextCoverage = async (modules: string, expression: string) => {
+const getRelationCoverage = async (modules: string, definitions: string, relationIndex: number) => {
   const result = await checkOverridden(
     modules,
-    `VARIABLE x\nInit == x = 0\nNext == ${expression} /\\ x' = x`,
+    definitions,
     "INIT Init\nNEXT Next",
     OVERRIDDEN_MODULES,
     1,
   );
   return result.coverage?.relations
-    .at(-1)
+    .at(relationIndex)
     ?.expressions.map(
       (covered) => `${covered.depth} ${covered.location}: ${covered.count}:${covered.cost}`,
     );
 };
+
+export const getInitCoverage = (modules: string, set: string, guard: string) =>
+  getRelationCoverage(
+    modules,
+    `VARIABLES x, y\nInit == x = 0 /\\ y = ${set}\nNext == (${guard}) /\\ x' = 1 - x /\\ y' = y`,
+    0,
+  );
+
+export const getNextCoverage = (modules: string, expression: string) =>
+  getRelationCoverage(modules, `VARIABLE x\nInit == x = 0\nNext == ${expression} /\\ x' = x`, -1);
