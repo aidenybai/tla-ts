@@ -360,6 +360,44 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("takes a check that leaves a RegExp's lastIndex as it was as one that changes nothing", () => {
+    const getSource = (check: string) => `
+      const words = /[a-z]+/g;
+      let text = "";
+      export const setText = (value: "one two" | "three") => {
+        text = value;
+      };
+      const read = () => ${check};
+      export const isRead = () => read() !== "none";
+    `;
+
+    it.each(['text.replace(words, "x")', '(words.test(text), (words.lastIndex = 0), "read")'])(
+      "agrees with Node on %s",
+      async (check) => {
+        expectCounts(await checkModel(getSource(check))).toEqual(["success", 3, 7]);
+        expectCounts(await checkModel(getSource(check), "spec.ts", "raw")).toEqual([
+          "success",
+          3,
+          7,
+        ]);
+      },
+    );
+
+    it("stops where the check leaves another lastIndex", async () => {
+      const result = await checkModel(getSource("String(words.test(text))"));
+      expect(result.message).toContain(
+        "tla-ts can't check isRead as a function that changes nothing: its call changes the program's state",
+      );
+    });
+
+    it("stops where the check reads the last match, which its calls write", async () => {
+      const result = await checkModel(getSource('(text.replace(words, "x"), RegExp.lastMatch)'));
+      expect(result.message).toContain(
+        "tla-ts can't read or set a legacy static property of RegExp",
+      );
+    });
+  });
+
   describe("calls an export that a call builds, by its inferred type's signature", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-built-exports-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));

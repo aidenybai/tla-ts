@@ -231,7 +231,8 @@ HeapKept(before, h, mark, Kept(_, _)) ==
        h.pages[p] = before.pages[p]
        \/ \A i \in 1..(IF p * HeapPageSize > mark THEN mark - (p - 1) * HeapPageSize ELSE HeapPageSize) : Kept(before.pages[p][i], h.pages[p][i])
 \* Whether a check's call left the object o, which existed before it, as it was, or only added
-\* entries to a WeakMap or a WeakSet under keys that it made, objects above mark.
+\* entries to a WeakMap or a WeakSet under keys that it made, objects above mark, or only wrote
+\* RegExp's last match, which no model reads, as ModelCallBuiltin stops there.
 WeakKept(o, after, mark) ==
   \/ o = after
   \/ /\ o.class = "weakMap"
@@ -242,6 +243,9 @@ WeakKept(o, after, mark) ==
      /\ [after EXCEPT !.slots.weakSetData = o.slots.weakSetData] = o
      /\ o.slots.weakSetData \subseteq after.slots.weakSetData
      /\ \A k \in after.slots.weakSetData \ o.slots.weakSetData : IsObject(k) /\ k.id > mark
+  \/ /\ o.class = "builtin"
+     /\ o.slots.id = <<"RegExp", "constructor">>
+     /\ [after EXCEPT !.slots.data = o.slots.data] = o
 \* Whether a check's call, from s to t, left every object, environment and other part of the state
 \* that existed as it started as it was, but for the entries WeakKept allows: what it made is then
 \* reachable from nothing that existed, so no check or later call can read what it wrote.
