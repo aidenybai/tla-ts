@@ -7,7 +7,7 @@ import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
-import { BugSource } from "@/components/found-bugs";
+import { BugSource, Contributors } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import { CopyPrompt } from "@/components/project-links";
 import { ScrollFade } from "@/components/scroll-fade";
@@ -50,12 +50,14 @@ const Page = (props: PageProps) => {
               </Docs.Title>
               <Docs.Summary>
                 <p className="text-pretty">
-                  {bugsHead.summary} Help find more with your coding agent.
+                  {bugsHead.summary} Help find more with your coding agent, and get credit for each
+                  one.
                 </p>
               </Docs.Summary>
             </div>
-            <div className="lg:mb-6">
+            <div className="flex flex-col items-start gap-4 lg:mb-2">
               <CopyPrompt text="Read https://tla-ts.com/bugs.md, then help me find, audit or submit a bug." />
+              <Contributors bugs={listings} />
             </div>
           </div>
           <BugIndex.Map />

@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { featuredBugs, npmBugCount, npmHighlights } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
+import { Link } from "@/components/ui/link";
 import { type BugListing, type BugPreview, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
@@ -80,6 +81,38 @@ export const ProjectStats = (props: ProjectStatsProps) => (
   </span>
 );
 
+interface FinderLinkProps {
+  finder: string;
+}
+
+const FinderLink = (props: FinderLinkProps) => (
+  <Link href={`https://github.com/${props.finder}`}>@{props.finder}</Link>
+);
+
+const MAX_CONTRIBUTORS = 5;
+
+interface ContributorsProps {
+  bugs: BugListing[];
+}
+
+export const Contributors = (props: ContributorsProps) => {
+  const contributors = [...Map.groupBy(props.bugs, (bug) => bug.finder)]
+    .toSorted((first, second) => second[1].length - first[1].length)
+    .slice(0, MAX_CONTRIBUTORS);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-faint">
+      <h2>Top contributors</h2>
+      <ol className="contents">
+        {contributors.map((contributor) => (
+          <li key={contributor[0]} className="tabular-nums">
+            <FinderLink finder={contributor[0]} /> {contributor[1].length.toLocaleString("en-US")}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+};
+
 export const BugSource = (props: BugProps) => (
   <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
     <span className="flex items-center gap-2 text-foreground">
@@ -88,6 +121,9 @@ export const BugSource = (props: BugProps) => (
     </span>
     <ProjectStats bug={props.bug} />
     <FixLink bug={props.bug} />
+    <span className="text-faint">
+      Found by <FinderLink finder={props.bug.finder} />
+    </span>
   </p>
 );
 

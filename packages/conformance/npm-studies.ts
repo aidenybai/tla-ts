@@ -9,6 +9,8 @@ export interface NpmStudy {
   file: string;
   line: number;
   project: string;
+  /** GitHub username of the person who found the bug. aidenybai found every study without one. */
+  finder?: string;
   title: string;
   summary: string;
   example: string;

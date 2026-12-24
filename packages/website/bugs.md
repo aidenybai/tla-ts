@@ -6,7 +6,7 @@ You are helping someone find a bug in an npm package, audit a bug in the index, 
 
 ## Read the index
 
-- https://tla-ts.com/bugs.json lists every bug with its `slug`, `project`, source `file`, `title`, `summary` and links. It's about 500 KB, so download it and search the file.
+- https://tla-ts.com/bugs.json lists every bug with its `slug`, `project`, source `file`, `finder`, `title`, `summary` and links. It's about 500 KB, so download it and search the file.
 - `https://tla-ts.com/bugs/[slug].json` holds one report: the bug, the model, the failing steps and the patch.
 - `https://tla-ts.com/bugs/[slug]` is the same report as a web page.
 
@@ -73,6 +73,7 @@ pnpm --filter tla build
    | Field                        | Value                                                                  |
    | ---------------------------- | ---------------------------------------------------------------------- |
    | `name`, `version`, `project` | The npm name, the release you checked and the project's display name   |
+   | `finder`                     | The GitHub username of the person who found the bug                    |
    | `slug`                       | A unique name for the URL, such as `color2k-lower-contrast-black-text` |
    | `file`, `line`               | Where the bug is at that commit                                        |
    | `title`, `summary`           | What went wrong, in one sentence each                                  |
@@ -89,6 +90,8 @@ pnpm --filter tla build
    | `patch`                      | The output of `git diff` in the package                                |
 
    If the source needs a bundler, set `entry` to its entry file and `bundle` to `"node"` or `"browser"`. The model then imports `./module.js`.
+
+   Ask the person which GitHub username to credit, and don't guess it. Credit the person, not the agent. The bug's page and the list of contributors show the name.
 
 3. Record the model for the website:
 

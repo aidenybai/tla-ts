@@ -298,6 +298,7 @@ const FEATURED_BUGS = [
     project: "TypeScript",
     name: "typescript",
     file: "packages/typescript/src/api/path.ts",
+    finder: "aidenybai",
   },
 ];
 const FEATURED_FILES = new Set(
@@ -335,7 +336,8 @@ const readChapter = (slug: string, directory: URL) => {
 };
 
 const getBugListing = (
-  bug: Pick<BugListing, "slug" | "project"> & Partial<Pick<BugListing, "downloads" | "stars">>,
+  bug: Pick<BugListing, "slug" | "project" | "finder"> &
+    Partial<Pick<BugListing, "downloads" | "stars">>,
 ): BugListing => {
   const chapter = readChapter(bug.slug, BUGS_URL);
   const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
@@ -445,12 +447,14 @@ const FEATURED_SOURCES = FEATURED_BUGS.map((bug) => ({
   slug: bug.slug,
   project: bug.project,
   file: bug.file,
+  finder: bug.finder,
   ...POPULARITY[bug.name],
 }));
 const NPM_SOURCES = LISTED_NPM_BUGS.map((entry) => ({
   slug: entry[0],
   project: entry[1].project,
   file: entry[1].file,
+  finder: entry[1].finder,
   downloads: entry[1].downloads,
   stars: entry[1].stars,
 }));
@@ -469,6 +473,7 @@ const getBugFiles = () =>
             slug: bug.slug,
             project: bug.project,
             file: bug.file,
+            finder: bug.finder,
             title: chapter.title,
             summary: chapter.summary,
             url: route,
@@ -492,6 +497,7 @@ const bugs = (): Plugin => ({
         const listing = getBugListing(source);
         return {
           downloads: listing.downloads,
+          finder: listing.finder,
           summary: listing.summary,
           additions: listing.additions,
           deletions: listing.deletions,
@@ -504,6 +510,7 @@ const bugs = (): Plugin => ({
           ...getBugListing({
             slug,
             project: study.project,
+            finder: study.finder,
             downloads: study.downloads,
             stars: study.stars,
           }),
