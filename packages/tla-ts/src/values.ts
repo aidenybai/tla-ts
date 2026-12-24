@@ -7055,10 +7055,13 @@ export const getCardinality = (
       return size;
     }
     case "SetOperation":
-    case "Union":
-      return charges
-        ? toFramedSet(value, true, toCachedSet).elements.length
-        : toCachedSet(value).elements.length;
+    case "Union": {
+      const sets = setTrace.sets;
+      sets?.push(value);
+      const set = charges ? toChargedSet(value, true, toCachedSet) : toCachedSet(value);
+      sets?.pop();
+      return set.elements.length;
+    }
     default:
       markSortedSet(value);
       return toCachedSet(value).elements.length;
