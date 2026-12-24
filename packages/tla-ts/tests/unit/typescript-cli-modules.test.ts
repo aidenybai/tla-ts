@@ -2483,6 +2483,47 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
   });
 });
 
+describe("takes each way of a load whose modules compare the clock 18 times in all", () => {
+  const LOADS = 18;
+  const writeLoads = (check: string) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "note.ts"),
+      "let calls = 0;\nlet last = 0;\nexport const note = () => {\n  const now = Date.now();\n  calls = now - last < 16 ? calls + 1 : 0;\n  last = now;\n};\nexport const getCalls = () => calls;\n",
+    );
+    const files = Array.from({ length: LOADS }, (_value, index) => `load-${index}.ts`);
+    for (const file of files) {
+      writeFileSync(join(directory, file), 'import { note } from "./note.ts";\nnote();\n');
+    }
+    writeFileSync(
+      join(directory, "main.ts"),
+      `${files.map((file) => `import "./${file}";\n`).join("")}import { getCalls } from "./note.ts";\nlet seen = 0;\nexport const read = () => {\n  seen = getCalls();\n};\nexport const isExpected = () => ${check};\n`,
+    );
+    return directory;
+  };
+
+  it("finds no other count of quick calls", () => {
+    const result = runCli(writeLoads(`seen <= ${LOADS}`), ["main.ts"]);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.stdout).toContain(" 72 distinct states found, 0 states left on queue.");
+  });
+
+  it.each([1, 9, LOADS])("reaches %i quick calls, as Node does on such a clock", (count) => {
+    const directory = writeLoads(`seen !== ${count}`);
+    const result = runCli(directory, ["main.ts"]);
+    expect(result.stdout).toContain("Error: Invariant isExpected is violated.");
+    const clock = `let reads = 0; let now = 0; Date.now = () => (now += reads++ < ${LOADS - count} ? 100 : 1);`;
+    const node = runNodeWith(directory, [
+      "--import",
+      `data:text/javascript,${encodeURIComponent(clock)}`,
+      "--input-type=module",
+      "--eval",
+      'import { isExpected, read } from "./main.ts"; read(); console.log(isExpected());',
+    ]);
+    expect(node.stdout).toBe("false\n");
+  });
+});
+
 describe("number a state's objects in the program's file order", () => {
   it.each(["shop", "store"])(
     "dumps x's exports before y's whichever module ids the package %s gives them",

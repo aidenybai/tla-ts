@@ -364,6 +364,202 @@ TLCEval(v) == v
 
 =============================================================================`,
   ],
+  [
+    "TLCExt",
+    `------------------------------- MODULE TLCExt -------------------------------
+
+LOCAL INSTANCE TLC
+LOCAL INSTANCE Integers
+  (*************************************************************************)
+  (* Imports the definitions from the modules, but doesn't export them.    *)
+  (*************************************************************************)
+
+-----------------------------------------------------------------------------
+
+\\* AssertEq(a, b) is logically equivalent to the expression 'a = b'. If a and b are not equal, 
+\\* however, AssertEq(a, b) will print out the values of 'a' and 'b'. If the two values are equal,
+\\* nothing will be printed.
+AssertEq(a, b) == 
+    IF a # b THEN
+        /\\ PrintT("Assertion failed")
+        /\\ PrintT(a)
+        /\\ PrintT(b)
+        /\\ a = b
+    ELSE a = b
+
+
+AssertError(err, exp) ==
+    LET FailsEval(e) == CHOOSE b \\in BOOLEAN : TRUE \\* Expression failed to evaluate. 
+        TLCError     == CHOOSE s \\in STRING  : TRUE \\* TLC error string.
+    IN IF FailsEval(exp) THEN Assert(err = TLCError, TLCError) ELSE TRUE
+
+-----------------------------------------------------------------------------
+
+TLCGetOrDefault(key, defaultVal) ==
+  CHOOSE n : TRUE
+
+TLCGetAndSet(key, Op(_,_), val, defaultVal) ==
+  LET oldVal == TLCGetOrDefault(key, defaultVal)
+  IN CHOOSE v \\in {oldVal} : TLCSet(key, Op(oldVal, val))
+
+-----------------------------------------------------------------------------
+
+(* HERE BE DRAGONS! The operators below are experimental! You will probably not need them! *)
+
+Trace == 
+  (******************************************************************************)
+  (* The sequence of states (represented as a record whose DOMAIN is the set of *)
+  (* a spec's variables) from an initial state to the current state.  In other  *)
+  (* words, a prefix - of a behavior - ending with the current state.  A way to *)
+  (* think about this operator is to see it as an implicit history variable     *)
+  (* that does not have to be explicitly specified at the level of the spec.    *)
+  (*                                                                            *)
+  (* Note that op is incompatible with TLC!RandomElement and Randomization (see *)
+  (* tlc2.tool.TLCTrace.getTrace(LongVec)) and will cause TLC to crash.  This   *)
+  (* technical limitation could be removed though.                              *)
+  (*                                                                            *)
+  (* Beware that Trace is prohibitively expensive when evaluated as part of     *)
+  (* the next-state relation, invariants, properties, or any constraint in      *)
+  (* model-checking mode. Consider using a real history variable instead.       *)
+  (******************************************************************************)
+  TRUE \\* TODO
+
+-----------------------------------------------------------------------------
+
+CounterExample ==
+    (****************************************************************************)
+    (* In the scope of POSTCONDITION, the operator CounterExample is equivalent *)
+    (* to a (directed) graph represented as [state: States, action: Actions]    *)
+    (* with                                                                     *)
+    (*   States \\subseteq [ Variables -> Values ]                               *)
+    (* and                                                                      *)
+    (*  Actions \\subseteq                                                       *)
+    (*            (CounterExample.state \\X Action \\X CounterExample.state).     *)
+    (* If TLC found no violations, then CounterExample.states equals {} and     *)
+    (* CounterExample.actions equals {}.  If only initial state violates a      *)
+    (* (safety) property, CounterExample.state is a set of those states, and    *)
+    (* CounterExample.actions = {}.                                             *)
+    (****************************************************************************)
+    TRUE
+
+ToTrace(CE) ==
+	(* 
+	This definition is implemented by the TLCExt#toTrace Java module override. It
+	is commented because FiniteSetsExt is part of the CommunityModules, but not
+	tla2tools.
+
+	LET F == INSTANCE FiniteSetsExt
+	IN F!FoldSet(LAMBDA a, acc: acc @@ [n \\in {a[1]} |-> a[2]], [n \\in {} |-> n], CounterExample.state)
+
+	*)
+	TRUE 
+
+-----------------------------------------------------------------------------
+
+TLCModelValue(str) ==
+  (******************************************************************************)
+  (* A model value is an unspecified value that TLC considers to be unequal to  *)
+  (* any value that you can express in TLA+.                                    *)
+  (*                                                                            *)
+  (* In most cases, TLC model values can and should be declared via the TLC     *)
+  (* config file.  However, for large sets of model values, it can become       *)
+  (* tedious to enumerate them explicitly. Large sets of model values usually   *)
+  (* appear when simulating TLA+ specs with TLC. The following example defines  *)
+  (* a set of 32 model values:                                                  *)
+  (*                                                                            *)
+  (*  SetOfModelValues == {TLCModelValue("T_MV" \\o ToString(i)) : i \\in 1..32}  *)
+  (*                                                                            *)
+  (* As a matter of fact, the example defines a set of "typed" model values:    *)
+  (* TLC considers a typed model value to be unequal to any other model value   *)
+  (* of the same type.  However, it produces an error when evaluating an        *)
+  (* expression requires it to determine if a typed model value is equal to any *)
+  (* value other than a model value of the same type or an ordinary model       *)
+  (* value.                                                                     *)
+  (*                                                                            *)
+  (* A model-value type consists of a single letter, so there are 52 different  *)
+  (* types because  a  and  A  are different types.  (TLC actually accepts      *)
+  (* digits and underscore as types; don't use them.)  A model value has type   *)
+  (* T  if and only if its name begins with the two characters  T_ .            *)
+  (*                                                                            *)
+  (* TLCModelValue may only appear in constant definitions!  Expect bogus       *)
+  (* behavior if TLCModelValue appears in the behavior spec, constraints,       *)
+  (* invariants, or properties.                                                 *)
+  (******************************************************************************)
+  CHOOSE v: ToString(v) = str
+
+TLCDefer(expression) ==
+  (******************************************************************************)
+  (* Defer evaluation of expression to some later time or never.                *)
+  (*                                                                            *)
+  (* For TLC's simulation mode, later is defined as the point of time when      *)
+  (* simulation has chosen a successor state to extend the prefix of the        *)
+  (* current behavior.                                                          *)
+  (*                                                                            *)
+  (* A use case is TLCDefer(TLCSet(42, someVal)), which sets someVal only       *)
+  (* for the states of the behavior and not the set of all successor states     *)
+  (* of all states in the behavior.                                             *)
+  (******************************************************************************)
+  TRUE
+
+-----------------------------------------------------------------------------
+
+TLCNoOp(val) ==
+  (******************************************************************************)
+  (* No-operation operator (does nothing).  Only useful to debug TLC's          *)
+  (* evaluator that is written in Java: Insert TLCNoOp into the expression      *)
+  (* whose evaluation you wish to debug and set a breakpoint in this            *)
+  (* operator's Java module override TLCExt#tlcNoOp in TLCExt.java.             *)
+  (******************************************************************************)
+  val
+
+
+PickSuccessor(exp) ==
+  (******************************************************************************)
+  (* When set as an action constraint in the configuration file, interactively  *)
+  (* pick successor states during state exploration, iff the expression exp     *)
+  (* evaluates to FALSE.  To always pick successor states manually, use         *)
+  (* PickSuccessor(FALSE). To pick successor states when the current prefix of  *)
+  (* behaviors exceeds 22 states, use PickSuccessor(TLCGet("level") < 23).      *)
+  (* Evaluates to TRUE when evaluated in the context of a constant- or          *)
+  (* state-level formula.  Also evaluates to TRUE if PickSuccessor appears as   *)
+  (* part of the next-state relation and the successor state has not been       *)
+  (* fully determined yet.                                                      *)
+  (******************************************************************************)
+  IF (exp)
+  THEN TRUE
+  ELSE CHOOSE bool \\in BOOLEAN : TRUE 
+
+-----------------------------------------------------------------------------
+
+TLCCache(expression, closure) ==
+  (******************************************************************************)
+  (* Equals the value that an earlier evaluation of the expression evaluated to *)
+  (* iff the closure of the earlier evaluation and this evaluation are equal.   *)
+  (*                                                                            *)
+  (* Works in constant and state-level contexts.                                *)
+  (******************************************************************************)
+  expression
+
+TLCFP(var) ==
+  (******************************************************************************)
+  (* Equals the value that TLC gives to the given input when the value is       *)
+  (* being fingerprinted.                                                       *)
+  (* Implementation note: Equals the lower 32 bits until TLC supports longs     *)
+  (******************************************************************************)
+  CHOOSE i \\in Int: TRUE
+
+-----------------------------------------------------------------------------
+
+TLCEvalDefinition(definitionName) ==
+  (******************************************************************************)
+  (* Equals the value of the definition with the given name.                    *)
+  (* Throws an error if the definition cannot be found.                         *)
+  (******************************************************************************)
+  TRUE \\* TODO
+
+============================================================================
+`,
+  ],
 ]);
 
 export const CORE_STANDARD_TOKENS: Record<string, string> = {
@@ -376,4 +572,6 @@ export const CORE_STANDARD_TOKENS: Record<string, string> = {
   Sequences:
     '[[["Separator","----","------------------------------ MODULE"],["Keyword","MODULE"],["Identifier","Sequences"],["Separator","----","-----------------------------"],["Keyword","LOCAL"],["Keyword","INSTANCE"],["Identifier","Naturals"],["Identifier","Seq"],["Operator","("],["Identifier","S"],["Operator",")"],["Operator","=="],["Keyword","UNION"],["Operator","{"],["Operator","["],["Number","1"],["Operator",".."],["Identifier","n"],["Operator","->"],["Operator","]"],["Operator",":"],["Operator","\\\\in"],["Identifier","Nat"],["Operator","}"],["Identifier","Len"],["Identifier","s"],["Keyword","CHOOSE"],["Keyword","DOMAIN"],["Operator","="],["Operator","\\\\o"],["Identifier","t"],["Identifier","i"],["Operator","+"],["Operator","|->"],["Keyword","IF"],["Operator","<=","\\\\leq"],["Keyword","THEN"],["Keyword","ELSE"],["Operator","-"],["Identifier","Append"],["Operator",","],["Identifier","e"],["Operator","<<"],["Operator",">>"],["Identifier","Head"],["Identifier","Tail"],["Keyword","CASE"],["Operator","#"],["Identifier","SubSeq"],["Identifier","m"],["Identifier","SelectSeq"],["Identifier","Test"],["Operator","_"],["Keyword","LET"],["Identifier","F"],["Number","0"],["Keyword","IN"],["ModuleEnd","====","============================================================================="],["End",""]],[0,1,1,29,1,0,32,5,2,0,39,8,3,0,49,28,4,14,1,4,5,0,7,7,6,0,16,7,7,5,1,2,8,0,4,0,9,0,5,0,10,0,6,0,11,0,8,1,12,0,11,4,13,0,17,0,14,0,18,0,15,0,19,0,16,0,20,1,17,0,22,0,18,0,24,1,9,0,27,0,19,0,28,0,20,0,30,0,17,0,32,0,21,0,34,2,22,0,38,2,23,0,41,0,24,5,1,2,8,0,4,0,25,0,5,0,10,0,6,0,11,0,8,1,26,0,11,5,17,0,18,0,21,0,20,2,22,0,24,2,20,0,28,0,27,0,30,5,25,0,37,0,28,0,39,0,15,0,41,0,16,0,42,1,17,0,44,0,25,5,1,0,29,0,3,1,30,0,6,0,11,0,8,1,14,0,11,0,31,0,12,0,21,0,14,2,15,0,18,0,16,0,19,1,8,0,21,0,24,0,22,2,8,0,25,0,25,0,26,0,10,0,27,0,32,0,29,0,24,0,31,2,8,0,34,0,30,0,35,0,10,0,36,0,10,0,37,0,33,0,39,2,34,0,43,1,31,0,46,0,35,0,48,3,24,0,53,2,8,0,56,0,25,0,57,0,10,0,58,0,36,0,60,3,25,0,65,0,14,0,66,0,31,0,67,0,19,0,68,0,37,1,60,3,30,0,65,0,14,0,66,0,31,0,67,0,38,0,68,0,24,0,69,2,8,0,72,0,25,0,73,0,10,0,74,0,19,0,75,0,19,0,76,0,39,5,1,5,8,0,7,0,25,0,8,0,40,0,9,0,41,0,11,0,10,0,12,0,11,0,14,1,25,0,17,0,29,0,19,1,42,0,22,1,41,0,24,0,43,0,25,1,44,5,1,3,8,0,5,0,25,0,6,0,10,0,7,0,11,0,9,1,25,0,12,0,14,0,13,0,15,0,14,0,19,0,15,0,45,1,1,3,8,0,5,0,25,0,6,0,10,0,7,0,11,0,9,1,46,0,12,3,25,0,17,0,47,0,19,0,42,0,21,1,43,0,24,1,18,0,27,1,14,0,30,0,31,0,31,0,21,0,33,2,15,0,37,0,16,0,38,1,8,0,40,0,24,0,41,2,8,0,44,0,25,0,45,0,10,0,46,0,38,0,47,0,15,0,48,0,10,0,49,0,33,0,51,2,25,0,55,0,14,0,56,0,31,0,57,0,32,0,58,0,15,0,59,0,19,0,60,0,19,0,61,0,48,6,1,5,8,0,7,0,25,0,8,0,40,0,9,0,49,0,11,0,40,0,12,0,17,0,14,0,10,0,15,0,11,0,17,1,14,0,20,0,31,0,21,0,21,0,23,2,15,0,27,0,16,0,28,1,8,0,30,0,15,0,31,0,32,0,32,0,17,0,33,0,38,0,34,0,49,0,35,0,10,0,36,0,33,0,38,2,25,0,42,0,14,0,43,0,31,0,44,0,32,0,45,0,49,0,46,0,38,0,47,0,15,0,48,0,19,0,49,0,19,0,50,0,50,5,1,8,8,0,10,0,25,0,11,0,40,0,12,0,51,0,14,3,8,0,18,0,52,0,19,0,10,0,20,0,10,0,21,0,11,0,23,1,53,5,3,2,54,0,7,0,14,0,8,0,31,0,9,0,21,0,11,2,55,0,15,0,16,0,16,1,24,0,18,2,8,0,21,0,25,0,22,0,10,0,23,0,19,0,24,0,11,0,26,1,34,4,9,1,31,0,12,0,28,0,14,0,55,0,16,0,36,0,18,3,42,0,23,1,43,0,26,1,37,1,18,3,34,0,23,1,51,0,26,3,8,0,30,0,25,0,31,0,14,0,32,0,31,0,33,0,19,0,34,0,10,0,35,0,36,0,37,3,39,0,42,5,8,0,48,0,54,0,49,0,14,0,50,0,31,0,51,0,38,0,52,0,15,0,53,0,19,0,54,0,40,0,55,0,25,0,57,0,14,0,58,0,31,0,59,0,19,0,60,0,10,0,61,0,37,1,37,3,54,0,42,0,14,0,43,0,31,0,44,0,38,0,45,0,15,0,46,0,19,0,47,0,56,1,3,1,54,0,6,0,14,0,7,0,24,0,8,2,8,0,11,0,25,0,12,0,10,0,13,0,19,0,14,0,57,1,1,76,58,0,78,0]]',
   TLC: '[[["Separator","----","------------------------------- MODULE"],["Keyword","MODULE"],["Identifier","TLC"],["Separator","----","----------------------------------"],["Keyword","LOCAL"],["Keyword","INSTANCE"],["Identifier","Naturals"],["Identifier","Sequences"],["Identifier","FiniteSets"],["Separator","----","-----------------------------------------------------------------------------"],["Identifier","Print"],["Operator","("],["Identifier","out"],["Operator",","],["Identifier","val"],["Operator",")"],["Operator","=="],["Identifier","PrintT"],["Identifier","TRUE"],["Identifier","Assert"],["Keyword","IF"],["Operator","="],["Keyword","THEN"],["Keyword","ELSE"],["Keyword","CHOOSE"],["Identifier","v"],["Operator",":"],["Identifier","JavaTime"],["Identifier","n"],["Operator","\\\\in"],["Identifier","Nat"],["Identifier","TLCGet"],["Identifier","i"],["Identifier","TLCSet"],["Identifier","d"],["Operator",":>"],["Identifier","e"],["Operator","["],["Identifier","x"],["Operator","{"],["Operator","}"],["Operator","|->"],["Operator","]"],["Identifier","f"],["Operator","@@"],["Identifier","g"],["Keyword","DOMAIN"],["Operator","\\\\cup"],["Identifier","Permutations"],["Identifier","S"],["Operator","->"],["Operator","\\\\A"],["Identifier","w"],["Operator","\\\\E"],["Identifier","SortSeq"],["Identifier","s"],["Identifier","Op"],["Operator","_"],["Keyword","LET"],["Identifier","Perm"],["Identifier","p"],["Number","1"],["Operator",".."],["Identifier","Len"],["Identifier","j"],["Operator","<"],["Operator","=>"],["Operator","\\\\/"],["Keyword","IN"],["Identifier","RandomElement"],["Identifier","Any"],["Identifier","ToString"],["Identifier","a"],["Identifier","b"],["Identifier","STRING"],["Operator","."],["Identifier","TLCEval"],["ModuleEnd","====","============================================================================="],["End",""]],[0,1,1,30,1,0,33,5,2,0,40,2,3,0,44,33,4,12,1,4,5,0,7,7,6,0,16,7,4,1,1,4,5,0,7,7,7,0,16,8,4,1,1,4,5,0,7,7,8,0,16,9,9,1,1,76,10,1,1,4,11,0,6,0,12,0,7,2,13,0,10,0,14,0,12,2,15,0,15,0,16,0,17,1,14,0,20,2,17,1,1,5,11,0,7,0,12,0,8,2,15,0,11,0,16,0,13,1,18,0,16,3,19,6,1,5,11,0,7,0,14,0,8,2,13,0,11,0,12,0,13,2,15,0,16,0,16,0,18,1,20,0,21,1,14,0,24,2,21,0,28,0,18,0,30,3,22,0,35,3,18,0,40,3,23,1,35,3,24,0,40,5,25,0,47,0,26,0,49,0,18,0,51,3,27,1,1,7,16,0,10,1,24,0,13,5,28,0,20,0,26,0,22,0,28,0,24,0,29,0,26,2,30,0,30,2,31,54,1,5,11,0,7,0,32,0,8,0,15,0,9,0,16,0,11,1,24,0,14,5,28,0,21,0,26,0,23,0,18,0,25,3,33,1,1,5,11,0,7,0,32,0,8,0,13,0,9,0,25,0,11,0,15,0,12,0,16,0,14,1,18,0,17,3,9,1,1,76,34,1,1,0,35,0,3,1,36,0,6,0,16,0,8,1,37,0,11,0,38,0,12,0,29,0,14,2,39,0,18,0,34,0,19,0,40,0,20,0,41,0,22,2,36,0,26,0,42,0,27,0,43,1,1,0,44,0,3,1,45,0,6,0,16,0,8,1,37,0,11,0,38,0,12,0,29,0,14,2,11,0,18,0,46,0,19,5,43,0,26,0,15,0,27,0,47,0,29,3,11,0,34,0,46,0,35,5,45,0,42,0,15,0,43,0,41,0,45,2,20,1,13,1,38,0,16,0,29,0,18,2,46,0,22,5,43,0,29,0,22,0,31,3,43,0,36,0,37,0,37,0,38,0,38,0,42,0,39,0,23,0,41,3,45,0,46,0,37,0,47,0,38,0,48,0,42,0,49,0,42,0,50,0,48,1,1,11,11,0,13,0,49,0,14,0,15,0,15,0,16,0,17,1,39,1,4,0,43,0,5,0,29,0,7,2,37,0,11,0,49,0,12,0,50,0,14,1,49,0,17,0,42,0,18,0,26,0,20,0,51,0,22,1,52,0,25,0,29,0,27,2,49,0,31,0,26,0,33,0,53,0,35,1,25,0,38,0,29,0,40,2,49,0,44,0,26,0,46,0,43,0,48,0,37,0,49,0,25,0,50,0,42,0,51,0,21,0,52,0,52,0,53,0,40,0,54,0,9,1,1,76,54,5,1,6,11,0,8,0,55,0,9,0,13,0,10,0,56,0,12,1,11,0,14,0,57,0,15,0,13,0,16,0,57,0,18,0,15,0,19,0,15,0,20,0,16,0,22,1,58,1,5,2,59,0,9,3,16,0,14,1,24,0,17,5,60,0,24,0,29,0,26,2,48,0,30,11,11,0,42,0,61,0,43,0,62,0,45,1,63,0,48,2,11,0,51,0,55,0,52,0,15,0,53,0,15,0,54,0,26,0,56,0,51,1,19,1,32,0,22,0,13,0,23,0,64,0,25,0,29,0,27,2,61,0,31,0,62,0,32,1,63,0,34,2,11,0,37,0,55,0,38,0,15,0,39,0,26,0,41,0,11,1,22,0,32,0,23,0,65,0,25,0,64,0,27,0,15,0,28,0,66,0,30,1,56,0,33,1,11,0,35,0,55,0,36,0,37,0,37,0,60,0,38,0,37,0,39,0,32,0,40,0,42,0,41,0,42,0,42,0,13,0,43,0,55,0,45,0,37,0,46,0,60,0,47,0,37,0,48,0,64,0,49,0,42,0,50,0,42,0,51,0,15,0,52,0,67,0,54,1,11,0,57,0,55,0,58,0,37,0,59,0,60,0,60,0,37,0,61,0,32,0,62,0,42,0,63,0,42,0,64,0,21,0,66,0,55,0,68,0,37,0,69,0,60,0,70,0,37,0,71,0,64,0,72,0,42,0,73,0,42,0,74,0,15,0,75,0,68,1,5,1,37,0,9,0,32,0,10,0,29,0,12,2,61,0,16,0,62,0,17,1,63,0,19,2,11,0,22,0,55,0,23,0,15,0,24,0,41,0,26,2,55,0,30,0,37,0,31,0,59,0,32,3,37,0,36,0,32,0,37,0,42,0,38,0,42,0,39,0,42,0,40,0,69,18,1,12,11,0,14,0,55,0,15,0,15,0,16,0,16,0,18,1,24,0,21,5,38,0,28,0,29,0,30,2,55,0,34,0,26,0,36,0,18,0,38,3,70,9,1,2,16,0,5,1,24,0,8,5,38,0,15,0,26,0,17,0,18,0,19,3,71,2,1,7,11,0,9,0,25,0,10,0,15,0,11,0,16,0,13,1,11,0,16,0,24,0,17,5,38,0,24,0,29,0,26,2,37,0,30,0,72,0,31,0,26,0,33,0,25,0,35,0,13,0,36,0,73,0,38,0,26,0,40,0,74,0,42,5,42,0,48,0,26,0,50,0,18,0,52,3,15,0,56,0,75,0,57,0,73,0,58,0,76,24,1,6,11,0,8,0,25,0,9,0,15,0,10,0,16,0,12,1,25,0,15,0,77,2,1,76,78,0,78,0]]',
+  TLCExt:
+    '[[["Separator","----","------------------------------- MODULE"],["Keyword","MODULE"],["Identifier","TLCExt"],["Separator","----","-------------------------------"],["Keyword","LOCAL"],["Keyword","INSTANCE"],["Identifier","TLC"],["Identifier","Integers"],["Separator","----","-----------------------------------------------------------------------------"],["Identifier","AssertEq"],["Operator","("],["Identifier","a"],["Operator",","],["Identifier","b"],["Operator",")"],["Operator","=="],["Keyword","IF"],["Operator","#"],["Keyword","THEN"],["Operator","/\\\\"],["Identifier","PrintT"],["String","Assertion failed"],["Operator","="],["Keyword","ELSE"],["Identifier","AssertError"],["Identifier","err"],["Identifier","exp"],["Keyword","LET"],["Identifier","FailsEval"],["Identifier","e"],["Keyword","CHOOSE"],["Operator","\\\\in"],["Identifier","BOOLEAN"],["Operator",":"],["Identifier","TRUE"],["Identifier","TLCError"],["Identifier","s"],["Identifier","STRING"],["Keyword","IN"],["Identifier","Assert"],["Identifier","TLCGetOrDefault"],["Identifier","key"],["Identifier","defaultVal"],["Identifier","n"],["Identifier","TLCGetAndSet"],["Identifier","Op"],["Operator","_"],["Identifier","val"],["Identifier","oldVal"],["Identifier","v"],["Operator","{"],["Operator","}"],["Identifier","TLCSet"],["Identifier","Trace"],["Identifier","CounterExample"],["Identifier","ToTrace"],["Identifier","CE"],["Identifier","TLCModelValue"],["Identifier","str"],["Identifier","ToString"],["Identifier","TLCDefer"],["Identifier","expression"],["Identifier","TLCNoOp"],["Identifier","PickSuccessor"],["Identifier","bool"],["Identifier","TLCCache"],["Identifier","closure"],["Identifier","TLCFP"],["Identifier","var"],["Identifier","i"],["Identifier","Int"],["Identifier","TLCEvalDefinition"],["Identifier","definitionName"],["ModuleEnd","====","============================================================================"],["End",""]],[0,1,1,30,1,0,33,5,2,0,40,5,3,0,47,30,4,2,1,4,5,0,7,7,6,0,16,2,4,1,1,4,5,0,7,7,7,0,16,7,8,5,1,76,9,5,1,7,10,0,9,0,11,0,10,0,12,0,11,0,13,0,13,0,14,0,14,0,15,0,16,1,16,1,5,1,11,0,8,0,17,0,10,0,13,0,12,0,18,0,14,3,19,1,9,1,20,0,12,5,10,0,18,0,21,0,19,17,14,0,37,0,19,1,9,1,20,0,12,5,10,0,18,0,11,0,19,0,14,0,20,0,19,1,9,1,20,0,12,5,10,0,18,0,13,0,19,0,14,0,20,0,19,1,9,1,11,0,12,0,22,0,14,0,13,0,16,0,23,1,5,3,11,0,10,0,22,0,12,0,13,0,14,0,24,3,1,10,10,0,12,0,25,0,13,2,12,0,16,0,26,0,18,2,14,0,21,0,15,0,23,1,27,1,5,2,28,0,9,8,10,0,18,0,29,0,19,0,14,0,20,0,15,0,22,1,30,0,25,5,13,0,32,0,31,0,34,2,32,0,38,6,33,0,46,0,34,0,48,3,35,1,9,7,15,0,22,1,30,0,25,5,36,0,32,0,31,0,34,2,37,0,38,5,33,0,46,0,34,0,48,3,38,1,5,1,16,0,8,1,28,0,11,8,10,0,20,0,26,0,21,2,14,0,24,0,18,0,26,3,39,0,31,5,10,0,37,0,25,0,38,2,22,0,42,0,35,0,44,7,12,0,52,0,35,0,54,7,14,0,62,0,23,0,64,3,34,0,69,3,8,2,1,76,40,2,1,14,10,0,16,0,41,0,17,2,12,0,20,0,42,0,22,9,14,0,32,0,15,0,34,1,30,1,3,5,43,0,10,0,33,0,12,0,34,0,14,3,44,2,1,11,10,0,13,0,41,0,14,2,12,0,17,0,45,0,19,1,10,0,21,0,46,0,22,0,12,0,23,0,46,0,24,0,14,0,25,0,12,0,26,0,47,0,28,2,12,0,31,0,42,0,33,9,14,0,43,0,15,0,45,1,27,1,3,2,48,0,7,5,15,0,14,1,40,0,17,14,10,0,32,0,41,0,33,2,12,0,36,0,42,0,38,9,14,0,48,0,38,1,3,1,30,0,6,5,49,0,13,0,31,0,15,2,50,0,19,0,48,0,20,5,51,0,26,0,33,0,28,0,52,0,30,5,10,0,36,0,41,0,37,2,12,0,40,0,45,0,42,1,10,0,44,0,48,0,45,5,12,0,51,0,47,0,53,2,14,0,56,0,14,0,57,0,8,2,1,76,53,4,1,4,15,0,7,1,34,16,3,3,8,2,1,76,54,2,1,13,15,0,16,1,34,14,5,3,55,2,1,6,10,0,8,0,56,0,9,1,14,0,11,0,15,0,13,1,34,10,9,3,8,2,1,76,57,2,1,12,10,0,14,0,58,0,15,2,14,0,18,0,15,0,20,1,30,29,3,5,49,0,10,0,33,0,11,0,59,0,13,7,10,0,21,0,49,0,22,0,14,0,23,0,22,0,25,0,58,0,27,2,60,2,1,7,10,0,9,0,61,0,10,9,14,0,20,0,15,0,22,1,34,12,3,3,8,2,1,76,62,2,1,6,10,0,8,0,47,0,9,2,14,0,12,0,15,0,14,1,47,7,3,2,63,3,1,12,10,0,14,0,26,0,15,2,14,0,18,0,15,0,20,1,16,12,3,1,10,0,6,0,26,0,7,2,14,0,10,0,18,1,3,3,34,0,8,3,23,1,3,3,30,0,8,5,64,0,15,3,31,0,20,2,32,0,24,6,33,0,32,0,34,0,34,3,8,2,1,76,65,2,1,7,10,0,9,0,61,0,10,9,12,0,20,0,66,0,22,6,14,0,29,0,15,0,31,1,61,7,3,9,67,2,1,4,10,0,6,0,68,0,7,2,14,0,10,0,15,0,12,1,30,6,3,5,69,0,10,0,31,0,12,2,70,0,16,2,33,0,19,0,34,0,21,3,8,2,1,76,71,2,1,16,10,0,18,0,72,0,19,13,14,0,33,0,15,0,35,1,34,5,3,3,73,2,1,75,74,0,77,0]]',
 };

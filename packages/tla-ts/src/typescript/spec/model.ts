@@ -20,7 +20,7 @@ import {
   LOWERED_DEFINITIONS,
   resolvePureImportedModules,
 } from "./lowered";
-import { getClockRuns } from "./clock";
+import { CLOCK_LOADS, CLOCK_RUN_END, getClockRuns } from "./clock";
 import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
@@ -168,7 +168,7 @@ DriverCall(s, helper, args) ==
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) ==
   LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
-${getClockRuns("IF call = <<>> THEN ApplyTo(RunProgram, t) ELSE ActionCall(t, call.name, call.args)", "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
+${getClockRuns("IF call = <<>> THEN ApplyTo(RunProgram, t) ELSE ActionCall(t, call.name, call.args)", CLOCK_RUN_END)}
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -3113,7 +3113,9 @@ const planModel = (
         ? "\n      runs == ModelLoads(s0)"
         : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      runs == ModelLoads(g.s)`
     }\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
-    `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
+    choose.length === 0
+      ? "InitialStates(s) == ApplyTo(InitialChoice, <<s>>)"
+      : `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
     ...initialSet,
   ];
   const mounts = [...today.components].map((name) => {
@@ -3389,7 +3391,9 @@ const planModel = (
         ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)", "ModelLoads(s) == {ModelLoad(s)}"]
         : [
             "ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s",
-            "ModelLoads(s) == {Completed(r).s : r \\in ClockRuns(<<>>, s)}",
+            ...(isModuleFile
+              ? [CLOCK_LOADS]
+              : ["ModelLoads(s) == {Completed(r).s : r \\in ClockRuns(<<>>, s)}"]),
           ]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
     ];

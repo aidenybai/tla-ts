@@ -441,26 +441,96 @@ export const getClockDefinitions = (
   ];
 };
 
-export const getClockRuns = (run: string, end = "r") => String.raw`RECURSIVE ClockForks(_, _, _)
-ClockForks(call, s, forced) ==
-  LET t == [s EXCEPT !.time.forced = forced, !.time.taken = <<>>]
+const getClockForks = (name: string, run: string, end: string) => String.raw`RECURSIVE ${name}ForksFrom(_, _, _, _)
+${name}ForksFrom(call, s, left, runs) ==
+  IF left = {} THEN runs ELSE
+  LET forced == CHOOSE forced \in left : TRUE
+      t == [s EXCEPT !.time.forced = forced, !.time.taken = <<>>]
       r == ${run}
       taken == r.s.time.taken
-  IN {[r EXCEPT !.s.time.forced = s.time.forced]}
-     \cup UNION {UNION {ClockForks(call, s, [i \in 1..(j - 1) |-> taken[i].choice] \o <<b>>) : b \in 2..taken[j].count} :
-                 j \in (Len(forced) + 1)..Len(taken)}
-ClockRunEnd(r) == ${end}
-ClockHasTwin(runs, ends, r, j, b) ==
-  \E w \in runs : /\ Len(w.s.time.taken) = Len(r.s.time.taken)
-                 /\ w.s.time.taken[j].choice = b
-                 /\ \A i \in DOMAIN r.s.time.taken : (i = j \/ w.s.time.taken[i] = r.s.time.taken[i])
-                 /\ ends[w] = ends[r]
-ClockRuns(call, s) ==
-  LET runs == ClockForks(call, s, <<>>)
-      blind == {r \in runs : \E j \in DOMAIN r.s.time.taken : r.s.time.taken[j].isBlind}
-      ends == [r \in blind |-> ClockRunEnd([r EXCEPT !.s.time.taken = <<>>])]
-      unmatched == UNION {{r.s.time.taken[j].fact : j \in {i \in DOMAIN r.s.time.taken :
-                            r.s.time.taken[i].isBlind /\ \E b \in 1..r.s.time.taken[i].count : ~ClockHasTwin(blind, ends, r, i, b)}} :
-                          r \in blind}
+      others == UNION {{[i \in 1..(j - 1) |-> taken[i].choice] \o <<b>> : b \in 2..taken[j].count} : j \in (Len(forced) + 1)..Len(taken)}
+  IN ${name}ForksFrom(call, s, (left \ {forced}) \cup others, Append(runs, [r EXCEPT !.s.time.forced = s.time.forced]))
+${name}RunEnd(r) == ${end}
+${name}HasTwin(runs, ends, x, j, b) ==
+  LET taken == runs[x].s.time.taken IN
+  \E y \in DOMAIN ends : LET other == runs[y].s.time.taken IN
+    /\ Len(other) = Len(taken)
+    /\ other[j].choice = b
+    /\ \A i \in DOMAIN taken : (i = j \/ other[i] = taken[i])
+    /\ ends[y] = ends[x]
+${name}Forks(call, s) ==
+  LET runs == ${name}ForksFrom(call, s, {<<>>}, <<>>)
+      blind == {x \in DOMAIN runs : \E j \in DOMAIN runs[x].s.time.taken : runs[x].s.time.taken[j].isBlind}
+      ends == [x \in blind |-> ${name}RunEnd([runs[x] EXCEPT !.s.time.taken = <<>>])]
+      unmatched == UNION {{runs[x].s.time.taken[j].fact : j \in {i \in DOMAIN runs[x].s.time.taken :
+                            runs[x].s.time.taken[i].isBlind /\ \E b \in 1..runs[x].s.time.taken[i].count : ~${name}HasTwin(runs, ends, x, i, b)}} :
+                          x \in blind}
   IN IF unmatched = {} THEN runs
      ELSE IF \E fact \in unmatched : "k" \in DOMAIN fact THEN ClockOffGridStop ELSE ClockBlindStop`;
+
+export const getClockRuns = (run: string, end = "r") =>
+  `${getClockForks("Clock", run, end)}\nClockRuns(call, s) == Range(ClockForks(call, s))`;
+
+const STEP_END =
+  "CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])";
+
+export const CLOCK_RUN_END = `[c |-> r.c, s |-> ${STEP_END}]`;
+
+export const CLOCK_LOADS = String.raw`LoadEnter(load, m) ==
+  LET s == SetModule(load.s, m, [status |-> "evaluating", dfsAncestorIndex |-> load.index, pendingAsync |-> 0])
+      frame == [m |-> m, index |-> load.index, rest |-> EvaluationList(s, m, ModuleAt(s, m).phases, <<>>, {})]
+  IN [s |-> s, frames |-> <<frame>> \o load.frames, stack |-> Append(load.stack, m), index |-> load.index + 1]
+LoadEnd(load, r) ==
+  IF IsExiting(r.s) THEN ProgramEnd(r) ELSE
+  LET s == IF IsAbrupt(r) THEN SetStatuses(r.s, "evaluating", [status |-> "evaluated", error |-> r.c.value]) ELSE r.s
+  IN ProgramEnd(ProgramFinish(ModuleEvaluate(s, load.frames[Len(load.frames)].m)))
+LoadStep(load) ==
+  LET frame == Head(load.frames) IN
+  IF frame.rest # <<>> THEN
+    LET required == ModuleAt(load.s, Head(frame.rest)) IN
+    IF required.kind = "source" /\ required.status \notin {"evaluating", "evaluated"} THEN LoadEnter(load, Head(frame.rest))
+    ELSE LET r == EvaluateRequests(load.s, frame.m, <<Head(frame.rest)>>, load.stack, load.index) IN
+         IF IsAbrupt(r) THEN LoadEnd(load, r)
+         ELSE [load EXCEPT !.s = r.s, !.frames = <<[frame EXCEPT !.rest = Tail(@)]>> \o Tail(@)]
+  ELSE
+    LET r == ExecuteModule(load.s, frame.m)
+        popped == IF IsAbrupt(r) \/ ModuleAt(r.s, frame.m).dfsAncestorIndex # frame.index THEN [s |-> r.s, stack |-> load.stack]
+                  ELSE PopComponent(r.s, load.stack, frame.m, TRUE)
+    IN IF IsAbrupt(r) \/ Len(load.frames) = 1 THEN LoadEnd(load, [r EXCEPT !.s = popped.s])
+       ELSE [load EXCEPT !.s = popped.s, !.frames = Tail(@), !.stack = popped.stack]
+LoadIsPaused(s) ==
+  /\ s.time.taken # <<>>
+  /\ \A i \in DOMAIN s.time.taken : ~s.time.taken[i].isBlind
+  /\ s.jobs = <<>> /\ s.tasks = <<>> /\ s.callers = Null /\ Len(s.realms) = 1 /\ s.waiters = <<>> /\ s.disposables = <<>>
+  /\ \A k \in DOMAIN s.required : s.required[k].loaded
+  /\ ~IsAbrupt(UnhandledRejection(s))
+RECURSIVE LoadFrom(_)
+LoadFrom(load) == IF "frames" \notin DOMAIN load \/ LoadIsPaused(load.s) THEN load ELSE LoadFrom(LoadStep(load))
+${getClockForks("Load", "LoadFrom([call EXCEPT !.s = t])", CLOCK_RUN_END)}
+RECURSIVE LoadMerge(_, _)
+LoadMerge(found, runs) ==
+  IF runs = <<>> THEN found ELSE
+  LET r == Head(runs)
+      isPaused == "frames" \in DOMAIN r
+      end == IF isPaused \/ ~(IsAbrupt(r) \/ IsExiting(r.s)) THEN [r EXCEPT !.s = ClockStepEnd(${STEP_END})] ELSE r
+      id == TLCFP(end)
+      merged == IF id \in found.ids THEN found
+                ELSE [ids |-> found.ids \cup {id}, paused |-> IF isPaused THEN Append(found.paused, end) ELSE found.paused,
+                      ended |-> IF isPaused THEN found.ended ELSE Append(found.ended, end)]
+  IN LoadMerge(merged, Tail(runs))
+RECURSIVE LoadExplore(_, _)
+LoadExplore(loads, found) ==
+  IF loads # <<>> THEN LoadExplore(Tail(loads), LoadMerge(found, LoadForks(Head(loads), Head(loads).s)))
+  ELSE IF found.paused = <<>> THEN found.ended
+  ELSE IF Len(found.paused) > ${2 ** MOST_CLOCK_FORKS} THEN ClockForksStop
+  ELSE LoadExplore(found.paused, [found EXCEPT !.paused = <<>>])
+ModelLoads(s) ==
+  LET setup == ProgramSetup(s)
+      loaded == LoadModuleNode(setup.s, ModuleNode(HostEntryFile))
+      loading == LoadRequestedModules(loaded.s, Val(loaded))
+      link == ModuleLink(loading.s, Val(loaded))
+      entered == LoadEnter([s |-> link.s, frames |-> <<>>, stack |-> <<>>, index |-> 0], Val(loaded))
+      ended == LoadExplore(<<entered>>, [ids |-> {}, paused |-> <<>>, ended |-> <<>>])
+  IN IF IsAbrupt(setup) \/ IsAbrupt(loaded) \/ Slots(loading.s, Val(loading)).state = "rejected" \/ IsAbrupt(link) \/ IsAsyncGraph(link.s, <<Val(loaded)>>, {})
+     THEN {Completed(r).s : r \in ClockRuns(<<>>, s)}
+     ELSE {Completed(ended[i]).s : i \in DOMAIN ended}`;

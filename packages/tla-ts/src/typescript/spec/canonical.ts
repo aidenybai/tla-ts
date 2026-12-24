@@ -5,7 +5,7 @@ import { INSPECTED_TEXT } from "./inspected";
 const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
 
 export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
-EXTENDS ESRuntime
+EXTENDS ESRuntime, TLCExt
 CodeArgs == <<>>
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments
 \* beyond its r.environments, as negative numbers, or where r.clocks the reads of the host's clock
