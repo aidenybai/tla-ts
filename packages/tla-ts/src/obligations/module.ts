@@ -18,6 +18,7 @@ import {
 import type { Proof, Usable } from "./proof";
 import {
   bumpBy,
+  isIdentitySubstitution,
   shift,
   shiftExpr,
   substituteDefn,
@@ -394,18 +395,25 @@ const substituteUsable = (substitution: Substitution, usable: Usable): Usable =>
   }),
 });
 
-const substituteUnit = (substitution: Substitution, unit: ModuleUnit): ModuleUnit => {
+export const substituteUnit = (substitution: Substitution, unit: ModuleUnit): ModuleUnit => {
+  if (isIdentitySubstitution(substitution)) return unit;
   switch (unit.kind) {
     case "Constants":
     case "Recursives":
     case "Variables":
       return unit;
-    case "Definition":
-      return { ...unit, definition: substituteDefn(substitution, unit.definition) };
-    case "Axiom":
-      return { ...unit, expression: substituteExpr(substitution, unit.expression) };
-    case "Theorem":
-      return { ...unit, sequent: substituteSequent(substitution, unit.sequent) };
+    case "Definition": {
+      const definition = substituteDefn(substitution, unit.definition);
+      return definition === unit.definition ? unit : { ...unit, definition };
+    }
+    case "Axiom": {
+      const expression = substituteExpr(substitution, unit.expression);
+      return expression === unit.expression ? unit : { ...unit, expression };
+    }
+    case "Theorem": {
+      const sequent = substituteSequent(substitution, unit.sequent);
+      return sequent === unit.sequent ? unit : { ...unit, sequent };
+    }
     case "Submod": {
       const body = unit.module.body.slice();
       substituteUnitsInPlace(substitution, body);
@@ -432,6 +440,7 @@ export const substituteUnitsInPlace = (
   units: ModuleUnit[],
   start = 0,
 ) => {
+  if (isIdentitySubstitution(substitution)) return;
   let current = substitution;
   for (let index = start; index < units.length; index++) {
     const unit = units[index];

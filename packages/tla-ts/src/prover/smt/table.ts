@@ -151,30 +151,74 @@ export interface Axiom {
   rank: number;
 }
 
-const serializeArgs = (args: AxiomArgument[]): string =>
-  JSON.stringify(args, (_key, value: unknown) => (typeof value === "bigint" ? `${value}n` : value));
+const EMPTY_BOUND_NAMES: readonly string[] = [];
+
+const serializeArg = (arg: AxiomArgument): string => {
+  if (typeof arg === "number") return String(arg);
+  if (typeof arg === "bigint") return `"${arg}n"`;
+  if (typeof arg === "string") return JSON.stringify(arg);
+  return JSON.stringify(arg, (_key, value: unknown) =>
+    typeof value === "bigint" ? `${value}n` : value,
+  );
+};
+
+const serializeArgs = (args: AxiomArgument[]): string => {
+  const len = args.length;
+  if (len === 1) return `[${serializeArg(args[0])}]`;
+  if (len === 2) return `[${serializeArg(args[0])},${serializeArg(args[1])}]`;
+  return JSON.stringify(args, (_key, value: unknown) =>
+    typeof value === "bigint" ? `${value}n` : value,
+  );
+};
+
+const formatAxiomLabel = (name: string, args: AxiomArgument[]): string => {
+  const len = args.length;
+  if (len === 0) return formatLabel(name);
+  if (len === 1 && !Array.isArray(args[0])) return formatLabel(`${name} ${args[0]}`);
+  if (len === 2 && !Array.isArray(args[0]) && !Array.isArray(args[1])) {
+    return formatLabel(`${name} ${args[0]} ${args[1]}`);
+  }
+  return formatLabel([name, ...args.flat()].join(" "));
+};
 
 export const axiom = (
   name: string,
   args: AxiomArgument[],
   formula: string | undefined,
   label?: string,
+  preResolve = args.length === 0,
 ): Axiom => {
   const entry: Axiom = {
     name,
     args,
-    label: formatLabel(label ?? (args.length === 0 ? name : [name, ...args.flat()].join(" "))),
+    label: label !== undefined ? formatLabel(label) : formatAxiomLabel(name, args),
     formula,
     key: args.length === 0 ? `${name} []` : `${name} ${serializeArgs(args)}`,
     rank: AXIOM_RANKS.get(name) ?? MISSING_AXIOM_RANK,
   };
-  if (args.length === 0 && formula !== undefined && !formula.includes("(let")) {
+  if (preResolve && formula !== undefined && !formula.includes("(let")) {
     const pre = preResolveStaticFormula(formula);
     entry.resolvedFormula = pre.resolved;
     entry.boundNames = pre.boundNames;
   }
   return entry;
 };
+
+export const groundAxiom = (
+  name: string,
+  args: AxiomArgument[],
+  formula: string,
+  label?: string,
+): Axiom => ({
+  name,
+  args,
+  label: label !== undefined ? formatLabel(label) : formatAxiomLabel(name, args),
+  formula,
+  resolvedFormula: formula,
+  boundNames: EMPTY_BOUND_NAMES,
+  key: args.length === 0 ? `${name} []` : `${name} ${serializeArgs(args)}`,
+  rank: AXIOM_RANKS.get(name) ?? MISSING_AXIOM_RANK,
+});
 
 export const getAxiomKey = (entry: Axiom) => entry.key;
 

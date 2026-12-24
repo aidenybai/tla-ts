@@ -168,6 +168,10 @@ export interface ProofFingerprint {
   legacyResults: "all" | "failures" | "none";
 }
 
+const HYP_STRS: string[] = Array.from({ length: 513 }, (_, i) => `$HYP(${i})`);
+const PRM_STRS: string[] = Array.from({ length: 129 }, (_, i) => `$PRM(${i})`);
+const NUM_STRS: string[] = Array.from({ length: 513 }, (_, i) => String(i));
+
 const fpStack: number[] = [];
 
 const computeFingerprint = (
@@ -180,25 +184,21 @@ const computeFingerprint = (
   const isEnabledAlone = hasFrontends && purpose.size === 1 && purpose.has("expandenabled");
   let legacyResults: ProofFingerprint["legacyResults"] = "all";
   const stack = fpStack;
-  const stackBase = stack.length;
+  stack.length = 0;
   let nextHyp = 1;
   let nextVariable = 1;
   const getEntry = (index: number) => {
     const pos = stack.length - index;
-    if (pos < stackBase || pos >= stack.length) throw new TlapmBugError();
+    if (pos < 0 || pos >= stack.length) throw new TlapmBugError();
     return stack[pos];
-  };
-  const pop = () => {
-    if (stack.length <= stackBase) throw new TlapmBugError();
-    return stack.pop()!;
-  };
-  const pushVariables = (count: number) => {
-    for (let index = 0; index < count; index++) stack.push(IDENT_VAR);
   };
   const popVariables = (count: number) => {
     const entries: number[] = [];
     entries.length = count;
-    for (let index = count - 1; index >= 0; index--) entries[index] = pop();
+    const base = stack.length - count;
+    if (base < 0) throw new TlapmBugError();
+    for (let index = 0; index < count; index++) entries[index] = stack[base + index];
+    stack.length = base;
     return entries;
   };
   const getVariableNumber = (entry: number) => {
@@ -207,13 +207,16 @@ const computeFingerprint = (
     throw new TlapmBugError();
   };
   const printList = (items: Expr[], operator?: Expr) => {
+    const len = items.length;
     // tlapm prints a singleton pragma like an empty list.
-    if (items.length === 0) {
+    if (len === 0) {
       legacyResults = "none";
       return "";
     }
+    if (len === 1) return printExpr(items[0], operator);
+    if (len === 2) return `${printExpr(items[0], operator)},${printExpr(items[1])}`;
     let result = printExpr(items[0], operator);
-    for (let index = 1; index < items.length; index++) {
+    for (let index = 1; index < len; index++) {
       result += `,${printExpr(items[index])}`;
     }
     return result;
@@ -225,13 +228,13 @@ const computeFingerprint = (
     expression: Extract<Expr, { kind: "Quant" | "Fcn" | "SetOf" }>,
   ) => {
     const bounds = expression.bounds;
-    let result =
-      !isComment && (expression.kind === "Fcn" || bounds.length > 1) ? `${bounds.length};` : "";
-    for (let index = 0; index < bounds.length; index++) {
+    const len = bounds.length;
+    let result = !isComment && (expression.kind === "Fcn" || len > 1) ? `${len};` : "";
+    for (let index = 0; index < len; index++) {
       const domain = bounds[index].domain;
       if (isComment && domain.kind !== "Domain") continue;
       // OCaml evaluates the tail of Stack.popn first. tlapm reverses the result except in Quant.
-      const position = isComment && expression.kind !== "Quant" ? bounds.length - index - 1 : index;
+      const position = isComment && expression.kind !== "Quant" ? len - index - 1 : index;
       const number = getVariableNumber(entries[position]);
       const value = domain.kind === "Domain" ? printExpr(domain.expression) : domain.kind;
       result += `${number}:${value},`;
@@ -239,16 +242,23 @@ const computeFingerprint = (
     return result;
   };
 
-  const printBound = (count: number, body: Expr) => {
-    pushVariables(count);
-    const text = printExpr(body);
-    return { text, entries: popVariables(count) };
+  const printSingleBound = (
+    entry: number,
+    expression: Extract<Expr, { kind: "Quant" | "Fcn" | "SetOf" }>,
+  ) => {
+    const domain = expression.bounds[0].domain;
+    const head = !isComment && expression.kind === "Fcn" ? "1;" : "";
+    if (isComment && domain.kind !== "Domain") return head;
+    const number = getVariableNumber(entry);
+    const value = domain.kind === "Domain" ? printExpr(domain.expression) : domain.kind;
+    return `${head}${number}:${value},`;
   };
 
   const printNumbers = (entries: number[]) => {
-    let result = !isComment && entries.length > 1 ? `${entries.length};` : "";
-    for (let index = 0; index < entries.length; index++) {
-      result += `${getVariableNumber(entries[isComment ? entries.length - index - 1 : index])}.`;
+    const len = entries.length;
+    let result = !isComment && len > 1 ? `${len};` : "";
+    for (let index = 0; index < len; index++) {
+      result += `${getVariableNumber(entries[isComment ? len - index - 1 : index])}.`;
     }
     return result;
   };
@@ -257,11 +267,12 @@ const computeFingerprint = (
     switch (expression.kind) {
       case "Ix": {
         const pos = stack.length - expression.index;
-        if (pos < stackBase || pos >= stack.length) throw new TlapmBugError();
+        if (pos < 0 || pos >= stack.length) throw new TlapmBugError();
         const ident = stack[pos];
         if (ident > 0) {
           stack[pos] = ident & ~1;
-          return `$HYP(${ident >>> 1})`;
+          const idx = ident >>> 1;
+          return idx < HYP_STRS.length ? HYP_STRS[idx] : `$HYP(${idx})`;
         }
         if (ident >= -8) {
           const index = nextHyp++;
@@ -272,11 +283,14 @@ const computeFingerprint = (
           stack[pos] = (index << 1) | enabledBit;
           return `$${HYP_LABELS[-ident]}(${index})`;
         }
-        if (ident <= -16) return `$PRM(${-ident - 15})`;
+        if (ident <= -16) {
+          const idx = -ident - 15;
+          return idx < PRM_STRS.length ? PRM_STRS[idx] : `$PRM(${idx})`;
+        }
         if (ident === IDENT_VAR) {
           const index = nextVariable++;
           stack[pos] = -(index + 15);
-          return `$PRM(${index})`;
+          return index < PRM_STRS.length ? PRM_STRS[index] : `$PRM(${index})`;
         }
         if (ident === IDENT_PRAGMA) return "";
         return `$V(${expression.index}SHOULD_NOT_APPEAR)`;
@@ -286,8 +300,16 @@ const computeFingerprint = (
       case "Internal":
         return BUILTIN_LABELS[expression.builtin];
       case "Lambda": {
-        const bound = printBound(expression.params.length, expression.body);
-        return `$Lam(${printNumbers(bound.entries)}${bound.text})`;
+        const pLen = expression.params.length;
+        if (pLen === 1) {
+          stack.push(IDENT_VAR);
+          const text = printExpr(expression.body);
+          const e0 = stack.pop()!;
+          return `$Lam(${getVariableNumber(e0)}.${text})`;
+        }
+        for (let i = 0; i < pLen; i++) stack.push(IDENT_VAR);
+        const text = printExpr(expression.body);
+        return `$Lam(${printNumbers(popVariables(pLen))}${text})`;
       }
       case "Sequent":
         if (isComment) {
@@ -333,31 +355,66 @@ const computeFingerprint = (
         return `$Let(${printNumbers(entries)};${definitionsText}${body})`;
       }
       case "Quant": {
-        const bound = printBound(expression.bounds.length, expression.body);
-        return `$Quant(${QUANTIFIERS[expression.quantifier]};${printBounds(bound.entries, expression)}.${bound.text})`;
+        const bLen = expression.bounds.length;
+        if (bLen === 1) {
+          stack.push(IDENT_VAR);
+          const text = printExpr(expression.body);
+          const e0 = stack.pop()!;
+          return `$Quant(${QUANTIFIERS[expression.quantifier]};${printSingleBound(e0, expression)}.${text})`;
+        }
+        for (let i = 0; i < bLen; i++) stack.push(IDENT_VAR);
+        const text = printExpr(expression.body);
+        return `$Quant(${QUANTIFIERS[expression.quantifier]};${printBounds(popVariables(bLen), expression)}.${text})`;
       }
       case "Tquant": {
-        const bound = printBound(expression.names.length, expression.body);
-        return `$Tquant(${QUANTIFIERS[expression.quantifier]}${printNumbers(bound.entries)}${bound.text})`;
+        const nLen = expression.names.length;
+        if (nLen === 1) {
+          stack.push(IDENT_VAR);
+          const text = printExpr(expression.body);
+          const e0 = stack.pop()!;
+          return `$Tquant(${QUANTIFIERS[expression.quantifier]}${getVariableNumber(e0)}.${text})`;
+        }
+        for (let i = 0; i < nLen; i++) stack.push(IDENT_VAR);
+        const text = printExpr(expression.body);
+        return `$Tquant(${QUANTIFIERS[expression.quantifier]}${printNumbers(popVariables(nLen))}${text})`;
       }
       case "Choose": {
-        const bound = printBound(1, expression.body);
-        const number = getVariableNumber(bound.entries[0]);
+        stack.push(IDENT_VAR);
+        const text = printExpr(expression.body);
+        const number = getVariableNumber(stack.pop()!);
         return expression.domain
-          ? `$Bch(${number}:${printExpr(expression.domain)};${bound.text})`
-          : `$Ch(${number}:${bound.text})`;
+          ? `$Bch(${number}:${printExpr(expression.domain)};${text})`
+          : `$Ch(${number}:${text})`;
       }
       case "SetSt": {
-        const bound = printBound(1, expression.body);
-        return `$SSt(${getVariableNumber(bound.entries[0])}:${printExpr(expression.domain)};${bound.text})`;
+        stack.push(IDENT_VAR);
+        const text = printExpr(expression.body);
+        const number = getVariableNumber(stack.pop()!);
+        return `$SSt(${number}:${printExpr(expression.domain)};${text})`;
       }
       case "SetOf": {
-        const bound = printBound(expression.bounds.length, expression.element);
-        return `$Sof(${printBounds(bound.entries, expression)}.${bound.text})`;
+        const bLen = expression.bounds.length;
+        if (bLen === 1) {
+          stack.push(IDENT_VAR);
+          const text = printExpr(expression.element);
+          const e0 = stack.pop()!;
+          return `$Sof(${printSingleBound(e0, expression)}.${text})`;
+        }
+        for (let i = 0; i < bLen; i++) stack.push(IDENT_VAR);
+        const text = printExpr(expression.element);
+        return `$Sof(${printBounds(popVariables(bLen), expression)}.${text})`;
       }
       case "Fcn": {
-        const bound = printBound(expression.bounds.length, expression.body);
-        return `$Fcn(${printBounds(bound.entries, expression)}.${bound.text})`;
+        const bLen = expression.bounds.length;
+        if (bLen === 1) {
+          stack.push(IDENT_VAR);
+          const text = printExpr(expression.body);
+          const e0 = stack.pop()!;
+          return `$Fcn(${printSingleBound(e0, expression)}.${text})`;
+        }
+        for (let i = 0; i < bLen; i++) stack.push(IDENT_VAR);
+        const text = printExpr(expression.body);
+        return `$Fcn(${printBounds(popVariables(bLen), expression)}.${text})`;
       }
       case "SetEnum":
         return `$Set(${printList(expression.elements)})`;
@@ -426,18 +483,25 @@ const computeFingerprint = (
   // Deviation from tlapm: Only a standalone TRUE pragma can be erased without changing a claim.
   const printAssertion = (context: Sequent["context"], index: number, expression: Expr) => {
     if (isComment) return printExpr(expression);
-    const cited = getCitedDefinition(context, index, expression);
-    if (cited?.definition.kind !== "Bpragma") return printExpr(expression);
-    const body = cited.definition.body;
-    const value =
-      expression.kind !== "Apply"
-        ? body
-        : body.kind === "Lambda" &&
-            expression.args.length === body.params.length &&
-            expression.args.every(isMethodArgument)
-          ? body.body
-          : undefined;
-    return value?.kind === "Internal" && value.builtin === "TRUE" ? "" : printExpr(expression);
+    if (
+      expression.kind === "Ix" ||
+      (expression.kind === "Apply" && expression.operator.kind === "Ix")
+    ) {
+      const cited = getCitedDefinition(context, index, expression);
+      if (cited?.definition.kind === "Bpragma") {
+        const body = cited.definition.body;
+        const value =
+          expression.kind !== "Apply"
+            ? body
+            : body.kind === "Lambda" &&
+                expression.args.length === body.params.length &&
+                expression.args.every(isMethodArgument)
+              ? body.body
+              : undefined;
+        if (value?.kind === "Internal" && value.builtin === "TRUE") return "";
+      }
+    }
+    return printExpr(expression);
   };
 
   const printSequent = (inner: Sequent): string => {
@@ -481,7 +545,7 @@ const computeFingerprint = (
       return scopes[limit];
     };
     for (let index = count - 1; index >= 0; index--) {
-      const entry = pop();
+      const entry = stack.pop()!;
       const hyp = context[index];
       switch (hyp.kind) {
         case "Fresh": {
@@ -490,7 +554,8 @@ const computeFingerprint = (
             break;
           }
           if (hyp.domainVisibility === "Hidden") break;
-          const number = entry > 0 ? String(entry >>> 1) : "_";
+          const idx = entry >>> 1;
+          const number = entry > 0 ? (idx < NUM_STRS.length ? NUM_STRS[idx] : String(idx)) : "_";
           parts.push(`$Dom(${number};${printExpr(hyp.domain)})`);
           break;
         }
@@ -524,7 +589,7 @@ const computeFingerprint = (
           const fact = printAssertion(context, index, hyp.expression);
           if (fact === "" && goal !== BUILTIN_LABELS.TRUE && legacyResults === "all")
             legacyResults = "failures";
-          parts.push(`$Fact(${fact},${hyp.time.toLowerCase()})`);
+          parts.push(hyp.time === "Always" ? `$Fact(${fact},always)` : `$Fact(${fact},now)`);
           break;
         }
       }
@@ -532,12 +597,8 @@ const computeFingerprint = (
     return parts.join("");
   };
 
-  try {
-    const key = getMd5(prefix + printSequent(sequent));
-    return { key, legacyResults };
-  } finally {
-    stack.length = stackBase;
-  }
+  const key = getMd5(prefix + printSequent(sequent));
+  return { key, legacyResults };
 };
 
 // tlapm prints its original fingerprint in the Isabelle lemma comment.

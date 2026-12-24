@@ -30,32 +30,38 @@ const getHexCode = (character: string) => character.charCodeAt(0).toString(16);
 // Deviation from tlapm: it leaves the characters it has no word for, such as an apostrophe.
 const spell = (character: string) => SPELLED[character] ?? `u${getHexCode(character)}_`;
 
-const isAsciiWordOrTildeComma = (c: number) =>
-  (c >= 65 && c <= 90) ||
-  (c >= 97 && c <= 122) ||
-  (c >= 48 && c <= 57) ||
-  c === 95 ||
-  c === 126 ||
-  c === 44;
+// 0 = special, 1 = safe ASCII word/~/,, 2 = underscore '_'
+const ASCII_CLASS = new Uint8Array(128);
+for (let c = 65; c <= 90; c++) ASCII_CLASS[c] = 1;
+for (let c = 97; c <= 122; c++) ASCII_CLASS[c] = 1;
+for (let c = 48; c <= 57; c++) ASCII_CLASS[c] = 1;
+ASCII_CLASS[126] = 1; // '~'
+ASCII_CLASS[44] = 1; // ','
+ASCII_CLASS[95] = 2; // '_'
 
 export const formatName = (name: string) => {
   const len = name.length;
-  let hasSpecial = false;
   let hasUnderscore = false;
   for (let i = 0; i < len; i++) {
     const c = name.charCodeAt(i);
-    if (c === 95) {
+    const cls = c < 128 ? ASCII_CLASS[c] : 0;
+    if (cls === 1) continue;
+    if (cls === 2) {
       hasUnderscore = true;
-    } else if (!isAsciiWordOrTildeComma(c)) {
-      hasSpecial = true;
-      break;
+      continue;
     }
+    return `smt__${name.replace(/[^\w~,]/g, spell).replaceAll("_", "__")}`;
   }
-  if (!hasSpecial) {
-    if (!hasUnderscore) return `smt__${name}`;
-    return `smt__${name.replaceAll("_", "__")}`;
+  if (!hasUnderscore) return `smt__${name}`;
+  let out = "smt__";
+  let last = 0;
+  let pos = name.indexOf("_");
+  while (pos !== -1) {
+    out += `${name.slice(last, pos)}__`;
+    last = pos + 1;
+    pos = name.indexOf("_", last);
   }
-  return `smt__${name.replace(/[^\w~,]/g, spell).replaceAll("_", "__")}`;
+  return out + name.slice(last);
 };
 
 // Deviation from tlapm: a "|" in a string ends the label early, and the script runs what follows.
@@ -94,7 +100,7 @@ const hasPossibleSpelled = (text: string): boolean => {
   return false;
 };
 
-const KNOWN_TLA_NAMES = new Map<string, string>();
+export const KNOWN_TLA_NAMES = new Map<string, string>();
 
 export const getTlaName = (symbol: string) => {
   const known = KNOWN_TLA_NAMES.get(symbol);
@@ -162,6 +168,29 @@ export const HEAD = registerKnownTla("Head");
 export const TAIL = registerKnownTla("Tail");
 export const SUB_SEQ = registerKnownTla("SubSeq");
 export const TUPLE_0 = registerKnownTla("Tuple_0");
+export const TUPLE_SYMS = Array.from({ length: 17 }, (_, n) =>
+  n === 0 ? TUPLE_0 : registerKnownTla(`Tuple_${n}`),
+);
+export const SET_ENUM_SYMS = Array.from({ length: 17 }, (_, n) => registerKnownTla(`SetEnum_${n}`));
+export const PRODUCT_SYMS = Array.from({ length: 17 }, (_, n) => registerKnownTla(`Product_${n}`));
+export const STRLIT_PREFIX = `${TLA_PREFIX}StrLit__`;
+export const isPlainStrLitSymbol = (sym: string): boolean => {
+  const len = sym.length;
+  if (len <= STRLIT_PREFIX.length || !sym.startsWith(STRLIT_PREFIX)) return false;
+  for (let i = STRLIT_PREFIX.length; i < len; i++) {
+    const c = sym.charCodeAt(i);
+    if (c >= 128 || ASCII_CLASS[c] !== 1) return false;
+  }
+  return true;
+};
+export const tlaStrLit = (value: string): string => {
+  const len = value.length;
+  for (let i = 0; i < len; i++) {
+    const c = value.charCodeAt(i);
+    if (c >= 128 || ASCII_CLASS[c] !== 1) return tla(`StrLit_${value}`);
+  }
+  return STRLIT_PREFIX + value;
+};
 for (const extra of [
   "IntTimes",
   "IntExp",

@@ -1,4 +1,12 @@
-import { formatName, getTlaName, NATIVE_OPERATORS, replaceTokens, TLA_PREFIX } from "./format";
+import {
+  formatName,
+  getTlaName,
+  isPlainStrLitSymbol,
+  KNOWN_TLA_NAMES,
+  NATIVE_OPERATORS,
+  replaceTokens,
+  TLA_PREFIX,
+} from "./format";
 
 interface LetScope {
   depth: number;
@@ -53,7 +61,19 @@ export const createContext = () => {
       else salts.set(identifier.base, previous);
     };
   };
-  return { names, salts, adjoin, enter };
+  const adjoinPermanent = (raw: string): Identifier => {
+    const base = formatName(raw);
+    let salt = (salts.get(base) ?? -1) + 1;
+    let name = salt === 0 ? base : `${base}_${salt}`;
+    while (names.has(name)) {
+      salt++;
+      name = `${base}_${salt}`;
+    }
+    salts.set(base, salt);
+    names.add(name);
+    return { base, salt, name };
+  };
+  return { names, salts, adjoin, adjoinPermanent, enter };
 };
 
 const isWhitespaceCode = (code: number) =>
@@ -155,10 +175,15 @@ export const createPrinter = (declared: Map<string, Identifier>): SmtPrinter => 
   let hasNonTlaSmtPrint = false;
   let hasCustomTlaPrint = false;
   const TLA_TINT_PREFIX = `${TLA_PREFIX}TInt`;
+  const noLetRenames = new Map<string, string[]>();
 
   const resolveNoLet = (line: string): string => {
     const len = line.length;
-    const renames = new Map<string, string[]>();
+    const renames = noLetRenames;
+    if (renames.size > 0) renames.clear();
+    const canHitPrinted =
+      hasNonSmtPrint || hasNonTlaSmtPrint || hasCustomTlaPrint || line.includes(TLA_TINT_PREFIX);
+    let hasSmtRename = false;
     scopeDepths.length = 0;
     scopeExitStarts.length = 0;
     exitNames.length = 0;
@@ -175,6 +200,7 @@ export const createPrinter = (declared: Map<string, Identifier>): SmtPrinter => 
     const bindRaw = (varStart: number, varEnd: number) => {
       const raw = line.slice(varStart, varEnd);
       const rawLen = varEnd - varStart;
+      if (!hasSmtRename && rawLen >= 5 && raw.startsWith("smt__")) hasSmtRename = true;
       let base: string;
       if (rawLen === 1) {
         const ch = raw.charCodeAt(0);
@@ -322,15 +348,23 @@ export const createPrinter = (declared: Map<string, Identifier>): SmtPrinter => 
         i++;
       }
       const bucket = c < 127 ? c : 127;
-      const hasRename = renameFirstChar[bucket] > 0;
+      const isSmtPrefixed =
+        c === 115 &&
+        i - start >= 5 &&
+        line.charCodeAt(start + 1) === 109 &&
+        line.charCodeAt(start + 2) === 116 &&
+        line.charCodeAt(start + 3) === 95 &&
+        line.charCodeAt(start + 4) === 95;
+      const hasRename = renameFirstChar[bucket] > 0 && (hasSmtRename || !isSmtPrefixed);
       const maybePrinted =
+        canHitPrinted &&
         printedFirstChar[bucket] > 0 &&
         (hasNonSmtPrint ||
           hasNonTlaSmtPrint ||
           (hasCustomTlaPrint
-            ? i - start > 12 && c === 115 && line.startsWith(TLA_PREFIX, start)
-            : i - start > 16 &&
-              c === 115 &&
+            ? isSmtPrefixed && i - start > 12 && line.startsWith(TLA_PREFIX, start)
+            : isSmtPrefixed &&
+              i - start > 16 &&
               line.charCodeAt(start + 12) === 84 &&
               line.charCodeAt(start + 13) === 73 &&
               line.startsWith(TLA_TINT_PREFIX, start)));
@@ -366,12 +400,22 @@ export const createPrinter = (declared: Map<string, Identifier>): SmtPrinter => 
   };
 
   const resolve = (line: string) => {
-    if (line.startsWith("(declare-fun ")) {
+    if (line.charCodeAt(1) === 100 && line.startsWith("(declare-fun ")) {
       let end = 13;
       const len = line.length;
       while (end < len && !isWhitespaceCode(line.charCodeAt(end))) end++;
       if (end > 13) {
         const declaration = line.slice(13, end);
+        if (
+          declaration.charCodeAt(5) === 84 &&
+          (KNOWN_TLA_NAMES.has(declaration) || isPlainStrLitSymbol(declaration)) &&
+          !names.has(declaration) &&
+          !salts.has(declaration)
+        ) {
+          salts.set(declaration, 0);
+          names.add(declaration);
+          return line;
+        }
         const name = declaration.charCodeAt(5) === 84 ? getTlaName(declaration) : undefined;
         const identifier =
           name === undefined ? declared.get(declaration) : context.adjoin(`TLA__${name}`);
@@ -393,12 +437,16 @@ export const createPrinter = (declared: Map<string, Identifier>): SmtPrinter => 
         return `(declare-fun ${identifier.name}${line.slice(end)}`;
       }
     }
-    const hasLet = line.includes("(let");
-    if (!hasLet) {
+    if (!line.includes("(let")) {
       if (!line.includes("(forall") && !line.includes("(exists")) {
         if (!hasNonSmtPrint) {
           if (!hasNonTlaSmtPrint) {
-            return replaceTokens(line, printed, hasCustomTlaPrint ? TLA_PREFIX : TLA_TINT_PREFIX);
+            if (!hasCustomTlaPrint) {
+              return line.includes(TLA_TINT_PREFIX)
+                ? replaceTokens(line, printed, TLA_TINT_PREFIX)
+                : line;
+            }
+            return replaceTokens(line, printed, TLA_PREFIX);
           }
           return replaceTokens(line, printed, "smt__");
         }

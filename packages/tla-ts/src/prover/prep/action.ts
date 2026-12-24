@@ -160,14 +160,26 @@ const COMMUTERS: Partial<Record<Builtin, Rewrite>> = {
 };
 
 const commuteSymbols: Rewrite = (scope, expression) => {
-  if (expression.kind === "Apply" && expression.operator.kind === "Internal") {
-    const commuter = COMMUTERS[expression.operator.builtin];
-    if (commuter) {
-      if (expression.args.length !== 1) throw new TlapmBugError();
-      return commuter(scope, expression.args[0]);
-    }
+  switch (expression.kind) {
+    case "Ix":
+    case "Internal":
+    case "Opaque":
+    case "String":
+    case "Num":
+    case "At":
+      return expression;
+    case "Apply":
+      if (expression.operator.kind === "Internal") {
+        const commuter = COMMUTERS[expression.operator.builtin];
+        if (commuter) {
+          if (expression.args.length !== 1) throw new TlapmBugError();
+          return commuter(scope, expression.args[0]);
+        }
+      }
+      return mapScoped(scope, expression, commuteSymbols, adjoin, "all");
+    default:
+      return mapScoped(scope, expression, commuteSymbols, adjoin, "all");
   }
-  return mapScoped(scope, expression, commuteSymbols, adjoin, "all");
 };
 
 export const LEVEL_PREFIXES: Record<Level, string> = {
@@ -547,7 +559,7 @@ const coalesceOperator = (
   );
 };
 
-const MODAL_BUILTINS: Builtin[] = [
+const MODAL_BUILTINS = new Set<Builtin>([
   "Prime",
   "StrongPrime",
   "BoxTrue",
@@ -557,42 +569,125 @@ const MODAL_BUILTINS: Builtin[] = [
   "ENABLED",
   "Cdot",
   "UNCHANGED",
-];
+]);
 
-const coalesceModal: Rewrite = (scope, expression) => {
-  if (expression.kind !== "Apply") return mapScoped(scope, expression, coalesceModal, adjoin);
-  const operator = expression.operator;
-  const args = expression.args;
-  const arg = args[0];
-  if (isBuiltin(expression, ["Prime", "StrongPrime"]) && args.length === 1 && arg.kind === "Ix") {
-    const hyp = getHyp(scope, arg.index);
-    if (hyp.kind === "Fresh" || hyp.kind === "Flex") {
-      return placeAt({ kind: "Opaque", name: `${hyp.name}#prime` }, expression);
+const coalesceExprList = (scope: Scope | undefined, items: Expr[]): Expr[] => {
+  let out: Expr[] | undefined;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const mapped = coalesceModal(scope, item);
+    if (mapped !== item) {
+      if (out === undefined) out = items.slice();
+      out[i] = mapped;
     }
   }
-  if (isBuiltin(expression, MODAL_BUILTINS)) return coalesce(scope, expression);
+  return out ?? items;
+};
+
+const coalesceModal: Rewrite = (scope, expression) => {
+  switch (expression.kind) {
+    case "Ix":
+    case "Internal":
+    case "Opaque":
+    case "String":
+    case "Num":
+    case "At":
+      return expression;
+    case "Apply":
+      break;
+    case "List": {
+      const items = coalesceExprList(scope, expression.items);
+      return items === expression.items ? expression : { ...expression, items };
+    }
+    case "FcnApp": {
+      const fn = coalesceModal(scope, expression.function);
+      const args = coalesceExprList(scope, expression.args);
+      return fn === expression.function && args === expression.args
+        ? expression
+        : { ...expression, function: fn, args };
+    }
+    case "Dot":
+    case "Parens":
+    case "With": {
+      const inner = coalesceModal(scope, expression.expression);
+      return inner === expression.expression ? expression : { ...expression, expression: inner };
+    }
+    case "SetEnum":
+    case "Tuple": {
+      const elements = coalesceExprList(scope, expression.elements);
+      return elements === expression.elements ? expression : { ...expression, elements };
+    }
+    case "Arrow": {
+      const domain = coalesceModal(scope, expression.domain);
+      const range = coalesceModal(scope, expression.range);
+      return domain === expression.domain && range === expression.range
+        ? expression
+        : { ...expression, domain, range };
+    }
+    case "If": {
+      const condition = coalesceModal(scope, expression.condition);
+      const consequent = coalesceModal(scope, expression.consequent);
+      const alternative = coalesceModal(scope, expression.alternative);
+      return condition === expression.condition &&
+        consequent === expression.consequent &&
+        alternative === expression.alternative
+        ? expression
+        : { ...expression, condition, consequent, alternative };
+    }
+    default:
+      return mapScoped(scope, expression, coalesceModal, adjoin);
+  }
+  const operator = expression.operator;
+  const args = expression.args;
+  if (operator.kind === "Internal") {
+    const builtin = operator.builtin;
+    if (
+      (builtin === "Prime" || builtin === "StrongPrime") &&
+      args.length === 1 &&
+      args[0].kind === "Ix"
+    ) {
+      const hyp = getHyp(scope, args[0].index);
+      if (hyp.kind === "Fresh" || hyp.kind === "Flex") {
+        return placeAt({ kind: "Opaque", name: `${hyp.name}#prime` }, expression);
+      }
+    }
+    if (MODAL_BUILTINS.has(builtin)) return coalesce(scope, expression);
+    const mappedArgs = coalesceExprList(scope, args);
+    return mappedArgs === args ? expression : { ...expression, args: mappedArgs };
+  }
   if (operator.kind !== "Ix") return mapScoped(scope, expression, coalesceModal, adjoin);
   const hypScope = getScopeAt(scope, operator.index - 1);
   const hyp = hypScope?.hyp;
   if (!hyp) throw new TlapmBugError();
-  const applyCoalesced = (applied: Expr) =>
-    placeAt(
-      { kind: "Apply", operator: applied, args: args.map((inner) => coalesceModal(scope, inner)) },
-      expression,
-    );
+  const applyCoalesced = (applied: Expr) => {
+    const mappedArgs: Expr[] = [];
+    mappedArgs.length = args.length;
+    for (let i = 0; i < args.length; i++) mappedArgs[i] = coalesceModal(scope, args[i]);
+    return placeAt({ kind: "Apply", operator: applied, args: mappedArgs }, expression);
+  };
   if (hyp.kind === "Defn" && hyp.definition.kind === "Operator") {
     const substitutive = getSubstitutiveArgs(hypScope.rest, hyp.definition);
-    const isKept = args.every(
-      (inner, position) =>
-        getExprLevel(scope, inner) === 0 || substitutive[args.length - position - 1],
-    );
-    if (isKept) return mapScoped(scope, expression, coalesceModal, adjoin);
+    let isKept = true;
+    const len = args.length;
+    for (let position = 0; position < len; position++) {
+      if (!substitutive[len - position - 1] && getExprLevel(scope, args[position]) !== 0) {
+        isKept = false;
+        break;
+      }
+    }
+    if (isKept) {
+      const mappedArgs = coalesceExprList(scope, args);
+      return mappedArgs === args ? expression : { ...expression, args: mappedArgs };
+    }
     return applyCoalesced(
       coalesceOperator(scope, hyp.definition.name, substitutive, operator, args),
     );
   }
   if (hyp.kind === "Defn" && hyp.definition.kind === "Recursive") return applyCoalesced(operator);
-  if (hyp.kind === "Flex") return mapScoped(scope, expression, coalesceModal, adjoin);
+  if (hyp.kind === "Flex") {
+    const mappedArgs = coalesceExprList(scope, args);
+    return mappedArgs === args ? expression : { ...expression, args: mappedArgs };
+  }
   if (hyp.kind === "Fresh") {
     if (hyp.level === "Constant") return applyCoalesced(operator);
     return applyCoalesced(
@@ -607,14 +702,6 @@ const coalesceModal: Rewrite = (scope, expression) => {
   }
   throw new TlapmBugError();
 };
-
-const FLAG_ALL =
-  LEVEL_FLAG_SUB |
-  LEVEL_FLAG_UNCHANGED |
-  LEVEL_FLAG_COMMUTE |
-  LEVEL_FLAG_BINDER |
-  LEVEL_FLAG_COALESCE |
-  LEVEL_FLAG_LET_OR_SEQ;
 
 const buildLazyScope = (
   hyps: readonly Hyp[],
@@ -775,7 +862,10 @@ export const processObligation = (sequent: Sequent): Sequent => {
       continue;
     }
 
-    const flags = hyp.kind === "Fresh" && hyp.domain !== undefined ? FLAG_ALL : levelScanFlags;
+    if (hyp.kind === "Fresh" && hyp.domain !== undefined) {
+      getExprLevelFlat(keys, origInfos, index, hyp.domain);
+    }
+    const flags = levelScanFlags;
 
     const needsAction = (flags & (LEVEL_FLAG_SUB | LEVEL_FLAG_UNCHANGED)) !== 0;
     const expanded = needsAction ? mapHyp(hyp, expandActionAndUnchanged, "all") : hyp;
