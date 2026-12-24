@@ -1,4 +1,10 @@
-import { combine, createJSONStorage, persist, redux, subscribeWithSelector } from "zustand/middleware";
+import {
+  combine,
+  createJSONStorage,
+  persist,
+  redux,
+  subscribeWithSelector,
+} from "zustand/middleware";
 import { createStore } from "zustand/vanilla";
 import { shallow } from "zustand/vanilla/shallow";
 

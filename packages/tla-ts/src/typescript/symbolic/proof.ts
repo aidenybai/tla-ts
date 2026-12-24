@@ -95,7 +95,6 @@ interface ProgramFunction {
   isBoolean: boolean;
 }
 
-/** A variable that no invariant reads, and a part of the state that may always equal it. */
 interface Link {
   cell: PartCell;
   place: Place;
@@ -242,9 +241,9 @@ const createExplorer = (entry: ts.SourceFile) => {
   const isKnownTrue = (test: JsValue) =>
     test === true ||
     (test instanceof Symbolic &&
-      decisions?.some(
+      (decisions ?? []).some(
         (decision) => decision.key === test.key && decision.isTaken !== test.isNegated,
-      ) === true);
+      ));
 
   const explore = (run: () => Outcome): Path[] => {
     const paths: Path[] = [];
@@ -762,15 +761,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       });
 
     const findLinks = (runs: ReadonlyMap<ProgramFunction, readonly Path[]>) => {
-      const read = [...runs].flatMap(([programFunction, paths]) =>
-        programFunction.isBoolean ? [getInvariantText(paths)] : [],
+      const read = [...runs].flatMap((innerRun) =>
+        innerRun[0].isBoolean ? [getInvariantText(innerRun[1])] : [],
       );
       const isRead = (place: Place) => read.some((text) => mentions(text, place.name));
       const links = new Map<Place, string>();
       for (const place of places) {
         const cell = place.cell;
         if (cell.kind === "joint" || isRead(place)) continue;
-        if (listScalars(place.shape, place.name).every((scalar) => scalar.keys.length > 0)) continue;
+        if (listScalars(place.shape, place.name).every((scalar) => scalar.keys.length > 0))
+          continue;
         const scalar = places
           .filter(isRead)
           .flatMap((other) =>
