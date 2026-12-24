@@ -1,9 +1,31 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { checkNpmFile } from "../scripts/npm-corpus";
 
 const DIRECTORY = join(import.meta.dirname, "npm-packages");
+const CLI = join(import.meta.dirname, "../../tla-ts/dist/cli.js");
+const PROOF_CACHE = mkdtempSync(join(tmpdir(), "npm-proofs-"));
+
+const proveNpmFile = (file: string) =>
+  new Promise<string>((resolve) => {
+    execFile(
+      process.execPath,
+      [CLI, "tlapm", "--cache-dir", PROOF_CACHE, file],
+      { cwd: DIRECTORY },
+      (_error, stdout, stderr) => resolve(`${stdout}${stderr}`),
+    );
+  });
+
+const runInNode = (source: string) =>
+  execFileSync(process.execPath, ["--input-type=module", "--eval", source], {
+    cwd: DIRECTORY,
+    encoding: "utf8",
+  });
+
+afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 
 describe.concurrent("npm packages", () => {
   it.each([
@@ -14,6 +36,7 @@ describe.concurrent("npm packages", () => {
     ["lodash-sets.ts", 150],
     ["zod-parse.ts", 18],
     ["zustand-store.ts", 68],
+    ["zustand-volume.ts", 23],
   ])("checks every state of %s", async (file, states) => {
     const result = await checkNpmFile(DIRECTORY, file);
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
@@ -38,12 +61,7 @@ describe.concurrent("npm packages", () => {
       ...steps.map((step) => `model.${step};`),
       `console.log(model.${invariant}());`,
     ].join("\n");
-    expect(
-      execFileSync(process.execPath, ["--input-type=module", "--eval", replay], {
-        cwd: DIRECTORY,
-        encoding: "utf8",
-      }),
-    ).toBe("true\nfalse\n");
+    expect(runInNode(replay)).toBe("true\nfalse\n");
   });
 
   it("rejects a check that freezes the state it reads, as Immer's applyPatches does", async () => {
@@ -52,15 +70,34 @@ describe.concurrent("npm packages", () => {
       "tla-ts can't check isEmptyPatchHarmless as a function that changes nothing: its call changes the program's state",
     );
     expect(
-      execFileSync(
-        process.execPath,
-        [
-          "--input-type=module",
-          "--eval",
-          'import { applyPatches, enablePatches } from "immer"; enablePatches(); const base = { items: [1] }; applyPatches(base, []); console.log(Object.isFrozen(base.items));',
-        ],
-        { cwd: DIRECTORY, encoding: "utf8" },
+      runInNode(
+        'import { applyPatches, enablePatches } from "immer"; enablePatches(); const base = { items: [1] }; applyPatches(base, []); console.log(Object.isFrozen(base.items));',
       ),
     ).toBe("true\n");
+  });
+
+  it.each([
+    ["date-fns-units.ts", 25],
+    ["immer-stock.ts", 25],
+    ["lodash-clamp.ts", 22],
+    ["zod-order.ts", 19],
+    ["zustand-ledger.ts", 25],
+    ["zustand-volume.ts", 19],
+  ])("proves every obligation of %s", async (file, obligations) => {
+    expect(await proveNpmFile(file)).toContain(`[INFO]: All ${obligations} obligations proved.\n`);
+  });
+
+  it.each([
+    ["date-fns-lost-months.ts", "addMonths(1)", "isEveryMonthKept()"],
+    ["lodash-swapped-range.ts", "moveEnd(-5)", "isEveryMemberPositive(-3)"],
+  ])("leaves the step that breaks %s unproved, as Node does", async (file, step, invariant) => {
+    const transcript = await proveNpmFile(file);
+    expect(transcript).toContain("[ERROR]: 1/16 obligations failed.\n");
+    expect(transcript).toMatch(/<2>1\s+PROVE {2}Inv'/);
+    expect(
+      runInNode(
+        `import * as model from "./${file}"; console.log(model.${invariant}); model.${step}; console.log(model.${invariant});`,
+      ),
+    ).toBe("true\nfalse\n");
   });
 });
