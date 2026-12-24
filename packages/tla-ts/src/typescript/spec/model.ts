@@ -2155,17 +2155,20 @@ const planModel = (
     isImportingOnly &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
-  const lowered =
+  const lowerable =
     (isModule && !isLowerableModule) ||
     isCommonJs ||
     options.isLowerable === false ||
     options.isService === true ||
     isRenamed ||
     isDriven ||
-    today.prevConstBindings.length > 0 ||
-    (isModule && createNativeUnits(file, system).isChangingImport())
+    today.prevConstBindings.length > 0
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
+  const lowered =
+    lowerable !== undefined && isModule && createNativeUnits(file, system).isChangingImport()
+      ? undefined
+      : lowerable;
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
     const condition = getExitCondition(statement);
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
