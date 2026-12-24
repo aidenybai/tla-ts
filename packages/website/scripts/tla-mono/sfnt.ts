@@ -43,7 +43,6 @@ export const readTables = (font: Buffer): Tables =>
     }),
   );
 
-// The WOFF2 encoder computes the checksums and the binary search fields.
 export const writeTables = (tables: Tables) => {
   const entries = [...tables].sort((left, right) => (left[0] < right[0] ? -1 : 1));
   const directory = Buffer.alloc(HEADER_LENGTH + RECORD_LENGTH * entries.length);

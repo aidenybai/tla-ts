@@ -55,8 +55,13 @@ export const skipOtherMarks = (layout: Layout, marks: Coverage, base: Skip): Ski
 const addLookup = (layout: Layout, type: number, skip: Skip, subtables: Word[][]) =>
   layout.lookups.push({ type, flags: skip.flags, filterSet: skip.filterSet, subtables }) - 1;
 
-export const addReplacement = (layout: Layout, from: Coverage, to: Coverage) => {
-  const targets = new Map(from.map((glyph, index) => [glyph, to.length === 1 ? to[0] : to[index]]));
+export const addReplacement = (layout: Layout, replaced: Coverage, replacements: Coverage) => {
+  const targets = new Map(
+    replaced.map((glyph, index) => [
+      glyph,
+      replacements.length === 1 ? replacements[0] : replacements[index],
+    ]),
+  );
   const sources = [...targets.keys()].sort((left, right) => left - right);
   const shifts = new Set(sources.map((glyph) => ((targets.get(glyph) ?? 0) - glyph) & 0xffff));
   return addLookup(layout, SINGLE, SKIP_NOTHING, [

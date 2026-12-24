@@ -42,22 +42,22 @@ export const addParser = (layout: Layout, marks: Marks) => {
   const starts: ContextRule[] = [];
   const rules: ContextRule[] = [];
   const addPath = (
-    from: Coverage | undefined,
+    sources: Coverage | undefined,
     tokens: readonly Coverage[],
-    to: Coverage,
+    targets: Coverage,
     after?: readonly Coverage[],
   ) => {
-    let before = from;
+    let before = sources;
     for (let index = 0; index < tokens.length; index++) {
       const isLast = index === tokens.length - 1;
-      const target = isLast ? to : marks.takeMark();
+      const reached = isLast ? targets : marks.takeMark();
       (before === undefined ? starts : rules).push({
         before,
         input: [tokens[index]],
         after: isLast ? after : undefined,
-        apply: [{ position: 0, lookup: addReplacement(layout, tokens[index], target) }],
+        apply: [{ position: 0, lookup: addReplacement(layout, tokens[index], reached) }],
       });
-      before = target;
+      before = reached;
     }
   };
 
@@ -124,16 +124,20 @@ export const addParser = (layout: Layout, marks: Marks) => {
   );
 
   const lowering = marks.takeMark();
-  const addGuards = (from: Coverage, up: readonly Coverage[], down: readonly Coverage[]) => {
+  const addGuards = (
+    sources: Coverage,
+    increase: readonly Coverage[],
+    decrease: readonly Coverage[],
+  ) => {
     const below = marks.takeMark();
     const within = marks.takeMark();
     const above = marks.takeMark();
-    addPath(from, [less], below);
-    addPath(from, [atMost], within);
-    addPath(from, [[...getSymbol("more"), ...getSymbol("atLeast")]], above);
-    addPath(below, [numbers], marks.raises, up);
-    addPath(within, [numbers], marks.raises.slice(1), up);
-    addPath([...below, ...within, ...above], [numbers], lowering, down);
+    addPath(sources, [less], below);
+    addPath(sources, [atMost], within);
+    addPath(sources, [[...getSymbol("more"), ...getSymbol("atLeast")]], above);
+    addPath(below, [numbers], marks.raises, increase);
+    addPath(within, [numbers], marks.raises.slice(1), increase);
+    addPath([...below, ...within, ...above], [numbers], lowering, decrease);
   };
   const guarded = marks.takeMark();
   const raised = marks.takeMark();

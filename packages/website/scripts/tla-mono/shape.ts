@@ -1,5 +1,5 @@
 import { convert } from "fontverter";
-import { Blob, Buffer as TextBuffer, Face, Font, shape } from "harfbuzzjs";
+import { Blob, Buffer, Face, Font, shape } from "harfbuzzjs";
 import { ASCII } from "./glyphs";
 import { TINTS } from "./font";
 
@@ -8,14 +8,14 @@ export interface TintedText {
   tint: string;
 }
 
-export const createShaper = async (woff2: Buffer) => {
+export const createShaper = async (woff2: globalThis.Buffer) => {
   const face = new Face(new Blob(await convert(woff2, "sfnt")));
   const font = new Font(face);
   const characters = new Map(
     ASCII.map((character) => [font.nominalGlyph(character.charCodeAt(0)), character]),
   );
   return (line: string) => {
-    const buffer = new TextBuffer();
+    const buffer = new Buffer();
     buffer.addText(line);
     buffer.guessSegmentProperties();
     shape(font, buffer);

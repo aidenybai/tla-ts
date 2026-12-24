@@ -19,12 +19,16 @@ export const addEvaluator = (layout: Layout, marks: Marks) => {
   const failed = marks.takeMark();
   const apply = (
     before: Coverage,
-    from: Coverage,
+    replaced: Coverage,
     lookup: number,
     after?: readonly Coverage[],
-  ): ContextRule => ({ before, input: [from], after, apply: [{ position: 0, lookup }] });
-  const replace = (before: Coverage, from: Coverage, to: Coverage, after?: readonly Coverage[]) =>
-    apply(before, from, addReplacement(layout, from, to), after);
+  ): ContextRule => ({ before, input: [replaced], after, apply: [{ position: 0, lookup }] });
+  const replace = (
+    before: Coverage,
+    replaced: Coverage,
+    replacements: Coverage,
+    after?: readonly Coverage[],
+  ) => apply(before, replaced, addReplacement(layout, replaced, replacements), after);
 
   const flipRules = addRules(
     layout,
