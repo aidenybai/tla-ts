@@ -9,7 +9,7 @@ import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
 import { BugDetails, Contributors } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
-import { CopyPrompt } from "@/components/project-links";
+import { ProjectLinks } from "@/components/project-links";
 import { ScrollFade } from "@/components/scroll-fade";
 import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
@@ -55,7 +55,7 @@ const Page = (props: PageProps) => {
               </Docs.Summary>
             </div>
             <div className="flex flex-col items-start gap-4 lg:mb-2">
-              <CopyPrompt text="Read https://tla-ts.com/bugs.md, then help me find, audit or submit a bug." />
+              <ProjectLinks text="Read https://tla-ts.com/bugs.md, then help me find, audit or submit a bug." />
               <Contributors bugs={listings} />
             </div>
           </div>
