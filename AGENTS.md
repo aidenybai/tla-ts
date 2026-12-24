@@ -5,6 +5,7 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 ## tla-ts rules
 
 - Match TLC's semantics. When behavior is unclear, run the spec through TLC and compare.
+- In a script, run TLC with `java -Djava.io.tmpdir=<folder> @<repo>/packages/conformance/.oracles/tlc.args tlc2.TLC`, and delete the folder when the script ends. TLC leaves a directory there on every run. The file sets a 1 GB heap and only the C1 compiler, so add `-Xmx4g -XX:TieredStopAtLevel=4` after it for a model with a million states or more.
 - Match SANY and tlapm the same way. Read the reference source at the commit the port tracks, and compare output byte for byte.
 - Never copy a reference bug. Where the reference gives a wrong answer, crashes or hangs, keep tla-ts correct, add a one-line `// Deviation from <tool>: …` comment and a test, and list the deviation in the PR. Any other difference from the reference is a bug to fix.
 - Never port unsound reference behavior, such as tlapm's equality of sets that checks only the first inclusion.
@@ -29,7 +30,7 @@ Examples: `parse-operators`, `fix-set-equality`, `cleanup-tests`.
 
 ## Worktrees
 
-Leave the conformance suite out of a new worktree. Its 63,000 files take 260 MB of the 360 MB that a full checkout writes, and only the scripts in `packages/conformance` read them.
+Leave the conformance suite out of a new worktree. Its 63,000 files take 260 MB of the 360 MB that a full checkout writes, and only the scripts and tests of `packages/conformance` read them.
 
 ```sh
 git worktree add --no-checkout -b NAME ../tla-ts-NAME origin/main
@@ -37,7 +38,7 @@ git -C ../tla-ts-NAME sparse-checkout set --no-cone '/*' '!/packages/conformance
 git -C ../tla-ts-NAME checkout
 ```
 
-Run `git sparse-checkout disable` in the worktree when you need the suite. After your PR merges, remove your worktree with `git worktree remove`.
+Run `git sparse-checkout disable` in the worktree before you run the suite or that package's tests, which otherwise fail with `ENOENT`. After your PR merges, remove your worktree with `git worktree remove`.
 
 ## Commits and PR titles
 
