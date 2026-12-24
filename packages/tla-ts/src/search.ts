@@ -203,6 +203,8 @@ export interface CliSettings {
   overriddenModules?: ReadonlySet<string>;
   rankedStrings?: readonly string[];
   getWorkerProgram?: () => WorkerProgram;
+  /** Starts the successor workers only once the search has run for as long as its spec took to load. */
+  shouldDeferWorkers?: boolean;
   /** Starts the successor workers of a spec that sets getWorkerProgram. */
   successorWorkers?: SuccessorWorkerLauncher;
   /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */

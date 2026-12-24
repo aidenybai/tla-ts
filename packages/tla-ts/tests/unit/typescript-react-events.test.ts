@@ -234,4 +234,44 @@ describe("checks the React components a file exports as React renders them in No
     ]);
     expect(outcome.verdict).toBeUndefined();
   });
+
+  const CRASH = "TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+
+  it("rejects a render error that React reports after a click's handler awaits", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [
+        { kind: "mount", name: "List" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "settle", event: "click button 1" },
+      ],
+      [["export const empty = () => clear();", ""]],
+    );
+    expect(outcome.node).toEqual([`click button 1 throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([`click button 1 throws: ${CRASH}`]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("rejects a render error that React reports after an action sets a state", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [
+        { kind: "mount", name: "List" },
+        { kind: "call", name: "empty", args: [] },
+        { kind: "settle", event: "empty" },
+      ],
+      [
+        ["await Promise.resolve();", "return;"],
+        [
+          "export const empty = () => clear();",
+          "let calls = 0;\nexport const empty = () => {\n  calls += 1;\n  clear();\n};\nexport const fewCalls = () => calls < 1;",
+        ],
+      ],
+    );
+    expect(outcome.node).toEqual([`empty throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([
+      expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
+    ]);
+    expect(outcome.verdict).toBeUndefined();
+  });
 });

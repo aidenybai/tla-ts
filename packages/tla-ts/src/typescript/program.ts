@@ -1358,6 +1358,55 @@ export const getProject = (path: string, system: ProgramSystem) => {
   return project;
 };
 
+const isAmbientVariable = (statement: ts.Statement, name: string) =>
+  isVariableStatement(statement) &&
+  statement.declarationList.declarations.some(
+    (declaration) => isIdentifier(declaration.name) && declaration.name.text === name,
+  );
+
+const isDeclared = (statement: ts.Statement) =>
+  ts.canHaveModifiers(statement) &&
+  ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) ===
+    true;
+
+const findAmbientVariable = (sourceFile: ts.SourceFile, name: string) =>
+  sourceFile.statements
+    .flatMap((statement): readonly ts.Statement[] =>
+      isModuleDeclaration(statement) && (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0
+        ? statement.body !== undefined && ts.isModuleBlock(statement.body)
+          ? statement.body.statements
+          : []
+        : sourceFile.isDeclarationFile || isDeclared(statement)
+          ? [statement]
+          : [],
+    )
+    .find((statement) => isAmbientVariable(statement, name));
+
+const getProjectFiles = (path: string, system: ProgramSystem) => {
+  const configPath = getProject(path, system)?.options.configFilePath;
+  if (typeof configPath !== "string") return [path];
+  const project = ts.getParsedCommandLineOfConfigFile(
+    configPath,
+    {},
+    { ...system, onUnRecoverableConfigFileDiagnostic: () => undefined },
+  );
+  return project?.fileNames ?? [path];
+};
+
+export const findAmbientDeclaration = (path: string, name: string) => {
+  const system = getHostSystem();
+  for (const fileName of getProjectFiles(path, system)) {
+    const text = system.readFile(fileName);
+    if (text?.includes("declare") !== true || !text.includes(name)) continue;
+    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.ESNext);
+    const declared = findAmbientVariable(sourceFile, name);
+    if (declared === undefined) continue;
+    const line = sourceFile.getLineAndCharacterOfPosition(declared.getStart(sourceFile)).line + 1;
+    return { path: fileName, line };
+  }
+  return undefined;
+};
+
 export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
@@ -1962,6 +2011,7 @@ const createRootsProgram = (
       }
       return getSourceFile(fileName, languageVersion);
     },
+    getModuleResolutionCache: system.isHost ? () => resolutionCache : undefined,
     fileExists: (fileName) => fileName === source?.path || host.fileExists(fileName),
     readFile: (fileName) =>
       fileName === source?.path ? source.text : trackedHost.readFile(fileName),
