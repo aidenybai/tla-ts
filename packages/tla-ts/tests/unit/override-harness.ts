@@ -23,6 +23,7 @@ export const checkOverridden = async (
   definitions: string,
   config: string,
   overriddenModules: string[],
+  coverage: number | undefined,
 ) => {
   const prints: string[] = [];
   const result = await check({
@@ -31,24 +32,35 @@ export const checkOverridden = async (
     loadModule: (name) => loadSequenceModule(name) ?? loadCommunityModule(name),
     overriddenModules: new Set(overriddenModules),
     onPrint: (text) => prints.push(text),
-    coverage: 1,
+    coverage,
   });
   return { ...result, prints };
 };
 
-export const printOverridden = async (
+const printAssumption = async (
   modules: string,
   expression: string,
-  overriddenModules = OVERRIDDEN_MODULES,
+  overriddenModules: string[],
+  coverage: number | undefined,
 ) => {
   const result = await checkOverridden(
     modules,
     `ASSUME PrintT(${expression})`,
     "",
     overriddenModules,
+    coverage,
   );
   return [...result.prints, ...(result.violation ? [result.violation.message] : [])].join("\n");
 };
+
+export const printOverridden = (
+  modules: string,
+  expression: string,
+  overriddenModules = OVERRIDDEN_MODULES,
+) => printAssumption(modules, expression, overriddenModules, 1);
+
+export const printWithoutCoverage = (modules: string, expression: string) =>
+  printAssumption(modules, expression, OVERRIDDEN_MODULES, undefined);
 
 export const getNextCoverage = async (modules: string, expression: string) => {
   const result = await checkOverridden(
@@ -56,6 +68,7 @@ export const getNextCoverage = async (modules: string, expression: string) => {
     `VARIABLE x\nInit == x = 0\nNext == ${expression} /\\ x' = x`,
     "INIT Init\nNEXT Next",
     OVERRIDDEN_MODULES,
+    1,
   );
   return result.coverage?.relations
     .at(-1)

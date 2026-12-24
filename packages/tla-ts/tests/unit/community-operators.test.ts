@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createJavaError, getNextCoverage, printOverridden } from "./override-harness";
+import {
+  createJavaError,
+  getNextCoverage,
+  printOverridden,
+  printWithoutCoverage,
+} from "./override-harness";
 
 const FINITE_SETS = "FiniteSetsExt, TLC, TLCExt, Integers, Sequences, FiniteSets";
 const BAGS = "BagsExt, Bags, TLC, Integers, Sequences, FiniteSets";
@@ -236,8 +241,9 @@ describe("kSubset overridden in Java, as TLC does", () => {
     ["TLCFP(kSubset(2, 1..20))", "1519157562"],
     ["TLCFP({kSubset(2, 1..8), kSubset(1, 1..5)})", "-1594226081"],
     ["{s \\in SUBSET (1..12) : Cardinality(s) = 2} = kSubset(2, 1..12)", "TRUE"],
-  ])("counts, tests and compares %s", async (expression, expected) => {
+  ])("counts, tests and compares %s with and without coverage", async (expression, expected) => {
     expect(await printOverridden(FINITE_SETS, expression)).toBe(expected);
+    expect(await printWithoutCoverage(FINITE_SETS, expression)).toBe(expected);
   });
 
   it.each([
@@ -424,6 +430,19 @@ describe("kSubset overridden in Java, as TLC does", () => {
   });
 
   it.each([
+    [
+      "([a : {x}] \\ {}) \\notin kSubset(2, [a : {x, 1}])",
+      [
+        "0 line 7, col 9 to line 7, col 56 of module M: 2:0",
+        "1 line 7, col 10 to line 7, col 23 of module M: 1:0",
+        "2 line 7, col 10 to line 7, col 18 of module M: 1:1",
+        "3 line 7, col 15 to line 7, col 17 of module M: 1:2",
+        "4 line 7, col 16 to line 7, col 16 of module M: 1:0",
+        "2 line 7, col 22 to line 7, col 23 of module M: 1:0",
+        "1 line 7, col 33 to line 7, col 56 of module M: 1:0",
+        "0 line 7, col 61 to line 7, col 66 of module M: 1:0",
+      ],
+    ],
     [
       "kSubset(1, {x, 1}) = {{0}, {1}}",
       [
@@ -817,7 +836,7 @@ describe("choose overridden in Java, as TLC does", () => {
     ["factorial[13]", "Overflow when computing 13*479001600"],
     [
       "factorial[-1]",
-      "In applying the function\n[n \\in Nat |-> <expression line 5, col 5 to line 5, col 43 of module Combinatorics>],\nthe first argument is:\n-1\nwhich is not in its domain.",
+      "In applying the function\n[n \\in Nat |-> <expression line 5, col 5 to line 5, col 43 of module Combinatorics>],\nthe first argument is:\n-1\nwhich is not in its domain.\n",
     ],
     ['factorial["a"]', 'Attempted to check if the value:\n"a"\nis an element of Nat.'],
     ["choose(34, 17)", "Overflow when computing 34choose17"],

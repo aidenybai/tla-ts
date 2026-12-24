@@ -4858,10 +4858,10 @@ export const convertSubsetBase = (
 const isBaseEnumerated = (value: SubsetValue | KSubsetValue, charges: ChargeTable | undefined) => {
   // TLC's KSubsetValue#elements enumerates S even after convertAndCache keeps the subsets.
   if (value.kind === "KSubset") return charges !== undefined || hasObservedPass(value.base);
-  return (
-    value.enumerated === undefined &&
-    (charges ? value.cost?.charges !== undefined : hasObservedPass(value.base))
-  );
+  // TLC's SubsetValue#elements enumerates S until convertAndCache keeps the subsets.
+  return charges
+    ? value.cost?.charges !== undefined
+    : value.enumerated === undefined && hasObservedPass(value.base);
 };
 
 export const shareSubsetBase = (value: Value, charges?: ChargeTable) => {

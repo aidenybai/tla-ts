@@ -218,11 +218,10 @@ export const getCoverageEnvironment = (
     if (set.kind === "Set" && isCostedSet(coverage, element))
       return isElementOfSetLikeTlc(element, set);
     if (set.kind === "KSubset") {
-      return (
-        !isChargedEmpty(coverage, set) &&
-        chargeSize(coverage, element) === set.size &&
-        isMember(element, { kind: "Subset", base: set.base, cost: set.cost })
-      );
+      if (isChargedEmpty(coverage, set) || chargeSize(coverage, element) !== set.size) return false;
+      return isTlcEnumerable(element)
+        ? isMember(element, { kind: "Subset", base: set.base, cost: set.cost })
+        : isElementOf(element, set);
     }
     if (set.kind !== "Subset" && set.kind !== "Union")
       return isElementOfWith(element, set, isMember);

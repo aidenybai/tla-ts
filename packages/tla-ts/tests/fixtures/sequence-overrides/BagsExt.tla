@@ -21,6 +21,57 @@ LOCAL INSTANCE Bags
 LOCAL INSTANCE Integers
 LOCAL INSTANCE Folds
 
+(***************************************************************************)
+(* Add one occurrence of element x to bag B.                               *)
+(*                                                                         *)
+(* Increases the multiplicity of x by 1. If x is not in the bag,           *)
+(* adds it with multiplicity 1.                                            *)
+(*                                                                         *)
+(* This is equivalent to B (+) SetToBag({x}.                               *)
+(*                                                                         *)
+(* Examples:                                                               *)
+(*   BagAdd((1 :> 2) @@ (2 :> 1), 1) = (1 :> 3) @@ (2 :> 1)                *)
+(*   BagAdd((1 :> 2) @@ (2 :> 1), 3) = (1 :> 2) @@ (2 :> 1) @@ (3 :> 1)    *)
+(***************************************************************************)
+BagAdd(B, x) ==
+   IF x \in DOMAIN B
+   THEN [e \in DOMAIN B |-> IF e=x THEN B[e]+1 ELSE B[e]]
+   ELSE [e \in DOMAIN B \union {x} |-> IF e=x THEN 1 ELSE B[e]]
+
+(***************************************************************************)
+(* Remove one occurrence of element x from bag B.                          *)
+(*                                                                         *)
+(* Decreases the multiplicity of x by 1. If x has multiplicity 1,          *)
+(* removes it entirely from the bag. If x is not in the bag, equals        *)
+(* the bag unchanged.                                                      *)
+(*                                                                         *)
+(* This is equivalent to B (-) SetToBag({x}).                              *)
+(*                                                                         *)
+(* Examples:                                                               *)
+(*   BagRemove((1 :> 2) @@ (2 :> 1), 1) = (1 :> 1) @@ (2 :> 1)             *)
+(*   BagRemove((1 :> 1) @@ (2 :> 1), 1) = (2 :> 1)                         *)
+(*   BagRemove((1 :> 2) @@ (2 :> 1), 3) = (1 :> 2) @@ (2 :> 1)             *)
+(***************************************************************************)
+BagRemove(B,x) ==
+   IF x \in DOMAIN B
+   THEN IF B[x] = 1
+        THEN [e \in DOMAIN B \ {x} |-> B[e]]
+        ELSE [e \in DOMAIN B |-> IF e=x THEN B[e]-1 ELSE B[e]]
+   ELSE B
+
+(***************************************************************************)
+(* Remove all occurrences of element x from bag B.                         *)
+(*                                                                         *)
+(* Completely removes element x from the bag, regardless of its            *)
+(* multiplicity. If x is not in the bag, returns the bag unchanged.        *)
+(*                                                                         *)
+(* Examples:                                                               *)
+(*   BagRemoveAll((1 :> 3) @@ (2 :> 1), 1) = (2 :> 1)                      *)
+(*   BagRemoveAll((1 :> 3) @@ (2 :> 1), 3) = (1 :> 3) @@ (2 :> 1)          *)
+(***************************************************************************)
+BagRemoveAll(B,x) ==
+   [e \in DOMAIN B \ {x} |-> B[e]]
+ 
 (***********************************************************************)
 (* Fold operation op over the images through f of all elements of bag  *)
 (* B, starting from base. The parameter choose indicates the order in  *)

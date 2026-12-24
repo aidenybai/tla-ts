@@ -132,6 +132,7 @@ describe("check overrides Functions, SequencesExt and FoldSet in Java when Commu
       'VARIABLE x\nInit == x = 0\nNext == x\' = IsPrefix(<<1>>, "")',
       "INIT Init\nNEXT Next",
       OVERRIDDEN_MODULES,
+      1,
     );
     expect([result.failure?.message, result.failure?.exitCode]).toEqual([
       createJavaError(
