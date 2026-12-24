@@ -446,7 +446,10 @@ describe("check a compiled model whose config differs from the generated one", (
       "model.ts",
       false,
       true,
-      { "part.ts": "export const pick = () => 41;\nexport const take = () => 42;\n" },
+      {
+        "part.ts":
+          "let base = 0;\nexport const pick = () => base + 41;\nexport const take = () => base + 42;\n",
+      },
       false,
       undefined,
       configEdit,

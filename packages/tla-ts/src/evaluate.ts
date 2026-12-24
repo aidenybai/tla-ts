@@ -4327,6 +4327,35 @@ const compileClosureCall = (
 ): Evaluator => {
   const symbolic = environment.symbolic;
   if (symbolic !== undefined) return compileSymbolicCall(closure, args, environment, symbolic);
+  if (
+    called === undefined &&
+    !environment.callStack &&
+    !environment.coverage &&
+    closure.scope === undefined &&
+    closure.params.length === 2 &&
+    closure.params[0].arity === 1 &&
+    closure.params[1].arity === 0 &&
+    args.length === 2 &&
+    args[0].kind === "Identifier" &&
+    !isLocallyResolved(args[0]) &&
+    !environment.boundSubstitutions.references.has(args[0]) &&
+    !environment.bodyValues.has(closure.body) &&
+    closure.body.kind === "Apply" &&
+    closure.body.operator === closure.params[0].name &&
+    closure.body.args.length === 1 &&
+    closure.body.args[0].kind === "Identifier" &&
+    closure.body.args[0].name === closure.params[1].name
+  ) {
+    const target = resolveGlobalOperator(args[0].name, environment);
+    if (
+      target?.kind === "Closure" &&
+      target.scope === undefined &&
+      target.params.length === 1 &&
+      target.params[0].arity === 0
+    ) {
+      return compileClosureCall(target, [args[1]], environment, undefined);
+    }
+  }
   const bindArguments = compileArgumentScope(closure, args, environment);
   let body: Evaluator | undefined;
   const call: Evaluator = (context) => {

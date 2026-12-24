@@ -159,7 +159,12 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/solvers
+      - id: dist
+        if: contains(matrix.command, 'TLA_TS_TEST_BUILD=runtime ')
+        uses: ./.github/actions/restore-build
       - run: ${{ matrix.command }}
+        env:
+          TLA_TS_RESTORED_BUILD: ${{ steps.dist.outputs.cache-hit }}
 
   conformance:
     name: conformance ${{ matrix.shard }}/${{ strategy.job-total }}
