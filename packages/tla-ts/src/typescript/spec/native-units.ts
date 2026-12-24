@@ -264,7 +264,9 @@ export const createNativeUnits = (entry: ts.SourceFile, system: ProgramSystem) =
       if (ts.isIdentifier(node) && isReference(node)) reach(findLocal(file, node.text, new Set()));
       if (ts.isStatement(node)) {
         const specifier = getRuntimeSpecifier(node);
-        reach(specifier && readFile(specifier)?.source);
+        const source = specifier && readFile(specifier)?.source;
+        isChanging ||= source !== undefined && !ts.isExternalModule(source);
+        reach(source);
       }
       ts.forEachChild(node, (child) => {
         const isUnreached =

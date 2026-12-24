@@ -7481,6 +7481,105 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
     });
   });
 
+  describe("keeps a const object that a step changes through another name as state", () => {
+    const list = "const rows = [{ left: 2 }, { left: 2 }];";
+    const map = "const rows = new Map([[0, { left: 2 }], [1, { left: 2 }]]);";
+    const change = "if (row.left === 0) process.exit();\nrow.left -= 1;";
+
+    it.each([
+      ["an element", list, `const row = rows[key];\n${change}`],
+      ["an element of let", list, `let row = rows[key];\n${change}`],
+      ["a Map's value", map, `const row = rows.get(key)!;\n${change}`],
+      [
+        "a found element",
+        list,
+        `const row = rows.find((_row, index) => index === key)!;\n${change}`,
+      ],
+      [
+        "a destructured element",
+        list,
+        `const [first, second] = rows;\nconst row = key === 0 ? first : second;\n${change}`,
+      ],
+      [
+        "a parameter",
+        `${list}\nconst take = (row: { left: number }) => {\n${change}\n};`,
+        "take(rows[key]);",
+      ],
+      [
+        "a call's result",
+        map,
+        "if (rows.get(key)!.left === 0) process.exit();\nrows.get(key)!.left -= 1;",
+      ],
+    ])("through %s", async (_name, state, body) => {
+      const result = await checkModel(
+        `${state}\nexport const step = (key: 0 | 1) => {\n${body}\n};\n`,
+      );
+      expectCounts(result).toEqual(["success", 9, 19]);
+    });
+
+    it.each([
+      ["for...of", list, "rows[0]", "for (const row of rows) row.left -= 1;"],
+      ["forEach", list, "rows[0]", "rows.forEach((row) => { row.left -= 1; });"],
+      ["a Map's values", map, "rows.get(0)!", "for (const row of rows.values()) row.left -= 1;"],
+    ])("in %s", async (_name, state, first, body) => {
+      const result = await checkModel(
+        `${state}\nexport const step = () => {\nif (${first}.left === 0) process.exit();\n${body}\n};\n`,
+      );
+      expectCounts(result).toEqual(["success", 3, 4]);
+    });
+
+    it.each([
+      ["Object.assign", "Object.assign(row, { left: row.left - 1 });", 3, 4],
+      ["delete", "delete row.left;", 2, 3],
+    ])("with %s", async (_name, body, distinct, generated) => {
+      const result = await checkModel(
+        `const row: { left?: number } = { left: 2 };\nexport const step = () => {\nif (!row.left) process.exit();\n${body}\n};\n`,
+      );
+      expectCounts(result).toEqual(["success", distinct, generated]);
+    });
+
+    it("shows the object in a trace of a step that returns a value", async () => {
+      const result = await checkModel(`${list}
+        export const step = (key: 0 | 1): number => {
+          const row = rows[key];
+          if (row.left > 0) row.left -= 1;
+          return row.left;
+        };
+        export const isPositive = () => rows.every((row) => row.left > 0);
+      `);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace).toEqual([
+        { rows: "<<[left |-> 2], [left |-> 2]>>" },
+        { rows: "<<[left |-> 1], [left |-> 2]>>" },
+        { rows: "<<[left |-> 0], [left |-> 2]>>" },
+      ]);
+    });
+
+    it.each([
+      [
+        "reduce",
+        "rows.reduce((all, row) => { all.sum += row.left; return all; }, { sum: 0 }).sum === 4",
+      ],
+      [
+        "a rest pattern",
+        "(({ ...copy }) => { copy.left = 0; return rows[0].left === 2; })(rows[0])",
+      ],
+      ["slice", "rows.slice().reverse().length === 2"],
+      ["filter", "rows.filter((row) => row.left > 0).sort().length === 2"],
+      ["a new Set", "[new Set(rows)].every((copy) => copy.delete(rows[0]) && rows.length === 2)"],
+    ])("lets an invariant change a copy from %s", async (_name, value) => {
+      const result = await checkModel(`${list}
+        let turns = 0;
+        export const step = () => {
+          if (turns === 2) process.exit();
+          turns += 1;
+        };
+        export const isKept = () => ${value};
+      `);
+      expectCounts(result).toEqual(["success", 3, 4]);
+    });
+  });
+
   describe("ends the program where an action calls process.exit", () => {
     const getSource = (finish: string) => `
       let phase: "paying" | "paid" | "failed" = "paying";
@@ -8196,6 +8295,21 @@ export const grow = (size: number) => add(size, STEP);
       expectCounts(result).toEqual(await checkInNode(library));
       expect(result.code).toContain("step == model' \\in ApplyTo(Step");
       expect(result.code).toContain("isGrowing == ApplyTo(Native");
+    });
+
+    it("runs a function on JS.tla that a CommonJS module exports", async () => {
+      write(
+        "counter.cjs",
+        "let calls = 0;\nexports.grow = (size) => {\n  calls += 1;\n  return size + calls;\n};\n",
+      );
+      const text = source("counter.cjs");
+      const result = await checkModel(text, write("counter-model.ts", text));
+      expectCounts(result).toEqual(
+        await checkInNode(
+          "let calls = 0;\nconst grow = (size: number) => {\n  calls += 1;\n  return size + calls;\n};\n",
+        ),
+      );
+      expect(result.code).not.toContain("ModelRawEnv");
     });
 
     it("runs a function on JS.tla that reaches another module's state through a cycle", async () => {
