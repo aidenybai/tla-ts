@@ -13,7 +13,13 @@ import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { useInView } from "@/hooks/use-in-view";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TitleText } from "@/components/ui/title-text";
-import { createBugScene, getFeaturedBugs, type Rotation } from "@/lib/bug-map";
+import {
+  createBugScene,
+  getFeaturedBugs,
+  type Rotation,
+  TALL_LAYOUT,
+  WIDE_LAYOUT,
+} from "@/lib/bug-map";
 import { type BugMapView, createBugMapView } from "@/lib/bug-map-view";
 import type { BugPreview } from "@/lib/site-data";
 import { BUGS_ROUTE } from "@/router";
@@ -22,6 +28,8 @@ const DRAG_PX = 4;
 
 interface BugMapProps {
   matches?: BugPreview[];
+  pointedSlug?: string;
+  isTall?: boolean;
 }
 
 interface Press {
@@ -35,6 +43,7 @@ interface Drag extends Press {
 }
 
 export const BugMap = (props: BugMapProps) => {
+  const layout = props.isTall ? TALL_LAYOUT : WIDE_LAYOUT;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labels = useRef(new Map<BugPreview, HTMLAnchorElement>());
   const drag = useRef<Drag | null>(null);
@@ -48,7 +57,10 @@ export const BugMap = (props: BugMapProps) => {
   const plot = useMemo(() => createBugScene(props.matches), [props.matches]);
   const featured = useMemo(() => (isHydrated ? getFeaturedBugs(plot) : []), [plot, isHydrated]);
 
-  const focused = hovered && plot.markers.has(hovered) ? hovered : undefined;
+  const focused =
+    hovered && plot.markers.has(hovered)
+      ? hovered
+      : plot.shown.find((point) => point.bug.slug === props.pointedSlug)?.bug;
   const markers = focused && !featured.includes(focused) ? [...featured, focused] : featured;
   const state = useMemo(
     () => ({
@@ -61,7 +73,7 @@ export const BugMap = (props: BugMapProps) => {
     [plot, featured, focused, isInView, isReduced],
   );
   const createView = useEffectEvent((canvas: HTMLCanvasElement) =>
-    createBugMapView(canvas, labels.current, state),
+    createBugMapView(canvas, labels.current, layout, state),
   );
 
   useLayoutEffect(() => {
@@ -82,7 +94,7 @@ export const BugMap = (props: BugMapProps) => {
       theme.disconnect();
       created.dispose();
     };
-  }, []);
+  }, [layout]);
   useLayoutEffect(() => view.current?.update(state), [state]);
 
   const pick = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -205,14 +217,14 @@ export const BugMap = (props: BugMapProps) => {
           }}
           onPointerLeave={() => setHovered(undefined)}
           className={cn(
-            "absolute top-0 left-0 flex transition-opacity duration-300 ease-out min-h-[44px] min-w-[44px] cursor-pointer justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
+            "group/label absolute top-0 left-0 flex transition-opacity duration-300 ease-out min-h-[44px] min-w-[44px] cursor-pointer justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint",
             featured.includes(bug) ? "items-start" : "items-end",
             focused === bug && "z-10",
           )}
         >
           <span
             className={cn(
-              "flex max-w-[260px] flex-col gap-0.5 rounded-md border border-transparent px-[8px] py-[4px] font-serif text-sm whitespace-nowrap text-foreground italic [text-shadow:0_0_2px_var(--background),0_0_4px_var(--background),0_0_6px_var(--background),0_0_10px_var(--background),0_0_14px_var(--background)] in-focus-visible:border-foreground",
+              "flex max-w-[260px] flex-col gap-0.5 rounded-md border border-transparent px-[8px] py-[4px] font-serif text-sm whitespace-nowrap text-foreground italic [text-shadow:0_0_2px_var(--background),0_0_4px_var(--background),0_0_6px_var(--background),0_0_10px_var(--background),0_0_14px_var(--background)] group-focus-visible/label:border-foreground",
               focused === bug && "w-max border-faint bg-popover [text-shadow:none]",
             )}
           >

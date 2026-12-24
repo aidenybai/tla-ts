@@ -47,9 +47,10 @@ const TOUR_VIEWS: ModelView[] = [
   "tla",
   "statechart",
   "statechart",
+  "statechart",
 ];
 const TOUR_STICKER_SRC = `${import.meta.env.BASE_URL}tour-me.webp`;
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6, 7]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
 const getHeartKeys = (start: Square) => {
@@ -86,6 +87,7 @@ const addTest = (source: Source, test: Source, keys: string[]): Source => {
 const KEY_MS = 420;
 const FIRST_RESULT_STEP = 2;
 const BUG_STEP = 3;
+const AGENT_STEP = 5;
 const GROW_MS = 115;
 
 const getMoveLines = (code: string) => {
@@ -632,6 +634,7 @@ const ExamplePreview = () => {
               isBugHeld={state.isBugHeld}
               isIntroHidden={state.isFull}
               isZoomed={state.tourStep === 0 || state.tourStep === BUG_STEP}
+              isCovered={(state.tourStep ?? 0) >= AGENT_STEP}
               onCall={state.setCall}
               onBugFound={state.findBug}
             />
@@ -643,6 +646,9 @@ const ExamplePreview = () => {
 };
 
 const Tour = lazy(() => import("./tour").then((loaded) => ({ default: loaded.Tour })));
+
+const loadBugMap = () => import("./bug-map");
+const BugMap = lazy(() => loadBugMap().then((loaded) => ({ default: loaded.BugMap })));
 
 const ExampleTour = () => {
   const state = exampleContext.useParts();
@@ -735,6 +741,18 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
       {
+        note: "it’s already found 1000+ bugs",
+        scene: (
+          <Suspense>
+            <BugMap />
+          </Suspense>
+        ),
+        startsAt: 30,
+        place: "center",
+        isZoomed: false,
+        getTargets: (root) => [root],
+      },
+      {
         title: "TLA-ts",
         note: "Formally verify your TypeScript with TLA+.",
         summary: (
@@ -743,7 +761,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 30.12,
+        startsAt: 35.82,
         place: "center",
         action: "Get started",
         isZoomed: false,
@@ -757,6 +775,10 @@ const ExampleTour = () => {
   );
   const start = state.start;
   const tourStep = state.tourStep;
+  const isTouring = tourStep !== undefined;
+  useEffect(() => {
+    if (isTouring) void loadBugMap();
+  }, [isTouring]);
   const getIsPaused = useEffectEvent(() => state.isTourPaused);
   useEffect(() => {
     if (tourStep !== TEST_STEP) return;

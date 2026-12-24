@@ -1,6 +1,7 @@
 import { createLight } from "./bug-map-light";
 import { createRenderer } from "./bug-map-renderer";
 import {
+  type BugLayout,
   type BugScene,
   createBugScene,
   DRIFT_RADIANS,
@@ -8,7 +9,6 @@ import {
   getFeaturedBugs,
   type Place,
   placeLabels,
-  places,
   projectBugs,
 } from "./bug-map";
 import type { BugPreview } from "./site-data";
@@ -41,11 +41,13 @@ interface Turn {
 export const createBugMapView = (
   canvas: HTMLCanvasElement,
   labels: Map<BugPreview, HTMLAnchorElement>,
+  layout: BugLayout,
   initial: BugMapState,
 ) => {
   const gl = canvas.getContext("webgl2");
   if (!gl) return;
 
+  const places = layout.places;
   let state = initial;
   const whole = createBugScene();
   const stops = getFeaturedBugs(whole).flatMap((bug) => whole.markers.get(bug) ?? []);
@@ -97,7 +99,7 @@ export const createBugMapView = (
     const focus = state.hovered && state.plot.markers.get(state.hovered);
     const now = light.getLight(clock);
     render({
-      ...projectBugs(state.plot.points, { width, height, rotation }),
+      ...projectBugs(state.plot.points, { layout, width, height, rotation }),
       ...rotation,
       width,
       height,
