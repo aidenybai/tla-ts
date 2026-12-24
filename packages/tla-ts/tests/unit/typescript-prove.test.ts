@@ -315,11 +315,11 @@ describe("tla tlapm proves a TypeScript file", () => {
   it("tells what it can't prove before it proves", () => {
     writeFileSync(
       join(directory, "loop.ts"),
-      "let count = 0;\nexport const increment = () => {\n  while (count < 3) count += 1;\n};\nexport const isSmall = () => count < 10;\n",
+      "let count = 0;\nexport const halve = () => {\n  count = count / 2;\n};\nexport const isSmall = () => count < 10;\n",
     );
     const result = runTlapmIn(directory, ["loop.ts"]);
     expect(result.stderr).toBe(
-      "TlaTypeScriptError: loop.ts:3:10 tla-ts can't prove a loop whose condition count < 3 depends on what it can't know before the loop runs: count from a start to a bound by one, iterate over an array or a Set, or bound the loop with literals\n",
+      "TlaTypeScriptError: loop.ts:3:11 tla-ts can't prove / of numbers, which may not be an integer: write Math.floor(a / b)\n",
     );
     expect(result.stdout).toBe("");
     expect(result.status).not.toBe(0);

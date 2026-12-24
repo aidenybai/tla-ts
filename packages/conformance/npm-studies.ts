@@ -807,22 +807,22 @@ index ea734fb..c7486e8 100644
     expected: "1.01KB",
     invariant: "trimsZeros",
     property:
-      "`format` converts 1,024, 1,034 and 1,126 bytes to kilobytes. `trimsZeros` checks that a fractional part never ends in zero.",
-    trace: String.raw`State 1: <Initial predicate>
-text = ""
-
-State 2: <format(1034)>
-text = "1.010KB"`,
+      "`format` requests up to three decimal places with `fixedDecimals` off. For 1,024, 1,034 and 1,126 bytes, `trimsZeros` requires the complete strings `1KB`, `1.01KB` and `1.1KB`, respectively. The zero inside `1.01KB` must stay.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ expected = ""\n\nState 2: <format(1034)>\n/\\ text = "1.010KB"\n/\\ expected = "1.01KB"',
     states: 4,
     model: `import bytes from "./package/index.js";
 
 let text = "";
+let expected = "";
 
 export const format = (size: 1024 | 1034 | 1126) => {
   text = bytes.format(size, { decimalPlaces: 3, fixedDecimals: false });
+  expected = size === 1024 ? "1KB" : size === 1034 ? "1.01KB" : "1.1KB";
 };
 
-export const trimsZeros = () => !text.includes(".") || !text.endsWith("0KB");`,
+export const trimsZeros = () => text === expected;
+`,
     patch: `diff --git a/index.js b/index.js
 index 6f2d0f8..6d0cdad 100644
 --- a/index.js
@@ -20325,23 +20325,58 @@ console.log(
     project: "date-fns",
     title: "formatDuration threw when formatting weeks in Kannada",
     summary:
-      "`formatDuration({ weeks: 3 }, { locale: kn })` threw an exception instead of returning `3 ವಾರಗಳು`.",
+      "The Kannada locale formatted three days as `3 ದಿನಗಳು`. For three weeks, `formatDuration` threw a `TypeError`.",
     example:
-      "`formatDuration` asks the locale to format each unit separately. Three days produced text, but three weeks made the formatter read `one` from `undefined`.",
+      "The [Kannada snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/kn/snapshot.md#L520-L522) already lists weeks as unsupported. The [snapshot generator](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/renderFormatDuration/index.ts#L19-L27) uses that label when the formatter throws. A caller that passes `{ weeks: 3 }` gets the exception.",
     cause:
-      "The Kannada distance table omitted `aboutXWeeks` and `xWeeks`. The patch adds both entries and removes the type that allowed the table to omit them.",
+      "The [locale type](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L91-L110) includes `xWeeks` and `aboutXWeeks`. The Kannada table omitted both. The formatter tried to read `one` from the missing entry. The patch adds both entries and proposes `3 ವಾರಗಳು` for three weeks. A Kannada speaker should review the wording. The diff covers the source. Run `pnpm run locale-snapshots` in UTC and commit the [updated snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/scripts/build/localeSnapshots/index.ts#L59-L68) with the change.",
     action: "checkKannadaWeeks()",
     observation: "textLength",
     actual: -1,
     expected: 8,
     invariant: "rendersWeeks",
     property:
-      "`checkKannadaWeeks` calls `formatDuration` for three weeks in Kannada. It records the length of the text or `-1` if the call throws. `checkKannadaDays` repeats the test for three days. `rendersWeeks` requires the formatter to return text.",
+      "`checkKannadaWeeks` expects the patch to return `3 ವಾರಗಳು` for three weeks. `checkKannadaDays` checks that the formatter still returns `3 ದಿನಗಳು` for three days. Both strings have eight UTF-16 code units, so `rendersWeeks` checks each code unit as well as the length. If the formatter throws, the model records a length of `-1`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ unit = ""\n/\\ textLength = 0\n\nState 2: <checkKannadaWeeks>\n/\\ tested = TRUE\n/\\ unit = "weeks"\n/\\ textLength = -1',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ unit = ""\n/\\ textLength = 0\n/\\ codeUnits = ""\n\nState 2: <checkKannadaWeeks>\n/\\ tested = TRUE\n/\\ unit = "weeks"\n/\\ textLength = -1\n/\\ codeUnits = ""',
     states: 3,
-    model:
-      'import { formatDuration } from "./package/pkgs/core/src/formatDuration/index.ts";\nimport { kn } from "./package/pkgs/core/src/locale/kn/index.ts";\n\nlet tested = false;\nlet unit = "";\nlet textLength = 0;\n\nconst readLength = (duration: { weeks?: number; days?: number }) => {\n  try {\n    return formatDuration(duration, { locale: kn }).length;\n  } catch {\n    return -1;\n  }\n};\n\nexport const checkKannadaWeeks = () => {\n  tested = true;\n  unit = "weeks";\n  textLength = readLength({ weeks: 3 });\n};\n\nexport const checkKannadaDays = () => {\n  tested = true;\n  unit = "days";\n  textLength = readLength({ days: 3 });\n};\n\nexport const rendersWeeks = () => !tested || textLength > 0;',
+    model: `import { formatDuration } from "./package/pkgs/core/src/formatDuration/index.ts";
+import { kn } from "./package/pkgs/core/src/locale/kn/index.ts";
+
+let tested = false;
+let unit = "";
+let textLength = 0;
+let codeUnits = "";
+
+const readDuration = (duration: { weeks?: number; days?: number }) => {
+  try {
+    const text = formatDuration(duration, { locale: kn });
+    textLength = text.length;
+    codeUnits = text.split("").map((letter) => letter.charCodeAt(0)).join(",");
+  } catch {
+    textLength = -1;
+    codeUnits = "";
+  }
+};
+
+export const checkKannadaWeeks = () => {
+  tested = true;
+  unit = "weeks";
+  readDuration({ weeks: 3 });
+};
+
+export const checkKannadaDays = () => {
+  tested = true;
+  unit = "days";
+  readDuration({ days: 3 });
+};
+
+export const rendersWeeks = () =>
+  !tested ||
+  (textLength === 8 &&
+    ((unit === "weeks" && codeUnits === "51,32,3253,3262,3248,3223,3251,3265") ||
+      (unit === "days" && codeUnits === "51,32,3238,3263,3240,3223,3251,3265")));
+`,
     patch:
       'diff --git a/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts b/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n--- a/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts\n@@ -15,13 +15,7 @@\n   other: Tense;\n };\n \n-// note: no implementation for weeks\n-type FormatDistanceLocaleNoWeeks = Omit<\n-  FormatDistanceLocale<FormatDistanceTokenValue>,\n-  "aboutXWeeks" | "xWeeks"\n->;\n-\n-const formatDistanceLocale: FormatDistanceLocaleNoWeeks = {\n+const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   lessThanXSeconds: {\n     one: {\n       default: "1 ಸೆಕೆಂಡ್‌ಗಿಂತ ಕಡಿಮೆ",\n@@ -121,11 +115,31 @@\n     },\n   },\n \n-  // TODO\n-  // aboutXWeeks: {},\n+  aboutXWeeks: {\n+    one: {\n+      default: "ಸುಮಾರು 1 ವಾರ",\n+      future: "ಸುಮಾರು 1 ವಾರದಲ್ಲಿ",\n+      past: "ಸುಮಾರು 1 ವಾರದ ಹಿಂದೆ",\n+    },\n+    other: {\n+      default: "ಸುಮಾರು {{count}} ವಾರಗಳು",\n+      future: "ಸುಮಾರು {{count}} ವಾರಗಳಲ್ಲಿ",\n+      past: "ಸುಮಾರು {{count}} ವಾರಗಳ ಹಿಂದೆ",\n+    },\n+  },\n \n-  // TODO\n-  // xWeeks: {},\n+  xWeeks: {\n+    one: {\n+      default: "1 ವಾರ",\n+      future: "1 ವಾರದಲ್ಲಿ",\n+      past: "1 ವಾರದ ಹಿಂದೆ",\n+    },\n+    other: {\n+      default: "{{count}} ವಾರಗಳು",\n+      future: "{{count}} ವಾರಗಳಲ್ಲಿ",\n+      past: "{{count}} ವಾರಗಳ ಹಿಂದೆ",\n+    },\n+  },\n \n   aboutXMonths: {\n     one: {\n',
   },
@@ -248350,19 +248385,45 @@ diff --git a/src/render.ts b/src/render.ts
     example:
       "In a CSV column, `csvParse(text, autoType)` replaces season labels like `2019-20` and codes like `2018-13-01` with `Invalid Date`. It correctly converts `2019-12` to December 2019. The [conversion rules](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-dsv.md?plain=1#L307) specify that date and date-time strings become `Date` objects, but month `20` falls outside the referenced ECMAScript format. [Pull request 118](https://github.com/d3/d3-dsv/pull/118) proposes a fix.",
     cause:
-      "The date pattern in `autoType` checks how many digits the month has without checking its range. `autoType` then assigns `new Date(value)` without checking whether the conversion succeeded. The patch preserves the original field when the constructor returns an invalid date.",
+      "The date pattern in `autoType` checks how many digits the month has without checking its range. `autoType` then assigns `new Date(value)` without checking whether the conversion succeeded. The patch preserves the original field when the constructor returns an invalid date. JavaScript still normalizes some dates. For example, it reads `2024-02-30` as March 1.",
     action: "readSeason()",
     observation: "season",
     actual: "Invalid Date",
     expected: "2019-20",
     invariant: "seasonIsNotInvalidDate",
     property:
-      "`readSeason` runs `autoType` on a row with season `2019-20` and records the resulting field as text. `readMonth` uses `2019-12` and records the ISO date in UTC. `seasonIsNotInvalidDate` rejects `Invalid Date`.",
+      "`seasonIsNotInvalidDate` checks the type and value of the field after each call to `autoType`. For `readSeason`, the field must remain the string `2019-20`. For `readMonth`, `2019-12` must become a `Date` whose UTC timestamp is `2019-12-01T00:00:00.000Z`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ season = ""\n\nState 2: <readSeason>\n/\\ tested = TRUE\n/\\ season = "Invalid Date"',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ season = ""\n/\\ expected = ""\n/\\ hasExpectedType = FALSE\n\nState 2: <readSeason>\n/\\ tested = TRUE\n/\\ season = "Invalid Date"\n/\\ expected = "2019-20"\n/\\ hasExpectedType = FALSE',
     states: 3,
-    model:
-      'import autoType from "./package/src/autoType.js";\n\nlet tested = false;\nlet season = "";\n\nconst describe = (value: unknown) =>\n  value instanceof Date ? (Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()) : String(value);\n\nexport const readSeason = () => {\n  tested = true;\n  season = describe(autoType({ season: "2019-20" }).season);\n};\n\nexport const readMonth = () => {\n  tested = true;\n  season = describe(autoType({ season: "2019-12" }).season);\n};\n\nexport const seasonIsNotInvalidDate = () => !tested || season !== "Invalid Date";',
+    model: `import autoType from "./package/src/autoType.js";
+
+let tested = false;
+let season = "";
+let expected = "";
+let hasExpectedType = false;
+
+const describe = (value: unknown) =>
+  value instanceof Date ? (Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()) : String(value);
+
+export const readSeason = () => {
+  const value = autoType({ season: "2019-20" }).season;
+  tested = true;
+  season = describe(value);
+  expected = "2019-20";
+  hasExpectedType = typeof value === "string";
+};
+
+export const readMonth = () => {
+  const value = autoType({ season: "2019-12" }).season;
+  tested = true;
+  season = describe(value);
+  expected = "2019-12-01T00:00:00.000Z";
+  hasExpectedType = value instanceof Date;
+};
+
+export const seasonIsNotInvalidDate = () => !tested || (hasExpectedType && season === expected);
+`,
     patch:
       'diff --git a/src/autoType.js b/src/autoType.js\nindex 13864f5..32cc763 100644\n--- a/src/autoType.js\n+++ b/src/autoType.js\n@@ -9,6 +9,7 @@ export default function autoType(object) {\n     else if (m = value.match(/^([-+]\\d{2})?\\d{4}(-\\d{2}(-\\d{2})?)?(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{3})?)?(Z|[-+]\\d{2}:\\d{2})?)?$/)) {\n       if (fixtz && !!m[4] && !m[7]) value = value.replace(/-/g, "/").replace(/T/, " ");\n       value = new Date(value);\n+      if (isNaN(value.getTime())) continue;\n     }\n     else continue;\n     object[key] = value;\n',
   },
@@ -248537,12 +248598,52 @@ export const lineHasThreeDigits = () => !tested || drawn === "M0.333,0.667L1.333
     expected: "100",
     invariant: "leafHasPosition",
     property:
-      "`packLeaves` packs two leaves into a 200 by 100 layout. Both leaves have value 4 in one case and 0 in the other. `leafHasPosition` rejects `NaN` in the first leaf's `x` coordinate, recorded as text.",
+      "`packLeaves` packs two leaves into a 200 by 100 layout. `leafHasPosition` checks each circle's center and radius. With both values at 4, the root stays at `(100, 50)` with radius 50. The leaves keep their centers at `(75, 50)` and `(125, 50)`, each with radius 25. When both values are zero, the check follows the proposed fix. All three circles have radius 0 at `(100, 50)`.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ leafX = ""\n\nState 2: <packLeaves(FALSE)>\n/\\ tested = TRUE\n/\\ leafX = "NaN"',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ positive = FALSE\n/\\ rootX = ""\n/\\ rootY = ""\n/\\ rootRadius = ""\n/\\ leafX = ""\n/\\ leafY = ""\n/\\ leafRadius = ""\n/\\ secondX = ""\n/\\ secondY = ""\n/\\ secondRadius = ""\n\nState 2: <packLeaves(FALSE)>\n/\\ tested = TRUE\n/\\ positive = FALSE\n/\\ rootX = "100"\n/\\ rootY = "50"\n/\\ rootRadius = "NaN"\n/\\ leafX = "NaN"\n/\\ leafY = "NaN"\n/\\ leafRadius = "NaN"\n/\\ secondX = "NaN"\n/\\ secondY = "NaN"\n/\\ secondRadius = "NaN"',
     states: 3,
-    model:
-      'import { hierarchy, pack } from "./package/src/index.js";\n\nlet tested = false;\nlet leafX = "";\n\nexport const packLeaves = (hasValues: boolean) => {\n  tested = true;\n  const count = hasValues ? 4 : 0;\n  const root = hierarchy({ children: [{ value: count }, { value: count }] }).sum((d) => d.value || 0);\n  pack().size([200, 100])(root);\n  leafX = String(root.children[0].x);\n};\n\nexport const leafHasPosition = () => !tested || leafX !== "NaN";',
+    model: `import { hierarchy, pack } from "./package/src/index.js";
+
+let tested = false;
+let positive = false;
+let rootX = "";
+let rootY = "";
+let rootRadius = "";
+let leafX = "";
+let leafY = "";
+let leafRadius = "";
+let secondX = "";
+let secondY = "";
+let secondRadius = "";
+
+const measure = (value: unknown) => typeof value === "number" ? String(value) : "";
+
+export const packLeaves = (hasValues: boolean) => {
+  const count = hasValues ? 4 : 0;
+  const root = hierarchy({ children: [{ value: count }, { value: count }] }).sum((d) => d.value || 0);
+  pack().size([200, 100])(root);
+  tested = true;
+  positive = hasValues;
+  rootX = measure(root.x);
+  rootY = measure(root.y);
+  rootRadius = measure(root.r);
+  leafX = measure(root.children[0].x);
+  leafY = measure(root.children[0].y);
+  leafRadius = measure(root.children[0].r);
+  secondX = measure(root.children[1].x);
+  secondY = measure(root.children[1].y);
+  secondRadius = measure(root.children[1].r);
+};
+
+export const leafHasPosition = () =>
+  !tested ||
+  (rootX === "100" && rootY === "50" && leafY === "50" && secondY === "50" &&
+    (positive
+      ? rootRadius === "50" && leafX === "75" && secondX === "125" &&
+        leafRadius === "25" && secondRadius === "25"
+      : rootRadius === "0" && leafX === "100" && secondX === "100" &&
+        leafRadius === "0" && secondRadius === "0"));
+`,
     patch:
       "diff --git a/src/pack/index.js b/src/pack/index.js\nindex 8b710b3..39c6f1d 100644\n--- a/src/pack/index.js\n+++ b/src/pack/index.js\n@@ -24,7 +24,7 @@ export default function() {\n       root.eachBefore(radiusLeaf(defaultRadius))\n           .eachAfter(packChildrenRandom(constantZero, 1, random))\n           .eachAfter(packChildrenRandom(padding, root.r / Math.min(dx, dy), random))\n-          .eachBefore(translateChild(Math.min(dx, dy) / (2 * root.r)));\n+          .eachBefore(translateChild(root.r === 0 ? 1 : Math.min(dx, dy) / (2 * root.r)));\n     }\n     return root;\n   }\n",
   },
@@ -253276,7 +253377,7 @@ export const matchesStop = () => !tested || result === expected;
     example:
       "A carrier quotes one week, two days and four hours for delivery. The [ISO duration formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatISODuration/index.ts#L8-L13) accepts a [Duration with weeks and days](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/types.ts#L76-L91), but the exported estimate omitted the week. [Issue 3344](https://github.com/date-fns/date-fns/issues/3344) reports the omission and [PR 4469](https://github.com/date-fns/date-fns/pull/4469) also converts weeks to days for mixed durations.",
     cause:
-      "The formatter read every duration field except `weeks`. The patch adds seven days per week to `days`, keeping the same output layout even when weeks are the only unit.",
+      "The formatter skipped `weeks`. The patch adds seven days per week when the duration includes weeks. With no weeks to add, it leaves the day count alone.",
     action: "withWeek()",
     observation: "result",
     actual: "P0Y0M2DT4H0M0S",
@@ -253290,7 +253391,7 @@ export const matchesStop = () => !tested || result === expected;
     model:
       'import { formatISODuration } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withWeek = () => {\n  tested = true;\n  result = formatISODuration({ weeks: 1, days: 2, hours: 4 });\n  expected = "P0Y0M9DT4H0M0S";\n};\n\nexport const asDays = () => {\n  tested = true;\n  result = formatISODuration({ days: 9, hours: 4 });\n  expected = "P0Y0M9DT4H0M0S";\n};\n\nexport const estimatePreserved = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/pkgs/core/src/formatISODuration/index.ts b/pkgs/core/src/formatISODuration/index.ts\nindex 24f5406..980b497 100644\n--- a/pkgs/core/src/formatISODuration/index.ts\n+++ b/pkgs/core/src/formatISODuration/index.ts\n@@ -28,11 +28,12 @@ export function formatISODuration(duration: Duration): string {\n   const {\n     years = 0,\n     months = 0,\n+    weeks = 0,\n     days = 0,\n     hours = 0,\n     minutes = 0,\n     seconds = 0,\n   } = duration;\n \n-  return `P${years}Y${months}M${days}DT${hours}H${minutes}M${seconds}S`;\n+  return `P${years}Y${months}M${days + weeks * 7}DT${hours}H${minutes}M${seconds}S`;\n }\n",
+      "diff --git a/pkgs/core/src/formatISODuration/index.ts b/pkgs/core/src/formatISODuration/index.ts\nindex 24f5406..b3bb326 100644\n--- a/pkgs/core/src/formatISODuration/index.ts\n+++ b/pkgs/core/src/formatISODuration/index.ts\n@@ -28,11 +28,13 @@ export function formatISODuration(duration: Duration): string {\n   const {\n     years = 0,\n     months = 0,\n+    weeks = 0,\n     days = 0,\n     hours = 0,\n     minutes = 0,\n     seconds = 0,\n   } = duration;\n \n-  return `P${years}Y${months}M${days}DT${hours}H${minutes}M${seconds}S`;\n+  const totalDays = weeks ? Number(days) + weeks * 7 : days;\n+  return `P${years}Y${months}M${totalDays}DT${hours}H${minutes}M${seconds}S`;\n }\n",
   },
   {
     name: "date-fns",
@@ -256566,7 +256667,7 @@ const STUDIES_25: NpmStudy[] = [
     model:
       'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const inOneMonth = () => {\n  tested = true;\n  result = formatDistance("xMonths", 1, { addSuffix: true, comparison: 1 }).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "963,949,32,49,32,956,942,957,945";\n};\n\nexport const oneMonth = () => {\n  tested = true;\n  result = formatDistance("xMonths", 1).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "49,32,956,942,957,945,962";\n};\n\nexport const inflectsGreekMonth = () => !tested || result === expected;\n',
     patch:
-      'diff --git a/pkgs/core/src/locale/el/_lib/formatDistance/index.ts b/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\nindex 737dece..9a9cbca 100644\n--- a/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\n@@ -4,6 +4,7 @@ type FormatDistanceTokenValue =\n   | string\n   | {\n       one: string;\n+      oneWithSuffix?: string;\n       other: string;\n     };\n \n@@ -57,11 +58,13 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   aboutXMonths: {\n     one: "περίπου 1 μήνας",\n+    oneWithSuffix: "περίπου 1 μήνα",\n     other: "περίπου {{count}} μήνες",\n   },\n \n   xMonths: {\n     one: "1 μήνας",\n+    oneWithSuffix: "1 μήνα",\n     other: "{{count}} μήνες",\n   },\n \n@@ -93,7 +96,10 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   if (typeof tokenValue === "string") {\n     result = tokenValue;\n   } else if (count === 1) {\n-    result = tokenValue.one;\n+    result =\n+      options?.addSuffix && tokenValue.oneWithSuffix\n+        ? tokenValue.oneWithSuffix\n+        : tokenValue.one;\n   } else {\n     result = tokenValue.other.replace("{{count}}", String(count));\n   }\n',
+      'diff --git a/pkgs/core/src/locale/el/_lib/formatDistance/index.ts b/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\nindex 737dece..9a9cbca 100644\n--- a/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\n@@ -4,6 +4,7 @@ type FormatDistanceTokenValue =\n   | string\n   | {\n       one: string;\n+      oneWithSuffix?: string;\n       other: string;\n     };\n \n@@ -57,11 +58,13 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   aboutXMonths: {\n     one: "περίπου 1 μήνας",\n+    oneWithSuffix: "περίπου 1 μήνα",\n     other: "περίπου {{count}} μήνες",\n   },\n \n   xMonths: {\n     one: "1 μήνας",\n+    oneWithSuffix: "1 μήνα",\n     other: "{{count}} μήνες",\n   },\n \n@@ -93,7 +96,10 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   if (typeof tokenValue === "string") {\n     result = tokenValue;\n   } else if (count === 1) {\n-    result = tokenValue.one;\n+    result =\n+      options?.addSuffix && tokenValue.oneWithSuffix\n+        ? tokenValue.oneWithSuffix\n+        : tokenValue.one;\n   } else {\n     result = tokenValue.other.replace("{{count}}", String(count));\n   }\ndiff --git a/pkgs/core/src/locale/el/snapshot.md b/pkgs/core/src/locale/el/snapshot.md\nindex 3ff869c..19f39b6 100644\n--- a/pkgs/core/src/locale/el/snapshot.md\n+++ b/pkgs/core/src/locale/el/snapshot.md\n@@ -405,7 +405,7 @@\n | 2001-01-01T00:00:00.000Z | περίπου 1 χρόνο        | περίπου 1 χρόνο              | σε περίπου 1 χρόνο          |\n | 2000-06-01T00:00:00.000Z | 5 μήνες                | 5 μήνες                      | σε 5 μήνες                  |\n | 2000-03-01T00:00:00.000Z | 2 μήνες                | 2 μήνες                      | σε 2 μήνες                  |\n-| 2000-02-01T00:00:00.000Z | περίπου 1 μήνας        | περίπου 1 μήνας              | σε περίπου 1 μήνας          |\n+| 2000-02-01T00:00:00.000Z | περίπου 1 μήνας        | περίπου 1 μήνας              | σε περίπου 1 μήνα           |\n | 2000-01-15T00:00:00.000Z | 14 ημέρες              | 14 ημέρες                    | σε 14 ημέρες                |\n | 2000-01-02T00:00:00.000Z | 1 ημέρα                | 1 ημέρα                      | σε 1 ημέρα                  |\n | 2000-01-01T06:00:00.000Z | περίπου 6 ώρες         | περίπου 6 ώρες               | σε περίπου 6 ώρες           |\n@@ -429,7 +429,7 @@\n | 1999-12-31T18:00:00.000Z | περίπου 6 ώρες         | περίπου 6 ώρες               | περίπου 6 ώρες πριν         |\n | 1999-12-30T00:00:00.000Z | 2 ημέρες               | 2 ημέρες                     | 2 ημέρες πριν               |\n | 1999-12-15T00:00:00.000Z | 17 ημέρες              | 17 ημέρες                    | 17 ημέρες πριν              |\n-| 1999-12-01T00:00:00.000Z | περίπου 1 μήνας        | περίπου 1 μήνας              | περίπου 1 μήνας πριν        |\n+| 1999-12-01T00:00:00.000Z | περίπου 1 μήνας        | περίπου 1 μήνας              | περίπου 1 μήνα πριν         |\n | 1999-11-01T00:00:00.000Z | 2 μήνες                | 2 μήνες                      | 2 μήνες πριν                |\n | 1999-06-01T00:00:00.000Z | 7 μήνες                | 7 μήνες                      | 7 μήνες πριν                |\n | 1999-01-01T00:00:00.000Z | περίπου 1 χρόνο        | περίπου 1 χρόνο              | περίπου 1 χρόνο πριν        |\n@@ -457,7 +457,7 @@\n | 2001-01-01T00:00:00.000Z | 1 χρόνο         | σε 1 χρόνο           | 8784 ώρες                      |\n | 2000-06-01T00:00:00.000Z | 5 μήνες         | σε 5 μήνες           | 3648 ώρες                      |\n | 2000-03-01T00:00:00.000Z | 2 μήνες         | σε 2 μήνες           | 1440 ώρες                      |\n-| 2000-02-01T00:00:00.000Z | 1 μήνας         | σε 1 μήνας           | 744 ώρες                       |\n+| 2000-02-01T00:00:00.000Z | 1 μήνας         | σε 1 μήνα            | 744 ώρες                       |\n | 2000-01-15T00:00:00.000Z | 14 ημέρες       | σε 14 ημέρες         | 336 ώρες                       |\n | 2000-01-02T00:00:00.000Z | 1 ημέρα         | σε 1 ημέρα           | 24 ώρες                        |\n | 2000-01-01T06:00:00.000Z | 6 ώρες          | σε 6 ώρες            | 6 ώρες                         |\n@@ -481,7 +481,7 @@\n | 1999-12-31T18:00:00.000Z | 6 ώρες          | 6 ώρες πριν          | 6 ώρες                         |\n | 1999-12-30T00:00:00.000Z | 2 ημέρες        | 2 ημέρες πριν        | 48 ώρες                        |\n | 1999-12-15T00:00:00.000Z | 17 ημέρες       | 17 ημέρες πριν       | 408 ώρες                       |\n-| 1999-12-01T00:00:00.000Z | 1 μήνας         | 1 μήνας πριν         | 744 ώρες                       |\n+| 1999-12-01T00:00:00.000Z | 1 μήνας         | 1 μήνα πριν          | 744 ώρες                       |\n | 1999-11-01T00:00:00.000Z | 2 μήνες         | 2 μήνες πριν         | 1464 ώρες                      |\n | 1999-06-01T00:00:00.000Z | 7 μήνες         | 7 μήνες πριν         | 5136 ώρες                      |\n | 1999-01-01T00:00:00.000Z | 1 χρόνο         | 1 χρόνο πριν         | 8760 ώρες                      |\n',
   },
   {
     name: "date-fns",
@@ -256682,12 +256783,33 @@ const STUDIES_25: NpmStudy[] = [
     expected: 2,
     invariant: "fitsCounter",
     property:
-      "`threeDigitCount` and `twoDigitCount` format 100 and 99 under the same limit. `fitsCounter` checks the returned label length against two, regardless of which marker the formatter chooses.",
+      '`threeDigitCount` and `twoDigitCount` format 100 and 99 with `truncate: 2`. The documentation limits the whole label to two characters. The patch uses `".."` when the usual three dots would exceed that limit. For these two calls, `fitsCounter` checks for exactly two characters and expects `".."` for 100 and `"99"` for 99.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <threeDigitCount>\n/\\ tested = TRUE\n/\\ label = "..."\n/\\ result = 3\n/\\ expected = 2',
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n/\\ result = 0\n/\\ expectedLabel = ""\n\nState 2: <threeDigitCount>\n/\\ tested = TRUE\n/\\ label = "..."\n/\\ result = 3\n/\\ expectedLabel = ".."',
     states: 3,
-    model:
-      'import { format } from "./module.js";\n\nlet tested = false;\nlet label = "";\nlet result = 0;\nlet expected = 0;\n\nexport const threeDigitCount = () => {\n  tested = true;\n  label = format(100, {truncate: 2});\n  result = label.length;\n  expected = 2;\n};\n\nexport const twoDigitCount = () => {\n  tested = true;\n  label = format(99, {truncate: 2});\n  result = label.length;\n  expected = 2;\n};\n\nexport const fitsCounter = () => !tested || result <= expected;\n',
+    model: `import { format } from "./module.js";
+
+let tested = false;
+let label = "";
+let result = 0;
+let expectedLabel = "";
+
+export const threeDigitCount = () => {
+  tested = true;
+  label = format(100, { truncate: 2 });
+  result = label.length;
+  expectedLabel = "..";
+};
+
+export const twoDigitCount = () => {
+  tested = true;
+  label = format(99, { truncate: 2 });
+  result = label.length;
+  expectedLabel = "99";
+};
+
+export const fitsCounter = () => !tested || (result === 2 && label === expectedLabel);
+`,
     patch:
       "diff --git a/src/utils/string.js b/src/utils/string.js\nindex 710c5df..11ff690 100644\n--- a/src/utils/string.js\n+++ b/src/utils/string.js\n@@ -55,6 +55,9 @@ export function format (value, options) {\n   const result = _format(value, options)\n   if (options && typeof options === 'object' && 'truncate' in options &&\n       result.length > options.truncate) {\n+    if (options.truncate < 3) {\n+      return '...'.substring(0, options.truncate)\n+    }\n     return result.substring(0, options.truncate - 3) + '...'\n   }\n   return result\n",
   },
@@ -259334,7 +259456,7 @@ diff --git a/src/date-picker/src/DatePicker.tsx b/src/date-picker/src/DatePicker
     summary:
       "`thTH.TimePicker.now` returned `วันนี้` (today). The button sets the current clock time, which calls for `ขณะนี้` (now).",
     example:
-      "Select a future date and use the [Now action](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/tests/TimePicker.spec.ts#L12-L25) with the default time settings. The picker [copies the current hours, minutes and seconds](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/src/TimePicker.tsx#L750-L775) while keeping the future date. The [Thai locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L118) calls this action Today, although Unicode CLDR distinguishes [the current day](https://github.com/unicode-org/cldr/blob/release-48/common/main/th.xml#L4295-L4301) from [the current instant](https://github.com/unicode-org/cldr/blob/release-48/common/main/th.xml#L4659-L4663).",
+      "Give the time picker a future date as its value. Use the [Now action](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/tests/TimePicker.spec.ts#L12-L25) with the default time settings. The picker [copies the current hours, minutes and seconds](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/src/TimePicker.tsx#L750-L775) while keeping the future date. The [Thai locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L118) calls this action Today, although Unicode CLDR distinguishes [the current day](https://github.com/unicode-org/cldr/blob/release-48/common/main/th.xml#L4295-L4301) from [the current instant](https://github.com/unicode-org/cldr/blob/release-48/common/main/th.xml#L4659-L4663).",
     cause:
       "The [time picker](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/src/TimePicker.tsx#L327-L332) reads `TimePicker.now`, which repeats the Thai term for `DatePicker.today`. The patch changes only the time picker label.",
     action: "clockAction()",
@@ -260077,7 +260199,7 @@ export const hourDirectionMatches = () => !tested || result === expected;
     model:
       'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const deliveryDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 3).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "51,32,1603,1736,1606";\n};\n\nexport const singleDay = () => {\n  tested = true;\n  result = formatDistance("xDays", 1).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1576,1609,1585,32,1603,1736,1606";\n};\n\nexport const dayCountPrecedesUnit = () => !tested || result === expected;\n',
     patch:
-      'diff --git a/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\nindex 31e3efa..ec95429 100644\n--- a/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\n@@ -15,7 +15,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xSeconds: {\n     one: "بىر سىكۇنت",\n-    other: "سىكۇنت {{count}}",\n+    other: "{{count}} سىكۇنت",\n   },\n \n   halfAMinute: "يىرىم مىنۇت",\n@@ -27,7 +27,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xMinutes: {\n     one: "بىر مىنۇت",\n-    other: "مىنۇت {{count}}",\n+    other: "{{count}} مىنۇت",\n   },\n \n   aboutXHours: {\n@@ -37,12 +37,12 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xHours: {\n     one: "بىر سائەت",\n-    other: "سائەت {{count}}",\n+    other: "{{count}} سائەت",\n   },\n \n   xDays: {\n     one: "بىر كۈن",\n-    other: "كۈن {{count}}",\n+    other: "{{count}} كۈن",\n   },\n \n   aboutXWeeks: {\n@@ -52,7 +52,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xWeeks: {\n     one: "بىرھەپتە",\n-    other: "ھەپتە {{count}}",\n+    other: "{{count}} ھەپتە",\n   },\n \n   aboutXMonths: {\n@@ -62,7 +62,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xMonths: {\n     one: "بىر ئاي",\n-    other: "ئاي {{count}}",\n+    other: "{{count}} ئاي",\n   },\n \n   aboutXYears: {\n@@ -72,7 +72,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xYears: {\n     one: "بىر يىل",\n-    other: "يىل {{count}}",\n+    other: "{{count}} يىل",\n   },\n \n   overXYears: {\n',
+      'diff --git a/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\nindex 31e3efa..ec95429 100644\n--- a/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\n@@ -15,7 +15,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xSeconds: {\n     one: "بىر سىكۇنت",\n-    other: "سىكۇنت {{count}}",\n+    other: "{{count}} سىكۇنت",\n   },\n \n   halfAMinute: "يىرىم مىنۇت",\n@@ -27,7 +27,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xMinutes: {\n     one: "بىر مىنۇت",\n-    other: "مىنۇت {{count}}",\n+    other: "{{count}} مىنۇت",\n   },\n \n   aboutXHours: {\n@@ -37,12 +37,12 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xHours: {\n     one: "بىر سائەت",\n-    other: "سائەت {{count}}",\n+    other: "{{count}} سائەت",\n   },\n \n   xDays: {\n     one: "بىر كۈن",\n-    other: "كۈن {{count}}",\n+    other: "{{count}} كۈن",\n   },\n \n   aboutXWeeks: {\n@@ -52,7 +52,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xWeeks: {\n     one: "بىرھەپتە",\n-    other: "ھەپتە {{count}}",\n+    other: "{{count}} ھەپتە",\n   },\n \n   aboutXMonths: {\n@@ -62,7 +62,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xMonths: {\n     one: "بىر ئاي",\n-    other: "ئاي {{count}}",\n+    other: "{{count}} ئاي",\n   },\n \n   aboutXYears: {\n@@ -72,7 +72,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xYears: {\n     one: "بىر يىل",\n-    other: "يىل {{count}}",\n+    other: "{{count}} يىل",\n   },\n \n   overXYears: {\ndiff --git a/pkgs/core/src/locale/ug/snapshot.md b/pkgs/core/src/locale/ug/snapshot.md\nindex 8522dda..20afb8e 100644\n--- a/pkgs/core/src/locale/ug/snapshot.md\n+++ b/pkgs/core/src/locale/ug/snapshot.md\n@@ -403,16 +403,16 @@\n | 2001-06-01T00:00:00.000Z | بىر يىلدىن ئارتۇق  | بىر يىلدىن ئارتۇق      | بىر يىلدىن ئارتۇق        |\n | 2001-02-01T00:00:00.000Z | تەخمىنەن بىر يىل   | تەخمىنەن بىر يىل       | تەخمىنەن بىر يىل         |\n | 2001-01-01T00:00:00.000Z | تەخمىنەن بىر يىل   | تەخمىنەن بىر يىل       | تەخمىنەن بىر يىل         |\n-| 2000-06-01T00:00:00.000Z | ئاي 5              | ئاي 5                  | ئاي 5                    |\n-| 2000-03-01T00:00:00.000Z | ئاي 2              | ئاي 2                  | ئاي 2                    |\n+| 2000-06-01T00:00:00.000Z | 5 ئاي              | 5 ئاي                  | 5 ئاي                    |\n+| 2000-03-01T00:00:00.000Z | 2 ئاي              | 2 ئاي                  | 2 ئاي                    |\n | 2000-02-01T00:00:00.000Z | تەخمىنەن بىر ئاي   | تەخمىنەن بىر ئاي       | تەخمىنەن بىر ئاي         |\n-| 2000-01-15T00:00:00.000Z | كۈن 14             | كۈن 14                 | كۈن 14                   |\n+| 2000-01-15T00:00:00.000Z | 14 كۈن             | 14 كۈن                 | 14 كۈن                   |\n | 2000-01-02T00:00:00.000Z | بىر كۈن            | بىر كۈن                | بىر كۈن                  |\n | 2000-01-01T06:00:00.000Z | سائەت 6 تەخمىنەن   | سائەت 6 تەخمىنەن       | سائەت 6 تەخمىنەن         |\n | 2000-01-01T01:00:00.000Z | تەخمىنەن بىر سائەت | تەخمىنەن بىر سائەت     | تەخمىنەن بىر سائەت       |\n | 2000-01-01T00:45:00.000Z | تەخمىنەن بىر سائەت | تەخمىنەن بىر سائەت     | تەخمىنەن بىر سائەت       |\n-| 2000-01-01T00:30:00.000Z | مىنۇت 30           | مىنۇت 30               | مىنۇت 30                 |\n-| 2000-01-01T00:15:00.000Z | مىنۇت 15           | مىنۇت 15               | مىنۇت 15                 |\n+| 2000-01-01T00:30:00.000Z | 30 مىنۇت           | 30 مىنۇت               | 30 مىنۇت                 |\n+| 2000-01-01T00:15:00.000Z | 15 مىنۇت           | 15 مىنۇت               | 15 مىنۇت                 |\n | 2000-01-01T00:01:00.000Z | بىر مىنۇت          | بىر مىنۇت              | بىر مىنۇت                |\n | 2000-01-01T00:00:25.000Z | بىر مىنۇت ئىچىدە   | يىرىم مىنۇت            | بىر مىنۇت ئىچىدە         |\n | 2000-01-01T00:00:15.000Z | بىر مىنۇت ئىچىدە   | سىكۇنت ئىچىدە 20       | بىر مىنۇت ئىچىدە         |\n@@ -422,16 +422,16 @@\n | 1999-12-31T23:59:45.000Z | بىر مىنۇت ئىچىدە   | سىكۇنت ئىچىدە 20       | بىر مىنۇت ئىچىدە بولدى   |\n | 1999-12-31T23:59:35.000Z | بىر مىنۇت ئىچىدە   | يىرىم مىنۇت            | بىر مىنۇت ئىچىدە بولدى   |\n | 1999-12-31T23:59:00.000Z | بىر مىنۇت          | بىر مىنۇت              | بىر مىنۇت بولدى          |\n-| 1999-12-31T23:45:00.000Z | مىنۇت 15           | مىنۇت 15               | مىنۇت 15 بولدى           |\n-| 1999-12-31T23:30:00.000Z | مىنۇت 30           | مىنۇت 30               | مىنۇت 30 بولدى           |\n+| 1999-12-31T23:45:00.000Z | 15 مىنۇت           | 15 مىنۇت               | 15 مىنۇت بولدى           |\n+| 1999-12-31T23:30:00.000Z | 30 مىنۇت           | 30 مىنۇت               | 30 مىنۇت بولدى           |\n | 1999-12-31T23:15:00.000Z | تەخمىنەن بىر سائەت | تەخمىنەن بىر سائەت     | تەخمىنەن بىر سائەت بولدى |\n | 1999-12-31T23:00:00.000Z | تەخمىنەن بىر سائەت | تەخمىنەن بىر سائەت     | تەخمىنەن بىر سائەت بولدى |\n | 1999-12-31T18:00:00.000Z | سائەت 6 تەخمىنەن   | سائەت 6 تەخمىنەن       | سائەت 6 تەخمىنەن بولدى   |\n-| 1999-12-30T00:00:00.000Z | كۈن 2              | كۈن 2                  | كۈن 2 بولدى              |\n-| 1999-12-15T00:00:00.000Z | كۈن 17             | كۈن 17                 | كۈن 17 بولدى             |\n+| 1999-12-30T00:00:00.000Z | 2 كۈن              | 2 كۈن                  | 2 كۈن بولدى              |\n+| 1999-12-15T00:00:00.000Z | 17 كۈن             | 17 كۈن                 | 17 كۈن بولدى             |\n | 1999-12-01T00:00:00.000Z | تەخمىنەن بىر ئاي   | تەخمىنەن بىر ئاي       | تەخمىنەن بىر ئاي بولدى   |\n-| 1999-11-01T00:00:00.000Z | ئاي 2              | ئاي 2                  | ئاي 2 بولدى              |\n-| 1999-06-01T00:00:00.000Z | ئاي 7              | ئاي 7                  | ئاي 7 بولدى              |\n+| 1999-11-01T00:00:00.000Z | 2 ئاي              | 2 ئاي                  | 2 ئاي بولدى              |\n+| 1999-06-01T00:00:00.000Z | 7 ئاي              | 7 ئاي                  | 7 ئاي بولدى              |\n | 1999-01-01T00:00:00.000Z | تەخمىنەن بىر يىل   | تەخمىنەن بىر يىل       | تەخمىنەن بىر يىل بولدى   |\n | 1998-12-01T00:00:00.000Z | تەخمىنەن بىر يىل   | تەخمىنەن بىر يىل       | تەخمىنەن بىر يىل بولدى   |\n | 1998-06-01T00:00:00.000Z | بىر يىلدىن ئارتۇق  | بىر يىلدىن ئارتۇق      | بىر يىلدىن ئارتۇق بولدى  |\n@@ -447,51 +447,51 @@\n \n | Date                     | Result    | `addSuffix: true` | With forced unit (i.e. `hour`) |\n | ------------------------ | --------- | ----------------- | ------------------------------ |\n-| 2006-01-01T00:00:00.000Z | يىل 6     | يىل 6             | سائەت 52608                    |\n-| 2005-01-01T00:00:00.000Z | يىل 5     | يىل 5             | سائەت 43848                    |\n-| 2004-01-01T00:00:00.000Z | يىل 4     | يىل 4             | سائەت 35064                    |\n-| 2003-01-01T00:00:00.000Z | يىل 3     | يىل 3             | سائەت 26304                    |\n-| 2002-01-01T00:00:00.000Z | يىل 2     | يىل 2             | سائەت 17544                    |\n-| 2001-06-01T00:00:00.000Z | بىر يىل   | بىر يىل           | سائەت 12408                    |\n-| 2001-02-01T00:00:00.000Z | بىر يىل   | بىر يىل           | سائەت 9528                     |\n-| 2001-01-01T00:00:00.000Z | بىر يىل   | بىر يىل           | سائەت 8784                     |\n-| 2000-06-01T00:00:00.000Z | ئاي 5     | ئاي 5             | سائەت 3648                     |\n-| 2000-03-01T00:00:00.000Z | ئاي 2     | ئاي 2             | سائەت 1440                     |\n-| 2000-02-01T00:00:00.000Z | بىر ئاي   | بىر ئاي           | سائەت 744                      |\n-| 2000-01-15T00:00:00.000Z | كۈن 14    | كۈن 14            | سائەت 336                      |\n-| 2000-01-02T00:00:00.000Z | بىر كۈن   | بىر كۈن           | سائەت 24                       |\n-| 2000-01-01T06:00:00.000Z | سائەت 6   | سائەت 6           | سائەت 6                        |\n+| 2006-01-01T00:00:00.000Z | 6 يىل     | 6 يىل             | 52608 سائەت                    |\n+| 2005-01-01T00:00:00.000Z | 5 يىل     | 5 يىل             | 43848 سائەت                    |\n+| 2004-01-01T00:00:00.000Z | 4 يىل     | 4 يىل             | 35064 سائەت                    |\n+| 2003-01-01T00:00:00.000Z | 3 يىل     | 3 يىل             | 26304 سائەت                    |\n+| 2002-01-01T00:00:00.000Z | 2 يىل     | 2 يىل             | 17544 سائەت                    |\n+| 2001-06-01T00:00:00.000Z | بىر يىل   | بىر يىل           | 12408 سائەت                    |\n+| 2001-02-01T00:00:00.000Z | بىر يىل   | بىر يىل           | 9528 سائەت                     |\n+| 2001-01-01T00:00:00.000Z | بىر يىل   | بىر يىل           | 8784 سائەت                     |\n+| 2000-06-01T00:00:00.000Z | 5 ئاي     | 5 ئاي             | 3648 سائەت                     |\n+| 2000-03-01T00:00:00.000Z | 2 ئاي     | 2 ئاي             | 1440 سائەت                     |\n+| 2000-02-01T00:00:00.000Z | بىر ئاي   | بىر ئاي           | 744 سائەت                      |\n+| 2000-01-15T00:00:00.000Z | 14 كۈن    | 14 كۈن            | 336 سائەت                      |\n+| 2000-01-02T00:00:00.000Z | بىر كۈن   | بىر كۈن           | 24 سائەت                       |\n+| 2000-01-01T06:00:00.000Z | 6 سائەت   | 6 سائەت           | 6 سائەت                        |\n | 2000-01-01T01:00:00.000Z | بىر سائەت | بىر سائەت         | بىر سائەت                      |\n-| 2000-01-01T00:45:00.000Z | مىنۇت 45  | مىنۇت 45          | بىر سائەت                      |\n-| 2000-01-01T00:30:00.000Z | مىنۇت 30  | مىنۇت 30          | بىر سائەت                      |\n-| 2000-01-01T00:15:00.000Z | مىنۇت 15  | مىنۇت 15          | سائەت 0                        |\n-| 2000-01-01T00:01:00.000Z | بىر مىنۇت | بىر مىنۇت         | سائەت 0                        |\n-| 2000-01-01T00:00:25.000Z | سىكۇنت 25 | سىكۇنت 25         | سائەت 0                        |\n-| 2000-01-01T00:00:15.000Z | سىكۇنت 15 | سىكۇنت 15         | سائەت 0                        |\n-| 2000-01-01T00:00:05.000Z | سىكۇنت 5  | سىكۇنت 5          | سائەت 0                        |\n-| 2000-01-01T00:00:00.000Z | سىكۇنت 0  | سىكۇنت 0 بولدى    | سائەت 0                        |\n-| 1999-12-31T23:59:55.000Z | سىكۇنت 5  | سىكۇنت 5 بولدى    | سائەت 0                        |\n-| 1999-12-31T23:59:45.000Z | سىكۇنت 15 | سىكۇنت 15 بولدى   | سائەت 0                        |\n-| 1999-12-31T23:59:35.000Z | سىكۇنت 25 | سىكۇنت 25 بولدى   | سائەت 0                        |\n-| 1999-12-31T23:59:00.000Z | بىر مىنۇت | بىر مىنۇت بولدى   | سائەت 0                        |\n-| 1999-12-31T23:45:00.000Z | مىنۇت 15  | مىنۇت 15 بولدى    | سائەت 0                        |\n-| 1999-12-31T23:30:00.000Z | مىنۇت 30  | مىنۇت 30 بولدى    | بىر سائەت                      |\n-| 1999-12-31T23:15:00.000Z | مىنۇت 45  | مىنۇت 45 بولدى    | بىر سائەت                      |\n+| 2000-01-01T00:45:00.000Z | 45 مىنۇت  | 45 مىنۇت          | بىر سائەت                      |\n+| 2000-01-01T00:30:00.000Z | 30 مىنۇت  | 30 مىنۇت          | بىر سائەت                      |\n+| 2000-01-01T00:15:00.000Z | 15 مىنۇت  | 15 مىنۇت          | 0 سائەت                        |\n+| 2000-01-01T00:01:00.000Z | بىر مىنۇت | بىر مىنۇت         | 0 سائەت                        |\n+| 2000-01-01T00:00:25.000Z | 25 سىكۇنت | 25 سىكۇنت         | 0 سائەت                        |\n+| 2000-01-01T00:00:15.000Z | 15 سىكۇنت | 15 سىكۇنت         | 0 سائەت                        |\n+| 2000-01-01T00:00:05.000Z | 5 سىكۇنت  | 5 سىكۇنت          | 0 سائەت                        |\n+| 2000-01-01T00:00:00.000Z | 0 سىكۇنت  | 0 سىكۇنت بولدى    | 0 سائەت                        |\n+| 1999-12-31T23:59:55.000Z | 5 سىكۇنت  | 5 سىكۇنت بولدى    | 0 سائەت                        |\n+| 1999-12-31T23:59:45.000Z | 15 سىكۇنت | 15 سىكۇنت بولدى   | 0 سائەت                        |\n+| 1999-12-31T23:59:35.000Z | 25 سىكۇنت | 25 سىكۇنت بولدى   | 0 سائەت                        |\n+| 1999-12-31T23:59:00.000Z | بىر مىنۇت | بىر مىنۇت بولدى   | 0 سائەت                        |\n+| 1999-12-31T23:45:00.000Z | 15 مىنۇت  | 15 مىنۇت بولدى    | 0 سائەت                        |\n+| 1999-12-31T23:30:00.000Z | 30 مىنۇت  | 30 مىنۇت بولدى    | بىر سائەت                      |\n+| 1999-12-31T23:15:00.000Z | 45 مىنۇت  | 45 مىنۇت بولدى    | بىر سائەت                      |\n | 1999-12-31T23:00:00.000Z | بىر سائەت | بىر سائەت بولدى   | بىر سائەت                      |\n-| 1999-12-31T18:00:00.000Z | سائەت 6   | سائەت 6 بولدى     | سائەت 6                        |\n-| 1999-12-30T00:00:00.000Z | كۈن 2     | كۈن 2 بولدى       | سائەت 48                       |\n-| 1999-12-15T00:00:00.000Z | كۈن 17    | كۈن 17 بولدى      | سائەت 408                      |\n-| 1999-12-01T00:00:00.000Z | بىر ئاي   | بىر ئاي بولدى     | سائەت 744                      |\n-| 1999-11-01T00:00:00.000Z | ئاي 2     | ئاي 2 بولدى       | سائەت 1464                     |\n-| 1999-06-01T00:00:00.000Z | ئاي 7     | ئاي 7 بولدى       | سائەت 5136                     |\n-| 1999-01-01T00:00:00.000Z | بىر يىل   | بىر يىل بولدى     | سائەت 8760                     |\n-| 1998-12-01T00:00:00.000Z | بىر يىل   | بىر يىل بولدى     | سائەت 9504                     |\n-| 1998-06-01T00:00:00.000Z | يىل 2     | يىل 2 بولدى       | سائەت 13896                    |\n-| 1998-01-01T00:00:00.000Z | يىل 2     | يىل 2 بولدى       | سائەت 17520                    |\n-| 1997-01-01T00:00:00.000Z | يىل 3     | يىل 3 بولدى       | سائەت 26280                    |\n-| 1996-01-01T00:00:00.000Z | يىل 4     | يىل 4 بولدى       | سائەت 35064                    |\n-| 1995-01-01T00:00:00.000Z | يىل 5     | يىل 5 بولدى       | سائەت 43824                    |\n-| 1994-01-01T00:00:00.000Z | يىل 6     | يىل 6 بولدى       | سائەت 52584                    |\n+| 1999-12-31T18:00:00.000Z | 6 سائەت   | 6 سائەت بولدى     | 6 سائەت                        |\n+| 1999-12-30T00:00:00.000Z | 2 كۈن     | 2 كۈن بولدى       | 48 سائەت                       |\n+| 1999-12-15T00:00:00.000Z | 17 كۈن    | 17 كۈن بولدى      | 408 سائەت                      |\n+| 1999-12-01T00:00:00.000Z | بىر ئاي   | بىر ئاي بولدى     | 744 سائەت                      |\n+| 1999-11-01T00:00:00.000Z | 2 ئاي     | 2 ئاي بولدى       | 1464 سائەت                     |\n+| 1999-06-01T00:00:00.000Z | 7 ئاي     | 7 ئاي بولدى       | 5136 سائەت                     |\n+| 1999-01-01T00:00:00.000Z | بىر يىل   | بىر يىل بولدى     | 8760 سائەت                     |\n+| 1998-12-01T00:00:00.000Z | بىر يىل   | بىر يىل بولدى     | 9504 سائەت                     |\n+| 1998-06-01T00:00:00.000Z | 2 يىل     | 2 يىل بولدى       | 13896 سائەت                    |\n+| 1998-01-01T00:00:00.000Z | 2 يىل     | 2 يىل بولدى       | 17520 سائەت                    |\n+| 1997-01-01T00:00:00.000Z | 3 يىل     | 3 يىل بولدى       | 26280 سائەت                    |\n+| 1996-01-01T00:00:00.000Z | 4 يىل     | 4 يىل بولدى       | 35064 سائەت                    |\n+| 1995-01-01T00:00:00.000Z | 5 يىل     | 5 يىل بولدى       | 43824 سائەت                    |\n+| 1994-01-01T00:00:00.000Z | 6 يىل     | 6 يىل بولدى       | 52584 سائەت                    |\n \n ## `formatRelative`\n \n@@ -511,24 +511,24 @@\n \n | Duration      | Result     |\n | ------------- | ---------- |\n-| {"years":0}   | يىل 0      |\n+| {"years":0}   | 0 يىل      |\n | {"years":1}   | بىر يىل    |\n-| {"years":2}   | يىل 2      |\n-| {"months":0}  | ئاي 0      |\n+| {"years":2}   | 2 يىل      |\n+| {"months":0}  | 0 ئاي      |\n | {"months":1}  | بىر ئاي    |\n-| {"months":2}  | ئاي 2      |\n-| {"weeks":0}   | ھەپتە 0    |\n+| {"months":2}  | 2 ئاي      |\n+| {"weeks":0}   | 0 ھەپتە    |\n | {"weeks":1}   | بىرھەپتە   |\n-| {"weeks":2}   | ھەپتە 2    |\n-| {"days":0}    | كۈن 0      |\n+| {"weeks":2}   | 2 ھەپتە    |\n+| {"days":0}    | 0 كۈن      |\n | {"days":1}    | بىر كۈن    |\n-| {"days":2}    | كۈن 2      |\n-| {"hours":0}   | سائەت 0    |\n+| {"days":2}    | 2 كۈن      |\n+| {"hours":0}   | 0 سائەت    |\n | {"hours":1}   | بىر سائەت  |\n-| {"hours":2}   | سائەت 2    |\n-| {"minutes":0} | مىنۇت 0    |\n+| {"hours":2}   | 2 سائەت    |\n+| {"minutes":0} | 0 مىنۇت    |\n | {"minutes":1} | بىر مىنۇت  |\n-| {"minutes":2} | مىنۇت 2    |\n-| {"seconds":0} | سىكۇنت 0   |\n+| {"minutes":2} | 2 مىنۇت    |\n+| {"seconds":0} | 0 سىكۇنت   |\n | {"seconds":1} | بىر سىكۇنت |\n-| {"seconds":2} | سىكۇنت 2   |\n+| {"seconds":2} | 2 سىكۇنت   |\n',
   },
   {
     name: "@js-joda/core",
@@ -260653,9 +260775,9 @@ export const switchShowsCalendarDate = () => !tested || result === expected;
     summary:
       'The Farsi locale returned `"جمعه"` (Friday) for `vanCalendar.weekdays[6]`. Vant expects `"شنبه"` (Saturday) at that index regardless of which day starts the week.',
     example:
-      "July 1, 2023 was a Saturday. With a [Saturday start](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/README.md#L275-L282), Vant places that date in the first column under Friday. The [date calculation](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarMonth.tsx#L75-L85) uses [JavaScript weekday numbers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getDay), where Saturday is `6`. The [header](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarHeader.tsx#L160-L166) starts with index `6`, which the [Farsi locale](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L50-L55) assigns to Friday. [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/fa.html#1463) lists the Persian names for all seven days.",
+      "July 1, 2023 was a Saturday. With a [Saturday start](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/README.md#L275-L282), Vant places that date in the first column under Friday. The [date calculation](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarMonth.tsx#L75-L85) uses [JavaScript weekday numbers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getDay), where Saturday is `6`. The [header](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarHeader.tsx#L160-L166) starts with index `6`, which the [Farsi locale](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L50-L55) assigns to Friday. [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/fa.html#deda3eb5d222a0d) lists the Persian names for all seven days.",
     cause:
-      "The locale starts its list with Saturday, but Vant expects Sunday at index `0`. Vant shifts the dates and labels by the same amount, so they remain a day apart for every start day. The patch moves Saturday to the end of the list and preserves all seven names.",
+      "Vant reads Sunday at index `0`, but the Farsi list starts with Saturday. Moving Saturday to the end restores the expected order and keeps all seven names. In Chromium, all 31 dates in July 2023 then appeared under the right headings for a Saturday start. With right-to-left layout and any other week start, July 1 still appeared in the wrong column. The patch leaves date placement unchanged.",
     action: "saturdayStart()",
     observation: "result",
     actual: "1580,1605,1593,1607",
@@ -267760,7 +267882,7 @@ const STUDIES_43: NpmStudy[] = [
     example:
       "On Tuesday, January 7, a noon meeting on Thursday, January 9 is two days away. [The relative formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L79-L100) passes `nextWeek` for dates two to six days ahead. The [locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L744-L763) shows how to distinguish dates in the same week. [Digital Daijisen](https://kotobank.jp/word/%E7%BF%8C%E9%80%B1-653704) defines `翌週` as the following week. [Unicode's Japanese calendar](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/ja/dateFields.json#L375-L379) gives `今週の木曜日` for this Thursday. [An earlier Japanese translation](https://github.com/date-fns/date-fns/pull/1098) supplied the phrases for the preceding and following weeks, while [a Chinese fix](https://github.com/date-fns/date-fns/pull/1664) distinguished dates in the same week.",
     cause:
-      "The Japanese locale used fixed week names for `nextWeek` and `lastWeek`. The patch counts weekdays from the configured start of the week. Both tokens cover fewer than seven days. The patch uses `今週` only when a future date has a later weekday or a past date has an earlier one.",
+      "The Japanese locale used fixed week names for `nextWeek` and `lastWeek`. The patch counts weekdays from the configured start of the week. Both tokens cover fewer than seven days. The patch uses `今週` only when a future date has a later weekday or a past date has an earlier one. The [Japanese locale snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ja/snapshot.md#L501-L508) changes too. With Saturday, January 1, 2000 as the reference date, Monday, December 27, 1999 falls in the same week.",
     action: "thisThursday()",
     observation: "result",
     actual: "32716,36913,12398,101,101,101,101,12398,112",
@@ -267774,7 +267896,7 @@ const STUDIES_43: NpmStudy[] = [
     model:
       'import { formatRelative } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thisThursday = () => {\n  tested = true;\n  result = formatRelative("nextWeek", new Date(1736424000000), new Date(1736251200000)).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "20170,36913,12398,101,101,101,101,12398,112";\n};\n\nexport const followingThursday = () => {\n  tested = true;\n  result = formatRelative("nextWeek", new Date(1736424000000), new Date(1735905600000)).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "32716,36913,12398,101,101,101,101,12398,112";\n};\n\nexport const weekLabel = () => !tested || result === expected;\n',
     patch:
-      'diff --git a/pkgs/core/src/locale/ja/_lib/formatRelative/index.ts b/pkgs/core/src/locale/ja/_lib/formatRelative/index.ts\nindex fca5034..1cae486 100644\n--- a/pkgs/core/src/locale/ja/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/ja/_lib/formatRelative/index.ts\n@@ -11,9 +11,18 @@ const formatRelativeLocale = {\n \n export const formatRelative: FormatRelativeFn = (\n   token,\n-  _date,\n-  _baseDate,\n-  _options,\n+  date,\n+  baseDate,\n+  options,\n ) => {\n+  if (token === "lastWeek" || token === "nextWeek") {\n+    // Both tokens cover distances of two to six days, so at most one week boundary can intervene.\n+    const start = options?.weekStartsOn ?? options?.locale?.options?.weekStartsOn ?? 0;\n+    const day = (date.getDay() + 7 - start) % 7;\n+    const baseDay = (baseDate.getDay() + 7 - start) % 7;\n+    if (token === "nextWeek" ? day > baseDay : day < baseDay) {\n+      return "今週のeeeeのp";\n+    }\n+  }\n   return formatRelativeLocale[token];\n };\n',
+      'diff --git a/pkgs/core/src/locale/ja/_lib/formatRelative/index.ts b/pkgs/core/src/locale/ja/_lib/formatRelative/index.ts\nindex fca5034..1cae486 100644\n--- a/pkgs/core/src/locale/ja/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/ja/_lib/formatRelative/index.ts\n@@ -11,9 +11,18 @@ const formatRelativeLocale = {\n \n export const formatRelative: FormatRelativeFn = (\n   token,\n-  _date,\n-  _baseDate,\n-  _options,\n+  date,\n+  baseDate,\n+  options,\n ) => {\n+  if (token === "lastWeek" || token === "nextWeek") {\n+    // Both tokens cover distances of two to six days, so at most one week boundary can intervene.\n+    const start = options?.weekStartsOn ?? options?.locale?.options?.weekStartsOn ?? 0;\n+    const day = (date.getDay() + 7 - start) % 7;\n+    const baseDay = (baseDate.getDay() + 7 - start) % 7;\n+    if (token === "nextWeek" ? day > baseDay : day < baseDay) {\n+      return "今週のeeeeのp";\n+    }\n+  }\n   return formatRelativeLocale[token];\n };\ndiff --git a/pkgs/core/src/locale/ja/snapshot.md b/pkgs/core/src/locale/ja/snapshot.md\nindex 43405af..bfedc30 100644\n--- a/pkgs/core/src/locale/ja/snapshot.md\n+++ b/pkgs/core/src/locale/ja/snapshot.md\n@@ -504,7 +504,7 @@ If now is January 1st, 2000, 00:00.\n | 2000-01-02T00:00:00.000Z | 明日の0:00         |\n | 2000-01-01T00:00:00.000Z | 今日の0:00         |\n | 1999-12-31T00:00:00.000Z | 昨日の0:00         |\n-| 1999-12-27T00:00:00.000Z | 先週の月曜日の0:00 |\n+| 1999-12-27T00:00:00.000Z | 今週の月曜日の0:00 |\n | 1999-12-21T00:00:00.000Z | 1999/12/21         |\n \n ## `formatDuration`\n',
   },
   {
     name: "date-fns",
@@ -267820,7 +267942,7 @@ const STUDIES_43: NpmStudy[] = [
     summary:
       '`ckb.formatDistance("halfAMinute", 0)` returned `"نیو کاتژمێر"` (half an hour) instead of `"نیو خولەک"` (half a minute).',
     example:
-      "A timer shows a 30-second wait. With seconds enabled, [date-fns specifies half a minute](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L49-L57) and [passes `halfAMinute` and a count of `0`](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L133-L143) to the locale. [Unicode's Central Kurdish fields](https://unicode.org/cldr/charts/48/summary/ckb.html#955) distinguish `خولەک` for minute from `کاتژمێر` for hour. The [generated example for 25 seconds](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ckb/snapshot.md#L415-L423) also shows half an hour.",
+      "A timer shows a 30-second wait. With seconds enabled, [date-fns specifies half a minute](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L49-L57) and [passes `halfAMinute` and a count of `0`](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L133-L143) to the locale. [Unicode's Central Kurdish fields](https://www.unicode.org/cldr/charts/48/summary/ckb.html#201ef975f8585610) distinguish `خولەک` for minute from `کاتژمێر` for hour. The [generated example for 25 seconds](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ckb/snapshot.md#L415-L423) also shows half an hour.",
     cause:
       "The `halfAMinute` entry used the same unit as `xHours`. The patch keeps `نیو` for half and uses `خولەک` from the minute templates.",
     action: "halfMinute()",
@@ -267836,7 +267958,7 @@ const STUDIES_43: NpmStudy[] = [
     model:
       'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfMinute = () => {\n  tested = true;\n  result = formatDistance("halfAMinute", 0).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1606,1740,1608,32,1582,1608,1604,1749,1705";\n};\n\nexport const oneMinute = () => {\n  tested = true;\n  result = formatDistance("xMinutes", 1).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "49,32,1582,1608,1604,1749,1705";\n};\n\nexport const minuteUnit = () => !tested || result === expected;\n',
     patch:
-      'diff --git a/pkgs/core/src/locale/ckb/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ckb/_lib/formatDistance/index.ts\nindex 735fe9c..3fc0414 100644\n--- a/pkgs/core/src/locale/ckb/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ckb/_lib/formatDistance/index.ts\n@@ -18,7 +18,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n     other: "{{count}} چرکە",\n   },\n \n-  halfAMinute: "نیو کاتژمێر",\n+  halfAMinute: "نیو خولەک",\n \n   lessThanXMinutes: {\n     one: "کەمتر لە یەک خولەک",\n',
+      'diff --git a/pkgs/core/src/locale/ckb/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ckb/_lib/formatDistance/index.ts\nindex 735fe9c..3fc0414 100644\n--- a/pkgs/core/src/locale/ckb/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ckb/_lib/formatDistance/index.ts\n@@ -18,7 +18,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n     other: "{{count}} چرکە",\n   },\n \n-  halfAMinute: "نیو کاتژمێر",\n+  halfAMinute: "نیو خولەک",\n \n   lessThanXMinutes: {\n     one: "کەمتر لە یەک خولەک",\ndiff --git a/pkgs/core/src/locale/ckb/snapshot.md b/pkgs/core/src/locale/ckb/snapshot.md\nindex 5d9e858..496664e 100644\n--- a/pkgs/core/src/locale/ckb/snapshot.md\n+++ b/pkgs/core/src/locale/ckb/snapshot.md\n@@ -414,13 +414,13 @@\n | 2000-01-01T00:30:00.000Z | 30 خولەک            | 30 خولەک               | لە ماوەی 30 خولەکدا            |\n | 2000-01-01T00:15:00.000Z | 15 خولەک            | 15 خولەک               | لە ماوەی 15 خولەکدا            |\n | 2000-01-01T00:01:00.000Z | 1 خولەک             | 1 خولەک                | لە ماوەی 1 خولەکدا             |\n-| 2000-01-01T00:00:25.000Z | کەمتر لە یەک خولەک  | نیو کاتژمێر            | لە ماوەی کەمتر لە یەک خولەکدا  |\n+| 2000-01-01T00:00:25.000Z | کەمتر لە یەک خولەک  | نیو خولەک              | لە ماوەی کەمتر لە یەک خولەکدا  |\n | 2000-01-01T00:00:15.000Z | کەمتر لە یەک خولەک  | کەمتر لە 20 چرکە       | لە ماوەی کەمتر لە یەک خولەکدا  |\n | 2000-01-01T00:00:05.000Z | کەمتر لە یەک خولەک  | کەمتر لە 10 چرکە       | لە ماوەی کەمتر لە یەک خولەکدا  |\n | 2000-01-01T00:00:00.000Z | کەمتر لە یەک خولەک  | کەمتر لە 5 چرکە        | کەمتر لە یەک خولەکپێش ئێستا    |\n | 1999-12-31T23:59:55.000Z | کەمتر لە یەک خولەک  | کەمتر لە 10 چرکە       | کەمتر لە یەک خولەکپێش ئێستا    |\n | 1999-12-31T23:59:45.000Z | کەمتر لە یەک خولەک  | کەمتر لە 20 چرکە       | کەمتر لە یەک خولەکپێش ئێستا    |\n-| 1999-12-31T23:59:35.000Z | کەمتر لە یەک خولەک  | نیو کاتژمێر            | کەمتر لە یەک خولەکپێش ئێستا    |\n+| 1999-12-31T23:59:35.000Z | کەمتر لە یەک خولەک  | نیو خولەک              | کەمتر لە یەک خولەکپێش ئێستا    |\n | 1999-12-31T23:59:00.000Z | 1 خولەک             | 1 خولەک                | 1 خولەکپێش ئێستا               |\n | 1999-12-31T23:45:00.000Z | 15 خولەک            | 15 خولەک               | 15 خولەکپێش ئێستا              |\n | 1999-12-31T23:30:00.000Z | 30 خولەک            | 30 خولەک               | 30 خولەکپێش ئێستا              |\n',
   },
   {
     name: "date-fns",
@@ -272807,7 +272929,7 @@ const STUDIES_51: NpmStudy[] = [
     summary:
       '`trTR.DatePicker.quarterPlaceholder` returned `"Mevsim Seçin"` (select a season) instead of `"Çeyrek Seçin"` (select a quarter).',
     example:
-      'For a report covering January through March, select the first [calendar quarter](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/demos/enUS/index.demo-entry.md#L58-L65). The [date picker](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/DatePicker.tsx#L248-L264) uses this prompt when the type is `quarter` and no placeholder is supplied. [Cambridge](https://dictionary.cambridge.org/dictionary/english-turkish/season) translates "season" as *mevsim*, while [Unicode CLDR](https://unicode.org/cldr/charts/50/verify/dates/tr.html) names the first quarter *1. çeyrek*. [Upstream PR #8271](https://github.com/tusen-ai/naive-ui/pull/8271) also reports this translation.',
+      'Before you choose a [calendar quarter](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/demos/enUS/index.demo-entry.md#L58-L65), the empty field reads `Mevsim Seçin`. The [date picker](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/DatePicker.tsx#L248-L264) uses this prompt when the type is `quarter` and no placeholder is supplied. [Cambridge](https://dictionary.cambridge.org/dictionary/english-turkish/season) translates "season" as *mevsim*, while [Unicode CLDR](https://unicode.org/cldr/charts/50/verify/dates/tr.html) names the first quarter *1. çeyrek*. [Upstream PR #8271](https://github.com/tusen-ai/naive-ui/pull/8271) also reports this translation.',
     cause:
       "The [Turkish locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/locales/index.ts#L72) names a season in the quarter field. The patch changes that noun to `Çeyrek` and keeps the existing verb.",
     action: "quarterPrompt()",
@@ -276688,7 +276810,7 @@ const STUDIES_55: NpmStudy[] = [
     summary:
       "`CalendarResourceStringsIT.calendar_next_years` returned `Precedenti {0} anni`. The label for the following years should read `Successivi {0} anni`.",
     example:
-      'With a count of ten, both Italian labels in the [translated resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/README.md#L1-L46) read `Precedenti 10 anni`. The [English templates](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L3-L12) use `{0}` for the count but distinguish "next" from "previous". [Treccani](https://www.treccani.it/vocabolario/successivo_%28Sinonimi-e-Contrari%29/) lists `precedente` and `successivo` as opposites in time.',
+      'The [calendar](https://github.com/IgniteUI/igniteui-webcomponents/blob/7b95c11db8ef869525b3b8d61dc8f1fbcaf2bd57/src/components/calendar/calendar.ts#L147-L175) shows [15 years per page](https://github.com/IgniteUI/igniteui-webcomponents/blob/7b95c11db8ef869525b3b8d61dc8f1fbcaf2bd57/src/components/calendar/helpers.ts#L29). With the [Italian resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/README.md#L1-L46), both [navigation buttons](https://github.com/IgniteUI/igniteui-webcomponents/blob/7b95c11db8ef869525b3b8d61dc8f1fbcaf2bd57/src/components/calendar/calendar.ts#L500-L511) have the accessible name `Precedenti 15 anni`. The forward button should have the label `Successivi 15 anni`. The [English templates](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L3-L12) use `{0}` for the count but distinguish "next" from "previous". [Treccani](https://www.treccani.it/vocabolario/successivo_%28Sinonimi-e-Contrari%29/) lists `precedente` and `successivo` as opposites in time.',
     cause:
       "The Italian template for the next group repeats `Precedenti` from the previous group. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested translations for both keys, and [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) added the calendar translations to the shared package. The proposed patch changes only the forward label to `Successivi {0} anni`.",
     action: "nextYears()",
@@ -276778,7 +276900,7 @@ export const labelMatchesExtremum = () => !tested || result === expected;
     summary:
       "`CalendarResourceStringsRO.calendar_range_label_start` returned `Sfârșit` (end). The start label should be `Început`.",
     example:
-      "For a stay from May 3 to May 8, the [Romanian calendar](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts#L16-L19) labels both dates `Sfârșit`. The [calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L16-L20) calls for separate labels for the start and end. In Romanian, [început](https://dexonline.ro/definitie/%C3%AEnceput) means the start and [sfârșit](https://dexonline.ro/definitie/sf%C3%A2r%C8%99it) means the end. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested translations of the range labels, and [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) added the shared calendar resources.",
+      "Before you select either date, the [range header](https://github.com/IgniteUI/igniteui-webcomponents/blob/7b95c11db8ef869525b3b8d61dc8f1fbcaf2bd57/src/components/calendar/calendar.ts#L699-L729) reads `Sfârșit - Sfârșit` with the [Romanian labels](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts#L16-L19). It should read `Început - Sfârșit`. As you select dates, they replace the placeholders. The [calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L16-L20) calls for separate labels for the start and end. In Romanian, [început](https://dexonline.ro/definitie/%C3%AEnceput) means the start and [sfârșit](https://dexonline.ro/definitie/sf%C3%A2r%C8%99it) means the end. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested translations of the range labels, and [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) added the shared calendar resources.",
     cause:
       "The Romanian short label for the start duplicates the end label, even though the longer description correctly reads `Începutul intervalului`. The patch changes only the short start label to `Început`.",
     action: "rangeStart()",
@@ -278630,7 +278752,7 @@ const STUDIES_58: NpmStudy[] = [
     example:
       "A clinic opens only on Mondays. It sets [working weekdays](https://github.com/reediculous456/dayjs-business-days/blob/1190a7367d4a5f5391e9ecca317e4ed44aa8cd81/README.md#L216-L222) to `[1]` and uses [nextBusinessDay](https://github.com/reediculous456/dayjs-business-days/blob/1190a7367d4a5f5391e9ecca317e4ed44aa8cd81/README.md#L158-L165) to schedule a follow-up. From Monday, January 6, the plugin offers Sunday, January 12. Starting one day later gives the correct Monday, January 13.",
     cause:
-      "Both searches start counting at one and stop before seven. If the next six days are closed, the forward search returns the sixth day anyway. The backward search makes the same mistake. The patch checks the seventh day and allows another week per holiday. This covers any weekly schedule with a working day if each holiday marks a single date.",
+      "Both searches check at most six days. When only Mondays are open, the forward search from Monday returns Sunday and the backward search returns Tuesday. The patch checks the seventh day and allows another week per holiday.\n\nSeven steps can miss a weekday when a time zone skips a date. [Apia skipped Friday, December 30, 2011](https://www.timeanddate.com/time/change/samoa/apia?year=2011). With Fridays as the only working days and no holidays, the patched search from December 23 returns Saturday, December 31. The next Friday was January 6, 2012.",
     action: "fromMonday()",
     observation: "result",
     actual: "2025-01-12",
@@ -279403,21 +279525,21 @@ const STUDIES_59: NpmStudy[] = [
     example:
       "A teacher tracks the last two quiz scores with a [rolling average](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/indicators/src/statistics/MovingAverage.ts#L3-L8). The teacher calls [the clear method](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/core/src/WindowSeries.ts#L5-L14) between terms. The [window store](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/core/src/WindowSeriesStore.ts#L49-L53) removes the old score of 80. The window now holds only 90 and 100, but the reported average exceeds both scores.",
     cause:
-      "The inherited `clear()` empties the buffer and resets the count. Only `reset()` clears the running sum, so the next average divides 270 by 2. The patch moves the sum reset into a `clear()` override that also clears the buffer. Both methods then start a fresh window.",
+      "The inherited `clear()` empties the buffer but leaves 80 in the running sum. The next two scores bring the sum to 270, so the average is 135. The patch clears the sum with the buffer and counts each score once whether the caller uses `add()` or `update()`.",
     action: "clearWindow()",
     observation: "result",
     actual: "135",
     expected: "95",
     invariant: "averageUsesCurrentWindow",
     property:
-      "`clearWindow` calls `clear()` and `resetWindow` calls `reset()` between the two terms. Both actions read `average` after the same two new scores. `averageUsesCurrentWindow` requires 95 in both cases.",
+      "`clearWindow` and `resetWindow` start a new window with `clear()` and `reset()` respectively. Both record 90 and 100 with `update()`. In `mixedScores`, the first 90 is cleared. The next two scores arrive through `add()` and `update()`. The old sum happened to offset the missing addition. `averageUsesCurrentWindow` requires 95 in all three cases.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clearWindow>\n/\\ tested = TRUE\n/\\ result = "135"\n/\\ expected = "95"',
     states: 2,
     model:
-      'import { MovingAverage } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clearWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.clear();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const resetWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.reset();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const averageUsesCurrentWindow = () => !tested || result === expected;\n',
+      'import { MovingAverage } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clearWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.clear();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const resetWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.reset();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const mixedScores = () => {\n  const scores = new MovingAverage(2);\n  scores.update(90);\n  scores.clear();\n  scores.add(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const averageUsesCurrentWindow = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/packages/indicators/src/statistics/MovingAverage.ts b/packages/indicators/src/statistics/MovingAverage.ts\nindex 060325d..4605098 100644\n--- a/packages/indicators/src/statistics/MovingAverage.ts\n+++ b/packages/indicators/src/statistics/MovingAverage.ts\n@@ -18,6 +18,10 @@ export class MovingAverage extends WindowSeriesStore {\n \n   reset(): void {\n     this.clear();\n+  }\n+\n+  override clear(): void {\n+    super.clear();\n     this.sum = 0;\n   }\n \n",
+      "diff --git a/packages/indicators/src/statistics/MovingAverage.ts b/packages/indicators/src/statistics/MovingAverage.ts\n--- a/packages/indicators/src/statistics/MovingAverage.ts\n+++ b/packages/indicators/src/statistics/MovingAverage.ts\n@@ -13,11 +13,19 @@\n \n   update(value: number): void {\n     this.add(value);\n+  }\n+\n+  override add(value: number): void {\n+    super.add(value);\n     this.sum += value;\n   }\n \n   reset(): void {\n     this.clear();\n+  }\n+\n+  override clear(): void {\n+    super.clear();\n     this.sum = 0;\n   }\n \n",
   },
   {
     name: "@rc-component/pagination",
@@ -280418,21 +280540,21 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "To mix equal amounts of black and white light, use the [documented gamma of 2.2](https://github.com/romgrk/color-bits/blob/11f289cfd412a7fe87ff11dbe1aa72e6f41c16b5/src/operations/blend.ts#L4-L11). The midpoint has half the light intensity of white. Encoding this intensity gives `Math.round(255 * 0.5 ** (1 / 2.2))`, or 186 per channel. The blend produced 55 per channel, even darker than the uncorrected midpoint of 128.",
     cause:
-      "`blend` raises each channel to the reciprocal of gamma and the weighted sum to gamma. The patch reverses these exponents so the weighted average uses linear light. Both exponents stay at one for the default blend.",
+      "`blend` raises each channel to the reciprocal of gamma and the weighted sum to gamma. The patch reverses those exponents to average the channels in linear light. For gamma above 128 it scales the channels before taking powers, since `255 ** 129` exceeds the largest finite JavaScript number.",
     action: "gammaBlend()",
     observation: "result",
     actual: "#373737",
     expected: "#bababa",
     invariant: "midpointMatchesGamma",
     property:
-      "`gammaBlend` and `defaultBlend` combine opaque black and white in equal proportions. `midpointMatchesGamma` checks the formatted RGB value against `#bababa` for gamma 2.2 and `#808080` for the default.",
+      "`gammaBlend` and `defaultBlend` mix opaque black and white in equal amounts. `midpointMatchesGamma` expects `#bababa` at gamma 2.2 and `#808080` at the default gamma of 1. As a check against overflow, `whiteOnWhite` must stay `#ffffff` at gamma 129.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <gammaBlend>\n/\\ tested = TRUE\n/\\ result = "#373737"\n/\\ expected = "#bababa"',
-    states: 3,
+    states: 4,
     model:
-      'import { blend, formatHEX, newColor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const gammaBlend = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(0, 0, 0, 255), newColor(255, 255, 255, 255), 0.5, 2.2));\n  expected = "#bababa";\n};\n\nexport const defaultBlend = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(0, 0, 0, 255), newColor(255, 255, 255, 255), 0.5));\n  expected = "#808080";\n};\n\nexport const midpointMatchesGamma = () => !tested || result === expected;\n',
+      'import { blend, formatHEX, newColor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const gammaBlend = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(0, 0, 0, 255), newColor(255, 255, 255, 255), 0.5, 2.2));\n  expected = "#bababa";\n};\n\nexport const defaultBlend = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(0, 0, 0, 255), newColor(255, 255, 255, 255), 0.5));\n  expected = "#808080";\n};\n\nexport const whiteOnWhite = () => {\n  tested = true;\n  result = formatHEX(blend(newColor(255, 255, 255, 255), newColor(255, 255, 255, 255), 0.5, 129));\n  expected = "#ffffff";\n};\n\nexport const midpointMatchesGamma = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/src/operations/blend.ts b/src/operations/blend.ts\nindex bbd913f..8799e9f 100644\n--- a/src/operations/blend.ts\n+++ b/src/operations/blend.ts\n@@ -10,7 +10,7 @@ import { getBlue, getGreen, getRed, newColor } from '../core/bits'\n  */\n export function blend(background: ColorBits, overlay: ColorBits, opacity: number, gamma = 1.0): ColorBits {\n   const blendChannel = (b: number, o: number) =>\n-    Math.round((b ** (1 / gamma) * (1 - opacity) + o ** (1 / gamma) * opacity) ** gamma)\n+    Math.round((b ** gamma * (1 - opacity) + o ** gamma * opacity) ** (1 / gamma))\n \n   const r = blendChannel(getRed(background), getRed(overlay))\n   const g = blendChannel(getGreen(background), getGreen(overlay))\n",
+      "diff --git a/src/operations/blend.ts b/src/operations/blend.ts\n--- a/src/operations/blend.ts\n+++ b/src/operations/blend.ts\n@@ -9,8 +9,16 @@\n  * @param [gamma=1.0] Gamma correction coefficient. `1.0` to match browser behavior, `2.2` for gamma-corrected blending.\n  */\n export function blend(background: ColorBits, overlay: ColorBits, opacity: number, gamma = 1.0): ColorBits {\n-  const blendChannel = (b: number, o: number) =>\n-    Math.round((b ** (1 / gamma) * (1 - opacity) + o ** (1 / gamma) * opacity) ** gamma)\n+  const blendChannel = (b: number, o: number) => {\n+    if (opacity === 0 || b === o) return b\n+    if (opacity === 1) return o\n+    if (gamma === 1) return Math.round(b * (1 - opacity) + o * opacity)\n+\n+    // 255 ** 128 is finite. Scale larger powers to avoid overflow without changing ordinary rounding.\n+    const scale = gamma > 128 ? Math.max(b, o) : 1\n+    const linear = (b / scale) ** gamma * (1 - opacity) + (o / scale) ** gamma * opacity\n+    return Math.round(scale * linear ** (1 / gamma))\n+  }\n \n   const r = blendChannel(getRed(background), getRed(overlay))\n   const g = blendChannel(getGreen(background), getGreen(overlay))\n",
   },
   {
     name: "colorizr",

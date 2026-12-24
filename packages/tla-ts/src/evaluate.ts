@@ -248,7 +248,7 @@ interface CallerContextCall {
   callIn: (args: Value[], caller: Context) => Value;
 }
 
-type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
+export type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
 
 interface CodeSite {
   expression: Expression;
@@ -468,7 +468,21 @@ export interface Environment {
 export interface SymbolicEvaluation {
   decide: (value: Value) => boolean | undefined;
   getBuiltin: (builtin: Builtin) => Builtin;
-  call: (name: string, args: readonly Value[], evaluateBody: () => Value) => Value;
+  /** The value of a call, whose operator arguments are operators. */
+  call: (
+    name: string,
+    args: readonly Value[],
+    operators: readonly Operator[],
+    evaluateBody: () => Value,
+  ) => Value;
+  /** The value at argument of a function that a symbol stands for, or undefined where value isn't one. */
+  apply: (value: Value, argument: Value) => Value | undefined;
+  /** The value that EXCEPT gives where keys lead through a symbol, or undefined where they don't. */
+  update: (
+    value: Value,
+    keys: readonly Value[],
+    replace: (previous: Value) => Value,
+  ) => Value | undefined;
 }
 
 const getDecision = (environment: Environment | undefined, value: Value) =>
@@ -4301,8 +4315,10 @@ const compileSymbolicCall = (
   return (context) => {
     const scope = bindArguments(context);
     const values: Value[] = [];
+    const operators: Operator[] = [];
     for (let node = scope; node !== closure.scope && node !== undefined; node = node.parent) {
-      if (node.binding.kind !== "Operator") values.unshift(readBinding(node.binding, context));
+      if (node.binding.kind === "Operator") operators.unshift(node.binding.operator);
+      else values.unshift(readBinding(node.binding, context));
     }
     body ??= getEntryEvaluator(closure.body, environment);
     const bodyContext: Context = {
@@ -4313,7 +4329,7 @@ const compileSymbolicCall = (
       isKeepLazy: context.isKeepLazy,
       isPrimed: context.isPrimed,
     };
-    return symbolic.call(closure.name, values, () =>
+    return symbolic.call(closure.name, values, operators, () =>
       (body ?? getEntryEvaluator(closure.body, environment))(bodyContext),
     );
   };
@@ -5106,6 +5122,7 @@ const compileExcept = (
     return step.args[0](context);
   };
   const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
+  const symbolic = environment.symbolic;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -5115,7 +5132,7 @@ const compileExcept = (
         keys[index] = getKey(item.path[index], context);
       }
       let isFound = false;
-      current = updateFunction(current, keys, 0, (previous) => {
+      const replace = (previous: Value) => {
         isFound = true;
         return item.value(
           withScope(
@@ -5125,7 +5142,9 @@ const compileExcept = (
               : bindExceptAt(item.at, previous, context),
           ),
         );
-      });
+      };
+      current =
+        symbolic?.update(current, keys, replace) ?? updateFunction(current, keys, 0, replace);
       if (!isFound) warnExceptMissed(expression, context);
       else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
@@ -5751,6 +5770,18 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       const describeMissing = getMissingArgumentDescriber(environment.runtime.version);
       const coverage = environment.coverage;
       const callStack = environment.callStack;
+      const symbolic = environment.symbolic;
+      if (symbolic !== undefined && args.length === 1) {
+        const argument = args[0];
+        return (context) => {
+          const applied = evaluated(context);
+          const index = argument(context);
+          return (
+            symbolic.apply(applied, index) ??
+            applyFunction(expectFunction(applied, expression), index, describeMissing, false)
+          );
+        };
+      }
       const traceArguments = (evaluator: Evaluator) =>
         callStack
           ? traceEvaluator(getArgumentTuple(expression), evaluator, environment, callStack)

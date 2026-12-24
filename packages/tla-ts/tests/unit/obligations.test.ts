@@ -30,6 +30,15 @@ THEOREM TRUE
     ]);
   });
 
+  it("reads a proof of 5,000 sibling steps", () => {
+    const steps = Array.from({ length: 5_000 }, (_value, index) => `<1>${index + 1}. TRUE OBVIOUS`);
+    const source = `---- MODULE Test ----\nTHEOREM TRUE\n${steps.join("\n")}\n<1> QED OBVIOUS\n====\n`;
+    const [result] = getObligations([{ file: "Test.tla", source }], () => undefined, {
+      lines: { start: 5_003, end: 5_003 },
+    });
+    expect(result.obligations.map((obligation) => obligation.locus?.startLine)).toEqual([5_003]);
+  });
+
   it("keeps the original function binding inside an imported LET", () => {
     const source =
       "---- MODULE Test ----\nI == INSTANCE Inner\nTHEOREM I!C = FALSE BY DEF I!C, I!A, I!B\n====\n";
@@ -478,6 +487,34 @@ THEOREM [TRUE]_"FALSE" OBVIOUS`),
         "CONSTANT A\nTHEOREM A => A\n<1>1. e :: A => A\n  OBVIOUS\n<1>2. <1>1!g\n  OBVIOUS\n<1> QED\n  BY <1>1",
       ),
     ).toThrow("Could not resolve subexpression reference");
+  });
+});
+
+describe("pruned obligations", () => {
+  const getPruned = (body: string) =>
+    getObligations(
+      [{ file: "M.tla", source: `---- MODULE M ----\n${body}\n====\n` }],
+      () => undefined,
+      { isContextPruned: true },
+    )[0].obligations.map((obligation) => obligation.sequent);
+
+  it("keeps only the definitions and constants that the goal and its facts reach", () => {
+    const [sequent] = getPruned(
+      "CONSTANTS a, b\nA == a\nB == b\nC == A\nTHEOREM C = a BY DEF C, A",
+    );
+    expect(
+      sequent.context.map((hyp) => (hyp.kind === "Defn" ? hyp.definition.name : hyp.kind)),
+    ).toEqual(["Fresh", "A", "C"]);
+  });
+
+  it("states a goal that a fact states as TRUE", () => {
+    const [sequent] = getPruned("CONSTANT a\nTHEOREM ASSUME a = 1 PROVE a = 1 OBVIOUS");
+    expect(sequent.context).toEqual([]);
+  });
+
+  it("keeps a goal that a fact doesn't state", () => {
+    const [sequent] = getPruned("CONSTANT a\nTHEOREM ASSUME a = 2 PROVE a = 1 OBVIOUS");
+    expect(sequent.context.length).toBeGreaterThan(0);
   });
 });
 
