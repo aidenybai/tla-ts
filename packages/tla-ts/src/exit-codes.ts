@@ -92,6 +92,7 @@ const withCheckerExitCode = (checker: LivenessChecker): LivenessChecker => ({
     withErrorExitCode(() => checker.addState(index, state, successors, tracing, isExpanded)),
   isTakingSteps: checker.isTakingSteps,
   takeStep: (state, next, action) => withErrorExitCode(() => checker.takeStep(state, next, action)),
+  storeSuccessors: checker.storeSuccessors,
   storeState: checker.storeState,
   getStateCounts: checker.getStateCounts,
   findViolation: () => withErrorExitCode(() => checker.findViolation()),

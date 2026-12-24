@@ -45,7 +45,7 @@ describe("the CLI with TypeScript files", () => {
     [
       "an instance that grows without end",
       75,
-      "tla-ts checked only the first 1,001 states of Counter: Counter.increment",
+      "tla-ts stopped the check of Counter at 1,001 states: Counter.increment",
       "",
     ],
   ])("writes no trace spec for %s", (_label, status, message, method) => {
@@ -580,16 +580,42 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     );
   });
 
-  it("checks the SMT solver's mix as a function that leaves the program's state as it was", () => {
+  it("checks a hash mix as a function that leaves the program's state as it was", () => {
     const directory = copyFixtures("passing");
-    const hash = join(import.meta.dirname, "../../src/prover/smt/solver/hash.ts");
+    writeFileSync(
+      join(directory, "hash.ts"),
+      `const sharedState = new Uint32Array(3);
+
+const mix = (state: Uint32Array) => {
+  let a = state[0];
+  let b = state[1];
+  let c = state[2];
+  a = ((a - b - c) ^ (c >>> 13)) >>> 0;
+  b = ((b - c - a) ^ (a << 8)) >>> 0;
+  c = ((c - a - b) ^ (b >>> 13)) >>> 0;
+  state[0] = a;
+  state[1] = b;
+  state[2] = c;
+};
+
+export const getMix = (a: number, b: number, c: number) => {
+  sharedState[0] = a;
+  sharedState[1] = b;
+  sharedState[2] = c;
+  mix(sharedState);
+  const hash = sharedState[2];
+  sharedState.fill(0);
+  return hash;
+};
+`,
+    );
     writeFileSync(
       join(directory, "mix.ts"),
-      `import { mkMix } from ${JSON.stringify(hash)};\nexport const mixOnce = (value: number) => mkMix(value, 1, 2);\n`,
+      'import { getMix } from "./hash.ts";\nexport const mixOnce = (value: number) => getMix(value, 1, 2);\n',
     );
     const result = runCli(directory, ["mix.ts"]);
-    expect(result.status).toBe(0);
     expect(result.stdout).toContain("0 states generated, 0 distinct states found");
+    expect(result.status).toBe(0);
   });
 
   describe("stops where the spec binds an export's name again after it defines it", () => {
@@ -1785,7 +1811,7 @@ export const isValid = (at: Date) => {
       },
     );
 
-    describe("stops a class whose method grows its instance at each call", () => {
+    describe("stops a class at the limit of its states", () => {
       const HALF = `export const half = (value: 1 | 2): number => {
   if (WRONG) return (undefined as unknown as { odd: number }).odd;
   return value / 2;
@@ -1815,26 +1841,40 @@ export const isValid = (at: Date) => {
       const check = (source: string, options: string[] = []) => {
         const directory = copyFixtures("passing");
         writeFileSync(join(directory, "model.ts"), source);
-        return runCli(directory, ["-noGenerateSpecTE", ...options, "model.ts"]);
+        return runCli(directory, [...options, "model.ts"]);
       };
       const cases: [string, string, string][] = [
         [
           "counts",
           COUNTER,
-          "Counter: Counter.increment makes count larger at each call, so its states never end. It called Counter.reset on every new instance but not in every later state, and Counter.increment in only some states, so it may have missed a fault",
+          "states: Counter.increment makes count larger at each call, so its states never end. It called Counter.reset on every new instance but not in every later state, and Counter.increment in only some states, so it may have missed a fault",
         ],
         [
           "pushes",
           LOG,
-          "Log: Log.add makes #lines longer at each call, so its states never end. It called Log.getLength on every new instance but not in every later state, and Log.add in only some states, so it may have missed a fault",
+          "states: Log.add makes #lines longer at each call, so its states never end. It called Log.getLength on every new instance but not in every later state, and Log.add in only some states, so it may have missed a fault",
+        ],
+        [
+          "pushes a value of its type parameter",
+          `export class Queue<T> {
+  private items: T[] = [];
+  enqueue(item: T): void {
+    this.items.push(item);
+  }
+  dequeue(): T | undefined {
+    return this.items.shift();
+  }
+}
+`,
+          "states: Queue.enqueue makes items longer at each call, so its states never end. It called Queue.dequeue on every new instance but not in every later state, and Queue.enqueue in only some states, so it may have missed a fault",
         ],
       ];
 
       it.each(cases)("says so where it %s, and checks the other export", (_verb, source, note) => {
         const result = check(`${source}${HALF.replace("WRONG", "false")}`);
         expect([result.status, result.stderr]).toEqual([75, ""]);
-        expect(result.stdout).toMatch(/^tla-ts checked only the first 1,\d{3} states of /m);
-        expect(result.stdout).toContain(` states of ${note}\n`);
+        expect(result.stdout).toMatch(/^tla-ts stopped the check of \w+ at 1,\d{3} states: /m);
+        expect(result.stdout).toContain(`${note}\n`);
         expect(result.stdout).toContain("Model checking completed. No error has been found.");
         expect(result.stdout).toContain(
           "tla-ts checks 1 of the 3 functions that model.ts exports: the lines above say which 2 it called only in the first states of their class\n",
@@ -1855,7 +1895,7 @@ export const isValid = (at: Date) => {
           `let start!: 0 | 1 | 2;\nif (start === 2) process.exit();\n${COUNTER}${HALF.replace("WRONG", "false")}`,
         );
         expect(result.status).toBe(75);
-        expect(result.stdout).toContain(" states of Counter: Counter.increment makes count larger");
+        expect(result.stdout).toContain(" states: Counter.increment makes count larger");
         expect(result.stdout).toContain("Model checking completed. No error has been found.");
       });
 
@@ -1963,9 +2003,9 @@ ${HALF.replace("WRONG", "false")}`);
 }
 ${HALF.replace("WRONG", "false")}`;
         const getNote = (workers: string) =>
-          /^tla-ts checked only .*$/m.exec(check(source, ["-workers", workers]).stdout)?.[0];
+          /^tla-ts stopped .*$/m.exec(check(source, ["-workers", workers]).stdout)?.[0];
         expect(getNote("1")).toMatch(
-          /states of Grid: Grid\.move makes across larger at each call, so its states never end\. It called Grid\.move, Grid\.climb in only some states, so it may have missed a fault$/,
+          /the check of Grid at 1,\d{3} states: Grid\.move makes across larger at each call, so its states never end\. It called Grid\.move, Grid\.climb in only some states, so it may have missed a fault$/,
         );
         expect(getNote("4")).toBe(getNote("1"));
       });
@@ -1985,26 +2025,266 @@ ${HALF.replace("WRONG", "false")}`;
         );
         expect(result.status).toBe(0);
         expect(result.stdout).toContain(`, ${distinct} distinct state`);
-        expect(result.stdout).not.toContain("tla-ts checked only");
+        expect(result.stdout).not.toContain("tla-ts stopped");
       });
 
-      it("checks every state of a class with more states than the limit where they end", () => {
-        const result = check(`export class Grid {
+      const getGrid = (size: number, bound = "") => `export class Grid {
   private across = 0;
   private up = 0;
   move(): void {
-    if (this.across < 35) this.across += 1;
+    if (this.across < ${size}) this.across += 1;
   }
   climb(): void {
+    if (this.up < ${size}) this.up += 1;
+  }${bound}
+}
+`;
+
+      it("checks every state of a class that stays under the limit", () => {
+        const result = check(getGrid(15));
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(", 256 distinct states found, 0 states left on queue.");
+        expect(result.stdout).not.toContain("tla-ts stopped");
+      });
+
+      it("exits with an error where a class ends past the limit, as it can't tell that it ends", () => {
+        const result = check(getGrid(35));
+        expect(result.status).toBe(75);
+        expect(result.stdout).toMatch(
+          /^tla-ts stopped a check with Grid at 1,\d{3} states, and there may be more\. It called Grid\.move, Grid\.climb on every new instance but not in every later state, so it may have missed a fault$/m,
+        );
+        expect(result.stdout).toContain(
+          "To choose the states that tla-ts checks instead, add a method with the tag @constraint to Grid that returns true in them and false in the others\n",
+        );
+      });
+
+      it("counts the states of a class whose writers all return a value", () => {
+        const result = check(`export class Grid {
+  private across = 0;
+  private up = 0;
+  move(): this {
+    if (this.across < 35) this.across += 1;
+    return this;
+  }
+  climb(): this {
     if (this.up < 35) this.up += 1;
+    return this;
   }
 }
 `);
-        expect(result.status).toBe(0);
-        expect(result.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+        expect(result.stdout).not.toContain("1296 distinct states found");
+        expect(result.stdout).toMatch(/^tla-ts stopped a check with Grid at 1,\d{3} states, /m);
+        expect(result.status).toBe(75);
       });
 
-      it("exits with an error where an invariant reads what a method changes after the limit", () => {
+      it("counts no states against a class whose methods write nothing", () => {
+        const source = `let across = 0;
+let up = 0;
+export const move = () => {
+  if (across < 35) across += 1;
+};
+export const climb = () => {
+  if (up < 35) up += 1;
+};
+export class Reader {
+  isPositive(value: number): boolean {
+    return value > 0;
+  }
+  getZero(): number {
+    return 0;
+  }
+}
+`;
+        const read = check(source);
+        expect(read.status).toBe(0);
+        expect(read.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+        expect(read.stdout).not.toContain("tla-ts stopped");
+        const grown = check(`${source}${CART}`);
+        expect(grown.status).toBe(75);
+        expect(grown.stdout).toMatch(
+          /^tla-ts stopped a check with Cart at 1,\d{3} states, and there may be more\. It called Cart\.add, Cart\.getTotal on every new instance/m,
+        );
+        expect(grown.stdout).not.toContain("a check with Reader");
+        expect(grown.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+      });
+
+      it("checks every state that the class's own constraint allows, past the limit", () => {
+        const result = check(
+          getGrid(
+            35,
+            "\n  /** @constraint */\n  isInBounds(): boolean {\n    return this.across <= 35;\n  }",
+          ),
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
+        expect(result.stdout).not.toContain("tla-ts stopped");
+      });
+
+      const DIGITS = Array.from({ length: 32 }, (_value, index) => index).join(" | ");
+      const CART = `export class Cart {
+  private items: string[] = [];
+  add(item: string): void {
+    if (item === "") throw new Error("empty");
+    this.items.push(item);
+  }
+  getTotal(): number {
+    return this.items.length;
+  }
+}
+`;
+
+      it.each([
+        ["a cart that checks its input", CART, "Cart.add, Cart.getTotal"],
+        [
+          "an emitter over a Map",
+          `export class Emitter {
+  private listeners = new Map<string, Array<(value: number) => void>>();
+  on(name: string, listener: (value: number) => void): void {
+    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
+  }
+  emit(name: string, value: number): void {
+    for (const listener of this.listeners.get(name) ?? []) listener(value);
+  }
+}
+`,
+          "Emitter.on, Emitter.emit",
+        ],
+      ])("stops %s, whose growth it can't prove", (_title, source, methods) => {
+        const result = check(source);
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(result.stdout).toMatch(
+          /^tla-ts stopped a check with \w+ at [\d,]+ states, and there may be more\. /m,
+        );
+        expect(
+          result.stdout.match(/^(Model checking completed|tla-ts can't check any export)/gm),
+        ).toHaveLength(1);
+        expect(result.stdout).toContain(
+          `It called ${methods} on every new instance but not in every later state, so it may have missed a fault\n`,
+        );
+      });
+
+      it("stops such a class at the same state with one worker and with four", () => {
+        const getStop = (workers: string) => {
+          const result = check(CART, ["-workers", workers]);
+          return [result.status, /^tla-ts stopped .*$/m.exec(result.stdout)?.[0]];
+        };
+        const alone = getStop("1");
+        expect(alone[0]).toBe(75);
+        expect(getStop("4")).toEqual(alone);
+      });
+
+      it("checks a function beside such a class", () => {
+        const passing = check(`${CART}${HALF.replace("WRONG", "false")}`);
+        expect(passing.status).toBe(75);
+        expect(passing.stdout).toContain("Model checking completed. No error has been found.");
+        const failing = check(`${CART}${HALF.replace("WRONG", "value === 1")}`);
+        expect(failing.status).toBe(10);
+        expect(failing.stdout).toContain("half throws: TypeError: Cannot read properties");
+      });
+
+      it("finds a fault after five calls of a method whose growth it can't prove", () => {
+        const result = check(`export class Counter {
+  private count = 0;
+  private names: string[] = [];
+  increment(): void {
+    if (this.count === 5) this.names[this.count].trim();
+    this.count += 1;
+  }
+}
+`);
+        expect(result.status).toBe(14);
+        expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+        expect(result.stdout).toContain("State 6: <Counter_increment line ");
+      });
+
+      it.each([
+        [
+          "the class may grow",
+          10,
+          `export class Cart {
+  private items: string[] = [];
+  private names: string[] = [];
+  add(item: string): void {
+    if (item === "") throw new Error("empty");
+    this.items.push(item);
+  }
+  getLast(): number {
+    return this.items.length === 9 ? this.names[7].length : this.items.length;
+  }
+}
+`,
+        ],
+        [
+          "the class provably grows",
+          3,
+          `export class Reader {
+  private steps: number[] = [];
+  private names: string[] = [];
+  add(step: ${DIGITS}): void {
+    this.steps.push(step);
+  }
+  read(): number {
+    return this.steps.length === 2 ? this.names[7].length : this.steps.length;
+  }
+}
+`,
+        ],
+      ])(
+        "finds a fault in a state it found before the limit, where %s",
+        (_title, depth, source) => {
+          const results = ["1", "4"].map((workers) => check(source, ["-workers", workers]));
+          expect(results.map((result) => result.status)).toEqual([14, 14]);
+          for (const result of results) {
+            expect(result.stdout).toContain("TypeError: Cannot read properties of undefined");
+            expect(result.stdout).toContain(`State ${depth}: <`);
+            expect(result.stdout).not.toContain(`State ${depth + 1}: <`);
+          }
+        },
+      );
+
+      it("names each class it leaves out, first those that it proves to grow", () => {
+        const result = check(`${CART}${COUNTER}export class Toggle {
+  private isOn = false;
+  flip(): void {
+    this.isOn = !this.isOn;
+  }
+}
+`);
+        expect(result.status).toBe(75);
+        expect(
+          Array.from(
+            result.stdout.matchAll(/^tla-ts stopped (.*?) at [\d,]+ states/gm),
+            (match) => match[1],
+          ),
+        ).toEqual(["the check of Counter", "a check with Cart", "a check with Toggle"]);
+      });
+
+      const getAdder = (most: number) => `let total = 0;
+export class Adder {
+  private items: string[] = [];
+  add(item: "a" | "b"): void {
+    if (item === "b") return;
+    this.items.push(item);
+    total = this.items.length;
+  }
+}
+export const isSmall = (): boolean => total < ${most};
+`;
+
+      it("finds an invariant that only a class's method breaks", () => {
+        const result = check(getAdder(5));
+        expect(result.status).toBe(12);
+        expect(result.stdout).toContain("Invariant isSmall is violated.");
+        expect(result.stdout).toContain("State 6: <Adder_add(");
+      });
+
+      it("says where it stopped where an invariant may break later", () => {
+        const result = check(getAdder(5000));
+        expect(result.status).toBe(75);
+        expect(result.stdout).toMatch(/^tla-ts stopped a check with Adder at [\d,]+ states, /m);
+      });
+
+      it("says so where an invariant reads what a method changes after the limit", () => {
         const result = check(`let total = 0;
 export class Counter {
   private count = 0;
@@ -2019,8 +2299,22 @@ export const isSmall = () => total < 100;
 `);
         expect(result.status).toBe(75);
         expect(result.stdout).toContain(
-          "tla-ts can't check every state of Counter: Counter.increment makes count larger at each call, so the states never end, and the check stopped once it had more than 1,000 of them",
+          " states: Counter.increment makes count larger at each call, so its states never end. It called Counter.addToTotal on every new instance but not in every later state, and Counter.increment in only some states, so it may have missed a fault\n",
         );
+      });
+
+      it("stops with an error where a temporal property needs the class's steps", () => {
+        const result = check(
+          getAdder(5000)
+            .replace('    if (item === "b") return;\n', "")
+            .replace("export const", "/** @eventually */\nexport const")
+            .replace("total < 5000", "total > 3"),
+        );
+        expect(result.status).toBe(75);
+        expect(result.stdout).toContain(
+          "tla-ts can't check every state of Adder: the check stopped once it had more than 1,000 states, and there may be more",
+        );
+        expect(result.stdout).not.toContain("No error has been found");
       });
     });
 

@@ -18,7 +18,8 @@ const tlaTs: typeof import("../../src") = await import(DIST);
 const compileFixture = (path: string) =>
   compile({ source: readFileSync(path, "utf8"), fileName: path });
 
-const proveFixture = async (path: string) => prove(await compileFixture(path));
+const proveFixture = async (path: string) =>
+  prove({ ...(await compileFixture(path)), cache: false });
 
 const getUnproved = (obligations: readonly ProofObligation[]) =>
   obligations.filter(
@@ -39,6 +40,7 @@ describe("prove proves the invariants of the TypeScript that compile compiled", 
     const reported: ProofObligation[] = [];
     const result = await tlaTs.prove({
       ...spec,
+      cache: false,
       workers: 2,
       onObligation: (obligation) => reported.push(obligation),
     });
@@ -50,6 +52,7 @@ describe("prove proves the invariants of the TypeScript that compile compiled", 
     const spec = await compileFixture(join(PROOFS, "counter.ts"));
     const result = await prove({
       ...spec,
+      cache: false,
       source: "---- MODULE Own ----\nTHEOREM TRUE OBVIOUS\n====",
     });
     expect(result.obligations.map((obligation) => obligation.status)).toEqual(["proved"]);
@@ -78,7 +81,10 @@ export const reset = () => {
 };
 export const isSmall = () => count < 10;
 `;
-    const result = await prove(await compile({ source, fileName: "small.ts" }));
+    const result = await prove({
+      ...(await compile({ source, fileName: "small.ts" })),
+      cache: false,
+    });
     const unproved = getUnproved(result.obligations);
     expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
     expect(unproved[0].text).toContain("increment == count' = count + 1");
@@ -99,7 +105,10 @@ export const flip = (n: number) => {
 };
 export const isOk = () => ok;
 `;
-    const result = await prove(await compile({ source, fileName: "flip.ts" }));
+    const result = await prove({
+      ...(await compile({ source, fileName: "flip.ts" })),
+      cache: false,
+    });
     const unproved = getUnproved(result.obligations);
     expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
     expect(unproved[0].text).toContain("flip(n) == ok' = (n > 0 /\\ FALSE)");
@@ -116,7 +125,10 @@ export const set = (a: boolean, b: boolean) => {
 };
 export const isSame = () => same === (x === y);
 `;
-    const result = await prove(await compile({ source, fileName: "same.ts" }));
+    const result = await prove({
+      ...(await compile({ source, fileName: "same.ts" })),
+      cache: false,
+    });
     expect(getUnproved(result.obligations)).toEqual([]);
   });
 });
@@ -252,7 +264,7 @@ export const isGridSmall = () => {
     ],
   ])("fails %s", async (_name, fileName, files, actions) => {
     const program = getProgram(fileName, files);
-    const result = await prove(await compile(program));
+    const result = await prove({ ...(await compile(program)), cache: false });
     const unproved = getUnproved(result.obligations);
     expect(unproved.length).toBeGreaterThan(0);
     const lines = compileProofSpec(program).source.split("\n");
@@ -303,11 +315,11 @@ describe("tla tlapm proves a TypeScript file", () => {
   it("tells what it can't prove before it proves", () => {
     writeFileSync(
       join(directory, "loop.ts"),
-      "let count = 0;\nexport const increment = () => {\n  while (count < 3) count += 1;\n};\nexport const isSmall = () => count < 10;\n",
+      "let count = 0;\nexport const halve = () => {\n  count = count / 2;\n};\nexport const isSmall = () => count < 10;\n",
     );
     const result = runTlapmIn(directory, ["loop.ts"]);
     expect(result.stderr).toBe(
-      "TlaTypeScriptError: loop.ts:3:10 tla-ts can't prove a loop whose condition count < 3 depends on what it can't know before the loop runs: count from a start to a bound by one, iterate over an array or a Set, or bound the loop with literals\n",
+      "TlaTypeScriptError: loop.ts:3:11 tla-ts can't prove / of numbers, which may not be an integer: write Math.floor(a / b)\n",
     );
     expect(result.stdout).toBe("");
     expect(result.status).not.toBe(0);

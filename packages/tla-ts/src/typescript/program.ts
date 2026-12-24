@@ -1358,6 +1358,55 @@ export const getProject = (path: string, system: ProgramSystem) => {
   return project;
 };
 
+const isAmbientVariable = (statement: ts.Statement, name: string) =>
+  isVariableStatement(statement) &&
+  statement.declarationList.declarations.some(
+    (declaration) => isIdentifier(declaration.name) && declaration.name.text === name,
+  );
+
+const isDeclared = (statement: ts.Statement) =>
+  ts.canHaveModifiers(statement) &&
+  ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) ===
+    true;
+
+const findAmbientVariable = (sourceFile: ts.SourceFile, name: string) =>
+  sourceFile.statements
+    .flatMap((statement): readonly ts.Statement[] =>
+      isModuleDeclaration(statement) && (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0
+        ? statement.body !== undefined && ts.isModuleBlock(statement.body)
+          ? statement.body.statements
+          : []
+        : sourceFile.isDeclarationFile || isDeclared(statement)
+          ? [statement]
+          : [],
+    )
+    .find((statement) => isAmbientVariable(statement, name));
+
+const getProjectFiles = (path: string, system: ProgramSystem) => {
+  const configPath = getProject(path, system)?.options.configFilePath;
+  if (typeof configPath !== "string") return [path];
+  const project = ts.getParsedCommandLineOfConfigFile(
+    configPath,
+    {},
+    { ...system, onUnRecoverableConfigFileDiagnostic: () => undefined },
+  );
+  return project?.fileNames ?? [path];
+};
+
+export const findAmbientDeclaration = (path: string, name: string) => {
+  const system = getHostSystem();
+  for (const fileName of getProjectFiles(path, system)) {
+    const text = system.readFile(fileName);
+    if (text?.includes("declare") !== true || !text.includes(name)) continue;
+    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.ESNext);
+    const declared = findAmbientVariable(sourceFile, name);
+    if (declared === undefined) continue;
+    const line = sourceFile.getLineAndCharacterOfPosition(declared.getStart(sourceFile)).line + 1;
+    return { path: fileName, line };
+  }
+  return undefined;
+};
+
 export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
@@ -1606,6 +1655,9 @@ const hasRequireSyntax = (sourceFile: ts.SourceFile) =>
       (isExportAssignment(statement) && statement.isExportEquals === true),
   );
 
+const DECORATOR_TEXT =
+  /^(?!\s*(?:\/\/(?!.*\*\/)|\*(?!\/|.*(?:\*\/|[(,]\s*@))|\/\*(?:(?!\*\/).)*(?:\*\/\s*)?$))(?:.*[^'"`])?@/m;
+
 const hasDecorator = (node: ts.Node): boolean =>
   isDecorator(node) || (ts.forEachChild(node, hasDecorator) ?? false);
 
@@ -1625,7 +1677,8 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
     (options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2022;
   const hasAssignedField =
     !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
-  const isDecorated = text.includes("@") && /\bclass\b/.test(text) && hasDecorator(getParsed());
+  const isDecorated =
+    /\bclass\b/.test(text) && DECORATOR_TEXT.test(text) && hasDecorator(getParsed());
   const isCompiled = hasAssignedField || isDecorated;
   if (!isElidable && !isCompiled && options.erasableSyntaxOnly === true) return text;
   const isStrippable = !NON_ERASABLE_TEXT.test(text) || !hasNonErasableSyntax(getParsed());
@@ -2185,6 +2238,7 @@ export const createProgram = (
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
   return {
     sourceFile,
+    sourceFiles: program.getSourceFiles().filter((file) => !file.isDeclarationFile),
     checker,
     options: program.getCompilerOptions(),
   };
