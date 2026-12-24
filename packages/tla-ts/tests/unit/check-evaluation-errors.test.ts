@@ -8395,6 +8395,20 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("normalizes the elements of a union in the order TLC lists them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == (({{<<1>>, 0}} \\X {1}) \\cup [{1} -> {{<<2>>, 0}}]) = {1}\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 13 in M",
+      "Line 6, column 8 to line 6, column 63 in M",
+      "Line 6, column 9 to line 6, column 56 in M",
+      "Line 6, column 11 to line 6, column 20 in M",
+    ]);
+  });
+
   it.each([
     [
       "SUBSET ([{1} -> {{<<1>>, 0}}] \\cup [a : {{<<1>>, 0}}]) = {}",
@@ -8465,6 +8479,26 @@ describe("evaluation errors match TLC", () => {
         source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
         config: "INIT Init\nNEXT Next\nINVARIANT Inv",
         coverage: 1,
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
+  it.each([
+    [
+      "([e \\in Nat |-> e] \\cup {}) = 1",
+      ["Line 4, column 9 to line 4, column 13 in M", "Line 6, column 8 to line 6, column 38 in M"],
+    ],
+    [
+      "({} \\cup [e \\in Nat |-> e]) = [e \\in Nat |-> e]",
+      ["Line 4, column 9 to line 4, column 13 in M", "Line 6, column 8 to line 6, column 54 in M"],
+    ],
+  ])(
+    "leaves the lazy function in %s out of the call stack, since TLC's CallStackTool copies it",
+    async (invariant, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
       });
       expect(formatCallStackLines(result)).toEqual(frames);
     },
@@ -9872,6 +9906,50 @@ describe("evaluation errors match TLC", () => {
       expect(result.failure?.message).toBe(getRuntimeException(reason));
       expect(formatCallStackLines(result)).toEqual(callStack);
       expect(result.failure?.fingerprint?.reason).toBe(reason);
+    },
+  );
+
+  it.each([
+    [
+      "{({{<<1>>, 0}} \\X {1}) \\cup [{1} -> {{<<2>>, 0}}]} = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 61 in M",
+        "Line 6, column 8 to line 6, column 57 in M",
+        "Line 6, column 9 to line 6, column 56 in M",
+        "Line 6, column 10 to line 6, column 28 in M",
+        "Line 6, column 11 to line 6, column 20 in M",
+      ],
+    ],
+    [
+      "<<{e \\in ({{<<1>>, 0}} \\X {1}) : TRUE}>> = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 51 in M",
+        "Line 6, column 8 to line 6, column 47 in M",
+        "Line 6, column 18 to line 6, column 36 in M",
+        "Line 6, column 19 to line 6, column 28 in M",
+      ],
+    ],
+    [
+      "{({{<<1>>, 0}} \\X {1}) \\ {}} = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 39 in M",
+        "Line 6, column 8 to line 6, column 35 in M",
+        "Line 6, column 9 to line 6, column 34 in M",
+        "Line 6, column 10 to line 6, column 28 in M",
+        "Line 6, column 11 to line 6, column 20 in M",
+      ],
+    ],
+  ])(
+    "frames the operand of %s that can't be printed once the elements can't, as TLC's toString does",
+    async (invariant, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
     },
   );
 
