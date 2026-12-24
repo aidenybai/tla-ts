@@ -523,7 +523,13 @@ const isSourced = (expression: Expression) =>
   (expression.kind === "Apply" && SOURCED_OPERATORS.has(expression.operator));
 
 export const setSource = (callStack: CallStack, value: Value, expression: Expression) => {
-  if (callStack.isSourcing && typeof value === "object" && value.kind !== "FilteredSet") {
+  // TLC's CallStackTool returns a copy of a SetPredValue or FcnLambdaValue, which has no source.
+  if (
+    callStack.isSourcing &&
+    typeof value === "object" &&
+    value.kind !== "FilteredSet" &&
+    value.kind !== "LazyFunction"
+  ) {
     callStack.sources.set(value, expression);
   }
 };
