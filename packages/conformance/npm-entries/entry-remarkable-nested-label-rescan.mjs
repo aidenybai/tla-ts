@@ -35,19 +35,17 @@ export const verify = async (modulePath) => {
 };
 
 const builds = process.argv.slice(2);
-if (builds.length > 0) {
-  for (const specifier of builds) {
-    const result = await verify(specifier);
-    console.log(
-      specifier,
-      "render(20000 nested brackets) =",
-      String(result.ms) + "ms",
-      "same text =",
-      result.out === expected,
-    );
-    console.log(
-      specifier,
-      JSON.stringify({ leaked: result.leaked, fixed: result.fixed, controls: result.controls }),
-    );
-  }
+for (const specifier of builds) {
+  const result = await verify(specifier);
+  console.log(
+    specifier,
+    "render(20000 nested brackets) =",
+    String(result.ms) + "ms",
+    "same text =",
+    result.out === expected,
+  );
+  console.log(
+    specifier,
+    JSON.stringify({ leaked: result.leaked, fixed: result.fixed, controls: result.controls }),
+  );
 }

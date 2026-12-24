@@ -1024,6 +1024,20 @@ describe("liveness matches TLC", () => {
     },
   );
 
+  it("does not end a cycle of two states under a VIEW with Stuttering, which breaks the fairness of A", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Spec ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = FALSE\nA == x' = 1 - x /\\ UNCHANGED y\nB == x' = 0 /\\ y' = TRUE\nSpec == Init /\\ [][A \\/ B]_<<x, y>> /\\ WF_<<x, y>>(A) /\\ WF_<<x, y>>(B)\nView == x\nProp == <>[]y\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nVIEW View",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Prop", [0, 1, 0], 0]);
+    expect(getPrintedResult(result).filter((text) => text.includes("Stuttering"))).toEqual([]);
+  });
+
   it("warns of a tautology when the spec names a property a <- substitutes, as TLC tags the name the spec writes", async () => {
     const warnings: string[] = [];
     await check({

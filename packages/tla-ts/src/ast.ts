@@ -206,7 +206,6 @@ export interface FunctionConstructionExpression {
   bounds: Bound[];
   body: Expression;
   location: SourceLocation;
-  isRecursive?: boolean;
   definition?: FunctionDefinition;
 }
 
@@ -637,7 +636,7 @@ export const getOpDefBody = (definition: Definition) =>
   definition.kind === "Function" ? getFunctionConstruction(definition) : definition.body;
 
 export const isRecursiveConstruction = (expression: FunctionConstructionExpression) =>
-  expression.isRecursive || expression.definition?.isSelfReferential === true;
+  expression.definition?.isSelfReferential === true;
 
 export const hasSameSetAsPrevious = (bounds: Bound[], index: number) =>
   index > 0 && bounds[index - 1].set === bounds[index].set;

@@ -41,7 +41,7 @@ export const verifyStudy = async (study: MeasuredStudy): Promise<void> => {
   if (proposed.status !== "success" || proposed.distinctStates !== states)
     throw new TlaConfigError(`${study.slug} failed to check every input`);
 
-  const proof = await prove({ source: original.source });
+  const proof = await prove({ source: original.source, cache: false });
   if (
     proof.missingProofCount !== 0 ||
     proof.omittedProofCount !== 0 ||

@@ -179,6 +179,15 @@ const IMPURE_BUILTINS = new Set([
   "JsonDeserialize",
   "ndJsonDeserialize",
   "Serialize",
+  "Deserialize",
+  "IOSerialize",
+  "IODeserialize",
+  "CBORSerialize",
+  "CBORDeserialize",
+  "CSVWrite",
+  "CSVWriteRecord",
+  "CSVRead",
+  "CSVRecords",
 ]);
 
 const STREAMED_BUILTINS = new Set(["UNION", "\\cup"]);

@@ -1,1 +1,0 @@
-not ((((sometime p) & (sometime q)) -> (sometime (p & q))))

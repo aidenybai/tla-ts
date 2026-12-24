@@ -844,7 +844,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const trace = walkTrace(is174 && traceDepth === 0 ? [last] : getCompletedTrace(last));
     const found = livenessChecks.findTraceViolation(
       trace.map((node) => node.state),
-      trace.map((node) => runtime.getFingerprint(node.state)),
+      runtime.getFingerprint,
     );
     // TLC's workers share LiveCheck1's errorFound, so a worker that finds a violation after another's carries on.
     if (!found || hasLivenessViolation) return undefined;

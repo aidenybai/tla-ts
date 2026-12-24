@@ -5,6 +5,8 @@ import { PERFORMANCE_STUDIES } from "./performance";
 interface Study {
   name: string;
   project: string;
+  /** GitHub username of the person who found the bug. aidenybai found every study without one. */
+  finder?: string;
   slug: string;
   file: string;
   line: number;

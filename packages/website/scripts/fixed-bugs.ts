@@ -46,6 +46,7 @@ export const FIXED_PACKAGES = new Set([
 
 export const ARCHIVED_SLUGS = new Set([
   "es-toolkit-xorby-nonadjacent-arrays",
+  "node-html-parser-replace-with-attached-node",
   "primelocale-sorani-saturday-sunday",
 ]);
 

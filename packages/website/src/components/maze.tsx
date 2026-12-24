@@ -29,6 +29,8 @@ interface MazeProps {
   isIntroHidden: boolean;
   /** On a phone, the board grows to the full width, over what's below it. */
   isZoomed: boolean;
+  /** Something covers the board, so it holds its last frame. */
+  isCovered: boolean;
   /** Runs on each move the reader asks for, with where it left the robot. */
   onCall: (call: MazeCall) => void;
   onBugFound: () => void;
@@ -106,6 +108,7 @@ export const Maze = (props: MazeProps) => {
       >
         <div className="dark relative overflow-hidden rounded-[10px] bg-black text-foreground ring-1 ring-black/70">
           <MazeBoard
+            isCovered={props.isCovered}
             label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
             view={
               replay?.view ?? {

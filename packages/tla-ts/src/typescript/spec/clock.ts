@@ -8,11 +8,14 @@ import {
 
 export const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, whose time each run reads anew")`;
 
+export const CLOCK_FORK_STOP =
+  "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step or a load, which alone take each way";
+
 const MOST_CLOCK_FORKS = 16;
 
 const DEFINITIONS = String.raw`ClockStop == ${CLOCK_STOP}
-ClockForkStop == Assert(FALSE, "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way")
-ClockForksStop == Assert(FALSE, "tla-ts can't take each way of a step whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times")
+ClockForkStop == Assert(FALSE, "${CLOCK_FORK_STOP}")
+ClockForksStop == Assert(FALSE, "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times")
 ClockRangeStop == Assert(FALSE, "tla-ts can't bound how Node rounds a sum of a time the host's clock gives beyond 2^45 ms")
 ClockLostStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to the times it adds")
 ClockBlindStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to a time other than 0 where the comparison changes what the step does")
@@ -323,7 +326,7 @@ ClockTrace(s) ==
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
               \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))`;
 
-export const CLOCK_CANONICAL = String.raw`ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE, objs |-> s.objs]
+export const CLOCK_CANONICAL = String.raw`ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]
 ClockObjectNodes(o, r) ==
   Range(ObjectRefs(o, r))
   \cup (CASE o.class \in {"number", "date"} -> Range(ObjectRef(o.slots.data, r))
@@ -342,10 +345,10 @@ ClockHolders(s, initial) ==
 ClockRenamedObject(o, names, r) ==
   LET renamed == RenameObject(o, names, r) IN
   IF o.class \in {"number", "date"} THEN [renamed EXCEPT !.slots.data = RenameValue(@, names, r)] ELSE renamed
-RECURSIVE ClockRenamedObjects(_, _, _, _)
-ClockRenamedObjects(h, ids, names, r) ==
+RECURSIVE ClockRenamedObjects(_, _, _, _, _)
+ClockRenamedObjects(h, ids, objs, names, r) ==
   IF ids = <<>> THEN h
-  ELSE ClockRenamedObjects(HeapSet(h, Head(ids), ClockRenamedObject(HeapGet(h, Head(ids)), names, r)), Tail(ids), names, r)
+  ELSE ClockRenamedObjects(HeapSet(h, Head(ids), ClockRenamedObject(WithoutDropped(HeapGet(h, Head(ids)), objs), names, r)), Tail(ids), objs, names, r)
 ClockCanon(s) ==
   LET t == s.time
       r == ClockRealm(s)
@@ -360,7 +363,7 @@ ClockCanon(s) ==
           [] x.kind # "round" -> x
           [] ({x.p, x.n} \ {0}) \subseteq kept -> [x EXCEPT !.p = names[@], !.n = names[@]]
           [] OTHER -> [x EXCEPT !.kind = "value", !.p = 0, !.n = 0, !.c = BigIntZero]
-  IN [s EXCEPT !.objs = ClockRenamedObjects(@, SortInts(holders.objects), names, r),
+  IN [s EXCEPT !.objs = ClockRenamedObjects(@, SortInts(holders.objects), @, names, r),
                !.envs = RenameEnvironmentsIn(@, SortInts(holders.envs), names, r),
                !.modules = [i \in DOMAIN @ |-> IF i \in holders.modules THEN RenameModule(@[i], names, r) ELSE @[i]],
                !.time = [nodes |-> [i \in 1..Len(order) |-> node(t.nodes[order[i]])],

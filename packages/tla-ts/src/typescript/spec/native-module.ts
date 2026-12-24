@@ -47,9 +47,20 @@ LTruthy(v) == IF IsLComposite(v) THEN TRUE ELSE ToBooleanValue(v)
 LNot(v) == IF v.type = "bail" THEN v ELSE Bool(~LTruthy(v))
 LValue(r) == IF r.type = "bail" THEN r ELSE r.v
 LNumber(v) == v.type = "number"
+LObjectProtoKeys == {N("constructor"), N("__defineGetter__"), N("__defineSetter__"),
+  N("hasOwnProperty"), N("__lookupGetter__"), N("__lookupSetter__"), N("isPrototypeOf"),
+  N("propertyIsEnumerable"), N("toString"), N("valueOf"), N("__proto__"), N("toLocaleString")}
+LTypeOf(v) ==
+  CASE v.type = "undefined" -> Str(N("undefined"))
+    [] v.type = "boolean" -> Str(N("boolean"))
+    [] v.type = "number" -> Str(N("number"))
+    [] v.type = "string" -> Str(N("string"))
+    [] v.type = "bigint" -> Str(N("bigint"))
+    [] v.type \in {"null", "lobject", "larray", "lset", "lmap"} -> Str(N("object"))
+    [] OTHER -> LBail
 \* [[Get]] of an own data property, an array's length, and the size of a Set or a Map.
 LGet(v, k) ==
-  CASE v.type = "lobject" -> IF k \in DOMAIN v.vals THEN v.vals[k] ELSE LBail
+  CASE v.type = "lobject" -> IF k \in DOMAIN v.vals THEN v.vals[k] ELSE IF k \in LObjectProtoKeys THEN LBail ELSE Undefined
     [] v.type = "larray" /\ k = N("length") -> IntV(Len(v.elems))
     [] v.type = "lset" /\ k = N("size") -> IntV(Len(v.elems))
     [] v.type = "lmap" /\ k = N("size") -> IntV(Len(v.keys))
@@ -57,7 +68,7 @@ LGet(v, k) ==
 LIsIndex(v, i, n) == i.type = "number" /\ i.value.k = "int" /\ i.value.i >= 0 /\ i.value.i < n
 LIndex(v, i) ==
   CASE v.type = "larray" /\ LIsIndex(v, i, Len(v.elems)) -> v.elems[i.value.i + 1]
-    [] v.type = "lobject" /\ i.type = "string" -> IF i.value \in DOMAIN v.vals THEN v.vals[i.value] ELSE LBail
+    [] v.type = "lobject" /\ i.type = "string" -> IF i.value \in DOMAIN v.vals THEN v.vals[i.value] ELSE IF i.value \in LObjectProtoKeys THEN LBail ELSE Undefined
     [] OTHER -> LBail
 LArith(op, a, b) ==
   IF LNumber(a) /\ LNumber(b) THEN Num(NumberOperation(a.value, op, b.value))
@@ -81,8 +92,17 @@ LPut(o, k, v) ==
   IF o.type # "lobject" \/ v.type = "bail" THEN LBail
   ELSE IF k \in DOMAIN o.vals THEN [o EXCEPT !.vals[k] = v]
   ELSE [o EXCEPT !.keys = Append(@, k), !.vals = @ @@ (k :> v)]
+RECURSIVE LObjectPut(_, _, _)
+LObjectPut(o, keys, values) ==
+  IF keys = <<>> THEN o
+  ELSE LObjectPut(LPut(o, Head(keys), Head(values)), Tail(keys), Tail(values))
+LObject(keys, values) ==
+  IF Len(keys) # Len(values) \/ \E i \in DOMAIN values : values[i].type = "bail" THEN LBail
+  ELSE LObjectPut([type |-> "lobject", keys |-> <<>>, vals |-> <<>>], keys, values)
 RECURSIVE LCopyKeys(_, _, _)
 LCopyKeys(o, a, keys) == IF keys = <<>> THEN o ELSE LCopyKeys(LPut(o, Head(keys), LOwn(a.vals[Head(keys)])), a, Tail(keys))
+RECURSIVE LCopyKeysOwned(_, _, _)
+LCopyKeysOwned(o, a, keys) == IF keys = <<>> THEN o ELSE LCopyKeysOwned(LPut(o, Head(keys), a.vals[Head(keys)]), a, Tail(keys))
 \* CopyDataProperties from a primitive, which gives no keys but a string's, or from an object.
 LSpread(o, a) ==
   CASE o.type # "lobject" -> LBail
@@ -92,11 +112,26 @@ LSpread(o, a) ==
          ELSE IF \E i \in DOMAIN a.keys : IsArrayIndexUnits(a.keys[i]) THEN LBail
          ELSE LCopyKeys(o, a, a.keys)
     [] OTHER -> LBail
+\* CopyDataProperties when the spread source is being overwritten (self-replaced) at most once,
+\* transferring ownership of its composite properties cleanly.
+LSpreadOwned(o, a) ==
+  CASE o.type # "lobject" -> LBail
+    [] a.type \in {"undefined", "null", "boolean", "number"} -> o
+    [] a.type = "lobject" ->
+         IF o.keys = <<>> THEN a
+         ELSE IF \E i \in DOMAIN a.keys : IsArrayIndexUnits(a.keys[i]) THEN LBail
+         ELSE LCopyKeysOwned(o, a, a.keys)
+    [] OTHER -> LBail
 LArray(list) == IF \E i \in DOMAIN list : list[i].type = "bail" THEN LBail ELSE [type |-> "larray", elems |-> list]
 \* The elements that a spread of an array or a Set gives an array literal, in the order their
 \* iterators give them, which must be primitives, or <<LBail>>.
 LSpreadElems(v) ==
   IF v.type \in {"larray", "lset"} /\ \A i \in DOMAIN v.elems : ~IsLComposite(v.elems[i]) THEN v.elems
+  ELSE <<LBail>>
+\* Spread elements when the spread source is being overwritten (self-replaced) at most once,
+\* transferring ownership of its composite elements cleanly.
+LSpreadElemsOwned(v) ==
+  IF v.type \in {"larray", "lset"} THEN v.elems
   ELSE <<LBail>>
 \* PutValue of a property: an ordinary object's own data property or a new one that no prototype
 \* sets, or an array's element within it or just after it.
@@ -210,6 +245,52 @@ LSort(c, order) ==
   ELSE LET e == c.elems
            rank(i) == Cardinality({j \in DOMAIN e : LSortLess(order, e[j], e[i]) \/ (j < i /\ ~LSortLess(order, e[i], e[j]))})
        IN LArray([k \in DOMAIN e |-> e[CHOOSE i \in DOMAIN e : rank(i) = k - 1]])
+LSortByLess(v) ==
+  IF v.type # "number" THEN 2
+  ELSE IF v.value.k = "nan" THEN 0
+  ELSE IF NumLess(v.value, PosZero) THEN -1
+  ELSE 0
+LSortBySign(v) ==
+  IF v.type # "number" \/ v.value.k = "nan" THEN 2
+  ELSE IF NumLess(v.value, PosZero) THEN -1
+  ELSE IF NumLess(PosZero, v.value) THEN 1
+  ELSE 0
+RECURSIVE LInsertPlace(_, _, _, _, _)
+LInsertPlace(w, F(_, _), pivot, left, right) ==
+  IF left >= right THEN left
+  ELSE LET mid == left + (right - left) \div 2
+           c == LSortByLess(F(pivot, w[mid + 1]))
+       IN IF c = 2 THEN -1
+          ELSE IF c < 0 THEN LInsertPlace(w, F, pivot, left, mid)
+          ELSE LInsertPlace(w, F, pivot, mid + 1, right)
+RECURSIVE LInsertSort(_, _, _, _)
+LInsertSort(w, F(_, _), start, high) ==
+  IF start >= high THEN [type |-> "ok", elems |-> w]
+  ELSE LET pivot == w[start + 1]
+           pos == LInsertPlace(w, F, pivot, 0, start)
+       IN IF pos < 0 THEN LBail
+          ELSE LInsertSort(
+                 [j \in DOMAIN w |-> IF j - 1 = pos THEN pivot
+                                     ELSE IF j - 1 > pos /\ j - 1 <= start THEN w[j - 1] ELSE w[j]],
+                 F, start + 1, high)
+LSortConsistent(w, F(_, _)) ==
+  LET n == Len(w)
+      s == [i \in 1..n |-> [j \in 1..n |-> LSortBySign(F(w[i], w[j]))]]
+      b(i) == Cardinality({t \in 1..(i - 1) : s[t][t + 1] = -1})
+  IN /\ \A i \in 1..n : s[i][i] = 0
+     /\ \A i \in 1..n : \A j \in (i + 1)..n :
+          IF b(i) = b(j) THEN s[i][j] = 0 /\ s[j][i] = 0 ELSE s[i][j] = -1 /\ s[j][i] = 1
+\* Array.prototype.sort with a pure 2-arg comparator on an unaliased array.
+LSortBy(c, F(_, _)) ==
+  IF c.type # "larray" THEN LBail
+  ELSE LET defined == SelectSeq(c.elems, LAMBDA v : v # Undefined)
+           undefineds == [i \in 1..(Len(c.elems) - Len(defined)) |-> Undefined]
+           n == Len(defined)
+       IN IF n < 2 THEN LArray(defined \o undefineds)
+          ELSE LET sorted == LInsertSort(defined, F, 1, n) IN
+               IF sorted.type = "bail" THEN LBail
+               ELSE IF n < 8 \/ LSortConsistent(sorted.elems, F) THEN LArray(sorted.elems \o undefineds)
+               ELSE LBail
 \* Array.from of an array-like object of a length alone, which reads undefined at each index.
 LFrom(length, F(_, _)) ==
   IF length.type = "number" /\ length.value.k = "int" /\ length.value.i >= 0 /\ length.value.i <= 65536

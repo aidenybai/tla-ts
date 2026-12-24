@@ -1,1 +1,0 @@
-not ((((sometime (always e)) -> (always (sometime t))) & (always e) -> (always (sometime t))))

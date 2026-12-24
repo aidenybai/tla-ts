@@ -376,10 +376,10 @@ const generateQuantifier = (
   const isForall = expression.kind === "Forall";
   return generateHelper(generator, frame, (bodyFrame) => {
     const lists = expression.bounds.map(() => createLocal(generator));
-    const declarations = expression.bounds.map((bound, index) =>
-      hasSameSetAsPrevious(expression.bounds, index)
-        ? `const ${lists[index]} = ${lists[index - 1]};`
-        : `const ${lists[index]} = H.enumerate(${generateExpression(generator, bound.set, bodyFrame)}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`,
+    const value = createLocal(generator);
+    const declarations = expression.bounds.map(
+      (bound, index) =>
+        `${hasSameSetAsPrevious(expression.bounds, index) ? "" : `${value} = ${generateExpression(generator, bound.set, bodyFrame)}; `}const ${lists[index]} = H.enumerate(${value}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`,
     );
     const elements = expression.bounds.map((bound) => {
       const local = createLocal(generator);
@@ -391,7 +391,7 @@ const generateQuantifier = (
       (code, element, index) => generateLoop(generator, createLocal, lists[index], element, code),
       test,
     );
-    return `${declarations.join(" ")} ${loops} return ${isForall};`;
+    return `let ${value}; ${declarations.join(" ")} ${loops} return ${isForall};`;
   });
 };
 

@@ -10,7 +10,6 @@ const build = spawnSync(
   [
     "build",
     `scripts/${name}.ts`,
-    "scripts/tla-ts-backend.ts",
     ...(name === "conformance" ? ["scripts/cli-worker.ts"] : []),
     "--target=node",
     "--packages=external",

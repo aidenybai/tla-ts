@@ -58,7 +58,14 @@ export default defineConfig({
           "object-shorthand": "error",
           "prefer-const": "warn",
           "prefer-template": "warn",
-          "import/extensions": ["warn", "never", { json: "always" }],
+          "import/extensions": [
+            "warn",
+            "never",
+            {
+              json: "always",
+              pathGroupOverrides: [{ pattern: "lodash-es/*.js", action: "ignore" }],
+            },
+          ],
           "import/no-cycle": "warn",
           "import/no-default-export": "warn",
           "import/no-namespace": "error",

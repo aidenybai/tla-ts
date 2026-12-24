@@ -66,7 +66,7 @@ pnpm --filter tla self-check src/tlc/summary.ts
 
 ## Match the reference tools
 
-TLA-ts ports TLC, SANY, tlapm, Z3, Zenon and Isabelle. Five rules govern every change to a port:
+TLA-ts ports TLC, SANY and tlapm. Five rules govern every change to a port:
 
 - Match the reference tool's semantics and output. When behavior is unclear, run the spec through TLC and compare.
 - Read the reference source before you implement. Clone `tlaplus/tlaplus` and search TLC's source. Don't rely on memory.
@@ -79,7 +79,7 @@ Any other difference from the reference is a bug to fix. [Compatibility with TLC
 Three more rules protect the results a user sees:
 
 - Never add a default or inference that lets a buggy spec pass.
-- Never run an external solver from `PATH`. A prover without a port reports `tla-ts has no <prover> backend`.
+- Never write a solver. `tla tlapm` runs the installed provers, and `src/prover/backends.ts` holds the command of each one.
 - Take a test's expected values from the reference tool's output. A bug fix comes with a test that fails without it.
 
 ## Name branches and commits

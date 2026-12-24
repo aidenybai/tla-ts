@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import { isAcceptedCompiledSpec } from "./compile";
+import { isAcceptedCompiledSpec, isProgramReplaced } from "./compile";
 import {
   checkSequentially,
   type Clock,
@@ -211,8 +211,22 @@ export const checkWithClock = async (
     });
   };
   const checkLearning = async (
-    attemptOptions: CheckOptions & CliSettings,
+    learnedOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
+    const attemptOptions =
+      learnedOptions.preparedModules !== undefined &&
+      isProgramReplaced(
+        learnedOptions.preparedModules,
+        learnedOptions.config,
+        learnedOptions.version,
+      )
+        ? {
+            ...learnedOptions,
+            natives: undefined,
+            successorWorkers: undefined,
+            getWorkerProgram: undefined,
+          }
+        : learnedOptions;
     const learnKeys = attemptOptions.learnKeys;
     if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
     const hostKeys: Value[] = [];

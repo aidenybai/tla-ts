@@ -6205,38 +6205,55 @@ export const specialize = (
             body("bound.s", applyStatic1(TEXT_VAL, "bound")),
           ])
         : body("bound.s", applyStatic1(TEXT_VAL, "bound"));
-    const next = apply("Call", ["s", "it.next", "it.iterator", tuple([])]);
+    const bindThen = (rest: CodeNode) =>
+      checked("bound", bind, rest, apply("ForInOfClose", ["loop", "it", "bound"]));
+    const iterate = apply("ForInOfStatementThen", ["ctx", "loop", "it", "v", iterated]);
     loops[id - 1].body = letIn(
       [defineOperator("it", [], "loop.it")],
-      chain(
-        [
-          (rest) =>
-            checked(
-              "r",
-              isAwait ? apply("AwaitThen", [next]) : next,
-              ifThen(
-                apply("~", [apply("IsObject", [applyStatic1(TEXT_VAL, "r")])]),
-                apply("IteratorResultError", ["r.s", applyStatic1(TEXT_VAL, "r")]),
-                rest,
-              ),
-            ),
-          (rest) =>
-            checked(
-              "done",
-              apply("IteratorComplete", ["r.s", applyStatic1(TEXT_VAL, "r")]),
-              ifThen(applyStatic1(TEXT_VAL, "done"), applyStatic2(TEXT_OK, "done.s", "v"), rest),
-            ),
-          (rest) =>
-            checked(
-              "value",
-              apply("Get", ["done.s", applyStatic1(TEXT_VAL, "r"), apply("SV", [string("value")])]),
-              rest,
-            ),
-          (rest) => checked("bound", bind, rest, apply("ForInOfClose", ["loop", "it", "bound"])),
-        ],
-        apply("ForInOfStatementThen", ["ctx", "loop", "it", "v", iterated]),
-        4,
-      ),
+      isAwait
+        ? chain(
+            [
+              (rest) =>
+                checked(
+                  "r",
+                  apply("AwaitThen", [apply("Call", ["s", "it.next", "it.iterator", tuple([])])]),
+                  ifThen(
+                    apply("~", [apply("IsObject", [applyStatic1(TEXT_VAL, "r")])]),
+                    apply("IteratorResultError", ["r.s", applyStatic1(TEXT_VAL, "r")]),
+                    rest,
+                  ),
+                ),
+              (rest) =>
+                checked(
+                  "done",
+                  apply("IteratorComplete", ["r.s", applyStatic1(TEXT_VAL, "r")]),
+                  ifThen(
+                    applyStatic1(TEXT_VAL, "done"),
+                    applyStatic2(TEXT_OK, "done.s", "v"),
+                    rest,
+                  ),
+                ),
+              (rest) =>
+                checked(
+                  "value",
+                  apply("Get", [
+                    "done.s",
+                    applyStatic1(TEXT_VAL, "r"),
+                    apply("SV", [string("value")]),
+                  ]),
+                  rest,
+                ),
+              bindThen,
+            ],
+            iterate,
+            4,
+          )
+        : checked(
+            "value",
+            apply("IteratorNextForBinding", ["s", "it"]),
+            ifThen("value.it.done", applyStatic2(TEXT_OK, "value.s", "v"), bindThen(iterate)),
+            apply("IteratorEndThen", ["value"]),
+          ),
     );
     const expression = value(node.expression, scope);
     const innerInitialized =

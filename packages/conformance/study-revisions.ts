@@ -112,15 +112,38 @@ export const STUDY_REVISIONS = new Map<string, StudyRevision>([
       changes: {
         file: "packages/core/src/util/misc/vectors.ts",
         patch: `diff --git a/packages/core/src/util/misc/vectors.ts b/packages/core/src/util/misc/vectors.ts
+index 1f2c89e..84e8420 100644
 --- a/packages/core/src/util/misc/vectors.ts
 +++ b/packages/core/src/util/misc/vectors.ts
-@@ -96,5 +96,6 @@
+@@ -96,5 +96,28 @@
    const AxB = crossProduct(a, b);
    const AxT = crossProduct(a, t);
    const BxT = crossProduct(b, t);
 -  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);
 +  if (AxB >= 0) return AxT >= 0 && BxT <= 0;
-+  return (t.x !== 0 || t.y !== 0) && (AxT >= 0 || BxT <= 0);
++  if (!(AxT <= 0 && BxT >= 0)) return true;
++
++  // A cross product can round to zero just outside the sector. Compare
++  // the signed components in lowest terms only on a possible boundary.
++  const onRay = (v: Point) => {
++    if (Math.sign(t.x) !== Math.sign(v.x) || Math.sign(t.y) !== Math.sign(v.y))
++      return false;
++    if (v.x === 0 || v.y === 0) return true;
++    const divisor = (p: Point) => {
++      let x = Math.abs(p.x);
++      let y = Math.abs(p.y);
++      while (y) [x, y] = [y, x % y];
++      return x;
++    };
++    const d = divisor(t);
++    const e = divisor(v);
++    const x = t.x / d;
++    const y = t.y / d;
++    return (
++      Number.isFinite(x) && Number.isFinite(y) && x === v.x / e && y === v.y / e
++    );
++  };
++  return (AxT === 0 && onRay(a)) || (BxT === 0 && onRay(b));
  };
 `,
       },
@@ -607,6 +630,70 @@ export const scalarStrides = () => !tested || result === expected;
 \x20	}
 \x20
 \x20	let exp = floor(log);
+`,
+      },
+    },
+  ],
+  [
+    "n2words-hungarian-thousands-after-million",
+    {
+      commit: "0e97db630fcf88a736341a0efe798f1e9a899cf2",
+      changes: {
+        line: 180,
+        patch: `diff --git a/src/hu-HU.js b/src/hu-HU.js
+index 78e5034..d0d0a55 100644
+--- a/src/hu-HU.js
++++ b/src/hu-HU.js
+@@ -149,7 +149,7 @@ function tensToCardinal(n) {
+  * @returns {string} The number in Hungarian words, or an empty string for zero
+  */
+ function lastGroupToWords(n) {
+-  return n === 0n ? '' : integerToWords(n)
++  return n === 0n ? '' : integerToWordsInner(n, ZERO, true)
+ }
+\x20
+ /**
+@@ -168,16 +168,17 @@ function hundredsToCardinal(n) {
+\x20
+ /**
+  * @param {bigint} n The integer (under one million) to convert
++ * @param {boolean} followsScale Whether a higher group precedes this number
+  * @returns {string} The number in Hungarian words
+  */
+-function thousandsToCardinal(n) {
++function thousandsToCardinal(n, followsScale) {
+   const thousands = n / 1000n
+   let prefix = 'ezer'
+   if (thousands !== 1n) {
+     prefix = integerToWordsInner(thousands, '') + prefix
+   }
+   const postfix = lastGroupToWords(n % 1000n)
+-  const middle = (n <= 2000n || postfix === '') ? '' : '-'
++  const middle = ((!followsScale && n <= 2000n) || postfix === '') ? '' : '-'
+   return prefix + middle + postfix
+ }
+\x20
+@@ -216,9 +217,10 @@ function bigNumberToCardinal(n) {
+ /**
+  * @param {bigint} n The integer to convert
+  * @param {string} [zeroWord] The word to use for zero (empty string in compound contexts)
++ * @param {boolean} [followsScale] Whether a higher group precedes this number
+  * @returns {string} The number in Hungarian words
+  */
+-function integerToWordsInner(n, zeroWord = ZERO) {
++function integerToWordsInner(n, zeroWord = ZERO, followsScale = false) {
+   // Normalize to BigInt for consistent comparisons
+   if (typeof n !== 'bigint') n = BigInt(n)
+\x20
+@@ -238,7 +240,7 @@ function integerToWordsInner(n, zeroWord = ZERO) {
+     return hundredsToCardinal(n)
+   }
+   if (n < 1_000_000n) {
+-    return thousandsToCardinal(n)
++    return thousandsToCardinal(n, followsScale)
+   }
+   return bigNumberToCardinal(n)
+ }
 `,
       },
     },

@@ -15,6 +15,8 @@ interface GraphNode {
 }
 
 interface TraceChecks {
+  length: number;
+  getFingerprint: (position: number) => bigint;
   getStates: (position: number) => boolean[];
   getSteps: (position: number) => boolean[];
   getStutters: (position: number) => boolean[];
@@ -107,7 +109,6 @@ const pop = (nodes: GraphNode[]) => {
 };
 
 const createGraph = (
-  fingerprints: bigint[],
   solution: Solution,
   checks: TraceChecks,
   isComplete: boolean,
@@ -116,17 +117,19 @@ const createGraph = (
   const tableau = solution.tableau;
   if (!tableau) {
     const nodes = new Map<bigint, GraphNode>();
-    let source = createNode(fingerprints[0], -1, 0, checks.getStates(0));
+    const initialFingerprint = checks.getFingerprint(0);
+    let source = createNode(initialFingerprint, -1, 0, checks.getStates(0));
     addTransition(source, source, checks.getStutters(0), 0);
-    nodes.set(fingerprints[0], source);
+    nodes.set(initialFingerprint, source);
     graph.initial.push(source);
-    for (let position = 1; position < fingerprints.length; position++) {
-      const existing = nodes.get(fingerprints[position]);
+    for (let position = 1; position < checks.length; position++) {
+      const fingerprint = checks.getFingerprint(position);
+      const existing = nodes.get(fingerprint);
       if (existing === undefined) {
-        const target = createNode(fingerprints[position], -1, position, checks.getStates(position));
+        const target = createNode(fingerprint, -1, position, checks.getStates(position));
         addTransition(target, target, checks.getStutters(position), position);
         addTransition(source, target, checks.getSteps(position), position);
-        nodes.set(fingerprints[position], target);
+        nodes.set(fingerprint, target);
         source = target;
         continue;
       }
@@ -159,7 +162,12 @@ const createGraph = (
         const existing = row[tableauNode];
         if (existing === undefined) {
           if (!checks.isConsistent(tableauNode, position)) continue;
-          const target = createNode(fingerprints[position], tableauNode, position, stateChecks);
+          const target = createNode(
+            checks.getFingerprint(position),
+            tableauNode,
+            position,
+            stateChecks,
+          );
           addTransition(source, target, actionChecks, position);
           targets.push(target);
           row[tableauNode] = target;
@@ -174,12 +182,12 @@ const createGraph = (
       }
     }
   };
-  const initialRow = getRow(fingerprints[0]);
+  const initialRow = getRow(checks.getFingerprint(0));
   const initialChecks = checks.getStates(0);
   const initialStutters = checks.getStutters(0);
   for (let tableauNode = 0; tableauNode < tableau.initialCount; tableauNode++) {
     if (!checks.isConsistent(tableauNode, 0)) continue;
-    const node = createNode(fingerprints[0], tableauNode, 0, initialChecks);
+    const node = createNode(checks.getFingerprint(0), tableauNode, 0, initialChecks);
     graph.initial.push(node);
     initialRow[tableauNode] = node;
   }
@@ -195,8 +203,8 @@ const createGraph = (
   }
   let sources = [...graph.initial];
   if (isComplete) extend(sources, sources, initialRow, 0, initialChecks, initialStutters);
-  for (let position = 1; position < fingerprints.length; position++) {
-    const row = getRow(fingerprints[position]);
+  for (let position = 1; position < checks.length; position++) {
+    const row = getRow(checks.getFingerprint(position));
     const stateChecks = checks.getStates(position);
     const targets: GraphNode[] = [];
     extend(sources, targets, row, position, stateChecks, checks.getSteps(position));
@@ -479,7 +487,7 @@ const findLasso = (solution: Solution, initial: GraphNode[]): TraceLasso | undef
 
 export const findTraceLasso = (
   trace: Value[][],
-  fingerprints: bigint[],
+  getStateFingerprint: (state: Value[]) => bigint,
   solutions: Solution[],
   atoms: LiveAtoms<Value[]>,
   isShared: boolean,
@@ -497,19 +505,24 @@ export const findTraceLasso = (
   };
   const statePositions = trace.map((_state, position) => position);
   const stepPositions = trace.map((_state, position) => position);
-  if (isShared) {
-    const firstStates = new Map<bigint, number>();
-    const firstSteps = new Map<number, number>();
-    for (let position = 0; position < trace.length; position++) {
-      const first = firstStates.get(fingerprints[position]) ?? position;
-      firstStates.set(fingerprints[position], first);
-      if (isSameState(trace[first], trace[position])) statePositions[position] = first;
-      if (position === 0) continue;
-      const key = statePositions[position - 1] * trace.length + statePositions[position];
-      stepPositions[position] = firstSteps.get(key) ?? position;
-      firstSteps.set(key, stepPositions[position]);
-    }
-  }
+  const firstStates = new Map<bigint, number>();
+  const firstSteps = new Map<number, number>();
+  const fingerprints: bigint[] = [];
+  // TLC's LiveCheck1#constructBEGraph fingerprints a state, which sorts its records, only after it checks the states before it.
+  const getFingerprint = (position: number) => {
+    if (position < fingerprints.length) return fingerprints[position];
+    const fingerprint = getStateFingerprint(trace[position]);
+    fingerprints.push(fingerprint);
+    if (!isShared) return fingerprint;
+    const first = firstStates.get(fingerprint) ?? position;
+    firstStates.set(fingerprint, first);
+    if (isSameState(trace[first], trace[position])) statePositions[position] = first;
+    if (position === 0) return fingerprint;
+    const key = statePositions[position - 1] * trace.length + statePositions[position];
+    stepPositions[position] = firstSteps.get(key) ?? position;
+    firstSteps.set(key, stepPositions[position]);
+    return fingerprint;
+  };
   const solutionChecks = solutions.map((solution): TraceChecks => {
     const states: boolean[][] = [];
     const steps: boolean[][] = [];
@@ -517,6 +530,8 @@ export const findTraceLasso = (
     const consistent: boolean[][] = [];
     const statePredicates = solution.tableau?.nodes.map((node) => node.statePredicates) ?? [];
     return {
+      length: trace.length,
+      getFingerprint,
       getStates: (position) => {
         const first = statePositions[position];
         return (states[first] ??= solution.stateChecks.map((check) =>
@@ -549,14 +564,14 @@ export const findTraceLasso = (
   });
   const partial: number[] = [];
   for (let index = 0; index < solutions.length; index++) {
-    const graph = createGraph(fingerprints, solutions[index], solutionChecks[index], false);
+    const graph = createGraph(solutions[index], solutionChecks[index], false);
     const lasso = findLasso(solutions[index], graph.initial);
     if (lasso) return lasso;
     if (graph.isPartial) partial.push(index);
   }
   // Deviation from TLC: LiveCheck1#constructBEGraph gives the initial state no stuttering step to a tableau node that isn't initial and goes on from no node a revisited state reaches, so it misses a violation past them.
   for (const index of partial) {
-    const graph = createGraph(fingerprints, solutions[index], solutionChecks[index], true);
+    const graph = createGraph(solutions[index], solutionChecks[index], true);
     const lasso = findLasso(solutions[index], graph.initial);
     if (lasso) return lasso;
   }

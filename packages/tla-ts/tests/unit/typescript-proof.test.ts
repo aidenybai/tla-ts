@@ -791,6 +791,17 @@ describe("the proof compiler unrolls loops with literal bounds and summarizes lo
     ).toContain("\nstep(xs) == n' = IF Len(xs) > 0 THEN xs[1] ELSE 0\n");
   });
 
+  it("defines a helper that only an initial value calls", () => {
+    const source = compileSource(
+      `const LIMIT: number = 4;
+let count = Math.max(LIMIT, 2);
+export const isSmall = () => count < 10;
+`,
+    ).source;
+    expect(getSection(source, "Max(a, b) ==")).toBe("Max(a, b) == IF a >= b THEN a ELSE b");
+    expect(getSection(source, "Init ==")).toBe("Init == count = Max(LIMIT, 2)");
+  });
+
   it("changes a new local array, and breaks out of a labeled block", () => {
     expect(
       compileSource(

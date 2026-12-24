@@ -148,7 +148,12 @@ const prepare = (name: string, text: string): PreparedModule => {
   };
 };
 
-const files = { readFile: undefined, writeFile: undefined, makeDirectory: undefined };
+const files = {
+  readFile: undefined,
+  writeFile: undefined,
+  appendFile: undefined,
+  makeDirectory: undefined,
+};
 
 const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);

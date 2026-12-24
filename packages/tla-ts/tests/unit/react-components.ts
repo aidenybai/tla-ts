@@ -124,4 +124,4 @@ export const COUNTER = [0, 1].map((start): ComponentStep => ({
 }));
 
 export const CLOCK =
-  "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way";
+  "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step or a load, which alone take each way";

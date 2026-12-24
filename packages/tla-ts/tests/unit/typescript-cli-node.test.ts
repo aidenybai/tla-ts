@@ -1346,7 +1346,7 @@ if (seen !== "${expected}") throw new Error(seen);
       const result = runCli(directory, ["wait.cjs"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain(
-        "tla-ts can't take each way of a step whose comparisons of times the host's clock gives fork more than 16 times",
+        "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times",
       );
     });
   });

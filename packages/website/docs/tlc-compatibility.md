@@ -32,16 +32,14 @@ You can list the deviations yourself:
 grep -rn "Deviation from" packages/tla-ts/src
 ```
 
-At the commit this page describes, that command prints 270 lines.
+At the commit this page describes, that command prints 300 lines.
 
 | Reference tool                             | Deviations |
 | ------------------------------------------ | ---------: |
-| TLC                                        |        166 |
-| SANY, the TLA+ parser and semantic checker |         61 |
-| Z3                                         |         32 |
-| tlapm                                      |          7 |
+| TLC                                        |        187 |
+| SANY, the TLA+ parser and semantic checker |         62 |
+| tlapm                                      |         48 |
 | Zenon                                      |          1 |
-| Isabelle                                   |          1 |
 | Node and the bundled JavaScript spec       |          2 |
 
 ## Kinds of deviation
@@ -75,11 +73,10 @@ A wrong parse, from `src/parser.ts`:
 // Deviation from SANY: TLAplusParser#belchDEF marks the definition at the first == it meets, so SANY rejects F[x \in LET y == 1 IN {y}] == x.
 ```
 
-An unsound proof rule, from `src/prover/smt/simplify.ts` and `src/prover/zenon/tla/sets.ts`:
+An unsound proof rule, from `src/prover/smt/simplify.ts`:
 
 ```ts
 // Deviation from tlapm: it writes only the first inclusion, which proves false equalities.
-// Deviation from Zenon: ext_tla.ml builds both subsets from the second set, which is unsound.
 ```
 
 Resource exhaustion, from `src/evaluate.ts`:

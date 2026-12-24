@@ -1087,3 +1087,50 @@ it("prints what a lazy value of a later state prints after the states before it,
     ],
   ]);
 });
+
+it.each([
+  [
+    "the initial states",
+    "x \\in 1..2 /\\ {k \\in 1..2000000 : TRUE} # {}",
+    "x' = x",
+    false,
+    ["The error occurred when TLC was computing initial states."],
+  ],
+  [
+    "the next states",
+    "x = 0",
+    "x' = 1 /\\ {k \\in 1..2000000 : TRUE} # {}",
+    false,
+    ["The error occurred when TLC was computing the set of next states."],
+  ],
+  [
+    "the next states under -continue",
+    "x = 0",
+    "x' = 1 /\\ {k \\in 1..2000000 : TRUE} # {}",
+    true,
+    [
+      "The error occurred when TLC was computing the set of next states.",
+      "See the User Output or TLC Console for clues to what happened.",
+    ],
+  ],
+])(
+  "names the exception class of a set too large for %s, as TLC's DFIDModelChecker does",
+  (_part, init, next, isContinued, reasons) => {
+    const messages: string[] = [];
+    checkDepthFirst({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == ${init}\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      maxDepth: 3,
+      isContinued,
+      onOutput: (output) => {
+        if (output.kind === "message") messages.push(output.message);
+      },
+    });
+    expect(messages.filter((message) => message.startsWith("TLC threw"))).toEqual(
+      reasons.map(
+        (reason) =>
+          `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\n${reason}\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>1000000).`,
+      ),
+    );
+  },
+);

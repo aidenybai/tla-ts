@@ -127,10 +127,10 @@ const runTscOutput = (directory: string) => {
   );
   if (project === undefined) throw new Error("no project");
   expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
-  const shown = getExit(runNode(directory, "out/main.js")).map((part) =>
+  const shown = getWarnedExit(runNode(directory, "out/main.js")).map((part) =>
     typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
   );
-  return [shown, getExit(runCli(directory, ["main.ts"]))];
+  return [shown, getWarnedExit(runCli(directory, ["main.ts"]))];
 };
 
 describe("the CLI with TypeScript files", () => {
@@ -929,18 +929,21 @@ registerHooks({
   describe("compiles TypeScript that Node can't strip as tsc does, where the project allows it", () => {
     const getSource = (expected: string) =>
       `enum Color {\n    Red,\n    Green = 4,\n    Blue\n}\nnamespace Shapes {\n    export const sides = 3;\n}\nclass Point {\n    constructor(public x: number, private readonly y: number) { }\n    sum() {\n        return this.x + this.y;\n    }\n}\nconst total = Color.Blue + Shapes.sides + new Point(1, 2).sum();\nif (total !== ${expected}) {\n    throw new Error("total " + total);\n}\nexport {};\n`;
-    const write = (expected: string, options: string) => {
+    const write = (expected: string, options: string, manifest: string) => {
       const directory = join(copyFixtures("passing"), "app");
       mkdirSync(directory);
-      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(join(directory, "package.json"), manifest);
       writeFileSync(
         join(directory, "tsconfig.json"),
-        `{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "outDir": "out"${options} } }\n`,
+        `{ "compilerOptions": { "target": "esnext", "strict": true, "outDir": "out", ${options} } }\n`,
       );
       writeFileSync(join(directory, "main.ts"), getSource(expected));
       return directory;
     };
-    const getRun = (expected: string) => runTscOutput(write(expected, ""));
+    const getRun = (expected: string) =>
+      runTscOutput(write(expected, '"module": "nodenext"', '{ "type": "module" }\n'));
+    const getTypelessRun = (expected: string) =>
+      runTscOutput(write(expected, '"module": "esnext", "moduleResolution": "bundler"', "{}\n"));
 
     it("agrees with Node running tsc's output", () => {
       const [node, cli] = getRun("11");
@@ -955,8 +958,26 @@ registerHooks({
       expect(cli).toEqual(node);
     });
 
+    it("agrees with Node where package.json names no type", () => {
+      const [node, cli] = getTypelessRun("11");
+      expect(node[0]).toBe(0);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result where package.json names no type", () => {
+      const [node, cli] = getTypelessRun("12");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: total 11");
+      expect(cli).toEqual(node);
+    });
+
     it("stops as Node does where the project sets erasableSyntaxOnly", () => {
-      const directory = write("11", ', "erasableSyntaxOnly": true');
+      const directory = write(
+        "11",
+        '"module": "nodenext", "erasableSyntaxOnly": true',
+        '{ "type": "module" }\n',
+      );
       expect(runNode(directory, "main.ts").stderr).toContain(
         "TypeScript enum is not supported in strip-only mode",
       );
@@ -988,6 +1009,60 @@ registerHooks({
       expect(cli).toEqual(node);
     },
   );
+
+  describe("runs a file that tsc compiles as the ES module it writes", () => {
+    const write = (options: string, source: string, manifest = "{}\n") => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), manifest);
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { ${options}, "moduleResolution": "bundler", "strict": true, "outDir": "out" } }\n`,
+      );
+      writeFileSync(join(directory, "main.ts"), source);
+      return directory;
+    };
+    const getSource = (isExpected: boolean) =>
+      `class Box {\n    value?: number;\n}\nconst box: Record<string, unknown> = Object.freeze({ ...new Box() });\nlet isStrict = false;\ntry {\n    box.size = 1;\n}\ncatch {\n    isStrict = true;\n}\nif (isStrict !== ${isExpected}) {\n    throw new Error("strict " + isStrict);\n}\nexport {};\n`;
+
+    describe.each([
+      ["module set to esnext", '"module": "esnext", "target": "es2020"'],
+      ["module left out", '"target": "es2020"'],
+    ])("where package.json names no type, with %s", (_name, options) => {
+      it("agrees with Node running tsc's output", () => {
+        const [node, cli] = runTscOutput(write(options, getSource(true)));
+        expect(node[0]).toBe(0);
+        expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = runTscOutput(write(options, getSource(false)));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: strict true");
+        expect(cli).toEqual(node);
+      });
+    });
+
+    describe.each([
+      ["in a CommonJS package", '{ "type": "commonjs" }\n'],
+      ["where package.json names no type", "{}\n"],
+    ])("keeps an import that calls require %s", (_place, manifest) => {
+      it.each([
+        ["agrees", "main.ts", 0],
+        ["rejects another result", "lib.ts", 1],
+      ])("%s", (_name, base, status) => {
+        const directory = write(
+          '"module": "esnext", "target": "es2020"',
+          `import path = require("node:path");\nclass Box {\n    value?: number;\n}\nnew Box();\nif (path.basename("/app/main.ts") !== "${base}") {\n    throw new Error("another base");\n}\n`,
+          manifest,
+        );
+        const run = runCli(directory, ["main.ts"]);
+        expect(run.status).toBe(status);
+        expect(`${run.stdout}${run.stderr}`.includes("Error: another base")).toBe(status === 1);
+      });
+    });
+  });
 
   describe("runs an angle-bracket type assertion as tsc compiles it in a project", () => {
     const getRun = (file: "main.ts" | "lib.ts", expected: number) => {

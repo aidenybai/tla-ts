@@ -1472,8 +1472,12 @@ const createNativeOperatorCode = (
       registry.interpretedDepth--;
     }
   };
+  const isEagerNative =
+    closure.body.location.range?.module === "ProgramCode" &&
+    /^(?:Native|nv|LowerConvert)/.test(closure.name);
+  const activationThreshold = isEagerNative ? 0 : ACTIVATION_CALLS;
   const isActive = () => {
-    if (registry.calls >= ACTIVATION_CALLS || NATIVE_MODE === "differential") return true;
+    if (registry.calls >= activationThreshold || NATIVE_MODE === "differential") return true;
     registry.calls++;
     return false;
   };
@@ -1593,7 +1597,7 @@ const createNativeOperatorCode = (
   if (NATIVE_MODE !== "differential" && paramCount === 1) {
     callMethod = (context, binding0) => {
       if (registry.interpretedDepth > 0) return interpreted(context, binding0);
-      if (registry.calls < ACTIVATION_CALLS) {
+      if (registry.calls < activationThreshold) {
         registry.calls++;
         return generated.call(context, binding0);
       }
@@ -1618,7 +1622,7 @@ const createNativeOperatorCode = (
     strictMethod = (context, arg0) => {
       let func = native;
       if (func === undefined) {
-        if (registry.calls < ACTIVATION_CALLS) {
+        if (registry.calls < activationThreshold) {
           registry.calls++;
           return generated.strict(context, arg0);
         }
@@ -1650,7 +1654,7 @@ const createNativeOperatorCode = (
   } else if (NATIVE_MODE !== "differential" && paramCount === 2) {
     callMethod = (context, binding0, binding1) => {
       if (registry.interpretedDepth > 0) return interpreted(context, binding0, binding1);
-      if (registry.calls < ACTIVATION_CALLS) {
+      if (registry.calls < activationThreshold) {
         registry.calls++;
         return generated.call(context, binding0, binding1);
       }
@@ -1676,7 +1680,7 @@ const createNativeOperatorCode = (
     strictMethod = (context, arg0, arg1) => {
       let func = native;
       if (func === undefined) {
-        if (registry.calls < ACTIVATION_CALLS) {
+        if (registry.calls < activationThreshold) {
           registry.calls++;
           return generated.strict(context, arg0, arg1);
         }
@@ -1720,7 +1724,7 @@ const createNativeOperatorCode = (
   } else if (NATIVE_MODE !== "differential" && paramCount === 3) {
     callMethod = (context, binding0, binding1, binding2) => {
       if (registry.interpretedDepth > 0) return interpreted(context, binding0, binding1, binding2);
-      if (registry.calls < ACTIVATION_CALLS) {
+      if (registry.calls < activationThreshold) {
         registry.calls++;
         return generated.call(context, binding0, binding1, binding2);
       }
@@ -1747,7 +1751,7 @@ const createNativeOperatorCode = (
     strictMethod = (context, arg0, arg1, arg2) => {
       let func = native;
       if (func === undefined) {
-        if (registry.calls < ACTIVATION_CALLS) {
+        if (registry.calls < activationThreshold) {
           registry.calls++;
           return generated.strict(context, arg0, arg1, arg2);
         }
@@ -1797,7 +1801,7 @@ const createNativeOperatorCode = (
       if (registry.interpretedDepth > 0) {
         return interpreted(context, binding0, binding1, binding2, binding3);
       }
-      if (registry.calls < ACTIVATION_CALLS) {
+      if (registry.calls < activationThreshold) {
         registry.calls++;
         return generated.call(context, binding0, binding1, binding2, binding3);
       }
@@ -1825,7 +1829,7 @@ const createNativeOperatorCode = (
     strictMethod = (context, arg0, arg1, arg2, arg3) => {
       let func = native;
       if (func === undefined) {
-        if (registry.calls < ACTIVATION_CALLS) {
+        if (registry.calls < activationThreshold) {
           registry.calls++;
           return generated.strict(context, arg0, arg1, arg2, arg3);
         }

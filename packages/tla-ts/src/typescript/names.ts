@@ -107,6 +107,8 @@ export interface Names {
   getFreshIndex: (base: string) => number;
 }
 
+const NUMBERED_NAME = /^(.+)_([1-9]\d*)$/;
+
 const getNameBase = (base: string) => {
   const sanitized = base.replace(/[^A-Za-z0-9_]/g, "_");
   return /^[A-Za-z_]/.test(sanitized) && /[A-Za-z]/.test(sanitized) ? sanitized : `v${sanitized}`;
@@ -119,21 +121,31 @@ export const getFreshName = (base: string, index: number) =>
 
 export const createNames = (reserved: ReadonlySet<string>): Names => {
   const nextIndices = new Map<string, number>();
+  const numberedBases = new Set<string>();
+  const addNumberedBase = (name: string) => {
+    const numbered = NUMBERED_NAME.exec(name);
+    if (numbered !== null) numberedBases.add(numbered[1]);
+  };
+  for (const name of RESERVED) addNumberedBase(name);
+  for (const name of reserved) addNumberedBase(name);
   const isUsed = (candidate: string, index: number) => {
-    const numbered = index === 0 ? /^(.+)_([1-9]\d*)$/.exec(candidate) : null;
+    const numbered = index === 0 ? NUMBERED_NAME.exec(candidate) : null;
     return (
       nextIndices.has(candidate) ||
       (numbered !== null && (nextIndices.get(numbered[1]) ?? 0) > Number(numbered[2]))
     );
   };
   const getIndex = (name: string, index: number): number => {
+    if (index > 0 && !numberedBases.has(name)) return index;
     const candidate = getNumberedName(name, index);
     return isUsed(candidate, index) || RESERVED.has(candidate) || reserved.has(candidate)
       ? getIndex(name, index + 1)
       : index;
   };
   const takeIndex = (name: string) => {
-    const index = getIndex(name, nextIndices.get(name) ?? 0);
+    const nextIndex = nextIndices.get(name);
+    if (nextIndex === undefined) addNumberedBase(name);
+    const index = getIndex(name, nextIndex ?? 0);
     nextIndices.set(name, index + 1);
     return index;
   };

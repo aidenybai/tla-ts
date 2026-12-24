@@ -81,6 +81,14 @@ it("archives the xorBy report and keeps the other es-toolkit reports active", ()
   expect(NPM_BUGS.get("es-toolkit-past-start")?.isFixed).toBe(false);
 });
 
+it("keeps the node-html-parser release example after the upstream fix", () => {
+  const report = ARCHIVED_NPM_BUGS.get("node-html-parser-replace-with-attached-node");
+  expect(report?.isFixed).toBe(true);
+  expect(report?.summary).toContain("9.0.22");
+  expect(report?.body).toContain("https://github.com/taoqf/node-html-parser/pull/383");
+  expect(report?.body).toContain("diff --git a/src/nodes/html.ts");
+});
+
 it("keeps the release diff and offers the matching replay for a newer revision", () => {
   const report = NPM_BUGS.get("fabric-negative-half-turn");
   expect(report?.body).toContain("diff --git a/src/util/misc/sin.ts");
@@ -99,6 +107,13 @@ it("links the npm release without assuming a direct Node import", () => {
     "[@cjfulford/measurements-js@1.11.1](https://www.npmjs.com/package/@cjfulford/measurements-js/v/1.11.1)",
   );
   expect(report?.body).not.toContain("in Node gave the same result");
+});
+
+it("keeps links in multiline bug examples outside code blocks", () => {
+  const report = NPM_BUGS.get("js-sdsl-vector-erase-by-iterator-skips-next");
+  const example = report?.body.split("## The model")[0];
+  expect(example).not.toContain("```text");
+  expect(example).toContain("[separate shift bug](https://github.com/js-sdsl/js-sdsl/issues/213)");
 });
 
 it("keeps the recorded fuzz examples replayable at their original URLs", () => {

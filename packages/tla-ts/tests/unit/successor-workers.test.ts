@@ -667,7 +667,12 @@ const linkCode = (
       found.push(local);
     },
     print: () => {},
-    files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+    files: {
+      readFile: undefined,
+      writeFile: undefined,
+      appendFile: undefined,
+      makeDirectory: undefined,
+    },
   }).environment;
   return { environment, found, records };
 };
@@ -967,7 +972,12 @@ describe("a worker's program", () => {
           if (module === code) records.push(record());
         },
         print: () => {},
-        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+        files: {
+          readFile: undefined,
+          writeFile: undefined,
+          appendFile: undefined,
+          makeDirectory: undefined,
+        },
       });
       return { code, levels, records };
     };

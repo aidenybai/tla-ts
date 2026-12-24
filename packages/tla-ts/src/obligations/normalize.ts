@@ -2,7 +2,7 @@ import { TlaProofError, TlapmBugError } from "../errors";
 import { lambdify } from "./action";
 import type { Anonymizer } from "./anonymize";
 import { checkEnabledAxioms } from "./enabled-axioms";
-import { isEqualHyp } from "./equality";
+import { isEqualHypShifted } from "./equality";
 import {
   adjoinAll,
   placeAt,
@@ -16,8 +16,10 @@ import {
   getScopeHyps,
   getTrue,
   mapAccumulate,
+  stripProps,
   type Defn,
   type Expr,
+  type ExprCore,
   type InstanceDefinition,
   type Locus,
   type Scope,
@@ -29,6 +31,7 @@ import {
   compareNames,
   getHypSize,
   getUnitHyps,
+  substituteUnit,
   substituteUnitsInPlace,
   type ModuleUnit,
   type Mule,
@@ -45,6 +48,7 @@ import {
   substituteHyp,
   substituteSequent,
   type Substitution,
+  type TableSubstitution,
 } from "./substitution";
 import { getScopeTime } from "./temporal";
 
@@ -106,12 +110,36 @@ const lambdifyUnits = (
 
 const applyParameters = (units: ModuleUnit[], substitutes: Map<string, Expr>) => {
   const body: ModuleUnit[] = [];
-  let size = 0;
+  const outPos: number[] = [];
+  const exprs: (ExprCore | undefined)[] = [];
+  let inLen = 0;
+  let outLen = 0;
+  let isIdentity = true;
+  const sub: TableSubstitution = {
+    kind: "Table",
+    inLen: 0,
+    outLen: 0,
+    outPos,
+    exprs,
+    tailDelta: 0,
+    isIdentity: true,
+  };
   for (let index = 0; index < units.length; index++) {
     const unit = units[index];
     if (unit.kind !== "Constants" && unit.kind !== "Variables") {
-      body.push(unit);
-      size += getHypSize(unit);
+      sub.inLen = inLen;
+      sub.outLen = outLen;
+      sub.tailDelta = outLen - inLen;
+      sub.isIdentity = isIdentity;
+      const mapped = isIdentity ? unit : substituteUnit(sub, unit);
+      body.push(mapped);
+      const count = getHypSize(mapped);
+      for (let k = 0; k < count; k++) {
+        outPos[inLen + k] = outLen + k;
+        exprs[inLen + k] = undefined;
+      }
+      inLen += count;
+      outLen += count;
       continue;
     }
     const count = getHypSize(unit);
@@ -119,8 +147,10 @@ const applyParameters = (units: ModuleUnit[], substitutes: Map<string, Expr>) =>
       const name = unit.kind === "Variables" ? unit.names[offset] : unit.declarations[offset].name;
       const substitute = substitutes.get(name);
       if (!substitute) throw new TlaProofError(`Parameter ${name} has no substitute`);
-      const substitution = consSubstitution(shiftExpr(size, substitute), shift(0));
-      substituteUnitsInPlace(bumpBy(count - offset - 1, substitution), units, index + 1);
+      outPos[inLen] = ~0;
+      exprs[inLen] = stripProps(substitute);
+      inLen++;
+      isIdentity = false;
     }
   }
   return body;
@@ -451,19 +481,20 @@ export const normalize = (
         if (found?.hyp.kind === "Defn") {
           const isMerged =
             found.hyp.definition.kind === "Recursive" ||
-            isEqualHyp(substituteHyp(shift(found.depth + 1), found.hyp), hyp);
+            isEqualHypShifted(hyp, found.hyp, found.depth + 1);
           if (isMerged) {
-            const rest = queue.slice(index + 1);
-            const substituted = rest.map((entry) => entry.unit);
-            substituteUnitsInPlace(
-              consSubstitution(placeAt({ kind: "Ix", index: found.depth + 1 }, unit), shift(0)),
-              substituted,
-            );
-            queue.splice(
-              index + 1,
-              rest.length,
-              ...rest.map((entry, offset) => ({ ...entry, unit: substituted[offset] })),
-            );
+            if (index + 1 < queue.length && queue[index + 1].isAnonymized) {
+              let sub: Substitution = consSubstitution(
+                placeAt({ kind: "Ix", index: found.depth + 1 }, unit),
+                shift(0),
+              );
+              for (let k = index + 1; k < queue.length && queue[k].isAnonymized; k++) {
+                const entry = queue[k];
+                const next = bumpBy(getHypSize(entry.unit), sub);
+                entry.unit = substituteUnit(sub, entry.unit);
+                sub = next;
+              }
+            }
             continue;
           }
         }

@@ -80,6 +80,7 @@ interface Shapes {
   value: Shape;
   type: Shape;
   array: Shape;
+  object: Shape;
   ok: Shape;
   completion: Shape;
   descriptor: Shape;
@@ -90,6 +91,7 @@ const createShapes = (): Shapes => ({
   value: createShape(["type", "value"]),
   type: createShape(["type"]),
   array: createShape(["type", "elems"]),
+  object: createShape(["type", "keys", "vals"]),
   ok: createShape(["s", "c"]),
   completion: createShape(["type", "value", "target"]),
   descriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
@@ -123,7 +125,6 @@ const getInt = (value: Value | undefined) => {
 };
 
 const COMPOSITES = new Set(["lobject", "larray", "lset", "lmap"]);
-const PRIMITIVES = new Set(["undefined", "null", "boolean", "number", "string"]);
 
 const getTruth = (value: Value) => {
   const type = getType(value);
@@ -147,10 +148,83 @@ const getTruth = (value: Value) => {
 
 const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
 
-const getProperty = (shapes: Shapes, object: Value, key: Value) => {
+const OBJECT_PROTO_KEYS = new Set([
+  "constructor",
+  "__defineGetter__",
+  "__defineSetter__",
+  "hasOwnProperty",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "isPrototypeOf",
+  "propertyIsEnumerable",
+  "toString",
+  "valueOf",
+  "__proto__",
+  "toLocaleString",
+]);
+
+const SMALL_INT_MIN = -16;
+const SMALL_INT_MAX = 128;
+
+interface NativeConstants {
+  readonly shapes: Shapes;
+  readonly trueVal: Value;
+  readonly falseVal: Value;
+  readonly bailVal: Value;
+  readonly undefinedVal: Value;
+  readonly emptyArrayVal: Value;
+  readonly emptyTupleVal: Value;
+  readonly bailTupleVal: Value;
+  readonly smallInts: readonly Value[];
+}
+
+const createNativeConstants = (shapes: Shapes): NativeConstants => {
+  const emptyTupleVal = createTuple([]);
+  const smallInts: Value[] = [];
+  for (let i = SMALL_INT_MIN; i <= SMALL_INT_MAX; i++) {
+    smallInts.push(shapes.value(["number", shapes.number(["int", i < 0, i, emptyTupleVal, 0])]));
+  }
+  const bailVal = shapes.type(["bail"]);
+  return {
+    shapes,
+    trueVal: shapes.value(["boolean", true]),
+    falseVal: shapes.value(["boolean", false]),
+    bailVal,
+    undefinedVal: shapes.type(["undefined"]),
+    emptyArrayVal: shapes.array(["larray", emptyTupleVal]),
+    emptyTupleVal,
+    bailTupleVal: createTuple([bailVal]),
+    smallInts,
+  };
+};
+
+const getFastInt = (nc: NativeConstants, int: number): Value | undefined => {
+  if (int >= SMALL_INT_MIN && int <= SMALL_INT_MAX) return nc.smallInts[int - SMALL_INT_MIN];
+  return -INT_LIMIT < int && int < INT_LIMIT
+    ? nc.shapes.value(["number", nc.shapes.number(["int", int < 0, int, nc.emptyTupleVal, 0])])
+    : undefined;
+};
+
+const isCompositeType = (type: string) =>
+  type === "lobject" || type === "larray" || type === "lset" || type === "lmap";
+
+const isPrimitiveType = (type: string) =>
+  type === "string" ||
+  type === "number" ||
+  type === "boolean" ||
+  type === "undefined" ||
+  type === "null";
+
+const getProperty = (shapes: Shapes, object: Value, key: Value, nc?: NativeConstants) => {
   const values = getField(object, FIELDS.vals);
   if (!isFunctionValue(values)) return undefined;
-  return getEntry(values, key) ?? createBail(shapes);
+  const entry = getEntry(values, key);
+  if (entry !== undefined) return entry;
+  const decoded = decodeValueUnits(key);
+  if (decoded === undefined) return undefined;
+  return OBJECT_PROTO_KEYS.has(decoded)
+    ? (nc?.bailVal ?? createBail(shapes))
+    : (nc?.undefinedVal ?? shapes.type(["undefined"]));
 };
 
 const setProperty = (object: Value, key: Value, value: Value) =>
@@ -460,6 +534,7 @@ const readNativeDomTables = (environment: Environment): NativeDomTables | null =
 };
 
 const decodeValueUnits = (value: Value | undefined): string | undefined => {
+  if (value instanceof TextUnits) return value.text;
   const elements = value === undefined ? undefined : getSequenceElements(value);
   if (elements === undefined) return undefined;
   const length = elements.length;
@@ -680,39 +755,125 @@ const createJsTlaProgramOperators = (
 const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
+  const nc = createNativeConstants(shapes);
   const lengthUnits = stringToUnits("length");
   const sizeUnits = stringToUnits("size");
+  const undefinedValue = nc.undefinedVal;
+  const typeofStrings = {
+    undefined: shapes.value(["string", stringToUnits("undefined")]),
+    boolean: shapes.value(["string", stringToUnits("boolean")]),
+    number: shapes.value(["string", stringToUnits("number")]),
+    string: shapes.value(["string", stringToUnits("string")]),
+    bigint: shapes.value(["string", stringToUnits("bigint")]),
+    object: shapes.value(["string", stringToUnits("object")]),
+  };
+  const objectKeyOrder = new WeakMap<
+    FunctionValue,
+    { domain: Value[]; perm: number[]; isIdentity: boolean } | null
+  >();
+  const getObjectKeyOrder = (keysTuple: FunctionValue, keys: Value[]) => {
+    const cached = objectKeyOrder.get(keysTuple);
+    if (cached !== undefined) return cached;
+    const indices = keys.map((_k, idx) => idx);
+    const probe = createKeyedFunction(keys, indices);
+    if (probe === undefined || probe.domain.length !== keys.length) {
+      objectKeyOrder.set(keysTuple, null);
+      return null;
+    }
+    const perm = probe.range as number[];
+    let isIdentity = true;
+    for (let i = 0; i < perm.length; i++) {
+      if (perm[i] !== i) {
+        isIdentity = false;
+        break;
+      }
+    }
+    const entry = { domain: probe.domain, perm, isIdentity };
+    objectKeyOrder.set(keysTuple, entry);
+    return entry;
+  };
+  const getCompareSign = (value: Value): number | undefined => {
+    const type = getType(value);
+    if (type === undefined) return undefined;
+    if (type !== "number") return 2;
+    const numVal = getField(value, FIELDS.value);
+    const kind = getField(numVal, FIELDS.k);
+    if (kind === "int") {
+      const i = getField(numVal, FIELDS.i);
+      if (typeof i !== "number") return undefined;
+      return i < 0 ? -1 : i > 0 ? 1 : 0;
+    }
+    const num = getNumber(numVal);
+    if (num === undefined) return undefined;
+    if (Number.isNaN(num)) return 3;
+    return num < 0 ? -1 : num > 0 ? 1 : 0;
+  };
   const defineValues = (
     name: string,
     arity: number,
     innerEvaluate: (args: Value[]) => Value | undefined,
-  ) => define(name, arity, (args) => (args.some(isOperator) ? undefined : innerEvaluate(args)));
+  ) =>
+    define(name, arity, (args) => {
+      if (arity === 1) {
+        if (isOperator(args[0])) return undefined;
+      } else if (arity === 2) {
+        if (isOperator(args[0]) || isOperator(args[1])) return undefined;
+      } else if (arity === 3) {
+        if (isOperator(args[0]) || isOperator(args[1]) || isOperator(args[2])) return undefined;
+      } else if (args.some(isOperator)) {
+        return undefined;
+      }
+      return innerEvaluate(args);
+    });
+  const fastResults = (elements: Value[], callback: OperatorValue): Value[] => {
+    const len = elements.length;
+    const out = new Array<Value>(len);
+    for (let i = 0; i < len; i++) {
+      out[i] = callback.call([elements[i], getFastInt(nc, i) ?? createInt(shapes, i)]);
+    }
+    return out;
+  };
+  const fastArray = (elements: Value[]): Value | undefined => {
+    const len = elements.length;
+    if (len === 0) return nc.emptyArrayVal;
+    for (let i = 0; i < len; i++) {
+      const type = getType(elements[i]);
+      if (type === undefined) return undefined;
+      if (type === "bail") return nc.bailVal;
+    }
+    return shapes.array(["larray", createTuple(elements)]);
+  };
   const defineStop = (name: string, test: (truth: boolean) => boolean, isAll: boolean) =>
     define(name, 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
-      if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const type = getType(args[0]);
+      if (type !== "larray") return type === undefined ? undefined : nc.bailVal;
       const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
-      const results = getResults(shapes, elements, callback);
+      if (elements.length === 0) return isAll ? nc.trueVal : nc.falseVal;
+      const results = fastResults(elements, callback);
       const stop = findStop(results, test);
       return stop === undefined
         ? undefined
         : stop === -1
-          ? createBool(shapes, isAll)
+          ? isAll
+            ? nc.trueVal
+            : nc.falseVal
           : getType(results[stop]) === "bail"
-            ? createBail(shapes)
-            : createBool(shapes, !isAll);
+            ? nc.bailVal
+            : isAll
+              ? nc.falseVal
+              : nc.trueVal;
     });
   return [
     defineValues("IsLComposite", 1, (args) => {
       const type = getType(args[0]);
-      return type === undefined ? undefined : COMPOSITES.has(type);
+      return type === undefined ? undefined : isCompositeType(type);
     }),
     defineValues("LIsPrimitive", 1, (args) => {
       const type = getType(args[0]);
-      return type === undefined ? undefined : PRIMITIVES.has(type);
+      return type === undefined ? undefined : isPrimitiveType(type);
     }),
     defineValues("LNumber", 1, (args) => {
       const type = getType(args[0]);
@@ -720,13 +881,13 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }),
     defineValues("LOwn", 1, (args) => {
       const type = getType(args[0]);
-      return type === undefined ? undefined : COMPOSITES.has(type) ? createBail(shapes) : args[0];
+      return type === undefined ? undefined : isCompositeType(type) ? nc.bailVal : args[0];
     }),
     defineValues("LTruthy", 1, (args) => getTruthy(args[0])),
     defineValues("LNot", 1, (args) => {
       if (getType(args[0]) === "bail") return args[0];
       const truth = getTruthy(args[0]);
-      return truth === undefined ? undefined : createBool(shapes, !truth);
+      return truth === undefined ? undefined : truth ? nc.falseVal : nc.trueVal;
     }),
     defineValues("LValue", 1, (args) => {
       const type = getType(args[0]);
@@ -739,20 +900,32 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LGet", 2, (args) => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
-      if (type === "lobject") return getProperty(shapes, args[0], args[1]);
-      const length =
-        type === "larray" && valuesEqual(args[1], lengthUnits)
-          ? getList(getField(args[0], FIELDS.elems))?.length
-          : type === "lset" && valuesEqual(args[1], sizeUnits)
-            ? getList(getField(args[0], FIELDS.elems))?.length
-            : type === "lmap" && valuesEqual(args[1], sizeUnits)
-              ? getList(getField(args[0], FIELDS.keys))?.length
-              : -1;
-      return length === undefined
-        ? undefined
-        : length === -1
-          ? createBail(shapes)
-          : toInt(shapes, length);
+      if (type === "lobject") return getProperty(shapes, args[0], args[1], nc);
+      const key = args[1];
+      let length = -1;
+      if (type === "larray") {
+        if (
+          key === lengthUnits ||
+          (key instanceof TextUnits ? key.text === "length" : valuesEqual(key, lengthUnits))
+        ) {
+          length = getList(getField(args[0], FIELDS.elems))?.length ?? -2;
+        }
+      } else if (type === "lset") {
+        if (
+          key === sizeUnits ||
+          (key instanceof TextUnits ? key.text === "size" : valuesEqual(key, sizeUnits))
+        ) {
+          length = getList(getField(args[0], FIELDS.elems))?.length ?? -2;
+        }
+      } else if (type === "lmap") {
+        if (
+          key === sizeUnits ||
+          (key instanceof TextUnits ? key.text === "size" : valuesEqual(key, sizeUnits))
+        ) {
+          length = getList(getField(args[0], FIELDS.keys))?.length ?? -2;
+        }
+      }
+      return length === -2 ? undefined : length === -1 ? nc.bailVal : getFastInt(nc, length);
     }),
     defineValues("LIsIndex", 3, (args) => {
       if (getType(args[1]) !== "number") return getType(args[1]) === undefined ? undefined : false;
@@ -772,66 +945,116 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         if (elements !== undefined && int !== undefined && int >= 0 && int < elements.length) {
           return elements[int];
         }
-        return getType(args[1]) === undefined || elements === undefined
-          ? undefined
-          : createBail(shapes);
+        return getType(args[1]) === undefined || elements === undefined ? undefined : nc.bailVal;
       }
       if (type === "lobject" && getType(args[1]) === "string") {
         const key = getField(args[1], FIELDS.value);
-        return key === undefined ? undefined : getProperty(shapes, args[0], key);
+        return key === undefined ? undefined : getProperty(shapes, args[0], key, nc);
       }
-      return type === undefined || getType(args[1]) === undefined ? undefined : createBail(shapes);
+      return type === undefined || getType(args[1]) === undefined ? undefined : nc.bailVal;
     }),
     defineValues("LArith", 3, (args) => {
       const left = getInt(args[1]);
       const right = getInt(args[2]);
-      if (left !== undefined && right !== undefined)
-        return getArithmetic(shapes, args[0], left, right);
+      if (left !== undefined && right !== undefined) {
+        const op = args[0];
+        if (op === "+") return getFastInt(nc, left + right);
+        if (op === "-") return getFastInt(nc, left - right);
+        return getArithmetic(shapes, op, left, right);
+      }
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
       if (leftType === "number" && rightType === "number") return undefined;
       return args[0] === "+" && leftType === "string" && rightType === "string"
         ? undefined
-        : createBail(shapes);
+        : nc.bailVal;
     }),
     defineValues("LRelation", 3, (args) => {
       const left = getInt(args[1]);
       const right = getInt(args[2]);
       if (left !== undefined && right !== undefined) {
         const relation = getRelation(args[0], left, right);
-        return relation === undefined ? undefined : createBool(shapes, relation);
+        return relation === undefined ? undefined : relation ? nc.trueVal : nc.falseVal;
       }
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
-      return leftType === "number" && rightType === "number" ? undefined : createBail(shapes);
+      return leftType === "number" && rightType === "number" ? undefined : nc.bailVal;
     }),
     defineValues("LStrict", 2, (args) => {
       const leftType = getType(args[0]);
       const rightType = getType(args[1]);
       if (leftType === undefined || rightType === undefined) return undefined;
-      if (PRIMITIVES.has(leftType) && PRIMITIVES.has(rightType)) {
-        const isEqual = isStrictlyEqual(args[0], args[1]);
-        return isEqual === undefined ? undefined : createBool(shapes, isEqual);
+      if (isPrimitiveType(leftType) && isPrimitiveType(rightType)) {
+        if (leftType !== rightType) return nc.falseVal;
+        if (leftType === "number") {
+          const leftInt = getInt(args[0]);
+          const rightInt = getInt(args[1]);
+          return leftInt === undefined || rightInt === undefined
+            ? undefined
+            : leftInt === rightInt
+              ? nc.trueVal
+              : nc.falseVal;
+        }
+        if (args[0] === args[1]) return nc.trueVal;
+        return valuesEqual(args[0], args[1]) ? nc.trueVal : nc.falseVal;
       }
-      return (PRIMITIVES.has(leftType) && COMPOSITES.has(rightType)) ||
-        (COMPOSITES.has(leftType) && PRIMITIVES.has(rightType))
-        ? createBool(shapes, false)
-        : createBail(shapes);
+      return (isPrimitiveType(leftType) && isCompositeType(rightType)) ||
+        (isCompositeType(leftType) && isPrimitiveType(rightType))
+        ? nc.falseVal
+        : nc.bailVal;
     }),
     defineValues("LPut", 3, (args) => {
-      if (getType(args[0]) !== "lobject" || getType(args[2]) === undefined) return undefined;
-      if (getType(args[2]) === "bail") return createBail(shapes);
+      const objType = getType(args[0]);
+      const valType = getType(args[2]);
+      if (objType === undefined || valType === undefined) return undefined;
+      if (objType !== "lobject" || valType === "bail") return nc.bailVal;
       const values = getField(args[0], FIELDS.vals);
-      return isFunctionValue(values) && hasKey(values, args[1])
-        ? setProperty(args[0], args[1], args[2])
-        : undefined;
+      if (!isFunctionValue(values)) return undefined;
+      if (hasKey(values, args[1])) return setProperty(args[0], args[1], args[2]);
+      const keys = getList(getField(args[0], FIELDS.keys));
+      if (keys === undefined) return undefined;
+      const added = createKeyedFunction([args[1]], [args[2]]);
+      if (added === undefined) return undefined;
+      const newKeys = createTuple([...keys, args[1]]);
+      const newVals = combineFunctions(values, added);
+      return shapes.object(["lobject", newKeys, newVals]);
+    }),
+    defineValues("LObject", 2, (args) => {
+      const keysArg = args[0];
+      const keys = getList(keysArg);
+      const values = getList(args[1]);
+      if (keys === undefined || values === undefined) return undefined;
+      if (keys.length !== values.length) return nc.bailVal;
+      for (let i = 0; i < values.length; i++) {
+        const type = getType(values[i]);
+        if (type === undefined) return undefined;
+        if (type === "bail") return nc.bailVal;
+      }
+      if (keys.length === 0) {
+        return shapes.object(["lobject", keysArg, nc.emptyTupleVal]);
+      }
+      if (isFunctionValue(keysArg)) {
+        const order = getObjectKeyOrder(keysArg, keys);
+        if (order === null) return undefined;
+        if (order.isIdentity) {
+          return shapes.object(["lobject", keysArg, createSortedFunction(order.domain, values)]);
+        }
+        const perm = order.perm;
+        const len = perm.length;
+        const sortedRange = new Array<Value>(len);
+        for (let i = 0; i < len; i++) sortedRange[i] = values[perm[i]];
+        return shapes.object(["lobject", keysArg, createSortedFunction(order.domain, sortedRange)]);
+      }
+      const mapped = createKeyedFunction(keys, values);
+      if (mapped === undefined || mapped.domain.length !== keys.length) return undefined;
+      return shapes.object(["lobject", keysArg, mapped]);
     }),
     defineValues("LAssign", 3, (args) => {
       const valueType = getType(args[2]);
       if (valueType === undefined) return undefined;
-      if (valueType === "bail") return createBail(shapes);
+      if (valueType === "bail") return nc.bailVal;
       const type = getType(args[0]);
       if (type === "lobject" && getType(args[1]) === "string") {
         const key = getField(args[1], FIELDS.value);
@@ -851,41 +1074,44 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }),
     defineValues("LArray", 1, (args) => {
       const elements = getList(args[0]);
-      if (elements === undefined || elements.some((element) => getType(element) === undefined)) {
-        return undefined;
+      if (elements === undefined) return undefined;
+      const len = elements.length;
+      if (len === 0) return nc.emptyArrayVal;
+      for (let i = 0; i < len; i++) {
+        const type = getType(elements[i]);
+        if (type === undefined) return undefined;
+        if (type === "bail") return nc.bailVal;
       }
-      return elements.some((element) => getType(element) === "bail")
-        ? createBail(shapes)
-        : shapes.array(["larray", args[0]]);
+      return shapes.array(["larray", args[0]]);
     }),
     defineValues("LSlice", 3, (args) => {
-      if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const type = getType(args[0]);
+      if (type !== "larray") return type === undefined ? undefined : nc.bailVal;
       const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
       const start = getRelative(args[1], elements.length, 0);
       const end = getRelative(args[2], elements.length, elements.length);
       if (start === undefined || end === undefined) return undefined;
       return start < 0 || end < 0
-        ? createBail(shapes)
-        : createArray(shapes, elements.slice(start, Math.max(end, start)));
+        ? nc.bailVal
+        : fastArray(elements.slice(start, Math.max(end, start)));
     }),
     define("LResults", 2, (args) => {
       const elements = isOperator(args[0]) ? undefined : getList(args[0]);
       return elements === undefined || !isOperator(args[1])
         ? undefined
-        : createTuple(getResults(shapes, elements, args[1]));
+        : createTuple(fastResults(elements, args[1]));
     }),
     defineStop("LEvery", (truth) => truth, true),
     defineStop("LSome", (truth) => !truth, false),
     define("LMap", 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
-      if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail(shapes);
+      const type = getType(args[0]);
+      if (type !== "larray") return type === undefined ? undefined : nc.bailVal;
       const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
-      return createArray(shapes, getResults(shapes, elements, callback));
+      return fastArray(fastResults(elements, callback));
     }),
     defineValues("LSetMethod", 3, (args) => {
       const receiverType = getType(args[0]);
@@ -941,6 +1167,117 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         default:
           return createBail(shapes);
       }
+    }),
+    defineValues("LTypeOf", 1, (args) => {
+      const type = getType(args[0]);
+      if (type === undefined) return undefined;
+      if (type === "undefined") return typeofStrings.undefined;
+      if (type === "boolean") return typeofStrings.boolean;
+      if (type === "number") return typeofStrings.number;
+      if (type === "string") return typeofStrings.string;
+      if (type === "bigint") return typeofStrings.bigint;
+      if (type === "null" || COMPOSITES.has(type)) return typeofStrings.object;
+      return createBail(shapes);
+    }),
+    defineValues("LIncrement", 2, (args) => {
+      const left = getInt(args[0]);
+      const delta = args[1];
+      if (left !== undefined && typeof delta === "number" && Number.isInteger(delta)) {
+        return getFastInt(nc, left + delta);
+      }
+      const type = getType(args[0]);
+      if (type === undefined) return undefined;
+      return type === "number" ? undefined : nc.bailVal;
+    }),
+    defineValues("LSpreadElems", 1, (args) => {
+      const type = getType(args[0]);
+      if (type === undefined) return undefined;
+      if (type !== "larray" && type !== "lset") return nc.bailTupleVal;
+      const elems = getField(args[0], FIELDS.elems);
+      const list = getList(elems);
+      if (list === undefined) return undefined;
+      for (let i = 0; i < list.length; i++) {
+        const elemType = getType(list[i]);
+        if (elemType === undefined) return undefined;
+        if (isCompositeType(elemType)) return nc.bailTupleVal;
+      }
+      return elems;
+    }),
+    defineValues("LSpreadElemsOwned", 1, (args) => {
+      const type = getType(args[0]);
+      if (type === undefined) return undefined;
+      if (type !== "larray" && type !== "lset") return nc.bailTupleVal;
+      const elems = getField(args[0], FIELDS.elems);
+      return getList(elems) === undefined ? undefined : elems;
+    }),
+    define("LSortBy", 2, (args) => {
+      const callback = args[1];
+      if (isOperator(args[0]) || !isOperator(callback)) return undefined;
+      const type = getType(args[0]);
+      if (type !== "larray") return type === undefined ? undefined : createBail(shapes);
+      const elements = getList(getField(args[0], FIELDS.elems));
+      if (elements === undefined) return undefined;
+      const defined: Value[] = [];
+      let undefinedCount = 0;
+      for (let i = 0; i < elements.length; i++) {
+        const element = elements[i];
+        if (valuesEqual(element, undefinedValue)) undefinedCount++;
+        else defined.push(element);
+      }
+      const n = defined.length;
+      if (n < 2) {
+        if (undefinedCount === 0) return createArray(shapes, defined);
+        const out = defined.slice();
+        for (let i = 0; i < undefinedCount; i++) out.push(undefinedValue);
+        return createArray(shapes, out);
+      }
+      const w = defined.slice();
+      for (let start = 1; start < n; start++) {
+        const pivot = w[start];
+        let left = 0;
+        let right = start;
+        while (left < right) {
+          const mid = left + ((right - left) >> 1);
+          const sign = getCompareSign(callback.call([pivot, w[mid]]));
+          if (sign === undefined) return undefined;
+          if (sign === 2) return createBail(shapes);
+          if (sign === -1) right = mid;
+          else left = mid + 1;
+        }
+        for (let j = start; j > left; j--) w[j] = w[j - 1];
+        w[left] = pivot;
+      }
+      if (n >= 8) {
+        const blocks: number[] = [0];
+        for (let i = 0; i < n; i++) {
+          const diag = getCompareSign(callback.call([w[i], w[i]]));
+          if (diag === undefined) return undefined;
+          if (diag !== 0) return createBail(shapes);
+        }
+        for (let i = 0; i < n - 1; i++) {
+          const adj = getCompareSign(callback.call([w[i], w[i + 1]]));
+          const rev = getCompareSign(callback.call([w[i + 1], w[i]]));
+          if (adj === undefined || rev === undefined) return undefined;
+          if ((adj !== 0 && adj !== -1) || rev !== -adj) return createBail(shapes);
+          blocks.push(blocks[i] + (adj === -1 ? 1 : 0));
+        }
+        for (let i = 0; i < n; i++) {
+          for (let j = i + 2; j < n; j++) {
+            const fwd = getCompareSign(callback.call([w[i], w[j]]));
+            const rev = getCompareSign(callback.call([w[j], w[i]]));
+            if (fwd === undefined || rev === undefined) return undefined;
+            if (blocks[i] === blocks[j]) {
+              if (fwd !== 0 || rev !== 0) return createBail(shapes);
+            } else if (fwd !== -1 || rev !== 1) {
+              return createBail(shapes);
+            }
+          }
+        }
+      }
+      if (undefinedCount > 0) {
+        for (let i = 0; i < undefinedCount; i++) w.push(undefinedValue);
+      }
+      return createArray(shapes, w);
     }),
     define("LFilter", 2, (args) => {
       const callback = args[1];
@@ -1430,6 +1767,12 @@ const hasKey = (functionValue: FunctionValue, key: Value) => {
 };
 
 const getEntry = (functionValue: FunctionValue, key: Value) => {
+  const domain = functionValue.domain;
+  if (domain.length > 0 && domain.length <= 16 && domain.length === functionValue.range.length) {
+    for (let i = 0; i < domain.length; i++) {
+      if (domain[i] === key) return functionValue.range[i];
+    }
+  }
   const position = findDomainPosition(functionValue, key);
   if (position === undefined) {
     return isElementOf(key, getDomain(functionValue))

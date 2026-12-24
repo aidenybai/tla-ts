@@ -149,7 +149,8 @@ const getHostProperty = (
               ? `Str(N(${JSON.stringify(value)}))`
               : undefined;
   const kind =
-    MODELED_GLOBALS.has(name) && host !== undefined
+    (MODELED_GLOBALS.has(name) && host !== undefined) ||
+    (owner === "Error" && name === "captureStackTrace")
       ? name
       : isAccessor && host === undefined
         ? "accessor"
