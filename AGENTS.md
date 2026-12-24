@@ -17,15 +17,27 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 ## Verifying changes
 
-Run `pnpm check`, `pnpm typecheck`, and `pnpm test` before you finish.
+Run the test files your change affects, then push. CI runs `pnpm check`, `pnpm typecheck`, `pnpm lint:changed` and every test on each pull request. Fix every issue it reports before you finish. Run one of these locally only to reproduce a failure.
 
-Run `pnpm lint:changed` every time before you push, and fix every issue it reports. It lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
+`pnpm lint:changed` lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
 
 ## Branch names
 
 Use a short branch name of at most three words, separated by hyphens. Do not use slashes or type prefixes such as `feat/` or `fix/`.
 
 Examples: `parse-operators`, `fix-set-equality`, `cleanup-tests`.
+
+## Worktrees
+
+Leave the conformance suite out of a new worktree. Its 63,000 files take 260 MB of the 360 MB that a full checkout writes, and only the scripts in `packages/conformance` read them.
+
+```sh
+git worktree add --no-checkout -b NAME ../tla-ts-NAME origin/main
+git -C ../tla-ts-NAME sparse-checkout set --no-cone '/*' '!/packages/conformance/test/'
+git -C ../tla-ts-NAME checkout
+```
+
+Run `git sparse-checkout disable` in the worktree when you need the suite. After your PR merges, remove your worktree with `git worktree remove`.
 
 ## Commits and PR titles
 
@@ -38,6 +50,12 @@ Examples: `feat(parser): parse LET and IN`, `fix(evaluator): compare records by 
 Keep each commit and PR to one concern. Never merge with failing CI, and merge only when asked.
 
 Follow the writing rules below for PR descriptions.
+
+## Long commands
+
+- Run a command that takes over a minute in the background, and do other work until its completion notice arrives.
+- Do not wait for your own background command with `sleep`, an `until` loop or repeated reads of its log. The notice arrives without them.
+- Wait in a loop only for something that sends no notice, such as another session's job. Give the loop an exit condition. Never use a bare `sleep`.
 
 ## Writing
 

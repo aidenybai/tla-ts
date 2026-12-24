@@ -5368,7 +5368,14 @@ const listElements = (value: ConvertibleSetValue) => {
   return elements;
 };
 
+const convertDeeplyNormalizedSet = (value: ConvertibleSetValue, isSortedRead: boolean) => {
+  const set = toFiniteSet(value, isSortedRead);
+  normalizeDeeply(set);
+  return set;
+};
+
 const reconvertNormalizedSet = (value: ConvertibleSetValue, isSortedRead: boolean) => {
+  value.enumerated = undefined;
   normalizeElements(computeOnFailure(listElements, () => [], value, undefined));
   return toFiniteSet(value, isSortedRead);
 };
@@ -5380,7 +5387,7 @@ const convertNormalizedSet = (value: Value, isSortedRead?: boolean) =>
   value.enumerated === undefined &&
   !hasObservedPass(value)
     ? computeOnFailure(
-        toFiniteSet,
+        convertDeeplyNormalizedSet,
         reconvertNormalizedSet,
         value,
         isSortedRead ?? isConvertedSortedLikeTlc(value),
@@ -7311,10 +7318,9 @@ const getDomainTest = (value: LazyFunctionValue) => {
 
 // TLC's FcnLambdaValue#toTuple applies the function at 1, 2, ... until a key breaks the run, and caches nothing.
 const getAppliedSequenceElements = (value: LazyFunctionValue) => {
-  const charged = getChargedSet(value.domain);
-  if (charged) stopFirstAttempt();
-  const keys = toArgumentSet(value.domain, charged).elements;
   const isMember = getDomainTest(value);
+  if (isMember !== isElementOf) stopFirstAttempt();
+  const keys = toArgumentSet(value.domain, getChargedSet(value.domain)).elements;
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
@@ -10366,6 +10372,41 @@ const writeFunction = (
   return writeText(writer, ")");
 };
 
+const writeExpandedOrLazyForm = <Lazy extends Value, Expanded extends Value>(
+  writer: ValueWriter,
+  value: Lazy,
+  expanded: Expanded,
+  writeExpanded: (
+    writer: ValueWriter,
+    value: Lazy,
+    expanded: Expanded,
+    isStrict: boolean,
+    isNormalized: boolean,
+  ) => void,
+  writeLazyForm: (writer: ValueWriter, value: Lazy, isStrict: boolean) => void,
+  isStrict: boolean,
+  isNormalized: boolean,
+) => {
+  const length = writer.parts.length;
+  const depth = writer.depth;
+  const pending = writer.pending;
+  const mark = markTrace();
+  try {
+    writeExpanded(writer, value, expanded, isStrict, isNormalized);
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    dropFingerprint(mark);
+    // Deviation from TLC: toString keeps what it printed before the failure, so the lazy form of a function starts as <<[e \in S |-> ...].
+    writer.parts.length = length;
+    writer.depth = depth;
+    writer.pending = pending;
+    writeLazyForm(writer, value, isStrict);
+  }
+};
+
+const writeLazyFunctionForm = (writer: ValueWriter, value: LazyFunctionValue) =>
+  writeLazyFunction(writer, value.source);
+
 const writeFunctionOrLazyForm = (
   writer: ValueWriter,
   value: LazyFunctionValue,
@@ -10374,22 +10415,24 @@ const writeFunctionOrLazyForm = (
 ) => {
   const functionValue = printing.isExpanded || !value.source ? toPrintedFunction(value) : undefined;
   if (functionValue === undefined) return writeLazyFunction(writer, value.source);
-  const length = writer.parts.length;
-  const depth = writer.depth;
-  const pending = writer.pending;
-  const mark = markTrace();
-  try {
-    writeFunction(writer, value, functionValue, isStrict, isNormalized);
-  } catch (error) {
-    if (!(error instanceof TlaEvaluationError)) throw error;
-    dropFingerprint(mark);
-    // Deviation from TLC: FcnLambdaValue#toString keeps what it printed before the failure, so its lazy form starts as <<[e \in S |-> ...].
-    writer.parts.length = length;
-    writer.depth = depth;
-    writer.pending = pending;
-    writeLazyFunction(writer, value.source);
-  }
+  writeExpandedOrLazyForm(
+    writer,
+    value,
+    functionValue,
+    writeFunction,
+    writeLazyFunctionForm,
+    isStrict,
+    isNormalized,
+  );
 };
+
+const writeExpandedSet = (
+  writer: ValueWriter,
+  _value: LazySetValue,
+  expanded: SetValue,
+  isStrict: boolean,
+  isNormalized: boolean,
+) => writeInner(writer, expanded, isStrict, isNormalized);
 
 const writeValue = (
   writer: ValueWriter,
@@ -10432,8 +10475,19 @@ const writeValue = (
       const sets = setTrace.sets;
       sets?.push(value);
       const expanded = printing.isExpanded ? getExpandedLazySet(value, isStrict) : undefined;
-      if (expanded) writeInner(writer, expanded, isStrict, isNormalized);
-      else writeLazySet(writer, value, isStrict);
+      if (!expanded) writeLazySet(writer, value, isStrict);
+      // TLC's SetCupValue, SetCapValue, SetDiffValue and SetPredValue swallow a failure to print an element too.
+      else if (!isStrict && (value.kind === "SetOperation" || value.kind === "FilteredSet")) {
+        writeExpandedOrLazyForm(
+          writer,
+          value,
+          expanded,
+          writeExpandedSet,
+          writeLazySet,
+          isStrict,
+          isNormalized,
+        );
+      } else writeInner(writer, expanded, isStrict, isNormalized);
       return writeSetEnd(writer, sets);
     }
 
@@ -10571,16 +10625,10 @@ export const formatState = (
     .join("");
 };
 
-// TLC's StatePrinter fingerprints a state right after it prints it, which sorts the records that later states and the trace spec share with it.
-export const formatFingerprintedState = (
-  state: Record<string, Value>,
-  previous: Record<string, Value> | undefined,
-  fingerprinted: Value[],
-  level: number,
-) => {
-  const text = formatState(state, previous, level);
-  for (const item of fingerprinted) markNormalized(item);
-  return text;
+// TLC's StatePrinter fingerprints a state right after it prints it, which enumerates its lazy sets again and sorts the records that later states and the trace spec share with it.
+export const markFingerprinted = (value: Value) => {
+  getFingerprintError(value);
+  markNormalized(value);
 };
 
 export const formatInitialState = (state: Record<string, Value>) =>

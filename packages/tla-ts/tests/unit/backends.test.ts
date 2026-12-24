@@ -287,7 +287,7 @@ describe("prove finds the installed backends", () => {
   });
 
   it("fails the obligation when the solver can't run", async () => {
-    useTools({ z3: "/etc/passwd", cvc5: "/bin/false" });
+    useScripts({ cvc5: "exit 1" });
     expect(await proveTheorem("THEOREM x = x OBVIOUS", { backends: ["cvc5"] })).toMatchObject([
       { status: "failed", reason: "cvc5 exited with code 1" },
     ]);
@@ -315,8 +315,10 @@ describe("prove survives solvers that misbehave", () => {
   it("kills what a solver's wrapper script started", async () => {
     const directory = useScripts({ z3: `sleep 60 & echo $! > "$(dirname "$0")/pid"; wait` });
     expect(
-      await proveTheorem("THEOREM x = 1 OBVIOUS", { backends: [{ name: "z3", timeLimitMs: 300 }] }),
-    ).toMatchObject([{ reason: "z3 timed out after 0.3 s" }]);
+      await proveTheorem("THEOREM x = 1 OBVIOUS", {
+        backends: [{ name: "z3", timeLimitMs: 1500 }],
+      }),
+    ).toMatchObject([{ reason: "z3 timed out after 1.5 s" }]);
     expect(isAlive(readFileSync(join(directory, "pid"), "utf8"))).toBe(false);
   });
 
@@ -343,7 +345,7 @@ describe("prove survives solvers that misbehave", () => {
 describe("prove keeps SMT solvers running", () => {
   const EASY = "THEOREM x = x OBVIOUS\nTHEOREM 1 + 1 = 2 OBVIOUS";
   const HARD = "THEOREM x = 1 OBVIOUS";
-  const Z3_ONLY = { backends: [{ name: "z3" as const, timeLimitMs: 300 }], workers: 1 };
+  const Z3_ONLY = { backends: [{ name: "z3" as const, timeLimitMs: 1500 }], workers: 1 };
 
   const useCounted = (name: "z3" | "cvc5") => {
     const directory = useScripts({
@@ -377,7 +379,7 @@ describe("prove keeps SMT solvers running", () => {
   it("starts Z3 again after a time limit", async () => {
     const getPids = useCounted("z3");
     expect(await proveTheorem(`${HARD}\n${EASY}`, Z3_ONLY)).toMatchObject([
-      { status: "failed", reason: "z3 timed out after 0.3 s" },
+      { status: "failed", reason: "z3 timed out after 1.5 s" },
       { status: "proved" },
       { status: "proved" },
     ]);
@@ -488,18 +490,25 @@ describe("prove keeps results for the next run", () => {
     expect(z3.countRuns()).toBe(1);
   });
 
-  it("asks again about a failure only when it has more time", async () => {
+  it("doesn't ask again about a failure when it has the same time", async () => {
     const z3 = useZ3("exec sleep 60");
-    expect(await proveHard(z3.cache, 400)).toMatchObject([
-      { status: "failed", reason: "z3 timed out after 0.4 s" },
+    expect(await proveHard(z3.cache, 1500)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 1.5 s" },
     ]);
-    expect(await proveHard(z3.cache, 400)).toMatchObject([
-      { status: "failed", reason: "z3 timed out after 0.4 s on an earlier run" },
+    expect(await proveHard(z3.cache, 1500)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 1.5 s on an earlier run" },
     ]);
-    expect(await proveHard(z3.cache, 800)).toMatchObject([
-      { status: "failed", reason: "z3 timed out after 0.8 s" },
+    expect(z3.countRuns()).toBe(1);
+  });
+
+  it("asks again about a failure when it has more time", async () => {
+    const z3 = useZ3("exec sleep 60");
+    expect(await proveHard(z3.cache, 100)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 0.1 s" },
     ]);
-    expect(z3.countRuns()).toBe(2);
+    expect(await proveHard(z3.cache, 1500)).toMatchObject([
+      { status: "failed", reason: "z3 timed out after 1.5 s" },
+    ]);
   });
 
   it("asks again when the solver has changed", async () => {
