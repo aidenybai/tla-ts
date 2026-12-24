@@ -8427,6 +8427,49 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "1..2 = (UNION {{1}, 2})",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 30 in M",
+        "Line 6, column 16 to line 6, column 29 in M",
+        "Line 6, column 22 to line 6, column 29 in M",
+      ],
+    ],
+    [
+      "SUBSET SUBSET [{<<1>>, 0} -> {1}] = {}",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 45 in M",
+        "Line 6, column 8 to line 6, column 40 in M",
+        "Line 6, column 15 to line 6, column 40 in M",
+        "Line 6, column 22 to line 6, column 40 in M",
+        "Line 6, column 23 to line 6, column 32 in M",
+      ],
+    ],
+    [
+      "[a : (UNION {{1}, 2})] = [a : (UNION {{1}, 2})]",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 54 in M",
+        "Line 6, column 8 to line 6, column 29 in M",
+        "Line 6, column 14 to line 6, column 27 in M",
+        "Line 6, column 20 to line 6, column 27 in M",
+      ],
+    ],
+  ])(
+    "names each set that %s opens on the call stack under coverage too",
+    async (invariant, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage: 1,
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
   const checkSetBound = (next: string, invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == ${invariant}\n====`,

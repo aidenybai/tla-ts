@@ -334,6 +334,70 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("starts a model each way a comparison of the host's times goes as it loads", () => {
+    const getSource = (excluded: number) => `
+      let last = 0;
+      let way = 0;
+      let turns = 0;
+      const load = () => {
+        const stamp = Date.now();
+        way = 16 - (stamp - last) > 0 ? 1 : 2;
+        last = stamp;
+      };
+      load();
+      export const turn = () => {
+        turns = (turns + 1) % 3;
+      };
+      export const isOther = () => way !== ${excluded};
+    `;
+
+    it("starts once for each way", async () => {
+      expectCounts(await checkModel(getSource(0))).toEqual(["success", 6, 8]);
+    });
+
+    it.each([1, 2])("rejects an invariant that way %i breaks", async (way) => {
+      expect((await checkModel(getSource(way))).status).toBe("invariant-violation");
+    });
+  });
+
+  describe("takes a check that leaves a RegExp's lastIndex as it was as one that changes nothing", () => {
+    const getSource = (read: string) => `
+      const words = /[a-z]+/g;
+      let text = "";
+      export const setText = (value: "one two" | "three") => {
+        text = value;
+      };
+      const read = () => ${read};
+      export const isRead = () => read() !== "none";
+    `;
+
+    it.each(['text.replace(words, "x")', '(words.test(text), (words.lastIndex = 0), "read")'])(
+      "agrees with Node on %s",
+      async (read) => {
+        expectCounts(await checkModel(getSource(read))).toEqual(["success", 3, 7]);
+        expectCounts(await checkModel(getSource(read), "spec.ts", "raw")).toEqual([
+          "success",
+          3,
+          7,
+        ]);
+      },
+    );
+
+    it("stops where the check leaves another lastIndex", async () => {
+      const result = await checkModel(getSource("String(words.test(text))"));
+      expect(result.message).toContain(
+        "tla-ts can't check isRead as a function that changes nothing: its call changes the program's state",
+      );
+    });
+
+    it("stops where the check reads the last match, which its calls write", async () => {
+      const result = await checkModel(getSource('(text.replace(words, "x"), RegExp.lastMatch)'));
+      expect(result.message).toContain(
+        "tla-ts can't read or set a legacy static property of RegExp",
+      );
+    });
+  });
+
   describe("calls an export that a call builds, by its inferred type's signature", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-built-exports-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
