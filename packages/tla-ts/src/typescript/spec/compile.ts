@@ -4443,33 +4443,47 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
         };
 };
 
+const getRuntimeImports = (literal: ts.StringLiteralLike) =>
+  literal
+    .getSourceFile()
+    .statements.filter(
+      (statement): statement is ts.ImportDeclaration | ts.ExportDeclaration =>
+        (isImportDeclaration(statement)
+          ? statement.importClause?.phaseModifier !== SK.TypeKeyword
+          : isExportDeclaration(statement) && !statement.isTypeOnly) &&
+        statement.moduleSpecifier !== undefined &&
+        isStringLiteralLike(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === literal.text,
+    );
+
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
-  const statement = literal.parent;
-  const name = isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
+  const isCall = isCallExpression(literal.parent);
+  const name = isCall && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
-  if (facade === undefined || (isCallExpression(statement) && facade.kind === "module")) {
-    return undefined;
-  }
-  const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
-  const bindings = clause?.namedBindings;
-  const exported = isExportDeclaration(statement) ? statement.exportClause : undefined;
-  const names = [
-    ...(bindings !== undefined && isNamedImports(bindings) ? bindings.elements : []),
-    ...(exported !== undefined && isNamedExports(exported) ? exported.elements : []),
-  ]
-    .filter((element) => !element.isTypeOnly)
-    .map((element) => (element.propertyName ?? element.name).text);
-  const isEvery =
-    (bindings !== undefined && isNamespaceImport(bindings)) ||
-    (isExportDeclaration(statement) && exported === undefined) ||
-    (exported !== undefined && isNamespaceExport(exported));
-  const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
-  if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(facade.names)}`,
-      literal,
-    );
+  if (facade === undefined || (isCall && facade.kind === "module")) return undefined;
+  for (const statement of getRuntimeImports(literal)) {
+    const bindings = isImportDeclaration(statement)
+      ? statement.importClause?.namedBindings
+      : undefined;
+    const exported = isExportDeclaration(statement) ? statement.exportClause : undefined;
+    const names = [
+      ...(bindings !== undefined && isNamedImports(bindings) ? bindings.elements : []),
+      ...(exported !== undefined && isNamedExports(exported) ? exported.elements : []),
+    ]
+      .filter((element) => !element.isTypeOnly)
+      .map((element) => (element.propertyName ?? element.name).text);
+    const isEvery =
+      (bindings !== undefined && isNamespaceImport(bindings)) ||
+      (isExportDeclaration(statement) && exported === undefined) ||
+      (exported !== undefined && isNamespaceExport(exported));
+    const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
+    if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(facade.names)}`,
+        statement.moduleSpecifier,
+      );
+    }
   }
   return name;
 };

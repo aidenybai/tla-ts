@@ -969,6 +969,42 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout + result.stderr).toContain(stop);
     });
 
+    it.each([
+      ["import type", 'import type { TracingChannel } from "node:diagnostics_channel";'],
+      ["export type", 'export type { TracingChannel } from "node:diagnostics_channel";'],
+      ["import type of every export", 'import type * as inner from "node:process";'],
+    ])("skips an %s after an import of the same module, as Node does", (_name, statement) => {
+      const getTyped = (check: string) =>
+        `import { channel } from "node:diagnostics_channel";\nimport { env } from "node:process";\n${statement}\nconst facts = [typeof channel, typeof env].join();\n${check}\n`;
+      const directory = writeFacts("types.mts", getTyped, false);
+      expect(runNode(directory, "types.mts").status).toBe(0);
+      expect(getExit(runCli(directory, ["types.mts"]))).toEqual([0, ""]);
+      const wrong = writeFacts("types.mts", getTyped, true);
+      expect(getExit(runCli(wrong, ["types.mts"]))).toEqual(getExit(runNode(wrong, "types.mts")));
+      expect(runCli(wrong, ["types.mts"]).status).toBe(1);
+    });
+
+    it.each([
+      ["an import", 'import { cpuUsage } from "node:process";', "cpuUsage", 26],
+      ["an export", 'export { cpuUsage } from "node:process";', "cpuUsage", 26],
+      ["a namespace import", 'import * as all from "node:process";', "every export", 22],
+    ])(
+      "names what %s takes before a later import of the same module",
+      (_name, statement, taken, column) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "taken.mts"),
+          `${statement}\nimport { env } from "node:process";\nif (typeof env !== "object") throw new Error("env");\n`,
+        );
+        expect(runNode(directory, "taken.mts").status).toBe(0);
+        const result = runCli(directory, ["taken.mts"]);
+        expect(result.status).toBe(255);
+        expect(result.stderr).toContain(
+          `taken.mts:1:${column} tla-ts can't import ${taken} of node:process`,
+        );
+      },
+    );
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
