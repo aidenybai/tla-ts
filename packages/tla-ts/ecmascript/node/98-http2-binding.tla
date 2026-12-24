@@ -40,6 +40,31 @@ H2Later(s, task) ==
     [] task.did = "clean" -> H2CleanUp(s, task.handle)
     [] task.did = "cancel" -> H2CancelQueue(s, task.handle)
     [] task.did = "ping" -> H2EndPingCall(s, task.handle, FALSE, Undefined)
+    [] task.did = "entry" -> H2TellEntry(s, task)
+
+\* What performance observers learn of sessions and streams (EmitStatistics).
+H2Count(s, v, Count(_)) == H2Set(s, v, [counts |-> Count(H2Link(s, v).counts)])
+H2CountFlow(s, stream, Count(_)) == H2SetFlow(s, stream, [counts |-> Count(H2Flow(s, stream).counts)])
+H2IsObserved(s) == NodeReadInt(s, NodeField(s, "performance", N("observerCounts")), 2) > 0
+H2AddEntry(s, name, began, details) == IF IsExiting(s) \/ ~H2IsObserved(s) THEN s ELSE NodeImmediate(s, [kind |-> "http2", did |-> "entry", name |-> name, began |-> began, lasted |-> NumSub(NodeUptime(s), began), details |-> details], TRUE)
+H2TellEntry(s, task) ==
+  LET details == NodeRecord(s, task.details)
+      global == Intrinsic(s, "GlobalObject")
+  IN IF ~H2IsObserved(s) THEN s ELSE NodeCallFrom(details.s, global, global, NodeKept(s, "observe"), <<Str(task.name), Str(N("http2")), Num(task.began), Num(task.lasted), Val(details)>>, PosZero, PosZero, s.contextFrame).s
+\* Deviation from Node: it never stores when the first octet came, so its timeToFirstByte is a huge number, and so is any other time that is missing.
+H2EntryTime(counts, time) == Num(IF time = Absent THEN PosZero ELSE NumSub(time, counts.began))
+H2AddStreamEntry(s, stream) ==
+  LET counts == H2Flow(s, stream).counts
+      v == H2Flow(s, stream).session
+      ended == H2Count(s, v, LAMBDA all : [all EXCEPT !.lived = NumAdd(@, NumSub(NodeUptime(s), counts.began))])
+  IN H2AddEntry(ended, N("Http2Stream"), counts.began, <<<<SV("bytesRead"), IntV(counts.read)>>, <<SV("bytesWritten"), IntV(counts.written)>>, <<SV("id"), IntV(H2Flow(s, stream).id)>>, <<SV("timeToFirstByte"), H2EntryTime(counts, counts.firstRead)>>,
+                <<SV("timeToFirstByteSent"), H2EntryTime(counts, counts.firstWritten)>>, <<SV("timeToFirstHeader"), H2EntryTime(counts, counts.firstHeader)>>>>)
+\* Deviation from Node: its pingRTT is in nanoseconds, and its average is the duration of the last stream over the number of streams.
+H2AddSessionEntry(s, v) ==
+  LET counts == H2Link(s, v).counts
+      average == IF counts.streams = 0 THEN PosZero ELSE NumDivide(counts.lived, NumFromInt(counts.streams))
+  IN H2AddEntry(s, N("Http2Session"), counts.began, <<<<SV("bytesWritten"), IntV(counts.written)>>, <<SV("bytesRead"), IntV(counts.read)>>, <<SV("framesReceived"), IntV(counts.framesRead)>>, <<SV("framesSent"), IntV(counts.framesWritten)>>, <<SV("maxConcurrentStreams"), IntV(counts.most)>>,
+                <<SV("pingRTT"), IntV(counts.ping)>>, <<SV("streamAverageDuration"), Num(average)>>, <<SV("streamCount"), IntV(counts.streams)>>, <<SV("type"), Str(IF H2Of(s, v).isServer THEN N("server") ELSE N("client"))>>>>)
 
 \* Sends all that waits, as [s, v], where v is 1 if a write was on its way (SendPendingData).
 H2SendPending(s, v) ==
@@ -48,7 +73,7 @@ H2SendPending(s, v) ==
       sent == H2Send(H2Set(ready, v, [isSending |-> TRUE]), v)
       out == H2Link(sent, v)
       below == H2Below(sent, v)
-      put == NodePut(H2Set(sent, v, [chunks |-> out.chunks + 1, isWriting |-> TRUE]), below, Absent, [i \in DOMAIN out.outgoing |-> out.outgoing[i].octets] \o <<>>, 0)
+      put == NodePut(H2Set(sent, v, [chunks |-> out.chunks + 1, isWriting |-> TRUE, counts |-> [out.counts EXCEPT !.written = @ + WebFold(LAMBDA size, part : size + Len(part.octets), 0, out.outgoing)]]), below, Absent, [i \in DOMAIN out.outgoing |-> out.outgoing[i].octets] \o <<>>, 0)
       written == IF put.isAsync THEN put.s ELSE H2TellCalm(H2ClearOutgoing(H2Set(put.s, v, [isWriting |-> FALSE]), v), v)
       stopped == H2StopReading(written, v)
       now == H2Link(stopped, v)
@@ -118,7 +143,7 @@ Node_http2_Http2Session_new(s, nt, a) ==
                closing |-> Absent, isDestroyed |-> FALSE, isGraceful |-> FALSE, isGoawaySent |-> FALSE, goaways |-> 0, fault |-> "", memory |-> 0, inbound |-> 0, outbound |-> 0, most |-> IF memory > 2000 THEN 2000000000 ELSE memory * 1000000,
                pairs |-> IF pairs < fewest THEN fewest ELSE pairs, mostPings |-> H2Option(s, 6, 10), mostSettings |-> H2Option(s, 7, 10), pings |-> <<>>, settings |-> <<>>, localCustom |-> <<>>,
                remoteCustom |-> [i \in 1 .. NodeReadInt(s, custom, 8) |-> [id |-> NodeReadInt(s, custom, 2 * i + 7) % 65536, value |-> H2Wide(0), isSeen |-> FALSE]] \o <<>>, chunks |-> 0, rejected |-> 0, invalid |-> 0, outgoing |-> <<>>, size |-> 0, stored |-> 0,
-               resets |-> <<>>]
+               resets |-> <<>>, counts |-> [began |-> NodeUptime(s), ping |-> 0, written |-> 0, read |-> 0, framesWritten |-> 0, framesRead |-> 0, streams |-> 0, most |-> 0, lived |-> PosZero]]
       made == NodeWrap(NodePutBytes(fields.s, fields.v, 4, <<232, 3, 0, 0, 100, 0, 0, 0>>), nt, N("HTTP2SESSION"), [h2 |-> H2SetWindow(h, H2Option(s, 13, 65535)).h, link |-> link])
   IN IF IsAbrupt(made) THEN made ELSE Ok(NodeSet(made.s, Val(made), N("fields"), fields.v), Val(made))
 NodeBases_http2_Http2Session == <<"Async">>
@@ -144,7 +169,7 @@ H2FinishClose(s, v, reason, isLost) ==
       told == IF ~H2Link(gone, v).isWriting \/ H2Below(gone, v) = Absent THEN H2TellDone(gone, v) ELSE gone
       pings == H2Link(told, v).pings
       Drop(state, ping) == NodeImmediate(state, [kind |-> "http2", did |-> "ping", handle |-> ping], TRUE)
-  IN IF IsExiting(ended) THEN ended ELSE IF IsExiting(told) THEN told ELSE WebFold(Drop, H2Set(told, v, [pings |-> <<>>, memory |-> H2Link(told, v).memory - H2PingSize * Len(pings)]), pings)
+  IN IF IsExiting(ended) THEN ended ELSE IF IsExiting(told) THEN told ELSE H2AddSessionEntry(WebFold(Drop, H2Set(told, v, [pings |-> <<>>, memory |-> H2Link(told, v).memory - H2PingSize * Len(pings)]), pings), v)
 
 \* What the stream below read (OnStreamRead).
 H2OnRead(s, v, octets) ==
@@ -152,7 +177,7 @@ H2OnRead(s, v, octets) ==
       below == H2Below(s, v)
       closing == IF below = Absent THEN [s |-> entered.s, v |-> TRUE] ELSE NodeIsStreamClosing(entered.s, below)
       isIgnored == H2Link(s, v).isAborted \/ closing.v
-      did == IF isIgnored THEN closing.s ELSE H2StopReading(H2Digest(closing.s, v, octets), v)
+      did == IF isIgnored THEN closing.s ELSE H2StopReading(H2Digest(H2Count(closing.s, v, LAMBDA counts : [counts EXCEPT !.read = @ + Len(octets)]), v, octets), v)
   IN IF IsExiting(closing.s) THEN closing.s ELSE H2Leave(did, v, entered.isMine)
 H2OnReadError(s, v, below, error) == LET entered == H2Scope(s, v) IN H2Leave(NodeTellFault(entered.s, below, error), v, entered.isMine)
 H2Digest(s, v, octets) ==
@@ -190,7 +215,7 @@ H2TellHeader(s, v, id, header) ==
       isFull == ~H2Fits(s, v, size, ~H2Of(s, v).isServer /\ id % 2 = 1) \/ Len(flow.headers) = flow.pairs \/ flow.size + size > flow.most
   IN IF stream = Absent THEN H2Failed(s, "TEMPORAL_CALLBACK_FAILURE") ELSE IF flow.isDestroyed \/ header.name = <<>> THEN H2Did(s)
      ELSE IF isFull THEN H2Failed(H2ResetWith(s, stream, H2Reasons["ENHANCE_YOUR_CALM"]), "TEMPORAL_CALLBACK_FAILURE")
-     ELSE H2Did(H2SetFlow(H2Set(s, v, [memory |-> H2Link(s, v).memory + size]), stream, [headers |-> Append(flow.headers, header), size |-> flow.size + size]))
+     ELSE H2Did(H2SetFlow(H2Set(s, v, [memory |-> H2Link(s, v).memory + size]), stream, [headers |-> Append(flow.headers, header), size |-> flow.size + size, counts |-> [flow.counts EXCEPT !.firstHeader = IF @ = Absent THEN NodeUptime(s) ELSE @]]))
 \* Counts a frame that is no good, and fails once there were too many of them.
 H2CountInvalid(s, v) ==
   LET link == H2Link(s, v)
@@ -198,7 +223,8 @@ H2CountInvalid(s, v) ==
   IN IF link.invalid > H2FieldAt(s, v, 4) THEN H2Failed(H2Set(counted, v, [fault |-> "too many"]), "CALLBACK_FAILURE") ELSE H2Did(counted)
 H2TellBadFrame(s, v, frame, error) == LET did == H2CountInvalid(s, v) IN IF did.e = "" /\ (error \in H2Fatal \/ error \in {"STREAM_CLOSED", "FLOW_CONTROL", "PROTO"}) THEN H2Did(H2TellFault(did.s, v, error)) ELSE did
 H2TellUnexpected(s, v) == H2TellFault(s, v, "PROTO")
-H2TellFrame(s, v, frame) ==
+H2TellFrame(s, v, frame) == H2ShowFrame(H2Count(s, v, LAMBDA counts : [counts EXCEPT !.framesRead = @ + 1]), v, frame)
+H2ShowFrame(s, v, frame) ==
   LET stream == H2StreamOf(s, v, frame.id)
       open == H2OpenOf(s, v, frame.id)
       Text(octets) == Str(octets)
@@ -229,8 +255,10 @@ H2TellNotSent(s, v, item, error) ==
       reason == CASE error \in {"STREAM_CLOSED", "REFUSED_STREAM"} -> H2Reasons[error] [] error = "HEADER_COMP" -> H2Reasons["COMPRESSION_ERROR"] [] error = "FRAME_SIZE_ERROR" -> H2Reasons["FRAME_SIZE_ERROR"]
                   [] error = "FLOW_CONTROL" -> H2Reasons["FLOW_CONTROL_ERROR"] [] error \in {"PROTO", "HTTP_HEADER", "HTTP_MESSAGING"} -> H2Reasons["PROTOCOL_ERROR"] [] OTHER -> H2Reasons["INTERNAL_ERROR"]
   IN IF isGone /\ item.type # 7 THEN freed ELSE H2Tell(freed, v, "frameError", <<IntV(item.id), IntV(item.type), Num(H2NumOf(reason))>>)
-H2TellSent(s, v, item) ==
-  LET link == H2Link(s, v) IN IF item.type # 7 THEN s ELSE IF link.goaways > 0 THEN H2Set(s, v, [goaways |-> link.goaways - 1]) ELSE IF link.isClosing \/ link.isDestroyed THEN s ELSE H2Set(s, v, [isGoawaySent |-> TRUE])
+H2TellSent(state, v, item) ==
+  LET s == H2Count(state, v, LAMBDA counts : [counts EXCEPT !.framesWritten = @ + 1])
+      link == H2Link(s, v)
+  IN IF item.type # 7 THEN s ELSE IF link.goaways > 0 THEN H2Set(s, v, [goaways |-> link.goaways - 1]) ELSE IF link.isClosing \/ link.isDestroyed THEN s ELSE H2Set(s, v, [isGoawaySent |-> TRUE])
 H2TellClose(s, v, id, reason) ==
   LET stream == H2OpenOf(s, v, id)
       closed == H2SetFlow(s, stream, [isClosed |-> TRUE, reason |-> reason])
@@ -240,7 +268,8 @@ H2TellClose(s, v, id, reason) ==
 H2TellData(s, v, id, octets) ==
   LET stream == H2OpenOf(s, v, id)
       consumed == H2Edit(s, v, LAMBDA h : H2ConsumeOf(h, 0, Len(octets)))
-  IN IF octets = <<>> \/ IsExiting(s) THEN s ELSE IF stream = Absent THEN consumed ELSE H2Deliver(consumed, v, stream, id, octets)
+  IN IF octets = <<>> \/ IsExiting(s) THEN s ELSE IF stream = Absent THEN consumed
+     ELSE H2Deliver(H2CountFlow(consumed, stream, LAMBDA counts : [counts EXCEPT !.read = @ + Len(octets), !.firstRead = IF @ = Absent THEN NodeUptime(s) ELSE @]), v, stream, id, octets)
 H2Deliver(s, v, stream, id, octets) ==
   LET link == H2Link(s, v)
       flow == H2Flow(s, stream)
@@ -258,11 +287,14 @@ H2StreamSize == 424
 H2MakeStream(s, v, id, category, options) ==
   LET most == H2Local(H2Of(s, v), 6)
       flow == [session |-> v, id |-> id, reason |-> H2Wide(0), category |-> category, headers |-> <<>>, size |-> 0, kept |-> 0, most |-> IF most > 16777215 THEN 16777215 ELSE most, pairs |-> H2Link(s, v).pairs, isWritable |-> TRUE, isReading |-> FALSE,
-               isClosed |-> FALSE, isDestroyed |-> FALSE, hasTrailers |-> H2HasFlag(options, 2), isPeerReset |-> FALSE, gotten |-> 0, chunks |-> <<>>, paused |-> 0, memory |-> 0, queue |-> <<>>, available |-> 0, pipe |-> Absent]
+               isClosed |-> FALSE, isDestroyed |-> FALSE, hasTrailers |-> H2HasFlag(options, 2), isPeerReset |-> FALSE, gotten |-> 0, chunks |-> <<>>, paused |-> 0, memory |-> 0, queue |-> <<>>, available |-> 0, pipe |-> Absent,
+               counts |-> [began |-> NodeUptime(s), written |-> 0, read |-> 0, firstRead |-> Absent, firstWritten |-> Absent, firstHeader |-> Absent]]
       made == NodeWrap(s, H2ArrayOf(s, N("Http2Stream")), N("HTTP2STREAM"), [transport |-> "http2", handle |-> "open", flow |-> flow] @@ NodeStreamStart)
       shut == IF H2HasFlag(options, 1) THEN H2ShutStream(made.s, Val(made)).s ELSE made.s
       link == H2Link(shut, v)
-  IN [s |-> H2Set(shut, v, [streams |-> (id :> Val(made)) @@ link.streams, memory |-> link.memory + H2StreamSize]), v |-> Val(made)]
+      streams == (id :> Val(made)) @@ link.streams
+      Count(counts) == [counts EXCEPT !.streams = @ + 1, !.most = IF @ > Cardinality(DOMAIN streams) THEN @ ELSE Cardinality(DOMAIN streams)]
+  IN [s |-> H2Set(shut, v, [streams |-> streams, counts |-> Count(link.counts), memory |-> link.memory + H2StreamSize]), v |-> Val(made)]
 \* Runs a change of nghttp2's state in a scope of the session.
 H2Resumed(s, stream) == LET flow == H2Flow(s, stream) IN H2Edit(s, flow.session, LAMBDA h : H2ResumeData(h, flow.id))
 \* The end of what a stream writes, as [s, error]. The library calls back at once for 1.
@@ -307,10 +339,10 @@ H2SkipEmpty(s, stream) ==
 H2None(s, error) == [s |-> s, error |-> error, count |-> 0, isEnd |-> FALSE, endsLater |-> FALSE]
 H2AskData(s, v, id, most) ==
   LET stream == H2StreamOf(s, v, id)
-      ready == H2SkipEmpty(s, stream)
+      ready == H2SkipEmpty(H2CountFlow(s, stream, LAMBDA counts : [counts EXCEPT !.firstWritten = IF @ = Absent THEN NodeUptime(s) ELSE @]), stream)
       flow == H2Flow(ready, stream)
       count == IF flow.queue = <<>> THEN 0 ELSE H2Least(flow.available, most)
-      spent == IF count = 0 THEN ready ELSE H2SpendOutbound(ready, stream, count)
+      spent == IF count = 0 THEN ready ELSE H2CountFlow(H2SpendOutbound(ready, stream, count), stream, LAMBDA counts : [counts EXCEPT !.written = @ + count])
       isEnd == flow.available = count /\ ~flow.isWritable
       endsLater == isEnd /\ flow.hasTrailers
       told == IF endsLater THEN H2Tell(H2SetFlow(spent, stream, [hasTrailers |-> FALSE]), stream, "trailers", <<>>) ELSE spent
@@ -334,7 +366,7 @@ H2CleanUp(s, stream) ==
       size == flow.size + flow.kept + flow.memory + H2StreamSize
       removed == H2Set(flushed, v, [streams |-> [id \in DOMAIN link.streams \ {flow.id} |-> link.streams[id]] @@ <<>>, memory |-> link.memory - size, inbound |-> link.inbound - flow.memory])
       emptied == H2SetFlow(removed, stream, [headers |-> <<>>, size |-> 0, kept |-> 0, memory |-> 0, gotten |-> 0, paused |-> 0, chunks |-> <<>>])
-  IN IF H2StreamOf(s, v, flow.id) = Absent THEN flushed ELSE NodeImmediate(H2StartReading(emptied, v), [kind |-> "http2", did |-> "cancel", handle |-> stream], TRUE)
+  IN IF H2StreamOf(s, v, flow.id) = Absent THEN flushed ELSE H2AddStreamEntry(NodeImmediate(H2StartReading(emptied, v), [kind |-> "http2", did |-> "cancel", handle |-> stream], TRUE), stream)
 H2CancelQueue(s, stream) ==
   LET flow == H2Flow(s, stream)
       Cancel(state, one) == IF IsExiting(state) \/ one.request = Absent THEN state ELSE NodeDoneWrite(state, stream, one.request, NodeInt(NodeErrno("ECANCELED")))
@@ -450,7 +482,7 @@ Node_http2_Http2Session_ping(s, this, a) ==
 H2TellPing(s, v, frame) ==
   LET link == H2Link(s, v)
       buffer == NodeBuffer(s, frame.octets)
-      popped == H2Set(buffer.s, v, [pings |-> Tail(link.pings), memory |-> link.memory - H2PingSize])
+      popped == H2Set(buffer.s, v, [pings |-> Tail(link.pings), memory |-> link.memory - H2PingSize, counts |-> [link.counts EXCEPT !.ping = NodeNow(s) - Slots(s, link.pings[1]).start]])
   IN IF frame.flags % 2 = 1 THEN IF link.pings = <<>> THEN H2TellFault(s, v, "PROTO") ELSE H2EndPingCall(popped, link.pings[1], TRUE, buffer.v)
      ELSE IF H2HasListener(s, v, 2) THEN H2Tell(buffer.s, v, "ping", <<buffer.v>>) ELSE s
 \* The place of each setting in the shared array, and its number.
