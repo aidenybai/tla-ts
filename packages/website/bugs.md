@@ -2,7 +2,7 @@
 
 > An open index of JavaScript and TypeScript bugs found by TLA-ts. Each entry has a model, the steps that break it and a patch.
 
-You are helping someone find a bug in an npm package, audit a bug in the index, or submit a bug they found. Go to the section for the task they gave you. If they didn't give you one, start with [Find a bug](#find-a-bug).
+You are helping someone find a bug in an npm package, audit a bug in the index, or submit a bug they found. Go to the section for the task they gave you. If they didn't choose one, ask which they want before you do anything else.
 
 ## Read the index
 
