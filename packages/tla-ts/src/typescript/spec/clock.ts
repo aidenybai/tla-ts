@@ -23,6 +23,7 @@ ClockOffGridStop == Assert(FALSE, "tla-ts can't relate a time the host's clock g
 ClockInf == [inf |-> TRUE]
 ClockZero == [c |-> [neg |-> FALSE, mag |-> <<>>], ns |-> TRUE]
 ClockStart == [nodes |-> <<>>, bounds |-> [i \in 0..0 |-> [j \in 0..0 |-> ClockZero]], last |-> 0, forced |-> Empty, taken |-> <<>>]
+ClockProbe == <<0>>
 ClockOrders == {"lt", "eq", "gt"}
 ClockDigits == <<"0", "1", "2", "3", "4", "5", "6", "7", "8", "9">>
 IsClock(v) == v.type = "number" /\ "host" \in DOMAIN v /\ v.host = "clock"
@@ -196,7 +197,7 @@ ClockDecide(s, u, v, c, truth) ==
       feasible == ClockOutcomes(t, u, v, c, BigIntZero) \cap ClockFeasible(t, syncs)
       runs == ClockGroups(SelectSeq(<<"lt", "eq", "gt">>, LAMBDA o : o \in feasible), truth)
       j == Len(t.taken) + 1
-      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE IF j > ${MOST_CLOCK_FORKS} THEN ClockForksStop ELSE 1
+      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF t.forced = ClockProbe THEN 1 ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE IF j > ${MOST_CLOCK_FORKS} THEN ClockForksStop ELSE 1
       run == runs[choice]
       applied == ClockApplyAll(ClockApply(t, u, v, c, run, BigIntZero), syncs, run)
       splits == ClockSplits(t, IF u = 0 THEN v ELSE u, IF u = 0 THEN "lt" ELSE "gt")
@@ -222,7 +223,7 @@ ClockOffGrid(s, u, v, c, k, truth) ==
       isAbove == ClockAdmits(t, v, u, ClockBound(low, TRUE))
       runs == ClockGroups(SelectSeq(<<"lt", "eq", "gt">>, LAMBDA o : IF o = "lt" THEN isBelow ELSE IF o = "gt" THEN isAbove ELSE isBelow /\ isAbove), truth)
       j == Len(t.taken) + 1
-      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE 1
+      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF t.forced = ClockProbe THEN 1 ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE 1
   IN IF Len(runs) = 1 THEN [s |-> s, b |-> truth[CHOOSE o \in runs[1] : TRUE]]
      ELSE [s |-> [s EXCEPT !.time.taken = Append(@, [choice |-> choice, count |-> Len(runs), isBlind |-> TRUE,
                                                      fact |-> [u |-> u, v |-> v, k |-> k, run |-> runs[choice]]])],
@@ -243,19 +244,20 @@ ClockCompare(s, x, y, truth, unordered) ==
        [] (IsClock(a) /\ IsClock(b) /\ a.clock # b.clock) \/ ta = Empty \/ tb = Empty -> ClockStop
        [] delta = Empty -> ClockStop
        [] OTHER -> ClockDecide(s, delta.p, delta.n, delta.c, truth)
+ClockResult(r) == IF r.s.time.forced = ClockProbe /\ r.s.time.taken # <<>> THEN Exited([r.s EXCEPT !.exitCode = 0]) ELSE Ok(r.s, Bool(r.b))
 ClockLessResult(s, x, y) ==
   IF ClockIsNaN(x) \/ ClockIsNaN(y) THEN Ok(s, Undefined)
-  ELSE LET r == ClockCompare(s, x, y, [o \in ClockOrders |-> o = "lt"], FALSE) IN Ok(r.s, Bool(r.b))
+  ELSE ClockResult(ClockCompare(s, x, y, [o \in ClockOrders |-> o = "lt"], FALSE))
 ClockStrictResult(s, x, op, y) ==
   IF x.type # y.type THEN Ok(s, Bool(op = "!=="))
-  ELSE LET r == ClockCompare(s, x, y, [o \in ClockOrders |-> (o = "eq") = (op = "===")], op = "!==") IN Ok(r.s, Bool(r.b))
+  ELSE ClockResult(ClockCompare(s, x, y, [o \in ClockOrders |-> (o = "eq") = (op = "===")], op = "!=="))
 ClockLooseEqual(s, x, y) ==
   LET other == IF IsClock(x) THEN y ELSE x IN
   CASE IsObject(other) ->
          LET p == ToPrimitive(s, other, "none") IN
          IF IsAbrupt(p) THEN p ELSE IF IsClock(x) THEN IsLooselyEqual(p.s, x, Val(p)) ELSE IsLooselyEqual(p.s, Val(p), y)
     [] IsNullish(other) \/ IsSymbol(other) -> Ok(s, False)
-    [] OTHER -> LET r == ClockCompare(s, x, y, [o \in ClockOrders |-> o = "eq"], FALSE) IN Ok(r.s, Bool(r.b))
+    [] OTHER -> ClockResult(ClockCompare(s, x, y, [o \in ClockOrders |-> o = "eq"], FALSE))
 ClockToNumeric(s, v) ==
   LET p == ToPrimitive(s, v, "number") IN
   IF IsAbrupt(p) \/ IsClock(Val(p)) THEN p ELSE ToNumeric(p.s, Val(p))
@@ -528,7 +530,7 @@ LoadExplore(loads, found) ==
   ELSE IF found.paused = <<>> THEN found.ended
   ELSE IF Len(found.paused) > ${2 ** MOST_CLOCK_FORKS} THEN ClockForksStop
   ELSE LoadExplore(found.paused, [found EXCEPT !.paused = <<>>])
-ModelLoads(s) ==
+LoadWays(s) ==
   LET setup == ProgramSetup(s)
       loaded == LoadModuleNode(setup.s, ModuleNode(HostEntryFile))
       loading == LoadRequestedModules(loaded.s, Val(loaded))
@@ -537,4 +539,7 @@ ModelLoads(s) ==
       ended == LoadExplore(<<entered>>, [ids |-> {}, paused |-> <<>>, ended |-> <<>>])
   IN IF IsAbrupt(setup) \/ IsAbrupt(loaded) \/ Slots(loading.s, Val(loading)).state = "rejected" \/ IsAbrupt(link) \/ IsAsyncGraph(link.s, <<Val(loaded)>>, {})
      THEN {Completed(r).s : r \in ClockRuns(<<>>, s)}
-     ELSE {Completed(ended[i]).s : i \in DOMAIN ended}`;
+     ELSE {Completed(ended[i]).s : i \in DOMAIN ended}
+ModelLoads(s) ==
+  LET probe == ApplyTo(RunProgram, [s EXCEPT !.time.forced = ClockProbe, !.time.taken = <<>>])
+  IN IF probe.s.time.taken # <<>> THEN LoadWays(s) ELSE {Completed([probe EXCEPT !.s.time.forced = s.time.forced]).s}`;

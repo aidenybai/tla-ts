@@ -3102,6 +3102,7 @@ const planModel = (
     `Init == ${variable} \\in InitialSet${idleInit}`,
   ];
   const initialSteps = [
+    ...(isModuleFile && options.isService !== true ? [CLOCK_LOADS] : []),
     `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {StepEnd(s)}`,
     `InitialChoice(a) ==\n  LET s0 == a[1]${choose
       .map(
@@ -3392,7 +3393,7 @@ const planModel = (
         : [
             "ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s",
             ...(isModuleFile
-              ? [CLOCK_LOADS]
+              ? []
               : ["ModelLoads(s) == {Completed(r).s : r \\in ClockRuns(<<>>, s)}"]),
           ]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
