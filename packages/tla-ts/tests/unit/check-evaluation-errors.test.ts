@@ -8484,6 +8484,26 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "([e \\in Nat |-> e] \\cup {}) = 1",
+      ["Line 4, column 9 to line 4, column 13 in M", "Line 6, column 8 to line 6, column 38 in M"],
+    ],
+    [
+      "({} \\cup [e \\in Nat |-> e]) = [e \\in Nat |-> e]",
+      ["Line 4, column 9 to line 4, column 13 in M", "Line 6, column 8 to line 6, column 54 in M"],
+    ],
+  ])(
+    "leaves the lazy function in %s out of the call stack, since TLC's CallStackTool copies it",
+    async (invariant, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
   const checkSetBound = (next: string, invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == ${invariant}\n====`,
