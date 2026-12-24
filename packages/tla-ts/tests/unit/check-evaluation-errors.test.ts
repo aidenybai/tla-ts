@@ -8199,6 +8199,54 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "SUBSET (SUBSET {{<<1>>, 0}})",
+      [
+        "line 6, col 17 to line 6, col 44 of module M",
+        "line 6, col 25 to line 6, col 43 of module M",
+        "line 6, col 32 to line 6, col 43 of module M",
+        "line 6, col 33 to line 6, col 42 of module M",
+      ],
+    ],
+    [
+      "[{1} -> SUBSET {{<<1>>, 0}}]",
+      [
+        "line 6, col 17 to line 6, col 44 of module M",
+        "line 6, col 25 to line 6, col 43 of module M",
+        "line 6, col 32 to line 6, col 43 of module M",
+        "line 6, col 33 to line 6, col 42 of module M",
+      ],
+    ],
+    [
+      "[a : SUBSET {{<<1>>, 0}}]",
+      [
+        "line 6, col 17 to line 6, col 41 of module M",
+        "line 6, col 22 to line 6, col 40 of module M",
+        "line 6, col 29 to line 6, col 40 of module M",
+        "line 6, col 30 to line 6, col 39 of module M",
+      ],
+    ],
+    [
+      "(SUBSET {{<<1>>, 0}}) \\X {1}",
+      [
+        "line 6, col 17 to line 6, col 44 of module M",
+        "line 6, col 18 to line 6, col 36 of module M",
+        "line 6, col 25 to line 6, col 36 of module M",
+        "line 6, col 26 to line 6, col 35 of module M",
+      ],
+    ],
+  ])(
+    "names every set inside %s when it can't be compared with itself, as TLC's equals does",
+    async (value, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == LET y == ${value} IN y = y\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
   const checkSetBound = (next: string, invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == ${invariant}\n====`,
