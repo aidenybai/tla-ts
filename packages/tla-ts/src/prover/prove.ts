@@ -325,7 +325,7 @@ export const formatNormalized = (
   `${formatObligation(
     attempt.kind === "reused" || FRONTENDS.has(attempt.method.prover)
       ? normalizeSequent(expandDefs(obligation.sequent, attempt.kind !== "reused"))
-      : normalizeExpand(obligation),
+      : normalizeExpand(obligation, undefined, undefined, options.isShowingHidden),
     options,
   )}\n`;
 
@@ -449,7 +449,7 @@ const attemptMethod = async (
       file,
       text,
       timeLimitMs: getEnforcedLimit(method),
-      isIsolated: method.rlimit !== undefined,
+      rlimit: method.rlimit,
       signal,
     });
     input.settings.onOutput?.(`${file}.out`, decision.output);
@@ -775,10 +775,11 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   if (options.workers !== undefined && !(Number.isInteger(options.workers) && options.workers > 0))
     throw new TlaProverError(`workers must be a positive integer, not ${options.workers}`);
   const program = getCompiledProgram(options);
-  const source =
+  const proof =
     program === undefined
-      ? options.source
-      : (await import("../typescript/proof")).compileProofSpec(program).source;
+      ? undefined
+      : await (await import("../typescript/program-proof")).getProgramProof(program);
+  const source = proof?.source ?? options.source;
   const backends = options.backends;
   const defaultMethods =
     backends === undefined || backends === "tlapm" ? undefined : backends.map(getBackendMethod);
@@ -786,11 +787,13 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   const results = getObligations(
     [{ file: `${getModuleName(source)}.tla`, source }],
     (moduleName) => {
-      const provided = program === undefined ? options.loadModule?.(moduleName) : undefined;
+      const provided =
+        proof === undefined ? options.loadModule?.(moduleName) : proof.modules.get(moduleName);
       if (provided !== undefined) loadedModules.set(moduleName, provided);
       const loaded = provided ?? TLAPM_LIBRARY.get(moduleName);
       return loaded === undefined ? undefined : { file: `${moduleName}.tla`, source: loaded };
     },
+    { isRecursionOpaque: proof?.isCompiled, isContextPruned: proof?.isCompiled },
   );
   const obligations = results.flatMap((result) => result.obligations);
   const counts = {

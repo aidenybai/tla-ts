@@ -84,6 +84,26 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react-trees.test.ts",
     ],
   },
+  {
+    task: "test compiled-proofs 1/2",
+    environment: "",
+    files: [
+      "tests/unit/typescript-prove-heap.test.ts",
+      "tests/unit/typescript-prove-loop.test.ts",
+      "tests/unit/typescript-prove-sets.test.ts",
+      "tests/unit/typescript-prove-conditions.test.ts",
+    ],
+  },
+  {
+    task: "test compiled-proofs 2/2",
+    environment: "",
+    files: [
+      "tests/unit/typescript-prove-parameters.test.ts",
+      "tests/unit/typescript-prove-array-writes.test.ts",
+      "tests/unit/typescript-prove-for-of.test.ts",
+      "tests/unit/typescript-prove-callbacks.test.ts",
+    ],
+  },
 ];
 const GROUPED_TESTS = [...TEST_GROUPS.flatMap((group) => group.files), ...CORPUS_TESTS];
 

@@ -8409,9 +8409,14 @@ ForInOfHeadThen(ctx, loop, r) ==
   ELSE LET it == GetIterator(r.s, Val(r), IF loop.iterationKind = "async-iterate" THEN "async" ELSE "sync") IN
        IF IsAbrupt(it) THEN it ELSE LoopFrom(it.s, ctx, [loop EXCEPT !.it = Val(it)], Undefined, 0)
 ForInOfBody(s, ctx, loop, it, v) ==
-  LET called == Call(s, it.next, it.iterator, <<>>) IN
-  ForInOfNextThen(ctx, loop, it, v,
-                  IF IsAbrupt(called) \/ loop.iteratorKind = "sync" THEN called ELSE Await(called.s, Val(called)))
+  IF loop.iteratorKind = "sync" THEN
+    LET next == IteratorStepValue(s, it) IN
+    IF IsAbrupt(next) THEN next
+    ELSE IF Val(next).done THEN Ok(next.s, v)
+    ELSE ForInOfBindThen(ctx, loop, it, v, ForInOfBind(next.s, ctx, loop.lhs, Val(next).value))
+  ELSE
+    LET called == Call(s, it.next, it.iterator, <<>>) IN
+    ForInOfNextThen(ctx, loop, it, v, IF IsAbrupt(called) THEN called ELSE Await(called.s, Val(called)))
 ForInOfNextThen(ctx, loop, it, v, r) ==
   IF IsSuspended(r) THEN Pass(r, "ForInOfNextThen", <<ctx, loop, it, v>>) ELSE
   IF IsAbrupt(r) THEN r
@@ -11069,7 +11074,7 @@ ArrayMethod(s, o, len, m, args) ==
              start == IF m = "reduce" THEN PosZero ELSE NumSub(len, OneNum)
              bound == IF m = "reduce" THEN len ELSE NumFromInt(-1)
          IN IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
-            ELSE IF NumIsZero(len) /\ Len(args) < 2 THEN ThrowTypeError(s)
+            ELSE IF Len(args) < 2 /\ NumIsZero(len) THEN ThrowTypeError(s)
             ELSE LET init == IF Len(args) >= 2 THEN Ok(s, [stop |-> TRUE, st |-> [acc |-> args[2], next |-> start]])
                              ELSE VisitPresent(s, o, start, bound, dir, "reduceInit", [acc |-> Undefined, next |-> start, dir |-> dir])
                  IN IF IsAbrupt(init) THEN init
