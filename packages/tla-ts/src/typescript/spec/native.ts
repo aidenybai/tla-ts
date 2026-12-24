@@ -1032,6 +1032,7 @@ export const getNativeFunctions = (
     scope: Scope,
     isOwned: boolean,
     arity = 2,
+    accumulator?: string,
   ): Value | undefined => {
     if (node !== undefined && isIdentifier(node)) {
       const callee = getCallee(node, scope);
@@ -1063,17 +1064,19 @@ export const getNativeFunctions = (
       loops: [],
       changed: [],
     };
+    const held = accumulator === undefined ? undefined : new Set([accumulator]);
+    const inner = { ...callback.inner, assignable: held, owned: held };
     const body = isBlock(node.body)
       ? (() => {
           const text = compileStatements(
             node.body.statements,
-            callback.inner,
+            inner,
             (mName, wName) => result(mName, wName, "Undefined"),
             state,
           );
-          return text === undefined ? undefined : { text: `LValue(${text})`, isFresh: false };
+          return text === undefined ? undefined : { text: `LValue(${text})`, isFresh: state.isFresh };
         })()
-      : compileExpression(node.body, callback.inner);
+      : compileExpression(node.body, inner);
     return body === undefined || !state.isPure || state.loops.length > 0
       ? undefined
       : {
@@ -1460,8 +1463,10 @@ export const getNativeFunctions = (
         const receiver =
           compileIterator(node.expression.expression, scope) ??
           compileBorrowed(node.expression.expression, scope);
-        const callback = compileCallback(node.arguments[0], scope, false, 3);
         const start = node.arguments[1];
+        const first = start && compileExpression(start, scope);
+        const accumulator = first && getFilledAccumulator(node.arguments[0], first, scope);
+        const callback = compileCallback(node.arguments[0], scope, false, 3, accumulator);
         if (receiver === undefined || callback === undefined || node.arguments.length > 2) {
           return undefined;
         }
@@ -1471,7 +1476,6 @@ export const getNativeFunctions = (
             isFresh: false,
           };
         }
-        const first = compileExpression(start, scope);
         return first === undefined
           ? undefined
           : {
@@ -2532,6 +2536,11 @@ export const getNativeFunctions = (
           ? { root: `${LOCAL_ROOT}${node.text}`, depth: 0 }
           : undefined;
       }
+      if (isAccumulator(binder)) {
+        return isAssignedIn(body, node.text)
+          ? undefined
+          : { root: `${LOCAL_ROOT}${node.text}`, depth: 0 };
+      }
       const walk = isVariableDeclaration(binder)
         ? isForOfStatement(binder.parent.parent)
           ? getIteration(binder.parent.parent, binder)
@@ -2773,6 +2782,12 @@ export const getNativeFunctions = (
     for (let node: ts.Node = local; node !== body; node = node.parent) {
       const parent = node.parent;
       if (
+        isArrowFunction(parent) &&
+        parent.parameters.some((parameter) => getBoundNames(parameter.name).includes(local.text))
+      ) {
+        return false;
+      }
+      if (
         (isIfStatement(parent) && node === parent.thenStatement) ||
         (isConditionalExpression(parent) && node === parent.whenTrue)
       ) {
@@ -2790,6 +2805,38 @@ export const getNativeFunctions = (
       }
     }
     return false;
+  };
+
+  const isAccumulator = (node: ts.Node): node is ts.ParameterDeclaration => {
+    if (!isParameter(node) || !isArrowFunction(node.parent)) return false;
+    const call = node.parent.parent;
+    return (
+      node.parent.parameters[0] === node &&
+      isIdentifier(node.name) &&
+      isCallExpression(call) &&
+      call.arguments.length === 2 &&
+      call.arguments[0] === node.parent &&
+      isPropertyAccessExpression(call.expression) &&
+      call.expression.name.text === "reduce"
+    );
+  };
+
+  const getFilledAccumulator = (
+    callback: ts.Expression,
+    start: Value,
+    scope: Scope,
+  ): string | undefined => {
+    const accumulator = isArrowFunction(callback) ? callback.parameters[0] : undefined;
+    if (accumulator === undefined || !isAccumulator(accumulator) || !start.isFresh) {
+      return undefined;
+    }
+    const name = accumulator.name.getText();
+    return !isAssignedIn(callback, name) &&
+      hasOwnChange(callback, name) &&
+      isDeclaredOnce(callback, name) &&
+      getDeclarations(scope.body, name).every(isAccumulator)
+      ? name
+      : undefined;
   };
 
   const isDeclaredOnce = (body: ts.Node, name: string) => getDeclarations(body, name).length === 1;

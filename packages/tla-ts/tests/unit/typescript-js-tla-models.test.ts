@@ -7100,6 +7100,18 @@ export const small = () => count < 2;
     });
   });
 
+  const checkAsNode = async (source: string) => {
+    const explored = await exploreInNode(source, "spec.ts");
+    expect(explored.error).toBeUndefined();
+    const result = await checkModel(source, "spec.ts", "native");
+    expect(result.code).toContain("step(group, name) == model' \\in ApplyTo(Native");
+    expectCounts(result).toEqual([
+      explored.status,
+      explored.distinctStates,
+      explored.generatedStates,
+    ]);
+  };
+
   describe("changes an entry through the variable that got or created it, natively, as Node does", () => {
     const getSource = (body: string) => `
       const groups = new Map<string, string[]>();
@@ -7118,18 +7130,6 @@ export const small = () => count < 2;
       };
       export const isShort = () => [...groups.values()].every((names) => names.length <= 3);
     `;
-    const checkAsNode = async (source: string) => {
-      const explored = await exploreInNode(source, "spec.ts");
-      expect(explored.error).toBeUndefined();
-      const result = await checkModel(source, "spec.ts", "native");
-      expect(result.code).toContain("step(group, name) == model' \\in ApplyTo(Native");
-      expectCounts(result).toEqual([
-        explored.status,
-        explored.distinctStates,
-        explored.generatedStates,
-      ]);
-    };
-
     it.each([
       [
         "an if statement",
@@ -7245,6 +7245,78 @@ export const small = () => count < 2;
       `;
       expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(["success", 5, 11]);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 5, 11]);
+    });
+  });
+
+  describe("fills a reduce's accumulator natively, as Node does", () => {
+    const getSource = (body: string) => `
+      const rows = [{ id: "x", tags: ["t"] }, { id: "y", tags: [] as string[] }];
+      let counts: Record<string, number> = { x: 1 };
+      let lists: string[][] = [];
+      let turns = 0;
+      export const step = (group: "x" | "y", name: "a" | "b") => {
+        if (turns >= 2) return;
+        turns += 1;
+        ${body}
+      };
+      export const isShort = () => lists.length < 9;
+    `;
+
+    it.each([
+      [
+        "a new object",
+        `counts = rows.reduce<Record<string, number>>((all, row) => {
+          all[row.id] = (all[row.id] ?? 0) + turns;
+          if (row.id === group) all[name] = 1;
+          return all;
+        }, {});`,
+      ],
+      [
+        "a new array that holds an argument",
+        `lists = [
+          rows.reduce<string[]>((all, row, index) => {
+            if (index > 0 && !all.includes(row.id)) all.push(row.id + name);
+            return all;
+          }, [group]),
+        ];`,
+      ],
+      [
+        "a new object's array",
+        `const totals = rows.reduce<{ size: number; ids: string[] }>((all, row) => {
+          all.size += row.tags.length;
+          if (row.id !== group) all.ids.push(row.id);
+          return all;
+        }, { size: 0, ids: [name] });
+        counts[name] = totals.size;
+        counts[totals.ids.join()] = turns;`,
+      ],
+      [
+        "an array that a reduce within the callback fills",
+        `lists = rows.reduce<string[][]>((all, row) => {
+          all.push(rows.reduce<string[]>((inner, other) => {
+            inner.push(row.id + other.id + name);
+            return inner;
+          }, []));
+          return all;
+        }, []);`,
+      ],
+    ])("with %s", async (_title, body) => {
+      await checkAsNode(getSource(body));
+    });
+
+    it("leaves a reduce that fills the state's own object to JS.tla", async () => {
+      const source = getSource(`rows.reduce((all, row) => {
+          all[row.id + name] = turns;
+          return all;
+        }, counts);`);
+      const explored = await exploreInNode(source, "spec.ts");
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).not.toContain("== model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 
