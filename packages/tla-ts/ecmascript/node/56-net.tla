@@ -56,19 +56,34 @@ Node_pipe_wrap_PipeConnectWrap_new(s, nt, a) == NodeLazyWrap(s, nt)
 
 \* The methods of each stream. NodeStreamWrite, NodeStreamShut and NodeStreamRead choose what is below it.
 NodeStreamState(s, i, n) == NodeWriteInt(s, NodeField(s, "stream_wrap", N("streamBaseState")), i, n)
-NodeIsStreamAlive(s, v) == Slots(s, v).handle # "closed"
-NodeStream_readStart(s, this, a) ==
-  LET slots == Slots(s, this)
-      s1 == NodeSetActive(SetSlots(s, this, [isReading |-> TRUE]), this)
-  IN IF ~NodeIsStreamAlive(s, this) \/ slots.handle = "closing" THEN Ok(s, NodeErrno("EINVAL")) ELSE IF ~slots.isReadable THEN Ok(s, NodeErrno("ENOTCONN"))
-     ELSE Ok(IF NodeHasNews(s1, this) THEN NodePollStream(s1, this) ELSE s1, IntV(0))
-NodeStream_readStop(s, this, a) == IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE Ok(NodeSetActive(SetSlots(s, this, [isReading |-> FALSE]), this), IntV(0))
+NodeIsStreamAlive(s, v) == IF Slots(s, v).transport = "tls" THEN NodeTlsIsAlive(s, v) ELSE Slots(s, v).handle # "closed"
+NodeStream_readStart(s, this, a) == IF NodeIsStreamAlive(s, this) THEN NodeReadStart(s, this) ELSE Ok(s, NodeErrno("EINVAL"))
+NodeStream_readStop(s, this, a) == IF NodeIsStreamAlive(s, this) THEN NodeReadStop(s, this) ELSE Ok(s, NodeErrno("EINVAL"))
+NodeReadStart(s, v) ==
+  LET slots == Slots(s, v)
+      s1 == NodeSetActive(SetSlots(s, v, [isReading |-> TRUE]), v)
+  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstart"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStart(s, v) [] slots.handle # "open" -> Ok(s, NodeErrno("EINVAL")) [] ~slots.isReadable -> Ok(s, NodeErrno("ENOTCONN"))
+       [] OTHER -> Ok(IF NodeHasNews(s1, v) THEN NodePollStream(s1, v) ELSE s1, IntV(0))
+NodeReadStop(s, v) ==
+  LET slots == Slots(s, v)
+  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstop"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStop(s, v) [] OTHER -> Ok(NodeSetActive(SetSlots(s, v, [isReading |-> FALSE]), v), IntV(0))
+\* Whether a stream closes, as [s, v]. A JSStream asks its owner.
+NodeIsStreamClosing(s, v) ==
+  LET slots == Slots(s, v)
+      told == NodeCall(s, v, SV("isClosing"), <<>>)
+  IN CASE slots.transport = "js" -> [s |-> told.s, v |-> IF IsAbrupt(told) THEN FALSE ELSE Val(told) = True] [] slots.transport = "tls" -> NodeTlsIsClosing(s, v) [] OTHER -> [s |-> s, v |-> slots.handle # "open"]
 NodeHasNews(s, v) == LET socket == NodeSocketAt(s, Slots(s, v).socket) IN IF Slots(s, v).socket = 0 THEN FALSE ELSE socket.inbox # <<>> \/ socket.isEnded \/ socket.isReset
 NodeStream_shutdown(s, this, a) ==
-  LET slots == Slots(s, this)
-      started == SetSlots(NodeStartRequest(s, a[1], N("SHUTDOWNWRAP"), this), this, [shutting |-> a[1], isWritable |-> FALSE])
-  IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE IF ~slots.isWritable \/ slots.isShut \/ slots.shutting # Absent \/ slots.handle # "open" THEN Ok(s, NodeErrno("ENOTCONN"))
-     ELSE Ok(IF slots.writes = <<>> THEN NodeFeed(started, this) ELSE started, IntV(0))
+  LET did == NodeShutDown(NodeNameRequest(s, a[1], N("SHUTDOWNWRAP"), this), this, a[1])
+  IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE Ok(IF did.error = 0 \/ IsExiting(did.s) THEN did.s ELSE NodeEmitDestroy(did.s, Slots(did.s, a[1]).asyncId), IntV(did.error))
+\* Shuts a stream down for a request that has its name, as [s, error] (DoShutdown).
+NodeShutDown(s, v, request) ==
+  LET slots == Slots(s, v)
+      told == NodeAskOwner(s, v, SV("onshutdown"), <<request>>)
+      started == SetSlots(NodeRequestCount(s, 1), v, [shutting |-> request, isWritable |-> FALSE])
+  IN CASE slots.transport = "js" -> [s |-> told.s, error |-> NodeInt(Val(told))] [] slots.transport = "tls" -> NodeTlsShutDown(s, v, request)
+       [] ~slots.isWritable \/ slots.isShut \/ slots.shutting # Absent \/ slots.handle # "open" -> [s |-> s, error |-> NodeInt(NodeErrno("ENOTCONN"))]
+       [] OTHER -> [s |-> IF slots.writes = <<>> THEN NodeFeed(started, v) ELSE started, error |-> 0]
 NodeStream_useUserBuffer(s, this, a) == Ok(SetSlots(s, this, [given |-> a[1]]), IntV(0))
 NodeStream_writeBuffer(s, this, a) == NodeWriteWith(s, this, a, NodeBytesIn(s, a[2], 0, NodeLengthOf(s, a[2])))
 NodeStream_writeAsciiString(s, this, a) == NodeWriteWith(s, this, a, NodeBytesOf(a[2].value, NodeLatin1))
@@ -79,35 +94,47 @@ NodeStream_writev(s, this, a) ==
   LET list == Val(CreateListFromArrayLike(s, a[2], "all"))
       Bytes(v, encoding) == IF IsString(v) THEN NodeBytesOf(v.value, NodeEncodingOf(encoding, NodeUtf8)) ELSE NodeBytesIn(s, v, 0, NodeLengthOf(s, v))
       parts == IF Arg(a, 3) = True THEN [i \in DOMAIN list |-> Bytes(list[i], Undefined)] ELSE [i \in 1 .. Len(list) \div 2 |-> Bytes(list[2 * i - 1], list[2 * i])]
-  IN IF Slots(s, this).transport = "js" THEN NodeWriteJs(s, this, a[1], parts) ELSE NodeWriteAll(s, this, a[1], ConcatMap(parts, LAMBDA part : part))
+  IN NodeWriteParts(s, this, a[1], parts, 0)
 NodeStream_writeQueueSize_get(s, this) == Ok(s, IntV(NodeQueued(s, this)))
 NodeQueued(s, v) == WebFold(LAMBDA sum, one : sum + Len(one.bytes), 0, Slots(s, v).writes)
 NodeStream_setBlocking(s, this, a) == Ok(s, IntV(0))
 NodeStream_hasPendingRead(s, this, a) == Ok(s, Bool(Slots(s, this).handle = "open" /\ NodeHasNews(s, this)))
-NodeStream_fd_get(s, this) == LET slots == Slots(s, this) IN Ok(s, IF slots.handle = "closed" THEN NodeErrno("EINVAL") ELSE IntV(IF slots.socket = 0 \/ slots.handle # "open" THEN 0 - 1 ELSE NodeSocketFds + slots.socket))
+NodeStream_fd_get(s, this) == LET slots == Slots(s, this) IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE IF slots.transport = "tls" THEN NodeStream_fd_get(s, slots.wrap.below) ELSE Ok(s, IntV(IF slots.socket = 0 \/ slots.handle # "open" THEN 0 - 1 ELSE NodeSocketFds + slots.socket))
 NodeStream_bytesRead_get(s, this) == Ok(s, IntV(Slots(s, this).bytesRead))
 NodeStream_bytesWritten_get(s, this) == Ok(s, IntV(Slots(s, this).bytesWritten))
 NodeStream_onread_get(s, this) == Ok(s, Slots(s, this).onread)
 NodeStream_onread_set(s, this, v) == Ok(IF IsCallable(s, v) THEN SetSlots(s, this, [onread |-> v]) ELSE s, Undefined)
 
-\* StreamBase::Write. What doesn't fit goes with a request, which is the one that the caller gave or a new one.
-NodeWriteAll(s, v, given, bytes) == NodeWriteCarrying(s, v, given, bytes, 0)
 \* A pipe between processes takes a handle with what it writes.
 NodeWriteWith(s, v, a, bytes) ==
   LET carry == IF ~Slots(s, v).isIpc \/ ~IsObject(Arg(a, 3)) THEN 0 ELSE Slots(s, a[3]).socket
-      s1 == IF carry # 0 /\ IsObject(a[1]) THEN NodeSet(s, a[1], N("handle"), a[3]) ELSE s
-  IN NodeWriteCarrying(s1, v, a[1], bytes, carry)
-NodeWriteCarrying(s, v, given, bytes, carry) ==
+  IN NodeWriteParts(IF carry # 0 /\ IsObject(a[1]) THEN NodeSet(s, a[1], N("handle"), a[3]) ELSE s, v, a[1], <<bytes>>, carry)
+NodeWriteParts(s, v, given, parts, carry) ==
+  LET did == NodePut(s, v, given, parts, carry)
+      told == NodeStreamState(NodeStreamState(NodeStreamState(did.s, 2, WebFold(LAMBDA sum, part : sum + Len(part), 0, parts)), 3, IF did.isAsync THEN 1 ELSE 0), 4, did.error)
+  IN IF ~NodeIsStreamAlive(s, v) THEN Ok(s, NodeErrno("EINVAL")) ELSE IF IsExiting(did.s) THEN Ok(did.s, IntV(0)) ELSE Ok(told, IF did.error = 0 /\ did.isAsync /\ ~IsObject(given) THEN did.request ELSE IntV(did.error))
+\* StreamBase::Write, as [s, error, isAsync, request]. What a socket doesn't take at once goes with a request, which is the one that the
+\* caller gave or a new one. The other streams always take one.
+NodePut(s, v, given, parts, carry) ==
   LET slots == Slots(s, v)
-      sent == IF carry = 0 THEN NodeStreamWrite(s, v, bytes) ELSE [s |-> s, error |-> "", isDone |-> FALSE, left |-> bytes]
+      isSocket == slots.transport \notin {"js", "tls"}
+      bytes == ConcatMap(parts, LAMBDA part : part)
+      sent == IF isSocket /\ carry = 0 THEN NodeStreamWrite(s, v, bytes) ELSE [s |-> s, error |-> "", isDone |-> FALSE, left |-> bytes]
       counted == SetSlots(sent.s, v, [bytesWritten |-> slots.bytesWritten + Len(bytes)])
-      Told(state, isAsync, error) == NodeStreamState(NodeStreamState(NodeStreamState(state, 2, Len(bytes)), 3, IF isAsync THEN 1 ELSE 0), 4, IF error = "" THEN 0 ELSE NumToInt(NodeErrno(error).value))
-      made == IF IsObject(given) THEN Ok(counted, given) ELSE NodeStreamWrap(counted, NodeField(s, "stream_wrap", N("WriteWrap")), NodeWriteMembers)
+      made == IF (IF given = Absent THEN FALSE ELSE IsObject(given)) THEN Ok(counted, given) ELSE NodeStreamWrap(counted, NodeField(s, "stream_wrap", N("WriteWrap")), NodeWriteMembers)
       request == Val(made)
-      waiting == SetSlots(NodeStartRequest(made.s, request, N("WRITEWRAP"), v), v, [writes |-> Append(Slots(made.s, v).writes, [request |-> request, bytes |-> sent.left, carry |-> carry])])
-      fed == IF carry = 0 THEN waiting ELSE NodeFeed(waiting, v)
-  IN IF slots.transport = "js" THEN NodeWriteJs(s, v, given, <<bytes>>) ELSE IF slots.handle = "closed" THEN Ok(s, NodeErrno("EINVAL")) ELSE IF sent.error # "" THEN Ok(Told(counted, FALSE, sent.error), NodeErrno(sent.error))
-     ELSE IF sent.isDone THEN Ok(Told(counted, FALSE, ""), IntV(0)) ELSE Ok(Told(fed, TRUE, ""), IF IsObject(given) THEN IntV(0) ELSE request)
+      named == NodeNameRequest(made.s, request, N("WRITEWRAP"), v)
+      waiting == SetSlots(NodeRequestCount(named, 1), v, [writes |-> Append(Slots(named, v).writes, [request |-> request, bytes |-> sent.left, carry |-> carry])])
+      asked == IF slots.transport = "js" THEN NodePutJs(named, v, request, parts) ELSE NodeTlsWrite(named, v, request, bytes)
+  IN IF ~isSocket THEN [s |-> IF asked.error = 0 \/ IsExiting(asked.s) THEN asked.s ELSE NodeEmitDestroy(asked.s, Slots(asked.s, request).asyncId), error |-> asked.error, isAsync |-> asked.error = 0, request |-> request]
+     ELSE IF sent.error # "" \/ sent.isDone THEN [s |-> counted, error |-> IF sent.error = "" THEN 0 ELSE NodeInt(NodeErrno(sent.error)), isAsync |-> FALSE, request |-> Absent]
+     ELSE [s |-> IF carry = 0 THEN waiting ELSE NodeFeed(waiting, v), error |-> 0, isAsync |-> TRUE, request |-> request]
+\* Ends a write's request, which the TLS connection above the stream takes where there is one (EmitAfterWrite).
+NodeDoneWrite(s, v, request, status) ==
+  LET listener == Slots(s, v).listener
+      isTaken == IF listener = Absent THEN FALSE ELSE IF NodeHasSlot(s, listener, "wrap") THEN ~Slots(s, listener).wrap.hasOlder ELSE FALSE
+      taken == NodeTlsAfterWrite(s, listener, status)
+  IN IF ~isTaken THEN NodeTellRequest(s, request, <<IntV(status), v, Undefined>>) ELSE IF IsExiting(taken) THEN taken ELSE NodeEmitDestroy(taken, Slots(taken, request).asyncId)
 \* What a socket takes at once: [s, error, isDone, left].
 NodeStreamWrite(s, v, bytes) ==
   LET slots == Slots(s, v) IN
@@ -139,7 +166,7 @@ NodeRunStream(s, v) ==
 NodeReadStream(s, v, count) ==
   LET slots == Slots(s, v)
       socket == NodeSocketAt(s, slots.socket)
-      size == IF slots.given = Absent \/ slots.listener # Absent THEN 65536 ELSE NodeLengthOf(s, slots.given)
+      size == IF slots.listener # Absent THEN (IF NodeHasSlot(s, slots.listener, "wrap") THEN 16384 ELSE 65536) ELSE NodeRoomOf(s, slots.given, 65536)
       carried == socket.carried
       most == IF carried = <<>> THEN size ELSE IF carried[1].end < size THEN carried[1].end ELSE size
       bytes == IF Len(socket.inbox) <= most THEN socket.inbox ELSE SubSeq(socket.inbox, 1, most)
@@ -172,12 +199,15 @@ NodeHoldSocket(s, n, v) ==
 NodeHolders(s, n) == LET socket == NodeSocketAt(s, n) IN IF socket.owner = Absent THEN <<>> ELSE <<socket.owner>> \o socket.sharers
 NodeTakeCarried(s, v, n) == LET made == NodeHandleFor(s, v, n) IN NodeSet(made.s, v, N("pendingHandle"), made.v)
 \* Gives what a stream read to its listener, which is the program's function but for a stream that something native took.
+\* What the program's own buffer takes of a read. Node.js reads elsewhere once that buffer was detached or can't change, and reports an error.
+NodeIsLostBuffer(s, given) == IF given = Absent THEN FALSE ELSE LET slots == O(s, StreamViewOf(s, given).buffer).slots IN slots.detached \/ slots.immutable
+NodeRoomOf(s, given, most) == IF given = Absent THEN most ELSE IF NodeIsLostBuffer(s, given) THEN most ELSE NodeLengthOf(s, given)
 NodeGiveRead(s, v, bytes) ==
   LET slots == Slots(s, v)
       buffer == StreamBufferOf(s, bytes)
       state == IF slots.given = Absent THEN buffer.s ELSE NodePutBytes(s, slots.given, 0, bytes)
       told == NodeCallWith(NodeStreamState(NodeStreamState(state, 0, Len(bytes)), 1, 0), v, slots.onread, <<IF slots.given = Absent THEN buffer.v ELSE Undefined>>)
-  IN IF slots.listener # Absent THEN NodeListenerRead(s, slots.listener, v, bytes)
+  IN IF slots.listener # Absent THEN NodeListenerRead(s, slots.listener, v, bytes) ELSE IF NodeIsLostBuffer(s, slots.given) THEN NodeTellFault(s, v, "EINVAL")
      ELSE IF slots.given # Absent /\ IsObject(Val(told)) THEN SetSlots(told.s, v, [given |-> Val(told)]) ELSE told.s
 NodeGiveError(s, v, error) == IF Slots(s, v).listener # Absent THEN NodeListenerError(s, Slots(s, v).listener, v, error) ELSE NodeTellFault(s, v, error)
 NodeTellFault(s, v, error) == NodeCallWith(NodeStreamState(NodeStreamState(s, 0, NumToInt(NodeErrno(error).value)), 1, 0), v, Slots(s, v).onread, <<Undefined>>).s
@@ -190,8 +220,7 @@ NodeFlush(s, v) ==
       sent == IF first.carry = 0 \/ went.error # "" \/ ~went.isDone \/ socket.other = 0 THEN went
               ELSE [went EXCEPT !.s = NodeSetSocket(@, socket.other, [carried |-> Append(NodeSocketAt(@, socket.other).carried, [end |-> end, n |-> first.carry])])]
       rest == SetSlots(sent.s, v, [writes |-> Tail(slots.writes)])
-      status == IF sent.error = "" THEN IntV(0) ELSE NodeErrno(sent.error)
-      told == NodeFinishRequest(rest, first.request, <<status, v, Undefined>>)
+      told == NodeDoneWrite(NodeRequestCount(rest, 0 - 1), v, first.request, IF sent.error = "" THEN 0 ELSE NodeInt(NodeErrno(sent.error)))
       ended == IF socket.other = 0 THEN s ELSE NodePollReader(NodeSetSocket(s, socket.other, [isEnded |-> TRUE]), socket.other)
       shut == NodeFinishRequest(SetSlots(ended, v, [shutting |-> Absent, isShut |-> TRUE]), slots.shutting, <<IF socket.isReset THEN NodeErrno("ENOTCONN") ELSE IntV(0), v, Undefined>>)
   IN IF IsExiting(s) \/ slots.handle # "open" THEN s
@@ -206,7 +235,7 @@ NodeEndConnect(s, v) ==
   IN IF IsExiting(told) THEN told ELSE IF ~isUp THEN canceled ELSE IF Slots(told, v).writes # <<>> \/ Slots(told, v).shutting # Absent THEN NodePollStream(told, v) ELSE told
 NodeCancelWrites(s, v) ==
   LET writes == Slots(s, v).writes
-  IN IF IsExiting(s) \/ writes = <<>> THEN s ELSE NodeCancelWrites(NodeFinishRequest(SetSlots(s, v, [writes |-> Tail(writes)]), writes[1].request, <<NodeErrno("ECANCELED"), v, Undefined>>), v)
+  IN IF IsExiting(s) \/ writes = <<>> THEN s ELSE NodeCancelWrites(NodeDoneWrite(NodeRequestCount(SetSlots(s, v, [writes |-> Tail(writes)]), 0 - 1), v, writes[1].request, NodeInt(NodeErrno("ECANCELED"))), v)
 NodeAccept(s, v) ==
   LET n == Slots(s, v).socket
       socket == NodeSocketAt(s, n)
@@ -400,28 +429,17 @@ NodeBases_js_stream_JSStream == <<"Stream", "Async">>
 Node_js_stream_JSStream_new(s, nt, a) == NodeWrap(s, nt, N("JSSTREAM"), [transport |-> "js", handle |-> "open"] @@ NodeStreamStart)
 \* What the owner's function answers with. Without an answer that is EPROTO.
 NodeAskOwner(s, v, key, args) == LET told == NodeCall(s, v, key, args) IN Ok(told.s, IF IsAbrupt(told) THEN NodeErrno("EPROTO") ELSE IF IsNumber(Val(told)) THEN Val(told) ELSE IntV(0))
-Node_js_stream_JSStream_readStart(s, this, a) == NodeAskOwner(s, this, SV("onreadstart"), <<>>)
-Node_js_stream_JSStream_readStop(s, this, a) == NodeAskOwner(s, this, SV("onreadstop"), <<>>)
-Node_js_stream_JSStream_shutdown(s, this, a) ==
-  LET told == NodeAskOwner(NodeNameRequest(s, a[1], N("SHUTDOWNWRAP"), this), this, SV("onshutdown"), <<a[1]>>)
-  IN IF NodeInt(Val(told)) = 0 THEN told ELSE Ok(NodeEmitDestroy(told.s, Slots(told.s, a[1]).asyncId), Val(told))
-NodeWriteJs(s, v, given, parts) ==
-  LET size == WebFold(LAMBDA sum, part : sum + Len(part), 0, parts)
-      counted == SetSlots(s, v, [bytesWritten |-> Slots(s, v).bytesWritten + size])
-      made == IF IsObject(given) THEN Ok(counted, given) ELSE NodeStreamWrap(counted, NodeField(s, "stream_wrap", N("WriteWrap")), NodeWriteMembers)
-      request == Val(made)
-      Add(got, part) == LET buffer == NodeBuffer(got.s, part) IN [s |-> buffer.s, list |-> Append(got.list, buffer.v)]
-      buffers == WebFold(Add, [s |-> NodeNameRequest(made.s, request, N("WRITEWRAP"), v), list |-> <<>>], parts)
+NodePutJs(s, v, request, parts) ==
+  LET Add(got, part) == LET buffer == NodeBuffer(got.s, part) IN [s |-> buffer.s, list |-> Append(got.list, buffer.v)]
+      buffers == WebFold(Add, [s |-> s, list |-> <<>>], parts)
       list == CreateArrayFromList(buffers.s, buffers.list)
       told == NodeAskOwner(list.s, v, SV("onwrite"), <<request, Val(list)>>)
-      error == NodeInt(Val(told))
-      after == NodeStreamState(NodeStreamState(NodeStreamState(told.s, 2, size), 3, IF error = 0 THEN 1 ELSE 0), 4, error)
-  IN IF IsExiting(told.s) THEN told ELSE IF error # 0 THEN Ok(NodeEmitDestroy(after, Slots(after, request).asyncId), Val(told)) ELSE Ok(after, IF IsObject(given) THEN IntV(0) ELSE request)
-Node_js_stream_JSStream_finishWrite(s, this, a) == Ok(NodeTellRequest(s, a[1], <<a[2], this, Undefined>>), Undefined)
+  IN [s |-> told.s, error |-> NodeInt(Val(told))]
+Node_js_stream_JSStream_finishWrite(s, this, a) == Ok(NodeDoneWrite(s, this, a[1], NodeInt(a[2])), Undefined)
 Node_js_stream_JSStream_finishShutdown(s, this, a) == Ok(NodeTellRequest(s, a[1], <<a[2], this, Undefined>>), Undefined)
 NodeReadOwner(s, v, bytes) ==
   LET slots == Slots(s, v)
-      size == IF slots.given = Absent \/ slots.listener # Absent THEN Len(bytes) ELSE NodeLengthOf(s, slots.given)
+      size == IF slots.listener # Absent THEN Len(bytes) ELSE NodeRoomOf(s, slots.given, Len(bytes))
       count == IF Len(bytes) < size THEN Len(bytes) ELSE size
       told == NodeGiveRead(SetSlots(s, v, [bytesRead |-> slots.bytesRead + count]), v, SubSeq(bytes, 1, count))
   IN IF bytes = <<>> \/ IsExiting(s) THEN s ELSE NodeReadOwner(told, v, SubSeq(bytes, count + 1, Len(bytes)))

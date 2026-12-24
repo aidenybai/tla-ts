@@ -2,7 +2,7 @@
 NodeStart ==
   [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, contexts |-> <<>>, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
    loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, told |-> Absent, runs |-> <<>>, stuck |-> Absent, isPolling |-> FALSE, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
-   fips |-> 0, written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), debugPort |-> 9229, directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
+   fips |-> 0, hasSslError |-> FALSE, roots |-> Absent, extra |-> Absent, extraFile |-> <<>>, loads |-> {}, written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), debugPort |-> 9229, directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
    bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>, worker |-> NodeMainWorker, envOf |-> 1]
 NodeMemberStart == [state |-> "running", held |-> Absent, parent |-> 0, handle |-> Absent, wakes |-> <<>>, next |-> Absent, code |-> 0, signal |-> 0, links |-> <<>>, tool |-> Absent, process |-> 1, thread |-> 0, threads |-> 0, common |-> Absent, env |-> Absent, waits |-> Absent, since |-> 0, shared |-> Absent]
 NodeRealmState ==
@@ -79,6 +79,15 @@ NodeExposeGc(s) ==
   LET made == NodeFunction(s, <<"WebNodeHost", "gc">>, SV("gc"), 0)
       global == Intrinsic(s, "GlobalObject")
   IN SetO(made.s, global, PutProp(O(made.s, global), SV("gc"), DataDesc(made.v, TRUE, TRUE, FALSE)))
+\* The members of array buffers that V8 has behind --js-immutable-arraybuffer.
+NodeExposeImmutable(s) ==
+  LET get == CreateBuiltinFunction(s, <<"ArrayBuffer", "immutable">>, 0, N("get immutable"), Empty)
+      transfer == NodeFunction(get.s, <<"ArrayBuffer", "transferToImmutable">>, SV("transferToImmutable"), 0)
+      slice == NodeFunction(transfer.s, <<"ArrayBuffer", "sliceToImmutable">>, SV("sliceToImmutable"), 2)
+      prototype == Intrinsic(s, "ArrayBufferPrototype")
+      Method(v) == DataDesc(v, TRUE, FALSE, TRUE)
+      shown == PutProp(O(slice.s, prototype), SV("immutable"), AccessorDesc(Val(get), Undefined, FALSE, TRUE))
+  IN SetO(slice.s, prototype, PutProp(PutProp(shown, SV("transferToImmutable"), Method(transfer.v)), SV("sliceToImmutable"), Method(slice.v)))
 NodeCollect(s, options) ==
   LET execution == IF IsObject(options) THEN Get(s, options, SV("execution")) ELSE Ok(s, Undefined)
       promise == StreamResolved(execution.s, Undefined)
@@ -91,9 +100,12 @@ NodeRunPage(s, url, markup) ==
       ended == IF IsExiting(booted.s) THEN booted.s ELSE NodeSpin(booted.s)
   IN IF IsAbrupt(booted) /\ ~IsExiting(booted.s) THEN booted ELSE Ok(ended, Undefined)
 \* Starts the process and runs its main script, up to its event loop.
-NodeBoot(s0) ==
-  LET answer == NodeState(s0).answer
-      s1 == NodeProcessObject(IF NodeHasEngineFlag(s0, N("--expose-gc")) THEN NodeExposeGc(s0) ELSE s0)
+NodeBoot(s) ==
+  LET answer == NodeState(s).answer
+      file == NodeEnvGet(s, N("NODE_EXTRA_CA_CERTS"))
+      s0 == IF file = Absent \/ NodeInThread(s) THEN s ELSE SetNode(s, [extraFile |-> file])
+      exposed == IF NodeHasEngineFlag(s0, N("--expose-gc")) THEN NodeExposeGc(s0) ELSE s0
+      s1 == NodeProcessObject(IF NodeHasEngineFlag(s0, N("--js-immutable-arraybuffer")) THEN NodeExposeImmutable(exposed) ELSE exposed)
       objects == NodeBare(s1, <<>>)
       exports == NodeBare(objects.s, <<>>)
       util == NodeBinding(exports.s, SV("util"))
@@ -278,10 +290,10 @@ NodeOutstanding(s) ==
       r == NodeCallFrom(s, process, process, NodeState(s).onImmediate, <<>>, PosZero, PosZero, Undefined)
   IN IF IsExiting(r.s) THEN r.s ELSE IF NodeReadInt(r.s, info, 2) # 0 THEN NodeOutstanding(r.s) ELSE r.s
 NodeImmediate(s, task, isReferenced) == SetNode(s, [immediates |-> Append(NodeState(s).immediates, [task |-> task, isReferenced |-> isReferenced])])
-NodeRunImmediates(s) ==
-  LET list == NodeState(s).immediates
-      Step(state, one) == IF IsExiting(state) THEN state ELSE NodeRunTask(state, one.task)
-  IN IF list = <<>> THEN s ELSE NodeScoped(SetNode(s, [immediates |-> <<>>]), LAMBDA t : WebFold(Step, t, list))
+NodeRunImmediates(s) == IF NodeState(s).immediates = <<>> THEN s ELSE NodeScoped(s, NodeDrainImmediates)
+\* A task that another one queues runs in the same turn.
+NodeDrainImmediates(s) ==
+  LET list == NodeState(s).immediates IN IF IsExiting(s) \/ list = <<>> THEN s ELSE NodeDrainImmediates(NodeRunTask(SetNode(s, [immediates |-> Tail(list)]), list[1].task))
 NodeClosing(s) ==
   LET list == NodeState(s).closing
       Step(state, v) == IF IsExiting(state) THEN state ELSE NodeClosed(state, v)
@@ -319,6 +331,7 @@ NodeRunTask(s, task) ==
     [] task.kind = "pullBlob" -> NodeRunPullBlob(s, task)
     [] task.kind = "cryptoJob" -> NodeRunCryptoJob(s, task)
     [] task.kind = "stream" -> NodeRunStream(s, task.handle)
+    [] task.kind = "tls" -> NodeTlsLater(s, task)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)
     [] task.kind = "woken" -> NodeRunWoken(s, task)

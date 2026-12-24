@@ -3,6 +3,7 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative } from "node:path";
+import { rootCertificates } from "node:tls";
 import { isNativeError } from "node:util/types";
 import vm from "node:vm";
 import { TlaTypeScriptError } from "../src/errors";
@@ -91,6 +92,9 @@ const wrapSource = (parameters: string, source: string) =>
 
 const getLibraryScript = (url: string): PageResource | undefined => {
   const id = url.slice("node:".length);
+  if (id === "roots") {
+    return { url, type: "text/javascript", source: JSON.stringify(rootCertificates) };
+  }
   const source = library.get(id);
   const wrapper = LIBRARY_PARAMETERS.find((item) => id.startsWith(item.prefix));
   return source === undefined || wrapper === undefined
@@ -415,7 +419,7 @@ const createRunner = () => {
       resources: [...scripts.values()].filter(
         (script) => script.url.startsWith("node:") || known.has(script.url),
       ),
-      timeOrigin: Date.UTC(2026, 0, 1),
+      timeOrigin: Date.UTC(2026, 11, 1),
       randomSeed: 1,
       getRefusal,
       node: {

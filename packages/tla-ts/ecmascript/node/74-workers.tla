@@ -38,7 +38,7 @@ Node_worker_Worker_new(s, nt, a) ==
       id == NodeMember(s2, NodeProcessOf(s2)).threads + 1
       s3 == NodeSetMember(s2, NodeProcessOf(s2), [threads |-> id])
       worker == [id |-> id, name |-> Val(name).value, limits |-> <<>>, isInternal |-> NodeIsTrue(Arg(a, 6)), data |-> theirs, port |-> Undefined]
-      fields == [env |-> env.list, envOf |-> IF Arg(a, 2) = Undefined THEN NodeState(s).envOf ELSE Absent, argv |-> <<NodeExecPath>>, execArgv |-> options.used, flags |-> options.flags, main |-> N("internal/main/worker_thread")]
+      fields == [extraFile |-> NodeState(s).extraFile, loads |-> NodeState(s).loads, env |-> env.list, envOf |-> IF Arg(a, 2) = Undefined THEN NodeState(s).envOf ELSE Absent, argv |-> <<NodeExecPath>>, execArgv |-> options.used, flags |-> options.flags, main |-> N("internal/main/worker_thread")]
       told1 == NodeListOf(told.s, options.refused)
       s4 == NodeGive(SetSlots(s3, this, [worker |-> worker, fields |-> fields]), this, <<<<N("messagePort"), Val(ours)>>, <<N("threadId"), IntV(id)>>, <<N("threadName"), Str(worker.name)>>>>)
       bare == NodeWrap(told1.s, nt, N("WORKER"), [thread |-> 0, isReferenced |-> TRUE, limits |-> <<0, 0, 0, 0>>, worker |-> Absent, fields |-> Absent])

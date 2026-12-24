@@ -558,13 +558,14 @@ Node_http_parser_HTTPParser_unconsume(s, this, a) ==
   LET stream == LlhOf(s, this).stream IN Ok(IF stream = Absent THEN s ELSE LlhPut(SetSlots(s, stream, [listener |-> Absent]), this, [stream |-> Absent]), Undefined)
 Node_http_parser_HTTPParser_getCurrentBuffer(s, this, a) == LET made == NodeBuffer(s, LlhOf(s, this).buffer) IN Ok(made.s, made.v)
 \* Parser::OnStreamRead, and an error, which goes to the stream's own function.
-NodeListenerRead(s, listener, v, bytes) ==
+NodeListenerRead(s, listener, v, bytes) == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsRead(s, listener, bytes) ELSE NodeParserRead(s, listener, bytes)
+NodeParserRead(s, listener, bytes) ==
   LET read == LlhExecute(s, listener, bytes, FALSE)
       callback == LlhFunction(read.s, listener, 5)
       outer == LlhOf(read.s, listener).buffer
       told == NodeCallWith(LlhPut(read.s, listener, [buffer |-> bytes]), listener, callback, <<Val(read)>>).s
   IN IF Val(read) = Empty \/ IsExiting(read.s) THEN read.s ELSE IF ~IsCallable(read.s, callback) THEN read.s ELSE IF IsExiting(told) THEN told ELSE LlhPut(told, listener, [buffer |-> outer])
-NodeListenerError(s, listener, v, error) == NodeTellFault(s, v, error)
+NodeListenerError(s, listener, v, error) == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsReadError(s, listener, error) ELSE NodeTellFault(s, v, error)
 
 Node_http_parser_ConnectionsList_new(s, nt, a) == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [all |-> <<>>, active |-> <<>>])
 Node_http_parser_ConnectionsList_all(s, this, a) == CreateArrayFromList(s, Slots(s, this).all)

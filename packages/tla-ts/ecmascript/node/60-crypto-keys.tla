@@ -31,7 +31,6 @@ Node_crypto_getCryptoKeySlots(s, this, a) ==
   IF ~NodeHasSlot(s, a[1], "cryptoHandle") THEN NodeThrow(s, "TypeError", N("ERR_INVALID_THIS"), N("Value of \"this\" must be of type CryptoKey"))
   ELSE CreateArrayFromList(s, <<NodeKeyType(s, slots.cryptoHandle), slots.isExtractable, slots.algorithm, slots.usages, slots.cryptoHandle, slots.secondary, slots.seed>>)
 \* No connection reads the certificates that the loading thread would find.
-Node_crypto_startLoadingCertificatesOffThread(s, this, a) == Ok(s, Undefined)
 \* How often the program turned FIPS mode on or off.
 Node_crypto_getFipsCryptoGeneration(s, this, a) == Ok(s, BigInt(BigIntOf(FALSE, BNFromInt(NodeState(s).fips))))
 \* FIPS mode needs a provider that this build of Node lacks, so OpenSSL finds no algorithm then. The mode is on while the number of its changes is odd.

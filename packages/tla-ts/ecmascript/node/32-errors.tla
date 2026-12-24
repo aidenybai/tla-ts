@@ -21,7 +21,15 @@ Node_errors_getErrorSourcePositions(s, this, a) ==
   LET sites == IF "trace" \in DOMAIN O(s, a[1]).slots THEN NodeFramesOf(s, O(s, a[1]).slots.trace) ELSE <<>>
       pos == IF sites = <<>> THEN <<>> ELSE sites[1].pos
   IN IF pos = <<>> THEN Ok(s, Undefined)
-     ELSE NodeRecord(s, <<<<SV("sourceLine"), Undefined>>, <<SV("scriptResourceName"), Str(NodeFileOf(s, pos))>>, <<SV("lineNumber"), IntV(NodeLineOf(s, pos))>>, <<SV("startColumn"), IntV(NodeColumnOf(s, pos) - 1)>>>>)
+     ELSE NodeRecord(s, <<<<SV("sourceLine"), Str(NodeSourceLine(s, pos))>>, <<SV("scriptResourceName"), Str(NodeFileOf(s, pos))>>, <<SV("lineNumber"), IntV(NodeLineOf(s, pos))>>, <<SV("startColumn"), IntV(NodeColumnOf(s, pos) - 1)>>>>)
+\* The line of a script or a file that a position is in.
+NodeSourceLine(s, pos) ==
+  LET known == NodeNameAt(s, pos)
+      found == NodeFind(s, NodeFileOf(s, pos), TRUE)
+      octets == NodeFileBytes(s, found)
+      line == WebSplitOn(octets, 10)[NodeLineOf(s, pos)]
+  IN IF known = Absent THEN NodeStop(N("errors"), "getErrorSourcePositions for the library") ELSE IF known.text # Absent THEN WebSplitOn(known.text, 10)[pos[3]]
+     ELSE IF found.error # "" THEN NodeStop(N("errors"), "getErrorSourcePositions for code without a file") ELSE WebUtf8Decode(IF line # <<>> /\ line[Len(line)] = 13 THEN SubSeq(line, 1, Len(line) - 1) ELSE line)
 \* Keeps a function that the library gives the native side.
 NodeKeep(s, name, v) == Ok(SetNode(s, [callbacks |-> (name :> v) @@ NodeState(s).callbacks]), Undefined)
 NodeKept(s, name) == IF name \in DOMAIN NodeState(s).callbacks THEN NodeState(s).callbacks[name] ELSE Absent

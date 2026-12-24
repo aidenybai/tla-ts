@@ -125,7 +125,7 @@ NodeDropSocket(s, m) ==
 NodeOptionAliases == WebFold(LAMBDA known, entry : (entry[1].v.value :> [i \in DOMAIN entry[2].items |-> entry[2].items[i].v.value]) @@ known, <<>>, NodeShape_options_getCLIOptionsInfo.members[2][2].entries)
 \* The flags of V8 that this host knows. Others are refused, as V8 does.
 NodeEngineFlags ==
-  {N("--expose-gc"), N("--allow-natives-syntax"), N("--stack-size"), N("--max-old-space-size"), N("--max-semi-space-size"), N("--abort-on-uncaught-exception"), N("--harmony"), N("--no-harmony"),
+  {N("--expose-gc"), N("--js-immutable-arraybuffer"), N("--allow-natives-syntax"), N("--stack-size"), N("--max-old-space-size"), N("--max-semi-space-size"), N("--abort-on-uncaught-exception"), N("--harmony"), N("--no-harmony"),
    N("--jitless"), N("--no-opt"), N("--trace-gc"), N("--no-node-snapshot"), N("--predictable"), N("--single-threaded"), N("--expose-externalize-string"), N("--stack-trace-limit")}
 NodeReadArgs(args) == NodeReadArg(args, <<>>, 1, <<>>)
 NodeReadArg(args, inserted, i, flags) ==
@@ -174,6 +174,31 @@ NodeMainScript(flags, rest) ==
      ELSE IF isEval /\ ~IsOn(N("--interactive")) THEN N("internal/main/eval_string") ELSE IF hasFile THEN N("internal/main/run_main_module")
      ELSE IF IsOn(N("--interactive")) THEN N("internal/main/repl") ELSE N("internal/main/eval_stdin")
 NodeTitleOf(flags) == LET known == NodeOptionsOf(flags, 1, <<>>) IN IF N("--title") \in DOMAIN known THEN known[N("--title")].v.value ELSE N("node")
+\* What is wrong with options that don't go together (node_options.cc, CheckOptions).
+NodeOptionFaults(known) ==
+  LET IsOn(name) == IF name \in DOMAIN known THEN known[name].v = True ELSE FALSE
+      Has2(name) == name \in DOMAIN known
+      Value(name) == IF ~Has2(name) THEN <<>> ELSE IF IsString(known[name].v) THEN known[name].v.value ELSE <<>>
+      Fault(isWrong, text) == IF isWrong THEN <<text>> ELSE <<>>
+      Both(one, other, isBoth) == Fault(isBoth, N("either ") \o one \o N(" or ") \o other \o N(" can be used, not both"))
+      isEval == Has2(N("--eval"))
+      isCheck == IsOn(N("--check"))
+      isRepl == IsOn(N("--interactive"))
+      isTest == IsOn(N("--test"))
+      watched == IF ~IsOn(N("--watch")) THEN <<>> ELSE IF isCheck THEN Both(N("--watch"), N("--check"), TRUE) ELSE IF isEval THEN Both(N("--watch"), N("--eval"), TRUE)
+                 ELSE IF isRepl THEN Both(N("--watch"), N("--interactive"), TRUE) ELSE Both(N("--watch"), N("--test-force-exit"), IsOn(N("--test-force-exit")))
+      Alone(name, main) == Fault(Has2(name) /\ ~IsOn(main), name \o N(" must be used with ") \o main)
+  IN Both(N("--use-openssl-ca"), N("--use-bundled-ca"), IsOn(N("--use-openssl-ca")) /\ IsOn(N("--use-bundled-ca")))
+     \o Fault(Value(N("--input-type")) \notin {<<>>, N("commonjs"), N("module"), N("commonjs-typescript"), N("module-typescript")}, N("--input-type must be \"module\",\"commonjs\", \"module-typescript\" or \"commonjs-typescript\""))
+     \o Both(N("--check"), N("--eval"), isCheck /\ isEval)
+     \o Fault(Value(N("--unhandled-rejections")) \notin {<<>>, N("warn-with-error-code"), N("throw"), N("strict"), N("warn"), N("none")}, N("invalid value for --unhandled-rejections"))
+     \o Both(N("--tls-min-v1.3"), N("--tls-max-v1.2"), IsOn(N("--tls-min-v1.3")) /\ IsOn(N("--tls-max-v1.2")))
+     \o Both(N("--use-openssl-ca"), N("--use-system-ca"), IsOn(N("--use-openssl-ca")) /\ IsOn(N("--use-system-ca")))
+     \o Fault(Value(N("--trace-require-module")) \notin {<<>>, N("all"), N("no-node-modules")}, N("invalid value for --trace-require-module"))
+     \o (IF ~isTest THEN <<>> ELSE Fault(Value(N("--test-isolation")) \notin {<<>>, N("none"), N("process")}, N("invalid value for --test-isolation")) \o Both(N("--test"), N("--check"), isCheck) \o Both(N("--test"), N("--eval"), isEval)
+          \o Both(N("--test"), N("--interactive"), isRepl) \o Fault(Has2(N("--watch-path")), N("--watch-path cannot be used in combination with --test")))
+     \o watched \o Alone(N("--cpu-prof-name"), N("--cpu-prof")) \o Alone(N("--cpu-prof-dir"), N("--cpu-prof")) \o Alone(N("--cpu-prof-interval"), N("--cpu-prof"))
+     \o Alone(N("--heap-prof-name"), N("--heap-prof")) \o Alone(N("--heap-prof-dir"), N("--heap-prof")) \o Alone(N("--heap-prof-interval"), N("--heap-prof"))
 \* What a command line gives a Node process. An answer is what it writes instead of running: [code, fd, text].
 NodeCommand(args, env) ==
   LET given == SelectSeq(env, LAMBDA pair : pair[1] = N("NODE_OPTIONS"))
@@ -184,9 +209,10 @@ NodeCommand(args, env) ==
       rest == SubSeq(args, second.count + 2, Len(args))
       known == NodeOptionsOf(flags, 1, <<>>)
       refusal == IF first.refusal # <<>> THEN first.refusal ELSE second.refusal
+      faults == IF refusal # <<>> THEN <<refusal>> ELSE NodeOptionFaults(known)
       used == SelectSeq(SubSeq(args, 2, second.count + 1), LAMBDA one : one # N("--"))
   IN [argv |-> <<args[1]>> \o rest, execArgv |-> used, flags |-> flags, title |-> NodeTitleOf(flags), main |-> NodeMainScript(flags, rest),
-      answer |-> IF refusal # <<>> THEN [code |-> 9, fd |-> 2, text |-> args[1] \o N(": ") \o refusal \o <<10>>]
+      answer |-> IF faults # <<>> THEN [code |-> 9, fd |-> 2, text |-> ConcatMap(faults, LAMBDA fault : args[1] \o N(": ") \o fault \o <<10>>)]
                  ELSE IF N("--version") \in DOMAIN known THEN [code |-> 0, fd |-> 1, text |-> NodeVersionText \o <<10>>] ELSE Absent]
 
 \* Finds the program that a name runs: [error, path].

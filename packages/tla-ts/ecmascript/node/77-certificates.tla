@@ -213,19 +213,21 @@ NodeSignatureRow(body) == LET oid == DerItems(body)[1].body IN LET found == Sele
 NodeSignatureFits(row, key) == key.name = row[3] \/ (key.name = "RSA" /\ row[3] = "RSA-PSS")
 \* The key that a certificate has, or Empty.
 NodeCertifiedKey(certificate) == NodeReadSpki(certificate.info)
-\* If one certificate could have issued another, which doesn't look at the signature.
-NodeHasIssued(issuer, certificate) ==
-  LET one == NodeCertificateMarks(issuer)
-      other == NodeCertificateMarks(certificate)
-      parts == DerItems(other.issuer)
-      Part(tag) == IF other.issuer = Absent THEN Absent ELSE LET found == SelectSeq(parts, LAMBDA item : item.tag = tag) IN IF found = <<>> THEN Absent ELSE found[1].body
+\* If a certificate is the one that an identifier of an authority's key names.
+NodeIsAuthority(issuer, named) ==
+  LET parts == DerItems(named)
+      own == NodeCertificateMarks(issuer).own
+      Part(tag) == IF named = Absent THEN Absent ELSE LET found == SelectSeq(parts, LAMBDA item : item.tag = tag) IN IF found = <<>> THEN Absent ELSE found[1].body
       names == IF Part(161) = Absent THEN <<>> ELSE SelectSeq(NodeReadGenerals(DerItems(Part(161))), LAMBDA general : general.tag = 164)
-      row == NodeSignatureRow(certificate.inner)
+  IN IF Part(128) # Absent /\ own # Absent /\ Part(128) # own THEN FALSE ELSE IF Part(130) # Absent /\ Part(130) # issuer.serial THEN FALSE
+     ELSE IF names = <<>> THEN TRUE ELSE NodeNameCore(names[1].parts) = NodeNameCore(issuer.issuer)
+\* If a certificate looks like another's issuer, and if it may be, neither of which looks at the signature.
+NodeIsLikelyIssuer(issuer, certificate) ==
+  LET row == NodeSignatureRow(certificate.inner)
       key == NodeCertifiedKey(issuer)
-  IN IF NodeNameCore(issuer.subject) # NodeNameCore(certificate.issuer) THEN FALSE ELSE IF one.isDamaged \/ other.isDamaged THEN FALSE
-     ELSE IF Part(128) # Absent /\ one.own # Absent /\ Part(128) # one.own THEN FALSE ELSE IF Part(130) # Absent /\ Part(130) # issuer.serial THEN FALSE
-     ELSE IF (IF names = <<>> THEN FALSE ELSE NodeNameCore(names[1].parts) # NodeNameCore(issuer.issuer)) THEN FALSE ELSE IF key = Empty \/ row = Absent THEN FALSE
-     ELSE NodeSignatureFits(row, key) /\ NodeUsageHas(one, IF NodeExtension(certificate, NodeOidProxy) = Absent THEN 4 ELSE 128)
+  IN IF NodeNameCore(issuer.subject) # NodeNameCore(certificate.issuer) THEN FALSE ELSE IF NodeCertificateMarks(issuer).isDamaged \/ NodeCertificateMarks(certificate).isDamaged THEN FALSE
+     ELSE IF ~NodeIsAuthority(issuer, NodeCertificateMarks(certificate).issuer) \/ key = Empty \/ row = Absent THEN FALSE ELSE NodeSignatureFits(row, key)
+NodeHasIssued(issuer, certificate) == NodeIsLikelyIssuer(issuer, certificate) /\ NodeUsageHas(NodeCertificateMarks(issuer), IF NodeExtension(certificate, NodeOidProxy) = Absent THEN 4 ELSE 128)
 \* If a key made the certificate's signature.
 NodeIsCertified(certificate, key) ==
   LET row == NodeSignatureRow(certificate.algorithm)

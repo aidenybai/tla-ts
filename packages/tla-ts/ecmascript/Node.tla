@@ -183,6 +183,7 @@ RECURSIVE Node_builtins_setInternalLoaders(_, _, _)
 RECURSIVE Node_builtins_hasCachedBuiltins(_, _, _)
 RECURSIVE NodeStrings(_, _)
 RECURSIVE NodeExposeGc(_)
+RECURSIVE NodeExposeImmutable(_)
 RECURSIVE NodeCollect(_, _)
 RECURSIVE NodeRunPage(_, _, _)
 RECURSIVE NodeBoot(_)
@@ -220,6 +221,7 @@ RECURSIVE NodeCheck(_)
 RECURSIVE NodeOutstanding(_)
 RECURSIVE NodeImmediate(_, _, _)
 RECURSIVE NodeRunImmediates(_)
+RECURSIVE NodeDrainImmediates(_)
 RECURSIVE NodeClosing(_)
 RECURSIVE Node_timers_setupTimers(_, _, _)
 RECURSIVE Node_timers_getLibuvNow(_, _, _)
@@ -244,6 +246,7 @@ RECURSIVE Node_errors_setEnhanceStackForFatalException(_, _, _)
 RECURSIVE Node_errors_noSideEffectsToString(_, _, _)
 RECURSIVE NodeDataOf(_, _, _)
 RECURSIVE Node_errors_getErrorSourcePositions(_, _, _)
+RECURSIVE NodeSourceLine(_, _)
 RECURSIVE NodeKeep(_, _, _)
 RECURSIVE NodeKept(_, _)
 RECURSIVE NodeFormatStack(_, _, _)
@@ -864,8 +867,12 @@ RECURSIVE NodeStreamState(_, _, _)
 RECURSIVE NodeIsStreamAlive(_, _)
 RECURSIVE NodeStream_readStart(_, _, _)
 RECURSIVE NodeStream_readStop(_, _, _)
+RECURSIVE NodeReadStart(_, _)
+RECURSIVE NodeReadStop(_, _)
+RECURSIVE NodeIsStreamClosing(_, _)
 RECURSIVE NodeHasNews(_, _)
 RECURSIVE NodeStream_shutdown(_, _, _)
+RECURSIVE NodeShutDown(_, _, _)
 RECURSIVE NodeStream_useUserBuffer(_, _, _)
 RECURSIVE NodeStream_writeBuffer(_, _, _)
 RECURSIVE NodeStream_writeAsciiString(_, _, _)
@@ -882,9 +889,10 @@ RECURSIVE NodeStream_bytesRead_get(_, _)
 RECURSIVE NodeStream_bytesWritten_get(_, _)
 RECURSIVE NodeStream_onread_get(_, _)
 RECURSIVE NodeStream_onread_set(_, _, _)
-RECURSIVE NodeWriteAll(_, _, _, _)
 RECURSIVE NodeWriteWith(_, _, _, _)
-RECURSIVE NodeWriteCarrying(_, _, _, _, _)
+RECURSIVE NodeWriteParts(_, _, _, _, _)
+RECURSIVE NodePut(_, _, _, _, _)
+RECURSIVE NodeDoneWrite(_, _, _, _)
 RECURSIVE NodeStreamWrite(_, _, _)
 RECURSIVE NodeSocketSend(_, _, _)
 RECURSIVE NodePollReader(_, _)
@@ -895,6 +903,8 @@ RECURSIVE NodeHandleFor(_, _, _)
 RECURSIVE NodeHoldSocket(_, _, _)
 RECURSIVE NodeHolders(_, _)
 RECURSIVE NodeTakeCarried(_, _, _)
+RECURSIVE NodeIsLostBuffer(_, _)
+RECURSIVE NodeRoomOf(_, _, _)
 RECURSIVE NodeGiveRead(_, _, _)
 RECURSIVE NodeGiveError(_, _, _)
 RECURSIVE NodeTellFault(_, _, _)
@@ -948,10 +958,7 @@ RECURSIVE Node_pipe_wrap_Pipe_connect(_, _, _)
 RECURSIVE Node_pipe_wrap_Pipe_fchmod(_, _, _)
 RECURSIVE Node_js_stream_JSStream_new(_, _, _)
 RECURSIVE NodeAskOwner(_, _, _, _)
-RECURSIVE Node_js_stream_JSStream_readStart(_, _, _)
-RECURSIVE Node_js_stream_JSStream_readStop(_, _, _)
-RECURSIVE Node_js_stream_JSStream_shutdown(_, _, _)
-RECURSIVE NodeWriteJs(_, _, _, _)
+RECURSIVE NodePutJs(_, _, _, _)
 RECURSIVE Node_js_stream_JSStream_finishWrite(_, _, _)
 RECURSIVE Node_js_stream_JSStream_finishShutdown(_, _, _)
 RECURSIVE NodeReadOwner(_, _, _)
@@ -1101,6 +1108,7 @@ RECURSIVE Node_http_parser_HTTPParser_consume(_, _, _)
 RECURSIVE Node_http_parser_HTTPParser_unconsume(_, _, _)
 RECURSIVE Node_http_parser_HTTPParser_getCurrentBuffer(_, _, _)
 RECURSIVE NodeListenerRead(_, _, _, _)
+RECURSIVE NodeParserRead(_, _, _)
 RECURSIVE NodeListenerError(_, _, _, _)
 RECURSIVE Node_http_parser_ConnectionsList_new(_, _, _)
 RECURSIVE Node_http_parser_ConnectionsList_all(_, _, _)
@@ -1117,7 +1125,6 @@ RECURSIVE Node_crypto_isCryptoKey(_, _, _)
 RECURSIVE NodeKeyType(_, _)
 RECURSIVE Node_crypto_getKeyObjectSlots(_, _, _)
 RECURSIVE Node_crypto_getCryptoKeySlots(_, _, _)
-RECURSIVE Node_crypto_startLoadingCertificatesOffThread(_, _, _)
 RECURSIVE Node_crypto_getFipsCryptoGeneration(_, _, _)
 RECURSIVE NodeIsFips(_)
 RECURSIVE NodeListAlgorithms(_, _)
@@ -1597,6 +1604,7 @@ RECURSIVE NodeReadArg(_, _, _, _)
 RECURSIVE NodeReadAlias(_, _, _, _)
 RECURSIVE NodeMainScript(_, _)
 RECURSIVE NodeTitleOf(_)
+RECURSIVE NodeOptionFaults(_)
 RECURSIVE NodeCommand(_, _)
 RECURSIVE NodeProgramAt(_, _)
 RECURSIVE NodeProgramFor(_, _, _)
@@ -1896,6 +1904,8 @@ RECURSIVE NodeUsageHas(_, _)
 RECURSIVE NodeSignatureRow(_)
 RECURSIVE NodeSignatureFits(_, _)
 RECURSIVE NodeCertifiedKey(_)
+RECURSIVE NodeIsAuthority(_, _)
+RECURSIVE NodeIsLikelyIssuer(_, _)
 RECURSIVE NodeHasIssued(_, _)
 RECURSIVE NodeIsCertified(_, _)
 RECURSIVE NodeHostFlag(_, _)
@@ -1948,7 +1958,452 @@ RECURSIVE NodeReadBundle(_)
 RECURSIVE NodeBundleFits(_, _)
 RECURSIVE NodeOpenBags(_, _, _)
 RECURSIVE NodeOpenBundle(_, _)
+RECURSIVE NodeOpenPairs(_, _)
 RECURSIVE Node_crypto_parsePKCS12(_, _, _)
+RECURSIVE NodeSuiteFits(_, _)
+RECURSIVE NodeSuiteRule(_, _, _)
+RECURSIVE NodeSslTls(_, _)
+RECURSIVE NodeIsRuleUnit(_)
+RECURSIVE NodeSuiteAsked(_)
+RECURSIVE NodeSuiteRules(_, _)
+RECURSIVE NodeSuitesFor(_, _)
+RECURSIVE NodeGroupNamed(_)
+RECURSIVE NodeGroupById(_)
+RECURSIVE NodeGroupTake(_, _, _)
+RECURSIVE NodeGroupsFrom(_, _, _)
+RECURSIVE NodeGroupsFor(_)
+RECURSIVE NodeSchemeOf(_)
+RECURSIVE NodeSchemesFor(_)
+RECURSIVE NodeLevelBits(_)
+RECURSIVE NodeModulusStrength(_)
+RECURSIVE NodeGroupStrength(_, _)
+RECURSIVE NodeKeyStrength(_)
+RECURSIVE NodePemStarts(_, _)
+RECURSIVE NodeSslPemOf(_, _)
+RECURSIVE NodeReadPemCertificates(_)
+RECURSIVE NodeSslFirst(_)
+RECURSIVE NodeReadRevoked(_)
+RECURSIVE NodeTls(_, _)
+RECURSIVE NodeTlsWith(_, _, _)
+RECURSIVE NodeTlsText(_, _)
+RECURSIVE Node_crypto_SecureContext_new(_, _, _)
+RECURSIVE Node_crypto_SecureContext_init(_, _, _)
+RECURSIVE Node_crypto_SecureContext_close(_, _, _)
+RECURSIVE NodeTlsKind(_)
+RECURSIVE NodeTlsUseKey(_, _)
+RECURSIVE Node_crypto_SecureContext_setKey(_, _, _)
+RECURSIVE NodeTlsLacks(_, _)
+RECURSIVE NodeTlsUseChain(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setCert(_, _, _)
+RECURSIVE NodeOctetsOrNull(_, _)
+RECURSIVE Node_crypto_SecureContext_getCertificate(_, _, _)
+RECURSIVE Node_crypto_SecureContext_getIssuer(_, _, _)
+RECURSIVE NodeNameMark(_)
+RECURSIVE NodeTrusted(_, _)
+RECURSIVE NodeUnited(_, _)
+RECURSIVE Node_crypto_SecureContext_addCACert(_, _, _)
+RECURSIVE Node_crypto_SecureContext_useOwnCA(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setAllowPartialTrustChain(_, _, _)
+RECURSIVE Node_crypto_SecureContext_addRootCerts(_, _, _)
+RECURSIVE NodeRootTrust(_)
+RECURSIVE NodeExtraRoots(_)
+RECURSIVE NodeDebugs(_, _)
+RECURSIVE Node_crypto_startLoadingCertificatesOffThread(_, _, _)
+RECURSIVE NodeCertificateTexts(_, _)
+RECURSIVE Node_crypto_getBundledRootCertificates(_, _, _)
+RECURSIVE Node_crypto_getSystemCACertificates(_, _, _)
+RECURSIVE Node_crypto_getExtraCACertificates(_, _, _)
+RECURSIVE Node_crypto_getUserRootCertificates(_, _, _)
+RECURSIVE Node_crypto_resetRootCertStore(_, _, _)
+RECURSIVE Node_crypto_SecureContext_addCRL(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setCipherSuites(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setCiphers(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setSigalgs(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setECDHCurve(_, _, _)
+RECURSIVE NodeReadExchange(_)
+RECURSIVE Node_crypto_SecureContext_setDHParam(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setMinProto(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setMaxProto(_, _, _)
+RECURSIVE Node_crypto_SecureContext_getMinProto(_, _, _)
+RECURSIVE Node_crypto_SecureContext_getMaxProto(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setOptions(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setSessionIdContext(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setSessionTimeout(_, _, _)
+RECURSIVE Node_crypto_SecureContext_getTicketKeys(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setTicketKeys(_, _, _)
+RECURSIVE Node_crypto_SecureContext_enableTicketKeyCallback(_, _, _)
+RECURSIVE Node_crypto_SecureContext_setCertificateCompression(_, _, _)
+RECURSIVE Node_crypto_getCertificateCompressionAlgorithms(_, _, _)
+RECURSIVE Node_crypto_SecureContext__external_get(_, _)
+RECURSIVE Node_crypto_SecureContext_loadPKCS12(_, _, _)
+RECURSIVE TlsPair(_)
+RECURSIVE TlsTriple(_)
+RECURSIVE TlsNumber(_)
+RECURSIVE TlsCount(_)
+RECURSIVE TlsShort(_)
+RECURSIVE TlsLong(_)
+RECURSIVE TlsLonger(_)
+RECURSIVE TlsExpand(_, _, _, _)
+RECURSIVE TlsExpandLabel(_, _, _, _, _)
+RECURSIVE TlsDerive(_, _, _, _)
+RECURSIVE TlsZeros(_)
+RECURSIVE TlsAdvance(_, _, _)
+RECURSIVE TlsStretchFrom(_, _, _, _, _, _)
+RECURSIVE TlsStretch(_, _, _, _)
+RECURSIVE TlsPrf(_, _, _, _, _, _)
+RECURSIVE TlsHash(_, _)
+RECURSIVE TlsMessagesDigest(_, _, _)
+RECURSIVE TlsCipher(_)
+RECURSIVE TlsMacName(_)
+RECURSIVE TlsPlain(_)
+RECURSIVE TlsWay(_, _, _, _, _, _, _)
+RECURSIVE TlsModernWay(_, _)
+RECURSIVE TlsOlderWays(_, _, _, _)
+RECURSIVE TlsBlockSize(_)
+RECURSIVE TlsCover(_, _, _, _, _)
+RECURSIVE TlsNonce(_, _)
+RECURSIVE TlsMacOf(_, _, _, _)
+RECURSIVE TlsRecordHead(_, _, _)
+RECURSIVE TlsSeal(_, _, _, _, _)
+RECURSIVE TlsOpen(_, _, _)
+RECURSIVE TlsLastFilled(_, _)
+RECURSIVE TlsVersionRow(_, _)
+RECURSIVE TlsVersionLimits(_)
+RECURSIVE TlsReader(_)
+RECURSIVE TlsLeft(_)
+RECURSIVE TlsTake(_, _)
+RECURSIVE TlsTakeNumber(_, _)
+RECURSIVE TlsTakeSized(_, _)
+RECURSIVE TlsRead(_, _)
+RECURSIVE TlsWhole(_, _)
+RECURSIVE TlsPairs(_)
+RECURSIVE TlsPairsOf(_)
+RECURSIVE TlsSizedFrom(_, _, _, _)
+RECURSIVE TlsSizedList(_, _)
+RECURSIVE TlsExtension(_, _)
+RECURSIVE TlsExtensionsFrom(_, _, _)
+RECURSIVE TlsExtensionOf(_, _)
+RECURSIVE TlsExtensionPlaces(_)
+RECURSIVE TlsCollect(_, _, _)
+RECURSIVE TlsGroupParts(_)
+RECURSIVE TlsEulerFrom(_, _, _)
+RECURSIVE TlsFieldPrime(_, _)
+RECURSIVE TlsField(_)
+RECURSIVE TlsFieldMake(_, _, _)
+RECURSIVE TlsFieldHas(_, _)
+RECURSIVE TlsPartSize(_, _)
+RECURSIVE TlsPartMake(_, _)
+RECURSIVE TlsPartAgree(_, _, _)
+RECURSIVE TlsPartAnswer(_, _, _)
+RECURSIVE TlsJoinSecret(_, _)
+RECURSIVE TlsShareMake(_, _)
+RECURSIVE TlsShareParts(_, _, _)
+RECURSIVE TlsShareAgree(_, _, _)
+RECURSIVE TlsShareAnswer(_, _, _)
+RECURSIVE TlsGroupIds(_)
+RECURSIVE TlsGroupIsAllowed(_, _)
+RECURSIVE TlsGroupFits(_, _, _)
+RECURSIVE TlsGroupOfCurve(_)
+RECURSIVE TlsSchemeBits(_)
+RECURSIVE TlsSchemeIsAllowed(_, _)
+RECURSIVE TlsSchemeFits(_, _)
+RECURSIVE TlsSchemes(_)
+RECURSIVE TlsSchemeOfKind(_, _)
+RECURSIVE TlsShared(_, _)
+RECURSIVE TlsOldDigest(_)
+RECURSIVE TlsOldEncoded(_, _)
+RECURSIVE TlsSignOptions(_)
+RECURSIVE TlsDigestName(_)
+RECURSIVE TlsSign(_, _, _, _)
+RECURSIVE TlsVerify(_, _, _, _)
+RECURSIVE TlsKeyHolds(_, _)
+RECURSIVE TlsPairAt(_, _)
+RECURSIVE TlsHasPair(_, _)
+RECURSIVE TlsIsUsable(_, _, _)
+RECURSIVE TlsSchemeSigned(_, _)
+RECURSIVE TlsAuthKinds(_)
+RECURSIVE TlsIsCertified(_)
+RECURSIVE TlsIsPsk(_)
+RECURSIVE TlsIsCurved(_)
+RECURSIVE TlsIsField(_)
+RECURSIVE TlsSuiteById(_)
+RECURSIVE TlsSuites(_)
+RECURSIVE TlsSuiteIsSecure(_, _)
+RECURSIVE TlsSuiteMax(_)
+RECURSIVE TlsSuiteIsOff(_, _, _, _)
+RECURSIVE TlsDerInt(_)
+RECURSIVE TlsSessionOctets(_)
+RECURSIVE TlsSessionOf(_, _)
+RECURSIVE TlsConnection(_, _)
+RECURSIVE TlsIsModern(_)
+RECURSIVE TlsPeerKey(_)
+RECURSIVE TlsIsLost(_)
+RECURSIVE TlsIsOpen(_)
+RECURSIVE TlsOuter(_)
+RECURSIVE TlsWrite(_, _, _)
+RECURSIVE TlsWriteData(_, _)
+RECURSIVE TlsAlert(_, _, _)
+RECURSIVE TlsFailWith(_, _, _, _, _, _)
+RECURSIVE TlsFail(_, _, _, _, _)
+RECURSIVE TlsMessageOf(_, _)
+RECURSIVE TlsSend(_, _, _)
+RECURSIVE TlsSendChange(_)
+RECURSIVE TlsBadRecord(_, _, _, _, _)
+RECURSIVE TlsHeadFault(_, _, _, _)
+RECURSIVE TlsPull(_)
+RECURSIVE TlsNextRecord(_, _)
+RECURSIVE TlsMessageLimit(_, _)
+RECURSIVE TlsNextMessage(_)
+RECURSIVE TlsLog(_, _, _)
+RECURSIVE TlsReadWith(_, _)
+RECURSIVE TlsWriteWith(_, _)
+RECURSIVE TlsEarlySecret(_, _)
+RECURSIVE TlsBeginSecrets(_, _)
+RECURSIVE TlsHandshakeSecret(_, _)
+RECURSIVE TlsOpenSecrets(_)
+RECURSIVE TlsFinishedMac(_, _, _)
+RECURSIVE TlsFinishedOf(_, _, _, _)
+RECURSIVE TlsSendFinished(_)
+RECURSIVE TlsTakeFinished(_, _)
+RECURSIVE TlsMasterOf(_, _)
+RECURSIVE TlsOlderKeys(_)
+RECURSIVE TlsWriteOlder(_)
+RECURSIVE TlsTakeChange(_)
+RECURSIVE TlsPskSecret(_, _, _)
+RECURSIVE TlsPairChain(_, _)
+RECURSIVE TlsCertificateBody(_, _)
+RECURSIVE TlsProofText(_, _, _)
+RECURSIVE TlsSendProof(_)
+RECURSIVE TlsCheckScheme(_, _, _)
+RECURSIVE TlsTakeProof(_, _)
+RECURSIVE TlsModernFits(_, _)
+RECURSIVE TlsOlderFits(_, _)
+RECURSIVE TlsLegacyKind(_)
+RECURSIVE TlsChooseScheme(_, _)
+RECURSIVE TlsNextSecret(_, _)
+RECURSIVE TlsSendUpdate(_, _)
+RECURSIVE TlsTakeUpdate(_, _)
+RECURSIVE TlsExport(_, _, _, _)
+RECURSIVE TlsDone(_)
+RECURSIVE TlsRunHandshake(_)
+RECURSIVE TlsTakeLater(_, _, _)
+RECURSIVE TlsReady(_)
+RECURSIVE TlsWriteAll(_, _)
+RECURSIVE TlsShutdown(_)
+RECURSIVE TlsReadData(_)
+RECURSIVE TlsReadIdle(_)
+RECURSIVE TlsBegin(_)
+RECURSIVE TlsUsesCurves(_, _)
+RECURSIVE TlsTellsBySuite(_)
+RECURSIVE TlsShareStep(_, _)
+RECURSIVE TlsClientExtension(_, _, _)
+RECURSIVE TlsBinder(_, _, _)
+RECURSIVE TlsSessionHash(_)
+RECURSIVE TlsTicketAge(_, _)
+RECURSIVE TlsOffers(_, _)
+RECURSIVE TlsExternalSession(_, _)
+RECURSIVE TlsSendHello(_)
+RECURSIVE TlsClientRead(_, _, _, _)
+RECURSIVE TlsClientReadAll(_, _, _)
+RECURSIVE TlsNamesOf(_, _)
+RECURSIVE TlsClientStatus(_, _)
+RECURSIVE TlsChooseClientVersion(_, _, _)
+RECURSIVE TlsUseSuite(_, _)
+RECURSIVE TlsRetryHead(_, _)
+RECURSIVE TlsClientHelloTake(_, _)
+RECURSIVE TlsClientFinals(_, _)
+RECURSIVE TlsClientExpect(_, _)
+RECURSIVE TlsCertificateList(_, _, _)
+RECURSIVE TlsVerified(_)
+RECURSIVE TlsClientCertificate(_, _)
+RECURSIVE TlsClientExchange(_, _)
+RECURSIVE TlsClientRequest(_, _)
+RECURSIVE TlsCheckServer(_)
+RECURSIVE TlsClientTicket(_, _)
+RECURSIVE TlsClientTake(_, _, _)
+RECURSIVE TlsClientStored(_)
+RECURSIVE TlsClientIdentity(_)
+RECURSIVE TlsClientKeys(_)
+RECURSIVE TlsHideSecret(_, _, _)
+RECURSIVE TlsClientWrite(_)
+RECURSIVE TlsServerSupports(_, _)
+RECURSIVE TlsChooseServerVersion(_, _, _)
+RECURSIVE TlsPairServes(_, _)
+RECURSIVE TlsPairSigns(_)
+RECURSIVE TlsServesSuite(_, _)
+RECURSIVE TlsSharedGroup(_)
+RECURSIVE TlsChooseSuite(_, _)
+RECURSIVE TlsSealTicket(_, _)
+RECURSIVE TlsOpenTicket(_, _, _)
+RECURSIVE TlsServerRead(_, _, _)
+RECURSIVE TlsServerShares(_, _)
+RECURSIVE TlsSizeSum(_)
+RECURSIVE TlsServerReadAll(_, _, _)
+RECURSIVE TlsPskChoose(_, _, _)
+RECURSIVE TlsResume(_, _, _, _)
+RECURSIVE TlsServerHelloTake(_, _)
+RECURSIVE TlsServerHelloRead(_)
+RECURSIVE TlsServerFinals(_, _)
+RECURSIVE TlsServerProtocol(_)
+RECURSIVE TlsServerChoose(_)
+RECURSIVE TlsWantsCertificate(_)
+RECURSIVE TlsAskingNames(_)
+RECURSIVE TlsOwnSchemes(_)
+RECURSIVE TlsSendRequest(_)
+RECURSIVE TlsSendServerHello(_)
+RECURSIVE TlsServerModern(_)
+RECURSIVE TlsAutoField(_)
+RECURSIVE TlsSendExchange(_)
+RECURSIVE TlsServerOlder(_)
+RECURSIVE TlsSendOlderTicket(_)
+RECURSIVE TlsSendModernTicket(_)
+RECURSIVE TlsServerStored(_)
+RECURSIVE TlsServerWrite(_)
+RECURSIVE TlsServerCertificate(_, _)
+RECURSIVE TlsRsaSecret(_, _)
+RECURSIVE TlsServerKeys(_, _)
+RECURSIVE TlsServerTake(_, _, _)
+RECURSIVE TlsLinkOf(_)
+RECURSIVE TlsLinks(_)
+RECURSIVE TlsIsPast(_, _)
+RECURSIVE TlsTimeFaults(_, _)
+RECURSIVE TlsBestIssuer(_, _, _)
+RECURSIVE TlsChainTrust(_, _, _)
+RECURSIVE TlsChainGrow(_, _, _, _, _)
+RECURSIVE TlsChainBuild(_, _, _, _, _)
+RECURSIVE TlsMakerHas(_, _)
+RECURSIVE TlsChainAuthority(_)
+RECURSIVE TlsChainServes(_, _, _)
+RECURSIVE TlsChainDepth(_)
+RECURSIVE TlsExtensionFaults(_, _)
+RECURSIVE TlsKeyIsWeak(_, _)
+RECURSIVE TlsSignatureStrength(_)
+RECURSIVE TlsStrengthFaults(_, _)
+RECURSIVE TlsBitsOf(_)
+RECURSIVE TlsPart(_, _)
+RECURSIVE TlsPointName(_)
+RECURSIVE TlsRevocations(_)
+RECURSIVE TlsRevocationReasons(_, _)
+RECURSIVE TlsRevocationTime(_, _)
+RECURSIVE TlsRevocationSigned(_, _)
+RECURSIVE TlsRevokedFaults(_, _, _, _, _)
+RECURSIVE TlsSignatureFaults(_, _, _)
+RECURSIVE TlsNameEnds(_, _)
+RECURSIVE TlsLastAt(_)
+RECURSIVE TlsNamePart(_)
+RECURSIVE TlsHostIn(_, _)
+RECURSIVE TlsMailIn(_, _)
+RECURSIVE TlsHostOf(_)
+RECURSIVE TlsNameFits(_, _, _)
+RECURSIVE TlsNameFault(_, _)
+RECURSIVE TlsNameLimits(_)
+RECURSIVE TlsCommonHost(_)
+RECURSIVE TlsNamesFaults(_)
+RECURSIVE TlsChainIsBlocked(_)
+RECURSIVE TlsTrustedLinks(_, _)
+RECURSIVE TlsVerifyChain(_, _, _)
+RECURSIVE TlsStoredChain(_, _, _)
+RECURSIVE NodeTlsWrap(_, _)
+RECURSIVE NodeTlsSet(_, _, _)
+RECURSIVE NodeTlsSsl(_, _)
+RECURSIVE Node_tls_wrap_wrap(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_new(_, _, _)
+RECURSIVE Node_tls_wrap_injectOpenSSLErrorForTesting(_, _, _)
+RECURSIVE Node_tls_wrap_hasOpenSSLErrorForTesting(_, _, _)
+RECURSIVE NodeTlsEnter(_, _)
+RECURSIVE NodeTlsStow(_)
+RECURSIVE NodeTlsLeave(_)
+RECURSIVE NodeTlsBack(_, _)
+RECURSIVE NodeTlsTold(_, _, _)
+RECURSIVE TlsSeconds(_)
+RECURSIVE TlsTell(_, _, _)
+RECURSIVE TlsAsk(_, _, _)
+RECURSIVE NodeTlsNameOf(_)
+RECURSIVE NodeTlsHello(_, _)
+RECURSIVE NodeOuterOf(_, _)
+RECURSIVE NodeTlsTicketKeys(_, _)
+RECURSIVE NodeTlsPskAsked(_, _)
+RECURSIVE NodeTlsView(_, _)
+RECURSIVE NodeTlsServerPsk(_, _)
+RECURSIVE NodeTlsClientPsk(_, _)
+RECURSIVE NodeTlsErrorText(_)
+RECURSIVE NodeTlsErrorsText(_)
+RECURSIVE NodeTlsError(_, _)
+RECURSIVE NodeTlsCycle(_, _)
+RECURSIVE NodeTlsRunCycle(_, _)
+RECURSIVE NodeTlsDefer(_, _)
+RECURSIVE NodeTlsLater(_, _)
+RECURSIVE NodeTlsInvoke(_, _, _, _)
+RECURSIVE NodeTlsEncOut(_, _)
+RECURSIVE NodeTlsAfterWrite(_, _, _)
+RECURSIVE NodeTlsEmit(_, _, _)
+RECURSIVE NodeTlsClearOut(_, _)
+RECURSIVE NodeTlsReadOut(_, _, _)
+RECURSIVE NodeTlsClearIn(_, _)
+RECURSIVE NodeTlsWrite(_, _, _, _)
+RECURSIVE NodeTlsRead(_, _, _)
+RECURSIVE NodeTlsReadError(_, _, _)
+RECURSIVE NodeTlsShutDown(_, _, _)
+RECURSIVE NodeTlsFlushShutdown(_, _)
+RECURSIVE NodeTlsIsAlive(_, _)
+RECURSIVE NodeTlsIsClosing(_, _)
+RECURSIVE NodeTlsReadStart(_, _)
+RECURSIVE NodeTlsReadStop(_, _)
+RECURSIVE Node_tls_wrap_TLSWrap_destroySSL(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_writeQueueSize_get(_, _)
+RECURSIVE Node_tls_wrap_TLSWrap_receive(_, _, _)
+RECURSIVE NodeTlsReceive(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_start(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_writesIssuedByPrevListenerDone(_, _, _)
+RECURSIVE NodeTlsWithSsl(_, _, _)
+RECURSIVE NodeTlsHas(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_setVerifyMode(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_enableSessionCallbacks(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_enableKeylogCallback(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_enableTrace(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_enableCertCb(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_enableALPNCb(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_enablePskCallback(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_setPskIdentityHint(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_setServername(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_setALPNProtocols(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_setMaxSendFragment(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_requestOCSP(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_setOCSPResponse(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_setSession(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_loadSession(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_clientHelloDone(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_newSessionDone(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_renegotiate(_, _, _)
+RECURSIVE NodeTlsUse(_, _, _)
+RECURSIVE NodeTlsContextOf(_, _)
+RECURSIVE Node_tls_wrap_TLSWrap_setKeyCert(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_certCbDone(_, _, _)
+RECURSIVE NodeTlsGive(_, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getServername(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_isSessionReused(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getALPNNegotiatedProtocol(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getProtocol(_, _, _)
+RECURSIVE NodeTlsVersionName(_)
+RECURSIVE Node_tls_wrap_TLSWrap_getCipher(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getFinished(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getPeerFinished(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getSession(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getTLSTicket(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_exportKeyingMaterial(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getSharedSigalgs(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getEphemeralKeyInfo(_, _, _)
+RECURSIVE NodeTlsPeers(_)
+RECURSIVE NodeTlsOwn(_)
+RECURSIVE Node_tls_wrap_TLSWrap_hasPeerCertificate(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getCertificate(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getX509Certificate(_, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getPeerX509Certificate(_, _, _)
+RECURSIVE NodeTlsOrdered(_, _)
+RECURSIVE Node_tls_wrap_TLSWrap_getPeerCertificate(_, _, _)
+RECURSIVE NodeTlsIssuers(_, _, _, _, _, _)
+RECURSIVE Node_tls_wrap_TLSWrap_verifyError(_, _, _)
+RECURSIVE NodeTlsVerifyRow(_)
 
 NodeSymbolNames == <<"arrow_message_private_symbol", "contextify_context_private_symbol", "decorated_private_symbol", "empty_context_frame_sentinel_symbol", "ffi_pointer_address_private_symbol", "transfer_mode_private_symbol", "host_defined_option_symbol", "js_transferable_wrapper_private_symbol", "entry_point_module_private_symbol", "entry_point_promise_private_symbol", "module_source_private_symbol", "module_export_names_private_symbol", "module_circular_visited_private_symbol", "module_export_private_symbol", "module_first_parent_private_symbol", "module_last_parent_private_symbol", "napi_type_tag", "napi_wrapper", "untransferable_object_private_symbol", "exit_info_private_symbol", "promise_trace_id", "source_map_data_private_symbol", "kUsePromises", "kSbSharedBuffer", "kSbInvokeSlow", "kSbArguments", "kSbReturn", "kFastArguments", "kFastBufferInvoke", "fs_use_promises_symbol", "async_id_symbol", "ffi_sb_shared_buffer_symbol", "ffi_sb_invoke_slow_symbol", "ffi_sb_arguments_symbol", "ffi_sb_return_symbol", "constructor_key_symbol", "handle_onclose", "no_message_symbol", "messaging_deserialize_symbol", "imported_cjs_symbol", "messaging_transfer_symbol", "messaging_clone_symbol", "messaging_transfer_list_symbol", "oninit", "owner_symbol", "onpskexchange", "resource_symbol", "trigger_async_id_symbol", "builtin_source_text_module_hdo", "embedder_module_hdo", "source_text_module_default_hdo", "vm_context_no_contextify", "vm_dynamic_import_default_internal", "vm_dynamic_import_main_context_default", "vm_dynamic_import_missing_flag", "vm_dynamic_import_no_callback", "kConstructorKey">>
 NodeSymbolTexts == <<N("node:arrowMessage"), N("node:contextify:context"), N("node:decorated"), N("node:empty_context_frame_sentinel"), N("node:ffi:pointer_address"), N("node:transfer_mode"), N("node:host_defined_option_symbol"), N("node:js_transferable_wrapper"), N("node:entry_point_module"), N("node:entry_point_promise"), N("node:module_source"), N("node:module_export_names"), N("node:module_circular_visited"), N("node:module_export"), N("node:module_first_parent"), N("node:module_last_parent"), N("node:napi:type_tag"), N("node:napi:wrapper"), N("node:untransferableObject"), N("node:exit_info_private_symbol"), N("node:promise_trace_id"), N("node:source_map_data_private_symbol"), N("fs_use_promises_symbol"), N("ffi_sb_shared_buffer_symbol"), N("ffi_sb_invoke_slow_symbol"), N("ffi_sb_arguments_symbol"), N("ffi_sb_return_symbol"), N("ffi_fast_arguments_symbol"), N("ffi_fast_buffer_invoke_symbol"), N("fs_use_promises_symbol"), N("async_id_symbol"), N("ffi_sb_shared_buffer_symbol"), N("ffi_sb_invoke_slow_symbol"), N("ffi_sb_arguments_symbol"), N("ffi_sb_return_symbol"), N("constructor_key_symbol"), N("handle_onclose"), N("no_message_symbol"), N("messaging_deserialize_symbol"), N("imported_cjs_symbol"), N("messaging_transfer_symbol"), N("messaging_clone_symbol"), N("messaging_transfer_list_symbol"), N("oninit"), N("owner_symbol"), N("onpskexchange"), N("resource_symbol"), N("trigger_async_id_symbol"), N("builtin_source_text_module_hdo"), N("embedder_module_hdo"), N("source_text_module_default_hdo"), N("vm_context_no_contextify"), N("vm_dynamic_import_default_internal"), N("vm_dynamic_import_main_context_default"), N("vm_dynamic_import_missing_flag"), N("vm_dynamic_import_no_callback"), N("constructor_key_symbol")>>
@@ -2065,7 +2520,7 @@ NodeMainWorker == [id |-> 0, name |-> <<>>, limits |-> Absent, isInternal |-> FA
 NodeStart ==
   [bindings |-> <<>>, process |-> Null, primordials |-> Null, exports |-> Null, contexts |-> <<>>, async |-> NodeAsyncAgent, onTick |-> Absent, onRejection |-> Absent, onImmediate |-> Absent, onTimers |-> Absent,
    loaders |-> <<>>, callbacks |-> [none |-> Undefined], timer |-> [at |-> Absent, isReferenced |-> TRUE], isWaiting |-> FALSE, immediates |-> <<>>, work |-> <<>>, told |-> Absent, runs |-> <<>>, stuck |-> Absent, isPolling |-> FALSE, closing |-> <<>>, handles |-> {}, requests |-> 0, sockets |-> <<>>, std |-> [fd \in 0 .. 2 |-> fd], self |-> 1, family |-> <<NodeMemberStart>>, flags |-> <<>>, main |-> N("internal/main/run_main_module"), answer |-> Absent, lists |-> <<>>, parses |-> 0, pending |-> <<>>, ports |-> <<>>, groups |-> <<>>, http2 |-> <<>>, spent |-> 0, envObject |-> Null,
-   fips |-> 0, written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), debugPort |-> 9229, directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
+   fips |-> 0, hasSslError |-> FALSE, roots |-> Absent, extra |-> Absent, extraFile |-> <<>>, loads |-> {}, written |-> [out |-> <<>>, err |-> <<>>], ticks |-> 0, title |-> N("node"), debugPort |-> 9229, directory |-> N("/"), umask |-> 18, files |-> <<>>, opened |-> <<>>, options |-> [none |-> Undefined], argv |-> <<>>, execArgv |-> <<>>, env |-> <<>>,
    bufferPrototype |-> Null, exit |-> Null, isDetaching |-> FALSE, stdin |-> <<>>, loops |-> 0, priority |-> 0, report |-> [none |-> Undefined], silent |-> {}, naming |-> Absent, names |-> <<>>, worker |-> NodeMainWorker, envOf |-> 1]
 NodeRealmState ==
   LET s0 == InitialState
@@ -2349,7 +2804,7 @@ SmBox == DigestHexOctets(
 NodeOnceModes == {"siv", "gcm-siv", "xts", "wrap"}
 NodeOptionAliases == WebFold(LAMBDA known, entry : (entry[1].v.value :> [i \in DOMAIN entry[2].items |-> entry[2].items[i].v.value]) @@ known, <<>>, NodeShape_options_getCLIOptionsInfo.members[2][2].entries)
 NodeEngineFlags ==
-  {N("--expose-gc"), N("--allow-natives-syntax"), N("--stack-size"), N("--max-old-space-size"), N("--max-semi-space-size"), N("--abort-on-uncaught-exception"), N("--harmony"), N("--no-harmony"),
+  {N("--expose-gc"), N("--js-immutable-arraybuffer"), N("--allow-natives-syntax"), N("--stack-size"), N("--max-old-space-size"), N("--max-semi-space-size"), N("--abort-on-uncaught-exception"), N("--harmony"), N("--no-harmony"),
    N("--jitless"), N("--no-opt"), N("--trace-gc"), N("--no-node-snapshot"), N("--predictable"), N("--single-threaded"), N("--expose-externalize-string"), N("--stack-trace-limit")}
 NodeHostPrograms == {N("/bin/sh"), N("/bin/bash"), N("/bin/cat"), N("/bin/echo"), N("/bin/ls"), N("/bin/pwd"), N("/bin/sleep"), N("/bin/kill"), N("/bin/ps"), N("/bin/chmod"), N("/usr/bin/env"), N("/usr/bin/grep"), N("/usr/bin/wc"), N("/usr/bin/head"),
                      N("/usr/bin/sed"), N("/usr/bin/touch"), N("/usr/bin/true"), N("/usr/bin/false"), N("/usr/bin/mkfifo"), N("/usr/bin/which"), N("/usr/bin/printf"), N("/usr/bin/openssl"), N("/usr/bin/git"), N("/usr/bin/python3")}
@@ -3031,6 +3486,378 @@ NodeWithSpkac(s, a, Do(_)) ==
 NodeOidData == DigestHexOctets(N("2a864886f70d010701"))
 NodeOidCovered == DigestHexOctets(N("2a864886f70d010706"))
 NodeOidMac == DigestHexOctets(N("2a864886f70d01050e"))
+NodeSuites ==
+  <<[name |-> N("TLS_AES_128_GCM_SHA256"), std |-> N("TLS_AES_128_GCM_SHA256"), id |-> 4865, kx |-> "ANY", auth |-> "ANY", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 772, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("TLS_AES_256_GCM_SHA384"), std |-> N("TLS_AES_256_GCM_SHA384"), id |-> 4866, kx |-> "ANY", auth |-> "ANY", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 772, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("TLS_CHACHA20_POLY1305_SHA256"), std |-> N("TLS_CHACHA20_POLY1305_SHA256"), id |-> 4867, kx |-> "ANY", auth |-> "ANY", enc |-> "CHACHA20", mac |-> "AEAD", min |-> 772, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("TLS_AES_128_CCM_SHA256"), std |-> N("TLS_AES_128_CCM_SHA256"), id |-> 4868, kx |-> "ANY", auth |-> "ANY", enc |-> "AES128CCM", mac |-> "AEAD", min |-> 772, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("TLS_AES_128_CCM_8_SHA256"), std |-> N("TLS_AES_128_CCM_8_SHA256"), id |-> 4869, kx |-> "ANY", auth |-> "ANY", enc |-> "AES128CCM8", mac |-> "AEAD", min |-> 772, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("TLS_SHA256_SHA256"), std |-> N("TLS_SHA256_SHA256"), id |-> 49332, kx |-> "ANY", auth |-> "ANY", enc |-> "NULL", mac |-> "SHA256", min |-> 772, strength |-> "", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 0],
+    [name |-> N("TLS_SHA384_SHA384"), std |-> N("TLS_SHA384_SHA384"), id |-> 49333, kx |-> "ANY", auth |-> "ANY", enc |-> "NULL", mac |-> "SHA384", min |-> 772, strength |-> "", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 0],
+    [name |-> N("ECDHE-ECDSA-AES256-GCM-SHA384"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"), id |-> 49196, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-RSA-AES256-GCM-SHA384"), std |-> N("TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"), id |-> 49200, kx |-> "ECDHE", auth |-> "RSA", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("DHE-RSA-AES256-GCM-SHA384"), std |-> N("TLS_DHE_RSA_WITH_AES_256_GCM_SHA384"), id |-> 159, kx |-> "DHE", auth |-> "RSA", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("DHE-DSS-AES256-GCM-SHA384"), std |-> N("TLS_DHE_DSS_WITH_AES_256_GCM_SHA384"), id |-> 163, kx |-> "DHE", auth |-> "DSS", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-ECDSA-CHACHA20-POLY1305"), std |-> N("TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"), id |-> 52393, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "CHACHA20", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("ECDHE-RSA-CHACHA20-POLY1305"), std |-> N("TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"), id |-> 52392, kx |-> "ECDHE", auth |-> "RSA", enc |-> "CHACHA20", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("DHE-RSA-CHACHA20-POLY1305"), std |-> N("TLS_DHE_RSA_WITH_CHACHA20_POLY1305_SHA256"), id |-> 52394, kx |-> "DHE", auth |-> "RSA", enc |-> "CHACHA20", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("ECDHE-ECDSA-AES256-CCM"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_256_CCM"), id |-> 49325, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES256CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("DHE-RSA-AES256-CCM"), std |-> N("TLS_DHE_RSA_WITH_AES_256_CCM"), id |-> 49311, kx |-> "DHE", auth |-> "RSA", enc |-> "AES256CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("ECDHE-ECDSA-ARIA256-GCM-SHA384"), std |-> N("TLS_ECDHE_ECDSA_WITH_ARIA_256_GCM_SHA384"), id |-> 49245, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "ARIA256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-ARIA256-GCM-SHA384"), std |-> N("TLS_ECDHE_RSA_WITH_ARIA_256_GCM_SHA384"), id |-> 49249, kx |-> "ECDHE", auth |-> "RSA", enc |-> "ARIA256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("DHE-RSA-ARIA256-GCM-SHA384"), std |-> N("TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384"), id |-> 49235, kx |-> "DHE", auth |-> "RSA", enc |-> "ARIA256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("DHE-DSS-ARIA256-GCM-SHA384"), std |-> N("TLS_DHE_DSS_WITH_ARIA_256_GCM_SHA384"), id |-> 49239, kx |-> "DHE", auth |-> "DSS", enc |-> "ARIA256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ADH-AES256-GCM-SHA384"), std |-> N("TLS_DH_anon_WITH_AES_256_GCM_SHA384"), id |-> 167, kx |-> "DHE", auth |-> "NULL", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-ECDSA-AES128-GCM-SHA256"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"), id |-> 49195, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ECDHE-RSA-AES128-GCM-SHA256"), std |-> N("TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"), id |-> 49199, kx |-> "ECDHE", auth |-> "RSA", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-RSA-AES128-GCM-SHA256"), std |-> N("TLS_DHE_RSA_WITH_AES_128_GCM_SHA256"), id |-> 158, kx |-> "DHE", auth |-> "RSA", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-DSS-AES128-GCM-SHA256"), std |-> N("TLS_DHE_DSS_WITH_AES_128_GCM_SHA256"), id |-> 162, kx |-> "DHE", auth |-> "DSS", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ECDHE-ECDSA-AES128-CCM"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_128_CCM"), id |-> 49324, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES128CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-RSA-AES128-CCM"), std |-> N("TLS_DHE_RSA_WITH_AES_128_CCM"), id |-> 49310, kx |-> "DHE", auth |-> "RSA", enc |-> "AES128CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ECDHE-ECDSA-ARIA128-GCM-SHA256"), std |-> N("TLS_ECDHE_ECDSA_WITH_ARIA_128_GCM_SHA256"), id |-> 49244, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "ARIA128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ECDHE-ARIA128-GCM-SHA256"), std |-> N("TLS_ECDHE_RSA_WITH_ARIA_128_GCM_SHA256"), id |-> 49248, kx |-> "ECDHE", auth |-> "RSA", enc |-> "ARIA128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-RSA-ARIA128-GCM-SHA256"), std |-> N("TLS_DHE_RSA_WITH_ARIA_128_GCM_SHA256"), id |-> 49234, kx |-> "DHE", auth |-> "RSA", enc |-> "ARIA128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-DSS-ARIA128-GCM-SHA256"), std |-> N("TLS_DHE_DSS_WITH_ARIA_128_GCM_SHA256"), id |-> 49238, kx |-> "DHE", auth |-> "DSS", enc |-> "ARIA128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ADH-AES128-GCM-SHA256"), std |-> N("TLS_DH_anon_WITH_AES_128_GCM_SHA256"), id |-> 166, kx |-> "DHE", auth |-> "NULL", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ECDHE-ECDSA-AES128-CCM8"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8"), id |-> 49326, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES128CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("ECDHE-ECDSA-AES256-CCM8"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_256_CCM_8"), id |-> 49327, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES256CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("DHE-RSA-AES128-CCM8"), std |-> N("TLS_DHE_RSA_WITH_AES_128_CCM_8"), id |-> 49314, kx |-> "DHE", auth |-> "RSA", enc |-> "AES128CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("DHE-RSA-AES256-CCM8"), std |-> N("TLS_DHE_RSA_WITH_AES_256_CCM_8"), id |-> 49315, kx |-> "DHE", auth |-> "RSA", enc |-> "AES256CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("ECDHE-ECDSA-AES256-SHA384"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384"), id |-> 49188, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES256", mac |-> "SHA384", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-RSA-AES256-SHA384"), std |-> N("TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384"), id |-> 49192, kx |-> "ECDHE", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA384", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("DHE-DSS-AES256-SHA256"), std |-> N("TLS_DHE_DSS_WITH_AES_256_CBC_SHA256"), id |-> 106, kx |-> "DHE", auth |-> "DSS", enc |-> "AES256", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("DHE-RSA-AES256-SHA256"), std |-> N("TLS_DHE_RSA_WITH_AES_256_CBC_SHA256"), id |-> 107, kx |-> "DHE", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("ECDHE-ECDSA-CAMELLIA256-SHA384"), std |-> N("TLS_ECDHE_ECDSA_WITH_CAMELLIA_256_CBC_SHA384"), id |-> 49267, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "CAMELLIA256", mac |-> "SHA384", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-RSA-CAMELLIA256-SHA384"), std |-> N("TLS_ECDHE_RSA_WITH_CAMELLIA_256_CBC_SHA384"), id |-> 49271, kx |-> "ECDHE", auth |-> "RSA", enc |-> "CAMELLIA256", mac |-> "SHA384", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("DHE-DSS-CAMELLIA256-SHA256"), std |-> N("TLS_DHE_DSS_WITH_CAMELLIA_256_CBC_SHA256"), id |-> 195, kx |-> "DHE", auth |-> "DSS", enc |-> "CAMELLIA256", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("DHE-RSA-CAMELLIA256-SHA256"), std |-> N("TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA256"), id |-> 196, kx |-> "DHE", auth |-> "RSA", enc |-> "CAMELLIA256", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("ADH-AES256-SHA256"), std |-> N("TLS_DH_anon_WITH_AES_256_CBC_SHA256"), id |-> 109, kx |-> "DHE", auth |-> "NULL", enc |-> "AES256", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("ADH-CAMELLIA256-SHA256"), std |-> N("TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA256"), id |-> 197, kx |-> "DHE", auth |-> "NULL", enc |-> "CAMELLIA256", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("ECDHE-ECDSA-AES128-SHA256"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256"), id |-> 49187, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ECDHE-RSA-AES128-SHA256"), std |-> N("TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256"), id |-> 49191, kx |-> "ECDHE", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-DSS-AES128-SHA256"), std |-> N("TLS_DHE_DSS_WITH_AES_128_CBC_SHA256"), id |-> 64, kx |-> "DHE", auth |-> "DSS", enc |-> "AES128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("DHE-RSA-AES128-SHA256"), std |-> N("TLS_DHE_RSA_WITH_AES_128_CBC_SHA256"), id |-> 103, kx |-> "DHE", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("ECDHE-ECDSA-CAMELLIA128-SHA256"), std |-> N("TLS_ECDHE_ECDSA_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 49266, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ECDHE-RSA-CAMELLIA128-SHA256"), std |-> N("TLS_ECDHE_RSA_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 49270, kx |-> "ECDHE", auth |-> "RSA", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-DSS-CAMELLIA128-SHA256"), std |-> N("TLS_DHE_DSS_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 189, kx |-> "DHE", auth |-> "DSS", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-RSA-CAMELLIA128-SHA256"), std |-> N("TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 190, kx |-> "DHE", auth |-> "RSA", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ADH-AES128-SHA256"), std |-> N("TLS_DH_anon_WITH_AES_128_CBC_SHA256"), id |-> 108, kx |-> "DHE", auth |-> "NULL", enc |-> "AES128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("ADH-CAMELLIA128-SHA256"), std |-> N("TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 191, kx |-> "DHE", auth |-> "NULL", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ECDHE-ECDSA-AES256-SHA"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA"), id |-> 49162, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES256", mac |-> "SHA1", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("ECDHE-RSA-AES256-SHA"), std |-> N("TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"), id |-> 49172, kx |-> "ECDHE", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA1", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("DHE-DSS-AES256-SHA"), std |-> N("TLS_DHE_DSS_WITH_AES_256_CBC_SHA"), id |-> 56, kx |-> "DHE", auth |-> "DSS", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("DHE-RSA-AES256-SHA"), std |-> N("TLS_DHE_RSA_WITH_AES_256_CBC_SHA"), id |-> 57, kx |-> "DHE", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("DHE-DSS-CAMELLIA256-SHA"), std |-> N("TLS_DHE_DSS_WITH_CAMELLIA_256_CBC_SHA"), id |-> 135, kx |-> "DHE", auth |-> "DSS", enc |-> "CAMELLIA256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 256],
+    [name |-> N("DHE-RSA-CAMELLIA256-SHA"), std |-> N("TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA"), id |-> 136, kx |-> "DHE", auth |-> "RSA", enc |-> "CAMELLIA256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 256],
+    [name |-> N("AECDH-AES256-SHA"), std |-> N("TLS_ECDH_anon_WITH_AES_256_CBC_SHA"), id |-> 49177, kx |-> "ECDHE", auth |-> "NULL", enc |-> "AES256", mac |-> "SHA1", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("ADH-AES256-SHA"), std |-> N("TLS_DH_anon_WITH_AES_256_CBC_SHA"), id |-> 58, kx |-> "DHE", auth |-> "NULL", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("ADH-CAMELLIA256-SHA"), std |-> N("TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA"), id |-> 137, kx |-> "DHE", auth |-> "NULL", enc |-> "CAMELLIA256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 256],
+    [name |-> N("ECDHE-ECDSA-AES128-SHA"), std |-> N("TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"), id |-> 49161, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "AES128", mac |-> "SHA1", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("ECDHE-RSA-AES128-SHA"), std |-> N("TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"), id |-> 49171, kx |-> "ECDHE", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA1", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("DHE-DSS-AES128-SHA"), std |-> N("TLS_DHE_DSS_WITH_AES_128_CBC_SHA"), id |-> 50, kx |-> "DHE", auth |-> "DSS", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("DHE-RSA-AES128-SHA"), std |-> N("TLS_DHE_RSA_WITH_AES_128_CBC_SHA"), id |-> 51, kx |-> "DHE", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("DHE-DSS-CAMELLIA128-SHA"), std |-> N("TLS_DHE_DSS_WITH_CAMELLIA_128_CBC_SHA"), id |-> 68, kx |-> "DHE", auth |-> "DSS", enc |-> "CAMELLIA128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("DHE-RSA-CAMELLIA128-SHA"), std |-> N("TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA"), id |-> 69, kx |-> "DHE", auth |-> "RSA", enc |-> "CAMELLIA128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("AECDH-AES128-SHA"), std |-> N("TLS_ECDH_anon_WITH_AES_128_CBC_SHA"), id |-> 49176, kx |-> "ECDHE", auth |-> "NULL", enc |-> "AES128", mac |-> "SHA1", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("ADH-AES128-SHA"), std |-> N("TLS_DH_anon_WITH_AES_128_CBC_SHA"), id |-> 52, kx |-> "DHE", auth |-> "NULL", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("ADH-CAMELLIA128-SHA"), std |-> N("TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA"), id |-> 70, kx |-> "DHE", auth |-> "NULL", enc |-> "CAMELLIA128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("ECDHE-ECDSA-NULL-SHA"), std |-> N("TLS_ECDHE_ECDSA_WITH_NULL_SHA"), id |-> 49158, kx |-> "ECDHE", auth |-> "ECDSA", enc |-> "NULL", mac |-> "SHA1", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("ECDHE-RSA-NULL-SHA"), std |-> N("TLS_ECDHE_RSA_WITH_NULL_SHA"), id |-> 49168, kx |-> "ECDHE", auth |-> "RSA", enc |-> "NULL", mac |-> "SHA1", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("AECDH-NULL-SHA"), std |-> N("TLS_ECDH_anon_WITH_NULL_SHA"), id |-> 49173, kx |-> "ECDHE", auth |-> "NULL", enc |-> "NULL", mac |-> "SHA1", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("DHE-PSK-AES256-GCM-SHA384"), std |-> N("TLS_DHE_PSK_WITH_AES_256_GCM_SHA384"), id |-> 171, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("RSA-PSK-AES256-GCM-SHA384"), std |-> N("TLS_RSA_PSK_WITH_AES_256_GCM_SHA384"), id |-> 173, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-PSK-CHACHA20-POLY1305"), std |-> N("TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256"), id |-> 52396, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "CHACHA20", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("DHE-PSK-CHACHA20-POLY1305"), std |-> N("TLS_DHE_PSK_WITH_CHACHA20_POLY1305_SHA256"), id |-> 52397, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "CHACHA20", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("RSA-PSK-CHACHA20-POLY1305"), std |-> N("TLS_RSA_PSK_WITH_CHACHA20_POLY1305_SHA256"), id |-> 52398, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "CHACHA20", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("DHE-PSK-AES256-CCM"), std |-> N("TLS_DHE_PSK_WITH_AES_256_CCM"), id |-> 49319, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES256CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("DHE-PSK-ARIA256-GCM-SHA384"), std |-> N("TLS_DHE_PSK_WITH_ARIA_256_GCM_SHA384"), id |-> 49261, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "ARIA256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("RSA-PSK-ARIA256-GCM-SHA384"), std |-> N("TLS_RSA_PSK_WITH_ARIA_256_GCM_SHA384"), id |-> 49263, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "ARIA256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("AES256-GCM-SHA384"), std |-> N("TLS_RSA_WITH_AES_256_GCM_SHA384"), id |-> 157, kx |-> "RSA", auth |-> "RSA", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("AES256-CCM"), std |-> N("TLS_RSA_WITH_AES_256_CCM"), id |-> 49309, kx |-> "RSA", auth |-> "RSA", enc |-> "AES256CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("ARIA256-GCM-SHA384"), std |-> N("TLS_RSA_WITH_ARIA_256_GCM_SHA384"), id |-> 49233, kx |-> "RSA", auth |-> "RSA", enc |-> "ARIA256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("PSK-AES256-GCM-SHA384"), std |-> N("TLS_PSK_WITH_AES_256_GCM_SHA384"), id |-> 169, kx |-> "PSK", auth |-> "PSK", enc |-> "AES256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("PSK-CHACHA20-POLY1305"), std |-> N("TLS_PSK_WITH_CHACHA20_POLY1305_SHA256"), id |-> 52395, kx |-> "PSK", auth |-> "PSK", enc |-> "CHACHA20", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("PSK-AES256-CCM"), std |-> N("TLS_PSK_WITH_AES_256_CCM"), id |-> 49317, kx |-> "PSK", auth |-> "PSK", enc |-> "AES256CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("PSK-ARIA256-GCM-SHA384"), std |-> N("TLS_PSK_WITH_ARIA_256_GCM_SHA384"), id |-> 49259, kx |-> "PSK", auth |-> "PSK", enc |-> "ARIA256GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("DHE-PSK-AES128-GCM-SHA256"), std |-> N("TLS_DHE_PSK_WITH_AES_128_GCM_SHA256"), id |-> 170, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("RSA-PSK-AES128-GCM-SHA256"), std |-> N("TLS_RSA_PSK_WITH_AES_128_GCM_SHA256"), id |-> 172, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-PSK-AES128-CCM"), std |-> N("TLS_DHE_PSK_WITH_AES_128_CCM"), id |-> 49318, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES128CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-PSK-ARIA128-GCM-SHA256"), std |-> N("TLS_DHE_PSK_WITH_ARIA_128_GCM_SHA256"), id |-> 49260, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "ARIA128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("RSA-PSK-ARIA128-GCM-SHA256"), std |-> N("TLS_RSA_PSK_WITH_ARIA_128_GCM_SHA256"), id |-> 49262, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "ARIA128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("AES128-GCM-SHA256"), std |-> N("TLS_RSA_WITH_AES_128_GCM_SHA256"), id |-> 156, kx |-> "RSA", auth |-> "RSA", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("AES128-CCM"), std |-> N("TLS_RSA_WITH_AES_128_CCM"), id |-> 49308, kx |-> "RSA", auth |-> "RSA", enc |-> "AES128CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("ARIA128-GCM-SHA256"), std |-> N("TLS_RSA_WITH_ARIA_128_GCM_SHA256"), id |-> 49232, kx |-> "RSA", auth |-> "RSA", enc |-> "ARIA128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("PSK-AES128-GCM-SHA256"), std |-> N("TLS_PSK_WITH_AES_128_GCM_SHA256"), id |-> 168, kx |-> "PSK", auth |-> "PSK", enc |-> "AES128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("PSK-AES128-CCM"), std |-> N("TLS_PSK_WITH_AES_128_CCM"), id |-> 49316, kx |-> "PSK", auth |-> "PSK", enc |-> "AES128CCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("PSK-ARIA128-GCM-SHA256"), std |-> N("TLS_PSK_WITH_ARIA_128_GCM_SHA256"), id |-> 49258, kx |-> "PSK", auth |-> "PSK", enc |-> "ARIA128GCM", mac |-> "AEAD", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("DHE-PSK-AES128-CCM8"), std |-> N("TLS_PSK_DHE_WITH_AES_128_CCM_8"), id |-> 49322, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES128CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("DHE-PSK-AES256-CCM8"), std |-> N("TLS_PSK_DHE_WITH_AES_256_CCM_8"), id |-> 49323, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES256CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("AES128-CCM8"), std |-> N("TLS_RSA_WITH_AES_128_CCM_8"), id |-> 49312, kx |-> "RSA", auth |-> "RSA", enc |-> "AES128CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("AES256-CCM8"), std |-> N("TLS_RSA_WITH_AES_256_CCM_8"), id |-> 49313, kx |-> "RSA", auth |-> "RSA", enc |-> "AES256CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("PSK-AES128-CCM8"), std |-> N("TLS_PSK_WITH_AES_128_CCM_8"), id |-> 49320, kx |-> "PSK", auth |-> "PSK", enc |-> "AES128CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("PSK-AES256-CCM8"), std |-> N("TLS_PSK_WITH_AES_256_CCM_8"), id |-> 49321, kx |-> "PSK", auth |-> "PSK", enc |-> "AES256CCM8", mac |-> "AEAD", min |-> 771, strength |-> "MEDIUM", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 64],
+    [name |-> N("AES256-SHA256"), std |-> N("TLS_RSA_WITH_AES_256_CBC_SHA256"), id |-> 61, kx |-> "RSA", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("CAMELLIA256-SHA256"), std |-> N("TLS_RSA_WITH_CAMELLIA_256_CBC_SHA256"), id |-> 192, kx |-> "RSA", auth |-> "RSA", enc |-> "CAMELLIA256", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 256],
+    [name |-> N("AES128-SHA256"), std |-> N("TLS_RSA_WITH_AES_128_CBC_SHA256"), id |-> 60, kx |-> "RSA", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("CAMELLIA128-SHA256"), std |-> N("TLS_RSA_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 186, kx |-> "RSA", auth |-> "RSA", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 771, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-256", bits |-> 128],
+    [name |-> N("NULL-SHA256"), std |-> N("TLS_RSA_WITH_NULL_SHA256"), id |-> 59, kx |-> "RSA", auth |-> "RSA", enc |-> "NULL", mac |-> "SHA256", min |-> 771, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("DHE-PSK-AES256-CBC-SHA"), std |-> N("TLS_DHE_PSK_WITH_AES_256_CBC_SHA"), id |-> 145, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("RSA-PSK-AES256-CBC-SHA"), std |-> N("TLS_RSA_PSK_WITH_AES_256_CBC_SHA"), id |-> 149, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("DHE-PSK-AES256-CBC-SHA384"), std |-> N("TLS_DHE_PSK_WITH_AES_256_CBC_SHA384"), id |-> 179, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES256", mac |-> "SHA384", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("RSA-PSK-AES256-CBC-SHA384"), std |-> N("TLS_RSA_PSK_WITH_AES_256_CBC_SHA384"), id |-> 183, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA384", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-PSK-AES256-CBC-SHA"), std |-> N("TLS_ECDHE_PSK_WITH_AES_256_CBC_SHA"), id |-> 49206, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "AES256", mac |-> "SHA1", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("ECDHE-PSK-AES256-CBC-SHA384"), std |-> N("TLS_ECDHE_PSK_WITH_AES_256_CBC_SHA384"), id |-> 49208, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "AES256", mac |-> "SHA384", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("SRP-AES-256-CBC-SHA"), std |-> N("TLS_SRP_SHA_WITH_AES_256_CBC_SHA"), id |-> 49184, kx |-> "SRP", auth |-> "SRP", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "", bits |-> 256],
+    [name |-> N("SRP-RSA-AES-256-CBC-SHA"), std |-> N("TLS_SRP_SHA_RSA_WITH_AES_256_CBC_SHA"), id |-> 49185, kx |-> "SRP", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "", bits |-> 256],
+    [name |-> N("SRP-DSS-AES-256-CBC-SHA"), std |-> N("TLS_SRP_SHA_DSS_WITH_AES_256_CBC_SHA"), id |-> 49186, kx |-> "SRP", auth |-> "DSS", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 256],
+    [name |-> N("DHE-PSK-CAMELLIA256-SHA384"), std |-> N("TLS_DHE_PSK_WITH_CAMELLIA_256_CBC_SHA384"), id |-> 49303, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "CAMELLIA256", mac |-> "SHA384", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("RSA-PSK-CAMELLIA256-SHA384"), std |-> N("TLS_RSA_PSK_WITH_CAMELLIA_256_CBC_SHA384"), id |-> 49305, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "CAMELLIA256", mac |-> "SHA384", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("ECDHE-PSK-CAMELLIA256-SHA384"), std |-> N("TLS_ECDHE_PSK_WITH_CAMELLIA_256_CBC_SHA384"), id |-> 49307, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "CAMELLIA256", mac |-> "SHA384", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("AES256-SHA"), std |-> N("TLS_RSA_WITH_AES_256_CBC_SHA"), id |-> 53, kx |-> "RSA", auth |-> "RSA", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("CAMELLIA256-SHA"), std |-> N("TLS_RSA_WITH_CAMELLIA_256_CBC_SHA"), id |-> 132, kx |-> "RSA", auth |-> "RSA", enc |-> "CAMELLIA256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 256],
+    [name |-> N("PSK-AES256-CBC-SHA"), std |-> N("TLS_PSK_WITH_AES_256_CBC_SHA"), id |-> 141, kx |-> "PSK", auth |-> "PSK", enc |-> "AES256", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 256],
+    [name |-> N("PSK-AES256-CBC-SHA384"), std |-> N("TLS_PSK_WITH_AES_256_CBC_SHA384"), id |-> 175, kx |-> "PSK", auth |-> "PSK", enc |-> "AES256", mac |-> "SHA384", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("PSK-CAMELLIA256-SHA384"), std |-> N("TLS_PSK_WITH_CAMELLIA_256_CBC_SHA384"), id |-> 49301, kx |-> "PSK", auth |-> "PSK", enc |-> "CAMELLIA256", mac |-> "SHA384", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "SHA-384", bits |-> 256],
+    [name |-> N("DHE-PSK-AES128-CBC-SHA"), std |-> N("TLS_DHE_PSK_WITH_AES_128_CBC_SHA"), id |-> 144, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("RSA-PSK-AES128-CBC-SHA"), std |-> N("TLS_RSA_PSK_WITH_AES_128_CBC_SHA"), id |-> 148, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("DHE-PSK-AES128-CBC-SHA256"), std |-> N("TLS_DHE_PSK_WITH_AES_128_CBC_SHA256"), id |-> 178, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "AES128", mac |-> "SHA256", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("RSA-PSK-AES128-CBC-SHA256"), std |-> N("TLS_RSA_PSK_WITH_AES_128_CBC_SHA256"), id |-> 182, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA256", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("ECDHE-PSK-AES128-CBC-SHA"), std |-> N("TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA"), id |-> 49205, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "AES128", mac |-> "SHA1", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("ECDHE-PSK-AES128-CBC-SHA256"), std |-> N("TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256"), id |-> 49207, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "AES128", mac |-> "SHA256", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("SRP-AES-128-CBC-SHA"), std |-> N("TLS_SRP_SHA_WITH_AES_128_CBC_SHA"), id |-> 49181, kx |-> "SRP", auth |-> "SRP", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("SRP-RSA-AES-128-CBC-SHA"), std |-> N("TLS_SRP_SHA_RSA_WITH_AES_128_CBC_SHA"), id |-> 49182, kx |-> "SRP", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("SRP-DSS-AES-128-CBC-SHA"), std |-> N("TLS_SRP_SHA_DSS_WITH_AES_128_CBC_SHA"), id |-> 49183, kx |-> "SRP", auth |-> "DSS", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("DHE-PSK-CAMELLIA128-SHA256"), std |-> N("TLS_DHE_PSK_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 49302, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("RSA-PSK-CAMELLIA128-SHA256"), std |-> N("TLS_RSA_PSK_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 49304, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("ECDHE-PSK-CAMELLIA128-SHA256"), std |-> N("TLS_ECDHE_PSK_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 49306, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("AES128-SHA"), std |-> N("TLS_RSA_WITH_AES_128_CBC_SHA"), id |-> 47, kx |-> "RSA", auth |-> "RSA", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("CAMELLIA128-SHA"), std |-> N("TLS_RSA_WITH_CAMELLIA_128_CBC_SHA"), id |-> 65, kx |-> "RSA", auth |-> "RSA", enc |-> "CAMELLIA128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("PSK-AES128-CBC-SHA"), std |-> N("TLS_PSK_WITH_AES_128_CBC_SHA"), id |-> 140, kx |-> "PSK", auth |-> "PSK", enc |-> "AES128", mac |-> "SHA1", min |-> 768, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("PSK-AES128-CBC-SHA256"), std |-> N("TLS_PSK_WITH_AES_128_CBC_SHA256"), id |-> 174, kx |-> "PSK", auth |-> "PSK", enc |-> "AES128", mac |-> "SHA256", min |-> 769, strength |-> "HIGH", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 128],
+    [name |-> N("PSK-CAMELLIA128-SHA256"), std |-> N("TLS_PSK_WITH_CAMELLIA_128_CBC_SHA256"), id |-> 49300, kx |-> "PSK", auth |-> "PSK", enc |-> "CAMELLIA128", mac |-> "SHA256", min |-> 769, strength |-> "HIGH", isDefault |-> FALSE, isFips |-> FALSE, hash |-> "", bits |-> 128],
+    [name |-> N("DHE-PSK-NULL-SHA"), std |-> N("TLS_DHE_PSK_WITH_NULL_SHA"), id |-> 45, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA1", min |-> 768, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("RSA-PSK-NULL-SHA"), std |-> N("TLS_RSA_PSK_WITH_NULL_SHA"), id |-> 46, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "NULL", mac |-> "SHA1", min |-> 768, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("DHE-PSK-NULL-SHA256"), std |-> N("TLS_DHE_PSK_WITH_NULL_SHA256"), id |-> 180, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA256", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("DHE-PSK-NULL-SHA384"), std |-> N("TLS_DHE_PSK_WITH_NULL_SHA384"), id |-> 181, kx |-> "DHEPSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA384", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 0],
+    [name |-> N("RSA-PSK-NULL-SHA256"), std |-> N("TLS_RSA_PSK_WITH_NULL_SHA256"), id |-> 184, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "NULL", mac |-> "SHA256", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("RSA-PSK-NULL-SHA384"), std |-> N("TLS_RSA_PSK_WITH_NULL_SHA384"), id |-> 185, kx |-> "RSAPSK", auth |-> "RSA", enc |-> "NULL", mac |-> "SHA384", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 0],
+    [name |-> N("ECDHE-PSK-NULL-SHA"), std |-> N("TLS_ECDHE_PSK_WITH_NULL_SHA"), id |-> 49209, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA1", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("ECDHE-PSK-NULL-SHA256"), std |-> N("TLS_ECDHE_PSK_WITH_NULL_SHA256"), id |-> 49210, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA256", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("ECDHE-PSK-NULL-SHA384"), std |-> N("TLS_ECDHE_PSK_WITH_NULL_SHA384"), id |-> 49211, kx |-> "ECDHEPSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA384", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 0],
+    [name |-> N("NULL-SHA"), std |-> N("TLS_RSA_WITH_NULL_SHA"), id |-> 2, kx |-> "RSA", auth |-> "RSA", enc |-> "NULL", mac |-> "SHA1", min |-> 768, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("NULL-MD5"), std |-> N("TLS_RSA_WITH_NULL_MD5"), id |-> 1, kx |-> "RSA", auth |-> "RSA", enc |-> "NULL", mac |-> "MD5", min |-> 768, strength |-> "", isDefault |-> TRUE, isFips |-> FALSE, hash |-> "", bits |-> 0],
+    [name |-> N("PSK-NULL-SHA"), std |-> N("TLS_PSK_WITH_NULL_SHA"), id |-> 44, kx |-> "PSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA1", min |-> 768, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("PSK-NULL-SHA256"), std |-> N("TLS_PSK_WITH_NULL_SHA256"), id |-> 176, kx |-> "PSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA256", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "", bits |-> 0],
+    [name |-> N("PSK-NULL-SHA384"), std |-> N("TLS_PSK_WITH_NULL_SHA384"), id |-> 177, kx |-> "PSK", auth |-> "PSK", enc |-> "NULL", mac |-> "SHA384", min |-> 769, strength |-> "", isDefault |-> TRUE, isFips |-> TRUE, hash |-> "SHA-384", bits |-> 0]>>
+NodeModernSuites == SelectSeq([i \in DOMAIN NodeSuites |-> i] @@ <<>>, LAMBDA i : NodeSuites[i].min = 772)
+NodeOlderSuites == SelectSeq([i \in DOMAIN NodeSuites |-> i] @@ <<>>, LAMBDA i : NodeSuites[i].min # 772)
+NodeCipherBlocks128 == {"AES128", "AES128GCM", "AES128CCM", "AES128CCM8"}
+NodeCipherBlocks256 == {"AES256", "AES256GCM", "AES256CCM", "AES256CCM8"}
+NodeSuiteAliases ==
+  LET Exchange(names, kinds) == ConcatMap(names, LAMBDA name : <<<<name, [kx |-> kinds]>>>>)
+      Proof(names, kinds) == ConcatMap(names, LAMBDA name : <<<<name, [auth |-> kinds]>>>>)
+      Both(names, kinds, proofs) == ConcatMap(names, LAMBDA name : <<<<name, [kx |-> kinds, auth |-> proofs]>>>>)
+      Cover(name, kinds) == <<<<name, [enc |-> kinds]>>>>
+      Code(name, kinds) == <<<<name, [mac |-> kinds]>>>>
+      ciphers == {NodeSuites[i].enc : i \in DOMAIN NodeSuites}
+      proofs == {NodeSuites[i].auth : i \in DOMAIN NodeSuites}
+      Long(size) == IF size = 128 THEN {"ARIA128GCM"} ELSE {"ARIA256GCM"}
+  IN Cover(N("ALL"), ciphers \ {"NULL"}) \o Cover(N("COMPLEMENTOFALL"), {"NULL"}) \o <<<<N("COMPLEMENTOFDEFAULT"), [isDefault |-> {FALSE}]>>>>
+     \o Exchange(<<N("kRSA")>>, {"RSA"}) \o Exchange(<<N("kEDH"), N("kDHE"), N("DH")>>, {"DHE"}) \o Exchange(<<N("kEECDH"), N("kECDHE"), N("ECDH")>>, {"ECDHE"})
+     \o Exchange(<<N("kPSK")>>, {"PSK"}) \o Exchange(<<N("kRSAPSK")>>, {"RSAPSK"}) \o Exchange(<<N("kECDHEPSK")>>, {"ECDHEPSK"}) \o Exchange(<<N("kDHEPSK")>>, {"DHEPSK"}) \o Exchange(<<N("kSRP")>>, {"SRP"})
+     \o Proof(<<N("aRSA")>>, {"RSA"}) \o Proof(<<N("aDSS"), N("DSS")>>, {"DSS"}) \o Proof(<<N("aNULL")>>, {"NULL"}) \o Proof(<<N("aECDSA"), N("ECDSA")>>, {"ECDSA"}) \o Proof(<<N("aPSK")>>, {"PSK"})
+     \o Proof(<<N("aSRP")>>, {"SRP"}) \o Both(<<N("EDH"), N("DHE")>>, {"DHE"}, proofs \ {"NULL"}) \o Both(<<N("EECDH"), N("ECDHE")>>, {"ECDHE"}, proofs \ {"NULL"}) \o Cover(N("NULL"), {"NULL"})
+     \o Both(<<N("RSA")>>, {"RSA"}, {"RSA"}) \o Both(<<N("ADH")>>, {"DHE"}, {"NULL"}) \o Both(<<N("AECDH")>>, {"ECDHE"}, {"NULL"}) \o Exchange(<<N("PSK")>>, {"PSK", "RSAPSK", "ECDHEPSK", "DHEPSK"})
+     \o Exchange(<<N("SRP")>>, {"SRP"}) \o Cover(N("eNULL"), {"NULL"}) \o Cover(N("AES128"), NodeCipherBlocks128) \o Cover(N("AES256"), NodeCipherBlocks256) \o Cover(N("AES"), NodeCipherBlocks128 \cup NodeCipherBlocks256)
+     \o Cover(N("AESGCM"), {"AES128GCM", "AES256GCM"}) \o Cover(N("AESCCM"), {"AES128CCM", "AES256CCM", "AES128CCM8", "AES256CCM8"}) \o Cover(N("AESCCM8"), {"AES128CCM8", "AES256CCM8"})
+     \o Cover(N("CAMELLIA128"), {"CAMELLIA128"}) \o Cover(N("CAMELLIA256"), {"CAMELLIA256"}) \o Cover(N("CAMELLIA"), {"CAMELLIA128", "CAMELLIA256"}) \o Cover(N("CHACHA20"), {"CHACHA20"})
+     \o Cover(N("ARIA"), Long(128) \cup Long(256)) \o Cover(N("ARIAGCM"), Long(128) \cup Long(256)) \o Cover(N("ARIA128"), Long(128)) \o Cover(N("ARIA256"), Long(256))
+     \o Cover(N("CBC"), {"AES128", "AES256", "CAMELLIA128", "CAMELLIA256"}) \o Code(N("MD5"), {"MD5"}) \o Code(N("SHA1"), {"SHA1"}) \o Code(N("SHA"), {"SHA1"}) \o Code(N("SHA256"), {"SHA256"}) \o Code(N("SHA384"), {"SHA384"})
+     \o <<<<N("SSLv3"), [min |-> {768}]>>, <<N("TLSv1"), [min |-> {769}]>>, <<N("TLSv1.0"), [min |-> {769}]>>, <<N("TLSv1.2"), [min |-> {771}]>>, <<N("MEDIUM"), [strength |-> {"MEDIUM"}]>>, <<N("HIGH"), [strength |-> {"HIGH"}]>>,
+          <<N("FIPS"), [isFips |-> {TRUE}]>>>>
+NodeSuiteDefault == N("ALL:!COMPLEMENTOFDEFAULT:!eNULL")
+NodeSslCommand == NodeSslTls(N("0A000118"), N("invalid command"))
+NodeSslNoSuite == NodeSslTls(N("0A0000B9"), N("no cipher match"))
+NodeGroups ==
+  LET Row(name, id, bits, first, last) == [name |-> name, id |-> id, bits |-> bits, first |-> first, last |-> last] IN
+  <<Row(N("X25519MLKEM768"), 4588, 192, 772, 0), Row(N("x25519"), 29, 128, 769, 0), Row(N("x448"), 30, 224, 769, 0), Row(N("secp256r1"), 23, 128, 769, 0), Row(N("P-256"), 23, 128, 769, 0),
+    Row(N("secp384r1"), 24, 192, 769, 0), Row(N("P-384"), 24, 192, 769, 0), Row(N("secp521r1"), 25, 256, 769, 0), Row(N("P-521"), 25, 256, 769, 0), Row(N("ffdhe2048"), 256, 112, 772, 0), Row(N("ffdhe3072"), 257, 128, 772, 0),
+    Row(N("MLKEM512"), 512, 128, 772, 0), Row(N("MLKEM768"), 513, 192, 772, 0), Row(N("MLKEM1024"), 514, 256, 772, 0), Row(N("brainpoolP256r1"), 26, 128, 769, 771), Row(N("brainpoolP384r1"), 27, 192, 769, 771),
+    Row(N("brainpoolP512r1"), 28, 256, 769, 771), Row(N("brainpoolP256r1tls13"), 31, 128, 772, 0), Row(N("brainpoolP384r1tls13"), 32, 192, 772, 0), Row(N("brainpoolP512r1tls13"), 33, 256, 772, 0),
+    Row(N("SecP256r1MLKEM768"), 4587, 192, 772, 0), Row(N("SecP384r1MLKEM1024"), 4589, 256, 772, 0), Row(N("ffdhe4096"), 258, 128, 772, 0), Row(N("ffdhe6144"), 259, 128, 772, 0), Row(N("ffdhe8192"), 260, 192, 772, 0),
+    Row(N("sect163k1"), 1, 80, 769, 771), Row(N("sect163r1"), 2, 80, 769, 771), Row(N("sect163r2"), 3, 80, 769, 771), Row(N("sect193r1"), 4, 80, 769, 771), Row(N("sect193r2"), 5, 80, 769, 771), Row(N("sect233k1"), 6, 112, 769, 771),
+    Row(N("sect233r1"), 7, 112, 769, 771), Row(N("sect239k1"), 8, 112, 769, 771), Row(N("sect283k1"), 9, 128, 769, 771), Row(N("sect283r1"), 10, 128, 769, 771), Row(N("sect409k1"), 11, 192, 769, 771),
+    Row(N("sect409r1"), 12, 192, 769, 771), Row(N("sect571k1"), 13, 256, 769, 771), Row(N("sect571r1"), 14, 256, 769, 771), Row(N("secp160k1"), 15, 80, 769, 771), Row(N("secp160r1"), 16, 80, 769, 771),
+    Row(N("secp160r2"), 17, 80, 769, 771), Row(N("secp192k1"), 18, 80, 769, 771), Row(N("secp192r1"), 19, 80, 769, 771), Row(N("P-192"), 19, 80, 769, 771), Row(N("secp224k1"), 20, 112, 769, 771),
+    Row(N("secp224r1"), 21, 112, 769, 771), Row(N("P-224"), 21, 112, 769, 771), Row(N("secp256k1"), 22, 128, 769, 771)>>
+NodeGroupDefault == N("?*X25519MLKEM768 / ?*X25519:?secp256r1 / ?X448:?secp384r1:?secp521r1 / ?ffdhe2048:?ffdhe3072")
+NodeSchemes ==
+  LET Row(name, other, id, hash, key, padding, curve, isOld) == [name |-> name, other |-> other, id |-> id, hash |-> hash, key |-> key, padding |-> padding, curve |-> curve, isOld |-> isOld] IN
+  <<Row(N("ecdsa_secp256r1_sha256"), N("ECDSA+SHA256"), 1027, "SHA-256", "EC", 0, N("prime256v1"), FALSE), Row(N("ecdsa_secp384r1_sha384"), N("ECDSA+SHA384"), 1283, "SHA-384", "EC", 0, N("secp384r1"), FALSE),
+    Row(N("ecdsa_secp521r1_sha512"), N("ECDSA+SHA512"), 1539, "SHA-512", "EC", 0, N("secp521r1"), FALSE), Row(N("ed25519"), <<>>, 2055, "", "Ed25519", 0, <<>>, FALSE), Row(N("ed448"), <<>>, 2056, "", "Ed448", 0, <<>>, FALSE),
+    Row(N("ecdsa_sha224"), N("ECDSA+SHA224"), 771, "SHA-224", "EC", 0, <<>>, TRUE), Row(N("ecdsa_sha1"), N("ECDSA+SHA1"), 515, "SHA-1", "EC", 0, <<>>, TRUE),
+    Row(N("ecdsa_brainpoolP256r1tls13_sha256"), N("ecdsa_brainpoolP256r1_sha256"), 2074, "SHA-256", "EC", 0, N("brainpoolP256r1"), FALSE),
+    Row(N("ecdsa_brainpoolP384r1tls13_sha384"), N("ecdsa_brainpoolP384r1_sha384"), 2075, "SHA-384", "EC", 0, N("brainpoolP384r1"), FALSE),
+    Row(N("ecdsa_brainpoolP512r1tls13_sha512"), N("ecdsa_brainpoolP512r1_sha512"), 2076, "SHA-512", "EC", 0, N("brainpoolP512r1"), FALSE),
+    Row(N("rsa_pss_rsae_sha256"), N("PSS+SHA256"), 2052, "SHA-256", "RSA", 6, <<>>, FALSE), Row(N("rsa_pss_rsae_sha384"), N("PSS+SHA384"), 2053, "SHA-384", "RSA", 6, <<>>, FALSE),
+    Row(N("rsa_pss_rsae_sha512"), N("PSS+SHA512"), 2054, "SHA-512", "RSA", 6, <<>>, FALSE), Row(N("rsa_pss_pss_sha256"), <<>>, 2057, "SHA-256", "RSA-PSS", 6, <<>>, FALSE),
+    Row(N("rsa_pss_pss_sha384"), <<>>, 2058, "SHA-384", "RSA-PSS", 6, <<>>, FALSE), Row(N("rsa_pss_pss_sha512"), <<>>, 2059, "SHA-512", "RSA-PSS", 6, <<>>, FALSE),
+    Row(N("rsa_pkcs1_sha256"), N("RSA+SHA256"), 1025, "SHA-256", "RSA", 1, <<>>, FALSE), Row(N("rsa_pkcs1_sha384"), N("RSA+SHA384"), 1281, "SHA-384", "RSA", 1, <<>>, FALSE),
+    Row(N("rsa_pkcs1_sha512"), N("RSA+SHA512"), 1537, "SHA-512", "RSA", 1, <<>>, FALSE), Row(N("rsa_pkcs1_sha224"), N("RSA+SHA224"), 769, "SHA-224", "RSA", 1, <<>>, TRUE), Row(N("rsa_pkcs1_sha1"), N("RSA+SHA1"), 513, "SHA-1", "RSA", 1, <<>>, TRUE),
+    Row(N("dsa_sha256"), N("DSA+SHA256"), 1026, "SHA-256", "DSA", 0, <<>>, TRUE), Row(N("dsa_sha384"), N("DSA+SHA384"), 1282, "SHA-384", "DSA", 0, <<>>, TRUE), Row(N("dsa_sha512"), N("DSA+SHA512"), 1538, "SHA-512", "DSA", 0, <<>>, TRUE),
+    Row(N("dsa_sha224"), N("DSA+SHA224"), 770, "SHA-224", "DSA", 0, <<>>, TRUE), Row(N("dsa_sha1"), N("DSA+SHA1"), 514, "SHA-1", "DSA", 0, <<>>, TRUE),
+    Row(N("mldsa44"), <<>>, 2308, "", "ML-DSA-44", 0, <<>>, FALSE), Row(N("mldsa65"), <<>>, 2309, "", "ML-DSA-65", 0, <<>>, FALSE), Row(N("mldsa87"), <<>>, 2310, "", "ML-DSA-87", 0, <<>>, FALSE)>>
+NodeSchemeDefault == <<2309, 2310, 2308, 1027, 1283, 1539, 2055, 2056, 2074, 2075, 2076, 2057, 2058, 2059, 2052, 2053, 2054, 1025, 1281, 1537, 771, 515, 769, 513, 770, 514, 1026, 1282, 1538>>
+NodeTlsKinds == {"RSA", "RSA-PSS", "DSA", "EC", "Ed25519", "Ed448", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"}
+NodePairNone == [certificate |-> Absent, key |-> Absent, chain |-> <<>>]
+NodeTrustNone == [hasRoots |-> FALSE, certificates |-> <<>>, lists |-> <<>>, isPartial |-> FALSE]
+NodeModernDefault == LET Of(name) == SelectSeq(NodeModernSuites, LAMBDA i : NodeSuites[i].std = name)[1] IN <<Of(N("TLS_AES_256_GCM_SHA384")), Of(N("TLS_CHACHA20_POLY1305_SHA256")), Of(N("TLS_AES_128_GCM_SHA256"))>>
+NodeSecurityLevel == 2
+NodeReadPemItems(octets, labels, tags, Reads(_)) ==
+  LET blocks == SelectSeq(NodePemFrom(NodePemLines(octets), 1, <<>>), LAMBDA block : block.label \in labels)
+      Step(got, block) ==
+        LET errors == NodeDerErrors(block.octets, tags)
+            read == Reads(block.octets)
+        IN IF got.errors # <<>> THEN got ELSE IF block.octets = Empty THEN [got EXCEPT !.errors = <<NodeSslPemOf(N("04800064"), N("bad base64 decode"))>>]
+           ELSE IF errors # <<>> THEN [got EXCEPT !.errors = <<NodeSslPemOf(N("0488000D"), N("ASN1 lib"))>> \o errors] ELSE IF read = Empty THEN (IF N("X509 CRL") \in labels THEN [got EXCEPT !.errors = <<NodeSslPemOf(N("0488000D"), N("ASN1 lib"))>>] ELSE NodeDamaged) ELSE [got EXCEPT !.items = Append(@, read)]
+      did == WebFold(Step, [items |-> <<>>, errors |-> <<>>], blocks)
+      isOpen == NodePemStarts(octets, labels) > Len(blocks)
+  IN IF did.errors # <<>> THEN did ELSE IF isOpen THEN [did EXCEPT !.errors = <<NodeSslPemOf(N("04800066"), N("bad end line"))>>] ELSE did
+NodeSslNoStart == NodeSslPemOf(N("0480006C"), N("no start line"))
+NodeTlsMethods ==
+  LET Rows(name, min, max) == <<<<name \o N("_method"), min, max, "both">>, <<name \o N("_server_method"), min, max, "server">>, <<name \o N("_client_method"), min, max, "client">>>>
+  IN Rows(N("SSLv23"), Absent, 771) \o Rows(N("TLS"), 0, 772) \o Rows(N("TLSv1"), 769, 769) \o Rows(N("TLSv1_1"), 770, 770) \o Rows(N("TLSv1_2"), 771, 771)
+NodeSslKind == NodeSslTls(N("0A0000F7"), N("unknown certificate type"))
+NodeRootMarks ==
+  {284256, 345163, 355117, 437421, 442455, 664618, 765877, 944774, 949526, 1125424, 1276573, 1406821, 1520035, 1555963, 1586849, 1611525, 1615746, 1749676, 2061221, 2102805, 2211739, 2271488, 2408546, 2474782, 2522979, 2811702,
+   2842397, 3226758, 3238590, 3359785, 3406341, 3518850, 3583294, 3800146, 4063497, 4173742, 4244778, 4330264, 4333412, 4409301, 4609585, 4665987, 4669632, 4688873, 4847515, 5434771, 5443984, 5828352, 5851972, 5989594, 6366189,
+   6501049, 6577638, 6685909, 6706616, 6899886, 6957398, 7032830, 7177780, 7331660, 7415294, 7609064, 7664662, 8099266, 8355001, 8482247, 8608015, 8646885, 8678668, 8866875, 8919275, 8954214, 9012831, 9135645, 9149258, 9530757,
+   9706962, 9802140, 9916557, 9972228, 10148698, 10221204, 10337941, 10428186, 10564819, 10655623, 10808085, 11042039, 11362698, 11628768, 11657201, 11930492, 12408764, 12587241, 12835657, 13003371, 13006964, 13438156, 13799626,
+   14094515, 14115344, 14253624, 14257543, 14339612, 14866392, 14909329, 15152738, 15404375, 15408941, 15485337, 15613085, 15743943, 16185237, 16211800, 16221108, 16271137, 16342246, 16748008}
+TlsReasons ==
+  [APPLICATION_DATA_AFTER_CLOSE_NOTIFY |-> <<N("0A000123"), N("application data after close notify")>>, APP_DATA_IN_HANDSHAKE |-> <<N("0A000064"), N("app data in handshake")>>,
+   ATTEMPT_TO_REUSE_SESSION_IN_DIFFERENT_CONTEXT |-> <<N("0A000110"), N("attempt to reuse session in different context")>>, BAD_CHANGE_CIPHER_SPEC |-> <<N("0A000067"), N("bad change cipher spec")>>,
+   BAD_CIPHER |-> <<N("0A0000BA"), N("bad cipher")>>, BAD_DH_VALUE |-> <<N("0A000066"), N("bad dh value")>>, BAD_DIGEST_LENGTH |-> <<N("0A00006F"), N("bad digest length")>>, BAD_ECPOINT |-> <<N("0A000132"), N("bad ecpoint")>>,
+   BAD_EXTENSION |-> <<N("0A00006E"), N("bad extension")>>, BAD_KEY_SHARE |-> <<N("0A00006C"), N("bad key share")>>, BAD_KEY_UPDATE |-> <<N("0A00007A"), N("bad key update")>>,
+   BAD_LEGACY_VERSION |-> <<N("0A000124"), N("bad legacy version")>>, BAD_LENGTH |-> <<N("0A00010F"), N("bad length")>>, BAD_PACKET |-> <<N("0A0000F0"), N("bad packet")>>,
+   BAD_PROTOCOL_VERSION_NUMBER |-> <<N("0A000074"), N("bad protocol version number")>>, BAD_PSK_IDENTITY |-> <<N("0A000072"), N("bad psk identity")>>, BAD_RECORD_TYPE |-> <<N("0A0001BB"), N("bad record type")>>,
+   BAD_SIGNATURE |-> <<N("0A00007B"), N("bad signature")>>, BINDER_DOES_NOT_VERIFY |-> <<N("0A0000FD"), N("binder does not verify")>>, CALLBACK_FAILED |-> <<N("0A0000EA"), N("callback failed")>>,
+   CCS_RECEIVED_EARLY |-> <<N("0A000085"), N("ccs received early")>>, CERT_CB_ERROR |-> <<N("0A000179"), N("cert cb error")>>, CERT_LENGTH_MISMATCH |-> <<N("0A000087"), N("cert length mismatch")>>,
+   CIPHERSUITE_DIGEST_HAS_CHANGED |-> <<N("0A0000DA"), N("ciphersuite digest has changed")>>, COMPRESSION_DISABLED |-> <<N("0A000157"), N("compression disabled")>>,
+   DATA_BETWEEN_CCS_AND_FINISHED |-> <<N("0A000091"), N("data between ccs and finished")>>, DATA_LENGTH_TOO_LONG |-> <<N("0A000092"), N("data length too long")>>, DECRYPTION_FAILED |-> <<N("0A000093"), N("decryption failed")>>,
+   DECRYPTION_FAILED_OR_BAD_RECORD_MAC |-> <<N("0A000119"), N("decryption failed or bad record mac")>>, DH_KEY_TOO_SMALL |-> <<N("0A00018A"), N("dh key too small")>>,
+   DH_PUBLIC_VALUE_LENGTH_IS_WRONG |-> <<N("0A000094"), N("dh public value length is wrong")>>, DIGEST_CHECK_FAILED |-> <<N("0A000095"), N("digest check failed")>>,
+   ENCRYPTED_LENGTH_TOO_LONG |-> <<N("0A000096"), N("encrypted length too long")>>, ERROR_IN_RECEIVED_CIPHER_LIST |-> <<N("0A000097"), N("error in received cipher list")>>, ERR_R_ASN1_LIB |-> <<N("0A08000D"), N("ASN1 lib")>>,
+   ERR_R_INTERNAL_ERROR |-> <<N("0A0C0103"), N("internal error")>>, EXCESSIVE_MESSAGE_SIZE |-> <<N("0A000098"), N("excessive message size")>>, EXTRA_DATA_IN_MESSAGE |-> <<N("0A000099"), N("extra data in message")>>,
+   GOT_A_FIN_BEFORE_A_CCS |-> <<N("0A00009A"), N("got a fin before a ccs")>>, HTTPS_PROXY_REQUEST |-> <<N("0A00009B"), N("https proxy request")>>, HTTP_REQUEST |-> <<N("0A00009C"), N("http request")>>,
+   INAPPROPRIATE_FALLBACK |-> <<N("0A000175"), N("inappropriate fallback")>>, INCONSISTENT_EXTMS |-> <<N("0A000068"), N("inconsistent extms")>>, INVALID_ALERT |-> <<N("0A0000CD"), N("invalid alert")>>,
+   INVALID_CCS_MESSAGE |-> <<N("0A000104"), N("invalid ccs message")>>, INVALID_COMPRESSION_ALGORITHM |-> <<N("0A000155"), N("invalid compression algorithm")>>, INVALID_CONTEXT |-> <<N("0A00011A"), N("invalid context")>>,
+   INVALID_MAX_EARLY_DATA |-> <<N("0A0000AE"), N("invalid max early data")>>, INVALID_SESSION_ID |-> <<N("0A0003E7"), N("invalid session id")>>, INVALID_STATUS_RESPONSE |-> <<N("0A000148"), N("invalid status response")>>,
+   LEGACY_SIGALG_DISALLOWED_OR_UNSUPPORTED |-> <<N("0A00014D"), N("legacy sigalg disallowed or unsupported")>>, LENGTH_MISMATCH |-> <<N("0A00009F"), N("length mismatch")>>,
+   LENGTH_TOO_SHORT |-> <<N("0A0000A0"), N("length too short")>>, MISSING_RSA_ENCRYPTING_CERT |-> <<N("0A0000A9"), N("missing rsa encrypting cert")>>,
+   MISSING_SIGALGS_EXTENSION |-> <<N("0A000070"), N("missing sigalgs extension")>>, MISSING_SIGNING_CERT |-> <<N("0A0000DD"), N("missing signing cert")>>,
+   MISSING_SUPPORTED_GROUPS_EXTENSION |-> <<N("0A0000D1"), N("missing supported groups extension")>>, MISSING_SUPPORTED_VERSIONS_EXTENSION |-> <<N("0A0001A4"), N("missing supported versions extension")>>,
+   MISSING_TMP_DH_KEY |-> <<N("0A0000AB"), N("missing tmp dh key")>>, MISSING_TMP_ECDH_KEY |-> <<N("0A000137"), N("missing tmp ecdh key")>>,
+   MIXED_HANDSHAKE_AND_NON_HANDSHAKE_DATA |-> <<N("0A000125"), N("mixed handshake and non handshake data")>>, NOT_ON_RECORD_BOUNDARY |-> <<N("0A0000B6"), N("not on record boundary")>>,
+   NO_APPLICATION_PROTOCOL |-> <<N("0A0000EB"), N("no application protocol")>>, NO_CHANGE_FOLLOWING_HRR |-> <<N("0A0000D6"), N("no change following hrr")>>, NO_CIPHERS_AVAILABLE |-> <<N("0A0000B5"), N("no ciphers available")>>,
+   NO_CIPHERS_SPECIFIED |-> <<N("0A0000B7"), N("no ciphers specified")>>, NO_COMPRESSION_SPECIFIED |-> <<N("0A0000BB"), N("no compression specified")>>, NO_PROTOCOLS_AVAILABLE |-> <<N("0A0000BF"), N("no protocols available")>>,
+   NO_RENEGOTIATION |-> <<N("0A000153"), N("no renegotiation")>>, NO_SHARED_CIPHER |-> <<N("0A0000C1"), N("no shared cipher")>>, NO_SHARED_SIGNATURE_ALGORITHMS |-> <<N("0A000178"), N("no shared signature algorithms")>>,
+   NO_SUITABLE_GROUPS |-> <<N("0A000127"), N("no suitable groups")>>, NO_SUITABLE_KEY_SHARE |-> <<N("0A000065"), N("no suitable key share")>>,
+   NO_SUITABLE_SIGNATURE_ALGORITHM |-> <<N("0A000076"), N("no suitable signature algorithm")>>, OLD_SESSION_CIPHER_NOT_RETURNED |-> <<N("0A0000C5"), N("old session cipher not returned")>>,
+   PEER_DID_NOT_RETURN_A_CERTIFICATE |-> <<N("0A0000C7"), N("peer did not return a certificate")>>, POST_HANDSHAKE_AUTH_ENCODING_ERR |-> <<N("0A000116"), N("post handshake auth encoding err")>>,
+   PROTOCOL_IS_SHUTDOWN |-> <<N("0A0000CF"), N("protocol is shutdown")>>, PSK_IDENTITY_NOT_FOUND |-> <<N("0A0000DF"), N("psk identity not found")>>, PSK_NO_CLIENT_CB |-> <<N("0A0000E0"), N("psk no client cb")>>,
+   PSK_NO_SERVER_CB |-> <<N("0A0000E1"), N("psk no server cb")>>, RECORD_LAYER_FAILURE |-> <<N("0A000139"), N("record layer failure")>>, RECORD_TOO_SMALL |-> <<N("0A00012A"), N("record too small")>>,
+   RENEGOTIATION_ENCODING_ERR |-> <<N("0A000150"), N("renegotiation encoding err")>>, RENEGOTIATION_MISMATCH |-> <<N("0A000151"), N("renegotiation mismatch")>>,
+   REQUIRED_CIPHER_MISSING |-> <<N("0A0000D7"), N("required cipher missing")>>, REQUIRED_COMPRESSION_ALGORITHM_MISSING |-> <<N("0A000156"), N("required compression algorithm missing")>>,
+   SCSV_RECEIVED_WHEN_RENEGOTIATING |-> <<N("0A000159"), N("scsv received when renegotiating")>>, SESSION_ID_CONTEXT_UNINITIALIZED |-> <<N("0A000115"), N("session id context uninitialized")>>,
+   SIGNATURE_ALGORITHMS_ERROR |-> <<N("0A000168"), N("signature algorithms error")>>, SIGNATURE_FOR_NON_SIGNING_CERTIFICATE |-> <<N("0A0000DC"), N("signature for non signing certificate")>>,
+   SSL3_SESSION_ID_TOO_LONG |-> <<N("0A00012C"), N("ssl3 session id too long")>>, SSL_SESSION_VERSION_MISMATCH |-> <<N("0A0000D2"), N("ssl session version mismatch")>>,
+   TLS_INVALID_ECPOINTFORMAT_LIST |-> <<N("0A00009D"), N("tls invalid ecpointformat list")>>, TOO_MANY_WARN_ALERTS |-> <<N("0A000199"), N("too many warn alerts")>>,
+   UNABLE_TO_FIND_PUBLIC_KEY_PARAMETERS |-> <<N("0A0000EF"), N("unable to find public key parameters")>>, UNEXPECTED_CCS_MESSAGE |-> <<N("0A000106"), N("unexpected ccs message")>>,
+   UNEXPECTED_MESSAGE |-> <<N("0A0000F4"), N("unexpected message")>>, UNEXPECTED_RECORD |-> <<N("0A0000F5"), N("unexpected record")>>, UNKNOWN_ALERT_TYPE |-> <<N("0A0000F6"), N("unknown alert type")>>,
+   UNKNOWN_CERTIFICATE_TYPE |-> <<N("0A0000F7"), N("unknown certificate type")>>, UNKNOWN_CIPHER_RETURNED |-> <<N("0A0000F8"), N("unknown cipher returned")>>,
+   UNSAFE_LEGACY_RENEGOTIATION_DISABLED |-> <<N("0A000152"), N("unsafe legacy renegotiation disabled")>>, UNSOLICITED_EXTENSION |-> <<N("0A0000D9"), N("unsolicited extension")>>,
+   UNSUPPORTED_ELLIPTIC_CURVE |-> <<N("0A00013B"), N("unsupported elliptic curve")>>, UNSUPPORTED_PROTOCOL |-> <<N("0A000102"), N("unsupported protocol")>>,
+   UNSUPPORTED_STATUS_TYPE |-> <<N("0A000149"), N("unsupported status type")>>, VERSION_TOO_LOW |-> <<N("0A00018C"), N("version too low")>>, WRONG_CERTIFICATE_TYPE |-> <<N("0A00017F"), N("wrong certificate type")>>,
+   WRONG_CIPHER_RETURNED |-> <<N("0A000105"), N("wrong cipher returned")>>, WRONG_CURVE |-> <<N("0A00017A"), N("wrong curve")>>, WRONG_SIGNATURE_TYPE |-> <<N("0A000172"), N("wrong signature type")>>,
+   WRONG_SSL_VERSION |-> <<N("0A00010A"), N("wrong ssl version")>>, WRONG_VERSION_NUMBER |-> <<N("0A00010B"), N("wrong version number")>>]
+TlsAlertRows ==
+  <<<<10, N("0A0003F2"), N("ssl/tls alert unexpected message")>>, <<20, N("0A0003FC"), N("ssl/tls alert bad record mac")>>, <<21, N("0A0003FD"), N("tlsv1 alert decryption failed")>>,
+    <<22, N("0A0003FE"), N("tlsv1 alert record overflow")>>, <<30, N("0A000406"), N("ssl/tls alert decompression failure")>>, <<40, N("0A000410"), N("ssl/tls alert handshake failure")>>,
+    <<41, N("0A000411"), N("ssl/tls alert no certificate")>>, <<42, N("0A000412"), N("ssl/tls alert bad certificate")>>, <<43, N("0A000413"), N("ssl/tls alert unsupported certificate")>>,
+    <<44, N("0A000414"), N("ssl/tls alert certificate revoked")>>, <<45, N("0A000415"), N("ssl/tls alert certificate expired")>>, <<46, N("0A000416"), N("ssl/tls alert certificate unknown")>>,
+    <<47, N("0A000417"), N("ssl/tls alert illegal parameter")>>, <<48, N("0A000418"), N("tlsv1 alert unknown ca")>>, <<49, N("0A000419"), N("tlsv1 alert access denied")>>, <<50, N("0A00041A"), N("tlsv1 alert decode error")>>,
+    <<51, N("0A00041B"), N("tlsv1 alert decrypt error")>>, <<60, N("0A000424"), N("tlsv1 alert export restriction")>>, <<70, N("0A00042E"), N("tlsv1 alert protocol version")>>,
+    <<71, N("0A00042F"), N("tlsv1 alert insufficient security")>>, <<80, N("0A000438"), N("tlsv1 alert internal error")>>, <<86, N("0A00043E"), N("tlsv1 alert inappropriate fallback")>>,
+    <<90, N("0A000442"), N("tlsv1 alert user cancelled")>>, <<100, N("0A00044C"), N("tlsv1 alert no renegotiation")>>, <<109, N("0A000455"), N("tlsv13 alert missing extension")>>,
+    <<110, N("0A000456"), N("tlsv1 unsupported extension")>>, <<111, N("0A000457"), N("tlsv1 certificate unobtainable")>>, <<112, N("0A000458"), N("tlsv1 unrecognized name")>>,
+    <<113, N("0A000459"), N("tlsv1 bad certificate status response")>>, <<114, N("0A00045A"), N("tlsv1 bad certificate hash value")>>, <<115, N("0A00045B"), N("tlsv1 alert unknown psk identity")>>,
+    <<116, N("0A00045C"), N("tlsv13 alert certificate required")>>, <<120, N("0A000460"), N("tlsv1 alert no application protocol")>>>>
+TlsOlderOnly == {65281, 12, 11, 35, 13172, 22, 23, 65000}
+TlsModernOnly == {49, 45, 51, 44, 27, 42, 47, 41}
+TlsField2048 == TlsFieldPrime(2048, 560316)
+TlsField3072 == TlsFieldPrime(3072, 2625351)
+TlsField4096 == TlsFieldPrime(4096, 5736041)
+TlsField6144 == TlsFieldPrime(6144, 15705020)
+TlsField8192 == TlsFieldPrime(8192, 10965728)
+TlsOldRsa == [name |-> <<>>, other |-> <<>>, id |-> 0, hash |-> "MD5-SHA1", key |-> "RSA", padding |-> 1, curve |-> <<>>, isOld |-> TRUE]
+TlsNoSession == [version |-> 0, suite |-> 0, id |-> <<>>, master |-> <<>>, context |-> <<>>, chain |-> <<>>, verify |-> 0, start |-> 0, timeout |-> 7200, name |-> <<>>, hint |-> <<>>, identity |-> <<>>, ticket |-> <<>>,
+                 lifetime |-> 0, age |-> 0, ages |-> <<>>, protocol |-> <<>>, isExtended |-> FALSE, group |-> 0, isLasting |-> TRUE, isExternal |-> FALSE, isKept |-> FALSE]
+TlsRequestLines == <<N("GET "), N("POST "), N("HEAD "), N("PATCH"), N("OPTIO"), N("DELET"), N("TRACE"), N("PUT ")>>
+TlsClientHandshakeLabel == N("CLIENT_HANDSHAKE_TRAFFIC_SECRET")
+TlsServerHandshakeLabel == N("SERVER_HANDSHAKE_TRAFFIC_SECRET")
+TlsRetryRandom == DigestOf("SHA-256", N("HelloRetryRequest"))
+TlsClientExtensionTypes == <<65281, 0, 11, 10, 35, 5, 16, 22, 23, 13, 43, 45, 51, 44, 27>>
+TlsExtensionOrder == <<65281, 0, 1, 12, 11, 10, 35, 5, 13172, 16, 14, 22, 18, 23, 50, 49, 20, 19, 13, 43, 45, 51, 44, 65000, 27, 42, 47, 21, 41>>
+TlsHelloFault == LET Of(alert, reason, function, place) == <<function, place>> IN Of(80, "CALLBACK_FAILED", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1747"))
+TlsVersionFault == LET Of(alert, reason, function, place) == <<function, place>> IN Of(70, "UNSUPPORTED_PROTOCOL", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1812"))
+TlsChainLimit == 101
+TlsOidMaker == DigestHexOctets(N("6086480186f8420101"))
+TlsKnownExtensions ==
+  {<<85, 29, last>> : last \in {15, 17, 19, 30, 31, 32, 33, 36, 37, 54}} \cup {DigestHexOctets(N("2b06010505070107")), DigestHexOctets(N("2b06010505070108")), DigestHexOctets(N("2b0601050507300105")), NodeOidProxy, TlsOidMaker}
+TlsReasonBits == 32895
+TlsBlockedKeys == {DigestHexOctets(digits) : digits \in {N("49dd353dc2b919a3770645117d0e60c16115e7d1bc259eefe734b00ea434fe5f"), N("5c0660a2b164910d8ff589c18e14552e9e0ec237dcefe2cb736d41a4811f81a0"), N("63ecefee431d49523bc1136c4e72d0206a477086caf606cd5cf025686c109cf8"), N("92c063d67e8f14db71d288e11266ffdaf69cbf115f7bab14f3bc2f68d25e0e30"), N("ebed6475c2c2d80fcb199f3fe8dd6e6b3ce60b77eb15d4e42c3dec0c6f5b5105"), N("ec4ffa1ad0ac88081314b7aaffef6a91f97cd57291bb5ba686c5415f5eb4f6b6"), N("43bffa19d6ef651451f6841e019931e96f6f2eaeff28ab4b6f1ce4576de2717b"), N("e0254c7fcdc265e2f0f8a428dabb75ab4ae039b4872d62f5ee57f0877d5a8a41"), N("41c2d1c42468466a54248369f6659a9552c5a416f8d5fcd8dd55a875d720aac2")}}
+NodeTlsStart ==
+  [hasSessions |-> FALSE, isAwaiting |-> FALSE, isLimited |-> FALSE, helloTold |-> FALSE, helloAnswered |-> FALSE, isWriting |-> FALSE, isStarted |-> FALSE, isShut |-> FALSE, certificate |-> "none", isEnded |-> FALSE,
+   isScheduled |-> FALSE, isOpen |-> FALSE, isDue |-> FALSE, hasAlpn |-> FALSE, isPinned |-> FALSE, named |-> <<>>, depth |-> 0, calls |-> 0, next |-> Absent, answer |-> Absent, pending |-> <<>>, size |-> 0,
+   writing |-> Absent, empty |-> Absent, shutting |-> Absent]
+NodeTlsVerifyRows ==
+  <<<<1, N("unspecified certificate verification error"), N("UNSPECIFIED")>>, <<2, N("unable to get issuer certificate"), N("UNABLE_TO_GET_ISSUER_CERT")>>, <<3, N("unable to get certificate CRL"), N("UNABLE_TO_GET_CRL")>>,
+    <<4, N("unable to decrypt certificate's signature"), N("UNABLE_TO_DECRYPT_CERT_SIGNATURE")>>, <<5, N("unable to decrypt CRL's signature"), N("UNABLE_TO_DECRYPT_CRL_SIGNATURE")>>,
+    <<6, N("unable to decode issuer public key"), N("UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY")>>, <<7, N("certificate signature failure"), N("CERT_SIGNATURE_FAILURE")>>, <<8, N("CRL signature failure"), N("CRL_SIGNATURE_FAILURE")>>,
+    <<9, N("certificate is not yet valid"), N("CERT_NOT_YET_VALID")>>, <<10, N("certificate has expired"), N("CERT_HAS_EXPIRED")>>, <<11, N("CRL is not yet valid"), N("CRL_NOT_YET_VALID")>>,
+    <<12, N("CRL has expired"), N("CRL_HAS_EXPIRED")>>, <<13, N("format error in certificate's notBefore field"), N("ERROR_IN_CERT_NOT_BEFORE_FIELD")>>,
+    <<14, N("format error in certificate's notAfter field"), N("ERROR_IN_CERT_NOT_AFTER_FIELD")>>, <<15, N("format error in CRL's lastUpdate field"), N("ERROR_IN_CRL_LAST_UPDATE_FIELD")>>,
+    <<16, N("format error in CRL's nextUpdate field"), N("ERROR_IN_CRL_NEXT_UPDATE_FIELD")>>, <<17, N("out of memory"), N("OUT_OF_MEM")>>, <<18, N("self-signed certificate"), N("DEPTH_ZERO_SELF_SIGNED_CERT")>>,
+    <<19, N("self-signed certificate in certificate chain"), N("SELF_SIGNED_CERT_IN_CHAIN")>>, <<20, N("unable to get local issuer certificate"), N("UNABLE_TO_GET_ISSUER_CERT_LOCALLY")>>,
+    <<21, N("unable to verify the first certificate"), N("UNABLE_TO_VERIFY_LEAF_SIGNATURE")>>, <<22, N("certificate chain too long"), N("CERT_CHAIN_TOO_LONG")>>, <<23, N("certificate revoked"), N("CERT_REVOKED")>>,
+    <<24, N("issuer certificate doesn't have a public key"), N("UNSPECIFIED")>>, <<25, N("path length constraint exceeded"), N("PATH_LENGTH_EXCEEDED")>>, <<26, N("unsuitable certificate purpose"), N("INVALID_PURPOSE")>>,
+    <<27, N("certificate not trusted"), N("CERT_UNTRUSTED")>>, <<28, N("certificate rejected"), N("CERT_REJECTED")>>, <<29, N("subject issuer mismatch"), N("UNSPECIFIED")>>,
+    <<30, N("authority and subject key identifier mismatch"), N("UNSPECIFIED")>>, <<31, N("authority and issuer serial number mismatch"), N("UNSPECIFIED")>>,
+    <<32, N("key usage does not include certificate signing"), N("UNSPECIFIED")>>, <<33, N("unable to get CRL issuer certificate"), N("UNSPECIFIED")>>, <<34, N("unhandled critical extension"), N("UNSPECIFIED")>>,
+    <<35, N("key usage does not include CRL signing"), N("UNSPECIFIED")>>, <<36, N("unhandled critical CRL extension"), N("UNSPECIFIED")>>, <<37, N("invalid non-CA certificate (has CA markings)"), N("UNSPECIFIED")>>,
+    <<38, N("proxy path length constraint exceeded"), N("UNSPECIFIED")>>, <<39, N("key usage does not include digital signature"), N("UNSPECIFIED")>>,
+    <<40, N("proxy certificates not allowed, please set the appropriate flag"), N("UNSPECIFIED")>>, <<41, N("invalid or inconsistent certificate extension"), N("UNSPECIFIED")>>,
+    <<42, N("invalid or inconsistent certificate policy extension"), N("UNSPECIFIED")>>, <<43, N("no explicit policy"), N("UNSPECIFIED")>>, <<44, N("different CRL scope"), N("UNSPECIFIED")>>,
+    <<45, N("unsupported extension feature"), N("UNSPECIFIED")>>, <<46, N("RFC 3779 resource not subset of parent's resources"), N("UNSPECIFIED")>>, <<47, N("permitted subtree violation"), N("UNSPECIFIED")>>,
+    <<48, N("excluded subtree violation"), N("UNSPECIFIED")>>, <<49, N("name constraints minimum and maximum not supported"), N("UNSPECIFIED")>>, <<50, N("application verification failure"), N("UNSPECIFIED")>>,
+    <<51, N("unsupported name constraint type"), N("UNSPECIFIED")>>, <<52, N("unsupported or invalid name constraint syntax"), N("UNSPECIFIED")>>, <<53, N("unsupported or invalid name syntax"), N("UNSPECIFIED")>>,
+    <<54, N("CRL path validation error"), N("UNSPECIFIED")>>, <<55, N("path loop"), N("UNSPECIFIED")>>, <<56, N("Suite B: certificate version invalid"), N("UNSPECIFIED")>>,
+    <<57, N("Suite B: invalid public key algorithm"), N("UNSPECIFIED")>>, <<58, N("Suite B: invalid ECC curve"), N("UNSPECIFIED")>>, <<59, N("Suite B: invalid signature algorithm"), N("UNSPECIFIED")>>,
+    <<60, N("Suite B: curve not allowed for this LOS"), N("UNSPECIFIED")>>, <<61, N("Suite B: cannot sign P-384 with P-256"), N("UNSPECIFIED")>>, <<62, N("hostname mismatch"), N("HOSTNAME_MISMATCH")>>,
+    <<63, N("email address mismatch"), N("UNSPECIFIED")>>, <<64, N("IP address mismatch"), N("UNSPECIFIED")>>, <<65, N("no matching DANE TLSA records"), N("UNSPECIFIED")>>,
+    <<66, N("EE certificate key too weak"), N("UNSPECIFIED")>>, <<67, N("CA certificate key too weak"), N("UNSPECIFIED")>>, <<68, N("CA signature digest algorithm too weak"), N("UNSPECIFIED")>>,
+    <<69, N("invalid certificate verification context"), N("UNSPECIFIED")>>, <<70, N("issuer certificate lookup error"), N("UNSPECIFIED")>>,
+    <<71, N("Certificate Transparency required, but no valid SCTs found"), N("UNSPECIFIED")>>, <<72, N("proxy subject name violation"), N("UNSPECIFIED")>>, <<73, N("OCSP verification needed"), N("UNSPECIFIED")>>,
+    <<74, N("OCSP verification failed"), N("UNSPECIFIED")>>, <<75, N("OCSP unknown cert"), N("UNSPECIFIED")>>, <<76, N("Cannot find certificate signature algorithm"), N("UNSPECIFIED")>>,
+    <<77, N("subject signature algorithm and issuer public key algorithm mismatch"), N("UNSPECIFIED")>>, <<78, N("cert info signature and signature algorithm mismatch"), N("UNSPECIFIED")>>,
+    <<79, N("invalid CA certificate"), N("INVALID_CA")>>, <<80, N("Path length invalid for non-CA cert"), N("UNSPECIFIED")>>, <<81, N("Path length given without key usage keyCertSign"), N("UNSPECIFIED")>>,
+    <<82, N("Key usage keyCertSign invalid for non-CA cert"), N("UNSPECIFIED")>>, <<83, N("Issuer name empty"), N("UNSPECIFIED")>>, <<84, N("Subject name empty"), N("UNSPECIFIED")>>,
+    <<85, N("Missing Authority Key Identifier"), N("UNSPECIFIED")>>, <<86, N("Missing Subject Key Identifier"), N("UNSPECIFIED")>>, <<87, N("Empty Subject Alternative Name extension"), N("UNSPECIFIED")>>,
+    <<89, N("Basic Constraints of CA cert not marked critical"), N("UNSPECIFIED")>>, <<88, N("Subject empty and Subject Alt Name extension not critical"), N("UNSPECIFIED")>>,
+    <<90, N("Authority Key Identifier marked critical"), N("UNSPECIFIED")>>, <<91, N("Subject Key Identifier marked critical"), N("UNSPECIFIED")>>, <<92, N("CA cert does not include key usage extension"), N("UNSPECIFIED")>>,
+    <<93, N("Using cert extension requires at least X509v3"), N("UNSPECIFIED")>>, <<94, N("Certificate public key has explicit ECC parameters"), N("UNSPECIFIED")>>,
+    <<95, N("Raw public key untrusted, no trusted keys configured"), N("UNSPECIFIED")>>>>
 
 WebNode_async_context_frameBuiltin(s, f, m, this, a, nt) ==
   CASE m = "getContinuationPreservedEmbedderData" -> Node_async_context_frame_getContinuationPreservedEmbedderData(s, this, a)
@@ -3370,7 +4197,43 @@ WebNode_cryptoBuiltin(s, f, m, this, a, nt) ==
     [] m = "RSACipherJob.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "RSACipherJob.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "RSACipherJob.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "SecureContext" -> Node_crypto_SecureContext_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "SecureContext.init" -> Node_crypto_SecureContext_init(s, this, a)
+    [] m = "SecureContext.setKey" -> Node_crypto_SecureContext_setKey(s, this, a)
+    [] m = "SecureContext.setCert" -> Node_crypto_SecureContext_setCert(s, this, a)
+    [] m = "SecureContext.addCACert" -> Node_crypto_SecureContext_addCACert(s, this, a)
+    [] m = "SecureContext.useOwnCA" -> Node_crypto_SecureContext_useOwnCA(s, this, a)
+    [] m = "SecureContext.setAllowPartialTrustChain" -> Node_crypto_SecureContext_setAllowPartialTrustChain(s, this, a)
+    [] m = "SecureContext.addCRL" -> Node_crypto_SecureContext_addCRL(s, this, a)
+    [] m = "SecureContext.addRootCerts" -> Node_crypto_SecureContext_addRootCerts(s, this, a)
+    [] m = "SecureContext.setCipherSuites" -> Node_crypto_SecureContext_setCipherSuites(s, this, a)
+    [] m = "SecureContext.setCiphers" -> Node_crypto_SecureContext_setCiphers(s, this, a)
+    [] m = "SecureContext.setSigalgs" -> Node_crypto_SecureContext_setSigalgs(s, this, a)
+    [] m = "SecureContext.setECDHCurve" -> Node_crypto_SecureContext_setECDHCurve(s, this, a)
+    [] m = "SecureContext.setDHParam" -> Node_crypto_SecureContext_setDHParam(s, this, a)
+    [] m = "SecureContext.setMaxProto" -> Node_crypto_SecureContext_setMaxProto(s, this, a)
+    [] m = "SecureContext.setMinProto" -> Node_crypto_SecureContext_setMinProto(s, this, a)
+    [] m = "SecureContext.getMaxProto" -> Node_crypto_SecureContext_getMaxProto(s, this, a)
+    [] m = "SecureContext.getMinProto" -> Node_crypto_SecureContext_getMinProto(s, this, a)
+    [] m = "SecureContext.setOptions" -> Node_crypto_SecureContext_setOptions(s, this, a)
+    [] m = "SecureContext.setSessionIdContext" -> Node_crypto_SecureContext_setSessionIdContext(s, this, a)
+    [] m = "SecureContext.setSessionTimeout" -> Node_crypto_SecureContext_setSessionTimeout(s, this, a)
+    [] m = "SecureContext.setCertificateCompression" -> Node_crypto_SecureContext_setCertificateCompression(s, this, a)
+    [] m = "SecureContext.close" -> Node_crypto_SecureContext_close(s, this, a)
+    [] m = "SecureContext.loadPKCS12" -> Node_crypto_SecureContext_loadPKCS12(s, this, a)
+    [] m = "SecureContext.setTicketKeys" -> Node_crypto_SecureContext_setTicketKeys(s, this, a)
+    [] m = "SecureContext.enableTicketKeyCallback" -> Node_crypto_SecureContext_enableTicketKeyCallback(s, this, a)
+    [] m = "SecureContext.getTicketKeys" -> Node_crypto_SecureContext_getTicketKeys(s, this, a)
+    [] m = "SecureContext.getCertificate" -> Node_crypto_SecureContext_getCertificate(s, this, a)
+    [] m = "SecureContext.getIssuer" -> Node_crypto_SecureContext_getIssuer(s, this, a)
+    [] m = "SecureContext._external" -> Node_crypto_SecureContext__external_get(s, this)
+    [] m = "getBundledRootCertificates" -> Node_crypto_getBundledRootCertificates(s, this, a)
+    [] m = "getSystemCACertificates" -> Node_crypto_getSystemCACertificates(s, this, a)
+    [] m = "getExtraCACertificates" -> Node_crypto_getExtraCACertificates(s, this, a)
+    [] m = "resetRootCertStore" -> Node_crypto_resetRootCertStore(s, this, a)
+    [] m = "getUserRootCertificates" -> Node_crypto_getUserRootCertificates(s, this, a)
     [] m = "startLoadingCertificatesOffThread" -> Node_crypto_startLoadingCertificatesOffThread(s, this, a)
+    [] m = "getCertificateCompressionAlgorithms" -> Node_crypto_getCertificateCompressionAlgorithms(s, this, a)
     [] m = "Sign" -> Node_crypto_Sign_new(s, IF nt = Undefined THEN this ELSE nt, a)
     [] m = "Sign.init" -> Node_crypto_Sign_init(s, this, a)
     [] m = "Sign.update" -> Node_crypto_Sign_update(s, this, a)
@@ -3599,9 +4462,9 @@ WebNode_js_streamBuiltin(s, f, m, this, a, nt) ==
     [] m = "JSStream.fd" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_fd_get(s, this) ELSE NodeRefuseReceiver(s)
     [] m = "JSStream.bytesRead" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_bytesRead_get(s, this) ELSE NodeRefuseReceiver(s)
     [] m = "JSStream.bytesWritten" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_bytesWritten_get(s, this) ELSE NodeRefuseReceiver(s)
-    [] m = "JSStream.readStart" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_js_stream_JSStream_readStart(s, this, a) ELSE NodeRefuseReceiver(s)
-    [] m = "JSStream.readStop" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_js_stream_JSStream_readStop(s, this, a) ELSE NodeRefuseReceiver(s)
-    [] m = "JSStream.shutdown" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_js_stream_JSStream_shutdown(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "JSStream.readStart" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_readStart(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "JSStream.readStop" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_readStop(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "JSStream.shutdown" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_shutdown(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "JSStream.useUserBuffer" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_useUserBuffer(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "JSStream.writev" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writev(s, this, a) ELSE NodeRefuseReceiver(s)
     [] m = "JSStream.writeBuffer" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeBuffer(s, this, a) ELSE NodeRefuseReceiver(s)
@@ -3934,7 +4797,73 @@ WebNode_timersBuiltin(s, f, m, this, a, nt) ==
     [] m = "toggleImmediateRef" -> Node_timers_toggleImmediateRef(s, this, a)
     [] OTHER -> NodeStop(N("timers"), m)
 WebNode_tls_wrapBuiltin(s, f, m, this, a, nt) ==
-  CASE OTHER -> NodeStop(N("tls_wrap"), m)
+  CASE m = "wrap" -> Node_tls_wrap_wrap(s, this, a)
+    [] m = "injectOpenSSLErrorForTesting" -> Node_tls_wrap_injectOpenSSLErrorForTesting(s, this, a)
+    [] m = "hasOpenSSLErrorForTesting" -> Node_tls_wrap_hasOpenSSLErrorForTesting(s, this, a)
+    [] m = "TLSWrap" -> Node_tls_wrap_TLSWrap_new(s, IF nt = Undefined THEN this ELSE nt, a)
+    [] m = "TLSWrap.writeQueueSize" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_writeQueueSize_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.certCbDone" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_certCbDone(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.clientHelloDone" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_clientHelloDone(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.destroySSL" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_destroySSL(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.enableCertCb" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_enableCertCb(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.enableALPNCb" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_enableALPNCb(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.enableKeylogCallback" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_enableKeylogCallback(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.enableSessionCallbacks" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_enableSessionCallbacks(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.enableTrace" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_enableTrace(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getServername" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getServername(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.loadSession" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_loadSession(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.newSessionDone" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_newSessionDone(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.receive" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_receive(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.renegotiate" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_renegotiate(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.requestOCSP" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_requestOCSP(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.setALPNProtocols" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_setALPNProtocols(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.setKeyCert" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_setKeyCert(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.setOCSPResponse" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_setOCSPResponse(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.setServername" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_setServername(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.setSession" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_setSession(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.setVerifyMode" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_setVerifyMode(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.start" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_start(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.writesIssuedByPrevListenerDone" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_writesIssuedByPrevListenerDone(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.exportKeyingMaterial" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_exportKeyingMaterial(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.isSessionReused" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_isSessionReused(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getALPNNegotiatedProtocol" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getALPNNegotiatedProtocol(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getCertificate" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getCertificate(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getX509Certificate" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getX509Certificate(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getCipher" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getCipher(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getEphemeralKeyInfo" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getEphemeralKeyInfo(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getFinished" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getFinished(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getPeerCertificate" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getPeerCertificate(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getPeerX509Certificate" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getPeerX509Certificate(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.hasPeerCertificate" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_hasPeerCertificate(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getPeerFinished" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getPeerFinished(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getProtocol" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getProtocol(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getSession" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getSession(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getSharedSigalgs" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getSharedSigalgs(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getTLSTicket" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_getTLSTicket(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.verifyError" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_verifyError(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.setMaxSendFragment" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_setMaxSendFragment(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.enablePskCallback" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_enablePskCallback(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.setPskIdentityHint" -> IF NodeHasSlot(s, this, "asyncId") THEN Node_tls_wrap_TLSWrap_setPskIdentityHint(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.fd" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_fd_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.bytesRead" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_bytesRead_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.bytesWritten" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_bytesWritten_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.readStart" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_readStart(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.readStop" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_readStop(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.shutdown" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_shutdown(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.useUserBuffer" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_useUserBuffer(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.writev" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writev(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.writeBuffer" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeBuffer(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.writeAsciiString" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeAsciiString(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.writeUtf8String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeUtf8String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.writeUcs2String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeUcs2String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.writeLatin1String" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_writeLatin1String(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.onread" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeStream_onread_get(s, this) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.onread=" -> NodeStream_onread_set(s, this, a[1])
+    [] m = "TLSWrap.getAsyncId" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncId(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.asyncReset" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_asyncReset(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getAsyncContextFrameForDebuggingOnly" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getAsyncContextFrameForDebuggingOnly(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] m = "TLSWrap.getProviderType" -> IF NodeHasSlot(s, this, "asyncId") THEN NodeAsync_getProviderType(s, this, a) ELSE NodeRefuseReceiver(s)
+    [] OTHER -> NodeStop(N("tls_wrap"), m)
 WebNode_trace_eventsBuiltin(s, f, m, this, a, nt) ==
   CASE m = "hasAgent" -> Node_trace_events_hasAgent(s, this, a)
     [] m = "getEnabledCategories" -> Node_trace_events_getEnabledCategories(s, this, a)
@@ -4427,6 +5356,14 @@ NodeExposeGc(s) ==
   LET made == NodeFunction(s, <<"WebNodeHost", "gc">>, SV("gc"), 0)
       global == Intrinsic(s, "GlobalObject")
   IN SetO(made.s, global, PutProp(O(made.s, global), SV("gc"), DataDesc(made.v, TRUE, TRUE, FALSE)))
+NodeExposeImmutable(s) ==
+  LET get == CreateBuiltinFunction(s, <<"ArrayBuffer", "immutable">>, 0, N("get immutable"), Empty)
+      transfer == NodeFunction(get.s, <<"ArrayBuffer", "transferToImmutable">>, SV("transferToImmutable"), 0)
+      slice == NodeFunction(transfer.s, <<"ArrayBuffer", "sliceToImmutable">>, SV("sliceToImmutable"), 2)
+      prototype == Intrinsic(s, "ArrayBufferPrototype")
+      Method(v) == DataDesc(v, TRUE, FALSE, TRUE)
+      shown == PutProp(O(slice.s, prototype), SV("immutable"), AccessorDesc(Val(get), Undefined, FALSE, TRUE))
+  IN SetO(slice.s, prototype, PutProp(PutProp(shown, SV("transferToImmutable"), Method(transfer.v)), SV("sliceToImmutable"), Method(slice.v)))
 NodeCollect(s, options) ==
   LET execution == IF IsObject(options) THEN Get(s, options, SV("execution")) ELSE Ok(s, Undefined)
       promise == StreamResolved(execution.s, Undefined)
@@ -4438,9 +5375,12 @@ NodeRunPage(s, url, markup) ==
       booted == NodeBoot(s0)
       ended == IF IsExiting(booted.s) THEN booted.s ELSE NodeSpin(booted.s)
   IN IF IsAbrupt(booted) /\ ~IsExiting(booted.s) THEN booted ELSE Ok(ended, Undefined)
-NodeBoot(s0) ==
-  LET answer == NodeState(s0).answer
-      s1 == NodeProcessObject(IF NodeHasEngineFlag(s0, N("--expose-gc")) THEN NodeExposeGc(s0) ELSE s0)
+NodeBoot(s) ==
+  LET answer == NodeState(s).answer
+      file == NodeEnvGet(s, N("NODE_EXTRA_CA_CERTS"))
+      s0 == IF file = Absent \/ NodeInThread(s) THEN s ELSE SetNode(s, [extraFile |-> file])
+      exposed == IF NodeHasEngineFlag(s0, N("--expose-gc")) THEN NodeExposeGc(s0) ELSE s0
+      s1 == NodeProcessObject(IF NodeHasEngineFlag(s0, N("--js-immutable-arraybuffer")) THEN NodeExposeImmutable(exposed) ELSE exposed)
       objects == NodeBare(s1, <<>>)
       exports == NodeBare(objects.s, <<>>)
       util == NodeBinding(exports.s, SV("util"))
@@ -4610,10 +5550,9 @@ NodeOutstanding(s) ==
       r == NodeCallFrom(s, process, process, NodeState(s).onImmediate, <<>>, PosZero, PosZero, Undefined)
   IN IF IsExiting(r.s) THEN r.s ELSE IF NodeReadInt(r.s, info, 2) # 0 THEN NodeOutstanding(r.s) ELSE r.s
 NodeImmediate(s, task, isReferenced) == SetNode(s, [immediates |-> Append(NodeState(s).immediates, [task |-> task, isReferenced |-> isReferenced])])
-NodeRunImmediates(s) ==
-  LET list == NodeState(s).immediates
-      Step(state, one) == IF IsExiting(state) THEN state ELSE NodeRunTask(state, one.task)
-  IN IF list = <<>> THEN s ELSE NodeScoped(SetNode(s, [immediates |-> <<>>]), LAMBDA t : WebFold(Step, t, list))
+NodeRunImmediates(s) == IF NodeState(s).immediates = <<>> THEN s ELSE NodeScoped(s, NodeDrainImmediates)
+NodeDrainImmediates(s) ==
+  LET list == NodeState(s).immediates IN IF IsExiting(s) \/ list = <<>> THEN s ELSE NodeDrainImmediates(NodeRunTask(SetNode(s, [immediates |-> Tail(list)]), list[1].task))
 NodeClosing(s) ==
   LET list == NodeState(s).closing
       Step(state, v) == IF IsExiting(state) THEN state ELSE NodeClosed(state, v)
@@ -4646,6 +5585,7 @@ NodeRunTask(s, task) ==
     [] task.kind = "pullBlob" -> NodeRunPullBlob(s, task)
     [] task.kind = "cryptoJob" -> NodeRunCryptoJob(s, task)
     [] task.kind = "stream" -> NodeRunStream(s, task.handle)
+    [] task.kind = "tls" -> NodeTlsLater(s, task)
     [] task.kind = "lookup" -> NodeFinishRequest(s, task.request, task.args)
     [] task.kind = "childExit" -> NodeRunChildExit(s, task)
     [] task.kind = "woken" -> NodeRunWoken(s, task)
@@ -4676,7 +5616,14 @@ Node_errors_getErrorSourcePositions(s, this, a) ==
   LET sites == IF "trace" \in DOMAIN O(s, a[1]).slots THEN NodeFramesOf(s, O(s, a[1]).slots.trace) ELSE <<>>
       pos == IF sites = <<>> THEN <<>> ELSE sites[1].pos
   IN IF pos = <<>> THEN Ok(s, Undefined)
-     ELSE NodeRecord(s, <<<<SV("sourceLine"), Undefined>>, <<SV("scriptResourceName"), Str(NodeFileOf(s, pos))>>, <<SV("lineNumber"), IntV(NodeLineOf(s, pos))>>, <<SV("startColumn"), IntV(NodeColumnOf(s, pos) - 1)>>>>)
+     ELSE NodeRecord(s, <<<<SV("sourceLine"), Str(NodeSourceLine(s, pos))>>, <<SV("scriptResourceName"), Str(NodeFileOf(s, pos))>>, <<SV("lineNumber"), IntV(NodeLineOf(s, pos))>>, <<SV("startColumn"), IntV(NodeColumnOf(s, pos) - 1)>>>>)
+NodeSourceLine(s, pos) ==
+  LET known == NodeNameAt(s, pos)
+      found == NodeFind(s, NodeFileOf(s, pos), TRUE)
+      octets == NodeFileBytes(s, found)
+      line == WebSplitOn(octets, 10)[NodeLineOf(s, pos)]
+  IN IF known = Absent THEN NodeStop(N("errors"), "getErrorSourcePositions for the library") ELSE IF known.text # Absent THEN WebSplitOn(known.text, 10)[pos[3]]
+     ELSE IF found.error # "" THEN NodeStop(N("errors"), "getErrorSourcePositions for code without a file") ELSE WebUtf8Decode(IF line # <<>> /\ line[Len(line)] = 13 THEN SubSeq(line, 1, Len(line) - 1) ELSE line)
 NodeKeep(s, name, v) == Ok(SetNode(s, [callbacks |-> (name :> v) @@ NodeState(s).callbacks]), Undefined)
 NodeKept(s, name) == IF name \in DOMAIN NodeState(s).callbacks THEN NodeState(s).callbacks[name] ELSE Absent
 NodeFormatStack(s, error, t) ==
@@ -6844,19 +7791,32 @@ Node_stream_wrap_WriteWrap_new(s, nt, a) == NodeStreamWrap(s, nt, NodeWriteMembe
 Node_tcp_wrap_TCPConnectWrap_new(s, nt, a) == NodeLazyWrap(s, nt)
 Node_pipe_wrap_PipeConnectWrap_new(s, nt, a) == NodeLazyWrap(s, nt)
 NodeStreamState(s, i, n) == NodeWriteInt(s, NodeField(s, "stream_wrap", N("streamBaseState")), i, n)
-NodeIsStreamAlive(s, v) == Slots(s, v).handle # "closed"
-NodeStream_readStart(s, this, a) ==
-  LET slots == Slots(s, this)
-      s1 == NodeSetActive(SetSlots(s, this, [isReading |-> TRUE]), this)
-  IN IF ~NodeIsStreamAlive(s, this) \/ slots.handle = "closing" THEN Ok(s, NodeErrno("EINVAL")) ELSE IF ~slots.isReadable THEN Ok(s, NodeErrno("ENOTCONN"))
-     ELSE Ok(IF NodeHasNews(s1, this) THEN NodePollStream(s1, this) ELSE s1, IntV(0))
-NodeStream_readStop(s, this, a) == IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE Ok(NodeSetActive(SetSlots(s, this, [isReading |-> FALSE]), this), IntV(0))
+NodeIsStreamAlive(s, v) == IF Slots(s, v).transport = "tls" THEN NodeTlsIsAlive(s, v) ELSE Slots(s, v).handle # "closed"
+NodeStream_readStart(s, this, a) == IF NodeIsStreamAlive(s, this) THEN NodeReadStart(s, this) ELSE Ok(s, NodeErrno("EINVAL"))
+NodeStream_readStop(s, this, a) == IF NodeIsStreamAlive(s, this) THEN NodeReadStop(s, this) ELSE Ok(s, NodeErrno("EINVAL"))
+NodeReadStart(s, v) ==
+  LET slots == Slots(s, v)
+      s1 == NodeSetActive(SetSlots(s, v, [isReading |-> TRUE]), v)
+  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstart"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStart(s, v) [] slots.handle # "open" -> Ok(s, NodeErrno("EINVAL")) [] ~slots.isReadable -> Ok(s, NodeErrno("ENOTCONN"))
+       [] OTHER -> Ok(IF NodeHasNews(s1, v) THEN NodePollStream(s1, v) ELSE s1, IntV(0))
+NodeReadStop(s, v) ==
+  LET slots == Slots(s, v)
+  IN CASE slots.transport = "js" -> NodeAskOwner(s, v, SV("onreadstop"), <<>>) [] slots.transport = "tls" -> NodeTlsReadStop(s, v) [] OTHER -> Ok(NodeSetActive(SetSlots(s, v, [isReading |-> FALSE]), v), IntV(0))
+NodeIsStreamClosing(s, v) ==
+  LET slots == Slots(s, v)
+      told == NodeCall(s, v, SV("isClosing"), <<>>)
+  IN CASE slots.transport = "js" -> [s |-> told.s, v |-> IF IsAbrupt(told) THEN FALSE ELSE Val(told) = True] [] slots.transport = "tls" -> NodeTlsIsClosing(s, v) [] OTHER -> [s |-> s, v |-> slots.handle # "open"]
 NodeHasNews(s, v) == LET socket == NodeSocketAt(s, Slots(s, v).socket) IN IF Slots(s, v).socket = 0 THEN FALSE ELSE socket.inbox # <<>> \/ socket.isEnded \/ socket.isReset
 NodeStream_shutdown(s, this, a) ==
-  LET slots == Slots(s, this)
-      started == SetSlots(NodeStartRequest(s, a[1], N("SHUTDOWNWRAP"), this), this, [shutting |-> a[1], isWritable |-> FALSE])
-  IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE IF ~slots.isWritable \/ slots.isShut \/ slots.shutting # Absent \/ slots.handle # "open" THEN Ok(s, NodeErrno("ENOTCONN"))
-     ELSE Ok(IF slots.writes = <<>> THEN NodeFeed(started, this) ELSE started, IntV(0))
+  LET did == NodeShutDown(NodeNameRequest(s, a[1], N("SHUTDOWNWRAP"), this), this, a[1])
+  IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE Ok(IF did.error = 0 \/ IsExiting(did.s) THEN did.s ELSE NodeEmitDestroy(did.s, Slots(did.s, a[1]).asyncId), IntV(did.error))
+NodeShutDown(s, v, request) ==
+  LET slots == Slots(s, v)
+      told == NodeAskOwner(s, v, SV("onshutdown"), <<request>>)
+      started == SetSlots(NodeRequestCount(s, 1), v, [shutting |-> request, isWritable |-> FALSE])
+  IN CASE slots.transport = "js" -> [s |-> told.s, error |-> NodeInt(Val(told))] [] slots.transport = "tls" -> NodeTlsShutDown(s, v, request)
+       [] ~slots.isWritable \/ slots.isShut \/ slots.shutting # Absent \/ slots.handle # "open" -> [s |-> s, error |-> NodeInt(NodeErrno("ENOTCONN"))]
+       [] OTHER -> [s |-> IF slots.writes = <<>> THEN NodeFeed(started, v) ELSE started, error |-> 0]
 NodeStream_useUserBuffer(s, this, a) == Ok(SetSlots(s, this, [given |-> a[1]]), IntV(0))
 NodeStream_writeBuffer(s, this, a) == NodeWriteWith(s, this, a, NodeBytesIn(s, a[2], 0, NodeLengthOf(s, a[2])))
 NodeStream_writeAsciiString(s, this, a) == NodeWriteWith(s, this, a, NodeBytesOf(a[2].value, NodeLatin1))
@@ -6867,32 +7827,42 @@ NodeStream_writev(s, this, a) ==
   LET list == Val(CreateListFromArrayLike(s, a[2], "all"))
       Bytes(v, encoding) == IF IsString(v) THEN NodeBytesOf(v.value, NodeEncodingOf(encoding, NodeUtf8)) ELSE NodeBytesIn(s, v, 0, NodeLengthOf(s, v))
       parts == IF Arg(a, 3) = True THEN [i \in DOMAIN list |-> Bytes(list[i], Undefined)] ELSE [i \in 1 .. Len(list) \div 2 |-> Bytes(list[2 * i - 1], list[2 * i])]
-  IN IF Slots(s, this).transport = "js" THEN NodeWriteJs(s, this, a[1], parts) ELSE NodeWriteAll(s, this, a[1], ConcatMap(parts, LAMBDA part : part))
+  IN NodeWriteParts(s, this, a[1], parts, 0)
 NodeStream_writeQueueSize_get(s, this) == Ok(s, IntV(NodeQueued(s, this)))
 NodeQueued(s, v) == WebFold(LAMBDA sum, one : sum + Len(one.bytes), 0, Slots(s, v).writes)
 NodeStream_setBlocking(s, this, a) == Ok(s, IntV(0))
 NodeStream_hasPendingRead(s, this, a) == Ok(s, Bool(Slots(s, this).handle = "open" /\ NodeHasNews(s, this)))
-NodeStream_fd_get(s, this) == LET slots == Slots(s, this) IN Ok(s, IF slots.handle = "closed" THEN NodeErrno("EINVAL") ELSE IntV(IF slots.socket = 0 \/ slots.handle # "open" THEN 0 - 1 ELSE NodeSocketFds + slots.socket))
+NodeStream_fd_get(s, this) == LET slots == Slots(s, this) IN IF ~NodeIsStreamAlive(s, this) THEN Ok(s, NodeErrno("EINVAL")) ELSE IF slots.transport = "tls" THEN NodeStream_fd_get(s, slots.wrap.below) ELSE Ok(s, IntV(IF slots.socket = 0 \/ slots.handle # "open" THEN 0 - 1 ELSE NodeSocketFds + slots.socket))
 NodeStream_bytesRead_get(s, this) == Ok(s, IntV(Slots(s, this).bytesRead))
 NodeStream_bytesWritten_get(s, this) == Ok(s, IntV(Slots(s, this).bytesWritten))
 NodeStream_onread_get(s, this) == Ok(s, Slots(s, this).onread)
 NodeStream_onread_set(s, this, v) == Ok(IF IsCallable(s, v) THEN SetSlots(s, this, [onread |-> v]) ELSE s, Undefined)
-NodeWriteAll(s, v, given, bytes) == NodeWriteCarrying(s, v, given, bytes, 0)
 NodeWriteWith(s, v, a, bytes) ==
   LET carry == IF ~Slots(s, v).isIpc \/ ~IsObject(Arg(a, 3)) THEN 0 ELSE Slots(s, a[3]).socket
-      s1 == IF carry # 0 /\ IsObject(a[1]) THEN NodeSet(s, a[1], N("handle"), a[3]) ELSE s
-  IN NodeWriteCarrying(s1, v, a[1], bytes, carry)
-NodeWriteCarrying(s, v, given, bytes, carry) ==
+  IN NodeWriteParts(IF carry # 0 /\ IsObject(a[1]) THEN NodeSet(s, a[1], N("handle"), a[3]) ELSE s, v, a[1], <<bytes>>, carry)
+NodeWriteParts(s, v, given, parts, carry) ==
+  LET did == NodePut(s, v, given, parts, carry)
+      told == NodeStreamState(NodeStreamState(NodeStreamState(did.s, 2, WebFold(LAMBDA sum, part : sum + Len(part), 0, parts)), 3, IF did.isAsync THEN 1 ELSE 0), 4, did.error)
+  IN IF ~NodeIsStreamAlive(s, v) THEN Ok(s, NodeErrno("EINVAL")) ELSE IF IsExiting(did.s) THEN Ok(did.s, IntV(0)) ELSE Ok(told, IF did.error = 0 /\ did.isAsync /\ ~IsObject(given) THEN did.request ELSE IntV(did.error))
+NodePut(s, v, given, parts, carry) ==
   LET slots == Slots(s, v)
-      sent == IF carry = 0 THEN NodeStreamWrite(s, v, bytes) ELSE [s |-> s, error |-> "", isDone |-> FALSE, left |-> bytes]
+      isSocket == slots.transport \notin {"js", "tls"}
+      bytes == ConcatMap(parts, LAMBDA part : part)
+      sent == IF isSocket /\ carry = 0 THEN NodeStreamWrite(s, v, bytes) ELSE [s |-> s, error |-> "", isDone |-> FALSE, left |-> bytes]
       counted == SetSlots(sent.s, v, [bytesWritten |-> slots.bytesWritten + Len(bytes)])
-      Told(state, isAsync, error) == NodeStreamState(NodeStreamState(NodeStreamState(state, 2, Len(bytes)), 3, IF isAsync THEN 1 ELSE 0), 4, IF error = "" THEN 0 ELSE NumToInt(NodeErrno(error).value))
-      made == IF IsObject(given) THEN Ok(counted, given) ELSE NodeStreamWrap(counted, NodeField(s, "stream_wrap", N("WriteWrap")), NodeWriteMembers)
+      made == IF (IF given = Absent THEN FALSE ELSE IsObject(given)) THEN Ok(counted, given) ELSE NodeStreamWrap(counted, NodeField(s, "stream_wrap", N("WriteWrap")), NodeWriteMembers)
       request == Val(made)
-      waiting == SetSlots(NodeStartRequest(made.s, request, N("WRITEWRAP"), v), v, [writes |-> Append(Slots(made.s, v).writes, [request |-> request, bytes |-> sent.left, carry |-> carry])])
-      fed == IF carry = 0 THEN waiting ELSE NodeFeed(waiting, v)
-  IN IF slots.transport = "js" THEN NodeWriteJs(s, v, given, <<bytes>>) ELSE IF slots.handle = "closed" THEN Ok(s, NodeErrno("EINVAL")) ELSE IF sent.error # "" THEN Ok(Told(counted, FALSE, sent.error), NodeErrno(sent.error))
-     ELSE IF sent.isDone THEN Ok(Told(counted, FALSE, ""), IntV(0)) ELSE Ok(Told(fed, TRUE, ""), IF IsObject(given) THEN IntV(0) ELSE request)
+      named == NodeNameRequest(made.s, request, N("WRITEWRAP"), v)
+      waiting == SetSlots(NodeRequestCount(named, 1), v, [writes |-> Append(Slots(named, v).writes, [request |-> request, bytes |-> sent.left, carry |-> carry])])
+      asked == IF slots.transport = "js" THEN NodePutJs(named, v, request, parts) ELSE NodeTlsWrite(named, v, request, bytes)
+  IN IF ~isSocket THEN [s |-> IF asked.error = 0 \/ IsExiting(asked.s) THEN asked.s ELSE NodeEmitDestroy(asked.s, Slots(asked.s, request).asyncId), error |-> asked.error, isAsync |-> asked.error = 0, request |-> request]
+     ELSE IF sent.error # "" \/ sent.isDone THEN [s |-> counted, error |-> IF sent.error = "" THEN 0 ELSE NodeInt(NodeErrno(sent.error)), isAsync |-> FALSE, request |-> Absent]
+     ELSE [s |-> IF carry = 0 THEN waiting ELSE NodeFeed(waiting, v), error |-> 0, isAsync |-> TRUE, request |-> request]
+NodeDoneWrite(s, v, request, status) ==
+  LET listener == Slots(s, v).listener
+      isTaken == IF listener = Absent THEN FALSE ELSE IF NodeHasSlot(s, listener, "wrap") THEN ~Slots(s, listener).wrap.hasOlder ELSE FALSE
+      taken == NodeTlsAfterWrite(s, listener, status)
+  IN IF ~isTaken THEN NodeTellRequest(s, request, <<IntV(status), v, Undefined>>) ELSE IF IsExiting(taken) THEN taken ELSE NodeEmitDestroy(taken, Slots(taken, request).asyncId)
 NodeStreamWrite(s, v, bytes) ==
   LET slots == Slots(s, v) IN
   IF slots.socket = 0 \/ slots.handle # "open" THEN [s |-> s, error |-> "EBADF", isDone |-> FALSE, left |-> bytes]
@@ -6921,7 +7891,7 @@ NodeRunStream(s, v) ==
 NodeReadStream(s, v, count) ==
   LET slots == Slots(s, v)
       socket == NodeSocketAt(s, slots.socket)
-      size == IF slots.given = Absent \/ slots.listener # Absent THEN 65536 ELSE NodeLengthOf(s, slots.given)
+      size == IF slots.listener # Absent THEN (IF NodeHasSlot(s, slots.listener, "wrap") THEN 16384 ELSE 65536) ELSE NodeRoomOf(s, slots.given, 65536)
       carried == socket.carried
       most == IF carried = <<>> THEN size ELSE IF carried[1].end < size THEN carried[1].end ELSE size
       bytes == IF Len(socket.inbox) <= most THEN socket.inbox ELSE SubSeq(socket.inbox, 1, most)
@@ -6952,12 +7922,14 @@ NodeHoldSocket(s, n, v) ==
   IN SetSlots(NodeSetSocket(s, n, [owner |-> v, sharers |-> IF socket.owner = Absent THEN socket.sharers ELSE Append(socket.sharers, socket.owner)]), v, [socket |-> n])
 NodeHolders(s, n) == LET socket == NodeSocketAt(s, n) IN IF socket.owner = Absent THEN <<>> ELSE <<socket.owner>> \o socket.sharers
 NodeTakeCarried(s, v, n) == LET made == NodeHandleFor(s, v, n) IN NodeSet(made.s, v, N("pendingHandle"), made.v)
+NodeIsLostBuffer(s, given) == IF given = Absent THEN FALSE ELSE LET slots == O(s, StreamViewOf(s, given).buffer).slots IN slots.detached \/ slots.immutable
+NodeRoomOf(s, given, most) == IF given = Absent THEN most ELSE IF NodeIsLostBuffer(s, given) THEN most ELSE NodeLengthOf(s, given)
 NodeGiveRead(s, v, bytes) ==
   LET slots == Slots(s, v)
       buffer == StreamBufferOf(s, bytes)
       state == IF slots.given = Absent THEN buffer.s ELSE NodePutBytes(s, slots.given, 0, bytes)
       told == NodeCallWith(NodeStreamState(NodeStreamState(state, 0, Len(bytes)), 1, 0), v, slots.onread, <<IF slots.given = Absent THEN buffer.v ELSE Undefined>>)
-  IN IF slots.listener # Absent THEN NodeListenerRead(s, slots.listener, v, bytes)
+  IN IF slots.listener # Absent THEN NodeListenerRead(s, slots.listener, v, bytes) ELSE IF NodeIsLostBuffer(s, slots.given) THEN NodeTellFault(s, v, "EINVAL")
      ELSE IF slots.given # Absent /\ IsObject(Val(told)) THEN SetSlots(told.s, v, [given |-> Val(told)]) ELSE told.s
 NodeGiveError(s, v, error) == IF Slots(s, v).listener # Absent THEN NodeListenerError(s, Slots(s, v).listener, v, error) ELSE NodeTellFault(s, v, error)
 NodeTellFault(s, v, error) == NodeCallWith(NodeStreamState(NodeStreamState(s, 0, NumToInt(NodeErrno(error).value)), 1, 0), v, Slots(s, v).onread, <<Undefined>>).s
@@ -6970,8 +7942,7 @@ NodeFlush(s, v) ==
       sent == IF first.carry = 0 \/ went.error # "" \/ ~went.isDone \/ socket.other = 0 THEN went
               ELSE [went EXCEPT !.s = NodeSetSocket(@, socket.other, [carried |-> Append(NodeSocketAt(@, socket.other).carried, [end |-> end, n |-> first.carry])])]
       rest == SetSlots(sent.s, v, [writes |-> Tail(slots.writes)])
-      status == IF sent.error = "" THEN IntV(0) ELSE NodeErrno(sent.error)
-      told == NodeFinishRequest(rest, first.request, <<status, v, Undefined>>)
+      told == NodeDoneWrite(NodeRequestCount(rest, 0 - 1), v, first.request, IF sent.error = "" THEN 0 ELSE NodeInt(NodeErrno(sent.error)))
       ended == IF socket.other = 0 THEN s ELSE NodePollReader(NodeSetSocket(s, socket.other, [isEnded |-> TRUE]), socket.other)
       shut == NodeFinishRequest(SetSlots(ended, v, [shutting |-> Absent, isShut |-> TRUE]), slots.shutting, <<IF socket.isReset THEN NodeErrno("ENOTCONN") ELSE IntV(0), v, Undefined>>)
   IN IF IsExiting(s) \/ slots.handle # "open" THEN s
@@ -6986,7 +7957,7 @@ NodeEndConnect(s, v) ==
   IN IF IsExiting(told) THEN told ELSE IF ~isUp THEN canceled ELSE IF Slots(told, v).writes # <<>> \/ Slots(told, v).shutting # Absent THEN NodePollStream(told, v) ELSE told
 NodeCancelWrites(s, v) ==
   LET writes == Slots(s, v).writes
-  IN IF IsExiting(s) \/ writes = <<>> THEN s ELSE NodeCancelWrites(NodeFinishRequest(SetSlots(s, v, [writes |-> Tail(writes)]), writes[1].request, <<NodeErrno("ECANCELED"), v, Undefined>>), v)
+  IN IF IsExiting(s) \/ writes = <<>> THEN s ELSE NodeCancelWrites(NodeDoneWrite(NodeRequestCount(SetSlots(s, v, [writes |-> Tail(writes)]), 0 - 1), v, writes[1].request, NodeInt(NodeErrno("ECANCELED"))), v)
 NodeAccept(s, v) ==
   LET n == Slots(s, v).socket
       socket == NodeSocketAt(s, n)
@@ -7157,28 +8128,17 @@ Node_pipe_wrap_Pipe_fchmod(s, this, a) ==
 \* The js_stream binding (js_stream.cc), a stream whose owner is the program's code.
 Node_js_stream_JSStream_new(s, nt, a) == NodeWrap(s, nt, N("JSSTREAM"), [transport |-> "js", handle |-> "open"] @@ NodeStreamStart)
 NodeAskOwner(s, v, key, args) == LET told == NodeCall(s, v, key, args) IN Ok(told.s, IF IsAbrupt(told) THEN NodeErrno("EPROTO") ELSE IF IsNumber(Val(told)) THEN Val(told) ELSE IntV(0))
-Node_js_stream_JSStream_readStart(s, this, a) == NodeAskOwner(s, this, SV("onreadstart"), <<>>)
-Node_js_stream_JSStream_readStop(s, this, a) == NodeAskOwner(s, this, SV("onreadstop"), <<>>)
-Node_js_stream_JSStream_shutdown(s, this, a) ==
-  LET told == NodeAskOwner(NodeNameRequest(s, a[1], N("SHUTDOWNWRAP"), this), this, SV("onshutdown"), <<a[1]>>)
-  IN IF NodeInt(Val(told)) = 0 THEN told ELSE Ok(NodeEmitDestroy(told.s, Slots(told.s, a[1]).asyncId), Val(told))
-NodeWriteJs(s, v, given, parts) ==
-  LET size == WebFold(LAMBDA sum, part : sum + Len(part), 0, parts)
-      counted == SetSlots(s, v, [bytesWritten |-> Slots(s, v).bytesWritten + size])
-      made == IF IsObject(given) THEN Ok(counted, given) ELSE NodeStreamWrap(counted, NodeField(s, "stream_wrap", N("WriteWrap")), NodeWriteMembers)
-      request == Val(made)
-      Add(got, part) == LET buffer == NodeBuffer(got.s, part) IN [s |-> buffer.s, list |-> Append(got.list, buffer.v)]
-      buffers == WebFold(Add, [s |-> NodeNameRequest(made.s, request, N("WRITEWRAP"), v), list |-> <<>>], parts)
+NodePutJs(s, v, request, parts) ==
+  LET Add(got, part) == LET buffer == NodeBuffer(got.s, part) IN [s |-> buffer.s, list |-> Append(got.list, buffer.v)]
+      buffers == WebFold(Add, [s |-> s, list |-> <<>>], parts)
       list == CreateArrayFromList(buffers.s, buffers.list)
       told == NodeAskOwner(list.s, v, SV("onwrite"), <<request, Val(list)>>)
-      error == NodeInt(Val(told))
-      after == NodeStreamState(NodeStreamState(NodeStreamState(told.s, 2, size), 3, IF error = 0 THEN 1 ELSE 0), 4, error)
-  IN IF IsExiting(told.s) THEN told ELSE IF error # 0 THEN Ok(NodeEmitDestroy(after, Slots(after, request).asyncId), Val(told)) ELSE Ok(after, IF IsObject(given) THEN IntV(0) ELSE request)
-Node_js_stream_JSStream_finishWrite(s, this, a) == Ok(NodeTellRequest(s, a[1], <<a[2], this, Undefined>>), Undefined)
+  IN [s |-> told.s, error |-> NodeInt(Val(told))]
+Node_js_stream_JSStream_finishWrite(s, this, a) == Ok(NodeDoneWrite(s, this, a[1], NodeInt(a[2])), Undefined)
 Node_js_stream_JSStream_finishShutdown(s, this, a) == Ok(NodeTellRequest(s, a[1], <<a[2], this, Undefined>>), Undefined)
 NodeReadOwner(s, v, bytes) ==
   LET slots == Slots(s, v)
-      size == IF slots.given = Absent \/ slots.listener # Absent THEN Len(bytes) ELSE NodeLengthOf(s, slots.given)
+      size == IF slots.listener # Absent THEN Len(bytes) ELSE NodeRoomOf(s, slots.given, Len(bytes))
       count == IF Len(bytes) < size THEN Len(bytes) ELSE size
       told == NodeGiveRead(SetSlots(s, v, [bytesRead |-> slots.bytesRead + count]), v, SubSeq(bytes, 1, count))
   IN IF bytes = <<>> \/ IsExiting(s) THEN s ELSE NodeReadOwner(told, v, SubSeq(bytes, count + 1, Len(bytes)))
@@ -7904,13 +8864,14 @@ Node_http_parser_HTTPParser_consume(s, this, a) == Ok(LlhPut(SetSlots(s, a[1], [
 Node_http_parser_HTTPParser_unconsume(s, this, a) ==
   LET stream == LlhOf(s, this).stream IN Ok(IF stream = Absent THEN s ELSE LlhPut(SetSlots(s, stream, [listener |-> Absent]), this, [stream |-> Absent]), Undefined)
 Node_http_parser_HTTPParser_getCurrentBuffer(s, this, a) == LET made == NodeBuffer(s, LlhOf(s, this).buffer) IN Ok(made.s, made.v)
-NodeListenerRead(s, listener, v, bytes) ==
+NodeListenerRead(s, listener, v, bytes) == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsRead(s, listener, bytes) ELSE NodeParserRead(s, listener, bytes)
+NodeParserRead(s, listener, bytes) ==
   LET read == LlhExecute(s, listener, bytes, FALSE)
       callback == LlhFunction(read.s, listener, 5)
       outer == LlhOf(read.s, listener).buffer
       told == NodeCallWith(LlhPut(read.s, listener, [buffer |-> bytes]), listener, callback, <<Val(read)>>).s
   IN IF Val(read) = Empty \/ IsExiting(read.s) THEN read.s ELSE IF ~IsCallable(read.s, callback) THEN read.s ELSE IF IsExiting(told) THEN told ELSE LlhPut(told, listener, [buffer |-> outer])
-NodeListenerError(s, listener, v, error) == NodeTellFault(s, v, error)
+NodeListenerError(s, listener, v, error) == IF NodeHasSlot(s, listener, "wrap") THEN NodeTlsReadError(s, listener, error) ELSE NodeTellFault(s, v, error)
 Node_http_parser_ConnectionsList_new(s, nt, a) == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [all |-> <<>>, active |-> <<>>])
 Node_http_parser_ConnectionsList_all(s, this, a) == CreateArrayFromList(s, Slots(s, this).all)
 Node_http_parser_ConnectionsList_idle(s, this, a) == CreateArrayFromList(s, SelectSeq(Slots(s, this).all, LAMBDA one : LlhOf(s, one).startedAt = Absent \/ ~LlhOf(s, one).hasData))
@@ -7953,7 +8914,6 @@ Node_crypto_getCryptoKeySlots(s, this, a) ==
   LET slots == Slots(s, a[1]) IN
   IF ~NodeHasSlot(s, a[1], "cryptoHandle") THEN NodeThrow(s, "TypeError", N("ERR_INVALID_THIS"), N("Value of \"this\" must be of type CryptoKey"))
   ELSE CreateArrayFromList(s, <<NodeKeyType(s, slots.cryptoHandle), slots.isExtractable, slots.algorithm, slots.usages, slots.cryptoHandle, slots.secondary, slots.seed>>)
-Node_crypto_startLoadingCertificatesOffThread(s, this, a) == Ok(s, Undefined)
 Node_crypto_getFipsCryptoGeneration(s, this, a) == Ok(s, BigInt(BigIntOf(FALSE, BNFromInt(NodeState(s).fips))))
 NodeIsFips(s) == NodeState(s).fips % 2 = 1
 NodeListAlgorithms(s, shape) == IF ~NodeIsFips(s) THEN NodeGiveShape(s, shape) ELSE IF shape.k = "array" THEN CreateArrayFromList(s, <<>>) ELSE NodeBare(s, <<>>)
@@ -8623,7 +9583,7 @@ NodeRunPullBlob(s, task) ==
      ELSE IF read.fields = <<>> THEN NodeBlobEnd(NodeBlobClose(s0, this), this, task.callback).s
      ELSE NodeBlobTell(made.s, this, task.callback, <<IntV(1), made.v>>, 1).s
 NodeSslAsn(number, reason) == NodeSsl(number, N("asn1 encoding routines"), N("ASN1_"), reason)
-NodeSslLast(errors) == NodeFault(errors[Len(errors)].text, errors[Len(errors)], [i \in DOMAIN errors |-> errors[i].text])
+NodeSslLast(errors) == [errors |-> errors] @@ NodeFault(errors[Len(errors)].text, errors[Len(errors)], [i \in DOMAIN errors |-> errors[i].text])
 NodeFaultSaying(fault, message) == [fault EXCEPT !.message = message]
 NodeKeyRow(name) == SelectSeq(NodeKeyTable, LAMBDA row : row[1] = name)[1]
 NodeKeyNamed(units) == LET found == SelectSeq(NodeKeyTable, LAMBDA row : WebLower(row[2]) = WebLower(units)) IN IF found = <<>> THEN "" ELSE found[1][1]
@@ -10066,6 +11026,30 @@ NodeMainScript(flags, rest) ==
      ELSE IF isEval /\ ~IsOn(N("--interactive")) THEN N("internal/main/eval_string") ELSE IF hasFile THEN N("internal/main/run_main_module")
      ELSE IF IsOn(N("--interactive")) THEN N("internal/main/repl") ELSE N("internal/main/eval_stdin")
 NodeTitleOf(flags) == LET known == NodeOptionsOf(flags, 1, <<>>) IN IF N("--title") \in DOMAIN known THEN known[N("--title")].v.value ELSE N("node")
+NodeOptionFaults(known) ==
+  LET IsOn(name) == IF name \in DOMAIN known THEN known[name].v = True ELSE FALSE
+      Has2(name) == name \in DOMAIN known
+      Value(name) == IF ~Has2(name) THEN <<>> ELSE IF IsString(known[name].v) THEN known[name].v.value ELSE <<>>
+      Fault(isWrong, text) == IF isWrong THEN <<text>> ELSE <<>>
+      Both(one, other, isBoth) == Fault(isBoth, N("either ") \o one \o N(" or ") \o other \o N(" can be used, not both"))
+      isEval == Has2(N("--eval"))
+      isCheck == IsOn(N("--check"))
+      isRepl == IsOn(N("--interactive"))
+      isTest == IsOn(N("--test"))
+      watched == IF ~IsOn(N("--watch")) THEN <<>> ELSE IF isCheck THEN Both(N("--watch"), N("--check"), TRUE) ELSE IF isEval THEN Both(N("--watch"), N("--eval"), TRUE)
+                 ELSE IF isRepl THEN Both(N("--watch"), N("--interactive"), TRUE) ELSE Both(N("--watch"), N("--test-force-exit"), IsOn(N("--test-force-exit")))
+      Alone(name, main) == Fault(Has2(name) /\ ~IsOn(main), name \o N(" must be used with ") \o main)
+  IN Both(N("--use-openssl-ca"), N("--use-bundled-ca"), IsOn(N("--use-openssl-ca")) /\ IsOn(N("--use-bundled-ca")))
+     \o Fault(Value(N("--input-type")) \notin {<<>>, N("commonjs"), N("module"), N("commonjs-typescript"), N("module-typescript")}, N("--input-type must be \"module\",\"commonjs\", \"module-typescript\" or \"commonjs-typescript\""))
+     \o Both(N("--check"), N("--eval"), isCheck /\ isEval)
+     \o Fault(Value(N("--unhandled-rejections")) \notin {<<>>, N("warn-with-error-code"), N("throw"), N("strict"), N("warn"), N("none")}, N("invalid value for --unhandled-rejections"))
+     \o Both(N("--tls-min-v1.3"), N("--tls-max-v1.2"), IsOn(N("--tls-min-v1.3")) /\ IsOn(N("--tls-max-v1.2")))
+     \o Both(N("--use-openssl-ca"), N("--use-system-ca"), IsOn(N("--use-openssl-ca")) /\ IsOn(N("--use-system-ca")))
+     \o Fault(Value(N("--trace-require-module")) \notin {<<>>, N("all"), N("no-node-modules")}, N("invalid value for --trace-require-module"))
+     \o (IF ~isTest THEN <<>> ELSE Fault(Value(N("--test-isolation")) \notin {<<>>, N("none"), N("process")}, N("invalid value for --test-isolation")) \o Both(N("--test"), N("--check"), isCheck) \o Both(N("--test"), N("--eval"), isEval)
+          \o Both(N("--test"), N("--interactive"), isRepl) \o Fault(Has2(N("--watch-path")), N("--watch-path cannot be used in combination with --test")))
+     \o watched \o Alone(N("--cpu-prof-name"), N("--cpu-prof")) \o Alone(N("--cpu-prof-dir"), N("--cpu-prof")) \o Alone(N("--cpu-prof-interval"), N("--cpu-prof"))
+     \o Alone(N("--heap-prof-name"), N("--heap-prof")) \o Alone(N("--heap-prof-dir"), N("--heap-prof")) \o Alone(N("--heap-prof-interval"), N("--heap-prof"))
 NodeCommand(args, env) ==
   LET given == SelectSeq(env, LAMBDA pair : pair[1] = N("NODE_OPTIONS"))
       extra == IF given = <<>> THEN <<>> ELSE SelectSeq(WebSplitOn(given[1][2], 32), LAMBDA one : one # <<>>)
@@ -10075,9 +11059,10 @@ NodeCommand(args, env) ==
       rest == SubSeq(args, second.count + 2, Len(args))
       known == NodeOptionsOf(flags, 1, <<>>)
       refusal == IF first.refusal # <<>> THEN first.refusal ELSE second.refusal
+      faults == IF refusal # <<>> THEN <<refusal>> ELSE NodeOptionFaults(known)
       used == SelectSeq(SubSeq(args, 2, second.count + 1), LAMBDA one : one # N("--"))
   IN [argv |-> <<args[1]>> \o rest, execArgv |-> used, flags |-> flags, title |-> NodeTitleOf(flags), main |-> NodeMainScript(flags, rest),
-      answer |-> IF refusal # <<>> THEN [code |-> 9, fd |-> 2, text |-> args[1] \o N(": ") \o refusal \o <<10>>]
+      answer |-> IF faults # <<>> THEN [code |-> 9, fd |-> 2, text |-> ConcatMap(faults, LAMBDA fault : args[1] \o N(": ") \o fault \o <<10>>)]
                  ELSE IF N("--version") \in DOMAIN known THEN [code |-> 0, fd |-> 1, text |-> NodeVersionText \o <<10>>] ELSE Absent]
 NodeProgramAt(s, path) ==
   LET found == NodeFind(s, path, TRUE)
@@ -11277,7 +12262,7 @@ Node_worker_Worker_new(s, nt, a) ==
       id == NodeMember(s2, NodeProcessOf(s2)).threads + 1
       s3 == NodeSetMember(s2, NodeProcessOf(s2), [threads |-> id])
       worker == [id |-> id, name |-> Val(name).value, limits |-> <<>>, isInternal |-> NodeIsTrue(Arg(a, 6)), data |-> theirs, port |-> Undefined]
-      fields == [env |-> env.list, envOf |-> IF Arg(a, 2) = Undefined THEN NodeState(s).envOf ELSE Absent, argv |-> <<NodeExecPath>>, execArgv |-> options.used, flags |-> options.flags, main |-> N("internal/main/worker_thread")]
+      fields == [extraFile |-> NodeState(s).extraFile, loads |-> NodeState(s).loads, env |-> env.list, envOf |-> IF Arg(a, 2) = Undefined THEN NodeState(s).envOf ELSE Absent, argv |-> <<NodeExecPath>>, execArgv |-> options.used, flags |-> options.flags, main |-> N("internal/main/worker_thread")]
       told1 == NodeListOf(told.s, options.refused)
       s4 == NodeGive(SetSlots(s3, this, [worker |-> worker, fields |-> fields]), this, <<<<N("messagePort"), Val(ours)>>, <<N("threadId"), IntV(id)>>, <<N("threadName"), Str(worker.name)>>>>)
       bare == NodeWrap(told1.s, nt, N("WORKER"), [thread |-> 0, isReferenced |-> TRUE, limits |-> <<0, 0, 0, 0>>, worker |-> Absent, fields |-> Absent])
@@ -11662,18 +12647,19 @@ NodeUsageHas(marks, bit) == IF marks.usage = Absent THEN TRUE ELSE (marks.usage 
 NodeSignatureRow(body) == LET oid == DerItems(body)[1].body IN LET found == SelectSeq(NodeSignatureRows, LAMBDA row : row[1] = oid) IN IF found = <<>> THEN Absent ELSE found[1]
 NodeSignatureFits(row, key) == key.name = row[3] \/ (key.name = "RSA" /\ row[3] = "RSA-PSS")
 NodeCertifiedKey(certificate) == NodeReadSpki(certificate.info)
-NodeHasIssued(issuer, certificate) ==
-  LET one == NodeCertificateMarks(issuer)
-      other == NodeCertificateMarks(certificate)
-      parts == DerItems(other.issuer)
-      Part(tag) == IF other.issuer = Absent THEN Absent ELSE LET found == SelectSeq(parts, LAMBDA item : item.tag = tag) IN IF found = <<>> THEN Absent ELSE found[1].body
+NodeIsAuthority(issuer, named) ==
+  LET parts == DerItems(named)
+      own == NodeCertificateMarks(issuer).own
+      Part(tag) == IF named = Absent THEN Absent ELSE LET found == SelectSeq(parts, LAMBDA item : item.tag = tag) IN IF found = <<>> THEN Absent ELSE found[1].body
       names == IF Part(161) = Absent THEN <<>> ELSE SelectSeq(NodeReadGenerals(DerItems(Part(161))), LAMBDA general : general.tag = 164)
-      row == NodeSignatureRow(certificate.inner)
+  IN IF Part(128) # Absent /\ own # Absent /\ Part(128) # own THEN FALSE ELSE IF Part(130) # Absent /\ Part(130) # issuer.serial THEN FALSE
+     ELSE IF names = <<>> THEN TRUE ELSE NodeNameCore(names[1].parts) = NodeNameCore(issuer.issuer)
+NodeIsLikelyIssuer(issuer, certificate) ==
+  LET row == NodeSignatureRow(certificate.inner)
       key == NodeCertifiedKey(issuer)
-  IN IF NodeNameCore(issuer.subject) # NodeNameCore(certificate.issuer) THEN FALSE ELSE IF one.isDamaged \/ other.isDamaged THEN FALSE
-     ELSE IF Part(128) # Absent /\ one.own # Absent /\ Part(128) # one.own THEN FALSE ELSE IF Part(130) # Absent /\ Part(130) # issuer.serial THEN FALSE
-     ELSE IF (IF names = <<>> THEN FALSE ELSE NodeNameCore(names[1].parts) # NodeNameCore(issuer.issuer)) THEN FALSE ELSE IF key = Empty \/ row = Absent THEN FALSE
-     ELSE NodeSignatureFits(row, key) /\ NodeUsageHas(one, IF NodeExtension(certificate, NodeOidProxy) = Absent THEN 4 ELSE 128)
+  IN IF NodeNameCore(issuer.subject) # NodeNameCore(certificate.issuer) THEN FALSE ELSE IF NodeCertificateMarks(issuer).isDamaged \/ NodeCertificateMarks(certificate).isDamaged THEN FALSE
+     ELSE IF ~NodeIsAuthority(issuer, NodeCertificateMarks(certificate).issuer) \/ key = Empty \/ row = Absent THEN FALSE ELSE NodeSignatureFits(row, key)
+NodeHasIssued(issuer, certificate) == NodeIsLikelyIssuer(issuer, certificate) /\ NodeUsageHas(NodeCertificateMarks(issuer), IF NodeExtension(certificate, NodeOidProxy) = Absent THEN 4 ELSE 128)
 NodeIsCertified(certificate, key) ==
   LET row == NodeSignatureRow(certificate.algorithm)
       items == DerItems(certificate.algorithm)
@@ -11993,26 +12979,2404 @@ NodeOpenBundle(bundle, passphrase) ==
             covered == DerItems(DerItems(inner)[2].body)
             shown == NodeUnlockBy(covered[2].body, covered[3].body, passphrase)
         IN IF got.error # Absent THEN got ELSE IF parts[1].body = NodeOidData THEN NodeOpenBags(got, inner, passphrase) ELSE IF parts[1].body # NodeOidCovered THEN got
-           ELSE IF shown = Absent THEN [got EXCEPT !.error = "unsupported"] ELSE IF shown = Empty THEN [got EXCEPT !.error = NodeSslFinal] ELSE NodeOpenBags(got, shown, passphrase)
+           ELSE IF shown = Absent THEN [got EXCEPT !.error = NodeSslUnsupported] ELSE IF shown = Empty THEN [got EXCEPT !.error = NodeSslFinal] ELSE NodeOpenBags(got, shown, passphrase)
   IN IF safes = Empty THEN NodeDamaged ELSE WebFold(Step, [key |-> Absent, certificates |-> <<>>, error |-> Absent], safes)
-Node_crypto_parsePKCS12(s, this, a) ==
-  LET bundle == NodeReadBundle(NodeOctets(s, a[1], NodeUtf8))
-      given == IF Arg(a, 2) = Undefined THEN <<>> ELSE WebSourceBytes(s, a[2])
+NodeOpenPairs(octets, given) ==
+  LET bundle == NodeReadBundle(octets)
       \* No passphrase and an empty one differ, so OpenSSL tries both.
       tried == IF given # <<>> THEN <<given>> ELSE IF bundle.mac = Absent THEN <<Null>> ELSE <<Null, <<>>>>
       good == IF bundle.mac = Absent THEN tried ELSE SelectSeq(tried, LAMBDA one : NodeBundleFits(bundle, one))
       did == NodeOpenBundle(bundle, good[1])
       Owns(i) == LET key == NodeCertifiedKey(did.certificates[i]) IN IF key = Empty \/ did.key = Absent THEN FALSE ELSE NodeKeyIsSame(key, did.key)
       places == [i \in DOMAIN did.certificates |-> i] @@ <<>>
-      own == SelectSeq(places, Owns)
-      others == SelectSeq(places, LAMBDA i : IF own = <<>> THEN TRUE ELSE i # own[1])
+      found == SelectSeq(places, Owns)
+      own == IF found = <<>> THEN 0 ELSE found[1]
+      errors == NodeDerErrors(octets, <<2, 48>>)
+      Fail(error) == [key |-> Absent, certificates |-> <<>>, error |-> error, own |-> 0, others |-> <<>>]
+  IN IF bundle = Empty THEN Fail(IF errors = <<>> THEN NodeDamaged ELSE errors[Len(errors)]) ELSE IF good = <<>> THEN Fail(NodeSslBundle(N("11800071"), N("mac verify failure")))
+     ELSE did @@ [own |-> own, others |-> SelectSeq(places, LAMBDA i : i # own)]
+Node_crypto_parsePKCS12(s, this, a) ==
+  LET octets == NodeOctets(s, a[1], NodeUtf8)
+      given == IF Arg(a, 2) = Undefined THEN <<>> ELSE WebSourceBytes(s, a[2])
+      did == NodeOpenPairs(octets, given)
       key == IF did.key = Absent THEN [s |-> s, v |-> Null] ELSE NodeKeyHandle(s, [type |-> NodeKeyPrivate, key |-> did.key])
-      certificate == IF own = <<>> THEN Ok(key.s, Null) ELSE NodeNewCertificate(key.s, <<did.certificates[own[1]].der>>)
+      certificate == IF did.own = 0 THEN Ok(key.s, Null) ELSE NodeNewCertificate(key.s, <<did.certificates[did.own].der>>)
       Make(got, i) == LET fresh == NodeNewCertificate(got.s, <<did.certificates[i].der>>) IN [s |-> fresh.s, list |-> Append(got.list, Val(fresh))]
-      made == WebFold(Make, [s |-> certificate.s, list |-> <<>>], others)
+      made == WebFold(Make, [s |-> certificate.s, list |-> <<>>], did.others)
       list == CreateArrayFromList(made.s, made.list)
       Refused == NodeThrow(s, "Error", N("ERR_CRYPTO_UNSUPPORTED_OPERATION"), N("PKCS#12 bundle uses an unsupported algorithm; it may require the OpenSSL legacy provider"))
-  IN IF 0 \in Range(given) THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_VALUE"), N("passphrase must not contain null bytes")) ELSE IF bundle = Empty THEN NodeThrowFailed(s, N("Input is not a valid PKCS#12 structure"))
-     ELSE IF NodeIsFips(s) THEN Refused ELSE IF good = <<>> THEN NodeThrowSsl(s, NodeSslBundle(N("11800071"), N("mac verify failure")), <<>>)
-     ELSE IF did.error = Absent THEN CreateArrayFromList(list.s, <<key.v, Val(certificate), Val(list)>>) ELSE IF did.error = "unsupported" THEN Refused ELSE NodeThrowSsl(s, did.error, <<>>)
+  IN IF 0 \in Range(given) THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_VALUE"), N("passphrase must not contain null bytes")) ELSE IF NodeReadBundle(octets) = Empty THEN NodeThrowFailed(s, N("Input is not a valid PKCS#12 structure"))
+     ELSE IF NodeIsFips(s) \/ did.error = NodeSslUnsupported THEN Refused ELSE IF did.error # Absent THEN NodeThrowSsl(s, did.error, <<>>) ELSE CreateArrayFromList(list.s, <<key.v, Val(certificate), Val(list)>>)
+NodeSuiteFits(suite, asked) == \A field \in DOMAIN asked : suite[field] \in asked[field]
+NodeSuiteRule(list, sign, asked) ==
+  LET Fits(entry) == NodeSuiteFits(NodeSuites[entry.at], asked)
+      Taken(entry) == Fits(entry) /\ (entry.isOn # (sign = 0))
+      moved == SelectSeq(list, Taken)
+      kept == SelectSeq(list, LAMBDA entry : ~Taken(entry))
+      Marked(isOn) == [i \in DOMAIN moved |-> [moved[i] EXCEPT !.isOn = isOn]] @@ <<>>
+  IN CASE sign = 0 -> kept \o Marked(TRUE) [] sign = 45 -> Marked(FALSE) \o kept [] sign = 43 -> kept \o moved [] OTHER -> SelectSeq(list, LAMBDA entry : ~Fits(entry))
+NodeSslTls(number, reason) == [NodeSsl(number, N("SSL routines"), N("SSL_"), reason) EXCEPT !.code = N("ERR_SSL_") \o SubSeq(@, 14, Len(@))]
+NodeIsRuleUnit(unit) == unit \in 48..57 \/ unit \in 65..90 \/ unit \in 97..122 \/ unit \in {45, 46, 61, 95}
+NodeSuiteAsked(names) ==
+  LET Find(name) ==
+        LET own == SelectSeq(NodeOlderSuites, LAMBDA i : NodeSuites[i].name = name \/ NodeSuites[i].std = name)
+            alias == SelectSeq(NodeSuiteAliases, LAMBDA pair : pair[1] = name)
+        IN IF own # <<>> THEN [id |-> {NodeSuites[own[1]].id}] ELSE IF alias = <<>> THEN Absent ELSE alias[1][2]
+      Join(got, name) ==
+        LET next == Find(name)
+            all == DOMAIN got \cup DOMAIN next
+            joined == [field \in all |-> IF field \notin DOMAIN got THEN next[field] ELSE IF field \notin DOMAIN next THEN got[field] ELSE got[field] \cap next[field]] @@ <<>>
+        IN IF got = Absent THEN Absent ELSE IF next = Absent THEN Absent ELSE IF \E field \in all : joined[field] = {} THEN Absent ELSE joined
+      start == Find(names[1])
+  IN WebFold(Join, start, Tail(names))
+NodeSuiteRules(got, units) ==
+  LET size == WebFirstOf(units, {32, 44, 58, 59}, 1) - 1
+      sign == IF units[1] \in {33, 43, 45, 64} THEN units[1] ELSE 0
+      from == IF sign = 0 THEN 1 ELSE 2
+      Ends(i) == ~(NodeIsRuleUnit(units[i]) \/ (sign # 64 /\ units[i] = 43))
+      ends == SelectSeq([i \in 1..(size + 1) |-> i] @@ <<>>, LAMBDA i : IF i < from THEN FALSE ELSE IF i > size THEN TRUE ELSE Ends(i))[1]
+      text == SubSeq(units, from, ends - 1)
+      names == WebSplitOn(text, 43)
+      isBad == text = <<>> \/ \E i \in DOMAIN names : names[i] = <<>> /\ (i = 1 \/ NodeSuiteAsked(SubSeq(names, 1, i - 1)) # Absent)
+      asked == NodeSuiteAsked(names)
+      \* Another sign may follow a rule at once.
+      rest == IF size > 0 /\ ~isBad /\ sign # 64 /\ asked # Absent THEN SubSeq(units, ends, Len(units)) ELSE SubSeq(units, size + 2, Len(units))
+      isLevel == Len(text) = 10 /\ FetchStarts(text, N("SECLEVEL="))
+      next == IF size = 0 THEN got
+              ELSE IF isBad \/ (sign = 64 /\ text # N("STRENGTH") /\ ~(isLevel /\ text[10] \in 48..53)) THEN [got EXCEPT !.isBad = TRUE]
+              ELSE IF sign = 64 /\ isLevel THEN [got EXCEPT !.level = text[10] - 48]
+              ELSE IF sign = 64 THEN [got EXCEPT !.list = WebFold(LAMBDA list, bits : NodeSuiteRule(list, 43, [bits |-> {bits}]), @, <<256, 128, 64, 0>>)]
+              ELSE IF asked = Absent THEN got ELSE [got EXCEPT !.list = NodeSuiteRule(@, sign, asked)]
+  IN IF units = <<>> \/ got.isBad THEN got ELSE NodeSuiteRules(next, rest)
+NodeSuitesFor(units, level) ==
+  LET isDefault == FetchStarts(units, N("DEFAULT"))
+      start == [list |-> [i \in DOMAIN NodeOlderSuites |-> [at |-> NodeOlderSuites[i], isOn |-> FALSE]] @@ <<>>, level |-> level, isBad |-> FALSE]
+      did == NodeSuiteRules(IF isDefault THEN NodeSuiteRules(start, NodeSuiteDefault) ELSE start, IF isDefault THEN SubSeq(units, 8, Len(units)) ELSE units)
+      on == SelectSeq(did.list, LAMBDA entry : entry.isOn)
+  IN [suites |-> [i \in DOMAIN on |-> on[i].at] @@ <<>>, level |-> did.level, isBad |-> did.isBad]
+NodeGroupNamed(units) ==
+  LET name == IF WebLower(units) = N("prime256v1") THEN N("secp256r1") ELSE IF WebLower(units) = N("prime192v1") THEN N("secp192r1") ELSE WebLower(units)
+      found == SelectSeq(NodeGroups, LAMBDA row : WebLower(row.name) = name) IN IF found = <<>> THEN Absent ELSE found[1]
+NodeGroupById(id) == SelectSeq(NodeGroups, LAMBDA row : row.id = id)[1]
+NodeGroupTake(got, given, isInner) ==
+  LET item == WebStripSpaces(given)
+      marks == WebSkip(item, 1, {42, 45, 63}) - 1
+      signs == Range(SubSeq(item, 1, marks))
+      name == SubSeq(item, marks + 1, Len(item))
+      row == NodeGroupNamed(name)
+      isKnown == \E tuple \in Range(got.tuples) : row.id \in Range(tuple)
+      Less(list) == SelectSeq(list, LAMBDA id : id # row.id)
+      last == Len(got.tuples)
+      default == NodeGroupsFrom(got, IF 42 \in signs THEN <<42>> \o NodeGroupDefault ELSE NodeGroupDefault, TRUE)
+  IN IF got = Absent THEN Absent ELSE IF Len(item) - marks = 0 \/ Cardinality(signs) # marks THEN Absent
+     ELSE IF WebLower(name) = N("default") /\ ~isInner THEN (IF signs \subseteq {42} THEN default ELSE Absent)
+     ELSE IF row = Absent THEN (IF 63 \in signs THEN got ELSE Absent)
+     ELSE IF 45 \in signs THEN [tuples |-> [i \in 1..last |-> Less(got.tuples[i])] @@ <<>>, shares |-> Less(got.shares)]
+     ELSE IF isKnown THEN got ELSE [tuples |-> [got.tuples EXCEPT ![last] = Append(@, row.id)], shares |-> IF 42 \in signs THEN Append(got.shares, row.id) ELSE got.shares]
+NodeGroupsFrom(got, units, isInner) ==
+  LET tuples == WebSplitOn(units, 47)
+      Tuple(acc, i) ==
+        LET next == IF i = 1 THEN acc ELSE [acc EXCEPT !.tuples = Append(@, <<>>)] IN IF acc = Absent THEN Absent ELSE WebFold(LAMBDA sum, item : NodeGroupTake(sum, item, isInner), next, WebSplitOn(tuples[i], 58))
+  IN WebFold(Tuple, got, [i \in DOMAIN tuples |-> i] @@ <<>>)
+NodeGroupsFor(units) ==
+  LET did == NodeGroupsFrom([tuples |-> <<<<>>>>, shares |-> <<>>], units, FALSE)
+      tuples == SelectSeq(did.tuples, LAMBDA tuple : tuple # <<>>)
+  IN IF WebStripSpaces(units) = <<>> THEN [tuples |-> <<>>, shares |-> <<>>] ELSE IF did = Absent THEN Absent ELSE IF Len(did.shares) > 4 THEN Absent
+     ELSE [tuples |-> tuples, shares |-> IF did.shares = <<>> /\ tuples # <<>> THEN <<tuples[1][1]>> ELSE did.shares]
+NodeSchemeOf(id) == LET found == SelectSeq(NodeSchemes, LAMBDA row : row.id = id) IN IF found = <<>> THEN Absent ELSE found[1]
+NodeSchemesFor(units) ==
+  LET Find(name) ==
+        LET upper == WebUpper(name)
+            parts == WebSplitOn(upper, 43)
+            swapped == IF Len(parts) = 2 THEN parts[2] \o <<43>> \o parts[1] ELSE upper
+            plain == IF FetchStarts(upper, N("RSA-PSS+")) THEN SubSeq(upper, 5, Len(upper)) ELSE IF Len(swapped) > 8 /\ FetchStarts(swapped, N("RSA-PSS+")) THEN SubSeq(swapped, 5, Len(swapped)) ELSE upper
+        IN SelectSeq(NodeSchemes, LAMBDA row : WebUpper(row.name) = upper \/ WebUpper(row.other) \in {upper, plain, swapped})
+      Take(got, given) ==
+        LET item == WebStripSpaces(given)
+            isLoose == IF item = <<>> THEN FALSE ELSE item[1] = 63
+            found == Find(IF isLoose THEN Tail(item) ELSE item)
+        IN IF got = Absent THEN Absent ELSE IF item = <<>> THEN Absent ELSE IF found = <<>> THEN (IF isLoose THEN got ELSE Absent) ELSE IF found[1].id \in Range(got) THEN got ELSE Append(got, found[1].id)
+  IN WebFold(Take, <<>>, WebSplitOn(units, 58))
+NodeLevelBits(level) == <<0, 80, 112, 128, 192, 256>>[level + 1]
+NodeModulusStrength(bits) ==
+  LET known == SelectSeq(<<<<2048, 112>>, <<3072, 128>>, <<4096, 152>>, <<6144, 176>>, <<7680, 192>>, <<8192, 200>>, <<15360, 256>>>>, LAMBDA pair : pair[1] = bits)
+      rows == <<8, 16, 41, 81, 137, 213, 308, 425, 565, 729, 919, 1137, 1382, 1657, 1962, 2300, 2670, 3074, 3513, 3989, 4501, 5052, 5642, 6272, 6944, 7681, 8414, 9215, 10060, 10952, 11890, 12876, 13911>>
+  IN IF known # <<>> THEN known[1][2] ELSE 8 * (Len(SelectSeq(rows, LAMBDA least : least <= bits)) - 1)
+NodeGroupStrength(bits, orderBits) ==
+  LET least == IF bits >= 15360 THEN 256 ELSE IF bits >= 7680 THEN 192 ELSE IF bits >= 3072 THEN 128 ELSE IF bits >= 2048 THEN 112 ELSE IF bits >= 1024 THEN 80 ELSE 0
+  IN IF orderBits = 0 THEN least ELSE IF orderBits \div 2 < 80 THEN 0 ELSE IF orderBits \div 2 < least THEN orderBits \div 2 ELSE least
+NodeKeyStrength(key) ==
+  CASE NodeKeyIsRsa(key.name) -> NodeModulusStrength(BNBitLength(key.n))
+    [] key.name = "DSA" -> NodeGroupStrength(BNBitLength(key.params[1]), BNBitLength(key.params[2]))
+    [] NodeKeyIsCurve(key.name) -> LET order == BNBitLength(NodeCurveOf(key.curve).order.modulus) IN IF order >= 512 THEN 256 ELSE IF order >= 384 THEN 192 ELSE IF order >= 256 THEN 128 ELSE IF order >= 224 THEN 112 ELSE IF order >= 160 THEN 80 ELSE order \div 2
+    [] key.name \in {"Ed25519", "ML-DSA-44"} -> 128 [] key.name = "Ed448" -> 224 [] key.name = "ML-DSA-65" -> 192 [] key.name = "ML-DSA-87" -> 256
+    [] OTHER -> 0
+NodePemStarts(octets, labels) == Cardinality({i \in DOMAIN NodePemLines(octets) : \E label \in labels : NodePemLines(octets)[i] = NodePemStart \o label \o NodePemDashes})
+NodeSslPemOf(number, reason) == NodeSsl(number, N("PEM routines"), N("PEM_"), reason)
+NodeReadPemCertificates(octets) == NodeReadPemItems(octets, NodeCertificateLabels, <<48, 48, 3>>, NodeReadCertificate)
+NodeSslFirst(errors) == LET last == errors[Len(errors)] IN NodeFault(last.text, last, [i \in 1..(Len(errors) - 1) |-> errors[i].text] @@ <<>>)
+NodeReadRevoked(octets) ==
+  LET first == NodeDerFirst(octets)
+      outer == DerItems(first.body)
+      items == DerItems(outer[1].body)
+      from == IF items[1].tag = 2 THEN 1 ELSE 0
+      IsTime(i) == IF i > Len(items) THEN FALSE ELSE items[i].tag \in {23, 24}
+      hasNext == IsTime(from + 4)
+      at == from + (IF hasNext THEN 5 ELSE 4)
+      hasRows == IF at > Len(items) THEN FALSE ELSE items[at].tag = 48
+      rows == IF hasRows THEN DerItems(items[at].body) ELSE <<>>
+      rest == SubSeq(items, at + (IF hasRows THEN 1 ELSE 0), Len(items))
+      listed == SelectSeq(rest, LAMBDA item : item.tag = 160)
+      Row(row) == LET parts == DerItems(row.body) IN [serial |-> parts[1].body, more |-> IF Len(parts) < 3 THEN <<>> ELSE DerItems(parts[3].body)]
+  IN IF first = Empty THEN Empty ELSE IF ~DerHas(outer, <<48, 48, 3>>) THEN Empty ELSE IF items = Empty THEN Empty ELSE IF Len(items) < from + 3 THEN Empty ELSE IF ~IsTime(from + 3) \/ rows = Empty THEN Empty ELSE IF NodeReadName(items[from + 2].body) = Empty THEN Empty
+     ELSE [der |-> octets, tbs |-> DerItem(48, outer[1].body), inner |-> items[from + 1].body, algorithm |-> outer[2].body, signature |-> outer[3].body, issuerBody |-> items[from + 2].body,
+           issuer |-> NodeReadName(items[from + 2].body), since |-> items[from + 3], until |-> IF hasNext THEN items[from + 4] ELSE Absent, rows |-> [i \in DOMAIN rows |-> Row(rows[i])] @@ <<>>,
+           extensions |-> IF listed = <<>> THEN <<>> ELSE LET sent == DerItems(DerItems(listed[1].body)[1].body) IN [i \in DOMAIN sent |-> NodeReadExtension(sent[i])] @@ <<>>]
+NodeTls(s, v) == Slots(s, v).tls
+NodeTlsWith(s, v, tls) == Ok(SetSlots(s, v, [tls |-> tls]), Undefined)
+NodeTlsText(s, v) == IF IsString(v) THEN NodeBytesOf(v.value, NodeUtf8) ELSE IF WebIsSource(s, v) THEN WebSourceBytes(s, v) ELSE Absent
+Node_crypto_SecureContext_new(s, nt, a) == OrdinaryCreateFromConstructor(s, nt, "ObjectPrototype", "ordinary", [tls |-> Absent])
+Node_crypto_SecureContext_init(s, this, a) ==
+  LET name == a[1].value
+      found == IF IsString(a[1]) THEN SelectSeq(NodeTlsMethods, LAMBDA row : row[1] = name) ELSE <<<<<<>>, Absent, IF NodeInt(a[3]) = 0 THEN 772 ELSE NodeInt(a[3]), "both">>>>
+      Fail(text) == NodeThrow(s, "TypeError", N("ERR_TLS_INVALID_PROTOCOL_METHOD"), text)
+      IsOld(start) == name \in {start \o N("_method"), start \o N("_server_method"), start \o N("_client_method")}
+      keys == CryptoRandom(s, 48)
+      default == NodeSuitesFor(N("DEFAULT"), NodeSecurityLevel)
+  IN IF found = <<>> THEN (IF IsOld(N("SSLv2")) THEN Fail(N("SSLv2 methods disabled")) ELSE IF IsOld(N("SSLv3")) THEN Fail(N("SSLv3 methods disabled")) ELSE Fail(N("Unknown method: ") \o name))
+     ELSE NodeTlsWith(keys.s, this, [min |-> IF found[1][2] = Absent THEN NodeInt(a[2]) ELSE found[1][2], max |-> found[1][3], side |-> found[1][4], options |-> {}, level |-> NodeSecurityLevel,
+            modern |-> NodeModernDefault, older |-> default.suites, groups |-> NodeGroupsFor(NodeGroupDefault), schemes |-> Absent, pairs |-> [kind \in NodeTlsKinds |-> NodePairNone] @@ <<>>, pair |-> Absent,
+            trust |-> NodeTrustNone, hasOwnTrust |-> FALSE, asked |-> <<>>, certificate |-> Absent, issuer |-> Absent, issuerTrust |-> Absent, session |-> <<>>, timeout |-> 300, tickets |-> keys.v, asksTickets |-> FALSE,
+            compression |-> <<>>, exchange |-> Absent])
+Node_crypto_SecureContext_close(s, this, a) == NodeTlsWith(s, this, Absent)
+NodeTlsKind(key) == IF key.name \in NodeTlsKinds THEN key.name ELSE Absent
+NodeTlsUseKey(tls, key) ==
+  LET kind == NodeTlsKind(key)
+      pair == tls.pairs[kind]
+      own == NodeCertifiedKey(NodeReadCertificate(pair.certificate))
+  IN IF kind = Absent THEN [tls |-> tls, error |-> NodeSslKind]
+     ELSE IF (IF pair.certificate = Absent THEN FALSE ELSE ~NodeKeyIsSame(own, NodePublicOf(key))) THEN [tls |-> tls, error |-> NodeSsl(N("05800074"), N("x509 certificate routines"), N("X509_"), N("key values mismatch"))]
+     ELSE [tls |-> [tls EXCEPT !.pairs[kind].key = key, !.pair = kind], error |-> Absent]
+Node_crypto_SecureContext_setKey(s, this, a) ==
+  LET text == NodeTlsText(s, a[1])
+      read == NodeParsePrivatePem(text, IF IsString(Arg(a, 2)) THEN NodeBytesOf(a[2].value, NodeUtf8) ELSE <<>>)
+      did == NodeTlsUseKey(NodeTls(s, this), read.key)
+  IN IF text = Absent THEN Ok(s, Undefined) ELSE IF read.key = Empty THEN NodeThrowFault(s, NodeSslFirst(read.fault.errors)) ELSE IF did.error # Absent THEN NodeThrowSsl(s, did.error, <<>>) ELSE NodeTlsWith(s, this, did.tls)
+NodeTlsLacks(tls, certificate) == LET key == NodeCertifiedKey(certificate) IN IF key = Empty THEN tls.level > 0 ELSE NodeKeyStrength(key) < NodeLevelBits(tls.level)
+NodeTlsUseChain(tls, certificate, others) ==
+  LET key == NodeCertifiedKey(certificate)
+      kind == IF key = Empty THEN Absent ELSE NodeTlsKind(key)
+      held == tls.pairs[kind].key
+      isOther == IF held = Absent THEN FALSE ELSE ~NodeKeyIsSame(key, NodePublicOf(held))
+      weak == SelectSeq([i \in DOMAIN others |-> i] @@ <<>>, LAMBDA i : NodeTlsLacks(tls, others[i]))
+      count == IF weak = <<>> THEN Len(others) ELSE weak[1] - 1
+      issuers == SelectSeq(others, LAMBDA other : NodeHasIssued(other, certificate))
+      Fail(state, error) == [tls |-> state, error |-> error]
+      cleared == [tls EXCEPT !.certificate = Absent, !.issuer = Absent, !.issuerTrust = Absent]
+      set == [cleared EXCEPT !.pair = kind, !.pairs[kind] = [certificate |-> certificate.der, key |-> IF isOther THEN Absent ELSE held, chain |-> @.chain \o [i \in 1..count |-> others[i].der]]]
+  IN IF NodeTlsLacks(tls, certificate) THEN Fail(cleared, NodeSslTls(N("0A00018F"), N("ee key too small"))) ELSE IF key = Empty THEN Fail(cleared, NodeSslTls(N("0A00010C"), N("x509 lib")))
+     ELSE IF kind = Absent THEN Fail(cleared, NodeSslKind) ELSE IF weak # <<>> THEN Fail(set, NodeSslTls(N("0A00018D"), N("ca key too small")))
+     ELSE [tls |-> [set EXCEPT !.certificate = certificate.der, !.issuer = IF issuers = <<>> THEN Absent ELSE issuers[1].der, !.issuerTrust = IF issuers = <<>> THEN tls.trust ELSE Absent], error |-> Absent]
+Node_crypto_SecureContext_setCert(s, this, a) ==
+  LET text == NodeTlsText(s, a[1])
+      read == NodeReadPemCertificates(text)
+      did == NodeTlsUseChain(NodeTls(s, this), read.items[1], Tail(read.items))
+      lost == SetSlots(s, this, [tls |-> [NodeTls(s, this) EXCEPT !.certificate = Absent, !.issuer = Absent, !.issuerTrust = Absent]])
+  IN IF text = Absent THEN Ok(s, Undefined) ELSE IF read.errors # <<>> THEN NodeThrowFault(lost, NodeSslFirst(read.errors)) ELSE IF read.items = <<>> THEN NodeThrowSsl(lost, NodeSslNoStart, <<>>)
+     ELSE IF did.error # Absent THEN NodeThrowSsl(SetSlots(s, this, [tls |-> did.tls]), did.error, <<>>) ELSE NodeTlsWith(s, this, did.tls)
+NodeOctetsOrNull(s, octets) == LET made == NodeBuffer(s, octets) IN IF octets = Absent THEN Ok(s, Null) ELSE Ok(made.s, made.v)
+Node_crypto_SecureContext_getCertificate(s, this, a) == NodeOctetsOrNull(s, IF NodeTls(s, this) = Absent THEN Absent ELSE NodeTls(s, this).certificate)
+Node_crypto_SecureContext_getIssuer(s, this, a) ==
+  LET tls == NodeTls(s, this)
+      certificate == NodeReadCertificate(tls.certificate)
+      found == SelectSeq(NodeTrusted(tls.issuerTrust, <<tls.certificate>>), LAMBDA der : NodeHasIssued(NodeReadCertificate(der), certificate))
+  IN IF tls = Absent THEN Ok(s, Null) ELSE IF tls.issuer # Absent \/ tls.issuerTrust = Absent THEN NodeOctetsOrNull(s, tls.issuer) ELSE NodeOctetsOrNull(s, IF found = <<>> THEN Absent ELSE found[1])
+NodeNameMark(name) ==
+  LET core == NodeNameCore(name)
+      digest == DigestOf("SHA-1", ConcatMap(core, LAMBDA entry : entry[2] \o [i \in DOMAIN entry[3][2] |-> entry[3][2][i] % 256]))
+  IN 65536 * digest[1] + 256 * digest[2] + digest[3]
+NodeTrusted(trust, others) ==
+  LET IsRooted(der) == LET read == NodeReadCertificate(der) IN NodeNameMark(read.issuer) \in NodeRootMarks \/ NodeNameMark(read.subject) \in NodeRootMarks
+      all == trust.certificates \o others
+  IN IF trust.hasRoots /\ \E i \in DOMAIN all : IsRooted(all[i]) THEN NodeStop(N("crypto"), "bundled root certificates") ELSE trust.certificates
+NodeUnited(list, added) == WebFold(LAMBDA sum, one : IF one \in Range(sum) THEN sum ELSE Append(sum, one), list, added)
+Node_crypto_SecureContext_addCACert(s, this, a) ==
+  LET text == NodeTlsText(s, a[1])
+      items == NodeReadPemCertificates(text).items
+      added == [i \in DOMAIN items |-> items[i].der] @@ <<>>
+      tls == NodeTls(s, this)
+  IN NodeTlsWith(s, this, IF text = Absent THEN [tls EXCEPT !.hasOwnTrust = TRUE] ELSE [tls EXCEPT !.hasOwnTrust = TRUE, !.trust.certificates = NodeUnited(@, added), !.asked = @ \o added])
+Node_crypto_SecureContext_useOwnCA(s, this, a) == NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.hasOwnTrust = TRUE])
+Node_crypto_SecureContext_setAllowPartialTrustChain(s, this, a) == NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.trust.isPartial = TRUE])
+Node_crypto_SecureContext_addRootCerts(s, this, a) == LET extra == NodeExtraRoots(s) IN NodeTlsWith(extra, this, [NodeTls(s, this) EXCEPT !.trust = NodeRootTrust(extra)])
+NodeRootTrust(s) ==
+  LET node == NodeState(s) IN
+  IF node.roots # Absent THEN [NodeTrustNone EXCEPT !.certificates = node.roots] ELSE [NodeTrustNone EXCEPT !.hasRoots = NodeFlag(s, N("--use-openssl-ca")) # True, !.certificates = NodeUnited(<<>>, node.extra)]
+NodeExtraRoots(s) ==
+  LET path == NodeState(s).extraFile
+      found == NodeFind(s, path, TRUE)
+      read == NodeReadPemCertificates(NodeFileBytes(s, found))
+      reason == IF found.error = "ENOENT" THEN N("error:80000002:system library::No such file or directory") ELSE IF found.error # "" THEN NodeStop(N("crypto"), "NODE_EXTRA_CA_CERTS without access") ELSE IF read.errors = <<>> THEN <<>> ELSE read.errors[1].text
+      items == IF found.error # "" THEN <<>> ELSE read.items
+      warned == IF reason = <<>> THEN s ELSE NodePrint(s, 2, WebUtf8Encode(N("Warning: Ignoring extra certs from `") \o path \o N("`, load failed: ") \o reason \o <<10>>))
+  IN IF NodeState(s).extra # Absent THEN s ELSE IF path = <<>> THEN SetNode(s, [extra |-> <<>>]) ELSE SetNode(warned, [extra |-> [i \in DOMAIN items |-> items[i].der] @@ <<>>])
+NodeDebugs(s, category) == LET named == NodeEnvGet(s, N("NODE_DEBUG_NATIVE")) IN IF named = Absent THEN FALSE ELSE \E one \in Range(WebSplitOn(WebLower(named), 44)) : one = category
+Node_crypto_startLoadingCertificatesOffThread(s, this, a) ==
+  LET isSystem == NodeFlag(s, N("--use-system-ca")) = True
+      Started(isNew, kind) == IF isNew THEN N("Started loading ") \o kind \o N(" root certificates off-thread") \o <<10>> ELSE <<>>
+      started == NodeState(s).loads
+      text == N("StartLoadingCertificatesOffThread env=0x100000000") \o <<10>> \o Started("system" \notin started /\ isSystem, N("system")) \o Started("bundled" \notin started, N("bundled"))
+              \o Started("bundled" \notin started /\ NodeState(s).extraFile # <<>>, N("extra"))
+      told == IF NodeDebugs(s, N("crypto")) THEN NodePrint(s, 2, text) ELSE s
+  IN Ok(IF NodeFlag(s, N("--use-openssl-ca")) = True THEN s ELSE NodeExtraRoots(SetNode(told, [loads |-> started \cup {"bundled"} \cup (IF isSystem THEN {"system"} ELSE {})])), Undefined)
+NodeCertificateTexts(s, ders) == NodeListOf(s, [i \in DOMAIN ders |-> NodePemWrite(N("CERTIFICATE"), <<>>, ders[i])] @@ <<>>)
+Node_crypto_getBundledRootCertificates(s, this, a) == NodeCompile(s, N("node:roots"))
+Node_crypto_getSystemCACertificates(s, this, a) == CreateArrayFromList(s, <<>>)
+Node_crypto_getExtraCACertificates(s, this, a) == LET extra == NodeExtraRoots(s) IN NodeCertificateTexts(extra, NodeState(extra).extra)
+Node_crypto_getUserRootCertificates(s, this, a) == NodeCertificateTexts(s, NodeState(s).roots)
+Node_crypto_resetRootCertStore(s, this, a) ==
+  LET list == Val(CreateListFromArrayLike(s, a[1], "all"))
+      read == [i \in DOMAIN list |-> NodeReadPemCertificates(NodeTlsText(s, list[i]))] @@ <<>>
+      bad == {i \in DOMAIN read : read[i].errors # <<>>}
+      first == CHOOSE i \in bad : \A j \in bad : i <= j
+      ders == NodeUnited(<<>>, ConcatMap(read, LAMBDA one : [i \in DOMAIN one.items |-> one.items[i].der] @@ <<>>))
+      marks == WebWhole([i \in DOMAIN ders |-> DigestOf("SHA-1", ders[i])] @@ <<>>)
+      order == SortCodeUnits(Range(marks))
+  IN IF bad # {} THEN NodeThrowSsl(s, read[first].errors[1], <<>>) ELSE IF list # <<>> /\ ders = <<>> THEN NodeThrowFailed(s, N("No valid certificates found in the provided array"))
+     ELSE Ok(SetNode(s, [roots |-> [i \in DOMAIN order |-> ders[CHOOSE j \in DOMAIN marks : marks[j] = order[i]]] @@ <<>>]), Undefined)
+Node_crypto_SecureContext_addCRL(s, this, a) ==
+  LET text == NodeTlsText(s, a[1])
+      read == NodeReadPemItems(text, {N("X509 CRL")}, <<48, 48, 3>>, NodeReadRevoked)
+      tls == [NodeTls(s, this) EXCEPT !.trust.lists = NodeUnited(@, [i \in DOMAIN read.items |-> read.items[i].der] @@ <<>>)]
+  IN IF text = Absent THEN Ok(s, Undefined) ELSE IF read.items = <<>> \/ read.errors # <<>> THEN NodeThrowFailed(SetSlots(s, this, [tls |-> tls]), N("Failed to parse CRL")) ELSE NodeTlsWith(s, this, tls)
+Node_crypto_SecureContext_setCipherSuites(s, this, a) ==
+  LET names == WebSplitOn(a[1].value, 58)
+      Of(name) == SelectSeq([i \in DOMAIN NodeSuites |-> i] @@ <<>>, LAMBDA i : NodeSuites[i].std = WebStripSpaces(name))
+      found == ConcatMap(names, Of)
+  IN IF a[1].value # <<>> /\ found = <<>> THEN NodeThrowSsl(s, NodeSslNoSuite, <<>>) ELSE NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.modern = found])
+Node_crypto_SecureContext_setCiphers(s, this, a) ==
+  LET did == NodeSuitesFor(a[1].value, NodeTls(s, this).level)
+      set == [NodeTls(s, this) EXCEPT !.level = did.level, !.older = did.suites]
+  IN IF did.isBad THEN NodeThrowSsl(SetSlots(s, this, [tls |-> [NodeTls(s, this) EXCEPT !.level = did.level]]), NodeSslCommand, <<>>)
+     ELSE IF did.suites = <<>> /\ a[1].value # <<>> THEN NodeThrowSsl(SetSlots(s, this, [tls |-> set]), NodeSslNoSuite, <<>>) ELSE NodeTlsWith(s, this, set)
+Node_crypto_SecureContext_setSigalgs(s, this, a) ==
+  LET schemes == NodeSchemesFor(a[1].value)
+  IN IF schemes = Absent THEN NodeThrowSsl(s, Absent, N("error:00000000:lib(0)::reason(0)")) ELSE IF schemes = <<>> THEN NodeThrowSsl(s, NodeSslTls(N("0A080106"), N("passed invalid argument")), <<>>)
+     ELSE NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.schemes = schemes])
+Node_crypto_SecureContext_setECDHCurve(s, this, a) ==
+  LET groups == NodeGroupsFor(a[1].value)
+  IN IF a[1].value = N("auto") THEN Ok(s, Undefined) ELSE IF groups = Absent THEN NodeThrowFailed(s, N("Failed to set ECDH curve")) ELSE NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.groups = groups])
+NodeReadExchange(octets) ==
+  LET blocks == SelectSeq(NodePemBlocks(octets), LAMBDA block : block.label \in {N("DH PARAMETERS"), N("X9.42 DH PARAMETERS")})
+      numbers == NodeDerNaturals(SelectSeq(DerSequence(blocks[1].octets), LAMBDA item : item.tag = 2))
+  IN IF blocks = <<>> THEN Absent ELSE IF NodeDerErrors(blocks[1].octets, <<2, 2>>) # <<>> THEN Absent ELSE IF numbers = Empty THEN Absent ELSE <<numbers[1], numbers[2]>>
+Node_crypto_SecureContext_setDHParam(s, this, a) ==
+  LET text == NodeTlsText(s, a[1])
+      read == IF text = Absent THEN Absent ELSE NodeReadExchange(text)
+      bits == BNBitLength(read[1])
+      set == NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.exchange = read])
+  IN IF a[1] = True THEN NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.exchange = <<>>]) ELSE IF read = Absent THEN Ok(s, Undefined)
+     ELSE IF bits < 1024 THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_VALUE"), N("DH parameter is less than 1024 bits"))
+     ELSE IF NodeGroupStrength(bits, 0) < 80 \/ NodeGroupStrength(bits, 0) < NodeLevelBits(NodeTls(s, this).level) THEN NodeThrowFailed(s, N("Error setting temp DH parameter"))
+     ELSE IF bits < 2048 THEN Ok(set.s, Str(N("DH parameter is less than 2048 bits"))) ELSE set
+Node_crypto_SecureContext_setMinProto(s, this, a) == NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.min = NodeInt(a[1])])
+Node_crypto_SecureContext_setMaxProto(s, this, a) == NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.max = NodeInt(a[1])])
+Node_crypto_SecureContext_getMinProto(s, this, a) == Ok(s, IntV(NodeTls(s, this).min))
+Node_crypto_SecureContext_getMaxProto(s, this, a) == Ok(s, IntV(NodeTls(s, this).max))
+Node_crypto_SecureContext_setOptions(s, this, a) ==
+  LET number == NodeUintNat(a[1]) IN NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.options = @ \cup {bit \in 0..(BNBitLength(number) - 1) : BNTestBit(number, bit)}])
+Node_crypto_SecureContext_setSessionIdContext(s, this, a) ==
+  LET octets == NodeBytesOf(a[1].value, NodeUtf8) IN IF Len(octets) > 32 THEN NodeStop(N("crypto"), "error for a session id context of over 32 octets") ELSE NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.session = octets])
+Node_crypto_SecureContext_setSessionTimeout(s, this, a) == NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.timeout = NodeInt(a[1])])
+Node_crypto_SecureContext_getTicketKeys(s, this, a) == NodeOctetsOrNull(s, NodeTls(s, this).tickets)
+Node_crypto_SecureContext_setTicketKeys(s, this, a) == Ok(NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.tickets = WebSourceBytes(s, a[1])]).s, True)
+Node_crypto_SecureContext_enableTicketKeyCallback(s, this, a) == NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.asksTickets = TRUE])
+Node_crypto_SecureContext_setCertificateCompression(s, this, a) ==
+  LET octets == BigTo(NodeUintNat(a[1]), 4)
+      count == octets[4]
+      kinds == [i \in 1..count |-> octets[4 - i]] @@ <<>>
+      max == NodeTls(s, this).max
+      Refused(text) == NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_VALUE"), text)
+  IN IF max # 0 /\ max < 772 THEN Refused(N("certificateCompression requires a TLS protocol range that includes TLSv1.3")) ELSE IF count \notin 1..3 THEN Refused(N("certificateCompression must specify fewer than 3 algorithms"))
+     ELSE IF ~(Range(kinds) \subseteq 1..3) \/ Cardinality(Range(kinds)) # count THEN NodeThrowFailed(s, N("Failed to set certificate compression preference")) ELSE NodeTlsWith(s, this, [NodeTls(s, this) EXCEPT !.compression = kinds])
+Node_crypto_getCertificateCompressionAlgorithms(s, this, a) == CreateArrayFromList(s, <<SV("zlib"), SV("brotli"), SV("zstd")>>)
+Node_crypto_SecureContext__external_get(s, this) == IF ~NodeHasSlot(s, this, "tls") THEN NodeRefuseReceiver(s) ELSE LET made == Alloc(s, MakeObject(Null, "ordinary", [isExternal |-> TRUE])) IN Ok(made.s, made.v)
+Node_crypto_SecureContext_loadPKCS12(s, this, a) ==
+  LET text == NodeTlsText(s, a[1])
+      did == NodeOpenPairs(text, IF Len(a) < 2 THEN <<>> ELSE LET octets == WebSourceBytes(s, a[2]) IN SubSeq(octets, 1, WebFirstOf(octets, {0}, 1) - 1))
+      Certificates(places) == [i \in DOMAIN places |-> did.certificates[places[i]]] @@ <<>>
+      others == Certificates(did.others)
+      used == NodeTlsUseChain(NodeTls(s, this), did.certificates[did.own], others)
+      keyed == NodeTlsUseKey(used.tls, did.key)
+      ders == [i \in DOMAIN others |-> others[i].der] @@ <<>>
+      Say(state, units) == ThrowMessage(state, "Error", units)
+      Put(tls) == SetSlots(s, this, [tls |-> tls])
+      Fail(units) == NodeThrow(s, "Error", N("ERR_CRYPTO_UNSUPPORTED_OPERATION"), units)
+  IN IF a = <<>> THEN NodeThrow(s, "TypeError", N("ERR_MISSING_ARGS"), N("PFX certificate argument is mandatory")) ELSE IF text = Absent THEN NodeThrowFailed(s, N("Unable to load PFX certificate"))
+     ELSE IF (IF Len(a) < 2 THEN FALSE ELSE ~WebIsSource(s, a[2])) THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("Pass phrase must be a buffer"))
+     ELSE IF did.error = NodeSslUnsupported THEN Fail(N("Unsupported PKCS12 PFX data")) ELSE IF did.error # Absent THEN Say(s, did.error.reason)
+     ELSE IF did.key = Absent THEN NodeThrowFailed(s, N("Unable to load private key from PFX data")) ELSE IF did.own = 0 THEN NodeThrowFailed(s, N("Unable to load certificate from PFX data"))
+     ELSE IF used.error # Absent THEN Say(Put(used.tls), used.error.reason) ELSE IF keyed.error # Absent THEN Say(Put(keyed.tls), keyed.error.reason)
+     ELSE NodeTlsWith(s, this, [keyed.tls EXCEPT !.trust.certificates = NodeUnited(@, ders), !.asked = @ \o ders])
+TlsPair(number) == <<number \div 256, number % 256>>
+TlsTriple(number) == <<number \div 65536, (number \div 256) % 256, number % 256>>
+TlsNumber(octets) == WebFold(LAMBDA sum, octet : 256 * sum + octet, 0, octets)
+TlsCount(count) == <<0, 0, 0, 0, count \div 16777216, (count \div 65536) % 256, (count \div 256) % 256, count % 256>>
+TlsShort(octets) == <<Len(octets)>> \o octets
+TlsLong(octets) == TlsPair(Len(octets)) \o octets
+TlsLonger(octets) == TlsTriple(Len(octets)) \o octets
+TlsExpand(hash, secret, info, size) == ExpandFrom(hash, MacPad(hash, secret), info, <<>>, 1, size, <<>>)
+TlsExpandLabel(hash, secret, label, context, size) == TlsExpand(hash, secret, TlsPair(size) \o TlsShort(N("tls13 ") \o label) \o TlsShort(context), size)
+TlsDerive(hash, secret, label, messages) == TlsExpandLabel(hash, secret, label, DigestOf(hash, messages), DigestSizes[hash][2])
+TlsZeros(hash) == Repeat(0, DigestSizes[hash][2])
+TlsAdvance(hash, secret, input) == MacOf(hash, IF secret = <<>> THEN TlsZeros(hash) ELSE TlsDerive(hash, secret, N("derived"), <<>>), input)
+TlsStretchFrom(hash, padded, seed, last, size, acc) ==
+  LET next == MacWith(hash, padded, last) IN IF Len(acc) >= size THEN SubSeq(acc, 1, size) ELSE TlsStretchFrom(hash, padded, seed, next, size, acc \o MacWith(hash, padded, next \o seed))
+TlsStretch(hash, secret, seed, size) == TlsStretchFrom(hash, MacPad(hash, secret), seed, seed, size, <<>>)
+TlsPrf(version, hash, secret, label, seed, size) ==
+  LET half == (Len(secret) + 1) \div 2 IN
+  IF version >= 771 THEN TlsStretch(hash, secret, label \o seed, size)
+  ELSE WebWhole(DigestXor(TlsStretch("MD5", SubSeq(secret, 1, half), label \o seed, size), TlsStretch("SHA-1", SubSeq(secret, Len(secret) - half + 1, Len(secret)), label \o seed, size)))
+TlsHash(version, suite) == IF version >= 771 THEN (IF suite.hash = "" THEN "SHA-256" ELSE suite.hash) ELSE "MD5"
+TlsMessagesDigest(version, suite, messages) == IF version >= 771 THEN DigestOf(TlsHash(version, suite), messages) ELSE DigestOf("MD5", messages) \o DigestOf("SHA-1", messages)
+TlsCipher(enc) ==
+  LET Row(kind, key, iv, tag) == [kind |-> kind, key |-> key, iv |-> iv, tag |-> tag] IN
+  CASE enc = "AES128GCM" -> Row("gcm", 16, 4, 16) [] enc = "AES256GCM" -> Row("gcm", 32, 4, 16) [] enc = "AES128CCM" -> Row("ccm", 16, 4, 16) [] enc = "AES256CCM" -> Row("ccm", 32, 4, 16)
+    [] enc = "AES128CCM8" -> Row("ccm", 16, 4, 8) [] enc = "AES256CCM8" -> Row("ccm", 32, 4, 8) [] enc = "CHACHA20" -> Row("poly", 32, 12, 16)
+    [] enc = "AES128" -> Row("cbc", 16, 0, 0) [] enc = "AES256" -> Row("cbc", 32, 0, 0) [] enc = "NULL" -> Row("null", 0, 0, 0)
+    [] OTHER -> NodeStop(N("tls"), "cipher " \o enc)
+TlsMacName(mac) == CASE mac = "SHA1" -> "SHA-1" [] mac = "SHA256" -> "SHA-256" [] mac = "SHA384" -> "SHA-384" [] mac = "MD5" -> "MD5" [] OTHER -> ""
+TlsPlain(version) == [version |-> version, kind |-> "none", keys |-> <<>>, key |-> <<>>, iv |-> <<>>, mac |-> "", macKey |-> <<>>, tag |-> 0, count |-> 0, isEtm |-> FALSE, start |-> <<>>]
+TlsWay(version, enc, mac, key, iv, macKey, isEtm) ==
+  LET cipher == TlsCipher(enc)
+      keys == CASE cipher.kind \in {"gcm"} -> GaloisStart(key, Repeat(0, 12)) [] cipher.kind \in {"ccm", "cbc"} -> CipherKeys(key) [] OTHER -> key
+  IN [version |-> version, kind |-> cipher.kind, keys |-> keys, key |-> key, iv |-> iv, mac |-> mac, macKey |-> macKey, tag |-> cipher.tag, count |-> 0, isEtm |-> isEtm /\ cipher.kind = "cbc", start |-> <<>>]
+TlsModernWay(suite, secret) ==
+  LET Of(label, size) == TlsExpandLabel(suite.hash, secret, label, <<>>, size) IN TlsWay(772, suite.enc, "", Of(N("key"), TlsCipher(suite.enc).key), Of(N("iv"), 12), <<>>, FALSE)
+TlsOlderWays(version, suite, block, isEtm) ==
+  LET cipher == TlsCipher(suite.enc)
+      mac == IF cipher.kind \in {"cbc", "null"} THEN TlsMacName(suite.mac) ELSE ""
+      macSize == IF mac = "" THEN 0 ELSE DigestSizes[mac][2]
+      ivSize == IF cipher.kind = "cbc" THEN 16 ELSE cipher.iv
+      Part(from, size) == SubSeq(block, from + 1, from + size)
+      Way(i) == TlsWay(version, suite.enc, mac, Part(2 * macSize + i * cipher.key, cipher.key), Part(2 * macSize + 2 * cipher.key + i * ivSize, ivSize), Part(i * macSize, macSize), isEtm)
+  IN <<Way(0), Way(1)>>
+TlsBlockSize(suite) ==
+  LET cipher == TlsCipher(suite.enc) IN 2 * ((IF cipher.kind \in {"cbc", "null"} THEN DigestSizes[TlsMacName(suite.mac)][2] ELSE 0) + cipher.key + (IF cipher.kind = "cbc" THEN 16 ELSE cipher.iv))
+TlsCover(way, nonce, extra, octets, isBack) ==
+  LET block == nonce \o <<0, 0, 0, 1>>
+      start == [way.keys EXCEPT !.first = block]
+      out == GaloisCover(start, octets)
+      cover == ChaCover(way.key, nonce, octets)
+  IN CASE way.kind = "gcm" -> [octets |-> out, tag |-> GaloisTag(start, extra, IF isBack THEN octets ELSE out, 16)]
+       [] way.kind = "ccm" -> LET did == NodeCcm([family |-> "aes", mode |-> "ccm"], way.keys, nonce, extra, octets, way.tag, isBack) IN [octets |-> did.out, tag |-> did.tag]
+       [] OTHER -> [octets |-> cover, tag |-> ChaTag(way.key, nonce, extra, IF isBack THEN octets ELSE cover)]
+TlsNonce(way, explicit) == IF Len(way.iv) = 12 THEN WebWhole(DigestXor(way.iv, <<0, 0, 0, 0>> \o TlsCount(way.count))) ELSE way.iv \o explicit
+TlsMacOf(way, type, version, octets) == MacOf(way.mac, way.macKey, TlsCount(way.count) \o <<type>> \o TlsPair(version) \o TlsLong(octets))
+TlsRecordHead(type, version, size) == <<type>> \o TlsPair(version) \o TlsPair(size)
+TlsSeal(s, way, type, outer, octets) ==
+  LET next == [way EXCEPT !.count = @ + 1]
+      isModern == way.version = 772
+      random == CryptoRandom(s, IF way.kind = "cbc" THEN 16 ELSE 8)
+      isFresh == (way.kind = "cbc" /\ way.version > 769) \/ (way.kind = "gcm" /\ ~isModern /\ way.start = <<>>)
+      \* The part of a nonce that a GCM record tells counts from a random one.
+      explicit == IF way.kind = "gcm" THEN (IF way.start = <<>> THEN random.v ELSE way.start) ELSE TlsCount(way.count)
+      after == [s |-> IF isFresh THEN random.s ELSE s, way |-> next]
+      Sealed(state, body, kind) == [s |-> state, octets |-> TlsRecordHead(kind, outer, Len(body)) \o body, way |-> next]
+      inner == Append(octets, type)
+      modern == TlsCover(way, TlsNonce(way, <<>>), TlsRecordHead(23, 771, Len(inner) + way.tag), inner, FALSE)
+      older == TlsCover(way, TlsNonce(way, explicit), TlsCount(way.count) \o TlsRecordHead(type, way.version, Len(octets)), octets, FALSE)
+      sealed == (IF way.kind = "poly" THEN <<>> ELSE explicit) \o older.octets \o older.tag
+      sum == TlsMacOf(way, type, way.version, octets)
+      plain == IF way.isEtm THEN octets ELSE octets \o sum
+      fill == 16 - (Len(plain) % 16)
+      iv == IF way.version > 769 THEN random.v ELSE way.iv
+      covered == CipherChain(way.keys, iv, plain \o Repeat(fill - 1, fill))
+      chained == (IF way.version > 769 THEN iv ELSE <<>>) \o covered
+      whole == IF way.isEtm THEN chained \o TlsMacOf(way, type, way.version, chained) ELSE chained
+  IN CASE way.kind = "none" -> Sealed(s, octets, type)
+       [] isModern -> Sealed(s, modern.octets \o modern.tag, 23)
+       [] way.kind = "null" -> Sealed(s, octets \o sum, type)
+       [] way.kind = "cbc" -> [Sealed(after.s, whole, type) EXCEPT !.way.iv = IF way.version > 769 THEN @ ELSE SubSeq(covered, Len(covered) - 15, Len(covered))]
+       [] OTHER -> [Sealed(after.s, sealed, type) EXCEPT !.way.start = IF way.kind = "gcm" THEN WebWhole(CipherCount(explicit, 8, 64, 1)) ELSE <<>>]
+TlsOpen(way, type, body) ==
+  LET next == [way EXCEPT !.count = @ + 1]
+      isModern == way.version = 772
+      size == Len(body)
+      skip == IF isModern \/ way.kind = "poly" THEN 0 ELSE 8
+      inner == SubSeq(body, skip + 1, size - way.tag)
+      extra == IF isModern THEN TlsRecordHead(type, 771, size) ELSE TlsCount(way.count) \o TlsRecordHead(type, way.version, Len(inner))
+      shown == TlsCover(way, TlsNonce(way, SubSeq(body, 1, 8)), extra, inner, TRUE)
+      isGood == shown.tag = SubSeq(body, size - way.tag + 1, size)
+      last == TlsLastFilled(shown.octets, Len(shown.octets))
+      macSize == IF way.mac = "" THEN 0 ELSE DigestSizes[way.mac][2]
+      cut == size - macSize
+      covered == IF way.isEtm THEN SubSeq(body, 1, cut) ELSE body
+      isWhole == Len(covered) % 16 = 0 /\ Len(covered) >= (IF way.version > 769 THEN 32 ELSE 16)
+      plain == IF way.version > 769 THEN CipherUnchain(way.keys, SubSeq(covered, 1, 16), SubSeq(covered, 17, Len(covered))) ELSE CipherUnchain(way.keys, way.iv, covered)
+      fill == plain[Len(plain)] + 1
+      kept == Len(plain) - fill - (IF way.isEtm THEN 0 ELSE macSize)
+      isFilled == kept >= 0 /\ \A i \in (Len(plain) - fill + 1)..Len(plain) : plain[i] = fill - 1
+      chained == [next EXCEPT !.iv = IF way.version > 769 THEN @ ELSE SubSeq(covered, Len(covered) - 15, Len(covered))]
+      Given(octets, after) == [type |-> type, octets |-> octets, way |-> after]
+  IN CASE way.kind = "none" -> Given(body, way)
+       [] way.kind = "null" -> (IF cut < 0 THEN Empty ELSE IF TlsMacOf(way, type, way.version, SubSeq(body, 1, cut)) # SubSeq(body, cut + 1, size) THEN Empty ELSE Given(SubSeq(body, 1, cut), next))
+       [] way.kind = "cbc" -> (IF cut < 0 THEN Empty ELSE IF ~isWhole THEN Empty ELSE IF way.isEtm /\ TlsMacOf(way, type, way.version, covered) # SubSeq(body, cut + 1, size) THEN Empty ELSE IF ~isFilled THEN Empty
+                               ELSE IF ~way.isEtm /\ TlsMacOf(way, type, way.version, SubSeq(plain, 1, kept)) # SubSeq(plain, kept + 1, kept + macSize) THEN Empty ELSE Given(SubSeq(plain, 1, kept), chained))
+       [] size < skip + way.tag -> Empty
+       [] ~isGood -> Empty
+       [] isModern -> [type |-> IF last = 0 THEN 0 ELSE shown.octets[last], octets |-> SubSeq(shown.octets, 1, last - 1), way |-> next]
+       [] OTHER -> Given(shown.octets, next)
+TlsLastFilled(octets, i) == IF i = 0 THEN 0 ELSE IF octets[i] # 0 THEN i ELSE TlsLastFilled(octets, i - 1)
+TlsVersionRow(tls, version) ==
+  LET bit == CASE version = 769 -> 26 [] version = 770 -> 28 [] version = 771 -> 27 [] OTHER -> 29
+  IN (tls.min = 0 \/ version >= tls.min) /\ (tls.max = 0 \/ version <= tls.max) /\ (version > 770 \/ tls.level = 0) /\ bit \notin tls.options
+TlsVersionLimits(tls) ==
+  LET Step(acc, version) == IF ~TlsVersionRow(tls, version) THEN [acc EXCEPT !.isHole = TRUE] ELSE IF acc.isHole THEN [min |-> version, max |-> version, isHole |-> FALSE] ELSE [acc EXCEPT !.min = version]
+      did == WebFold(Step, [min |-> 0, max |-> 0, isHole |-> TRUE], <<772, 771, 770, 769>>)
+  IN IF did.max = 0 THEN Absent ELSE <<did.min, did.max>>
+TlsReader(octets) == [octets |-> octets, at |-> 0]
+TlsLeft(reader) == Len(reader.octets) - reader.at
+TlsTake(reader, count) ==
+  IF reader = Empty THEN [reader |-> Empty, v |-> Empty] ELSE IF TlsLeft(reader) < count THEN [reader |-> Empty, v |-> Empty]
+  ELSE [reader |-> [reader EXCEPT !.at = @ + count], v |-> SubSeq(reader.octets, reader.at + 1, reader.at + count)]
+TlsTakeNumber(reader, count) == LET took == TlsTake(reader, count) IN IF took.v = Empty THEN took ELSE [took EXCEPT !.v = TlsNumber(@)]
+TlsTakeSized(reader, count) == LET size == TlsTakeNumber(reader, count) IN IF size.v = Empty THEN size ELSE TlsTake(size.reader, size.v)
+TlsRead(reader, kinds) ==
+  LET Step(acc, kind) ==
+        LET took == CASE kind[1] = "octets" -> TlsTake(acc.reader, kind[2]) [] kind[1] = "number" -> TlsTakeNumber(acc.reader, kind[2]) [] OTHER -> TlsTakeSized(acc.reader, kind[2])
+        IN [reader |-> took.reader, v |-> Append(acc.v, took.v)]
+  IN WebFold(Step, [reader |-> reader, v |-> <<>>], kinds)
+TlsWhole(octets, count) == LET took == TlsTakeSized(TlsReader(octets), count) IN IF took.v = Empty THEN Empty ELSE IF TlsLeft(took.reader) # 0 THEN Empty ELSE took.v
+TlsPairs(octets) == IF Len(octets) % 2 = 1 THEN Empty ELSE [i \in 1..(Len(octets) \div 2) |-> 256 * octets[2 * i - 1] + octets[2 * i]] @@ <<>>
+TlsPairsOf(numbers) == ConcatMap(numbers, TlsPair)
+TlsSizedFrom(octets, at, count, acc) ==
+  LET size == TlsNumber(SubSeq(octets, at + 1, at + count))
+  IN IF at = Len(octets) THEN acc ELSE IF at + count > Len(octets) THEN Empty ELSE IF at + count + size > Len(octets) THEN Empty ELSE TlsSizedFrom(octets, at + count + size, count, Append(acc, SubSeq(octets, at + count + 1, at + count + size)))
+TlsSizedList(octets, count) == TlsSizedFrom(octets, 0, count, <<>>)
+TlsExtension(type, body) == TlsPair(type) \o TlsLong(body)
+TlsExtensionsFrom(octets, at, acc) ==
+  LET type == TlsNumber(SubSeq(octets, at + 1, at + 2))
+      size == TlsNumber(SubSeq(octets, at + 3, at + 4))
+  IN IF at = Len(octets) THEN acc ELSE IF at + 4 > Len(octets) THEN Empty ELSE IF at + 4 + size > Len(octets) THEN Empty ELSE TlsExtensionsFrom(octets, at + 4 + size, Append(acc, [type |-> type, body |-> SubSeq(octets, at + 5, at + 4 + size)]))
+TlsExtensionOf(list, type) == LET found == SelectSeq(list, LAMBDA item : item.type = type) IN IF found = <<>> THEN Absent ELSE found[1].body
+TlsExtensionPlaces(type) ==
+  CASE type \in {65281, 11, 35, 13172, 22, 23, 65000} -> {"client", "older"} [] type \in {0, 1, 10, 16, 19, 20} -> {"client", "older", "encrypted"} [] type \in {12, 49, 45, 21} -> {"client"}
+    [] type \in {5, 18} -> {"client", "older", "certificate", "request"} [] type \in {50, 13, 27, 47} -> {"client", "request"} [] type \in {43, 51} -> {"client", "modern", "retry"}
+    [] type = 44 -> {"client", "retry"} [] type = 42 -> {"client", "encrypted", "ticket"} [] type = 41 -> {"client", "modern"} [] type = 14 -> {} [] OTHER -> Absent
+TlsCollect(r, octets, places) ==
+  LET list == TlsExtensionsFrom(octets, 0, <<>>)
+      isAsked == places \cap {"client", "request", "ticket"} # {}
+      Reads(i) ==
+        LET type == list[i].type
+            known == TlsExtensionPlaces(type)
+        IN IF known = Absent THEN "ok" ELSE IF known \cap places = {} \/ (\E j \in 1..(i - 1) : list[j].type = type) \/ (type = 41 /\ places = {"client"} /\ i # Len(list)) THEN "bad"
+           ELSE IF ~isAsked /\ type \notin {44, 65281, 18} /\ ~(type = 65000 /\ "older" \in places) /\ type \notin r.ssl.offered THEN "unasked" ELSE "ok"
+      wrong == SelectSeq([i \in DOMAIN list |-> Reads(i)] @@ <<>>, LAMBDA kind : kind # "ok")
+  IN IF list = Empty THEN [r |-> TlsFail(r, 50, "BAD_EXTENSION", N("tls_collect_extensions"), N("statem/extensions.c:592")), list |-> <<>>] ELSE IF wrong = <<>> THEN [r |-> r, list |-> SelectSeq(list, LAMBDA item : TlsExtensionPlaces(item.type) # Absent)]
+     ELSE IF wrong[1] = "bad" THEN [r |-> TlsFail(r, 47, "BAD_EXTENSION", N("tls_collect_extensions"), N("statem/extensions.c:605")), list |-> <<>>] ELSE [r |-> TlsFail(r, 110, "UNSOLICITED_EXTENSION", N("tls_collect_extensions"), N("statem/extensions.c:640")), list |-> <<>>]
+TlsGroupParts(id) ==
+  LET name == NodeGroupById(id).name IN
+  CASE id = 4588 -> <<<<"kem", "ML-KEM-768">>, <<"raw", "X25519">>>> [] id = 4587 -> <<<<"curve", N("prime256v1")>>, <<"kem", "ML-KEM-768">>>> [] id = 4589 -> <<<<"curve", N("secp384r1")>>, <<"kem", "ML-KEM-1024">>>>
+    [] id = 512 -> <<<<"kem", "ML-KEM-512">>>> [] id = 513 -> <<<<"kem", "ML-KEM-768">>>> [] id = 514 -> <<<<"kem", "ML-KEM-1024">>>> [] id = 29 -> <<<<"raw", "X25519">>>> [] id = 30 -> <<<<"raw", "X448">>>>
+    [] id = 256 -> <<<<"field", 2048>>>> [] id = 257 -> <<<<"field", 3072>>>> [] id = 258 -> <<<<"field", 4096>>>> [] id = 259 -> <<<<"field", 6144>>>> [] id = 260 -> <<<<"field", 8192>>>>
+    [] id = 23 -> <<<<"curve", N("prime256v1")>>>> [] id = 19 -> <<<<"curve", N("prime192v1")>>>> [] id \in {26, 31} -> <<<<"curve", N("brainpoolP256r1")>>>> [] id \in {27, 32} -> <<<<"curve", N("brainpoolP384r1")>>>>
+    [] id \in {28, 33} -> <<<<"curve", N("brainpoolP512r1")>>>> [] id < 15 -> NodeStop(N("tls"), "group over a binary field") [] OTHER -> <<<<"curve", name>>>>
+TlsEulerFrom(sum, term, i) == LET next == BNDivModSmall(term, i)[1] IN IF next = <<>> THEN sum ELSE TlsEulerFrom(BNAdd(sum, next), next, i + 1)
+TlsFieldPrime(bits, more) ==
+  LET one == BNPow2(bits - 66)
+      euler == BNShiftRight(TlsEulerFrom(one, one, 1), 64)
+  IN BNSub(BNAdd(BNSub(BNPow2(bits), BNPow2(bits - 64)), BNShiftLeft(BNAdd(euler, BNFromInt(more)), 64)), <<1>>)
+TlsField(bits) == CASE bits = 2048 -> TlsField2048 [] bits = 3072 -> TlsField3072 [] bits = 4096 -> TlsField4096 [] bits = 6144 -> TlsField6144 [] OTHER -> TlsField8192
+TlsFieldMake(s, prime, base) == LET random == CryptoRandom(s, 32) IN [s |-> random.s, x |-> BigFrom(random.v), y |-> BigPower(base, BigFrom(random.v), prime)]
+TlsFieldHas(prime, number) == BigLess(<<1>>, number) /\ BigLess(number, BNSub(prime, <<1>>))
+TlsPartSize(part, isAnswer) ==
+  CASE part[1] = "kem" -> (IF isAnswer THEN KemCipherSize(part[2]) ELSE KemPublicSize(part[2])) [] part[1] = "raw" -> CryptoPairSize(part[2]) [] part[1] = "field" -> part[2] \div 8 [] OTHER -> 2 * NodeCurveOf(part[2]).size + 1
+TlsPartMake(s, part) ==
+  LET seed == CryptoRandom(s, 64)
+      kem == KemKeys(part[2], seed.v)
+      raw == NodeMakeRaw(s, part[2])
+      curve == NodeMakeCurve(s, part[2], FALSE)
+      field == TlsFieldMake(s, TlsField(part[2]), <<2>>)
+  IN CASE part[1] = "kem" -> [s |-> seed.s, key |-> kem, public |-> kem.public] [] part[1] = "raw" -> [s |-> raw.s, key |-> raw.key, public |-> raw.key.public]
+       [] part[1] = "field" -> [s |-> field.s, key |-> field.x, public |-> BigTo(field.y, part[2] \div 8)] [] OTHER -> [s |-> curve.s, key |-> curve.key, public |-> NodeCurveOctets(curve.key, FALSE)]
+TlsPartAgree(part, key, octets) ==
+  LET curve == NodeCurveOf(part[2])
+      point == NodeReadPoint(curve, octets)
+      raw == NodeAgree(key, [key EXCEPT !.public = octets]).octets
+      number == BigFrom(octets)
+  IN IF Len(octets) # TlsPartSize(part, TRUE) THEN Empty
+     ELSE CASE part[1] = "kem" -> KemUnwrap(part[2], key, octets) [] part[1] = "raw" -> (IF raw = Empty THEN Absent ELSE raw)
+            [] part[1] = "field" -> (IF TlsFieldHas(TlsField(part[2]), number) THEN BigTo(BigPower(number, key, TlsField(part[2])), part[2] \div 8) ELSE Empty)
+            [] OTHER -> (IF point = Empty \/ octets[1] # 4 THEN Empty ELSE NodeAgree(key, [key EXCEPT !.x = point.x, !.y = point.y]).octets)
+TlsPartAnswer(s, part, octets) ==
+  LET random == CryptoRandom(s, 32)
+      wrapped == KemWrap(part[2], octets, random.v)
+      own == TlsPartMake(s, part)
+  IN IF part[1] # "kem" THEN [s |-> own.s, public |-> own.public, secret |-> TlsPartAgree(part, own.key, octets)]
+     ELSE IF Len(octets) # KemPublicSize(part[2]) THEN [s |-> s, public |-> <<>>, secret |-> Empty] ELSE IF ~KemIsPublic(part[2], octets) THEN [s |-> s, public |-> <<>>, secret |-> Empty]
+     ELSE [s |-> random.s, public |-> wrapped.cipher, secret |-> wrapped.secret]
+TlsJoinSecret(sum, secret) == IF sum = Empty \/ secret = Empty THEN Empty ELSE IF sum = Absent \/ secret = Absent THEN Absent ELSE sum \o secret
+TlsShareMake(s, id) ==
+  LET Step(acc, part) == LET made == TlsPartMake(acc.s, part) IN [s |-> made.s, keys |-> Append(acc.keys, made.key), public |-> acc.public \o made.public]
+  IN WebFold(Step, [s |-> s, keys |-> <<>>, public |-> <<>>], TlsGroupParts(id))
+TlsShareParts(id, octets, isAnswer) ==
+  LET parts == TlsGroupParts(id)
+      first == TlsPartSize(parts[1], isAnswer)
+  IN IF Len(parts) = 1 THEN <<octets>> ELSE IF Len(octets) < first THEN <<octets, <<>>>> ELSE <<SubSeq(octets, 1, first), SubSeq(octets, first + 1, Len(octets))>>
+TlsShareAgree(id, keys, octets) ==
+  LET parts == TlsGroupParts(id)
+      shares == TlsShareParts(id, octets, TRUE)
+  IN WebFold(LAMBDA sum, i : TlsJoinSecret(sum, TlsPartAgree(parts[i], keys[i], shares[i])), <<>>, [i \in DOMAIN parts |-> i] @@ <<>>)
+TlsShareAnswer(s, id, octets) ==
+  LET parts == TlsGroupParts(id)
+      shares == TlsShareParts(id, octets, FALSE)
+      Step(acc, i) == LET did == TlsPartAnswer(acc.s, parts[i], shares[i]) IN [s |-> did.s, public |-> acc.public \o did.public, secret |-> TlsJoinSecret(acc.secret, did.secret)]
+  IN WebFold(Step, [s |-> s, public |-> <<>>, secret |-> <<>>], [i \in DOMAIN parts |-> i] @@ <<>>)
+TlsGroupIds(tls) == FoldLeftSeq(tls.groups.tuples)
+TlsGroupIsAllowed(tls, id) == \E i \in DOMAIN NodeGroups : NodeGroups[i].id = id /\ (tls.level = 0 \/ NodeGroups[i].bits >= NodeLevelBits(tls.level))
+TlsGroupFits(id, min, max) == LET row == NodeGroupById(id) IN max >= row.first /\ (row.last = 0 \/ min <= row.last)
+TlsGroupOfCurve(curve) == LET row == NodeGroupNamed(curve) IN IF row = Absent THEN 0 ELSE row.id
+TlsSchemeBits(scheme) ==
+  CASE scheme.hash = "MD5-SHA1" -> 67 [] scheme.hash = "SHA-1" -> 64 [] scheme.hash = "SHA-224" -> 112 [] scheme.hash = "SHA-256" -> 128 [] scheme.hash = "SHA-384" -> 192 [] scheme.hash = "SHA-512" -> 256
+    [] scheme.key \in {"Ed25519", "ML-DSA-44"} -> 128 [] scheme.key = "Ed448" -> 224 [] scheme.key = "ML-DSA-65" -> 192 [] OTHER -> 256
+TlsSchemeIsAllowed(ssl, scheme) == ~(ssl.version = 772 /\ scheme.key = "DSA") /\ (ssl.tls.level = 0 \/ TlsSchemeBits(scheme) >= NodeLevelBits(ssl.tls.level))
+TlsSchemeFits(ssl, scheme) == ssl.version = 772 \/ scheme.id \notin {2308, 2309, 2310, 2074, 2075, 2076}
+TlsSchemes(tls) == IF tls.schemes = Absent THEN NodeSchemeDefault ELSE tls.schemes
+TlsSchemeOfKind(ssl, kind) ==
+  LET id == CASE kind = "RSA" -> 513 [] kind = "DSA" -> 514 [] kind = "EC" -> 515 [] kind = "Ed25519" -> 2055 [] kind = "Ed448" -> 2056 [] OTHER -> 0
+      scheme == IF kind = "RSA" /\ ssl.version < 771 THEN TlsOldRsa ELSE NodeSchemeOf(id)
+  IN IF scheme = Absent THEN Absent ELSE IF TlsSchemeIsAllowed(ssl, scheme) THEN scheme ELSE Absent
+TlsShared(ssl, asked) ==
+  LET own == TlsSchemes(ssl.tls)
+      isOwnFirst == 22 \in ssl.options
+      first == IF isOwnFirst THEN own ELSE asked
+      other == Range(IF isOwnFirst THEN asked ELSE own)
+      Fits(id) == LET scheme == NodeSchemeOf(id) IN IF scheme = Absent THEN FALSE ELSE id \in other /\ TlsSchemeIsAllowed(ssl, scheme)
+  IN SelectSeq(first, Fits)
+TlsOldDigest(octets) == DigestOf("MD5", octets) \o DigestOf("SHA-1", octets)
+TlsOldEncoded(key, octets) == LET digest == TlsOldDigest(octets) IN <<1>> \o Repeat(255, BigSize(key.n) - Len(digest) - 3) \o <<0>> \o digest
+TlsSignOptions(scheme) == [padding |-> IF scheme.padding = 0 THEN Absent ELSE scheme.padding, salt |-> IF scheme.padding = 6 THEN 0 - 1 ELSE Absent, isDer |-> TRUE, context |-> <<>>, isStream |-> FALSE]
+TlsDigestName(scheme) == IF scheme.hash = "" THEN Absent ELSE scheme.hash
+TlsSign(s, scheme, key, octets) ==
+  IF scheme = TlsOldRsa THEN [s |-> s, octets |-> BigTo(NodeRsaSecret(key, BigFrom(TlsOldEncoded(key, octets))), BigSize(key.n))] ELSE NodeSign(s, key, TlsDigestName(scheme), octets, TlsSignOptions(scheme))
+TlsVerify(scheme, key, octets, signature) ==
+  IF scheme = TlsOldRsa THEN Len(signature) = BigSize(key.n) /\ BigTo(RsaPublic(key, BigFrom(signature)), BigSize(key.n)) = <<0>> \o TlsOldEncoded(key, octets) ELSE NodeVerify(key, TlsDigestName(scheme), octets, signature, TlsSignOptions(scheme)).isGood
+TlsKeyHolds(key, scheme) == scheme.padding # 6 \/ BigSize(key.n) >= 2 * DigestSizes[scheme.hash][2] + 2
+TlsPairAt(ssl, kind) == ssl.tls.pairs[kind]
+TlsHasPair(ssl, kind) == LET pair == TlsPairAt(ssl, kind) IN pair.certificate # Absent /\ pair.key # Absent
+TlsIsUsable(ssl, scheme, kind) ==
+  LET algorithm == NodeReadCertificate(TlsPairAt(ssl, kind).certificate).algorithm
+      Signs(id) == LET other == NodeSchemeOf(id) IN IF other = Absent THEN FALSE ELSE TlsSchemeSigned(other, algorithm)
+  IN IF ~TlsHasPair(ssl, kind) THEN FALSE ELSE ssl.theirCertificateSchemes = Absent \/ \E i \in DOMAIN ssl.theirCertificateSchemes : Signs(ssl.theirCertificateSchemes[i])
+TlsSchemeSigned(scheme, algorithm) ==
+  LET items == DerItems(algorithm)
+      oid == NodeDotted(items[1].body)
+      Is(hash, key) == scheme.hash = hash /\ scheme.key \in key
+      pss == NodeReadPss(items[2])
+  IN CASE oid = N("1.2.840.113549.1.1.5") -> Is("SHA-1", {"RSA"}) /\ scheme.padding = 1 [] oid = N("1.2.840.113549.1.1.14") -> Is("SHA-224", {"RSA"}) /\ scheme.padding = 1 [] oid = N("1.2.840.113549.1.1.11") -> Is("SHA-256", {"RSA"}) /\ scheme.padding = 1
+       [] oid = N("1.2.840.113549.1.1.12") -> Is("SHA-384", {"RSA"}) /\ scheme.padding = 1 [] oid = N("1.2.840.113549.1.1.13") -> Is("SHA-512", {"RSA"}) /\ scheme.padding = 1 [] oid = N("1.2.840.10045.4.1") -> Is("SHA-1", {"EC"})
+       [] oid = N("1.2.840.10045.4.3.1") -> Is("SHA-224", {"EC"}) [] oid = N("1.2.840.10045.4.3.2") -> Is("SHA-256", {"EC"}) [] oid = N("1.2.840.10045.4.3.3") -> Is("SHA-384", {"EC"}) [] oid = N("1.2.840.10045.4.3.4") -> Is("SHA-512", {"EC"})
+       [] oid = N("1.3.101.112") -> scheme.key = "Ed25519" [] oid = N("1.3.101.113") -> scheme.key = "Ed448" [] oid = N("1.2.840.113549.1.1.10") -> scheme.padding = 6 [] OTHER -> FALSE
+TlsAuthKinds(auth) == CASE auth = "RSA" -> {"RSA", "RSA-PSS"} [] auth = "DSS" -> {"DSA"} [] auth = "ECDSA" -> {"EC", "Ed25519", "Ed448"} [] OTHER -> {}
+TlsIsCertified(suite) == suite.auth \in {"RSA", "DSS", "ECDSA"} \/ suite.min = 772
+TlsIsPsk(suite) == suite.kx \in {"PSK", "RSAPSK", "DHEPSK", "ECDHEPSK"}
+TlsIsCurved(suite) == suite.kx \in {"ECDHE", "ECDHEPSK"}
+TlsIsField(suite) == suite.kx \in {"DHE", "DHEPSK"}
+TlsSuiteById(id) == LET found == SelectSeq(NodeSuites, LAMBDA suite : suite.id = id) IN IF found = <<>> THEN Absent ELSE found[1]
+TlsSuites(tls) == LET list == tls.modern \o tls.older IN [i \in DOMAIN list |-> NodeSuites[list[i]]] @@ <<>>
+TlsSuiteIsSecure(tls, suite) ==
+  LET least == NodeLevelBits(tls.level) IN
+  tls.level = 0 \/ (suite.bits >= least /\ suite.auth # "NULL" /\ suite.mac # "MD5" /\ ~(least > 160 /\ suite.mac = "SHA1") /\ (tls.level < 3 \/ suite.min = 772 \/ TlsIsCurved(suite) \/ TlsIsField(suite)))
+TlsSuiteMax(suite) == IF suite.min = 772 THEN 772 ELSE 771
+TlsSuiteIsOff(ssl, suite, min, max) ==
+  LET schemes == TlsSchemes(ssl.tls)
+      Signs(kinds) == \E i \in DOMAIN schemes : NodeSchemeOf(schemes[i]).key \in kinds /\ TlsSchemeIsAllowed(ssl, NodeSchemeOf(schemes[i]))
+  IN \/ (suite.auth \in {"RSA", "DSS", "ECDSA"} /\ ~Signs(TlsAuthKinds(suite.auth))) \/ (TlsIsPsk(suite) /\ ~ssl.hasPsk) \/ suite.auth = "SRP" \/ suite.kx = "SRP"
+     \/ suite.min > max \/ TlsSuiteMax(suite) < min \/ ~TlsSuiteIsSecure(ssl.tls, suite)
+TlsDerInt(number) == DerNumber(BNFromInt(number))
+TlsSessionOctets(session) ==
+  LET Give(isGiven, tag, item) == IF isGiven THEN DerItem(160 + tag, item) ELSE <<>>
+      Octets(octets, tag) == Give(octets # <<>>, tag, DerItem(4, octets))
+      Count(number, tag) == Give(number # 0, tag, TlsDerInt(number))
+  IN DerItem(48, TlsDerInt(1) \o TlsDerInt(session.version) \o DerItem(4, TlsPair(session.suite)) \o DerItem(4, session.id) \o DerItem(4, session.master) \o Count(session.start, 1) \o Count(session.timeout, 2)
+       \o Give(session.chain # <<>>, 3, IF session.chain = <<>> THEN <<>> ELSE session.chain[1]) \o Give(TRUE, 4, DerItem(4, session.context)) \o Count(session.verify, 5) \o Octets(session.name, 6) \o Octets(session.hint, 7) \o Octets(session.identity, 8)
+       \o Count(session.lifetime, 9) \o Octets(session.ticket, 10) \o Count(IF session.isExtended THEN 1 ELSE 0, 13) \o Give(session.ages # <<>>, 14, DerNumber(BigFrom(session.ages)))
+       \o Octets(session.protocol, 16) \o Count(session.group, 19))
+TlsSessionOf(octets, now) ==
+  LET first == NodeDerFirst(octets)
+      items == DerItems(first.body)
+      Field(tag) == LET found == SelectSeq(items, LAMBDA item : item.tag = 160 + tag) IN IF found = <<>> THEN Absent ELSE found[1].body
+      Octets(tag) == IF Field(tag) = Absent THEN <<>> ELSE DerItems(Field(tag))[1].body
+      Count(tag) == IF Field(tag) = Absent THEN 0 ELSE BNToInt(BigFrom(DerItems(Field(tag))[1].body))
+      Number(item) == BNToInt(BigFrom(item.body))
+  IN IF first = Empty THEN Empty ELSE IF first.tag # 48 \/ items = Empty THEN Empty ELSE IF Len(items) < 5 THEN Empty ELSE IF [i \in 1..5 |-> items[i].tag] # <<2, 2, 4, 4, 4>> THEN Empty
+     ELSE IF Number(items[1]) # 1 \/ Number(items[2]) \notin 768..772 \/ Len(items[3].body) # 2 THEN Empty
+     ELSE [TlsNoSession EXCEPT !.isKept = TRUE, !.version = Number(items[2]), !.suite = TlsNumber(items[3].body), !.id = items[4].body, !.master = items[5].body, !.start = IF Count(1) = 0 THEN now ELSE Count(1), !.timeout = IF Count(2) = 0 THEN 3 ELSE Count(2),
+             !.chain = IF Field(3) = Absent THEN <<>> ELSE <<Field(3)>>, !.context = Octets(4), !.verify = Count(5), !.name = Octets(6), !.hint = Octets(7), !.identity = Octets(8), !.lifetime = Count(9), !.ticket = Octets(10),
+             !.isExtended = Count(13) = 1, !.ages = IF Field(14) = Absent THEN <<>> ELSE BigTo(BigFrom(DerItems(Field(14))[1].body), 4), !.protocol = Octets(16), !.group = Count(19)]
+TlsConnection(tls, isServer) ==
+  [isServer |-> isServer, tls |-> tls, store |-> tls.trust, fragment |-> 16384, isAgain |-> FALSE, options |-> tls.options \cup {8, 20}, verify |-> 0, name |-> <<>>, protos |-> <<>>, protocol |-> <<>>, hasPsk |-> FALSE, hint |-> <<>>, asksStatus |-> FALSE, status |-> <<>>, context |-> <<>>,
+   state |-> "before", expects |-> {}, isWaiting |-> FALSE, version |-> 0, method |-> 0, isHelloing |-> FALSE, helloVersion |-> 0, isFirst |-> TRUE, isFirstRecord |-> TRUE,
+   read |-> TlsPlain(0), write |-> TlsPlain(0), nextWays |-> <<>>, readSecret |-> <<>>, writeSecret |-> <<>>, clientSecret |-> <<>>, clientHandshake |-> <<>>, hello |-> Absent, theirSuites |-> <<>>, candidate |-> 0, place |-> 0,
+   input |-> <<>>, output |-> <<>>, app |-> <<>>, partial |-> <<>>, before |-> <<>>, transcript |-> <<>>,
+   session |-> Absent, suite |-> Absent, suites |-> <<>>, isHit |-> FALSE, retry |-> "none", group |-> 0, shares |-> <<>>, share |-> <<>>, clientRandom |-> <<>>, serverRandom |-> <<>>, id |-> <<>>, cookie |-> <<>>,
+   offered |-> {}, ticketExpected |-> FALSE, statusExpected |-> FALSE, isExtended |-> FALSE, needsExtended |-> FALSE, isEtm |-> FALSE, isNamed |-> FALSE, formats |-> <<>>, theirGroups |-> <<>>, theirSchemes |-> Absent, theirCertificateSchemes |-> Absent,
+   theirNames |-> <<>>, theirProtos |-> <<>>, pskModes |-> {}, shared |-> <<>>, scheme |-> Absent, theirScheme |-> Absent, kind |-> Absent, own |-> Absent, their |-> Absent, premaster |-> <<>>, psk |-> <<>>, external |-> Absent, identities |-> 0,
+   early |-> <<>>, handshake |-> <<>>, master |-> <<>>, exporter |-> <<>>, serverSecret |-> <<>>, resumption |-> <<>>,
+   asks |-> 0, askedCount |-> 0, clientDone |-> <<>>, serverDone |-> <<>>, isBound |-> FALSE, renegotiates |-> FALSE, verifyResult |-> 0, isShut |-> FALSE, isTheirShut |-> FALSE, isChanged |-> FALSE, isAppAllowed |-> FALSE, alerts |-> 0, empties |-> 0,
+   errors |-> <<>>, nonce |-> 0, tickets |-> 0, updates |-> 0]
+TlsIsModern(ssl) == ssl.method = 772
+TlsPeerKey(ssl) == NodeCertifiedKey(NodeReadCertificate(ssl.session.chain[1]))
+TlsIsLost(r) == r.ssl.state = "error"
+TlsIsOpen(ssl) == ssl.state = "open"
+TlsOuter(ssl) == IF ssl.isHelloing THEN 769 ELSE IF ssl.version \in {0, 772} THEN 771 ELSE ssl.version
+TlsWrite(r, type, octets) ==
+  LET size == Len(octets)
+      most == r.ssl.fragment
+      did == TlsSeal(r.s, r.ssl.write, type, TlsOuter(r.ssl), IF size > most THEN SubSeq(octets, 1, most) ELSE octets)
+      next == [r EXCEPT !.s = did.s, !.ssl.write = did.way, !.ssl.output = @ \o did.octets]
+  IN IF size > most THEN TlsWrite(next, type, SubSeq(octets, most + 1, size)) ELSE next
+TlsWriteData(r, octets) == TlsWrite(IF r.ssl.version = 769 /\ r.ssl.write.kind = "cbc" /\ 11 \notin r.ssl.options THEN TlsWrite(r, 23, <<>>) ELSE r, 23, octets)
+TlsAlert(r, level, code) == IF r.ssl.isShut THEN r ELSE TlsWrite(r, 21, <<level, IF code \in {109, 116} /\ ~TlsIsModern(r.ssl) THEN 40 ELSE code>>)
+TlsFailWith(r, alert, reason, function, place, extra) ==
+  LET told == [r EXCEPT !.ssl.errors = Append(@, [id |-> TlsReasons[reason][1], reason |-> TlsReasons[reason][2], function |-> function, place |-> place, extra |-> extra]), !.ssl.state = "error"]
+  IN IF ~TlsIsLost(r) /\ alert >= 0 THEN TlsAlert(told, 2, alert) ELSE told
+TlsFail(r, alert, reason, function, place) == TlsFailWith(r, alert, reason, function, place, <<>>)
+TlsMessageOf(type, body) == <<type>> \o TlsLonger(body)
+TlsSend(r, type, body) ==
+  LET message == TlsMessageOf(type, body) IN TlsWrite(IF type = 0 \/ (TlsIsModern(r.ssl) /\ type \in {4, 24}) THEN r ELSE [r EXCEPT !.ssl.transcript = @ \o message], 22, message)
+TlsSendChange(r) == TlsWrite(r, 20, <<1>>)
+TlsBadRecord(r, alert, reason, function, place) ==
+  LET did == TlsFail(r, 0 - 1, reason, function, place)
+  IN [r |-> IF alert < 0 THEN did ELSE TlsFail([did EXCEPT !.ssl.state = r.ssl.state], alert, "RECORD_LAYER_FAILURE", <<>>, N("record/rec_layer_s3.c:703")), record |-> Absent]
+TlsHeadFault(r, type, version, size) ==
+  LET ssl == r.ssl
+      way == ssl.read
+      isSame == version \div 256 = way.version \div 256
+      Starts(line) == FetchStarts(ssl.input, line)
+  IN IF way.kind = "none" THEN
+       CASE way.version = 0 /\ version \div 256 # 3 /\ ~ssl.isFirstRecord -> TlsBadRecord(r, 70, "WRONG_VERSION_NUMBER", N("tls_validate_record_header"), N("record/methods/tlsany_meth.c:82"))
+         [] way.version = 0 /\ version \div 256 # 3 -> (IF \E i \in DOMAIN TlsRequestLines : Starts(TlsRequestLines[i]) THEN TlsBadRecord(r, 0 - 1, "HTTP_REQUEST", N("tls_validate_record_header"), N("record/methods/tlsany_meth.c:68")) ELSE IF Starts(N("CONNE")) THEN TlsBadRecord(r, 0 - 1, "HTTPS_PROXY_REQUEST", N("tls_validate_record_header"), N("record/methods/tlsany_meth.c:72")) ELSE TlsBadRecord(r, 0 - 1, "WRONG_VERSION_NUMBER", N("tls_validate_record_header"), N("record/methods/tlsany_meth.c:78")))
+         [] way.version \notin {0, 772} /\ version # way.version -> (IF isSame /\ type = 21 THEN TlsBadRecord(r, 0 - 1, "WRONG_VERSION_NUMBER", N("tls_validate_record_header"), N("record/methods/tlsany_meth.c:104")) ELSE TlsBadRecord(r, 70, "WRONG_VERSION_NUMBER", N("tls_validate_record_header"), N("record/methods/tlsany_meth.c:111")))
+         [] size > 16384 -> TlsBadRecord(r, 22, "DATA_LENGTH_TOO_LONG", N("tls_validate_record_header"), N("record/methods/tlsany_meth.c:121"))
+         [] OTHER -> Absent
+     ELSE IF way.version = 772 THEN
+       CASE type # 23 /\ ~(type = 20 /\ ssl.isFirst) -> TlsBadRecord(r, 10, "BAD_RECORD_TYPE", N("tls13_validate_record_header"), N("record/methods/tls13_meth.c:263")) [] version # 771 -> TlsBadRecord(r, 50, "WRONG_VERSION_NUMBER", N("tls13_validate_record_header"), N("record/methods/tls13_meth.c:268")) [] size > 16640 -> TlsBadRecord(r, 22, "ENCRYPTED_LENGTH_TOO_LONG", N("tls13_validate_record_header"), N("record/methods/tls13_meth.c:274")) [] OTHER -> Absent
+     ELSE CASE version # way.version -> TlsBadRecord(r, 70, "WRONG_VERSION_NUMBER", N("tls_default_validate_record_header"), N("record/methods/tls_common.c:1001")) [] size > 16704 -> TlsBadRecord(r, 22, "ENCRYPTED_LENGTH_TOO_LONG", N("tls_default_validate_record_header"), N("record/methods/tls_common.c:1016")) [] OTHER -> Absent
+TlsPull(r) ==
+  LET ssl == r.ssl
+      input == ssl.input
+      way == ssl.read
+      type == input[1]
+      size == 256 * input[4] + input[5]
+      body == SubSeq(input, 6, 5 + size)
+      fault == TlsHeadFault(r, type, 256 * input[2] + input[3], size)
+      rest == [r EXCEPT !.ssl.input = SubSeq(input, 6 + size, Len(input)), !.ssl.isFirstRecord = FALSE]
+      did == TlsOpen(way, type, body)
+      opened == [rest EXCEPT !.ssl.read = did.way]
+      emptied == [opened EXCEPT !.ssl.empties = IF did.octets = <<>> THEN @ + 1 ELSE 0]
+      skipped == [rest EXCEPT !.ssl.empties = @ + 1]
+  IN IF Len(input) < 5 THEN [r |-> r, record |-> Absent]
+     ELSE IF ssl.isServer /\ ssl.isFirstRecord /\ type >= 128 /\ input[3] = 1 THEN NodeStop(N("tls"), "hello of SSL 2.0")
+     ELSE IF fault # Absent THEN fault
+     ELSE IF Len(input) < 5 + size THEN [r |-> r, record |-> Absent]
+     ELSE IF type = 20 /\ way.version = 772 /\ ssl.isFirst THEN (IF body # <<1>> THEN TlsBadRecord(rest, 10, "INVALID_CCS_MESSAGE", N("tls_get_more_records"), N("record/methods/tls_common.c:752")) ELSE IF ssl.empties >= 32 THEN TlsBadRecord(rest, 10, "UNEXPECTED_CCS_MESSAGE", N("tls_get_more_records"), N("record/methods/tls_common.c:765")) ELSE TlsPull(skipped))
+     ELSE IF way.isEtm /\ size < DigestSizes[way.mac][2] THEN TlsBadRecord(rest, 50, "LENGTH_TOO_SHORT", N("tls_get_more_records"), N("record/methods/tls_common.c:799"))
+     ELSE IF did = Empty THEN (IF way.isEtm THEN TlsBadRecord(rest, 20, "DECRYPTION_FAILED_OR_BAD_RECORD_MAC", N("tls_get_more_records"), N("record/methods/tls_common.c:807")) ELSE IF way.mac = "" \/ (way.kind = "cbc" /\ size % 16 # 0) THEN TlsBadRecord(rest, 20, "DECRYPTION_FAILED_OR_BAD_RECORD_MAC", N("tls_get_more_records"), N("record/methods/tls_common.c:874")) ELSE TlsBadRecord(rest, 20, "DECRYPTION_FAILED_OR_BAD_RECORD_MAC", N("tls_get_more_records"), N("record/methods/tls_common.c:922")))
+     ELSE IF way.kind # "none" /\ way.version = 772 /\ Len(did.octets) > 16384 THEN TlsBadRecord(opened, 22, "DATA_LENGTH_TOO_LONG", N("tls13_post_process_record"), N("record/methods/tls13_meth.c:302"))
+     ELSE IF way.kind # "none" /\ way.version = 772 /\ did.type \notin 21..23 THEN TlsBadRecord(opened, 10, "BAD_RECORD_TYPE", N("tls13_common_post_process_record"), N("record/methods/tls_common.c:1097"))
+     ELSE IF way.kind # "none" /\ way.version = 772 /\ did.type # 23 /\ did.octets = <<>> THEN TlsBadRecord(opened, 10, "BAD_LENGTH", N("tls13_common_post_process_record"), N("record/methods/tls_common.c:1114"))
+     ELSE IF Len(did.octets) > 16384 THEN TlsBadRecord(opened, 22, "DATA_LENGTH_TOO_LONG", N("tls_default_post_process_record"), N("record/methods/tls_common.c:1084"))
+     ELSE IF emptied.ssl.empties > 32 THEN TlsBadRecord(opened, 10, "RECORD_TOO_SMALL", N("tls_get_more_records"), N("record/methods/tls_common.c:963"))
+     ELSE [r |-> emptied, record |-> [type |-> did.type, octets |-> did.octets]]
+TlsNextRecord(r, wanted) ==
+  LET pulled == TlsPull(r)
+      type == pulled.record.type
+      octets == pulled.record.octets
+      isModern == TlsIsModern(pulled.r.ssl)
+      next == IF type # 21 /\ octets # <<>> THEN [pulled.r EXCEPT !.ssl.alerts = 0] ELSE pulled.r
+      ssl == next.ssl
+      level == octets[1]
+      code == octets[2]
+      isWarning == IF isModern THEN code = 90 ELSE level = 1
+      warned == [next EXCEPT !.ssl.alerts = @ + 1]
+      Failed(did) == [r |-> did, record |-> Absent]
+      Ended(did) == [r |-> did, record |-> [type |-> 0, octets |-> <<>>]]
+      Row == SelectSeq(TlsAlertRows, LAMBDA item : item[1] = code)
+      told == [id |-> IF Row = <<>> THEN NodeStop(N("tls"), "unknown alert") ELSE Row[1][2], reason |-> Row[1][3], function |-> N("ssl3_read_bytes"), place |-> N("record/rec_layer_s3.c:918"), extra |-> N("SSL alert number ") \o IntUnits(code)]
+  IN IF pulled.record = Absent THEN pulled
+     ELSE IF ssl.partial # <<>> /\ type # 22 /\ isModern THEN Failed(TlsFail(next, 10, "MIXED_HANDSHAKE_AND_NON_HANDSHAKE_DATA", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:719")))
+     ELSE IF ssl.isChanged /\ type # 22 THEN Failed(TlsFail(next, 10, "DATA_BETWEEN_CCS_AND_FINISHED", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:736")))
+     ELSE IF ssl.isTheirShut THEN Ended(next)
+     ELSE IF type = wanted \/ (type = 20 /\ wanted = 22 /\ ~isModern) THEN
+       (IF wanted = 23 /\ ssl.isFirst /\ ~TlsIsOpen(ssl) THEN Failed(TlsFail(next, 10, "APP_DATA_IN_HANDSHAKE", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:765"))) ELSE IF type = 20 /\ ssl.partial # <<>> THEN Failed(TlsFail(next, 10, "CCS_RECEIVED_EARLY", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:772"))) ELSE IF octets = <<>> THEN TlsNextRecord(next, wanted) ELSE [r |-> next, record |-> pulled.record])
+     ELSE IF ssl.method = 0 /\ (ssl.isServer \/ type # 21) THEN Failed(TlsFail(next, 10, "UNEXPECTED_MESSAGE", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:855")))
+     ELSE IF type = 21 THEN
+       (IF Len(octets) # 2 THEN Failed(TlsFail(next, 10, "INVALID_ALERT", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:873"))) ELSE IF isWarning /\ warned.ssl.alerts = 5 THEN Failed(TlsFail(warned, 10, "TOO_MANY_WARN_ALERTS", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:900"))) ELSE IF isModern /\ code = 90 THEN TlsNextRecord(warned, wanted)
+        ELSE IF code = 0 /\ (isModern \/ level = 1) THEN Ended([next EXCEPT !.ssl.isTheirShut = TRUE]) ELSE IF level = 2 \/ isModern THEN Failed([next EXCEPT !.ssl.errors = Append(@, told), !.ssl.state = "error", !.ssl.isTheirShut = TRUE])
+        ELSE IF code = 100 THEN Failed(TlsFail(next, 40, "NO_RENEGOTIATION", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:935"))) ELSE IF level = 1 THEN TlsNextRecord(warned, wanted) ELSE Failed(TlsFail(next, 47, "UNKNOWN_ALERT_TYPE", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:942"))))
+     ELSE IF ssl.isShut /\ type # 22 THEN Failed(TlsFail(next, 0 - 1, "APPLICATION_DATA_AFTER_CLOSE_NOTIFY", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:981")))
+     ELSE IF ssl.isShut /\ ~isModern THEN TlsNextRecord(next, wanted)
+     ELSE CASE type = 22 -> [r |-> next, record |-> pulled.record]
+            [] type = 20 -> Failed(TlsFail(next, 10, "CCS_RECEIVED_EARLY", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:1018")))
+            [] type = 23 /\ ssl.isAppAllowed -> TlsNextRecord([next EXCEPT !.ssl.app = Append(@, octets)], wanted)
+            [] type = 23 -> Failed(TlsFail(next, 10, "UNEXPECTED_RECORD", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:1119")))
+            [] OTHER -> Failed(TlsFail(next, 10, "UNEXPECTED_RECORD", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:1077")))
+TlsMessageLimit(ssl, type) ==
+  CASE type = 257 -> 1 [] ssl.isServer /\ type = 1 -> 131396 [] type = 2 -> 65607 [] type = 11 -> 102400 [] type = 12 -> 102400 [] type = 13 -> 102400 [] type = 14 -> 0 [] type = 16 -> 2048 [] type = 15 -> 65539
+    [] type = 20 -> 64 [] type = 4 -> (IF ssl.version = 772 THEN 131338 ELSE 65541) [] type = 22 -> 16384 [] type = 8 -> 20000 [] type = 24 -> 1 [] type = 0 -> 0 [] OTHER -> 16384
+TlsNextMessage(r) ==
+  LET partial == r.ssl.partial
+      type == partial[1]
+      size == TlsNumber(SubSeq(partial, 2, 4))
+      message == SubSeq(partial, 1, 4 + size)
+      rest == [r EXCEPT !.ssl.partial = SubSeq(partial, 5 + size, Len(partial))]
+      kept == [rest EXCEPT !.ssl.before = rest.ssl.transcript, !.ssl.transcript = IF type = 0 \/ (TlsIsModern(r.ssl) /\ type \in {4, 24}) THEN @ ELSE @ \o message]
+      next == TlsNextRecord(r, 22)
+      Nothing(did) == [r |-> did, kind |-> 0 - 1, body |-> <<>>]
+      Refused(did) == IF did.ssl.isServer THEN TlsFail(did, 10, "UNEXPECTED_MESSAGE", N("ossl_statem_server_read_transition"), N("statem/statem_srvr.c:340")) ELSE TlsFail(did, 10, "UNEXPECTED_MESSAGE", N("ossl_statem_client_read_transition"), N("statem/statem_clnt.c:423"))
+  IN IF Len(partial) >= 4 THEN
+       (IF type = 0 /\ size = 0 /\ ~r.ssl.isServer /\ ~TlsIsOpen(r.ssl) THEN TlsNextMessage(rest)
+        ELSE IF type \notin r.ssl.expects THEN Nothing(Refused(r))
+        ELSE IF size > TlsMessageLimit(r.ssl, type) THEN Nothing(TlsFail(r, 47, "EXCESSIVE_MESSAGE_SIZE", N("read_state_machine"), N("statem/statem.c:636")))
+        ELSE IF Len(partial) >= 4 + size THEN [r |-> kept, kind |-> type, body |-> SubSeq(message, 5, 4 + size)]
+        ELSE IF next.record = Absent \/ next.record.type = 0 THEN Nothing(next.r) ELSE IF next.record.type = 20 THEN Nothing(TlsFail(next.r, 10, "CCS_RECEIVED_EARLY", N("ssl3_read_bytes"), N("record/rec_layer_s3.c:772"))) ELSE TlsNextMessage([next.r EXCEPT !.ssl.partial = @ \o next.record.octets]))
+     ELSE IF next.record = Absent THEN Nothing(next.r)
+     ELSE CASE next.record.type = 0 -> Nothing(next.r)
+            [] next.record.type = 20 -> (IF next.record.octets # <<1>> THEN Nothing(TlsFail(next.r, 10, "BAD_CHANGE_CIPHER_SPEC", N("tls_get_message_header"), N("statem/statem_lib.c:1582"))) ELSE IF 257 \notin r.ssl.expects THEN Nothing(Refused(next.r)) ELSE [r |-> next.r, kind |-> 257, body |-> <<>>])
+            [] OTHER -> TlsNextMessage([next.r EXCEPT !.ssl.partial = @ \o next.record.octets])
+TlsLog(r, label, secret) == TlsTell(r, "log", <<label, r.ssl.clientRandom, secret>>)
+TlsReadWith(r, secret) == [r EXCEPT !.ssl.read = TlsModernWay(r.ssl.suite, secret), !.ssl.readSecret = secret]
+TlsWriteWith(r, secret) == [r EXCEPT !.ssl.write = TlsModernWay(r.ssl.suite, secret), !.ssl.writeSecret = secret]
+TlsEarlySecret(ssl, psk) == TlsAdvance(ssl.suite.hash, <<>>, IF psk = <<>> THEN TlsZeros(ssl.suite.hash) ELSE psk)
+TlsBeginSecrets(r, shared) ==
+  LET ssl == r.ssl
+      hash == ssl.suite.hash
+      handshake == TlsAdvance(hash, TlsEarlySecret(ssl, IF ssl.isHit THEN ssl.session.master ELSE <<>>), IF shared = <<>> THEN TlsZeros(hash) ELSE shared)
+  IN [r EXCEPT !.ssl.handshake = WebWhole(handshake), !.ssl.master = WebWhole(TlsAdvance(hash, handshake, TlsZeros(hash)))]
+TlsHandshakeSecret(ssl, isClient) == WebWhole(TlsDerive(ssl.suite.hash, ssl.handshake, IF isClient THEN N("c hs traffic") ELSE N("s hs traffic"), ssl.transcript))
+TlsOpenSecrets(r) ==
+  LET ssl == r.ssl
+      Of(label) == WebWhole(TlsDerive(ssl.suite.hash, ssl.master, label, ssl.transcript))
+      next == [r EXCEPT !.ssl.exporter = Of(N("exp master")), !.ssl.serverSecret = Of(N("s ap traffic")), !.ssl.clientSecret = Of(N("c ap traffic"))]
+  IN TlsLog(TlsLog(next, N("EXPORTER_SECRET"), next.ssl.exporter), N("SERVER_TRAFFIC_SECRET_0"), next.ssl.serverSecret)
+TlsFinishedMac(hash, secret, messages) == LET key == TlsExpandLabel(hash, secret, N("finished"), <<>>, DigestSizes[hash][2]) IN WebWhole(MacOf(hash, key, DigestOf(hash, messages)))
+TlsFinishedOf(ssl, isServer, secret, messages) ==
+  IF TlsIsModern(ssl) THEN TlsFinishedMac(ssl.suite.hash, secret, messages)
+  ELSE TlsPrf(ssl.version, TlsHash(ssl.version, ssl.suite), ssl.session.master, IF isServer THEN N("server finished") ELSE N("client finished"), TlsMessagesDigest(ssl.version, ssl.suite, messages), 12)
+TlsSendFinished(r) ==
+  LET ssl == r.ssl
+      octets == WebWhole(TlsFinishedOf(ssl, ssl.isServer, ssl.writeSecret, ssl.transcript))
+      logged == IF TlsIsModern(ssl) THEN r ELSE TlsLog(r, N("CLIENT_RANDOM"), ssl.session.master)
+  IN TlsSend(IF ssl.isServer THEN [logged EXCEPT !.ssl.serverDone = octets] ELSE [logged EXCEPT !.ssl.clientDone = octets], 20, octets)
+TlsTakeFinished(r, body) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      good == TlsFinishedOf(ssl, ~ssl.isServer, ssl.readSecret, ssl.before)
+      next == [r EXCEPT !.ssl.isChanged = FALSE]
+  IN IF isModern /\ ssl.partial # <<>> THEN TlsFail(r, 10, "NOT_ON_RECORD_BOUNDARY", N("tls_process_finished"), N("statem/statem_lib.c:874")) ELSE IF ~isModern /\ ~ssl.isChanged THEN TlsFail(r, 10, "GOT_A_FIN_BEFORE_A_CCS", N("tls_process_finished"), N("statem/statem_lib.c:880")) ELSE IF Len(body) # Len(good) THEN TlsFail(next, 50, "BAD_DIGEST_LENGTH", N("tls_process_finished"), N("statem/statem_lib.c:888")) ELSE IF body # WebWhole(good) THEN TlsFail(next, 51, "DIGEST_CHECK_FAILED", N("tls_process_finished"), N("statem/statem_lib.c:902"))
+     ELSE IF ssl.isServer THEN [next EXCEPT !.ssl.clientDone = body] ELSE [next EXCEPT !.ssl.serverDone = body]
+TlsMasterOf(ssl, premaster) ==
+  LET hash == TlsHash(ssl.version, ssl.suite) IN
+  WebWhole(IF ssl.isExtended THEN TlsPrf(ssl.version, hash, premaster, N("extended master secret"), TlsMessagesDigest(ssl.version, ssl.suite, ssl.transcript), 48) ELSE TlsPrf(ssl.version, hash, premaster, N("master secret"), ssl.clientRandom \o ssl.serverRandom, 48))
+TlsOlderKeys(r) ==
+  LET ssl == r.ssl IN [r EXCEPT !.ssl.nextWays = TlsOlderWays(ssl.version, ssl.suite, WebWhole(TlsPrf(ssl.version, TlsHash(ssl.version, ssl.suite), ssl.session.master, N("key expansion"), ssl.serverRandom \o ssl.clientRandom, TlsBlockSize(ssl.suite))), ssl.isEtm)]
+TlsWriteOlder(r) == LET keyed == IF r.ssl.nextWays = <<>> THEN TlsOlderKeys(r) ELSE r IN [TlsSendChange(keyed) EXCEPT !.ssl.write = keyed.ssl.nextWays[IF r.ssl.isServer THEN 2 ELSE 1]]
+TlsTakeChange(r) ==
+  LET keyed == IF r.ssl.nextWays = <<>> THEN TlsOlderKeys(r) ELSE r IN IF r.ssl.suite = Absent THEN TlsFail(r, 10, "CCS_RECEIVED_EARLY", N("tls_process_change_cipher_spec"), N("statem/statem_lib.c:815")) ELSE [keyed EXCEPT !.ssl.read = keyed.ssl.nextWays[IF r.ssl.isServer THEN 1 ELSE 2], !.ssl.isChanged = TRUE, !.ssl.expects = {20}]
+TlsPskSecret(suite, psk, other) == LET first == IF suite.kx = "PSK" THEN Repeat(0, Len(psk)) ELSE other IN IF TlsIsPsk(suite) THEN TlsLong(first) \o TlsLong(psk) ELSE other
+TlsPairChain(r, kind) == LET pair == TlsPairAt(r.ssl, kind) IN <<pair.certificate>> \o (IF pair.chain # <<>> THEN pair.chain ELSE TlsStoredChain([r.ssl.tls EXCEPT !.trust = r.ssl.store], pair.certificate, TlsSeconds(r.s)))
+TlsCertificateBody(ssl, chain) ==
+  LET isModern == TlsIsModern(ssl)
+      First(i) == IF i = 1 /\ ssl.statusExpected /\ ssl.isServer THEN TlsExtension(5, <<1>> \o TlsLonger(ssl.status)) ELSE <<>>
+  IN (IF isModern THEN <<0>> ELSE <<>>) \o TlsLonger(FoldLeftSeq([i \in DOMAIN chain |-> TlsLonger(chain[i]) \o (IF isModern THEN TlsLong(First(i)) ELSE <<>>)] @@ <<>>))
+TlsProofText(ssl, isServer, messages) ==
+  IF TlsIsModern(ssl) THEN Repeat(32, 64) \o (IF isServer THEN N("TLS 1.3, server CertificateVerify") ELSE N("TLS 1.3, client CertificateVerify")) \o <<0>> \o DigestOf(ssl.suite.hash, messages) ELSE messages
+TlsSendProof(r) ==
+  LET ssl == r.ssl
+      signed == TlsSign(r.s, ssl.scheme, TlsPairAt(ssl, ssl.kind).key, TlsProofText(ssl, ssl.isServer, ssl.transcript))
+  IN TlsSend([r EXCEPT !.s = signed.s], 15, (IF ssl.version >= 771 THEN TlsPair(ssl.scheme.id) ELSE <<>>) \o TlsLong(WebWhole(signed.octets)))
+TlsCheckScheme(r, id, key) ==
+  LET ssl == r.ssl
+      scheme == NodeSchemeOf(id)
+      isModern == TlsIsModern(ssl)
+      Bad(did) == [r |-> did, scheme |-> Absent]
+      group == TlsGroupOfCurve(key.curve)
+      isOurs == \E i \in DOMAIN TlsGroupIds(ssl.tls) : TlsGroupIds(ssl.tls)[i] = group
+      isTheirs == ~ssl.isServer \/ ssl.theirGroups = <<>> \/ group \in Range(ssl.theirGroups)
+  IN IF isModern /\ key.name = "DSA" THEN Bad(TlsFail(r, 47, "WRONG_SIGNATURE_TYPE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2718"))) ELSE IF scheme = Absent THEN Bad(TlsFail(r, 47, "WRONG_SIGNATURE_TYPE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2729"))) ELSE IF ~TlsSchemeFits(ssl, scheme) THEN Bad(TlsFail(r, 47, "WRONG_SIGNATURE_TYPE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2729")))
+     ELSE IF isModern /\ (scheme.hash \in {"SHA-1", "SHA-224"} \/ scheme.padding = 1) THEN Bad(TlsFail(r, 47, "WRONG_SIGNATURE_TYPE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2758"))) ELSE IF scheme.key # key.name THEN (IF {scheme.key, key.name} \subseteq {"RSA", "RSA-PSS"} THEN Bad(TlsFail(r, 47, "WRONG_SIGNATURE_TYPE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2766"))) ELSE Bad(TlsFail(r, 47, "WRONG_SIGNATURE_TYPE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2758"))))
+     ELSE IF key.name = "EC" /\ isModern /\ scheme.curve # <<>> /\ TlsGroupOfCurve(scheme.curve) # group THEN Bad(TlsFail(r, 47, "WRONG_CURVE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2777"))) ELSE IF key.name = "EC" /\ ~isModern /\ ~(isOurs /\ isTheirs /\ TlsGroupIsAllowed(ssl.tls, group)) THEN Bad(TlsFail(r, 47, "WRONG_CURVE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2784")))
+     ELSE IF id \notin Range(TlsSchemes(ssl.tls)) /\ scheme.hash # "SHA-1" THEN Bad(TlsFail(r, 40, "WRONG_SIGNATURE_TYPE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2810"))) ELSE IF ssl.tls.level > 0 /\ TlsSchemeBits(scheme) < NodeLevelBits(ssl.tls.level) THEN Bad(TlsFail(r, 40, "WRONG_SIGNATURE_TYPE", N("tls12_check_peer_sigalg"), N("t1_lib.c:2825")))
+     ELSE [r |-> [r EXCEPT !.ssl.theirScheme = scheme], scheme |-> scheme]
+TlsTakeProof(r, body) ==
+  LET ssl == r.ssl
+      key == TlsPeerKey(ssl)
+      isNamed == ssl.version >= 771
+      named == TlsTakeNumber(TlsReader(body), 2)
+      checked == TlsCheckScheme(r, named.v, key)
+      took == TlsTakeSized(IF isNamed THEN named.reader ELSE TlsReader(body), 2)
+      scheme == IF isNamed THEN checked.scheme ELSE TlsSchemeOfKind(ssl, key.name)
+      next == IF isNamed THEN checked.r ELSE [r EXCEPT !.ssl.theirScheme = scheme]
+  IN IF key.name \notin NodeTlsKinds THEN TlsFail(r, 47, "SIGNATURE_FOR_NON_SIGNING_CERTIFICATE", N("tls_process_cert_verify"), N("statem/statem_lib.c:472")) ELSE IF isNamed /\ named.v = Empty THEN TlsFail(r, 50, "BAD_PACKET", N("tls_process_cert_verify"), N("statem/statem_lib.c:480")) ELSE IF TlsIsLost(next) THEN next ELSE IF scheme = Absent THEN TlsFail(r, 80, "LEGACY_SIGALG_DISALLOWED_OR_UNSUPPORTED", N("tls_process_cert_verify"), N("statem/statem_lib.c:489"))
+     ELSE IF took.v = Empty THEN TlsFail(next, 50, "LENGTH_MISMATCH", N("tls_process_cert_verify"), N("statem/statem_lib.c:518")) ELSE IF TlsLeft(took.reader) # 0 THEN TlsFail(next, 50, "LENGTH_MISMATCH", N("tls_process_cert_verify"), N("statem/statem_lib.c:527"))
+     ELSE IF ~TlsVerify(scheme, key, TlsProofText(ssl, ~ssl.isServer, ssl.before), took.v) THEN TlsFail(next, 51, "BAD_SIGNATURE", N("tls_process_cert_verify"), N("statem/statem_lib.c:591")) ELSE next
+TlsModernFits(ssl, id) ==
+  LET scheme == NodeSchemeOf(id)
+      key == TlsPairAt(ssl, scheme.key).key
+  IN IF scheme.hash \in {"SHA-1", "SHA-224"} \/ scheme.key = "DSA" \/ scheme.padding = 1 THEN FALSE ELSE IF ~TlsIsUsable(ssl, scheme, scheme.key) THEN FALSE
+     ELSE IF scheme.key = "EC" THEN scheme.curve = <<>> \/ TlsGroupOfCurve(key.curve) = TlsGroupOfCurve(scheme.curve) ELSE TlsKeyHolds(key, scheme)
+TlsOlderFits(ssl, id) ==
+  LET scheme == NodeSchemeOf(id) IN
+  IF ~TlsSchemeFits(ssl, scheme) THEN FALSE ELSE IF ssl.isServer /\ (scheme.key \notin TlsAuthKinds(ssl.suite.auth) \/ (scheme.key = "RSA-PSS" /\ ssl.suite.kx = "RSA")) THEN FALSE ELSE IF ~ssl.isServer /\ scheme.key # ssl.tls.pair THEN FALSE
+  ELSE IF ~TlsIsUsable(ssl, scheme, scheme.key) THEN FALSE ELSE TlsKeyHolds(TlsPairAt(ssl, scheme.key).key, scheme)
+TlsLegacyKind(ssl) == IF ~ssl.isServer THEN ssl.tls.pair ELSE CASE ssl.suite.auth = "RSA" -> "RSA" [] ssl.suite.auth = "DSS" -> "DSA" [] ssl.suite.auth = "ECDSA" -> "EC" [] OTHER -> Absent
+TlsChooseScheme(r, isFatal) ==
+  LET ssl == r.ssl
+      none == [r EXCEPT !.ssl.scheme = Absent, !.ssl.kind = Absent]
+      isModern == TlsIsModern(ssl)
+      fitting == SelectSeq(ssl.shared, LAMBDA id : IF isModern THEN TlsModernFits(ssl, id) ELSE TlsOlderFits(ssl, id))
+      Chosen(scheme) == [r EXCEPT !.ssl.scheme = scheme, !.ssl.kind = IF scheme = TlsOldRsa THEN "RSA" ELSE scheme.key]
+      kind == TlsLegacyKind(ssl)
+      legacy == IF kind = Absent THEN Absent ELSE TlsSchemeOfKind(ssl, kind)
+      Lost(did) == IF isFatal THEN did ELSE none
+  IN CASE isModern -> (IF fitting = <<>> THEN Lost(TlsFail(none, 40, "NO_SUITABLE_SIGNATURE_ALGORITHM", N("tls_choose_sigalg"), N("t1_lib.c:4637"))) ELSE Chosen(NodeSchemeOf(fitting[1])))
+       [] ~TlsIsCertified(ssl.suite) -> none
+       [] ~ssl.isServer /\ kind = Absent -> none
+       [] ~ssl.isServer /\ ~TlsHasPair(ssl, kind) -> none
+       [] ssl.version = 771 /\ ssl.theirSchemes # Absent -> (IF fitting = <<>> THEN Lost(TlsFail(none, 40, "NO_SUITABLE_SIGNATURE_ALGORITHM", N("tls_choose_sigalg"), N("t1_lib.c:4716"))) ELSE Chosen(NodeSchemeOf(fitting[1])))
+       [] ssl.version = 771 -> (IF legacy = Absent THEN Lost(TlsFail(none, 40, "NO_SUITABLE_SIGNATURE_ALGORITHM", N("tls_choose_sigalg"), N("t1_lib.c:4730"))) ELSE IF legacy.id \notin Range(TlsSchemes(ssl.tls)) \/ ~TlsHasPair(ssl, kind) THEN Lost(TlsFail(none, 40, "WRONG_SIGNATURE_TYPE", N("tls_choose_sigalg"), N("t1_lib.c:4745"))) ELSE Chosen(legacy))
+       [] OTHER -> (IF legacy = Absent THEN Lost(TlsFail(none, 80, "NO_SUITABLE_SIGNATURE_ALGORITHM", N("tls_choose_sigalg"), N("t1_lib.c:4754"))) ELSE Chosen([legacy EXCEPT !.key = kind]))
+TlsNextSecret(ssl, secret) == WebWhole(TlsExpandLabel(ssl.suite.hash, secret, N("traffic upd"), <<>>, DigestSizes[ssl.suite.hash][2]))
+TlsSendUpdate(r, isAsking) == LET told == TlsSend(r, 24, <<IF isAsking THEN 1 ELSE 0>>) IN TlsWriteWith(told, TlsNextSecret(told.ssl, told.ssl.writeSecret))
+TlsTakeUpdate(r, body) ==
+  LET next == TlsReadWith(r, TlsNextSecret(r.ssl, r.ssl.readSecret)) IN
+  IF r.ssl.partial # <<>> THEN TlsFail(r, 10, "NOT_ON_RECORD_BOUNDARY", N("tls_process_key_update"), N("statem/statem_lib.c:722")) ELSE IF Len(body) # 1 THEN TlsFail(r, 50, "BAD_KEY_UPDATE", N("tls_process_key_update"), N("statem/statem_lib.c:728")) ELSE IF body[1] > 1 THEN TlsFail(r, 47, "BAD_KEY_UPDATE", N("tls_process_key_update"), N("statem/statem_lib.c:738")) ELSE IF body[1] = 1 /\ ~r.ssl.isShut THEN TlsSendUpdate(next, FALSE) ELSE next
+TlsExport(ssl, label, context, size) ==
+  LET hash == ssl.suite.hash
+      given == IF context = Absent THEN <<>> ELSE context
+      seed == ssl.clientRandom \o ssl.serverRandom \o (IF context = Absent THEN <<>> ELSE TlsLong(context))
+  IN IF TlsIsModern(ssl) THEN TlsExpandLabel(hash, TlsDerive(hash, ssl.exporter, label, <<>>), N("exporter"), DigestOf(hash, given), size) ELSE TlsPrf(ssl.version, TlsHash(ssl.version, ssl.suite), ssl.session.master, label, seed, size)
+TlsDone(r) == TlsTell([r EXCEPT !.ssl.state = "open", !.ssl.isFirst = FALSE, !.ssl.renegotiates = FALSE, !.ssl.isAppAllowed = FALSE, !.ssl.nextWays = <<>>, !.ssl.own = Absent, !.ssl.expects = IF TlsIsModern(r.ssl) THEN (IF r.ssl.isServer THEN {24} ELSE {4, 24}) ELSE IF r.ssl.isServer THEN {1} ELSE {0}], "done", Absent)
+TlsRunHandshake(r) ==
+  LET got == TlsNextMessage(r) IN
+  IF TlsIsLost(r) \/ TlsIsOpen(r.ssl) \/ r.ssl.isWaiting THEN r
+  ELSE IF r.ssl.state = "read" THEN (IF got.kind < 0 THEN got.r ELSE IF got.kind = 257 THEN TlsRunHandshake(TlsTakeChange(got.r)) ELSE TlsRunHandshake(IF r.ssl.isServer THEN TlsServerTake(got.r, got.kind, got.body) ELSE TlsClientTake(got.r, got.kind, got.body)))
+  ELSE TlsRunHandshake(IF r.ssl.isServer THEN TlsServerWrite(r) ELSE TlsClientWrite(r))
+TlsTakeLater(r, type, body) ==
+  CASE type = 24 -> TlsTakeUpdate(r, body) [] type = 4 -> TlsClientTicket(r, body) [] type = 0 -> (IF 30 \in r.ssl.options THEN TlsAlert(r, 1, 100) ELSE TlsRunHandshake(TlsBegin([r EXCEPT !.ssl.renegotiates = TRUE])))
+    [] OTHER -> TlsRunHandshake(TlsServerTake([TlsBegin([r EXCEPT !.ssl.renegotiates = TRUE]) EXCEPT !.ssl.transcript = TlsMessageOf(1, body), !.ssl.before = <<>>], 1, body))
+TlsReady(r) ==
+  LET woken == [r EXCEPT !.ssl.isWaiting = FALSE] IN
+  IF r.ssl.state = "before" THEN TlsBegin(woken) ELSE IF ~r.ssl.isAgain \/ ~TlsIsOpen(r.ssl) THEN woken ELSE IF r.ssl.isServer THEN NodeStop(N("tls"), "server that asks for a new handshake")
+  ELSE TlsBegin([woken EXCEPT !.ssl.isAgain = FALSE, !.ssl.renegotiates = TRUE])
+TlsWriteAll(r, octets) ==
+  LET ran == TlsRunHandshake(TlsReady(r)) IN
+  IF r.ssl.isShut THEN [r |-> [TlsFail(r, 0 - 1, "PROTOCOL_IS_SHUTDOWN", N("ssl_write_internal"), N("ssl_lib.c:2552")) EXCEPT !.ssl.state = r.ssl.state], kind |-> "lost"] ELSE IF TlsIsLost(ran) THEN [r |-> ran, kind |-> "lost"] ELSE IF ~TlsIsOpen(ran.ssl) THEN [r |-> ran, kind |-> "want"]
+  ELSE [r |-> TlsWriteData(ran, octets), kind |-> "done"]
+TlsShutdown(r) ==
+  LET sent == IF r.ssl.isShut THEN r ELSE [TlsAlert(r, 1, 0) EXCEPT !.ssl.isShut = TRUE]
+      next == TlsNextRecord(sent, 0)
+  IN IF r.ssl.state = "before" THEN [r EXCEPT !.ssl.isShut = TRUE, !.ssl.isTheirShut = TRUE] ELSE IF ~TlsIsOpen(r.ssl) THEN r ELSE IF r.ssl.isTheirShut \/ r.ssl.input = <<>> THEN sent
+     ELSE IF next.record = Absent THEN next.r ELSE IF next.record.type = 22 THEN [next.r EXCEPT !.ssl.partial = @ \o next.record.octets] ELSE next.r
+TlsReadData(r) ==
+  LET ran == TlsRunHandshake(TlsReady(r))
+      ssl == ran.ssl
+      next == TlsNextRecord(ran, 23)
+      Give(did, kind, octets) == [r |-> did, kind |-> kind, octets |-> octets]
+      message == TlsNextMessage(ran)
+      Later(got) == IF got.kind < 0 THEN TlsReadIdle(got.r) ELSE TlsReadData(TlsTakeLater(got.r, got.kind, got.body))
+  IN IF TlsIsLost(ran) THEN Give(ran, "lost", <<>>)
+     ELSE IF ssl.app # <<>> THEN Give([ran EXCEPT !.ssl.app = Tail(@)], "data", ssl.app[1])
+     ELSE IF ssl.isTheirShut THEN Give(ran, "end", <<>>)
+     ELSE IF ~TlsIsOpen(ssl) THEN Give(ran, "want", <<>>)
+     ELSE IF Len(ssl.partial) >= 4 THEN Later(message)
+     ELSE IF next.record = Absent THEN TlsReadIdle(next.r)
+     ELSE CASE next.record.type = 0 -> Give(next.r, "end", <<>>) [] next.record.type = 23 -> Give(next.r, "data", next.record.octets) [] OTHER -> TlsReadData([next.r EXCEPT !.ssl.partial = @ \o next.record.octets])
+TlsReadIdle(r) == [r |-> r, kind |-> IF TlsIsLost(r) THEN "lost" ELSE IF r.ssl.isTheirShut THEN "end" ELSE "want", octets |-> <<>>]
+TlsBegin(r) ==
+  LET ssl == r.ssl
+      limits == TlsVersionLimits(ssl.tls)
+      began == TlsTell([r EXCEPT !.ssl.state = IF ssl.isServer THEN "read" ELSE "hello", !.ssl.expects = {1}, !.ssl.transcript = <<>>, !.ssl.retry = "none", !.ssl.isHit = FALSE, !.ssl.asks = 0, !.ssl.group = 0, !.ssl.shares = <<>>, !.ssl.nextWays = <<>>,
+                                 !.ssl.isAppAllowed = ~ssl.isFirst, !.ssl.cookie = <<>>, !.ssl.suite = IF ssl.isFirst THEN Absent ELSE @], "start", Absent)
+      Fits(suite) == suite.min <= limits[2] /\ TlsSuiteMax(suite) >= limits[2] /\ ~TlsSuiteIsOff([ssl EXCEPT !.hasPsk = TRUE], suite, limits[1], limits[2])
+      suites == TlsSuites(ssl.tls)
+  IN IF limits = Absent THEN TlsFail(began, 70, "NO_PROTOCOLS_AVAILABLE", N("tls_setup_handshake"), N("statem/statem_lib.c:155"))
+     ELSE IF ssl.isServer /\ ~(\E i \in DOMAIN suites : Fits(suites[i])) THEN TlsFailWith(began, 40, "NO_CIPHERS_AVAILABLE", N("tls_setup_handshake"), N("statem/statem_lib.c:216"), N("No ciphers enabled for max supported SSL/TLS version")) ELSE began
+TlsUsesCurves(ssl, limits) ==
+  LET ids == TlsGroupIds(ssl.tls) IN
+  (\E i \in DOMAIN ssl.suites : TlsIsCurved(ssl.suites[i]) \/ ssl.suites[i].auth = "ECDSA" \/ ssl.suites[i].min = 772) /\ \E i \in DOMAIN ids : ids[i] < 256 /\ TlsGroupFits(ids[i], limits[1], limits[2]) /\ TlsGroupIsAllowed(ssl.tls, ids[i])
+TlsTellsBySuite(ssl) == ~ssl.renegotiates /\ ssl.tls.level = 0 /\ ssl.tls.min <= 769
+TlsShareStep(r, id) ==
+  LET made == TlsShareMake(r.s, id) IN [r EXCEPT !.s = made.s, !.ssl.shares = Append(@, [id |-> id, keys |-> made.keys, public |-> made.public])]
+TlsClientExtension(r, limits, type) ==
+  LET ssl == r.ssl
+      isModern == limits[2] = 772
+      Give(isSent, body) == [r |-> r, body |-> IF isSent THEN body ELSE Absent]
+      ids == TlsGroupIds(ssl.tls)
+      fitting == SelectSeq(ids, LAMBDA id : TlsGroupFits(id, limits[1], limits[2]) /\ TlsGroupIsAllowed(ssl.tls, id))
+      hasModern == \E i \in DOMAIN fitting : TlsGroupFits(fitting[i], 772, 772)
+      Lost(did) == [r |-> did, body |-> Absent]
+      versions == SelectSeq(<<772, 771, 770, 769>>, LAMBDA version : version >= limits[1])
+      isRetried == ssl.retry = "pending" /\ ssl.shares = <<>> /\ ssl.group # 0
+      wanted == IF isRetried THEN <<ssl.group>> ELSE SelectSeq(IF ssl.tls.groups.shares = <<0>> THEN SubSeq(ids, 1, 1) ELSE ssl.tls.groups.shares, LAMBDA id : TlsGroupFits(id, 772, 772) /\ TlsGroupIsAllowed(ssl.tls, id))
+      shared == WebFold(TlsShareStep, [r EXCEPT !.ssl.shares = <<>>], wanted)
+      session == ssl.session
+      noGroups == N("No groups enabled for max supported SSL/TLS version")
+  IN CASE type = 65281 -> Give(ssl.renegotiates \/ ~(ssl.tls.min >= 772 \/ TlsTellsBySuite(ssl)), TlsShort(IF ssl.renegotiates THEN ssl.clientDone ELSE <<>>))
+       [] type = 0 -> Give(ssl.name # <<>>, TlsLong(<<0>> \o TlsLong(ssl.name)))
+       [] type = 11 -> Give(TlsUsesCurves(ssl, limits), <<3, 0, 1, 2>>)
+       [] type = 10 -> (IF ~TlsUsesCurves(ssl, limits) /\ limits[2] < 772 THEN Give(FALSE, <<>>) ELSE IF fitting = <<>> THEN Lost(TlsFail(r, 80, "NO_SUITABLE_GROUPS", N("tls_construct_ctos_supported_groups"), N("statem/extensions_clnt.c:266"))) ELSE IF isModern /\ ~hasModern THEN Lost(TlsFailWith(r, 80, "NO_SUITABLE_GROUPS", N("tls_construct_ctos_supported_groups"), N("statem/extensions_clnt.c:275"), noGroups)) ELSE Give(TRUE, TlsLong(TlsPairsOf(fitting))))
+       [] type = 35 -> Give(14 \notin ssl.options, IF session.version # 772 THEN session.ticket ELSE <<>>)
+       [] type = 5 -> Give(ssl.asksStatus, <<1, 0, 0, 0, 0>>)
+       [] type = 16 -> Give(ssl.protos # <<>> /\ ssl.isFirst, TlsLong(ssl.protos))
+       [] type = 22 -> Give(19 \notin ssl.options, <<>>)
+       [] type = 23 -> Give(0 \notin ssl.options, <<>>)
+       [] type = 13 -> Give(limits[2] >= 771, TlsLong(TlsPairsOf(SelectSeq(TlsSchemes(ssl.tls), LAMBDA id : TlsSchemeIsAllowed([ssl EXCEPT !.version = 0], NodeSchemeOf(id))))))
+       [] type = 43 -> Give(isModern, TlsShort(TlsPairsOf(versions)))
+       [] type = 45 -> Give(isModern, IF 10 \in ssl.options THEN <<2, 1, 0>> ELSE <<1, 1>>)
+       [] type = 51 -> (IF ~isModern THEN Give(FALSE, <<>>) ELSE IF ssl.tls.groups.shares = <<>> THEN Lost(TlsFail(r, 80, "NO_SUITABLE_KEY_SHARE", N("tls_construct_ctos_key_share"), N("statem/extensions_clnt.c:730"))) ELSE IF wanted = <<>> THEN Lost(TlsFail(r, 80, "NO_SUITABLE_KEY_SHARE", N("tls_construct_ctos_key_share"), N("statem/extensions_clnt.c:774")))
+                         ELSE [r |-> shared, body |-> TlsLong(ConcatMap(shared.ssl.shares, LAMBDA item : TlsPair(item.id) \o TlsLong(item.public)))])
+       [] type = 44 -> Give(ssl.cookie # <<>>, TlsLong(ssl.cookie))
+       [] type = 27 -> Give(isModern /\ ssl.tls.compression # <<>>, TlsShort(TlsPairsOf(ssl.tls.compression)))
+       [] OTHER -> Give(FALSE, <<>>)
+TlsBinder(hash, session, messages) ==
+  LET early == TlsAdvance(hash, <<>>, session.master) IN TlsFinishedMac(hash, TlsDerive(hash, early, IF session.isExternal THEN N("ext binder") ELSE N("res binder"), <<>>), messages)
+TlsSessionHash(session) == TlsSuiteById(session.suite).hash
+TlsTicketAge(session, now) == LET age == now - session.start IN IF age > 0 THEN age - 1 ELSE 0
+TlsOffers(ssl, now) ==
+  LET session == ssl.session
+      age == TlsTicketAge(session, now)
+      Agrees(one) == ssl.retry = "none" \/ TlsSessionHash(one) = ssl.suite.hash
+      ages == IF session.ages = <<>> THEN <<0, 0, 0, 0>> ELSE BigTo(BNLowBits(BNAdd(BigFrom(session.ages), BNFromInt(1000 * age)), 32), 4)
+      isGood == session.version = 772 /\ session.ticket # <<>> /\ age <= session.lifetime
+      own == IF ~isGood THEN <<>> ELSE IF Agrees(session) THEN <<[session |-> session, name |-> session.ticket, age |-> ages]>> ELSE <<>>
+  IN own \o (IF ssl.external = Absent \/ session.version # 772 THEN <<>> ELSE <<[session |-> ssl.external, name |-> ssl.external.identity, age |-> <<0, 0, 0, 0>>]>>)
+TlsExternalSession(identity, psk) == [TlsNoSession EXCEPT !.version = 772, !.suite = 4865, !.master = psk, !.identity = identity, !.isExternal = TRUE]
+TlsSendHello(r) ==
+  LET ssl == r.ssl
+      limits == TlsVersionLimits(ssl.tls)
+      legacy == IF ssl.isFirst THEN (IF limits[2] > 771 THEN 771 ELSE limits[2]) ELSE ssl.helloVersion
+      isAgain == ssl.retry = "pending"
+      suites == SelectSeq(TlsSuites(ssl.tls), LAMBDA suite : ~TlsSuiteIsOff(ssl, suite, limits[1], limits[2]))
+      hasMax == \E i \in DOMAIN suites : suites[i].min <= limits[2] /\ TlsSuiteMax(suites[i]) >= limits[2]
+      given == ssl.session
+      isKept == IF given = Absent THEN FALSE ELSE given.version >= limits[1] /\ given.version <= limits[2] /\ (given.id # <<>> \/ given.ticket # <<>>)
+      session == IF isKept \/ isAgain THEN given ELSE [TlsNoSession EXCEPT !.version = limits[2], !.timeout = ssl.tls.timeout, !.context = ssl.context, !.start = TlsSeconds(r.s)]
+      random == CryptoRandom(r.s, 32)
+      named == CryptoRandom(random.s, 32)
+      isCompatible == limits[2] = 772 /\ 20 \in ssl.options
+      id == IF isAgain THEN ssl.id ELSE IF session.version # 772 THEN session.id ELSE IF isCompatible THEN named.v ELSE <<>>
+      began == [r EXCEPT !.s = IF isAgain THEN @ ELSE IF session.version = 772 /\ isCompatible THEN named.s ELSE random.s, !.ssl.version = limits[2], !.ssl.helloVersion = legacy, !.ssl.suites = suites, !.ssl.session = session, !.ssl.id = id,
+                               !.ssl.clientRandom = IF isAgain THEN @ ELSE random.v, !.ssl.offered = {}, !.ssl.isHelloing = ~isAgain /\ ~ssl.renegotiates /\ limits[2] > 769]
+      Step(acc, type) ==
+        LET did == TlsClientExtension(acc.r, limits, type) IN
+        IF TlsIsLost(acc.r) THEN acc ELSE IF did.body = Absent THEN [acc EXCEPT !.r = did.r] ELSE [r |-> [did.r EXCEPT !.ssl.offered = @ \cup {type}], octets |-> acc.octets \o TlsExtension(type, did.body)]
+      written == WebFold(Step, [r |-> began, octets |-> <<>>], TlsClientExtensionTypes)
+      asked == TlsAsk(written.r, "clientPsk", Absent)
+      isAsking == limits[2] = 772 /\ ssl.hasPsk
+      \* A hello that goes again proves its sessions again, with the PSK that the callback gives then.
+      ready == IF isAsking /\ ~TlsIsLost(written.r) THEN [asked.r EXCEPT !.ssl.external = IF asked.v = Absent THEN Absent ELSE TlsExternalSession(asked.v.identity, asked.v.psk)] ELSE written.r
+      offers == TlsOffers(ready.ssl, TlsSeconds(ready.s))
+      Size(offer) == DigestSizes[TlsSessionHash(offer.session)][2]
+      names == ConcatMap(offers, LAMBDA offer : TlsLong(offer.name) \o offer.age)
+      proofs == ConcatMap(offers, LAMBDA offer : TlsShort(Repeat(0, Size(offer))))
+      Body(shown) == TlsPair(legacy) \o began.ssl.clientRandom \o TlsShort(id) \o TlsLong(TlsPairsOf([i \in DOMAIN suites |-> suites[i].id] @@ <<>>) \o (IF TlsTellsBySuite(ssl) THEN <<0, 255>> ELSE <<>>)) \o <<1, 0>>
+                       \o TlsLong(written.octets \o (IF offers = <<>> THEN <<>> ELSE TlsExtension(41, TlsLong(names) \o TlsLong(shown))))
+      blank == TlsMessageOf(1, Body(proofs))
+      prefix == ready.ssl.transcript \o SubSeq(blank, 1, Len(blank) - Len(proofs) - 2)
+      body == IF offers = <<>> THEN Body(<<>>) ELSE Body(ConcatMap(offers, LAMBDA offer : TlsShort(TlsBinder(TlsSessionHash(offer.session), offer.session, prefix))))
+      isPrefaced == isAgain /\ isCompatible
+      sent == TlsSend(IF isPrefaced THEN TlsSendChange(ready) ELSE ready, 1, WebWhole(body))
+  IN IF suites = <<>> THEN TlsFail(began, 80, "NO_CIPHERS_AVAILABLE", N("ssl_cipher_list_to_bytes"), N("statem/statem_clnt.c:4197")) ELSE IF ~hasMax THEN TlsFailWith(began, 80, "NO_CIPHERS_AVAILABLE", N("ssl_cipher_list_to_bytes"), N("statem/statem_clnt.c:4197"), N("No ciphers enabled for max supported SSL/TLS version"))
+     ELSE IF TlsIsLost(ready) THEN ready ELSE [sent EXCEPT !.ssl.state = "read", !.ssl.expects = {2}, !.ssl.isHelloing = FALSE, !.ssl.identities = Len(offers), !.ssl.offered = @ \cup (IF offers = <<>> THEN {} ELSE {41})]
+TlsClientRead(r, places, type, body) ==
+  LET ssl == r.ssl
+      reader == TlsReader(body)
+      isModern == TlsIsModern(ssl)
+      isAead == TlsMacName(ssl.suite.mac) = ""
+      listed == TlsWhole(body, 1)
+      proto == TlsWhole(body, 2)
+      chosen == IF proto = Empty THEN Empty ELSE TlsWhole(proto, 1)
+      bound == ssl.clientDone \o ssl.serverDone
+      hadDone == IF ssl.renegotiates THEN bound ELSE <<>>
+      id == TlsTakeNumber(reader, 2)
+      own == SelectSeq(ssl.shares, LAMBDA item : item.id = id.v)
+      share == TlsWhole(SubSeq(body, 3, Len(body)), 2)
+      agreed == TlsShareAgree(id.v, own[1].keys, share)
+      isFitting == id.v \in Range(TlsGroupIds(ssl.tls)) /\ TlsGroupIsAllowed(ssl.tls, id.v) /\ TlsGroupFits(id.v, 772, 772)
+      Finds == \E i \in DOMAIN TlsSizedList(ssl.protos, 1) : TlsSizedList(ssl.protos, 1)[i] = chosen
+      cookie == TlsWhole(body, 2)
+      schemes == LET list == TlsWhole(body, 2) IN IF list \in {Empty, <<>>} THEN Empty ELSE TlsPairs(list)
+      names == TlsNamesOf(r, reader)
+      status == TlsClientStatus(r, body)
+  IN CASE type = 65281 -> (IF listed = Empty THEN TlsFail(r, 50, "RENEGOTIATION_ENCODING_ERR", N("tls_parse_stoc_renegotiate"), N("statem/extensions_clnt.c:1328")) ELSE IF Len(listed) # Len(hadDone) THEN TlsFail(r, 47, "RENEGOTIATION_MISMATCH", N("tls_parse_stoc_renegotiate"), N("statem/extensions_clnt.c:1340")) ELSE IF listed # hadDone THEN TlsFail(r, 47, "RENEGOTIATION_MISMATCH", N("tls_parse_stoc_renegotiate"), N("statem/extensions_clnt.c:1348")) ELSE [r EXCEPT !.ssl.isBound = TRUE])
+       [] type = 0 /\ places # {"request"} -> (IF body # <<>> THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_stoc_server_name"), N("statem/extensions_clnt.c:1414")) ELSE IF ssl.isHit THEN r ELSE [r EXCEPT !.ssl.session.name = ssl.name])
+       [] type = 11 -> (IF listed = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_stoc_ec_pt_formats"), N("statem/extensions_clnt.c:1441")) ELSE IF listed = <<>> /\ ~ssl.isHit THEN TlsFail(r, 50, "BAD_LENGTH", N("tls_parse_stoc_ec_pt_formats"), N("statem/extensions_clnt.c:1447")) ELSE [r EXCEPT !.ssl.formats = listed])
+       [] type = 35 -> (IF 14 \in ssl.options THEN TlsFail(r, 110, "BAD_EXTENSION", N("tls_parse_stoc_session_ticket"), N("statem/extensions_clnt.c:1485")) ELSE IF body # <<>> THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_stoc_session_ticket"), N("statem/extensions_clnt.c:1489")) ELSE [r EXCEPT !.ssl.ticketExpected = TRUE])
+       [] type = 5 /\ places # {"request"} -> (IF ~ssl.asksStatus THEN TlsFail(r, 110, "BAD_EXTENSION", N("tls_parse_stoc_status_request"), N("statem/extensions_clnt.c:1513")) ELSE IF isModern THEN status ELSE IF body # <<>> THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_stoc_status_request"), N("statem/extensions_clnt.c:1517")) ELSE [r EXCEPT !.ssl.statusExpected = TRUE])
+       [] type = 16 -> (IF 16 \notin ssl.offered THEN TlsFail(r, 110, "BAD_EXTENSION", N("tls_parse_stoc_alpn"), N("statem/extensions_clnt.c:1687")) ELSE IF chosen = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_stoc_alpn"), N("statem/extensions_clnt.c:1699")) ELSE IF ~Finds THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_stoc_alpn"), N("statem/extensions_clnt.c:1720"))
+                         ELSE [r EXCEPT !.ssl.protocol = chosen, !.ssl.session.protocol = IF ssl.isHit THEN @ ELSE chosen])
+       [] type = 22 -> [r EXCEPT !.ssl.isEtm = 19 \notin ssl.options /\ ~isAead]
+       [] type = 23 -> (IF 0 \in ssl.options THEN r ELSE [r EXCEPT !.ssl.isExtended = TRUE, !.ssl.session.isExtended = IF ssl.isHit THEN @ ELSE TRUE])
+       [] type = 43 -> r
+       [] type = 51 /\ places = {"retry"} -> (IF id.v = Empty \/ Len(body) # 2 THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_parse_stoc_key_share"), N("statem/extensions_clnt.c:1908")) ELSE IF own # <<>> THEN TlsFail(r, 47, "BAD_KEY_SHARE", N("tls_parse_stoc_key_share"), N("statem/extensions_clnt.c:1918")) ELSE IF ~isFitting THEN TlsFail(r, 47, "BAD_KEY_SHARE", N("tls_parse_stoc_key_share"), N("statem/extensions_clnt.c:1933")) ELSE [r EXCEPT !.ssl.group = id.v, !.ssl.shares = <<>>])
+       [] type = 51 -> (IF id.v = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_parse_stoc_key_share"), N("statem/extensions_clnt.c:1899")) ELSE IF own = <<>> THEN TlsFail(r, 47, "BAD_KEY_SHARE", N("tls_parse_stoc_key_share"), N("statem/extensions_clnt.c:1971")) ELSE IF share \in {Empty, <<>>} THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_parse_stoc_key_share"), N("statem/extensions_clnt.c:2006"))
+                         ELSE IF agreed = Empty THEN (IF TlsGroupParts(id.v)[1][1] = "kem" \/ Len(TlsGroupParts(id.v)) > 1 THEN TlsFail(r, 47, "BAD_KEY_SHARE", N("ssl_derive"), N("s3_lib.c:5439")) ELSE TlsFail(r, 47, "BAD_ECPOINT", N("tls_parse_stoc_key_share"), N("statem/extensions_clnt.c:2022"))) ELSE IF agreed = Absent THEN TlsFail(r, 47, "BAD_KEY_SHARE", N("ssl_derive"), N("s3_lib.c:5439"))
+                         ELSE [r EXCEPT !.ssl.group = id.v, !.ssl.their = share, !.ssl.session.group = id.v, !.ssl.premaster = WebWhole(agreed)])
+       [] type = 44 -> (IF cookie = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_parse_stoc_cookie"), N("statem/extensions_clnt.c:2057")) ELSE [r EXCEPT !.ssl.cookie = cookie])
+       [] type = 41 -> (IF id.v = Empty \/ Len(body) # 2 THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_parse_stoc_psk"), N("statem/extensions_clnt.c:2127")) ELSE IF id.v >= ssl.identities THEN TlsFail(r, 47, "BAD_PSK_IDENTITY", N("tls_parse_stoc_psk"), N("statem/extensions_clnt.c:2132"))
+                         ELSE IF id.v = 0 /\ (ssl.external = Absent \/ ssl.identities = 2) THEN [r EXCEPT !.ssl.isHit = TRUE] ELSE [r EXCEPT !.ssl.isHit = TRUE, !.ssl.session = ssl.external])
+       [] type = 42 -> (IF places = {"ticket"} THEN (IF Len(body) # 4 THEN TlsFail(r, 50, "INVALID_MAX_EARLY_DATA", N("tls_parse_stoc_early_data"), N("statem/extensions_clnt.c:2073")) ELSE r) ELSE IF body # <<>> THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_stoc_early_data"), N("statem/extensions_clnt.c:2099")) ELSE TlsFail(r, 47, "BAD_EXTENSION", N("tls_parse_stoc_early_data"), N("statem/extensions_clnt.c:2110")))
+       [] type = 13 -> (IF schemes = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_sig_algs"), N("statem/extensions_srvr.c:310")) ELSE [r EXCEPT !.ssl.theirSchemes = schemes])
+       [] type = 50 -> (IF schemes = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_sig_algs_cert"), N("statem/extensions_srvr.c:285")) ELSE [r EXCEPT !.ssl.theirCertificateSchemes = schemes])
+       [] type = 47 -> (IF TlsIsLost(names.r) THEN names.r ELSE IF TlsLeft(names.reader) # 0 THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_certificate_authorities"), N("statem/extensions.c:1272")) ELSE names.r)
+       [] OTHER -> r
+TlsClientReadAll(r, places, list) ==
+  LET Step(acc, type) == LET body == TlsExtensionOf(list, type) IN IF body = Absent THEN acc ELSE IF TlsIsLost(acc) THEN acc ELSE TlsClientRead(acc, places, type, body)
+  IN WebFold(Step, r, TlsExtensionOrder)
+TlsNamesOf(r, reader) ==
+  LET took == TlsTakeSized(reader, 2)
+      names == TlsSizedList(took.v, 2)
+      IsName(octets) == LET first == NodeDerFirst(octets) IN IF first = Empty THEN FALSE ELSE first.tag = 48
+      Lost(did) == [r |-> did, reader |-> took.reader]
+  IN IF took.v = Empty THEN Lost(TlsFail(r, 50, "LENGTH_MISMATCH", N("parse_ca_names"), N("statem/statem_lib.c:2727"))) ELSE IF names = Empty THEN Lost(TlsFail(r, 50, "LENGTH_MISMATCH", N("parse_ca_names"), N("statem/statem_lib.c:2737"))) ELSE IF \E i \in DOMAIN names : ~IsName(names[i]) THEN Lost(TlsFail(r, 50, "ERR_R_ASN1_LIB", N("parse_ca_names"), N("statem/statem_lib.c:2743"))) ELSE [r |-> [r EXCEPT !.ssl.theirNames = names], reader |-> took.reader]
+TlsClientStatus(r, body) ==
+  LET took == TlsRead(TlsReader(body), <<<<"number", 1>>, <<"sized", 3>>>>) IN
+  IF body = <<>> THEN TlsFail(r, 50, "UNSUPPORTED_STATUS_TYPE", N("tls_process_cert_status_body"), N("statem/statem_clnt.c:2928")) ELSE IF took.v[1] # 1 THEN TlsFail(r, 50, "UNSUPPORTED_STATUS_TYPE", N("tls_process_cert_status_body"), N("statem/statem_clnt.c:2928")) ELSE IF took.v[2] = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_cert_status_body"), N("statem/statem_clnt.c:2933")) ELSE IF TlsLeft(took.reader) # 0 THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_cert_status_body"), N("statem/statem_clnt.c:2933")) ELSE [r EXCEPT !.ssl.status = took.v[2], !.ssl.statusExpected = FALSE]
+TlsChooseClientVersion(r, legacy, list) ==
+  LET ssl == r.ssl
+      limits == TlsVersionLimits(ssl.tls)
+      told == TlsExtensionOf(list, 43)
+      version == IF told = Absent THEN legacy ELSE TlsNumber(told)
+      tail == SubSeq(ssl.serverRandom, 25, 32)
+      mark == N("DOWNGRD")
+  IN IF told # Absent /\ Len(told) # 2 THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_parse_stoc_supported_versions"), N("statem/extensions_clnt.c:1851")) ELSE IF told # Absent /\ version # 772 THEN TlsFail(r, 47, "BAD_PROTOCOL_VERSION_NUMBER", N("tls_parse_stoc_supported_versions"), N("statem/extensions_clnt.c:1861")) ELSE IF ssl.retry # "none" /\ version # 772 THEN TlsFail(r, 70, "WRONG_SSL_VERSION", N("ssl_choose_client_version"), N("statem/statem_lib.c:2367"))
+     ELSE IF ~ssl.isFirst THEN (IF version # ssl.method THEN TlsFail(r, 70, "WRONG_SSL_VERSION", N("ssl_choose_client_version"), N("statem/statem_lib.c:2375")) ELSE [r EXCEPT !.ssl.version = version])
+     ELSE IF version < limits[1] \/ version > limits[2] THEN TlsFail(r, 70, "UNSUPPORTED_PROTOCOL", N("ssl_choose_client_version"), N("statem/statem_lib.c:2407")) ELSE IF limits[2] > version /\ tail = Append(mark, 0) THEN TlsFail(r, 47, "INAPPROPRIATE_FALLBACK", N("ssl_choose_client_version"), N("statem/statem_lib.c:2425")) ELSE IF limits[2] = 772 /\ version < 772 /\ tail = Append(mark, 1) THEN TlsFail(r, 47, "INAPPROPRIATE_FALLBACK", N("ssl_choose_client_version"), N("statem/statem_lib.c:2437"))
+     ELSE [r EXCEPT !.ssl.version = version, !.ssl.method = version, !.ssl.read.version = version, !.ssl.write.version = version]
+TlsUseSuite(r, id) ==
+  LET ssl == r.ssl
+      suite == TlsSuiteById(id)
+      limits == IF ssl.retry = "now" THEN TlsVersionLimits(ssl.tls) ELSE <<ssl.version, ssl.version>>
+      isListed == \E i \in DOMAIN TlsSuites(ssl.tls) : TlsSuites(ssl.tls)[i].id = id
+      did == [r EXCEPT !.ssl.suite = suite]
+  IN IF suite = Absent THEN TlsFail(r, 47, "UNKNOWN_CIPHER_RETURNED", N("set_client_ciphersuite"), N("statem/statem_clnt.c:1399")) ELSE IF TlsSuiteIsOff(ssl, suite, limits[1], limits[2]) THEN TlsFail(r, 47, "WRONG_CIPHER_RETURNED", N("set_client_ciphersuite"), N("statem/statem_clnt.c:1407")) ELSE IF ~isListed THEN TlsFail(r, 47, "WRONG_CIPHER_RETURNED", N("set_client_ciphersuite"), N("statem/statem_clnt.c:1415"))
+     ELSE IF TlsIsModern(ssl) /\ ssl.suite # Absent /\ ssl.suite # suite THEN TlsFail(r, 47, "WRONG_CIPHER_RETURNED", N("set_client_ciphersuite"), N("statem/statem_clnt.c:1422")) ELSE IF ~ssl.isHit \/ ssl.session.suite = id THEN did
+     ELSE IF ~TlsIsModern(ssl) THEN TlsFail(r, 47, "OLD_SESSION_CIPHER_NOT_RETURNED", N("set_client_ciphersuite"), N("statem/statem_clnt.c:1457")) ELSE IF TlsSessionHash(ssl.session) # suite.hash THEN TlsFail(r, 47, "CIPHERSUITE_DIGEST_HAS_CHANGED", N("set_client_ciphersuite"), N("statem/statem_clnt.c:1448")) ELSE did
+TlsRetryHead(hash, hello) == LET digest == DigestOf(hash, hello) IN <<254, 0, 0, Len(digest)>> \o digest
+TlsClientHelloTake(r, body) ==
+  LET ssl == r.ssl
+      took == TlsRead(TlsReader(body), <<<<"number", 2>>, <<"octets", 32>>, <<"sized", 1>>, <<"number", 2>>, <<"number", 1>>>>)
+      legacy == took.v[1]
+      isRetry == ssl.version = 772 /\ legacy = 771 /\ took.v[2] = TlsRetryRandom
+      rest == SubSeq(body, took.reader.at + 1, Len(body))
+      listed == IF rest = <<>> /\ ~isRetry THEN <<>> ELSE TlsWhole(rest, 2)
+      began == [r EXCEPT !.ssl.serverRandom = took.v[2], !.ssl.retry = IF isRetry THEN "now" ELSE @]
+      collected == TlsCollect(began, listed, IF isRetry THEN {"retry"} ELSE {"older", "modern"})
+      list == collected.list
+      chosen == IF isRetry THEN [collected.r EXCEPT !.ssl.version = 772, !.ssl.method = 772, !.ssl.read.version = 772, !.ssl.write.version = 772] ELSE TlsChooseClientVersion(collected.r, legacy, list)
+      isModern == TlsIsModern(chosen.ssl)
+      id == took.v[3]
+      Wrong(item) == (IF isModern THEN "modern" ELSE "older") \notin TlsExtensionPlaces(item.type)
+      \* After a retry.
+      suited == TlsUseSuite(chosen, took.v[4])
+      again == TlsClientReadAll(suited, {"retry"}, list)
+      \* After a real hello.
+      psk == TlsExtensionOf(list, 41)
+      hitModern == IF psk = Absent THEN chosen ELSE TlsClientRead(chosen, {"modern"}, 41, psk)
+      session == ssl.session
+      isHitOlder == id # <<>> /\ id = session.id
+      hit == IF isModern THEN hitModern ELSE [chosen EXCEPT !.ssl.isHit = isHitOlder]
+      isHit == hit.ssl.isHit
+      fresh == IF session.id # <<>> THEN [TlsNoSession EXCEPT !.timeout = ssl.tls.timeout, !.context = ssl.context, !.start = TlsSeconds(r.s)] ELSE session
+      placed == IF isHit THEN hit ELSE [hit EXCEPT !.ssl.session = [fresh EXCEPT !.version = chosen.ssl.version, !.id = IF isModern THEN @ ELSE id]]
+      ready == TlsUseSuite(placed, took.v[4])
+      begun == [ready EXCEPT !.ssl.session.suite = IF ready.ssl.isHit /\ ~isModern THEN @ ELSE took.v[4], !.ssl.formats = <<>>, !.ssl.isEtm = FALSE, !.ssl.needsExtended = ssl.isExtended, !.ssl.isExtended = FALSE, !.ssl.ticketExpected = FALSE, !.ssl.protocol = IF ssl.isFirst THEN <<>> ELSE @]
+      did == TlsClientReadAll(begun, {IF isModern THEN "modern" ELSE "older"}, SelectSeq(list, LAMBDA item : item.type # 41))
+      final == TlsClientFinals(did, list)
+      secrets == TlsBeginSecrets(final, final.ssl.premaster)
+      server == TlsHandshakeSecret(secrets.ssl, FALSE)
+      keyed == TlsLog(TlsReadWith([secrets EXCEPT !.ssl.clientHandshake = TlsHandshakeSecret(secrets.ssl, TRUE)], server), TlsServerHandshakeLabel, server)
+      isFresh == 20 \notin ssl.options
+  IN IF legacy = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_server_hello"), N("statem/statem_clnt.c:1483")) ELSE IF isRetry /\ ssl.retry # "none" THEN TlsFail(r, 10, "UNEXPECTED_MESSAGE", N("tls_process_server_hello"), N("statem/statem_clnt.c:1493")) ELSE IF took.v[2] = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_server_hello"), N("statem/statem_clnt.c:1509")) ELSE IF id = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_server_hello"), N("statem/statem_clnt.c:1516")) ELSE IF Len(id) > 32 THEN TlsFail(r, 47, "SSL3_SESSION_ID_TOO_LONG", N("tls_process_server_hello"), N("statem/statem_clnt.c:1522"))
+     ELSE IF took.v[4] = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_server_hello"), N("statem/statem_clnt.c:1527")) ELSE IF took.v[5] = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_server_hello"), N("statem/statem_clnt.c:1532")) ELSE IF listed = Empty THEN TlsFail(began, 50, "BAD_LENGTH", N("tls_process_server_hello"), N("statem/statem_clnt.c:1541")) ELSE IF TlsIsLost(collected.r) THEN collected.r ELSE IF TlsIsLost(chosen) THEN chosen
+     ELSE IF isModern /\ took.v[5] # 0 THEN TlsFail(chosen, 47, "INVALID_COMPRESSION_ALGORITHM", N("tls_process_server_hello"), N("statem/statem_clnt.c:1563")) ELSE IF isModern /\ id # ssl.id THEN TlsFail(chosen, 47, "INVALID_SESSION_ID", N("tls_process_server_hello"), N("statem/statem_clnt.c:1571"))
+     ELSE IF isRetry THEN (IF TlsIsLost(suited) THEN suited ELSE IF TlsExtensionOf(list, 43) = Absent THEN TlsFail(suited, 109, "MISSING_SUPPORTED_VERSIONS_EXTENSION", N("final_supported_versions"), N("statem/extensions.c:1304")) ELSE IF TlsIsLost(again) THEN again ELSE IF again.ssl.cookie = <<>> /\ again.ssl.shares # <<>> THEN TlsFail(again, 47, "NO_CHANGE_FOLLOWING_HRR", N("tls_process_as_hello_retry_request"), N("statem/statem_clnt.c:1875"))
+                           ELSE [again EXCEPT !.ssl.retry = "pending", !.ssl.state = "hello", !.ssl.transcript = TlsRetryHead(again.ssl.suite.hash, ssl.before) \o TlsMessageOf(2, body)])
+     ELSE IF \E i \in DOMAIN list : Wrong(list[i]) THEN TlsFail(chosen, 47, "BAD_EXTENSION", N("tls_process_server_hello"), N("statem/statem_clnt.c:1592")) ELSE IF isModern /\ ssl.partial # <<>> THEN TlsFail(chosen, 10, "NOT_ON_RECORD_BOUNDARY", N("tls_process_server_hello"), N("statem/statem_clnt.c:1605")) ELSE IF TlsIsLost(hit) THEN hit
+     ELSE IF isHit /\ hit.ssl.session.context # ssl.context /\ ~hit.ssl.session.isExternal THEN TlsFail(hit, 47, "ATTEMPT_TO_REUSE_SESSION_IN_DIFFERENT_CONTEXT", N("tls_process_server_hello"), N("statem/statem_clnt.c:1665")) ELSE IF placed.ssl.session.version # chosen.ssl.version THEN TlsFail(placed, 70, "SSL_SESSION_VERSION_MISMATCH", N("tls_process_server_hello"), N("statem/statem_clnt.c:1703")) ELSE IF TlsIsLost(ready) THEN ready
+     ELSE IF took.v[5] # 0 THEN TlsFail(ready, 47, "COMPRESSION_DISABLED", N("tls_process_server_hello"), N("statem/statem_clnt.c:1741")) ELSE IF TlsIsLost(final) THEN final
+     ELSE IF isModern THEN [(IF isFresh THEN TlsLog(TlsWriteWith(keyed, keyed.ssl.clientHandshake), TlsClientHandshakeLabel, keyed.ssl.clientHandshake) ELSE keyed) EXCEPT !.ssl.expects = {8}] ELSE TlsClientExpect(final, "hello")
+TlsClientFinals(r, list) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      isCurved == TlsIsCurved(ssl.suite) \/ ssl.suite.auth = "ECDSA"
+  IN IF TlsIsLost(r) THEN r ELSE IF ~isModern /\ TlsExtensionOf(list, 65281) = Absent /\ {2, 18} \cap ssl.options = {} THEN TlsFail(r, 40, "UNSAFE_LEGACY_RENEGOTIATION_DISABLED", N("final_renegotiate"), N("statem/extensions.c:897"))
+     ELSE IF ~isModern /\ isCurved /\ 11 \in ssl.offered /\ ssl.formats # <<>> /\ 0 \notin Range(ssl.formats) THEN TlsFail(r, 47, "TLS_INVALID_ECPOINTFORMAT_LIST", N("final_ec_pt_formats"), N("statem/extensions.c:1069"))
+     ELSE IF ~isModern /\ ssl.needsExtended /\ ~ssl.isExtended THEN TlsFail(r, 40, "INCONSISTENT_EXTMS", N("final_ems"), N("statem/extensions.c:1211")) ELSE IF ~isModern /\ ssl.isHit /\ ssl.isExtended # ssl.session.isExtended THEN TlsFail(r, 40, "INCONSISTENT_EXTMS", N("final_ems"), N("statem/extensions.c:1220"))
+     ELSE IF isModern /\ TlsExtensionOf(list, 51) = Absent /\ 10 \notin ssl.options THEN TlsFail(r, 47, "NO_SUITABLE_KEY_SHARE", N("final_key_share"), N("statem/extensions.c:1335")) ELSE IF isModern /\ TlsExtensionOf(list, 51) = Absent /\ ~ssl.isHit THEN TlsFail(r, 109, "NO_SUITABLE_KEY_SHARE", N("final_key_share"), N("statem/extensions.c:1339")) ELSE r
+TlsClientExpect(r, after) ==
+  LET ssl == r.ssl
+      suite == ssl.suite
+      asking == IF suite.auth \in {"NULL", "PSK", "SRP"} THEN {14} ELSE {13, 14}
+      exchange == IF TlsIsCurved(suite) \/ TlsIsField(suite) THEN {12} ELSE IF TlsIsPsk(suite) THEN {12} \cup asking ELSE asking
+      isPlain == suite.auth \in {"NULL", "PSK", "SRP"}
+  IN [r EXCEPT !.ssl.expects =
+       CASE after = "hello" -> (IF ssl.isHit THEN (IF ssl.ticketExpected THEN {4} ELSE {257}) ELSE IF isPlain THEN exchange ELSE {11}) [] after = "certificate" -> (IF ssl.statusExpected THEN {22} ELSE {}) \cup exchange
+         [] after = "status" -> exchange [] after = "exchange" -> asking [] after = "request" -> {14} [] after = "sent" -> (IF ssl.ticketExpected THEN {4} ELSE {257}) [] OTHER -> {257}]
+TlsCertificateList(r, octets, isServer) ==
+  LET isModern == TlsIsModern(r.ssl)
+      IsRead(der) == NodeReadCertificate(der) # Empty
+      Fail_(did, line) ==
+        CASE line = "size" -> (IF isServer THEN TlsFail(did, 50, "CERT_LENGTH_MISMATCH", N("tls_process_client_certificate"), N("statem/statem_srvr.c:3740")) ELSE TlsFail(did, 50, "CERT_LENGTH_MISMATCH", N("tls_process_server_certificate"), N("statem/statem_clnt.c:2028"))) [] line = "bad" -> (IF isServer THEN TlsFail(did, 50, "ERR_R_ASN1_LIB", N("tls_process_client_certificate"), N("statem/statem_srvr.c:3751")) ELSE TlsFail(did, 42, "ERR_R_ASN1_LIB", N("tls_process_server_certificate"), N("statem/statem_clnt.c:2041"))) [] OTHER -> (IF isServer THEN TlsFail(did, 50, "BAD_LENGTH", N("tls_process_client_certificate"), N("statem/statem_srvr.c:3765")) ELSE TlsFail(did, 50, "BAD_LENGTH", N("tls_process_server_certificate"), N("statem/statem_clnt.c:2055")))
+      Next(acc, reader, i) ==
+        LET der == TlsTakeSized(reader, 3)
+            more == TlsTakeSized(der.reader, 2)
+            collected == TlsCollect(acc.r, more.v, {"certificate"})
+            did == IF i = 1 /\ ~isServer THEN TlsClientReadAll(collected.r, {"certificate"}, collected.list) ELSE collected.r
+            chain == Append(acc.chain, der.v)
+        IN IF der.v = Empty THEN [reader |-> reader, acc |-> [acc EXCEPT !.r = Fail_(@, "size")]] ELSE IF ~IsRead(der.v) THEN [reader |-> reader, acc |-> [acc EXCEPT !.r = Fail_(@, "bad")]]
+           ELSE IF ~isModern THEN [reader |-> der.reader, acc |-> [acc EXCEPT !.chain = chain]] ELSE IF more.v = Empty THEN [reader |-> reader, acc |-> [acc EXCEPT !.r = Fail_(@, "more")]] ELSE [reader |-> more.reader, acc |-> [r |-> did, chain |-> chain]]
+      Step(state, i) == IF TlsIsLost(state.acc.r) THEN state ELSE IF TlsLeft(state.reader) = 0 THEN state ELSE Next(state.acc, state.reader, i)
+  IN WebFold(Step, [reader |-> TlsReader(octets), acc |-> [r |-> r, chain |-> <<>>]], [i \in 1..100 |-> i] @@ <<>>).acc
+TlsVerified(r) == LET verified == TlsVerifyChain(r.ssl, r.ssl.session.chain, TlsSeconds(r.s)) IN [r EXCEPT !.ssl.verifyResult = verified, !.ssl.session.verify = verified]
+TlsClientCertificate(r, body) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      octets == TlsWhole(IF isModern THEN Tail(body) ELSE body, 3)
+      read == TlsCertificateList(r, octets, FALSE)
+      held == TlsVerified([read.r EXCEPT !.ssl.session.chain = read.chain])
+      key == NodeCertifiedKey(NodeReadCertificate(read.chain[1]))
+  IN IF body = <<>> THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_server_certificate"), N("statem/statem_clnt.c:2022")) ELSE IF isModern /\ body[1] # 0 THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_server_certificate"), N("statem/statem_clnt.c:2022")) ELSE IF octets \in {Empty, <<>>} THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_server_certificate"), N("statem/statem_clnt.c:2022")) ELSE IF TlsIsLost(read.r) THEN read.r
+     ELSE IF key = Empty THEN TlsFail(held, 80, "UNABLE_TO_FIND_PUBLIC_KEY_PARAMETERS", N("tls_post_process_server_certificate"), N("statem/statem_clnt.c:2142")) ELSE IF key.name \notin NodeTlsKinds THEN TlsFail(held, 47, "UNKNOWN_CERTIFICATE_TYPE", N("tls_post_process_server_certificate"), N("statem/statem_clnt.c:2149")) ELSE IF ~isModern /\ key.name \notin TlsAuthKinds(ssl.suite.auth) THEN TlsFail(held, 47, "WRONG_CERTIFICATE_TYPE", N("tls_post_process_server_certificate"), N("statem/statem_clnt.c:2159"))
+     ELSE IF isModern THEN [held EXCEPT !.ssl.expects = {15}] ELSE TlsClientExpect(held, "certificate")
+TlsClientExchange(r, body) ==
+  LET ssl == r.ssl
+      suite == ssl.suite
+      isPsk == TlsIsPsk(suite)
+      start == TlsReader(body)
+      hint == TlsTakeSized(start, 2)
+      from == IF isPsk THEN hint.reader ELSE start
+      field == TlsRead(from, <<<<"sized", 2>>, <<"sized", 2>>, <<"sized", 2>>>>)
+      prime == BigFrom(field.v[1])
+      base == BigFrom(field.v[2])
+      public == BigFrom(field.v[3])
+      isField == BNIsOdd(prime) /\ BigLess(<<1>>, base) /\ BigLess(base, BNSub(prime, <<1>>)) /\ BNBitLength(prime) >= 512 /\ TlsFieldHas(prime, public)
+      curved == TlsRead(from, <<<<"number", 1>>, <<"number", 2>>, <<"sized", 1>>>>)
+      group == curved.v[2]
+      isAllowed == IF group = Empty THEN FALSE ELSE group \in Range(TlsGroupIds(ssl.tls)) /\ TlsGroupIsAllowed(ssl.tls, group)
+      point == curved.v[3]
+      part == TlsGroupParts(group)[1]
+      isPoint == IF Len(point) # TlsPartSize(part, FALSE) THEN FALSE ELSE part[1] = "raw" \/ (point[1] = 4 /\ NodeReadPoint(NodeCurveOf(part[2]), point) # Empty)
+      hinted == IF isPsk THEN [r EXCEPT !.ssl.session.hint = hint.v] ELSE r
+      next == CASE TlsIsField(suite) -> (IF field.reader = Empty THEN TlsFail(hinted, 50, "LENGTH_MISMATCH", N("tls_process_ske_dhe"), N("statem/statem_clnt.c:2300")) ELSE IF ~isField THEN TlsFail(hinted, 47, "BAD_DH_VALUE", N("tls_process_ske_dhe"), N("statem/statem_clnt.c:2347")) ELSE IF NodeModulusStrength(BNBitLength(prime)) < (IF ssl.tls.level = 0 THEN 80 ELSE NodeLevelBits(ssl.tls.level)) THEN TlsFail(hinted, 40, "DH_KEY_TOO_SMALL", N("tls_process_ske_dhe"), N("statem/statem_clnt.c:2354"))
+                                         ELSE [hinted EXCEPT !.ssl.their = [prime |-> prime, base |-> base, public |-> public]])
+                [] TlsIsCurved(suite) -> (IF group = Empty THEN TlsFail(hinted, 50, "LENGTH_TOO_SHORT", N("tls_process_ske_ecdhe"), N("statem/statem_clnt.c:2394")) ELSE IF curved.v[1] # 3 \/ ~isAllowed THEN TlsFail(hinted, 47, "WRONG_CURVE", N("tls_process_ske_ecdhe"), N("statem/statem_clnt.c:2403")) ELSE IF point = Empty THEN TlsFail(hinted, 50, "LENGTH_MISMATCH", N("tls_process_ske_ecdhe"), N("statem/statem_clnt.c:2414")) ELSE IF ~isPoint THEN TlsFail(hinted, 47, "BAD_ECPOINT", N("tls_process_ske_ecdhe"), N("statem/statem_clnt.c:2422"))
+                                          ELSE [hinted EXCEPT !.ssl.their = point, !.ssl.group = group, !.ssl.session.group = group])
+                [] isPsk -> hinted
+                [] OTHER -> TlsFail(r, 10, "UNEXPECTED_MESSAGE", N("tls_process_key_exchange"), N("statem/statem_clnt.c:2483"))
+      after == CASE TlsIsField(suite) -> field.reader [] TlsIsCurved(suite) -> curved.reader [] OTHER -> from
+      isSigned == suite.auth \in {"RSA", "DSS", "ECDSA"} /\ suite.kx \in {"DHE", "ECDHE"}
+      key == TlsPeerKey(ssl)
+      named == TlsTakeNumber(after, 2)
+      isNamed == ssl.version = 771
+      checked == IF isNamed THEN TlsCheckScheme(next, named.v, key) ELSE [r |-> next, scheme |-> TlsSchemeOfKind(ssl, key.name)]
+      signature == TlsTakeSized(IF isNamed THEN named.reader ELSE after, 2)
+      signed == ssl.clientRandom \o ssl.serverRandom \o SubSeq(body, 1, after.at)
+  IN IF isPsk /\ hint.v = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_ske_psk_preamble"), N("statem/statem_clnt.c:2210")) ELSE IF isPsk /\ Len(hint.v) > 256 THEN TlsFail(r, 40, "DATA_LENGTH_TOO_LONG", N("tls_process_ske_psk_preamble"), N("statem/statem_clnt.c:2221")) ELSE IF TlsIsLost(next) THEN next
+     ELSE IF ~isSigned THEN (IF TlsLeft(after) # 0 THEN TlsFail(next, 50, "EXTRA_DATA_IN_MESSAGE", N("tls_process_key_exchange"), N("statem/statem_clnt.c:2589")) ELSE TlsClientExpect(next, "exchange"))
+     ELSE IF isNamed /\ named.v = Empty THEN TlsFail(next, 50, "LENGTH_TOO_SHORT", N("tls_process_key_exchange"), N("statem/statem_clnt.c:2509")) ELSE IF TlsIsLost(checked.r) THEN checked.r ELSE IF checked.scheme = Absent THEN TlsFail(next, 80, "LEGACY_SIGALG_DISALLOWED_OR_UNSUPPORTED", N("tls_process_key_exchange"), N("statem/statem_clnt.c:2518")) ELSE IF signature.v = Empty THEN TlsFail(checked.r, 50, "LENGTH_MISMATCH", N("tls_process_key_exchange"), N("statem/statem_clnt.c:2533")) ELSE IF TlsLeft(signature.reader) # 0 THEN TlsFail(checked.r, 50, "LENGTH_MISMATCH", N("tls_process_key_exchange"), N("statem/statem_clnt.c:2533"))
+     ELSE IF ~TlsVerify(checked.scheme, key, signed, signature.v) THEN TlsFail(checked.r, 51, "BAD_SIGNATURE", N("tls_process_key_exchange"), N("statem/statem_clnt.c:2571")) ELSE TlsClientExpect([checked.r EXCEPT !.ssl.theirScheme = checked.scheme], "exchange")
+TlsClientRequest(r, body) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      context == TlsTakeSized(TlsReader(body), 1)
+      more == TlsTakeSized(context.reader, 2)
+      collected == TlsCollect(r, more.v, {"request"})
+      read == TlsClientReadAll([collected.r EXCEPT !.ssl.theirSchemes = Absent, !.ssl.theirCertificateSchemes = Absent], {"request"}, collected.list)
+      Shared(did) == [did EXCEPT !.ssl.shared = IF did.ssl.theirSchemes = Absent THEN <<>> ELSE TlsShared(did.ssl, did.ssl.theirSchemes), !.ssl.asks = 1]
+      isNamed == ssl.version = 771
+      schemes == TlsPairs(more.v)
+      older == [r EXCEPT !.ssl.theirSchemes = IF isNamed THEN schemes ELSE Absent, !.ssl.theirCertificateSchemes = Absent]
+      names == TlsNamesOf(older, IF isNamed THEN more.reader ELSE context.reader)
+  IN IF isModern THEN (IF context.v = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_certificate_request"), N("statem/statem_clnt.c:2640")) ELSE IF more.v = Empty THEN TlsFail(r, 50, "BAD_LENGTH", N("tls_process_certificate_request"), N("statem/statem_clnt.c:2645")) ELSE IF TlsIsLost(collected.r) THEN collected.r ELSE IF TlsIsLost(read) THEN read ELSE IF TlsExtensionOf(collected.list, 13) = Absent THEN TlsFail(read, 109, "MISSING_SIGALGS_EXTENSION", N("final_sig_algs"), N("statem/extensions.c:1292")) ELSE [Shared(read) EXCEPT !.ssl.expects = {11}])
+     ELSE IF context.v = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_certificate_request"), N("statem/statem_clnt.c:2667")) ELSE IF isNamed /\ more.v = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_certificate_request"), N("statem/statem_clnt.c:2680")) ELSE IF isNamed /\ schemes = Empty THEN TlsFail(r, 80, "SIGNATURE_ALGORITHMS_ERROR", N("tls_process_certificate_request"), N("statem/statem_clnt.c:2690")) ELSE IF TlsIsLost(names.r) THEN names.r
+     ELSE IF TlsLeft(names.reader) # 0 THEN TlsFail(names.r, 50, "LENGTH_MISMATCH", N("tls_process_certificate_request"), N("statem/statem_clnt.c:2707")) ELSE TlsClientExpect(Shared(names.r), "request")
+TlsCheckServer(r) ==
+  LET ssl == r.ssl
+      key == TlsPeerKey(ssl)
+      isCertified == ssl.suite.auth \in {"RSA", "DSS", "ECDSA"} /\ ~ssl.isHit
+      asked == TlsAsk(r, "status", ssl.status)
+  IN IF isCertified /\ key.name \notin TlsAuthKinds(ssl.suite.auth) THEN TlsFail(r, 40, "MISSING_SIGNING_CERT", N("ssl3_check_cert_and_algorithm"), N("statem/statem_clnt.c:3997")) ELSE IF isCertified /\ ssl.suite.kx \in {"RSA", "RSAPSK"} /\ key.name # "RSA" THEN TlsFail(r, 40, "MISSING_RSA_ENCRYPTING_CERT", N("ssl3_check_cert_and_algorithm"), N("statem/statem_clnt.c:4003"))
+     ELSE IF ~ssl.asksStatus THEN r ELSE IF asked.v = 0 THEN TlsFail(asked.r, 113, "INVALID_STATUS_RESPONSE", N("tls_process_initial_server_flight"), N("statem/statem_clnt.c:2992")) ELSE asked.r
+TlsClientTicket(r, body) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      took == TlsRead(TlsReader(body), IF isModern THEN <<<<"octets", 4>>, <<"octets", 4>>, <<"sized", 1>>, <<"sized", 2>>, <<"sized", 2>>>> ELSE <<<<"octets", 4>>, <<"octets", 0>>, <<"octets", 0>>, <<"sized", 2>>>>)
+      ticket == took.v[4]
+      left == IF took.v[1][1] > 127 THEN 2147483647 ELSE TlsNumber(took.v[1])
+      collected == TlsCollect(r, took.v[5], {"ticket"})
+      read == TlsClientReadAll(collected.r, {"ticket"}, collected.list)
+      hash == ssl.suite.hash
+      session == [ssl.session EXCEPT !.start = TlsSeconds(r.s), !.ticket = ticket, !.lifetime = IF isModern /\ left > 604800 THEN 604800 ELSE left, !.ages = IF isModern THEN took.v[2] ELSE <<>>, !.id = DigestOf("SHA-256", ticket),
+                                     !.isExternal = FALSE, !.master = IF isModern THEN WebWhole(TlsExpandLabel(hash, ssl.resumption, N("resumption"), took.v[3], DigestSizes[hash][2])) ELSE @]
+  IN IF ticket = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_new_session_ticket"), N("statem/statem_clnt.c:2750")) ELSE IF isModern /\ ticket = <<>> THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_new_session_ticket"), N("statem/statem_clnt.c:2750")) ELSE IF ~isModern /\ TlsLeft(took.reader) # 0 THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_new_session_ticket"), N("statem/statem_clnt.c:2750"))
+     ELSE IF ~isModern THEN TlsClientExpect(IF ticket = <<>> THEN r ELSE [r EXCEPT !.ssl.session = session], "ticket")
+     ELSE IF took.v[5] = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_new_session_ticket"), N("statem/statem_clnt.c:2830")) ELSE IF TlsLeft(took.reader) # 0 THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_new_session_ticket"), N("statem/statem_clnt.c:2830")) ELSE IF TlsIsLost(read) THEN read ELSE TlsTell([read EXCEPT !.ssl.session = session], "session", session)
+TlsClientTake(r, type, body) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      listed == TlsWhole(body, 2)
+      collected == TlsCollect(r, listed, {"encrypted"})
+      finished == TlsTakeFinished(r, body)
+      checked == TlsCheckServer(finished)
+      told == TlsOpenSecrets(checked)
+      opened == TlsReadWith(told, told.ssl.serverSecret)
+      proved == TlsTakeProof(r, body)
+  IN CASE type = 2 -> TlsClientHelloTake(r, body)
+       [] type = 8 -> (IF listed = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_encrypted_extensions"), N("statem/statem_clnt.c:4085")) ELSE IF TlsIsLost(collected.r) THEN collected.r ELSE LET did == TlsClientReadAll(collected.r, {"encrypted"}, collected.list) IN IF TlsIsLost(did) THEN did ELSE [did EXCEPT !.ssl.expects = IF ssl.isHit THEN {20} ELSE {13, 11}])
+       [] type = 11 -> TlsClientCertificate(r, body)
+       [] type = 22 -> LET did == TlsClientStatus(r, body) IN IF TlsIsLost(did) THEN did ELSE TlsClientExpect(did, "status")
+       [] type = 12 -> TlsClientExchange(r, body)
+       [] type = 13 -> TlsClientRequest(r, body)
+       [] type = 14 -> LET did == TlsCheckServer(r) IN IF TlsIsLost(did) THEN did ELSE [did EXCEPT !.ssl.state = "answer"]
+       [] type = 15 -> (IF TlsIsLost(proved) THEN proved ELSE [proved EXCEPT !.ssl.expects = {20}])
+       [] type = 4 -> TlsClientTicket(r, body)
+       [] OTHER -> (IF TlsIsLost(finished) THEN finished ELSE IF isModern THEN (IF TlsIsLost(checked) THEN checked ELSE [opened EXCEPT !.ssl.state = "modern answer"]) ELSE IF ssl.isHit THEN [finished EXCEPT !.ssl.state = "hit answer"] ELSE TlsClientStored(finished))
+TlsClientStored(r) == TlsDone(IF r.ssl.isHit \/ r.ssl.session.id = <<>> THEN r ELSE TlsTell(r, "session", r.ssl.session))
+TlsClientIdentity(r) ==
+  LET chosen == TlsChooseScheme(r, FALSE)
+      isGiven == chosen.ssl.scheme # Absent
+  IN IF r.ssl.asks = 0 THEN r ELSE TlsSend([chosen EXCEPT !.ssl.asks = IF isGiven THEN 1 ELSE 2], 11, TlsCertificateBody(chosen.ssl, IF isGiven THEN TlsPairChain(chosen, chosen.ssl.kind) ELSE <<>>))
+TlsClientKeys(r) ==
+  LET ssl == r.ssl
+      suite == ssl.suite
+      asked == TlsAsk(r, "clientPsk", IF ssl.session.hint = <<>> THEN Absent ELSE ssl.session.hint)
+      isPsk == TlsIsPsk(suite)
+      identity == IF isPsk THEN TlsLong(asked.v.identity) ELSE <<>>
+      began == IF isPsk THEN [asked.r EXCEPT !.ssl.session.identity = asked.v.identity] ELSE r
+      random == CryptoRandom(began.s, 46)
+      plain == TlsPair(ssl.helloVersion) \o random.v
+      key == TlsPeerKey(ssl)
+      field == TlsFieldMake(began.s, ssl.their.prime, ssl.their.base)
+      size == BigSize(ssl.their.prime)
+      part == TlsGroupParts(ssl.group)[1]
+      made == TlsPartMake(began.s, part)
+      Sent(did, body, secret) == LET sent == TlsSend(did, 16, identity \o body) IN [r |-> sent, premaster |-> WebWhole(IF isPsk THEN TlsPskSecret(suite, asked.v.psk, secret) ELSE secret)]
+      padded == TlsHideSecret(random.s, key, plain)
+      logged == TlsTell([began EXCEPT !.s = padded.s], "log", <<N("RSA"), SubSeq(padded.octets, 1, 8), plain>>)
+      agreed == TlsPartAgree(part, made.key, ssl.their)
+      power == BigPower(ssl.their.public, field.x, ssl.their.prime)
+  IN IF isPsk /\ ~ssl.hasPsk THEN [r |-> TlsFail(r, 80, "PSK_NO_CLIENT_CB", N("tls_construct_cke_psk_preamble"), N("statem/statem_clnt.c:3055")), premaster |-> <<>>] ELSE IF isPsk /\ asked.v = Absent THEN [r |-> TlsFail(asked.r, 40, "PSK_IDENTITY_NOT_FOUND", N("tls_construct_cke_psk_preamble"), N("statem/statem_clnt.c:3071")), premaster |-> <<>>]
+     ELSE CASE suite.kx \in {"RSA", "RSAPSK"} -> Sent(logged, TlsLong(padded.octets), plain) [] TlsIsField(suite) -> Sent([began EXCEPT !.s = field.s], TlsLong(BigTo(field.y, size)), BigTo(power, BigSize(power)))
+            [] TlsIsCurved(suite) -> (IF agreed \in {Empty, Absent} THEN [r |-> TlsFail(began, 47, "BAD_KEY_SHARE", N("ssl_derive"), N("s3_lib.c:5439")), premaster |-> <<>>] ELSE Sent([began EXCEPT !.s = made.s], TlsShort(made.public), agreed)) [] OTHER -> Sent(began, <<>>, <<>>)
+TlsHideSecret(s, key, plain) ==
+  LET size == BigSize(key.n)
+      random == CryptoRandom(s, size - Len(plain) - 3)
+      filled == [i \in DOMAIN random.v |-> IF random.v[i] = 0 THEN 1 ELSE random.v[i]] @@ <<>>
+  IN [s |-> random.s, octets |-> WebWhole(BigTo(RsaPublic(key, BigFrom(<<0, 2>> \o filled \o <<0>> \o plain)), size))]
+TlsClientWrite(r) ==
+  LET ssl == r.ssl
+      suite == ssl.suite
+      hash == suite.hash
+      \* TLS 1.3 after the server's Finished.
+      isPrefaced == 20 \in ssl.options /\ ssl.retry = "none"
+      covered == IF 20 \notin ssl.options THEN r ELSE TlsLog(TlsWriteWith(IF isPrefaced THEN TlsSendChange(r) ELSE r, ssl.clientHandshake), TlsClientHandshakeLabel, ssl.clientHandshake)
+      shown == TlsClientIdentity(covered)
+      proved == IF shown.ssl.asks = 1 THEN TlsSendProof(shown) ELSE shown
+      ended == TlsSendFinished(proved)
+      secret == ssl.clientSecret
+      opened == TlsLog(TlsWriteWith([ended EXCEPT !.ssl.resumption = WebWhole(TlsDerive(hash, ssl.master, N("res master"), ended.ssl.transcript))], secret), N("CLIENT_TRAFFIC_SECRET_0"), secret)
+      \* TLS 1.2 and before, after the server's part.
+      given == TlsClientIdentity(r)
+      keys == TlsClientKeys(given)
+      mastered == [keys.r EXCEPT !.ssl.session.master = TlsMasterOf(keys.r.ssl, keys.premaster)]
+      signed == IF mastered.ssl.asks = 1 THEN TlsSendProof(mastered) ELSE mastered
+      closed == TlsSendFinished(TlsWriteOlder(signed))
+      resumed == TlsSendFinished(TlsWriteOlder(r))
+  IN CASE ssl.state = "hello" -> TlsSendHello(r)
+       [] ssl.state = "modern answer" -> TlsDone(opened)
+       [] ssl.state = "hit answer" -> TlsClientStored(resumed)
+       [] OTHER -> (IF TlsIsLost(keys.r) THEN keys.r ELSE TlsClientExpect([closed EXCEPT !.ssl.state = "read"], "sent"))
+TlsServerSupports(ssl, version) == version \in 769..772 /\ TlsVersionRow(ssl.tls, version)
+TlsChooseServerVersion(ssl, legacy, told) ==
+  LET list == TlsWhole(told, 1)
+      versions == TlsPairs(SubSeq(list, 1, Len(list) - (Len(list) % 2)))
+      Best(numbers) == WebFold(LAMBDA best, version : IF version > best /\ TlsServerSupports(ssl, version) THEN version ELSE best, 0, numbers)
+      best == Best(versions)
+      highest == IF legacy >= 772 THEN 771 ELSE legacy
+      older == SelectSeq(<<771, 770, 769>>, LAMBDA version : version <= highest)
+      Give(version, fault) == [version |-> version, fault |-> fault]
+  IN IF told = Absent THEN (IF ssl.retry # "none" THEN Give(0, "unsupported") ELSE IF Best(older) # 0 THEN Give(Best(older), "") ELSE IF older # <<>> THEN Give(0, "unsupported") ELSE Give(0, "low"))
+     ELSE IF list = Empty THEN Give(0, "length") ELSE IF legacy <= 768 THEN Give(0, "legacy") ELSE IF Len(list) % 2 = 1 THEN Give(0, "length")
+     ELSE IF best = 0 \/ (ssl.retry # "none" /\ best # 772) THEN Give(0, "unsupported") ELSE Give(best, "")
+TlsPairServes(ssl, kind) ==
+  LET list == ssl.shared
+      legacy == TlsSchemeOfKind(ssl, kind)
+      isNamed == ssl.version = 771 /\ ssl.theirSchemes # Absent
+      isShared == \E i \in DOMAIN list : NodeSchemeOf(list[i]).key = kind
+      group == TlsGroupOfCurve(TlsPairAt(ssl, kind).key.curve)
+  IN IF ~TlsHasPair(ssl, kind) THEN FALSE
+     ELSE IF kind = "EC" /\ ~((ssl.theirGroups = <<>> \/ group \in Range(ssl.theirGroups)) /\ TlsGroupIsAllowed(ssl.tls, group)) THEN FALSE
+     ELSE CASE isNamed -> isShared [] kind \in {"RSA-PSS", "Ed25519", "Ed448"} -> FALSE [] OTHER -> legacy # Absent
+TlsPairSigns(ssl) ==
+  LET usage == NodeExtensionItem(NodeReadCertificate(TlsPairAt(ssl, "EC").certificate), NodeOidUsage, 3) IN IF usage = Empty \/ usage = Absent THEN TRUE ELSE Len(usage.body) < 2 \/ usage.body[2] >= 128
+TlsServesSuite(ssl, suite) ==
+  LET Serves(kind) == TlsPairServes(ssl, kind)
+      canAgree == ssl.tls.exchange # Absent
+      kx == suite.kx
+      auth == suite.auth
+      isProven == CASE auth = "RSA" -> Serves("RSA") \/ (Serves("RSA-PSS") /\ kx \notin {"RSA", "RSAPSK"} /\ ssl.version = 771) [] auth = "DSS" -> Serves("DSA") [] auth = "ECDSA" -> (Serves("EC") /\ TlsPairSigns(ssl)) \/ Serves("Ed25519") \/ Serves("Ed448")
+                    [] auth \in {"NULL", "PSK"} -> TRUE [] OTHER -> FALSE
+  IN isProven /\ (~TlsIsPsk(suite) \/ ssl.hasPsk) /\ (kx \notin {"RSA", "RSAPSK"} \/ Serves("RSA")) /\ (~TlsIsField(suite) \/ canAgree) /\ (~TlsIsCurved(suite) \/ TlsSharedGroup(ssl) # 0) /\ kx # "SRP"
+TlsSharedGroup(ssl) ==
+  LET own == TlsGroupIds(ssl.tls)
+      their == IF ssl.theirGroups = <<>> THEN own ELSE ssl.theirGroups
+      first == IF 22 \in ssl.options THEN own ELSE their
+      other == Range(IF 22 \in ssl.options THEN their ELSE own)
+      good == SelectSeq(first, LAMBDA id : id \in other /\ TlsGroupIsAllowed(ssl.tls, id) /\ TlsGroupFits(id, ssl.version, ssl.version))
+  IN IF good = <<>> THEN 0 ELSE good[1]
+TlsChooseSuite(ssl, asked) ==
+  LET own == TlsSuites(ssl.tls)
+      their == SelectSeq([i \in DOMAIN asked |-> TlsSuiteById(asked[i])] @@ <<>>, LAMBDA suite : suite # Absent)
+      isOwnFirst == 22 \in ssl.options
+      others == Range(IF isOwnFirst THEN their ELSE own)
+      isModern == ssl.version = 772
+      Fits(suite) == suite.min <= ssl.version /\ TlsSuiteMax(suite) >= ssl.version /\ suite \in others /\ TlsSuiteIsSecure(ssl.tls, suite) /\ (isModern \/ TlsServesSuite(ssl, suite))
+      good == SelectSeq(IF isOwnFirst THEN own ELSE their, Fits)
+      short == SelectSeq(good, LAMBDA suite : suite.hash = "SHA-256")
+      isBare == isModern /\ ssl.hasPsk /\ \A kind \in NodeTlsKinds : ~TlsHasPair(ssl, kind)
+  IN IF good = <<>> THEN Absent ELSE IF isBare /\ short # <<>> THEN short[1] ELSE good[1]
+TlsSealTicket(r, session) ==
+  LET asked == TlsAsk(r, "ticketKeys", Absent)
+      keys == asked.v
+      octets == WebWhole(TlsSessionOctets(session))
+      fill == 16 - (Len(octets) % 16)
+      hidden == CipherChain(CipherKeys(keys.key), keys.iv, octets \o Repeat(fill, fill))
+      head == keys.name \o keys.iv \o hidden
+  IN [r |-> asked.r, octets |-> IF keys.result < 0 THEN Empty ELSE IF keys.result = 0 THEN <<>> ELSE WebWhole(head \o MacOf("SHA-256", keys.mac, WebWhole(head)))]
+TlsOpenTicket(r, ticket, id) ==
+  LET size == Len(ticket)
+      asked == TlsAsk(r, "ticketKeys", <<SubSeq(ticket, 1, 16), SubSeq(ticket, 17, 32)>>)
+      keys == asked.v
+      hidden == SubSeq(ticket, 33, size - 32)
+      isWhole == Len(hidden) > 0 /\ Len(hidden) % 16 = 0
+      padded == WebWhole(CipherUnchain(CipherKeys(keys.key), keys.iv, hidden))
+      fill == padded[Len(padded)]
+      isPadded == fill \in 1..16 /\ \A i \in 0..(fill - 1) : padded[Len(padded) - i] = fill
+      session == IF isPadded THEN TlsSessionOf(SubSeq(padded, 1, Len(padded) - fill), TlsSeconds(r.s)) ELSE Empty
+      Missed(did) == [r |-> did, status |-> "none", session |-> Absent]
+  IN IF size < 32 THEN Missed(r) ELSE IF keys.result < 0 THEN [r |-> asked.r, status |-> "fatal", session |-> Absent] ELSE IF keys.result = 0 \/ size < 64 \/ ~isWhole THEN Missed(asked.r)
+     ELSE IF WebWhole(MacOf("SHA-256", keys.mac, SubSeq(ticket, 1, size - 32))) # SubSeq(ticket, size - 31, size) THEN Missed(asked.r) ELSE IF session = Empty THEN Missed(asked.r)
+     ELSE [r |-> asked.r, status |-> IF keys.result = 2 THEN "renew" ELSE "good", session |-> [session EXCEPT !.id = id]]
+TlsServerRead(r, type, body) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      listed == TlsWhole(body, 1)
+      wide == TlsWhole(body, 2)
+      name == TlsRead(TlsReader(wide), <<<<"number", 1>>, <<"sized", 2>>>>)
+      hadDone == IF ssl.renegotiates THEN ssl.clientDone ELSE <<>>
+      numbers == TlsPairs(wide)
+      protos == TlsSizedList(wide, 1)
+      isAead == TlsMacName(ssl.suite.mac) = ""
+      status == TlsRead(TlsReader(body), <<<<"number", 1>>, <<"sized", 2>>, <<"sized", 2>>>>)
+      ids == TlsSizedList(status.v[2], 2)
+  IN CASE type = 65281 -> (IF listed = Empty THEN TlsFail(r, 50, "RENEGOTIATION_ENCODING_ERR", N("tls_parse_ctos_renegotiate"), N("statem/extensions_srvr.c:53")) ELSE IF Len(listed) # Len(hadDone) THEN TlsFail(r, 40, "RENEGOTIATION_MISMATCH", N("tls_parse_ctos_renegotiate"), N("statem/extensions_srvr.c:59")) ELSE IF listed # hadDone THEN TlsFail(r, 40, "RENEGOTIATION_MISMATCH", N("tls_parse_ctos_renegotiate"), N("statem/extensions_srvr.c:73")) ELSE [r EXCEPT !.ssl.isBound = TRUE])
+       [] type = 0 -> (IF wide \in {Empty, <<>>} THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_server_name"), N("statem/extensions_srvr.c:114")) ELSE IF name.reader = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_server_name"), N("statem/extensions_srvr.c:132")) ELSE IF name.v[1] # 0 \/ TlsLeft(name.reader) # 0 THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_server_name"), N("statem/extensions_srvr.c:132"))
+                        ELSE IF ssl.isHit /\ ~isModern THEN [r EXCEPT !.ssl.isNamed = name.v[2] = ssl.session.name] ELSE IF Len(name.v[2]) > 255 THEN TlsFail(r, 112, "BAD_EXTENSION", N("tls_parse_ctos_server_name"), N("statem/extensions_srvr.c:142")) ELSE IF 0 \in Range(name.v[2]) THEN TlsFail(r, 112, "BAD_EXTENSION", N("tls_parse_ctos_server_name"), N("statem/extensions_srvr.c:147")) ELSE [r EXCEPT !.ssl.name = name.v[2], !.ssl.isNamed = TRUE])
+       [] type = 11 -> (IF listed \in {Empty, <<>>} THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_ec_pt_formats"), N("statem/extensions_srvr.c:248")) ELSE IF ssl.isHit THEN r ELSE [r EXCEPT !.ssl.formats = listed])
+       [] type = 10 -> (IF wide \in {Empty, <<>>} THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_supported_groups"), N("statem/extensions_srvr.c:1240")) ELSE IF numbers = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_supported_groups"), N("statem/extensions_srvr.c:1240")) ELSE IF ssl.isHit /\ ~isModern THEN r ELSE [r EXCEPT !.ssl.theirGroups = numbers])
+       [] type = 5 -> (IF ssl.isHit THEN r ELSE IF body = <<>> THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_status_request"), N("statem/extensions_srvr.c:344")) ELSE IF body[1] # 1 THEN r ELSE IF status.v[2] = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_status_request"), N("statem/extensions_srvr.c:357")) ELSE IF ids = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_status_request"), N("statem/extensions_srvr.c:383")) ELSE IF status.reader = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_status_request"), N("statem/extensions_srvr.c:412")) ELSE IF TlsLeft(status.reader) # 0 THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_status_request"), N("statem/extensions_srvr.c:412"))
+                        ELSE [r EXCEPT !.ssl.asksStatus = TRUE])
+       [] type = 16 -> (IF ~ssl.isFirst THEN r ELSE IF wide = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_alpn"), N("statem/extensions_srvr.c:461")) ELSE IF Len(wide) < 2 THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_alpn"), N("statem/extensions_srvr.c:461")) ELSE IF protos = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_alpn"), N("statem/extensions_srvr.c:470")) ELSE IF <<>> \in Range(protos) THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_alpn"), N("statem/extensions_srvr.c:470")) ELSE [r EXCEPT !.ssl.theirProtos = protos])
+       [] type = 22 -> [r EXCEPT !.ssl.isEtm = 19 \notin ssl.options]
+       [] type = 50 -> (IF wide \in {Empty, <<>>} THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_sig_algs_cert"), N("statem/extensions_srvr.c:285")) ELSE IF ssl.isHit THEN r ELSE IF numbers = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_sig_algs_cert"), N("statem/extensions_srvr.c:296")) ELSE [r EXCEPT !.ssl.theirCertificateSchemes = numbers])
+       [] type = 13 -> (IF wide \in {Empty, <<>>} THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_sig_algs"), N("statem/extensions_srvr.c:310")) ELSE IF ssl.isHit THEN r ELSE IF numbers = Empty THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_sig_algs"), N("statem/extensions_srvr.c:321")) ELSE [r EXCEPT !.ssl.theirSchemes = numbers])
+       [] type = 51 -> TlsServerShares(r, body)
+       [] type = 42 -> (IF body # <<>> THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_early_data"), N("statem/extensions_srvr.c:1280")) ELSE IF ssl.retry # "none" THEN TlsFail(r, 47, "BAD_EXTENSION", N("tls_parse_ctos_early_data"), N("statem/extensions_srvr.c:1285")) ELSE r)
+       [] type = 49 -> (IF body # <<>> THEN TlsFail(r, 50, "POST_HANDSHAKE_AUTH_ENCODING_ERR", N("tls_parse_ctos_post_handshake_auth"), N("statem/extensions_srvr.c:1582")) ELSE r)
+       [] type = 47 -> LET names == TlsNamesOf(r, TlsReader(body)) IN IF TlsIsLost(names.r) THEN names.r ELSE IF TlsLeft(names.reader) # 0 THEN TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_certificate_authorities"), N("statem/extensions.c:1272")) ELSE names.r
+       [] OTHER -> r
+TlsServerShares(r, body) ==
+  LET ssl == r.ssl
+      list == TlsWhole(body, 2)
+      isAgain == ssl.retry # "none"
+      own == Range(TlsGroupIds(ssl.tls))
+      Suits(id) == id \in own /\ TlsGroupIsAllowed(ssl.tls, id) /\ TlsGroupFits(id, 772, 772)
+      Step(acc, i) ==
+        LET took == TlsRead(acc.reader, <<<<"number", 2>>, <<"sized", 2>>>>)
+            id == took.v[1]
+            place == SelectSeq([j \in DOMAIN ssl.theirGroups |-> j] @@ <<>>, LAMBDA j : ssl.theirGroups[j] = id)
+        IN IF acc.isDone THEN acc ELSE IF TlsLeft(acc.reader) = 0 THEN [acc EXCEPT !.isDone = TRUE] ELSE IF took.v[2] \in {Empty, <<>>} THEN [acc EXCEPT !.isDone = TRUE, !.r = TlsFail(@, 50, "LENGTH_MISMATCH", N("extract_keyshares"), N("statem/extensions_srvr.c:679"))]
+           ELSE IF isAgain /\ (id # ssl.group \/ TlsLeft(took.reader) # 0) THEN [acc EXCEPT !.isDone = TRUE, !.r = TlsFail(@, 47, "BAD_KEY_SHARE", N("extract_keyshares"), N("statem/extensions_srvr.c:690"))]
+           ELSE IF place = <<>> THEN [acc EXCEPT !.isDone = TRUE, !.r = TlsFail(@, 47, "BAD_KEY_SHARE", N("extract_keyshares"), N("statem/extensions_srvr.c:703"))]
+           ELSE [acc EXCEPT !.reader = took.reader, !.list = IF Suits(id) THEN Append(@, [id |-> id, octets |-> took.v[2]]) ELSE @]
+      did == WebFold(Step, [r |-> r, reader |-> TlsReader(list), list |-> <<>>, isDone |-> FALSE], [i \in 1..(Len(ssl.theirGroups) + 1) |-> i] @@ <<>>)
+      ids == [i \in DOMAIN did.list |-> did.list[i].id] @@ <<>>
+      isOwnFirst == 22 \in ssl.options
+      \* The first of one list that is in the other, by the order that counts.
+      Pick(tuple, their) == LET good == SelectSeq(IF isOwnFirst THEN tuple ELSE their, LAMBDA id : id \in Range(IF isOwnFirst THEN their ELSE tuple) /\ Suits(id)) IN IF good = <<>> THEN 0 ELSE good[1]
+      Choose(acc, tuple) == IF acc[1] # 0 \/ acc[2] # 0 THEN acc ELSE LET held == Pick(tuple, ids) IN IF held # 0 THEN <<held, 0>> ELSE <<0, Pick(tuple, ssl.theirGroups)>>
+      picked == IF isAgain THEN <<ssl.group, 0>> ELSE WebFold(Choose, <<0, 0>>, ssl.tls.groups.tuples)
+      share == SelectSeq(did.list, LAMBDA item : item.id = picked[1])[1]
+      IsWhole(item) == Len(item.octets) = TlsSizeSum([i \in DOMAIN TlsGroupParts(item.id) |-> TlsPartSize(TlsGroupParts(item.id)[i], FALSE)])
+  IN IF ssl.isHit /\ 1 \notin ssl.pskModes THEN r ELSE IF list = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_parse_ctos_key_share"), N("statem/extensions_srvr.c:855")) ELSE IF ssl.theirGroups = <<>> THEN TlsFail(r, 109, "MISSING_SUPPORTED_GROUPS_EXTENSION", N("tls_parse_ctos_key_share"), N("statem/extensions_srvr.c:872")) ELSE IF isAgain /\ list = <<>> THEN TlsFail(r, 47, "BAD_KEY_SHARE", N("tls_parse_ctos_key_share"), N("statem/extensions_srvr.c:882")) ELSE IF TlsIsLost(did.r) THEN did.r
+     ELSE IF picked[1] = 0 THEN [r EXCEPT !.ssl.candidate = picked[2]] ELSE IF ~IsWhole(share) THEN TlsFail(r, 47, "BAD_ECPOINT", N("tls_accept_ksgroup"), N("statem/extensions_srvr.c:637")) ELSE [r EXCEPT !.ssl.group = share.id, !.ssl.share = share.octets, !.ssl.session.group = share.id]
+TlsSizeSum(sizes) == IF Len(sizes) = 1 THEN sizes[1] ELSE sizes[1] + sizes[2]
+TlsServerReadAll(r, list, types) ==
+  LET Step(acc, type) == LET body == TlsExtensionOf(list, type) IN IF body = Absent THEN acc ELSE IF TlsIsLost(acc) THEN acc ELSE TlsServerRead(acc, type, body) IN WebFold(Step, r, SelectSeq(types, LAMBDA type : type \notin (IF TlsIsModern(r.ssl) THEN TlsOlderOnly ELSE TlsModernOnly)))
+TlsPskChoose(r, list, message) ==
+  LET ssl == r.ssl
+      reader == TlsReader(TlsExtensionOf(list, 41))
+      names == TlsTakeSized(reader, 2)
+      proofs == TlsTakeSized(names.reader, 2)
+      now == TlsSeconds(r.s)
+      hash == ssl.suite.hash
+      size == DigestSizes[hash][2]
+      Give(did, session, place) == [r |-> did, session |-> session, place |-> place]
+      Next(acc, took, place) ==
+        LET identity == took.v[1]
+            began == [acc.r EXCEPT !.ssl.ticketExpected = FALSE]
+            asked == TlsAsk(began, "serverPsk", identity)
+            isAsked == ssl.hasPsk /\ Len(identity) <= 256
+            psk == IF isAsked THEN asked.v ELSE Absent
+            given == IF isAsked THEN asked.r ELSE began
+            external == [TlsExternalSession(identity, psk) EXCEPT !.context = ssl.context]
+            isStateful == 14 \in ssl.options
+            found == TlsAsk(given, "find", identity)
+            opened == TlsOpenTicket(given, identity, <<>>)
+            did == IF isStateful THEN (IF Len(identity) = 32 THEN found.r ELSE given) ELSE IF opened.status \in {"none", "renew"} THEN [opened.r EXCEPT !.ssl.ticketExpected = TRUE] ELSE opened.r
+            session == IF isStateful THEN (IF Len(identity) = 32 THEN found.v ELSE Absent) ELSE opened.session
+            renewed == IF isStateful THEN [did EXCEPT !.ssl.ticketExpected = TRUE] ELSE did
+        IN IF psk # Absent THEN (IF TlsSessionHash(external) = hash THEN Give([given EXCEPT !.ssl.ticketExpected = TRUE], external, place) ELSE [acc EXCEPT !.r = [given EXCEPT !.ssl.ticketExpected = TRUE]])
+           ELSE IF ~isStateful /\ opened.status = "fatal" THEN Give(TlsFail(did, 50, "BAD_EXTENSION", N("tls_parse_ctos_psk"), N("statem/extensions_srvr.c:1460")), Absent, place) ELSE IF session = Absent THEN [acc EXCEPT !.r = did]
+           ELSE IF session.version # 772 THEN [acc EXCEPT !.r = did] ELSE IF TlsSessionHash(session) # hash THEN [acc EXCEPT !.r.s = did.s, !.r.ssl.ticketExpected = TRUE] ELSE Give(renewed, session, place)
+      Step(state, i) ==
+        LET took == TlsRead(state.reader, <<<<"sized", 2>>, <<"octets", 4>>>>) IN
+        IF state.acc.session # Absent \/ TlsIsLost(state.acc.r) THEN state ELSE IF TlsLeft(state.reader) = 0 THEN state ELSE IF took.reader = Empty THEN [state EXCEPT !.acc.r = TlsFail(@, 50, "BAD_EXTENSION", N("tls_parse_ctos_psk"), N("statem/extensions_srvr.c:1354"))] ELSE [reader |-> took.reader, acc |-> Next(state.acc, took, i - 1)]
+      chosen == WebFold(Step, [reader |-> TlsReader(names.v), acc |-> Give([r EXCEPT !.ssl.ticketExpected = FALSE], Absent, 0)], [i \in 1..16 |-> i] @@ <<>>).acc
+      binders == TlsSizedList(proofs.v, 1)
+      prefix == ssl.before \o SubSeq(message, 1, Len(message) - Len(proofs.v) - 2)
+      isGood == binders[chosen.place + 1] = TlsBinder(hash, chosen.session, prefix)
+  IN IF names.v = Empty THEN Give(TlsFail(r, 50, "BAD_EXTENSION", N("tls_parse_ctos_psk"), N("statem/extensions_srvr.c:1342")), Absent, 0) ELSE IF chosen.session = Absent \/ TlsIsLost(chosen.r) THEN [chosen EXCEPT !.session = Absent]
+     ELSE IF proofs.v = Empty THEN Give(TlsFail(chosen.r, 50, "BAD_EXTENSION", N("tls_parse_ctos_psk"), N("statem/extensions_srvr.c:1542")), Absent, 0) ELSE IF binders = Empty THEN Give(TlsFail(chosen.r, 50, "BAD_EXTENSION", N("tls_parse_ctos_psk"), N("statem/extensions_srvr.c:1548")), Absent, 0) ELSE IF Len(binders) <= chosen.place THEN Give(TlsFail(chosen.r, 50, "BAD_EXTENSION", N("tls_parse_ctos_psk"), N("statem/extensions_srvr.c:1548")), Absent, 0)
+     ELSE IF Len(binders[chosen.place + 1]) # size THEN Give(TlsFail(chosen.r, 50, "BAD_EXTENSION", N("tls_parse_ctos_psk"), N("statem/extensions_srvr.c:1554")), Absent, 0) ELSE IF ~isGood THEN Give(TlsFail(chosen.r, 51, "BINDER_DOES_NOT_VERIFY", N("tls_psk_do_binder"), N("statem/extensions.c:1625")), Absent, 0) ELSE chosen
+TlsResume(r, list, id, message) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      modes == TlsWhole(TlsExtensionOf(list, 45), 1)
+      isModed == TlsExtensionOf(list, 45) # Absent
+      began == IF isModern THEN [r EXCEPT !.ssl.ticketExpected = TRUE, !.ssl.pskModes = IF isModed THEN Range(modes) \cap (IF 10 \in ssl.options THEN {0, 1} ELSE {1}) ELSE {}] ELSE [r EXCEPT !.ssl.ticketExpected = FALSE]
+      chosen == TlsPskChoose(began, list, message)
+      ticket == TlsExtensionOf(list, 35)
+      isTicketed == ssl.version >= 769 /\ 14 \notin ssl.options /\ ticket # Absent
+      opened == TlsOpenTicket(began, ticket, id)
+      isOpened == isTicketed /\ ticket # <<>>
+      isLooking == ~isModern /\ ~isOpened /\ id # <<>>
+      found == TlsAsk(began, "find", id)
+      did == CASE isModern -> (IF ~isModed \/ TlsExtensionOf(list, 41) = Absent \/ began.ssl.pskModes = {} THEN [r |-> began, session |-> Absent] ELSE [r |-> chosen.r, session |-> chosen.session])
+               [] isOpened -> [r |-> IF opened.status = "good" THEN opened.r ELSE [opened.r EXCEPT !.ssl.ticketExpected = TRUE], session |-> opened.session]
+               [] isLooking -> [r |-> [found.r EXCEPT !.ssl.ticketExpected = isTicketed], session |-> found.v]
+               [] OTHER -> [r |-> [began EXCEPT !.ssl.ticketExpected = isTicketed], session |-> Absent]
+      session == did.session
+      Dropped(one) == [r |-> IF isLooking THEN one ELSE [one EXCEPT !.ssl.ticketExpected = isModern \/ isTicketed], session |-> Absent, place |-> 0]
+      isOld == TlsSeconds(r.s) > session.start + session.timeout
+  IN IF isModern /\ isModed /\ modes \in {Empty, <<>>} THEN [r |-> TlsFail(began, 50, "BAD_EXTENSION", N("tls_parse_ctos_psk_kex_modes"), N("statem/extensions_srvr.c:578")), session |-> Absent, place |-> 0] ELSE IF ~isModern /\ isOpened /\ opened.status = "fatal" THEN [r |-> TlsFail(opened.r, 80, "ERR_R_INTERNAL_ERROR", N("ssl_get_prev_session"), N("ssl_sess.c:618")), session |-> Absent, place |-> 0]
+     ELSE IF TlsIsLost(did.r) THEN [r |-> did.r, session |-> Absent, place |-> 0] ELSE IF session = Absent THEN [r |-> did.r, session |-> Absent, place |-> 0]
+     ELSE IF session.version # ssl.version \/ session.context # ssl.context THEN Dropped(did.r) ELSE IF ssl.verify % 2 = 1 /\ ssl.context = <<>> THEN [r |-> TlsFail(did.r, 80, "SESSION_ID_CONTEXT_UNINITIALIZED", N("ssl_get_prev_session"), N("ssl_sess.c:665")), session |-> Absent, place |-> 0]
+     ELSE IF isOld /\ ~session.isExternal THEN Dropped(did.r) ELSE IF session.isExtended /\ ~ssl.isExtended THEN [r |-> TlsFail(did.r, 40, "INCONSISTENT_EXTMS", N("ssl_get_prev_session"), N("ssl_sess.c:683")), session |-> Absent, place |-> 0] ELSE IF ssl.isExtended /\ ~session.isExtended /\ ~isModern THEN Dropped(did.r)
+     ELSE [r |-> did.r, session |-> session, place |-> IF isModern THEN chosen.place ELSE 0]
+TlsServerHelloTake(r, body) ==
+  LET ssl == r.ssl
+      took == TlsRead(TlsReader(body), <<<<"number", 2>>, <<"octets", 32>>, <<"sized", 1>>, <<"sized", 2>>, <<"sized", 1>>>>)
+      id == took.v[3]
+      rest == SubSeq(body, took.reader.at + 1, Len(body))
+      listed == IF rest = <<>> THEN <<>> ELSE TlsWhole(rest, 2)
+      collected == TlsCollect(r, listed, {"client"})
+      isUnwanted == ~ssl.isFirst /\ (30 \in ssl.options \/ (~ssl.isBound /\ 18 \notin ssl.options))
+  IN IF ssl.renegotiates /\ isUnwanted THEN [TlsAlert(r, 1, 100) EXCEPT !.ssl.state = "open", !.ssl.expects = {1}, !.ssl.renegotiates = FALSE]
+     ELSE IF took.v[1] = Empty THEN TlsFail(r, 50, "LENGTH_TOO_SHORT", N("tls_process_client_hello"), N("statem/statem_srvr.c:1578")) ELSE IF took.v[2] = Empty \/ id = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_client_hello"), N("statem/statem_srvr.c:1640")) ELSE IF Len(id) > 32 THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_client_hello"), N("statem/statem_srvr.c:1640")) ELSE IF took.v[4] = Empty \/ took.v[5] = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_client_hello"), N("statem/statem_srvr.c:1669")) ELSE IF listed = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_client_hello"), N("statem/statem_srvr.c:1684"))
+     ELSE IF TlsIsLost(collected.r) THEN collected.r
+     ELSE [r EXCEPT !.ssl.state = "hello", !.ssl.hello = [legacy |-> took.v[1], random |-> took.v[2], id |-> id, suites |-> took.v[4], methods |-> took.v[5], list |-> collected.list, message |-> TlsMessageOf(1, body)]]
+TlsServerHelloRead(r) ==
+  LET hello == r.ssl.hello
+      list == hello.list
+      Named(body) == LET name == TlsRead(TlsReader(TlsWhole(body, 2)), <<<<"number", 1>>, <<"sized", 2>>>>) IN IF TlsWhole(body, 2) = Empty THEN Empty ELSE IF name.reader = Empty THEN Empty ELSE name.v[2]
+      wanted == TlsExtensionOf(list, 0)
+      asked == TlsAsk(r, "hello", [id |-> hello.id, name |-> IF wanted = Absent THEN <<>> ELSE Named(wanted), hasTicket |-> TlsExtensionOf(list, 35) \notin {Absent, <<>>}])
+      ssl == asked.r.ssl
+      chosen == TlsChooseServerVersion(ssl, hello.legacy, TlsExtensionOf(list, 43))
+      version == chosen.version
+      isModern == version = 772
+      began == [asked.r EXCEPT !.ssl.clientRandom = hello.random, !.ssl.helloVersion = hello.legacy, !.ssl.version = IF version = 0 THEN (IF ssl.isFirst THEN hello.legacy ELSE @) ELSE version, !.ssl.id = hello.id, !.ssl.isHit = FALSE]
+      versioned == [began EXCEPT !.ssl.method = version, !.ssl.read.version = version, !.ssl.write.version = version, !.ssl.isBound = FALSE]
+      ids == TlsPairs(hello.suites)
+      isFallback == 22016 \in Range(ids) /\ \E above \in (version + 1)..772 : TlsServerSupports(ssl, above)
+      bound == [versioned EXCEPT !.ssl.isBound = 255 \in Range(ids)]
+      suite == IF isModern THEN TlsChooseSuite(bound.ssl, ids) ELSE Absent
+      suited == [bound EXCEPT !.ssl.suite = IF isModern THEN suite ELSE @, !.ssl.theirSuites = ids, !.ssl.needsExtended = ssl.isExtended, !.ssl.isExtended = 0 \notin ssl.options /\ ~isModern /\ TlsExtensionOf(list, 23) # Absent]
+      resumed == TlsResume(suited, list, hello.id, hello.message)
+      isHit == resumed.session # Absent
+      fresh == CryptoRandom(resumed.r.s, 32)
+      isNumbered == ~isModern /\ ~resumed.r.ssl.ticketExpected
+      new == [TlsNoSession EXCEPT !.version = version, !.context = ssl.context, !.timeout = ssl.tls.timeout, !.start = TlsSeconds(r.s), !.id = IF isNumbered THEN fresh.v ELSE <<>>, !.isExtended = suited.ssl.isExtended]
+      placed == IF isHit THEN [resumed.r EXCEPT !.ssl.session = resumed.session, !.ssl.isHit = TRUE, !.ssl.place = resumed.place, !.ssl.verifyResult = resumed.session.verify] ELSE [resumed.r EXCEPT !.s = IF isNumbered THEN fresh.s ELSE @, !.ssl.session = new]
+      reset == [placed EXCEPT !.ssl.isNamed = FALSE, !.ssl.asksStatus = FALSE, !.ssl.theirProtos = <<>>, !.ssl.isEtm = FALSE, !.ssl.theirNames = <<>>, !.ssl.candidate = 0, !.ssl.share = <<>>, !.ssl.shared = <<>>,
+                                !.ssl.theirSchemes = IF isHit THEN @ ELSE Absent, !.ssl.theirCertificateSchemes = IF isHit THEN @ ELSE Absent, !.ssl.theirGroups = <<>>, !.ssl.formats = IF isHit THEN @ ELSE <<>>]
+      \* TLS 1.3 reads the groups before the shares, which come after them in this order too.
+      read == TlsServerReadAll(reset, list, TlsExtensionOrder)
+      final == TlsServerFinals(read, list)
+      random == CryptoRandom(final.s, 32)
+      isLower == ~isModern /\ TlsServerSupports(ssl, 772)
+      isLowest == version < 771 /\ TlsServerSupports(ssl, 771)
+      marked == IF isLower \/ isLowest THEN SubSeq(random.v, 1, 24) \o N("DOWNGRD") \o <<IF isLower /\ version = 771 THEN 1 ELSE 0>> ELSE random.v
+      hasServer == [final EXCEPT !.s = random.s, !.ssl.serverRandom = marked]
+      schemes == IF hasServer.ssl.theirSchemes = Absent THEN <<>> ELSE TlsShared(hasServer.ssl, hasServer.ssl.theirSchemes)
+  IN IF asked.v < 0 THEN [asked.r EXCEPT !.ssl.isWaiting = TRUE] ELSE IF asked.v > 1 THEN [TlsFail(asked.r, asked.v, "CALLBACK_FAILED", TlsHelloFault[1], TlsHelloFault[2]) EXCEPT !.ssl.hello = Absent]
+     ELSE CASE chosen.fault = "unsupported" -> TlsFail(began, 70, "UNSUPPORTED_PROTOCOL", TlsVersionFault[1], TlsVersionFault[2]) [] chosen.fault = "low" -> TlsFail(began, 70, "VERSION_TOO_LOW", TlsVersionFault[1], TlsVersionFault[2])
+            [] chosen.fault = "length" -> TlsFail(began, 70, "LENGTH_MISMATCH", TlsVersionFault[1], TlsVersionFault[2]) [] chosen.fault = "legacy" -> TlsFail(began, 70, "BAD_LEGACY_VERSION", TlsVersionFault[1], TlsVersionFault[2])
+            [] ~ssl.isFirst /\ version # ssl.method -> TlsFail(began, 70, "WRONG_SSL_VERSION", TlsVersionFault[1], TlsVersionFault[2])
+            [] isModern /\ ssl.partial # <<>> -> TlsFail(versioned, 10, "NOT_ON_RECORD_BOUNDARY", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1819")) [] hello.suites = <<>> -> TlsFail(versioned, 50, "NO_CIPHERS_SPECIFIED", N("ssl_cache_cipherlist"), N("ssl_lib.c:7121")) [] ids = Empty -> TlsFail(versioned, 50, "ERROR_IN_RECEIVED_CIPHER_LIST", N("ssl_cache_cipherlist"), N("ssl_lib.c:7126"))
+            [] ssl.renegotiates /\ 255 \in Range(ids) -> TlsFail(bound, 40, "SCSV_RECEIVED_WHEN_RENEGOTIATING", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1866")) [] isFallback -> TlsFail(bound, 86, "INAPPROPRIATE_FALLBACK", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1879"))
+            [] isModern /\ suite = Absent -> TlsFail(bound, 40, "NO_SHARED_CIPHER", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1890")) [] isModern /\ ssl.retry = "pending" /\ ssl.suite # suite -> TlsFail(bound, 47, "BAD_CIPHER", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1900"))
+            [] TlsIsLost(resumed.r) -> resumed.r [] ~isModern /\ isHit /\ resumed.session.suite \notin Range(ids) -> TlsFail(placed, 47, "REQUIRED_CIPHER_MISSING", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1987"))
+            [] hello.methods = <<>> -> TlsFail(placed, 50, "NO_COMPRESSION_SPECIFIED", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:1996")) [] 0 \notin Range(hello.methods) -> TlsFail(placed, 47, "REQUIRED_COMPRESSION_ALGORITHM_MISSING", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:2004")) [] TlsIsLost(read) -> read [] TlsIsLost(final) -> final
+            [] ~isHit /\ schemes = <<>> /\ (hasServer.ssl.theirSchemes # Absent \/ hasServer.ssl.theirCertificateSchemes # Absent) -> TlsFail(hasServer, 40, "NO_SHARED_SIGNATURE_ALGORITHMS", N("tls1_set_server_sigalgs"), N("t1_lib.c:3000"))
+            [] isModern /\ Len(hello.methods) # 1 -> TlsFail(hasServer, 47, "INVALID_COMPRESSION_ALGORITHM", N("tls_early_post_process_client_hello"), N("statem/statem_srvr.c:2107"))
+            [] OTHER -> [hasServer EXCEPT !.ssl.shared = schemes, !.ssl.state = "choose", !.ssl.hello = Absent]
+TlsServerFinals(r, list) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      isSent == TlsExtensionOf(list, 51) # Absent
+      isBound == TlsExtensionOf(list, 65281) # Absent
+      named == IF ssl.isNamed /\ ~ssl.isHit THEN [r EXCEPT !.ssl.session.name = ssl.name] ELSE r
+      alpn == IF isModern THEN TlsServerProtocol(named) ELSE named
+      isPicky == ~ssl.isHit \/ 1 \in ssl.pskModes
+      retried == [alpn EXCEPT !.ssl.group = ssl.candidate, !.ssl.retry = "pending"]
+      canRetry == ssl.retry = "none" /\ isSent /\ isPicky /\ ssl.candidate # 0
+  IN IF TlsIsLost(r) THEN r ELSE IF ~isModern /\ ssl.renegotiates /\ ~isBound /\ 18 \notin ssl.options THEN TlsFail(r, 40, "UNSAFE_LEGACY_RENEGOTIATION_DISABLED", N("final_renegotiate"), N("statem/extensions.c:909")) ELSE IF ~isModern /\ ssl.needsExtended /\ ~ssl.isExtended THEN TlsFail(named, 40, "INCONSISTENT_EXTMS", N("final_ems"), N("statem/extensions.c:1211")) ELSE IF TlsIsLost(alpn) THEN alpn
+     ELSE IF isModern /\ ~ssl.isHit /\ TlsExtensionOf(list, 13) = Absent THEN TlsFail(alpn, 109, "MISSING_SIGALGS_EXTENSION", N("final_sig_algs"), N("statem/extensions.c:1292"))
+     ELSE IF ~isModern \/ ssl.share # <<>> THEN (IF ssl.retry = "pending" THEN [alpn EXCEPT !.ssl.retry = "done"] ELSE alpn) ELSE IF canRetry THEN retried ELSE IF ssl.isHit /\ 0 \in ssl.pskModes THEN alpn
+     ELSE IF isSent THEN TlsFail(alpn, 40, "NO_SUITABLE_KEY_SHARE", N("final_key_share"), N("statem/extensions.c:1412")) ELSE TlsFail(alpn, 109, "NO_SUITABLE_KEY_SHARE", N("final_key_share"), N("statem/extensions.c:1412"))
+TlsServerProtocol(r) ==
+  LET asked == TlsAsk(r, "protocol", r.ssl.theirProtos) IN
+  IF r.ssl.theirProtos = <<>> THEN r ELSE IF asked.v = Absent THEN asked.r ELSE IF asked.v = Empty THEN TlsFail(asked.r, 120, "NO_APPLICATION_PROTOCOL", N("tls_handle_alpn"), N("statem/statem_srvr.c:2336")) ELSE [asked.r EXCEPT !.ssl.protocol = asked.v, !.ssl.session.protocol = IF r.ssl.isHit THEN @ ELSE asked.v]
+TlsServerChoose(r) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      asked == IF ssl.isHit THEN [r |-> r, v |-> 1] ELSE TlsAsk(r, "certificate", Absent)
+      suite == IF isModern THEN ssl.suite ELSE IF ssl.isHit THEN TlsSuiteById(ssl.session.suite) ELSE TlsChooseSuite(asked.r.ssl, ssl.theirSuites)
+      suited == [asked.r EXCEPT !.ssl.suite = suite, !.ssl.session.suite = IF ssl.isHit THEN @ ELSE suite.id]
+      signed == IF ssl.isHit THEN suited ELSE TlsChooseScheme(suited, TRUE)
+      status == TlsAsk(signed, "answer", Absent)
+      answered == IF signed.ssl.asksStatus THEN [status.r EXCEPT !.ssl.statusExpected = status.v # <<>>, !.ssl.status = status.v] ELSE [signed EXCEPT !.ssl.statusExpected = FALSE]
+      did == IF isModern THEN answered ELSE TlsServerProtocol(answered)
+  IN IF asked.v < 0 THEN [asked.r EXCEPT !.ssl.isWaiting = TRUE] ELSE IF asked.v = 0 THEN TlsFail(asked.r, 80, "CERT_CB_ERROR", N("tls_post_process_client_hello"), N("statem/statem_srvr.c:2377")) ELSE IF suite = Absent THEN TlsFail(asked.r, 40, "NO_SHARED_CIPHER", N("tls_post_process_client_hello"), N("statem/statem_srvr.c:2394")) ELSE IF TlsIsLost(signed) THEN signed ELSE IF TlsIsLost(did) THEN did
+     ELSE [did EXCEPT !.ssl.state = "answer", !.ssl.isEtm = @ /\ ~isModern /\ TlsMacName(suite.mac) # ""]
+TlsWantsCertificate(ssl) ==
+  LET IsOn(bit) == (ssl.verify \div bit) % 2 = 1 IN IsOn(1) /\ (~IsOn(4) \/ ssl.askedCount = 0) /\ (ssl.suite.auth # "NULL" \/ IsOn(2)) /\ ssl.suite.auth \notin {"SRP", "PSK"}
+TlsAskingNames(tls) == ConcatMap(tls.asked, LAMBDA name : TlsLong(name))
+TlsOwnSchemes(ssl) == TlsPairsOf(SelectSeq(TlsSchemes(ssl.tls), LAMBDA id : TlsSchemeFits(ssl, NodeSchemeOf(id)) /\ TlsSchemeIsAllowed(ssl, NodeSchemeOf(id))))
+TlsSendRequest(r) ==
+  LET ssl == r.ssl
+      names == TlsAskingNames(ssl.tls)
+      schemes == TlsSchemes(ssl.tls)
+      Signs(kinds) == \E i \in DOMAIN schemes : NodeSchemeOf(schemes[i]).key \in kinds /\ TlsSchemeIsAllowed(ssl, NodeSchemeOf(schemes[i]))
+      kinds == (IF Signs({"RSA", "RSA-PSS"}) THEN <<1>> ELSE <<>>) \o (IF Signs({"DSA"}) THEN <<2>> ELSE <<>>) \o (IF Signs({"EC", "Ed25519", "Ed448"}) THEN <<64>> ELSE <<>>)
+      body == IF TlsIsModern(ssl) THEN <<0>> \o TlsLong(TlsExtension(13, TlsLong(TlsOwnSchemes(ssl))) \o (IF names = <<>> THEN <<>> ELSE TlsExtension(47, TlsLong(names))))
+              ELSE TlsShort(kinds) \o (IF ssl.version = 771 THEN TlsLong(TlsOwnSchemes(ssl)) ELSE <<>>) \o TlsLong(names)
+  IN TlsSend([r EXCEPT !.ssl.asks = 1, !.ssl.askedCount = @ + 1], 13, body)
+TlsSendServerHello(r) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      isRetry == ssl.retry = "pending"
+      suite == ssl.suite
+      isCurved == TlsIsCurved(suite) \/ suite.auth = "ECDSA"
+      Give(isSent, type, body) == IF isSent THEN TlsExtension(type, body) ELSE <<>>
+      answer == TlsShareAnswer(r.s, ssl.group, ssl.share)
+      isShared == ssl.share # <<>> /\ ~isRetry
+      older == Give(ssl.isBound, 65281, TlsShort(IF ssl.renegotiates THEN ssl.clientDone \o ssl.serverDone ELSE <<>>)) \o Give(ssl.isNamed /\ ~ssl.isHit, 0, <<>>) \o Give(isCurved /\ ssl.formats # <<>>, 11, <<3, 0, 1, 2>>)
+                 \o Give(ssl.ticketExpected /\ 14 \notin ssl.options, 35, <<>>) \o Give(ssl.statusExpected, 5, <<>>) \o Give(ssl.protocol # <<>> /\ ssl.theirProtos # <<>>, 16, TlsLong(TlsShort(ssl.protocol))) \o Give(ssl.isEtm, 22, <<>>) \o Give(ssl.isExtended, 23, <<>>)
+      modern == TlsExtension(43, <<3, 4>>) \o (IF isRetry THEN Give(ssl.share = <<>>, 51, TlsPair(ssl.group)) ELSE Give(isShared, 51, TlsPair(ssl.group) \o TlsLong(answer.public)) \o Give(ssl.isHit, 41, TlsPair(ssl.place)))
+      list == IF isModern THEN modern ELSE older
+      id == IF isModern THEN ssl.id ELSE ssl.session.id
+      body == TlsPair(IF isModern THEN 771 ELSE ssl.version) \o (IF isRetry THEN TlsRetryRandom ELSE ssl.serverRandom) \o TlsShort(id) \o TlsPair(suite.id) \o <<0>> \o (IF list = <<>> THEN <<>> ELSE TlsLong(list))
+      base == IF isRetry THEN [r EXCEPT !.ssl.transcript = TlsRetryHead(suite.hash, @)] ELSE IF isModern /\ isShared THEN [r EXCEPT !.s = answer.s, !.ssl.premaster = WebWhole(answer.secret)] ELSE [r EXCEPT !.ssl.premaster = <<>>]
+      sent == TlsSend(base, 2, WebWhole(body))
+  IN IF isModern /\ isShared /\ answer.secret = Empty THEN TlsFail(r, 47, "BAD_ECPOINT", N("tls_accept_ksgroup"), N("statem/extensions_srvr.c:637")) ELSE IF isModern /\ isShared /\ answer.secret = Absent THEN TlsFail(r, 47, "BAD_KEY_SHARE", N("ssl_encapsulate"), N("s3_lib.c:5544")) ELSE sent
+TlsServerModern(r) ==
+  LET sent == TlsSendServerHello(r)
+      changed == IF 20 \in r.ssl.options /\ r.ssl.retry # "done" THEN TlsSendChange(sent) ELSE sent
+      secrets == TlsBeginSecrets(changed, sent.ssl.premaster)
+      server == TlsHandshakeSecret(secrets.ssl, FALSE)
+      client == TlsHandshakeSecret(secrets.ssl, TRUE)
+      keyed == TlsLog(TlsReadWith(TlsLog(TlsWriteWith(secrets, server), TlsServerHandshakeLabel, server), client), TlsClientHandshakeLabel, client)
+      ssl == keyed.ssl
+      groups == SelectSeq(TlsGroupIds(ssl.tls), LAMBDA id : TlsGroupFits(id, 772, 772) /\ TlsGroupIsAllowed(ssl.tls, id))
+      isShown == ssl.theirGroups # <<>> /\ groups # <<>> /\ (IF groups = <<>> THEN FALSE ELSE groups[1] # ssl.group)
+      extensions == (IF ssl.isNamed THEN TlsExtension(0, <<>>) ELSE <<>>) \o (IF isShown THEN TlsExtension(10, TlsLong(TlsPairsOf(groups))) ELSE <<>>) \o (IF ssl.protocol # <<>> /\ ssl.theirProtos # <<>> THEN TlsExtension(16, TlsLong(TlsShort(ssl.protocol))) ELSE <<>>)
+      told == TlsSend(keyed, 8, TlsLong(extensions))
+      asking == IF TlsWantsCertificate(ssl) THEN TlsSendRequest(told) ELSE told
+      shown == TlsSendProof(TlsSend(asking, 11, TlsCertificateBody(ssl, TlsPairChain(r, ssl.kind))))
+      ended == TlsSendFinished(IF ssl.isHit THEN told ELSE shown)
+      opened == TlsOpenSecrets(ended)
+      next == TlsWriteWith(opened, opened.ssl.serverSecret)
+  IN IF TlsIsLost(sent) THEN sent ELSE IF r.ssl.retry = "pending" THEN [changed EXCEPT !.ssl.state = "read", !.ssl.expects = {1}] ELSE [next EXCEPT !.ssl.state = "read", !.ssl.expects = IF next.ssl.asks = 1 THEN {11} ELSE {20}]
+TlsAutoField(ssl) ==
+  LET given == CASE ssl.suite.auth \in {"NULL", "PSK"} -> (IF ssl.suite.bits = 256 THEN 128 ELSE 80) [] OTHER -> NodeKeyStrength(TlsPairAt(ssl, ssl.kind).key)
+      least == NodeLevelBits(ssl.tls.level)
+      bits == IF given < least THEN least ELSE given
+      Of(size) == LET row == SelectSeq(NodeGroupRows, LAMBDA one : one[1] = size)[1] IN NodeGroupPrime(row[1], row[2])
+  IN Of(CASE bits >= 192 -> 8192 [] bits >= 152 -> 4096 [] bits >= 128 -> 3072 [] bits >= 112 -> 2048 [] OTHER -> 1024)
+TlsSendExchange(r) ==
+  LET ssl == r.ssl
+      suite == ssl.suite
+      exchange == ssl.tls.exchange
+      field == IF exchange = <<>> THEN <<TlsAutoField(ssl), <<2>>>> ELSE exchange
+      made == TlsFieldMake(r.s, field[1], field[2])
+      group == TlsSharedGroup(ssl)
+      part == TlsGroupParts(group)[1]
+      curve == TlsPartMake(r.s, part)
+      hint == IF TlsIsPsk(suite) THEN TlsLong(ssl.hint) ELSE <<>>
+      size == BigSize(field[1])
+      isField == TlsIsField(suite)
+      params == hint \o (CASE isField -> TlsLong(BigTo(field[1], size)) \o TlsLong(BigTo(field[2], BigSize(field[2]))) \o TlsLong(BigTo(made.y, size)) [] TlsIsCurved(suite) -> <<3>> \o TlsPair(group) \o TlsShort(curve.public) [] OTHER -> <<>>)
+      isSigned == TlsIsCertified(suite) /\ ~TlsIsPsk(suite)
+      kept == CASE isField -> [r EXCEPT !.s = made.s, !.ssl.own = [prime |-> field[1], x |-> made.x]] [] TlsIsCurved(suite) -> [r EXCEPT !.s = curve.s, !.ssl.own = curve.key, !.ssl.group = group, !.ssl.session.group = group] [] OTHER -> r
+      whole == WebWhole(params)
+      signed == TlsSign(kept.s, ssl.scheme, TlsPairAt(ssl, ssl.kind).key, ssl.clientRandom \o ssl.serverRandom \o whole)
+      proof == (IF ssl.version = 771 THEN TlsPair(ssl.scheme.id) ELSE <<>>) \o TlsLong(WebWhole(signed.octets))
+      isWeak == ssl.tls.level > 0 /\ NodeModulusStrength(BNBitLength(field[1])) < NodeLevelBits(ssl.tls.level)
+  IN IF isField /\ (isWeak \/ BNBitLength(field[1]) < 1024) THEN TlsFail(r, 40, "DH_KEY_TOO_SMALL", N("tls_construct_server_key_exchange"), N("statem/statem_srvr.c:2663")) ELSE IF TlsIsCurved(suite) /\ group = 0 THEN TlsFail(r, 40, "UNSUPPORTED_ELLIPTIC_CURVE", N("tls_construct_server_key_exchange"), N("statem/statem_srvr.c:2702")) ELSE IF isSigned THEN TlsSend([kept EXCEPT !.s = signed.s], 12, whole \o proof) ELSE TlsSend(kept, 12, whole)
+TlsServerOlder(r) ==
+  LET ssl == r.ssl
+      suite == ssl.suite
+      sent == TlsSendServerHello([r EXCEPT !.ssl.session.id = IF ssl.isHit THEN (IF ssl.id = <<>> THEN @ ELSE ssl.id) ELSE @, !.ssl.ticketExpected = @ /\ 14 \notin ssl.options])
+      ticketed == IF sent.ssl.ticketExpected THEN TlsSendOlderTicket(sent) ELSE sent
+      resumed == TlsSendFinished(TlsWriteOlder(ticketed))
+      shown == IF TlsIsCertified(suite) THEN TlsSend(sent, 11, TlsCertificateBody(sent.ssl, TlsPairChain(r, ssl.kind))) ELSE sent
+      stated == IF ssl.statusExpected /\ TlsIsCertified(suite) THEN TlsSend(shown, 22, <<1>> \o TlsLonger(ssl.status)) ELSE shown
+      needs == TlsIsField(suite) \/ TlsIsCurved(suite) \/ (TlsIsPsk(suite) /\ ssl.hint # <<>>)
+      exchanged == IF needs THEN TlsSendExchange(stated) ELSE stated
+      asking == IF TlsWantsCertificate(ssl) THEN TlsSendRequest(exchanged) ELSE exchanged
+      ended == TlsSend(asking, 14, <<>>)
+  IN IF ssl.isHit THEN (IF TlsIsLost(ticketed) THEN ticketed ELSE [resumed EXCEPT !.ssl.state = "read", !.ssl.expects = {257}])
+     ELSE IF TlsIsLost(exchanged) THEN exchanged ELSE [ended EXCEPT !.ssl.state = "read", !.ssl.expects = IF ended.ssl.asks = 1 THEN {11} ELSE {16}]
+TlsSendOlderTicket(r) ==
+  LET sealed == TlsSealTicket(r, r.ssl.session) IN
+  IF sealed.octets = Empty THEN TlsFail(sealed.r, 80, "CALLBACK_FAILED", N("construct_stateless_ticket"), N("statem/statem_srvr.c:4136")) ELSE IF sealed.octets = <<>> THEN TlsSend(sealed.r, 4, <<0, 0, 0, 0, 0, 0>>) ELSE TlsSend(sealed.r, 4, BigTo(BNFromInt(IF r.ssl.isHit THEN 0 ELSE r.ssl.session.timeout), 4) \o TlsLong(sealed.octets))
+TlsSendModernTicket(r) ==
+  LET ssl == r.ssl
+      hash == ssl.suite.hash
+      random == CryptoRandom(r.s, 36)
+      count == BigTo(BNFromInt(ssl.nonce), 8)
+      session == [ssl.session EXCEPT !.id = SubSeq(random.v, 1, 32), !.ages = SubSeq(random.v, 33, 36), !.master = WebWhole(TlsExpandLabel(hash, ssl.resumption, N("resumption"), count, DigestSizes[hash][2])), !.start = TlsSeconds(r.s),
+                                     !.protocol = IF ssl.protocol = <<>> THEN @ ELSE ssl.protocol, !.isExternal = FALSE]
+      began == [r EXCEPT !.s = random.s, !.ssl.session = session, !.ssl.tickets = @ + 1]
+      isStateful == 14 \in ssl.options
+      sealed == IF isStateful THEN [r |-> began, octets |-> session.id] ELSE TlsSealTicket(began, session)
+      lifetime == IF session.timeout > 604800 THEN 604800 ELSE session.timeout
+      sent == TlsSend([sealed.r EXCEPT !.ssl.nonce = @ + 1], 4, BigTo(BNFromInt(lifetime), 4) \o session.ages \o TlsShort(count) \o TlsLong(sealed.octets) \o <<0, 0>>)
+  IN IF sealed.octets = Empty THEN TlsFail(sealed.r, 80, "CALLBACK_FAILED", N("construct_stateless_ticket"), N("statem/statem_srvr.c:4136")) ELSE IF sealed.octets = <<>> THEN sealed.r ELSE TlsServerStored(sent)
+TlsServerStored(r) == IF r.ssl.session.id = <<>> \/ (r.ssl.context = <<>> /\ r.ssl.verify % 2 = 1) THEN r ELSE TlsTell(r, "session", r.ssl.session)
+TlsServerWrite(r) ==
+  CASE r.ssl.state = "hello" -> TlsServerHelloRead(r) [] r.ssl.state = "choose" -> TlsServerChoose(r) [] TlsIsModern(r.ssl) -> TlsServerModern(r) [] OTHER -> TlsServerOlder(r)
+TlsServerCertificate(r, body) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      context == TlsTakeSized(TlsReader(body), 1)
+      octets == TlsWhole(IF isModern THEN SubSeq(body, 2, Len(body)) ELSE body, 3)
+      read == TlsCertificateList(r, octets, TRUE)
+      key == NodeCertifiedKey(NodeReadCertificate(read.chain[1]))
+      insists == ssl.verify % 4 = 3
+      held == TlsVerified([read.r EXCEPT !.ssl.session.chain = read.chain])
+      Next(did, isShown) == [did EXCEPT !.ssl.tickets = 0, !.ssl.expects = IF isModern THEN (IF isShown THEN {15} ELSE {20}) ELSE {16}]
+  IN IF isModern /\ context.v # <<>> THEN TlsFail(r, 50, "INVALID_CONTEXT", N("tls_process_client_certificate"), N("statem/statem_srvr.c:3727")) ELSE IF octets = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_client_certificate"), N("statem/statem_srvr.c:3733")) ELSE IF TlsIsLost(read.r) THEN read.r
+     ELSE IF read.chain = <<>> THEN (IF insists THEN TlsFail(r, 116, "PEER_DID_NOT_RETURN_A_CERTIFICATE", N("tls_process_client_certificate"), N("statem/statem_srvr.c:3797")) ELSE Next([r EXCEPT !.ssl.session.chain = <<>>], FALSE)) ELSE IF key = Empty THEN TlsFail(held, 40, "UNKNOWN_CERTIFICATE_TYPE", N("tls_process_client_certificate"), N("statem/statem_srvr.c:3816")) ELSE Next(held, TRUE)
+TlsRsaSecret(r, octets) ==
+  LET key == TlsPairAt(r.ssl, "RSA").key
+      size == BigSize(key.n)
+      number == BigFrom(octets)
+      random == CryptoRandom(r.s, 48)
+      shown == BigTo(NodeRsaSecret(key, number), size)
+      isGood == shown[1] = 0 /\ shown[2] = 2 /\ shown[size - 48] = 0 /\ (\A i \in 3..(size - 49) : shown[i] # 0) /\ SubSeq(shown, size - 47, size - 46) = TlsPair(r.ssl.helloVersion)
+  IN IF Len(octets) # size \/ ~BigLess(number, key.n) THEN [s |-> r.s, octets |-> Empty] ELSE [s |-> random.s, octets |-> WebWhole(IF isGood THEN SubSeq(shown, size - 47, size) ELSE random.v)]
+TlsServerKeys(r, body) ==
+  LET ssl == r.ssl
+      suite == ssl.suite
+      isPsk == TlsIsPsk(suite)
+      named == TlsTakeSized(TlsReader(body), 2)
+      asked == TlsAsk(r, "serverPsk", named.v)
+      psk == asked.v
+      began == IF isPsk THEN [asked.r EXCEPT !.ssl.session.identity = named.v] ELSE r
+      rest == IF isPsk THEN SubSeq(body, named.reader.at + 1, Len(body)) ELSE body
+      wide == TlsWhole(rest, 2)
+      short == TlsWhole(rest, 1)
+      rsa == TlsRsaSecret(began, wide)
+      field == ssl.own.prime
+      number == BigFrom(wide)
+      power == BigPower(number, ssl.own.x, field)
+      part == TlsGroupParts(ssl.group)[1]
+      agreed == IF part[1] = "curve" /\ short[1] # 4 THEN Empty ELSE TlsPartAgree(part, ssl.own, short)
+      Next(did, secret) == [did EXCEPT !.ssl.session.master = TlsMasterOf(did.ssl, WebWhole(IF isPsk THEN TlsPskSecret(suite, psk, secret) ELSE secret)), !.ssl.expects = IF ssl.session.chain # <<>> THEN {15} ELSE {257}]
+  IN IF isPsk /\ named.v = Empty THEN TlsFail(r, 50, "LENGTH_MISMATCH", N("tls_process_cke_psk_preamble"), N("statem/statem_srvr.c:2988")) ELSE IF isPsk /\ Len(named.v) > 256 THEN TlsFail(r, 50, "DATA_LENGTH_TOO_LONG", N("tls_process_cke_psk_preamble"), N("statem/statem_srvr.c:2992")) ELSE IF isPsk /\ ~ssl.hasPsk THEN TlsFail(r, 80, "PSK_NO_SERVER_CB", N("tls_process_cke_psk_preamble"), N("statem/statem_srvr.c:2996")) ELSE IF isPsk /\ psk = Absent THEN TlsFail(asked.r, 115, "PSK_IDENTITY_NOT_FOUND", N("tls_process_cke_psk_preamble"), N("statem/statem_srvr.c:3016"))
+     ELSE CASE suite.kx \in {"RSA", "RSAPSK"} -> (IF wide = Empty THEN TlsFail(began, 50, "LENGTH_MISMATCH", N("tls_process_cke_rsa"), N("statem/statem_srvr.c:3063")) ELSE IF rsa.octets = Empty THEN TlsFail(began, 51, "DECRYPTION_FAILED", N("tls_process_cke_rsa"), N("statem/statem_srvr.c:3111")) ELSE Next([began EXCEPT !.s = rsa.s], rsa.octets))
+            [] TlsIsField(suite) -> (IF wide = Empty THEN TlsFail(began, 50, "DH_PUBLIC_VALUE_LENGTH_IS_WRONG", N("tls_process_cke_dhe"), N("statem/statem_srvr.c:3147")) ELSE IF wide = <<>> THEN TlsFail(began, 50, "MISSING_TMP_DH_KEY", N("tls_process_cke_dhe"), N("statem/statem_srvr.c:3157")) ELSE IF ~TlsFieldHas(field, number) THEN TlsFail(began, 47, "BAD_KEY_SHARE", N("tls_process_cke_dhe"), N("statem/statem_srvr.c:3172")) ELSE Next(began, BigTo(power, BigSize(power))))
+            [] TlsIsCurved(suite) -> (IF rest = <<>> THEN TlsFail(began, 40, "MISSING_TMP_ECDH_KEY", N("tls_process_cke_ecdhe"), N("statem/statem_srvr.c:3197")) ELSE IF short = Empty THEN TlsFail(began, 50, "LENGTH_MISMATCH", N("tls_process_cke_ecdhe"), N("statem/statem_srvr.c:3211")) ELSE IF short = <<>> \/ agreed = Empty THEN TlsFail(began, 47, "BAD_KEY_SHARE", N("tls_process_cke_ecdhe"), N("statem/statem_srvr.c:3226")) ELSE IF agreed = Absent THEN TlsFail(began, 47, "BAD_KEY_SHARE", N("ssl_derive"), N("s3_lib.c:5439")) ELSE Next(began, agreed))
+            [] OTHER -> (IF rest # <<>> THEN TlsFail(began, 50, "LENGTH_MISMATCH", N("tls_process_client_key_exchange"), N("statem/statem_srvr.c:3483")) ELSE Next(began, <<>>))
+TlsServerTake(r, type, body) ==
+  LET ssl == r.ssl
+      isModern == TlsIsModern(ssl)
+      finished == TlsTakeFinished(r, body)
+      proved == TlsTakeProof(r, body)
+      opened == TlsLog(TlsReadWith([finished EXCEPT !.ssl.resumption = WebWhole(TlsDerive(ssl.suite.hash, ssl.master, N("res master"), ssl.transcript))], ssl.clientSecret), N("CLIENT_TRAFFIC_SECRET_0"), ssl.clientSecret)
+      done == TlsDone(opened)
+      first == TlsSendModernTicket(done)
+      ticketed == IF ~ssl.ticketExpected THEN done ELSE IF ssl.isHit \/ TlsIsLost(first) THEN first ELSE TlsSendModernTicket(first)
+      older == IF ssl.isHit THEN finished ELSE TlsSendFinished(TlsWriteOlder(IF ssl.ticketExpected THEN TlsSendOlderTicket(finished) ELSE finished))
+  IN CASE type = 1 -> TlsServerHelloTake(r, body)
+       [] type = 11 -> TlsServerCertificate(r, body)
+       [] type = 16 -> TlsServerKeys(r, body)
+       [] type = 15 -> (IF TlsIsLost(proved) THEN proved ELSE [proved EXCEPT !.ssl.expects = IF isModern THEN {20} ELSE {257}])
+       [] OTHER -> (IF TlsIsLost(finished) THEN finished ELSE IF isModern THEN ticketed ELSE IF TlsIsLost(older) THEN older ELSE TlsDone(IF ssl.isHit THEN older ELSE TlsServerStored(older)))
+TlsLinkOf(der) ==
+  LET certificate == NodeReadCertificate(der)
+      marks == NodeCertificateMarks(certificate)
+      key == NodeCertifiedKey(certificate)
+      row == NodeSignatureRow(certificate.inner)
+      isOwn == NodeNameCore(certificate.subject) = NodeNameCore(certificate.issuer)
+      isKnown == IF key = Empty \/ row = Absent THEN FALSE ELSE NodeSignatureFits(row, key)
+      isNamed == IF marks.issuer = Empty THEN TRUE ELSE NodeIsAuthority(certificate, marks.issuer)
+  IN [certificate |-> certificate, marks |-> marks, key |-> key, isOwn |-> isOwn, isRoot |-> isOwn /\ isKnown /\ isNamed]
+TlsLinks(ders) == [i \in DOMAIN ders |-> TlsLinkOf(ders[i])] @@ <<>>
+TlsIsPast(item, now) == LET read == NodeReadTime(item) IN IF read = Empty THEN 0 ELSE IF NumLess(NumMul(NumFromInt(now), NumFromInt(1000)), read.time) THEN -1 ELSE 1
+TlsTimeFaults(certificate, now) ==
+  LET first == TlsIsPast(certificate.times[1], now)
+      last == TlsIsPast(certificate.times[2], now)
+  IN (IF first = 0 THEN <<13>> ELSE IF first < 0 THEN <<9>> ELSE <<>>) \o (IF last = 0 THEN <<14>> ELSE IF last > 0 THEN <<10>> ELSE <<>>)
+TlsBestIssuer(links, link, now) ==
+  LET good == SelectSeq(links, LAMBDA other : NodeIsLikelyIssuer(other.certificate, link.certificate))
+      current == SelectSeq(good, LAMBDA other : TlsTimeFaults(other.certificate, now) = <<>>)
+      End(other) == LET read == NodeReadTime(other.certificate.times[2]) IN IF read = Empty THEN NaN ELSE read.time
+      Longer(best, other) == IF NumLess(End(best), End(other)) THEN other ELSE best
+  IN IF good = <<>> THEN Absent ELSE IF current # <<>> THEN current[1] ELSE WebFold(Longer, good[1], Tail(good))
+TlsChainTrust(state, trusted, isPartial) ==
+  LET size == Len(state.chain)
+      isRooted == \E i \in (state.count + 1)..size : state.chain[i].isRoot /\ ~state.chain[i].marks.isDamaged
+      isListed == \E i \in DOMAIN trusted : trusted[i].certificate.der = state.chain[1].certificate.der
+  IN IF isRooted \/ (state.count < size /\ isPartial) THEN [state EXCEPT !.status = "trusted"] ELSE IF state.count = size /\ isPartial /\ isListed THEN [state EXCEPT !.status = "trusted", !.count = 0]
+     ELSE state
+TlsChainGrow(state, trusted, isPartial, usesSent, now) ==
+  LET size == Len(state.chain)
+      last == state.chain[size]
+      issuer == IF size > TlsChainLimit THEN Absent ELSE TlsBestIssuer(trusted, last, now)
+      isLast == IF issuer = Absent THEN FALSE ELSE IF last.isRoot THEN issuer.certificate.der = last.certificate.der ELSE TRUE
+      grown == TlsChainTrust(IF last.isRoot THEN [state EXCEPT !.count = size - 1] ELSE [state EXCEPT !.chain = Append(@, issuer)], trusted, isPartial)
+      Fresh(other) == (last.isOwn /\ size = 1) \/ (\A i \in 1..size : state.chain[i].certificate.der # other.certificate.der)
+      next == IF last.isRoot \/ size > TlsChainLimit THEN Absent ELSE TlsBestIssuer(SelectSeq(state.sent, Fresh), last, now)
+      rest == SelectSeq(state.sent, LAMBDA other : other.certificate.der # next.certificate.der)
+  IN IF issuer # Absent /\ last.marks.isDamaged THEN [state EXCEPT !.status = "failed"]
+     ELSE IF isLast THEN (IF grown.status = "trusted" \/ last.isRoot \/ issuer.isRoot THEN grown ELSE TlsChainGrow(grown, trusted, isPartial, FALSE, now))
+     ELSE IF ~usesSent THEN state ELSE IF next = Absent THEN state
+     ELSE TlsChainGrow([state EXCEPT !.chain = Append(@, next), !.count = @ + 1, !.sent = rest], trusted, isPartial, TRUE, now)
+TlsChainBuild(first, sent, trusted, isPartial, now) ==
+  LET done == TlsChainGrow([chain |-> <<first>>, sent |-> sent, count |-> 1, status |-> "untrusted"], trusted, isPartial, TRUE, now)
+  IN IF done.status = "untrusted" /\ Len(done.chain) <= TlsChainLimit /\ done.count = Len(done.chain) THEN TlsChainTrust(done, trusted, isPartial) ELSE done
+TlsMakerHas(certificate, bits) ==
+  LET body == NodeExtensionItem(certificate, TlsOidMaker, 3) IN IF body \in {Absent, Empty} THEN Absent ELSE IF Len(body) < 2 THEN FALSE ELSE BitwiseInt("and", body[2], bits) # 0
+TlsChainAuthority(link) ==
+  LET hasLimits == NodeExtensionItem(link.certificate, <<85, 29, 19>>, 48) \notin {Absent, Empty}
+      isFirst == link.certificate.version.number = <<>>
+  IN IF ~NodeUsageHas(link.marks, 4) THEN 0 ELSE IF hasLimits THEN (IF link.marks.isAuthority THEN 1 ELSE 0) ELSE IF isFirst /\ link.isRoot THEN 3 ELSE IF link.marks.usage # Absent THEN 4
+     ELSE IF TlsMakerHas(link.certificate, 7) = TRUE THEN 5 ELSE 0
+TlsChainServes(link, isServer, isIssuer) ==
+  LET purposes == NodePurposes(link.certificate)
+      Oid(last) == DigestHexOctets(N("2b060105050703")) \o <<last>>
+      asked == IF isServer THEN {Oid(1), DigestHexOctets(N("2b0601040182370a0303")), DigestHexOctets(N("6086480186f8420401"))} ELSE {Oid(2)}
+      authority == TlsChainAuthority(link)
+      UsageHas(bits) == \E bit \in bits : NodeUsageHas(link.marks, bit)
+  IN IF link.marks.isDamaged THEN TRUE ELSE IF (IF purposes = Absent THEN FALSE ELSE \A i \in DOMAIN purposes : purposes[i] \notin asked) THEN FALSE
+     ELSE IF isIssuer THEN authority # 0 /\ (authority # 5 \/ TlsMakerHas(link.certificate, 4) = TRUE)
+     ELSE TlsMakerHas(link.certificate, IF isServer THEN 64 ELSE 128) # FALSE /\ UsageHas(IF isServer THEN {128, 32, 8} ELSE {128, 8})
+TlsChainDepth(link) ==
+  LET limits == NodeExtensionItem(link.certificate, <<85, 29, 19>>, 48)
+      items == IF limits \in {Absent, Empty} THEN <<>> ELSE DerItems(limits)
+  IN IF items \in {<<>>, Empty} THEN Absent ELSE IF items[Len(items)].tag = 2 THEN BigFrom(items[Len(items)].body) ELSE Absent
+TlsExtensionFaults(chain, isServer) ==
+  LET size == Len(chain)
+      Below(i) == Len(SelectSeq(SubSeq(chain, 2, i - 1), LAMBDA link : ~link.isOwn))
+      Faults(i) ==
+        LET link == chain[i]
+            extensions == link.certificate.extensions
+            authority == TlsChainAuthority(link)
+            depth == TlsChainDepth(link)
+            isStrange == \E j \in DOMAIN extensions : extensions[j].isCritical /\ extensions[j].oid \notin TlsKnownExtensions
+            isOdd == i > 1 /\ ((IF link.marks.isDamaged THEN 0 ELSE authority) = 0 \/ (i < size /\ authority # 1))
+            isExplicit == IF link.key = Empty \/ size = 1 THEN FALSE ELSE IF link.key.name = "EC" THEN link.key.isExplicit ELSE FALSE
+            isDeep == IF i < 3 \/ depth = Absent THEN FALSE ELSE BNCompare(BNFromInt(Below(i)), depth) > 0
+        IN IF NodeExtension(link.certificate, NodeOidProxy) # Absent THEN NodeStop(N("tls_wrap"), "a proxy certificate")
+           ELSE (IF isStrange THEN <<34>> ELSE <<>>) \o (IF isOdd THEN <<79>> ELSE <<>>) \o (IF size > 1 /\ link.key = Empty THEN <<1>> ELSE IF isExplicit THEN <<94>> ELSE <<>>)
+                \o (IF TlsChainServes(link, isServer, i > 1) THEN <<>> ELSE <<26>>) \o (IF isDeep THEN <<25>> ELSE <<>>)
+  IN ConcatMap([i \in 1..size |-> i], Faults)
+TlsKeyIsWeak(link, level) == IF level = 0 THEN FALSE ELSE IF link.key = Empty THEN TRUE ELSE NodeKeyStrength(link.key) < NodeLevelBits(level)
+TlsSignatureStrength(link) ==
+  LET row == NodeSignatureRow(link.certificate.algorithm)
+      items == DerItems(link.certificate.algorithm)
+      salted == NodeReadPss(IF Len(items) = 2 THEN items[2] ELSE Absent)
+      Strength(digest) == IF digest = "SHA-1" THEN 63 ELSE IF digest = "MD5" THEN 39 ELSE 4 * NodeDigestSizes[digest][2]
+  IN IF row = Absent THEN -1 ELSE IF row[2] # Absent THEN Strength(row[2]) ELSE IF row[3] = "RSA-PSS" THEN (IF salted \in {Absent, NodeLostPss} THEN -1 ELSE Strength(salted.hash))
+     ELSE IF row[3] = "Ed25519" THEN 128 ELSE IF row[3] = "Ed448" THEN 224 ELSE IF link.key = Empty THEN -1 ELSE NodeKeyStrength(link.key)
+TlsStrengthFaults(chain, level) ==
+  LET Faults(i) == (IF i > 1 /\ TlsKeyIsWeak(chain[i], level) THEN <<67>> ELSE <<>>) \o (IF i < Len(chain) /\ TlsSignatureStrength(chain[i]) < NodeLevelBits(level) THEN <<68>> ELSE <<>>)
+  IN IF level = 0 THEN <<>> ELSE ConcatMap([i \in DOMAIN chain |-> i], Faults)
+TlsBitsOf(item) == LET body == item.body IN (IF Len(body) > 1 THEN body[2] ELSE 0) + (IF Len(body) > 2 THEN 256 * body[3] ELSE 0)
+TlsPart(items, tags) == LET found == SelectSeq(items, LAMBDA item : item.tag \in tags) IN IF found = <<>> THEN Absent ELSE found[1]
+TlsPointName(item) == IF item = Absent THEN Absent ELSE LET names == DerItems(item.body) IN IF names[1].tag = 161 THEN NodeStop(N("tls_wrap"), "a distribution point with a relative name") ELSE DerItems(names[1].body)
+TlsRevocations(der) ==
+  LET list == NodeReadRevoked(der)
+      Extension(last) == NodeExtension(list, <<85, 29, last>>)
+      scope == IF Extension(28) = Absent THEN <<>> ELSE DerItems(Extension(28)[1].body)
+      IsOn(tag) == LET part == TlsPart(scope, {tag}) IN IF part = Absent THEN FALSE ELSE part.body # <<0>>
+      isStrange == \E i \in DOMAIN list.extensions : list.extensions[i].isCritical /\ list.extensions[i].oid \notin {<<85, 29, 28>>, <<85, 29, 35>>, <<85, 29, 27>>}
+      hasStrangeRow == \E i \in DOMAIN list.rows : \E j \in DOMAIN list.rows[i].more :
+                         LET extension == NodeReadExtension(list.rows[i].more[j]) IN IF extension = Empty THEN FALSE ELSE extension.isCritical /\ extension.oid # <<85, 29, 29>>
+      isOdd == Len(SelectSeq(<<129, 130, 133>>, IsOn)) > 1 \/ (Extension(28) # Absent /\ \A i \in DOMAIN scope : scope[i].body = <<0>>)
+  IN [list |-> list, isUsable |-> ~isOdd /\ Extension(27) = Absent /\ ~IsOn(132) /\ TlsPart(scope, {131}) = Absent, isStrange |-> isStrange \/ hasStrangeRow,
+      isUsers |-> IsOn(129), isAuthorities |-> IsOn(130), isAttributes |-> IsOn(133), name |-> TlsPointName(TlsPart(scope, {160})), issuer |-> IF Extension(35) = Absent THEN Absent ELSE Extension(35)[1].body]
+TlsRevocationReasons(revocations, link) ==
+  LET points == NodeExtensionItem(link.certificate, <<85, 29, 31>>, 48)
+      IsNamed(items) == IF items = Absent THEN TRUE ELSE \E i \in DOMAIN items : IF items[i].tag # 164 THEN FALSE ELSE NodeNameCore(NodeReadGeneral(items[i]).parts) = NodeNameCore(revocations.list.issuer)
+      Fits(point) ==
+        LET parts == DerItems(point.body)
+            name == TlsPointName(TlsPart(parts, {160}))
+            issuer == TlsPart(parts, {162})
+        IN IsNamed(IF issuer = Absent THEN Absent ELSE DerItems(issuer.body)) /\ (IF name = Absent \/ revocations.name = Absent THEN TRUE ELSE \E i \in DOMAIN name : name[i] \in Range(revocations.name))
+      good == IF points \in {Absent, Empty} THEN <<>> ELSE SelectSeq(DerItems(points), Fits)
+      reasons == TlsPart(DerItems(good[1].body), {129})
+  IN IF revocations.isAttributes \/ (IF link.marks.isAuthority THEN revocations.isUsers ELSE revocations.isAuthorities) THEN Absent
+     ELSE IF good # <<>> THEN (IF reasons = Absent THEN TlsReasonBits ELSE BitwiseInt("and", TlsBitsOf(reasons), TlsReasonBits)) ELSE IF revocations.name = Absent THEN TlsReasonBits ELSE Absent
+TlsRevocationTime(list, now) ==
+  LET since == TlsIsPast(list.since, now)
+      until == IF list.until = Absent THEN -1 ELSE TlsIsPast(list.until, now)
+  IN (IF since = 0 THEN <<15>> ELSE IF since < 0 THEN <<11>> ELSE <<>>) \o (IF until = 0 THEN <<16>> ELSE IF until > 0 THEN <<12>> ELSE <<>>)
+TlsRevocationSigned(list, key) ==
+  IF key = Empty THEN FALSE ELSE NodeIsCertified([algorithm |-> list.algorithm, inner |-> list.inner, tbs |-> list.tbs, signature |-> list.signature], key)
+TlsRevokedFaults(chain, at, lists, now, seen) ==
+  LET link == chain[at]
+      issuer == chain[IF at < Len(chain) THEN at + 1 ELSE at]
+      Mark(revocations) == BitwiseInt("or", TlsRevocationReasons(revocations, link), seen)
+      Score(revocations) == (IF revocations.isStrange THEN 0 ELSE 4) + (IF TlsRevocationReasons(revocations, link) = Absent THEN 0 ELSE 2) + (IF TlsRevocationTime(revocations.list, now) = <<>> THEN 1 ELSE 0)
+      Fits(revocations) ==
+        /\ NodeNameCore(revocations.list.issuer) = NodeNameCore(link.certificate.issuer)
+        /\ revocations.isUsable
+        /\ NodeIsAuthority(issuer.certificate, revocations.issuer)
+        /\ (IF TlsRevocationReasons(revocations, link) = Absent THEN TRUE ELSE Mark(revocations) # seen)
+      good == SelectSeq(lists, Fits)
+      IsNewer(one, other) == LET first == NodeReadTime(one.list.since) second == NodeReadTime(other.list.since) IN IF first = Empty \/ second = Empty THEN FALSE ELSE NumLess(second.time, first.time)
+      Better(best, other) == IF Score(other) > Score(best) \/ (Score(other) = Score(best) /\ IsNewer(other, best)) THEN other ELSE best
+      best == WebFold(Better, good[1], Tail(good))
+      isAbout == TlsRevocationReasons(best, link) # Absent
+      rows == SelectSeq(best.list.rows, LAMBDA row : row.serial = link.certificate.serial)
+      Reason(row) == LET found == SelectSeq([i \in DOMAIN row.more |-> NodeReadExtension(row.more[i])] @@ <<>>, LAMBDA extension : extension.oid = <<85, 29, 21>>) IN IF found = <<>> THEN 0 ELSE DerItems(found[1].value)[1].body[1]
+      faults == (IF NodeUsageHas(issuer.marks, 2) THEN <<>> ELSE <<35>>) \o (IF isAbout THEN <<>> ELSE <<44>>) \o TlsRevocationTime(best.list, now)
+                \o (IF issuer.key = Empty THEN <<6>> ELSE IF TlsRevocationSigned(best.list, issuer.key) THEN <<>> ELSE <<8>>) \o (IF best.isStrange THEN <<36>> ELSE <<>>)
+                \o (IF rows = <<>> THEN <<>> ELSE IF Reason(rows[1]) = 8 THEN <<>> ELSE <<23>>)
+      next == IF isAbout THEN Mark(best) ELSE seen
+  IN IF link.isRoot \/ seen = TlsReasonBits THEN <<>> ELSE IF good = <<>> THEN <<3>> ELSE IF next = seen THEN Append(faults, 3) ELSE faults \o TlsRevokedFaults(chain, at, lists, now, next)
+TlsSignatureFaults(chain, isPartial, now) ==
+  LET size == Len(chain)
+      isWhole == isPartial \/ NodeIsLikelyIssuer(chain[size].certificate, chain[size].certificate)
+      Faults(i) ==
+        LET issuer == chain[i + 1]
+            isSigned == IF issuer.key = Empty THEN FALSE ELSE NodeIsCertified(chain[i].certificate, issuer.key)
+        IN (IF i = size THEN <<>> ELSE (IF NodeUsageHas(issuer.marks, 4) THEN <<>> ELSE <<32>>) \o (IF issuer.key = Empty THEN <<6>> ELSE IF isSigned THEN <<>> ELSE <<7>>)) \o TlsTimeFaults(chain[i].certificate, now)
+      from == IF isWhole \/ size = 1 THEN size ELSE size - 1
+  IN (IF isWhole \/ size > 1 THEN <<>> ELSE <<21>>) \o ConcatMap(Reverse([i \in 1..from |-> i]), Faults)
+TlsNameEnds(units, last) == IF Len(units) < Len(last) THEN FALSE ELSE WebLower(WebFrom(units, Len(units) - Len(last) + 1)) = WebLower(last)
+TlsLastAt(units) == LET found == SelectSeq([i \in DOMAIN units |-> i] @@ <<>>, LAMBDA i : units[i] = 64) IN IF found = <<>> THEN 0 ELSE found[Len(found)]
+TlsNamePart(units) ==
+  LET labels == WebSplitOn(units, 46)
+      Shown(label) == IF FetchStarts(label, N("xn--")) THEN WebUtf8Encode(WebPunycodeDecode(WebFrom(label, 5))) ELSE label
+  IN JoinUnits([i \in DOMAIN labels |-> Shown(labels[i])], <<46>>)
+TlsHostIn(name, base) == IF base = <<>> THEN FALSE ELSE IF base[1] = 46 THEN Len(name) > Len(base) /\ TlsNameEnds(name, base) ELSE WebLower(name) = WebLower(base)
+TlsMailIn(mail, base) ==
+  LET place == TlsLastAt(mail)
+      from == TlsLastAt(base)
+      box == SubSeq(mail, 1, place - 1)
+      host == WebFrom(mail, place + 1)
+  IN IF place = 0 THEN 53 ELSE IF from = 0 /\ FetchStarts(base, <<46>>) THEN (IF TlsHostIn(mail, base) THEN 0 ELSE 47)
+     ELSE IF from > 1 /\ from # place THEN 47 ELSE IF from > 1 /\ 0 \in Range(SubSeq(base, 1, from - 1) \o box) THEN 53 ELSE IF from > 1 /\ SubSeq(base, 1, from - 1) # box THEN 47
+     ELSE IF WebLower(WebFrom(base, from + 1)) = WebLower(host) THEN 0 ELSE 47
+TlsHostOf(units) ==
+  LET size == WebFirstOf(units, {58}, 1) - 1
+      hasScheme == IF size = 0 \/ ~FetchStarts(WebFrom(units, size + 1), N("://")) THEN FALSE ELSE units[1] \in (65..90 \cup 97..122) /\ \A i \in 1..size : units[i] \in (48..57 \cup 65..90 \cup 97..122 \cup {43, 45, 46})
+      rest == WebFrom(units, size + 4)
+      whole == SubSeq(rest, 1, WebFirstOf(rest, {47, 63, 35}, 1) - 1)
+      user == WebFirstOf(whole, {64}, 1)
+      host == IF user > Len(whole) THEN whole ELSE WebFrom(whole, user + 1)
+      end == IF FetchStarts(host, <<91>>) THEN WebFirstOf(host, {93}, 1) + 1 ELSE WebFirstOf(host, {58}, 1)
+      port == WebFrom(host, end + 1)
+      isPort == IF end > Len(host) THEN TRUE ELSE host[end] = 58 /\ port # <<>> /\ (\A i \in DOMAIN port : port[i] \in 48..57) /\ (IF Len(port) > 5 THEN FALSE ELSE BNCompare(BigFrom(<<255, 255>>), WebFold(LAMBDA sum, unit : BNAdd(BNMulSmall(sum, 10), BNFromInt(unit - 48)), <<>>, port)) >= 0)
+  IN IF ~hasScheme \/ end > Len(host) + 1 \/ ~isPort THEN Absent ELSE SubSeq(host, 1, end - 1)
+TlsNameFits(kind, name, base) ==
+  LET core == NodeNameCore(name.parts)
+      limit == NodeNameCore(base.parts)
+      isLong == Len(core) > Len(limit)
+      isPrefix == Len(core) >= Len(limit) /\ SubSeq(core, 1, Len(limit)) = limit /\ (IF isLong /\ limit # <<>> THEN ~core[Len(limit) + 1][1] ELSE TRUE)
+      size == Len(name.body)
+      host == TlsHostOf(name.body)
+      mail == name.parts[2]
+      place == TlsLastAt(mail.body)
+      part == TlsNamePart(base.body)
+      InMask(i) == BitwiseInt("and", name.body[i], base.body[size + i]) = BitwiseInt("and", base.body[i], base.body[size + i])
+  IN CASE name.tag = 160 /\ kind = 129 -> (IF 0 \in Range(base.body) \/ mail.tag # 12 \/ place = 0 THEN 53 ELSE IF FetchStarts(part, <<46>>) THEN (IF TlsHostIn(mail.body, part) THEN 0 ELSE 47) ELSE IF WebLower(WebFrom(mail.body, place + 1)) = WebLower(part) THEN 0 ELSE 47)
+       [] name.tag = 164 -> (IF isPrefix THEN 0 ELSE 47)
+       [] name.tag = 130 -> (IF base.body = <<>> THEN 0 ELSE IF ~TlsNameEnds(name.body, base.body) THEN 47 ELSE IF size > Len(base.body) /\ base.body[1] # 46 /\ name.body[size - Len(base.body)] # 46 THEN 47 ELSE 0)
+       [] name.tag = 129 -> TlsMailIn(name.body, base.body)
+       [] name.tag = 134 -> (IF host = Absent THEN 53 ELSE IF TlsHostIn(host, base.body) \/ (host = <<>> /\ base.body = <<>>) THEN 0 ELSE 47)
+       [] name.tag = 135 -> (IF size \notin {4, 16} \/ Len(base.body) \notin {8, 32} THEN 53 ELSE IF Len(base.body) # 2 * size THEN 47 ELSE IF \A i \in 1..size : InMask(i) THEN 0 ELSE 47)
+       [] OTHER -> 51
+TlsNameFault(name, limits) ==
+  LET kind == IF name.tag # 160 THEN name.tag ELSE IF name.parts[1].body = NodeOtherNames[1][1] THEN 129 ELSE 160
+      IsMeant(limit) == limit.base.tag = kind /\ (kind # 160 \/ (IF limit.base.tag = 160 THEN name.parts[1].body = limit.base.parts[1].body ELSE FALSE))
+      Allow(got, limit) ==
+        IF got \notin {0, 47, -1} THEN got ELSE IF ~limit.isPlain THEN 49 ELSE IF got = 0 THEN 0 ELSE TlsNameFits(kind, name, limit.base)
+      Refuse(got, limit) ==
+        IF got # 0 THEN got ELSE IF ~limit.isPlain THEN 49 ELSE LET did == TlsNameFits(kind, name, limit.base) IN IF did = 0 THEN 48 ELSE IF did = 47 THEN 0 ELSE did
+      allowed == WebFold(Allow, -1, SelectSeq(limits.allowed, IsMeant))
+  IN IF allowed > 0 THEN allowed ELSE WebFold(Refuse, 0, SelectSeq(limits.refused, IsMeant))
+TlsNameLimits(link) ==
+  LET body == NodeExtensionItem(link.certificate, <<85, 29, 30>>, 48)
+      items == DerItems(body)
+      Limit(item) == LET parts == DerItems(item.body) IN [base |-> NodeReadGeneral(parts[1]), isPlain |-> \A i \in 2..Len(parts) : parts[i].tag = 128 /\ BigFrom(parts[i].body) = <<>>]
+      Of(tag) == LET part == TlsPart(items, {tag}) IN IF part = Absent THEN <<>> ELSE LET listed == DerItems(part.body) IN [i \in DOMAIN listed |-> Limit(listed[i])] @@ <<>>
+  IN IF body \in {Absent, Empty} THEN Absent ELSE [allowed |-> Of(160), refused |-> Of(161)]
+TlsCommonHost(entry) ==
+  LET text == NodeNameUtf8(entry.tag, entry.octets)
+      zeros == SelectSeq([i \in DOMAIN text |-> i] @@ <<>>, LAMBDA i : text[i] # 0)
+      name == IF zeros = <<>> THEN <<>> ELSE SubSeq(text, 1, zeros[Len(zeros)])
+      IsInside(i) == i > 1 /\ i < Len(name)
+      IsGood(i) ==
+        \/ name[i] \in (48..57 \cup 65..90 \cup 97..122 \cup {95})
+        \/ (name[i] = 45 /\ IsInside(i))
+        \/ (IF name[i] = 46 /\ IsInside(i) THEN name[i + 1] \notin {45, 46} /\ name[i - 1] # 45 ELSE FALSE)
+  IN IF 0 \in Range(name) THEN Empty ELSE IF 46 \in Range(name) /\ \A i \in DOMAIN name : IsGood(i) THEN name ELSE Absent
+TlsNamesFaults(chain) ==
+  LET size == Len(chain)
+      General(tag, body, parts) == [tag |-> tag, body |-> body, parts |-> parts]
+      Fault(i, limits) ==
+        LET certificate == chain[i].certificate
+            others == IF NodeAltNames(certificate) \in {Absent, Empty} THEN <<>> ELSE NodeAltNames(certificate)
+            mails == SelectSeq(certificate.subject, LAMBDA entry : entry.oid = DigestHexOctets(N("2a864886f70d010901")))
+            commons == SelectSeq(certificate.subject, LAMBDA entry : entry.oid = <<85, 4, 3>>)
+            hosts == SelectSeq([j \in DOMAIN commons |-> TlsCommonHost(commons[j])] @@ <<>>, LAMBDA host : host # Absent)
+            Next(got, name) == IF got # 0 THEN got ELSE IF name = Empty THEN 53 ELSE TlsNameFault(name, limits)
+            own == IF certificate.subject = <<>> THEN <<>>
+                   ELSE <<General(164, <<>>, certificate.subject)>> \o [j \in DOMAIN mails |-> IF mails[j].tag = 22 THEN General(129, mails[j].octets, <<>>) ELSE Empty]
+            isNamed == \E j \in DOMAIN others : others[j].tag = 130
+            last == IF i > 1 \/ isNamed THEN <<>> ELSE [j \in DOMAIN hosts |-> IF hosts[j] = Empty THEN Empty ELSE General(130, hosts[j], <<>>)]
+            did == WebFold(Next, 0, own \o others \o last)
+        IN IF did = 0 THEN <<>> ELSE <<did>>
+      Faults(i) ==
+        LET above == SelectSeq(Reverse([j \in 1..size |-> j]), LAMBDA j : j > i /\ TlsNameLimits(chain[j]) # Absent)
+        IN IF i > 1 /\ chain[i].isOwn THEN <<>> ELSE ConcatMap(above, LAMBDA j : Fault(i, TlsNameLimits(chain[j])))
+  IN ConcatMap(Reverse([i \in 1..size |-> i]), Faults)
+TlsChainIsBlocked(links) == \E i \in DOMAIN links : DigestOf("SHA-256", links[i].certificate.info) \in TlsBlockedKeys
+TlsTrustedLinks(trust, others) == TlsLinks(NodeTrusted(trust, others))
+TlsVerifyChain(ssl, chain, now) ==
+  LET sent == WebWhole(TlsLinks(chain))
+      trust == ssl.tls.trust
+      trusted == WebWhole(TlsTrustedLinks(trust, chain))
+      level == ssl.tls.level
+      built == TlsChainBuild(sent[1], sent, trusted, trust.isPartial, now)
+      links == built.chain
+      size == Len(links)
+      weak == IF TlsKeyIsWeak(sent[1], level) THEN <<66>> ELSE <<>>
+      start == IF built.status = "trusted" THEN <<>> ELSE IF weak # <<>> THEN weak ELSE IF size > TlsChainLimit THEN <<22>> ELSE IF links[size].isRoot /\ ~links[size].marks.isDamaged THEN (IF size = 1 THEN <<18>> ELSE <<19>>)
+               ELSE IF built.count < size THEN <<2>> ELSE <<20>>
+      revocations == WebWhole([i \in DOMAIN trust.lists |-> TlsRevocations(trust.lists[i])] @@ <<>>)
+      revoked == IF revocations = <<>> THEN <<>> ELSE ConcatMap([i \in 1..size |-> i], LAMBDA i : TlsRevokedFaults(links, i, revocations, now, 0))
+      faults == IF built.status = "failed" THEN <<1>>
+                ELSE weak \o start \o TlsExtensionFaults(links, ~ssl.isServer) \o TlsStrengthFaults(links, level) \o revoked \o TlsSignatureFaults(links, trust.isPartial, now) \o TlsNamesFaults(links)
+      result == IF faults = <<>> THEN 0 ELSE faults[Len(faults)]
+  IN IF TlsChainIsBlocked(links) \/ (result # 0 /\ TlsChainIsBlocked(sent)) THEN 23 ELSE result
+TlsStoredChain(tls, der, now) ==
+  LET trusted == WebWhole(TlsTrustedLinks(tls.trust, <<der>>))
+      built == TlsChainGrow([chain |-> <<TlsLinkOf(der)>>, sent |-> <<>>, count |-> 1, status |-> "untrusted"], trusted, tls.trust.isPartial, FALSE, now)
+  IN [i \in 1..(Len(built.chain) - 1) |-> built.chain[i + 1].certificate.der] @@ <<>>
+NodeTlsWrap(s, v) == Slots(s, v).wrap
+NodeTlsSet(s, v, fields) == SetSlots(s, v, [wrap |-> fields @@ NodeTlsWrap(s, v)])
+NodeTlsSsl(s, v) == Slots(s, v).ssl
+Node_tls_wrap_wrap(s, this, a) ==
+  LET class == NodeField(s, "tls_wrap", N("TLSWrap"))
+      given == NodeTls(s, a[2])
+      isServer == a[3] = True
+      fields == [below |-> a[1], context |-> a[2], isServer |-> isServer, hasOlder |-> a[4] = True] @@ NodeTlsStart
+      made == NodeWrap(s, class, N("TLSWRAP"), [transport |-> "tls", handle |-> "open", wrap |-> fields, ssl |-> TlsConnection(given, isServer)] @@ NodeStreamStart)
+  IN IF IsAbrupt(made) THEN made ELSE Ok(SetSlots(made.s, a[1], [listener |-> Val(made)]), Val(made))
+Node_tls_wrap_TLSWrap_new(s, nt, a) == NodeLazyWrap(s, nt)
+Node_tls_wrap_injectOpenSSLErrorForTesting(s, this, a) == Ok(SetNode(s, [hasSslError |-> TRUE]), Undefined)
+Node_tls_wrap_hasOpenSSLErrorForTesting(s, this, a) == Ok(s, Bool(NodeState(s).hasSslError))
+NodeTlsEnter(s, v) ==
+  LET wrap == NodeTlsWrap(s, v) IN [s |-> NodeTlsSet(IF NodeState(s).hasSslError THEN SetNode(s, [hasSslError |-> FALSE]) ELSE s, v, [calls |-> wrap.calls + 1]), v |-> v, ssl |-> [NodeTlsSsl(s, v) EXCEPT !.errors = <<>>]]
+NodeTlsStow(r) == IF NodeTlsSsl(r.s, r.v) = Absent THEN r.s ELSE SetSlots(r.s, r.v, [ssl |-> r.ssl])
+NodeTlsLeave(r) == LET stowed == NodeTlsStow(r) IN NodeTlsSet(stowed, r.v, [calls |-> NodeTlsWrap(stowed, r.v).calls - 1])
+NodeTlsBack(s, r) == IF NodeTlsSsl(s, r.v) = Absent THEN [r EXCEPT !.s = s] ELSE [r EXCEPT !.s = s, !.ssl = NodeTlsSsl(s, r.v)]
+NodeTlsTold(r, key, args) == LET told == NodeCall(NodeTlsStow(r), r.v, key, args) IN [r |-> NodeTlsBack(told.s, r), v |-> IF IsAbrupt(told) THEN Undefined ELSE Val(told)]
+TlsSeconds(s) == NumToInt(MathFloor(NumDivide(SystemTime(s), NumFromInt(1000))))
+TlsTell(r, kind, value) ==
+  LET wrap == NodeTlsWrap(r.s, r.v)
+      octets == IF kind = "session" THEN TlsSessionOctets(value) ELSE <<>>
+      id == NodeBuffer(r.s, value.id)
+      session == NodeBuffer(id.s, octets)
+      waiting == IF wrap.isServer THEN NodeTlsSet(session.s, r.v, [isAwaiting |-> TRUE]) ELSE session.s
+      Hex(bytes) == NodeTextOf(bytes, NodeHex)
+      line == NodeBuffer(r.s, value[1] \o <<32>> \o Hex(value[2]) \o <<32>> \o Hex(value[3]) \o <<10>>)
+      opened == [r EXCEPT !.s = SetWebState(NodeTlsSet(@, r.v, [isOpen |-> TRUE]), [time |-> NodeNow(@) + 1])]
+  IN CASE IsExiting(r.s) -> r
+       [] kind = "start" -> NodeTlsTold(r, SV("onhandshakestart"), <<IntV(NodeNow(r.s))>>).r
+       [] kind = "done" -> NodeTlsTold(opened, SV("onhandshakedone"), <<>>).r
+       [] kind = "session" -> (IF ~wrap.hasSessions \/ Len(octets) > 10240 THEN r ELSE NodeTlsTold([r EXCEPT !.s = waiting], SV("onnewsession"), <<id.v, session.v>>).r)
+       [] kind = "log" -> (IF ~NodeHasSlot(r.s, wrap.context, "logs") THEN r ELSE NodeTlsTold([r EXCEPT !.s = line.s], SV("onkeylog"), <<line.v>>).r)
+TlsAsk(r, kind, value) ==
+  LET wrap == NodeTlsWrap(r.s, r.v)
+      Give(did, v) == [r |-> did, v |-> v]
+      Put(fields) == [r EXCEPT !.s = NodeTlsSet(@, r.v, fields)]
+      Later(did, fields) == [did EXCEPT !.s = NodeImmediate(@, [kind |-> "tls", handle |-> r.v] @@ fields, TRUE)]
+      status == IF value = <<>> THEN [s |-> r.s, v |-> Null] ELSE NodeBuffer(r.s, value)
+      protocols == NodeBuffer(r.s, ConcatMap(value, TlsShort))
+      picked == NodeTlsTold([r EXCEPT !.s = protocols.s], SV("ALPNCallback"), <<protocols.v>>)
+      offered == ConcatMap(value, TlsShort)
+      place == NodeInt(picked.v)
+      shared == SelectSeq(TlsSizedList(r.ssl.protos, 1), LAMBDA one : one \in Range(value))
+      named == LET schedule == Later(Put([certificate |-> "running"]), [did |-> "certificate", name |-> NodeTlsNameOf(r.ssl), isAsked |-> r.ssl.asksStatus]) IN schedule
+  IN CASE kind = "hello" -> NodeTlsHello(r, value)
+       [] kind = "certificate" -> (IF ~wrap.isServer \/ wrap.certificate = "none" THEN Give(r, 1) ELSE IF wrap.certificate = "running" THEN Give(r, 0 - 1) ELSE Give(named, 0 - 1))
+       [] kind = "status" -> Give(NodeTlsTold([r EXCEPT !.s = status.s], SV("onocspresponse"), <<status.v>>).r, 1)
+       [] kind = "answer" -> (IF wrap.answer = Absent THEN Give(r, <<>>) ELSE Give(Put([answer |-> Absent]), WebSourceBytes(r.s, wrap.answer)))
+       [] kind = "protocol" -> (IF wrap.hasAlpn THEN (IF picked.v = Undefined THEN Give(picked.r, Empty) ELSE Give(picked.r, SubSeq(offered, place + 2, place + 1 + offered[place + 1])))
+                                ELSE IF r.ssl.protos = <<>> THEN Give(r, Absent) ELSE IF shared = <<>> THEN Give(r, Empty) ELSE Give(r, shared[1]))
+       [] kind = "find" -> (IF wrap.isLimited \/ wrap.next = Absent THEN Give(r, Absent) ELSE Give(Put([next |-> Absent]), wrap.next))
+       [] kind = "ticketKeys" -> NodeTlsTicketKeys(r, value)
+       [] kind = "clientPsk" -> NodeTlsClientPsk(r, value)
+       [] kind = "serverPsk" -> NodeTlsServerPsk(r, value)
+NodeTlsNameOf(ssl) == IF ssl.isHit /\ ~TlsIsModern(ssl) /\ (ssl.isServer \/ ssl.session.name # <<>>) THEN ssl.session.name ELSE ssl.name
+NodeTlsHello(r, hello) ==
+  LET wrap == NodeTlsWrap(r.s, r.v)
+      context == r.ssl.tls.session
+      owner == NodeOuterOf(r.s, r.v)
+      named == IF hello.name = <<>> THEN r.s ELSE NodeSet(r.s, owner, N("servername"), Str(hello.name))
+      isLimited == context = <<>> /\ (r.ssl.verify % 2 = 1 \/ r.ssl.hasPsk)
+      pinned == NodeTlsSet(named, r.v, [isPinned |-> TRUE, named |-> hello.name, isLimited |-> isLimited])
+      first == IF wrap.isPinned THEN r ELSE [r EXCEPT !.s = pinned, !.ssl.options = IF isLimited THEN @ \cup {14} ELSE @, !.ssl.context = IF context = <<>> THEN @ ELSE DigestOf("SHA-256", context \o <<0>> \o hello.name)]
+      told == NodeTlsSet(NodeImmediate(first.s, [kind |-> "tls", handle |-> r.v, did |-> "hello", id |-> hello.id, hasTicket |-> hello.hasTicket], TRUE), r.v, [helloTold |-> TRUE])
+  IN IF hello.name = Empty THEN [r |-> r, v |-> 50] ELSE IF wrap.isPinned /\ wrap.named # hello.name THEN [r |-> r, v |-> 47] ELSE IF ~wrap.hasSessions \/ wrap.helloAnswered THEN [r |-> first, v |-> 1]
+     ELSE [r |-> IF wrap.helloTold THEN first ELSE [first EXCEPT !.s = told], v |-> 0 - 1]
+NodeOuterOf(s, v) == LET owner == Val(Get(s, v, NodeSymbol("owner_symbol"))) IN IF IsObject(owner) THEN NodeOuterOf(s, owner) ELSE v
+NodeTlsTicketKeys(r, value) ==
+  LET context == NodeTlsWrap(r.s, r.v).context
+      tls == IF NodeTls(r.s, context) = Absent THEN r.ssl.tls ELSE NodeTls(r.s, context)
+      Part(i) == SubSeq(tls.tickets, 16 * i - 15, 16 * i)
+      fresh == CryptoRandom(r.s, 16)
+      own == [result |-> IF value = Absent THEN 1 ELSE IF value[1] = Part(1) THEN 1 ELSE 0, name |-> Part(1), iv |-> IF value = Absent THEN fresh.v ELSE value[2], key |-> Part(3), mac |-> Part(2)]
+      name == NodeBuffer(NodeTlsStow(r), IF value = Absent THEN Repeat(0, 16) ELSE value[1])
+      iv == NodeBuffer(name.s, IF value = Absent THEN Repeat(0, 16) ELSE value[2])
+      callback == Get(iv.s, context, SV("onticketkeycallback"))
+      told == NodeCallFrom(callback.s, context, context, Val(callback), <<name.v, iv.v, Bool(value = Absent)>>, PosZero, PosZero, r.s.contextFrame)
+      back == NodeTlsBack(told.s, r)
+      list == CreateListFromArrayLike(told.s, Val(told), "all")
+      Bytes(i) == IF Len(Val(list)) < i THEN <<>> ELSE IF WebIsSource(told.s, Val(list)[i]) THEN WebSourceBytes(told.s, Val(list)[i]) ELSE <<>>
+      result == NodeInt(Val(list)[1])
+      Failed == [result |-> 0 - 1, name |-> <<>>, iv |-> <<>>, key |-> <<>>, mac |-> <<>>]
+  IN IF ~tls.asksTickets THEN [r |-> IF value = Absent THEN [r EXCEPT !.s = fresh.s] ELSE r, v |-> own] ELSE IF ~IsCallable(callback.s, Val(callback)) \/ IsAbrupt(told) THEN [r |-> back, v |-> Failed] ELSE IF ~IsObject(Val(told)) THEN [r |-> back, v |-> Failed]
+     ELSE IF Val(IsArray(told.s, Val(told))) # True THEN [r |-> back, v |-> Failed] ELSE IF Val(list) = <<>> THEN [r |-> back, v |-> Failed] ELSE IF ~IsNumber(Val(list)[1]) THEN [r |-> back, v |-> Failed]
+     ELSE IF result < 0 \/ Len(Bytes(3)) # 16 \/ (value = Absent /\ (Len(Bytes(4)) # 16 \/ Len(Bytes(5)) # 16)) THEN [r |-> back, v |-> [Failed EXCEPT !.result = IF result < 0 THEN result ELSE 0 - 1]]
+     ELSE [r |-> back, v |-> [result |-> result, name |-> IF value = Absent THEN Bytes(4) ELSE value[1], iv |-> IF value = Absent THEN Bytes(5) ELSE value[2], key |-> Bytes(3), mac |-> Bytes(2)]]
+NodeTlsPskAsked(r, args) == LET told == NodeCall(NodeTlsStow(r), r.v, NodeSymbol("onpskexchange"), args) IN [r |-> NodeTlsBack(told.s, r), v |-> IF IsAbrupt(told) THEN Undefined ELSE Val(told)]
+NodeTlsView(s, v) == IF SerIsView(s, v) THEN WebSourceBytes(s, v) ELSE Absent
+NodeTlsServerPsk(r, identity) ==
+  LET text == NodeTextOf(identity, NodeUtf8)
+      told == NodeTlsPskAsked(r, <<Str(text), IntV(512)>>)
+      psk == NodeTlsView(told.r.s, told.v)
+  IN IF ~r.ssl.hasPsk \/ NodeBytesOf(text, NodeUtf8) # identity THEN [r |-> r, v |-> Absent] ELSE [r |-> told.r, v |-> IF psk = Absent THEN Absent ELSE IF Len(psk) \in 1..512 THEN psk ELSE Absent]
+NodeTlsClientPsk(r, hint) ==
+  LET told == NodeTlsPskAsked(r, <<IF hint = Absent THEN Null ELSE Str(NodeTextOf(hint, NodeUtf8)), IntV(512), IntV(256)>>)
+      psk == NodeTlsView(told.r.s, Val(Get(told.r.s, told.v, SV("psk"))))
+      identity == Val(Get(told.r.s, told.v, SV("identity")))
+      octets == NodeBytesOf(identity.value, NodeUtf8)
+      Lost == [r |-> told.r, v |-> Absent]
+  IN IF ~r.ssl.hasPsk THEN [r |-> r, v |-> Absent] ELSE IF ~IsObject(told.v) THEN Lost ELSE IF psk = Absent \/ ~IsString(identity) THEN Lost ELSE IF Len(psk) \notin 1..512 \/ Len(octets) > 256 THEN Lost
+     ELSE [r |-> told.r, v |-> [identity |-> SubSeq(octets, 1, WebFirstOf(octets, {0}, 1) - 1), psk |-> psk]]
+NodeTlsErrorText(error) == N("0000000000000001:error:") \o error.id \o N(":SSL routines:") \o error.function \o <<58>> \o error.reason \o N(":../deps/openssl/openssl/ssl/") \o error.place \o <<58>> \o error.extra \o <<10>>
+NodeTlsErrorsText(errors) == IF errors = <<>> THEN <<>> ELSE NodeTlsErrorText(errors[Len(errors)])
+NodeTlsError(s, errors) ==
+  LET made == NodePlainError(s, "Error", NodeTlsErrorsText(errors))
+      reason == errors[1].reason
+      Code(unit) == IF unit = 32 THEN 95 ELSE WebUpper(<<unit>>)[1]
+  IN [s |-> NodeGive(made.s, made.v, <<<<N("library"), Str(N("SSL routines"))>>, <<N("reason"), Str(reason)>>, <<N("code"), Str(N("ERR_SSL_") \o [i \in DOMAIN reason |-> Code(reason[i])])>>>>), v |-> made.v]
+NodeTlsCycle(s, v) ==
+  LET wrap == NodeTlsWrap(s, v) IN
+  IF IsExiting(s) THEN s ELSE IF wrap.depth = 0 /\ wrap.calls > 0 THEN NodeTlsDefer(s, v) ELSE IF wrap.depth > 0 THEN NodeTlsSet(s, v, [depth |-> wrap.depth + 1]) ELSE NodeTlsRunCycle(NodeTlsSet(s, v, [depth |-> 1]), v)
+NodeTlsRunCycle(s, v) ==
+  LET did == NodeTlsEncOut(NodeTlsFlushShutdown(NodeTlsClearIn(NodeTlsClearOut(NodeTlsClearIn(s, v), v), v), v), v)
+  IN IF IsExiting(s) \/ NodeTlsWrap(s, v).depth = 0 THEN s ELSE NodeTlsRunCycle(NodeTlsSet(did, v, [depth |-> NodeTlsWrap(did, v).depth - 1]), v)
+NodeTlsDefer(s, v) == IF NodeTlsWrap(s, v).isScheduled THEN s ELSE NodeImmediate(NodeTlsSet(s, v, [isScheduled |-> TRUE]), [kind |-> "tls", handle |-> v, did |-> "cycle"], TRUE)
+NodeTlsLater(s, task) ==
+  LET v == task.handle
+      isLive == NodeTlsSsl(s, v) # Absent
+      id == NodeBuffer(s, task.id)
+      hello == NodeRecord(id.s, <<<<SV("sessionId"), id.v>>, <<SV("tlsTicket"), Bool(task.hasTicket)>>>>)
+      info == NodeRecord(s, <<<<SV("servername"), Str(task.name)>>, <<SV("OCSPRequest"), Bool(task.isAsked)>>>>)
+      awake == NodeTlsSet(s, v, [isScheduled |-> FALSE])
+  IN CASE task.did = "queued" -> NodeTlsInvoke(s, v, 0, <<>>)
+       [] task.did = "written" -> NodeTlsAfterWrite(s, v, 0)
+       [] task.did = "cycle" -> (IF isLive THEN NodeTlsCycle(awake, v) ELSE awake)
+       [] task.did = "hello" -> (IF isLive THEN NodeCall(hello.s, v, SV("onclienthello"), <<Val(hello)>>).s ELSE s)
+       [] task.did = "certificate" -> (IF isLive THEN NodeCall(info.s, v, SV("oncertcb"), <<Val(info)>>).s ELSE s)
+NodeTlsInvoke(s, v, status, text) ==
+  LET wrap == NodeTlsWrap(s, v)
+      freed == NodeTlsSet(s, v, [writing |-> Absent])
+  IN IF IsExiting(s) \/ ~wrap.isDue \/ wrap.writing = Absent THEN s ELSE NodeDoneWrite(IF text = <<>> THEN freed ELSE NodeSet(freed, wrap.writing, N("error"), Str(text)), v, wrap.writing, status)
+NodeTlsEncOut(s, v) ==
+  LET wrap == NodeTlsWrap(s, v)
+      ssl == NodeTlsSsl(s, v)
+      s1 == IF wrap.isOpen /\ wrap.writing # Absent THEN NodeTlsSet(s, v, [isDue |-> TRUE]) ELSE s
+      put == NodePut(NodeTlsSet(s1, v, [size |-> Len(ssl.output)]), wrap.below, Absent, <<ssl.output>>, 0)
+      Later(state, did) == NodeImmediate(state, [kind |-> "tls", handle |-> v, did |-> did], TRUE)
+  IN IF IsExiting(s) \/ wrap.size # 0 \/ wrap.isAwaiting \/ wrap.hasOlder THEN s ELSE IF ssl = Absent THEN s1
+     ELSE IF ssl.output = <<>> THEN (IF wrap.pending # <<>> THEN s1 ELSE IF wrap.isWriting THEN Later(s1, "queued") ELSE NodeTlsInvoke(s1, v, 0, <<>>))
+     ELSE IF put.error # 0 THEN NodeTlsInvoke(put.s, v, put.error, <<>>) ELSE IF put.isAsync \/ IsExiting(put.s) THEN put.s ELSE Later(put.s, "written")
+NodeTlsAfterWrite(s, v, status) ==
+  LET wrap == NodeTlsWrap(s, v)
+      ssl == NodeTlsSsl(s, v)
+      error == IF ssl = Absent THEN NodeInt(NodeErrno("ECANCELED")) ELSE status
+      cleared == NodeTlsClearIn(SetSlots(s, v, [ssl |-> [ssl EXCEPT !.output = SubSeq(@, wrap.size + 1, Len(@))]]), v)
+  IN IF IsExiting(s) THEN s ELSE IF wrap.empty # Absent THEN NodeDoneWrite(NodeTlsSet(s, v, [empty |-> Absent]), v, wrap.empty, status)
+     ELSE IF error # 0 THEN (IF wrap.isShut THEN s ELSE NodeTlsInvoke(s, v, error, <<>>)) ELSE NodeTlsEncOut(NodeTlsSet(cleared, v, [size |-> 0]), v)
+NodeTlsEmit(s, v, octets) ==
+  LET slots == Slots(s, v)
+      closing == NodeIsStreamClosing(s, slots.wrap.below)
+      most == IF slots.listener # Absent THEN Len(octets) ELSE NodeRoomOf(s, slots.given, Len(octets))
+      count == IF most < Len(octets) THEN most ELSE Len(octets)
+      told == NodeGiveRead(SetSlots(closing.s, v, [bytesRead |-> slots.bytesRead + count]), v, SubSeq(octets, 1, count))
+  IN IF IsExiting(s) THEN [s |-> s, isGoing |-> FALSE] ELSE IF octets = <<>> THEN [s |-> s, isGoing |-> TRUE] ELSE IF closing.v \/ IsExiting(closing.s) THEN [s |-> closing.s, isGoing |-> FALSE]
+     ELSE IF count = 0 THEN [s |-> NodeGiveError(closing.s, v, "ENOBUFS"), isGoing |-> FALSE] ELSE IF IsExiting(told) THEN [s |-> told, isGoing |-> FALSE] ELSE IF NodeTlsSsl(told, v) = Absent THEN [s |-> told, isGoing |-> FALSE]
+     ELSE NodeTlsEmit(told, v, SubSeq(octets, count + 1, Len(octets)))
+NodeTlsClearOut(s, v) == IF NodeTlsWrap(s, v).isEnded THEN s ELSE NodeTlsReadOut(s, v, <<>>)
+NodeTlsReadOut(s, v, gathered) ==
+  LET got == TlsReadData(NodeTlsEnter(s, v))
+      room == 16384 - Len(gathered)
+      isLong == Len(got.octets) > room
+      all == gathered \o (IF isLong THEN SubSeq(got.octets, 1, room) ELSE got.octets)
+      kept == IF isLong THEN [got.r EXCEPT !.ssl.app = <<SubSeq(got.octets, room + 1, Len(got.octets))>> \o @] ELSE got.r
+      read == NodeTlsLeave(IF got.kind = "data" THEN kept ELSE got.r)
+      input == kept.ssl.input
+      isMore == IF Len(all) < 16384 /\ Len(input) >= 5 THEN input[1] = 23 /\ 256 * input[4] + input[5] > 320 ELSE FALSE
+      error == NodeTlsError(read, got.r.ssl.errors)
+      given == NodeTlsEmit(IF got.kind = "lost" THEN error.s ELSE read, v, IF got.kind = "data" THEN all ELSE gathered)
+      ended == NodeGiveError(NodeTlsSet(given.s, v, [isEnded |-> TRUE]), v, "EOF")
+      sent == IF NodeTlsSsl(given.s, v).output = <<>> THEN given.s ELSE NodeTlsEncOut(given.s, v)
+  IN IF IsExiting(s) \/ NodeTlsSsl(s, v) = Absent THEN s ELSE IF IsExiting(read) \/ NodeTlsSsl(read, v) = Absent THEN read
+     ELSE CASE got.kind = "data" -> (IF isMore THEN NodeTlsReadOut(read, v, all) ELSE IF given.isGoing THEN NodeTlsReadOut(given.s, v, <<>>) ELSE given.s)
+            [] got.kind = "end" -> (IF ~given.isGoing \/ NodeTlsWrap(given.s, v).isEnded THEN given.s ELSE ended)
+            [] got.kind = "want" -> given.s
+            [] OTHER -> (IF got.r.ssl.errors = <<>> THEN read ELSE IF ~given.isGoing THEN given.s ELSE IF IsExiting(sent) THEN sent ELSE NodeCall(sent, v, SV("onerror"), <<error.v>>).s)
+NodeTlsClearIn(s, v) ==
+  LET octets == NodeTlsWrap(s, v).pending
+      did == TlsWriteAll(NodeTlsEnter(NodeTlsSet(s, v, [pending |-> <<>>]), v), octets)
+      left == NodeTlsLeave(did.r)
+  IN IF IsExiting(s) \/ NodeTlsSsl(s, v) = Absent \/ octets = <<>> THEN s ELSE IF did.kind = "done" \/ IsExiting(left) THEN left ELSE IF did.kind = "want" THEN NodeTlsSet(left, v, [pending |-> octets])
+     ELSE NodeTlsInvoke(NodeTlsSet(left, v, [isDue |-> TRUE]), v, NodeInt(NodeErrno("EPROTO")), NodeTlsErrorsText(did.r.ssl.errors))
+NodeTlsWrite(s, v, request, octets) ==
+  LET wrap == NodeTlsWrap(s, v)
+      Fine(state) == [s |-> state, error |-> 0]
+      held == NodeTlsSet(s, v, [writing |-> request])
+      read == IF wrap.depth = 0 THEN NodeTlsClearOut(s, v) ELSE s
+      put == NodePut(NodeTlsSet(read, v, [empty |-> request]), wrap.below, Absent, <<<<>>>>, 0)
+      did == TlsWriteAll(NodeTlsEnter(held, v), octets)
+      left == NodeTlsLeave(did.r)
+      sent == NodeTlsEncOut(NodeTlsSet(left, v, [isWriting |-> TRUE, pending |-> IF did.kind = "want" THEN octets ELSE NodeTlsWrap(left, v).pending]), v)
+  IN IF NodeTlsSsl(s, v) = Absent THEN [s |-> NodeSet(s, request, N("error"), Str(N("Write after DestroySSL"))), error |-> NodeInt(NodeErrno("EPROTO"))]
+     ELSE IF wrap.calls > 0 THEN Fine(NodeTlsDefer(NodeTlsSet(s, v, [writing |-> request, pending |-> IF octets = <<>> THEN wrap.pending ELSE octets]), v))
+     ELSE IF octets = <<>> THEN
+       (IF IsExiting(read) THEN Fine(read) ELSE IF NodeTlsSsl(read, v) = Absent THEN Fine(read)
+        ELSE IF NodeTlsSsl(read, v).output # <<>> THEN Fine(NodeTlsEncOut(NodeTlsSet(read, v, [writing |-> request]), v))
+        ELSE Fine(IF put.isAsync \/ IsExiting(put.s) THEN put.s ELSE NodeImmediate(put.s, [kind |-> "tls", handle |-> v, did |-> "written"], TRUE)))
+     ELSE IF IsExiting(left) THEN Fine(left) ELSE IF did.kind = "lost" THEN [s |-> NodeTlsSet(left, v, [writing |-> Absent]), error |-> NodeInt(NodeErrno("EPROTO"))]
+     ELSE Fine(NodeTlsSet(sent, v, [isWriting |-> FALSE]))
+NodeTlsRead(s, v, octets) == IF NodeTlsWrap(s, v).isEnded \/ NodeTlsSsl(s, v) = Absent THEN s ELSE NodeTlsCycle(SetSlots(s, v, [ssl |-> [NodeTlsSsl(s, v) EXCEPT !.input = @ \o octets]]), v)
+NodeTlsReadError(s, v, error) ==
+  LET read == NodeTlsClearOut(s, v) IN IF NodeTlsWrap(s, v).isEnded THEN s ELSE IF IsExiting(read) THEN read ELSE NodeGiveError(IF error = "EOF" THEN NodeTlsSet(read, v, [isEnded |-> TRUE]) ELSE read, v, error)
+NodeTlsShutDown(s, v, request) ==
+  LET ssl == NodeTlsSsl(s, v)
+      did == IF ssl = Absent THEN s ELSE NodeTlsLeave(TlsShutdown([s |-> NodeTlsSet(s, v, [calls |-> 1]), v |-> v, ssl |-> ssl]))
+      sent == NodeTlsEncOut(NodeTlsSet(did, v, [isShut |-> TRUE]), v)
+  IN IF NodeTlsWrap(s, v).calls > 0 THEN [s |-> NodeTlsDefer(NodeTlsSet(s, v, [shutting |-> request, isShut |-> TRUE]), v), error |-> 0] ELSE IF IsExiting(sent) THEN [s |-> sent, error |-> 0] ELSE NodeShutDown(sent, NodeTlsWrap(s, v).below, request)
+NodeTlsFlushShutdown(s, v) ==
+  LET wrap == NodeTlsWrap(s, v)
+      ssl == NodeTlsSsl(s, v)
+      did == NodeTlsShutDown(NodeTlsSet(s, v, [shutting |-> Absent]), v, wrap.shutting)
+  IN IF IsExiting(s) \/ wrap.shutting = Absent \/ ssl = Absent THEN s ELSE IF ~TlsIsOpen(ssl) \/ wrap.isAwaiting THEN s ELSE IF did.error = 0 THEN did.s ELSE NodeTellRequest(did.s, wrap.shutting, <<IntV(did.error), wrap.below, Undefined>>)
+NodeTlsIsAlive(s, v) == IF NodeTlsSsl(s, v) = Absent THEN FALSE ELSE NodeIsStreamAlive(s, NodeTlsWrap(s, v).below)
+NodeTlsIsClosing(s, v) == IF NodeTlsSsl(s, v) = Absent THEN [s |-> s, v |-> TRUE] ELSE NodeIsStreamClosing(s, NodeTlsWrap(s, v).below)
+NodeTlsReadStart(s, v) == IF NodeTlsWrap(s, v).isEnded THEN Ok(s, IntV(0)) ELSE NodeReadStart(s, NodeTlsWrap(s, v).below)
+NodeTlsReadStop(s, v) == NodeReadStop(s, NodeTlsWrap(s, v).below)
+Node_tls_wrap_TLSWrap_destroySSL(s, this, a) ==
+  LET canceled == NodeInt(NodeErrno("ECANCELED"))
+      s1 == NodeTlsInvoke(NodeTlsSet(s, this, [isDue |-> TRUE]), this, canceled, N("Canceled because of SSL destruction"))
+      wrap == NodeTlsWrap(s1, this)
+      s2 == IF IsExiting(s1) \/ wrap.shutting = Absent THEN s1 ELSE NodeTellRequest(NodeTlsSet(s1, this, [shutting |-> Absent]), wrap.shutting, <<IntV(canceled), wrap.below, Undefined>>)
+      gone == SetSlots(s2, this, [ssl |-> Absent])
+  IN IF NodeTlsSsl(s, this) = Absent THEN Ok(s, Undefined) ELSE Ok(IF Slots(gone, wrap.below).listener = this THEN SetSlots(gone, wrap.below, [listener |-> Absent]) ELSE gone, Undefined)
+Node_tls_wrap_TLSWrap_writeQueueSize_get(s, this) == Ok(s, IntV(IF NodeTlsSsl(s, this) = Absent THEN 0 ELSE Len(NodeTlsSsl(s, this).output)))
+Node_tls_wrap_TLSWrap_receive(s, this, a) == Ok(NodeTlsReceive(s, this, WebSourceBytes(s, a[1])), Undefined)
+NodeTlsReceive(s, v, octets) ==
+  LET closing == NodeTlsIsClosing(s, v)
+      count == IF Len(octets) < 16384 THEN Len(octets) ELSE 16384
+  IN IF IsExiting(s) \/ octets = <<>> \/ ~NodeTlsIsAlive(s, v) THEN s ELSE IF closing.v THEN closing.s ELSE NodeTlsReceive(NodeTlsRead(closing.s, v, SubSeq(octets, 1, count)), v, SubSeq(octets, count + 1, Len(octets)))
+Node_tls_wrap_TLSWrap_start(s, this, a) == Ok(NodeTlsEncOut(NodeTlsClearOut(NodeTlsSet(s, this, [isStarted |-> TRUE]), this), this), Undefined)
+Node_tls_wrap_TLSWrap_writesIssuedByPrevListenerDone(s, this, a) == Ok(NodeTlsEncOut(NodeTlsSet(s, this, [hasOlder |-> FALSE]), this), Undefined)
+NodeTlsWithSsl(s, v, ssl) == Ok(SetSlots(s, v, [ssl |-> ssl]), Undefined)
+NodeTlsHas(s, v, fields) == Ok(NodeTlsSet(s, v, fields), Undefined)
+Node_tls_wrap_TLSWrap_setVerifyMode(s, this, a) == NodeTlsWithSsl(s, this, [NodeTlsSsl(s, this) EXCEPT !.verify = IF ~NodeTlsWrap(s, this).isServer \/ a[1] # True THEN 0 ELSE IF a[2] = True THEN 3 ELSE 1])
+Node_tls_wrap_TLSWrap_enableSessionCallbacks(s, this, a) == NodeTlsHas(s, this, [hasSessions |-> TRUE])
+Node_tls_wrap_TLSWrap_enableKeylogCallback(s, this, a) == Ok(SetSlots(s, NodeTlsWrap(s, this).context, [logs |-> TRUE]), Undefined)
+Node_tls_wrap_TLSWrap_enableTrace(s, this, a) == NodeStop(N("tls_wrap"), "enableTrace")
+Node_tls_wrap_TLSWrap_enableCertCb(s, this, a) == NodeTlsHas(s, this, [certificate |-> "asked"])
+Node_tls_wrap_TLSWrap_enableALPNCb(s, this, a) == NodeTlsHas(s, this, [hasAlpn |-> TRUE])
+Node_tls_wrap_TLSWrap_enablePskCallback(s, this, a) == NodeTlsWithSsl(s, this, [NodeTlsSsl(s, this) EXCEPT !.hasPsk = TRUE])
+Node_tls_wrap_TLSWrap_setPskIdentityHint(s, this, a) ==
+  LET octets == NodeBytesOf(a[1].value, NodeUtf8)
+      hint == SubSeq(octets, 1, WebFirstOf(octets, {0}, 1) - 1)
+      error == NodeError(s, "Error", N("ERR_TLS_PSK_SET_IDENTITY_HINT_FAILED"), N("Failed to set PSK identity hint"))
+  IN IF Len(hint) > 256 THEN Ok(NodeCall(error.s, this, SV("onerror"), <<error.v>>).s, Undefined) ELSE NodeTlsWithSsl(s, this, [NodeTlsSsl(s, this) EXCEPT !.hint = hint])
+Node_tls_wrap_TLSWrap_setServername(s, this, a) ==
+  LET octets == NodeBytesOf(a[1].value, NodeUtf8)
+      name == SubSeq(octets, 1, WebFirstOf(octets, {0}, 1) - 1)
+  IN NodeTlsWithSsl(s, this, [NodeTlsSsl(s, this) EXCEPT !.name = IF Len(name) > 255 THEN <<>> ELSE name])
+Node_tls_wrap_TLSWrap_setALPNProtocols(s, this, a) ==
+  LET octets == NodeTlsView(s, Arg(a, 1)) IN IF octets = Absent THEN ThrowMessage(s, "TypeError", N("Must give a Buffer as first argument")) ELSE NodeTlsWithSsl(s, this, [NodeTlsSsl(s, this) EXCEPT !.protos = octets])
+Node_tls_wrap_TLSWrap_setMaxSendFragment(s, this, a) ==
+  LET size == NodeInt(a[1]) IN IF size \notin 512..16384 THEN Ok(s, IntV(0)) ELSE Ok(SetSlots(s, this, [ssl |-> [NodeTlsSsl(s, this) EXCEPT !.fragment = size]]), IntV(1))
+Node_tls_wrap_TLSWrap_requestOCSP(s, this, a) == NodeTlsWithSsl(s, this, [NodeTlsSsl(s, this) EXCEPT !.asksStatus = TRUE])
+Node_tls_wrap_TLSWrap_setOCSPResponse(s, this, a) ==
+  IF a = <<>> THEN NodeThrow(s, "TypeError", N("ERR_MISSING_ARGS"), N("OCSP response argument is mandatory")) ELSE IF NodeTlsView(s, a[1]) = Absent THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("OCSP response must be a buffer"))
+  ELSE NodeTlsHas(s, this, [answer |-> a[1]])
+Node_tls_wrap_TLSWrap_setSession(s, this, a) ==
+  LET octets == NodeTlsView(s, Arg(a, 1))
+      session == TlsSessionOf(octets, TlsSeconds(s))
+  IN IF a = <<>> THEN NodeThrow(s, "TypeError", N("ERR_MISSING_ARGS"), N("Session argument is mandatory")) ELSE IF octets = Absent THEN NodeThrow(s, "TypeError", N("ERR_INVALID_ARG_TYPE"), N("Session must be a buffer"))
+     ELSE IF session = Empty THEN Ok(s, Undefined) ELSE NodeTlsWithSsl(s, this, [NodeTlsSsl(s, this) EXCEPT !.session = session, !.verifyResult = session.verify])
+Node_tls_wrap_TLSWrap_loadSession(s, this, a) ==
+  LET octets == NodeTlsView(s, Arg(a, 1))
+      session == TlsSessionOf(octets, TlsSeconds(s))
+  IN IF octets = Absent THEN Ok(s, Undefined) ELSE NodeTlsHas(s, this, [next |-> IF session = Empty THEN Absent ELSE session])
+Node_tls_wrap_TLSWrap_clientHelloDone(s, this, a) == Ok(NodeTlsCycle(NodeTlsSet(s, this, [helloAnswered |-> TRUE]), this), Undefined)
+Node_tls_wrap_TLSWrap_newSessionDone(s, this, a) == Ok(NodeTlsCycle(NodeTlsSet(s, this, [isAwaiting |-> FALSE]), this), Undefined)
+Node_tls_wrap_TLSWrap_renegotiate(s, this, a) ==
+  LET ssl == NodeTlsSsl(s, this)
+  IN IF TlsIsModern(ssl) THEN NodeThrowSsl(s, NodeSslTls(N("0A00010A"), N("wrong ssl version")), <<>>) ELSE IF 30 \in ssl.options THEN NodeThrowSsl(s, NodeSslTls(N("0A000153"), N("no renegotiation")), <<>>) ELSE NodeTlsWithSsl(s, this, [ssl EXCEPT !.isAgain = TRUE])
+NodeTlsUse(ssl, tls, isStrict) ==
+  LET hasOwn == tls.certificate # Absent
+      paired == IF hasOwn THEN [ssl EXCEPT !.tls.pair = tls.pair, !.tls.pairs = [kind \in DOMAIN @ |-> IF kind = tls.pair THEN tls.pairs[kind] ELSE NodePairNone] @@ <<>>] ELSE ssl
+  IN IF ~hasOwn /\ ~tls.hasOwnTrust /\ tls.trust.lists = <<>> THEN (IF isStrict THEN Absent ELSE ssl) ELSE IF hasOwn \/ tls.hasOwnTrust THEN [paired EXCEPT !.tls.trust = tls.trust, !.tls.asked = tls.asked] ELSE [ssl EXCEPT !.tls.trust.lists = NodeUnited(@, tls.trust.lists)]
+NodeTlsContextOf(s, v) == IF ~IsObject(v) THEN Absent ELSE IF ~NodeHasSlot(s, v, "tls") THEN Absent ELSE NodeTls(s, v)
+Node_tls_wrap_TLSWrap_setKeyCert(s, this, a) ==
+  LET tls == NodeTlsContextOf(s, Arg(a, 1))
+      used == NodeTlsUse(NodeTlsSsl(s, this), tls, TRUE)
+  IN IF ~NodeTlsWrap(s, this).isServer THEN Ok(s, Undefined) ELSE IF tls = Absent THEN ThrowMessage(s, "TypeError", N("Must give a SecureContext as first argument"))
+     ELSE IF used = Absent THEN NodeThrowSsl(s, Absent, N("SetKeyCert")) ELSE NodeTlsWithSsl(s, this, used)
+Node_tls_wrap_TLSWrap_certCbDone(s, this, a) ==
+  LET context == Val(Get(s, this, SV("sni_context")))
+      tls == NodeTlsContextOf(s, context)
+      used == IF tls = Absent THEN s ELSE SetSlots(s, this, [ssl |-> NodeTlsUse(NodeTlsSsl(s, this), tls, FALSE)])
+      error == NodePlainError(s, "TypeError", N("Invalid SNI context"))
+  IN IF tls = Absent /\ IsObject(context) THEN Ok(NodeCall(error.s, this, SV("onerror"), <<error.v>>).s, Undefined) ELSE Ok(NodeTlsCycle(NodeTlsSet(used, this, [certificate |-> "none"]), this), Undefined)
+NodeTlsGive(s, octets) == IF octets = <<>> THEN Ok(s, Undefined) ELSE LET made == NodeBuffer(s, octets) IN Ok(made.s, made.v)
+Node_tls_wrap_TLSWrap_getServername(s, this, a) == LET name == NodeTlsNameOf(NodeTlsSsl(s, this)) IN Ok(s, IF name = <<>> THEN False ELSE Str(NodeTextOf(name, NodeLatin1)))
+Node_tls_wrap_TLSWrap_isSessionReused(s, this, a) == Ok(s, Bool(NodeTlsSsl(s, this).isHit))
+Node_tls_wrap_TLSWrap_getALPNNegotiatedProtocol(s, this, a) == LET protocol == NodeTlsSsl(s, this).protocol IN Ok(s, IF protocol = <<>> THEN False ELSE Str(NodeTextOf(protocol, NodeLatin1)))
+Node_tls_wrap_TLSWrap_getProtocol(s, this, a) ==
+  LET version == NodeTlsSsl(s, this).version IN Ok(s, Str(IF version = 0 THEN N("unknown") ELSE IF version = 769 THEN N("TLSv1") ELSE NodeTlsVersionName(version)))
+NodeTlsVersionName(version) == CASE version = 772 -> N("TLSv1.3") [] version = 771 -> N("TLSv1.2") [] version = 770 -> N("TLSv1.1") [] version = 769 -> N("TLSv1.0") [] OTHER -> N("SSLv3")
+Node_tls_wrap_TLSWrap_getCipher(s, this, a) ==
+  LET ssl == NodeTlsSsl(s, this)
+      suite == IF ssl.suite # Absent THEN ssl.suite ELSE IF ssl.session = Absent THEN Absent ELSE TlsSuiteById(ssl.session.suite)
+  IN IF suite = Absent THEN Ok(s, Undefined) ELSE NodeRecord(s, <<<<SV("name"), Str(suite.name)>>, <<SV("standardName"), Str(suite.std)>>, <<SV("version"), Str(NodeTlsVersionName(suite.min))>>>>)
+Node_tls_wrap_TLSWrap_getFinished(s, this, a) == LET ssl == NodeTlsSsl(s, this) IN NodeTlsGive(s, IF ssl.isServer THEN ssl.serverDone ELSE ssl.clientDone)
+Node_tls_wrap_TLSWrap_getPeerFinished(s, this, a) == LET ssl == NodeTlsSsl(s, this) IN NodeTlsGive(s, IF ssl.isServer THEN ssl.clientDone ELSE ssl.serverDone)
+Node_tls_wrap_TLSWrap_getSession(s, this, a) == LET session == NodeTlsSsl(s, this).session IN IF session = Absent THEN Ok(s, Undefined) ELSE IF session.suite = 0 THEN Ok(s, Undefined) ELSE NodeTlsGive(s, TlsSessionOctets(session))
+Node_tls_wrap_TLSWrap_getTLSTicket(s, this, a) == LET session == NodeTlsSsl(s, this).session IN IF session = Absent THEN Ok(s, Undefined) ELSE NodeTlsGive(s, session.ticket)
+Node_tls_wrap_TLSWrap_exportKeyingMaterial(s, this, a) ==
+  LET ssl == NodeTlsSsl(s, this)
+      label == NodeBytesOf(a[2].value, NodeUtf8)
+      isKept == \E i \in 1..5 : FetchStarts(label, <<N("client finished"), N("server finished"), N("master secret"), N("extended master secret"), N("key expansion")>>[i])
+      size == NodeInt(a[1])
+      made == NodeBuffer(s, IF size = 0 THEN <<>> ELSE WebWhole(TlsExport(ssl, label, IF Arg(a, 3) = Undefined THEN Absent ELSE WebSourceBytes(s, a[3]), size)))
+  IN IF ssl.session = Absent \/ ssl.version = 0 THEN NodeThrowSsl(s, Absent, N("SSL_export_keying_material")) ELSE IF ~TlsIsModern(ssl) /\ isKept THEN NodeThrowSsl(s, NodeSslTls(N("0A00016F"), N("tls illegal exporter label")), <<>>) ELSE Ok(made.s, made.v)
+Node_tls_wrap_TLSWrap_getSharedSigalgs(s, this, a) ==
+  LET Name(id) ==
+        LET row == NodeSchemeOf(id)
+            sign == CASE row.key = "RSA" /\ row.padding = 1 -> N("RSA") [] row.key \in {"RSA", "RSA-PSS"} -> N("RSA-PSS") [] row.key = "EC" -> N("ECDSA") [] row.key = "DSA" -> N("DSA") [] row.key = "Ed25519" -> N("Ed25519") [] row.key = "Ed448" -> N("Ed448")
+                      [] row.key = "ML-DSA-44" -> N("id-ml-dsa-44") [] row.key = "ML-DSA-65" -> N("id-ml-dsa-65") [] row.key = "ML-DSA-87" -> N("id-ml-dsa-87")
+            hash == CASE row.hash = "SHA-1" -> N("SHA1") [] row.hash = "SHA-224" -> N("SHA224") [] row.hash = "SHA-256" -> N("SHA256") [] row.hash = "SHA-384" -> N("SHA384") [] row.hash = "SHA-512" -> N("SHA512") [] OTHER -> N("UNDEF")
+        IN Str(sign \o <<43>> \o hash)
+      shared == NodeTlsSsl(s, this).shared
+  IN CreateArrayFromList(s, [i \in DOMAIN shared |-> Name(shared[i])] @@ <<>>)
+Node_tls_wrap_TLSWrap_getEphemeralKeyInfo(s, this, a) ==
+  LET ssl == NodeTlsSsl(s, this)
+      isModern == TlsIsModern(ssl)
+      isCurved == ssl.suite # Absent /\ (IF ssl.suite = Absent THEN FALSE ELSE TlsIsCurved(ssl.suite))
+      hasKey == ssl.their # Absent /\ (isModern \/ ~ssl.isHit)
+      group == IF isModern THEN ssl.group ELSE ssl.session.group
+      parts == TlsGroupParts(group)
+      part == parts[1]
+      Row(type, name, size) == NodeRecord(s, <<<<SV("type"), type>>, <<SV("name"), name>>, <<SV("size"), size>>>>)
+      Units(name) == IF name = "X448" THEN N("X448") ELSE N("X25519")
+      Shown == IF Len(parts) > 1 \/ part[1] = "kem" THEN Row(Str(N("TLSGroup")), Str(NodeGroupById(group).name), Undefined)
+               ELSE CASE part[1] = "raw" -> Row(Str(N("ECDH")), Str(Units(part[2])), IntV(IF part[2] = "X448" THEN 448 ELSE 253)) [] part[1] = "field" -> Row(Str(N("DH")), Undefined, IntV(part[2]))
+                      [] OTHER -> Row(Str(N("ECDH")), Str(part[2]), IntV(NodeCurveOf(part[2]).order.bits))
+  IN IF ssl.isServer THEN Ok(s, Null) ELSE IF ssl.session = Absent \/ ssl.suite = Absent THEN Row(Undefined, Undefined, Undefined)
+     ELSE IF hasKey /\ (isModern \/ isCurved) THEN Shown ELSE IF hasKey /\ TlsIsField(ssl.suite) THEN Row(Str(N("DH")), Undefined, IntV(BNBitLength(ssl.their.prime)))
+     ELSE IF group = 0 THEN Row(Undefined, Undefined, Undefined) ELSE Row(Str(N("TLSGroup")), Str(NodeGroupById(group).name), Undefined)
+NodeTlsPeers(ssl) == IF ssl.session = Absent THEN <<>> ELSE IF ssl.session.isKept /\ ~ssl.isServer THEN <<>> ELSE ssl.session.chain
+NodeTlsOwn(ssl) == ssl.tls.pairs[IF ssl.kind = Absent THEN ssl.tls.pair ELSE ssl.kind].certificate
+Node_tls_wrap_TLSWrap_hasPeerCertificate(s, this, a) == LET session == NodeTlsSsl(s, this).session IN Ok(s, Bool(IF session = Absent THEN FALSE ELSE session.chain # <<>>))
+Node_tls_wrap_TLSWrap_getCertificate(s, this, a) ==
+  LET ssl == NodeTlsSsl(s, this) IN IF ssl.tls.pair = Absent THEN Ok(s, Undefined) ELSE IF NodeTlsOwn(ssl) = Absent THEN Ok(s, Undefined) ELSE NodeCertificateLegacy(s, NodeReadCertificate(NodeTlsOwn(ssl)))
+Node_tls_wrap_TLSWrap_getX509Certificate(s, this, a) ==
+  LET ssl == NodeTlsSsl(s, this) IN IF ssl.tls.pair = Absent THEN Ok(s, Undefined) ELSE IF NodeTlsOwn(ssl) = Absent THEN Ok(s, Undefined) ELSE NodeNewCertificate(s, <<NodeTlsOwn(ssl)>>)
+Node_tls_wrap_TLSWrap_getPeerX509Certificate(s, this, a) == LET peers == NodeTlsPeers(NodeTlsSsl(s, this)) IN IF peers = <<>> THEN Ok(s, Undefined) ELSE NodeNewCertificate(s, NodeTlsOrdered(<<peers[1]>>, Tail(peers)))
+NodeTlsOrdered(chain, others) ==
+  LET last == NodeReadCertificate(chain[Len(chain)])
+      found == {i \in DOMAIN others : NodeHasIssued(NodeReadCertificate(others[i]), last)}
+      first == CHOOSE i \in found : \A j \in found : i <= j
+  IN IF found = {} THEN chain ELSE NodeTlsOrdered(Append(chain, others[first]), SubSeq(others, 1, first - 1) \o SubSeq(others, first + 1, Len(others)))
+Node_tls_wrap_TLSWrap_getPeerCertificate(s, this, a) ==
+  LET ssl == NodeTlsSsl(s, this)
+      peers == NodeTlsPeers(ssl)
+      chain == NodeTlsOrdered(<<peers[1]>>, Tail(peers))
+      first == NodeCertificateLegacy(s, NodeReadCertificate(peers[1]))
+  IN IF peers = <<>> THEN Ok(s, Undefined) ELSE IF Arg(a, 1) # True THEN first ELSE Ok(NodeTlsIssuers(first.s, Val(first), chain, 1, ssl, FALSE), Val(first))
+NodeTlsIssuers(s, object, chain, i, ssl, isStored) ==
+  LET certificate == NodeReadCertificate(chain[i])
+      best == TlsBestIssuer(TlsTrustedLinks(ssl.store, <<chain[i]>>), TlsLinkOf(chain[i]), TlsSeconds(s))
+      next == IF i < Len(chain) THEN chain[i + 1] ELSE best.certificate.der
+      made == NodeCertificateLegacy(s, NodeReadCertificate(next))
+      Linked(state, v) == NodeSet(state, object, N("issuerCertificate"), v)
+      linked == Linked(made.s, Val(made))
+      longer == NodeTlsIssuers(linked, Val(made), IF i < Len(chain) THEN chain ELSE Append(chain, next), i + 1, ssl, i = Len(chain))
+  IN IF i < Len(chain) THEN longer ELSE IF NodeHasIssued(certificate, certificate) THEN Linked(s, object) ELSE IF best = Absent THEN s ELSE IF isStored /\ next = chain[i] THEN linked ELSE longer
+Node_tls_wrap_TLSWrap_verifyError(s, this, a) ==
+  LET ssl == NodeTlsSsl(s, this)
+      hasPeer == IF ssl.session = Absent THEN FALSE ELSE ssl.session.chain # <<>>
+      isPlain == IF ssl.suite = Absent THEN FALSE ELSE ssl.suite.auth = "PSK" \/ (ssl.session.version = 772 /\ ssl.isHit)
+      number == IF hasPeer THEN ssl.verifyResult ELSE IF isPlain THEN 0 ELSE 2
+      row == NodeTlsVerifyRow(number)
+      hint == IF number \in {18, 21} \/ (number = 2 /\ NodeFlag(s, N("--use-system-ca")) # True) THEN N("; if the root CA is installed locally, try running Node.js with --use-system-ca") ELSE <<>>
+      made == NodePlainError(s, "Error", row[2] \o hint)
+  IN IF number = 0 THEN Ok(s, Null) ELSE Ok(NodeSet(made.s, made.v, N("code"), Str(row[3])), made.v)
+NodeTlsVerifyRow(number) == LET found == SelectSeq(NodeTlsVerifyRows, LAMBDA row : row[1] = number) IN found[1]
 ====

@@ -10,7 +10,7 @@ NodeSslHeader == NodeSslAsn(N("06800066"), N("bad object header"))
 NodeSslCancelled == NodeSsl(N("07880109"), N("common libcrypto routines"), N("CRYPTO_"), N("interrupted or cancelled"))
 NodeSslDecrypt == NodeSsl(N("1C800064"), N("Provider routines"), <<>>, N("bad decrypt"))
 \* A failure whose last OpenSSL error is the one that the program sees.
-NodeSslLast(errors) == NodeFault(errors[Len(errors)].text, errors[Len(errors)], [i \in DOMAIN errors |-> errors[i].text])
+NodeSslLast(errors) == [errors |-> errors] @@ NodeFault(errors[Len(errors)].text, errors[Len(errors)], [i \in DOMAIN errors |-> errors[i].text])
 NodeFaultSaying(fault, message) == [fault EXCEPT !.message = message]
 
 \* The algorithms: a name, the text that JWK uses and the object identifier.
