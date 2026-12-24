@@ -685,6 +685,51 @@ it("draws another element when a constraint drops the successor it drew, as TLC'
   expect([status, traces]).toEqual([12, [["0", "4", "6", "6", "6", "5"]]]);
 });
 
+it.each([
+  [
+    "y' \\in [1..7 -> 1..10] /\\ PrintT(y')",
+    ["<<3, 2, 2, 8, 9, 3, 4>>", "<<5, 10, 1, 3, 6, 1, 7>>", "<<7, 2, 8, 6, 9, 8, 7>>"],
+  ],
+  [
+    "\\E q \\in [1..7 -> 1..10] : y' = q /\\ PrintT(q)",
+    ["<<3, 2, 2, 8, 9, 3, 4>>", "<<5, 10, 1, 3, 6, 1, 7>>", "<<7, 2, 8, 6, 9, 8, 7>>"],
+  ],
+  [
+    "\\E q \\in [a : 1..3000, b : 1..3000] : y' = q /\\ PrintT(q)",
+    ["[a |-> 422, b |-> 2983]", "[a |-> 2770, b |-> 2913]", "[a |-> 1874, b |-> 1332]"],
+  ],
+  [
+    "y' \\in (1..3000) \\X (1..3000) /\\ PrintT(y')",
+    ["<<422, 2983>>", "<<2770, 2913>>", "<<1874, 1332>>"],
+  ],
+  [
+    "y' \\in [{1, 2} -> {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}]",
+    ["1", "1", "2", "1", "1", "2", "1", "1", "2"],
+  ],
+  ["\\E q \\in Nat, r \\in {PrintT(1)} : y' = q", []],
+])(
+  "sizes the set in %s and draws one element at a time in -generate, as TLC does",
+  (next, expected) => {
+    for (const coverage of [undefined, 1]) {
+      const outputs: string[] = [];
+      simulate({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE y\nInit == y = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        seed: 4n,
+        traceDepth: 3,
+        traceCount: 1n,
+        aril: 0n,
+        isGenerating: true,
+        scheduler: "random",
+        coverage,
+        onPrint: (text) => outputs.push(text),
+        onSimulation: () => {},
+      });
+      expect(outputs).toEqual(expected);
+    }
+  },
+);
+
 it("counts the expressions of an action in -generate, as TLC's Tool#getNextStates charges its cost models as it draws", () => {
   const reports: string[][] = [];
   simulate({

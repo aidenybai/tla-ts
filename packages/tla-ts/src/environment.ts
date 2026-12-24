@@ -1634,6 +1634,7 @@ export const createEnvironment = (
   runtime.isTool = options.isTool ?? false;
   runtime.hasUserFile = options.hasUserFile ?? false;
   runtime.version = options.version ?? "master";
+  runtime.files = options.files;
   runtime.readLine = options.readLine;
   runtime.maxHeapObjects = options.maxHeapObjects;
   const exportChecks = options.exportChecks;

@@ -109,6 +109,13 @@ it("links the npm release without assuming a direct Node import", () => {
   expect(report?.body).not.toContain("in Node gave the same result");
 });
 
+it("keeps links in multiline bug examples outside code blocks", () => {
+  const report = NPM_BUGS.get("js-sdsl-vector-erase-by-iterator-skips-next");
+  const example = report?.body.split("## The model")[0];
+  expect(example).not.toContain("```text");
+  expect(example).toContain("[separate shift bug](https://github.com/js-sdsl/js-sdsl/issues/213)");
+});
+
 it("keeps the recorded fuzz examples replayable at their original URLs", () => {
   for (const slug of [
     "klona-holes",

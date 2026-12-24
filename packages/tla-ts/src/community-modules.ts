@@ -12,24 +12,30 @@ import {
   overrideWithJava,
 } from "./builtins";
 import { createCborOperators } from "./cbor";
+import { isChiSquareRejected } from "./chi-square";
 import {
   createSequencesOperators,
   FINITE_SETS_OPERATORS,
   FUNCTIONS_OPERATORS,
 } from "./community-sequences";
+import { createCsvOperators } from "./csv";
 import { TlaEvaluationError, TlaModuleError, TlaNullPointerError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
-import { parseJavaInt } from "./java-string";
+import { parseJavaDouble, parseJavaInt, trimJava } from "./java-string";
 import {
+  createDeserializeOperator,
   createSerializeOperator,
+  deserializeText,
   serializeNdJson,
   serializeText,
   type EvaluateReplaced,
   type FileSystem,
 } from "./json";
 import { prettyPrint } from "./pretty-print";
+import { SVG_OPERATORS } from "./svg";
 import { getTlcFingerprint } from "./tlc/fingerprint";
+import { createValueFileOperators } from "./tlc/value-stream";
 import {
   applyFunction,
   compareValues,
@@ -42,12 +48,14 @@ import {
   getElementIndexLikeTlc,
   getSequenceElements,
   getValueKey,
+  isFunctionValue,
   isOverriddenSet,
   isSetValue,
   normalizeShallowly,
   rankString,
   toFiniteFunction,
   toFiniteSet,
+  toFunctionRecord,
   toTlcRecord,
   type FunctionValue,
   type SetValue,
@@ -114,6 +122,11 @@ const createIoUtilsOperators = (
       serializeText(files, args) ??
       evaluateReplaced("Serialize", args, context),
   ),
+  createDeserializeOperator(
+    (args, context) =>
+      deserializeText(files, args) ?? evaluateReplaced("Deserialize", args, context),
+  ),
+  ...createValueFileOperators(files),
   overrideWithJava(
     defineOperator("atoi", 1, (args) => {
       const text = getValue(args, 0, "atoi");
@@ -473,6 +486,53 @@ const GRAPH_VIZ_OPERATORS: Builtin[] = [
   ),
 ];
 
+const toChiSquareFunction = (value: Value, position: string) => {
+  // Deviation from TLC: the Java method crashes with a NullPointerException instead of reporting the argument.
+  if (!isFunctionValue(value)) {
+    throw createModuleArgumentError(position, "ChiSquare", "function", value);
+  }
+  return toFunctionRecord(value);
+};
+
+const getCounts = (functionValue: FunctionValue) =>
+  functionValue.range.map((count) => {
+    if (typeof count !== "number") {
+      throw createClassCastError(
+        `tlc2.value.impl.${getJavaClassName(count)}`,
+        "tlc2.value.impl.IntValue",
+      );
+    }
+    return count;
+  });
+
+const STATISTICS_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineOperator("ChiSquare", 3, (args) => {
+      const expected = toChiSquareFunction(getValue(args, 0, "ChiSquare"), "first");
+      const observed = toChiSquareFunction(getValue(args, 1, "ChiSquare"), "second");
+      const level = getValue(args, 2, "ChiSquare");
+      if (typeof level !== "string") {
+        throw createModuleArgumentError(
+          "third",
+          "ChiSquare",
+          "StringValue representing a double in (0, .5]",
+          level,
+        );
+      }
+      const expectedCounts = getCounts(expected);
+      const observedCounts = getCounts(observed);
+      const alpha = parseJavaDouble(level);
+      if (alpha === undefined) {
+        throw new TlaEvaluationError(
+          trimJava(level) === "" ? "empty String" : `For input string: "${level}"`,
+        );
+      }
+      return !isChiSquareRejected(expectedCounts, observedCounts, alpha);
+    }),
+    `public static ${VALUE} tlc2.overrides.Statistics.chiSquare(${VALUE},${VALUE},${VALUE})`,
+  ),
+];
+
 export const getCommunityOverrides = (
   name: string,
   files: FileSystem,
@@ -481,6 +541,7 @@ export const getCommunityOverrides = (
 ) => {
   if (name === "Bitwise") return BITWISE_OPERATORS;
   if (name === "CBOR") return createCborOperators(files);
+  if (name === "CSV") return createCsvOperators(files);
   if (name === "GraphViz") return GRAPH_VIZ_OPERATORS;
   if (name === "IOUtils") {
     return createIoUtilsOperators(files, evaluateReplaced, environmentVariables);
@@ -488,6 +549,8 @@ export const getCommunityOverrides = (
   if (name === "FiniteSetsExt") return FINITE_SETS_OPERATORS;
   if (name === "Functions") return FUNCTIONS_OPERATORS;
   if (name === "SequencesExt") return createSequencesOperators(evaluateReplaced);
+  if (name === "Statistics") return STATISTICS_OPERATORS;
+  if (name === "SVG") return SVG_OPERATORS;
   if (name === "VectorClocks") return VECTOR_CLOCKS_OPERATORS;
   return name === "UndirectedGraphs" ? UNDIRECTED_GRAPHS_OPERATORS : undefined;
 };
