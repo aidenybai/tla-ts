@@ -1005,6 +1005,27 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return { name: getName(declared, "state variable"), symbol, declared };
   });
+  const shownInstances = declarations.flatMap((declared) => {
+    const declaration = declared.declaration;
+    if (
+      isLet(declared) ||
+      !isVariableDeclaration(declaration) ||
+      declaration.initializer === undefined
+    ) {
+      return [];
+    }
+    const initializer = skipCasts(declaration.initializer);
+    const symbol = isNewExpression(initializer) ? getSymbol(initializer.expression) : undefined;
+    const constructed =
+      symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0
+        ? checker.getAliasedSymbol(symbol)
+        : symbol;
+    return constructed?.valueDeclaration !== undefined &&
+      ts.isClassLike(constructed.valueDeclaration) &&
+      !constructed.valueDeclaration.getSourceFile().isDeclarationFile
+      ? [declared.name]
+      : [];
+  });
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
   const stateSymbolNames = new Set(variables.map((variable) => variable.declared.name));
   const getBound = (node: ts.Node | undefined): ts.Node | undefined =>
@@ -4847,6 +4868,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     symmetric,
     refinements,
     prevConstBindings: [...prevConstBindings],
+    shownInstances,
     unsettled,
     awaited: new Set(
       called.flatMap((definition) => (isAwaited(definition.node) ? [definition.name] : [])),

@@ -2044,6 +2044,52 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       ]);
     });
 
+    it.each(["box", "$box", "WF_box"])(
+      "shows the fields of a constant instance %s of the model's own class",
+      async (name) => {
+        const source = `class Box {\n  count = 0;\n  items: number[] = [];\n  add(item: number) {\n    this.count += item;\n    this.items.push(item);\n  }\n}\nconst ${name} = new Box();\nexport const add = () => {\n  ${name}.add(2);\n};\nexport const isSmall = () => ${name}.count < 4;\n`;
+        const directory = mkdtempSync(join(tmpdir(), "tla-ts-instance-"));
+        try {
+          const path = join(directory, "model.ts");
+          writeFileSync(
+            path,
+            `${source}export const getFields = () => ({ count: ${name}.count, items: [...${name}.items] });\n`,
+          );
+          const states = runStepsInNode(path, ["add", "add"]);
+          expect(states.map((state) => state.isSmall)).toEqual([true, true, false]);
+          expect(states.map((state) => state.getFields)).toEqual([
+            { count: 0, items: [] },
+            { count: 2, items: [2] },
+            { count: 4, items: [2, 2] },
+          ]);
+        } finally {
+          rmSync(directory, { recursive: true });
+        }
+        expect((await checkModel(source)).trace).toEqual([
+          { [name]: "[count |-> 0, items |-> <<>>]" },
+          { [name]: "[count |-> 2, items |-> <<2>>]" },
+          { [name]: "[count |-> 4, items |-> <<2, 2>>]" },
+        ]);
+      },
+    );
+
+    it("shows a model's variables beside a constant instance that it can't show", async () => {
+      const result = await checkModel(
+        "class Session {\n  id = Math.random();\n}\nconst session = new Session();\nlet count = 0;\nexport const add = () => {\n  count += 1;\n};\nexport const isSmall = () => count < 1 || session === undefined;\n",
+      );
+      expect(result.trace).toEqual([
+        { count: "0", session: '"tla-ts can\'t show this instance"' },
+        { count: "1", session: '"tla-ts can\'t show this instance"' },
+      ]);
+    });
+
+    it("shows no instance of a class that the host or a library declares", async () => {
+      const result = await checkModel(
+        "const start = new Date(0);\nlet count = 0;\nexport const add = () => {\n  count += 1;\n};\nexport const isSmall = () => count < 1 && start.getTime() === 0;\n",
+      );
+      expect(result.trace).toEqual([{ count: "0" }, { count: "1" }]);
+    });
+
     it.each([
       [
         "a value made from Math.random",
