@@ -258252,7 +258252,7 @@ const STUDIES_27: NpmStudy[] = [
     example:
       "A calendar highlights the selected weekday by comparing its two-letter label with the start of the full name. Monday looks right on screen but fails the comparison. The [format table](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/display/format.md#L32-L35) defines `dd` as the minimal weekday name. The [Macedonian locale](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/locale/mk.js#L6-L11) lists two-letter abbreviations that look like the start of each weekday name. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/mk.xml#L2202-L2209) spells Monday `понеделник`, Sunday `недела` and Saturday `сабота` in Cyrillic.",
     cause:
-      "In `weekdaysMin`, the labels for Sunday, Monday and Saturday end in Latin `e`, `o` and `a`. The patch replaces those letters with Cyrillic `е`, `о` and `а`.",
+      "In `weekdaysMin`, the labels for Sunday, Monday and Saturday end in Latin `e`, `o` and `a`. The patch replaces those letters with Cyrillic `е`, `о` and `а`. The test checks all seven labels, including the four that already used Cyrillic. If an application compares saved text with a newly formatted date, the three old labels no longer match. The [parsing guide](https://day.js.org/docs/en/parse/string-format) does not list `dd` as an input token.",
     action: "monday()",
     observation: "result",
     actual: "111",
@@ -258266,7 +258266,7 @@ const STUDIES_27: NpmStudy[] = [
     model:
       'import locale from "./module.js";\nimport dayjs from "dayjs";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monday = () => {\n  tested = true;\n  result = String(dayjs(1704067200000).locale(locale).format("dd").charCodeAt(1));\n  expected = "1086";\n};\n\nexport const tuesday = () => {\n  tested = true;\n  result = String(dayjs(1704153600000).locale(locale).format("dd").charCodeAt(1));\n  expected = "1090";\n};\n\nexport const weekdayMatchesName = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/src/locale/mk.js b/src/locale/mk.js\nindex 3e29cb9..a027558 100644\n--- a/src/locale/mk.js\n+++ b/src/locale/mk.js\n@@ -8,7 +8,7 @@ const locale = {\n   weekStart: 1,\n   weekdaysShort: 'нед_пон_вто_сре_чет_пет_саб'.split('_'),\n   monthsShort: 'јан_фев_мар_апр_мај_јун_јул_авг_сеп_окт_ное_дек'.split('_'),\n-  weekdaysMin: 'нe_пo_вт_ср_че_пе_сa'.split('_'),\n+  weekdaysMin: 'не_по_вт_ср_че_пе_са'.split('_'),\n   ordinal: n => n,\n   formats: {\n     LT: 'H:mm',\n",
+      "diff --git a/src/locale/mk.js b/src/locale/mk.js\nindex 3e29cb9..a027558 100644\n--- a/src/locale/mk.js\n+++ b/src/locale/mk.js\n@@ -8,7 +8,7 @@ const locale = {\n   weekStart: 1,\n   weekdaysShort: 'нед_пон_вто_сре_чет_пет_саб'.split('_'),\n   monthsShort: 'јан_фев_мар_апр_мај_јун_јул_авг_сеп_окт_ное_дек'.split('_'),\n-  weekdaysMin: 'нe_пo_вт_ср_че_пе_сa'.split('_'),\n+  weekdaysMin: 'не_по_вт_ср_че_пе_са'.split('_'),\n   ordinal: n => n,\n   formats: {\n     LT: 'H:mm',\ndiff --git a/test/locale.test.js b/test/locale.test.js\n--- a/test/locale.test.js\n+++ b/test/locale.test.js\n@@ -2,6 +2,7 @@\n import moment from 'moment'\n import dayjs from '../src'\n import es from '../src/locale/es'\n+import mk from '../src/locale/mk'\n \n beforeEach(() => {\n   MockDate.set(new Date())\n@@ -145,3 +146,11 @@\n   dayjs.locale(NOT_SUPPORTED_LOCALE_STRING)\n   expect(dayjs().locale()).toBe('es')\n })\n+\n+it('uses Cyrillic letters for all Macedonian two-letter weekday labels', () => {\n+  const sunday = dayjs('2024-01-07').locale(mk)\n+  const labels = ['не', 'по', 'вт', 'ср', 'че', 'пе', 'са']\n+  labels.forEach((label, index) => {\n+    expect(sunday.add(index, 'day').format('dd')).toBe(label)\n+  })\n+})\n",
   },
   {
     name: "dayjs",
@@ -258283,7 +258283,7 @@ const STUDIES_27: NpmStudy[] = [
     example:
       "An anniversary timeline shows how long ago each event occurred. The [Day.js relative time contract](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/customization/relative-time.md#L32-L55) lets a locale choose a plural label by count. [Unicode CLDR's Maltese year patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/mt.xml#L1563-L1576) give `sena ilu` for one year, `sentejn ilu` for two and `5 snin ilu` for five under the [Maltese plural rules](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/plurals.xml#L209-L215).",
     cause:
-      "The year template ends in `sni`. Adding the missing `n` gives `5 snin ilu`. The [locale type](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/locale/types.d.ts#L18-L32) lets callers read `yy` as a string. The patch keeps that string and its `%d` placeholder.\n\nThe same template also changes other counts and future dates. A single template still gives the wrong form for two years (`sentejn ilu`) and eleven years (`11-il sena ilu`).",
+      "The year template ends in `sni`. Adding the missing `n` gives `5 snin ilu`. The [locale type](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/locale/types.d.ts#L18-L32) lets callers read `yy` as a string. The patch keeps that string and its `%d` placeholder.\n\nThe same template also changes other counts and future dates. A single template still gives the wrong form for two years (`sentejn ilu`) and eleven years (`11-il sena ilu`). The test covers one year ago, five years with and without the past marker, and the template placeholder.",
     action: "fiveYearsAgo()",
     observation: "result",
     actual: "5 sni ilu",
@@ -258325,19 +258325,8 @@ export const readTemplate = () => {
 
 export const yearLabelMatchesCount = () => !tested || result === expected;
 `,
-    patch: `diff --git a/src/locale/mt.js b/src/locale/mt.js
---- a/src/locale/mt.js
-+++ b/src/locale/mt.js
-@@ -31,7 +31,7 @@
-     M: 'xahar',
-     MM: '%d xhur',
-     y: 'sena',
--    yy: '%d sni'
-+    yy: '%d snin'
-   }
- }
-\x20
-`,
+    patch:
+      "diff --git a/src/locale/mt.js b/src/locale/mt.js\n--- a/src/locale/mt.js\n+++ b/src/locale/mt.js\n@@ -31,7 +31,7 @@\n     M: 'xahar',\n     MM: '%d xhur',\n     y: 'sena',\n-    yy: '%d sni'\n+    yy: '%d snin'\n   }\n }\n \ndiff --git a/test/plugin/relativeTime.test.js b/test/plugin/relativeTime.test.js\n--- a/test/plugin/relativeTime.test.js\n+++ b/test/plugin/relativeTime.test.js\n@@ -6,6 +6,7 @@\n import updateLocale from '../../src/plugin/updateLocale'\n import utc from '../../src/plugin/utc'\n import '../../src/locale/ru'\n+import mt from '../../src/locale/mt'\n \n dayjs.extend(relativeTime)\n \n@@ -15,6 +16,15 @@\n \n afterEach(() => {\n   MockDate.reset()\n+})\n+\n+it('spells five years in Maltese and keeps the year template readable', () => {\n+  const base = dayjs('2024-01-01')\n+  const earlier = base.subtract(5, 'year').locale(mt)\n+  expect(earlier.from(base)).toBe('5 snin ilu')\n+  expect(earlier.from(base, true)).toBe('5 snin')\n+  expect(base.subtract(1, 'year').locale(mt).from(base)).toBe('sena ilu')\n+  expect(mt.relativeTime.yy).toContain('%d')\n })\n \n it('Time from X', () => {\n",
   },
   {
     name: "dayjs",
@@ -258384,9 +258373,9 @@ export const yearLabelMatchesCount = () => !tested || result === expected;
     summary:
       'With RelativeTime, `dayjs("1924-01-01").locale("sl").from("2025-01-01")` returned `pred 101 leti` instead of `pred 101 letom`.',
     example:
-      "A museum timeline shows how long ago a photograph was taken. The [Slovenian tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/sl.test.js#L52-L59) distinguish the forms for one, two, three and five years. [Unicode lists 101 in the same class as 1](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#sl), and its [relative year table](https://www.unicode.org/cldr/charts/49/summary/sl.html#54df72724602207e) gives `pred` with `letom` for that class. [Pull request 2396](https://github.com/iamkun/dayjs/pull/2396) covered other number endings.",
+      "A museum timeline shows how long ago a photograph was taken. The [Slovenian tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/sl.test.js#L52-L59) distinguish the forms for one, two, three and five years. [Unicode lists 101 in the same class as 1](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#sl), and its [relative year table](https://www.unicode.org/cldr/charts/49/summary/sl.html#1d9e8a660d095e54) gives `pred` with `letom` for that class. [Pull request 2396](https://github.com/iamkun/dayjs/pull/2396) covered other number endings.",
     cause:
-      "For year counts ending in `02`, `03` or `04`, Day.js chose a special form. It used the general plural for counts ending in `01`. The patch uses `letom` after `pred` and `leto` in future and standalone labels for counts ending in `01`.",
+      "For year counts ending in `02`, `03` or `04`, Day.js chose a special form. It used the general plural for counts ending in `01`. The patch uses `letom` after `pred` and `leto` in future and standalone labels for counts ending in `01`. The test checks 101 years in both directions, then compares 102, 111 and 201 years ago. It also checks each duration without a time marker.",
     action: "centuryAndOne()",
     observation: "result",
     actual: "pred 101 leti",
@@ -258400,7 +258389,7 @@ export const yearLabelMatchesCount = () => !tested || result === expected;
     model:
       'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nlet result = "";\nlet expected = "";\n\nexport const centuryAndOne = () => {\n  result = dayjs("1924-01-01").locale(locale).from("2025-01-01");\n  expected = "pred 101 letom";\n};\n\nexport const centuryAndTwo = () => {\n  result = dayjs("1923-01-01").locale(locale).from("2025-01-01");\n  expected = "pred 102 letoma";\n};\n\nexport const correctYearForm = () => result === expected;\n',
     patch:
-      "diff --git a/src/locale/sl.js b/src/locale/sl.js\nindex 1e0e4f8..c0153d8 100644\n--- a/src/locale/sl.js\n+++ b/src/locale/sl.js\n@@ -55,6 +55,9 @@ function translate(number, withoutSuffix, key, isFuture) {\n     case 'y': // a year / in a year / a year ago\n       return (withoutSuffix || isFuture) ? 'eno leto' : 'enim letom'\n     case 'yy': // 9 years / in 9 years / 9 years ago\n+      if (number % 100 === 1) {\n+        return result + ((withoutSuffix || isFuture) ? 'leto' : 'letom')\n+      }\n       if (dual(number)) { // 2 minutes / in 2 minutes\n         return result + ((withoutSuffix || isFuture) ? 'leti' : 'letoma')\n       }\n",
+      "diff --git a/src/locale/sl.js b/src/locale/sl.js\nindex 1e0e4f8..c0153d8 100644\n--- a/src/locale/sl.js\n+++ b/src/locale/sl.js\n@@ -55,6 +55,9 @@ function translate(number, withoutSuffix, key, isFuture) {\n     case 'y': // a year / in a year / a year ago\n       return (withoutSuffix || isFuture) ? 'eno leto' : 'enim letom'\n     case 'yy': // 9 years / in 9 years / 9 years ago\n+      if (number % 100 === 1) {\n+        return result + ((withoutSuffix || isFuture) ? 'leto' : 'letom')\n+      }\n       if (dual(number)) { // 2 minutes / in 2 minutes\n         return result + ((withoutSuffix || isFuture) ? 'leti' : 'letoma')\n       }\ndiff --git a/test/locale/sl.test.js b/test/locale/sl.test.js\n--- a/test/locale/sl.test.js\n+++ b/test/locale/sl.test.js\n@@ -56,7 +56,12 @@\n     [3, 'y', 'čez 3 leta', '3 leta'],\n     [-3, 'y', 'pred 3 leti', '3 leta'],\n     [5, 'y', 'čez 5 let', '5 let'],\n-    [-5, 'y', 'pred 5 leti', '5 let']\n+    [-5, 'y', 'pred 5 leti', '5 let'],\n+    [101, 'y', 'čez 101 leto', '101 leto'],\n+    [-101, 'y', 'pred 101 letom', '101 leto'],\n+    [-102, 'y', 'pred 102 letoma', '102 leti'],\n+    [-111, 'y', 'pred 111 leti', '111 let'],\n+    [-201, 'y', 'pred 201 letom', '201 leto']\n     // these are rounded\n     // if user decides to change rounding then it would be good to test them also\n     // [102, 's', 'čez 102 sekundi', '102 sekundi'],\n",
   },
   {
     name: "dayjs",
