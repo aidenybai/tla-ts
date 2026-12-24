@@ -31,6 +31,7 @@ import {
   ANY_TERM,
   frameModel,
   getDomainKey,
+  hasWriterOfModuleVariable,
   type ExportCounts,
   type JsTlaScript,
   SKIPPED_EXPORT,
@@ -60,6 +61,7 @@ import {
   getMethodCode,
 } from "./instances";
 import { getHostSystem, type ProgramSystem } from "../system";
+import { getModuleId, getModuleKeys } from "./module-order";
 import { getUnitsOf, isTlaString } from "./units";
 import { getDocumentedErrors } from "./tags";
 
@@ -84,6 +86,27 @@ interface JsTlaModel extends JsTlaSpec {
   callLimit: number | undefined;
   limitedClasses: LimitedClasses | undefined;
 }
+
+const getRelativePath = (directory: string, path: string) => {
+  const directories = directory.split("/").slice(0, -1);
+  const names = path.split("/");
+  const parted = directories.findIndex((name, index) => name !== names[index]);
+  const shared = parted === -1 ? directories.length : parted;
+  return [...directories.slice(shared).map(() => ".."), ...names.slice(shared)].join("/");
+};
+
+export const getModuleLabels = (paths: readonly string[], directory: string) => {
+  const relatives = paths.map((path) => getRelativePath(directory, path));
+  const [baseNames, extensionless] = [
+    relatives.map((path) => path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "")),
+    relatives.map((path) => path.replace(/\.[^./]+$/, "")),
+  ].map((labels) => {
+    const counts = new Map<string, number>();
+    for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+    return labels.map((label) => (counts.get(label) === 1 ? label : undefined));
+  });
+  return relatives.map((path, index) => baseNames[index] ?? extensionless[index] ?? path);
+};
 
 const ENDLESS_STEPS = 20;
 
@@ -3072,8 +3095,9 @@ const planModel = (
     lowered: getConverter(choice.domain).lowered,
     set: printExpression(rewriteGuards(choice.domain)),
   }));
-  const settle =
-    "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
+  const settle = isDriven
+    ? `ModelRethrow(s) == LET g == GetValue(s, Val(ResolveBinding(s, ModelContext(s), ${getUnitsOf(DRIVER.rethrow)}, TRUE))) IN IF IsAbrupt(g) THEN g ELSE Call(g.s, Val(g), Undefined, <<>>) ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE LET e == ModelRethrow(t.s) IN IF IsAbrupt(e) THEN e ELSE [e EXCEPT !.c = r.c]`
+    : "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
   const isChoiceLowered = !useTlcSymmetry && choose.every((choice) => choice.lowered !== undefined);
   const loweredInitialSteps = [
     `InitialModel(a) ==\n  LET s0 == ModelBase${choose
@@ -3275,6 +3299,18 @@ const planModel = (
         ]
       : []),
   ];
+  const directory = fileName.slice(0, fileName.lastIndexOf("/") + 1);
+  const shownIds = getModuleKeys(today.moduleVariables, system).map(getModuleId);
+  const moduleFields = getModuleLabels(
+    today.moduleVariables.map((entry) => entry.path),
+    directory,
+  ).flatMap((label, index) => {
+    const id = shownIds[index];
+    return today.moduleVariables[index].names.map(
+      (name) =>
+        ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)}, Shown)`,
+    );
+  });
   const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
@@ -3283,7 +3319,7 @@ const planModel = (
         fields.length === 0
           ? "[heap |-> s.objs.size]"
           : isSpelled
-            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]`
+            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]${moduleFields.join("")}`
             : fields
                 .map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)
                 .join(" @@ ")
@@ -3400,12 +3436,13 @@ const planModel = (
           ? "<<>>"
           : `[n \\in {${addedNames.map(getBinding).join(", ")}} |-> CASE ${addedNames.map((name) => `n = ${getBinding(name)} -> ${JSON.stringify(getShownName(name))}`).join(" [] ")}]`
       }`,
-      settle,
+      ...(isDriven ? [] : [settle]),
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`
         : isCommonJs
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(${commonJsScope})`
           : "ModelContext(s) == ScriptContext(s)",
+      ...(isDriven ? [settle] : []),
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
     ];
@@ -3512,6 +3549,21 @@ const planModel = (
       : []),
   ];
   const finish = (compiled: JsTlaSpec): JsTlaModel => {
+    const shown = new Set(shownIds);
+    const unshown = compiled.serviceFiles.flatMap((serviceFile) =>
+      serviceFile.path.startsWith("/") &&
+      serviceFile.path !== fileName &&
+      (serviceFile.kind === "commonjs" ||
+        (serviceFile.kind === "module" &&
+          !shown.has(getModuleId(getModuleKeys([serviceFile], system)[0])))) &&
+      hasWriterOfModuleVariable(serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile)
+        ? [
+            serviceFile.path.includes("/node_modules/")
+              ? serviceFile.path.slice(serviceFile.path.lastIndexOf("/node_modules/") + 1)
+              : getRelativePath(directory, serviceFile.path),
+          ]
+        : [],
+    );
     const configLines = [
       ...getModelConstants(compiled.config),
       config.specification === undefined
@@ -3568,7 +3620,13 @@ const planModel = (
       isScript: false,
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
-      notes,
+      notes:
+        unshown.length === 0
+          ? notes
+          : [
+              ...notes,
+              `tla-ts doesn't show the variables of these modules in a trace: ${unshown.join(", ")}`,
+            ],
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
       exportTables,
