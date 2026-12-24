@@ -1369,11 +1369,63 @@ const DEFINITIONS = [
       createTask == CreateBuiltinFunction(run.s, <<"Module", "createTask">>, 0, N("createTask"), Val(run))
       made == CreateDataProperty(createTask.s, Val(o), SV("createTask"), Val(createTask))
   IN Ok(ConsoleMethods(made.s, Val(o), <<N("log"), N("info"), N("debug"), N("warn"), N("error"), N("timeStamp"),
-                                         N("group"), N("groupCollapsed"), N("groupEnd")>>), Val(o))`,
+                                         N("group"), N("groupCollapsed"), N("groupEnd"), N("dir"), N("dirxml"), N("trace"),
+                                         N("table"), N("assert"), N("count"), N("countReset"), N("time"), N("timeEnd"),
+                                         N("timeLog"), N("clear")>>), Val(o))`,
   `ConsoleMethods(s, o, names) ==
   IF names = <<>> THEN s ELSE
-  LET f == CreateBuiltinFunction(s, <<"Module", "consoleWrite">>, 0, Head(names), Empty) IN
+  LET f == CreateBuiltinFunction(s, <<"Module", "consoleWrite">>, 0, Head(names), Head(names)) IN
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
+  // Node's util.inspect reads toStringTag of any object, and calls a method under a symbol it knows.
+  `IsQuietProperty(s, o, k) ==
+  ~HasProp(o, k) \\/ LET d == o.props[PropBucket(k)][k] IN
+  \\A f \\in {d.get, IF k = SymIterator THEN d.value ELSE Absent} : f \\in {Absent, Undefined} \\/ (IsObject(f) /\\ O(s, f).class = "builtin")`,
+  `IsQuietChain(s, v, ks) ==
+  v = Null \\/ LET o == O(s, v) IN
+  /\\ o.class # "proxy"
+  /\\ \\A i \\in DOMAIN o.keys : ~IsSymbol(o.keys[i]) \\/ \\E n \\in DOMAIN WellKnownSymbols : o.keys[i] = Sym(n)
+  /\\ \\A k \\in ks : IsQuietProperty(s, o, k)
+  /\\ LET made == IF HasProp(o, SV("constructor")) THEN OwnDataValue(o, SV("constructor")) ELSE Absent
+     IN made = Absent \\/ ~IsObject(made) \\/ made = v \\/ IsQuietFunction(s, made)
+  /\\ IsQuietChain(s, o.proto, ks)`,
+  `IsQuietFunction(s, f) ==
+  f = Null \\/ (O(s, f).class # "proxy" /\\ IsQuietProperty(s, O(s, f), SV("name")) /\\ IsQuietFunction(s, O(s, f).proto))`,
+  `IsQuietText(s, v, k) ==
+  LET o == O(s, v) IN
+  IF ~HasProp(o, k) THEN o.proto = Null \\/ IsQuietText(s, o.proto, k)
+  ELSE LET value == OwnDataValue(o, k) IN value = Absent \\/ IsString(value)`,
+  `IsQuiet(s, v, depth) ==
+  ~IsObject(v) \\/ LET o == O(s, v) IN
+  /\\ o.class \\in {"array", "map", "set", "date", "error", "function", "builtin", "bound"} \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots)
+  /\\ IsQuietChain(s, v, {SymToStringTag} \\cup
+                      CASE o.class \\in {"function", "builtin", "bound"} -> {SV("name")}
+                        [] o.class \\in {"map", "set"} -> {SV("size"), SymIterator}
+                        [] o.class = "error" -> {SV("name"), SV("message"), SV("stack"), SV("cause"), SV("errors")}
+                        [] OTHER -> {})
+  /\\ o.class # "error" \\/ (/\\ \\A k \\in {SV("name"), SV("message"), SV("stack")} : IsQuietText(s, v, k)
+                           /\\ ~HasProp(O(s, Intrinsic(s, "Error")), SV("prepareStackTrace")))
+  /\\ depth = 0 \\/
+     (/\\ \\A b \\in DOMAIN o.props : \\A k \\in DOMAIN o.props[b] :
+           LET d == o.props[b][k]
+           IN d.value = Absent \\/ (d.enumerable # True /\\ (o.class # "error" \\/ k \\notin {SV("cause"), SV("errors")})) \\/ IsQuiet(s, d.value, depth - 1)
+      /\\ o.class # "map" \\/ \\A i \\in DOMAIN o.slots.mapData : LET e == o.slots.mapData[i] IN
+           e = Empty \\/ (IsQuiet(s, e.key, depth - 1) /\\ IsQuiet(s, e.value, depth - 1))
+      /\\ o.class # "set" \\/ \\A i \\in DOMAIN o.slots.setData : o.slots.setData[i] = Empty \\/ IsQuiet(s, o.slots.setData[i], depth - 1))`,
+  `IsQuietList(s, values) ==
+  /\\ \\A i \\in DOMAIN values : IsQuiet(s, values[i], 3)
+  /\\ values = <<>> \\/ ~IsString(Head(values)) \\/ 37 \\notin Range(Head(values).value) \\/ \\A i \\in DOMAIN values : ~IsObject(values[i])`,
+  `HasNoGetter(s, v, depth) ==
+  ~IsObject(v) \\/ (/\\ \\A b \\in DOMAIN O(s, v).props : \\A k \\in DOMAIN O(s, v).props[b] :
+                       LET d == O(s, v).props[b][k] IN d.enumerable # True \\/ (d.value # Absent /\\ (depth = 0 \\/ HasNoGetter(s, d.value, depth - 1)))
+                  /\\ O(s, v).class \\notin {"map", "set"})`,
+  `IsQuietWrite(s, name, args) ==
+  CASE name = N("assert") -> ToBooleanValue(Arg(args, 1)) \\/ IsQuietList(s, Rest(args, 2))
+    [] name \\in {N("count"), N("countReset"), N("time"), N("timeEnd")} -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1))
+    [] name = N("timeLog") -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1)) /\\ IsQuietList(s, Rest(args, 2))
+    [] name = N("table") -> IsQuiet(s, Arg(args, 1), 3) /\\ HasNoGetter(s, Arg(args, 1), 1) /\\ Arg(args, 2) = Undefined
+    [] name = N("dir") -> IsQuiet(s, Arg(args, 1), 3) /\\ ~IsObject(Arg(args, 2))
+    [] name = N("trace") -> IsQuietList(s, args) /\\ ~HasProp(O(s, Intrinsic(s, "Error")), SV("prepareStackTrace"))
+    [] OTHER -> IsQuietList(s, args)`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
   ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
@@ -2477,9 +2529,8 @@ const HOST_PATCHES = [
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
          THEN HostStop(N("performance.now")) ELSE ClockRead(s, "perf")
     [] m = "consoleGet" ->
-         IF Arg(args, 2) \\notin {SV("log"), SV("info"), SV("debug"), SV("warn"), SV("error"), SV("timeStamp"),
-                                  SV("group"), SV("groupCollapsed"), SV("groupEnd"), SV("createTask")}
-         THEN Assert(FALSE, "tla-ts can't use the host's console other than to write primitives and createTask")
+         IF OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)) = Absent
+         THEN Assert(FALSE, "tla-ts can't use the host's console other than to write and createTask")
          ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "headers" ->
          LET proto == GetPrototypeFromConstructor(s, nt, "ObjectPrototype")
@@ -2920,8 +2971,8 @@ const HOST_PATCHES = [
             ELSE InContextFrame(list.s, HiddenGet(list.s, O(list.s, resource).slots.target, SV("contextFrame")),
                                 Arg(Val(list), 1), Arg(Val(list), 2), Rest(Val(list), 3))
     [] m = "consoleWrite" ->
-         IF \\E i \\in DOMAIN args : IsObject(args[i])
-         THEN Assert(FALSE, "tla-ts can't write an object to the host's console, which formats it")
+         IF ~IsQuietWrite(s, data, args)
+         THEN Assert(FALSE, "tla-ts can't write a value to the host's console where Node runs the program's code to format it")
          ELSE Ok(s, Undefined)
     [] m = "createTask" ->
          IF ~IsString(Arg(args, 1)) \\/ Arg(args, 1).value = <<>> THEN Assert(FALSE, "tla-ts can't make a task of the host's console without a name")
