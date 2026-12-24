@@ -1,6 +1,5 @@
 import {
   applyBuiltin,
-  createContextMap,
   placeAt,
   mapChildren,
   mapHyp,
@@ -93,7 +92,34 @@ const sortRecordFields = (expression: Expr): Expr =>
     : mapChildren(expression, sortRecordFields);
 
 // Fused single-pass simplifyRecordEqualities + sortRecordFields (exact same semantics).
-const simplifyAndSort = (expression: Expr, inRecord: boolean): Expr => {
+const simplifyAndSortList = (items: Expr[]): Expr[] => {
+  let out: Expr[] | undefined;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const mapped = simplifyAndSortRecords(item);
+    if (mapped !== item) {
+      if (out === undefined) out = items.slice();
+      out[i] = mapped;
+    }
+  }
+  return out ?? items;
+};
+
+const simplifyAndSortBounds = (bounds: Extract<Expr, { kind: "Quant" }>["bounds"]) => {
+  let out: typeof bounds | undefined;
+  for (let i = 0; i < bounds.length; i++) {
+    const b = bounds[i];
+    if (b.domain.kind !== "Domain") continue;
+    const mapped = simplifyAndSortRecords(b.domain.expression);
+    if (mapped !== b.domain.expression) {
+      if (out === undefined) out = bounds.slice();
+      out[i] = { ...b, domain: { kind: "Domain", expression: mapped } };
+    }
+  }
+  return out ?? bounds;
+};
+
+const simplifyAndSortRecords = (expression: Expr): Expr => {
   switch (expression.kind) {
     case "Ix":
     case "Internal":
@@ -102,9 +128,95 @@ const simplifyAndSort = (expression: Expr, inRecord: boolean): Expr => {
     case "Num":
     case "At":
       return expression;
+    case "Apply": {
+      const op = expression.operator;
+      if (op.kind === "Internal") {
+        if (
+          op.builtin === "Eq" &&
+          expression.args.length === 2 &&
+          expression.args[0].kind === "Record" &&
+          expression.args[1].kind === "Record"
+        ) {
+          return sortRecordFields(simplifyRecordEqualities(expression));
+        }
+        const args = simplifyAndSortList(expression.args);
+        return args === expression.args ? expression : { ...expression, args };
+      }
+      const mappedOp = simplifyAndSortRecords(op);
+      const args = simplifyAndSortList(expression.args);
+      return mappedOp === op && args === expression.args
+        ? expression
+        : { ...expression, operator: mappedOp, args };
+    }
+    case "FcnApp": {
+      const fn = simplifyAndSortRecords(expression.function);
+      const args = simplifyAndSortList(expression.args);
+      return fn === expression.function && args === expression.args
+        ? expression
+        : { ...expression, function: fn, args };
+    }
+    case "List": {
+      const items = simplifyAndSortList(expression.items);
+      return items === expression.items ? expression : { ...expression, items };
+    }
+    case "SetEnum":
+    case "Tuple": {
+      const elements = simplifyAndSortList(expression.elements);
+      return elements === expression.elements ? expression : { ...expression, elements };
+    }
+    case "Dot":
+    case "Parens":
+    case "With": {
+      const inner = simplifyAndSortRecords(expression.expression);
+      return inner === expression.expression ? expression : { ...expression, expression: inner };
+    }
+    case "Arrow": {
+      const domain = simplifyAndSortRecords(expression.domain);
+      const range = simplifyAndSortRecords(expression.range);
+      return domain === expression.domain && range === expression.range
+        ? expression
+        : { ...expression, domain, range };
+    }
+    case "If": {
+      const condition = simplifyAndSortRecords(expression.condition);
+      const consequent = simplifyAndSortRecords(expression.consequent);
+      const alternative = simplifyAndSortRecords(expression.alternative);
+      return condition === expression.condition &&
+        consequent === expression.consequent &&
+        alternative === expression.alternative
+        ? expression
+        : { ...expression, condition, consequent, alternative };
+    }
+    case "Quant":
+    case "Fcn": {
+      const bounds = simplifyAndSortBounds(expression.bounds);
+      const body = simplifyAndSortRecords(expression.body);
+      return bounds === expression.bounds && body === expression.body
+        ? expression
+        : { ...expression, bounds, body };
+    }
+    case "SetSt": {
+      const domain = simplifyAndSortRecords(expression.domain);
+      const body = simplifyAndSortRecords(expression.body);
+      return domain === expression.domain && body === expression.body
+        ? expression
+        : { ...expression, domain, body };
+    }
+    case "SetOf": {
+      const bounds = simplifyAndSortBounds(expression.bounds);
+      const element = simplifyAndSortRecords(expression.element);
+      return bounds === expression.bounds && element === expression.element
+        ? expression
+        : { ...expression, bounds, element };
+    }
+    case "Lambda":
+    case "Tquant": {
+      const body = simplifyAndSortRecords(expression.body);
+      return body === expression.body ? expression : { ...expression, body };
+    }
     case "Record": {
       const inner = mapChildren(expression, simplifyRecordEqualities);
-      if (inRecord || inner.kind !== "Record" || isFieldsSorted(inner.fields)) return inner;
+      if (inner.kind !== "Record" || isFieldsSorted(inner.fields)) return inner;
       return {
         ...inner,
         fields: inner.fields.toSorted((left, right) => compareNames(left.name, right.name)),
@@ -112,36 +224,16 @@ const simplifyAndSort = (expression: Expr, inRecord: boolean): Expr => {
     }
     case "Rect": {
       const inner = mapChildren(expression, simplifyRecordEqualities);
-      if (inRecord || inner.kind !== "Rect" || isFieldsSorted(inner.fields)) return inner;
+      if (inner.kind !== "Rect" || isFieldsSorted(inner.fields)) return inner;
       return {
         ...inner,
         fields: inner.fields.toSorted((left, right) => compareNames(left.name, right.name)),
       };
     }
-    case "Apply": {
-      const op = expression.operator;
-      if (
-        op.kind === "Internal" &&
-        op.builtin === "Eq" &&
-        expression.args.length === 2 &&
-        expression.args[0].kind === "Record" &&
-        expression.args[1].kind === "Record"
-      ) {
-        const simplified = simplifyRecordEqualities(expression);
-        return inRecord ? simplified : sortRecordFields(simplified);
-      }
-      return inRecord
-        ? mapChildren(expression, simplifyRecordEqualities)
-        : mapChildren(expression, simplifyAndSortRecords);
-    }
     default:
-      return inRecord
-        ? mapChildren(expression, simplifyRecordEqualities)
-        : mapChildren(expression, simplifyAndSortRecords);
+      return mapChildren(expression, simplifyAndSortRecords);
   }
 };
-
-const simplifyAndSortRecords = (expression: Expr): Expr => simplifyAndSort(expression, false);
 
 const collectSymbols = (entries: Entry[], encoder: Encoder) => {
   const state: CollectState = {
@@ -149,7 +241,9 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
     recordFields: encoder.recordFields,
     setTypes: encoder.setTypes,
     strings: [],
+    stringSymbols: [],
     integers: [],
+    integerSymbols: [],
     isFunConstr: false,
     isFunSet: false,
     isExcept: false,
@@ -159,22 +253,29 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
   };
   const symbols = new Map<string, SymbolSpec>();
   const axioms = new Map<string, Axiom>();
+  const work: string[] = [];
   const add = (name: string) => {
     if (symbols.has(name)) return;
-    const work = new Set([name]);
-    while (work.size > 0) {
-      let next: string | undefined;
-      for (const candidate of work) {
-        if (next === undefined || compareNames(candidate, next) < 0) next = candidate;
+    work.length = 0;
+    work.push(name);
+    while (work.length > 0) {
+      let minIdx = 0;
+      let next = work[0];
+      for (let i = 1; i < work.length; i++) {
+        const candidate = work[i];
+        if (candidate < next) {
+          next = candidate;
+          minIdx = i;
+        }
       }
-      if (next === undefined) break;
-      work.delete(next);
+      const last = work.pop()!;
+      if (minIdx < work.length) work[minIdx] = last;
       if (symbols.has(next)) continue;
       const spec = getSymbolSpec(next, state);
       symbols.set(next, spec);
       for (let index = 0; index < spec.deps.length; index++) {
         const dep = spec.deps[index];
-        if (!symbols.has(dep)) work.add(dep);
+        if (!symbols.has(dep)) work.push(dep);
       }
       for (let index = 0; index < spec.axioms.length; index++) {
         const entry = spec.axioms[index];
@@ -284,13 +385,30 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
   };
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
-    if (typeof entry === "string") visit(entry);
-    else if ("omitted" in entry) visit(entry.omitted);
+    if (typeof entry === "string") {
+      if (
+        entry.charCodeAt(1) === 100 &&
+        entry.charCodeAt(18) !== 84 &&
+        entry.startsWith("(declare-fun ")
+      ) {
+        continue;
+      }
+      visit(entry);
+    } else if ("omitted" in entry) {
+      visit(entry.omitted);
+    }
   }
   return { symbols, axioms };
 };
 
 const HYPOTHESIS: Mode = { isOmitted: false, polarity: "Negative", at: undefined, depth: 0 };
+const HYPOTHESIS_OMITTED: Mode = { isOmitted: true, polarity: "Negative", at: undefined, depth: 0 };
+const GOAL_MODE: Mode = { isOmitted: false, polarity: "Positive", at: undefined, depth: 0 };
+
+const UNSUPPORTED_EXPANDED: Binding = { kind: "unsupported", reason: "an expanded definition" };
+const UNSUPPORTED_INSTANCE: Binding = { kind: "unsupported", reason: "an instance" };
+const UNSUPPORTED_DEFN: Binding = { kind: "unsupported", reason: "a definition" };
+const UNSUPPORTED_FACT: Binding = { kind: "unsupported", reason: "a reference to a fact" };
 
 const isExpanded = (hyp: Extract<Hyp, { kind: "Defn" }>) =>
   hyp.definition.kind === "Bpragma" ||
@@ -305,40 +423,42 @@ interface EncodedContext {
   entries: Entry[];
 }
 
-const prepareSmtHyp = (hyp: Hyp): Hyp => {
-  if (hyp.kind === "Fact") {
-    if (hyp.visibility === "Hidden") return hyp;
-    const expression = simplifyAndSortRecords(hyp.expression);
-    return expression === hyp.expression ? hyp : { ...hyp, expression };
+const prepareSmtHyps = (hyps: Hyp[], isAll: boolean): Hyp[] => {
+  let out: Hyp[] | undefined;
+  for (let i = 0; i < hyps.length; i++) {
+    const hyp = hyps[i];
+    let mapped: Hyp;
+    if (isAll) {
+      mapped = mapHyp(hyp, simplifyAndSortRecords, "all");
+    } else if (hyp.kind === "Fact") {
+      if (hyp.visibility === "Hidden") continue;
+      const expression = simplifyAndSortRecords(hyp.expression);
+      mapped = expression === hyp.expression ? hyp : { ...hyp, expression };
+    } else if (hyp.kind === "Fresh") {
+      if (!hyp.domain || hyp.domainVisibility === "Hidden") continue;
+      const domain = simplifyAndSortRecords(hyp.domain);
+      mapped = domain === hyp.domain ? hyp : { ...hyp, domain };
+    } else {
+      continue;
+    }
+    if (mapped !== hyp) {
+      if (out === undefined) out = hyps.slice();
+      out[i] = mapped;
+    }
   }
-  if (hyp.kind === "Fresh") {
-    if (!hyp.domain || hyp.domainVisibility === "Hidden") return hyp;
-    const domain = simplifyAndSortRecords(hyp.domain);
-    return domain === hyp.domain ? hyp : { ...hyp, domain };
-  }
-  return hyp;
+  return out ?? hyps;
 };
-
-const prepareSmtContext = createContextMap(undefined, (_state, hyp) => [
-  undefined,
-  prepareSmtHyp(hyp),
-]);
-
-const prepareSmtContextAll = createContextMap(undefined, (_state, hyp) => [
-  undefined,
-  mapHyp(hyp, simplifyAndSortRecords, "all"),
-]);
 
 const EMPTY_REST_SEQUENT: Sequent = { context: [], active: { kind: "Internal", builtin: "TRUE" } };
 
-const encodeContext = (sequent: Sequent, encoder: Encoder): EncodedContext => {
+const encodeContext = (sequent: Sequent, encoder: Encoder, isCompact: boolean): EncodedContext => {
   const context = sequent.context;
   const isTyped = encoder.encoding.isTyped;
   const base: Binding[] = [];
-  let env: Env = createBaseEnv(base);
+  const env: Env = createBaseEnv(base);
   const pushBase = (binding: Binding) => {
     base.push(binding);
-    env = createBaseEnv(base);
+    env.baseLen = base.length;
   };
   const entries: Entry[] = [];
   const pushEntries = (items: Entry[]) => {
@@ -401,11 +521,11 @@ const encodeContext = (sequent: Sequent, encoder: Encoder): EncodedContext => {
       case "Defn": {
         const definition = hyp.definition;
         if (isExpanded(hyp)) {
-          pushBase({ kind: "unsupported", reason: "an expanded definition" });
+          pushBase(UNSUPPORTED_EXPANDED);
           break;
         }
         if (definition.kind === "Instance") {
-          pushBase({ kind: "unsupported", reason: "an instance" });
+          pushBase(UNSUPPORTED_INSTANCE);
           entries.push(`; omitted declaration of '${definition.name}' (missing type)`);
           break;
         }
@@ -416,7 +536,7 @@ const encodeContext = (sequent: Sequent, encoder: Encoder): EncodedContext => {
           break;
         }
         if (definition.kind !== "Operator") {
-          pushBase({ kind: "unsupported", reason: "a definition" });
+          pushBase(UNSUPPORTED_DEFN);
           break;
         }
         const body = definition.body;
@@ -454,24 +574,23 @@ const encodeContext = (sequent: Sequent, encoder: Encoder): EncodedContext => {
         break;
       }
       case "Fact": {
-        const binding: Binding = { kind: "unsupported", reason: "a reference to a fact" };
-        const currentEnv = env;
-        pushBase(binding);
         if (hyp.visibility === "Hidden") {
-          entries.push("; hidden fact");
+          pushBase(UNSUPPORTED_FACT);
+          if (!isCompact) entries.push("; hidden fact");
           break;
         }
         const isOmitted = isSecondOrder(hyp.expression);
         const factEntries = getEntries(
           encoder,
-          `(assert ${encodeBool(encoder, hyp.expression, currentEnv, { ...HYPOTHESIS, isOmitted })})`,
+          `(assert ${encodeBool(encoder, hyp.expression, env, isOmitted ? HYPOTHESIS_OMITTED : HYPOTHESIS)})`,
         );
+        pushBase(UNSUPPORTED_FACT);
         if (isOmitted) {
           for (let i = 0; i < factEntries.length; i++) {
             const entry = factEntries[i];
             entries.push(typeof entry === "string" ? { omitted: entry } : entry);
           }
-          entries.push("; omitted fact (second-order)");
+          if (!isCompact) entries.push("; omitted fact (second-order)");
         } else {
           pushEntries(factEntries);
         }
@@ -511,19 +630,17 @@ export const encodeSmt = (
   isCompact = false,
 ) => {
   const preparedSequent: Sequent = {
-    context: (encoding.rewriteLevel === 0 ? prepareSmtContext : prepareSmtContextAll)(
-      prepared.context,
-    ).context,
+    context: prepareSmtHyps(prepared.context, encoding.rewriteLevel !== 0),
     active: simplifyAndSortRecords(prepared.active),
   };
   const sequent = simplifySets(preparedSequent, encoding.rewriteLevel);
   const encoder = createEncoder(session, encoding);
-  const context = encodeContext(sequent, encoder);
+  const context = encodeContext(sequent, encoder, isCompact);
   const goal = isSecondOrder(sequent.active)
     ? []
     : getEntries(
         encoder,
-        `(assert (! (not ${encodeBool(encoder, sequent.active, context.env, { ...HYPOTHESIS, polarity: "Positive" })}) :named |Goal|))`,
+        `(assert (! (not ${encodeBool(encoder, sequent.active, context.env, GOAL_MODE)}) :named |Goal|))`,
       );
   const resolve = createPrinter(encoder.declared);
   const allEntries = goal.length === 0 ? context.entries : context.entries.concat(goal);
@@ -544,6 +661,67 @@ export const encodeSmt = (
     return label;
   };
   const sortedAxioms = [...collected.axioms.values()].sort(compareAxioms);
+  const keys = collected.axioms as unknown as Set<string>;
+  if (isCompact) {
+    const parts: string[] = [`(set-logic ${header.logic})\n`, ""];
+    let isIdvUsed = false;
+    const emitLine = (line: string) => {
+      if (!isIdvUsed && hasIdvWord(line)) isIdvUsed = true;
+      if (line.charCodeAt(0) !== 59) parts.push(`${resolve(line)}\n`);
+    };
+    for (let i = 0; i < declarations.length; i++) emitLine(declarations[i]);
+    for (let i = 0; i < sortedAxioms.length; i++) {
+      const entry = sortedAxioms[i];
+      if (entry.formula === undefined) continue;
+      const uniqueLabel = getUniqueLabel(entry.label);
+      if (
+        entry.resolvedFormula !== undefined &&
+        entry.boundNames !== undefined &&
+        resolve.canUsePreResolved(entry.boundNames)
+      ) {
+        if (!isIdvUsed && hasIdvWord(entry.formula)) isIdvUsed = true;
+        parts.push(`(assert (! ${entry.resolvedFormula} :named |${uniqueLabel}|))\n`);
+      } else {
+        emitLine(`(assert (! ${entry.formula} :named |${uniqueLabel}|))`);
+      }
+    }
+    const ctxEntries = context.entries;
+    for (let i = 0; i < ctxEntries.length; i++) {
+      const entry = ctxEntries[i];
+      if (typeof entry === "string") {
+        emitLine(entry);
+      } else if (!("omitted" in entry)) {
+        const subLines = entry.getLines(keys);
+        for (let j = 0; j < subLines.length; j++) emitLine(subLines[j]);
+      }
+    }
+    for (let i = 0; i < goal.length; i++) {
+      const entry = goal[i];
+      if (typeof entry === "string") {
+        emitLine(entry);
+      } else if (!("omitted" in entry)) {
+        const subLines = entry.getLines(keys);
+        for (let j = 0; j < subLines.length; j++) emitLine(subLines[j]);
+      }
+    }
+    if (!isIdvUsed) {
+      const ctx = sequent.context;
+      for (let i = 0; i < ctx.length; i++) {
+        const hyp = ctx[i];
+        if (
+          hyp.kind === "Defn" &&
+          (hyp.definition.kind === "Operator" || hyp.definition.kind === "Recursive") &&
+          !isExpanded(hyp)
+        ) {
+          isIdvUsed = true;
+          break;
+        }
+      }
+    }
+    if (isIdvUsed) parts[1] = "(declare-sort Idv 0)\n";
+    parts.push("(check-sat)\n(exit)\n");
+    return parts.join("");
+  }
   const axioms: string[] = [];
   const axiomMeta: (Axiom | undefined)[] = [];
   const axiomLabels: string[] = [];
@@ -563,7 +741,6 @@ export const encodeSmt = (
       axiomLabels[i] = uniqueLabel;
     }
   }
-  const keys = new Set(collected.axioms.keys());
   const pushResolvedLines = (target: string[], entries: Entry[]) => {
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
@@ -616,16 +793,6 @@ export const encodeSmt = (
     }
     return resolve(line);
   };
-  if (isCompact) {
-    const parts: string[] = [`(set-logic ${header.logic})\n`];
-    if (isIdvUsed) parts.push("(declare-sort Idv 0)\n");
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index];
-      if (line.charCodeAt(0) !== 59) parts.push(`${resolveLineAt(index, line)}\n`);
-    }
-    parts.push("(check-sat)\n(exit)\n");
-    return parts.join("");
-  }
   const printCommand = (line: string, index: number) => {
     if (line.startsWith(";")) return line;
     const command = layOutCommand(resolveLineAt(index, line));

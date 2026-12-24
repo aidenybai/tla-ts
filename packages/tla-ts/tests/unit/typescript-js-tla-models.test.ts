@@ -6816,6 +6816,35 @@ export const small = () => count < 2;
     });
   });
 
+  describe("counts an object that a class declared in a step makes, as Node does", () => {
+    it("counts one state where another object is made before or after it", async () => {
+      const source = `
+        let first: { size: number } | null = null;
+        let item: { size: number } | null = null;
+        export const fill = () => {
+          first = { size: 1 };
+        };
+        export const make = () => {
+          class Item {
+            size = 1;
+          }
+          item = new Item();
+        };
+        export const drop = () => {
+          first = null;
+          item = null;
+        };
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
       export const stop = () => process.exit();

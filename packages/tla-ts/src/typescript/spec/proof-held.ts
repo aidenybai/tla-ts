@@ -35,7 +35,7 @@ export interface HeldFormula {
 
 /** The loop whose iterations change the model that summary's callers end with, where its places run. */
 export const getHeldLoop = (summary: LoopSummary, terms: Terms): HeldLoop | undefined =>
-  isRunning(summary.places)
+  isRunning(summary.places) && summary.closed === undefined
     ? {
         index: summary.places.index,
         parameter: summary.parameter,

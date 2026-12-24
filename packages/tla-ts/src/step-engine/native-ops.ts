@@ -5183,7 +5183,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       let b: string | typeof NONE;
       const madeBy = getField(oSlots, FIELD_MADE_BY);
       if (madeBy !== undefined) {
-        const sn = sfiNameOf(fromTla(madeBy));
+        const sn = valuesEqual(madeBy, empty) ? NONE : literalName(madeBy);
         if (sn === NONE) return NONE;
         b = sn === "Object" ? "" : sn;
       } else if (cls === "ordinary" || cls === "error") {
@@ -10039,6 +10039,17 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
     return heap().getRef(getNumber(lookup(getFieldOf(realm, FIELDS.intrinsics), name)));
   };
+  const getConstructorNaming = (constructor: NObj): Value => {
+    const slots = heap().getSlots(constructor.id);
+    if (heap().getClass(constructor.id) === "builtin") {
+      const name = getFieldOf(slots, FIELD_INITIAL_NAME);
+      return createRecord([
+        ["sfi", name],
+        ["inferred", name],
+      ]);
+    }
+    return getField(getFieldOf(slots, FIELDS.body), FIELD_NAMING) ?? empty;
+  };
   const ordinaryConstruct = (func: NObj, args: NativeValue[], newTarget: NativeValue): Result => {
     const slots = heap().getSlots(func.id);
     const isBase = getField(slots, FIELDS.ctorKind) === "base";
@@ -10055,7 +10066,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (proto === ABRUPT) return ABRUPT;
       const none =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       thisValue = heap().getRef(
         heap().allocObject(
@@ -10762,7 +10773,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           ? [
               ["data", empty],
               ["trace", trace],
-              ["madeBy", toTla(target)],
+              ["madeBy", getConstructorNaming(target)],
             ]
           : [
               ["data", empty],
@@ -11030,7 +11041,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const slots =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       made = heap().getRef(heap().allocObject(prototype.value, "ordinary", slots));
     }

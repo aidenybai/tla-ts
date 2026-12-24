@@ -43,12 +43,13 @@ import {
   SUBSET_EQ,
   TAIL,
   tla,
+  tlaStrLit,
   TT_IDV,
   UNION,
 } from "./format";
 import { getUntypedSpec } from "./arithmetic";
 import type { SmtEncoding } from "./rewrite";
-import { axiom, type Axiom } from "./table";
+import { axiom, groundAxiom, type Axiom } from "./table";
 import { getTypeKey, getTypeName, IDV, type Type } from "./types";
 
 const SET_OF_IDV: Type = { kind: "Set", element: IDV };
@@ -64,7 +65,9 @@ export interface CollectState {
   recordFields: Map<string, RecordFields>;
   setTypes: Map<string, Type>;
   strings: string[];
+  stringSymbols: string[];
   integers: string[];
+  integerSymbols: string[];
   isFunConstr: boolean;
   isFunSet: boolean;
   isExcept: boolean;
@@ -561,6 +564,90 @@ const FUN_EXCEPT_BASE = declareSpec(
   FUN_EXCEPT_BASE_AXIOMS,
 );
 
+const preResolveAxioms = (axioms: Axiom[]): Axiom[] =>
+  axioms.map((entry) =>
+    entry.formula !== undefined && entry.resolvedFormula === undefined
+      ? axiom(entry.name, entry.args, entry.formula, entry.label, true)
+      : entry,
+  );
+
+const SET_ENUM_SPECS: SymbolSpec[] = Array.from({ length: 9 }, (_, n) =>
+  declareSpec(`SetEnum_${n}`, n, ["Mem"], preResolveAxioms(getEnumeration(n))),
+);
+
+const TUPLE_SPECS_ARITH: SymbolSpec[] = Array.from({ length: 9 }, (_, count) =>
+  declareSpec(
+    `Tuple_${count}`,
+    count,
+    count === 0
+      ? ["FunIsafcn", "Cast_Int", "Seq", "Len"]
+      : ["FunIsafcn", "FunDom", "FunApp", `SetEnum_${count}`, "Cast_Int", "Mem", "Seq", "Len"],
+    preResolveAxioms(getTupleAxioms(count, false, true)),
+  ),
+);
+
+const PRODUCT_SPECS_ARITH: SymbolSpec[] = Array.from({ length: 9 }, (_, count) =>
+  declareSpec(
+    `Product_${count}`,
+    count,
+    ["Mem", `Tuple_${count}`, "FunApp", "Cast_Int", "Proj_Int"],
+    preResolveAxioms(
+      getComponentSet(
+        "Product",
+        [count],
+        tla(`Product_${count}`),
+        tla(`Tuple_${count}`),
+        getIntegers(count, true),
+        "t",
+      ),
+    ),
+  ),
+);
+
+const INT_LIT_0_SYM = tla("IntLit_0");
+const INT_LIT_1_SYM = tla("IntLit_1");
+const STR_LIT_DEPS = ["Mem", "StrSet"];
+const NON_NEG_IS_POS_AXIOM = axiom(
+  "NonNegIsPos",
+  [],
+  `(forall ((x Idv)) (! (=> (and (${INT_LTEQ} ${INT_LIT_0_SYM} x) (distinct ${INT_LIT_0_SYM} x)) (${INT_LTEQ} ${INT_LIT_1_SYM} x)) :pattern ((${INT_LTEQ} ${INT_LIT_0_SYM} x))))`,
+);
+
+const parseTrailingNonNegInt = (name: string, prefixLen: number): number => {
+  const len = name.length;
+  if (len <= prefixLen) return -1;
+  let val = 0;
+  for (let i = prefixLen; i < len; i++) {
+    const c = name.charCodeAt(i);
+    if (c < 48 || c > 57) return -1;
+    val = val * 10 + (c - 48);
+  }
+  return val;
+};
+
+const TRIG_EQ_SET_IDV_SPEC = declareSpec(
+  "TrigEq_Set$Idv$",
+  2,
+  ["SetExtTrigger"],
+  [
+    axiom(
+      "ExtTrigEqDef",
+      [getTypeKey(SET_OF_IDV)],
+      `(forall ((x Idv) (y Idv)) (! (= (${tla("TrigEq_Set$Idv$")} x y) (= x y)) :pattern ((${tla("TrigEq_Set$Idv$")} x y))))`,
+      `ExtTrigEqDef ${getTypeName(SET_OF_IDV)}`,
+      true,
+    ),
+    axiom(
+      "ExtTrigEqTrigger",
+      [getTypeKey(IDV)],
+      `(forall ((x Idv) (y Idv)) (! (${SET_EXT_TRIGGER} x y) :pattern ((${tla("TrigEq_Set$Idv$")} x y))))`,
+      `ExtTrigEqTrigger ${getTypeName(IDV)}`,
+      true,
+    ),
+  ],
+  "Bool",
+);
+
 export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => {
   if (state.anonymous.size > 0) {
     const anonymous = state.anonymous.get(name);
@@ -600,21 +687,80 @@ export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => 
       ]);
     }
   }
+  if (name.startsWith("StrLit_")) {
+    const value = name.slice(7);
+    const symbol = tlaStrLit(value);
+    const strings = state.strings;
+    const stringSymbols = state.stringSymbols;
+    const prevLen = strings.length;
+    const axioms: Axiom[] = [];
+    axioms.length = prevLen + 1;
+    axioms[0] = groundAxiom("StrLitIsstr", [value], `(${MEM} ${symbol} ${STR_SET})`);
+    for (let i = 0; i < prevLen; i++) {
+      axioms[i + 1] = groundAxiom(
+        "StrLitDistinct",
+        [value, strings[i]],
+        `(distinct ${symbol} ${stringSymbols[i]})`,
+      );
+    }
+    strings.push(value);
+    stringSymbols.push(symbol);
+    return createSpec(declare(symbol, 0), STR_LIT_DEPS, axioms);
+  }
   if (name.startsWith("TIntLit_")) return TINT_LIT_SPEC;
   if (name.startsWith("SetEnum_")) {
-    const enumeration = /^SetEnum_(\d+)$/.exec(name);
-    if (enumeration)
+    const count = parseTrailingNonNegInt(name, 8);
+    if (count >= 0) {
+      if (count < SET_ENUM_SPECS.length) return SET_ENUM_SPECS[count];
+      return declareSpec(name, count, ["Mem"], getEnumeration(count));
+    }
+  }
+  if (name.startsWith("Tuple_")) {
+    const count = parseTrailingNonNegInt(name, 6);
+    if (count >= 0) {
+      state.tuples.push(count);
+      if (isArithmetic && !state.isExcept && count < TUPLE_SPECS_ARITH.length) {
+        return TUPLE_SPECS_ARITH[count];
+      }
+      const indexes = isArithmetic
+        ? ["Cast_Int"]
+        : count === 0
+          ? ["IntLit_0"]
+          : getLiteralNames(count);
+      const deps =
+        count === 0
+          ? ["FunIsafcn", ...indexes, "Seq", "Len"]
+          : ["FunIsafcn", "FunDom", "FunApp", `SetEnum_${count}`, ...indexes, "Mem", "Seq", "Len"];
+      return declareSpec(name, count, deps, getTupleAxioms(count, state.isExcept, isArithmetic));
+    }
+  }
+  if (name.startsWith("Product_")) {
+    const count = parseTrailingNonNegInt(name, 8);
+    if (count >= 0) {
+      if (isArithmetic && count < PRODUCT_SPECS_ARITH.length) return PRODUCT_SPECS_ARITH[count];
       return declareSpec(
         name,
-        Number(enumeration[1]),
-        ["Mem"],
-        getEnumeration(Number(enumeration[1])),
+        count,
+        [
+          "Mem",
+          `Tuple_${count}`,
+          "FunApp",
+          ...(isArithmetic ? ["Cast_Int", "Proj_Int"] : getLiteralNames(count)),
+        ],
+        getComponentSet(
+          "Product",
+          [count],
+          tla(name),
+          tla(`Tuple_${count}`),
+          getIntegers(count, isArithmetic),
+          "t",
+        ),
       );
+    }
   }
   if (name.startsWith("SetOf_")) {
-    const setOf = /^SetOf_(\d+)$/.exec(name);
-    if (setOf) {
-      const count = Number(setOf[1]);
+    const count = parseTrailingNonNegInt(name, 6);
+    if (count >= 0) {
       const axioms = [
         axiom("SetOfIntro", [count], undefined),
         axiom("SetOfElim", [count], undefined),
@@ -639,101 +785,47 @@ export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => 
     }
   }
   const symbol = tla(name);
-  if (name.startsWith("StrLit_")) {
-    const value = name.slice("StrLit_".length);
-    const distinct = state.strings.map((other) =>
-      axiom("StrLitDistinct", [value, other], `(distinct ${symbol} ${tla(`StrLit_${other}`)})`),
-    );
-    state.strings.push(value);
-    return declareSpec(
-      name,
-      0,
-      ["Mem", "StrSet"],
-      [axiom("StrLitIsstr", [value], `(${MEM} ${symbol} ${STR_SET})`), ...distinct],
-    );
-  }
   if (name.startsWith("IntLit_")) {
     const integer = /^IntLit_(\d+)$/.exec(name);
     if (integer) {
       const value = integer[1];
-      const distinct = state.integers.map((other) =>
-        axiom(
-          "IntLitDistinct",
-          [BigInt(other), BigInt(value)],
-          `(distinct ${tla(`IntLit_${other}`)} ${symbol})`,
-        ),
-      );
-      state.integers.push(value);
-      const zero = tla("IntLit_0");
+      const bigVal = BigInt(value);
+      const integers = state.integers;
+      const integerSymbols = state.integerSymbols;
       const isPositivityNeeded = value === "0" && !isArithmetic;
-      return declareSpec(
-        name,
-        0,
-        ["Mem", "IntSet", "IntLit_0", "IntLteq", ...(isPositivityNeeded ? ["IntLit_1"] : [])],
-        [
-          axiom("IntLitIsint", [BigInt(value)], `(${MEM} ${symbol} ${INT_SET})`),
-          axiom(
-            "IntLitZeroCmp",
-            [BigInt(value)],
-            value === "0" ? `(${INT_LTEQ} ${symbol} ${zero})` : `(${INT_LTEQ} ${zero} ${symbol})`,
-          ),
-          ...distinct,
-          ...(isPositivityNeeded
-            ? [
-                axiom(
-                  "NonNegIsPos",
-                  [],
-                  `(forall ((x Idv)) (! (=> (and (${INT_LTEQ} ${zero} x) (distinct ${zero} x)) (${INT_LTEQ} ${tla("IntLit_1")} x)) :pattern ((${INT_LTEQ} ${zero} x))))`,
-                ),
-              ]
-            : []),
-        ],
-      );
-    }
-  }
-  if (name.startsWith("Tuple_")) {
-    const tuple = /^Tuple_(\d+)$/.exec(name);
-    if (tuple) {
-      const count = Number(tuple[1]);
-      state.tuples.push(count);
-      const indexes = isArithmetic
-        ? ["Cast_Int"]
-        : count === 0
-          ? ["IntLit_0"]
-          : getLiteralNames(count);
-      const deps =
-        count === 0
-          ? ["FunIsafcn", ...indexes, "Seq", "Len"]
-          : ["FunIsafcn", "FunDom", "FunApp", `SetEnum_${count}`, ...indexes, "Mem", "Seq", "Len"];
-      return declareSpec(name, count, deps, getTupleAxioms(count, state.isExcept, isArithmetic));
-    }
-  }
-  if (name.startsWith("Product_")) {
-    const product = /^Product_(\d+)$/.exec(name);
-    if (product) {
-      const count = Number(product[1]);
-      return declareSpec(
-        name,
-        count,
-        [
-          "Mem",
-          `Tuple_${count}`,
-          "FunApp",
-          ...(isArithmetic ? ["Cast_Int", "Proj_Int"] : getLiteralNames(count)),
-        ],
-        getComponentSet(
-          "Product",
-          [count],
-          symbol,
-          tla(`Tuple_${count}`),
-          getIntegers(count, isArithmetic),
-          "t",
+      const axioms: Axiom[] = [
+        groundAxiom("IntLitIsint", [bigVal], `(${MEM} ${symbol} ${INT_SET})`),
+        groundAxiom(
+          "IntLitZeroCmp",
+          [bigVal],
+          value === "0"
+            ? `(${INT_LTEQ} ${symbol} ${INT_LIT_0_SYM})`
+            : `(${INT_LTEQ} ${INT_LIT_0_SYM} ${symbol})`,
         ),
+      ];
+      for (let i = 0; i < integers.length; i++) {
+        axioms.push(
+          groundAxiom(
+            "IntLitDistinct",
+            [BigInt(integers[i]), bigVal],
+            `(distinct ${integerSymbols[i]} ${symbol})`,
+          ),
+        );
+      }
+      if (isPositivityNeeded) axioms.push(NON_NEG_IS_POS_AXIOM);
+      integers.push(value);
+      integerSymbols.push(symbol);
+      return createSpec(
+        declare(symbol, 0),
+        ["Mem", "IntSet", "IntLit_0", "IntLteq", ...(isPositivityNeeded ? ["IntLit_1"] : [])],
+        axioms,
       );
     }
   }
   if (name.startsWith("TrigEq_")) {
-    const type = state.setTypes.get(name) ?? SET_OF_IDV;
+    const customType = state.setTypes.get(name);
+    if (customType === undefined && name === "TrigEq_Set$Idv$") return TRIG_EQ_SET_IDV_SPEC;
+    const type = customType ?? SET_OF_IDV;
     const element = type.kind === "Set" ? type.element : IDV;
     return declareSpec(
       name,

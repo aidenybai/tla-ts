@@ -104,7 +104,7 @@ LEMMA JsArrayAdded == \A o, e, n : JsLength(e) /\ o.props = [b \in {-1} |-> n] /
       PROVE AddIndexProps(o, e, 1) = [o EXCEPT !.props = JsArrayProps(e, o.props[-1])]
     OBVIOUS
   <1>1. CASE Len(e) = 0
-    <2>1. JsArrayProps(e, o.props[-1]) = o.props BY <1>1 DEF JsArrayProps, JsBuckets
+    <2>1. JsArrayProps(e, o.props[-1]) = o.props BY Zenon, <1>1 DEF JsArrayProps, JsBuckets
     <2>2. AddIndexProps(o, e, 1) = o BY <1>1 DEF AddIndexProps
     <2>3. [o EXCEPT !.props = o.props] = o OBVIOUS
     <2> QED BY <2>1, <2>2, <2>3

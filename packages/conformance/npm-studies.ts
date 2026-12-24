@@ -245092,7 +245092,7 @@ export const checkDim = () => {
 export const sliceKeepsBold = () => slice === expected;
 `,
     patch:
-      "diff --git a/index.js b/index.js\nindex 25b728a..1767ff0 100644\n--- a/index.js\n+++ b/index.js\n@@ -22,7 +22,7 @@ class SliceOutput {\n \t#writeSgr(token, isPastEnd) {\n \t\tconst hasStart = token.fragments.some(fragment => fragment.type === 'start');\n \t\tif (isPastEnd) {\n-\t\t\tconst hasClosingEffect = token.fragments.some(({type, endCode}) => (type === 'reset' && this.#styles.size > 0) || (type === 'end' && this.#styles.has(endCode)));\n+\t\t\tconst hasClosingEffect = token.fragments.some(({type, endCode}) => (type === 'reset' && this.#styles.size > 0) || (type === 'end' && this.#hasStyle(endCode)));\n \t\t\tif (hasStart || !hasClosingEffect) {\n \t\t\t\treturn;\n \t\t\t}\n@@ -38,6 +38,16 @@ class SliceOutput {\n \t\t}\n \t}\n \n+\t#hasStyle(endCode) {\n+\t\tfor (const style of this.#styles.values()) {\n+\t\t\tif (style.endCode === endCode) {\n+\t\t\t\treturn true;\n+\t\t\t}\n+\t\t}\n+\n+\t\treturn false;\n+\t}\n+\n \t#applySgrFragments(fragments) {\n \t\tfor (const fragment of fragments) {\n \t\t\t// Each `break` below ends one fragment's `switch`, not the loop.\n@@ -49,13 +59,19 @@ class SliceOutput {\n \t\t\t\t}\n \n \t\t\t\tcase 'end': {\n-\t\t\t\t\tthis.#styles.delete(fragment.endCode);\n+\t\t\t\t\t// Bold and dim share one end code, so it closes both.\n+\t\t\t\t\tfor (const [key, style] of this.#styles) {\n+\t\t\t\t\t\tif (style.endCode === fragment.endCode) {\n+\t\t\t\t\t\t\tthis.#styles.delete(key);\n+\t\t\t\t\t\t}\n+\t\t\t\t\t}\n+\n \t\t\t\t\tbreak;\n \t\t\t\t}\n \n \t\t\t\tcase 'start': {\n-\t\t\t\t\tthis.#styles.delete(fragment.endCode);\n-\t\t\t\t\tthis.#styles.set(fragment.endCode, fragment.code);\n+\t\t\t\t\tthis.#styles.delete(fragment.key);\n+\t\t\t\t\tthis.#styles.set(fragment.key, {code: fragment.code, endCode: fragment.endCode});\n \t\t\t\t\tbreak;\n \t\t\t\t}\n \n@@ -123,7 +139,10 @@ class SliceOutput {\n \n \t\tthis.#phase = 'emitting';\n \t\t// Spreading style values works on Node.js 22 without converting the iterator to an array.\n-\t\tthis.#output.push(...this.#styles.values());\n+\t\tfor (const style of this.#styles.values()) {\n+\t\t\tthis.#output.push(style.code);\n+\t\t}\n+\n \t\tif (this.#hyperlink) {\n \t\t\tthis.#openHyperlink(this.#hyperlink.token);\n \t\t}\n@@ -195,7 +214,7 @@ class SliceOutput {\n \t\tthis.#settleHyperlink();\n \t\t// Disable active codes at the end.\n \t\t// eslint-disable-next-line unicorn/prefer-iterator-to-array -- Same Node.js 22 floor as in `begin`.\n-\t\tthis.#output.push(...[...this.#styles.keys()].toReversed());\n+\t\tthis.#output.push(...new Set([...this.#styles.values()].map(style => style.endCode).toReversed()));\n \t\treturn this.#output.join('');\n \t}\n }\ndiff --git a/tokenize-ansi.js b/tokenize-ansi.js\nindex dfc469f..952e221 100644\n--- a/tokenize-ansi.js\n+++ b/tokenize-ansi.js\n@@ -43,6 +43,7 @@ const CODE_POINT_CSI_INTERMEDIATE_END = '/'.codePointAt(0);\n const CODE_POINT_CSI_FINAL_START = '@'.codePointAt(0);\n const CODE_POINT_CSI_FINAL_END = '~'.codePointAt(0);\n const SGR_RESET_CODE = 0;\n+const SGR_DIM_CODE = 2;\n const SGR_EXTENDED_COLOR_END_CODES = new Map([\n \t[38, 39],\n \t[48, 49],\n@@ -130,11 +131,14 @@ function getSgrFragments(code) {\n \t\t\t}\n \t\t}\n \n-\t\tconst endCode = extendedColorEndCode ?? ansiStyles.codes.get(codeNumber);\n+\t\tconst endCodeNumber = extendedColorEndCode ?? ansiStyles.codes.get(codeNumber);\n+\t\tconst endCode = endCodeNumber === undefined ? ansiStyles.reset.open : ansiStyles.color.ansi(endCodeNumber);\n \t\tfragments.push({\n \t\t\ttype: 'start',\n \t\t\tcode: createSgrCode(sgrPrefix, rawCodes.slice(index, index + fragmentLength)),\n-\t\t\tendCode: endCode === undefined ? ansiStyles.reset.open : ansiStyles.color.ansi(endCode),\n+\t\t\tendCode,\n+\t\t\t// Bold and dim share an end code but do not replace each other.\n+\t\t\tkey: codeNumber === SGR_DIM_CODE ? `${endCode}dim` : endCode,\n \t\t});\n \t\tindex += fragmentLength;\n \t}\n",
+      "diff --git a/index.js b/index.js\nindex 25b728a..3e894d1 100644\n--- a/index.js\n+++ b/index.js\n@@ -22,7 +22,7 @@ class SliceOutput {\n \t#writeSgr(token, isPastEnd) {\n \t\tconst hasStart = token.fragments.some(fragment => fragment.type === 'start');\n \t\tif (isPastEnd) {\n-\t\t\tconst hasClosingEffect = token.fragments.some(({type, endCode}) => (type === 'reset' && this.#styles.size > 0) || (type === 'end' && this.#styles.has(endCode)));\n+\t\t\tconst hasClosingEffect = token.fragments.some(({type, endCode}) => (type === 'reset' && this.#styles.size > 0) || (type === 'end' && this.#hasStyle(endCode)));\n \t\t\tif (hasStart || !hasClosingEffect) {\n \t\t\t\treturn;\n \t\t\t}\n@@ -38,6 +38,16 @@ class SliceOutput {\n \t\t}\n \t}\n \n+\t#hasStyle(endCode) {\n+\t\tfor (const style of this.#styles.values()) {\n+\t\t\tif (style.endCode === endCode) {\n+\t\t\t\treturn true;\n+\t\t\t}\n+\t\t}\n+\n+\t\treturn false;\n+\t}\n+\n \t#applySgrFragments(fragments) {\n \t\tfor (const fragment of fragments) {\n \t\t\t// Each `break` below ends one fragment's `switch`, not the loop.\n@@ -49,13 +59,19 @@ class SliceOutput {\n \t\t\t\t}\n \n \t\t\t\tcase 'end': {\n-\t\t\t\t\tthis.#styles.delete(fragment.endCode);\n+\t\t\t\t\t// Bold and dim share one end code, so it closes both.\n+\t\t\t\t\tfor (const [key, style] of this.#styles) {\n+\t\t\t\t\t\tif (style.endCode === fragment.endCode) {\n+\t\t\t\t\t\t\tthis.#styles.delete(key);\n+\t\t\t\t\t\t}\n+\t\t\t\t\t}\n+\n \t\t\t\t\tbreak;\n \t\t\t\t}\n \n \t\t\t\tcase 'start': {\n-\t\t\t\t\tthis.#styles.delete(fragment.endCode);\n-\t\t\t\t\tthis.#styles.set(fragment.endCode, fragment.code);\n+\t\t\t\t\tthis.#styles.delete(fragment.key);\n+\t\t\t\t\tthis.#styles.set(fragment.key, {code: fragment.code, endCode: fragment.endCode});\n \t\t\t\t\tbreak;\n \t\t\t\t}\n \n@@ -122,8 +138,10 @@ class SliceOutput {\n \t\t}\n \n \t\tthis.#phase = 'emitting';\n-\t\t// Spreading style values works on Node.js 22 without converting the iterator to an array.\n-\t\tthis.#output.push(...this.#styles.values());\n+\t\tfor (const style of this.#styles.values()) {\n+\t\t\tthis.#output.push(style.code);\n+\t\t}\n+\n \t\tif (this.#hyperlink) {\n \t\t\tthis.#openHyperlink(this.#hyperlink.token);\n \t\t}\n@@ -194,8 +212,8 @@ class SliceOutput {\n \n \t\tthis.#settleHyperlink();\n \t\t// Disable active codes at the end.\n-\t\t// eslint-disable-next-line unicorn/prefer-iterator-to-array -- Same Node.js 22 floor as in `begin`.\n-\t\tthis.#output.push(...[...this.#styles.keys()].toReversed());\n+\t\t// eslint-disable-next-line unicorn/prefer-iterator-to-array -- Support Node.js 22 without Iterator.prototype.toArray().\n+\t\tthis.#output.push(...new Set([...this.#styles.values()].map(style => style.endCode).toReversed()));\n \t\treturn this.#output.join('');\n \t}\n }\ndiff --git a/tokenize-ansi.js b/tokenize-ansi.js\nindex dfc469f..952e221 100644\n--- a/tokenize-ansi.js\n+++ b/tokenize-ansi.js\n@@ -43,6 +43,7 @@ const CODE_POINT_CSI_INTERMEDIATE_END = '/'.codePointAt(0);\n const CODE_POINT_CSI_FINAL_START = '@'.codePointAt(0);\n const CODE_POINT_CSI_FINAL_END = '~'.codePointAt(0);\n const SGR_RESET_CODE = 0;\n+const SGR_DIM_CODE = 2;\n const SGR_EXTENDED_COLOR_END_CODES = new Map([\n \t[38, 39],\n \t[48, 49],\n@@ -130,11 +131,14 @@ function getSgrFragments(code) {\n \t\t\t}\n \t\t}\n \n-\t\tconst endCode = extendedColorEndCode ?? ansiStyles.codes.get(codeNumber);\n+\t\tconst endCodeNumber = extendedColorEndCode ?? ansiStyles.codes.get(codeNumber);\n+\t\tconst endCode = endCodeNumber === undefined ? ansiStyles.reset.open : ansiStyles.color.ansi(endCodeNumber);\n \t\tfragments.push({\n \t\t\ttype: 'start',\n \t\t\tcode: createSgrCode(sgrPrefix, rawCodes.slice(index, index + fragmentLength)),\n-\t\t\tendCode: endCode === undefined ? ansiStyles.reset.open : ansiStyles.color.ansi(endCode),\n+\t\t\tendCode,\n+\t\t\t// Bold and dim share an end code but do not replace each other.\n+\t\t\tkey: codeNumber === SGR_DIM_CODE ? `${endCode}dim` : endCode,\n \t\t});\n \t\tindex += fragmentLength;\n \t}\n",
   },
   {
     name: "streamsearch",
@@ -254268,7 +254268,7 @@ index 047ddbb..be37919 100644
     example:
       "An editor composites a clear overlay onto a blue swatch at zero opacity. The [onBackground documentation](https://github.com/scttcper/tinycolor/blob/4e07401e9c649920e55077204e8141c3d3fcb7b9/README.md#L276-L284) says a fully transparent foreground returns the background color. Both colors look clear at first, but [raising the opacity](https://github.com/scttcper/tinycolor/blob/4e07401e9c649920e55077204e8141c3d3fcb7b9/README.md#L264-L273) of the saved result reveals black in place of blue. [Upstream pull request 236](https://github.com/scttcper/tinycolor/pull/236) corrected alpha for partially transparent layers.",
     cause:
-      "`onBackground` divides the weighted sum for each color channel by the combined alpha. When both layers are transparent, each division evaluates to `0 / 0`, so all three channels become `NaN`. The patch copies the background color and alpha directly when the foreground is transparent.",
+      "`onBackground` divides the weighted sum for each color channel by the combined alpha. When both layers are transparent, each division evaluates to `0 / 0`, so all three channels become `NaN`. The patch returns the background’s rounded RGB channels and alpha when the foreground is transparent.",
     action: "clearOnClear()",
     observation: "result",
     actual: "00000000",
@@ -255519,30 +255519,52 @@ const STUDIES_24: NpmStudy[] = [
     example:
       "A drawing tool uses unit vectors to mark the edges of a 270° sector. Move the cursor along the starting ray to the right of the center. The [angle test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.ts#L85-L99) accepts the cursor at one unit and rejects it at two. The [upstream tests](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.spec.ts#L19-L64) cover both endpoints and vectors of different lengths.",
     cause:
-      "The equality check accepts a vector on a boundary ray only if its length matches the boundary vector's length. For angles over 180°, the cross product test then excludes the smaller sector and both boundary rays. The patch includes nonzero vectors on either ray. It keeps the zero vector outside a reflex angle.\n\nThe patch below targets `ce64f45`. Fabric moved the [angle test at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/util/misc/vectors.ts#L96-L100) to `packages/core/src/util/misc/vectors.ts`.",
+      "The test first compares both coordinates. A vector twice as long as the boundary vector fails that check. For a sector wider than 180°, the next test excludes both boundary rays along with the smaller sector.\n\nSimply including every zero cross product admits points just outside the sector. For a possible boundary, the patch divides each vector’s coordinates by their greatest common divisor. The signed pairs match when the vectors point in the same direction. The zero vector stays outside.\n\nThe check assumes the cross product identifies the sector as wider than 180° and the reduced coordinates fit in finite numbers. Rounding can still exclude interior points near a boundary.\n\nThe patch below targets `ce64f45`. Fabric moved the [angle test at ee8036b](https://github.com/fabricjs/fabric.js/blob/ee8036ba37249291576fe880a1c37f70b7d9f3a4/packages/core/src/util/misc/vectors.ts#L96-L100) to `packages/core/src/util/misc/vectors.ts`.",
     action: "longerVector()",
     observation: "result",
     actual: "false",
     expected: "true",
     invariant: "includesStartingRay",
     property:
-      "`longerVector` and `unitVector` test points two units and one unit along the initial ray. `includesStartingRay` requires both to be included.",
+      "The starting ray includes both the one-unit and two-unit vectors. The third test checks a point just outside a different sector. Its cross product is −1, but the two products round to the same number. The point must stay outside.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <longerVector>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
-    states: 2,
+    states: 3,
     model:
-      'import { createVector, isBetweenVectors } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (length: number) => {\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: length, y: 0 });\n  const a = createVector(origin, { x: 1, y: 0 });\n  const b = createVector(origin, { x: 0, y: -1 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "true";\n};\n\nexport const longerVector = () => check(2);\nexport const unitVector = () => check(1);\nexport const includesStartingRay = () => !tested || result === expected;\n',
+      'import { createVector, isBetweenVectors } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (length: number) => {\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: length, y: 0 });\n  const a = createVector(origin, { x: 1, y: 0 });\n  const b = createVector(origin, { x: 0, y: -1 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "true";\n};\n\nexport const longerVector = () => check(2);\nexport const unitVector = () => check(1);\n\nexport const outsideSector = () => {\n  const n = 134217728;\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: n, y: n - 1 });\n  const a = createVector(origin, { x: n + 1, y: n });\n  const b = createVector(origin, { x: 1, y: 0 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "false";\n};\n\nexport const includesStartingRay = () => !tested || result === expected;\n',
     patch: `diff --git a/src/util/misc/vectors.ts b/src/util/misc/vectors.ts
-index b0ed47e..d85d239 100644
+index b0ed47e..ca93eb3 100644
 --- a/src/util/misc/vectors.ts
 +++ b/src/util/misc/vectors.ts
-@@ -96,5 +96,6 @@ export const isBetweenVectors = (t: Point, a: Point, b: Point): boolean => {
+@@ -96,5 +96,28 @@
    const AxB = crossProduct(a, b),
      AxT = crossProduct(a, t),
      BxT = crossProduct(b, t);
 -  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);
 +  if (AxB >= 0) return AxT >= 0 && BxT <= 0;
-+  return (t.x !== 0 || t.y !== 0) && (AxT >= 0 || BxT <= 0);
++  if (!(AxT <= 0 && BxT >= 0)) return true;
++
++  // A cross product can round to zero just outside the sector. Compare
++  // the signed components in lowest terms only on a possible boundary.
++  const onRay = (v: Point) => {
++    if (Math.sign(t.x) !== Math.sign(v.x) || Math.sign(t.y) !== Math.sign(v.y))
++      return false;
++    if (v.x === 0 || v.y === 0) return true;
++    const divisor = (p: Point) => {
++      let x = Math.abs(p.x);
++      let y = Math.abs(p.y);
++      while (y) [x, y] = [y, x % y];
++      return x;
++    };
++    const d = divisor(t);
++    const e = divisor(v);
++    const x = t.x / d;
++    const y = t.y / d;
++    return (
++      Number.isFinite(x) && Number.isFinite(y) && x === v.x / e && y === v.y / e
++    );
++  };
++  return (AxT === 0 && onRay(a)) || (BxT === 0 && onRay(b));
  };
 `,
   },
@@ -255647,7 +255669,7 @@ index b0ed47e..d85d239 100644
     example:
       "A label measuring 60 by 40 pixels fits beside a button measuring 120 by 32 pixels. Both centers sit at `y = 116`. The [limiter documentation](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L183-L190) says the limiter prevents detachment. Using the reference width to start limiting earlier, as in the [positive offset example](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L276-L302), moves the label entirely below the button even though it fits on screen.",
     cause:
-      "For a label to the right of the button, the limiter adjusts the vertical position. An offset of 120 raises the minimum to 180 and lowers the maximum to 12. The first comparison moves the label to 180, leaving a gap of 48 pixels.\n\nWhen the limits cross, the proposed fix falls back to the default attachment limits. It keeps the position chosen by `shift` if the label already touches the button. Centering the label would hide the top 20 pixels of a 100-pixel label beside a 60-pixel button at the top of the screen.",
+      "For a label to the right of the button, the limiter adjusts the vertical position. An offset of 120 raises the minimum to 180 and lowers the maximum to 12. The first comparison moves the label to 180, leaving a gap of 48 pixels.\n\nWhen the limits cross, the proposed fix falls back to the default attachment limits. It keeps the position chosen by `shift` if the label already touches the button. Centering the label would hide the top 20 pixels of a 100-pixel label beside a 60-pixel button at the top of the screen.\n\nThe documentation leaves this case open. With a 60-pixel button at the top of the screen and a 100-pixel label, an offset of 80 puts the top of the label at −20. Increasing the offset to 80.25 triggers the fallback and moves the top to 0.",
     action: "byReferenceWidth()",
     observation: "result",
     actual: "48",
@@ -257326,7 +257348,7 @@ const STUDIES_26: NpmStudy[] = [
     example:
       "A receipt from Monday, December 27 is five days old on January 1. The [relative date table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) puts it in the past, but [the Egyptian Arabic example](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ar-EG/snapshot.md#L496-L507) says `اللي جاي`, meaning the coming one. [A university reference on Egyptian Arabic](https://acikerisim.erbakan.edu.tr/server/api/core/bitstreams/5b86aa20-e9d0-4859-978b-a93059da9df6/content#page=75) contrasts `اللي جاي` for upcoming periods with `اللي فات` for past periods. [The original locale PR](https://github.com/date-fns/date-fns/pull/2699/files) already contained this mismatch.",
     cause:
-      "The Egyptian Arabic `lastWeek` template describes a coming day. The patch uses `اللي فات` for a past Monday. [Friday takes a feminine form](https://dreamarabicacademy.com/days-of-the-week-in-egyptian-arabic/) when the calendar shows the weekday alone. The patch uses [`الجمعة اللي فاتت` for last Friday](https://cleolingo.com/past-tense-verbs-egyptian-arabic-1-10/) and leaves future dates and times unchanged.\n\nThe patch changes the formatter. The Egyptian Arabic snapshot still contains the previous wording and needs to be regenerated.",
+      "The Egyptian Arabic `lastWeek` template describes a coming day. The patch uses `اللي فات` for a past Monday. [Friday takes a feminine form](https://dreamarabicacademy.com/days-of-the-week-in-egyptian-arabic/) when the calendar shows the weekday alone. The patch uses [`الجمعة اللي فاتت` for last Friday](https://cleolingo.com/past-tense-verbs-egyptian-arabic-1-10/) and leaves future dates and times unchanged.\n\nThe patch updates the December 27 snapshot in the linked source. Running the snapshot generator also changes table spacing throughout the file, even with the original formatter. This diff keeps the existing spacing.",
     action: "previousMonday()",
     observation: "result",
     actual:
@@ -257341,34 +257363,8 @@ const STUDIES_26: NpmStudy[] = [
     states: 3,
     model:
       'import { arEG } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (pattern: string) => {\n  let output = "";\n  for (let i = 0; i < pattern.length; i++) {\n    if (i > 0) output += " ";\n    output += String(pattern.charCodeAt(i));\n  }\n  return output;\n};\n\nexport const previousMonday = () => {\n  tested = true;\n  result = units(arEG.formatRelative("lastWeek", new Date(1999, 11, 27, 0), new Date(2000, 0, 1)));\n  expected = units("eeee \'اللي فات الساعة\' p");\n};\n\nexport const nextWednesday = () => {\n  tested = true;\n  result = units(arEG.formatRelative("nextWeek", new Date(2000, 0, 5, 0), new Date(2000, 0, 1)));\n  expected = units("eeee \'الساعة\' p");\n};\n\nexport const usesPastDirection = () => !tested || result === expected;\n',
-    patch: `diff --git a/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts b/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts
---- a/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts
-+++ b/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts
-@@ -1,7 +1,7 @@
- import type { FormatRelativeFn } from "../../../types.ts";
-\x20
- const formatRelativeLocale = {
--  lastWeek: "eeee 'اللي جاي الساعة' p",
-+  lastWeek: "eeee 'اللي فات الساعة' p",
-   yesterday: "'إمبارح الساعة' p",
-   today: "'النهاردة الساعة' p",
-   tomorrow: "'بكرة الساعة' p",
-@@ -11,7 +11,12 @@
-\x20
- export const formatRelative: FormatRelativeFn = (
-   token,
--  _date,
-+  date,
-   _baseDate,
-   _options,
--) => formatRelativeLocale[token];
-+) => {
-+  if (token === "lastWeek" && date.getDay() === 5) {
-+    return "eeee 'اللي فاتت الساعة' p";
-+  }
-+  return formatRelativeLocale[token];
-+};
-`,
+    patch:
+      'diff --git a/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts b/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts\n--- a/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts\n@@ -1,7 +1,7 @@\n import type { FormatRelativeFn } from "../../../types.ts";\n \n const formatRelativeLocale = {\n-  lastWeek: "eeee \'اللي جاي الساعة\' p",\n+  lastWeek: "eeee \'اللي فات الساعة\' p",\n   yesterday: "\'إمبارح الساعة\' p",\n   today: "\'النهاردة الساعة\' p",\n   tomorrow: "\'بكرة الساعة\' p",\n@@ -11,7 +11,12 @@\n \n export const formatRelative: FormatRelativeFn = (\n   token,\n-  _date,\n+  date,\n   _baseDate,\n   _options,\n-) => formatRelativeLocale[token];\n+) => {\n+  if (token === "lastWeek" && date.getDay() === 5) {\n+    return "eeee \'اللي فاتت الساعة\' p";\n+  }\n+  return formatRelativeLocale[token];\n+};\ndiff --git a/pkgs/core/src/locale/ar-EG/snapshot.md b/pkgs/core/src/locale/ar-EG/snapshot.md\n--- a/pkgs/core/src/locale/ar-EG/snapshot.md\n+++ b/pkgs/core/src/locale/ar-EG/snapshot.md\n@@ -504,7 +504,7 @@\n | 2000-01-02T00:00:00.000Z | بكرة الساعة 12:00 ص            |\n | 2000-01-01T00:00:00.000Z | النهاردة الساعة 12:00 ص        |\n | 1999-12-31T00:00:00.000Z | إمبارح الساعة 12:00 ص          |\n-| 1999-12-27T00:00:00.000Z | الاثنين اللي جاي الساعة 12:00 ص |\n+| 1999-12-27T00:00:00.000Z | الاثنين اللي فات الساعة 12:00 ص |\n | 1999-12-21T00:00:00.000Z | 21/12/1999                     |\n \n ## `formatDuration`\n',
   },
   {
     name: "date-fns",
@@ -258125,7 +258121,7 @@ const STUDIES_27: NpmStudy[] = [
     example:
       "[Bangladesh's teachers' portal](https://www.teachers.gov.bd/blog/details/632252) gives `২১শে ফেব্রুয়ারি` and lists day suffixes from the Bangla Academy dictionary. [Day.js passes the day number to the locale's ordinal function](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/advancedFormat/index.js#L17-L26) for `Do`. With the default Latin digits, the same suffix belongs in `21শে`.",
     cause:
-      "For days after 20, the locale used the last digit to choose the suffix, so 21 took the ending for 1. The patch keeps the suffixes for days 1 and 2 and corrects them for days 3 and 4. It uses `ই` for days 5 through 18 and `শে` for days 19 through 31. Week ordinals stay unchanged.",
+      "For days after 20, the locale used the last digit to choose the suffix, so 21 took the ending for 1. The patch keeps the suffixes for days 1 and 2 and corrects them for days 3 and 4. It uses `ই` for days 5 through 18 and `শে` for days 19 through 31. Week ordinals stay unchanged.\n\nWith strict parsing enabled, the spelling matters on input too. A date ending in `21শে` now passes the same strict check that used to accept `21লা`.",
     action: "languageDay()",
     observation: "result",
     actual: "50 49 2482 2494",
@@ -259251,7 +259247,7 @@ const STUDIES_28: NpmStudy[] = [
     summary:
       "`beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(112, String)` returned `112 абраных радка`. The expected label was `112 абраных радкоў`.",
     example:
-      "Select 100 rows, then 12 more. The [grid footer](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/GridSelectedRowCount.tsx#L53-L62) passes `112` to the [selected row callback](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/models/api/gridLocaleTextApi.ts#L222-L226). The [Belarusian cardinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#be) put counts ending in 12 through 14 in the `many` category, for which the [translation](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/beBY.ts#L264-L273) supplies `абраных радкоў`. [An earlier fix](https://github.com/mui/mui-x/pull/24511) applied plural rules to these callbacks in Croatian and Icelandic.",
+      "In a grid with 112 rows and checkbox selection enabled, click the header checkbox to select all 112. The [grid footer](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/GridSelectedRowCount.tsx#L53-L62) passes `112` to the [selected row callback](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/models/api/gridLocaleTextApi.ts#L222-L226). The [Belarusian cardinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#be) put counts ending in 12 through 14 in the `many` category, for which the [translation](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/beBY.ts#L264-L273) supplies `абраных радкоў`. [An earlier fix](https://github.com/mui/mui-x/pull/24511) applied plural rules to these callbacks in Croatian and Icelandic.",
     cause:
       "The shared helper chose `few` when the last digit was 2, 3 or 4 and the count was below 10 or above 20. This gave `many` for 12 but `few` for 112. The patch checks the last two digits for 12 through 14, including in both filter tooltips.",
     action: "select112()",
@@ -260343,7 +260339,7 @@ const STUDIES_30: NpmStudy[] = [
     summary:
       'With `d = new Date(2015, 0, 10)`, `DateRangeSelectionStrategy.getNextState([d, null], d, false).boundary` returned `"end"`. The click cleared the start, so the expected result was `"start"`.',
     example:
-      "A traveler clicks the selected departure date again before choosing a return date. The [picker test](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/components/date-range-picker/dateRangePicker.test.tsx#L1153-L1159) confirms that this clears the selection when the picker disallows single-day ranges. Under the [selection contract](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/common/dateRangeSelectionStrategy.ts#L22-L47), the strategy should identify the endpoint the click changed. The [selection refactor](https://github.com/palantir/blueprint/pull/880) introduced this result for the hover callback.",
+      "A traveler clicks the selected departure date again before choosing a return date. The [single-day range option](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/components/date-range-picker/dateRangePickerProps.ts#L18-L25) specifies that this click clears the selection when the option is off. Under the [selection contract](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/common/dateRangeSelectionStrategy.ts#L22-L47), the strategy should identify the endpoint the click changed. The [selection refactor](https://github.com/palantir/blueprint/pull/880) introduced this result for the hover callback.",
     cause:
       "The default strategy assumed the click would complete the range. It always reported the end when only the start was selected and the start when only the end was selected. The patch checks whether the click cleared the range and, if so, reports the previously selected endpoint.",
     action: "clearDeparture()",
@@ -260432,7 +260428,7 @@ const STUDIES_30: NpmStudy[] = [
     summary:
       "`transCompatFormat(bn_BD.DatePicker.lang.dateFormat)` returned `M/d/yyyy` instead of `d/M/yyyy`. The native adapter showed May 6 as `5/6/2026` without the time and `6/5/2026 12:34:56` with it.",
     example:
-      "In the [Bangla (Bangladesh) locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L80-L84), you could read a May 6 appointment labeled `5/6/2026` as June 5. In [month view](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/calendar/calendar.component.ts#L61-L70), `nz-calendar` passes no format to the date table, so the [date cell title](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/lib/date-table.component.ts#L80-L89) uses the locale pattern. DatePicker sets its own default. The [Gregorian short and `yMd` patterns in Unicode CLDR for Bangla](https://www.unicode.org/cldr/charts/48/summary/bn.html) put the day first, as does the [combined date and time pattern](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/bn_BD.ts#L46-L49). [PR #10026](https://github.com/NG-ZORRO/ng-zorro-antd/pull/10026) corrected a similar issue for Turkish.",
+      "In the [Bangla (Bangladesh) locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L80-L84), you could read a May 6 appointment labeled `5/6/2026` as June 5. In [month view](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/calendar/calendar.component.ts#L61-L70), `nz-calendar` passes no format to the date table, so the [date cell title](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/lib/date-table.component.ts#L80-L89) uses `DatePicker.lang.dateFormat`. The date picker input has its own default, `yyyy-MM-dd`. The [Gregorian short and `yMd` patterns in Unicode CLDR for Bangla](https://www.unicode.org/cldr/charts/48/summary/bn.html) put the day first, as does the [combined date and time pattern](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/bn_BD.ts#L46-L49). [PR #10026](https://github.com/NG-ZORRO/ng-zorro-antd/pull/10026) corrected a similar issue for Turkish.",
     cause:
       "The date-only patterns in DatePicker and Calendar start with `M/D`. Both combined patterns start with `D/M`. The patch puts the day first in the date-only patterns and preserves the separators and unpadded numbers.",
     action: "pickerDate()",
@@ -263825,7 +263821,7 @@ const STUDIES_35: NpmStudy[] = [
     summary:
       "For a line from `[0,0]` to `[4,0]`, `bezierSpline(line, {resolution: 120})` ended at `[3.375,0]`. A resolution of 200 reached `[4,0]`.",
     example:
-      "A drawing tool fits a curve to each stroke and starts the next stroke at the previous anchor. Omitting the last anchor leaves a gap. The [spline options](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-bezier-spline/index.ts#L6-L18) expose the resolution, and [merged PR #2090](https://github.com/Turfjs/turf/pull/2090) explicitly required the curve to reach the last coordinate. [Spline.pos](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-bezier-spline/lib/spline.ts#L161-L164) returns that coordinate at the final time.",
+      "A drawing tool fits a curve to each stroke and starts the next stroke at the previous anchor. Omitting the last anchor leaves a gap. An [earlier report of a missing endpoint](https://github.com/Turfjs/turf/issues/1811) used a resolution of 1000 ms. That case now passes, but 120 ms still leaves a gap. The [spline options](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-bezier-spline/index.ts#L6-L18) expose the resolution, and [merged PR #2090](https://github.com/Turfjs/turf/pull/2090) explicitly required the curve to reach the last coordinate. [Spline.pos](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-bezier-spline/lib/spline.ts#L161-L164) returns that coordinate at the final time.",
     cause:
       "The sampler takes a point every 10 ms and keeps samples in alternating 100 ms windows. It applies the same filter to the endpoint. At a resolution of 120 ms, the last sample it keeps is at 90 ms. The patch always includes the endpoint and filters earlier samples as before.",
     action: "sampleAt120()",
@@ -263858,7 +263854,7 @@ const STUDIES_35: NpmStudy[] = [
     example:
       "An editor supplies [six affine entries](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/matrix.d.ts#L49-L57) to move a point three units horizontally and four vertically. The [documented defaults](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/matrix.js#L11-L25) give the last row as `[0, 0, 1]`. The last coordinate should stay `1` so the next transform can use the result as a point.",
     cause:
-      "The constructor initializes the identity matrix, then calls `set` with six entries. `set` overwrites all nine entries, so the numeric array stores `NaN` for each missing value. The patch copies only the supplied entries over the identity matrix.",
+      "The constructor starts with the identity matrix. It passes six entries to `set`, which writes all nine positions. The numeric array stores `NaN` in the three missing positions. The patch fills in the supplied values on a copy of the identity matrix and passes all nine entries to `set`. This keeps the usual change notification.",
     action: "affineEntries()",
     observation: "result",
     actual: "NaN",
@@ -263872,7 +263868,7 @@ const STUDIES_35: NpmStudy[] = [
     model:
       'import Two from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const affineEntries = () => {\n  tested = true;\n  result = String(new Two.Matrix(1, 0, 3, 0, 1, 4).multiply(1, 2)[2]);\n  expected = "1";\n};\n\nexport const completeMatrix = () => {\n  tested = true;\n  result = String(new Two.Matrix([1, 0, 3, 0, 1, 4, 0, 0, 1]).multiply(1, 2)[2]);\n  expected = "1";\n};\n\nexport const pointWeight = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/src/matrix.js b/src/matrix.js\nindex c257c73..d49f849 100644\n--- a/src/matrix.js\n+++ b/src/matrix.js\n@@ -48,8 +48,10 @@ export class Matrix extends Events {\n     // initialize the elements with default values.\n     this.identity();\n \n-    if (elements.length > 0) {\n-      this.set(elements);\n+    for (let i = 0; i < elements.length && i < 9; i++) {\n+      if (typeof elements[i] !== 'undefined') {\n+        this.elements[i] = elements[i];\n+      }\n     }\n   }\n \n",
+      "diff --git a/src/matrix.js b/src/matrix.js\n--- a/src/matrix.js\n+++ b/src/matrix.js\n@@ -49,7 +49,13 @@\n     this.identity();\n \n     if (elements.length > 0) {\n-      this.set(elements);\n+      const values = Array.from(this.elements);\n+      for (let i = 0; i < elements.length && i < values.length; i++) {\n+        if (typeof elements[i] !== 'undefined') {\n+          values[i] = elements[i];\n+        }\n+      }\n+      this.set(values);\n     }\n   }\n \n",
   },
   {
     name: "two.js",
@@ -267788,7 +267784,7 @@ const STUDIES_42: NpmStudy[] = [
     example:
       "A report in meters uses two decimal places for large parts. For thin coatings, the [precision option](https://github.com/haimkastner/unitsnet-js/blob/dacde3fcd1341b6c0b98fb56440c8a072867213a/src/base-unit.ts#L11-L22) should retain the first nonzero digit after the decimal point. The [original request](https://github.com/haimkastner/unitsnet-js/issues/54) used 0.002 m as an example. For a coating 10 nanometers thick, the formatter still rounded 0.00000001 m to zero.",
     cause:
-      "The formatter searched for a decimal point in the converted number. JavaScript writes this value as `1e-8`, so the search found no fractional digits. The patch reads the negative exponent to locate the first nonzero digit and rounds to one significant digit when the requested precision would omit it.",
+      "The formatter searched for a decimal point in the converted number. JavaScript writes this value as `1e-8`, so the search found no fractional digits. The patch reads the negative exponent to locate the first nonzero digit and rounds to one significant digit when the requested precision would omit it.\n\nThe comparison covers precision settings from 0 through 100. Outside that range, the new branch can return a rounded value where `toFixed` previously threw a `RangeError`.",
     action: "extendDigits()",
     observation: "result",
     actual: "0 m",
@@ -268167,7 +268163,7 @@ index fdcb8fb..6402a4c 100644
     example:
       "A countdown uses hours or minutes and keeps fractional values. The [`toRelative` documentation](https://github.com/moment/luxon/blob/4262a38ded7762e22608a9feb9f117b40d338ced/src/datetime.js#L2230-L2248) lets you choose units and rounding separately. The [tests](https://github.com/moment/luxon/blob/4262a38ded7762e22608a9feb9f117b40d338ced/test/datetime/relative.test.js#L184-L211) show fractional results when rounding is off and zero minutes for 30 seconds with default rounding. The [change that added unit lists](https://github.com/moment/luxon/pull/926) introduced that default, and the [rounding change](https://github.com/moment/luxon/pull/1685) added more ways to display fractions.",
     cause:
-      "When every unit gives an absolute value below one, the loop discards the last value and formats signed zero. For an event 30 seconds away, the loop drops the half minute.\n\nThe patch passes that fraction to the formatter so it can apply the requested rounding. It preserves the signed zero fallback when the difference is zero. It also keeps the existing behavior of `toRelativeCalendar`, which shares this loop.",
+      'When every unit gives an absolute value below one, the loop discards the last value and formats signed zero. For an event 30 seconds away, the loop drops the half minute.\n\nThe patch keeps the last fraction when it agrees with the order of the two instants. For example, 30 seconds is half a minute. The formatter can then apply the requested rounding.\n\nA calendar difference can point the wrong way across time zones. Start in New York at 2:05 a.m. on March 11, 2024. Express the instant 30 minutes later in Los Angeles. With `unit: ["days"]`, the patch keeps `in 0 days` even if the day calculation gives a negative fraction. It also preserves the existing fallback for `toRelativeCalendar`.',
     action: "chooseUnit()",
     observation: "result",
     actual: "in 0 minutes",
@@ -268180,61 +268176,8 @@ index fdcb8fb..6402a4c 100644
     states: 2,
     model:
       'import { DateTime } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const chooseUnit = () => {\n  const base = DateTime.fromMillis(1704067200000, { zone: "utc", locale: "en-US" });\n  const event = DateTime.fromMillis(1704067230000, { zone: "utc", locale: "en-US" });\n  tested = true;\n  result = event.toRelative({ base, unit: ["hours", "minutes"], round: false });\n  expected = "in 0.5 minutes";\n};\n\nexport const specifyMinutes = () => {\n  const base = DateTime.fromMillis(1704067200000, { zone: "utc", locale: "en-US" });\n  const event = DateTime.fromMillis(1704067230000, { zone: "utc", locale: "en-US" });\n  tested = true;\n  result = event.toRelative({ base, unit: "minutes", round: false });\n  expected = "in 0.5 minutes";\n};\n\nexport const halfMinutePreserved = () => !tested || result === expected;\n',
-    patch: `diff --git a/src/datetime.js b/src/datetime.js
-index 40a3f55..17ceb89 100644
---- a/src/datetime.js
-+++ b/src/datetime.js
-@@ -483,13 +483,17 @@ function diffRelative(start, end, opts) {
-     return format(differ(opts.unit), opts.unit);
-   }
-\x20
-+  let count;
-   for (const unit of opts.units) {
--    const count = differ(unit);
-+    count = differ(unit);
-     if (Math.abs(count) >= 1) {
-       return format(count, unit);
-     }
-   }
--  return format(start > end ? -0 : 0, opts.units[opts.units.length - 1]);
-+  if (opts.calendary || !count) {
-+    count = start > end ? -0 : 0;
-+  }
-+  return format(count, opts.units[opts.units.length - 1]);
- }
-\x20
- function lastOpts(argList) {
-diff --git a/test/datetime/relative.test.js b/test/datetime/relative.test.js
-index 3caf060..7f14ff0 100644
---- a/test/datetime/relative.test.js
-+++ b/test/datetime/relative.test.js
-@@ -210,6 +210,13 @@ test("DateTime#toRelative takes a unit argument", () => {
-   ).toBe("in 731 days");
- });
-\x20
-+test("DateTime#toRelative keeps fractions below the last requested unit", () => {
-+  const base = DateTime.utc(2024, 1, 1),
-+    options = { base, unit: ["hours", "minutes"], round: false };
-+  expect(base.plus({ seconds: 30 }).toRelative(options)).toBe("in 0.5 minutes");
-+  expect(base.minus({ seconds: 30 }).toRelative(options)).toBe("0.5 minutes ago");
-+});
-+
- test("DateTime#toRelative always rounds toward 0", () => {
-   const base = DateTime.fromObject({ year: 1983, month: 10, day: 14 });
-   expect(base.endOf("day").toRelative({ base })).toBe("in 23 hours");
-@@ -256,6 +263,11 @@ test("DateTime#toRelativeCalendar uses the calendar", () => {
-   expect(end.toRelativeCalendar({ base })).toBe("tomorrow");
- });
-\x20
-+test("DateTime#toRelativeCalendar keeps the same instant today across zones", () => {
-+  const base = DateTime.utc(2024, 1, 1, 23, 30);
-+  expect(base.setZone("UTC+1").toRelativeCalendar({ base })).toBe("today");
-+});
-+
- Helpers.withNow(
-   "DateTime#toRelativeCalendar picks the correct unit with no options",
-   DateTime.fromObject({ year: 1983, month: 10, day: 14 }),
-`,
+    patch:
+      'diff --git a/src/datetime.js b/src/datetime.js\n--- a/src/datetime.js\n+++ b/src/datetime.js\n@@ -483,13 +483,18 @@ function diffRelative(start, end, opts) {\n     return format(differ(opts.unit), opts.unit);\n   }\n \n+  let count;\n   for (const unit of opts.units) {\n-    const count = differ(unit);\n+    count = differ(unit);\n     if (Math.abs(count) >= 1) {\n       return format(count, unit);\n     }\n   }\n-  return format(start > end ? -0 : 0, opts.units[opts.units.length - 1]);\n+  // A calendar-unit difference across zones can have the opposite sign.\n+  if (opts.calendary || Math.sign(count) !== Math.sign(end - start)) {\n+    count = start > end ? -0 : 0;\n+  }\n+  return format(count, opts.units[opts.units.length - 1]);\n }\n \n function lastOpts(argList) {\ndiff --git a/test/datetime/relative.test.js b/test/datetime/relative.test.js\n--- a/test/datetime/relative.test.js\n+++ b/test/datetime/relative.test.js\n@@ -210,6 +210,22 @@ test("DateTime#toRelative takes a unit argument", () => {\n   ).toBe("in 731 days");\n });\n \n+test("DateTime#toRelative keeps fractions below the last requested unit", () => {\n+  const base = DateTime.utc(2024, 1, 1),\n+    options = { base, unit: ["hours", "minutes"], round: false };\n+  expect(base.plus({ seconds: 30 }).toRelative(options)).toBe("in 0.5 minutes");\n+  expect(base.minus({ seconds: 30 }).toRelative(options)).toBe("0.5 minutes ago");\n+});\n+\n+test("DateTime#toRelative keeps the direction across a daylight saving change", () => {\n+  const base = DateTime.fromISO("2024-03-11T02:05", {\n+      zone: "America/New_York",\n+      locale: "en-US",\n+    }),\n+    end = base.plus({ minutes: 30 }).setZone("America/Los_Angeles");\n+  expect(end.toRelative({ base, unit: ["days"] })).toBe("in 0 days");\n+});\n+\n test("DateTime#toRelative always rounds toward 0", () => {\n   const base = DateTime.fromObject({ year: 1983, month: 10, day: 14 });\n   expect(base.endOf("day").toRelative({ base })).toBe("in 23 hours");\n@@ -256,6 +272,11 @@ test("DateTime#toRelativeCalendar uses the calendar", () => {\n   expect(end.toRelativeCalendar({ base })).toBe("tomorrow");\n });\n \n+test("DateTime#toRelativeCalendar keeps the same instant today across zones", () => {\n+  const base = DateTime.utc(2024, 1, 1, 23, 30);\n+  expect(base.setZone("UTC+1").toRelativeCalendar({ base })).toBe("today");\n+});\n+\n Helpers.withNow(\n   "DateTime#toRelativeCalendar picks the correct unit with no options",\n   DateTime.fromObject({ year: 1983, month: 10, day: 14 }),\n',
   },
   {
     name: "primelocale",
@@ -275642,7 +275585,7 @@ const STUDIES_53: NpmStudy[] = [
     summary:
       '`resolutions.aggregate((sum, text) => (sum ?? 0) + Number(text), undefined)(["4", "6"])` returned the string `"46"` instead of the number `10`.',
     example:
-      "An invoice importer adds quantities stored as text. Its optional subtotal is `undefined` for the first batch. The [two-argument overload](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/src/resolutions/aggregate.ts#L22-L39) uses the supplied seed as the initial accumulator, so the reducer should process both strings. With `T = string` and `U = number | undefined`, the result must be a number or `undefined`. The [upstream tests](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/tests/resolutions.test.ts#L405-L426) distinguish calls with and without a seed.",
+      "An invoice importer adds quantities stored as text. Its optional subtotal is `undefined` for the first batch. The [two-argument overload](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/src/resolutions/aggregate.ts#L22-L39) uses the supplied seed as the initial accumulator, so the reducer should process both strings. In strict TypeScript, use `resolutions.aggregate<string, number | undefined>` to declare the input and accumulator types. The result cannot be a string. The [upstream tests](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/tests/resolutions.test.ts#L405-L426) distinguish calls with and without a seed.",
     cause:
       '`aggregate` treats a seed of `undefined` as an omitted argument. It starts with `"4"`, so adding `6` concatenates the values. The patch checks the argument count when creating the transform. Only a call with one argument starts with the first entry.',
     action: "firstBatch()",
@@ -276127,7 +276070,7 @@ const STUDIES_54: NpmStudy[] = [
     example:
       "Clicking the right end of the first stroke should select that stroke. The [public utility](https://github.com/thednp/svg-path-commander/blob/6444507b44d3227f0849200d3fc4854cea40ef40/src/util/getSegmentOfPoint.ts#L5-L17) promises the segment containing the point, and the [frame tests](https://github.com/thednp/svg-path-commander/blob/6444507b44d3227f0849200d3fc4854cea40ef40/test/static.test.ts#L548-L575) check that the segment corresponds to the closest point. The lookup found `(10, 0)` but returned the line from `(30, 0)` to `(40, 0)`. [Issue 7](https://github.com/thednp/svg-path-commander/issues/7) introduced point selection, and [issue 61](https://github.com/thednp/svg-path-commander/issues/61) concerns a related length boundary.",
     cause:
-      "A `moveto` command adds no length. The lookup found the end of the first stroke, but the segment search chose the last segment starting at that same path length. The patch checks for a `moveto` among segments starting at the same length and selects the segment before the move. At ordinary joins it still selects the following segment.",
+      "A `moveto` command adds no length. The first stroke ends at the same path length where the second starts, even though their endpoints are 20 units apart. The lookup chose the second stroke. The patch compares the sampled point with the endpoints at that length and switches to a closer endpoint. It keeps the original segment and tangent on ties and leaves exact projections alone.",
     action: "disconnected()",
     observation: "result",
     actual: "3",
@@ -276141,7 +276084,7 @@ const STUDIES_54: NpmStudy[] = [
     model:
       'import { getSegmentOfPoint } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const disconnected = () => {\n  tested = true;\n  result = String(getSegmentOfPoint("M0 0L10 0M30 0L40 0", { x: 10, y: 0 }).index);\n  expected = "1";\n};\n\nexport const singleStroke = () => {\n  tested = true;\n  result = String(getSegmentOfPoint("M0 0L10 0", { x: 10, y: 0 }).index);\n  expected = "1";\n};\n\nexport const containsEndpoint = () => !tested || result === expected;\n',
     patch:
-      'diff --git a/src/util/getPropertiesAtPoint.ts b/src/util/getPropertiesAtPoint.ts\nindex 6e49ed8..9adf016 100755\n--- a/src/util/getPropertiesAtPoint.ts\n+++ b/src/util/getPropertiesAtPoint.ts\n@@ -74,7 +74,16 @@ const findSegmentIndex = (measures: SegmentMeasure[], distance: number): number\n       high = mid - 1;\n     }\n   }\n-  return low;\n+  // At a moveto the same length refers to two different points. The\n+  // sampled point belongs to the preceding sub-path. Keep the following\n+  // segment at an ordinary join, where both segments share the point.\n+  let index = low;\n+  let beforeMove = low;\n+  while (index > 0 && measures[index].lengthAtSegment === distance) {\n+    if (measures[index].geometry[0] === "M") beforeMove = index - 1;\n+    index -= 1;\n+  }\n+  return beforeMove;\n };\n \n /**\n',
+      'diff --git a/src/util/getPropertiesAtPoint.ts b/src/util/getPropertiesAtPoint.ts\n--- a/src/util/getPropertiesAtPoint.ts\n+++ b/src/util/getPropertiesAtPoint.ts\n@@ -268,7 +268,7 @@\n \n     // the walk approximates the closest point, so the answer is snapped to\n     // the exact projection of the point on the straight segment it is on\n-    const measure = segmentMeasures[findSegmentIndex(segmentMeasures, length)];\n+    let measure = segmentMeasures[findSegmentIndex(segmentMeasures, length)];\n     const command = measure.geometry[0];\n     if (command === "L" || command === "Z") {\n       const { point: projected, ratio } = projectOnSegment(\n@@ -282,9 +282,31 @@\n       const dy = point.y - projected.y;\n       const projectedDistance = dx * dx + dy * dy;\n       if (projectedDistance < distance) {\n-        closest = projected;\n-        distance = projectedDistance;\n-        length = measure.lengthAtSegment + ratio * measure.length;\n+        return {\n+          closest: projected,\n+          distance: projectedDistance,\n+          length: measure.lengthAtSegment + ratio * measure.length,\n+          measure,\n+        };\n+      }\n+    }\n+\n+    // A move adds no length. Compare endpoints at this distance, keeping\n+    // the selected tangent on ties. Sampling can round the point slightly.\n+    if (length === measure.lengthAtSegment) {\n+      const gap = (x: number, y: number) => Math.hypot(x - closest.x, y - closest.y);\n+      let bestGap =\n+        measure.geometry[0] === "M"\n+          ? gap(measure.endX, measure.endY)\n+          : gap(measure.startX, measure.startY);\n+      for (let i = measure.index - 1; i >= 0 && bestGap > 0; i -= 1) {\n+        const previous = segmentMeasures[i];\n+        if (previous.lengthAtSegment + previous.length !== length) break;\n+        const previousGap = gap(previous.endX, previous.endY);\n+        if (previousGap < bestGap) {\n+          measure = previous;\n+          bestGap = previousGap;\n+        }\n       }\n     }\n \n',
   },
   {
     name: "svg-path-properties",
@@ -276782,7 +276725,7 @@ const STUDIES_55: NpmStudy[] = [
     summary:
       "`CalendarResourceStringsFR.calendar_next_year` returned `Mois suivant`. The label for the next year should read `Année suivante`.",
     example:
-      "For a booking in June 2026, moving a year reaches June 2027. Moving a month reaches July 2026. The [translated resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/README.md#L1-L46) should distinguish those choices, as the [English calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L3-L12) does. The [Académie française](https://dictionnaire-academie.fr/article/A9A1821) defines a calendar year as twelve months. Both French labels read `Mois suivant`. [Ignite UI for Angular issue #16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested a translation for the next-year label. [Pull request #15](https://github.com/IgniteUI/igniteui-i18n/pull/15) brought the calendar translations into the shared package.",
+      "For a booking in June 2026, moving a year reaches June 2027. Moving a month reaches July 2026. The [translated resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/README.md#L1-L46) should distinguish those choices, as the [English calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L3-L12) does. The [Académie française](https://dictionnaire-academie.fr/article/A9A1821) defines a calendar year as twelve months. Both French resource strings read `Mois suivant`. [Ignite UI for Angular issue #16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested a translation for the next-year label. [Pull request #15](https://github.com/IgniteUI/igniteui-i18n/pull/15) brought the calendar translations into the shared package.",
     cause:
       "The French next-year entry duplicates the next-month entry. The patch changes only the year label to `Année suivante`, matching `Année précédente` for the previous year.",
     action: "nextYear()",
@@ -278915,21 +278858,21 @@ const STUDIES_58: NpmStudy[] = [
     example:
       "A diagram editor checks whether a short connector overlaps an oval node. The connector runs from (-1, 0) to (1, 0). The oval spans x = -4 to x = 4 along that row. The [intersection API](https://docs.jointjs.com/api/g/intersection/#exists) accepts lines and polylines. The [ellipse tests](https://github.com/clientIO/joint/blob/7a58cfd4da6b927f6b5729e0d088c50a0f2ef36e/packages/joint-core/test/geometry/intersection.js#L218-L229) count containment as intersection. JointJS [checks whether the first polyline point lies inside the ellipse](https://github.com/clientIO/joint/blob/7a58cfd4da6b927f6b5729e0d088c50a0f2ef36e/packages/joint-core/src/g/intersection.mjs#L325-L329), so the same connector as a two-point polyline returns `true`.",
     cause:
-      "The line calculation only looks for crossings of the ellipse boundary. Both crossings lie beyond this segment. The patch returns `true` when the existing constant term `C` is zero or negative. That means the first endpoint lies on or inside the ellipse.",
+      "The calculation looks for crossings of the ellipse boundary. A segment entirely inside the ellipse has none.\n\nTesting whether the first endpoint’s normalized squared distance is at most one can admit an exterior point. In `roundedOutside`, the squared distance from the center exceeds the squared radius by 1,799,005,284,247,773. After division and rounding, the sum is 0.9999999999999999.\n\nThe patch accepts the segment when either endpoint lies clearly inside the ellipse. It leaves a margin of 16 times `Number.EPSILON` around the boundary, where the original crossing test still decides the result. Near the boundary, that test can still miss a contained segment or accept an exterior one. Reversing the segment can change the result.",
     action: "insideLine()",
     observation: "result",
     actual: false,
     expected: true,
     invariant: "intersectionMatchesPosition",
     property:
-      "`insideLine` and `insidePolyline` check the same segment in two representations. `outsideLine` moves it to y = 3, beyond the vertical radius of 2. `intersectionMatchesPosition` requires both inside cases to return true and the outside case to return false.",
+      "`insideLine` and `insidePolyline` check the same segment. `outsideLine` moves it to y = 3, beyond the vertical radius of 2. `roundedOutside` checks a segment that starts just outside a circle and moves farther away. Only the first two cases should intersect.",
     trace:
       "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = FALSE\n/\\ expected = FALSE\n\nState 2: <insideLine>\n/\\ tested = TRUE\n/\\ result = FALSE\n/\\ expected = TRUE",
     states: 3,
     model:
-      'import { Ellipse, Line, Polyline, intersection } from "./module.js";\n\nlet tested = false;\nlet result = false;\nlet expected = false;\n\nexport const insideLine = () => {\n  tested = true;\n  const oval = new Ellipse({ x: 0, y: 0 }, 4, 2);\n  result = intersection.exists(oval, new Line({ x: -1, y: 0 }, { x: 1, y: 0 }));\n  expected = true;\n};\n\nexport const insidePolyline = () => {\n  tested = true;\n  const oval = new Ellipse({ x: 0, y: 0 }, 4, 2);\n  result = intersection.exists(oval, new Polyline([{ x: -1, y: 0 }, { x: 1, y: 0 }]));\n  expected = true;\n};\n\nexport const outsideLine = () => {\n  tested = true;\n  const oval = new Ellipse({ x: 0, y: 0 }, 4, 2);\n  result = intersection.exists(oval, new Line({ x: -1, y: 3 }, { x: 1, y: 3 }));\n  expected = false;\n};\n\nexport const intersectionMatchesPosition = () => !tested || result === expected;\n',
+      'import { Ellipse, Line, Polyline, intersection } from "./module.js";\n\nlet tested = false;\nlet result = false;\nlet expected = false;\n\nexport const insideLine = () => {\n  tested = true;\n  const oval = new Ellipse({ x: 0, y: 0 }, 4, 2);\n  result = intersection.exists(oval, new Line({ x: -1, y: 0 }, { x: 1, y: 0 }));\n  expected = true;\n};\n\nexport const insidePolyline = () => {\n  tested = true;\n  const oval = new Ellipse({ x: 0, y: 0 }, 4, 2);\n  result = intersection.exists(oval, new Polyline([{ x: -1, y: 0 }, { x: 1, y: 0 }]));\n  expected = true;\n};\n\nexport const outsideLine = () => {\n  tested = true;\n  const oval = new Ellipse({ x: 0, y: 0 }, 4, 2);\n  result = intersection.exists(oval, new Line({ x: -1, y: 3 }, { x: 1, y: 3 }));\n  expected = false;\n};\n\nexport const roundedOutside = () => {\n  tested = true;\n  const radius = 6910547732798006;\n  const x = 688954131299847;\n  const y = 6876118976009980;\n  const circle = new Ellipse({ x: 0, y: 0 }, radius, radius);\n  result = intersection.exists(circle, new Line({ x, y }, { x: x + 1, y }));\n  expected = false;\n};\n\nexport const intersectionMatchesPosition = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/packages/joint-core/src/g/intersection.mjs b/packages/joint-core/src/g/intersection.mjs\nindex 522a404..77ac693 100644\n--- a/packages/joint-core/src/g/intersection.mjs\n+++ b/packages/joint-core/src/g/intersection.mjs\n@@ -155,6 +155,7 @@ export function ellipseWithLine(ellipse, line) {\n     const A = dx * dx / rex_2 + dy * dy / rey_2;\n     const B = 2 * x1 * dx / rex_2 + 2 * y1 * dy / rey_2;\n     const C = x1 * x1 / rex_2 + y1 * y1 / rey_2 - 1;\n+    if (C <= 0) return true;\n     const D = B * B - 4 * A * C;\n     if (D === 0) {\n         const t = -B / 2 / A;\n",
+      "diff --git a/packages/joint-core/src/g/intersection.mjs b/packages/joint-core/src/g/intersection.mjs\nindex 522a404..ec98be5 100644\n--- a/packages/joint-core/src/g/intersection.mjs\n+++ b/packages/joint-core/src/g/intersection.mjs\n@@ -150,6 +150,10 @@ export function ellipseWithLine(ellipse, line) {\n     const y2 = line.end.y - ye;\n     const rex_2 = rex * rex;\n     const rey_2 = rey * rey;\n+    // Only accept points clearly inside. Near the boundary, rounding can\n+    // move an exterior point inside, so keep the crossing test below.\n+    const interior = (x, y) => (x / rex) ** 2 + (y / rey) ** 2 < 1 - 16 * Number.EPSILON;\n+    if (interior(x1, y1) || interior(x2, y2)) return true;\n     const dx = x2 - x1;\n     const dy = y2 - y1;\n     const A = dx * dx / rex_2 + dy * dy / rey_2;\n",
   },
   {
     name: "@jscad/modeling",
@@ -279157,7 +279100,7 @@ const STUDIES_58: NpmStudy[] = [
     summary:
       '`dedent("  \\n  ")` returned `"  "`. Both lines are blank, so the expected result is `""`.',
     example:
-      "An optional note in a template can leave two lines of indentation when the note is empty. The [dedent documentation](https://github.com/sindresorhus/strip-indent/blob/102b553f9efaec1c2451cd9ac2385269768f1fed/readme.md#L41-L45) promises to remove surrounding blank lines. The [blank input test](https://github.com/sindresorhus/strip-indent/blob/102b553f9efaec1c2451cd9ac2385269768f1fed/test.js#L48-L52) expects an empty string when every line is blank. Without the final newline, two spaces remain and a check for an empty note fails.",
+      "An optional note in a template can leave two lines of indentation when the note is empty. The [dedent documentation](https://github.com/sindresorhus/strip-indent/blob/102b553f9efaec1c2451cd9ac2385269768f1fed/readme.md#L41-L45) promises to remove surrounding blank lines. The [blank input test](https://github.com/sindresorhus/strip-indent/blob/102b553f9efaec1c2451cd9ac2385269768f1fed/test.js#L48-L52) expects an empty string when every line is blank. Without the final newline, two spaces remain and a check for an empty note fails. The [discussion of blank input](https://github.com/sindresorhus/strip-indent/issues/16#issuecomment-3677179782) also covers whitespace-only strings. Here the last line ends with spaces.",
     cause:
       "The leading pattern consumes each blank line through its newline. The trailing pattern needs that same newline to remove the final spaces. The patch lets the leading pattern finish on spaces or tabs at the end of the string.",
     action: "withoutNewline()",
@@ -279587,7 +279530,7 @@ const STUDIES_59: NpmStudy[] = [
     example:
       "White promotes a pawn to a knight in the [library's promotion example](https://github.com/RumenDamyanov/npm-chess/blob/96daa8aff51ddc46e0e061cb86cc424e64883026/tests/integration/fen-pgn-integration.test.ts#L317-L328). The board shows a knight on b8. The [move record](https://github.com/RumenDamyanov/npm-chess/blob/96daa8aff51ddc46e0e061cb86cc424e64883026/README.md#L668-L685) promises Standard Algebraic Notation, where `K` means king. The [notation test](https://github.com/RumenDamyanov/npm-chess/blob/96daa8aff51ddc46e0e061cb86cc424e64883026/tests/unit/engine/pgn-edge-cases.test.ts#L626-L632) uses `=N` for a knight.",
     cause:
-      "The promotion formatter capitalizes the first letter of the piece name. That gives `K` for `knight`. The patch uses `N` for a knight and keeps the initial for a queen, rook or bishop.",
+      "The promotion formatter capitalizes the first letter of the piece name. That gives `K` for `knight`. The patch uses `N` for a knight and keeps the initial for a queen, rook or bishop. This fixes the notation that `Game.move` saves. If a move lacks that field, the separate PGN formatter still writes `=K`.",
     action: "promoteKnight()",
     observation: "result",
     actual: "b8=K",
@@ -279648,7 +279591,7 @@ const STUDIES_59: NpmStudy[] = [
     example:
       "A race results page lists a runner in 111th place. The [English suffix examples](https://github.com/HakimeSheikhalishahi/sh-ordinal-numbers/blob/05daa012a0dbd310b44a4dd33e37cfc50bf65335/README.md#L1-L16) use `11th`. The same ending applies to 111. Replacing 16 with 111 in the [component example](https://github.com/HakimeSheikhalishahi/sh-ordinal-numbers/blob/05daa012a0dbd310b44a4dd33e37cfc50bf65335/README.md#L60-L66) returns `111st`.",
     cause:
-      "The pipe handles 10 through 19 separately, then chooses the suffix from the last digit alone. The patch applies that exception to the last two digits, so it also covers 111, 112 and 113.",
+      "The pipe handles 10 through 19 separately, then chooses the suffix from the last digit alone. The patch applies that exception to the last two digits, so it also covers 111, 112 and 113.\n\nThe examples use positive whole numbers. The change leaves `−111st` unchanged and can change the suffix of a fractional input such as `111.1`.",
     action: "place111()",
     observation: "result",
     actual: "111st",
@@ -279893,7 +279836,7 @@ const STUDIES_60: NpmStudy[] = [
     example:
       "A palette editor uses [readableColor](https://github.com/ricokahler/color2k/blob/21c29de18b63510bc1d040449f33b503ee1ec820/src/readableColor.ts#L3-L16) to pick the higher contrast label for a blue swatch. The difference is small, and both choices exceed 4.5. The [contrast calculation](https://github.com/ricokahler/color2k/blob/21c29de18b63510bc1d040449f33b503ee1ec820/src/getContrast.ts#L21-L28) still ranks white above black. [A previous fix for sRGB conversion](https://github.com/ricokahler/color2k/pull/472) changed how the library computes luminance. The choice between black and white happens later.",
     cause:
-      "For a background with luminance L, black scores (L + 0.05) / 0.05 and white scores 1.05 / (L + 0.05). The two scores meet near 0.1791288. The helper used 0.179, so it switched to black too early. The patch computes the crossover as `Math.sqrt(0.05 * 1.05) - 0.05`.",
+      "For a background with luminance L, black scores (L + 0.05) / 0.05 and white scores 1.05 / (L + 0.05). The two scores meet near 0.1791288. The helper used 0.179, so it switched to black too early. The patch computes the crossover as `Math.sqrt(0.05 * 1.05) - 0.05`.\n\nThe regression test checks both sides of the crossover. White wins on `#6565e8`. Black wins on `#6565e9`. The compressed bundle grows by 12 bytes, so the patch updates the generated size table in the README and `docs/sizes.json`.",
     action: "blueSwatch()",
     observation: "result",
     actual: "#000",
@@ -279907,7 +279850,7 @@ const STUDIES_60: NpmStudy[] = [
     model:
       'import { readableColor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blueSwatch = () => {\n  tested = true;\n  result = readableColor("#6565e8");\n  expected = "#fff";\n};\n\nexport const whiteSwatch = () => {\n  tested = true;\n  result = readableColor("white");\n  expected = "#000";\n};\n\nexport const higherContrastWins = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/src/readableColorIsBlack.ts b/src/readableColorIsBlack.ts\nindex 15eed65..b197379 100644\n--- a/src/readableColorIsBlack.ts\n+++ b/src/readableColorIsBlack.ts\n@@ -14,7 +14,8 @@ import getLuminance from './getLuminance';\n  * @returns `true` when black is the more readable foreground color.\n  */\n function readableColorIsBlack(color: string): boolean {\n-  return getLuminance(color) > 0.179;\n+  // Black and white have equal contrast when (L + 0.05)² = 0.05 × 1.05.\n+  return getLuminance(color) > Math.sqrt(0.05 * 1.05) - 0.05;\n }\n \n export default readableColorIsBlack;\n",
+      'diff --git a/src/readableColorIsBlack.ts b/src/readableColorIsBlack.ts\n--- a/src/readableColorIsBlack.ts\n+++ b/src/readableColorIsBlack.ts\n@@ -14,7 +14,8 @@\n  * @returns `true` when black is the more readable foreground color.\n  */\n function readableColorIsBlack(color: string): boolean {\n-  return getLuminance(color) > 0.179;\n+  // Black and white have equal contrast when (L + 0.05)² = 0.05 × 1.05.\n+  return getLuminance(color) > Math.sqrt(0.05 * 1.05) - 0.05;\n }\n \n export default readableColorIsBlack;\ndiff --git a/src/readableColor.test.ts b/src/readableColor.test.ts\n--- a/src/readableColor.test.ts\n+++ b/src/readableColor.test.ts\n@@ -7,3 +7,8 @@\n it(\'readableColor black\', () => {\n   expect(readableColor(\'black\')).toMatchInlineSnapshot(`"#fff"`);\n });\n+\n+it(\'chooses the higher contrast on either side of the crossover\', () => {\n+  expect(readableColor(\'#6565e8\')).toBe(\'#fff\');\n+  expect(readableColor(\'#6565e9\')).toBe(\'#000\');\n+});\ndiff --git a/docs/sizes.json b/docs/sizes.json\n--- a/docs/sizes.json\n+++ b/docs/sizes.json\n@@ -1,5 +1,5 @@\n {\n-  "all": 2483,\n+  "all": 2495,\n   "exports": {\n     "adjustHue": 1671,\n     "ColorError": 249,\n@@ -18,8 +18,8 @@\n     "opacify": 1545,\n     "parseToHsla": 1581,\n     "parseToRgba": 1460,\n-    "readableColor": 1579,\n-    "readableColorIsBlack": 1572,\n+    "readableColor": 1589,\n+    "readableColorIsBlack": 1583,\n     "rgba": 283,\n     "saturate": 1684,\n     "toHex": 1536,\n@@ -44,17 +44,17 @@\n     "mix": 104,\n     "getScale": 68,\n     "hasBadContrast": 61,\n-    "invert": 72,\n-    "lighten": 12,\n+    "invert": 73,\n+    "lighten": 11,\n     "transparentize": 16,\n-    "opacify": 6,\n-    "readableColorIsBlack": 12,\n-    "readableColor": 14,\n+    "opacify": 7,\n+    "readableColorIsBlack": 20,\n+    "readableColor": 16,\n     "saturate": 7,\n     "toHex": 68,\n     "toRgba": 10,\n     "toHsla": 8,\n-    "exports": 200\n+    "exports": 201\n   },\n   "typical": {\n     "imports": [\n@@ -65,7 +65,7 @@\n       "toHex",\n       "transparentize"\n     ],\n-    "size": 2050,\n+    "size": 2061,\n     "files": [\n       "guard",\n       "ColorError",\ndiff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -45,16 +45,16 @@\n ### What it costs\n \n <!-- SIZES-START -->\n-All 25 exports together are **2.48 kB**, minified and gzipped. Import one and this is what lands in your bundle:\n+All 25 exports together are **2.50 kB**, minified and gzipped. Import one and this is what lands in your bundle:\n \n | Import | Alone | Import | Alone | Import | Alone |\n | --- | --- | --- | --- | --- | --- |\n | `getScale` | 1.70 kB | `mix` | 1.63 kB | `transparentize` | 1.53 kB |\n-| `complement` | 1.69 kB | `getContrast` | 1.58 kB | `toRgba` | 1.52 kB |\n-| `lighten` | 1.68 kB | `invert` | 1.58 kB | `parseToRgba` | 1.46 kB |\n-| `saturate` | 1.68 kB | `parseToHsla` | 1.58 kB | `hsla` | 312 B |\n-| `desaturate` | 1.67 kB | `readableColor` | 1.58 kB | `rgba` | 283 B |\n-| `adjustHue` | 1.67 kB | `readableColorIsBlack` | 1.57 kB | `ColorError` | 249 B |\n+| `complement` | 1.69 kB | `readableColor` | 1.59 kB | `toRgba` | 1.52 kB |\n+| `lighten` | 1.68 kB | `getContrast` | 1.58 kB | `parseToRgba` | 1.46 kB |\n+| `saturate` | 1.68 kB | `invert` | 1.58 kB | `hsla` | 312 B |\n+| `desaturate` | 1.67 kB | `readableColorIsBlack` | 1.58 kB | `rgba` | 283 B |\n+| `adjustHue` | 1.67 kB | `parseToHsla` | 1.58 kB | `ColorError` | 249 B |\n | `darken` | 1.67 kB | `getLuminance` | 1.55 kB | `guard` | 227 B |\n | `toHsla` | 1.66 kB | `opacify` | 1.54 kB |  |  |\n | `hasBadContrast` | 1.65 kB | `toHex` | 1.54 kB |  |  |\n',
   },
   {
     name: "@subrotosaha/datekit",
@@ -280229,7 +280172,7 @@ const STUDIES_60: NpmStudy[] = [
     example:
       'A capacity planner labels storage in blocks of 1,000 records. The [compact API](https://github.com/peterpresentpham/format-number/blob/bfd7122923469f15677f07821d9732882d8ae667/src/compact.ts#L51-L63) applies precision to the scaled number. The [rounding rules](https://github.com/peterpresentpham/format-number/blob/bfd7122923469f15677f07821d9732882d8ae667/README.md#L112-L120) define `up` as rounding toward positive infinity. The [rounding tests](https://github.com/peterpresentpham/format-number/blob/bfd7122923469f15677f07821d9732882d8ae667/test/round.test.ts#L31-L35) keep exact values unchanged. A thousand records fit in one block. Only the next record requires a second block. A [later change to the increment helper](https://github.com/peterpresentpham/format-number/commit/758fc60f7508fdd860e5383f56942701054ec680) still produces `"2K"` for 1,000.',
     cause:
-      'Scaling 1000 to thousands leaves the fractional digits `"000"`. The helper `roundPosUp` increments the integer whenever it discards any digits, including zeros. The patch trims the discarded digits without incrementing when they are all zero.',
+      'Scaling 1000 to thousands leaves the fractional digits `"000"`. The helper `roundPosUp` increments the integer whenever it discards any digits, including zeros. The patch trims the discarded digits without incrementing when they are all zero.\n\nThe release and the linked source agree on this example. They differ on a separate padding case. With one fixed decimal place, the linked source prints `1.0000B` for 999,950,000. The published package prints `1.0B`. The patch leaves that difference alone.',
     action: "exactThousand()",
     observation: "result",
     actual: "2K",
@@ -280459,7 +280402,7 @@ const STUDIES_60: NpmStudy[] = [
     model:
       'import weekIdentifier from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thursday = () => {\n  tested = true;\n  result = String(weekIdentifier("0099-12-31T12:00:00"));\n  expected = "-97572";\n};\n\nexport const friday = () => {\n  tested = true;\n  result = String(weekIdentifier("0100-01-01T12:00:00"));\n  expected = "-97572";\n};\n\nexport const weekMatchesEpoch = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/index.js b/index.js\nindex 1a1eab3..dffdc8d 100644\n--- a/index.js\n+++ b/index.js\n@@ -70,11 +70,15 @@ function weekIdentifier(date) {\n     instance = new Date();\n   }\n \n+  // Date.UTC maps years 0-99 to 1900-1999. Shift those years by a full\n+  // Gregorian cycle and subtract its 146097 days after conversion.\n+  const year = instance.getFullYear();\n+  const shift = year >= 0 && year < 100;\n   const localDayUTC = Date.UTC(\n-    instance.getFullYear(),\n+    shift ? year + 400 : year,\n     instance.getMonth(),\n     instance.getDate()\n-  );\n+  ) - (shift ? 146097 * MILLISECONDS_PER_DAY : 0);\n   const daysSinceEpoch = (localDayUTC - EPOCH_START_UTC) / MILLISECONDS_PER_DAY;\n \n   return Math.floor(daysSinceEpoch / 7) + 1;\n",
+      "diff --git a/index.js b/index.js\nindex 1a1eab3..cd8bc77 100644\n--- a/index.js\n+++ b/index.js\n@@ -70,11 +70,16 @@ function weekIdentifier(date) {\n     instance = new Date();\n   }\n \n-  const localDayUTC = Date.UTC(\n-    instance.getFullYear(),\n-    instance.getMonth(),\n-    instance.getDate()\n-  );\n+  // Date.UTC maps years 0-99 to 1900-1999. Shift those years by a full\n+  // Gregorian cycle and subtract its 146097 days after conversion.\n+  const year = instance.getFullYear();\n+  const shift = year >= 0 && year < 100;\n+  const localDayUTC =\n+    Date.UTC(\n+      shift ? year + 400 : year,\n+      instance.getMonth(),\n+      instance.getDate()\n+    ) - (shift ? 146097 * MILLISECONDS_PER_DAY : 0);\n   const daysSinceEpoch = (localDayUTC - EPOCH_START_UTC) / MILLISECONDS_PER_DAY;\n \n   return Math.floor(daysSinceEpoch / 7) + 1;\n",
   },
   {
     name: "@xlscalc/formula-engine",
@@ -280632,7 +280575,7 @@ const STUDIES_61: NpmStudy[] = [
     summary:
       '`generateSlots({ start: "23:00", end: "01:00", interval: 60, blocked: [{ start: "00:00", end: "01:00" }] }).map(slot => slot.start)` returned `["23:00","00:00"]`. Only `["23:00"]` was free.',
     example:
-      "A night clinic has two hourly appointments. Someone already booked the second hour. The [shift examples](https://github.com/krishnapawar/timeSlotLib/blob/151d046ed2fa9f1551bd9b94543599bd8269883e/README.md#L124-L147) show how to schedule across midnight and exclude booked appointments. The [blocked option](https://github.com/krishnapawar/timeSlotLib/blob/151d046ed2fa9f1551bd9b94543599bd8269883e/lib/index.d.ts#L33-L36) should remove the midnight appointment. A patient still sees both hours as available.",
+      "A night clinic has two hourly appointments. Someone already booked the second hour. The [shift examples](https://github.com/krishnapawar/timeSlotLib/blob/151d046ed2fa9f1551bd9b94543599bd8269883e/README.md#L124-L147) show how to schedule across midnight and exclude booked appointments. The [blocked option](https://github.com/krishnapawar/timeSlotLib/blob/151d046ed2fa9f1551bd9b94543599bd8269883e/lib/index.d.ts#L34-L37) should remove the midnight appointment. A patient still sees both hours as available.",
     cause:
       "The generator adds 1,440 minutes to the end of an overnight shift. It compares the midnight slot at minute 1,440 with a booking at minute zero. The patch also checks the next occurrence of each booking or break when a slot extends past midnight.",
     action: "nightShift()",
@@ -280722,7 +280665,7 @@ const STUDIES_61: NpmStudy[] = [
     summary:
       '`new EthDateTime(2012, 8, 1, 12, 30).toString()` returned `"Meyazya 1, 2012, 12:30:00 a.m."`. The time should read `12:30:00 p.m.`.',
     example:
-      "An appointment at 12:30 on Meyazya 1 appears twelve hours early. The [conversion test](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/__tests__/converter.test.ts#L5-L34) checks that 07:08:40 appears as `07:08:40 a.m.`. The [converter](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/src/ethiopianCalendarDateConverter.ts#L147-L158) passes the 24-hour clock reading to the [Ethiopian date constructor](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/README.md#L49-L58). An hour of 12 therefore means noon.",
+      "Pass local time 12:30 on April 9, 2020 to `EthDateTime.fromEuropeanDate`. The appointment on Meyazya 1 appears twelve hours early. The [conversion test](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/__tests__/converter.test.ts#L5-L34) checks that 07:08:40 appears as `07:08:40 a.m.`. The [converter](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/src/ethiopianCalendarDateConverter.ts#L147-L158) passes the 24-hour clock reading to the [Ethiopian date constructor](https://github.com/melaku-z/ethio-european-date-converter/blob/fdc11d7b21ead41d4ae7ad0348636e57498f9e23/packages/ethiopian-calendar-date-converter/README.md#L49-L58). An hour of 12 therefore means noon.",
     cause:
       "The formatter uses a.m. for every hour below 13. It also prints hour zero as 00. The patch switches to p.m. at 12 and displays 12 at both midnight and noon.",
     action: "afterNoon()",
@@ -280875,7 +280818,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "An editor stores motion paths in millimeters. A camera starts at the origin, 15 meters from the next keyframe. The [point snapping documentation](https://github.com/greensock/GSAP/blob/5e6c35ff8eedea12d4f229129def635277d8b0f2/types/gsap-utils.d.ts#L342-L359) limits the move to points within the given radius. With a 10-meter radius, the camera jumps the full 15 meters.",
     cause:
-      "GSAP starts the minimum squared distance at 100 million and the candidate index at zero. No point farther than 10,000 units can update that minimum. A radius of 10,000 accepts the initial minimum and returns the first point. The patch starts the search at infinity so the comparison uses the actual distance.",
+      "GSAP starts the minimum squared distance at 100 million and the candidate index at zero. No point farther than 10,000 units can update that minimum. A radius of 10,000 accepts the initial minimum and returns the first point. The patch starts the search at infinity so the comparison uses the actual distance.\n\nWhen two points are equally far away, GSAP searches from the end of the list. The patch applies that rule beyond 10,000 units too, so a tie at that distance can select a different point. This example uses a positive radius.",
     action: "outsideRadius()",
     observation: "result",
     actual: '{"x":15000,"y":0}',
@@ -280906,7 +280849,7 @@ const STUDIES_61: NpmStudy[] = [
     example:
       "A worksheet asks students to expand powers of ten. The [decimal expansion examples](https://github.com/oleegarch/humanize-numbers/blob/b723b0af08f7f64f5334dc0fa7198165e756b907/README.md#L161-L162) and [tests for large exponents](https://github.com/oleegarch/humanize-numbers/blob/b723b0af08f7f64f5334dc0fa7198165e756b907/src/index.test.js#L244-L247) show a one followed by as many zeros as the exponent. Converting the returned text back to a number gives a value below the original input.",
     cause:
-      "The formatter divides the number by a power of ten, then appends zeros to the rounded quotient. Dividing 1e23 by 1000 gives 99999999999999980000 in JavaScript. The patch takes the digits directly from the scientific notation and pads them according to the exponent. It also avoids rescaling small numbers.",
+      "The formatter divides the number by a power of ten, then appends zeros to the rounded quotient. Dividing 1e23 by 1000 gives 99999999999999980000 in JavaScript. The patch takes the digits directly from the scientific notation and pads them according to the exponent. It also avoids rescaling small numbers.\n\nRun `npm run build` after applying the patch. Both package entry points load the generated files in `dist`.",
     action: "power23()",
     observation: "result",
     actual: "99999999999999980000000",
@@ -281540,7 +281483,7 @@ index 0beb6ce..f5e03e0 100644
     example:
       "A terminal report has room for a label and a bar. The [showValues option](https://github.com/streetsidesoftware/thistogram/blob/289dc5ff1ea2094c36b4d94c86ed0d16e14f48c4/src/histogram.ts#L23-L26) controls whether the chart prints the actual values. Setting it to `false` still prints the count after the bar, leaving less room for the bar.",
     cause:
-      "`showValues` only affects the default headers for minimum and maximum values. The renderer still measures and prints every numeric column. The patch skips these columns and their headers when values are hidden and gives the space back to the chart.",
+      "The renderer uses `showValues` to choose default headers but still reserves space for every number and prints it. The patch hides the numeric columns and their headers. At width 12, the bar grows from six characters to eight. At widths 1 through 3, only the bar fits, so the patch draws it without a label or borders.",
     action: "hiddenCount()",
     observation: "result",
     actual: true,
@@ -281554,7 +281497,7 @@ index 0beb6ce..f5e03e0 100644
     model:
       'import { histogram } from "./module.js";\n\nlet tested = false;\nlet result = false;\nlet expected = false;\n\nexport const hiddenCount = () => {\n  tested = true;\n  result = histogram([["A", 7]], { width: 12, showValues: false }).includes("7");\n  expected = false;\n};\n\nexport const visibleCount = () => {\n  tested = true;\n  result = histogram([["A", 7]], { width: 12, showValues: true }).includes("7");\n  expected = true;\n};\n\nexport const countMatchesOption = () => !tested || result === expected;\n',
     patch:
-      "diff --git a/src/histogram.ts b/src/histogram.ts\nindex 4bd52b0..e1bb117 100644\n--- a/src/histogram.ts\n+++ b/src/histogram.ts\n@@ -101,12 +101,14 @@ export function histogram(data: Data, options?: HistogramOptions): string {\n         Math.min(Math.max(sLen(label), ...values.map(sLen)), maxColumnWidth);\n \n     const colWidthLabel = calcColLabelLength(headerLabel, labels);\n-    const colWidthMin = calcColLabelLength(headerMin, valuesToString(minValues));\n-    const colWidthMax = calcColLabelLength(headerMax, valuesToString(maxValues));\n-    const colWidthValue = calcColLabelLength(headerValue, valuesToString(values));\n+    const colWidthMin = showValues ? calcColLabelLength(headerMin, valuesToString(minValues)) : 0;\n+    const colWidthMax = showValues ? calcColLabelLength(headerMax, valuesToString(maxValues)) : 0;\n+    const colWidthValue = showValues ? calcColLabelLength(headerValue, valuesToString(values)) : 0;\n     const colWidths = [colWidthLabel, colWidthValue, colWidthMin, colWidthMax].filter((v) => v > 0);\n \n-    const maxBarWidth = width - colWidths.reduce((a, b) => a + b, 0) - colWidths.length * 3 + 2;\n+    const maxBarWidth = showValues\n+        ? width - colWidths.reduce((a, b) => a + b, 0) - colWidths.length * 3 + 2\n+        : width - colWidthLabel - 3;\n \n     const barValue = (value: number): number =>\n         (Math.max(Math.min(value, maxGraphValue), minGraphValue) - minGraphValue) / range;\n@@ -130,6 +132,7 @@ export function histogram(data: Data, options?: HistogramOptions): string {\n                       )\n                     : '';\n \n+        if (!showValues) return `${labelValue} ${vLine}${graphLine}${vLine}`;\n         const cols = [\n             formatColValue(valueToString(value), colWidthValue, true),\n             formatColValue(valueToString(minVal), colWidthMin, true),\n@@ -141,6 +144,12 @@ export function histogram(data: Data, options?: HistogramOptions): string {\n     function formatHeader(): string {\n         if (!headers) return '';\n         const label = formatColValue(headerLabel, colWidthLabel, false);\n+        if (!showValues) {\n+            return (\n+                `${label} ${vLine}${' '.repeat(maxBarWidth)}${vLine}\\n` +\n+                `${hLine.repeat(colWidthLabel + 1)}${cross}${hLine.repeat(maxBarWidth)}${cross}\\n`\n+            );\n+        }\n         const cols = [\n             formatColValue(headerValue, colWidthValue, true),\n             formatColValue(headerMin, colWidthMin, true),\n",
+      "diff --git a/src/histogram.ts b/src/histogram.ts\n--- a/src/histogram.ts\n+++ b/src/histogram.ts\n@@ -100,13 +100,20 @@\n     const calcColLabelLength = (label: string | undefined, values: string[]): number =>\n         Math.min(Math.max(sLen(label), ...values.map(sLen)), maxColumnWidth);\n \n-    const colWidthLabel = calcColLabelLength(headerLabel, labels);\n-    const colWidthMin = calcColLabelLength(headerMin, valuesToString(minValues));\n-    const colWidthMax = calcColLabelLength(headerMax, valuesToString(maxValues));\n-    const colWidthValue = calcColLabelLength(headerValue, valuesToString(values));\n+    const labelWidth = calcColLabelLength(headerLabel, labels);\n+    // A framed bar needs two borders, one space and at least one graph character.\n+    const bare = !showValues && width < 4;\n+    const colWidthLabel = showValues ? labelWidth : Math.min(labelWidth, Math.max(0, width - 4));\n+    const colWidthMin = showValues ? calcColLabelLength(headerMin, valuesToString(minValues)) : 0;\n+    const colWidthMax = showValues ? calcColLabelLength(headerMax, valuesToString(maxValues)) : 0;\n+    const colWidthValue = showValues ? calcColLabelLength(headerValue, valuesToString(values)) : 0;\n     const colWidths = [colWidthLabel, colWidthValue, colWidthMin, colWidthMax].filter((v) => v > 0);\n \n-    const maxBarWidth = width - colWidths.reduce((a, b) => a + b, 0) - colWidths.length * 3 + 2;\n+    const maxBarWidth = showValues\n+        ? width - colWidths.reduce((a, b) => a + b, 0) - colWidths.length * 3 + 2\n+        : bare\n+          ? Math.max(1, width)\n+          : width - colWidthLabel - 3;\n \n     const barValue = (value: number): number =>\n         (Math.max(Math.min(value, maxGraphValue), minGraphValue) - minGraphValue) / range;\n@@ -130,6 +137,8 @@\n                       )\n                     : '';\n \n+        if (bare) return graphLine;\n+        if (!showValues) return `${labelValue} ${vLine}${graphLine}${vLine}`;\n         const cols = [\n             formatColValue(valueToString(value), colWidthValue, true),\n             formatColValue(valueToString(minVal), colWidthMin, true),\n@@ -139,8 +148,14 @@\n     });\n \n     function formatHeader(): string {\n-        if (!headers) return '';\n+        if (!headers || bare) return '';\n         const label = formatColValue(headerLabel, colWidthLabel, false);\n+        if (!showValues) {\n+            return (\n+                `${label} ${vLine}${' '.repeat(maxBarWidth)}${vLine}\\n` +\n+                `${hLine.repeat(colWidthLabel + 1)}${cross}${hLine.repeat(maxBarWidth)}${cross}\\n`\n+            );\n+        }\n         const cols = [\n             formatColValue(headerValue, colWidthValue, true),\n             formatColValue(headerMin, colWidthMin, true),\ndiff --git a/src/index.test.ts b/src/index.test.ts\n--- a/src/index.test.ts\n+++ b/src/index.test.ts\n@@ -13,6 +13,17 @@\n } from './index.js';\n \n describe('histogram', () => {\n+    test('hide values without overflowing the available width', () => {\n+        const data: Data = [['A', 7]];\n+        expect(histogram(data, { width: 12, showValues: false })).toBe('A ┃████████┃');\n+        for (const width of [1, 2, 3]) {\n+            expect(histogram(data, { width, showValues: false })).toBe('█'.repeat(width));\n+        }\n+        const headers = ['Description', ''];\n+        const empty = histogram([], { width: 12, maxLabelWidth: 11, headers, showValues: false });\n+        expect(empty).toBe('Descript ┃ ┃\\n━━━━━━━━━╋━╋\\n');\n+    });\n+\n     test('simple', () => {\n         const data: Data = [\n             ['one', 1],\n",
   },
   {
     name: "ts-time-utils",
