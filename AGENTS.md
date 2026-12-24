@@ -17,9 +17,9 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 ## Verifying changes
 
-Run `pnpm check`, `pnpm typecheck`, and `pnpm test` before you finish.
+Run the test files your change affects, then push. CI runs `pnpm check`, `pnpm typecheck`, `pnpm lint:changed` and every test on each pull request. Fix every issue it reports before you finish. Run one of these locally only to reproduce a failure.
 
-Run `pnpm lint:changed` every time before you push, and fix every issue it reports. It lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
+`pnpm lint:changed` lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
 
 ## Branch names
 
@@ -38,6 +38,12 @@ Examples: `feat(parser): parse LET and IN`, `fix(evaluator): compare records by 
 Keep each commit and PR to one concern. Never merge with failing CI, and merge only when asked.
 
 Follow the writing rules below for PR descriptions.
+
+## Long commands
+
+- Run a command that takes over a minute in the background, and do other work until its completion notice arrives.
+- Do not wait for your own background command with `sleep`, an `until` loop or repeated reads of its log. The notice arrives without them.
+- Wait in a loop only for something that sends no notice, such as another session's job. Give the loop an exit condition. Never use a bare `sleep`.
 
 ## Writing
 
