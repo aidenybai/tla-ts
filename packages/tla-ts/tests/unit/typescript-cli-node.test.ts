@@ -974,14 +974,27 @@ describe("the CLI with TypeScript files", () => {
       ["export type", 'export type { TracingChannel } from "node:diagnostics_channel";'],
       ["import type of every export", 'import type * as inner from "node:process";'],
     ])("skips an %s after an import of the same module, as Node does", (_name, statement) => {
-      const getTyped = (check: string) =>
-        `import { channel } from "node:diagnostics_channel";\nimport { env } from "node:process";\n${statement}\nconst facts = [typeof channel, typeof env].join();\n${check}\n`;
-      const directory = writeFacts("types.mts", getTyped, false);
-      expect(runNode(directory, "types.mts").status).toBe(0);
-      expect(getExit(runCli(directory, ["types.mts"]))).toEqual([0, ""]);
-      const wrong = writeFacts("types.mts", getTyped, true);
-      expect(getExit(runCli(wrong, ["types.mts"]))).toEqual(getExit(runNode(wrong, "types.mts")));
-      expect(runCli(wrong, ["types.mts"]).status).toBe(1);
+      const getRuns = (kinds: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "inner.mts"),
+          `import { channel } from "node:diagnostics_channel";\nimport { env } from "node:process";\n${statement}\nexport const kinds = [typeof channel, typeof env].join();\n`,
+        );
+        writeFileSync(
+          join(directory, "outer.mts"),
+          `import { kinds } from "./inner.mts";\nif (kinds !== ${JSON.stringify(kinds)}) throw new Error(kinds);\n`,
+        );
+        return [
+          getExit(runNode(directory, "outer.mts")),
+          getExit(runCli(directory, ["outer.mts"])),
+        ];
+      };
+      const [node, cli] = getRuns("function,object");
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+      const [wrongNode, wrongCli] = getRuns("other");
+      expect(wrongNode[0]).toBe(1);
+      expect(wrongCli).toEqual(wrongNode);
     });
 
     it.each([

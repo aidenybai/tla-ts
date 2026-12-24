@@ -4447,10 +4447,13 @@ const getRuntimeImports = (literal: ts.StringLiteralLike) =>
   literal
     .getSourceFile()
     .statements.filter(
-      (statement): statement is ts.ImportDeclaration | ts.ExportDeclaration =>
+      (statement) => isImportDeclaration(statement) || isExportDeclaration(statement),
+    )
+    .filter(
+      (statement) =>
         (isImportDeclaration(statement)
           ? statement.importClause?.phaseModifier !== SK.TypeKeyword
-          : isExportDeclaration(statement) && !statement.isTypeOnly) &&
+          : !statement.isTypeOnly) &&
         statement.moduleSpecifier !== undefined &&
         isStringLiteralLike(statement.moduleSpecifier) &&
         statement.moduleSpecifier.text === literal.text,
