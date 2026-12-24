@@ -2898,7 +2898,7 @@ export interface Bag {
 }
 let total = 0;
 export const take = (bag: Bag) => {
-  const reason = bag.reason;
+  const reason = bag?.reason;
   total = (total + (reason === undefined ? 1 : reason._tag === "Die" ? 4 : reason.label === "a" ? 2 : 3)) % 7;
 };
 export const isSmall = () => total < ${bound};
