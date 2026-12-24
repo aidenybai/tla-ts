@@ -1766,7 +1766,7 @@ export const getNativeFunctions = (
         const isTuple = index === 0 && end === -1;
         const items: string[] = [];
         for (const plain of node.elements.slice(index, end === -1 ? undefined : end)) {
-          const moved =
+          const moved: string | undefined =
             replaced === undefined || isTaken || !isTuple || !isMentioned(plain, replaced[0])
               ? undefined
               : compileReplacement(plain, replaced, scope);
@@ -2272,11 +2272,11 @@ export const getNativeFunctions = (
 
   const getRootText = (root: string, scope: Scope) =>
     root.startsWith(LOCAL_ROOT)
-      ? getPresent(scope.locals.get(root.slice(LOCAL_ROOT.length)), "a changed local's value")
+      ? getPresent(scope.locals.get(root.slice(LOCAL_ROOT.length)))
       : `${scope.m}.${root}`;
 
   const getPlaceKeys = (place: Place, scope: Scope) =>
-    place.keys.map((key) => getPresent(scope.locals.get(key), "a place's key"));
+    place.keys.map((key) => getPresent(scope.locals.get(key)));
 
   const readPlace = (place: Place, scope: Scope) =>
     getPlaceKeys(place, scope).reduce(
@@ -2890,9 +2890,9 @@ export const getNativeFunctions = (
     scope.assignable === undefined || scope.assignable.size === 0
       ? scope.locals
       : new Map(
-          [...scope.locals].map(([name, value]) => [
-            name,
-            scope.assignable?.has(name) ? (locals.get(name) ?? value) : value,
+          [...scope.locals].map((local) => [
+            local[0],
+            scope.assignable?.has(local[0]) ? (locals.get(local[0]) ?? local[1]) : local[1],
           ]),
         );
 
@@ -3179,9 +3179,9 @@ export const getNativeFunctions = (
       fields:
         scope.fields &&
         new Map(
-          [...scope.fields].map(([name, fields]) => [
-            name,
-            new Map([...fields.keys()].map((field) => [field, fresh("p")])),
+          [...scope.fields].map((parameter) => [
+            parameter[0],
+            new Map([...parameter[1].keys()].map((field) => [field, fresh("p")])),
           ]),
         ),
     };
@@ -3456,7 +3456,7 @@ export const getNativeFunctions = (
       walk.kind === "entries" ||
       (walk.kind === "visit" && (isPlaced || walk.key !== undefined));
     const list = fresh("e");
-    const keys = isPlaced ? path.keys.map((key) => [fresh("k"), key] as const) : [];
+    const keys = isPlaced ? path.keys.map((key) => ({ name: fresh("k"), key })) : [];
     const loop = compileLoop(
       {
         body: walk.body,
@@ -3464,13 +3464,13 @@ export const getNativeFunctions = (
           walk,
           list,
           isPaired,
-          place: isPlaced ? { root: path.root, keys: keys.map(([name]) => name) } : undefined,
+          place: isPlaced ? { root: path.root, keys: keys.map((held) => held.name) } : undefined,
         },
       },
       walk.node,
       {
         ...scope,
-        locals: new Map([...scope.locals, ...keys.map(([name]) => [name, name] as const)]),
+        locals: new Map([...scope.locals, ...keys.map((held) => [held.name, held.name] as const)]),
       },
       next,
       state,
@@ -3489,7 +3489,7 @@ export const getNativeFunctions = (
           ? `LSpreadElemsOwned(${source.text})`
           : `LSpreadElems(${source.text})`;
     const chosen = test === undefined ? elements : `LChosenEntries(${elements}, ${test.text})`;
-    return `LET ${[...keys.map(([name, key]) => `${name} == ${key}`), `${list} == ${chosen}`].join("\n      ")} IN IF ${keys.map(([name]) => `${name}.type = "bail" \\/ `).join("")}Len(${list}) > ${LOOP_LIMIT} \\/ (Len(${list}) = 1 /\\ ${list}[1].type = "bail") THEN LBail ELSE\n  ${loop}`;
+    return `LET ${[...keys.map((held) => `${held.name} == ${held.key}`), `${list} == ${chosen}`].join("\n      ")} IN IF ${keys.map((held) => `${held.name}.type = "bail" \\/ `).join("")}Len(${list}) > ${LOOP_LIMIT} \\/ (Len(${list}) = 1 /\\ ${list}[1].type = "bail") THEN LBail ELSE\n  ${loop}`;
   };
 
   const compileSwitch = (
@@ -3939,7 +3939,7 @@ export const getNativeFunctions = (
       return local;
     });
     const inner = { ...scope, locals };
-    const key = getPresent(names.at(-1), "an entry's key");
+    const key = getPresent(names.at(-1));
     const added = fresh("v");
     const keyNode = isCallExpression(entry) ? entry.arguments[0] : undefined;
     const keyValue = keyNode && compileExpression(keyNode, inner);
@@ -4240,8 +4240,7 @@ export const getNativeFunctions = (
       if (value !== undefined) guards.push(`${value.text}.type \\in {${types}}`);
       return value !== undefined;
     };
-    // Finds the call where nothing that runs before it can throw, but for what the guards tell.
-    const find = (node: ts.Expression): ts.CallExpression | "none" | undefined => {
+    const findFirstThrowing = (node: ts.Expression): ts.CallExpression | "none" | undefined => {
       if (
         isParenthesizedExpression(node) ||
         isAsExpression(node) ||
@@ -4250,7 +4249,7 @@ export const getNativeFunctions = (
         isPropertyAccessExpression(node) ||
         isElementAccessExpression(node)
       ) {
-        const found = find(node.expression);
+        const found = findFirstThrowing(node.expression);
         return found === "none" &&
           (isPropertyAccessExpression(node) || isElementAccessExpression(node))
           ? undefined
@@ -4258,15 +4257,17 @@ export const getNativeFunctions = (
       }
       if (isIdentifier(node) || ts.isLiteralExpression(node) || isArrowFunction(node))
         return "none";
-      if (isPrefixUnaryExpression(node) && !isStepping(node)) return find(node.operand);
-      if (isConditionalExpression(node)) return getCall(find(node.condition));
+      if (isPrefixUnaryExpression(node) && !isStepping(node))
+        return findFirstThrowing(node.operand);
+      if (isConditionalExpression(node)) return getCall(findFirstThrowing(node.condition));
       if (isBinaryExpression(node)) {
         const kind = node.operatorToken.kind;
-        if (isAssignment(kind)) return isIdentifier(node.left) ? find(node.right) : undefined;
-        const left = find(node.left);
+        if (isAssignment(kind))
+          return isIdentifier(node.left) ? findFirstThrowing(node.right) : undefined;
+        const left = findFirstThrowing(node.left);
         return left !== "none" || !(ARITHMETIC.has(kind) || RELATIONS.has(kind))
           ? getCall(left)
-          : find(node.right);
+          : findFirstThrowing(node.right);
       }
       if (isArrayLiteralExpression(node)) {
         return findIn(node.elements);
@@ -4276,7 +4277,7 @@ export const getNativeFunctions = (
       const isMethod = isPropertyAccessExpression(callee) && callee.questionDotToken === undefined;
       const inner =
         isMethod && !read(callee.expression, '"larray", "lset", "lmap"')
-          ? getCall(find(callee.expression))
+          ? getCall(findFirstThrowing(callee.expression))
           : isMethod || isIdentifier(callee)
             ? findIn(node.arguments)
             : undefined;
@@ -4293,13 +4294,13 @@ export const getNativeFunctions = (
         const found = isSpreadElement(node)
           ? read(node.expression, '"larray", "lset", "lmap"')
             ? "none"
-            : getCall(find(node.expression))
-          : find(node);
+            : getCall(findFirstThrowing(node.expression))
+          : findFirstThrowing(node);
         if (found !== "none") return found;
       }
       return "none";
     };
-    const call = getCall(find(head));
+    const call = getCall(findFirstThrowing(head));
     return call === undefined || call === head
       ? undefined
       : {
