@@ -164,12 +164,31 @@ export const check = () => {
 };
 `,
     ],
+    [
+      "a call that throws before another asks for the host's formatting",
+      `${STORE}${ADD}let mode = 0;
+let text = "";
+export const ask = () => {
+  if (mode === 3) text = (1234 + mode).toLocaleString("de-DE");
+};
+export const read = () => {
+  if (mode === 4 && store.count === 5) throw new Error("counted");
+};
+export const turn = () => {
+  mode = Math.min(mode + 1, 4);
+};
+export const watch = () => {
+  if (mode === 2) throw new Error("mode 2");
+};
+`,
+    ],
   ])("on %s", async (_title, source) => {
     const expected = await checkLate(source);
     expect(expected.status).not.toBe("success");
     expect(expected.message ?? "").not.toContain("tla-ts");
     const result = await checkEarly(source);
     expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
     expect(result.rankedCount).toBe(expected.rankedCount);
   });
 });
