@@ -23,6 +23,55 @@ export interface LoweredInstance {
 const isFunctionValue = (node: ts.Expression) =>
   ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node);
 
+const isPlainArrow = (node: ts.Expression | undefined): node is ts.ArrowFunction =>
+  node !== undefined && ts.isArrowFunction(node) && node.modifiers === undefined;
+
+const isLiteral = (node: ts.Expression): boolean =>
+  ts.isNumericLiteral(node) ||
+  ts.isStringLiteral(node) ||
+  node.kind === SK.TrueKeyword ||
+  node.kind === SK.FalseKeyword ||
+  (ts.isPrefixUnaryExpression(node) &&
+    node.operator === SK.MinusToken &&
+    ts.isNumericLiteral(node.operand));
+
+const isBinding = (node: ts.Identifier) =>
+  (ts.isVariableDeclaration(node.parent) ||
+    ts.isParameter(node.parent) ||
+    ts.isBindingElement(node.parent) ||
+    ts.isFunctionDeclaration(node.parent) ||
+    ts.isFunctionExpression(node.parent) ||
+    ts.isClassExpression(node.parent)) &&
+  node.parent.name === node;
+
+const isWritten = (node: ts.Node): boolean => {
+  const parent = node.parent;
+  if (ts.isBinaryExpression(parent)) {
+    return (
+      parent.left === node &&
+      parent.operatorToken.kind >= SK.FirstAssignment &&
+      parent.operatorToken.kind <= SK.LastAssignment
+    );
+  }
+  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
+    return parent.operator === SK.PlusPlusToken || parent.operator === SK.MinusMinusToken;
+  }
+  if (ts.isForInStatement(parent) || ts.isForOfStatement(parent))
+    return parent.initializer === node;
+  if (ts.isDeleteExpression(parent)) return true;
+  return (
+    (ts.isParenthesizedExpression(parent) ||
+      ts.isNonNullExpression(parent) ||
+      ts.isAsExpression(parent) ||
+      ts.isArrayLiteralExpression(parent) ||
+      ts.isObjectLiteralExpression(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isSpreadElement(parent) ||
+      ts.isSpreadAssignment(parent)) &&
+    isWritten(parent)
+  );
+};
+
 const isOwningThis = (node: ts.Node) =>
   ts.isFunctionDeclaration(node) ||
   ts.isFunctionExpression(node) ||
@@ -55,21 +104,44 @@ export const getLoweredInstance = (
     return undefined;
   }
   const properties: { node: ts.PropertyDeclaration; field: InstanceField }[] = [];
-  const methods: ts.MethodDeclaration[] = [];
+  const functions: {
+    key: string;
+    node: ts.MethodDeclaration | ts.AccessorDeclaration | ts.ArrowFunction;
+  }[] = [];
+  const getters = new Set<string>();
+  const constants = new Map<string, string>();
   const names = new Map<string, string>();
   for (const member of declaration.members) {
     if (ts.isSemicolonClassElement(member) || ts.isIndexSignatureDeclaration(member)) continue;
-    if (ts.isConstructorDeclaration(member)) continue;
+    if (ts.isConstructorDeclaration(member) || ts.isClassStaticBlockDeclaration(member)) continue;
+    if (hasModifier(member, SK.StaticKeyword)) {
+      if (!ts.isPropertyDeclaration(member)) continue;
+      const value = member.initializer;
+      if (!hasModifier(member, SK.ReadonlyKeyword) || value === undefined) return undefined;
+      if (ts.isIdentifier(member.name) && isLiteral(value)) {
+        constants.set(member.name.text, value.getText(file));
+      }
+      continue;
+    }
+    if (ts.isSetAccessorDeclaration(member)) continue;
     const isField = ts.isPropertyDeclaration(member);
-    if ((!isField && !ts.isMethodDeclaration(member)) || !isPlainMember(member)) return undefined;
+    const isGetter = ts.isGetAccessorDeclaration(member);
+    if ((!isField && !isGetter && !ts.isMethodDeclaration(member)) || !isPlainMember(member)) {
+      return undefined;
+    }
     if (!ts.isIdentifier(member.name) && !ts.isPrivateIdentifier(member.name)) return undefined;
     const isPrivate = ts.isPrivateIdentifier(member.name);
     const key = member.name.text;
     const name = `this_${isPrivate ? `own_${key.slice(1)}` : key}`;
     if (!/^\w+$/.test(name) || (names.has(key) && isField)) return undefined;
     names.set(key, name);
+    if (isGetter) getters.add(key);
     if (!isField) {
-      if (member.body !== undefined) methods.push(member);
+      if (member.body !== undefined) functions.push({ key, node: member });
+      continue;
+    }
+    if (isPlainArrow(member.initializer)) {
+      functions.push({ key, node: member.initializer });
       continue;
     }
     if (member.initializer !== undefined && isFunctionValue(member.initializer)) return undefined;
@@ -78,16 +150,20 @@ export const getLoweredInstance = (
   const fieldKeys = new Set(properties.map((property) => property.field.key));
   if (
     properties.length === 0 ||
-    new Set(names.values()).size !== names.size ||
     instance.parameters.some((parameter) => !/^\w+$/.test(parameter.name)) ||
-    methods.some((method) => fieldKeys.has(method.name.getText()))
+    functions.some((method) => fieldKeys.has(method.key))
   ) {
     return undefined;
   }
   const isColliding = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) && node.text.startsWith("this_")) ||
+    (ts.isIdentifier(node) &&
+      (node.text.startsWith("this_") || (node.text === instance.name && isBinding(node)))) ||
     (ts.forEachChild(node, isColliding) ?? false);
-  if (isColliding(file)) return undefined;
+  const generated = [
+    ...names.values(),
+    ...instance.parameters.map((parameter) => `this_new_${parameter.name}`),
+  ];
+  if (new Set(generated).size !== generated.length || isColliding(file)) return undefined;
 
   const rewrite = (area: ts.Node): string | undefined => {
     const edits: { start: number; end: number; text: string }[] = [];
@@ -103,10 +179,31 @@ export const getLoweredInstance = (
         ) {
           return false;
         }
-        const name = names.get(access.name.text);
+        const key = access.name.text;
+        const name = names.get(key);
         const isCalled = ts.isCallExpression(access.parent) && access.parent.expression === access;
-        if (name === undefined || fieldKeys.has(access.name.text) === isCalled) return false;
-        edits.push({ start: access.getStart(file), end: access.end, text: name });
+        const isGetter = getters.has(key);
+        if (name === undefined || (isGetter || fieldKeys.has(key)) === isCalled) return false;
+        if (isGetter && isWritten(access)) return false;
+        edits.push({
+          start: access.getStart(file),
+          end: access.end,
+          text: isGetter ? `${name}()` : name,
+        });
+        return true;
+      }
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === instance.name
+      ) {
+        const value = constants.get(node.name.text);
+        if (value === undefined || isWritten(node)) return false;
+        edits.push({
+          start: node.getStart(file),
+          end: node.end,
+          text: `(${value})`,
+        });
         return true;
       }
       if (node.kind === SK.SuperKeyword) return false;
@@ -119,7 +216,7 @@ export const getLoweredInstance = (
       const isOwning = isInner || isOwningThis(node);
       return !(ts.forEachChild(node, (child) => !isRewritten(child, isOwning)) ?? false);
     };
-    if (ts.forEachChild(area, (child) => !isRewritten(child, false)) === true) return undefined;
+    if (!isRewritten(area, false)) return undefined;
     const start = area.getStart(file);
     return edits.reduceRight(
       (text, edit) => text.slice(0, edit.start - start) + edit.text + text.slice(edit.end - start),
@@ -131,27 +228,27 @@ export const getLoweredInstance = (
   for (const property of properties) {
     const initializer = property.node.initializer;
     const value = initializer === undefined ? "undefined" : rewrite(initializer);
-    if (value === undefined || initializer?.kind === SK.ThisKeyword) return undefined;
+    if (value === undefined) return undefined;
     const type = property.node.type;
     lines.push(
       `let ${property.field.name}${type === undefined ? "" : `: ${type.getText(file)}`} = ${value};`,
     );
   }
   const kept = new Map<string, string>();
-  for (const method of methods) {
-    const parameters = method.parameters.map(rewrite);
-    const body = method.body && rewrite(method.body);
-    const name = names.get(method.name.getText(file));
+  for (const entry of functions) {
+    const parameters = entry.node.parameters.map(rewrite);
+    const body = entry.node.body && rewrite(entry.node.body);
+    const name = names.get(entry.key);
     if (
       body === undefined ||
       name === undefined ||
-      method.asteriskToken !== undefined ||
+      (ts.isMethodDeclaration(entry.node) && entry.node.asteriskToken !== undefined) ||
       parameters.some((parameter) => parameter === undefined)
     ) {
       continue;
     }
     lines.push(`const ${name} = (${parameters.join(", ")}) => ${body};`);
-    kept.set(method.name.getText(file), name);
+    if (ts.isMethodDeclaration(entry.node)) kept.set(entry.key, name);
   }
   const parameters = new Map(
     instance.parameters.map((parameter) => [`this_new_${parameter.name}`, parameter.binding]),

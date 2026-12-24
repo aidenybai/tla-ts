@@ -5539,6 +5539,52 @@ export const small = () => count < 2;
       ]);
     });
 
+    it("reads getters, arrow functions in fields and static constants", async () => {
+      const explored = await exploreInNode(
+        `
+          let seats: number[] = [];
+          export const take = (id: 1 | 2 | 3) => {
+            if (seats.length < 2 && !seats.includes(id)) seats.push(id);
+          };
+          export const leave = () => {
+            seats.shift();
+          };
+          export const fits = () => seats.length <= 2;
+        `,
+        "spec.ts",
+      );
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(
+        `
+          export class Room {
+            static readonly SIZE = 2;
+            #seats: number[] = [];
+            get isFull() {
+              return this.#seats.length >= Room.SIZE;
+            }
+            private isSeated = (id: number) => this.#seats.includes(id);
+            take(id: 1 | 2 | 3) {
+              if (!this.isFull && !this.isSeated(id)) this.#seats.push(id);
+            }
+            leave() {
+              this.#seats.shift();
+            }
+            fits() {
+              return this.#seats.length <= Room.SIZE;
+            }
+          }
+        `,
+        "spec.ts",
+        "native",
+      );
+      expect(result.code).toContain("Room_take(id) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
     it("materializes the fields it lowers", async () => {
       expect((await checkModel(QUEUE, "spec.ts", "lowered")).status).toBe("success");
     });
