@@ -627,7 +627,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (isWhole(object)) {
           const cell: Cell = { kind: "contents", object };
           const member = copyWhole(object);
-          snapshots.listContents(object, held);
+          snapshots.listObjects(object, held);
           const known = opened.find((inner) => isSameCell(inner.cell, cell))?.value;
           if (known instanceof Choice && known.member?.text === member.text) continue;
           changes.push({ cell, value: shapes.createKnownChoice(member) });

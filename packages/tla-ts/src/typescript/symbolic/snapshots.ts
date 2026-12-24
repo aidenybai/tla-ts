@@ -1,9 +1,12 @@
+import type ts from "@typescript/typescript6";
 import type { Heap } from "./heap";
 import {
   getOrderedKeys,
   isPrimitive,
   JsObject,
   PrivateName,
+  type Binding,
+  type Closure,
   type JsValue,
   type Member,
   type MemberKey,
@@ -12,6 +15,9 @@ import {
 } from "./values";
 
 const MOST_NESTED = 100;
+
+/** The copies of one value's parts, each at the place where the copy first meets it. */
+type Copies = Map<JsObject | Binding, { index: number; copy: JsObject | Binding }>;
 
 /** Copies values of the state whole, each with a text that no other value has. */
 export const createSnapshots = (heap: Heap) => {
@@ -41,45 +47,92 @@ export const createSnapshots = (heap: Heap) => {
 
   const isNamed = (object: JsObject) => heap.isOld(object) || object.host !== undefined;
 
-  const copyProperty = (property: Property, depth: number): { text: string; copy: Property } => {
+  const files = new Map<string, number>();
+
+  const getNodeText = (node: ts.Node) => {
+    const file = node.getSourceFile();
+    const name = `${file.fileName}\0${file.text}`;
+    const known = files.get(name) ?? files.size;
+    files.set(name, known);
+    return `${known}:${node.pos}`;
+  };
+
+  const copyClosure = (object: JsObject, closure: Closure, depth: number, copies: Copies) => {
+    const added: Binding[] = [];
+    const references: string[] = [];
+    const bindings = closure.bindings.map((binding) => {
+      const known = copies.get(binding);
+      if (known !== undefined && !(known.copy instanceof JsObject)) {
+        references.push(`${binding.name}^${known.index}`);
+        return known.copy;
+      }
+      const copied = heap.createBinding(binding.name, binding.kind);
+      copied.isInitialized = binding.isInitialized;
+      copies.set(binding, { index: copies.size, copy: copied });
+      added.push(binding);
+      return copied;
+    });
+    const created = closure.create(bindings);
+    copies.set(object, { index: copies.size, copy: created.value });
+    const parts = added.map((binding) => {
+      const value = copy(binding.value, depth + 1, copies);
+      const copied = bindings[closure.bindings.indexOf(binding)];
+      copied.value = value.value;
+      return `${binding.name}=${binding.isInitialized ? value.text : "?"}`;
+    });
+    const receiver = copy(closure.receiver, depth + 1, copies);
+    created.setReceiver(receiver.value);
+    const body = [...references, ...parts, `this=${receiver.text}`].join();
+    return { target: created.value, text: `${getNodeText(closure.node)}<${body}>` };
+  };
+
+  const copyProperty = (
+    property: Property,
+    depth: number,
+    copies: Copies,
+  ): { text: string; copy: Property } => {
     const flags = [
       property.isEnumerable ? "" : "e",
       property.isConfigurable ? "" : "c",
       property.kind === "accessor" || property.isWritable ? "" : "w",
     ].join("");
     if (property.kind === "accessor") {
-      const parts = [property.get, property.set].map((part) => copy(part, depth).text);
-      return { text: `${flags}(${parts.join()})`, copy: property };
+      const get = copy(property.get, depth, copies);
+      const set = copy(property.set, depth, copies);
+      return {
+        text: `${flags}(${get.text},${set.text})`,
+        copy: {
+          ...property,
+          get: get.value instanceof JsObject ? get.value : undefined,
+          set: set.value instanceof JsObject ? set.value : undefined,
+        },
+      };
     }
-    const value = copy(property.value, depth);
+    const value = copy(property.value, depth, copies);
     return {
       text: flags === "" ? value.text : `${flags}:${value.text}`,
       copy: { ...property, value: value.value },
     };
   };
 
-  const getClassText = (object: JsObject) => {
-    const prototype = object.prototype;
+  const getClassText = (object: JsObject, prototype: Member) => {
     const className = object.className;
-    if (prototype === null) return `${className}/null`;
-    if (!isNamed(prototype)) throw heap.refuse("an object of a class that a step makes");
     const isPlain =
       (className === "Object" || className === "Array") &&
-      prototype === heap.getPrototype(className);
-    return isPlain ? "" : `${className}/${prototype.id}`;
+      object.prototype === heap.getPrototype(className);
+    return isPlain ? "" : `${className}/${prototype.text.replace(/^#/, "")}`;
   };
 
   const requireCopyable = (object: JsObject) => {
     if (object.proxy !== undefined) throw heap.refuse("a proxy in the state");
-    if (object.call !== undefined) throw heap.refuse("a function that a step makes in the state");
+    if (object.call !== undefined && object.getClosure === undefined) throw heap.refuse("a function that a step makes in the state");
     if (object.mapped !== undefined) throw heap.refuse("a function's arguments in the state");
     if (object.typed !== undefined && object.typed.owner !== object) {
       throw heap.refuse("a view of another typed array in the state");
     }
   };
 
-  const copyContents = (object: JsObject, target: JsObject, depth: number) => {
-    if (depth > MOST_NESTED) throw heap.refuse("a value of the state that nests so deep");
+  const copyContents = (object: JsObject, target: JsObject, depth: number, copies: Copies) => {
     const keys: MemberKey[] = [
       ...getOrderedKeys({ properties: object.properties, typed: undefined }),
       ...[...object.properties.keys()].filter((key) => key instanceof PrivateName),
@@ -89,15 +142,15 @@ export const createSnapshots = (heap: Heap) => {
     const parts = keys.flatMap((key) => {
       const property = object.properties.get(key);
       if (property === undefined) return [];
-      const copied = copyProperty(property, depth + 1);
+      const copied = copyProperty(property, depth + 1, copies);
       target.properties.set(key, copied.copy);
       return [`${getKeyText(key)}:${copied.text}`];
     });
     if (object.entries !== undefined) {
       const entries = new Map<JsValue, JsValue>();
       for (const [key, value] of object.entries) {
-        const copiedKey = copy(key, depth + 1);
-        const copiedValue = object.className.endsWith("Set") ? copiedKey : copy(value, depth + 1);
+        const copiedKey = copy(key, depth + 1, copies);
+        const copiedValue = object.className.endsWith("Set") ? copiedKey : copy(value, depth + 1, copies);
         entries.set(copiedKey.value, copiedValue.value);
         parts.push(`${copiedKey.text}=>${copiedValue.text}`);
       }
@@ -118,52 +171,59 @@ export const createSnapshots = (heap: Heap) => {
       parts.push(String(object.pattern));
     }
     target.isExtensible = object.isExtensible;
-    target.prototype = object.prototype;
+    const prototype = copy(object.prototype, depth + 1, copies);
+    target.prototype = prototype.value instanceof JsObject ? prototype.value : null;
     const body = parts.join();
-    return `${getClassText(object)}${object.isExtensible ? "" : "!"}${isList ? `[${body}]` : `{${body}}`}`;
+    return `${getClassText(object, prototype)}${object.isExtensible ? "" : "!"}${isList ? `[${body}]` : `{${body}}`}`;
   };
 
-  const open: JsObject[] = [];
-
-  const copy = (stored: Stored, depth: number): Member => {
+  const copy = (stored: Stored, depth: number, copies: Copies): Member => {
     const resolved = heap.resolve(stored);
     const value =
       resolved instanceof JsObject || isPrimitive(resolved) ? resolved : heap.toConcrete(resolved);
     if (!(value instanceof JsObject)) return { text: getText(value), value };
     if (isNamed(value)) return { text: `#${value.id}`, value };
+    const known = copies.get(value);
+    if (known !== undefined && known.copy instanceof JsObject) {
+      return { text: `^${known.index}`, value: known.copy };
+    }
     requireCopyable(value);
-    if (open.includes(value)) throw heap.refuse("a value of the state that holds itself");
-    open.push(value);
-    try {
-      const target = heap.createObject(value.className, value.prototype);
-      const text = copyContents(value, target, depth);
-      return { text, value: target };
-    } finally {
-      open.pop();
+    if (depth > MOST_NESTED) throw heap.refuse("a value of the state that nests so deep");
+    if (value.getClosure !== undefined) {
+      const closure = copyClosure(value, value.getClosure(), depth, copies);
+      const contents = copyContents(value, closure.target, depth, copies);
+      return { text: `${closure.text}${contents}`, value: closure.target };
     }
-  };
-
-  const listContents = (value: JsObject, found: JsObject[]) => {
-    for (const property of value.properties.values()) {
-      if (property.kind === "data") listObjects(property.value, found);
-    }
-    for (const [key, entry] of value.entries ?? []) {
-      listObjects(key, found);
-      if (entry !== key) listObjects(entry, found);
-    }
+    const target = heap.createObject(value.className, value.prototype);
+    copies.set(value, { index: copies.size, copy: target });
+    return { text: copyContents(value, target, depth, copies), value: target };
   };
 
   const listObjects = (stored: Stored, found: JsObject[]) => {
-    const value = heap.resolve(stored);
-    if (!(value instanceof JsObject) || isNamed(value)) return;
-    found.push(value);
-    listContents(value, found);
+    const reached = new Set<JsObject>();
+    const visit = (value: Stored) => {
+      const resolved = heap.resolve(value);
+      if (!(resolved instanceof JsObject) || isNamed(resolved) || reached.has(resolved)) return;
+      reached.add(resolved);
+      found.push(resolved);
+      visitContents(resolved);
+    };
+    const visitContents = (object: JsObject) => {
+      for (const property of object.properties.values()) {
+        if (property.kind === "data") visit(property.value);
+      }
+      for (const [key, entry] of object.entries ?? []) {
+        visit(key);
+        visit(entry);
+      }
+    };
+    if (stored instanceof JsObject && isNamed(stored)) visitContents(stored);
+    else visit(stored);
   };
 
   return {
-    copyValue: (stored: Stored) => copy(stored, 0),
-    copyContents: (object: JsObject, target: JsObject) => copyContents(object, target, 0),
+    copyValue: (stored: Stored) => copy(stored, 0, new Map()),
+    copyContents: (object: JsObject, target: JsObject) => copyContents(object, target, 0, new Map()),
     listObjects,
-    listContents,
   };
 };
