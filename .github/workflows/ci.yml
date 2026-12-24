@@ -141,8 +141,9 @@ jobs:
     name: ${{ matrix.task }}
     needs: plan
     if: needs.plan.outputs.test-jobs != '[]' && needs.plan.outputs.test-run == ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    # Leaves time to build tlapm when its cache is gone.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -157,7 +158,13 @@ jobs:
           node-version-file: .node-version
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/solvers
+      - id: dist
+        if: contains(matrix.command, 'TLA_TS_TEST_BUILD=runtime ')
+        uses: ./.github/actions/restore-build
       - run: ${{ matrix.command }}
+        env:
+          TLA_TS_RESTORED_BUILD: ${{ steps.dist.outputs.cache-hit }}
 
   conformance:
     name: conformance ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -166,7 +173,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -199,6 +206,8 @@ jobs:
           cache: "pnpm"
       - if: *run-conformance
         run: pnpm install --frozen-lockfile
+      - if: *run-conformance
+        uses: ./.github/actions/solvers
       - if: *run-conformance
         uses: ./.github/actions/build
         with:

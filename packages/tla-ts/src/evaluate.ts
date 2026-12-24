@@ -43,9 +43,7 @@ import {
   chargeContexts,
   chargeFunctionConstruction,
   chargeIsFinite,
-  chargeRandomSubset,
   chargeSetOperation,
-  chargeRandomSetOfSubsets,
   costCoverage,
   countArgumentTuple,
   countSelectorTuple,
@@ -69,6 +67,7 @@ import {
 import { resolveSynonym } from "./tlc/jar-data";
 import { isEvalException, MESSAGE_CODE } from "./tlc/messages";
 import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } from "./levels";
+import { drawRandomSubset, getRandomSetOfSubsets } from "./randomization";
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
@@ -121,6 +120,7 @@ import {
   createEnumeratedSet,
   createFunctionSet,
   createParametersOverflowError,
+  type ChargeTable,
   createProductSet,
   createRecordSet,
   createUnion,
@@ -146,6 +146,8 @@ import {
   getLazySubsetAt,
   getLazySubsetCount,
   getLazySubsets,
+  callTracedMethod,
+  shareSubsetBase,
   getStreamedElements,
   getValueNode,
   hasSetCost,
@@ -195,7 +197,7 @@ import {
   stopFirstAttempt,
 } from "./values";
 import type { TlcOrder } from "./tlc/order";
-import type { RandomInterval } from "./tlc/random";
+import { createRandomOrder, type RandomOrder } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
 import { withRangeEnd } from "./source-location";
@@ -246,7 +248,7 @@ interface CallerContextCall {
   callIn: (args: Value[], caller: Context) => Value;
 }
 
-type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
+export type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
 
 interface CodeSite {
   expression: Expression;
@@ -466,7 +468,21 @@ export interface Environment {
 export interface SymbolicEvaluation {
   decide: (value: Value) => boolean | undefined;
   getBuiltin: (builtin: Builtin) => Builtin;
-  call: (name: string, args: readonly Value[], evaluateBody: () => Value) => Value;
+  /** The value of a call, whose operator arguments are operators. */
+  call: (
+    name: string,
+    args: readonly Value[],
+    operators: readonly Operator[],
+    evaluateBody: () => Value,
+  ) => Value;
+  /** The value at argument of a function that a symbol stands for, or undefined where value isn't one. */
+  apply: (value: Value, argument: Value) => Value | undefined;
+  /** The value that EXCEPT gives where keys lead through a symbol, or undefined where they don't. */
+  update: (
+    value: Value,
+    keys: readonly Value[],
+    replace: (previous: Value) => Value,
+  ) => Value | undefined;
 }
 
 const getDecision = (environment: Environment | undefined, value: Value) =>
@@ -683,7 +699,9 @@ const getCoveredSubset = (
     rightValue.kind === "Subset" &&
     isTlcEnumerable(leftValue.base)
   ) {
-    return getCoveredSubset(coverage, subset, leftValue.base, rightValue.base);
+    return callTracedMethod(leftValue.base, () =>
+      getCoveredSubset(coverage, subset, leftValue.base, rightValue.base),
+    );
   }
   if (typeof leftValue === "object" && leftValue.kind === "Interval") {
     return isIntervalSubset(leftValue, rightValue, coverage.isMember);
@@ -697,6 +715,7 @@ const getCoveredSubset = (
       leftValue.kind !== "FunctionSet" &&
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
+      leftValue.kind !== "Subset" &&
       leftValue.kind !== "FilteredSet")
   ) {
     return subset(leftValue, rightValue);
@@ -1051,13 +1070,15 @@ const getEnumeratedElements = (
 ) => {
   checkEnumerable(set, expression, version);
   if (typeof set === "object" && set.kind === "Interval") return getIntervalElements(set);
-  return getLazySubsets(set) ?? getNormalizedSetElements(set, isBounded);
+  const shared = shareSubsetBase(set);
+  return getLazySubsets(shared) ?? getNormalizedSetElements(shared, isBounded);
 };
 
 export const getContextElements = (set: Value, expression: Expression, version: TlcVersion) => {
   if (version !== "1.7.4") return getEnumeratedElements(set, expression, version);
   checkEnumerable(set, expression, version);
-  return getLazySubsets(set) ?? getStreamedElements(set);
+  const shared = shareSubsetBase(set);
+  return getLazySubsets(shared) ?? getStreamedElements(shared);
 };
 
 // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
@@ -1070,6 +1091,16 @@ const getKeptInterval = (set: Value) => {
 export const getQuantifierElements = (set: Value, expression: Expression, version: TlcVersion) =>
   getKeptInterval(set) ?? getContextElements(set, expression, version);
 
+export const createBoundOrder = (
+  set: Value,
+  expression: Expression,
+  runtime: CheckerRuntime,
+  charges?: ChargeTable,
+) => {
+  checkEnumerable(set, expression, runtime.version);
+  return createRandomOrder(set, runtime.getRandom(), runtime.version, charges);
+};
+
 const getNormalizedElements = (
   set: Value,
   expression: Expression,
@@ -1077,11 +1108,11 @@ const getNormalizedElements = (
   isBounded = true,
 ) => getKeptInterval(set) ?? getEnumeratedElements(set, expression, version, isBounded);
 
-type BoundElements = ReturnType<typeof getQuantifierElements> | RandomInterval;
+type BoundElements = ReturnType<typeof getQuantifierElements> | RandomOrder;
 
 const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
-  if (elements.kind === "RandomInterval") return elements.some(visit);
+  if (elements.kind === "RandomOrder") return elements.some(visit);
   if (elements.kind === "LazySubsets") return someSubset(elements.base, visit, elements.costNode);
   for (let element = elements.low; element <= elements.high; element++) {
     if (visit(element)) return true;
@@ -1217,8 +1248,8 @@ export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Co
     bounds,
     (set) => evaluate(set, context),
     (value, set) =>
-      getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", () =>
-        getQuantifierElements(value, set, version),
+      getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", (bound) =>
+        getQuantifierElements(bound, set, version),
       ),
   );
 };
@@ -1450,7 +1481,8 @@ const getLazyFunctionBuilder = (
       coverage && shouldChargeFunction(coverage, getParameterDomains(bounds, domain) ?? domain)
         ? { node, charges: coverage, chargeConstruction: chargeFunctionConstruction }
         : undefined;
-    const isApplicationObserved = isVaryingBody || coverage !== undefined;
+    const isApplicationObserved =
+      isVaryingBody || coverage !== undefined || hasObservedPass(domain);
     const self: LazyFunctionValue = {
       kind: "LazyFunction",
       domain,
@@ -4283,8 +4315,10 @@ const compileSymbolicCall = (
   return (context) => {
     const scope = bindArguments(context);
     const values: Value[] = [];
+    const operators: Operator[] = [];
     for (let node = scope; node !== closure.scope && node !== undefined; node = node.parent) {
-      if (node.binding.kind !== "Operator") values.unshift(readBinding(node.binding, context));
+      if (node.binding.kind === "Operator") operators.unshift(node.binding.operator);
+      else values.unshift(readBinding(node.binding, context));
     }
     body ??= getEntryEvaluator(closure.body, environment);
     const bodyContext: Context = {
@@ -4295,7 +4329,7 @@ const compileSymbolicCall = (
       isKeepLazy: context.isKeepLazy,
       isPrimed: context.isPrimed,
     };
-    return symbolic.call(closure.name, values, () =>
+    return symbolic.call(closure.name, values, operators, () =>
       (body ?? getEntryEvaluator(closure.body, environment))(bodyContext),
     );
   };
@@ -4309,6 +4343,35 @@ const compileClosureCall = (
 ): Evaluator => {
   const symbolic = environment.symbolic;
   if (symbolic !== undefined) return compileSymbolicCall(closure, args, environment, symbolic);
+  if (
+    called === undefined &&
+    !environment.callStack &&
+    !environment.coverage &&
+    closure.scope === undefined &&
+    closure.params.length === 2 &&
+    closure.params[0].arity === 1 &&
+    closure.params[1].arity === 0 &&
+    args.length === 2 &&
+    args[0].kind === "Identifier" &&
+    !isLocallyResolved(args[0]) &&
+    !environment.boundSubstitutions.references.has(args[0]) &&
+    !environment.bodyValues.has(closure.body) &&
+    closure.body.kind === "Apply" &&
+    closure.body.operator === closure.params[0].name &&
+    closure.body.args.length === 1 &&
+    closure.body.args[0].kind === "Identifier" &&
+    closure.body.args[0].name === closure.params[1].name
+  ) {
+    const target = resolveGlobalOperator(args[0].name, environment);
+    if (
+      target?.kind === "Closure" &&
+      target.scope === undefined &&
+      target.params.length === 1 &&
+      target.params[0].arity === 0
+    ) {
+      return compileClosureCall(target, [args[1]], environment, undefined);
+    }
+  }
   const bindArguments = compileArgumentScope(closure, args, environment);
   let body: Evaluator | undefined;
   const call: Evaluator = (context) => {
@@ -4417,10 +4480,9 @@ const compileCoveredBuiltin = (
     const set = getEvaluator(args[2], environment);
     return (context) => {
       const values = [picks(context), size(context), set(context)];
-      chargeJavaCall(builtin, () =>
-        chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]),
+      return chargeJavaCall(builtin, () =>
+        getRandomSetOfSubsets(values, environment.runtime, coverage),
       );
-      return builtin.evaluate(values, context);
     };
   }
   if (
@@ -4436,23 +4498,18 @@ const compileCoveredBuiltin = (
   }
   if (
     builtin.name === "RandomSubset" &&
-    builtin.evaluateBinary &&
     args.length === 2 &&
     isValueArgument(args[0], environment) &&
     isValueArgument(args[1], environment)
   ) {
     const count = getEvaluator(args[0], environment);
     const set = getEvaluator(args[1], environment);
-    const randomSubset = builtin.evaluateBinary;
-    const version = environment.runtime.version;
     return (context) => {
-      const countValue = count(context);
+      const picks = count(context);
       const value = set(context);
-      const subset = randomSubset(countValue, value);
-      if (typeof countValue === "number" && typeof subset === "object" && subset.kind === "Set") {
-        chargeRandomSubset(coverage, value, countValue, subset, version);
-      }
-      return subset;
+      return chargeJavaCall(builtin, () =>
+        drawRandomSubset(picks, value, environment.runtime, coverage),
+      );
     };
   }
   if (builtin.name === "SUBSET" && args.length === 1 && isValueArgument(args[0], environment)) {
@@ -4981,16 +5038,16 @@ const compileFunctionConstruction = (
     return (context) => {
       const domain = getBoundsDomain(bounds, context);
       const node = coverage.covered.has(expression) ? coverage.current : -1;
-      const charge = (drawn?: number) => {
+      const charge = (size: number | undefined, drawn?: number) => {
         const domains = getParameterDomains(bounds, domain);
         if (shouldChargeFunction(coverage, domains ?? domain)) {
-          chargeFunctionConstruction(coverage, node, domains ?? [domain], drawn);
+          chargeFunctionConstruction(coverage, node, domains ?? [domain], size, drawn);
         }
       };
-      const value = builder.buildCharged(domain, context, charge);
+      const value = builder.buildCharged(domain, context, (drawn) => charge(undefined, drawn));
       if (typeof value === "object" && value.kind === "Function") {
         if (node >= 0) value.costModel = coverage.costModels[node];
-        charge();
+        charge(value.domain.length);
       }
       return value;
     };
@@ -5065,6 +5122,7 @@ const compileExcept = (
     return step.args[0](context);
   };
   const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
+  const symbolic = environment.symbolic;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -5074,7 +5132,7 @@ const compileExcept = (
         keys[index] = getKey(item.path[index], context);
       }
       let isFound = false;
-      current = updateFunction(current, keys, 0, (previous) => {
+      const replace = (previous: Value) => {
         isFound = true;
         return item.value(
           withScope(
@@ -5084,7 +5142,9 @@ const compileExcept = (
               : bindExceptAt(item.at, previous, context),
           ),
         );
-      });
+      };
+      current =
+        symbolic?.update(current, keys, replace) ?? updateFunction(current, keys, 0, replace);
       if (!isFound) warnExceptMissed(expression, context);
       else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
@@ -5110,12 +5170,11 @@ export const getLazyFilter = (
     predicate: predicateNode,
   };
   const coverage = environment.coverage;
-  const isTestObserved =
-    isBodyVarying(
-      [expression.bound.set, expression.predicate],
-      expression.predicate,
-      environment,
-    ) || coverage !== undefined;
+  const isTestObserved = isBodyVarying(
+    [expression.bound.set, expression.predicate],
+    expression.predicate,
+    environment,
+  );
   const hasEffects = hasEffectfulDefinition(environment);
   const createFiltered = (
     base: Value,
@@ -5146,7 +5205,7 @@ export const getLazyFilter = (
       }
       return createFiltered(input, { ...context, environment: tracing }, traced, node);
     };
-    if (!coverage || node < 0) {
+    if (!coverage) {
       if (isTestObserved) {
         return {
           kind: "FilteredSet",
@@ -5180,14 +5239,14 @@ export const getLazyFilter = (
         return {
           test: (element) => {
             draws?.next();
-            coverage.secondary[node]++;
+            if (node >= 0) coverage.secondary[node]++;
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
           },
         };
       },
@@ -5335,8 +5394,8 @@ const compileSetComprehension = (
     return (context) => {
       const base = evaluateSet(context);
       normalizeChoices(base, expression);
-      const bound = getChargedBound(coverage, base, "Normalized", () =>
-        getNormalizedElements(base, set, context.environment.runtime.version),
+      const bound = getChargedBound(coverage, base, "Normalized", (value) =>
+        getNormalizedElements(value, set, context.environment.runtime.version),
       );
       return choose(context, bound.elements, createBoundEnumerator(coverage, bound));
     };
@@ -5711,6 +5770,18 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       const describeMissing = getMissingArgumentDescriber(environment.runtime.version);
       const coverage = environment.coverage;
       const callStack = environment.callStack;
+      const symbolic = environment.symbolic;
+      if (symbolic !== undefined && args.length === 1) {
+        const argument = args[0];
+        return (context) => {
+          const applied = evaluated(context);
+          const index = argument(context);
+          return (
+            symbolic.apply(applied, index) ??
+            applyFunction(expectFunction(applied, expression), index, describeMissing, false)
+          );
+        };
+      }
       const traceArguments = (evaluator: Evaluator) =>
         callStack
           ? traceEvaluator(getArgumentTuple(expression), evaluator, environment, callStack)

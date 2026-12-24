@@ -35,7 +35,7 @@ import { createProgram, getCompiledText, type Library, parseFile } from "../prog
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
-import type { ClassInstance } from "./instances";
+import { type ClassInstance, type EndlessInstance, getEndlessGrowth } from "./instances";
 
 const {
   isArrayBindingPattern,
@@ -132,7 +132,7 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
     isScript: true,
     notes: [],
     exportCounts: hasExports(sourceFile, commonJs)
-      ? { called: 0, functions: 0, calledOnLiterals: 0 }
+      ? { called: 0, functions: 0, calledOnLiterals: 0, partlyChecked: 0 }
       : undefined,
   };
 };
@@ -501,8 +501,6 @@ const NO_PARTS: ConstructedPart[] = [];
 
 const LISTED_PROPS: ListedProps = { kind: "listed" };
 
-const NO_NOTES: string[] = [];
-
 const NO_ROWS: readonly DomainRow[] = [];
 
 const NO_EFFECTS: readonly DomainEffect[] = [];
@@ -593,7 +591,7 @@ const getRoot = (node: ts.Expression): ts.Expression =>
     ? getRoot(node.expression)
     : node;
 
-const getWritten = (node: ts.Node) => {
+export const getWritten = (node: ts.Node) => {
   if (
     isBinaryExpression(node) &&
     node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
@@ -813,6 +811,7 @@ interface FrameOptions {
   isService?: boolean;
   instances?: readonly ClassInstance[];
   unbuiltInstances?: ReadonlyMap<string, string>;
+  endlessInstances?: ReadonlyMap<string, EndlessInstance>;
   // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
   isModule?: boolean;
 }
@@ -2129,36 +2128,42 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const wanted = getTypeArguments(type);
     if (given.length !== wanted.length) return undefined;
-    const declared = (getTarget(type)?.declarations ?? []).flatMap((declaration) =>
-      isInterfaceDeclaration(declaration) ||
-      isTypeAliasDeclaration(declaration) ||
-      isClassDeclaration(declaration)
-        ? [declaration.typeParameters ?? []]
-        : [],
-    )[0];
     const isIn = (position: number) => {
-      const parameter = declared?.[position];
+      const declared = getTarget(type)?.declarations?.find(
+        (declaration) =>
+          isInterfaceDeclaration(declaration) ||
+          isTypeAliasDeclaration(declaration) ||
+          isClassDeclaration(declaration),
+      );
+      const parameter = declared?.typeParameters?.[position];
       return parameter !== undefined && hasModifier(parameter, ts.SyntaxKind.InKeyword);
     };
-    return given.reduce<Map<ts.Type, ts.Type> | undefined>((instantiation, argument, position) => {
-      if (instantiation === undefined) return undefined;
+    const instantiation = new Map<ts.Type, ts.Type>();
+    for (let position = 0; position < given.length; position++) {
+      const argument = given[position];
       const target = wanted[position];
       if (!constructor.typeParameters.includes(argument)) {
         const end = getSubstitutionEnd(target);
         const targetListed = end.isOpen ? (getConstraint(end.type) ?? end.type) : target;
-        return checker.isTypeAssignableTo(argument, targetListed) &&
-          (!isIn(position) || checker.isTypeAssignableTo(targetListed, argument))
-          ? instantiation
-          : undefined;
+        if (
+          !checker.isTypeAssignableTo(argument, targetListed) ||
+          (isIn(position) && !checker.isTypeAssignableTo(targetListed, argument))
+        ) {
+          return undefined;
+        }
+        continue;
       }
       const known = instantiation.get(argument);
       const constraint = getConstraint(argument);
-      return (constraint === undefined ||
-        checker.isTypeAssignableTo(getListed(target), constraint)) &&
-        (known === undefined || known === target)
-        ? new Map([...instantiation, [argument, target]])
-        : undefined;
-    }, new Map());
+      if (
+        (constraint !== undefined && !checker.isTypeAssignableTo(getListed(target), constraint)) ||
+        (known !== undefined && known !== target)
+      ) {
+        return undefined;
+      }
+      instantiation.set(argument, target);
+    }
+    return instantiation;
   };
   const constructing: ts.Type[] = [];
   const constructingTargetIds: number[] = [];
@@ -2364,9 +2369,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           if (parameters.some((parameter) => parameter.type.flags & ts.TypeFlags.Never)) {
             return getShorter(calledMask);
           }
-          const taken = assumed.map((notes, index) =>
-            calledMask & (1 << index) ? [...notes] : NO_NOTES,
-          );
+          const takenCounts = assumed.map((notes) => notes.size);
           const effectStart = domainEffects.length;
           constructing.push(type);
           constructingTargetIds.push(getKeyId(getTarget(type)));
@@ -2390,9 +2393,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           const shorter = largeMask === 0 ? undefined : getShorter(largeMask);
           const failedMask = getRungMask(calledMask, (index) => !Array.isArray(domains[index]));
           for (let index = 0; index < RUNGS.length; index++) {
-            if ((failedMask & (1 << index)) === 0) continue;
-            assumed[index].clear();
-            for (const entry of taken[index]) assumed[index].add(entry);
+            const notes = assumed[index];
+            if ((failedMask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
+            for (const note of [...notes].slice(takenCounts[index])) notes.delete(note);
           }
           for (let index = effectStart; index < domainEffects.length; index++) {
             const effect = domainEffects[index];
@@ -3835,9 +3838,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const literals = values.flatMap((value) => (value === undefined ? [] : [value]));
     return literals.length === values.length ? [...new Set(literals)] : undefined;
   };
+  const picksParameter = (definition: Exported) =>
+    readStepGuards(
+      definition.body,
+      definition.node.parameters.map((parameter) => parameter.name.getText()),
+    ).length > 0 && readStateGuards(definition, getParameters(definition)).size > 0;
+  const hasState = variables.length > 0 || exported.some(picksParameter);
   const isStepExport = (definition: Exported) => {
     if (isStarted(definition)) return true;
-    if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
+    if (!hasState || components.has(definition) || hooks.has(definition)) return false;
     const returnType = getReturnType(definition);
     const written = findWrittenState(definition.body, new Set());
     if (
@@ -3853,10 +3862,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         written,
       );
     }
-    if (written !== undefined) return true;
     return (
+      written !== undefined ||
       returnType === undefined ||
-      (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
+      (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0 ||
+      picksParameter(definition)
     );
   };
   const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
@@ -4098,6 +4108,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
+  const isPartlyChecked = (definition: Exported) =>
+    definition.method !== undefined &&
+    options.endlessInstances?.has(definition.method.instance.name) === true;
   const isExiting = !isProcessDeclared(sourceFile);
   const exits = exported.filter((definition) => {
     const body = definition.body;
@@ -4231,7 +4244,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
   }
-  const called = exported.filter((definition, exportIndex) => {
+  const callable = exported.filter((definition, exportIndex) => {
     boundIndexes.length = 0;
     if (exits.includes(definition)) return false;
     const isStep = isStepExport(definition);
@@ -4337,9 +4350,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (reason === undefined && propsPlan.kind === "narrowed") {
       notes.push(...getPropsNotes(shownName, propsPlan));
     }
-    if (reason === undefined && isStep) steps.push(definition);
+    if (reason === undefined && isStep && !isPartlyChecked(definition)) steps.push(definition);
     return reason === undefined;
   });
+  const called = callable.filter((definition) => !isPartlyChecked(definition));
+  const growths = new Map<ts.Node, string>(
+    instanceMethods.flatMap((method) => {
+      const growth = getEndlessGrowth(method.node);
+      return growth === undefined ? [] : [[method.node, growth] as const];
+    }),
+  );
+  for (const [name, endless] of options.endlessInstances ?? []) {
+    const classMethods = callable.filter((definition) => definition.method?.instance.name === name);
+    const growing = classMethods.filter((definition) => growths.has(definition.node));
+    const others = classMethods.filter((definition) => !growths.has(definition.node));
+    notes.push(
+      `tla-ts checked only the first ${endless.states.toLocaleString("en-US")} states of ${name}: ${endless.growth}, so its states never end. It called ${others.length === 0 ? "" : `${others.map(getShownName).join(", ")} on every new instance but not in every later state, and `}${growing.map(getShownName).join(", ")} in only some states, so it may have missed a fault`,
+    );
+  }
   for (const [type, trees] of domainRows) {
     let kept = 0;
     for (const tree of trees) {
@@ -4783,7 +4811,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? []
         : [entry[0], ...entry[1].map((name) => `  ${name}`)],
     ),
-    ...(exits.length > 0 ? ["CHECK_DEADLOCK FALSE"] : []),
+    ...(exits.length > 0 || (variables.length === 0 && hasState) ? ["CHECK_DEADLOCK FALSE"] : []),
   ].join("\n");
   const calledPaths = new Map<string, CalledPath>();
   for (const [field, constructor] of constructors) {
@@ -4794,6 +4822,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       runner: constructor.runner,
     });
   }
+  const endlessGrowths = new Map(
+    instances.flatMap((instance) => {
+      const found = called.find(
+        (definition) => definition.method?.instance === instance && growths.has(definition.node),
+      );
+      return found === undefined
+        ? []
+        : [[instance.name, `${getShownName(found)} ${growths.get(found.node)}`] as const];
+    }),
+  );
   return {
     kind: "framed" as const,
     isScript: called.length === 0,
@@ -4801,7 +4839,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? {
           called: called.length,
           functions: exported.length + unplainExported.length,
-          calledOnLiterals: callSites.size,
+          calledOnLiterals: called.filter((definition) => callSites.has(definition.name)).length,
+          partlyChecked: callable.length - called.length,
         }
       : undefined,
     text,
@@ -4837,6 +4876,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
     endlessCount: endlessText,
+    endlessGrowths,
+    endlessMethods: new Set(
+      called.flatMap((definition) => (growths.has(definition.node) ? [definition.name] : [])),
+    ),
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),
     ),
