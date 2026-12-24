@@ -9266,4 +9266,54 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       ]);
     });
   });
+
+  describe("lowers a model that sorts or reverses an array it keeps", () => {
+    const tasks =
+      "interface Task {\n  name: string;\n  rank: number;\n}\nlet tasks: Task[] = [];\nexport const add = (rank: 1 | 2) => {\n  if (tasks.length < 3) tasks.push({ name: `t${tasks.length}`, rank });\n};\n";
+    const isOrdered = "tasks.length < 3 || tasks[0].rank <= tasks[2].rank";
+
+    it.each([
+      [
+        "numbers in place",
+        "let items = [2];\nexport const add = (value: 1 | 10) => {\n  if (items.length < 3) items.push(value);\n};\nexport const order = () => {\n  items.sort((left, right) => left - right);\n};\nexport const flip = () => {\n  items.reverse();\n};\n",
+        "items[0] !== 10 || items.length < 3",
+      ],
+      [
+        "objects in place, and keeps equal ones in order",
+        `${tasks}export const order = () => {\n  tasks.sort((left, right) => left.rank - right.rank);\n};\n`,
+        'tasks.length < 3 || tasks[0].name !== "t2"',
+      ],
+      [
+        "objects through copies",
+        `${tasks}export const order = () => {\n  tasks = tasks.toSorted((left, right) => right.rank - left.rank);\n};\nexport const turn = () => {\n  tasks = tasks.toReversed();\n};\n`,
+        isOrdered,
+      ],
+      [
+        "a copy, and leaves the array as it was",
+        'const items = ["b", "a"];\nlet shown = "";\nexport const add = (value: "c" | "a") => {\n  if (items.length < 4) items.push(value);\n};\nexport const show = () => {\n  shown = items.toSorted().toReversed().join();\n};\nexport const showCopy = () => {\n  const copy = [...items];\n  copy.sort();\n  copy.reverse();\n  shown = copy.join("-");\n};\n',
+        'items[0] === "b"',
+      ],
+      [
+        "an array that its comparator reads",
+        "let items = [2, 1, 3];\nexport const order = () => {\n  items.sort((left, right) => items.indexOf(right) - items.indexOf(left));\n};\n",
+        "items[1] === 1",
+      ],
+      [
+        "objects, and changes the one that a name held before",
+        `${tasks}export const lower = () => {\n  const first = tasks[0];\n  tasks.sort((left, right) => right.rank - left.rank);\n  if (first) first.rank = 0;\n};\n`,
+        isOrdered,
+      ],
+    ])("sorts %s, as Node does", async (_title, steps, invariant) => {
+      const source = `${steps}export const holds = () => ${invariant};\n`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
 });

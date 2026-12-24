@@ -468,6 +468,7 @@ LSortBy(c, F(_, _)) ==
                IF sorted.type = "bail" THEN LBail
                ELSE IF n < 8 \/ LSortConsistent(sorted.elems, F) THEN LArray(sorted.elems \o undefineds)
                ELSE LBail
+LOrdered(v) == [c |-> v, v |-> v]
 \* Array.from of an array-like object of a length alone, which reads undefined at each index.
 LFrom(length, F(_, _)) ==
   IF length.type = "number" /\ length.value.k = "int" /\ length.value.i >= 0 /\ length.value.i <= 65536
