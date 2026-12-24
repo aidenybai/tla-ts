@@ -4873,6 +4873,7 @@ const loadFiles = (
     compiledTexts.set(path, text);
     return text;
   };
+  const entryText = host.isCompiled === true ? source : getCompiledText(entry, source, system);
   const facades = new Map<string, string>();
   const hasCandidates = (host.candidates ?? []).length > 0;
   interface PendingFileMeta {
@@ -4905,9 +4906,7 @@ const loadFiles = (
             : original !== undefined
               ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
               : path === entry
-                ? host.isCompiled === true
-                  ? source
-                  : getCompiledText(path, source, system)
+                ? entryText
                 : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     let rawTextHash: string | undefined;
@@ -4965,7 +4964,7 @@ const loadFiles = (
   };
   // Node warns once for each package.json, where it first reads a module of it.
   const entryManifest = system.fileExists(entry)
-    ? getTypelessManifest(entry, source, system)
+    ? getTypelessManifest(entry, entryText, system)
     : undefined;
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
     const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
@@ -6325,7 +6324,10 @@ export const compileToJsTla = (
     ? undefined
     : (runtime.realm.scriptGlobals.find(
         (global) => program.identifiers.has(global.name) && global.record === undefined,
-      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+      )?.name ??
+      runtime.realm.builtInProperties.find(
+        (property) => property.key !== "captureStackTrace" && words.has(property.key),
+      )?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -6349,6 +6351,9 @@ export const compileToJsTla = (
     : [
         ...runtime.realm.scriptGlobals.flatMap((global) =>
           words.has(global.name) && global.record !== undefined ? [global.record] : [],
+        ),
+        ...runtime.realm.builtInProperties.flatMap((property) =>
+          words.has(property.key) && property.record !== undefined ? [property.record] : [],
         ),
         ...(model.hasProcess !== true || !isNamingGlobal(program, "process")
           ? []

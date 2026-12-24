@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { skipCasts } from "../context";
 import { isReference } from "./locals";
 
 const SK = ts.SyntaxKind;
@@ -51,11 +52,8 @@ const isWrapper = (
   ts.isNonNullExpression(node) ||
   ts.isSatisfiesExpression(node);
 
-const skipWrappers = (node: ts.Expression): ts.Expression =>
-  isWrapper(node) ? skipWrappers(node.expression) : node;
-
 const getLiteral = (node: ts.Expression) => {
-  const inner = skipWrappers(node);
+  const inner = skipCasts(node);
   return ts.isStringLiteralLike(inner) || ts.isNumericLiteral(inner) ? inner.text : undefined;
 };
 
@@ -160,7 +158,7 @@ const getImportedKey = (file: ts.SourceFile, local: string, member: string | und
 
 const readKey = (node: ts.Expression): boolean | ImportedKey => {
   if (getLiteral(node) !== undefined) return true;
-  const key = skipWrappers(node);
+  const key = skipCasts(node);
   const isMember = ts.isPropertyAccessExpression(key) && ts.isIdentifier(key.expression);
   const local = isMember ? key.expression : key;
   if (!ts.isIdentifier(local)) return false;

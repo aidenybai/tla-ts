@@ -32,6 +32,42 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each([
+    [
+      "an instance that a fault stops",
+      14,
+      "TypeError: Cannot read properties of undefined (reading 'length')",
+      `  read(): number {
+    return this.names[this.count === 3 ? 1 : 0].length;
+  }
+`,
+    ],
+    [
+      "an instance that grows without end",
+      75,
+      "tla-ts checked only the first 1,001 states of Counter: Counter.increment",
+      "",
+    ],
+  ])("writes no trace spec for %s", (_label, status, message, method) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "counter.ts"),
+      `export class Counter {
+  private count = 0;
+  private names = ["a"];
+  increment(): void {
+    this.count += 1;
+  }
+${method}}
+`,
+    );
+    const files = readdirSync(directory);
+    const result = runCli(directory, ["counter.ts"]);
+    expect(result.stdout).toContain(message);
+    expect(result.status).toBe(status);
+    expect(readdirSync(directory)).toEqual(files);
+  });
+
   it("lists globalThis's names in the order of Node's main thread, not of the CLI's worker", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -544,16 +580,42 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     );
   });
 
-  it("checks the SMT solver's mix as a function that leaves the program's state as it was", () => {
+  it("checks a hash mix as a function that leaves the program's state as it was", () => {
     const directory = copyFixtures("passing");
-    const hash = join(import.meta.dirname, "../../src/prover/smt/solver/hash.ts");
+    writeFileSync(
+      join(directory, "hash.ts"),
+      `const sharedState = new Uint32Array(3);
+
+const mix = (state: Uint32Array) => {
+  let a = state[0];
+  let b = state[1];
+  let c = state[2];
+  a = ((a - b - c) ^ (c >>> 13)) >>> 0;
+  b = ((b - c - a) ^ (a << 8)) >>> 0;
+  c = ((c - a - b) ^ (b >>> 13)) >>> 0;
+  state[0] = a;
+  state[1] = b;
+  state[2] = c;
+};
+
+export const getMix = (a: number, b: number, c: number) => {
+  sharedState[0] = a;
+  sharedState[1] = b;
+  sharedState[2] = c;
+  mix(sharedState);
+  const hash = sharedState[2];
+  sharedState.fill(0);
+  return hash;
+};
+`,
+    );
     writeFileSync(
       join(directory, "mix.ts"),
-      `import { mkMix } from ${JSON.stringify(hash)};\nexport const mixOnce = (value: number) => mkMix(value, 1, 2);\n`,
+      'import { getMix } from "./hash.ts";\nexport const mixOnce = (value: number) => getMix(value, 1, 2);\n',
     );
     const result = runCli(directory, ["mix.ts"]);
-    expect(result.status).toBe(0);
     expect(result.stdout).toContain("0 states generated, 0 distinct states found");
+    expect(result.status).toBe(0);
   });
 
   describe("stops where the spec binds an export's name again after it defines it", () => {

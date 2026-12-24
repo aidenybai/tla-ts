@@ -14,7 +14,12 @@ import {
 } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
-import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
+import {
+  getExitCondition,
+  getLoweredBindings,
+  LOWERED_DEFINITIONS,
+  resolvePureImportedModules,
+} from "./lowered";
 import { getClockRuns } from "./clock";
 import { readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
@@ -165,7 +170,7 @@ DriverCall(s, helper, args) ==
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) ==
   LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
-${getClockRuns("ActionCall(t, call.name, call.args)", "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
+${getClockRuns("IF call = <<>> THEN ApplyTo(RunProgram, t) ELSE ActionCall(t, call.name, call.args)", "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -228,7 +233,8 @@ HeapKept(before, h, mark, Kept(_, _)) ==
        h.pages[p] = before.pages[p]
        \/ \A i \in 1..(IF p * HeapPageSize > mark THEN mark - (p - 1) * HeapPageSize ELSE HeapPageSize) : Kept(before.pages[p][i], h.pages[p][i])
 \* Whether a check's call left the object o, which existed before it, as it was, or only added
-\* entries to a WeakMap or a WeakSet under keys that it made, objects above mark.
+\* entries to a WeakMap or a WeakSet under keys that it made, objects above mark, or only wrote
+\* RegExp's last match, which no model reads, as ModelCallBuiltin stops there.
 WeakKept(o, after, mark) ==
   \/ o = after
   \/ /\ o.class = "weakMap"
@@ -239,6 +245,9 @@ WeakKept(o, after, mark) ==
      /\ [after EXCEPT !.slots.weakSetData = o.slots.weakSetData] = o
      /\ o.slots.weakSetData \subseteq after.slots.weakSetData
      /\ \A k \in after.slots.weakSetData \ o.slots.weakSetData : IsObject(k) /\ k.id > mark
+  \/ /\ o.class = "builtin"
+     /\ o.slots.id = <<"RegExp", "constructor">>
+     /\ [after EXCEPT !.slots.data = o.slots.data] = o
 \* Whether a check's call, from s to t, left every object, environment and other part of the state
 \* that existed as it started as it was, but for the entries WeakKept allows: what it made is then
 \* reachable from nothing that existed, so no check or later call can read what it wrote.
@@ -671,15 +680,25 @@ const filterStaticBlocks = (
   );
 };
 
-const getLoweredSteps = (names: string[], loweredText = LOWERED_DEFINITIONS) => {
+const getLoweredSteps = (names: string[], loweredText = LOWERED_DEFINITIONS, isModule = false) => {
   const reset = (environment: string) =>
     `[${environment} EXCEPT ${names.map((name) => `!.b[${getUnitsOf(name)}].value = Undefined`).join(", ")}]`;
+  const envSteps = isModule
+    ? [
+        "ModelRawEnv == ModuleAt(ModelRun, ModelRun.moduleIds[<<ModelRun.realmId, HostEntryFile>>]).env",
+        `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelRawEnv, ${reset("E(ModelRun, ModelRawEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
+        "ModelEnv == ModuleAt(ModelBase, ModelBase.moduleIds[<<ModelBase.realmId, HostEntryFile>>]).env",
+        `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ModelRawEnv).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+      ]
+    : [
+        "ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec",
+        `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
+        `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+      ];
   return [
     loweredText,
     "ModelRun == ApplyTo(ModelStart, InitialState)",
-    "ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec",
-    `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
-    `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnitsOf(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    ...envSteps,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN [v${names.length}.s EXCEPT !.envs = HeapSet(@, ModelEnv, [E(v${names.length}.s, ModelEnv) EXCEPT ${names.map((name, index) => `!.b[${getUnitsOf(name)}].value = v${index + 1}.v`).join(", ")}])]`,
     `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnitsOf(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     "StepEnd(s) == LowerModel(s)",
@@ -2107,8 +2126,34 @@ const planModel = (
   );
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
+  const isPureLowerableModule =
+    isModule &&
+    !file.statements.some(
+      (statement) =>
+        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
+        (ts.isExportDeclaration(statement) &&
+          statement.moduleSpecifier !== undefined &&
+          !statement.isTypeOnly),
+    ) &&
+    !hasTopLevelAwait(file) &&
+    findTimerValue(file) === undefined &&
+    !hostGlobals.some((name) => name !== "process" && identifiers.has(name)) &&
+    !isReadingImportMeta(file) &&
+    today.imported.size === 0 &&
+    ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
+  const pureImports =
+    isPureLowerableModule &&
+    !isCommonJs &&
+    options.isLowerable !== false &&
+    options.isService !== true &&
+    !isRenamed &&
+    !isDriven &&
+    today.prevConstBindings.length === 0
+      ? resolvePureImportedModules(file, fileName, system)
+      : undefined;
   const lowered =
-    isModule ||
+    (isModule && pureImports === undefined) ||
     isCommonJs ||
     options.isLowerable === false ||
     options.isService === true ||
@@ -2116,7 +2161,7 @@ const planModel = (
     isDriven ||
     today.prevConstBindings.length > 0
       ? undefined
-      : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
+      : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)), pureImports);
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
     const condition = getExitCondition(statement);
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
@@ -2198,7 +2243,9 @@ const planModel = (
   const useViewSymmetry = canUseViewSymmetry && symmetric.length > 0;
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
-    lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered);
+    lowered === undefined || useTlcSymmetry
+      ? undefined
+      : getNativeFunctions(file, lowered, pureImports);
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
     return definitions.has(term)
@@ -3045,7 +3092,15 @@ const planModel = (
       return `LET e${index + 1} == Get(s, Intrinsic(s, "GlobalObject"), Str(${getUnitsOf(instance.thrown)}))\n         ${thrown} == ThrowValue(s, Val(e${index + 1}))\n     IN IF ~IsAbrupt(e${index + 1}) /\\ Val(e${index + 1}) # Undefined THEN IF ${isStrict ? "TRUE" : `IsFault(${thrown}, {${documented.join(", ")}})`} THEN {[fault |-> [text |-> ${thrownText}(${thrown}), shown |-> ${JSON.stringify(`${shown} throws: `)} \\o ${thrownText}(${thrown}), call |-> [function |-> ${JSON.stringify(shown)}, arguments |-> ${chosen.length === 0 ? "<<>>" : chosen.join(" \\o ")}]]]} ELSE {}\n     ELSE `;
     })
     .join("")}{}`;
+  const initialSet = [
+    // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
+    thrownInstances.length === 0
+      ? "InitialSet == ApplyTo(InitialStates, InitialState)"
+      : 'InitialOutcomes == ApplyTo(InitialStates, InitialState)\nConstructedFaults == {o \\in InitialOutcomes : "fault" \\in DOMAIN o}\nInitialSet == InitialOutcomes \\ ConstructedFaults',
+    `Init == ${variable} \\in InitialSet${idleInit}`,
+  ];
   const initialSteps = [
+    `InitialEnd(s, a) ==\n  IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n  ELSE {StepEnd(s)}`,
     `InitialChoice(a) ==\n  LET s0 == a[1]${choose
       .map(
         (choice, index) =>
@@ -3053,15 +3108,11 @@ const planModel = (
       )
       .join("")}${
       choose.length === 0
-        ? "\n      s == ModelLoad(s0)"
-        : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      s == ModelLoad(g.s)`
-    }\n  IN IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n     ELSE {StepEnd(s)}`,
+        ? "\n      runs == ModelLoads(s0)"
+        : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      runs == ModelLoads(g.s)`
+    }\n  IN UNION {InitialEnd(s, a) : s \\in runs}`,
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
-    // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
-    thrownInstances.length === 0
-      ? "InitialSet == ApplyTo(InitialStates, InitialState)"
-      : 'InitialOutcomes == ApplyTo(InitialStates, InitialState)\nConstructedFaults == {o \\in InitialOutcomes : "fault" \\in DOMAIN o}\nInitialSet == InitialOutcomes \\ ConstructedFaults',
-    `Init == ${variable} \\in InitialSet${idleInit}`,
+    ...initialSet,
   ];
   const mounts = [...today.components].map((name) => {
     const definition = definitions.get(name);
@@ -3144,7 +3195,7 @@ const planModel = (
           "ASSUME ModuleRuns",
         ]
       : lowered !== undefined
-        ? [...loweredInitialSteps, ...initialSteps.slice(2)]
+        ? [...loweredInitialSteps, ...initialSet]
         : isMounting
           ? [
               ...resolvedInitialSteps.slice(0, -1),
@@ -3332,8 +3383,11 @@ const planModel = (
     ];
     const modelLoad = [
       ...(options.isService === true
-        ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)"]
-        : ["ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s"]),
+        ? [IO_LOAD, "ModelLoad(s) == IoLoad(s)", "ModelLoads(s) == {ModelLoad(s)}"]
+        : [
+            "ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s",
+            "ModelLoads(s) == {Completed(r).s : r \\in ClockRuns(<<>>, s)}",
+          ]),
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
     ];
     const modelStartState =
@@ -3368,7 +3422,7 @@ const planModel = (
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, "").slice(1),
+            ...getLoweredSteps(lowered, "", isModule).slice(1),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ];
@@ -3400,7 +3454,7 @@ const planModel = (
         ? loweredTail
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, filteredLowered),
+            ...getLoweredSteps(lowered, filteredLowered, isModule),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),
