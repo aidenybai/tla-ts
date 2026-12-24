@@ -29,6 +29,18 @@ export const grow = (limit: number) => {
 export const isUnsigned = () => count >= 0;
 `;
 
+const SUMMED = `let count = 0;
+export const step = () => {
+  count = 0;
+  let index = 0;
+  while (index < 100) {
+    count += index;
+    index += 1;
+  }
+};
+export const isTotal = () => count === 0 || count === 4950;
+`;
+
 const COUNTED = `let count = 0;
 export const step = () => {
   count = 0;
@@ -67,6 +79,16 @@ describe("prove proves loops of compiled specs by induction", () => {
 
   it("proves a loop that starts from nothing that the step reads", async () => {
     expect(await proveUnproved(COUNTED)).toEqual([]);
+  });
+
+  it("proves what a loop that runs a known number of times adds up", async () => {
+    expect(await proveUnproved(SUMMED)).toEqual([]);
+  });
+
+  it("fails only the invariant that such a sum breaks", async () => {
+    const unproved = await proveUnproved(SUMMED.replace("index < 100", "index < 99"));
+    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(unproved[0].text).toContain("isTotal'");
   });
 
   it.each([

@@ -15,6 +15,7 @@ import {
   EVERY_INTEGER,
   findLinear,
   getIntervalTerm,
+  getLinearText,
   getSequenceLength,
   getSymbolic,
   getVariableLinear,
@@ -125,6 +126,7 @@ const generalizeInteger = (
   places: Places,
   first: Value,
   after: readonly Value[],
+  later: Value | undefined,
   isNumber: boolean,
 ): Value | undefined => {
   const linear = findLinear(symbols, first);
@@ -132,7 +134,10 @@ const generalizeInteger = (
   if (linear === undefined || others.length < after.length) return undefined;
   const change = getConstantChange(places, linear, others);
   if (change !== undefined) {
-    return createLinear(symbols, addLinear(linear, getVariableLinear(places.parameter), change));
+    const next = addLinear(linear, getVariableLinear(places.parameter, 1), change);
+    if (later === undefined || isSameValue(symbols, later, createLinear(symbols, next))) {
+      return createLinear(symbols, addLinear(linear, getVariableLinear(places.parameter), change));
+    }
   }
   return addPlace(places, first, isNumber ? "JsIntRange" : "Int", (term) => {
     places.intervals.set(term, isNumber ? symbols.range : EVERY_INTEGER);
@@ -186,18 +191,27 @@ const generalizeBoolean = (
 const isBoolean = (symbols: Symbols, value: Value) =>
   typeof value === "boolean" || getSymbolic(symbols, value)?.kind === "Boolean";
 
-/** The family of the values that iterations take first through, where after holds what each kind of iteration makes it. */
+/** The family of the values that iterations take first through, where after holds what each kind of iteration makes it, and later what the one after as many as the loop's parameter makes a value that first and after alone don't tell. */
 export const generalize = (
   symbols: Symbols,
   places: Places,
   first: Value,
   after: readonly Value[],
+  later?: Value,
 ): Value => {
-  if (after.every((value) => isSameValue(symbols, first, value))) return first;
+  const values = later === undefined ? after : [...after, later];
+  if (values.every((value) => isSameValue(symbols, first, value))) return first;
   const integer = getInteger(first);
   const integers = after.flatMap((value) => getInteger(value) ?? []);
   if (integer !== undefined && integers.length === after.length) {
-    const inner = generalizeInteger(symbols, places, integer, integers, true);
+    const inner = generalizeInteger(
+      symbols,
+      places,
+      integer,
+      integers,
+      later === undefined ? undefined : getInteger(later),
+      true,
+    );
     if (inner !== undefined) return createJsInteger(symbols, inner);
   }
   const array = readArrayProperties(symbols, first);
@@ -244,6 +258,7 @@ export const generalize = (
           places,
           inner,
           functions.map((value) => value.range[index]),
+          later !== undefined && isFunction(later) ? later.range[index] : undefined,
         ),
       );
       return replaceEntries(first, first.domain, range);
@@ -251,7 +266,7 @@ export const generalize = (
   }
   const sequence = generalizeSequence(symbols, places, first, after);
   if (sequence !== undefined) return sequence;
-  const stepped = generalizeInteger(symbols, places, first, after, false);
+  const stepped = generalizeInteger(symbols, places, first, after, later, false);
   if (stepped !== undefined) return stepped;
   if ([first, ...after].every((value) => isBoolean(symbols, value))) {
     return generalizeBoolean(symbols, places, first, after);
@@ -347,7 +362,8 @@ export const findIteration = (
     : undefined;
 };
 
-const getFields = (places: Places) =>
+/** The places whose values a record holds as the proof runs. */
+export const getFields = (places: Places) =>
   places.found.flatMap((place) =>
     place.field === undefined ? [] : [{ ...place, field: place.field }],
   );
@@ -592,6 +608,44 @@ export const getEmptinessFacts = (places: Places, emptiness: readonly Emptiness[
     const term = substituteText(entry.place.term, places.parameter, count);
     return entry.isEmptyAtStart ? `(${term} = Empty) = (${count} <= 0)` : `${term} # Empty`;
   });
+
+/** A place that the iteration after parameter ones adds slope * parameter + offset to. */
+export interface ClosedForm {
+  place: Place;
+  start: Linear;
+  slope: number;
+  offset: number;
+}
+
+/** The closed form of what iteration adds up in place, where only the number of iterations decides it. */
+export const findClosedForm = (
+  symbols: Symbols,
+  places: Places,
+  iteration: Iteration,
+  place: Place,
+): ClosedForm | undefined => {
+  const start = findLinear(symbols, place.start);
+  const before = findLinear(symbols, place.value);
+  const after = findLinear(symbols, getNext(iteration, place));
+  if (start === undefined || before === undefined || after === undefined) return undefined;
+  const added = addLinear(after, before, -1);
+  const slope = added.terms.find((term) => term.variable === places.parameter)?.coefficient ?? 0;
+  return added.terms.every((term) => term.variable === places.parameter)
+    ? { place, start, slope, offset: added.offset }
+    : undefined;
+};
+
+/** What the place of form holds after count iterations. */
+export const getClosedTotal = (form: ClosedForm, count: number) =>
+  addLinear(
+    form.start,
+    { terms: [], offset: form.offset * count + (form.slope * count * (count - 1)) / 2 },
+    1,
+  );
+
+/** The formula of twice what the place of form holds after count iterations, which JsSquare keeps linear. */
+export const getClosedFact = (places: Places, form: ClosedForm, count: string) =>
+  `2 * ${substituteText(form.place.term, places.parameter, count)} = 2 * (${getLinearText(form.start)}) + (${2 * form.offset - form.slope}) * (${count}) + (${form.slope}) * JsSquare(${count})`;
 
 const getOperator = (place: Place) => place.term.replace(/\(.*$/, "");
 

@@ -94,6 +94,9 @@ LEMMA JsRunTyped == \A next, start, S : start \in S /\ (\A n \in Nat, r \in S : 
   <1> HIDE DEF T
   <1>2. \A n \in Nat : n \in T BY <1>1, JsNaturals
   <1> QED BY <1>2 DEF T
+JsSquare(n) == n * n
+LEMMA JsSquareNext == JsSquare(0) = 0 /\ \A n \in Nat : JsSquare(n) \in Int /\ JsSquare(n + 1) = JsSquare(n) + 2 * n + 1
+  BY SMT DEF JsSquare
 ====
 `;
 
