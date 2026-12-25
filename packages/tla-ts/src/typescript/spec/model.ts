@@ -734,10 +734,45 @@ const filterStaticBlocks = (
   );
 };
 
+const HELD_DEFINITIONS = String.raw`HeldMembers(s, v) ==
+  LET o == O(s, v)
+      keys == OwnKeysOf(o)
+  IN IF o.class \in {"ordinary", "array"} THEN [i \in DOMAIN keys |-> DataOf(o, keys[i])] ELSE <<>>
+\* The ids in ModelRun of the objects that the values of the first list hold, and in ModelBase, whose
+\* values of the same constants the second list gives.
+RECURSIVE HeldIdsOf(_, _)
+HeldIdsOf(pairs, ids) ==
+  IF pairs = <<>> THEN ids
+  ELSE LET run == Head(pairs)[1]
+           base == Head(pairs)[2]
+       IN IF run.type # "object" \/ run.id \in DOMAIN ids THEN HeldIdsOf(Tail(pairs), ids)
+          ELSE LET from == HeldMembers(ModelRun, run)
+                   to == HeldMembers(ModelBase, base)
+               IN HeldIdsOf([i \in DOMAIN from |-> <<from[i], to[i]>>] \o Tail(pairs), (run.id :> base.id) @@ ids)`;
+
+const HELD_VALUES = foldNames(String.raw`HeldRealm == [objects |-> InitialState.objs.size, environments |-> ModelRun.envs.size, clocks |-> FALSE]
+HeldNumbers ==
+  [id \in (HeldRealm.objects + 1)..ModelRun.objs.size |->
+     IF id \in DOMAIN HeldIds THEN HeldIds[id] ELSE ModelBase.objs.size + id - HeldRealm.objects]
+\* ModelBase with the objects of ModelRun after its own, but for those that a constant holds.
+HeldRun ==
+  [ModelBase EXCEPT !.objs = HeapAppendFrom(@, [i \in 1..(ModelRun.objs.size - HeldRealm.objects) |->
+     LET o == HeapGet(ModelRun.objs, HeldRealm.objects + i) IN
+     IF o.class \in {"ordinary", "array", "set", "map"} THEN RenameObject(o, HeldNumbers, HeldRealm) ELSE o], 1)]
+HeldValue(o) ==
+  LET lower(k) == LowerValue(ModelBase, DataOf(o, k), 0).v
+      keys == OwnKeysOf(o)
+  IN IF o.class = "ordinary" THEN LObj([i \in DOMAIN keys |-> keys[i].value], [i \in DOMAIN keys |-> lower(keys[i])])
+     ELSE [type |-> "larray", elems |-> [i \in 1..NumToInt(DataOf(o, SV("length")).value) |-> lower(Str(NumToString(NumFromInt(i - 1))))]]
+HeldValues ==
+  [id \in {n \in Range(HeldIds) : HeapGet(ModelBase.objs, n).class \in {"ordinary", "array"}} |-> HeldValue(HeapGet(ModelBase.objs, id))]
+HeldOpen(v) == IF v.type # "object" THEN v ELSE IF v.id \in DOMAIN HeldValues THEN HeldValues[v.id] ELSE LBail`);
+
 interface LoweredStepOptions {
   isModule: boolean;
   isMatched: boolean;
-  hasConstants: boolean;
+  kept: readonly string[];
+  isHolding: boolean;
 }
 
 const getLoweredSteps = (
@@ -747,8 +782,8 @@ const getLoweredSteps = (
   loweredText = LOWERED_DEFINITIONS,
 ) => {
   const isModule = options.isModule;
-  const isShared = isModule || options.hasConstants;
-  const holder = options.hasConstants ? "a constant or another module" : "another module";
+  const isShared = isModule || options.kept.length > 0;
+  const holder = options.kept.length > 0 ? "a constant or another module" : "another module";
   const fields = instance?.fields.map((field) => field.name) ?? [];
   const bound = names.filter((name) => !fields.includes(name));
   const getKey = (name: string) => getUnitsOf(instance?.parameters.get(name) ?? name);
@@ -771,8 +806,20 @@ const getLoweredSteps = (
   const withoutMatch = (state: string) => (options.isMatched ? `WithoutMatch(${state})` : state);
   const last = `v${names.length}`;
   const written = `[${last}.s EXCEPT !.envs = HeapSet(@, ModelEnv, ${bound.length === 0 ? "E(ModelBase, ModelEnv)" : `[E(${last}.s, ModelEnv) EXCEPT ${bound.map((name) => `!.b[${getKey(name)}].value = v${names.indexOf(name) + 1}.v`).join(", ")}]`})]`;
+  const getInitial = (name: string) => {
+    const value = getHeld(name, `E(ModelRun, ${runEnv})`);
+    return options.isHolding
+      ? `LowerValue(HeldRun, RenameMaybe(${value}, HeldNumbers, HeldRealm), 0)`
+      : `LowerValue(ModelRun, ${value}, 0)`;
+  };
+  const loweredLines = options.isHolding
+    ? loweredText.replace(
+        'ELSE IF v.type # "object" THEN',
+        'ELSE IF v.type # "object" \\/ v.id <= ModelBase.objs.size THEN',
+      )
+    : loweredText;
   return [
-    loweredText,
+    ...(options.isHolding ? [] : [loweredLines]),
     ...(instance === undefined ? [] : getInstanceDefinitions(instance)),
     ...(isChosen
       ? ["RECURSIVE ChosenRun(_)", "ModelRun == ChosenRun(InitialState)"]
@@ -785,7 +832,15 @@ const getLoweredSteps = (
       : ["ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec"]),
     `ModelBase == ${getBase("ModelRun", runEnv)}`,
     ...(isModule ? ["ModelEnv == EntryEnvironment(ModelBase)"] : []),
-    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, ${getHeld(name, `E(ModelRun, ${runEnv})`)}, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isShared ? `ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that ${holder} holds") ` : ""}${isModule ? 'ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    ...(options.isHolding
+      ? [
+          loweredLines,
+          HELD_DEFINITIONS,
+          `HeldIds == HeldIdsOf(<<${options.kept.map((name) => `<<E(ModelRun, ${runEnv}).b[${getUnitsOf(name)}].value, E(ModelBase, ModelEnv).b[${getUnitsOf(name)}].value>>`).join(", ")}>>, <<>>)`,
+          HELD_VALUES,
+        ]
+      : []),
+    `ModelInitial == LET ${getFields("ModelRun", `E(ModelRun, ${runEnv})`)}${names.map((name, index) => `l${index + 1} == ${getInitial(name)}`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ${isShared ? `ELSE IF CanonicalState([ModelRun EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]).objs.size # ModelBase.objs.size + Len(ids) THEN LowerStop("an object that ${holder} holds") ` : ""}${isModule ? 'ELSE IF Len(ChangedRealmObjects(ModelRun, DefineHost(InitialState, HostProperties).s)) > 0 THEN LowerStop("a change to a built-in object") ' : ""}ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN ${instance === undefined ? written : `WithInstanceFields(${bound.length === 0 ? `${last}.s` : written}, E(ModelBase, ModelEnv), <<${fields.map((name) => `v${names.indexOf(name) + 1}.v`).join(", ")}>>)`}`,
     `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${getFields("s", "env")}${names.map((name, index) => `l${index + 1} == LowerValue(s, ${getHeld(name, "env")}, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")${isShared ? `\n     ELSE IF \\E i \\in DOMAIN ids : ids[i] <= ModelBase.objs.size THEN LowerStop("an object that ${holder} holds")` : ""}\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, ${withoutFields("s", "env")}, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     ...(isChosen
@@ -2281,10 +2336,12 @@ const planModel = (
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
   });
   const variable = lowered === undefined ? "heap" : "model";
+  const held = lowerable?.held ?? new Set<string>();
   const loweredOptions = {
     isModule,
     isMatched: isMatching(loweredFile),
-    hasConstants: lowerable?.hasConstants === true,
+    kept: lowerable?.kept ?? [],
+    isHolding: held.size > 0,
   };
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
   const refiningStack = options.refiningStack ?? new Set([system.resolvePath(fileName)]);
@@ -2366,6 +2423,7 @@ const planModel = (
       ? undefined
       : getNativeFunctions(loweredFile, lowered, system, {
           isLoopNative: options.isLoopNative ?? true,
+          held,
         });
   const getReturns = (name: string) => {
     const term = today.returns.get(name)?.term ?? ANY_TERM;
@@ -3587,7 +3645,9 @@ const planModel = (
           ]
         : [
             ...getSymmetricDefinitions(symmetric, useViewSymmetry),
-            ...getLoweredSteps(lowered, loweredOptions, loweredInstance, "").slice(1),
+            ...getLoweredSteps(lowered, loweredOptions, loweredInstance, "").filter(
+              (line) => line !== "",
+            ),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ];
