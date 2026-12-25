@@ -40,11 +40,6 @@ const PATCHES: DefinitionPatch[] = [
     to: "new == IF IsCount(v) THEN CountMoved(v, IF isIncrement THEN 1 ELSE -1) ELSE IF IsNumber(v)",
   },
   {
-    name: "RandomEqual",
-    from: "CASE ClockIn(<<x, y>>) ->",
-    to: "CASE ClockIn(<<x, y>>) \\/ (CountIn(<<x, y>>) /\\ x.type = y.type) ->",
-  },
-  {
     name: "RandomFetched",
     from: "IsRandomValue(Val(r)) THEN",
     to: "(IsRandomValue(Val(r)) \\/ IsCount(Val(r))) THEN",

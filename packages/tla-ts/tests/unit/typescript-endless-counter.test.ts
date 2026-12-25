@@ -169,6 +169,17 @@ export const check = () => {
 `,
     ],
     [
+      "a number that a Set kept in an earlier call",
+      `${STORE}${ADD}const seen = new Set<number>();
+export const mark = () => {
+  seen.add(store.count);
+};
+export const check = () => {
+  if (seen.has(3)) throw new Error("third");
+};
+`,
+    ],
+    [
       "a timer that reads the counter",
       `${STORE}${ADD}export const wait = () => {
   setTimeout(() => {
@@ -252,6 +263,24 @@ export const turn = () => {
 };
 `,
     ],
+    [
+      "where two copies of the counter are equal",
+      `${STORE}let first = -1;
+let second = -2;
+export const add = () => {
+  store.count++;
+  first = -1;
+  second = -2;
+};
+export const mark = () => {
+  first = store.count;
+  second = store.count;
+};
+export const check = () => {
+  if (first === second) throw new Error("equal");
+};
+`,
+    ],
   ])("%s", async (_title, source) => {
     const expected = await checkLate(source);
     expect(expected.trace.length).toBeGreaterThan(2);
@@ -324,6 +353,91 @@ describe.each(["on", "off"] as const)(
       const expected = await checkLate(source);
       expect(expected.message).toContain('"read"');
       expect(getCounts(await checkEarly(source, mode))).toEqual(getCounts(expected));
+    });
+  },
+);
+
+const VALUES = [
+  "store.count > 9",
+  "store.count === 10",
+  "Object.is(store.count, 10)",
+  "!store.count",
+  "store.count * 2",
+  "store.count % 10",
+  "store.count / 2",
+  "store.count ** 2",
+  "store.count + 0.5",
+  "store.count - 0.5",
+  "10 - store.count",
+  "-store.count",
+  "~store.count",
+  "store.count | 0",
+  "+store.count",
+  "store.count + store.count",
+  "`${store.count}`",
+  'store.count + ""',
+  "String(store.count)",
+  "store.count.toString()",
+  "store.count.toFixed(0)",
+  "JSON.stringify(store)",
+  "({ [store.count]: 1 })",
+  '"0123456789"[store.count]',
+  "[store.count].slice()",
+  "[store.count].includes(10)",
+  "[store.count, 9].sort()",
+  "new Uint8Array([store.count])",
+  "Math.max(store.count, 9)",
+  "Number(store.count)",
+  "Number.isInteger(store.count)",
+  "BigInt(store.count)",
+  "parseInt(store.count as unknown as string)",
+  '"x".repeat(store.count)',
+  "String.fromCharCode(store.count)",
+  "new Date(store.count)",
+  "new Error(store.count as unknown as string)",
+  "new Array(store.count)",
+];
+const getKeeper = (value: string) => `${STORE}let last: unknown = 0;
+export const add = () => {
+  store.count++;
+  last = 0;
+};
+export const keep = () => {
+  last = ${value};
+};
+`;
+
+describe.each(["on", "off"] as const)(
+  "stops a proof that only keeps a value made from the counter, with native steps %s",
+  (mode) => {
+    it.each(["store.count", "store.count + 2", "store.count - 2", "2 + store.count"])(
+      "but not for %s",
+      async (value) => {
+        expect(await checkEarly(getKeeper(value), mode)).toMatchObject({ status: "success" });
+      },
+    );
+
+    it.each(VALUES)("%s", async (value) => {
+      const result = await checkEarly(getKeeper(value), mode, { maxStoredValues: MOST_VALUES });
+      expect(result.message).toContain(LIMIT_TEXT);
+    });
+
+    it("but not where a call counts up and down again beside a copy", async () => {
+      const source = `${getKeeper("store.count")}export const pulse = () => {
+  store.count++;
+  store.count--;
+};
+`;
+      expect(await checkEarly(source, mode)).toMatchObject({ status: "success" });
+    });
+
+    it("where a copy falls ever further behind", async () => {
+      const source = `${getKeeper("store.count")}export const skip = () => {
+  store.count++;
+};
+`;
+      const result = await checkEarly(source, mode, { maxStoredValues: MOST_VALUES });
+      expect(result.message).toContain(LIMIT_TEXT);
     });
   },
 );
