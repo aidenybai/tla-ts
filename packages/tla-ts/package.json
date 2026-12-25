@@ -57,6 +57,7 @@
   },
   "scripts": {
     "build": "NODE_ENV=production vp pack && vp run runtime",
+    "build:aot": "bun run build && bun scripts/build-aot.ts",
     "dev": "NODE_ENV=development vp pack --watch",
     "prepack": "cp ../../README.md ../../LICENSE .",
     "prepublishOnly": "bun run build",

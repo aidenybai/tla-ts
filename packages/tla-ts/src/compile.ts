@@ -1,6 +1,7 @@
 import { type ModelConfig, parseConfig } from "./config";
 import type { PreparedModule } from "./tlc/order";
 import type { TlcVersion } from "./tlc/version";
+import { isCompiledBinary } from "./compiled-binary";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
 import type { ProveOptions } from "./prover/prove";
@@ -103,7 +104,10 @@ export const getJsTlaRuntime = async () => {
   if (path === undefined) {
     throw new TlaTypeScriptError("tla-ts can't compile TypeScript outside Node yet");
   }
-  const directory = path.join(import.meta.dirname, "../ecmascript");
+  const directory = path.join(
+    import.meta.dirname,
+    isCompiledBinary() ? "ecmascript" : "../ecmascript",
+  );
   if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL !== undefined) {
     const prepare = await import("./typescript/spec/prepare");
     jsTlaRuntime = prepare.prepareDifferentialRuntime(directory);
