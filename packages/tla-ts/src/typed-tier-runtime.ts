@@ -1,3 +1,4 @@
+import { createGenerated } from "./generated-code";
 import { advancePermutation } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
@@ -1685,23 +1686,11 @@ export const runSource = <Result = CompiledSpec>(
   level: { value: number },
   recPools: RecPool[],
 ): Result =>
-  new Function(
-    "K",
-    "S",
-    "B",
-    "R",
-    "RI",
-    "RP",
-    "D",
-    "L",
-    "A",
-    "Q",
-    "Z",
-    "M",
-    "H",
-    "J",
-    "TX",
-    code.source,
+  (
+    createGenerated({
+      parameters: "K, S, B, R, RI, RP, D, L, A, Q, Z, M, H, J, TX",
+      source: code.source,
+    }) as (...inputs: unknown[]) => Result
   )(
     code.inputs.constants,
     code.inputs.constantSets,
@@ -1729,25 +1718,11 @@ export const runFingerprinter = (
   words: Int32Array,
   recPools: RecPool[],
 ): ((state: Plain[]) => void) =>
-  new Function(
-    "H0",
-    "H1",
-    "H2",
-    "H3",
-    "L0",
-    "L1",
-    "L2",
-    "L3",
-    "A",
-    "D",
-    "X",
-    "W",
-    "H",
-    "Z",
-    "R",
-    "RI",
-    "RP",
-    code.source,
+  (
+    createGenerated({
+      parameters: "H0, H1, H2, H3, L0, L1, L2, L3, A, D, X, W, H, Z, R, RI, RP",
+      source: code.source,
+    }) as (...inputs: unknown[]) => (state: Plain[]) => void
   )(
     code.tables.H0,
     code.tables.H1,

@@ -1,11 +1,19 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import typescript from "@typescript/typescript6";
+import { type GeneratedUnit, getUnitKey } from "../src/generated-code";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 const STAGE_DIRECTORY = join(PACKAGE_DIRECTORY, ".aot");
-const BINARY = join(PACKAGE_DIRECTORY, "dist-aot/tla");
+
+const { values: options } = parseArgs({
+  options: {
+    outfile: { type: "string", default: join(PACKAGE_DIRECTORY, "dist-aot/tla") },
+    units: { type: "string" },
+  },
+});
 
 const ENTRIES = [
   "cli",
@@ -60,19 +68,34 @@ for (const name of ["typescript6.js", "_typescript.js"]) {
   );
 }
 
+const readUnits = (path: string) => {
+  const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
+  const units = lines.map((line): GeneratedUnit => JSON.parse(line));
+  return new Map(units.map((unit) => [getUnitKey(unit), unit]));
+};
+const units = options.units === undefined ? new Map() : readUnits(options.units);
+const unitLines = [...units].map(
+  ([key, unit]) =>
+    `compiledUnits.set(${JSON.stringify(key)}, (${unit.parameters}) => {\n${unit.source}\n});`,
+);
+writeFileSync(
+  join(STAGE_DIRECTORY, "compiled-units.js"),
+  `export const compiledUnits = new Map();\n${unitLines.join("\n")}\n`,
+);
+
 const build = spawnSync(
   process.execPath,
   [
     "build",
     "--compile",
-    "--bytecode",
+    "--aot",
     "--minify",
     "--format=esm",
     "--root=.",
     "--no-compile-autoload-dotenv",
     "--no-compile-autoload-bunfig",
     ...ASSETS.map((asset) => `--asset=${asset}`),
-    `--outfile=${BINARY}`,
+    `--outfile=${resolve(options.outfile)}`,
     ...ENTRIES.map((entry) => `./${entry}.js`),
   ],
   { cwd: STAGE_DIRECTORY, stdio: "inherit" },

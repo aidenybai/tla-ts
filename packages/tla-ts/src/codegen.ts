@@ -10,6 +10,7 @@ import {
   type Expression,
 } from "./ast";
 import { isDefinitionTlcEval, isPureStateOperator, isTlcEvalReached } from "./dependencies";
+import { createGenerated } from "./generated-code";
 import { getKeyName } from "./resolve";
 import {
   bindValue,
@@ -1246,7 +1247,7 @@ const createGeneratedFunction = (
   const source = `${helpersSource}return (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
   let factory = generatedFactoryCache.get(source);
   if (factory === undefined) {
-    factory = new Function("implication", "H,R", source) as (
+    factory = createGenerated({ parameters: "implication, H, R", source }) as (
       implication: typeof GENERATED_HELPERS.implication,
       helpers: typeof GENERATED_HELPERS,
       references: unknown[],
