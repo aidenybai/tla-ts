@@ -7700,6 +7700,26 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
     );
   });
 
+  it.each([
+    ["a bound method", "agent.getReport.bind(agent)", null],
+    ["a proxy", "new Proxy(agent.getReport, {})", null],
+    ["a proxy of a proxy", "new Proxy(new Proxy(agent.getReport, {}), {})", null],
+    ["a bound proxy", "new Proxy(agent.getReport, {}).bind(agent)", null],
+    ["an apply trap", "new Proxy(() => 1, { apply: agent.getReport })", null],
+    [
+      "a function that is the apply trap of a method",
+      "new Proxy(agent.getReport, { apply() { const before = 2; agent.sleep(1); return before; } })",
+      2,
+    ],
+  ])("returns the value of %s", async (_name, wrapped, value) => {
+    const source = `const agent = $262.agent;
+      const call = ${wrapped};
+      function getPair(a) { const report = call(); return [a, report]; }
+      const [first, report] = getPair(3);
+      if (first !== 3 || report !== ${value}) throw new Error(String(report));`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toBeUndefined();
+  });
+
   it("stops where it suspends in eval code", async () => {
     const source = `const agent = $262.agent;\neval("agent.sleep(1)");`;
     expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
