@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { hasModifier, hasTopLevelAwait } from "../context";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
+import { getParentDirectory } from "../../paths";
 import {
   type FileLocalsAnalysis,
   type FunctionLocalsInfo,
@@ -1256,6 +1257,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 
 interface SpecializeOptions {
   hasFrameLocals: boolean;
+  getNativePath: (path: string) => string;
 }
 
 interface SpecializePrefixSnapshot {
@@ -6203,38 +6205,55 @@ export const specialize = (
             body("bound.s", applyStatic1(TEXT_VAL, "bound")),
           ])
         : body("bound.s", applyStatic1(TEXT_VAL, "bound"));
-    const next = apply("Call", ["s", "it.next", "it.iterator", tuple([])]);
+    const bindThen = (rest: CodeNode) =>
+      checked("bound", bind, rest, apply("ForInOfClose", ["loop", "it", "bound"]));
+    const iterate = apply("ForInOfStatementThen", ["ctx", "loop", "it", "v", iterated]);
     loops[id - 1].body = letIn(
       [defineOperator("it", [], "loop.it")],
-      chain(
-        [
-          (rest) =>
-            checked(
-              "r",
-              isAwait ? apply("AwaitThen", [next]) : next,
-              ifThen(
-                apply("~", [apply("IsObject", [applyStatic1(TEXT_VAL, "r")])]),
-                apply("IteratorResultError", ["r.s", applyStatic1(TEXT_VAL, "r")]),
-                rest,
-              ),
-            ),
-          (rest) =>
-            checked(
-              "done",
-              apply("IteratorComplete", ["r.s", applyStatic1(TEXT_VAL, "r")]),
-              ifThen(applyStatic1(TEXT_VAL, "done"), applyStatic2(TEXT_OK, "done.s", "v"), rest),
-            ),
-          (rest) =>
-            checked(
-              "value",
-              apply("Get", ["done.s", applyStatic1(TEXT_VAL, "r"), apply("SV", [string("value")])]),
-              rest,
-            ),
-          (rest) => checked("bound", bind, rest, apply("ForInOfClose", ["loop", "it", "bound"])),
-        ],
-        apply("ForInOfStatementThen", ["ctx", "loop", "it", "v", iterated]),
-        4,
-      ),
+      isAwait
+        ? chain(
+            [
+              (rest) =>
+                checked(
+                  "r",
+                  apply("AwaitThen", [apply("Call", ["s", "it.next", "it.iterator", tuple([])])]),
+                  ifThen(
+                    apply("~", [apply("IsObject", [applyStatic1(TEXT_VAL, "r")])]),
+                    apply("IteratorResultError", ["r.s", applyStatic1(TEXT_VAL, "r")]),
+                    rest,
+                  ),
+                ),
+              (rest) =>
+                checked(
+                  "done",
+                  apply("IteratorComplete", ["r.s", applyStatic1(TEXT_VAL, "r")]),
+                  ifThen(
+                    applyStatic1(TEXT_VAL, "done"),
+                    applyStatic2(TEXT_OK, "done.s", "v"),
+                    rest,
+                  ),
+                ),
+              (rest) =>
+                checked(
+                  "value",
+                  apply("Get", [
+                    "done.s",
+                    applyStatic1(TEXT_VAL, "r"),
+                    apply("SV", [string("value")]),
+                  ]),
+                  rest,
+                ),
+              bindThen,
+            ],
+            iterate,
+            4,
+          )
+        : checked(
+            "value",
+            apply("IteratorNextForBinding", ["s", "it"]),
+            ifThen("value.it.done", applyStatic2(TEXT_OK, "value.s", "v"), bindThen(iterate)),
+            apply("IteratorEndThen", ["value"]),
+          ),
     );
     const expression = value(node.expression, scope);
     const innerInitialized =
@@ -7051,7 +7070,6 @@ export const specialize = (
   };
 
   const commonJsCode = (file: ProgramFile, number: number) => {
-    const directory = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 1));
     const addNode = (code: Operand) =>
       addDefinition(
         defineOperator(
@@ -7061,8 +7079,8 @@ export const specialize = (
             ["file", numeral(fileIds[number - 1])],
             ["kind", string("commonjs")],
             ["code", code],
-            ["filename", codeUnits(file.path)],
-            ["dirname", codeUnits(directory)],
+            ["filename", codeUnits(options.getNativePath(file.path))],
+            ["dirname", codeUnits(options.getNativePath(getParentDirectory(file.path)))],
             ["targets", getTargets(file)],
             ["names", getNames(file)],
             ["failures", getFailures(file)],

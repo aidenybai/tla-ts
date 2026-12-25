@@ -63,7 +63,7 @@ const getShadowKey = (shadow: Shadow) =>
   JSON.stringify([shadow.heap, shadow.pending, shadow.linearized]);
 
 const getLinearizationKey = (linearization: Linearization) =>
-  `${linearization.node.state.fingerprint} ${linearization.shadows?.map(getShadowKey).sort().join("\n") ?? "idle"}`;
+  `${linearization.node.state.getFingerprint()} ${linearization.shadows?.map(getShadowKey).sort().join("\n") ?? "idle"}`;
 
 const getRunningCall = (value: Value): RunningCall => {
   const call = getString(getFieldOf(value, FIELDS.call));
@@ -115,7 +115,8 @@ export const createCallGraph = (variables: ServiceVariables) => {
     return heaps.length - 1;
   };
   const getNode = (state: GraphState) => {
-    const known = nodes.get(state.fingerprint);
+    const fingerprint = state.getFingerprint();
+    const known = nodes.get(fingerprint);
     if (known !== undefined) return known;
     const record = state.getRecord();
     const calls = record[variables.calls];
@@ -130,7 +131,7 @@ export const createCallGraph = (variables: ServiceVariables) => {
       })),
       steps: [],
     };
-    nodes.set(state.fingerprint, node);
+    nodes.set(fingerprint, node);
     return node;
   };
   const stateGraph: StateGraph = {
@@ -141,9 +142,10 @@ export const createCallGraph = (variables: ServiceVariables) => {
       getNode(state).steps.push({ node: getNode(successor), action });
     },
   };
-  const getAloneOutcomes = (start: CallNode) => {
+  const getAloneOutcomes = (start: CallNode, call: string) => {
     const heapsByResult = new Map<string, Set<number>>();
     const seen = new Map<CallNode, Set<string | undefined>>();
+    const predecessors = new Map<CallNode, CallNode[]>();
     let frontier = [{ node: start, result: start.returned[0]?.result }];
     while (frontier.length > 0) {
       const next: typeof frontier = [];
@@ -162,10 +164,27 @@ export const createCallGraph = (variables: ServiceVariables) => {
         }
         for (const step of reached.node.steps) {
           if (getStarted(reached.node, step.node).length > 0) continue;
+          const reaching = predecessors.get(step.node);
+          if (reaching === undefined) predecessors.set(step.node, [reached.node]);
+          else reaching.push(reached.node);
           next.push({ node: step.node, result: reached.result ?? step.node.returned[0]?.result });
         }
       }
       frontier = next;
+    }
+    const finishing = new Set([...seen.keys()].filter((node) => node.isIdle));
+    const waiting = [...finishing];
+    for (let node = waiting.pop(); node !== undefined; node = waiting.pop()) {
+      for (const predecessor of predecessors.get(node) ?? []) {
+        if (finishing.has(predecessor)) continue;
+        finishing.add(predecessor);
+        waiting.push(predecessor);
+      }
+    }
+    if (finishing.size < seen.size) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't compare ${call} with a run of it alone: run alone, it leaves work running that never finishes`,
+      );
     }
     const outcomes: Outcome[] = [];
     for (const [result, ends] of heapsByResult) {
@@ -182,7 +201,7 @@ export const createCallGraph = (variables: ServiceVariables) => {
         for (const started of getStarted(node, step.node)) {
           calls.set(started.call, [
             ...(calls.get(started.call) ?? []),
-            ...getAloneOutcomes(step.node),
+            ...getAloneOutcomes(step.node, started.call),
           ]);
         }
       }

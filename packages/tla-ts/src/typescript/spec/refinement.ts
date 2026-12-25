@@ -6,7 +6,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { parseModule } from "../../parser";
 import type { GraphState, StateGraph } from "../../state-graph";
 import { formatValue, isFunctionValue, toFiniteFunction, type Value } from "../../values";
-import { joinPath } from "../common-js";
+import { getParentDirectory, getPathRoot, joinPath } from "../../paths";
 import type { ProgramSystem } from "../system";
 import type { JsTlaSpec } from "./compile";
 import type { ModelRefinement } from "./frame";
@@ -107,15 +107,10 @@ const specHasLiveness = (parsed: Module, specName: string | undefined): boolean 
   return hasLivenessInExpression(body, operators, new Set([specName]));
 };
 
-const getDirectory = (filePath: string) => {
-  const slash = filePath.lastIndexOf("/");
-  return slash === -1 ? "." : slash === 0 ? "/" : filePath.slice(0, slash);
-};
-
 const resolveTargetPath = (fileName: string, target: string, system: ProgramSystem): string => {
   const resolvedEntry = system.resolvePath(fileName);
-  const directory = getDirectory(resolvedEntry);
-  const candidate = target.startsWith("/") ? target : joinPath(directory, target);
+  const directory = getParentDirectory(resolvedEntry);
+  const candidate = getPathRoot(target) !== undefined ? target : joinPath(directory, target);
   const resolved = system.resolvePath(candidate);
   if (system.fileExists(resolved)) return resolved;
   // Also try relative to cwd or raw target path in memory systems.
@@ -149,7 +144,7 @@ const prepareTlaRefinement = (
       `@refines target ${refinement.target} declares no VARIABLES to map to`,
     );
   }
-  const directory = getDirectory(targetPath);
+  const directory = getParentDirectory(targetPath);
   const cfgPath = targetPath.replace(/\.tla$/i, ".cfg");
   const cfgText = system.readFile(cfgPath);
   const parsedCfg = cfgText === undefined ? undefined : parseConfig(cfgText);
@@ -282,7 +277,8 @@ const prepareTsRefinement = (
   const edges = new Map<string, Set<string>>();
 
   const recordState = (state: GraphState): string => {
-    const existing = stateByFp.get(state.fingerprint);
+    const fingerprint = state.getFingerprint();
+    const existing = stateByFp.get(fingerprint);
     if (existing !== undefined) return existing;
     let record: Record<string, Value> | undefined;
     if (compiled.hasView) {
@@ -315,7 +311,7 @@ const prepareTsRefinement = (
       }
     }
     const formatted = formatRecordValue(record, variables);
-    stateByFp.set(state.fingerprint, formatted);
+    stateByFp.set(fingerprint, formatted);
     return formatted;
   };
 

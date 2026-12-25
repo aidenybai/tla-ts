@@ -83,6 +83,87 @@ export const tick = (n: 0 | 1) => {
   });
 });
 
+describe("checks what a function returns against its declared return type natively", () => {
+  const getSource = (missed: (held: string, other: string) => string) => `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+  read(): number {
+    return this.value;
+  }
+}
+type Shape = { kind: "circle"; radius: number } | { kind: "square"; side: number };
+const counted = {
+  get size(): number {
+    return 1;
+  },
+};
+export const kindOf = (flag: boolean): number | string => (flag ? 1 : ${missed('"one"', "true")});
+export const literal = (flag: boolean): "on" | 0 => (flag ? "on" : ${missed("0", '"off"')});
+export const shape = (flag: boolean): Shape =>
+  flag ? { kind: "circle", radius: 1 } : ${missed('{ kind: "square", side: 2 }', '{ kind: "square", side: "2" }')};
+export const both = (flag: boolean): { a: number } & { b: string } =>
+  flag ? { a: 1, b: "b" } : ${missed('{ a: 2, b: "c" }', "{ a: 2 }")};
+export const lengthOf = (flag: boolean): { length: number } => (flag ? "abc" : ${missed("[1, 2]", "5")});
+export const list = (flag: boolean): number[] => (flag ? [1, 2] : ${missed("[]", '["1"]')});
+export const pair = (flag: boolean): [string, number] => (flag ? ["a", 1] : ${missed('["b", 2]', '["b", 2, 3]')});
+export const boxed = (flag: boolean): Box => (flag ? new Box(1) : ${missed("new Box(2)", "{ value: 2 }")});
+export const call = (flag: boolean): (() => number) => (flag ? () => 1 : ${missed("() => 2", "2")});
+export const sized = (flag: boolean): { size: number } => (flag ? counted : { size: 2 });
+export const proxied = (flag: boolean): { size: number } => new Proxy(flag ? counted : { size: 2 }, {});
+export const proxiedList = (flag: boolean): number[] => new Proxy(flag ? [1] : [], {});
+`;
+  const HELD = getSource((held) => held);
+  const MISSED = getSource((_held, other) => `(${other} as any)`);
+
+  it("agrees with JS.tla where every value is of its declared type, deciding each natively", async () => {
+    const native = await checkModel(HELD, "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getEntries(native, "ReturnedOf")).toBe(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(HELD, "off")));
+  });
+
+  it("agrees with JS.tla where a value of each kind of type is outside it", async () => {
+    const native = await checkModel(MISSED, "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getEntries(native, "ReturnedOf")).toBeGreaterThanOrEqual(9);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(MISSED, "off")));
+  });
+
+  it.each([
+    [
+      "function",
+      `export const held = async (flag: boolean): Promise<number> => (flag ? 1 : 2);
+export const missed = async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any));
+`,
+    ],
+    [
+      "arrow function in an object",
+      `const store = { load: async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any)) };
+export const load = store.load;
+`,
+    ],
+    [
+      "method",
+      `export class Loader {
+  async load(flag: boolean): Promise<number> {
+    return flag ? 1 : ("2" as any);
+  }
+}
+`,
+    ],
+  ])("leaves what an async %s's promise holds to JS.tla", async (_title, source) => {
+    const native = await checkModel(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(getEntries(native, "ReturnedOf")).toBe(0);
+    expect(getNativeFallbacks(native).map((entry) => entry[0])).toContain(
+      "native: a model call that returns a promise",
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("runs a TypeScript check's program code natively by default", () => {
   const source = `let count = 0;
 export const tick = (n: 0 | 1) => {
@@ -139,6 +220,24 @@ export const step = (n: 0 | 1) => {
     expect(getEntries(native, "ActionCall")).toBeGreaterThan(0);
     expect(native.message).toContain("step after sync0 job0 task0");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("job"), "off")));
+  });
+});
+
+describe("settles a call of a CommonJS module's export", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  it.each([
+    ["returns a promise that rejects", 'Promise.reject(new Error("offline"))'],
+    ["leaves a promise rejected", '[void Promise.reject(new Error("offline"))]'],
+    ["returns a number", "2"],
+  ])("agrees with JS.tla where it %s", async (_title, returned) => {
+    const path = join(directory, "load.cjs");
+    const source = `exports.load = (/** @type {boolean} */ flag) => (flag ? 1 : ${returned});\n`;
+    writeFileSync(path, source);
+    const native = await checkModel(source, "differential", path);
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off", path)));
   });
 });
 
@@ -466,6 +565,65 @@ describe("captures the script context before installing global declarations", ()
     const native = await checkTest262Script(source, "differential");
     expect(native.status).toBe("error");
     expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+});
+
+describe("stops where V8 may throw RangeError for an array longer than 2^27", () => {
+  const LIMIT_TEXT =
+    "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements";
+  const checkStop = async (source: string) => {
+    const native = await checkTest262Script(source, "differential");
+    expect(native.message).toContain(LIMIT_TEXT);
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  };
+
+  it("stops before Array.from stores an array-like's elements, where Node throws after 11184812", () =>
+    checkStop("Array.from({ length: 2 ** 27 + 1 }, (_value, index) => index);"));
+
+  it("stops before fill stores an array's elements, where Node throws after 11184812", () =>
+    checkStop("new Array(2 ** 27 + 1).fill(0);"));
+
+  for (const length of ["2 ** 31 - 1", "2 ** 31", "2 ** 31 + 1", "2 ** 32 - 1"]) {
+    it(`stops before fill stores the elements of an array of length ${length}`, () =>
+      checkStop(`const items = []; items.length = ${length}; items.fill(0);`));
+  }
+
+  for (const [name, statement] of [
+    ["store", "items[2 ** 27] = 0;"],
+    ["length", "items.length = 2 ** 27 + 1;"],
+    ["push", "items.length = 2 ** 27; items.push(0);"],
+  ]) {
+    it(`stops before a ${name} past 2^27 into 83886 index buckets`, async () => {
+      const source = `const items = [];
+        for (let index = 0; index < 83886; index++) items[index * 100] = 0;
+        ${statement}`;
+      expect((await checkTest262Script(source, "on")).message).toContain(LIMIT_TEXT);
+    });
+  }
+
+  const getSparseSource = (expected: string) => `
+    const keyless = [];
+    keyless.length = 2 ** 27 + 1;
+    const filled = new Array(2 ** 27 + 1).fill(1, 0, 3);
+    const last = [0, 1];
+    last[4294967294] = 2;
+    const result = [Object.keys(keyless).length, filled[2], filled[3], last[4294967294]].join();
+    if (result !== "${expected}") throw new Error(result);
+  `;
+
+  it("runs the sparse arrays past 2^27 that Node runs", async () => {
+    const source = getSparseSource("0,1,,2");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin", "DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("rejects another result for the sparse arrays", async () => {
+    const source = getSparseSource("0,1,1,2");
+    expect(() => runInNewContext(source)).toThrow("0,1,,2");
+    expect((await checkTest262Script(source, "differential")).status).toBe("error");
   });
 });
 
@@ -3810,6 +3968,36 @@ export const mix = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("keeps BigInts of one to fourteen limbs as JS.tla does", () => {
+  const getSource = (expected: string) =>
+    `let edges: bigint[] = [];
+export const grow = (n: 0 | 1) => {
+  let power = 1n;
+  let check = 0n;
+  edges = [];
+  for (let limb = 0; limb < 14; limb++) {
+    edges.push(power - 1n, power, -power - 1n, power * 21845n);
+    power *= 32768n;
+  }
+  for (const value of edges) check = (check * 31n + value) % 1000000007n;
+  if (n === 1 && check !== ${expected}) throw new Error("wrong: " + check);
+  return Number(check);
+};
+`;
+
+  it("agrees with JS.tla on each value in the state", async () => {
+    const native = await checkModel(getSource("43708422n"), "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCrossed(native, ["BinaryRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("43708422n"), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("43708423n"), "differential");
+    expect(native.message).toContain("wrong: 43708422");
+  });
+});
+
 describe("reads the type of a BigInt natively", () => {
   const getSource = (expected: string) =>
     `const values: unknown[] = [0n, -123456789012345678901234567890n, 1, "x", undefined, null, true, Symbol.iterator, {}, () => 0];
@@ -4392,9 +4580,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 826, col 19 to line 826, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 898, col 19 to line 898, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 822, column 3 to line 825, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 894, column 3 to line 897, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
@@ -4494,6 +4682,7 @@ describe("transfers a long string's code units as a tuple", () => {
     getStandardOperators("Sequences", () => undefined, createRuntime(false), {
       readFile: undefined,
       writeFile: undefined,
+      appendFile: undefined,
       makeDirectory: undefined,
     });
 

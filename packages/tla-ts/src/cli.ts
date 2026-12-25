@@ -14,7 +14,6 @@ import {
   holdWrite,
   releaseOutOfHeap,
   reportOutOfHeap,
-  waitForRelease,
   writeAll,
 } from "./cli/held-output";
 import { getChildGroup } from "./cli/shared-groups";
@@ -70,10 +69,6 @@ const runOnWorker = (heldExports: readonly number[]) => {
   };
   process.once("SIGINT", flushOnSignal);
   process.once("SIGTERM", flushOnSignal);
-  void waitForRelease(held).then(() => {
-    process.removeListener("SIGINT", flushOnSignal);
-    process.removeListener("SIGTERM", flushOnSignal);
-  });
   startWorker(process.argv.slice(2), { heldOutput: held, heldExports })
     .on("error", (error: Error & { code?: string }) => {
       if (error.code !== "ERR_WORKER_OUT_OF_MEMORY") {
@@ -108,8 +103,11 @@ const getWrite =
     return true;
   };
 
-void import("./cli/shared").then((shared) => {
-  const isProgram = process.argv.slice(2).some(shared.isProgramArgument);
+void import("./cli/shared").then(async (shared) => {
+  const args = process.argv.slice(2);
+  const isProgram =
+    args.some(shared.isProgramArgument) ||
+    (args.some(shared.isService) && (await import("./cli/java-launch")).isServiceChecked(args));
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);
   if (isProgram && isMain) {
@@ -141,7 +139,7 @@ void import("./cli/shared").then((shared) => {
   return Promise.all([import("./cli/run"), isProgram && import("./js-tla-native")]).then(
     async (modules) => {
       setFlagsFromString("--lazy");
-      await modules[0].runCli();
+      await modules[0].runCli(held);
       // Node's exit drains V8's platform tasks, which finishes an incremental GC that a finished run never needs. A program's worker thread ends faster without process.exit().
       if (!isProgram) process.exit();
     },

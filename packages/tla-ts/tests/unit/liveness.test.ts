@@ -231,6 +231,59 @@ describe("liveness matches TLC", () => {
     ]).toEqual([[0, 1, 4], 0]);
   });
 
+  it.each([
+    ["a tableau", "x < 2 /\\ x' = x + 1", "<>(x = 9)", "0 1 0 1 0 2 1 1 2 2 2"],
+    ["no tableau", "x < 2 /\\ x' = x + 1", "[]<><<x' > x>>_x", "0 1 0 1 0 2 1 1 2 2 2"],
+    [
+      "more successors than its SetOfStates holds at first",
+      "x = 0 /\\ x' \\in 1..9",
+      "[]<><<x' > x>>_x",
+      "0 1 2 3 4 5 6 7 8 9 6 1 8 5 2 7 4 3 0 5 3 9 0 4 7 6 1 8 2 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9",
+    ],
+  ])(
+    "evaluates the VIEW each time TLC's LiveCheck fingerprints a state, for a property with %s",
+    async (_title, next, property, expected) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nSpec == Init /\\ [][Next]_x\nView == <<x, PrintT(x)>>\nProp == ${property}\n====`,
+        config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onPrint: (text) => prints.push(text),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect(prints.slice(0, prints.indexOf("checks")).join(" ")).toBe(expected);
+    },
+  );
+
+  it.each([
+    [
+      "a constraint",
+      "CONSTRAINT Reach\nPROPERTY Later",
+      "constraint 0, constraint 1, constraint 2, property 2, constraint 2, constraint 3, property 2, property 3, constraint 2, property 2, constraint 3, property 3, constraint 2, property 2, constraint 3, property 3, constraint 3, constraint 4, property 3, property 4, property 2, property 3, property 4",
+    ],
+    [
+      "an action constraint",
+      "ACTION_CONSTRAINT Step\nPROPERTY Later",
+      "step 0 1, step 0 2, property 2, step 1 2, step 1 3, property 2, property 3, step 1 2, property 2, step 1 3, property 3, step 1 2, property 2, step 1 3, property 3, step 2 3, step 2 4, property 3, property 4, property 2, property 3, property 4",
+    ],
+  ])(
+    "finishes each successor it generates again for a tableau node before the next, with %s that prints",
+    async (_title, config, expected) => {
+      const prints: string[] = [];
+      await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' \\in x + 1..x + 2\nSpec == Init /\\ [][Next]_x\nReach == PrintT(<<"constraint", x>>)\nStep == PrintT(<<"step", x, x\'>>)\nLater == [](x = 1 => <>[](x > 1 /\\ PrintT(<<"property", x>>)))\n====',
+        config: `SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\n${config}`,
+        onPrint: (text) => prints.push(text.replaceAll(/[<>",]/g, "")),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect(prints.slice(0, prints.indexOf("checks")).join(", ")).toBe(expected);
+    },
+  );
+
   it("follows a step from a state a VIEW merges to a state the search stores later, as TLC does", async () => {
     const result = await check({
       source: [
@@ -1023,6 +1076,20 @@ describe("liveness matches TLC", () => {
       );
     },
   );
+
+  it("does not end a cycle of two states under a VIEW with Stuttering, which breaks the fairness of A", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Spec ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = FALSE\nA == x' = 1 - x /\\ UNCHANGED y\nB == x' = 0 /\\ y' = TRUE\nSpec == Init /\\ [][A \\/ B]_<<x, y>> /\\ WF_<<x, y>>(A) /\\ WF_<<x, y>>(B)\nView == x\nProp == <>[]y\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nVIEW View",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Prop", [0, 1, 0], 0]);
+    expect(getPrintedResult(result).filter((text) => text.includes("Stuttering"))).toEqual([]);
+  });
 
   it("warns of a tautology when the spec names a property a <- substitutes, as TLC tags the name the spec writes", async () => {
     const warnings: string[] = [];

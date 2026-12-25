@@ -1,5 +1,6 @@
 import { TlaTypeScriptError } from "../../errors";
 import { findPackageDirectory, readPackage } from "../common-js";
+import { getPathRoot } from "../../paths";
 import type { ProgramSystem } from "../system";
 import type { ProgramFile } from "./specialize";
 
@@ -17,7 +18,7 @@ const getHashKey = (text: string) => {
 };
 
 const getKeyText = (system: ProgramSystem, path: string) => {
-  if (!path.startsWith("/")) return `\0${path}`;
+  if (getPathRoot(path) === undefined) return `\0${path}`;
   const installed = path.indexOf("/node_modules/");
   if (installed !== -1) return `\0${path.slice(installed + 1)}`;
   const directory = findPackageDirectory(system, path);

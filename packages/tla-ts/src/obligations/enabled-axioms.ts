@@ -19,6 +19,7 @@ import type { Proof, Step } from "./proof";
 interface CheckState {
   context: Hyp[];
   level: number;
+  hasDirective: boolean;
 }
 
 const DUMMY_FACT = getFact(AT_NOWHERE, "Visible", "Always", undefined);
@@ -88,20 +89,21 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
   };
 
   const checkLeaf = (state: CheckState, innerProof: Proof, isOnly: boolean): Proof => {
+    if (!isChecking) {
+      if (!isUsed && (state.hasDirective || innerProof.method?.name === "enabledaxioms")) {
+        isUsed = true;
+      }
+      return innerProof;
+    }
     const innerContext = state.context;
-    if (!isChecking && isUsed) return innerProof;
     const isFound =
       innerProof.method?.name === "enabledaxioms" ||
       innerContext.some(
         (hyp, index) =>
           hyp.kind === "Fact" &&
-          (!isChecking || hyp.visibility === "Visible") &&
+          hyp.visibility === "Visible" &&
           isDirective(innerContext, index, hyp.expression),
       );
-    if (!isChecking) {
-      isUsed = isFound;
-      return innerProof;
-    }
     if (isOnly && !isFound) return { ...innerProof, isEnabledAxiomsSound: true };
     const level = getAssumptionLevel(innerContext, stepLevels);
     if (!isOnly) state.level = Math.max(state.level, level);
@@ -113,6 +115,14 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
       ),
     );
     return { ...innerProof, isEnabledAxiomsSound: false };
+  };
+
+  const hasFactDirectiveInRange = (hyps: Hyp[], from: number): boolean => {
+    for (let i = from; i < hyps.length; i++) {
+      const hyp = hyps[i];
+      if (hyp.kind === "Fact" && isDirective(hyps, i, hyp.expression)) return true;
+    }
+    return false;
   };
 
   const visitStep = (state: CheckState, step: Step): Step => {
@@ -132,38 +142,78 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
       case "Assert": {
         const levels = getLevels(state.context, step);
         const definition = getStepDefinition(step, AT_NOWHERE, "Always");
-        const inner = {
-          context: [...state.context, ...step.sequent.context, DUMMY_FACT, definition, DUMMY_FACT],
+        const baseLen = state.context.length;
+        const innerCtx = [
+          ...state.context,
+          ...step.sequent.context,
+          DUMMY_FACT,
+          definition,
+          DUMMY_FACT,
+        ];
+        const inner: CheckState = {
+          context: innerCtx,
           level: 0,
+          hasDirective:
+            !isChecking && (state.hasDirective || hasFactDirectiveInRange(innerCtx, baseLen)),
         };
         stepLevels.set(definition.definition, levels.hyps);
         const innerProof = visitProof(inner, step.proof);
         state.level = inner.level < 2 ? inner.level : Math.min(levels.sequent, inner.level);
         stepLevels.set(definition.definition, state.level);
         // Deviation from tlapm: hiding a literal leaves the anonymous assertion of that literal visible.
-        state.context.push(definition, getAssertionFact(step, "Always"));
+        const assertFact = getAssertionFact(step, "Always");
+        state.context.push(definition, assertFact);
+        if (
+          !isChecking &&
+          !state.hasDirective &&
+          isDirective(state.context, state.context.length - 1, assertFact.expression)
+        ) {
+          state.hasDirective = true;
+        }
         return { ...step, proof: innerProof };
       }
       case "Suffices": {
         const levels = getLevels(state.context, step);
         const definition = getStepDefinition(step, AT_NOWHERE, "Always");
-        const inner = {
-          context: [...state.context, definition, getAssertionFact(step, "Always")],
+        const assertFact = getAssertionFact(step, "Always");
+        const innerCtx = [...state.context, definition, assertFact];
+        const inner: CheckState = {
+          context: innerCtx,
           level: 0,
+          hasDirective:
+            !isChecking &&
+            (state.hasDirective ||
+              isDirective(innerCtx, innerCtx.length - 1, assertFact.expression)),
         };
         stepLevels.set(definition.definition, levels.sequent);
         const innerProof = visitProof(inner, step.proof);
         // Deviation from tlapm: a nested SUFFICES must retain the enclosing proof's dependence on its QED.
         state.level = Math.max(levels.sequent, inner.level);
         stepLevels.set(definition.definition, levels.hyps);
+        const beforeLen = state.context.length;
         for (const hyp of step.sequent.context) state.context.push(hyp);
         state.context.push(DUMMY_FACT, definition, DUMMY_FACT);
+        if (
+          !isChecking &&
+          !state.hasDirective &&
+          hasFactDirectiveInRange(state.context, beforeLen)
+        ) {
+          state.hasDirective = true;
+        }
         return { ...step, proof: innerProof };
       }
       case "Use": {
         const facts = step.usable.facts;
         if (step.usable.defs.length === 0 && facts.length === 1) {
-          state.context.push(getFact(facts[0], "Visible", "Always", facts[0].location));
+          const fact = getFact(facts[0], "Visible", "Always", facts[0].location);
+          state.context.push(fact);
+          if (
+            !isChecking &&
+            !state.hasDirective &&
+            isDirective(state.context, state.context.length - 1, fact.expression)
+          ) {
+            state.hasDirective = true;
+          }
         } else {
           for (let index = 0; index < facts.length; index++) state.context.push(DUMMY_FACT);
         }
@@ -195,7 +245,11 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
   };
 
   const visited = visitProof(
-    { context: proof.kind === "Steps" ? context.slice() : context, level: 0 },
+    {
+      context: proof.kind === "Steps" ? context.slice() : context,
+      level: 0,
+      hasDirective: !isChecking && hasFactDirectiveInRange(context, 0),
+    },
     proof,
   );
   return { isUsed, proof: visited };

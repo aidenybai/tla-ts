@@ -27,6 +27,7 @@ jobs:
       conformance-run: ${{ steps.studies.outputs.reports || steps.reuse.outputs.reports }}
       conformance-shards: ${{ steps.plan.outputs.conformance-shards }}
       conformance-filters: ${{ steps.plan.outputs.conformance-filters }}
+      is-package-affected: ${{ steps.plan.outputs.is-package-affected }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,6 +77,7 @@ jobs:
     steps: &package-checks
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
@@ -91,10 +93,18 @@ jobs:
       - id: build
         uses: ./.github/actions/build
       - run: pnpm run publint
+      - run: pnpm pack --out "$RUNNER_TEMP/tla.tgz"
+        working-directory: packages/tla-ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tla-package
+          path: ${{ runner.temp }}/tla.tgz
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pnpm run typecheck:packages
+        run: pnpm run typecheck
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run check
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        run: git update-ref refs/remotes/origin/main HEAD^1 && pnpm run lint:changed
       - name: JS.tla matches its parts
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun packages/tla-ts/scripts/build-ecmascript.ts && git diff --exit-code -- packages/tla-ts/ecmascript
@@ -107,12 +117,38 @@ jobs:
     timeout-minutes: 20
     steps: *package-checks
 
+  windows:
+    name: package on Windows
+    needs: [plan, checks]
+    if: needs.plan.outputs.is-package-affected == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/tla-ts/tests/fixtures/typescript/windows
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packages/tla-ts/tests/fixtures/typescript/windows
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: tla-package
+          path: ${{ runner.temp }}/package
+      - run: npm install --no-save "$RUNNER_TEMP/package/tla.tgz"
+      - run: npx tla ok.ts
+      - run: node main.ts && npx tla main.ts
+
   tests:
     name: ${{ matrix.task }}
     needs: plan
     if: needs.plan.outputs.test-jobs != '[]' && needs.plan.outputs.test-run == ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    # Leaves time to build tlapm when its cache is gone.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -127,7 +163,13 @@ jobs:
           node-version-file: .node-version
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/solvers
+      - id: dist
+        if: contains(matrix.command, 'TLA_TS_TEST_BUILD=runtime ')
+        uses: ./.github/actions/restore-build
       - run: ${{ matrix.command }}
+        env:
+          TLA_TS_RESTORED_BUILD: ${{ steps.dist.outputs.cache-hit }}
 
   conformance:
     name: conformance ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -136,7 +178,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -169,6 +211,8 @@ jobs:
           cache: "pnpm"
       - if: *run-conformance
         run: pnpm install --frozen-lockfile
+      - if: *run-conformance
+        uses: ./.github/actions/solvers
       - if: *run-conformance
         uses: ./.github/actions/build
         with:

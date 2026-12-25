@@ -6,7 +6,7 @@ import {
   type HostNavigator,
   type HostProcess,
 } from "./host-env";
-import { joinPath } from "./common-js";
+import { getNativePath, getSlashPath, joinPath } from "../paths";
 
 export type { HostProcess };
 
@@ -83,6 +83,7 @@ export interface ProgramSystem {
   readFile: (path: string) => string | undefined;
   realpath: (path: string) => string;
   resolvePath: (path: string) => string;
+  getNativePath: (path: string) => string;
   getCurrentDirectory: () => string;
   getEnvironmentVariable: (name: string) => string | undefined;
   // The process that Node gives a program it runs here, or undefined where no Node runs it.
@@ -91,6 +92,13 @@ export interface ProgramSystem {
   getNavigator: () => HostNavigator | undefined;
   projects: Map<string, ParsedProject>;
 }
+
+// Node loads a module by fs.realpathSync, which keeps the case and the short names of a Windows path that TypeScript's realpath replaces.
+const getHostRealPath = (path: string) => {
+  if (process.platform !== "win32") return ts.sys.realpath?.(path) ?? path;
+  const fileSystem = process.getBuiltinModule("node:fs");
+  return fileSystem.existsSync(path) ? getSlashPath(fileSystem.realpathSync(path)) : path;
+};
 
 export const getHostSystem = (): ProgramSystem => {
   const system = ts.sys;
@@ -102,9 +110,10 @@ export const getHostSystem = (): ProgramSystem => {
     getDirectories: system.getDirectories,
     readDirectory: system.readDirectory,
     readFile: (path) => system.readFile(path),
-    realpath: (path) => system.realpath?.(path) ?? path,
-    resolvePath: system.resolvePath,
-    getCurrentDirectory: system.getCurrentDirectory,
+    realpath: getHostRealPath,
+    resolvePath: (path) => getSlashPath(system.resolvePath(path)),
+    getNativePath,
+    getCurrentDirectory: () => getSlashPath(system.getCurrentDirectory()),
     getEnvironmentVariable: (name) => process.env[name],
     getProcess: getLiveHostProcess,
     getNavigator: getLiveHostNavigator,
@@ -145,7 +154,7 @@ export const createMemorySystem = (
 ): ProgramSystem => {
   const texts = new Map<string, string>();
   for (const [rawPath, source] of files) {
-    texts.set(resolveFromRoot(rawPath), source);
+    texts.set(resolveFromRoot(getSlashPath(rawPath)), source);
   }
   texts.set(resolveFromRoot(entry.fileName), entry.source);
   let entries: Map<string, { files: Set<string>; directories: Set<string> }> | undefined;
@@ -209,6 +218,7 @@ export const createMemorySystem = (
     readFile: (path) => texts.get(resolveFromRoot(path)),
     realpath: resolveFromRoot,
     resolvePath: resolveFromRoot,
+    getNativePath: (path) => path,
     getCurrentDirectory: () => "/",
     getEnvironmentVariable: (name) => (name === "NODE_ENV" ? "production" : undefined),
     getProcess: () => undefined,

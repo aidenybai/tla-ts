@@ -132,6 +132,7 @@ export interface BugPreview {
 
 export interface BugListing extends BugPreview {
   downloads: number;
+  finder: string;
   summary: string;
   additions: number;
   deletions: number;

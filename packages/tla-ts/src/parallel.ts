@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import { isAcceptedCompiledSpec } from "./compile";
+import { isAcceptedCompiledSpec, isProgramReplaced, recompileStoppedSpec } from "./compile";
 import {
   checkSequentially,
   type Clock,
@@ -181,37 +181,52 @@ export const checkWithClock = async (
       config.postconditions.length > 0 ||
       config.possible.length > 0 ||
       (attemptOptions.moduleOperators?.length ?? 0) > 0;
-    if (isSequential)
-      return checkSequentially(
-        { ...attemptOptions, config, ...createAttempt(hostKeys) },
-        startedAt,
-        clock,
-      );
-    return checkSequentially(
-      { ...attemptOptions, config, ...createAttempt(hostKeys) },
-      startedAt,
-      clock,
-      {
-        checkInParallel: (search, description) =>
+    const attempt = createAttempt(hostKeys);
+    if (isSequential) {
+      if (transfer !== undefined && attemptOptions.getWorkerProgram === undefined) {
+        attempt.onProgress({ kind: "one-worker" });
+      }
+      return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock);
+    }
+    return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock, {
+      checkInParallel: (search, description) => {
+        if (
           search.spec.init === undefined ||
           search.spec.next === undefined ||
           search.properties.liveness.length > 0 ||
           description.isNextOverlapping ||
           search.isImpure()
-            ? undefined
-            : checkWithWorkers(
-                config,
-                attemptOptions,
-                createAttempt(hostKeys),
-                fallBack,
-                transfer.createStateEncoder,
-              ),
+        ) {
+          attempt.onProgress({ kind: "one-worker" });
+          return undefined;
+        }
+        return checkWithWorkers(
+          config,
+          attemptOptions,
+          createAttempt(hostKeys),
+          fallBack,
+          transfer.createStateEncoder,
+        );
       },
-    );
+    });
   };
   const checkLearning = async (
-    attemptOptions: CheckOptions & CliSettings,
+    learnedOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
+    const attemptOptions =
+      learnedOptions.preparedModules !== undefined &&
+      isProgramReplaced(
+        learnedOptions.preparedModules,
+        learnedOptions.config,
+        learnedOptions.version,
+      )
+        ? {
+            ...learnedOptions,
+            natives: undefined,
+            successorWorkers: undefined,
+            getWorkerProgram: undefined,
+          }
+        : learnedOptions;
     const learnKeys = attemptOptions.learnKeys;
     if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
     const hostKeys: Value[] = [];
@@ -248,7 +263,21 @@ export const checkWithClock = async (
             },
         hostKeys,
       );
-      if (hostKeys.length === 0) return result;
+      if (hostKeys.length === 0) {
+        const stopMessage = result.failure?.message ?? result.violation?.message;
+        const recompiled =
+          stopMessage === undefined || attemptOptions.preparedModules === undefined
+            ? undefined
+            : recompileStoppedSpec(
+                attemptOptions.preparedModules,
+                attemptOptions.source,
+                attemptOptions.config,
+                stopMessage,
+              );
+        return recompiled === undefined
+          ? result
+          : checkLearning({ ...attemptOptions, ...recompiled });
+      }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
         return checkLearning({ ...attemptOptions, ...(await learnKeys([...hostKeys, error.key])) });

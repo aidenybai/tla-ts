@@ -43,9 +43,7 @@ import {
   chargeContexts,
   chargeFunctionConstruction,
   chargeIsFinite,
-  chargeRandomSubset,
   chargeSetOperation,
-  chargeRandomSetOfSubsets,
   costCoverage,
   countArgumentTuple,
   countSelectorTuple,
@@ -57,6 +55,7 @@ import {
   getChargedBound,
   getCoverageFrames,
   getCoverageNode,
+  getCoverageSite,
   getLazyValueNode,
   getSubstitutionNode,
   isChargedSubset,
@@ -69,6 +68,7 @@ import {
 import { resolveSynonym } from "./tlc/jar-data";
 import { isEvalException, MESSAGE_CODE } from "./tlc/messages";
 import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } from "./levels";
+import { drawRandomSubset, getRandomSetOfSubsets } from "./randomization";
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
@@ -121,6 +121,7 @@ import {
   createEnumeratedSet,
   createFunctionSet,
   createParametersOverflowError,
+  type ChargeTable,
   createProductSet,
   createRecordSet,
   createUnion,
@@ -146,6 +147,8 @@ import {
   getLazySubsetAt,
   getLazySubsetCount,
   getLazySubsets,
+  callTracedMethod,
+  shareSubsetBase,
   getStreamedElements,
   getValueNode,
   hasSetCost,
@@ -195,7 +198,7 @@ import {
   stopFirstAttempt,
 } from "./values";
 import type { TlcOrder } from "./tlc/order";
-import type { RandomInterval } from "./tlc/random";
+import { createRandomOrder, type RandomOrder } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
 import { withRangeEnd } from "./source-location";
@@ -246,7 +249,7 @@ interface CallerContextCall {
   callIn: (args: Value[], caller: Context) => Value;
 }
 
-type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
+export type Operator = Closure | Builtin | OperatorValue | (OperatorValue & CallerContextCall);
 
 interface CodeSite {
   expression: Expression;
@@ -268,7 +271,7 @@ export type StartupDeferral = "deferred" | "withheld";
 export interface Thunk {
   kind: "Thunk";
   expression: Expression;
-  site: CodeSite | undefined;
+  site: CodeSite | number | undefined;
   scope: Scope | undefined;
   state: State | undefined;
   next: State | undefined;
@@ -466,7 +469,21 @@ export interface Environment {
 export interface SymbolicEvaluation {
   decide: (value: Value) => boolean | undefined;
   getBuiltin: (builtin: Builtin) => Builtin;
-  call: (name: string, args: readonly Value[], evaluateBody: () => Value) => Value;
+  /** The value of a call, whose operator arguments are operators. */
+  call: (
+    name: string,
+    args: readonly Value[],
+    operators: readonly Operator[],
+    evaluateBody: () => Value,
+  ) => Value;
+  /** The value at argument of a function that a symbol stands for, or undefined where value isn't one. */
+  apply: (value: Value, argument: Value) => Value | undefined;
+  /** The value that EXCEPT gives where keys lead through a symbol, or undefined where they don't. */
+  update: (
+    value: Value,
+    keys: readonly Value[],
+    replace: (previous: Value) => Value,
+  ) => Value | undefined;
 }
 
 const getDecision = (environment: Environment | undefined, value: Value) =>
@@ -507,7 +524,13 @@ const isSourced = (expression: Expression) =>
   (expression.kind === "Apply" && SOURCED_OPERATORS.has(expression.operator));
 
 export const setSource = (callStack: CallStack, value: Value, expression: Expression) => {
-  if (callStack.isSourcing && typeof value === "object" && value.kind !== "FilteredSet") {
+  // TLC's CallStackTool returns a copy of a SetPredValue or FcnLambdaValue, which has no source.
+  if (
+    callStack.isSourcing &&
+    typeof value === "object" &&
+    value.kind !== "FilteredSet" &&
+    value.kind !== "LazyFunction"
+  ) {
     callStack.sources.set(value, expression);
   }
 };
@@ -683,7 +706,9 @@ const getCoveredSubset = (
     rightValue.kind === "Subset" &&
     isTlcEnumerable(leftValue.base)
   ) {
-    return getCoveredSubset(coverage, subset, leftValue.base, rightValue.base);
+    return callTracedMethod(leftValue.base, () =>
+      getCoveredSubset(coverage, subset, leftValue.base, rightValue.base),
+    );
   }
   if (typeof leftValue === "object" && leftValue.kind === "Interval") {
     return isIntervalSubset(leftValue, rightValue, coverage.isMember);
@@ -691,11 +716,13 @@ const getCoveredSubset = (
   if (
     typeof leftValue !== "object" ||
     (leftValue.kind !== "Set" &&
+      leftValue.kind !== "MixedSet" &&
       leftValue.kind !== "RecordSet" &&
       leftValue.kind !== "ProductSet" &&
       leftValue.kind !== "FunctionSet" &&
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
+      leftValue.kind !== "Subset" &&
       leftValue.kind !== "FilteredSet")
   ) {
     return subset(leftValue, rightValue);
@@ -1050,13 +1077,15 @@ const getEnumeratedElements = (
 ) => {
   checkEnumerable(set, expression, version);
   if (typeof set === "object" && set.kind === "Interval") return getIntervalElements(set);
-  return getLazySubsets(set) ?? getNormalizedSetElements(set, isBounded);
+  const shared = shareSubsetBase(set);
+  return getLazySubsets(shared) ?? getNormalizedSetElements(shared, isBounded);
 };
 
 export const getContextElements = (set: Value, expression: Expression, version: TlcVersion) => {
   if (version !== "1.7.4") return getEnumeratedElements(set, expression, version);
   checkEnumerable(set, expression, version);
-  return getLazySubsets(set) ?? getStreamedElements(set);
+  const shared = shareSubsetBase(set);
+  return getLazySubsets(shared) ?? getStreamedElements(shared);
 };
 
 // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
@@ -1069,6 +1098,16 @@ const getKeptInterval = (set: Value) => {
 export const getQuantifierElements = (set: Value, expression: Expression, version: TlcVersion) =>
   getKeptInterval(set) ?? getContextElements(set, expression, version);
 
+export const createBoundOrder = (
+  set: Value,
+  expression: Expression,
+  runtime: CheckerRuntime,
+  charges?: ChargeTable,
+) => {
+  checkEnumerable(set, expression, runtime.version);
+  return createRandomOrder(set, runtime.getRandom(), runtime.version, charges);
+};
+
 const getNormalizedElements = (
   set: Value,
   expression: Expression,
@@ -1076,11 +1115,11 @@ const getNormalizedElements = (
   isBounded = true,
 ) => getKeptInterval(set) ?? getEnumeratedElements(set, expression, version, isBounded);
 
-type BoundElements = ReturnType<typeof getQuantifierElements> | RandomInterval;
+type BoundElements = ReturnType<typeof getQuantifierElements> | RandomOrder;
 
 const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
-  if (elements.kind === "RandomInterval") return elements.some(visit);
+  if (elements.kind === "RandomOrder") return elements.some(visit);
   if (elements.kind === "LazySubsets") return someSubset(elements.base, visit, elements.costNode);
   for (let element = elements.low; element <= elements.high; element++) {
     if (visit(element)) return true;
@@ -1116,9 +1155,24 @@ export const mapBoundSets = <Result>(
   });
 };
 
+// TLC's Tool#contexts evaluates the set of `e, f \in S` once but asks it for its elements at each name.
+export const mapBoundValues = <Result>(
+  bounds: Bound[],
+  evaluateSet: (set: Expression) => Value,
+  map: (value: Value, set: Expression) => Result,
+) => {
+  let value: Value = false;
+  return bounds.map((bound, index) => {
+    if (!hasSameSetAsPrevious(bounds, index)) value = evaluateSet(bound.set);
+    return map(value, bound.set);
+  });
+};
+
 export const getBoundElements = (bounds: Bound[], context: Context) =>
-  mapBoundSets(bounds, (set) =>
-    getQuantifierElements(evaluate(set, context), set, context.environment.runtime.version),
+  mapBoundValues(
+    bounds,
+    (set) => evaluate(set, context),
+    (value, set) => getQuantifierElements(value, set, context.environment.runtime.version),
   );
 
 export const forEachBoundElement = (
@@ -1197,12 +1251,14 @@ export const forEachBinding = (
 
 export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
   const version = context.environment.runtime.version;
-  return mapBoundSets(bounds, (set) => {
-    const value = evaluate(set, context);
-    return getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", () =>
-      getQuantifierElements(value, set, version),
-    );
-  });
+  return mapBoundValues(
+    bounds,
+    (set) => evaluate(set, context),
+    (value, set) =>
+      getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", (bound) =>
+        getQuantifierElements(bound, set, version),
+      ),
+  );
 };
 
 export const forEachChargedBinding = (
@@ -1432,7 +1488,8 @@ const getLazyFunctionBuilder = (
       coverage && shouldChargeFunction(coverage, getParameterDomains(bounds, domain) ?? domain)
         ? { node, charges: coverage, chargeConstruction: chargeFunctionConstruction }
         : undefined;
-    const isApplicationObserved = isVaryingBody || coverage !== undefined;
+    const isApplicationObserved =
+      isVaryingBody || coverage !== undefined || hasObservedPass(domain);
     const self: LazyFunctionValue = {
       kind: "LazyFunction",
       domain,
@@ -2176,8 +2233,8 @@ export const hasCachedValue = (thunk: Thunk, context: Context) =>
 
 // forceThunk keeps this code inline, since V8 runs it up to 2% slower on LetInv when it calls a helper.
 const evaluateCoveredThunk = (thunk: Thunk, context: Context, coverage: Coverage) => {
-  const node = coverage.values.get(thunk);
-  return node === undefined
+  const node = thunk.site;
+  return typeof node !== "number"
     ? evaluate(thunk.expression, withScope(context, thunk.scope))
     : runAtCoverageNode(coverage, node, () =>
         evaluate(thunk.expression, withScope(context, thunk.scope)),
@@ -2284,16 +2341,15 @@ const forceThunk = (thunk: Thunk, context: Context) => {
   const isUncached = context.isPrimed === true && !thunk.isReleased;
   const environment = context.environment;
   const coverage = environment.coverage;
-  const node = coverage?.values.get(thunk);
   const site = thunk.site;
   const value =
     thunk.code !== undefined
       ? thunk.code(context)
-      : coverage && node !== undefined
-        ? runAtCoverageNode(coverage, node, () =>
+      : coverage && typeof site === "number"
+        ? runAtCoverageNode(coverage, site, () =>
             evaluate(thunk.expression, withScope(context, thunk.scope)),
           )
-        : site && !coverage && !environment.callStack
+        : typeof site === "object" && !coverage && !environment.callStack
           ? (site.evaluator ??= getEntryEvaluator(site.expression, environment))(
               withScope(context, thunk.scope),
             )
@@ -2526,11 +2582,7 @@ const createArityError = (closure: Closure, count: number) =>
     `Operator ${closure.name} expects ${closure.params.length} arguments but received ${count}`,
   );
 
-const createThunk = (
-  expression: Expression,
-  context: Context,
-  site: CodeSite | undefined,
-): Thunk => ({
+const createThunk = (expression: Expression, context: Context, site: Thunk["site"]): Thunk => ({
   kind: "Thunk",
   expression,
   site,
@@ -2617,11 +2669,8 @@ const compileArgumentBinder = (
   }
   const coverage = environment.coverage;
   if (coverage) {
-    return (context) => {
-      const thunk = createThunk(argument, context, undefined);
-      if (coverage.current !== -1) coverage.values.set(thunk, coverage.current);
-      return thunk;
-    };
+    return (context) =>
+      createThunk(argument, context, coverage.current === -1 ? undefined : coverage.current);
   }
   if (argument.kind === "Identifier" && !argument.resolution?.isSelf) {
     const substitute = environment.boundSubstitutions.references.get(argument);
@@ -3168,10 +3217,7 @@ export const bindDefinitions = (
 
       // TLC finds the definitions an instanced body calls as OpDefNodes, not as the LazyValues of a LET instance, so it evaluates them in the caller's CostModel.
       if (node.binding.kind === "Thunk" && !isCalledCopy(definitions[index])) {
-        coverage.values.set(
-          node.binding,
-          getLazyValueNode(coverage, coverage.current, node.binding.expression),
-        );
+        node.binding.site = getLazyValueNode(coverage, coverage.current, node.binding.expression);
       }
     }
   }
@@ -3618,7 +3664,7 @@ const getSetCost = (
   return node !== undefined ||
     hasSetCosts(coverage, sets) ||
     (domain !== undefined && isCostedSet(coverage, domain))
-    ? { node, charges: coverage }
+    ? { node, charges: coverage, isConverted: false }
     : undefined;
 };
 
@@ -3627,12 +3673,13 @@ const countEvaluator = (
   evaluator: Evaluator,
   coverage: Coverage,
 ): Evaluator => {
+  const site = getCoverageSite(coverage, expression);
   const isTagged = getTaggedValueTest(expression);
   const isCostModelled = expression.kind === "Tuple" || expression.kind === "Record";
   return (context) => {
     const outer = coverage.current;
-    if (outer < 0 || !coverage.covered.has(expression)) return evaluator(context);
-    const node = getCoverageNode(coverage, outer, expression);
+    if (outer < 0 || !site.isCovered) return evaluator(context);
+    const node = getCoverageNode(coverage, outer, expression, site);
     countCoverage(coverage, node);
     coverage.current = node;
     try {
@@ -4265,8 +4312,10 @@ const compileSymbolicCall = (
   return (context) => {
     const scope = bindArguments(context);
     const values: Value[] = [];
+    const operators: Operator[] = [];
     for (let node = scope; node !== closure.scope && node !== undefined; node = node.parent) {
-      if (node.binding.kind !== "Operator") values.unshift(readBinding(node.binding, context));
+      if (node.binding.kind === "Operator") operators.unshift(node.binding.operator);
+      else values.unshift(readBinding(node.binding, context));
     }
     body ??= getEntryEvaluator(closure.body, environment);
     const bodyContext: Context = {
@@ -4277,7 +4326,7 @@ const compileSymbolicCall = (
       isKeepLazy: context.isKeepLazy,
       isPrimed: context.isPrimed,
     };
-    return symbolic.call(closure.name, values, () =>
+    return symbolic.call(closure.name, values, operators, () =>
       (body ?? getEntryEvaluator(closure.body, environment))(bodyContext),
     );
   };
@@ -4291,6 +4340,35 @@ const compileClosureCall = (
 ): Evaluator => {
   const symbolic = environment.symbolic;
   if (symbolic !== undefined) return compileSymbolicCall(closure, args, environment, symbolic);
+  if (
+    called === undefined &&
+    !environment.callStack &&
+    !environment.coverage &&
+    closure.scope === undefined &&
+    closure.params.length === 2 &&
+    closure.params[0].arity === 1 &&
+    closure.params[1].arity === 0 &&
+    args.length === 2 &&
+    args[0].kind === "Identifier" &&
+    !isLocallyResolved(args[0]) &&
+    !environment.boundSubstitutions.references.has(args[0]) &&
+    !environment.bodyValues.has(closure.body) &&
+    closure.body.kind === "Apply" &&
+    closure.body.operator === closure.params[0].name &&
+    closure.body.args.length === 1 &&
+    closure.body.args[0].kind === "Identifier" &&
+    closure.body.args[0].name === closure.params[1].name
+  ) {
+    const target = resolveGlobalOperator(args[0].name, environment);
+    if (
+      target?.kind === "Closure" &&
+      target.scope === undefined &&
+      target.params.length === 1 &&
+      target.params[0].arity === 0
+    ) {
+      return compileClosureCall(target, [args[1]], environment, undefined);
+    }
+  }
   const bindArguments = compileArgumentScope(closure, args, environment);
   let body: Evaluator | undefined;
   const call: Evaluator = (context) => {
@@ -4399,10 +4477,9 @@ const compileCoveredBuiltin = (
     const set = getEvaluator(args[2], environment);
     return (context) => {
       const values = [picks(context), size(context), set(context)];
-      chargeJavaCall(builtin, () =>
-        chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]),
+      return chargeJavaCall(builtin, () =>
+        getRandomSetOfSubsets(values, environment.runtime, coverage),
       );
-      return builtin.evaluate(values, context);
     };
   }
   if (
@@ -4418,23 +4495,18 @@ const compileCoveredBuiltin = (
   }
   if (
     builtin.name === "RandomSubset" &&
-    builtin.evaluateBinary &&
     args.length === 2 &&
     isValueArgument(args[0], environment) &&
     isValueArgument(args[1], environment)
   ) {
     const count = getEvaluator(args[0], environment);
     const set = getEvaluator(args[1], environment);
-    const randomSubset = builtin.evaluateBinary;
-    const version = environment.runtime.version;
     return (context) => {
-      const countValue = count(context);
+      const picks = count(context);
       const value = set(context);
-      const subset = randomSubset(countValue, value);
-      if (typeof countValue === "number" && typeof subset === "object" && subset.kind === "Set") {
-        chargeRandomSubset(coverage, value, countValue, subset, version);
-      }
-      return subset;
+      return chargeJavaCall(builtin, () =>
+        drawRandomSubset(picks, value, environment.runtime, coverage),
+      );
     };
   }
   if (builtin.name === "SUBSET" && args.length === 1 && isValueArgument(args[0], environment)) {
@@ -4458,7 +4530,9 @@ const compileCoveredBuiltin = (
         return set;
       }
       // TLC's SetEnumValue#cup builds its result without a cost model, but the sets inside keep theirs.
-      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
+      return markStreamedSet(
+        createUnion(union.base, { node, charges: coverage, isConverted: false }),
+      );
     };
   }
   if (isSetOperator(builtin.name) && args.length === 2) {
@@ -4717,12 +4791,10 @@ const compileQuantifier = (
   if (bounds.every((item) => item.pattern.kind === "Name")) {
     const names = bounds.map((item) => (item.pattern.kind === "Name" ? item.pattern.name : ""));
     return (context) => {
-      const lists = mapBoundSets(bounds, (set) =>
-        getQuantifierElements(
-          getEvaluator(set, environment)(context),
-          set,
-          environment.runtime.version,
-        ),
+      const lists = mapBoundValues(
+        bounds,
+        (set) => getEvaluator(set, environment)(context),
+        (value, set) => getQuantifierElements(value, set, environment.runtime.version),
       );
       const visit = (index: number, scope: Scope | undefined): boolean => {
         if (index < 0) {
@@ -4809,6 +4881,15 @@ const evaluateUnreported = (coverage: Coverage, evaluator: Evaluator, context: C
   }
 };
 
+const isUniform = (body: Expression, pattern: BoundPattern, environment: Environment) => {
+  if (body.kind === "Number" || body.kind === "String") return true;
+  if (body.kind !== "Identifier" || environment.boundSubstitutions.references.has(body)) {
+    return false;
+  }
+  if (pattern.kind === "Name" && pattern.name === body.name) return true;
+  return !isLocallyResolved(body) && environment.variableIndex.has(body.name);
+};
+
 export const getFunctionBuilder = (
   expression: Expression & { kind: "FunctionConstruction" },
   environment: Environment,
@@ -4819,17 +4900,20 @@ export const getFunctionBuilder = (
   const coverage = environment.coverage;
   let drawn = 0;
   let isNormalizing = false;
-  const body = coverage
+  const body =
+    coverage && environment.runtime.version === "1.7.4"
+      ? (context: Context) => evaluateUnreported(coverage, evaluateBody, context)
+      : evaluateBody;
+  const evaluateDrawn = coverage
     ? (context: Context) => {
         drawn++;
-        return environment.runtime.version === "1.7.4"
-          ? evaluateUnreported(coverage, evaluateBody, context)
-          : evaluateBody(context);
+        return body(context);
       }
-    : evaluateBody;
+    : body;
   const bounds = expression.bounds;
   const bound = bounds[0];
   const isSingleName = bounds.length === 1 && bound.pattern.kind === "Name";
+  const isUniformBody = !coverage && isUniform(expression.body, bound.pattern, environment);
   const shouldStreamDomain = (domain: Value): domain is IntervalValue =>
     isBeyondSetBound(domain) &&
     ((!coverage && !isVaryingBody) || domain.high - domain.low >= MAXIMUM_ARRAY_LENGTH);
@@ -4837,12 +4921,13 @@ export const getFunctionBuilder = (
     if (isSingleName && bound.pattern.kind === "Name") {
       const name = bound.pattern.name;
       const evaluateAt = (key: Value) =>
-        body(withScope(context, bindValue(context.scope, name, key)));
+        evaluateDrawn(withScope(context, bindValue(context.scope, name, key)));
       // TLC's FcnLambdaValue#toFcnRcd sizes its domain first, which sorts a set literal in place.
       getCardinality(domain);
       // TLC evaluates the body at each element of a domain too large to hold.
       if (shouldStreamDomain(domain)) {
-        forEachElement(domain, evaluateAt);
+        if (isUniformBody) evaluateAt(domain.low);
+        else forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);
       }
@@ -4869,7 +4954,7 @@ export const getFunctionBuilder = (
         bounds.length === 1
           ? (getBoundValue(bound.pattern, scope) ?? false)
           : createTuple(bounds.map((item) => getBoundValue(item.pattern, scope) ?? false));
-      pairs.push([key, body(withScope(context, scope))]);
+      pairs.push([key, evaluateDrawn(withScope(context, scope))]);
       return false;
     });
     isNormalizing = true;
@@ -4951,19 +5036,20 @@ const compileFunctionConstruction = (
   const bounds = expression.bounds;
   const coverage = environment.coverage;
   if (coverage) {
+    const site = getCoverageSite(coverage, expression);
     return (context) => {
       const domain = getBoundsDomain(bounds, context);
-      const node = coverage.covered.has(expression) ? coverage.current : -1;
-      const charge = (drawn?: number) => {
+      const node = site.isCovered ? coverage.current : -1;
+      const charge = (size: number | undefined, drawn?: number) => {
         const domains = getParameterDomains(bounds, domain);
         if (shouldChargeFunction(coverage, domains ?? domain)) {
-          chargeFunctionConstruction(coverage, node, domains ?? [domain], drawn);
+          chargeFunctionConstruction(coverage, node, domains ?? [domain], size, drawn);
         }
       };
-      const value = builder.buildCharged(domain, context, charge);
+      const value = builder.buildCharged(domain, context, (drawn) => charge(undefined, drawn));
       if (typeof value === "object" && value.kind === "Function") {
         if (node >= 0) value.costModel = coverage.costModels[node];
-        charge();
+        charge(value.domain.length);
       }
       return value;
     };
@@ -5038,6 +5124,7 @@ const compileExcept = (
     return step.args[0](context);
   };
   const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
+  const symbolic = environment.symbolic;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -5047,7 +5134,7 @@ const compileExcept = (
         keys[index] = getKey(item.path[index], context);
       }
       let isFound = false;
-      current = updateFunction(current, keys, 0, (previous) => {
+      const replace = (previous: Value) => {
         isFound = true;
         return item.value(
           withScope(
@@ -5057,7 +5144,9 @@ const compileExcept = (
               : bindExceptAt(item.at, previous, context),
           ),
         );
-      });
+      };
+      current =
+        symbolic?.update(current, keys, replace) ?? updateFunction(current, keys, 0, replace);
       if (!isFound) warnExceptMissed(expression, context);
       else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
@@ -5083,12 +5172,11 @@ export const getLazyFilter = (
     predicate: predicateNode,
   };
   const coverage = environment.coverage;
-  const isTestObserved =
-    isBodyVarying(
-      [expression.bound.set, expression.predicate],
-      expression.predicate,
-      environment,
-    ) || coverage !== undefined;
+  const isTestObserved = isBodyVarying(
+    [expression.bound.set, expression.predicate],
+    expression.predicate,
+    environment,
+  );
   const hasEffects = hasEffectfulDefinition(environment);
   const createFiltered = (
     base: Value,
@@ -5119,7 +5207,7 @@ export const getLazyFilter = (
       }
       return createFiltered(input, { ...context, environment: tracing }, traced, node);
     };
-    if (!coverage || node < 0) {
+    if (!coverage) {
       if (isTestObserved) {
         return {
           kind: "FilteredSet",
@@ -5153,14 +5241,14 @@ export const getLazyFilter = (
         return {
           test: (element) => {
             draws?.next();
-            coverage.secondary[node]++;
+            if (node >= 0) coverage.secondary[node]++;
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
           },
         };
       },
@@ -5308,8 +5396,8 @@ const compileSetComprehension = (
     return (context) => {
       const base = evaluateSet(context);
       normalizeChoices(base, expression);
-      const bound = getChargedBound(coverage, base, "Normalized", () =>
-        getNormalizedElements(base, set, context.environment.runtime.version),
+      const bound = getChargedBound(coverage, base, "Normalized", (value) =>
+        getNormalizedElements(value, set, context.environment.runtime.version),
       );
       return choose(context, bound.elements, createBoundEnumerator(coverage, bound));
     };
@@ -5684,6 +5772,18 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       const describeMissing = getMissingArgumentDescriber(environment.runtime.version);
       const coverage = environment.coverage;
       const callStack = environment.callStack;
+      const symbolic = environment.symbolic;
+      if (symbolic !== undefined && args.length === 1) {
+        const argument = args[0];
+        return (context) => {
+          const applied = evaluated(context);
+          const index = argument(context);
+          return (
+            symbolic.apply(applied, index) ??
+            applyFunction(expectFunction(applied, expression), index, describeMissing, false)
+          );
+        };
+      }
       const traceArguments = (evaluator: Evaluator) =>
         callStack
           ? traceEvaluator(getArgumentTuple(expression), evaluator, environment, callStack)

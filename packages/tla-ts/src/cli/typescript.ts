@@ -2,7 +2,7 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import { fileSystem } from "../file-system";
 import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, normalize, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -32,6 +32,7 @@ import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescr
 import { CANONICAL_MODULE } from "../typescript/spec/canonical";
 import { NATIVE_MODULE } from "../typescript/spec/native-module";
 import { ROOT } from "../typescript/spec/prepare-fast";
+import { getAssertText, getTlcText, TLA_ESCAPES } from "../typescript/spec/stop";
 import { layOutDeferredProgramCode, layOutLazyProgramCode } from "../typescript/spec/program-code";
 import { createCachedHostAnswer } from "../typescript/spec/host-answer";
 import {
@@ -50,11 +51,14 @@ import {
   getLiveHostProcess,
   patchProgramHostProcess,
 } from "../typescript/host-env";
+import { getManifestPath, getSlashPath, splitNodeLines } from "../paths";
 import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
+import type { LimitedInstance } from "../typescript/spec/instances";
 import type { ServiceVariables } from "../typescript/spec/linearize";
+import type { LimitedClasses } from "../typescript/spec/model";
 
 interface NodeWarning {
   message: string;
@@ -72,20 +76,11 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
+  isStartLooping?: boolean;
+  limitedClasses?: LimitedClasses;
   serviceVariables?: ServiceVariables;
+  callLimit?: number;
 }
-
-// The escapes of a TLA+ string literal, which TLC reads and prints.
-const TLA_ESCAPES = new Map([
-  ['"', '\\"'],
-  ["\\", "\\\\"],
-  ["\n", "\\n"],
-  ["\t", "\\t"],
-  ["\f", "\\f"],
-  ["\r", "\\r"],
-]);
-
-const TLC_ESCAPES = new Map([...TLA_ESCAPES].map((entry) => [entry[1][1], entry[0]]));
 
 const isNodeCharacter = (point: number) =>
   CHARACTERS.has(point) || (point > 159 && (point < 0xd800 || point > 0xdfff));
@@ -129,7 +124,7 @@ const getMissingRequireText = (text: string) => {
         encoding: "utf8",
       });
     if (reference.status !== 1) return undefined;
-    const lines = reference.stderr.split("\n");
+    const lines = splitNodeLines(reference.stderr);
     const frames = lines.filter((line) => line.startsWith("    at "));
     const wrapper = frames.at(-2);
     const compile = frames.at(-1);
@@ -164,16 +159,6 @@ const getMissingRequireText = (text: string) => {
   } finally {
     fileSystem.rmSync(directory, { recursive: true, force: true });
   }
-};
-
-const getTlcText = (text: string) =>
-  text.replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
-
-const getAssertText = (message: string) => {
-  const quoted = message
-    .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1);
-  return quoted === undefined ? undefined : getTlcText(quoted.slice(0, -1));
 };
 
 const VIOLATION =
@@ -216,14 +201,21 @@ export const getGithubAnnotations = (checked: CheckedFile, directory: string) =>
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
 
-export const isLoweredStop = (message: string) => {
-  const text = getAssertText(message);
-  return (
-    text !== undefined &&
-    text.startsWith("tla-ts can't keep ") &&
-    text.endsWith(" in a model's lowered state yet")
-  );
+const UNDEFINED_NAME =
+  /(?:^|\n\n|(?:throws|rejects|handler): )(?:ReferenceError: )?([\p{ID_Start}$_][\p{ID_Continue}$]*) is not defined(?: \(arguments [^]*\))?$/u;
+
+export const getMissingConstantNote = async (message: string, path: string) => {
+  const name = UNDEFINED_NAME.exec(getAssertText(message) ?? "")?.at(1);
+  if (name === undefined) return undefined;
+  const { findAmbientDeclaration } = await import("../typescript/program");
+  const declaration = findAmbientDeclaration(path, name);
+  if (declaration === undefined) return undefined;
+  const place = `${getSlashPath(relative(process.cwd(), declaration.path))}:${declaration.line}`;
+  return `${place} only declares ${name}. If your build sets it, set it on globalThis in a file that is imported first.`;
 };
+
+export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
+  getAssertText(message) === limited.stop;
 
 export const getNodeExit = (message: string) => {
   const text = getAssertText(message);
@@ -238,7 +230,7 @@ export const getNodeExit = (message: string) => {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
   const isNodeLocation =
-    /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
+    /^(?:file:\/\/|\/|[A-Za-z]:\\|\\\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
       text.replace(/^\n/, ""),
     );
   return isNodeLocation
@@ -608,7 +600,7 @@ const getTypelessWarnings = async (
   const manifest = getTypelessManifest(realPath, text, hostSystem);
   return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
     (module) => ({
-      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
+      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${getManifestPath(module.manifest)}.`,
       code: "MODULE_TYPELESS_PACKAGE_JSON",
     }),
   );
@@ -617,8 +609,12 @@ const getTypelessWarnings = async (
 interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
+  calls?: number;
   heldExports?: ReadonlyMap<number, string>;
   isLowerable?: boolean;
+  limitedInstances?: ReadonlyMap<string, LimitedInstance>;
+  isBounded?: boolean;
+  isClassKept?: boolean;
 }
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
@@ -626,6 +622,7 @@ const isEntryCacheAllowed = (options: EntryOptions) =>
   !hasNodeFlags() &&
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
+  options.limitedInstances === undefined &&
   (options.heldExports === undefined || options.heldExports.size === 0);
 
 const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>
@@ -731,7 +728,7 @@ const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): bo
     const [rawPath, expected] = image.realpaths[i];
     let actual = rawPath;
     try {
-      actual = fileSystem.realpathSync(rawPath);
+      actual = getSlashPath(fileSystem.realpathSync(rawPath));
     } catch {
       // Missing path falls back to rawPath, matching ts.sys.realpath.
     }
@@ -966,6 +963,7 @@ const tryLoadCachedEntry = async (
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
     isLowered: image.isLowered,
+    isStartLooping: image.isStartLooping,
   };
 };
 
@@ -994,7 +992,7 @@ const compileJsTlaEntry = async (
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
   const isModule = getModuleFormat(path, text) === "module";
   const realEntryPath = fileSystem.realpathSync(path);
-  recorder?.recordRealpath(path, realEntryPath);
+  recorder?.recordRealpath(path, getSlashPath(realEntryPath));
   const url =
     isModule || /\.[cm]?ts$/.test(path) ? pathToFileURL(realEntryPath).href : realEntryPath;
   const getLocationIn =
@@ -1109,6 +1107,7 @@ const compileJsTlaEntry = async (
         specName: spec.name,
         config: spec.config,
         isLowered: model.isLowered,
+        isStartLooping: model.isStartLooping,
         hasProcessWord: spec.entryCache.hasProcessWord,
         hostProcessKey: spec.entryCache.hostProcessKey,
         navigatorKey: spec.entryCache.navigatorKey,
@@ -1139,6 +1138,8 @@ const compileJsTlaEntry = async (
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
     isLowered: !model.isScript && model.isLowered,
+    isStartLooping: !model.isScript && model.isStartLooping,
+    limitedClasses: model.isScript ? undefined : model.limitedClasses,
   };
 };
 
@@ -1301,7 +1302,7 @@ export const compileTypeScriptFile = async (
 ): Promise<CompiledInput> => {
   if (!fileSystem.existsSync(path)) throw new TlaTypeScriptError(`Can't read ${path}`);
   const realPath = fileSystem.realpathSync(path);
-  const resolvedPath = realPath === resolve(path) ? path : realPath;
+  const resolvedPath = getSlashPath(realPath === resolve(path) ? normalize(path) : realPath);
   const cached = await tryLoadCachedEntry(resolvedPath, options);
   if (cached !== undefined) return cached;
   return compileTypeScriptFileUncached(resolvedPath, options, true);
@@ -1347,7 +1348,7 @@ export const compileServiceDirectory = async (
   options: EntryOptions,
 ): Promise<CompiledInput> => {
   const files = getServiceFiles(directory).sort();
-  const path = join(fileSystem.realpathSync(directory), SERVICE_ENTRY);
+  const path = getSlashPath(join(fileSystem.realpathSync(directory), SERVICE_ENTRY));
   if (files.includes(SERVICE_ENTRY)) {
     throw new TlaTypeScriptError(
       `tla-ts can't check ${directory} as a service: it holds a file named ${SERVICE_ENTRY}, the name of the entry that tla-ts makes`,
@@ -1378,5 +1379,6 @@ export const compileServiceDirectory = async (
     shownNames: model.shownNames,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
+    callLimit: model.callLimit,
   };
 };

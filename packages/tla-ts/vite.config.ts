@@ -24,9 +24,21 @@ const stampBuildId = (code: string) =>
     : null;
 
 const SLOW_TESTS =
-  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,step-engine-strings,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-proof-slice,typescript-proof-trace,typescript-prove,typescript-react,typescript-react-components,typescript-react-dom,typescript-react-events,typescript-react-hooks,typescript-react-props,typescript-react-trees}.test.ts";
+  "tests/unit/{compile,ecmascript-elements,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,step-engine-strings,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-program-proof,typescript-projects,typescript-proof-slice,typescript-proof-trace,typescript-prove,typescript-prove-array-writes,typescript-prove-callbacks,typescript-prove-conditions,typescript-prove-for-of,typescript-prove-heap,typescript-prove-loop,typescript-prove-parameters,typescript-prove-sets,typescript-react,typescript-react-components,typescript-react-dom,typescript-react-events,typescript-react-hooks,typescript-react-props,typescript-react-trees}.test.ts";
 
 export default defineConfig({
+  run: {
+    tasks: {
+      runtime: {
+        command: [
+          "bun build scripts/js-tla-runtime.ts --target=node --packages=external --outdir .scripts",
+          // The task cache doesn't track the Node binary, and the runtime records that Node's realm.
+          `TLA_TS_NODE=${process.version} node --stack-size=4000 .scripts/js-tla-runtime.js dist`,
+        ],
+        cache: { env: ["TZ", "LANG", "LANGUAGE", "LC_*"] },
+      },
+    },
+  },
   pack: {
     banner: licenseBanner,
     clean: true,
@@ -34,8 +46,9 @@ export default defineConfig({
     entry: {
       index: "./src/index.ts",
       cli: "./src/cli.ts",
+      // HACK: the bundler puts a shared module in cli.js, which runs the CLI where prove() imports it.
+      "file-system": "./src/file-system.ts",
       "parallel-worker": "./src/parallel-worker.ts",
-      "prove-worker": "./src/prover/prove-worker.ts",
       "successor-supervisor": "./src/successor-supervisor.ts",
       "successor-worker": "./src/successor-worker.ts",
       "typed-tier-worker": "./src/typed-tier-worker.ts",
@@ -87,9 +100,19 @@ export default defineConfig({
     treeshake: true,
     tsconfig: "./tsconfig.build.json",
   } satisfies PackUserConfig,
-  plugins: [{ name: "stamp-build-id", transform: stampBuildId }],
+  plugins: [
+    {
+      name: "stamp-build-id",
+      configureVitest: (context) =>
+        context.defineCacheKeyGenerator((module) =>
+          module.sourceCode.includes(BUILD_ID_NAME) ? getBuildId() : null,
+        ),
+      transform: stampBuildId,
+    },
+  ],
   test: {
     globalSetup: ["./tests/setup/build.ts"],
+    maxWorkers: 6,
     passWithNoTests: true,
     projects: [
       {
@@ -97,6 +120,7 @@ export default defineConfig({
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
           exclude: [SLOW_TESTS],
+          env: { TZ: "UTC" },
           testTimeout: 30_000,
         },
       },
@@ -104,6 +128,7 @@ export default defineConfig({
         test: {
           name: "slow",
           include: [SLOW_TESTS],
+          env: { TZ: "UTC" },
           hookTimeout: 600_000,
           testTimeout: 900_000,
         },

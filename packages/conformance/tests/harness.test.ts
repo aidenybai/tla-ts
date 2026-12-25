@@ -273,7 +273,6 @@ describe("runTest with shared workers", () => {
     execFileSync("bun", [
       "build",
       join(import.meta.dirname, "../scripts/cli-worker.ts"),
-      join(import.meta.dirname, "../scripts/tla-ts-backend.ts"),
       "--target=node",
       "--packages=external",
       "--outdir",
@@ -327,17 +326,6 @@ describe("runTest with shared workers", () => {
     ]);
   });
 
-  it("keeps diagnostics and verdicts separate across backends", async () => {
-    const backends = join(SUITE_DIRECTORY, "tlapm/backends");
-    await checkRecordings([
-      join(backends, "z3/z3test/regressions/smt2/t1.smt2"),
-      join(backends, "isabelle/arithmetic/int_minus_self.thy"),
-      join(backends, "ls4/always/always_distributes_and.ls4"),
-      join(backends, "zenon/arithmetic/in_range_literal.znn"),
-      join(backends, "z3/arithmetic/case_arms.smt"),
-    ]);
-  });
-
   it("keeps the output of a generated expression separate from all five contexts", async () => {
     const comparisons = join(SUITE_DIRECTORY, "tlc/expressions/arithmetic/compare");
     await checkRecordings([
@@ -355,12 +343,16 @@ describe("getMessageCodes", () => {
 });
 
 describe("getHost", () => {
+  it("tells a proof from a model by its suite", () => {
+    expect(parseSample(SOURCE).kind).toBe("tlc");
+    expect(parseTest(join(SUITE_DIRECTORY, "tlapm/proofs/sample.tla"), SOURCE)?.kind).toBe("tlapm");
+  });
+
   it("splits a custom host command into its arguments for every suite", () => {
     const command = ["node", "--stack-size=8000", "cli.js"];
     expect(getHost("node --stack-size=8000 cli.js")).toEqual({
       tlc: command,
       tlapm: command,
-      backend: command,
     });
   });
 
@@ -393,32 +385,11 @@ describe("getHost", () => {
   });
 });
 
-describe("runTest on the input of a backend", () => {
-  const test = parseTest(
-    join(SUITE_DIRECTORY, "tlapm/backends/z3/sample.smt"),
-    "(*---\ndescription: A test.\noutcome: unsat\n---*)\n(check-sat)\n",
-  );
-  if (!test) throw new Error("expected a test");
-  const runScript = (script: string) =>
-    runTest({ backend: ["node", "-e", script] }, test, getContexts(test)[0]);
-
-  it("tells the input of a backend from a module", () => {
-    expect(test.kind).toBe("backend");
-    expect(parseSample(SOURCE).kind).toBe("tlc");
-    expect(parseTest(join(SUITE_DIRECTORY, "tlapm/proofs/sample.tla"), SOURCE)?.kind).toBe("tlapm");
-  });
-
-  it("gives the backend's name and file to a host's command", async () => {
-    expect(await runScript("console.log(process.argv.slice(1).join(' '))")).toEqual({
-      exit: 0,
-      exceeded: undefined,
-      transcript: "z3 sample.smt",
-    });
-  });
-
-  it("reports the exit status of a host that throws", async () => {
-    expect((await runScript("throw new Error('no verdict')")).exit).toBe(1);
-  });
+it("reports the exit status of a host that throws", async () => {
+  const test = parseSample(SOURCE);
+  const script = "throw new Error('no verdict')";
+  const result = await runTest({ tlc: ["node", "-e", script, "--"] }, test, getContexts(test)[0]);
+  expect(result.exit).toBe(1);
 });
 
 describe("createProgress", () => {

@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
+import { splitNodeLines } from "../paths";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
@@ -35,7 +36,7 @@ const rejectLexicalWithBody = (node: ts.Node) => {
   throw createRejection("A declaration can't be the body of a statement", node);
 };
 
-const getAssignedTarget = (node: ts.Node) => {
+export const getAssignedTarget = (node: ts.Node) => {
   const kind = node.kind;
   if (kind === SK_BINARY_EXPRESSION) {
     const binary = node as ts.BinaryExpression;
@@ -161,7 +162,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
     );
   if (run.error !== undefined) return undefined;
   if (run.status === 0) return { error: undefined };
-  const lines = run.stderr.split("\n");
+  const lines = splitNodeLines(run.stderr);
   const message = lines.find((line) => line.startsWith("SyntaxError: "));
   const line = /:(\d+)$/.exec(lines.find((inner) => /:\d+$/.test(inner)) ?? "")?.[1];
   return message === undefined

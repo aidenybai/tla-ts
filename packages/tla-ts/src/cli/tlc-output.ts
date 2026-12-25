@@ -22,7 +22,8 @@ import type {
 } from "../check";
 import type { DepthFirstOutput } from "../dfid";
 import { getTraceFailure } from "../check-failure";
-import { getTracePrintFailure, isTraceStateFailure } from "../errors";
+import { getTracePrintFailure, isTraceStateFailure, TlaEvaluationError } from "../errors";
+import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import type { SimulationOutput } from "../simulate";
 import {
   formatProbability,
@@ -92,11 +93,7 @@ const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefin
       continue;
     }
     const headline = getInitialViolationHeadline(line.status, line.name);
-    printer.print(
-      headline.code,
-      MESSAGE_LEVEL.error,
-      `${headline.text}\n${formatInitialState(line.state)}`,
-    );
+    printer.print(headline.code, MESSAGE_LEVEL.error, `${headline.text}\n${line.text}`);
   }
 };
 
@@ -113,6 +110,7 @@ const COUNTER_EXAMPLE = {
 const TRACE_MODES = {
   "error-trace": { heading: BEHAVIOR, isLastDiffed: false },
   "counter-example": { heading: COUNTER_EXAMPLE, isLastDiffed: true },
+  "final-lasso": { heading: COUNTER_EXAMPLE, isLastDiffed: true },
 };
 
 const printTraceState = (printer: MessagePrinter, level: number, step: TraceStep, text: string) =>
@@ -129,7 +127,7 @@ const printTrace = (
   isFailed: boolean,
 ) => {
   const heading = TRACE_MODES[mode].heading;
-  const isRebuiltAfterHeading = mode === "counter-example" && printer.version === "1.7.4";
+  const isRebuiltAfterHeading = mode !== "error-trace" && printer.version === "1.7.4";
   if (trace.length > 0 || isFailed) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
   try {
     for (let index = 0; index < trace.length; index++) {
@@ -145,14 +143,20 @@ const printTrace = (
         printer,
         index + 1,
         step,
-        formatState(
-          step.state,
-          isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
-          index + 1,
-        ),
+        step.text ??
+          formatState(
+            step.state,
+            isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
+            index + 1,
+          ),
       );
     }
   } catch (error) {
+    // TLC's LiveCheck#check calls System.exit(1) once it reports what a LiveWorker threw.
+    if (mode === "final-lasso" && error instanceof TlaEvaluationError) {
+      const failure = isTraceStateFailure(error) ? getTraceFailure(error, []) : error;
+      throw setExitCode(new TlaEvaluationError(failure.message), EXIT_STATUS.abort);
+    }
     if (isTraceStateFailure(error)) printTraceFailure(printer, getTraceFailure(error, []));
     else printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, getTracePrintFailure(error));
   }
@@ -392,6 +396,11 @@ export const printCheckProgress = (
         `Warning: the search ordered the string ${JSON.stringify(progress.string)} against another string it created, so tla-ts checks the model again with one worker. Workers don't agree on the order of strings the search creates.\n`,
       );
       return;
+    case "one-worker":
+      process.stderr.write(
+        "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
+      );
+      return;
     case "warning":
       print(progress.code, MESSAGE_LEVEL.warning, progress.text);
       return;
@@ -433,7 +442,12 @@ const printTraceFailure = (printer: MessagePrinter, traceFailure: TraceFailure |
   );
 };
 
-const printViolation = (status: CheckStatus, violation: Violation, printer: MessagePrinter) => {
+const printViolation = (
+  status: CheckStatus,
+  violation: Violation,
+  printer: MessagePrinter,
+  lassoMode: "counter-example" | "final-lasso" = "counter-example",
+) => {
   const print = printer.print;
   const name = violation.name;
   const loopStart = violation.loopStart;
@@ -493,7 +507,7 @@ const printViolation = (status: CheckStatus, violation: Violation, printer: Mess
   if (isInitial) printTraceOutput(printer, violation.trace[0].aliasOutput);
   if (headline) {
     const text = isInitial
-      ? `${headline.text}\n${formatInitialState(violation.trace[0].state)}`
+      ? `${headline.text}\n${violation.trace[0].text ?? formatInitialState(violation.trace[0].state)}`
       : headline.text;
     print(headline.code, MESSAGE_LEVEL.error, text);
   }
@@ -502,7 +516,7 @@ const printViolation = (status: CheckStatus, violation: Violation, printer: Mess
     printTrace(
       printer,
       violation.trace,
-      isCounterExample ? "counter-example" : "error-trace",
+      isLasso ? lassoMode : isProperty ? "counter-example" : "error-trace",
       violation.traceFailure !== undefined,
     );
   }
@@ -633,7 +647,7 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
       printFailure(result.failure, printer);
     }
   } else if (result.violation) {
-    if (!printViolation(result.status, result.violation, printer)) return;
+    if (!printViolation(result.status, result.violation, printer, "final-lasso")) return;
     const additionalViolation = result.additionalViolation;
     if (additionalViolation) printViolation("property-violation", additionalViolation, printer);
     if (result.liveCallStack) printNestedExpressions(printer, result.liveCallStack);

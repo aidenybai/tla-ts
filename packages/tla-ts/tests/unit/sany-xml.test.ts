@@ -191,15 +191,14 @@ describe("SANY XML export", () => {
     expect(getDefinition(generate(HIGHER_ORDER).root, "Let").isLeibnizArg).toEqual([false]);
   });
 
-  // SANY's loop over the parameters keeps only the last one's check, so it accepts the first.
   it.each([
-    "F(Op(_, _), n) == IF n = 0 THEN 0 ELSE Op(n, F(Op, n - 1))",
-    "F(Op(_, _), n) == IF n = 0 THEN 0 ELSE Op(n, F(n - 1, Op))",
-    "F(n, Op(_, _)) == IF n = 0 THEN 0 ELSE Op(n, F(n - 1, Op))",
-  ])("rejects %s, whose RECURSIVE declaration has only plain parameters", (definition) => {
+    ["F(Op(_, _), n) == IF n = 0 THEN 0 ELSE Op(n, F(Op, n - 1))", false],
+    ["F(Op(_, _), n) == IF n = 0 THEN 0 ELSE Op(n, F(n - 1, Op))", true],
+    ["F(n, Op(_, _)) == IF n = 0 THEN 0 ELSE Op(n, F(n - 1, Op))", true],
+  ])("rejects %s, declared RECURSIVE F(_, _), as SANY does: %s", (definition, isInvalid) => {
     expect(
       isRejected(`---- MODULE Fold ----\nEXTENDS Naturals\nRECURSIVE F(_, _)\n${definition}\n====`),
-    ).toBe(true);
+    ).toBe(isInvalid);
   });
 
   it("fails as SANY does on the definition of a DEFINE step", () => {
