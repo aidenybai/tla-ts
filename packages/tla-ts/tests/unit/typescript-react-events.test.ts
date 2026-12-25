@@ -157,6 +157,43 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  // React calls no onChange for a hidden or an image input: https://github.com/facebook/react/blob/v19.3.1/packages/react-dom-bindings/src/events/isTextInputElement.js
+  const ON_INPUT: [string, string] = [
+    "onChange={(event) => setQuery(event.target.value)}",
+    "onInput={(event) => setQuery(event.currentTarget.value)}",
+  ];
+
+  it("fires no event at a hidden input, which no user can change", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+      ["<input value", '<input type="hidden" value'],
+      ON_INPUT,
+    ]);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("changes no image input, which a user can only click", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+      ["<input value", '<input type="image" value'],
+      ON_INPUT,
+    ]);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each(["color", "date", "range"])(
+    "stops at an input of type %s, whose values tla-ts doesn't list",
+    (type) => {
+      const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+        ["<input value", `<input type="${type}" value`],
+      ]);
+      expect(outcome.stop).toBe(
+        `tla-ts can't choose the values a user enters in an input of type ${type}`,
+      );
+      expect(outcome.verdict).toBeUndefined();
+    },
+  );
+
   const NAVIGATIONS: ComponentStep[] = [
     { kind: "mount", name: "Nav" },
     { kind: "fire", event: "click a 2", holds: "fewNavigations" },
@@ -416,5 +453,49 @@ describe("checks the React components a file exports as React renders them in No
       expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
     ]);
     expect(outcome.verdict).toBeUndefined();
+  });
+
+  const EMPTIED: ComponentStep[] = [
+    { kind: "mount", name: "List" },
+    { kind: "call", name: "empty", args: [] },
+    { kind: "settle", event: "empty" },
+  ];
+
+  it("calls an exported function as a step of a mounted component where the module has no state of its own", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+    ]);
+    expect(outcome.node).toEqual([`empty throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([
+      expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
+    ]);
+    expect(outcome.events).toEqual(["mount List"]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("names that function where the states its calls reach never end", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBe(
+      ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("passes that function under a view where the component renders what it sets", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
+      [
+        "export const empty",
+        "/** @view */\nexport const shown = () => document.body.textContent;\n\nexport const empty",
+      ],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
   });
 });

@@ -3262,7 +3262,7 @@ const planModel = (
     const events = define(
       "Events",
       (operatorName) =>
-        `${operatorName}(m) == LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>)) IN Range(Shown(r.s, Val(r), 0))`,
+        `${operatorName}(m) ==\n  LET r == Completed(ModelCall(m, ${getUnitsOf(DRIVER.events)}, <<>>))\n      events == Range(Shown(r.s, Val(r), 0))\n  IN IF \\E x \\in events : x[1] = "stop" THEN Assert(FALSE, "tla-ts can't choose the values a user enters in an input of type " \\o (CHOOSE x \\in events : x[1] = "stop")[3])\n     ELSE events`,
     );
     const fire = define(
       "Fire",
@@ -3477,7 +3477,7 @@ const planModel = (
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events${actions.length === 0 ? "" : `, counting calls of ${actions.map((action) => getShownName(action[0])).join(", ")}`}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {

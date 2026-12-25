@@ -3890,9 +3890,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       definition.node.parameters.map((parameter) => parameter.name.getText()),
     ).length > 0 && readStateGuards(definition, getParameters(definition)).size > 0;
   const hasState = variables.length > 0 || exported.some(picksParameter);
-  const isStepExport = (definition: Exported) => {
-    if (isStarted(definition)) return true;
-    if (!hasState || components.has(definition) || hooks.has(definition)) return false;
+  const isAction = (definition: Exported) => {
+    if (components.has(definition) || hooks.has(definition)) return false;
     const returnType = getReturnType(definition);
     const written = findWrittenState(definition.body, new Set());
     if (
@@ -3915,6 +3914,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       picksParameter(definition)
     );
   };
+  const isStepExport = (definition: Exported) =>
+    isStarted(definition) || (hasState && isAction(definition));
   const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
     if (type.flags & ts.TypeFlags.Any) return node === undefined ? UNTYPED_KIND : ANY_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
@@ -4400,6 +4401,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return reason === undefined;
   });
   const called = callable.filter((definition) => !isPartlyChecked(definition));
+  if (!hasState && called.some((definition) => components.has(definition))) {
+    steps.push(
+      ...called.filter(
+        (definition) =>
+          !steps.includes(definition) && !callSites.has(definition.name) && isAction(definition),
+      ),
+    );
+  }
   const growths = new Map<ts.Node, string>(
     instanceMethods.flatMap((method) => {
       const growth = getEndlessGrowth(method.node);
