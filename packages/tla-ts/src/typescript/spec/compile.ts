@@ -5,6 +5,7 @@ import {
   TlaCommonJsLoadError,
   TlaLinkError,
   TlaStrippingError,
+  TlaTakenNameError,
   TlaTypeScriptError,
   type TypelessModule,
 } from "../../errors";
@@ -2816,7 +2817,7 @@ const getDefinitionBlocks = (
   return result;
 };
 
-const createParseProgram = (
+export const createParseProgram = (
   fileName: string,
   isModule: boolean,
   getSourceFile: (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) => ts.SourceFile,
@@ -3205,7 +3206,7 @@ const parse = (
   return !isModule || isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
 };
 
-const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
+export const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
   try {
     return { value: run() };
   } catch (error) {
@@ -6073,6 +6074,7 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
+  const learnedCode = learned.filter((learnedSource) => learnedSource.kind !== "names");
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
@@ -6202,7 +6204,7 @@ export const compileToJsTla = (
         }
       }
     }
-    const activeFiles = learned.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
+    const activeFiles = learnedCode.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
     if (activeFiles !== loaded && typeof model.steps !== "string") {
       precomputedSteps = undefined;
     }
@@ -6223,11 +6225,21 @@ export const compileToJsTla = (
     const specialized = specialize(
       activeFiles,
       moduleKeys,
-      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
+      getEvalSources(
+        activeFiles,
+        parseEvalSource,
+        parseFunctionSource,
+        parseAgentSource,
+        learnedCode,
+      ),
       internalKeys,
       getTrackedEnv,
       getRuntimeAllGlobals(runtime),
-      { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
+      {
+        hasFrameLocals: !isRunningAgents,
+        isNamed: learnedCode.length < learned.length,
+        getNativePath: system.getNativePath,
+      },
     );
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
@@ -6687,10 +6699,8 @@ export const compileToJsTla = (
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
-    ...(program.evals === undefined
-      ? []
-      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
-    ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
+    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
+    ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -7169,9 +7179,7 @@ export const compileToJsTla = (
     }
   }
   if (twice !== undefined) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't name ${twice} in TLA+, which the program's spec defines twice or its runtime declares`,
-    );
+    throw new TlaTakenNameError(twice, "the program's spec defines twice or its runtime declares");
   }
   const stepDefinitions = cachedStepsAnalysis.stepDefinitions;
   const rebound = cachedStepsAnalysis.bindings.find(
@@ -7181,9 +7189,7 @@ export const compileToJsTla = (
       (stepDefinitions.get(binding.name) ?? Infinity) < binding.index,
   )?.name;
   if (rebound !== undefined) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
-    );
+    throw new TlaTakenNameError(rebound, "the program's spec binds again after it defines it");
   }
   let rawViewNames: string[];
   if (collectedNames !== undefined) {

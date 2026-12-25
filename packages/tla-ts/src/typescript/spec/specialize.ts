@@ -15,6 +15,7 @@ import {
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import { HOOKS } from "./library";
+import { UNNAMED_STOP } from "./stop";
 import {
   areModuleUnitsEnabled,
   type CompiledFileUnit,
@@ -89,6 +90,7 @@ import { getOriginalText } from "./javascript-syntax";
 import { getInferredNames, getLiteralKey, type UnitFunction } from "./inferred-names";
 import {
   type AgentEntry,
+  type CompiledEvals,
   type EvalEntry,
   type EvalSources,
   type FunctionEntry,
@@ -367,7 +369,7 @@ export interface ProgramRegion {
 interface SpecializedProgram {
   definitions: CodeDefinition[];
   definitionFiles: number[];
-  evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
+  evals: CompiledEvals | undefined;
   agents: AgentEntry[];
   regions: ProgramRegion[];
   loopNames: string[];
@@ -1236,7 +1238,6 @@ const getEarlierParts = (parent: ts.Node, child: ts.Node): readonly ts.Expressio
       : [...(parent.arguments ?? []).slice(0, position).toReversed(), parent.expression];
   }
   if (isArrayLiteralExpression(parent)) {
-    if (isSpreadElement(child)) return undefined;
     return parent.elements.slice(0, parent.elements.indexOf(child)).toReversed();
   }
   if (isElementAccessExpression(parent)) return [parent.expression];
@@ -1335,6 +1336,10 @@ const getIdentifierOffset = (node: ts.Identifier, sourceFile?: ts.SourceFile) =>
     }
     if (isPropertyAssignment(parent) && parent.initializer === child) {
       return getExpressionOffset(parent.initializer, sourceFile);
+    }
+    if (isSpreadAssignment(parent)) return getExpressionOffset(parent.expression, sourceFile);
+    if (isArrayLiteralExpression(parent) && isSpreadElement(child)) {
+      return getExpressionOffset(child.expression, sourceFile);
     }
     const earlier = getEarlierParts(parent, child);
     if (earlier === undefined) return undefined;
@@ -1494,6 +1499,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 
 interface SpecializeOptions {
   hasFrameLocals: boolean;
+  isNamed: boolean;
   getNativePath: (path: string) => string;
 }
 
@@ -1831,7 +1837,7 @@ export const specialize = (
   const sourceRanks = fileIds
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
-  const unitsEnabled = areModuleUnitsEnabled();
+  const unitsEnabled = areModuleUnitsEnabled() && !options.isNamed;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -5102,7 +5108,8 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
     };
     const key = getFunctionKey(node, escapingView, activeRecorder?.recordEscaping);
-    const isUnnamed = key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
+    const isUnnamed =
+      !options.isNamed && key !== undefined && getOccurrences(key) <= 1 && !internalKeys.has(key);
     if (key !== undefined && activeRecorder !== undefined) {
       activeRecorder.recordOccurrence(key, isUnnamed);
     }
@@ -5211,7 +5218,7 @@ export const specialize = (
       return chain(steps, getEvaluation(functions.length === 0 ? "s" : "fs", "bodyCtx"));
     };
     const run = isUnnamed
-      ? getUnreachable("tla-ts can't call a function that its script names nowhere else")
+      ? getUnreachable(UNNAMED_STOP)
       : isFramed
         ? getFramedSteps()
         : isPlain && slotCount === 0
@@ -8072,6 +8079,7 @@ export const specialize = (
       : entry.kind === "commonjs"
         ? apply("RequireFile", ["s", numeral(fileIds[0]), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
+  const evalTemplateStart = templates.length;
   const evalEntries = evals.sources.map((source): EvalEntry => {
     if (source.kind !== "parsed") return source;
     setCurrentSourceFile(source.sourceFile);
@@ -8284,7 +8292,13 @@ export const specialize = (
     prefixOperandSize,
     prefixTextCount,
     prefixFileMask,
-    evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
+    evals: evals.hasCalls
+      ? {
+          entries: evalEntries,
+          functions: functionEntries,
+          hasTemplates: templates.length > evalTemplateStart,
+        }
+      : undefined,
     agents: agentEntries,
     regions,
     loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),

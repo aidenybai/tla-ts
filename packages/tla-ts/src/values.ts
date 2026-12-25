@@ -88,6 +88,12 @@ export interface SubsetValue extends LazySet, CostedSet {
   base: Value;
 }
 
+export interface KSubsetValue extends LazySet, CostedSet {
+  kind: "KSubset";
+  base: Value;
+  size: number;
+}
+
 interface FunctionSetValue extends LazySet, CostedSet {
   kind: "FunctionSet";
   domain: Value;
@@ -235,6 +241,7 @@ export type Value =
   | IntervalValue
   | InfiniteSetValue
   | SubsetValue
+  | KSubsetValue
   | FunctionSetValue
   | RecordSetValue
   | ProductSetValue
@@ -250,6 +257,7 @@ export type ObjectValue = Exclude<Value, boolean | number | string>;
 type ConvertibleSetValue =
   | MixedSetValue
   | SubsetValue
+  | KSubsetValue
   | FunctionSetValue
   | RecordSetValue
   | ProductSetValue
@@ -288,6 +296,8 @@ const VALUE_MARK_ON_BUILD = 1024;
 export const VALUE_UNSORTED = 2048;
 export const VALUE_UNSHARED = 4096;
 export const VALUE_TEXT_UNITS = 8192;
+
+const SORTED_WITHIN = VALUE_SELF_COMPARED | VALUE_DEEPLY_NORMALIZED | VALUE_ENUMERATED_WITHIN;
 
 export interface SharedParts {
   keys: Value[];
@@ -1721,26 +1731,35 @@ const markSorted = (set: SetValue) => {
   if ((set.flags & VALUE_NORMALIZED) !== 0) return;
   set.flags |= VALUE_NORMALIZED;
   if (attempt === "stopping") attemptSortedSets[attemptSortedCount++] = set;
-  if (set.elements.length > 1 && (hasTypedModelValues() || hasUnsortedSet(set.elements))) {
-    sortComparedElements(set);
+  const elements = set.writtenElements ?? set.elements;
+  if (elements.length > 1 && (hasTypedModelValues() || hasUnsortedPart(elements))) {
+    sortComparedElements(elements);
   }
 };
 
-const hasUnsortedSet = (elements: Value[]): boolean => {
+const hasUnsortedPart = (elements: Value[]): boolean => {
   for (let index = 0; index < elements.length; index++) {
     const element = elements[index];
     if (typeof element !== "object" || (element.kind !== "Set" && element.kind !== "Function")) {
       continue;
     }
-    if ((element.flags & VALUE_NORMALIZED) !== 0) continue;
-    if (element.kind === "Set" || hasUnsortedSet(element.range)) return true;
+    if ((element.flags & SORTED_WITHIN) !== 0 || isHashed(element)) continue;
+    if (element.kind === "Set") {
+      if ((element.flags & VALUE_NORMALIZED) === 0 || hasUnsortedPart(element.elements))
+        return true;
+    } else if (
+      element.writtenKeys !== undefined ||
+      (hasCompoundKeys(element.domain) && hasUnsortedPart(element.domain)) ||
+      ((element.flags & VALUE_SCALAR_RANGE) === 0 && hasUnsortedPart(element.range))
+    ) {
+      return true;
+    }
   }
   return false;
 };
 
 // TLC's ValueVec#sort compares the elements it sorts, and a comparison sorts each set it reaches in place, which decides the order a symmetry permutes a set in.
-const sortComparedElements = (set: SetValue) => {
-  const elements = set.writtenElements ?? set.elements;
+const sortComparedElements = (elements: Value[]) => {
   for (let index = 0; index < elements.length; index++) {
     const element = elements[index];
     if (typeof element === "object" && element.kind !== "ModelValue") {
@@ -1909,6 +1928,12 @@ const compareLazySetWithItself = (value: ObjectValue, isEquality: boolean): bool
   switch (value.kind) {
     case "Subset":
       return compareWithItself(value.base, isEquality);
+    case "KSubset":
+      return (
+        hasNoKSubsets(value, value.cost?.charges) ||
+        value.size === 0 ||
+        compareWithItself(value.base, isEquality)
+      );
     case "FunctionSet": {
       if (!isEquality) break;
       const charges = value.cost?.charges;
@@ -2002,11 +2027,12 @@ export const compareValues = (left: Value, right: Value): number => {
     }
     if (left === ANY_SET || right === ANY_SET)
       throw createAnyComparisonError(left === ANY_SET ? right : left);
-    if (
-      (leftKind === "SequenceSet" && rightKind === "SequenceSet") ||
-      (leftKind === "Subset" && rightKind === "Subset")
-    ) {
+    if (leftKind === "SequenceSet" && rightKind === "SequenceSet") {
       return compareReceiver(left.base, right.base);
+    }
+    if (isPowerSet(left) && isPowerSet(right)) {
+      const difference = comparePowerSets(left, right);
+      if (difference !== undefined) return difference;
     }
     if (isSetValue(left) && isSetValue(right) && isOverriddenComparison(left, right)) {
       return compareOverriddenSets(left, right, "compare");
@@ -2241,6 +2267,7 @@ const getHeldValues = (value: ObjectValue): Value[] => {
     case "Function":
       return [...value.domain, ...value.range];
     case "Subset":
+    case "KSubset":
     case "SequenceSet":
     case "FilteredSet":
     case "Union":
@@ -2373,6 +2400,7 @@ const DEEPLY_NORMALIZED_KINDS = new Set<ObjectValue["kind"]>([
   "RecordSet",
   "FunctionSet",
   "Subset",
+  "KSubset",
 ]);
 
 const isDeeplyNormalizedSet = (value: Value): value is ConvertibleSetValue =>
@@ -2644,8 +2672,10 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
     checkModelValueTypes(left, right, true);
     return isModelValue(left) && isModelValue(right) && left.name === right.name;
   }
-  if (left.kind === "Subset" && right.kind === "Subset")
-    return isReceiverEqual(left.base, right.base);
+  if (isPowerSet(left) && isPowerSet(right)) {
+    const isEqual = arePowerSetsEqual(left, right);
+    if (isEqual !== undefined) return isEqual;
+  }
   if (left.kind === "FunctionSet" && right.kind === "FunctionSet") {
     const charges = left.cost?.charges ?? right.cost?.charges;
     const isUnit = isChargedEmpty(charges, left.domain);
@@ -3161,10 +3191,10 @@ const compareFunctionLikeTlc = (
 const isComparedByClass = (left: ObjectValue, right: Value) =>
   isOverriddenSet(left) ||
   isOverriddenSet(right) ||
+  (isPowerSet(left) && isPowerSet(right)) ||
   (typeof right === "object" &&
     left.kind === right.kind &&
     (left.kind === "Interval" ||
-      left.kind === "Subset" ||
       left.kind === "FunctionSet" ||
       left.kind === "RecordSet" ||
       left.kind === "ProductSet"));
@@ -3579,6 +3609,7 @@ const normalizeChildrenWithin = (
     }
     case "FilteredSet":
     case "Subset":
+    case "KSubset":
     case "Union":
       return normalizeDeeplyWithin(value.base, depth + 1, pending, walked);
     case "SetOperation":
@@ -3655,7 +3686,7 @@ export const finishLazyRange = (value: FunctionValue, made: FunctionValue) => {
 export const normalizeShallowly = (value: Value): void => {
   if (typeof value !== "object" || isCachedSet(value)) return;
   if (value.kind === "Set") {
-    value.flags |= VALUE_NORMALIZED;
+    markSorted(value);
     return;
   }
   if (value.kind === "MixedSet") {
@@ -3667,6 +3698,7 @@ export const normalizeShallowly = (value: Value): void => {
   switch (value.kind) {
     case "FilteredSet":
     case "Subset":
+    case "KSubset":
       normalizeShallowly(value.base);
       break;
     case "SetOperation":
@@ -3705,6 +3737,11 @@ export const isEqualLikeTlc = (left: Value, right: Value) =>
   typeof left !== "object" && typeof left === typeof right
     ? left === right
     : computeLikeTlcOnFailure(valuesEqual, equalsLikeTlc, left, right, isFailingLikeTlc);
+
+export const isChargedEqual = (charges: ChargeTable, left: Value, right: Value) =>
+  charges.hasHashedSet && (hasLazyPart(left) || hasLazyPart(right))
+    ? equalsLikeTlc(left, right)
+    : isEqualLikeTlc(left, right);
 
 export const isReceiverEqual = (left: Value, right: Value) => {
   const sets = setTrace.sets;
@@ -4645,6 +4682,7 @@ const hasEnumerableElements = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Subset":
+    case "KSubset":
       return true;
     case "FilteredSet":
       return hasEnumerableElements(value.base);
@@ -4677,6 +4715,8 @@ export const isEnumerable = (value: Value): boolean => {
       return false;
     case "Subset":
       return isEnumerable(value.base) || hasEmptyFunctionBase(value);
+    case "KSubset":
+      return value.size <= 0 || isEnumerable(value.base);
     case "FilteredSet":
       return isEnumerable(value.base);
     case "FunctionSet":
@@ -4722,6 +4762,8 @@ const getEmptiness = (value: Value): boolean | undefined => {
     case "Subset":
     case "SequenceSet":
       return false;
+    case "KSubset":
+      return value.size > 0 ? undefined : value.size < 0;
     case "FunctionSet": {
       const isUnit = getEmptiness(value.domain);
       if (isUnit === undefined) return undefined;
@@ -4808,6 +4850,9 @@ const retreatCombination = (indices: number[], length: number) => {
 export interface LazySubsets {
   kind: "LazySubsets";
   base: Value[];
+  smallest: number;
+  largest: number;
+  count: number;
   costNode: number | undefined;
   cursor: number;
   indices: number[];
@@ -4817,18 +4862,30 @@ export const getLazySubsets = (
   value: Value,
   maximum = 2 ** MAXIMUM_BUILT_SUBSET_BASE,
 ): LazySubsets | undefined => {
-  if (typeof value !== "object" || value.kind !== "Subset" || isOverriddenSet(value.base)) {
-    return undefined;
-  }
+  if (!isPowerSet(value) || isOverriddenSet(value.base)) return undefined;
   const sets = setTrace.sets;
   sets?.push(value);
-  const base = getSubsetBase(value);
+  const base = value.kind === "Subset" ? getSubsetBase(value) : getKSubsetBase(value);
   sets?.pop();
-  if (2 ** base.length <= maximum) return undefined;
-  return { kind: "LazySubsets", base, costNode: value.cost?.node, cursor: -1, indices: [] };
+  if (base === undefined) return undefined;
+  const isPower = value.kind === "Subset";
+  const count = isPower
+    ? 2 ** base.length
+    : Number(getBinomialCoefficient(base.length, value.size));
+  if (count <= maximum) return undefined;
+  return {
+    kind: "LazySubsets",
+    base,
+    smallest: isPower ? 0 : value.size,
+    largest: isPower ? base.length : value.size,
+    count,
+    costNode: value.cost?.node,
+    cursor: -1,
+    indices: [],
+  };
 };
 
-export const getLazySubsetCount = (subsets: LazySubsets) => 2 ** subsets.base.length;
+export const getLazySubsetCount = (subsets: LazySubsets) => subsets.count;
 
 export const getLazySubsetAt = (subsets: LazySubsets, index: number): SetValue => {
   if (index === subsets.cursor - 1) {
@@ -4842,8 +4899,9 @@ export const getLazySubsetAt = (subsets: LazySubsets, index: number): SetValue =
     subsets.cursor--;
   } else if (index < subsets.cursor) subsets.cursor = -1;
   while (subsets.cursor < index) {
-    if (subsets.cursor === -1) subsets.indices = [];
-    else if (!advanceCombination(subsets.indices, subsets.base.length)) {
+    if (subsets.cursor === -1) {
+      subsets.indices = Array.from({ length: subsets.smallest }, (_value, position) => position);
+    } else if (!advanceCombination(subsets.indices, subsets.base.length)) {
       subsets.indices = Array.from(
         { length: subsets.indices.length + 1 },
         (_value, position) => position,
@@ -4857,10 +4915,12 @@ export const getLazySubsetAt = (subsets: LazySubsets, index: number): SetValue =
 
 export const someSubset = (
   base: Value[],
+  smallest: number,
+  largest: number,
   visit: (subset: SetValue) => boolean,
   costNode: number | undefined,
 ) => {
-  for (let size = 0; size <= base.length; size++) {
+  for (let size = smallest; size <= largest; size++) {
     // eslint-disable-next-line unicorn/no-new-array
     const indices = new Array<number>(size);
     for (let index = 0; index < size; index++) indices[index] = index;
@@ -4876,10 +4936,17 @@ export const someSubset = (
   return false;
 };
 
-const getSortedSubsets = (base: Value[], costNode: number | undefined) => {
+const getSortedSubsets = (
+  base: Value[],
+  smallest: number,
+  largest: number,
+  costNode: number | undefined,
+) => {
   const subsets: SetValue[] = [];
   someSubset(
     base,
+    smallest,
+    largest,
     (subset) => {
       subsets.push(subset);
       return false;
@@ -4911,24 +4978,31 @@ export const getSubsetBaseSize = (
 
 // TLC's SubsetValue#elements sizes S before it converts it.
 export const convertSubsetBase = (
-  value: SubsetValue,
+  value: SubsetValue | KSubsetValue,
   charges: ChargeTable | undefined,
-): SubsetValue => {
+): SubsetValue | KSubsetValue => {
+  if (value.kind === "KSubset") {
+    const opened = openKSubsetBase(value, charges);
+    const kBase = opened === undefined ? createSortedSet([]) : toSetEnumLikeTlc(opened);
+    return { ...value, base: kBase, enumerated: undefined };
+  }
   const size = getSubsetBaseSize(value, undefined, charges);
   if (!isSetValue(value.base)) return value;
   const base = size === 0 ? createSortedSet([]) : toSetEnumLikeTlc(value.base);
   return { ...value, base, enumerated: undefined };
 };
 
+const isBaseEnumerated = (value: SubsetValue | KSubsetValue, charges: ChargeTable | undefined) => {
+  // TLC's KSubsetValue#elements enumerates S even after convertAndCache keeps the subsets.
+  if (value.kind === "KSubset") return charges !== undefined || hasObservedPass(value.base);
+  // TLC's SubsetValue#elements enumerates S until convertAndCache keeps the subsets.
+  return charges
+    ? value.cost?.isConverted === false
+    : value.enumerated === undefined && hasObservedPass(value.base);
+};
+
 export const shareSubsetBase = (value: Value, charges?: ChargeTable) => {
-  if (
-    typeof value !== "object" ||
-    value.kind !== "Subset" ||
-    value.enumerated !== undefined ||
-    (charges ? value.cost?.isConverted !== false : !hasObservedPass(value.base))
-  ) {
-    return value;
-  }
+  if (!isPowerSet(value) || !isBaseEnumerated(value, charges)) return value;
   const sets = setTrace.sets;
   sets?.push(value);
   const shared = convertSubsetBase(value, charges);
@@ -4943,6 +5017,125 @@ const getSubsetBase = (value: SubsetValue) => {
   if (getSubsetBaseSize(value) === 0) return [];
   if (!isSetValue(value.base)) throw createAttemptError(describeUnenumerableSubsetBase, value);
   return toFiniteSet(value.base).elements;
+};
+
+const getBinomialCoefficient = (size: number, chosen: number) => {
+  let result = chosen < 0 || chosen > size ? 0n : 1n;
+  for (let index = 1; index <= Math.min(chosen, size - chosen); index++) {
+    result = (result * BigInt(size - index + 1)) / BigInt(index);
+  }
+  return result;
+};
+
+const getKSubsetCount = (value: KSubsetValue, version?: TlcVersion, charges?: ChargeTable) =>
+  value.size <= 0
+    ? BigInt(value.size === 0 ? 1 : 0)
+    : getBinomialCoefficient(getCardinality(value.base, version, charges), value.size);
+
+const hasNoKSubsets = (value: KSubsetValue, charges?: ChargeTable) =>
+  value.size < 0 ||
+  ((charges ? charges.isFinite(value.base) : isFiniteSet(value.base)) &&
+    getCardinality(value.base, undefined, charges) < value.size);
+
+const describeKSubsetOverflow = (value: KSubsetValue) =>
+  `k=${value.size} and n=${getCardinality(value.base)}`;
+
+const MAXIMUM_LONG = 2n ** 63n - 1n;
+
+// TLC's KSubsetValue#elements sizes S as it looks for a subset, as it opens the enumerator and as it counts the subsets.
+const openKSubsetBase = (value: KSubsetValue, charges: ChargeTable | undefined) => {
+  if (hasNoKSubsets(value, charges)) return undefined;
+  if (value.size === 0) return createSortedSet([]);
+  getCardinality(value.base, undefined, charges);
+  const count = getKSubsetCount(value, undefined, charges);
+  if (count > MAXIMUM_LONG) throw createAttemptError(describeKSubsetOverflow, value);
+  if (count > MAXIMUM_INTEGER) throw new TlaEvaluationError("Subset too large.");
+  return value.base;
+};
+
+const getKSubsetBase = (value: KSubsetValue) => {
+  const base = openKSubsetBase(value, undefined);
+  return base === undefined ? undefined : toFiniteSet(base).elements;
+};
+
+export const isPowerSet = (value: Value): value is SubsetValue | KSubsetValue =>
+  typeof value === "object" && (value.kind === "Subset" || value.kind === "KSubset");
+
+const compareBigInts = (left: bigint, right: bigint) => (left < right ? -1 : left > right ? 1 : 0);
+
+const areBasesFinite = (
+  left: SubsetValue | KSubsetValue,
+  right: SubsetValue | KSubsetValue,
+  charges: ChargeTable | undefined,
+) =>
+  charges
+    ? charges.isFinite(left.base) && charges.isFinite(right.base)
+    : isFiniteSet(left.base) && isFiniteSet(right.base);
+
+const compareWithPowerSet = (
+  left: KSubsetValue,
+  right: SubsetValue,
+  charges: ChargeTable | undefined,
+) => {
+  if (hasNoKSubsets(left, charges)) return -1;
+  if (areBasesFinite(left, right, charges)) {
+    const difference = compareBigInts(
+      getKSubsetCount(left, undefined, charges),
+      2n ** BigInt(getCardinality(right.base, undefined, charges)),
+    );
+    if (difference !== 0) return difference;
+  }
+  return left.size === 0 && isChargedEmpty(charges, right.base) ? 0 : undefined;
+};
+
+const compareKSubsets = (
+  left: KSubsetValue,
+  right: KSubsetValue,
+  charges: ChargeTable | undefined,
+) => {
+  const isLeftEmpty = hasNoKSubsets(left, charges);
+  const isRightEmpty = hasNoKSubsets(right, charges);
+  if (isLeftEmpty || isRightEmpty) return Number(isRightEmpty) - Number(isLeftEmpty);
+  if (left.size === right.size) {
+    return left.size === 0 ? 0 : compareReceiver(left.base, right.base);
+  }
+  if (areBasesFinite(left, right, charges)) {
+    const difference = compareBigInts(
+      getKSubsetCount(left, undefined, charges),
+      getKSubsetCount(right, undefined, charges),
+    );
+    if (difference !== 0) return difference;
+  }
+  return isReceiverEqual(left.base, right.base) ? left.size - right.size : undefined;
+};
+
+const comparePowerSets = (left: SubsetValue | KSubsetValue, right: SubsetValue | KSubsetValue) => {
+  if (left.kind === "Subset") {
+    return right.kind === "Subset"
+      ? compareReceiver(left.base, right.base)
+      : -compareReceiver(right, left);
+  }
+  const charges = left.cost?.charges ?? right.cost?.charges;
+  return right.kind === "KSubset"
+    ? compareKSubsets(left, right, charges)
+    : compareWithPowerSet(left, right, charges);
+};
+
+const arePowerSetsEqual = (left: SubsetValue | KSubsetValue, right: SubsetValue | KSubsetValue) => {
+  if (left.kind === "Subset") {
+    return right.kind === "Subset"
+      ? isReceiverEqual(left.base, right.base)
+      : isReceiverEqual(right, left);
+  }
+  if (right.kind === "KSubset") {
+    const charges = left.cost?.charges ?? right.cost?.charges;
+    const isLeftEmpty = hasNoKSubsets(left, charges);
+    const isRightEmpty = hasNoKSubsets(right, charges);
+    if (isLeftEmpty || isRightEmpty) return isLeftEmpty && isRightEmpty;
+    return left.size === right.size && (left.size === 0 || isReceiverEqual(left.base, right.base));
+  }
+  const difference = comparePowerSets(left, right);
+  return difference === undefined ? undefined : difference === 0;
 };
 
 const describeUnenumerableFunctionSet = (part: string, set: Value) =>
@@ -5106,6 +5299,7 @@ const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
       return true;
     case "FilteredSet":
     case "Subset":
+    case "KSubset":
     case "Union":
       return hasLazyElements(value.base, isConverted);
     case "SetOperation":
@@ -5149,6 +5343,30 @@ const isConvertedSortedLikeTlc = (value: Value) => {
     case "MixedSet":
     case "Union":
     case "Subset":
+    case "KSubset":
+      return true;
+    default:
+      return false;
+  }
+};
+
+// TLC's toSetEnum gives the set it builds the mark that its parts read before it enumerates them.
+const isConvertedNormalizedLikeTlc = (value: Value) => {
+  if (typeof value !== "object") return false;
+  switch (value.kind) {
+    case "SetOperation":
+      return (
+        value.operator !== "\\cup" &&
+        isNormalizedLikeTlc(value.left) &&
+        (value.operator === "\\" || isNormalizedLikeTlc(value.right))
+      );
+    case "FilteredSet":
+    case "FunctionSet":
+    case "RecordSet":
+    case "ProductSet":
+      return isNormalizedLikeTlc(value);
+    case "Subset":
+    case "MixedSet":
       return true;
     default:
       return false;
@@ -5168,9 +5386,12 @@ const getUnboundedElements = (value: Value): Value[] => {
     return convertArgumentSet(value).elements;
   }
   const isSorted = isConvertedSortedLikeTlc(value);
+  const isNormalized = isConvertedNormalizedLikeTlc(value);
   // TLC's toSetEnum frames the set only as its elements() opens it.
   const opened = setTrace.sets ? openOperandStream(value, false) : undefined;
-  return collectUnboundedSet(value, opened, isSorted);
+  const set = collectUnboundedSet(value, opened, isSorted);
+  setNormalized(set, isNormalized);
+  return set.elements;
 };
 
 const collectUnboundedSet = (
@@ -5188,7 +5409,7 @@ const collectUnboundedSet = (
   }
   const set = createConvertedSet(elements, isSorted);
   if (elements.length <= getMaximumSetSize()) value.enumerated = set;
-  return set.elements;
+  return set;
 };
 
 export const getStreamedSize = (set: Value): number | undefined => {
@@ -5201,6 +5422,10 @@ export const getStreamedSize = (set: Value): number | undefined => {
     case "Subset": {
       const base = getStreamedSize(set.base);
       return base === undefined ? undefined : 2 ** base;
+    }
+    case "KSubset": {
+      const base = set.size <= 0 ? 0 : getStreamedSize(set.base);
+      return base === undefined ? undefined : Number(getBinomialCoefficient(base, set.size));
     }
     case "FunctionSet": {
       const domain = getStreamedSize(set.domain);
@@ -5276,7 +5501,12 @@ const enumerateSet = (
       }
       const base = getSubsetBase(value);
       if (2 ** base.length > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
-      return getSortedSubsets(base, value.cost?.node);
+      return getSortedSubsets(base, 0, base.length, value.cost?.node);
+    }
+    case "KSubset": {
+      getCardinality(value);
+      const base = getKSubsetBase(value);
+      return base ? getSortedSubsets(base, value.size, value.size, value.cost?.node) : [];
     }
     case "FunctionSet": {
       if (shouldCheckProductEmptiness() && isEmptySet(value)) return [];
@@ -5379,6 +5609,7 @@ const convertSet = (
   const sets = setTrace.sets;
   if (!isFramedAsOpened) sets?.push(value);
   const isSorted = isSortedRead ?? isConvertedSortedLikeTlc(value);
+  const isNormalized = isConvertedNormalizedLikeTlc(value);
   const outerSort = literalSort;
   literalSort = lazy?.kind === "MixedSet" ? outerSort : "none";
   let elements: Value[];
@@ -5391,6 +5622,7 @@ const convertSet = (
   }
   if (!isFramedAsOpened) sets?.pop();
   const set = createConvertedSet(elements, isSorted);
+  setNormalized(set, isNormalized);
   if (lazy) lazy.enumerated = set;
   return set;
 };
@@ -5427,6 +5659,7 @@ const toArgumentSet = (value: Value, charged: CostedSetValue | undefined) => {
 
 export type CostedSetValue =
   | SubsetValue
+  | KSubsetValue
   | FunctionSetValue
   | RecordSetValue
   | ProductSetValue
@@ -5437,6 +5670,7 @@ export const getChargedSet = (value: Value): CostedSetValue | undefined => {
   if (typeof value !== "object") return undefined;
   switch (value.kind) {
     case "Subset":
+    case "KSubset":
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":
@@ -5461,6 +5695,7 @@ export const isCostedSet = (charges: ChargeTable, value: Value) => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Subset":
+    case "KSubset":
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":
@@ -5858,11 +6093,11 @@ const openPart = (value: Value): ElementStream => {
     sets?.pop();
     return stream;
   }
-  if (value.kind === "Subset" && value.enumerated) {
+  if (isPowerSet(value) && value.enumerated) {
     return { kind: "List", elements: value.enumerated.elements, position: 0 };
   }
   const shared = shareSubsetBase(value);
-  if (value.kind === "Subset" && isStreamedPastBound(shared)) {
+  if (isPowerSet(value) && isStreamedPastBound(shared)) {
     const subsets = getLazySubsets(shared, getMaximumSetSize());
     if (subsets) return { kind: "Subsets", subsets, position: 0 };
   }
@@ -6051,6 +6286,7 @@ export interface ChargeTable {
   ) => SetValue;
   chargeIsEmpty: (set: Value) => void;
   isFinite: (set: Value) => boolean;
+  hasHashedSet: boolean;
 }
 
 interface PlainStream {
@@ -6119,6 +6355,7 @@ export const getValueNode = (charges: ChargeTable, value: Value) => {
   if (typeof value !== "object") return undefined;
   switch (value.kind) {
     case "Subset":
+    case "KSubset":
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":
@@ -6244,7 +6481,7 @@ const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
 const isChargedBase = (charges: ChargeTable, value: Value) =>
   typeof value === "object" &&
   (value.kind === "FilteredSet" ||
-    value.kind === "Subset" ||
+    isPowerSet(value) ||
     (value.kind === "SetOperation"
       ? isChargedOperation(charges, value)
       : value.kind === "Union"
@@ -6268,7 +6505,7 @@ const openNextChargedUnionPart = (
 
 const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
   const node =
-    typeof value !== "object" || value.kind === "FilteredSet" || value.kind === "Subset"
+    typeof value !== "object" || value.kind === "FilteredSet" || isPowerSet(value)
       ? undefined
       : getValueNode(charges, value);
   const sets = setTrace.sets;
@@ -6344,8 +6581,13 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
     sets?.pop();
     return stream;
   }
-  const isSubset = typeof value === "object" && value.kind === "Subset";
-  if (isSubset && value.cost?.node !== undefined && value.cost.isConverted) {
+  const isSubset = isPowerSet(value);
+  if (
+    isSubset &&
+    value.kind === "Subset" &&
+    value.cost?.node !== undefined &&
+    value.cost.isConverted
+  ) {
     return { kind: "ChargedLeaf", node: value.cost.node, part: openPart(value) };
   }
   const part = openPart(isSubset && value.cost ? convertSubsetBase(value, charges) : value);
@@ -6370,6 +6612,8 @@ export const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): 
     case "Union":
       if (!isChargedUnion(charges, value)) return isEmptyLikeTlc(charges, value);
       break;
+    case "KSubset":
+      return hasNoKSubsets(value, charges);
     default:
       return isEmptySet(value);
   }
@@ -6776,6 +7020,9 @@ const openStream = (value: Value, isEager: boolean): OpenedStream | undefined =>
     case "Subset":
       if (isEager) openCombinedStream(value);
       return undefined;
+    case "KSubset":
+      if (isEager && !value.enumerated) getKSubsetBase(value);
+      return undefined;
     default:
       return undefined;
   }
@@ -6904,6 +7151,7 @@ export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
   }
   const isRepeated = (value.kind === "Union" || value.hasFilter) && hasObservedPass(value);
   const isSorted = isConvertedSortedLikeTlc(value);
+  const isNormalized = isConvertedNormalizedLikeTlc(value);
   // TLC frames the set as its elements() opens the stream, but not as toSetEnum collects it.
   const elements = enumerateSet(
     value,
@@ -6912,6 +7160,7 @@ export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
     setTrace.sets ? openOperandStream(value, false) : undefined,
   );
   const set = createConvertedSet(elements, isSorted);
+  setNormalized(set, isNormalized);
   if (!isRepeated) value.enumerated = set;
   return set.elements;
 };
@@ -7020,13 +7269,13 @@ const someOpenedElement = (
       return enumerateSet(value, false, getStreamedElements).some(visit);
     }
     if (!value.enumerated) {
-      return isSortedLikeTlc(value, false) && !isStreamedPastBound(value)
-        ? collectUnboundedSet(
-            value,
-            setTrace.sets ? openOperandStream(value, false) : undefined,
-            true,
-          ).some(visit)
-        : somePulledElement(openProductStream(value), visit);
+      if (!isSortedLikeTlc(value, false) || isStreamedPastBound(value)) {
+        return somePulledElement(openProductStream(value), visit);
+      }
+      const stream = setTrace.sets ? openOperandStream(value, false) : undefined;
+      const set = collectUnboundedSet(value, stream, true);
+      setNormalized(set, isNormalizedLikeTlc(value));
+      return set.elements.some(visit);
     }
   }
   if (value.kind === "Subset" && value.enumerated === undefined) {
@@ -7037,8 +7286,13 @@ const someOpenedElement = (
       size > MAXIMUM_BUILT_SUBSET_BASE ||
       (collected !== undefined && 2 ** size > getMaximumSetSize() - collected.length)
     ) {
-      return someSubset(getSubsetBase(value), visit, value.cost?.node);
+      const base = getSubsetBase(value);
+      return someSubset(base, 0, base.length, visit, value.cost?.node);
     }
+  }
+  if (value.kind === "KSubset" && value.enumerated === undefined) {
+    const base = getKSubsetBase(value);
+    return base !== undefined && someSubset(base, value.size, value.size, visit, value.cost?.node);
   }
   if (value.kind === "Interval") {
     for (let element = value.low; element <= value.high; element++) {
@@ -7103,6 +7357,7 @@ export const isEmptySet = (value: Value): boolean => {
 
 const isEmptyComposite = (
   value:
+    | KSubsetValue
     | ProductSetValue
     | RecordSetValue
     | FunctionSetValue
@@ -7111,6 +7366,8 @@ const isEmptyComposite = (
     | FilteredSetValue,
 ): boolean => {
   switch (value.kind) {
+    case "KSubset":
+      return hasNoKSubsets(value);
     case "ProductSet":
       return value.factors.some(isEmptySet);
     case "RecordSet":
@@ -7177,6 +7434,7 @@ export const getCardinality = (
     case "SequenceSet":
       throw createAttemptError(describeOverriddenCardinality, value);
     case "Subset":
+    case "KSubset":
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet": {
@@ -7248,7 +7506,7 @@ const getLazyDomainSize = (
 };
 
 const getCombinedCardinality = (
-  value: SubsetValue | CartesianProduct,
+  value: SubsetValue | KSubsetValue | CartesianProduct,
   version: TlcVersion | undefined,
   charges: ChargeTable | undefined,
 ) => {
@@ -7257,6 +7515,11 @@ const getCombinedCardinality = (
       const size = getSubsetBaseSize(value, version, charges);
       if (size >= 31) throw createAttemptError(describeOverflow, value);
       return 2 ** size;
+    }
+    case "KSubset": {
+      const count = getKSubsetCount(value, version, charges);
+      if (count > MAXIMUM_INTEGER) throw createAttemptError(describeKSubsetOverflow, value);
+      return Number(count);
     }
     case "FunctionSet": {
       if (version !== "1.7.4") {
@@ -7322,6 +7585,8 @@ export const isFiniteSet = (value: Value): boolean => {
       return isFiniteSet(value.base) && isEmptySet(value.base);
     case "Subset":
       return isFiniteSet(value.base);
+    case "KSubset":
+      return value.size <= 0 || isFiniteSet(value.base);
     case "FunctionSet": {
       const isFiniteDomain = isFiniteSet(value.domain);
       if (isFiniteDomain && isEmptySet(value.domain)) return true;
@@ -7718,7 +7983,7 @@ const isElementOfSet = (element: Value, set: Value, isMember: typeof isElementOf
   return isElementOfAnySet(element, set, isMember);
 };
 
-const describeUnenumerableSubsetMember = (element: Value, set: SubsetValue) =>
+const describeUnenumerableSubsetMember = (element: Value, set: SubsetValue | KSubsetValue) =>
   `Attempted to check if the non-enumerable value\n${prettyPrint(formatValue(element))}\nis element of\n${prettyPrint(formatValue(set))}`;
 
 const isIntervalInSortedSet = (interval: IntervalValue, set: SetValue) => {
@@ -7763,11 +8028,29 @@ export const isIntervalSubset = (
   return true;
 };
 
-const isStreamedSubsetMember = (element: Value, set: SubsetValue, isMember: typeof isElementOf) => {
+const isStreamedSubsetMember = (
+  element: Value,
+  set: SubsetValue | KSubsetValue,
+  isMember: typeof isElementOf,
+) => {
   if (!isSetValue(element) || isOverriddenSet(element)) {
     throw createAttemptError(describeUnenumerableSubsetMember, element, set);
   }
   return !someStreamedElement(element, (item) => !isMember(item, set.base));
+};
+
+const isPowerSetMember = (
+  element: Value,
+  set: SubsetValue | KSubsetValue,
+  isMember: typeof isElementOf,
+) => {
+  if (typeof element === "object" && element.kind === "Interval") {
+    return isIntervalSubset(element, set.base, isMember);
+  }
+  markSortedSet(element);
+  return isReducibleSet(element)
+    ? areElementsOf(toFiniteSet(element).elements, set.base, isMember)
+    : isStreamedSubsetMember(element, set, isMember);
 };
 
 const describeNonFunctionMember = (element: Value, set: FunctionSetValue) =>
@@ -7894,7 +8177,9 @@ const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElemen
     case "MixedSet":
       return set.enumerated
         ? searchLikeTlc(element, set.enumerated.elements).isFound
-        : isElementOfLikeTlc(element, set.elements);
+        : isTypedModelValueCreated || isObservedLambda(element) || isCacheableSet(element)
+          ? isElementOfLikeTlc(element, set.elements)
+          : computeLikeTlcOnFailure(isInWrittenElements, isElementOfLikeTlc, element, set.elements);
     case "Interval":
       if (typeof element === "number") return element >= set.low && element <= set.high;
       if (set.low <= set.high && (!isModelValue(element) || element.type !== undefined)) {
@@ -7912,13 +8197,13 @@ const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElemen
       return set.name !== "Nat" || (typeof element === "number" && element >= 0);
     }
     case "Subset":
-      if (typeof element === "object" && element.kind === "Interval") {
-        return isIntervalSubset(element, set.base, isMember);
-      }
-      markSortedSet(element);
-      return isReducibleSet(element)
-        ? areElementsOf(toFiniteSet(element).elements, set.base, isMember)
-        : isStreamedSubsetMember(element, set, isMember);
+      return isPowerSetMember(element, set, isMember);
+    case "KSubset":
+      return (
+        !hasNoKSubsets(set) &&
+        getCardinality(element) === set.size &&
+        isPowerSetMember(element, set, isMember)
+      );
     case "FunctionSet": {
       const range = getFunctionSetMemberRange(element, set);
       return range !== false && areElementsOf(range, set.range, isMember);
@@ -9409,6 +9694,8 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "Interval") return getIntervalHash(value);
   if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
+  const charges = getSetCharges(value);
+  if (charges) charges.hasHashedSet = true;
   return getValueHash(convertAndCacheSet(value));
 };
 
@@ -9983,6 +10270,7 @@ type LazySetValue = Exclude<ConvertibleSetValue, MixedSetValue | SequenceSetValu
 
 const MAXIMUM_EXPANDED_SUBSET_BASE = 6;
 const MAXIMUM_EXPANDED_PRODUCT = 1999;
+const MINIMUM_UNEXPANDED_KSUBSETS = 64;
 
 const getProductSize = (sets: Value[], charges: ChargeTable | undefined) =>
   sets.reduce<number>(
@@ -10000,6 +10288,12 @@ const expandLazySet = (value: LazySetValue) => {
       return undefined;
     }
     return toSetEnumLikeTlc(value);
+  }
+  if (value.kind === "KSubset") {
+    if (getCardinality(value, undefined, charges) >= MINIMUM_UNEXPANDED_KSUBSETS) return undefined;
+    return getCardinality(value, undefined, charges) === 0
+      ? createSortedSet([])
+      : toSetEnumLikeTlc(value);
   }
   if (value.kind === "FunctionSet") {
     const domainSize = isChargedEmpty(charges, value.domain)
@@ -10134,6 +10428,7 @@ const ENUMERABLE_SET_KINDS = new Set<ObjectValue["kind"]>([
   "MixedSet",
   "Interval",
   "Subset",
+  "KSubset",
   "FunctionSet",
   "RecordSet",
   "ProductSet",
@@ -10168,6 +10463,10 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
         typeof value.base === "object" &&
           (value.base.kind === "Interval" || value.base.kind === "SetOperation"),
       );
+    case "KSubset":
+      writeText(writer, "{s \\in SUBSET (");
+      writeInner(writer, value.base, isStrict, false);
+      return writeText(writer, `) : Cardinality(s) = ${value.size}}`);
     case "FunctionSet":
       writeText(writer, "[");
       writeInner(writer, value.domain, isStrict, false);
@@ -10403,6 +10702,7 @@ const copyValue = (
         copyItems(copier, value.factors, isWrittenOrderKept, false);
         break;
       case "Subset":
+      case "KSubset":
       case "Union":
       case "FilteredSet":
       case "SequenceSet":
@@ -10588,6 +10888,7 @@ const writeValue = (
     case "InfiniteSet":
       return writeText(writer, value.name === "Any" ? "ANY" : value.name);
     case "Subset":
+    case "KSubset":
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":

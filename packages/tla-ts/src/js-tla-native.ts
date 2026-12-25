@@ -146,7 +146,10 @@ const getTruth = (value: Value) => {
         : undefined;
 };
 
-const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
+const getTruthy = (value: Value) => {
+  const type = getType(value);
+  return type === "object" || COMPOSITES.has(type ?? "") ? true : getTruth(value);
+};
 
 const SMALL_INT_MIN = -16;
 const SMALL_INT_MAX = 128;
@@ -761,6 +764,74 @@ const createJsTlaProgramOperators = (
   ];
 };
 
+const PLAIN_BAIL = -INT_LIMIT;
+
+const getPlainInt = (int: number) => (-INT_LIMIT < int && int < INT_LIMIT ? int : PLAIN_BAIL);
+
+const isPlainFactor = (int: number) => -32768 < int && int < 32768;
+
+const createPlainOperators = (callReplaced: CallReplaced): Builtin[] => {
+  const define = (name: string, compute: (left: number, right: number) => number): Builtin => {
+    const evaluateBinary = (left: Value, right: Value) =>
+      typeof left !== "number" || typeof right !== "number"
+        ? callReplaced(name, [left, right], undefined)
+        : left === PLAIN_BAIL || right === PLAIN_BAIL
+          ? PLAIN_BAIL
+          : compute(left, right);
+    return {
+      kind: "Builtin",
+      name,
+      arity: 2,
+      evaluate: (args) => evaluateBinary(args[0], args[1]),
+      evaluateUnary: undefined,
+      evaluateBinary,
+    };
+  };
+  const defineRead = (name: string, read: (element: Value) => Value): Builtin => {
+    const evaluateBinary = (list: Value, index: Value) => {
+      const elements = getTuple(list);
+      if (elements === undefined || typeof index !== "number") {
+        return callReplaced(name, [list, index], undefined);
+      }
+      return index < 0 || index >= elements.length ? PLAIN_BAIL : read(elements[index]);
+    };
+    return {
+      kind: "Builtin",
+      name,
+      arity: 2,
+      evaluate: (args) => evaluateBinary(args[0], args[1]),
+      evaluateUnary: undefined,
+      evaluateBinary,
+    };
+  };
+  return [
+    define("PlainAdd", (left, right) => getPlainInt(left + right)),
+    define("PlainSub", (left, right) => getPlainInt(left - right)),
+    define("PlainMul", (left, right) =>
+      isPlainFactor(left) &&
+      isPlainFactor(right) &&
+      !((left === 0 || right === 0) && (left < 0 || right < 0))
+        ? left * right
+        : PLAIN_BAIL,
+    ),
+    define("PlainMod", (left, right) => (left < 0 || right <= 0 ? PLAIN_BAIL : left % right)),
+    define("PlainFloorDiv", (left, right) => (right <= 0 ? PLAIN_BAIL : Math.floor(left / right))),
+    define("PlainEqual", (left, right) => (left === right ? 1 : 0)),
+    define("PlainLt", (left, right) => (left < right ? 1 : 0)),
+    define("PlainLe", (left, right) => (left <= right ? 1 : 0)),
+    define("PlainGt", (left, right) => (left > right ? 1 : 0)),
+    define("PlainGe", (left, right) => (left >= right ? 1 : 0)),
+    define("PlainAnd", (left, right) => getPlainInt(left & right)),
+    define("PlainOr", (left, right) => getPlainInt(left | right)),
+    define("PlainXor", (left, right) => getPlainInt(left ^ right)),
+    define("PlainShiftLeft", (left, right) => getPlainInt(left << right)),
+    define("PlainShiftRight", (left, right) => getPlainInt(left >> right)),
+    define("PlainShiftRightZero", (left, right) => getPlainInt(left >>> right)),
+    defineRead("PlainElement", (element) => getInt(element) ?? PLAIN_BAIL),
+    defineRead("PlainEntry", (element) => element),
+  ];
+};
+
 const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
@@ -1031,8 +1102,12 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         if (args[0] === args[1]) return nc.trueVal;
         return valuesEqual(args[0], args[1]) ? nc.trueVal : nc.falseVal;
       }
-      return (isPrimitiveType(leftType) && isCompositeType(rightType)) ||
-        (isCompositeType(leftType) && isPrimitiveType(rightType))
+      if (leftType === "object" && rightType === "object") {
+        return valuesEqual(args[0], args[1]) ? nc.trueVal : nc.falseVal;
+      }
+      return (isPrimitiveType(leftType) &&
+        (rightType === "object" || isCompositeType(rightType))) ||
+        ((leftType === "object" || isCompositeType(leftType)) && isPrimitiveType(rightType))
         ? nc.falseVal
         : nc.bailVal;
     }),
@@ -3176,7 +3251,9 @@ export interface Natives {
 export const natives: Natives = {
   getOverrides: (name, callReplaced, definitionNames, learner) => {
     if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
-    if (name === "ESNative") return createJsTlaNativeOperators(callReplaced);
+    if (name === "ESNative") {
+      return [...createPlainOperators(callReplaced), ...createJsTlaNativeOperators(callReplaced)];
+    }
     if (name === "ESBigNat") return createEsBigNatOperators(callReplaced);
     if (name === "ESNumber") return createEsNumberOperators(callReplaced);
     if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced);

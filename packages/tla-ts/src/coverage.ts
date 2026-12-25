@@ -61,10 +61,12 @@ import {
   shareSubsetBase,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
+  isPowerSet,
   createInfiniteCheckError,
   createInfiniteFilterError,
   everyChargedElement,
   isFiniteSet,
+  hasLazyPart,
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
@@ -225,8 +227,18 @@ export const getCoverageEnvironment = (
   // TLC enumerates until it decides membership, then once more to find the end.
   const isMember = (element: Value, set: Value): boolean => {
     if (typeof set !== "object") return isElementOf(element, set);
-    if (set.kind === "Set" && isCostedSet(coverage, element))
+    if (
+      set.kind === "Set" &&
+      (isCostedSet(coverage, element) || (coverage.hasHashedSet && hasLazyPart(element)))
+    ) {
       return isElementOfSetLikeTlc(element, set);
+    }
+    if (set.kind === "KSubset") {
+      if (isChargedEmpty(coverage, set) || chargeSize(coverage, element) !== set.size) return false;
+      return isTlcEnumerable(element)
+        ? isMember(element, { kind: "Subset", base: set.base, cost: set.cost })
+        : isElementOf(element, set);
+    }
     if (set.kind !== "Subset" && set.kind !== "Union")
       return isElementOfWith(element, set, isMember);
     const isDrawnMember = isChargedMember(coverage, element, set);
@@ -253,6 +265,7 @@ export const getCoverageEnvironment = (
   };
   const coverage: Coverage = {
     current: -1,
+    hasHashedSet: false,
     expressions: [],
     ranges: [],
     firstChild: [],
@@ -1483,6 +1496,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     (set.kind === "SetOperation" ||
       set.kind === "Union" ||
       set.kind === "Subset" ||
+      set.kind === "KSubset" ||
       set.kind === "FilteredSet")
   ) {
     return getSetEnumerator(coverage, set);
@@ -1515,6 +1529,7 @@ const getKnownSize = (set: Value): number | undefined => {
     case "Interval":
       return getCardinality(set);
     case "Subset":
+    case "KSubset":
       return getKnownSize(set.base) === undefined ? undefined : getCardinality(set);
     case "FilteredSet":
       return set.isCached ? getCardinality(set) : undefined;
@@ -1569,6 +1584,7 @@ const hasKnownSize = (set: Value): boolean => {
     case "Interval":
       return true;
     case "Subset":
+    case "KSubset":
       return hasKnownSize(set.base);
     case "FilteredSet":
       return set.isCached === true;
@@ -1736,8 +1752,8 @@ const createEnumerator = (
   isNormalized: boolean,
 ): ChargedEnumerator => {
   const node = getValueNode(coverage, set);
-  if (typeof set === "object" && set.kind === "Subset") {
-    if (set.cost?.isConverted) {
+  if (isPowerSet(set)) {
+    if (set.kind === "Subset" && set.cost?.isConverted) {
       return createListEnumerator(coverage, set.cost.node, size);
     }
     convertSubsetBase(set, coverage);
@@ -1798,7 +1814,7 @@ const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
       ? getSetEnumerator(coverage, set)
       : createProductSetEnumerator(coverage, set, productSize);
   if (!enumerator) return false;
-  const limit = set.kind === "Subset" ? Infinity : getMaximumSetSize();
+  const limit = isPowerSet(set) ? Infinity : getMaximumSetSize();
   let size = 0;
   while (enumerator.next()) {
     if (size === limit) return true;
@@ -1870,9 +1886,13 @@ const convertCharged = (
   isSortedRead: boolean,
   isCached: boolean,
 ) => {
-  if (set.kind === "Subset") {
+  if (isPowerSet(set)) {
+    if (set.kind === "KSubset") chargeSize(coverage, set);
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
-    if (getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
+    if (
+      set.kind === "KSubset" ||
+      getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE
+    ) {
       set.enumerated = toFiniteSet(shareSubsetBase(set, coverage));
     }
     const node = set.cost?.node;
@@ -1935,6 +1955,8 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
       return set.operator === "\\cap";
     case "Subset":
       return chargeIsFinite(coverage, set.base);
+    case "KSubset":
+      return set.size <= 0 || chargeIsFinite(coverage, set.base);
     case "FilteredSet":
       if (!chargeIsFinite(coverage, set.base)) throw createInfiniteFilterError(set);
       return true;
