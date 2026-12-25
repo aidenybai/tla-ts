@@ -469,6 +469,19 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    it("gives a program Node's navigator", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "navigator.mjs"),
+        `if (typeof navigator.language !== "string" || !navigator.userAgent.startsWith("Node.js/")) throw new Error("data");\n`,
+      );
+      expect(runNode(directory, "navigator.mjs").status).toBe(0);
+      expect(runBun(directory, ["navigator.mjs"]).status).toBe(1);
+      const result = runBun(directory, [DIST_CLI, "navigator.mjs"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
     it("rejects another result", () => {
       const directory = writeGlobal("===");
       const result = runBun(directory, [DIST_CLI, "global.mjs"]);
