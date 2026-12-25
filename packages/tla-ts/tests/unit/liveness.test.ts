@@ -231,6 +231,31 @@ describe("liveness matches TLC", () => {
     ]).toEqual([[0, 1, 4], 0]);
   });
 
+  it.each([
+    ["a tableau", "x < 2 /\\ x' = x + 1", "<>(x = 9)", "0 1 0 1 0 2 1 1 2 2 2"],
+    ["no tableau", "x < 2 /\\ x' = x + 1", "[]<><<x' > x>>_x", "0 1 0 1 0 2 1 1 2 2 2"],
+    [
+      "more successors than its SetOfStates holds at first",
+      "x = 0 /\\ x' \\in 1..9",
+      "[]<><<x' > x>>_x",
+      "0 1 2 3 4 5 6 7 8 9 6 1 8 5 2 7 4 3 0 5 3 9 0 4 7 6 1 8 2 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9",
+    ],
+  ])(
+    "evaluates the VIEW each time TLC's LiveCheck fingerprints a state, for a property with %s",
+    async (_title, next, property, expected) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nSpec == Init /\\ [][Next]_x\nView == <<x, PrintT(x)>>\nProp == ${property}\n====`,
+        config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onPrint: (text) => prints.push(text),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect(prints.slice(0, prints.indexOf("checks")).join(" ")).toBe(expected);
+    },
+  );
+
   it("follows a step from a state a VIEW merges to a state the search stores later, as TLC does", async () => {
     const result = await check({
       source: [

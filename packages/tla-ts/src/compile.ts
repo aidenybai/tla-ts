@@ -25,21 +25,25 @@ export interface CompiledSpec {
   answerHost?: (key: Value) => string | undefined;
 }
 
-interface AcceptedSpec {
-  source: string;
-  config: string;
-  program?: CompileOptions;
-  /** Compiles the program for the full engine where the fast one stopped with this message. */
-  recompile?: (stopMessage: string) => CompiledSpec | undefined;
-}
-
-const acceptedCompiledSpecs = new WeakMap<readonly PreparedModule[], AcceptedSpec>();
+const acceptedCompiledSpecs = new WeakMap<
+  readonly PreparedModule[],
+  {
+    readonly source: string;
+    readonly config: string;
+    readonly program?: CompileOptions;
+    /** Compiles the program for the full engine where the fast one stopped with this message. */
+    readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
+  }
+>();
 
 export const markAcceptedCompiledSpec = (
   preparedModules: readonly PreparedModule[],
-  accepted: AcceptedSpec,
+  source: string,
+  config: string,
+  program?: CompileOptions,
+  recompile?: (stopMessage: string) => CompiledSpec | undefined,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, accepted);
+  acceptedCompiledSpecs.set(preparedModules, { source, config, program, recompile });
 };
 
 const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
