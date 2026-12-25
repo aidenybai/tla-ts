@@ -1357,6 +1357,72 @@ registerHooks({
       expect(cli).toEqual(node);
     });
 
+    describe.each([
+      ["ES modules", "esnext", "bundler"],
+      ["CommonJS", "commonjs", "node"],
+    ])("in a package without a type, whose project writes %s", (_name, module, resolution) => {
+      const writeTypeless = (expected: string, names: string) => {
+        const directory = write(
+          `import { Shape } from "./shape";\nimport { getSize, Size } from "./sizes";\nconst size: Size = getSize();\nconst shape: Shape = { name: "square" };\nif (shape.name + size !== "${expected}") {\n    throw new Error(shape.name + size);\n}\n`,
+          "",
+        );
+        writeFileSync(join(directory, "package.json"), "{}\n");
+        writeFileSync(
+          join(directory, "tsconfig.json"),
+          `{ "compilerOptions": { "module": "${module}", "moduleResolution": "${resolution}", "target": "esnext", "outDir": "out", "ignoreDeprecations": "6.0" } }\n`,
+        );
+        writeFileSync(
+          join(directory, "shape.ts"),
+          "export interface Shape {\n    name: string;\n}\n",
+        );
+        writeFileSync(join(directory, "sizes.ts"), `export { ${names} } from "./lib";\n`);
+        writeFileSync(join(directory, "out.cjs"), 'require("./out/main.js");\n');
+        return directory;
+      };
+      const getRuns = (directory: string) => {
+        const project = ts.getParsedCommandLineOfConfigFile(
+          join(directory, "tsconfig.json"),
+          { module: ts.ModuleKind.CommonJS, moduleResolution: ts.ModuleResolutionKind.Node10 },
+          { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+        );
+        if (project === undefined) throw new Error("no project");
+        expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+        return { node: runNode(directory, "out.cjs"), cli: runCli(directory, ["main.ts"]) };
+      };
+
+      it.each(["getSize, Size", "getSize, type Size"])(
+        "agrees with Node running tsc's output of a re-export of %s",
+        (names) => {
+          const directory = writeTypeless("square2", names);
+          expect(runNode(directory, "main.ts").status).toBe(1);
+          const runs = getRuns(directory);
+          expect(getExit(runs.node)).toEqual([0, ""]);
+          expect(runs.cli.status).toBe(0);
+        },
+      );
+
+      it("rejects another result", () => {
+        const runs = getRuns(writeTypeless("square3", "getSize, Size"));
+        expect(runs.node.status).toBe(1);
+        expect(runs.node.stderr).toContain("Error: square2");
+        expect(runs.cli.status).toBe(1);
+        expect(runs.cli.stderr).toContain("Error: square2");
+      });
+    });
+
+    it("prints Node's error where the package is CommonJS", () => {
+      const directory = write(
+        'import { Size } from "./lib.js";\nconst size: Size = 2;\nif (size !== 2) throw new Error("size");\n',
+        "",
+      );
+      writeFileSync(join(directory, "package.json"), '{ "type": "commonjs" }\n');
+      const node = runNode(directory, "main.ts");
+      expect(node.stderr).toContain("Cannot use import statement outside a module");
+      const cli = runCli(directory, ["main.ts"]);
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Cannot use import statement outside a module");
+    });
+
     it("keeps them as tsc does where the project sets verbatimModuleSyntax", () => {
       const directory = write(
         'import { type Shape } from "shapes";\nconst shape: Shape = "square";\nexport { shape };\n',
