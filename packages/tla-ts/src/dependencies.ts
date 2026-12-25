@@ -3267,7 +3267,7 @@ export const createDefinitionFacts = (
           if (environment.substitutions.size > 0) {
             for (const [sk, sv] of environment.substitutions) substKey += `${sk}=${sv},`;
           }
-          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${builtinKeys.join(",")}\0${constantKeys.join(",")}\0${substKey}\0${replacedKeys.join(",")}`;
+          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${builtinKeys.join(",")}\0${constantKeys.toSorted().join(",")}\0${substKey}\0${replacedKeys.join(",")}`;
         })()
       : undefined;
     let activeFactsSnap: FactsPrefixSnapshot | undefined;
