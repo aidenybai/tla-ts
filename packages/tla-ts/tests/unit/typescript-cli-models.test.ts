@@ -1116,7 +1116,7 @@ ${Array.from(
         body: '(): Promise<boolean> => {\n  throw new Error("no");\n}',
         node: "rejects no",
         status: 0,
-        text: "isOk rejects (not a violation): Error: no",
+        text: "isOk rejects (not a violation): no",
       },
       {
         name: "never settles",
