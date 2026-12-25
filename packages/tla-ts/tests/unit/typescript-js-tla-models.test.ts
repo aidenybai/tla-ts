@@ -446,10 +446,10 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("counts them apart where a step's state keeps the match", async () => {
       const source =
-        'let hasLetter = false;\nexport const read = (text: "b" | "a1" | "A2") => {\n  hasLetter = /a/.test(text);\n};\n';
-      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 2, 7]);
+        'const every = /a/g;\nlet hasLetter = false;\nexport const read = (text: "b" | "a1" | "A2") => {\n  hasLetter = text.replace(every, "") !== text;\n};\n';
+      expectCounts(await checkModel(source)).toEqual(["success", 2, 7]);
       expectCounts(
-        await checkModel(source, "spec.ts", "raw", ["[WithoutMatch(s) EXCEPT", "[s EXCEPT"]),
+        await checkModel(source, "spec.ts", "canonical", ["[WithoutMatch(s) EXCEPT", "[s EXCEPT"]),
       ).toEqual(["success", 3, 10]);
     });
   });
