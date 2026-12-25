@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
@@ -359,6 +359,62 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain(message);
       expect(result.stderr).not.toContain("RangeError");
+    });
+  });
+
+  describe("says how to compile a file whose syntax Node can't strip", () => {
+    const getNote = (file: string) =>
+      `Node can't run this syntax. If your project compiles ${file}, add a tsconfig.json that includes it, and tla-ts will compile it too.\n`;
+    const source = "enum Color {\n  Red,\n}\nif (Color.Red !== 0) throw new Error();\n";
+    const TSCONFIG = '{ "compilerOptions": { "module": "nodenext" }, "include": ["*.ts"] }\n';
+    const write = (files: Readonly<Record<string, string>>) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+
+    it.each([
+      ["with no tsconfig.json", {}],
+      ["with a tsconfig.json that leaves it out", { "tsconfig.json": '{ "files": ["b.ts"] }\n' }],
+    ])("keeps Node's error and exit code %s", (_name, config) => {
+      const directory = write({ "a.ts": source, "b.ts": "export {};\n", ...config });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(getNote("this file"));
+    });
+
+    it("compiles the file once a tsconfig.json includes it", () => {
+      const directory = write({ "a.ts": source, "tsconfig.json": TSCONFIG });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("Node can't run this syntax");
+    });
+
+    it("names an imported file", () => {
+      const directory = write({ "a.ts": 'import "./b.ts";\n', "b.ts": `export {};\n${source}` });
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toContain("TypeScript enum is not supported in strip-only mode");
+      expect(result.stderr).toContain(getNote(join(realpathSync(directory), "b.ts")));
+    });
+
+    it.each([
+      [
+        "a project that sets erasableSyntaxOnly",
+        {
+          "a.ts": source,
+          "tsconfig.json": '{ "compilerOptions": { "erasableSyntaxOnly": true } }\n',
+        },
+      ],
+      ["a module keyword, which a project keeps", { "a.ts": "module M { export type T = 1; }\n" }],
+      ["syntax that is invalid", { "a.ts": "class C { m(public a: number) {} }\n" }],
+    ])("leaves the note out for %s", (_name, files) => {
+      const directory = write(files);
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "a.ts")));
+      expect(result.stdout).not.toContain("Node can't run this syntax");
     });
   });
 
