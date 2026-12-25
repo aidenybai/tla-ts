@@ -370,6 +370,13 @@ const isWrapper = (node: ts.Node) =>
 const isExtended = (node: ts.Node) =>
   ts.isExpressionWithTypeArguments(node.parent) && ts.isHeritageClause(node.parent.parent);
 
+export const isNamingExport = (statement: ts.Statement) =>
+  (ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined) ||
+  (ts.isExportAssignment(statement) &&
+    statement.isExportEquals !== true &&
+    ts.isIdentifier(statement.expression)) ||
+  (ts.isFunctionDeclaration(statement) && statement.name !== undefined);
+
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
   const imported = new Set<string>();
   const functions = new Set<string>();
@@ -575,7 +582,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       continue;
     }
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
-    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined) continue;
+    if (isNamingExport(statement)) continue;
     if (ts.isImportDeclaration(statement)) {
       if (statement.importClause?.isTypeOnly === true) continue;
       for (const name of getImportedNames(statement)) imported.add(name);

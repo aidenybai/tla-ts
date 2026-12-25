@@ -14,7 +14,7 @@ import {
 } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
-import { getExitCondition, getLoweredBindings, isMatching, LOWERED_DEFINITIONS } from "./lowered";
+import { getExitCondition, getLoweredBindings, isMatching, isNamingExport, LOWERED_DEFINITIONS } from "./lowered";
 import {
   getInstanceDefinitions,
   getLoweredInstance,
@@ -1144,7 +1144,9 @@ const planModel = (
     (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
   const isPlainModule =
     isModuleFile &&
-    moduleReasons.every((statement) => ts.isImportDeclaration(statement)) &&
+    moduleReasons.every(
+      (statement) => ts.isImportDeclaration(statement) || isNamingExport(statement),
+    ) &&
     !isHostModule;
   const today = frameModel(source, fileName, {
     library: options.library,
