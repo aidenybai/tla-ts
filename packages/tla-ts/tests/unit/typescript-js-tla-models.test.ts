@@ -9854,9 +9854,9 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         "users.every((user) => isEmail(user.email))",
       ],
       [
-        "with the flags i, m, s and u, a lookbehind and a backreference",
-        'let found = 0;\nlet turn = 0;\nexport const scan = (text: "a" | "ab\\n-" | "aa" | "b\\na" | "É" | "😀" | "/" | "") => {\n  turn = (turn + 1) % 2;\n  found = 0;\n  if (/^a|b$/m.test(text)) found += 1;\n  if (/^a.*-$/s.test(text)) found += 2;\n  if (/(a)\\1/.test(text)) found += 4;\n  if (/(?<=b\\n)a/.test(text)) found += 8;\n  if (/^é$/i.test(text)) found += 16;\n  if (/^.$/u.test(text)) found += 32;\n  if (/^[^\\p{Ll}\\s]$/u.test(text)) found += 64;\n  if (/^\\/$|^$/.test(text)) found += 128;\n};\n',
-        "found < 256",
+        "with the flags i, m, s, u and y, a lookbehind and a backreference",
+        'let found = 0;\nlet turn = 0;\nexport const scan = (text: "a" | "ab\\n-" | "aa" | "b\\na" | "É" | "😀" | "ſ" | "/" | "") => {\n  turn = (turn + 1) % 2;\n  found = 0;\n  if (/^a|b$/m.test(text)) found += 1;\n  if (/^a.*-$/s.test(text)) found += 2;\n  if (/(a)\\1/.test(text)) found += 4;\n  if (/(?<=b\\n)a/.test(text)) found += 8;\n  if (/^é$/i.test(text)) found += 16;\n  if (/^.$/u.test(text)) found += 32;\n  if (/^[^\\p{Ll}\\s]$/u.test(text)) found += 64;\n  if (/^\\/$|^$/.test(text)) found += 128;\n  if (/^s$/iu.test(text)) found += 256;\n};\nexport const start = (text: "ab" | "ba") => {\n  turn = (turn + 1) % 2;\n  found = /a/y.test(text) ? 512 : 0;\n};\n',
+        "found < 513",
       ],
       [
         "through a name that hides the module's own",
