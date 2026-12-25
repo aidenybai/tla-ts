@@ -6074,6 +6074,7 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
+  const learnedCode = learned.filter((learnedSource) => learnedSource.kind !== "names");
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
@@ -6203,7 +6204,7 @@ export const compileToJsTla = (
         }
       }
     }
-    const activeFiles = learned.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
+    const activeFiles = learnedCode.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
     if (activeFiles !== loaded && typeof model.steps !== "string") {
       precomputedSteps = undefined;
     }
@@ -6224,11 +6225,21 @@ export const compileToJsTla = (
     const specialized = specialize(
       activeFiles,
       moduleKeys,
-      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
+      getEvalSources(
+        activeFiles,
+        parseEvalSource,
+        parseFunctionSource,
+        parseAgentSource,
+        learnedCode,
+      ),
       internalKeys,
       getTrackedEnv,
       getRuntimeAllGlobals(runtime),
-      { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
+      {
+        hasFrameLocals: !isRunningAgents,
+        isNamed: learnedCode.length < learned.length,
+        getNativePath: system.getNativePath,
+      },
     );
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
@@ -6425,7 +6436,7 @@ export const compileToJsTla = (
       : tasks;
   const run =
     files[0].kind === "module"
-      ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
+      ? "RunProgram(s) == LET h == ProgramSetup(s) IN IF IsAbrupt(h) THEN h ELSE ProgramFinish(Program(h.s))"
       : isModule
         ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
         : hostFile !== 0
@@ -6677,6 +6688,16 @@ export const compileToJsTla = (
       arity: 1,
       text: runProgram,
     },
+    ...(files[0].kind === "module"
+      ? [
+          { name: "ProgramSetup", arity: 1, text: `ProgramSetup(s) == ${hostImport}` },
+          {
+            name: "ProgramFinish",
+            arity: 1,
+            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
+          },
+        ]
+      : []),
     ...(model.domTables !== undefined
       ? buildDomDefinitions(model.domTables)
       : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" }]),
@@ -6688,8 +6709,8 @@ export const compileToJsTla = (
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
-    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learned)),
-    ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
+    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
+    ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
     {
       name: "CallBuiltin",
       arity: 6,

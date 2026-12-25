@@ -22904,6 +22904,114 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "= compares in a tuple",
+      "<<[b : [a : {1}] \\ {}]>>",
+      "y = y",
+      [
+        "line 4, col 18 to line 4, col 45 of module M: 1",
+        "|line 4, col 22 to line 4, col 45 of module M: 1",
+        "||line 4, col 24 to line 4, col 43 of module M: 1:2",
+        "|||line 4, col 29 to line 4, col 42 of module M: 1",
+        "||||line 4, col 29 to line 4, col 37 of module M: 1:5",
+        "|||||line 4, col 30 to line 4, col 36 of module M: 1:10",
+        "||||line 4, col 41 to line 4, col 42 of module M: 1",
+      ],
+    ],
+    [
+      "= compares in a record",
+      "[f |-> [b : [a : {1}] \\ {}]]",
+      "y = y",
+      [
+        "line 4, col 18 to line 4, col 49 of module M: 1",
+        "|line 4, col 22 to line 4, col 49 of module M: 1",
+        "||line 4, col 29 to line 4, col 48 of module M: 1:2",
+        "|||line 4, col 34 to line 4, col 47 of module M: 1",
+        "||||line 4, col 34 to line 4, col 42 of module M: 1:5",
+        "|||||line 4, col 35 to line 4, col 41 of module M: 1:10",
+        "||||line 4, col 46 to line 4, col 47 of module M: 1",
+      ],
+    ],
+    [
+      "= compares in a set",
+      "{[b : [a : {1}] \\ {}]}",
+      "y = y",
+      [
+        "line 4, col 18 to line 4, col 43 of module M: 1",
+        "|line 4, col 22 to line 4, col 43 of module M: 1",
+        "||line 4, col 23 to line 4, col 42 of module M: 1:2",
+        "|||line 4, col 28 to line 4, col 41 of module M: 1",
+        "||||line 4, col 28 to line 4, col 36 of module M: 1:5",
+        "|||||line 4, col 29 to line 4, col 35 of module M: 1:10",
+        "||||line 4, col 40 to line 4, col 41 of module M: 1",
+      ],
+    ],
+    [
+      "# compares in a tuple",
+      "<<[b : [a : {1}] \\ {}]>>",
+      "~(y # y)",
+      [
+        "line 4, col 18 to line 4, col 45 of module M: 1",
+        "|line 4, col 22 to line 4, col 45 of module M: 1",
+        "||line 4, col 24 to line 4, col 43 of module M: 1:2",
+        "|||line 4, col 29 to line 4, col 42 of module M: 1",
+        "||||line 4, col 29 to line 4, col 37 of module M: 1:5",
+        "|||||line 4, col 30 to line 4, col 36 of module M: 1:10",
+        "||||line 4, col 41 to line 4, col 42 of module M: 1",
+      ],
+    ],
+    [
+      "\\in compares in a tuple",
+      "<<[b : [a : {1}] \\ {}]>>",
+      "y \\in {y}",
+      [
+        "line 4, col 18 to line 4, col 45 of module M: 1",
+        "|line 4, col 22 to line 4, col 45 of module M: 1",
+        "||line 4, col 24 to line 4, col 43 of module M: 1:2",
+        "|||line 4, col 29 to line 4, col 42 of module M: 1",
+        "||||line 4, col 29 to line 4, col 37 of module M: 1:5",
+        "|||||line 4, col 30 to line 4, col 36 of module M: 1:10",
+        "||||line 4, col 41 to line 4, col 42 of module M: 1",
+      ],
+    ],
+    [
+      "an error trace prints when it is empty",
+      "[b : [a : {1}] \\ [a : {1}]]",
+      "y # {}",
+      [
+        "line 4, col 18 to line 4, col 48 of module M: 2",
+        "|line 4, col 22 to line 4, col 48 of module M: 2",
+        "||line 4, col 27 to line 4, col 47 of module M: 2",
+        "|||line 4, col 27 to line 4, col 35 of module M: 2:3",
+        "||||line 4, col 28 to line 4, col 34 of module M: 2:6",
+        "|||line 4, col 39 to line 4, col 47 of module M: 2",
+      ],
+    ],
+    [
+      "an error trace prints",
+      "[b : [a : {1}] \\ {}]",
+      "y = {}",
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 2",
+        "|line 4, col 22 to line 4, col 41 of module M: 2:4",
+        "||line 4, col 27 to line 4, col 40 of module M: 2",
+        "|||line 4, col 27 to line 4, col 35 of module M: 2:5",
+        "||||line 4, col 28 to line 4, col 34 of module M: 2:10",
+        "|||line 4, col 39 to line 4, col 40 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the components of a set of records that %s, as TLC's equals and toString do",
+    async (_title, set, guard, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = ${set}\nNext == ${guard} /\\ x' = 1 - x /\\ y' = y\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(0)).toEqual(expected);
+    },
+  );
+
   it("counts the substitution a recursive function of an instance reads in the call-stack replay, which counts nothing else in the body", async () => {
     const lines = await getCoverageLines(
       "---- MODULE D ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in 0..2] == IF n = 0 THEN c ELSE r[n - 1] + (n = 1) * 0\n====\nI(p) == INSTANCE Inner WITH c <- p\nInit == x = I(1)!r[2]\nNext == UNCHANGED x\n====",

@@ -41,6 +41,7 @@ import {
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
 import { joinLimbs, splitLimbs } from "./limbs";
+import { createSuspendingCode, isSuspended, passFrame, suspend } from "./suspending-code";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
   createField,
@@ -81,6 +82,7 @@ import {
   runFragment,
   toNative,
   toResult,
+  toValue,
   runInstantiate,
   runLoop,
   setCrossingKeyObserver,
@@ -431,6 +433,8 @@ const TEXT_ENCODER_GET = createTuple(["Module", "textEncoderGet"]);
 const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder")]]);
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
+const MOST_NATIVE_POWER = 1_000_000n;
+const MOST_NATIVE_BASE_BITS = 1000;
 const DATA_BLOCK_PAGE_SIZE = 256;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
@@ -484,6 +488,9 @@ const isBigIntLess = (left: Value, right: Value) => {
 const bigIntToTla = (value: bigint) =>
   registers.constants.makeTyped(["bigint", rawBigIntToTla(value)]);
 
+const isNativeShift = (amount: bigint) =>
+  amount >= -MOST_NATIVE_POWER && amount <= MOST_NATIVE_POWER;
+
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
     case "+":
@@ -496,6 +503,22 @@ const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | type
       return right === 0n ? NONE : bigIntToTla(left / right);
     case "%":
       return right === 0n ? NONE : bigIntToTla(left % right);
+    case "**":
+      return right < 0n ||
+        right > MOST_NATIVE_POWER ||
+        BigInt.asIntN(MOST_NATIVE_BASE_BITS, left) !== left
+        ? NONE
+        : bigIntToTla(left ** right);
+    case "<<":
+      return isNativeShift(right) ? bigIntToTla(left << right) : NONE;
+    case ">>":
+      return isNativeShift(right) ? bigIntToTla(left >> right) : NONE;
+    case "&":
+      return bigIntToTla(left & right);
+    case "|":
+      return bigIntToTla(left | right);
+    case "^":
+      return bigIntToTla(left ^ right);
     default:
       return NONE;
   }
@@ -6891,6 +6914,123 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().putOwn(result, "done", dataDesc(isDone, true, true, true));
     return heap().getRef(result);
   };
+  const yieldThen = (result: Result): Result =>
+    result === ABRUPT ? ABRUPT : suspend("yield", result);
+  const yieldStarThen = (context: NativeValue, result: Result): Result => {
+    if (result === ABRUPT) return ABRUPT;
+    const iterator = getIterator(result, undefined);
+    return iterator === ABRUPT ? ABRUPT : yieldStarLoop(context, toTla(iterator), undefined);
+  };
+  const yieldStarLoop = (context: NativeValue, iterator: Value, received: NativeValue): Result =>
+    yieldStarInnerThen(
+      context,
+      iterator,
+      callFunction(
+        fromTla(getFieldOf(iterator, FIELDS.next)),
+        fromTla(getFieldOf(iterator, FIELDS.iterator)),
+        [received],
+      ),
+    );
+  const yieldStarInnerThen = (context: NativeValue, iterator: Value, inner: Result): Result => {
+    if (inner === ABRUPT) return ABRUPT;
+    if (!(inner instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
+    const done = get(inner, "done");
+    if (done === ABRUPT) return ABRUPT;
+    return toBoolean(done) ? get(inner, "value") : yieldStarYield(context, iterator, inner);
+  };
+  const yieldStarYield = (context: NativeValue, iterator: Value, inner: NObj): Result => {
+    suspend("yieldDelegate", inner);
+    return passFrame("YieldStarResumeThen", [toTla(context), "sync", iterator]);
+  };
+  const yieldStarResumeThen = (context: NativeValue, iterator: Value, received: Slot) =>
+    yieldStarLoop(context, iterator, toNative(received));
+  const suspendingCode = createSuspendingCode(
+    natives,
+    new Map<string, (...args: Slot[]) => Result>([
+      ["YieldThen", (_context, result) => yieldThen(toResult(result))],
+      ["YieldStarThen", (context, result) => yieldStarThen(toNative(context), toResult(result))],
+      [
+        "YieldStarResumeThen",
+        (context, _kind, iterator, received) =>
+          yieldStarResumeThen(toNative(context), toValue(iterator), received),
+      ],
+    ]),
+  );
+  const generatorStep = (generator: NObj, result: Result): Result => {
+    const completion = heap().completion;
+    const isStopped = result !== ABRUPT || !isSuspended();
+    const slots = updateFunction(heap().getSlots(generator.id), ["state"], 0, () =>
+      isStopped ? "completed" : "suspendedYield",
+    );
+    heap().setSlots(
+      generator.id,
+      updateFunction(slots, ["frames"], 0, () =>
+        createTuple(isStopped ? [] : heap().suspendedFrames),
+      ),
+    );
+    if (!isStopped) {
+      heap().envsHeld = heap().environmentSize;
+      return completion.target === "yieldDelegate"
+        ? completion.value
+        : createIterResult(completion.value, false);
+    }
+    if (result !== ABRUPT) return createIterResult(undefined, true);
+    return completion.type === "return"
+      ? createIterResult(completion.value, true)
+      : abrupt(completion);
+  };
+  const getGeneratorRun = (generator: NObj, slots: Value) => {
+    if (getFieldOf(slots, FIELDS.state) === "suspendedStart") {
+      const body = getFieldOf(slots, FIELDS.body);
+      const context = toCtx(fromTla(getFieldOf(slots, FIELDS.ctx)));
+      const fragment = suspendingCode.getBody(body);
+      if (fragment === null) return undefined;
+      return () =>
+        toResult(
+          fragment.run(
+            HELPERS,
+            fragment.refs,
+            STATE,
+            new NCtx(context.lex, context.var, context.priv, context.func, generator),
+            fromTla(body),
+          ),
+        );
+    }
+    const frames = getList(getFieldOf(slots, FIELDS.frames));
+    const steps = suspendingCode.getFrameSteps(frames);
+    return steps === undefined
+      ? undefined
+      : (value: NativeValue) => resumeFrames(frames, steps, value);
+  };
+  const resumeFrames = (
+    frames: Value[],
+    steps: ((result: Result) => Result)[],
+    value: NativeValue,
+  ) => {
+    let result: Result = value;
+    for (let index = 0; index < steps.length; index++) {
+      result = steps[index](result);
+      if (result === ABRUPT && isSuspended()) {
+        heap().suspendedFrames.push(...frames.slice(index + 1));
+        return ABRUPT;
+      }
+    }
+    return result;
+  };
+  const generatorResume = (generator: NativeValue, value: NativeValue): Result | typeof NONE => {
+    if (!(generator instanceof NObj) || heap().getClass(generator.id) !== "generator") return NONE;
+    const slots = heap().getSlots(generator.id);
+    const state = getFieldOf(slots, FIELDS.state);
+    if (state === "executing") return NONE;
+    if (state === "completed") return createIterResult(undefined, true);
+    const run = getGeneratorRun(generator, slots);
+    if (run === undefined) return NONE;
+    heap().setSlots(
+      generator.id,
+      updateFunction(slots, ["state"], 0, () => "executing"),
+    );
+    return generatorStep(generator, run(value));
+  };
   const forInIteratorNext = (target: NativeValue): Result | typeof NONE => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "forInIterator") return NONE;
     const slots = heap().getSlots(target.id);
@@ -9474,6 +9614,8 @@ export const createNativePorts = (program: Program): NativePorts => {
         return NONE;
       case "ArrayIterator":
         return method === "next" ? arrayIteratorNext(thisValue) : NONE;
+      case "Generator":
+        return method === "next" ? generatorResume(thisValue, first) : NONE;
       case "MapIterator":
         return method === "next" ? collectionIteratorNext(thisValue, true) : NONE;
       case "SetIterator":

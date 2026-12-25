@@ -4328,6 +4328,19 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ['[{} -> {1, "a"}]', 'string "a" with non-string:\n1'],
+    ['[{1, "a"} -> {}]', 'string "a" with non-string:\n1'],
+    ['{1, "a"} \\X {}', 'string "a" with non-string:\n1'],
+    ['[f : {1, "a"}, g : {}]', 'string "a" with non-string:\n1'],
+    ['SUBSET {{2, "b"}, {1, "a"}}', 'string "b" with non-string:\n2'],
+  ])("sorts every set in %s before TLCFP fingerprints it, like TLC", async (set, comparison) => {
+    const result = await checkModule(`T == INSTANCE TLCExt\nASSUME T!TLCFP(${set}) = 0`);
+    expect(result.violation?.message).toBe(
+      `Attempted to apply the operator overridden by the Java method\npublic static synchronized tlc2.value.impl.IntValue tlc2.module.TLCExt.tlcFingerprint(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare ${comparison}`,
+    );
+  });
+
+  it.each([
     ["1.7.4" as const, "Append(v, s)"],
     [undefined, "Append(s, v)"],
   ])("words a failed Append like TLC %s", async (version, form) => {
@@ -5460,6 +5473,31 @@ describe("evaluation errors match TLC", () => {
       expect((await checkModule(`ASSUME ${expression}`)).violation?.message).toBe(message);
     },
   );
+
+  it.each([
+    "Cardinality({[f |-> S], [f |-> {7}]}) = 2",
+    "Cardinality({[f |-> [g |-> S]], [f |-> [g |-> {7}]]}) = 2",
+    "Cardinality({(S :> 1), ({7} :> 1)}) = 2",
+    "Cardinality({<<S, 1>>, <<{0, 2}, 1>>, <<{0, 2}, 1>>}) = 1",
+    "Cardinality(SUBSET {[f |-> S], [f |-> {7}]}) = 4",
+    "{[f |-> 1, g |-> S], [f |-> 1, g |-> {7}]} # {}",
+    "(CHOOSE member \\in {S, {7}} : TRUE) # {}",
+    "(CHOOSE member \\in {[f |-> S], [f |-> {7}]} : TRUE).f # {}",
+  ])("sorts the sets that TLC's ValueVec#sort compares in %s", async (expression) => {
+    const result = await checkModule(`ASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S`);
+    expect(result.violation?.message).toBe('Attempted to compare string "b" with non-string:\n2');
+  });
+
+  it("normalizes a record set that TLC's ValueVec#sort compares with another", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nCONSTANTS m1, m2\nASSUME Cardinality({<<0, [a : {(m2 :> 1 @@ m1 :> 0)}, b : {1, 0}]>>, <<0, [a : {"p", "q"}, b : {1}]>>}) = 2\n====',
+      config: "CONSTANTS m1 = m1 m2 = m2",
+    });
+    expect(result.violation?.message).toBe(
+      'Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare string "p" with non-string:\n(m1 :> 0 @@ m2 :> 1)',
+    );
+  });
 
   it.each([
     ["TLCEval([a |-> [n \\in {1, 2} |-> PrintT(n)]]).a[1]", ["1", "2"], undefined],

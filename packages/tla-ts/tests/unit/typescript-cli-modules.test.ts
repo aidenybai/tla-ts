@@ -1321,6 +1321,219 @@ registerHooks({
     });
   });
 
+  describe("runs import = and export = as tsc compiles them", () => {
+    const TSCONFIG =
+      '{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "jsx": "react-jsx", "rewriteRelativeImportExtensions": true, "outDir": "out" } }\n';
+    const write = (files: Readonly<Record<string, string>>) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+    const getSource = (name: string, base: string): Record<string, string> => {
+      const check = `if (path.basename("/app/two") !== "${base}") {\n    throw new Error("another base");\n}\n`;
+      if (name === "an import =")
+        return { "main.ts": `import path = require("node:path");\n${check}` };
+      if (name === "an import = beside an ES import") {
+        return {
+          "main.ts": `import posix from "node:path";\nimport path = require("node:path");\n${check}console.log(posix.sep);\n`,
+        };
+      }
+      return {
+        "lib.ts": `const base: string = "${base}";\nexport = { base };\n`,
+        "main.ts": `import lib = require("${name === "an export =" ? "./lib.ts" : "./lib"}");\nif (lib.base !== "two") {\n    throw new Error("another base");\n}\n`,
+      };
+    };
+
+    describe.each([
+      ["in a CommonJS package", '{ "type": "commonjs" }\n'],
+      ["where package.json names no type", "{}\n"],
+    ])("%s", (_place, manifest) => {
+      const getRun = (name: string, base: string) =>
+        runTscOutput(
+          write({
+            ...getSource(name, base),
+            "package.json": manifest,
+            "tsconfig.json": TSCONFIG,
+          }),
+        );
+      const names = [
+        "an import =",
+        "an import = beside an ES import",
+        "an export =",
+        "an export = loaded by a name without an extension",
+      ];
+
+      it.each(names)("agrees with Node on %s", (name) => {
+        const [node, cli] = getRun(name, "two");
+        expect(node[0]).toBe(0);
+        expect(cli).toEqual(node);
+      });
+
+      it.each(names)("rejects another result of %s", (name) => {
+        const [node, cli] = getRun(name, "three");
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: another base");
+        expect(cli[0]).toBe(1);
+        expect(cli[1]).toContain("Error: another base");
+      });
+    });
+
+    it.each([
+      ["import =", 'import path = require("node:path");\npath.sep;\n', "import equals declaration"],
+      ["export =", "const two: number = 2;\nexport = two;\n", "export assignment"],
+    ])("stops as Node does at an %s in an ES module", (_name, source, syntax) => {
+      const directory = write({
+        "main.ts": source,
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json": TSCONFIG,
+      });
+      const message = `TypeScript ${syntax} is not supported in strip-only mode`;
+      expect(runNode(directory, "main.ts").stderr).toContain(message);
+      const run = runCli(directory, ["main.ts"]);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain(message);
+    });
+
+    it("stops by name at an import = in a .tsx file of an ES module", () => {
+      const directory = write({
+        "main.tsx": 'import path = require("node:path");\npath.sep;\n',
+        "package.json": '{ "type": "module" }\n',
+      });
+      const run = runCli(directory, ["main.tsx"]);
+      expect(run.status).toBe(255);
+      expect(run.stderr).toContain(
+        "tla-ts can't run main.tsx, an ES module with an import = or export =",
+      );
+    });
+
+    it.each([
+      ["two", 0],
+      ["three", 1],
+    ])("runs an import = in a .tsx file with no tsconfig, where the base is %s", (base, status) => {
+      const source = getSource("an import =", base)["main.ts"];
+      const directory = write({ "main.tsx": source });
+      const output = ts.transpileModule(source, {
+        fileName: "main.tsx",
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
+      });
+      writeFileSync(join(directory, "out.cjs"), output.outputText);
+      expect(runNode(directory, "out.cjs").status).toBe(status);
+      const run = runCli(directory, ["main.tsx"]);
+      expect(run.status).toBe(status);
+      expect(`${run.stdout}${run.stderr}`).not.toContain("is not defined");
+      expect(run.stderr.includes("Error: another base")).toBe(status === 1);
+    });
+
+    it.each([
+      ["two", 0],
+      ["three", 1],
+    ])(
+      "agrees with Node in a file that the project only imports, where the base is %s",
+      (base, status) => {
+        const [node, cli] = runTscOutput(
+          write({
+            ...getSource("an import =", base),
+            "index.ts": 'import "./main.ts";\n',
+            "package.json": '{ "type": "commonjs" }\n',
+            "tsconfig.json": TSCONFIG.replace("{", '{ "files": ["index.ts"],'),
+          }),
+        );
+        expect(node[0]).toBe(status);
+        expect(cli[0]).toBe(status);
+        expect(String(cli[1]).includes("Error: another base")).toBe(status === 1);
+      },
+    );
+
+    it.each([
+      [2, 0],
+      [1, 10],
+    ])("calls an exported function beside an import = with its typed values", (limit, status) => {
+      const directory = write({
+        "main.ts": `import path = require("node:path");\nexport const check = (value: 0 | 1) => {\n  if (path.basename("/app/two") === "two" && value >= ${limit}) throw new Error("above");\n  return value;\n};\n`,
+        "package.json": '{ "type": "commonjs" }\n',
+        "tsconfig.json": TSCONFIG,
+      });
+      const run = runCli(directory, ["-strictThrows", "main.ts"]);
+      expect(run.status).toBe(status);
+      expect(run.stdout.includes('[function |-> "check", arguments |-> <<1>>')).toBe(status === 10);
+    });
+  });
+
+  describe("loads the TypeScript file that a require names in tsc's output", () => {
+    const write = (specifier: string, file: string, base: string, project: string | undefined) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(join(directory, dirname(file)), { recursive: true });
+      const files = {
+        "package.json": '{ "type": "commonjs" }\n',
+        "main.ts": `declare const require: (id: string) => { base: string };\nconst lib = require("${specifier}");\nif (lib.base !== "two") {\n    throw new Error("another base");\n}\n`,
+        [file]: `declare const module: { exports: unknown };\nconst base: string = "${base}";\nmodule.exports = { base };\n`,
+        ...(project === undefined
+          ? {}
+          : {
+              "tsconfig.json": `{ "compilerOptions": { "target": "esnext", "strict": true, "types": [], "outDir": "out", ${project} }\n`,
+            }),
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+    const NODENEXT = '"module": "nodenext" }';
+    const cases = [
+      ["a name without an extension", "./lib", "lib.ts", NODENEXT],
+      ["a .js name", "./lib.js", "lib.ts", NODENEXT],
+      ["a .cjs name", "./lib.cjs", "lib.cts", NODENEXT],
+      ["a directory", "./lib", "lib/index.ts", NODENEXT],
+      [
+        "a bundler project",
+        "./lib",
+        "lib.ts",
+        '"module": "commonjs", "moduleResolution": "bundler" }',
+      ],
+    ];
+
+    it.each(cases)("agrees with Node on %s", (_name, specifier, file, project) => {
+      const [node, cli] = runTscOutput(write(specifier, file, "two", project));
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it.each(cases)("rejects another result of %s", (_name, specifier, file, project) => {
+      const [node, cli] = runTscOutput(write(specifier, file, "three", project));
+      expect(node[0]).toBe(1);
+      expect(cli[0]).toBe(1);
+      expect(cli[1]).toContain("Error: another base");
+    });
+
+    it("stops as Node does where the project leaves the file out", () => {
+      const directory = write("./lib", "lib.ts", "two", `${NODENEXT}, "files": ["main.ts"]`);
+      const [node, cli] = runTscOutput(directory);
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: Cannot find module './lib'");
+      expect(cli[0]).toBe(1);
+      expect(cli[1]).toContain("Error: Cannot find module './lib'");
+    });
+
+    it.each(["./lib", "./lib.d"])(
+      "stops as Node does where %s has only declarations",
+      (specifier) => {
+        const directory = write(specifier, "lib.d.ts", "two", NODENEXT);
+        writeFileSync(join(directory, "lib.d.ts"), "export const base: string;\n");
+        const [node, cli] = runTscOutput(directory);
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain(`Error: Cannot find module '${specifier}'`);
+        expect(cli[0]).toBe(1);
+        expect(cli[1]).toContain(`Error: Cannot find module '${specifier}'`);
+      },
+    );
+
+    it("stops as Node does with no tsconfig.json", () => {
+      const directory = write("./lib", "lib.ts", "two", undefined);
+      const run = runCli(directory, ["main.ts"]);
+      expect(getExit(run)).toEqual(getExit(runNode(directory, "main.ts")));
+      expect(run.stderr).toContain("Error: Cannot find module './lib'");
+    });
+  });
+
   describe("compiles a file that its tsconfig.json reaches only through an import", () => {
     const write = (config: string, isImported: boolean, expected: string, source?: string) => {
       const directory = join(copyFixtures("passing"), "app");
@@ -1777,6 +1990,66 @@ registerHooks({
       expect(result.status).toBe(12);
     },
   );
+
+  describe("calls in every state an export that reaches state only through a file it imports", () => {
+    const checkStep = (step: string) => {
+      const directory = writeBundlerProject({
+        "queue.ts": `export const inbox: number[] = [];
+export const outbox: number[] = [];
+export const move = () => {
+  if (inbox.length > 0) outbox.push(inbox.shift()!);
+  return outbox.length;
+};
+export const moveLater = async () => {
+  await null;
+  move();
+};
+export const readFirst = () => {
+  if (inbox.length > 0) (undefined as unknown as number[]).push(1);
+  return 0;
+};
+`,
+        "middle.ts": 'import { move } from "./queue";\nexport const moveOne = () => move();\n',
+        "main.ts": `import * as queue from "./queue";
+import { inbox, move, moveLater, outbox, readFirst } from "./queue";
+import { moveOne } from "./middle";
+let isStarted = false;
+let isDone = false;
+export const start = () => {
+  if (isStarted) return;
+  isStarted = true;
+  inbox.push(1);
+};
+export const step = ${step};
+export const finish = () => {
+  if (outbox.length > 0) isDone = true;
+};
+export const neverFinishes = () => !isDone;
+`,
+      });
+      return runCli(directory, ["main.ts"]);
+    };
+
+    it.each([
+      ["a function that returns a value", "() => move()"],
+      ["a member of a namespace", "() => queue.move()"],
+      ["a function of a second file", "() => moveOne()"],
+      ["an async function", "async () => { await moveLater(); }"],
+    ])("finds the step that calls %s", (_name, step) => {
+      const result = checkStep(step);
+      expect(result.stdout).toContain("Error: Invariant neverFinishes is violated.");
+      expect(
+        [...result.stdout.matchAll(/^State \d+: <(\w+) line /gm)].map((state) => state[1]),
+      ).toEqual(["start", "step", "finish"]);
+      expect(result.status).toBe(12);
+    });
+
+    it("finds a call that throws a TypeError in a later state", () => {
+      expect(checkStep("() => readFirst()").stdout).toContain(
+        "TypeError: Cannot read properties of undefined (reading 'push')",
+      );
+    });
+  });
 
   it("checks TypeScript and TLA+ files together", () => {
     const directory = copyFixtures("failing");
@@ -2905,6 +3178,25 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     expect(getExit(runCli(directory, [file]))).toEqual(getExit(node));
   });
 
+  it.each([
+    ["a string property", "error.id = Math.random().toString(36);"],
+    ["a number property", "error.id = Math.random();"],
+    ["a stack", 'error.stack = "Error: " + Math.random().toString(36);'],
+    ["a name beside a stack", 'error.stack = "Error: a"; error.name = Math.random().toString(36);'],
+  ])("stops where an uncaught error holds %s made from Math.random", (_name, setup) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "drawn.ts"),
+      `const error: any = new Error("a");\n${setup}\nthrow error;\n`,
+    );
+    expect(runNode(directory, "drawn.ts").status).toBe(1);
+    const result = runCli(directory, ["drawn.ts"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts can't print what Node prints for this uncaught exception",
+    );
+  });
+
   it("prints the ReferenceError of a CommonJS global in an ES module with top-level await as Node does", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "main.mjs"), "await 0;\nrequire;\nexport {};\n");
@@ -2924,6 +3216,47 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     expect(result.stdout).toContain(
       "tla-ts can't print what Node prints for this uncaught exception",
     );
+  });
+});
+
+describe("takes each way of a load whose modules compare the clock 18 times in all", () => {
+  const LOADS = 18;
+  const writeLoads = (check: string) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "note.ts"),
+      "let calls = 0;\nlet last = 0;\nexport const note = () => {\n  const now = Date.now();\n  calls = now - last < 16 ? calls + 1 : 0;\n  last = now;\n};\nexport const getCalls = () => calls;\n",
+    );
+    const files = Array.from({ length: LOADS }, (_value, index) => `load-${index}.ts`);
+    for (const file of files) {
+      writeFileSync(join(directory, file), 'import { note } from "./note.ts";\nnote();\n');
+    }
+    writeFileSync(
+      join(directory, "main.ts"),
+      `${files.map((file) => `import "./${file}";\n`).join("")}import { getCalls } from "./note.ts";\nlet seen = 0;\nexport const read = () => {\n  seen = getCalls();\n};\nexport const isExpected = () => ${check};\n`,
+    );
+    return directory;
+  };
+
+  it("finds no other count of quick calls", () => {
+    const result = runCli(writeLoads(`seen <= ${LOADS}`), ["main.ts"]);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.stdout).toContain(" 54 distinct states found, 0 states left on queue.");
+  });
+
+  it.each([1, 9, LOADS])("reaches %i quick calls, as Node does on such a clock", (count) => {
+    const directory = writeLoads(`seen !== ${count}`);
+    const result = runCli(directory, ["main.ts"]);
+    expect(result.stdout).toContain("Error: Invariant isExpected is violated.");
+    const clock = `let reads = 0; let now = 0; Date.now = () => (now += reads++ < ${LOADS - count} ? 100 : 1);`;
+    const node = runNodeWith(directory, [
+      "--import",
+      `data:text/javascript,${encodeURIComponent(clock)}`,
+      "--input-type=module",
+      "--eval",
+      'import { isExpected, read } from "./main.ts"; read(); console.log(isExpected());',
+    ]);
+    expect(node.stdout).toBe("false\n");
   });
 });
 

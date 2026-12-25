@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -1111,5 +1112,40 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
   ])("rejects %s", (_name, source, message) => {
     expect(() => compileSource(source)).toThrow(TlaTypeScriptError);
     expect(() => compileSource(source)).toThrow(message);
+  });
+});
+
+describe("reads a type that a file declares under the name of a built-in one", () => {
+  const callInNode = (source: string, call: string) =>
+    spawnSync(
+      process.execPath,
+      ["--input-type=module-typescript", "-e", `${source}${call};\nconsole.log(isZero());\n`],
+      { encoding: "utf8" },
+    ).stdout;
+  const getSource = (declared: string, used: string, condition: string) =>
+    `interface ${declared}\nlet count = 0;\nexport const take = (box: ${used}) => {\n  if (${condition}) count = 1;\n};\nexport const isZero = () => count === 0;\n`;
+
+  it.each(["Set", "ReadonlySet", "Map", "ReadonlyMap"])(
+    "gives a parameter of an interface %s its own fields",
+    (name) => {
+      const source = getSource(`${name}<Item> { size: Item }`, `${name}<number>`, "box.size < 0");
+      expect(callInNode(source, "take({ size: -1 })")).toBe("false\n");
+      const spec = compileSource(source).source;
+      expect(spec).toContain("[size: Int]");
+      expect(spec).not.toContain("SUBSET");
+      expect(spec).not.toContain("Cardinality");
+    },
+  );
+
+  it("doesn't read a method of an interface Set as a Set's", () => {
+    const source = getSource("Set<Item> { has(item: Item): boolean }", "Set<1>", "box.has(2 as 1)");
+    expect(callInNode(source, "take({ has: () => true })")).toBe("false\n");
+    expect(() => compileSource(source)).toThrow("tla-ts can't prove a value of type a function");
+  });
+
+  it("still reads JavaScript's Set as a set", () => {
+    const source = getSource("Box { size: number }", "Set<1>", "box.size < 0");
+    expect(callInNode(source, "take(new Set([1]))")).toBe("true\n");
+    expect(compileSource(source).source).toContain("SUBSET {1}");
   });
 });

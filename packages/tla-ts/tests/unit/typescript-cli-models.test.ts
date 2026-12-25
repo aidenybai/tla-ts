@@ -1119,52 +1119,104 @@ ${Array.from(
     });
   });
 
-  describe("stops where an async export that reads no state resolves to false", () => {
+  describe("stops where an export that may return a boolean is false and reads no state", () => {
     const STATE = "let count = 0;\nexport const add = () => {\n  if (count < 2) count += 1;\n};\n";
     const STOP =
       "tla-ts can't tell whether isOk is an invariant: it resolves to false, and only a function that returns a boolean is one";
+    const RETURNED_STOP =
+      "tla-ts can't tell whether isOk is an invariant: it returns false, and its return type may be a boolean but needn't be";
+    const PASS = "Model checking completed. No error has been found.";
     const CASES = [
       {
         name: "resolves to false",
-        body: "(): Promise<boolean> => {\n  await null;\n  return false;\n}",
+        body: "async (): Promise<boolean> => {\n  await null;\n  return false;\n}",
         node: "false",
         status: 75,
         text: STOP,
       },
       {
         name: "resolves to false at once",
-        body: "() => false",
+        body: "async () => false",
         node: "false",
         status: 75,
         text: STOP,
       },
       {
         name: "resolves to true",
-        body: "() => true",
+        body: "async () => true",
         node: "true",
         status: 0,
-        text: "Model checking completed. No error has been found.",
+        text: PASS,
       },
       {
         name: "resolves to 0",
-        body: "() => 0",
+        body: "async () => 0",
         node: "0",
         status: 0,
-        text: "Model checking completed. No error has been found.",
+        text: PASS,
       },
       {
         name: "rejects",
-        body: '(): Promise<boolean> => {\n  throw new Error("no");\n}',
+        body: 'async (): Promise<boolean> => {\n  throw new Error("no");\n}',
         node: "rejects no",
         status: 0,
         text: "isOk rejects (not a violation): no",
       },
       {
         name: "never settles",
-        body: "() => new Promise<boolean>(() => {})",
+        body: "async () => new Promise<boolean>(() => {})",
         node: "pending",
         status: 0,
-        text: "Model checking completed. No error has been found.",
+        text: PASS,
+      },
+      {
+        name: "returns false as boolean | undefined",
+        body: "(): boolean | undefined => false",
+        node: "false",
+        status: 75,
+        text: RETURNED_STOP,
+      },
+      {
+        name: "returns false as any",
+        body: "(): any => false",
+        node: "false",
+        status: 75,
+        text: RETURNED_STOP,
+      },
+      {
+        name: "returns false as unknown",
+        body: "(): unknown => false",
+        node: "false",
+        status: 75,
+        text: RETURNED_STOP,
+      },
+      {
+        name: "returns true as boolean | undefined",
+        body: "(): boolean | undefined => true",
+        node: "true",
+        status: 0,
+        text: PASS,
+      },
+      {
+        name: "returns undefined as boolean | undefined",
+        body: "(): boolean | undefined => undefined",
+        node: "undefined",
+        status: 0,
+        text: PASS,
+      },
+      {
+        name: "returns 0 as number | false",
+        body: "(): number | false => 0",
+        node: "0",
+        status: 0,
+        text: PASS,
+      },
+      {
+        name: "returns an object as unknown",
+        body: "(): unknown => ({ size: 0 })",
+        node: "{ size: 0 }",
+        status: 0,
+        text: PASS,
       },
     ];
     const runMode = (directory: string, mode: string) =>
@@ -1180,10 +1232,7 @@ ${Array.from(
     ])("in a module with %s", (_kind, state) => {
       it.each(CASES)("checks one that $name", (entry) => {
         const directory = copyFixtures("passing");
-        writeFileSync(
-          join(directory, "model.ts"),
-          `${state}export const isOk = async ${entry.body};\n`,
-        );
+        writeFileSync(join(directory, "model.ts"), `${state}export const isOk = ${entry.body};\n`);
         const node = spawnSync(
           process.execPath,
           [
@@ -1202,39 +1251,130 @@ ${Array.from(
       });
     });
 
-    it.each(["differential", "off"])(
-      "stops in a later call that resolves to false with the engine %s",
-      (mode) => {
+    describe.each([
+      ["resolves to", "async ()", STOP],
+      ["returns", "(): unknown", RETURNED_STOP],
+    ])("where the export %s false", (_verb, signature, stop) => {
+      it.each(["differential", "off"])("stops in a later call with the engine %s", (mode) => {
         const directory = copyFixtures("passing");
         writeFileSync(
           join(directory, "model.ts"),
-          "const make = () => {\n  let count = 0;\n  return { next: () => (count = Math.min(count + 1, 2)) };\n};\nconst counter = make();\nexport const isFirst = async () => counter.next() < 2;\n",
+          `const make = () => {\n  let count = 0;\n  return { next: () => (count = Math.min(count + 1, 2)) };\n};\nconst counter = make();\nexport const isOk = ${signature} => counter.next() < 2;\n`,
         );
         const result = runMode(directory, mode);
-        expect(result.stdout).toContain(
-          "tla-ts can't tell whether isFirst is an invariant: it resolves to false",
-        );
+        expect(result.stdout).toContain(stop);
         expect(result.status).toBe(75);
-      },
-    );
+      });
 
-    it.each([
-      ["before", (read: string, isOk: string) => read + isOk],
-      ["after", (read: string, isOk: string) => isOk + read],
-    ])("reports the violation of an export %s it", (_place, getSource) => {
+      it.each(["differential", "off"])(
+        "stops after a callback in another export writes what it reads with the engine %s",
+        (mode) => {
+          const directory = copyFixtures("passing");
+          writeFileSync(
+            join(directory, "model.ts"),
+            `const box = { count: 0 };\nexport const bump = () =>\n  [box].forEach((item) => {\n    item.count = Math.min(item.count + 1, 2);\n  });\nexport const isOk = ${signature} => box.count < 2;\n`,
+          );
+          const node = spawnSync(
+            process.execPath,
+            [
+              "--input-type=module",
+              "-e",
+              'const model = await import("./model.ts"); const first = await model.isOk(); model.bump(); model.bump(); console.log(first, await model.isOk());',
+            ],
+            { cwd: directory, encoding: "utf8" },
+          );
+          expect(node.stdout).toBe("true false\n");
+          const result = runMode(directory, mode);
+          expect(result.stdout).toContain(stop);
+          expect(result.status).toBe(75);
+        },
+      );
+
+      it.each([
+        ["before", (read: string, isOk: string) => read + isOk],
+        ["after", (read: string, isOk: string) => isOk + read],
+      ])("reports the violation of an export %s it", (_place, getSource) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "model.ts"),
+          getSource(
+            "export const read = () => (undefined as any).size;\n",
+            `export const isOk = ${signature} => false;\n`,
+          ),
+        );
+        const result = runCli(directory, ["model.ts"]);
+        expect(result.status).toBe(10);
+        expect(result.stdout).toContain(stop);
+        expect(result.stdout).toContain("read throws: TypeError");
+        expect(result.stdout).toContain('the second argument was:\n"TypeError: ');
+      });
+    });
+  });
+
+  describe("calls an export with a type that a file declares under the name of a built-in one", () => {
+    const TYPES = [
+      ["Set<Item>", "Set<1 | 2>"],
+      ["ReadonlySet<Item>", "ReadonlySet<1 | 2>"],
+      ["Map<Item>", "Map<1 | 2>"],
+      ["Map<Key, Item>", 'Map<"a", 1 | 2>'],
+      ["ReadonlyMap<Key, Item>", 'ReadonlyMap<"a", 1 | 2>'],
+      ["Iterable<Item>", "Iterable<1 | 2>"],
+    ];
+    const getModel = (declared: string, used: string, size: string) =>
+      `interface ${declared} {\n  item: Item;\n}\nexport const read = (box: ${used}) => {\n  if (![1, 2].includes(box.item)) throw new TypeError("not an item");\n  return box.item === 2 ? ${size} : 0;\n};\n`;
+    const callInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'const model = await import("./model.ts"); console.log(model.read({ item: 1 }), model.read({ item: 2 }));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it.each(TYPES)("agrees with Node on an interface %s", (declared, used) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), getModel(declared, used, "box.item"));
+      expect(callInNode(directory).stdout).toBe("0 2\n");
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.status).toBe(0);
+    });
+
+    it("still calls an export with JavaScript's Set where the file adds a field to it", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "model.ts"),
-        getSource(
-          "export const read = () => (undefined as any).size;\n",
-          "export const isOk = async () => false;\n",
-        ),
+        "declare global {\n  interface Set<T> {\n    label?: T;\n  }\n}\nexport const read = (items: Set<1 | 2>) => (items.size === 2 ? (undefined as any).size : 0);\n",
       );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'const model = await import("./model.ts"); model.read(new Set([1, 2]));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const text = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(node.stderr).toContain(text);
       const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(`read throws: ${text}`);
       expect(result.status).toBe(10);
-      expect(result.stdout).toContain(STOP);
-      expect(result.stdout).toContain("read throws: TypeError");
-      expect(result.stdout).toContain('the second argument was:\n"TypeError: ');
+    });
+
+    it.each(TYPES)("reports what throws in Node for an interface %s", (declared, used) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        getModel(declared, used, "(undefined as any).size"),
+      );
+      const text = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(callInNode(directory).stderr).toContain(text);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(`read throws: ${text}`);
+      expect(result.status).toBe(10);
     });
   });
 
