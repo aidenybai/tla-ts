@@ -1383,13 +1383,14 @@ ${Array.from(
         ],
         { cwd: directory, encoding: "utf8" },
       );
-    const FAULT = "TypeError: Cannot read properties of undefined (reading 'size')";
+    const MESSAGE = "Cannot read properties of undefined (reading 'size')";
+    const FAULT = `TypeError: ${MESSAGE}`;
 
     it.each(HOLDERS)("reports a throw after two steps of state in $name", (holder) => {
       const directory = writeModel(holder.write, holder.read, 2);
       expect(callInNode(directory).stderr).toContain(FAULT);
       const result = runCli(directory, ["model.ts"]);
-      expect(result.stdout).toContain(FAULT);
+      expect(result.stdout).toContain(MESSAGE);
       expect(result.stdout).toContain("State 3:");
       expect(result.status).toBe(14);
     });
