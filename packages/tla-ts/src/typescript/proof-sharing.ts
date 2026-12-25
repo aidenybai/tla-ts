@@ -149,7 +149,7 @@ export const findSharedValue = (options: SharingOptions): ts.Expression | undefi
       ) {
         return true;
       }
-      if (isSetType(inner)) return false;
+      if (isSetType(checker, inner)) return false;
       const element = inner.getNumberIndexType();
       if (element !== undefined) return visit(element);
       const value = inner.getStringIndexType();
@@ -275,7 +275,7 @@ export const findSharedValue = (options: SharingOptions): ts.Expression | undefi
   const getElementsHeld = (node: ts.Expression): Held => {
     const type = checker.getTypeAtLocation(node);
     const element = type.getNumberIndexType();
-    if (isSetType(type) || (element !== undefined && !mayHoldMutated(element))) return [];
+    if (isSetType(checker, type) || (element !== undefined && !mayHoldMutated(element))) return [];
     const path = getPath(node);
     return path === undefined ? getHeld(node) : [`${path}${ELEMENT}`];
   };
