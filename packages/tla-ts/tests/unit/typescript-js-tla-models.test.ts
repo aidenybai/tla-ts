@@ -5779,7 +5779,7 @@ export const small = () => count < 2;
         try {
           complete(id);
         } catch (error) {
-          reason = error instanceof RangeError ? (error as Error).message : "other";
+          reason = JSON.stringify((error as Error).message);
         }
       };
       export const isSmall = () => done.every((id) => id < 3);
@@ -5809,7 +5809,7 @@ export const small = () => count < 2;
     it("stops at an error that a variable keeps", async () => {
       const kept = source
         .replace('reason = ""', "reason: unknown = null")
-        .replace(/reason = error instanceof .*/, "reason = error;");
+        .replace(/reason = JSON.*/, "reason = error;");
       const result = await checkModel(kept, "spec.ts", "canonical");
       expect(result.message).toContain("tla-ts can't keep an object of class error");
     });
@@ -7138,6 +7138,205 @@ export const small = () => count < 2;
     it("stops where the result is stored in one branch and kept elsewhere in another", async () => {
       expect((await checkModel(SAVED)).message).toContain(
         "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      );
+    });
+  });
+
+  describe("runs patterns, rest parameters, Object.assign, in and split natively, as Node runs the same module", () => {
+    const SETTINGS = `
+      let settings = { volume: 1, theme: "light" };
+      let opened: Record<string, number> = {};
+      const step = ({ volume, theme }: { volume: number; theme: string }, by = 1) =>
+        theme === "light" ? volume + by : volume;
+      const total = (first: number, ...others: number[]) => others.reduce((sum, value) => sum + value, first);
+      export const raise = () => {
+        Object.assign(settings, { volume: total(step(settings), 1, 0) % 3 });
+      };
+      export const recolor = (theme: "light" | "dark") => {
+        settings = Object.assign({}, settings, { theme });
+      };
+      export const toggle = (name: "menu" | "toString") => {
+        if (Object.hasOwn(opened, name)) delete opened[name];
+        else opened[name] = "menu" in opened ? 2 : 1;
+      };
+      export const isBounded = () => settings.volume < 3 && Object.keys(opened).length <= 2;
+    `;
+    const PATH = `
+      let path = "a/b";
+      export const rotate = () => {
+        const [first, ...others] = path.split("/");
+        path = [...others, first].join("/");
+      };
+      export const spell = (text: "" | "abcabd" | "/a//b/") => {
+        path = \`\${text.split("").length}/\${text.split("/").join("-")}/\${text.split("ab").join("+")}\`;
+      };
+      export const isPath = () => path.split("/").length <= 7;
+    `;
+
+    it.each([
+      ["settings that a step assigns", SETTINGS, ["raise", "recolor", "toggle"]],
+      ["a path that a step splits", PATH, ["rotate", "spell"]],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toMatch(getNativeStep(action));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("tells a split that keeps a part of its separator", async () => {
+      const result = await checkModel(PATH, "spec.ts", "native", [
+        "SubSeq(units, at + Len(separator) + 1, Len(units))",
+        "SubSeq(units, at + 2, Len(units))",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+
+    it("tells an own property that another key gives", async () => {
+      const result = await checkModel(SETTINGS, "spec.ts", "native", [
+        "THEN Bool(k.value \\in DOMAIN o.vals)",
+        "THEN Bool(o.keys # <<>>)",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
+  describe("catches errors and ends the program natively, as Node runs the same module", () => {
+    const SHOP = `
+      type Item = "book" | "pen";
+      const stock = new Map<Item, number>([["book", 1], ["pen", 2]]);
+      const prices = { book: 4, pen: 1 };
+      let cart: Item[] = [];
+      let balance = 5;
+      let message = "";
+      const reserve = (item: Item) => {
+        const left = stock.get(item) ?? 0;
+        if (left === 0) throw new RangeError(\`No \${item} left\`);
+        stock.set(item, left - 1);
+      };
+      const pay = (amount: number) => {
+        if (amount > balance) throw new Error("Not enough money");
+        balance -= amount;
+      };
+      export const add = (item: Item) => {
+        if (cart.length >= 3) return;
+        try {
+          reserve(item);
+          cart = [...cart, item];
+          message = "";
+        } catch (error) {
+          message = error instanceof RangeError ? error.message : "Unknown";
+        }
+      };
+      export const checkout = () => {
+        if (cart.length === 0) return;
+        try {
+          pay(cart.reduce((sum, item) => sum + prices[item], 0));
+          cart = [];
+        } catch (error) {
+          message = (error as Error).message;
+        } finally {
+          message += "!";
+          if (message.length > 20) message = "";
+        }
+      };
+      export const isPaid = () => balance >= 0 && cart.length <= 3;
+    `;
+    const PARSER = `
+      let parsed: { size: number }[] = [];
+      let sizes: number[] = [];
+      let last = 0;
+      const parse = (size: number) => {
+        if (size > 2) throw new Error("too large");
+        return size;
+      };
+      export const push = (size: 1 | 2 | 3) => {
+        if (sizes.length >= 3 || parsed.length >= 4) return;
+        let seen = 0;
+        const result = { size: 0 };
+        try {
+          seen = 5;
+          parsed.push(result);
+          parsed[parsed.length - 1].size = 7;
+          sizes.push(parse(size));
+          return;
+        } catch {
+          seen += 1;
+        }
+        last = result.size + seen;
+        sizes = [...sizes, last];
+      };
+      export const read = (size: 2 | 3) => {
+        if (sizes.length === 0 || sizes.length >= 3) return;
+        const values: any = size === 3 ? undefined : [];
+        let tried = 0;
+        for (const next of [1, size, 3]) {
+          try {
+            tried += next;
+            if (next === 1) continue;
+            values.push(parse(next));
+          } catch (error) {
+            last = error instanceof TypeError ? 1 : tried;
+            break;
+          }
+          last += 1;
+        }
+      };
+      const shorten = () => {
+        try {
+          return sizes;
+        } finally {
+          sizes.pop();
+        }
+      };
+      export const drop = () => {
+        if (sizes.length !== 3) return;
+        const kept = shorten();
+        last = kept.length;
+      };
+      export const isShort = () => sizes.length <= 3;
+    `;
+
+    it.each([
+      ["a shop that reports what it catches", SHOP, ["add", "checkout"]],
+      ["a parser that throws among its writes", PARSER, ["push", "read", "drop"]],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toMatch(getNativeStep(action));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("stays in the state where a step ends the program, unless the step wrote first", async () => {
+      const getSource = (written: string) => `
+        let served = 0;
+        export const serve = (count: 1 | 2) => {
+          ${written}
+          if (served >= 3) process.exit();
+          served += count;
+        };
+        export const isBounded = () => served <= 4;
+      `;
+      const counts = ["success", 5, 11];
+      const result = await checkModel(getSource(""), "spec.ts", "native");
+      expect(result.code).toContain("serve(count) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual(counts);
+      expectCounts(await checkModel(getSource(""), "spec.ts", "compared")).toEqual(counts);
+      expect((await checkModel(getSource("served += 0;"), "spec.ts", "native")).message).toContain(
+        "changes the state and then calls process.exit",
       );
     });
   });
