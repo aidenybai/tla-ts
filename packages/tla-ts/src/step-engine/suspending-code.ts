@@ -1,6 +1,6 @@
 import { getChildren, type Expression } from "../ast";
 import { TlaStepEngineFallback } from "../errors";
-import { getCodeFrameKinds } from "../js-tla-canonical";
+import { CODE_FRAME_KINDS, getCodeFrameKinds } from "../js-tla-canonical";
 import { FRAME_ARGS, SUSPENDING_STEPS, type FrameArg } from "../js-tla-frames";
 import { LOCAL_RESOLUTION } from "../resolve";
 import { createRecord, createTuple, type Value } from "../values";
@@ -123,8 +123,13 @@ export const createSuspendingCode = (
   const resumptions = new Map<string | number, Resumption | null>();
   const bodies = new Map<number, Fragment | null>();
 
-  const getCaptureKinds = (id: number) =>
-    getCodeFrameKinds(natives.program.context.environment, id).slice(1);
+  const getCaptureKinds = (id: number) => {
+    const environment = natives.program.context.environment;
+    if (!environment.definitions.has(CODE_FRAME_KINDS)) {
+      throw new TlaStepEngineFallback("a program that never saves a suspended call");
+    }
+    return getCodeFrameKinds(environment, id).slice(1);
+  };
   const isSuspendingKey = (key: string): boolean => {
     if (SUSPENDING_KEYS.has(key)) return true;
     if (!key.endsWith("@ProgramCode")) return false;

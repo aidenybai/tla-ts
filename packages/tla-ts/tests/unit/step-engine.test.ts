@@ -2617,7 +2617,8 @@ export const step = (n: 0 | 1) => {
   it("agrees with Node and JS.tla", async () => {
     expect(node).toBe(JSON.stringify({ first: 1, all: [1, 2], log: ["numbers", "numbers"] }));
     const native = await checkModel(getSource(String(node)), "differential");
-    expect(native.fallbacks.some((entry) => entry[0] === "native: a suspension")).toBe(true);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["Generator"])).not.toEqual([]);
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
   });
@@ -5247,6 +5248,29 @@ return JSON.stringify([
       '[["TypeError",false],[1,false],{"value":5,"done":true},[null,true],[1,false],"Error: sent",[null,true],[["a",false],["b",false]],{"value":"end","done":true},"TypeError","TypeError"]',
     );
     expect(getGeneratorCrossings(native).length).toBeGreaterThan(0);
+  });
+
+  it("leaves a script's generators to JS.tla, since a script never saves one", async () => {
+    const getSource = (expected: string) => `
+      function* add(first) {
+        const second = yield first;
+        const third = yield first + second;
+        return first + second + third;
+      }
+      const iterator = add(1);
+      const seen = JSON.stringify([iterator.next(), iterator.next(2), iterator.next(3)]);
+      if (seen !== '${expected}') throw new Error("wrong: " + seen);
+    `;
+    const expected = '[{"value":1,"done":false},{"value":3,"done":false},{"value":6,"done":true}]';
+    expect(() => runInNewContext(getSource(expected))).not.toThrow();
+    const native = await checkTest262Script(getSource(expected), "differential");
+    expect(native.message).toBeUndefined();
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getGeneratorCrossings(native)).not.toEqual([]);
+    expect((await checkTest262Script(getSource("[]"), "differential")).message).toContain(
+      "the script threw an exception",
+    );
   });
 
   it("resumes a generator that a former state keeps", async () => {

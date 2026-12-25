@@ -1305,8 +1305,10 @@ const asyncResourceRefs = (data: Value, realm: Realm, refs: number[], path: Path
   fieldRefs(data, FIELDS.destroy, realm, refs, path, objectRef);
 };
 
+export const CODE_FRAME_KINDS = "ProgramCodeArgs@ProgramCode";
+
 export const getCodeFrameKinds = (environment: Environment | undefined, id: Value) => {
-  const definition = environment?.definitions.get("ProgramCodeArgs@ProgramCode");
+  const definition = environment?.definitions.get(CODE_FRAME_KINDS);
   const table =
     environment === undefined || definition === undefined
       ? undefined
