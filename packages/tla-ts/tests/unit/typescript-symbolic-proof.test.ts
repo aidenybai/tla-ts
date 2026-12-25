@@ -1076,6 +1076,36 @@ export const isWrapped = () => counter.count < 3 && isLoaded && isSloppy && vers
     expect(result.distinctStates).toBe(3);
   });
 
+  it.each([
+    ["ties to the state a closure's copy that every step updates", "count", "{count}"],
+    [
+      "leaves on its own a closure's copy that a step can leave behind",
+      "Math.max(count, last - 1)",
+      "Int",
+    ],
+  ])("%s", (_name, next, domain) => {
+    const source = compileProgram(`let count = 0;
+let seen = 0;
+const createWatch = (onChange: () => void) => {
+  let last = 0;
+  return () => {
+    if (count === last) return;
+    last = ${next};
+    onChange();
+  };
+};
+const watch = createWatch(() => {
+  seen = count;
+});
+export const add = (amount: number) => {
+  count += amount;
+  watch();
+};
+export const isSeen = () => seen === count;
+`);
+    expect(source).toContain(`last \\in ${domain}\n`);
+  });
+
   it("runs a module that exports what it imports", () => {
     const source = compileSymbolicProofSpec({
       source: `import limits, { most, tools } from "limits";
