@@ -3403,6 +3403,36 @@ export const step = (n: 0 | 1) => {
     expect(native.message).toContain("tla-ts can't read a value made from Math.random");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
+
+  it.each([
+    [
+      "bind reads a value from Math.random as a function's length",
+      'Object.defineProperty(() => n, "length", { value: draw }).bind(null).length',
+    ],
+    [
+      "bind reads a text from Math.random as a function's name",
+      'Object.defineProperty(() => n, "name", { value: draw.toString(36) }).bind(null).name',
+    ],
+    [
+      "a set trap takes a value from Math.random for a frozen one",
+      "((new Proxy<{ id: number }>(Object.freeze({ id: n }), { set: () => true })).id = draw)",
+    ],
+    [
+      "a get trap returns a value from Math.random for a frozen one",
+      "Object.create(new Proxy(Object.freeze({ id: n }), { get: () => draw })).id",
+    ],
+  ])("stops where %s", async (_title, read) => {
+    const reader = `const draw = Math.random();
+const names = ["a"];
+export const step = (n: 0 | 1) => {
+  names[0] = "b";
+  return [${read}].length;
+};
+`;
+    const native = await checkModel(reader, "on");
+    expect(native.message).toContain("a value made from Math.random");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(reader, "off")));
+  });
 });
 
 describe("keeps objects with keys made from Math.random in the step engine", () => {
