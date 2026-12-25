@@ -183,6 +183,7 @@ export const useStatechartState = (options: StatechartOptions) => {
         isUp: link.isUp,
         lanes: link.lanes,
         isSide: link.isSide,
+        isOnRail: link.isOnRail,
       };
       const shape = getCurve(ends);
       const box = getLabelBox(shape.points, link.labelWidth, taken, [], []);

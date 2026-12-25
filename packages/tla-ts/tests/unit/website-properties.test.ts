@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { gen, property } from "@anomaly/tear/pbt";
 import { describe, expect, it } from "vite-plus/test";
 import { getBugTrace } from "../../../website/scripts/bug-trace";
@@ -15,9 +16,10 @@ import {
 } from "../../../website/src/lib/search";
 import { getSearchChart } from "../../../website/src/lib/search-chart";
 import { getSectionId } from "../../../website/src/lib/section-id";
-import { getChartLayout } from "../../../website/src/lib/statechart-layout";
+import { getChartLayout, LABEL_HEIGHT_PX } from "../../../website/src/lib/statechart-layout";
 import { fileSystem } from "../../src/file-system";
 import { check, TlaConfigError } from "../../src";
+import exampleCharts from "../fixtures/state-graph/website-examples.json";
 import { testProperty } from "./property-seeds";
 
 const createState = (index: number, parentIndex: number | undefined): SearchState => ({
@@ -469,6 +471,122 @@ describe("property: statechart layout", () => {
     expect(layout.links).toEqual([]);
   });
 
+  const getCounterLayout = (count: number, jumps: [number, number][]) =>
+    getChartLayout(
+      Array.from({ length: count }, (_value, index) => ({
+        id: String(index),
+        label: `count = ${index}`,
+        color: undefined,
+        hasIcon: false,
+        isStart: index === 0,
+      })),
+      [
+        ...Array.from({ length: count - 1 }, (_value, index) => ({
+          fromId: String(index),
+          toId: String(index + 1),
+          label: "increment",
+          isOnBugPath: false,
+        })),
+        ...jumps.map((jump) => ({
+          fromId: String(jump[0]),
+          toId: String(jump[1]),
+          label: "jump",
+          isOnBugPath: false,
+        })),
+      ],
+      {},
+      undefined,
+    );
+  const getResets = (count: number) =>
+    Array.from({ length: count - 1 }, (_value, index): [number, number] => [index + 1, 0]);
+
+  it.each(Object.entries(exampleCharts))(
+    "draws %s as it did before long jumps had rails",
+    (_fileName, chart) => {
+      const layout = getChartLayout(
+        Array.from({ length: chart.states }, (_value, index) => ({
+          id: String(index),
+          label: `count = ${index}`,
+          color: undefined,
+          hasIcon: false,
+          isStart: index === 0,
+        })),
+        chart.edges.split(" ").map((edge) => {
+          const [fromId, toId] = edge.split("-");
+          return { fromId, toId, label: "step", isOnBugPath: false };
+        }),
+        {},
+        undefined,
+      );
+      const drawing = [layout.cells, layout.links.map((link) => [link.line, link.head])];
+      expect(createHash("sha256").update(JSON.stringify(drawing)).digest("hex")).toBe(chart.layout);
+    },
+  );
+
+  it("draws a jump over 12 rows through a lane in each row, and a longer one on a rail", () => {
+    const shortJump = getCounterLayout(14, [[13, 0]]).links.at(-1);
+    expect(shortJump?.isOnRail).toBe(false);
+    expect(shortJump?.lanes).toHaveLength(12 * 3);
+    const longJump = getCounterLayout(15, [[14, 0]]).links.at(-1);
+    expect(longJump?.isOnRail).toBe(true);
+    expect(longJump?.lanes).toHaveLength(3);
+  });
+
+  it("draws a chain with a reset in proportion to its number of states", () => {
+    for (const count of [125, 250, 500]) {
+      const layout = getCounterLayout(count, getResets(count));
+      expect(layout.links.flatMap((link) => link.lanes)).toHaveLength(3 * (count - 2));
+      expect(layout.links.map((link) => link.line).join("").length).toBeLessThan(400 * count);
+    }
+  });
+
+  it("moves every arrow into a state that skips a row to the rail of its longest arrow", () => {
+    const layout = getCounterLayout(30, [...getResets(30), [0, 29], [20, 29], [9, 5]]);
+    const rails = new Map(
+      layout.links
+        .filter((link) => link.isOnRail)
+        .map((link) => [link.isUp ? link.fromIndex : link.toIndex, link.lanes[0]]),
+    );
+    expect([...rails.keys()]).toEqual([0, 29]);
+    expect(rails.get(0)).not.toBe(rails.get(29));
+    for (const railX of rails.values()) {
+      for (const cell of layout.cells) expect(railX).toBeGreaterThan(cell.x + cell.width / 2);
+      expect(railX).toBeLessThan(layout.right);
+    }
+    expect(layout.links.filter((link) => link.isOnRail)).toHaveLength(28 + 2);
+    for (const link of layout.links.filter((found) => found.isOnRail)) {
+      expect(link.lanes[0]).toBe(rails.get(link.isUp ? link.fromIndex : link.toIndex));
+    }
+    expect(layout.links.at(-1)).toMatchObject({ fromIndex: 5, toIndex: 9, isOnRail: false });
+  });
+
+  it("puts the label of an arrow on a rail beside the state that the arrow leaves", () => {
+    const layout = getCounterLayout(40, [...getResets(40), [0, 39], [20, 39]]);
+    const boxes = layout.links.map((link) => ({
+      left: link.labelX - link.labelWidth / 2,
+      right: link.labelX + link.labelWidth / 2,
+      top: link.labelY - LABEL_HEIGHT_PX / 2,
+      bottom: link.labelY + LABEL_HEIGHT_PX / 2,
+    }));
+    for (const [index, link] of layout.links.entries()) {
+      if (!link.isOnRail) continue;
+      const source = layout.cells[link.isUp ? link.toIndex : link.fromIndex];
+      const next = layout.cells[link.isUp ? link.toIndex - 1 : link.fromIndex + 1];
+      expect(link.labelY).toBeGreaterThan(Math.min(source.top, next.top));
+      expect(link.labelY).toBeLessThan(Math.max(source.top, next.top));
+      expect(link.labelX).toBeLessThan(link.lanes[0]);
+      for (const other of boxes.slice(index + 1)) {
+        const box = boxes[index];
+        expect(
+          box.right <= other.left ||
+            other.right <= box.left ||
+            box.bottom <= other.top ||
+            other.bottom <= box.top,
+        ).toBe(true);
+      }
+    }
+  });
+
   testProperty(
     "places every state once, inside the chart, without overlap",
     property(search, (drawn) => {
@@ -514,10 +632,19 @@ describe("property: statechart layout", () => {
           ).toBe(true);
         }
       }
+      const rowTops = [...new Set(boxes.map((box) => box.top))].toSorted(
+        (first, second) => first - second,
+      );
       for (const link of layout.links) {
         expect(layout.cells[link.fromIndex]).toBeDefined();
         expect(layout.cells[link.toIndex]).toBeDefined();
         expect(`${link.line} ${link.head}`).not.toMatch(/NaN|Infinity|undefined/);
+        const skippedRows =
+          rowTops.indexOf(layout.cells[link.toIndex].top) -
+          rowTops.indexOf(layout.cells[link.fromIndex].top) -
+          1;
+        expect(link.isOnRail).toBe(false);
+        expect(link.lanes).toHaveLength(3 * Math.max(0, skippedRows));
         expect(Number.isFinite(link.labelX) && Number.isFinite(link.labelY)).toBe(true);
       }
     }),
