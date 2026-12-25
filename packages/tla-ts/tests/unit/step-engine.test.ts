@@ -1053,8 +1053,8 @@ describe("keeps the position of a call through a proxy as JS.tla does", () => {
     ["a call", "new Proxy(fail, {})();"],
     ["an apply trap", "new Proxy(function () {}, { apply: fail })();"],
     ["a proxy of a proxy", "new Proxy(new Proxy(fail, {}), {})();"],
-    ["a new", "new (new Proxy(Failing, {}))();"],
-    ["a construct trap", "new (new Proxy(Failing, { construct: fail }))();"],
+    ["a new", "const Wrapped = new Proxy(Failing, {}); new Wrapped();"],
+    ["a construct trap", "const Trapped = new Proxy(Failing, { construct: fail }); new Trapped();"],
     ["super", "new (class extends new Proxy(Failing, {}) { constructor() { super(); } })();"],
   ];
   for (const [name, call] of cases) {
@@ -1073,7 +1073,16 @@ describe("keeps the position of a call through a proxy as JS.tla does", () => {
       expect(native.message).toBeUndefined();
       expect(native.status).toBe("success");
       expect(getEntries(native, "Program compared")).toBe(1);
-      expect(getCrossed(native, ["CallObjectAt@", "ConstructObjectAt@", "Call@"])).toEqual([]);
+      expect(
+        getCrossed(native, [
+          "CallObjectAt@",
+          "ConstructObjectAt@",
+          "Call@",
+          "NewNamedAt@",
+          "NewArgumentsAt@",
+          "SuperCallAt@",
+        ]),
+      ).toEqual([]);
     });
   }
 });
