@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
-import type { Names } from "../typescript/names";
+import { isFieldName, type Names } from "../typescript/names";
 import { isBooleanType, isNumberType, isPrimitiveType } from "../typescript/proof-domains";
 import {
   AT_LEAST,
@@ -10,6 +10,7 @@ import {
   atom,
   type BinaryOperator,
   type Binding,
+  CONCATENATION,
   CONDITIONAL,
   DIFFERENCE,
   EQUAL,
@@ -45,15 +46,13 @@ import { getKeySet } from "./domains";
 import {
   type Definition,
   getOperatorName,
-  getValueSymbol,
-  isAssignment,
   isTemporal,
-  isUpdate,
   type OperatorDefinition,
   skipWrappers,
   type SpecFile,
   type SpecProgram,
 } from "./program";
+import { getValueSymbol, isAssignment, isUpdate } from "./subject";
 
 type Moment = "current" | "next";
 
@@ -157,8 +156,6 @@ const STANDARD_ERRORS = [
 const PREDECESSOR = /^([A-Za-z_][A-Za-z0-9_]*) - 1$/;
 
 const PRIMED_NAME = /^\w+'$/;
-
-const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 const ONE = getNumber(1n);
 
@@ -508,7 +505,7 @@ export const createLowering = (program: SpecProgram) => {
       throw new TlaTypeScriptError(`This state has no variable ${name}`, node);
     }
     return atom(
-      FIELD_NAME.test(name)
+      isFieldName(name)
         ? `${wrap(object, ATOM)}.${name}`
         : `${wrap(object, ATOM)}[${getConstant(name, node).text}]`,
     );
@@ -1151,8 +1148,11 @@ export const createLowering = (program: SpecProgram) => {
       return { name: property.name, value: lowerArgument(property.initializer, scope) };
     };
     const getFieldName = (name: ts.PropertyName) => {
-      if (!ts.isIdentifier(name) || !FIELD_NAME.test(name.text)) {
+      if (!ts.isIdentifier(name)) {
         throw new TlaTypeScriptError("tla-ts needs a plain field name here", name);
+      }
+      if (!isFieldName(name.text)) {
+        throw new TlaTypeScriptError(`TLA+ can't name a field ${name.text}: rename it`, name);
       }
       return name.text;
     };
@@ -1391,7 +1391,9 @@ export const createLowering = (program: SpecProgram) => {
     return node.elements.reduce<Term>((joined, element) => {
       if (ts.isSpreadElement(element)) {
         const spread = lower(element.expression, scope);
-        return joined.text === "<<>>" ? spread : atom(`(${joined.text} \\o ${spread.text})`);
+        return joined.text === "<<>>"
+          ? spread
+          : atom(`(${getBinary(CONCATENATION, joined, spread).text})`);
       }
       return joined.text === "<<>>"
         ? getTuple([lower(element, scope)])

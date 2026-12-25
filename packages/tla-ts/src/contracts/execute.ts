@@ -40,14 +40,10 @@ import {
   type Contract,
   type ContractModule,
   getConjuncts,
-  getValueSymbol,
-  isAssignment,
-  isPush,
-  isUpdate,
-  type ModuleFunction,
   type OperatorDefinition,
   skipWrappers,
 } from "./program";
+import { getValueSymbol, isAssignment, isPush, isUpdate, type ModuleFunction } from "./subject";
 import { lowerPredicate } from "./specification";
 
 export interface Claim {

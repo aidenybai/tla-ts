@@ -11,10 +11,10 @@ import {
   type Contract,
   type ContractModule,
   getOperatorName,
-  getValueSymbol,
   type OperatorDefinition,
   skipWrappers,
 } from "./program";
+import { getValueSymbol } from "./subject";
 
 export interface Section {
   text: string;

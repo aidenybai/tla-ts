@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
-import { createNames } from "../typescript/names";
+import { createNames, isDefinitionName } from "../typescript/names";
 import { getTuple, simple } from "../typescript/proof-values";
 import {
   createLowering,
@@ -257,7 +257,26 @@ export const createWriter = (options: WriterOptions) => {
   };
 };
 
+const requireDefinitionName = (name: string, node: ts.Node) => {
+  if (isDefinitionName(name)) return;
+  throw new TlaTypeScriptError(`TLA+ can't define the name ${name}: rename it`, node);
+};
+
 const writeSpecFile = (program: SpecProgram, specFile: SpecFile) => {
+  const definitions = new Map(
+    Array.from(specFile.definitions.values(), (definition) => [definition.name, definition.node]),
+  );
+  for (const [name, node] of definitions) requireDefinitionName(name, node);
+  for (const property of specFile.stateType?.getProperties() ?? []) {
+    const node = property.valueDeclaration ?? specFile.file;
+    requireDefinitionName(property.name, node);
+    if (definitions.has(property.name)) {
+      throw new TlaTypeScriptError(
+        `${property.name} is both a definition and a field of State: rename one of them`,
+        node,
+      );
+    }
+  }
   const variables = (specFile.stateType?.getProperties() ?? []).map((property) => ({
     field: property.name,
     name: property.name,
@@ -295,9 +314,18 @@ const writeSpecFile = (program: SpecProgram, specFile: SpecFile) => {
 
 export const writeSpecModules = (program: SpecProgram): ReadonlyMap<string, string> => {
   const modules = new Map<string, string>();
+  const files = new Map<string, SpecFile>();
   const pending = [program.main];
   for (let specFile = pending.pop(); specFile !== undefined; specFile = pending.pop()) {
-    if (modules.has(specFile.moduleName)) continue;
+    const known = files.get(specFile.moduleName);
+    if (known === specFile) continue;
+    if (known !== undefined) {
+      throw new TlaTypeScriptError(
+        `${known.file.fileName} and ${specFile.file.fileName} both write the module ${specFile.moduleName}: rename one of them`,
+        specFile.file,
+      );
+    }
+    files.set(specFile.moduleName, specFile);
     const written = writeSpecFile(program, specFile);
     modules.set(specFile.moduleName, written.text);
     pending.push(...written.instancedFiles);

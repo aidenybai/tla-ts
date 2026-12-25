@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeSpecModules } from "../contracts/module-writer";
+import { TlaTypeScriptError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import {
-  LANGUAGE_MODULE,
+  LANGUAGE_MODULES,
   readContractModule,
   readSpecProgram,
   type SpecProgram,
@@ -14,12 +15,28 @@ import { fileSystem } from "../file-system";
 
 const LANGUAGE_PATH = fileURLToPath(new URL("../src/contracts/language.ts", import.meta.url));
 
+const isLanguageImport = (statement: ts.Statement) => {
+  if (
+    !ts.isImportDeclaration(statement) ||
+    !ts.isStringLiteral(statement.moduleSpecifier) ||
+    !LANGUAGE_MODULES.includes(statement.moduleSpecifier.text)
+  ) {
+    return false;
+  }
+  const bindings = statement.importClause?.namedBindings;
+  return (
+    bindings !== undefined &&
+    ts.isNamedImports(bindings) &&
+    bindings.elements.some((element) => (element.propertyName ?? element.name).text === "TLA")
+  );
+};
+
 export const isLanguageFile = (path: string) =>
   path.endsWith(".tla.ts") &&
   fileSystem.existsSync(path) &&
   ts
-    .preProcessFile(fileSystem.readFileSync(path, "utf8"))
-    .importedFiles.some((file) => file.fileName === LANGUAGE_MODULE);
+    .createSourceFile(path, fileSystem.readFileSync(path, "utf8"), ts.ScriptTarget.ESNext)
+    .statements.some(isLanguageImport);
 
 export const readLanguageFile = (path: string) =>
   readSpecProgram(fileSystem.realpathSync(path), LANGUAGE_PATH);
@@ -29,6 +46,9 @@ export const checkSpecification = async <Result>(
   configPath: string,
   check: (specPath: string) => Promise<Result>,
 ) => {
+  if (!fileSystem.existsSync(configPath)) {
+    throw new TlaTypeScriptError(`Write ${configPath}, which says what to check`);
+  }
   const directory = fileSystem.mkdtempSync(
     join(fileSystem.realpathSync(tmpdir()), "tla-ts-specification-"),
   );
@@ -37,9 +57,7 @@ export const checkSpecification = async <Result>(
       fileSystem.writeFileSync(join(directory, `${name}.tla`), text);
     }
     const specPath = join(directory, `${program.main.moduleName}.tla`);
-    if (fileSystem.existsSync(configPath)) {
-      fileSystem.copyFileSync(configPath, specPath.replace(/\.tla$/, ".cfg"));
-    }
+    fileSystem.copyFileSync(configPath, specPath.replace(/\.tla$/, ".cfg"));
     return await check(specPath);
   } finally {
     fileSystem.rmSync(directory, { recursive: true, force: true });

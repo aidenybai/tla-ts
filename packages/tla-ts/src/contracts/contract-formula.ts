@@ -16,10 +16,10 @@ import {
   type ContractModule,
   getConjuncts,
   getOperatorName,
-  getValueSymbol,
   type OperatorDefinition,
   skipWrappers,
 } from "./program";
+import { getValueSymbol } from "./subject";
 
 type Symbols = ReadonlySet<ts.Symbol>;
 

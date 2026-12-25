@@ -248,11 +248,21 @@ export interface State {
 export const FillSmallJug = (pre: State, post: State) => post.small === 3 && post.big === pre.big;
 ```
 
-Run `tla DieHard.tla.ts` to check it. tla-ts writes the TLA+ module and checks it with `DieHard.cfg`, as TLC does. A trace names the lines of the generated module, not of the `.tla.ts` file.
+Run `tla DieHard.tla.ts` to check it. tla-ts writes the TLA+ module to a temporary folder and checks it with `DieHard.cfg`, as TLC does. A trace names the lines of the generated module, not of the `.tla.ts` file.
+
+### Use the module from TLA+
+
+Run `tla translate DieHard.tla.ts` to write `DieHard.tla` next to the file. A `.tla` file can then extend it, such as a model for TLC or a proof for `tla tlapm`. A program can name it in `@refines`.
+
+Run the command again after you change the `.tla.ts` file. It replaces a module that it wrote, and stops with an error at a `.tla` file that it didn't write.
+
+### Names
+
+A definition or a field of `State` keeps its name in TLA+. tla-ts stops with an error at a name that TLA+ already uses, such as `IF` or `Len`.
 
 ## What you can't write
 
-- **Proofs**: the language has no `BY` or `QED`. Write the proof in a `.tla` file that extends the generated module.
+- **Proofs**: the language has no `BY` or `QED`. Write the proof in a `.tla` file that extends the module from `tla translate`.
 - **Selectors**: TLA+ can name a part of a formula, as `F!1` or by its label. Give the part a name of its own.
 - **Your own infix symbols**: TLA+ can define `a \prec b`. Write a function with a name.
 - **TLC's operators with effects**: `Print`, `TLCGet`, `TLCSet`, `RandomElement` and `JavaTime` have no form here, because they aren't mathematics.
@@ -262,7 +272,7 @@ Run `tla DieHard.tla.ts` to check it. tla-ts writes the TLA+ module and checks i
 tla-ts prints each assumption that applies to the module:
 
 - Numbers are integers, and no result passes 2^53.
-- Only the module's exported functions change its state.
+- Only the module's exported functions change its state. Every function that can change it needs a contract. tla-ts stops with an error at a method, a getter or a class of the module that can change it.
 - Every caller from outside establishes each precondition.
 - Something keeps calling each function that `Fairness` names.
 
