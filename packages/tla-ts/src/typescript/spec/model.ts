@@ -14,7 +14,13 @@ import {
 } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
-import { getExitCondition, getLoweredBindings, isMatching, LOWERED_DEFINITIONS } from "./lowered";
+import {
+  getChangedObject,
+  getExitCondition,
+  getLoweredBindings,
+  isMatching,
+  LOWERED_DEFINITIONS,
+} from "./lowered";
 import {
   getInstanceDefinitions,
   getLoweredInstance,
@@ -1048,6 +1054,16 @@ const isReadingImportMeta = (node: ts.Node): boolean =>
   (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
   (ts.forEachChild(node, isReadingImportMeta) ?? false);
 
+const isReadingGlobalThis = (node: ts.Node): boolean =>
+  (ts.isIdentifier(node) && node.text === "globalThis") ||
+  (ts.forEachChild(node, isReadingGlobalThis) ?? false);
+
+const isReadingModuleThis = (node: ts.Node): boolean =>
+  node.kind === ts.SyntaxKind.ThisKeyword ||
+  (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassElement(node)
+    ? node.name !== undefined && isReadingModuleThis(node.name)
+    : (ts.forEachChild(node, isReadingModuleThis) ?? false));
+
 interface ModelOptions {
   library?: Library;
   isLowerable?: boolean;
@@ -1138,6 +1154,8 @@ const planModel = (
       hostGlobals.some(
         (name) => name !== "process" && !STATELESS_GLOBALS.has(name) && identifiers.has(name),
       ) ||
+      isReadingGlobalThis(parsed) ||
+      isReadingModuleThis(parsed) ||
       isReadingImportMeta(file));
   const isModuleFile =
     moduleReasons.length > 0 ||
@@ -1145,7 +1163,12 @@ const planModel = (
     (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
   const isPlainModule =
     isModuleFile &&
-    moduleReasons.every((statement) => ts.isImportDeclaration(statement)) &&
+    moduleReasons.every(
+      (statement) =>
+        ts.isImportDeclaration(statement) ||
+        ts.isExportAssignment(statement) ||
+        ts.isFunctionDeclaration(statement),
+    ) &&
     !isHostModule;
   const today = frameModel(source, fileName, {
     library: options.library,
@@ -1224,7 +1247,11 @@ const planModel = (
         ? statement.exportClause.elements.map(
             (element) => element.propertyName?.getText() ?? element.name.text,
           )
-        : [],
+        : ts.isExportAssignment(statement) &&
+            statement.isExportEquals !== true &&
+            ts.isIdentifier(statement.expression)
+          ? [statement.expression.text]
+          : [],
     ),
   ]);
   const getTags = (node: ts.Node) =>
@@ -2319,7 +2346,10 @@ const planModel = (
     isPlainModule &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
-  const instance = builtInstances.length === 0 ? getModuleInstance(file) : builtInstances[0];
+  const instance =
+    builtInstances.length === 0
+      ? (getModuleInstance(file) ?? getChangedObject(file))
+      : { ...builtInstances[0], kind: "class" as const };
   const loweredInstance =
     instance !== undefined &&
     builtInstances.length <= 1 &&
@@ -2500,8 +2530,9 @@ const planModel = (
     return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
   };
   const getNativeName = (name: string) => {
-    const method = today.methods.get(bindings.get(name) ?? "");
-    return method === undefined ? name : loweredInstance?.methods.get(method.name);
+    const binding = bindings.get(name) ?? name;
+    const method = today.methods.get(binding);
+    return method === undefined ? binding : loweredInstance?.methods.get(method.name);
   };
   const getNativeCall = (
     name: string,

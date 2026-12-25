@@ -47,7 +47,7 @@ The first step of a trace is the initial state, so its `action` is `undefined`.
 
 ## `compile`
 
-`compile(options)` transpiles a TypeScript file and returns a promise of a `CompiledSpec`. Pass the result to `check`.
+`compile(options)` transpiles a TypeScript file and returns a promise of a `CompiledSpec`. Pass the result to `check` or `prove`.
 
 | Option      | Description                                                                   |
 | ----------- | ----------------------------------------------------------------------------- |
@@ -118,7 +118,13 @@ A `Violation` has a `name`, a `trace` and a `loopStart`. Each `TraceStep` of the
 
 ## `prove`
 
-`prove(options)` checks the proofs of a TLA+ module and returns a promise of a `ProveResult`. It runs the provers installed on your machine, and [Proving a TLA+ module](/docs/proving) shows how to install them.
+`prove(options)` checks the proofs of a TLA+ module and returns a promise of a `ProveResult`. It runs the provers installed on your machine, and [Proving TLA+ and TypeScript](/docs/proving) shows how to install them.
+
+Pass it a `CompiledSpec` to prove the invariants of a TypeScript file:
+
+```ts
+const result = await prove(await compile({ source, fileName: "deposit.ts" }));
+```
 
 | Option         | Description                                                                                                                |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -139,7 +145,7 @@ A `ProveResult` has three fields: `obligations`, `missingProofCount` and `omitte
 | `"failed"`      | `reason`                             |
 | `"unsupported"` | `reason`                             |
 
-[Proving a TLA+ module](/docs/proving) shows each status on a real module.
+[Proving TLA+ and TypeScript](/docs/proving) shows each status on a real module.
 
 ## `parseModule` and `parseConfig`
 
