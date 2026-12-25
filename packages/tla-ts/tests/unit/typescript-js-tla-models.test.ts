@@ -7638,6 +7638,111 @@ export const small = () => count < 2;
     });
   });
 
+  describe("writes to the console and copies with structuredClone natively, as Node does", () => {
+    const getSource = (body: string) => `
+      const orders: { total: number }[] = [{ total: 1 }, { total: 2 }];
+      const box = { first: { size: 1 }, second: { size: 2 } };
+      const groups = new Map([["a", 1]]);
+      let saved: { total: number }[] = [];
+      let copies = new Map<string, number>();
+      let sum = 0;
+      export const step = (index: 0 | 1) => {
+        if (sum >= 6) return;
+        sum += 1;
+        ${body}
+      };
+      export const grow = () => {
+        if (box.first.size < 3) box.first.size += 1;
+      };
+    `;
+
+    it.each([
+      ["a write of a number", `console.log("sum", sum);`],
+      ["a write of an object that the state holds", `console.error(orders[index], orders);`],
+      ["a write in a callback", `orders.forEach((order) => console.debug(order));`],
+      ["a format of a number", `console.info("%d of 6", sum);`],
+    ])("with %s", async (_title, body) => {
+      const source = getSource(body);
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("step(index) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      [
+        "that a step changes",
+        `const copy = structuredClone(orders);
+        copy[index]!.total += 1;
+        sum += copy[index]!.total - orders[index]!.total;`,
+        "orders.map((order) => ({ ...order }))",
+      ],
+      [
+        "that the state keeps",
+        `saved = structuredClone(orders);`,
+        "orders.map((order) => ({ ...order }))",
+      ],
+      [
+        "of an object that the state holds beside it",
+        `box.second = structuredClone(box.first);`,
+        "{ ...box.first }",
+      ],
+      [
+        "of a Map that a step then changes",
+        `copies = structuredClone(groups);
+        groups.set("a", sum);`,
+        "new Map(groups)",
+      ],
+    ])("with a copy %s", async (_title, body, copy) => {
+      const explored = await exploreInNode(
+        getSource(body.replace(/structuredClone\([a-z.]+\)/, copy)),
+        "spec.ts",
+      );
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(getSource(body), "spec.ts", "native");
+      expect(result.code).toContain("step(index) == model' \\in ApplyTo(Native");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("stops where the program replaces console.log", async () => {
+      const result = await checkModel(
+        getSource(`console.log("sum");`).replace(
+          "let sum = 0;",
+          "let sum = 0; console.log = () => { sum += 2; };",
+        ),
+        "spec.ts",
+        "native",
+      );
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("tla-ts can't run the host's console");
+    });
+
+    it("reports an argument that throws", async () => {
+      const result = await checkModel(
+        getSource(`console.log(saved[index]!.total);`),
+        "spec.ts",
+        "native",
+      );
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("Cannot read properties of undefined (reading 'total')");
+    });
+
+    it("stops at an object after a string with a format", async () => {
+      const result = await checkModel(getSource(`console.log("%o", orders);`), "spec.ts", "native");
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("tla-ts can't write");
+    });
+  });
+
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
     const source = `
       const bits = (x: number, bit: number): number =>
@@ -9457,6 +9562,121 @@ export const grow = (size: number) => add(size, STEP);
       const path = write("patching-model.ts", source("patching.ts"));
       const result = await checkModel(source("patching.ts"), path);
       expect(result.message).toContain("tla-ts can't keep a change to a built-in object");
+    });
+  });
+
+  describe("lowers a model that keeps its state in a constant instance of its own class", () => {
+    const steps = (add: string, remove: string) =>
+      `export const add = (id: 1 | 2) => {\n  ${add};\n};\nexport const remove = (id: 1 | 2) => {\n  ${remove};\n};\n`;
+    const cart = `class Cart {
+  private items: { id: number; quantity: number }[] = [];
+  readonly most;
+  constructor(most: number) {
+    this.most = most;
+  }
+  get size() {
+    return this.items.reduce((sum, item) => sum + item.quantity, 0);
+  }
+  add(id: number) {
+    const found = this.items.find((item) => item.id === id);
+    if (found === undefined) this.items.push({ id, quantity: 1 });
+    else if (found.quantity < this.most) found.quantity += 1;
+  }
+  remove(id: number) {
+    this.items = this.items.filter((item) => item.id !== id);
+  }
+}
+const cart = new Cart(2);
+`;
+    const plainCart = (most: number) => `let items: { id: number; quantity: number }[] = [];
+const add_ = (id: number) => {
+  const found = items.find((item) => item.id === id);
+  if (found === undefined) items.push({ id, quantity: 1 });
+  else if (found.quantity < 2) found.quantity += 1;
+};
+${steps("add_(id)", "items = items.filter((item) => item.id !== id)")}export const isSmall = () => items.reduce((sum, item) => sum + item.quantity, 0) <= ${most};
+`;
+
+    it.each([4, 3])(
+      "checks its methods and getters with a bound of %s, as Node does",
+      async (most) => {
+        const source = `${cart}${steps("cart.add(id)", "cart.remove(id)")}export const isSmall = () => cart.size <= ${most};\n`;
+        const explored = await exploreInNode(plainCart(most), "spec.ts");
+        expect(explored.error).toBeUndefined();
+        const result = await checkModel(source, "spec.ts", "native");
+        expect(result.code).toContain("LowerModel(s)");
+        expect([result.status, result.distinct]).toEqual([
+          explored.status,
+          explored.distinctStates,
+        ]);
+        expectCounts(result).toEqual(getCounts(await checkModel(source, "spec.ts", "compared")));
+      },
+    );
+
+    it("counts a step that stores an equal array, as JS.tla does", async () => {
+      const source = `class List {
+  items: number[] = [];
+  add(id: number) {
+    if (this.items.length < 2) this.items.push(id);
+  }
+  remove(id: number) {
+    this.items = this.items.filter((item) => item !== id);
+  }
+}
+const list = new List();
+${steps("list.add(id)", "list.remove(id)")}`;
+      const result = await checkModel(source);
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual(["success", 7, 21]);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 7, 21]);
+    });
+
+    it.each([
+      [
+        "a parameter",
+        "const read = (cart: { count: number }) => cart.count;",
+        "read({ count: 5 })",
+      ],
+      [
+        "a local",
+        "const read = () => {\n  const cart = { count: 5 };\n  return cart.count;\n};",
+        "read()",
+      ],
+      [
+        "a second instance",
+        "const other = new Cart();\nother.count = 5;\nconst read = () => other.count;",
+        "read()",
+      ],
+    ])("reads %s, not the instance", async (_title, setup, read) => {
+      const source = `class Cart {\n  count = 0;\n  seen = 0;\n}\nconst cart = new Cart();\n${setup}\nexport const add = () => {\n  if (cart.count < 2) cart.count += 1;\n  cart.seen = ${read};\n};\nexport const isSeen = () => cart.count === 0 || cart.seen === 5;\n`;
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(["success", 3, 3]);
+    });
+  });
+
+  describe("lowers a model that starts from a member of a flat constant", () => {
+    it.each([
+      [
+        "an object",
+        'const Status = { Open: "open", Closed: "closed" } as const;\nlet door: string = Status.Closed;\nexport const turn = () => {\n  door = door === Status.Open ? Status.Closed : Status.Open;\n};\nexport const isKnown = () => door === "open" || door === "closed";\n',
+      ],
+      [
+        "an array",
+        'const names = ["a", "b"];\nlet item = { name: names[1], count: 0 };\nexport const turn = () => {\n  item = { name: names[item.count % 2], count: (item.count + 1) % 4 };\n};\nexport const isShort = () => item.name.length === 1;\n',
+      ],
+      [
+        "a constant that a step changes",
+        "const Limits = { top: 2 };\nlet count = Limits.top;\nexport const raise = () => {\n  if (Limits.top < 4) Limits.top += 1;\n};\nexport const read = () => {\n  count = Limits.top;\n};\nexport const isLow = () => count <= Limits.top;\n",
+      ],
+    ])("holds %s", async (_title, source) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 });

@@ -18,6 +18,7 @@ import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./low
 import {
   getInstanceDefinitions,
   getLoweredInstance,
+  getModuleInstance,
   type LoweredInstance,
 } from "./lowered-instance";
 import { getClockRuns } from "./clock";
@@ -833,7 +834,7 @@ type CheckKind =
   | "AssumedOf";
 
 const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
-  const changed = String.raw`IF n.w /\ n.m # a[1] THEN {n.m} ELSE {}`;
+  const changed = String.raw`IF ~n.w THEN {} ELSE IF n.m = a[1] THEN ${operator}(a) ELSE {n.m}`;
   const settled = (rest: string) =>
     `IF n.v = False THEN Assert(FALSE, UnsettledText(${name})) ELSE ${rest}`;
   const outcomes: Record<CheckKind, string> = {
@@ -846,7 +847,7 @@ const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
     SettledStepOf: settled(changed),
     AwaitedSettledOf: `${operator}(a)`,
     AwaitedSettledStepOf: `${operator}(a)`,
-    AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1], returned |-> ""]`,
+    AssumedOf: String.raw`IF n.w /\ n.m = a[1] THEN ${operator}(a) ELSE [thrown |-> <<>>, changed |-> n.w, returned |-> ""]`,
   };
   return outcomes[kind];
 };
@@ -1005,6 +1006,8 @@ interface ModelOptions {
   isClassKept?: boolean;
 }
 
+const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
+
 const planModel = (
   written: string,
   fileName: string,
@@ -1060,11 +1063,16 @@ const planModel = (
     isModuleFormat &&
     (hasTopLevelAwait(file) ||
       findTimerValue(file) !== undefined ||
-      hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      hostGlobals.some(
+        (name) => name !== "process" && !STATELESS_GLOBALS.has(name) && identifiers.has(name),
+      ) ||
       isReadingImportMeta(file));
-  const isModuleFile = moduleReasons.length > 0 || isHostModule;
-  const isImportingOnly =
-    moduleReasons.length > 0 &&
+  const isModuleFile =
+    moduleReasons.length > 0 ||
+    isHostModule ||
+    (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
+  const isPlainModule =
+    isModuleFile &&
     moduleReasons.every((statement) => ts.isImportDeclaration(statement)) &&
     !isHostModule;
   const today = frameModel(source, fileName, {
@@ -2213,12 +2221,13 @@ const planModel = (
   );
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
   const isLowerableModule =
-    isImportingOnly &&
+    isPlainModule &&
     today.imported.size === 0 &&
     ![...today.constructors.values()].some((constructor) => constructor.module !== undefined);
-  const instance = builtInstances[0];
+  const instance = builtInstances.length === 0 ? getModuleInstance(file) : builtInstances[0];
   const loweredInstance =
-    builtInstances.length === 1 &&
+    instance !== undefined &&
+    builtInstances.length <= 1 &&
     choices.every((choice) =>
       instance.parameters.some(
         (parameter) => parameter.binding === (bindings.get(choice.name) ?? choice.name),

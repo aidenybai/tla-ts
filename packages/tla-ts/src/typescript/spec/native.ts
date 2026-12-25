@@ -222,7 +222,12 @@ const CONVERSIONS = new Map([
   ["String", (value: string) => `LTemplate(<<${value}>>)`],
   ["Number", (value: string) => `LPlus(${value})`],
   ["Boolean", (value: string) => `LNot(LNot(${value}))`],
+  ["structuredClone", (value: string) => `LClone(${value})`],
 ]);
+
+const CONSOLE_WRITES = new Set(
+  "log info debug warn error trace dirxml group groupCollapsed groupEnd clear".split(" "),
+);
 
 const MATH_FUNCTIONS = new Set(
   "abs acos acosh asin asinh atan atanh cbrt ceil clz32 cos cosh exp expm1 f16round floor fround log log2 log10 log1p round sign sin sinh sqrt tan tanh trunc".split(
@@ -1096,6 +1101,16 @@ export const getNativeFunctions = (
     !scope.locals.has(name) &&
     !units.getUnit(scope.body).declared.has(name) &&
     getDeclarations(getOuterFunction(scope.body) ?? scope.body, name).length === 0;
+
+  const isConsoleWrite = (node: ts.Expression, scope: Scope): node is ts.CallExpression =>
+    isCallExpression(node) &&
+    node.questionDotToken === undefined &&
+    isPropertyAccessExpression(node.expression) &&
+    node.expression.questionDotToken === undefined &&
+    isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === "console" &&
+    CONSOLE_WRITES.has(node.expression.name.text) &&
+    isRealmGlobal("console", scope);
 
   const compileIterator = (node: ts.Expression, scope: Scope): Value | undefined => {
     if (
@@ -4491,6 +4506,14 @@ export const getNativeFunctions = (
     if (isParenthesizedExpression(node)) return compileEffect(node.expression, scope, next, state);
     if (isProcessExit(node) && !isProcessDeclared(node.getSourceFile())) {
       return scope.onEnd?.(scope.m, scope.w);
+    }
+    if (isConsoleWrite(node, scope)) {
+      const args = node.arguments.map((argument) => compileBorrowed(argument, scope)?.text);
+      const name = fresh("c");
+      const body = next(scope.m, scope.w, scope.locals);
+      return body === undefined || args.includes(undefined)
+        ? undefined
+        : `LET ${name} == LWrite(<<${args.join(", ")}>>) IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
     }
     const receiver = getReceiver(node);
     const assigning = receiver && getAssigning(receiver);
