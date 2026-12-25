@@ -388,3 +388,16 @@ export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =
             )
           : getAnyFunction(statement)?.body !== undefined)),
   );
+
+export const isGlobalType = (
+  checker: ts.TypeChecker,
+  type: ts.Type,
+  names: readonly string[],
+): boolean => {
+  const symbol = type.getSymbol();
+  return (
+    symbol !== undefined &&
+    names.includes(symbol.name) &&
+    checker.resolveName(symbol.name, undefined, ts.SymbolFlags.Type, false) === symbol
+  );
+};
