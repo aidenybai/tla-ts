@@ -138,7 +138,7 @@ interface SearchGraph<State> {
     onSuccessors: (successors: LiveSuccessor<State>[]) => void,
     replay?: Environment,
   ) => void;
-  getGraphState?: (index: number, state: State) => GraphState;
+  getGraphState?: (index: number, state: State, level: number) => GraphState;
 }
 
 interface Tracing {
@@ -1051,14 +1051,15 @@ export const createLiveGraph = <State>(
   ) => {
     const getGraphState = search.getGraphState;
     if (behavior.writer && getGraphState) {
-      behavior.writer.writeInitialState(getGraphState(index, state), tableauNode);
+      behavior.writer.writeInitialState(getGraphState(index, state, 1), tableauNode);
     }
   };
+  const getSuccessorLevel = (source: LiveSource<State>, successor: State) =>
+    successor === source.state ? source.level : source.level + 1;
   // TLC prints the result of the last action check first.
   const writeSuccessor = (
     behavior: BehaviorGraph<State>,
-    index: number,
-    state: State,
+    source: LiveSource<State>,
     tableauNode: number,
     successor: LiveSuccessor<State>,
     successorNode: number,
@@ -1074,9 +1075,9 @@ export const createLiveGraph = <State>(
       actionResults[resultOffset + actionCount - 1 - position] === 1 ? "t" : "f",
     ).join("");
     behavior.writer.writeSuccessor(
-      getGraphState(index, state),
+      getGraphState(source.index, source.state, source.level),
       tableauNode,
-      getGraphState(successor.index, successor.state),
+      getGraphState(successor.index, successor.state, getSuccessorLevel(source, successor.state)),
       successorNode,
       actionCount === 0 ? "" : `[${actionChecks}]`,
       isSeen,
@@ -1427,8 +1428,7 @@ export const createLiveGraph = <State>(
           pushSuccessor(target, stepCount + position);
           writeSuccessor(
             behavior,
-            index,
-            state,
+            source,
             behavior.nodeTableaux.data[node],
             successor,
             next,
@@ -1470,7 +1470,6 @@ export const createLiveGraph = <State>(
     source: LiveSource<State>,
   ) => {
     const index = source.index;
-    const state = source.state;
     const atomCount = stateAtoms.size;
     const consistency = new Uint8Array(tableau.nodes.length * set.length);
     setSource(source);
@@ -1516,8 +1515,7 @@ export const createLiveGraph = <State>(
           else if (successors.length === 16) seenSuccessors = new Set(successors);
           writeSuccessor(
             behavior,
-            index,
-            state,
+            source,
             behavior.nodeTableaux.data[node],
             successor,
             next,
@@ -1533,7 +1531,7 @@ export const createLiveGraph = <State>(
               {
                 index: successor.index,
                 state: successor.state,
-                level: successor.state === state ? source.level : source.level + 1,
+                level: getSuccessorLevel(source, successor.state),
               },
               target,
               rows,
@@ -1983,11 +1981,11 @@ export const createLiveGraph = <State>(
             setSource(source);
             try {
               for (const successor of set) {
+                fingerprintView?.(successor.state);
                 const isSeen = isWritten(behavior, successor.index);
                 writeSuccessor(
                   behavior,
-                  index,
-                  state,
+                  source,
                   -1,
                   successor,
                   -1,
@@ -2001,7 +1999,7 @@ export const createLiveGraph = <State>(
               setSource(undefined);
             }
           }
-          if (fingerprintView) {
+          if (!behavior.writer && fingerprintView) {
             for (const successor of set) fingerprintSuccessor(source, successor.state);
           }
           addPlainState(behavior, set, actionResults, index);
