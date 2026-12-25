@@ -25,17 +25,17 @@ runs:
         download zipperposition.zip https://github.com/sneeuwballen/zipperposition/releases/download/2.1/zipperposition-bin-ubuntu-latest-4.12.x.exe.zip e42d4047bc2d1ae07743e2871dfcebebf8e7cf7cf9b2fbf8bd3675a856312ea3
         download yices.tar.gz https://github.com/SRI-CSL/yices2/releases/download/yices-2.8.0/yices-2.8.0-x86_64-pc-linux-gnu-static-gmp.tar.gz 10bf60dd8f96ac357aa168049697bed526a9bf5904906a8d79087ae150a4b2ef
         download verit.tar.gz https://isabelle.sketis.net/components/verit-2021.06.2-rmx-1.tar.gz 037f54d5278fc634c7f59fcf7b06670ed0fa2ddbcc613b677115cc7981a56ff6
+        download spass.deb https://launchpad.net/ubuntu/+archive/primary/+files/spass_3.9-1.1_amd64.deb ec0687747ff745c90be09d3a12e2afabfdaee3a340be6ee0622483f1e4ccbf20
         # Ubuntu's E 3.0.03 stops on a failed assertion.
         download eprover.tar.gz https://github.com/eprover/eprover/archive/refs/tags/E-3.2.5.tar.gz de98e5d972318c08cf8ff5f14f8a0a911715200de828637926c56813f9d562a8
         for archive in *.zip; do unzip -q "$archive"; done
         for archive in *.tar.gz; do tar -xzf "$archive"; done
+        dpkg-deb -x spass.deb spass
         (cd eprover-E-3.2.5 && ./configure && make -j4) > eprover.log 2>&1 || { tail -n 50 eprover.log; exit 1; }
-        install z3-5.3.2-x64-glibc-2.39/bin/z3 cvc5-Linux-x86_64-static/bin/cvc5 yices-2.8.0/bin/yices-smt2 verit-2021.06.2-rmx-1/x86_64-linux/veriT eprover-E-3.2.5/PROVER/eprover "$bin"
+        install z3-5.3.2-x64-glibc-2.39/bin/z3 cvc5-Linux-x86_64-static/bin/cvc5 yices-2.8.0/bin/yices-smt2 verit-2021.06.2-rmx-1/x86_64-linux/veriT eprover-E-3.2.5/PROVER/eprover spass/usr/bin/SPASS "$bin"
         install zipperposition.exe "$bin/zipperposition"
     - shell: bash
       run: |
-        sudo apt-get update -qq
-        sudo apt-get install -y -qq spass
         echo "$HOME/solvers/bin" >> "$GITHUB_PATH"
         echo "$GITHUB_WORKSPACE/packages/conformance/.oracles/tlapm/bin" >> "$GITHUB_PATH"
     - id: tlapm

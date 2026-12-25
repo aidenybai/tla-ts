@@ -74,7 +74,8 @@ interface InfiniteSetValue {
 
 interface SetCost {
   node: number | undefined;
-  charges: ChargeTable | undefined;
+  charges: ChargeTable;
+  isConverted: boolean;
 }
 
 // A sixth field on RecordSetValue cost recset about 1.5% with no V8 mechanism found, so the cost model is one field.
@@ -4508,9 +4509,7 @@ export const setCostModel = (value: FunctionValue, costModel: ValueCostModel | u
 };
 
 const getElementCostModel = (cost: SetCost | undefined) =>
-  cost?.node === undefined || cost.charges === undefined
-    ? undefined
-    : cost.charges.costModels[cost.node];
+  cost?.node === undefined || cost.isConverted ? undefined : cost.charges.costModels[cost.node];
 
 const setCostModels = (elements: FunctionValue[], cost: SetCost | undefined) => {
   const costModel = getElementCostModel(cost);
@@ -4860,7 +4859,7 @@ const isBaseEnumerated = (value: SubsetValue | KSubsetValue, charges: ChargeTabl
   if (value.kind === "KSubset") return charges !== undefined || hasObservedPass(value.base);
   // TLC's SubsetValue#elements enumerates S until convertAndCache keeps the subsets.
   return charges
-    ? value.cost?.charges !== undefined
+    ? value.cost?.isConverted === false
     : value.enumerated === undefined && hasObservedPass(value.base);
 };
 
@@ -5509,11 +5508,14 @@ export const getChargedSet = (value: Value): CostedSetValue | undefined => {
     case "ProductSet":
     case "SetOperation":
     case "Union":
-      return value.cost?.charges === undefined ? undefined : value;
+      return value.cost?.isConverted === false ? value : undefined;
     default:
       return undefined;
   }
 };
+
+export const getSetCharges = (value: Value) =>
+  typeof value === "object" && "cost" in value ? value.cost?.charges : undefined;
 
 export const isFiniteSetLikeTlc = (value: Value) =>
   (getChargedSet(value)?.cost?.charges?.isFinite ?? isFiniteSet)(value);
@@ -5531,10 +5533,7 @@ export const isCostedSet = (charges: ChargeTable, value: Value) => {
     case "ProductSet":
     case "SetOperation":
     case "Union":
-      return (
-        value.cost !== undefined &&
-        (value.cost.node !== undefined || value.cost.charges !== undefined)
-      );
+      return value.cost !== undefined && (value.cost.node !== undefined || !value.cost.isConverted);
     case "FilteredSet":
       return value.isCached === true && getValueNode(charges, value) !== undefined;
     default:
@@ -5607,7 +5606,7 @@ export const toChargedFiniteSet = (value: Value) => {
   if (!charged) return toFiniteSet(value);
   const cost = charged.cost;
   const set = toFramedSet(charged, false, toFiniteSet);
-  if (cost?.node !== undefined) cost.charges?.values.set(set, cost.node);
+  if (cost?.node !== undefined) cost.charges.values.set(set, cost.node);
   return set;
 };
 
@@ -5643,12 +5642,12 @@ const toChargedSet = (
   // TLC's SetEnumValue#member scans an unsorted literal, so a literal whose sort charges a set stays unsorted.
   if (literalSort !== "none") throw new TlaEvaluationError("The set literal holds a charged set");
   const cost = value.cost;
-  if (cost?.charges === undefined) return convert(value);
+  if (cost?.isConverted !== false) return convert(value);
   // TLC reads whether the sets are normalized before it normalizes them.
   const isSortedRead = isConvertedSortedLikeTlc(value);
   stopFirstAttempt();
   const set = cost.charges.convertCharged(value, convert, isSortedRead, isCached);
-  if (isCached) cost.charges = undefined;
+  if (isCached) cost.isConverted = true;
   return set;
 };
 
@@ -6225,7 +6224,7 @@ const hasUnsizedOperation = (value: Value): boolean => {
       return isUnkeptProduct(value) && hasUnsizedComponent(value);
     case "Subset":
       return (
-        value.cost?.charges !== undefined &&
+        value.cost?.isConverted === false &&
         (isPredicated(value.base) || hasUnsizedOperation(value.base))
       );
     default:
@@ -6266,7 +6265,7 @@ export const getDrawnSet = (value: SetOperationValue) =>
   value.operator === "\\" || isTlcEnumerable(value.left) ? value.left : value.right;
 
 const isKeptLikeTlc = (value: SetOperationValue | UnionValue | CartesianProduct) =>
-  value.enumerated !== undefined && value.cost?.charges === undefined;
+  value.enumerated !== undefined && value.cost?.isConverted !== false;
 
 const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boolean => {
   if (isKeptLikeTlc(value)) return false;
@@ -6299,7 +6298,7 @@ const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
 const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (typeof value !== "object") return true;
   if (value.kind === "Union") {
-    return value.cost?.charges === undefined || isChargedUnion(charges, value);
+    return value.cost?.isConverted !== false || isChargedUnion(charges, value);
   }
   if (value.kind === "SetOperation") {
     return isKeptLikeTlc(value) || isChargedOperation(charges, value);
@@ -6418,7 +6417,7 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
     isSubset &&
     value.kind === "Subset" &&
     value.cost?.node !== undefined &&
-    value.cost.charges === undefined
+    value.cost.isConverted
   ) {
     return { kind: "ChargedLeaf", node: value.cost.node, part: openPart(value) };
   }
@@ -7534,10 +7533,9 @@ const getDomainTest = (value: LazyFunctionValue) => {
 
 // TLC's FcnLambdaValue#toTuple applies the function at 1, 2, ... until a key breaks the run, and caches nothing.
 const getAppliedSequenceElements = (value: LazyFunctionValue) => {
-  const charged = getChargedSet(value.domain);
-  if (charged) stopFirstAttempt();
-  const keys = toArgumentSet(value.domain, charged).elements;
   const isMember = getDomainTest(value);
+  if (isMember !== isElementOf) stopFirstAttempt();
+  const keys = toArgumentSet(value.domain, getChargedSet(value.domain)).elements;
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
@@ -8788,6 +8786,7 @@ export const getDomainLikeTlc = (functionValue: FunctionValue | LazyFunctionValu
       return createProductSet(domains, {
         node: undefined,
         charges: functionValue.costModel.charges,
+        isConverted: false,
       });
     }
   }
@@ -10874,16 +10873,10 @@ export const formatState = (
     .join("");
 };
 
-// TLC's StatePrinter fingerprints a state right after it prints it, which sorts the records that later states and the trace spec share with it.
-export const formatFingerprintedState = (
-  state: Record<string, Value>,
-  previous: Record<string, Value> | undefined,
-  fingerprinted: Value[],
-  level: number,
-) => {
-  const text = formatState(state, previous, level);
-  for (const item of fingerprinted) markNormalized(item);
-  return text;
+// TLC's StatePrinter fingerprints a state right after it prints it, which enumerates its lazy sets again and sorts the records that later states and the trace spec share with it.
+export const markFingerprinted = (value: Value) => {
+  getFingerprintError(value);
+  markNormalized(value);
 };
 
 export const formatInitialState = (state: Record<string, Value>) =>

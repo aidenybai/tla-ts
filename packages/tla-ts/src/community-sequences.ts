@@ -301,7 +301,11 @@ export const FINITE_SETS_OPERATORS: Builtin[] = [
         kind: "KSubset",
         base,
         size,
-        cost: coverage && { node: getValueNode(coverage, base), charges: coverage },
+        cost: coverage && {
+          node: getValueNode(coverage, base),
+          charges: coverage,
+          isConverted: false,
+        },
       };
     }),
     getSignature("FiniteSetsExt.kSubset", [VALUE, VALUE]),

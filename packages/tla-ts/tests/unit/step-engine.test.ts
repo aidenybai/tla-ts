@@ -3968,6 +3968,36 @@ export const mix = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("keeps BigInts of one to fourteen limbs as JS.tla does", () => {
+  const getSource = (expected: string) =>
+    `let edges: bigint[] = [];
+export const grow = (n: 0 | 1) => {
+  let power = 1n;
+  let check = 0n;
+  edges = [];
+  for (let limb = 0; limb < 14; limb++) {
+    edges.push(power - 1n, power, -power - 1n, power * 21845n);
+    power *= 32768n;
+  }
+  for (const value of edges) check = (check * 31n + value) % 1000000007n;
+  if (n === 1 && check !== ${expected}) throw new Error("wrong: " + check);
+  return Number(check);
+};
+`;
+
+  it("agrees with JS.tla on each value in the state", async () => {
+    const native = await checkModel(getSource("43708422n"), "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCrossed(native, ["BinaryRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("43708422n"), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("43708423n"), "differential");
+    expect(native.message).toContain("wrong: 43708422");
+  });
+});
+
 describe("reads the type of a BigInt natively", () => {
   const getSource = (expected: string) =>
     `const values: unknown[] = [0n, -123456789012345678901234567890n, 1, "x", undefined, null, true, Symbol.iterator, {}, () => 0];
@@ -4550,9 +4580,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 873, col 19 to line 873, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 898, col 19 to line 898, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 869, column 3 to line 872, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 894, column 3 to line 897, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
