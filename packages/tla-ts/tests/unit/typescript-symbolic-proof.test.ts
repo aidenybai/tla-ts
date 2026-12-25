@@ -1221,6 +1221,26 @@ export const isEmpty = () => box.size === 0;
       "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
     ],
     [
+      "a record that two variables share before a step moves it into a list",
+      `let first = { size: 0 };
+let second = { size: 0 };
+let list = [{ size: 0 }];
+export const share = () => {
+  first = { size: 1 };
+  second = first;
+};
+export const move = () => {
+  list = [first];
+  first = { size: 0 };
+};
+export const grow = () => {
+  list[0].size = 2;
+};
+export const isSmall = () => second.size < 2;
+`,
+      "an action that leaves one object in two parts of the state, where a write to one changes both: give each its own copy",
+    ],
+    [
       "a function that a step makes in the state",
       `let read = () => 0;
 export const step = (value: 1 | 2) => {
