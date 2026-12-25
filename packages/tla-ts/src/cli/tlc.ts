@@ -1,4 +1,5 @@
 import { fileSystem } from "../file-system";
+import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
@@ -59,6 +60,7 @@ import {
 } from "./tlc-arguments";
 import {
   getClassPath,
+  getFunctionsPath,
   printCheckProgress,
   printCommandLineError,
   printDepthFirst,
@@ -716,6 +718,15 @@ const checkSpec = async (
         loadClass: (name) => {
           const classPath = getClassPath(directory, name);
           return fileSystem.existsSync(classPath) ? fileSystem.readFileSync(classPath) : undefined;
+        },
+        loadFunctions: (name) => {
+          const functionsPath = resolve(getFunctionsPath(directory, name));
+          if (!fileSystem.existsSync(functionsPath)) return undefined;
+          try {
+            return createRequire(functionsPath)(functionsPath);
+          } catch (error) {
+            throw new TlaError(`tla-ts can't load ${functionsPath}:\n${String(error)}`, error);
+          }
         },
         readFile: readJavaFile,
         writeFile: writeJavaFile,

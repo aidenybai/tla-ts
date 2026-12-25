@@ -74,6 +74,7 @@ import {
   writeStateFingerprint,
 } from "./fingerprints";
 import { getInstanceFrame } from "./instances";
+import type { FunctionOverride } from "./function-overrides";
 import type { JavaOverride } from "./java-overrides";
 import {
   createLivenessChecker,
@@ -183,6 +184,8 @@ export interface CheckOptions {
   /** Modules a compiler already read, such as the JavaScript module of a spec compiled from TypeScript. */
   preparedModules?: readonly PreparedModule[];
   loadClass?: (name: string) => Uint8Array | undefined;
+  /** Returns the JavaScript functions that replace operators of a module, by operator name. The functions must be pure. */
+  loadFunctions?: (name: string) => Readonly<Record<string, unknown>> | undefined;
   onPrint?: (text: string) => void;
   onPause?: () => void;
   readFile?: (path: string) => Uint8Array | undefined;
@@ -327,7 +330,8 @@ export type CheckProgress =
   | EvaluationWarning
   | ViolationProgress
   | FailureProgress
-  | ({ kind: "java-override" } & JavaOverride);
+  | ({ kind: "java-override" } & JavaOverride)
+  | ({ kind: "function-override" } & FunctionOverride);
 
 export interface SearchStatistics extends Pick<
   CheckResult,

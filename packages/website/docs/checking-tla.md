@@ -157,6 +157,37 @@ Trace exploration spec path: ./Stop_TTrace_1798088140.tla
 
 The exit code is 11. `npx tla Stop.tla -deadlock` reports `Model checking completed. No error has been found.` and exits with 0.
 
+## Run JavaScript in an operator
+
+A spec can call JavaScript, so you can check a function from your program without rewriting it in TLA+. Put a file named `Cart.override.js` beside `Cart.tla`. Each function it exports replaces the operator of the same name.
+
+```tla
+---- MODULE Cart ----
+EXTENDS Integers
+VARIABLE cart
+
+Step(state, event) == state
+
+Init == cart = [items |-> 0, page |-> "list"]
+Next == \E event \in {"add", "pay"} : cart' = Step(cart, event)
+
+PaysForItems == cart.page = "checkout" => cart.items > 0
+====
+```
+
+```js
+export const Step = (state, event) => {
+  if (event === "pay") return { ...state, page: "checkout" };
+  return { ...state, items: Math.min(state.items + 1, 3) };
+};
+```
+
+TLA-ts prints `Loading Step operator override from Cart.override.js.` and finds that a customer can pay for an empty cart. TLC doesn't read this file, so it runs the operator's own body.
+
+A sequence arrives as an array, a set as a `Set` and a record as a plain object. A function returns the same kinds of value. Any other value stops the check, such as `undefined`, `1.5` or a promise.
+
+The function must return the same result each time it gets the same arguments. TLA-ts checks the spec with one worker, because it can't send a function to a worker thread.
+
 ## Options you reach for first
 
 Each option below ran against the specs on this page.

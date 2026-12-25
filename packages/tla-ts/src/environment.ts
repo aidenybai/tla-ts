@@ -90,6 +90,7 @@ import {
   type BoundSubstitutions,
   type Substitution,
 } from "./instances";
+import { createFunctionOverrides, type FunctionOverride } from "./function-overrides";
 import { getModuleOverrides, type JavaOverride } from "./java-overrides";
 import { extractModule } from "./parser";
 import {
@@ -196,6 +197,7 @@ interface EnvironmentOptions {
   onLocalFacts?: (local: LocalFacts) => void;
   order?: TlcOrder;
   loadClass?: (name: string) => Uint8Array | undefined;
+  loadFunctions?: (name: string) => Readonly<Record<string, unknown>> | undefined;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
   print: (text: string) => void;
@@ -246,6 +248,7 @@ export interface Specification {
   instanceActions: Map<string, InstanceAction>;
   startupModules: StartupModule[];
   javaOverrides: JavaOverride[];
+  functionOverrides: FunctionOverride[];
   moduleOperators: ResolvedModuleOperator[];
   runtimeInvariants: RuntimeInvariant[];
   rootName: string;
@@ -2196,9 +2199,24 @@ export const createEnvironment = (
     }
   };
 
+  const functionOverrides: FunctionOverride[] = [];
+  const overrideWithFunctions = (linked: LinkedModule) => {
+    const name = linked.module.name;
+    const functions = options.loadFunctions?.(name);
+    if (!functions) return;
+    for (const operator of createFunctionOverrides(linked.module, functions)) {
+      const symbol = linked.visible.get(operator.name);
+      if (symbol?.kind !== "Definition") continue;
+      builtins.set(symbol.key, operator);
+      definitions.delete(symbol.key);
+      functionOverrides.push({ module: name, operator: operator.name });
+    }
+  };
+
   const linkSource = (name: string, importer: string, isHidden: boolean) => {
     const top = linkTopLevel(loadModule(name, importer), isHidden);
     overrideWithJava(name, top.linked);
+    overrideWithFunctions(top.linked);
     return top;
   };
 
@@ -4140,6 +4158,7 @@ export const createEnvironment = (
   };
 
   const linkedRoot = linkTopLevel(root).linked;
+  overrideWithFunctions(linkedRoot);
   const traceFile = options.traceFile;
   const traceOperator: ModuleOperator | undefined =
     traceFile === undefined
@@ -5098,6 +5117,7 @@ export const createEnvironment = (
     instanceActions,
     startupModules: getStartupModuleList(linkOrder),
     javaOverrides,
+    functionOverrides,
     moduleOperators,
     runtimeInvariants,
     rootName: root.name,

@@ -287,6 +287,9 @@ const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startT
 export const getClassPath = (directory: string, module: string) =>
   join(directory, `${module}.class`);
 
+export const getFunctionsPath = (directory: string, module: string) =>
+  join(directory, `${module}.override.js`);
+
 export const printCheckProgress = (
   printer: MessagePrinter,
   progress: CheckProgress,
@@ -352,6 +355,13 @@ export const printCheckProgress = (
       );
       return;
     }
+    case "function-override":
+      print(
+        MESSAGE_CODE.javaOverrideLoaded,
+        MESSAGE_LEVEL.none,
+        `Loading ${progress.operator} operator override from ${getFunctionsPath(directory, progress.module)}.`,
+      );
+      return;
     case "initial-states-started":
       print(MESSAGE_CODE.computingInit, MESSAGE_LEVEL.none, "Computing initial states...");
       return;

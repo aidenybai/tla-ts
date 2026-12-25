@@ -73,6 +73,7 @@ The first step of a trace is the initial state, so its `action` is `undefined`.
 | `source`                | The TLA+ module, as text or as a parsed `Module`                            |
 | `config`                | A TLC configuration, as text or as a `ModelConfig`                          |
 | `loadModule`            | Returns the source of an imported module                                    |
+| `loadFunctions`         | Returns the JavaScript functions that replace a module's operators          |
 | `workers`               | The number of worker threads. Defaults to 1                                 |
 | `onPrint`               | Receives each line the check prints. Defaults to `console.log`              |
 | `onProgress`            | Receives a `CheckProgress` event as the check runs                          |

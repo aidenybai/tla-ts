@@ -86,6 +86,7 @@ import {
 import { getRootKey } from "./root-key";
 import { describeNode, describeRange } from "./describe-expression";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
+import type { FunctionOverride } from "./function-overrides";
 import type { JavaOverride } from "./java-overrides";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import {
@@ -223,6 +224,7 @@ interface EnvironmentSettings
       | "loadModule"
       | "preparedModules"
       | "loadClass"
+      | "loadFunctions"
       | "readFile"
       | "writeFile"
       | "appendFile"
@@ -418,6 +420,7 @@ interface StartupSpecification {
   environment: Environment;
   startupModules: StartupModule[];
   javaOverrides: JavaOverride[];
+  functionOverrides: FunctionOverride[];
 }
 
 export interface StartupCacheSession {
@@ -443,6 +446,8 @@ export const reportStartup = (
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
+  for (const override of specification.functionOverrides)
+    onProgress?.({ kind: "function-override", ...override });
 
   const cacheKey =
     useStartupCache &&
@@ -1440,6 +1445,7 @@ export const createCheckEnvironment = (
     natives: options.natives,
     order,
     loadClass: options.loadClass,
+    loadFunctions: options.loadFunctions,
     overriddenModules: options.overriddenModules,
     print,
     files: {
@@ -2202,6 +2208,7 @@ export const createSearch = (
       view !== undefined && isExpressionImpure([view.expression], environment, "traced"),
     isViewRepeated,
     isImpure: () => {
+      if (created.specification.functionOverrides.length > 0) return true;
       const checkScopes = [
         ...invariants,
         ...constraints,
