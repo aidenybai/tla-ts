@@ -891,6 +891,12 @@ describe("reads a view's place in its memory as JS.tla does", () => {
   const getSource = (setup: string, read: string, expected: string) => `
     const readView = (view: unknown, key: string, kind?: string) =>
       Reflect.apply(process.getBuiltinModule, process, ["tla-ts:view", view, key, kind]);
+    const applyGetter = (view: unknown, key: string | symbol) =>
+      Reflect.apply(
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), key)!.get!,
+        view,
+        [],
+      );
     const getError = (run: () => unknown) => {
       try {
         return String(run());
@@ -957,25 +963,26 @@ describe("reads a view's place in its memory as JS.tla does", () => {
       "of every element size",
       `const kinds = [Int8Array, Uint8ClampedArray, Uint16Array, Float32Array, BigInt64Array];
       const all = kinds.map((Kind) => new Kind(3));`,
-      "all.map((view) => view[Symbol.toStringTag] + view.byteLength)",
-      "Int8Array3,Uint8ClampedArray3,Uint16Array6,Float32Array12,BigInt64Array24",
+      `all.map((view) => [view[Symbol.toStringTag], view.byteLength,
+        applyGetter(view, Symbol.toStringTag), applyGetter(view, "byteLength")].join("+"))`,
+      "Int8Array+3+Int8Array+3,Uint8ClampedArray+3+Uint8ClampedArray+3,Uint16Array+6+Uint16Array+6,Float32Array+12+Float32Array+12,BigInt64Array+24+BigInt64Array+24",
     ],
     [
       "whose byte length follows its buffer",
       `${RESIZABLE} const follows = new Uint32Array(buffer, 4); const fixed = new Uint32Array(buffer, 4, 2);
-      const getSizes = () => [follows.byteLength, fixed.byteLength].join("+");
+      const getSizes = () => [follows.byteLength, fixed.byteLength,
+        applyGetter(follows, "byteLength"), applyGetter(fixed, "byteLength")].join("+");
       const sizes = [getSizes()];
       for (const size of [31, 11, 3]) { buffer.resize(size); sizes.push(getSizes()); }
       buffer.transfer(); sizes.push(getSizes());`,
       "sizes",
-      "12+8,24+8,4+0,0+0,0+0",
+      "12+8+12+8,24+8+24+8,4+0+4+0,0+0+0+0,0+0+0+0",
     ],
     [
       "whose getters get another receiver",
-      `const prototype = Object.getPrototypeOf(Uint8Array.prototype);
-      const others = [{}, new DataView(new ArrayBuffer(4)), Uint8Array.prototype];`,
-      `others.map((other) => [getError(() => Reflect.get(prototype, "byteLength", other)),
-        Reflect.get(prototype, Symbol.toStringTag, other)].join("+"))`,
+      `const others = [{}, new DataView(new ArrayBuffer(4)), Uint8Array.prototype];`,
+      `others.map((other) => [getError(() => applyGetter(other, "byteLength")),
+        applyGetter(other, Symbol.toStringTag)].join("+"))`,
       "TypeError+,TypeError+,TypeError+",
     ],
   ])("%s", async (_title, setup, read, expected) => {
