@@ -5698,7 +5698,7 @@ export const small = () => count < 2;
         try {
           complete(id);
         } catch (error) {
-          reason = /^too/.test((error as Error).message) ? (error as Error).message : "other";
+          reason = JSON.stringify((error as Error).message);
         }
       };
       export const isSmall = () => done.every((id) => id < 3);
@@ -5728,7 +5728,7 @@ export const small = () => count < 2;
     it("stops at an error that a variable keeps", async () => {
       const kept = source
         .replace('reason = ""', "reason: unknown = null")
-        .replace(/reason = \/.*/, "reason = error;");
+        .replace(/reason = JSON.*/, "reason = error;");
       const result = await checkModel(kept, "spec.ts", "canonical");
       expect(result.message).toContain("tla-ts can't keep an object of class error");
     });
