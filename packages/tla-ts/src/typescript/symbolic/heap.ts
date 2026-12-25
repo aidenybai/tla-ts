@@ -1,42 +1,46 @@
 import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
-import { getEquality } from "./arithmetic";
+import { isTlaString } from "../spec/units";
+import { createUnknownTest, getEquality } from "./arithmetic";
 import {
   createDataProperty,
   getElements,
+  createUnknown,
   getOrderedKeys,
   isPrimitive,
   isSame,
+  getTypeName,
+  isUnknown,
   JsObject,
+  PrivateName,
   Quotient,
   Symbolic,
+  type Binding,
+  Choice,
   type Call,
   type JsValue,
   type Key,
+  type MemberKey,
   type ObjectClass,
   type Property,
+  type Stored,
+  type SymbolicType,
+  type TypedArray,
 } from "./values";
-
-/** A variable of a scope, which its functions share. */
-export interface Binding {
-  id: number;
-  name: string;
-  value: JsValue;
-  isInitialized: boolean;
-  isConstant: boolean;
-}
 
 export interface ObjectState {
   prototype: JsObject | null;
   isExtensible: boolean;
-  properties: Map<Key, Property>;
+  properties: Map<MemberKey, Property>;
   entries: Map<JsValue, JsValue> | undefined;
+  elements: TypedArray | undefined;
+  time: number;
 }
 
 /** What a run changed of the objects and variables that the program's modules made. */
 export interface Changes {
-  bindings: ReadonlyMap<Binding, JsValue>;
+  bindings: ReadonlyMap<Binding, Stored>;
   objects: ReadonlyMap<JsObject, ObjectState>;
 }
 
@@ -52,6 +56,8 @@ export class Thrown {
 
 const MOST_CALLS = 400;
 
+const UNROUNDED = "a comparison with a quotient: round it with Math.trunc or Math.floor";
+
 const PROTOTYPES = [
   "Object",
   "Function",
@@ -61,11 +67,13 @@ const PROTOTYPES = [
   "RangeError",
   "ReferenceError",
   "SyntaxError",
+  "URIError",
   "Map",
   "Set",
   "WeakMap",
   "WeakSet",
   "RegExp",
+  "Date",
   "String",
   "Number",
   "Boolean",
@@ -75,7 +83,13 @@ const PROTOTYPES = [
 
 export type Intrinsic = (typeof PROTOTYPES)[number];
 
-export type ErrorName = "TypeError" | "RangeError" | "ReferenceError" | "SyntaxError";
+export type ErrorName =
+  | "Error"
+  | "TypeError"
+  | "RangeError"
+  | "ReferenceError"
+  | "SyntaxError"
+  | "URIError";
 
 /** The objects and variables of a program, and JavaScript's operations on them. */
 export type Heap = ReturnType<typeof createHeap>;
@@ -85,19 +99,38 @@ const copyState = (object: JsObject): ObjectState => ({
   isExtensible: object.isExtensible,
   properties: new Map(object.properties),
   entries: object.entries === undefined ? undefined : new Map(object.entries),
+  elements: object.typed?.elements.slice(),
+  time: object.time,
 });
+
+const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
+
+const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
 
 /** Makes an empty heap. The caller sets node to what it evaluates, for an error to name. */
 export const createHeap = (
   start: ts.Node,
-  decide: (test: Symbolic) => boolean,
+  decideKnown: (test: Symbolic) => boolean,
   getUnknown: (fact: string, name: string) => Symbolic,
+  listPlaces: (text: string) => void,
+  listRecord: (term: string) => void,
 ) => {
   let count = 0;
   let boundary = 0;
-  let bindings = new Map<Binding, JsValue>();
+  let unknownCount = 0;
+  let unknownBoundary = 0;
+  let bindings = new Map<Binding, Stored>();
   let objects = new Map<JsObject, ObjectState>();
   const frozen = new Set<JsObject>();
+
+  const requireKnown = (value: Stored) => {
+    if (isUnknown(value)) throw refuse("a use of a time or a random value that the host picks");
+  };
+
+  const decide = (test: Symbolic) =>
+    isUnknown(test)
+      ? decideKnown(getUnknown(test.key, "isChosen")) !== test.isNegated
+      : decideKnown(test);
 
   const written = new Set<JsObject>();
 
@@ -126,6 +159,7 @@ export const createHeap = (
 
   const touch = (object: JsObject) => {
     if (object.term !== undefined) {
+      listRecord(object.term);
       throw new TlaTypeScriptError(
         "tla-ts can't prove a write into an object that the state or a parameter holds, which another reference may share: replace the object",
         heap.node,
@@ -138,7 +172,7 @@ export const createHeap = (
     if (!objects.has(object)) objects.set(object, copyState(object));
   };
 
-  const setProperty = (object: JsObject, key: Key, property: Property) => {
+  const setProperty = (object: JsObject, key: MemberKey, property: Property) => {
     touch(object);
     object.properties.set(key, property);
   };
@@ -152,7 +186,7 @@ export const createHeap = (
       isConfigurable: true,
     });
 
-  const createPlain = (entries: Iterable<[Key, JsValue]> = []) => {
+  const createPlain = (entries: Iterable<[Key, Stored]> = []) => {
     const object = createObject("Object", objectPrototype);
     for (const [key, value] of entries) object.properties.set(key, createDataProperty(value));
     return object;
@@ -251,11 +285,27 @@ export const createHeap = (
     return call(trap, proxy.handler, [proxy.target, ...args]);
   };
 
+  const resolve = (stored: Stored): JsValue => {
+    if (!(stored instanceof Choice)) return stored;
+    stored.member ??= stored.pick();
+    return stored.member.value;
+  };
+
+  const toConcrete = (value: JsValue, what = "a value that depends on the state") => {
+    if (value instanceof JsObject || isPrimitive(value)) return value;
+    if (value instanceof Symbolic && value.type === "boolean") return decide(value);
+    requireKnown(value);
+    listPlaces(
+      value instanceof Symbolic
+        ? value.value.text
+        : `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`,
+    );
+    throw refuse(what);
+  };
+
   const isTrue = (value: JsValue) => {
-    if (value instanceof Symbolic || value instanceof Quotient) {
-      throw refuse("a proxy trap whose result depends on the state");
-    }
-    return value instanceof JsObject || Boolean(value);
+    const concrete = toConcrete(value);
+    return concrete instanceof JsObject || Boolean(concrete);
   };
 
   const getPrototypeOf = (object: JsObject): JsObject | null => {
@@ -324,29 +374,43 @@ export const createHeap = (
       }),
     );
 
+  const bindHost = (object: JsObject, host: object) => {
+    object.host = host;
+    hosted.set(host, object);
+  };
+
+  const getHosted = (host: object, name: string): JsObject => {
+    const known = hosted.get(host);
+    if (known !== undefined) return known;
+    const created = createObject("Object", null);
+    bindHost(created, host);
+    if (typeof host === "function") {
+      created.isConstructor = true;
+      created.call = () => {
+        throw refuse(`a call of the host's ${name}`);
+      };
+    }
+    const prototype: unknown = Object.getPrototypeOf(host);
+    if (typeof prototype === "function" || (typeof prototype === "object" && prototype !== null)) {
+      created.prototype = getHosted(prototype, `${name}'s prototype`);
+    }
+    return created;
+  };
+
   const readHost = (host: object, key: Key): Property | undefined => {
     const descriptor = Object.getOwnPropertyDescriptor(host, key);
     if (descriptor === undefined) return undefined;
-    const value: unknown = descriptor.value;
-    if ((typeof value !== "object" && typeof value !== "function") || value === null) {
-      throw refuse(`a read of the host's ${String(key)}`);
-    }
-    const known = hosted.get(value);
-    const created = known ?? createObject("Object", objectPrototype);
-    if (known === undefined) {
-      hosted.set(value, created);
-      created.host = value;
-      if (typeof value === "function") {
-        created.prototype = functionPrototype;
-        created.isConstructor = true;
-        created.call = () => {
-          throw refuse(`a call of the host's ${String(key)}`);
-        };
-      }
-    }
+    const value: unknown = host === globalThis ? Reflect.get(host, key) : descriptor.value;
+    const isObject = typeof value === "function" || (typeof value === "object" && value !== null);
+    const isConstant =
+      typeof value === "symbol" ||
+      ((typeof value === "string" || typeof value === "number") &&
+        (typeof host === "function" || typeof key === "symbol") &&
+        HOST_CONSTANTS.includes(key));
+    if (!isObject && !isConstant) throw refuse(`a read of the host's ${String(key)}`);
     return {
       kind: "data",
-      value: created,
+      value: isObject ? getHosted(value, String(key)) : value,
       isWritable: descriptor.writable === true,
       isEnumerable: descriptor.enumerable === true,
       isConfigurable: descriptor.configurable === true,
@@ -360,7 +424,31 @@ export const createHeap = (
       return descriptor instanceof JsObject ? readDescriptor(descriptor, undefined) : undefined;
     }
     if (object.proxy !== undefined) return getOwn(object.proxy.target, key);
-    return object.properties.get(key) ?? (object.host && readHost(object.host, key));
+    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
+      const element = Number.isInteger(Number(key))
+        ? object.typed.elements[Number(key)]
+        : undefined;
+      return element === undefined ? undefined : createDataProperty(element);
+    }
+    const mapped = object.mapped?.get(key);
+    const own = object.properties.get(key);
+    if (mapped !== undefined && own?.kind === "data") return { ...own, value: mapped.value };
+    return own ?? (object.host && readHost(object.host, key));
+  };
+
+  const setElement = (object: JsObject, index: number, value: JsValue) => {
+    const typed = getPresent(object.typed);
+    const concrete = toConcrete(
+      value,
+      "a write of a value that depends on the state into a typed array",
+    );
+    touch(typed.owner);
+    if (typeof concrete === "bigint" || typeof concrete === "symbol") {
+      throw createError("TypeError", "Cannot convert the value to a number");
+    }
+    if (Number.isInteger(index) && index >= 0 && index < typed.elements.length) {
+      typed.elements[index] = Number(concrete);
+    }
   };
 
   const getObject = (value: JsValue): JsObject => {
@@ -383,7 +471,9 @@ export const createHeap = (
       if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
     }
     if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
-      throw refuse(`${key} of a string that depends on the state`);
+      const known = getPrototype("String").properties.get(key);
+      if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
+      return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
     let object: JsObject | null = getObject(value);
     while (object !== null) {
@@ -391,7 +481,7 @@ export const createHeap = (
       if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
       const own = getOwn(object, key);
       if (own !== undefined) {
-        if (own.kind === "data") return own.value;
+        if (own.kind === "data") return resolve(own.value);
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
       object = getPrototypeOf(object);
@@ -412,7 +502,9 @@ export const createHeap = (
     if (trap !== undefined) {
       const keys = runTrap(object, trap, []);
       return keys instanceof JsObject
-        ? getElements(keys).filter((key) => typeof key === "string" || typeof key === "symbol")
+        ? getElements(keys)
+            .map(resolve)
+            .filter((key) => typeof key === "string" || typeof key === "symbol")
         : [];
     }
     if (object.proxy !== undefined) return getKeys(object.proxy.target);
@@ -435,6 +527,11 @@ export const createHeap = (
         ? define(object.proxy.target, key, property)
         : isTrue(runTrap(object, trap, [key, createDescriptor(property)]));
     }
+    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
+      if (property.kind === "accessor" || getOwn(object, key) === undefined) return false;
+      setElement(object, Number(key), resolve(property.value));
+      return true;
+    }
     const known = getOwn(object, key);
     if (known === undefined && !object.isExtensible) return false;
     if (known !== undefined && !known.isConfigurable) {
@@ -446,8 +543,14 @@ export const createHeap = (
     if (object.className === "Array" && typeof key === "string") {
       const length = object.properties.get("length");
       if (key === "length" && property.kind === "data") {
+        const next = toConcrete(resolve(property.value), "a length that depends on the state");
+        if (!isPrimitive(next) || Number(next) >>> 0 !== Number(next)) {
+          throw createError("RangeError", "Invalid array length");
+        }
         touch(object);
-        setLength(object, Number(property.value));
+        setLength(object, Number(next));
+        object.properties.set(key, { ...property, value: Number(next) });
+        return true;
       } else if (
         /^\d+$/.test(key) &&
         length?.kind === "data" &&
@@ -457,6 +560,11 @@ export const createHeap = (
         setProperty(object, "length", { ...length, value: Number(key) + 1 });
       }
     }
+    const mapped = object.mapped?.get(key);
+    if (mapped !== undefined) {
+      if (property.kind === "data") setBinding(mapped, property.value);
+      if (property.kind === "accessor" || !property.isWritable) object.mapped?.delete(key);
+    }
     setProperty(object, key, property);
     return true;
   };
@@ -465,6 +573,12 @@ export const createHeap = (
     const trap = getTrap(object, "set");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key, value, receiver]));
     if (object.proxy !== undefined) return trySet(object.proxy.target, key, value, receiver);
+    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
+      if (object !== receiver)
+        throw refuse("a write through an object that inherits a typed array");
+      setElement(object, Number(key), toPrimitive(value, "number"));
+      return true;
+    }
     const own = getOwn(object, key);
     if (own === undefined) {
       const prototype = getPrototypeOf(object);
@@ -506,7 +620,9 @@ export const createHeap = (
     if (own === undefined) return true;
     if (!own.isConfigurable) return false;
     if (object.host !== undefined) throw refuse(`a delete of the host's ${String(key)}`);
+    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) return false;
     touch(object);
+    object.mapped?.delete(key);
     return object.properties.delete(key);
   };
 
@@ -514,9 +630,10 @@ export const createHeap = (
 
   const isLocked = (object: JsObject) =>
     !object.isExtensible &&
-    [...object.properties.values()].every(
-      (property) =>
-        !property.isConfigurable && (property.kind === "accessor" || !property.isWritable),
+    [...object.properties].every(
+      (entry) =>
+        entry[0] instanceof PrivateName ||
+        (!entry[1].isConfigurable && (entry[1].kind === "accessor" || !entry[1].isWritable)),
     );
 
   const isFrozen = (object: JsObject): boolean => {
@@ -540,8 +657,12 @@ export const createHeap = (
       if (value.term === undefined) frozen.add(value);
       return value;
     }
+    if (value.typed !== undefined && value.typed.elements.length > 0) {
+      throw createError("TypeError", "Cannot freeze array buffer views with elements");
+    }
     value.isExtensible = false;
     for (const [key, property] of value.properties) {
+      if (key instanceof PrivateName) continue;
       value.properties.set(key, {
         ...property,
         isConfigurable: false,
@@ -558,8 +679,19 @@ export const createHeap = (
 
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
+    if (getTypeName(left) !== getTypeName(right)) return false;
+    if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
+    if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
+      return false;
+    }
+    if (left instanceof Quotient || right instanceof Quotient) {
+      return equals(toConcrete(left, UNROUNDED), toConcrete(right, UNROUNDED));
+    }
     if (!(left instanceof JsObject || right instanceof JsObject)) {
-      return getEquality(left, right, heap.node);
+      const texts = [left, right].filter((value) => typeof value === "string");
+      return texts.every(isTlaString)
+        ? getEquality(left, right, heap.node)
+        : equals(toConcrete(left), toConcrete(right));
     }
     if (
       left !== right &&
@@ -568,6 +700,7 @@ export const createHeap = (
       ((left.term !== undefined && isSharable(right)) ||
         (right.term !== undefined && isSharable(left)))
     ) {
+      for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");
     }
     return left === right;
@@ -598,40 +731,90 @@ export const createHeap = (
   };
 
   const toText = (value: JsValue): string => {
-    const primitive = toPrimitive(value, "string");
-    if (!isPrimitive(primitive)) throw refuse("text that depends on the state");
+    const primitive = toConcrete(toPrimitive(value, "string"), "text that depends on the state");
     if (typeof primitive === "symbol") {
       throw createError("TypeError", "Cannot convert a Symbol value to a string");
     }
     return String(primitive);
   };
 
+  const isText = (value: JsValue) =>
+    typeof value === "string" || (value instanceof Symbolic && value.type === "string");
+
   const toKey = (value: JsValue): Key => {
     if (typeof value === "string" || typeof value === "symbol") return value;
     return toText(value);
   };
 
-  const setBinding = (binding: Binding, value: JsValue) => {
+  const setBinding = (binding: Binding, value: Stored) => {
     if (isOld(binding) && !bindings.has(binding)) bindings.set(binding, binding.value);
     binding.value = value;
+  };
+
+  const getPrivate = (value: JsValue, name: PrivateName): Property => {
+    const property = value instanceof JsObject ? value.properties.get(name) : undefined;
+    if (property !== undefined) return property;
+    throw createError(
+      "TypeError",
+      `Cannot read private member ${name.text} from an object whose class did not declare it`,
+    );
+  };
+
+  const readPrivate = (value: JsValue, name: PrivateName): JsValue => {
+    const property = getPrivate(value, name);
+    if (property.kind === "data") return resolve(property.value);
+    if (property.get === undefined) {
+      throw createError("TypeError", `'${name.text}' was defined without a getter`);
+    }
+    return call(property.get, value, []);
+  };
+
+  const writePrivate = (value: JsValue, name: PrivateName, next: JsValue) => {
+    const property = getPrivate(value, name);
+    if (property.kind === "data" && property.isWritable && value instanceof JsObject) {
+      setProperty(value, name, { ...property, value: next });
+      return;
+    }
+    if (property.kind === "data" || property.set === undefined) {
+      throw createError("TypeError", `Private member '${name.text}' is not writable`);
+    }
+    call(property.set, value, [next]);
+  };
+
+  const addPrivate = (object: JsObject, name: PrivateName, property: Property) => {
+    const known = object.properties.get(name);
+    if (known !== undefined && known.kind === "data") {
+      throw createError("TypeError", `Cannot initialize ${name.text} twice on the same object`);
+    }
+    setProperty(object, name, property);
   };
 
   const heap = {
     node: start,
     createObject,
+    createPrivateName: (text: string) => new PrivateName(count++, text),
+    createUnknown: (type: SymbolicType) => createUnknown(unknownCount++, type),
+    requireKnown,
+    resolve,
+    toConcrete,
     createPlain,
     createArray,
     createFunction,
     createError,
     requireKnownLock,
     createDescriptor,
-    createBinding: (name: string, isConstant: boolean): Binding => ({
+    createBinding: (name: string, kind: Binding["kind"]): Binding => ({
       id: count++,
       name,
       value: undefined,
       isInitialized: false,
-      isConstant,
+      kind,
     }),
+    bindHost,
+    getHosted,
+    readPrivate,
+    writePrivate,
+    addPrivate,
     getPrototype,
     getPrototypeOf,
     refuse,
@@ -658,24 +841,30 @@ export const createHeap = (
     equals,
     test,
     isOld,
+    listRecord,
     findEntry,
     toPrimitive,
     toText,
+    isText,
     toKey,
     setBinding,
     settle: () => {
       boundary = count;
+      unknownBoundary = unknownCount;
       bindings = new Map();
       objects = new Map();
     },
     getChanges: (): Changes => ({ bindings, objects }),
     restore: () => {
+      unknownCount = unknownBoundary;
       for (const [binding, value] of bindings) binding.value = value;
       for (const [object, state] of objects) {
         object.prototype = state.prototype;
         object.isExtensible = state.isExtensible;
         object.properties = state.properties;
         object.entries = state.entries;
+        object.time = state.time;
+        if (state.elements !== undefined) object.typed?.elements.set(state.elements);
       }
       bindings = new Map();
       objects = new Map();
