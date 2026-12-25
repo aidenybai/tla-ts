@@ -9840,6 +9840,12 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         `const rows = [{ left: 1 }, { left: 2 }];\nlet failed = 0;\nexport const buy = (key: 0 | 1, count: 1 | 2) => {\n  const row = rows[key];\n  if (row.left === 0) return;\n  if (row.left >= count) row.left -= count;\n  else count = 2;\n  if (count === 2) failed = (failed + 1) % 3;\n};\nexport const refill = (key: 0 | 1) => {\n  rows[key].left = 2;\n};\n`,
         "failed < 3",
       ],
+      [
+        "that finds the entry the step changes",
+        `const rows = [{ left: 1 }, { left: 2 }];\nconst getRow = (key: number) => {\n  const row = rows[key];\n  if (!row) return process.exit();\n  return row;\n};\nexport const fill = (key: 0 | 1 | 2) => {\n  getRow(key).left = 2;\n};\nexport const buy = (key: 0 | 1 | 2) => {\n  const row = getRow(key);\n  if (row.left > 0) row.left -= 1;\n};\n`,
+        `const rows = [{ left: 1 }, { left: 2 }];\nexport const fill = (key: 0 | 1 | 2) => {\n  if (key < 2) rows[key].left = 2;\n};\nexport const buy = (key: 0 | 1 | 2) => {\n  if (key < 2 && rows[key].left > 0) rows[key].left -= 1;\n};\n`,
+        "rows.every((row) => row.left >= 0)",
+      ],
     ])("%s, as Node does", async (_title, steps, returning, invariant) => {
       const holds = `export const holds = () => ${invariant};\n`;
       const explored = await exploreInNode(`${returning}${holds}`, "spec.ts");
@@ -9866,6 +9872,104 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         `${stock}${must}export const holds = () => {\n  must(stock.a! < 2);\n  return true;\n};\n`,
       );
       expect(result.message).toContain('"tla-ts can\'t check a function that calls process.exit"');
+    });
+  });
+
+  describe("lowers a step that changes the entry its helper finds", () => {
+    const jobs =
+      "interface Job {\n  id: number;\n  tries: number;\n  tags: string[];\n}\nconst jobs: Job[] = [{ id: 1, tries: 0, tags: [] }, { id: 2, tries: 1, tags: [] }];\nconst state = { byId: new Map<number, Job>([[1, { id: 1, tries: 0, tags: [] }], [2, { id: 2, tries: 1, tags: [] }]]), current: 1 };\nexport const pick = (id: 1 | 2 | 3) => {\n  state.current = id;\n};\n";
+    const holds =
+      "export const holds = () => [...jobs, ...state.byId.values()].every((job) => job.tries < 9);\n";
+
+    it.each([
+      [
+        "with find",
+        'const getJob = (id: number) => {\n  const job = jobs.find((entry) => entry.id === id);\n  if (!job) throw new Error("missing");\n  return job;\n};\nexport const retry = (id: 1 | 2) => {\n  const job = getJob(id);\n  if (job.tries < 2) job.tries += 1;\n};\nexport const reset = (id: 1 | 2) => {\n  getJob(id).tries = 0;\n};\n',
+      ],
+      [
+        "in a Map, by a key that another helper reads",
+        'const getJob = (id: number) => {\n  const job = state.byId.get(id);\n  if (job === undefined) return process.exit();\n  return job;\n};\nconst getCurrent = () => getJob(state.current);\nconst getTags = (id: number) => getJob(id).tags;\nexport const retry = () => {\n  if (state.current === 3) return;\n  const job = getCurrent();\n  job.tries = (job.tries + 1) % 3;\n};\nexport const tag = (id: 1 | 2) => {\n  if (getTags(id).length < 1) getTags(id).push("late");\n  else getTags(id).pop();\n};\n',
+      ],
+      [
+        "by its index, or a first one",
+        "const getAt = (index: number) => {\n  if (index > 1) return jobs[0];\n  return jobs[index];\n};\nexport const retry = (index: 0 | 1 | 2) => {\n  const job = getAt(index);\n  job.tries = (job.tries + 1) % 3;\n};\n",
+      ],
+    ])("%s, as Node does", async (_title, steps) => {
+      const source = `${jobs}${steps}${holds}`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).not.toMatch(/\\in ApplyTo\(Step\d/);
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      [
+        "moves the entry before it changes it",
+        "const job = getJob(id);\n  jobs.reverse();\n  job.tries = (job.tries + 1) % 3;",
+      ],
+      [
+        "changes the key that found the entry",
+        "const job = getJob(state.current);\n  state.current = 3 - state.current;\n  job.tries = (job.tries + 1) % 3;",
+      ],
+      [
+        "changes what the helper finds next",
+        "const other = getJob(3 - id);\n  getJob(id).id = 3 - id;\n  other.id = id;\n  getJob(id).tries = (getJob(id).tries + 1) % 3;",
+      ],
+      [
+        "drops the entry before it changes it",
+        "const job = getJob(id);\n  jobs = jobs.map((entry) => ({ ...entry }));\n  job.tries = 9;",
+      ],
+      ["changes a copy", "getCopy(id).tries = 9;\n  state.current = id;"],
+      [
+        "catches the helper's error",
+        "try {\n    getJob(state.current + 1).tries = 2;\n  } catch {\n    state.current = 1;\n  }",
+      ],
+      [
+        "gets one of two objects from its helper",
+        "const getSide = (side: number) => {\n    if (side > 1) return state.left.job;\n    return state.right.job;\n  };\n  getSide(id).tries = (getSide(id).tries + 1) % 3;",
+      ],
+      [
+        "gets the last cell of a row by its number, or of the first row",
+        "const getCell = (key: number) => {\n    if (key > 1) return state.grid[key - 1][1];\n    return state.grid[0][1];\n  };\n  const cell = getCell(id);\n  cell.size = (cell.size + id) % 3;",
+      ],
+      [
+        "has a helper with a rest parameter",
+        'const getNamed = (...names: string[]) => state.byName.get(names[0])!;\n  getNamed("ab").tries = id;',
+      ],
+      [
+        "has a helper that reads the step's own variable, which hides the state's",
+        "const state = { current: 2 - id };\n  const getOther = () => jobs[state.current];\n  getOther().tries = (getOther().tries + 1) % 3;",
+      ],
+      [
+        "gets a cell by its row and its column",
+        "const getCell = (row: number, cell: number) => state.grid[row][cell];\n  getCell(id - 1, 2 - id).size = (id + state.current) % 3;",
+      ],
+      [
+        "has a helper that changes the state too",
+        "const getMarked = (index: number) => {\n    state.current = index + 1;\n    return jobs[index];\n  };\n  getMarked(2 - id).tries = id;",
+      ],
+      [
+        "changes the state in an argument that the helper doesn't take",
+        "// @ts-expect-error\n  getJob(id, (state.current = 3 - id)).tries = id;",
+      ],
+      [
+        "has a helper that returns the whole list",
+        "const getJobs = () => jobs;\n  getJobs().reverse();\n  getJobs()[0].tries = (getJobs()[0].tries + 1) % 3;",
+      ],
+    ])("checks a step as Node does that %s", async (_title, body) => {
+      const source = `interface Job {\n  id: number;\n  tries: number;\n}\nlet jobs: Job[] = [{ id: 1, tries: 0 }, { id: 2, tries: 1 }];\nconst state = { current: 1, left: { job: { tries: 0 } }, right: { job: { tries: 1 } }, byName: new Map([["a", { tries: 0 }], ["ab", { tries: 1 }]]), grid: [[{ size: 0 }, { size: 1 }], [{ size: 0 }, { size: 1 }]] };\nconst getJob = (id: number) => {\n  const job = jobs.find((entry) => entry.id === id);\n  if (!job) throw new Error("missing");\n  return job;\n};\nconst getCopy = (id: number) => ({ ...getJob(id) });\nexport const run = (id: 1 | 2) => {\n  ${body}\n};\nexport const move = (id: 1 | 2) => {\n  state.current = id;\n};\nexport const holds = () => jobs.every((job) => job.tries < 9);\n`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 });
