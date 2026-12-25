@@ -1391,7 +1391,7 @@ registerHooks({
     describe("keeps a const enum of a file that re-exports a value, where the project doesn't isolate modules", () => {
       const writeEnum = (names: string, expected: number) => {
         const directory = write(
-          `import { Kind } from "./${names}.js";\nconst kind: number = Kind.Second;\nif (kind !== ${expected}) throw new Error("kind " + kind);\n`,
+          `import { Kind } from "./${names}.js";\nconst kind: number = Kind.Second;\nif (kind !== ${expected}) {\n    throw new Error("kind " + kind);\n}\n`,
           "",
         );
         writeFileSync(
