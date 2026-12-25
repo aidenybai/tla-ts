@@ -995,22 +995,56 @@ describe("reads a view's place in its memory as JS.tla does", () => {
     expect(wrong.status).toBe("invariant-violation");
   });
 
+  const getUnwritten = (size: number, body: string) => `
+    let seen = -1;
+    export const run = () => {
+      const bytes = new Uint8Array(
+        Reflect.apply(process.getBuiltinModule, process, ["tla-ts:unsafe", ${size}]),
+      );
+      ${body}
+    };
+    export const isExpected = () => seen === -1 || seen === ${size};
+  `;
+
   it.each([
-    ["65536", "success", undefined],
-    ["65600", "success", undefined],
-    ["2 ** 33", "error", "tla-ts can't build an ArrayBuffer of more than 67108864 bytes"],
-  ])("makes unwritten memory of %s bytes as JS.tla does", async (size, status, message) => {
-    const source = `
-      let length = new ArrayBuffer(1).byteLength;
-      export const run = () => {
-        length = Reflect.apply(process.getBuiltinModule, process, ["tla-ts:unsafe", ${size}]).byteLength;
-      };
-      export const isExpected = () => length === 1 || length === ${size};
-    `;
-    const native = await checkModel(source, "differential");
+    [65536, []],
+    [65537, [["ModuleBuiltin@ESRuntime", 2]]],
+  ])("makes unwritten memory of %i bytes with the crossings %j", async (size, crossings) => {
+    const source = getUnwritten(size, "seen = bytes.length;");
+    const native = await checkModel(source, "default");
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual(crossings);
+    expect(getCounts(native)).toEqual(["success", 2, 3, undefined]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
-    expect(native.status).toBe(status);
-    if (message !== undefined) expect(native.message).toContain(message);
+  });
+
+  it.each(["seen = bytes[7];", "bytes[6] = 1; seen = bytes[7];", "seen = bytes.indexOf(0);"])(
+    "stops at a byte that nothing wrote in %s",
+    async (body) => {
+      const source = getUnwritten(8, body);
+      for (const mode of ["default", "differential", "off"] as const) {
+        const result = await checkModel(source, mode);
+        expect(result.status).toBe("error");
+        expect(result.message).toContain(
+          "tla-ts can't read a byte of uninitialized Buffer memory, which holds what the host left there",
+        );
+      }
+    },
+  );
+
+  it("reads a byte of unwritten memory that the program wrote", async () => {
+    const body = "bytes[7] = 8; seen = bytes[7];";
+    const native = await checkModel(getUnwritten(8, body), "differential");
+    expect(getCounts(native)).toEqual(["success", 2, 3, undefined]);
+    const wrong = await checkModel(getUnwritten(8, body.replace("= 8", "= 0")), "differential");
+    expect(wrong.status).toBe("invariant-violation");
+  });
+
+  it("stops at more unwritten memory than tla-ts builds", async () => {
+    const result = await checkModel(getUnwritten(2 ** 33, "seen = bytes.length;"), "default");
+    expect(result.status).toBe("error");
+    expect(result.message).toContain(
+      "tla-ts can't build an ArrayBuffer of more than 67108864 bytes",
+    );
   });
 });
 
