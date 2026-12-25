@@ -1317,6 +1317,7 @@ export const chargeSetOperation = (
           createSetOperation(result.operator, result.left, result.right, {
             node: costNode,
             charges: coverage,
+            isConverted: false,
           }),
         )
       : result;
@@ -1331,6 +1332,7 @@ export const chargeSetOperation = (
             createSetOperation(result.operator, result.left, result.right, {
               node: unionNode,
               charges: coverage,
+              isConverted: false,
             }),
           )
         : result;
@@ -1440,7 +1442,7 @@ const createProductSetEnumerator = (
   size: number | undefined,
 ) => {
   if (typeof set !== "object" || !isCartesianProduct(set)) return undefined;
-  if (set.cost?.charges === undefined) return undefined;
+  if (set.cost?.isConverted !== false) return undefined;
   const sizes = computeOnFailure(getComponentSizes, () => null, set, size);
   if (sizes === null) {
     chargeNormalizingDraws(coverage, set);
@@ -1472,7 +1474,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
   if (typeof set === "object" && coverage.values.get(set) === filterNode) {
     return createListEnumerator(coverage, filterNode, getCardinality(set));
   }
-  if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
+  if (typeof set === "object" && set.kind === "Subset" && set.cost?.isConverted === false) {
     if (getKnownSize(set.base) !== undefined) convertSubsetBase(set, coverage);
     return undefined;
   }
@@ -1491,7 +1493,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     node === undefined ||
     typeof set !== "object" ||
     !isCartesianProduct(set) ||
-    set.cost?.charges !== undefined
+    set.cost?.isConverted === false
   ) {
     return typeof set === "object" &&
       set.kind === "FunctionSet" &&
@@ -1504,6 +1506,9 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
 
 const getKnownSize = (set: Value): number | undefined => {
   if (typeof set !== "object") return undefined;
+  if ("isCached" in set && set.isCached && set.enumerated !== undefined) {
+    return set.enumerated.elements.length;
+  }
   switch (set.kind) {
     case "Set":
     case "MixedSet":
@@ -1535,17 +1540,11 @@ const getKnownSize = (set: Value): number | undefined => {
     }
     case "SetOperation": {
       if (set.operator !== "\\cup") return set.enumerated?.elements.length;
-      if (set.isCached && set.enumerated !== undefined) {
-        return set.enumerated.elements.length;
-      }
       const leftSize = getKnownSize(set.left);
       const rightSize = getKnownSize(set.right);
       return leftSize === undefined || rightSize === undefined ? undefined : leftSize + rightSize;
     }
     case "Union": {
-      if (set.isCached && set.enumerated !== undefined) {
-        return set.enumerated.elements.length;
-      }
       if (getKnownSize(set.base) === undefined) return undefined;
       const sets = getStreamedElements(set.base);
       let size = 0;
@@ -1610,7 +1609,7 @@ const createUnionEnumerator = (
   set: SetOperationValue,
   size: number | undefined,
 ): ChargedEnumerator | undefined => {
-  if (set.cost?.charges === undefined) return undefined;
+  if (set.cost?.isConverted !== false) return undefined;
   const node = set.cost.node;
   const knownLeft = getComponentDrawCount(set.left);
   const knownRight = getComponentDrawCount(set.right);
@@ -1645,7 +1644,7 @@ const createUnionOfSetsEnumerator = (
 ): ChargedEnumerator | undefined => {
   const node = set.cost?.node;
   const baseSize = getKnownSize(set.base);
-  if (set.cost?.charges === undefined || (baseSize === undefined && !hasKnownSize(set.base))) {
+  if (set.cost?.isConverted !== false || (baseSize === undefined && !hasKnownSize(set.base))) {
     return undefined;
   }
   const sets = getStreamedElements(set.base);
@@ -1695,7 +1694,7 @@ const createIntersectionEnumerator = (
   coverage: ChargeTable,
   set: SetOperationValue,
 ): ChargedEnumerator | undefined => {
-  if (set.cost?.charges === undefined || isReducibleSet(set.left)) return undefined;
+  if (set.cost?.isConverted !== false || isReducibleSet(set.left)) return undefined;
   const isDifference = set.operator === "\\";
   if (!isDifference && isReducibleSet(set.right)) return undefined;
   const drawn = getDrawnSet(set);
@@ -1738,7 +1737,7 @@ const createEnumerator = (
 ): ChargedEnumerator => {
   const node = getValueNode(coverage, set);
   if (typeof set === "object" && set.kind === "Subset") {
-    if (set.cost !== undefined && set.cost.charges === undefined) {
+    if (set.cost?.isConverted) {
       return createListEnumerator(coverage, set.cost.node, size);
     }
     convertSubsetBase(set, coverage);
@@ -1780,7 +1779,7 @@ const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator 
   const isOperation =
     typeof set === "object" &&
     (set.kind === "SetOperation" || set.kind === "Union") &&
-    set.cost?.charges !== undefined;
+    set.cost?.isConverted === false;
   const size = isOperation ? undefined : getKnownSize(set);
   const enumerator = isOperation
     ? createOperationEnumerator(coverage, set, undefined)

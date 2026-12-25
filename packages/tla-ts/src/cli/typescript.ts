@@ -24,7 +24,7 @@ import {
   TlaTypeScriptError,
   type TypelessModule,
 } from "../errors";
-import { CLOCK_FORK_STOP, getClockRuns } from "../typescript/spec/clock";
+import { getClockRuns } from "../typescript/spec/clock";
 import { isProgramPath } from "./shared";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
@@ -32,6 +32,7 @@ import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescr
 import { CANONICAL_MODULE } from "../typescript/spec/canonical";
 import { NATIVE_MODULE } from "../typescript/spec/native-module";
 import { ROOT } from "../typescript/spec/prepare-fast";
+import { getAssertText, getTlcText, TLA_ESCAPES } from "../typescript/spec/stop";
 import { layOutDeferredProgramCode, layOutLazyProgramCode } from "../typescript/spec/program-code";
 import { createCachedHostAnswer } from "../typescript/spec/host-answer";
 import {
@@ -75,22 +76,11 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
+  isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
   serviceVariables?: ServiceVariables;
   callLimit?: number;
 }
-
-// The escapes of a TLA+ string literal, which TLC reads and prints.
-const TLA_ESCAPES = new Map([
-  ['"', '\\"'],
-  ["\\", "\\\\"],
-  ["\n", "\\n"],
-  ["\t", "\\t"],
-  ["\f", "\\f"],
-  ["\r", "\\r"],
-]);
-
-const TLC_ESCAPES = new Map([...TLA_ESCAPES].map((entry) => [entry[1][1], entry[0]]));
 
 const isNodeCharacter = (point: number) =>
   CHARACTERS.has(point) || (point > 159 && (point < 0xd800 || point > 0xdfff));
@@ -171,16 +161,6 @@ const getMissingRequireText = (text: string) => {
   }
 };
 
-const getTlcText = (text: string) =>
-  text.replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
-
-const getAssertText = (message: string) => {
-  const quoted = message
-    .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1);
-  return quoted === undefined ? undefined : getTlcText(quoted.slice(0, -1));
-};
-
 const VIOLATION =
   /^\[ ?function \|-> "((?:[^"\\]|\\.)*)", arguments \|-> (.*), at \|-> "((?:[^"\\]|\\.)*):(\d+)" ?\]$/;
 
@@ -236,16 +216,6 @@ export const getMissingConstantNote = async (message: string, path: string) => {
 
 export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
   getAssertText(message) === limited.stop;
-
-export const isLoweredStop = (message: string) => {
-  const text = getAssertText(message);
-  return (
-    text === CLOCK_FORK_STOP ||
-    (text !== undefined &&
-      text.startsWith("tla-ts can't keep ") &&
-      text.endsWith(" in a model's lowered state yet"))
-  );
-};
 
 export const getNodeExit = (message: string) => {
   const text = getAssertText(message);
@@ -993,6 +963,7 @@ const tryLoadCachedEntry = async (
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
     isLowered: image.isLowered,
+    isStartLooping: image.isStartLooping,
   };
 };
 
@@ -1136,6 +1107,7 @@ const compileJsTlaEntry = async (
         specName: spec.name,
         config: spec.config,
         isLowered: model.isLowered,
+        isStartLooping: model.isStartLooping,
         hasProcessWord: spec.entryCache.hasProcessWord,
         hostProcessKey: spec.entryCache.hostProcessKey,
         navigatorKey: spec.entryCache.navigatorKey,
@@ -1166,6 +1138,7 @@ const compileJsTlaEntry = async (
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
     isLowered: !model.isScript && model.isLowered,
+    isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
   };
 };

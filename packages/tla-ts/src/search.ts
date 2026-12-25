@@ -172,6 +172,7 @@ import {
   isFunctionValue,
   isLazyValueExpanded,
   isUpdatedElementOf,
+  markFingerprinted,
   markNormalized,
   normalizeDeeply,
   raiseValueFlags,
@@ -1219,12 +1220,18 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 export interface Search {
   properties: Properties;
   toRecord: (state: State) => Record<string, Value>;
-  evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
-  getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
+  evaluateAlias: (
+    alias: string,
+    state: State,
+    next: State | undefined,
+    aliasEnvironment?: Environment,
+  ) => Record<string, Value>;
+  getGraphState: (state: Value[], level: number, fingerprint?: bigint) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[]) => Value[];
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
+  fingerprintView: (state: Value[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -1239,7 +1246,7 @@ export interface Search {
   isTraceRebuildShown: boolean;
   isTraceEffectFree: boolean;
   isViewTraced: boolean;
-  isViewPure: boolean;
+  isViewRepeated: boolean;
   isImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
@@ -1957,6 +1964,21 @@ export const createSearch = (
       view === undefined ? getTlcOrder().map((index) => viewState[index]) : viewState,
     );
   const getTlcStateFingerprint = (state: Value[]) => getViewFingerprint(getViewState(state));
+  const isViewRepeated =
+    view !== undefined &&
+    (coverage !== undefined || isExpressionImpure([view.expression], environment, "any"));
+  const getGraphFingerprint = (state: Value[], level: number, fingerprint: bigint | undefined) => {
+    if (isViewRepeated) {
+      return () => {
+        const representative = getRepresentativeState(state);
+        const viewLevel = runtime.version === "1.7.4" ? runtime.getLevel(state) : level;
+        const viewValue = getViewValueAtLevel(view.expression, representative, viewLevel);
+        return BigInt.asIntN(64, getViewFingerprint([viewValue]));
+      };
+    }
+    const known = BigInt.asIntN(64, fingerprint ?? getTlcStateFingerprint(state));
+    return () => known;
+  };
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
     properties.initialPredicates.find(
       (predicate, index) =>
@@ -2097,12 +2119,13 @@ export const createSearch = (
     alias: string,
     state: State,
     next: State | undefined,
+    aliasEnvironment = environment,
   ): Record<string, Value> | undefined => {
     try {
       getConfigDefinition("alias", alias, environment);
       const value = evaluate(
         createIdentifier(getRootKey(alias, environment)),
-        getContext(environment, state, next),
+        getContext(aliasEnvironment, state, next),
       );
       const record = toAliasRecord(value);
       return record === undefined ? undefined : setAliasName(record, alias);
@@ -2114,8 +2137,8 @@ export const createSearch = (
       };
     }
   };
-  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
-    const record = getAliasRecord(alias, state, next);
+  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next, aliasEnvironment) => {
+    const record = getAliasRecord(alias, state, next, aliasEnvironment);
     return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
@@ -2125,8 +2148,8 @@ export const createSearch = (
     spec,
     toRecord,
     evaluateAlias,
-    getGraphState: (state, fingerprint, level) => ({
-      fingerprint: BigInt.asIntN(64, fingerprint),
+    getGraphState: (state, level, fingerprint) => ({
+      getFingerprint: getGraphFingerprint(state, level, fingerprint),
       level,
       getRecord: () => toRecord(state),
       getAlias: () =>
@@ -2177,7 +2200,7 @@ export const createSearch = (
       ),
     isViewTraced:
       view !== undefined && isExpressionImpure([view.expression], environment, "traced"),
-    isViewPure: view === undefined || !isExpressionImpure([view.expression], environment, "any"),
+    isViewRepeated,
     isImpure: () => {
       const checkScopes = [
         ...invariants,
@@ -2297,6 +2320,9 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    fingerprintView: (state) => {
+      for (const item of getViewState(state)) markFingerprinted(item);
+    },
     toFingerprintState,
     getViewFingerprint,
     toTlcFingerprint: (fingerprintState) =>

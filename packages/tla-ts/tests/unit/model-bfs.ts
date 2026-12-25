@@ -412,7 +412,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
   }
   appended.push(`export const __tlaTsGet = () => ({ ${names.join(", ")} });`);
   appended.push(
-    `export const __tlaTsSet = (state) => { ${names.map((name) => `${name} = state.${name};`).join(" ")} };`,
+    `export const __tlaTsSet = (__tlaTsState) => { ${names.map((name) => `${name} = __tlaTsState.${name};`).join(" ")} };`,
   );
   const text = edits
     .toSorted((left, right) => right.start - left.start || (left.text === ")" ? 1 : -1))
@@ -464,10 +464,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
               return found.apply(target, args);
             };
           }
-          if (
-            ITERATING.has(key) &&
-            (target instanceof Map || target instanceof Set || Array.isArray(target))
-          ) {
+          if (ITERATING.has(key) && (target instanceof Map || target instanceof Set)) {
             return (...args: unknown[]) => {
               const result = found.apply(
                 target,
@@ -480,7 +477,9 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
               return isIterator(result) ? Iterator.from(result).map(watch) : result;
             };
           }
-          return found.bind(target);
+          return Array.isArray(target)
+            ? found
+            : (...args: unknown[]) => watch(found.apply(target, args));
         },
         set: (target, key, innerValue) => {
           didWrite = true;
@@ -491,7 +490,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
           return Reflect.defineProperty(target, key, descriptor);
         },
         deleteProperty: (target, key) => {
-          didWrite = true;
+          didWrite ||= Object.hasOwn(target, key);
           return Reflect.deleteProperty(target, key);
         },
       });

@@ -15,16 +15,48 @@ describe("parse TypeScript's default library for the first program that types co
     expect(libraryReads).toEqual([]);
   });
 
-  it("reads them for a model's program, whose checker types its code", async () => {
+  it("reads none of them for a model's program that uses only core globals", async () => {
     const program = await import("../../src/typescript/program");
     const made = program.createProgram(
-      "export const seen = new Set<number>();\n",
+      "export const seen = new Set<number>();\nif (seen.size > 1) process.exit();\n",
       "/model/seen.ts",
     );
     const statement = made.sourceFile.statements[0];
     if (!ts.isVariableStatement(statement)) throw new Error("expected seen's declaration");
     const name = statement.declarationList.declarations[0].name;
     expect(made.checker.typeToString(made.checker.getTypeAtLocation(name))).toBe("Set<number>");
+    expect(libraryReads).toEqual([]);
+  });
+
+  it("reads them for a model's program, whose checker types its code", async () => {
+    const program = await import("../../src/typescript/program");
+    const made = program.createProgram(
+      "export const seen = new WeakSet<object>();\n",
+      "/model/weak-seen.ts",
+    );
+    const statement = made.sourceFile.statements[0];
+    if (!ts.isVariableStatement(statement)) throw new Error("expected seen's declaration");
+    const name = statement.declarationList.declarations[0].name;
+    expect(made.checker.typeToString(made.checker.getTypeAtLocation(name))).toBe("WeakSet<object>");
     expect(libraryReads.some((path) => path.endsWith("/lib.es2015.collection.d.ts"))).toBe(true);
+  });
+
+  it("types a model that imports another file with the full library", async () => {
+    const program = await import("../../src/typescript/program");
+    const made = program.createProgram(
+      `import { limit } from "./limit";
+export const report = (value: number) => {
+  console.log(value < limit);
+};
+`,
+      "/model/report.ts",
+    );
+    expect(made.options.noLib).toBeUndefined();
+  });
+
+  it("types a JavaScript model with the full library", async () => {
+    const program = await import("../../src/typescript/program");
+    const made = program.createProgram("export const seen = new Set([1]);\n", "/model/seen.js");
+    expect(made.options.noLib).toBeUndefined();
   });
 });

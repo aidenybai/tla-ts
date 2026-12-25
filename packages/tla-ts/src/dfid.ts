@@ -50,7 +50,6 @@ import {
   formatErrorState,
   formatInitialState,
   formatState,
-  markFingerprinted,
   getSetBound,
   isSameValue,
   type Value,
@@ -318,7 +317,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (status !== 0) continue;
       if (isInModel) {
         initialEntries.push({ state, fingerprint, level: 1 });
-        stateWriter?.writeInitialState(search.getGraphState(state, fingerprint, 1));
+        stateWriter?.writeInitialState(search.getGraphState(state, 1, fingerprint));
       }
       const alias = () =>
         config.alias === undefined
@@ -454,24 +453,28 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const records = states.map(toRecord);
     const isInvariant =
       options.version !== "1.7.4" && code === MESSAGE_CODE.invariantViolatedBehavior;
+    const searchLevel = runtime.getLevel;
     try {
       for (let index = 0; index < records.length; index++) {
-        const record = records[index];
-        output({
-          kind: "state",
-          number: index + 1,
-          text: formatState(
-            record,
-            isInvariant && options.isDiffTrace ? records[index - 1] : undefined,
-            index + 1,
-          ),
-          isInvariant,
-        });
-        if (isInvariant) for (const item of Object.values(record)) markFingerprinted(item);
+        const state = states[index];
+        const stateText = formatState(
+          records[index],
+          isInvariant && options.isDiffTrace ? records[index - 1] : undefined,
+          index + 1,
+        );
+        if (isInvariant && isComplete(state)) {
+          runtime.getLevel = () => index + 1;
+          search.fingerprintView(state);
+        }
+        // TLC's MCState formats the state that StatePrinter prints again.
+        if (isInvariant) formatState(records[index], undefined, index + 1);
+        output({ kind: "state", number: index + 1, text: stateText, isInvariant });
       }
     } catch (error) {
       // TLC's DFIDWorker drops an exception it raises printing a trace, since its error state is already set.
       if (!isTraceStateFailure(error)) throw error;
+    } finally {
+      runtime.getLevel = searchLevel;
     }
     const traceSpec = isInvariant
       ? prepared.getTraceSpec?.(records.map(formatTraceSpecState), undefined)
@@ -483,7 +486,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const state = entry.state;
     evaluatedState = state;
     evaluatedLevel = entry.level;
-    const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
+    const source = stateWriter && search.getGraphState(state, depth + 1, entry.fingerprint);
     let isDeadlocked = true;
     let isAllDone = true;
     let isNoLeaf = true;
@@ -517,7 +520,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             if (source) {
               stateWriter?.writeUnlabeledSuccessor(
                 source,
-                search.getGraphState(successor, fingerprint, depth + 2),
+                search.getGraphState(successor, depth + 2, fingerprint),
                 status !== 0,
               );
             }
@@ -653,10 +656,11 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const level = entry.level;
     evaluatedState = entry.state;
     evaluatedLevel = level;
-    const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
+    const source = stateWriter && search.getGraphState(entry.state, level, entry.fingerprint);
     let isViolated = false;
     let unfinished = 0;
     try {
+      search.fingerprintView(entry.state);
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         if (isLiteralAction(action)) return true;
         const successors = getReplayedSuccessors(action, entry.state, tracing, () => {
@@ -676,7 +680,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
               if (source) {
                 stateWriter?.writeUnlabeledSuccessor(
                   source,
-                  search.getGraphState(successor, fingerprint, level + 1),
+                  search.getGraphState(successor, level + 1, fingerprint),
                   !isNew,
                 );
               }

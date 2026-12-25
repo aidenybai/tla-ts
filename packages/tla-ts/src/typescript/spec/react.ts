@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
-import { isTypeReference, skipCasts } from "../context";
+import { getReturned, isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
 import {
   apply,
@@ -39,6 +39,7 @@ export const DRIVER = {
   timed: "$tlaTsTimed",
   act: "$tlaTsAct",
   rethrow: "$tlaTsRethrow",
+  navigation: "$tlaTsNavigation",
 };
 
 const NAMESPACES = [
@@ -793,6 +794,10 @@ export const buildDomDefinitions = (tables: DomTables): CodeDefinition[] => {
   ];
 };
 
+export const TEXTS = ["", "a", "b"];
+
+export const NUMBERS = ["", "0", "1"];
+
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
     Reflect.defineProperty(object, key, { value: fields[key], writable: true, enumerable: true, configurable: true });
@@ -1174,19 +1179,53 @@ export const createContainer = () => {
 
 const getRendered = () => getElements(document.body).filter((element) => !containers.includes(element));
 
-const isInLink = (node) =>
-  node.nodeType === 1 && ((node.tagName === "A" && node.hasAttribute("href")) || isInLink(node.parentNode));
+const getLink = (node) =>
+  node.nodeType !== 1 ? null : node.tagName === "A" && node.hasAttribute("href") ? node : getLink(node.parentNode);
 
-const CHANGED = ["", "a", "b"];
+const ACTIVATED = ["A", "AREA", "BUTTON", "INPUT", "LABEL", "SELECT", "SUMMARY", "TEXTAREA"];
+
+const getActivated = (node, link) =>
+  node === link ? null : ACTIVATED.includes(node.tagName) ? node : getActivated(node.parentNode, link);
+
+let navigation = [];
+
+export const getNavigation = () => navigation;
+
+const followLink = (link, isActivated) => {
+  if (!link.hasAttribute("href")) return;
+  const href = link.getAttribute("href");
+  const url = href.replace(/[\\t\\n\\r]/g, "").replace(/^[\\u0000-\\u0020]+|[\\u0000-\\u0020]+$/g, "");
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(url)?.[0].toLowerCase();
+  const isFragment = url.startsWith("#");
+  const isKnown =
+    isActivated &&
+    !link.hasAttribute("target") &&
+    !link.hasAttribute("download") &&
+    getElements(document).every((element) => element.tagName !== "BASE") &&
+    (scheme === undefined || scheme === "http:" || scheme === "https:") &&
+    (isFragment
+      ? window.listeners.every((entry) => entry.type !== "hashchange" && entry.type !== "popstate")
+      : !url.includes("#"));
+  if (!isKnown) navigation = ["unknown", href];
+  else if (!isFragment) navigation = ["follow", href];
+};
+
+const TEXTS = ${JSON.stringify(TEXTS)};
+
+const NUMBERS = ${JSON.stringify(NUMBERS)};
+
+const UNLISTED = ["color", "date", "datetime-local", "file", "month", "range", "time", "week"];
 
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
-    if (element.hasAttribute("disabled") || isInLink(element)) return [];
+    const type = element.tagName === "INPUT" ? element.type : "";
+    if (element.hasAttribute("disabled") || type === "hidden") return [];
+    if (UNLISTED.includes(type)) return [["stop", label, type]];
     const isTyped =
       element.tagName === "TEXTAREA" ||
       (element.tagName === "INPUT" &&
-        !["button", "checkbox", "radio", "reset", "submit"].includes(element.type));
+        !["button", "checkbox", "image", "radio", "reset", "submit"].includes(type));
     const values =
       element.tagName === "SELECT"
         ? getElements(element).flatMap((option) =>
@@ -1194,9 +1233,11 @@ export const getEvents = () =>
               ? [option.getAttribute("value") ?? option.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "")]
               : [],
           )
-        : isTyped
-          ? CHANGED
-          : [];
+        : !isTyped
+          ? []
+          : type === "number"
+            ? NUMBERS
+            : TEXTS;
     return [
       ["click", label, ""],
       ...(element.tagName === "FORM" ? [["submit", label, ""]] : []),
@@ -1265,6 +1306,10 @@ export const fire = (kind, label, value) => {
     const wasChecked = element.checked === true;
     element.checked = element.type === "radio" || !wasChecked;
     if (dispatch(element, "click").defaultPrevented) element.checked = wasChecked;
+  } else if (kind === "click") {
+    const link = getLink(element);
+    const isActivated = link !== null && getActivated(element, link) === null;
+    if (!dispatch(element, kind).defaultPrevented && link !== null) followLink(link, isActivated);
   } else dispatch(element, kind);
 };
 
@@ -1325,7 +1370,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as ${DRIVER.rethrow}, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getNavigation as ${DRIVER.navigation}, getRenderedHtml as $tlaTsDomHtml, rethrow as ${DRIVER.rethrow}, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
@@ -1376,17 +1421,6 @@ const ${DRIVER.timed} = () => $tlaTsTakeTimed();
 const ${DRIVER.act} = () => {
   $tlaTsEvent = "";
 };`;
-
-const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
-  if (!ts.isBlock(body)) return [body];
-  const returned: ts.Expression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isReturnStatement(node) && node.expression !== undefined) returned.push(node.expression);
-    else if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
-  };
-  visit(body);
-  return returned;
-};
 
 const isJsx = (node: ts.Expression): boolean => {
   const inner = skipCasts(node);

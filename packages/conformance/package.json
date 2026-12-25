@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "conformance": "bun scripts/run.ts conformance",
+    "compare": "bun scripts/run.ts compare",
     "fetch-tlapm": "bun scripts/fetch-tlapm.ts",
     "fetch-tlc": "bun scripts/fetch-tlc.ts",
     "fetch-npm": "bun scripts/run.ts fetch-npm",
