@@ -6930,6 +6930,29 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it("ends the call stack at an AssertError that caught a value's failure, as TLC's rerun fails there", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, TLC, TLCExt\nVARIABLE v\nInit == v = 0\nNext == /\\ AssertError("Attempted to compare string \\"a\\" with non-string:\\n1", {1, "a"} = {2, "b"})\n        /\\ v\' = 1 \\div 0\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    const ranges = result.failure?.callStack?.flatMap((expression) => {
+      const range = expression.location.range;
+      return range
+        ? [`${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`]
+        : [];
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.fingerprint,
+      ranges?.filter((range, index) => range !== ranges[index - 1]),
+    ]).toEqual([
+      "The second argument of \\div is 0.",
+      undefined,
+      ["5:9-6:24", "5:12-5:100", "5:81-5:99", "5:81-5:88"],
+    ]);
+  });
+
   it("records a value that fails to fingerprint inside a Java method as a nested expression, as TLC's MethodValue rethrows it", async () => {
     const result = await check({
       source:
@@ -8395,6 +8418,20 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("normalizes the elements of a union in the order TLC lists them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == (({{<<1>>, 0}} \\X {1}) \\cup [{1} -> {{<<2>>, 0}}]) = {1}\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 13 in M",
+      "Line 6, column 8 to line 6, column 63 in M",
+      "Line 6, column 9 to line 6, column 56 in M",
+      "Line 6, column 11 to line 6, column 20 in M",
+    ]);
+  });
+
   it.each([
     [
       "SUBSET ([{1} -> {{<<1>>, 0}}] \\cup [a : {{<<1>>, 0}}]) = {}",
@@ -8465,6 +8502,26 @@ describe("evaluation errors match TLC", () => {
         source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
         config: "INIT Init\nNEXT Next\nINVARIANT Inv",
         coverage: 1,
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
+  it.each([
+    [
+      "([e \\in Nat |-> e] \\cup {}) = 1",
+      ["Line 4, column 9 to line 4, column 13 in M", "Line 6, column 8 to line 6, column 38 in M"],
+    ],
+    [
+      "({} \\cup [e \\in Nat |-> e]) = [e \\in Nat |-> e]",
+      ["Line 4, column 9 to line 4, column 13 in M", "Line 6, column 8 to line 6, column 54 in M"],
+    ],
+  ])(
+    "leaves the lazy function in %s out of the call stack, since TLC's CallStackTool copies it",
+    async (invariant, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
       });
       expect(formatCallStackLines(result)).toEqual(frames);
     },
@@ -9877,6 +9934,50 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "{({{<<1>>, 0}} \\X {1}) \\cup [{1} -> {{<<2>>, 0}}]} = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 61 in M",
+        "Line 6, column 8 to line 6, column 57 in M",
+        "Line 6, column 9 to line 6, column 56 in M",
+        "Line 6, column 10 to line 6, column 28 in M",
+        "Line 6, column 11 to line 6, column 20 in M",
+      ],
+    ],
+    [
+      "<<{e \\in ({{<<1>>, 0}} \\X {1}) : TRUE}>> = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 51 in M",
+        "Line 6, column 8 to line 6, column 47 in M",
+        "Line 6, column 18 to line 6, column 36 in M",
+        "Line 6, column 19 to line 6, column 28 in M",
+      ],
+    ],
+    [
+      "{({{<<1>>, 0}} \\X {1}) \\ {}} = 2",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 39 in M",
+        "Line 6, column 8 to line 6, column 35 in M",
+        "Line 6, column 9 to line 6, column 34 in M",
+        "Line 6, column 10 to line 6, column 28 in M",
+        "Line 6, column 11 to line 6, column 20 in M",
+      ],
+    ],
+  ])(
+    "frames the operand of %s that can't be printed once the elements can't, as TLC's toString does",
+    async (invariant, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
+  it.each([
+    [
       'x\' = x /\\ [a |-> x] \\notin SUBSET [{1} -> UNION {{1, "a"}, Nat}]',
       [
         "Line 5, column 9 to line 5, column 72 in M",
@@ -10597,6 +10698,18 @@ describe("evaluation errors match TLC", () => {
     expect([result.status, result.failure?.message ?? result.violation?.message]).toEqual([
       "assumption-violation",
       'Attempted to check if the value:\n"a"\nis in the integer interval 0..3',
+    ]);
+  });
+
+  it("replays a specification the configuration replaces with a constant, as TLC's defns holds the substitute's definition", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\nSpec == x = 0 /\\ [][x' = x]_x\nPair == <<1, 0>>\n====",
+      config: "SPECIFICATION Spec\nCONSTANT Spec <- Pair",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found <<1, 0>>.\nline 4, col 9 to line 4, col 16 of module M",
+      ["Line 4, column 9 to line 4, column 16 in M"],
     ]);
   });
 });

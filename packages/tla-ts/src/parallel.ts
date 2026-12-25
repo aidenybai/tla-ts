@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import { isAcceptedCompiledSpec, isProgramReplaced } from "./compile";
+import { getAcceptedCompiledSpec, isProgramReplaced } from "./compile";
 import {
   checkSequentially,
   type Clock,
@@ -12,7 +12,7 @@ import {
   type SearchStatistics,
 } from "./check";
 import type { ModelConfig } from "./config";
-import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
+import { TlaEvalSourceError, TlaEvaluationError, TlaUnsupportedError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
 import {
   createSharedFingerprints,
@@ -232,20 +232,52 @@ export const checkWithClock = async (
     const hostKeys: Value[] = [];
     const answerHost = attemptOptions.answerHost;
     const natives = attemptOptions.natives;
+    const accepted =
+      attemptOptions.preparedModules && getAcceptedCompiledSpec(attemptOptions.preparedModules);
+    let isSourceEdited = accepted !== undefined && accepted.source !== attemptOptions.source;
+    const isConfigEdited = accepted !== undefined && accepted.config !== attemptOptions.config;
     const isSanyAccepted =
       attemptOptions.isSanyAccepted ??
-      (attemptOptions.preparedModules !== undefined &&
+      (accepted !== undefined &&
+        !isSourceEdited &&
+        !isConfigEdited &&
         (attemptOptions.moduleOperators === undefined ||
-          attemptOptions.moduleOperators.length === 0) &&
-        isAcceptedCompiledSpec(
-          attemptOptions.preparedModules,
-          attemptOptions.source,
-          attemptOptions.config,
-        ));
-    const effectiveOptions =
-      isSanyAccepted === attemptOptions.isSanyAccepted
-        ? attemptOptions
-        : { ...attemptOptions, isSanyAccepted };
+          attemptOptions.moduleOperators.length === 0));
+    const loadCompiledModule = accepted?.loadModule;
+    const effectiveOptions = {
+      ...attemptOptions,
+      isSanyAccepted,
+      loadModule:
+        loadCompiledModule === undefined || loadCompiledModule === attemptOptions.loadModule
+          ? attemptOptions.loadModule
+          : (name: string) => {
+              const text = attemptOptions.loadModule?.(name);
+              if (text !== loadCompiledModule(name)) isSourceEdited = true;
+              return text;
+            },
+    };
+    const checkRecompiled = async (keys: readonly (Value | undefined)[]) => {
+      if (isSourceEdited) {
+        throw new TlaUnsupportedError(
+          "This check had to compile the program again to run an eval string or use a host answer. tla-ts can't carry your changes to the compiled source or its modules over to the new one. Make your changes in the program's files or in the config instead, then compile again.",
+        );
+      }
+      const learned = await learnKeys(keys);
+      if (!isConfigEdited) {
+        return checkLearning({ ...attemptOptions, ...learned });
+      }
+      const learnedConfig = getModelConfig({ ...learned, version: attemptOptions.version });
+      return checkLearning({
+        ...attemptOptions,
+        ...learned,
+        config: {
+          ...getModelConfig(attemptOptions),
+          constants: learnedConfig.constants,
+          substitutions: learnedConfig.substitutions,
+          rawConstants: learnedConfig.rawConstants,
+        },
+      });
+    };
     try {
       const result = await checkAttempt(
         answerHost === undefined || natives === undefined
@@ -263,14 +295,23 @@ export const checkWithClock = async (
             },
         hostKeys,
       );
-      if (hostKeys.length === 0) return result;
+      if (hostKeys.length === 0) {
+        const stopMessage = result.failure?.message ?? result.violation?.message;
+        const recompiled =
+          stopMessage === undefined || isSourceEdited || isConfigEdited
+            ? undefined
+            : accepted?.recompile?.(stopMessage);
+        return recompiled === undefined
+          ? result
+          : checkLearning({ ...attemptOptions, ...recompiled });
+      }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
-        return checkLearning({ ...attemptOptions, ...(await learnKeys([...hostKeys, error.key])) });
+        return checkRecompiled([...hostKeys, error.key]);
       }
       if (hostKeys.length === 0) throw error;
     }
-    return checkLearning({ ...attemptOptions, ...(await learnKeys(hostKeys)) });
+    return checkRecompiled(hostKeys);
   };
   const natives =
     options.natives === undefined && options.preparedModules !== undefined

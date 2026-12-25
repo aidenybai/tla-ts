@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { formatValue } from "../../src";
-import type { Clock } from "../../src/check";
+import type { Clock, OutputLine } from "../../src/check";
 import { printSimulation } from "../../src/cli/tlc-output";
 import { simulate, type SimulationStatistics } from "../../src/simulate";
 import { formatMessage, MESSAGE_LEVEL } from "../../src/tlc/messages";
@@ -987,6 +987,126 @@ it.each(
       },
     });
     expect([status, traces]).toEqual([12, [["0", ...picks]]]);
+  },
+);
+
+it.each([
+  ["", false, "line 4, col 22 to line 4, col 34 of module M: 1:8"],
+  ["", true, "line 4, col 22 to line 4, col 34 of module M: 1:8"],
+  ["\nVIEW View", false, "line 4, col 22 to line 4, col 34 of module M: 1:24"],
+  ["\nALIAS Alias", false, "line 4, col 22 to line 4, col 34 of module M: 1:24"],
+])(
+  "expands a set of a deadlocked behavior again as TLC's StatePrinter does after it prints the state, with config %j and -difftrace %s",
+  (config, isDiffTrace, expected) => {
+    const reports: (string | undefined)[] = [];
+    simulate({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nView == x\nAlias == [z |-> y]\n====",
+      config: `INIT Init\nNEXT Next${config}`,
+      seed: 4n,
+      traceDepth: 5,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      coverage: 1,
+      isDiffTrace,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        const expression = output.coverage.relations
+          .flatMap((relation) => relation.expressions)
+          .find((item) => item.location.startsWith("line 4, col 22 to"));
+        reports.push(
+          expression && `${expression.location}: ${expression.count}:${expression.cost}`,
+        );
+      },
+    });
+    expect(reports.at(-1)).toBe(expected);
+  },
+);
+
+it.each([
+  [
+    "a stuttering step",
+    "SPECIFICATION Spec\nPROPERTY Never",
+    ["0@1 1@2 2@3 0@4 1@5", "0@1", "0@1"],
+  ],
+  [
+    "a step back",
+    "SPECIFICATION Fair\nPROPERTY Never",
+    ["0@1 1@2 2@3 0@4 1@5", "0@1", "1@2", "2@3", "2@3 0@1"],
+  ],
+  [
+    "two properties",
+    "SPECIFICATION Spec\nPROPERTY Always Never",
+    ["0@1 1@2 2@3 0@4 1@5 0@1 1@2 2@3 0@4 1@5", "0@1", "0@1"],
+  ],
+  [
+    "an ALIAS",
+    "SPECIFICATION Fair\nPROPERTY Never\nALIAS Alias",
+    ["0@1 1@2 2@3 0@4 1@5", "10@1", "11@1", "12@1", "12@1 0@1"],
+  ],
+])(
+  "evaluates the VIEW each time TLC's LiveCheck1 fingerprints a state of a simulated trace, for a counterexample with %s",
+  (_title, config, expected) => {
+    const prints: string[] = [];
+    const lasso: OutputLine[][] = [];
+    simulate({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = (x + 1) % 3\nFair == Init /\\ [][Next]_x /\\ WF_x(Next)\nSpec == Init /\\ [][Next]_x\nView == <<x, PrintT(<<x, TLCGet("level")>>)>>\nAlways == [](x = 1 => <>(x >= 0))\nNever == <>(x = 9)\nAlias == [x |-> x + 10]\n====',
+      config: `${config}\nVIEW View\nCHECK_DEADLOCK FALSE`,
+      seed: 4n,
+      traceDepth: 4,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: () => {},
+      onPrint: (text) => prints.push(text),
+      onProgress: (progress) => {
+        if (progress.kind !== "violation") return;
+        lasso.push(...progress.violation.trace.map((step) => step.aliasOutput ?? []));
+        lasso.push(progress.violation.traceOutput ?? []);
+      },
+    });
+    expect(
+      [prints, ...lasso].map((lines) =>
+        lines.map((line) => String(line).slice(2, -2).replace(", ", "@")).join(" "),
+      ),
+    ).toEqual(expected);
+  },
+);
+
+it.each([
+  [false, "line 4, col 22 to line 4, col 34 of module M: 1:40"],
+  [true, "line 4, col 22 to line 4, col 34 of module M: 1:24"],
+])(
+  "expands a set each time TLC formats a state of a simulated counterexample, with -difftrace %s",
+  (isDiffTrace, expected) => {
+    const reports: (string | undefined)[] = [];
+    simulate({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x' = x + 1 /\\ y' = y\nSpec == Init /\\ [][Next]_<<x, y>>\nView == <<x, {e \\in y : TRUE}>>\nProp == <>(x = 9)\n====",
+      config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      seed: 4n,
+      traceDepth: 4,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      coverage: 1,
+      isDiffTrace,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        const expression = output.coverage.relations
+          .flatMap((relation) => relation.expressions)
+          .find((item) => item.location.startsWith("line 4, col 22 to"));
+        reports.push(
+          expression && `${expression.location}: ${expression.count}:${expression.cost}`,
+        );
+      },
+    });
+    expect(reports.at(-1)).toBe(expected);
   },
 );
 
