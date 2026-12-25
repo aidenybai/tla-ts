@@ -464,10 +464,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
               return found.apply(target, args);
             };
           }
-          if (
-            ITERATING.has(key) &&
-            (target instanceof Map || target instanceof Set || Array.isArray(target))
-          ) {
+          if (ITERATING.has(key) && (target instanceof Map || target instanceof Set)) {
             return (...args: unknown[]) => {
               const result = found.apply(
                 target,
