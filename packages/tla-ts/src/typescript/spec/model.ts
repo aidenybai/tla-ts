@@ -2476,8 +2476,9 @@ const planModel = (
     return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
   };
   const getNativeName = (name: string) => {
-    const method = today.methods.get(bindings.get(name) ?? "");
-    return method === undefined ? name : loweredInstance?.methods.get(method.name);
+    const binding = bindings.get(name) ?? name;
+    const method = today.methods.get(binding);
+    return method === undefined ? binding : loweredInstance?.methods.get(method.name);
   };
   const getNativeCall = (
     name: string,

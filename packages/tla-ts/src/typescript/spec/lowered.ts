@@ -575,6 +575,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       continue;
     }
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
+    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined) continue;
     if (ts.isImportDeclaration(statement)) {
       if (statement.importClause?.isTypeOnly === true) continue;
       for (const name of getImportedNames(statement)) imported.add(name);
