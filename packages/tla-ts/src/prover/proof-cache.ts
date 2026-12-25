@@ -54,6 +54,7 @@ export const openProofCache = (directory: string, solvers: SolverLookups) => {
     }
   })();
   let isWritable = true;
+  let isDirectoryCreated = false;
   const getKey = (fingerprint: string, method: Method) => {
     const identity = identities.get(method.prover);
     return (
@@ -85,7 +86,10 @@ export const openProofCache = (directory: string, solvers: SolverLookups) => {
       if (key === undefined || !isWritable) return;
       const result = failure === undefined ? "proved" : `failed ${getBudget(method)} ${failure}`;
       try {
-        fileSystem.mkdirSync(directory, { recursive: true });
+        if (!isDirectoryCreated) {
+          fileSystem.mkdirSync(directory, { recursive: true });
+          isDirectoryCreated = true;
+        }
         // Node can stop halfway through a line, so each result starts on a new one.
         fileSystem.appendFileSync(path, `\n${key} ${result}`);
       } catch (error) {

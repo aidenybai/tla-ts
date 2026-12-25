@@ -969,6 +969,69 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout + result.stderr).toContain(stop);
     });
 
+    it.each([
+      ["import type", 'import type { TracingChannel } from "node:diagnostics_channel";'],
+      ["export type", 'export type { TracingChannel } from "node:diagnostics_channel";'],
+      ["import type of every export", 'import type * as inner from "node:process";'],
+    ])("skips an %s after an import of the same module, as Node does", (_name, statement) => {
+      const getRuns = (kinds: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "inner.mts"),
+          `import { channel } from "node:diagnostics_channel";\nimport { env } from "node:process";\n${statement}\nexport const kinds = [typeof channel, typeof env].join();\n`,
+        );
+        writeFileSync(
+          join(directory, "outer.mts"),
+          `import { kinds } from "./inner.mts";\nif (kinds !== ${JSON.stringify(kinds)}) throw new Error(kinds);\n`,
+        );
+        return [
+          getExit(runNode(directory, "outer.mts")),
+          getExit(runCli(directory, ["outer.mts"])),
+        ];
+      };
+      const [node, cli] = getRuns("function,object");
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+      const [wrongNode, wrongCli] = getRuns("other");
+      expect(wrongNode[0]).toBe(1);
+      expect(wrongCli).toEqual(wrongNode);
+    });
+
+    it.each([
+      ["an import", 'import { cpuUsage } from "node:process";', "cpuUsage", 26],
+      ["an export", 'export { cpuUsage } from "node:process";', "cpuUsage", 26],
+      ["a namespace import", 'import * as all from "node:process";', "every export", 22],
+    ])(
+      "names what %s takes before a later import of the same module",
+      (_name, statement, taken, column) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "taken.mts"),
+          `${statement}\nimport { env } from "node:process";\nif (typeof env !== "object") throw new Error("env");\n`,
+        );
+        expect(runNode(directory, "taken.mts").status).toBe(0);
+        const result = runCli(directory, ["taken.mts"]);
+        expect(result.status).toBe(255);
+        expect(result.stderr).toContain(
+          `taken.mts:1:${column} tla-ts can't import ${taken} of node:process`,
+        );
+      },
+    );
+
+    it("doesn't pass a program that Node rejects for a name of an earlier namespace import", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "namespace.mts"),
+        'import * as all from "node:process";\nimport { env } from "node:process";\nif (typeof all.cpuUsage === "function") throw new Error("cpuUsage");\n',
+      );
+      expect(runNode(directory, "namespace.mts").status).toBe(1);
+      const result = runCli(directory, ["namespace.mts"]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toContain(
+        "namespace.mts:1:22 tla-ts can't import every export of node:process",
+      );
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -1346,7 +1409,7 @@ if (seen !== "${expected}") throw new Error(seen);
       const result = runCli(directory, ["wait.cjs"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain(
-        "tla-ts can't take each way of a step whose comparisons of times the host's clock gives fork more than 16 times",
+        "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times",
       );
     });
   });

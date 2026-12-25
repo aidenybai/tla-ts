@@ -127,7 +127,7 @@ BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* and the function that unwraps a sync iterator's value for an async one, whose data is whether the
 \* iterator is done.
 NamedBuiltins ==
-  {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>,
+  {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "consoleWrite">>, <<"Module", "require">>,
    <<"Module", "streamGet">>, <<"RegExp", "constructor">>, <<"Module", "domGet">>, <<"Module", "domSet">>,
    <<"Module", "domHas">>, <<"Module", "domExceptionGet">>, <<"AsyncFromSync", "unwrap">>}
 \* The slots of a class's default constructor, a built-in that holds the class's elements.
@@ -427,6 +427,7 @@ RenameSlots(o, number, r) ==
                 [o.slots EXCEPT !.data.onFinally = RenameValue(@, number, r), !.data.c = RenameValue(@, number, r)]
            [] o.slots.id = AsyncFromSyncClose -> [o.slots EXCEPT !.data = RenameIterator(@, number, r)]
            [] OTHER -> o.slots
+    [] OTHER -> ModelStop("an object of class " \o o.class)
 RenameObject(o, number, r) ==
   [o EXCEPT !.proto = RenameMaybe(@, number, r),
             !.props = [b \in {c \in DOMAIN @ : DOMAIN @[c] # {}} |-> [k \in DOMAIN @[b] |-> RenameDescriptor(@[b][k], number, r)]],
