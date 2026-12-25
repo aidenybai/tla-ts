@@ -206,11 +206,8 @@ const createStartup = (
   preparedModules: PreparedModule[],
   loadModule = (_name: string): string | undefined => undefined,
 ) =>
-  createCheckEnvironment(
-    config,
-    { source: ROOT, loadModule, preparedModules, natives },
-    () => {},
-  ).specification;
+  createCheckEnvironment(config, { source: ROOT, loadModule, preparedModules, natives }, () => {})
+    .specification;
 
 const prepareModules = (
   texts: readonly (readonly [string, string])[],
@@ -239,17 +236,12 @@ const prepareModules = (
     ...prepared,
     levels: levels.get(prepared.module),
   }));
-  const { startupModules, environment } = createStartup(
-    config,
-    [...extended, ...accepted],
-    loadModule,
-  );
-  evaluateStartupDefinitions(startupModules, environment);
+  const started = createStartup(config, [...extended, ...accepted], loadModule);
+  const environment = started.environment;
+  evaluateStartupDefinitions(started.startupModules, environment);
   const strings = getRankedStrings();
   const getFacts = (definitions: readonly Definition[]) =>
-    createPackedFactsMap(
-      packPreparedFacts(definitions, environment, environment.facts.words),
-    );
+    createPackedFactsMap(packPreparedFacts(definitions, environment, environment.facts.words));
   const letOwners: LetOwners = new WeakMap();
   for (const prepared of accepted) {
     for (const definition of prepared.module.definitions) noteLetOwners(definition, letOwners);
@@ -325,26 +317,26 @@ Next == UNCHANGED programDone
 ====
 `,
   );
-  const { startupModules, environment } = createStartup(parseConfig(REALM_CONFIG), [
+  const started = createStartup(parseConfig(REALM_CONFIG), [
     ...extended,
     createModuleView({
       ...built,
       values: new DecodedMap(cells),
-      // The build took the facts and LET owners of the readers from their stand-ins.
       facts: undefined,
       letOwners: undefined,
       viewTables: { ...tables, isStoodIn },
     })(getReadNames([text, ...readers.flatMap(getLines)].join("\n"))),
     program,
   ]);
+  const environment = started.environment;
   const setCell = (definition: Definition, evaluated: Definition) => {
     const value = getPresent(getStartupValue(evaluated, environment));
     cells.set(definition, { get: () => value });
   };
   const programRealm = program.module.definitions[0];
   cells.set(hostRealm, { get: () => getPresent(getStartupValue(programRealm, environment)) });
-  // ESRuntime's readers read the realm from ProgramCode, which extends it, so ProgramCode starts first.
-  evaluateStartupDefinitions(startupModules.toReversed(), environment);
+  const programRealmFirst = started.startupModules.toReversed();
+  evaluateStartupDefinitions(programRealmFirst, environment);
   setCell(hostRealm, programRealm);
   for (const definition of readers) setCell(definition, definition);
   const lineCount = getLines(hostRealm).length;
