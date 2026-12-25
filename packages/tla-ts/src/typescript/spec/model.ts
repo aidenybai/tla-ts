@@ -28,7 +28,7 @@ import {
   type LoweredInstance,
 } from "./lowered-instance";
 import { CLOCK_LOADS, CLOCK_RUN_END, getClockRuns } from "./clock";
-import { readStepGuards } from "./guards";
+import { readMemberTests, readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
@@ -44,6 +44,7 @@ import {
   type ExportCounts,
   type JsTlaScript,
   SKIPPED_EXPORT,
+  type TestedCollection,
   UNKNOWN_VALUES,
 } from "./frame";
 import { foldNames } from "./library";
@@ -1426,6 +1427,10 @@ const planModel = (
   const steps: string[] = [];
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
+  for (const [name, step] of today.testedSteps) {
+    const found = exported.get(step.action);
+    if (found !== undefined) exported.set(name, found);
+  }
   const startIndexes = new Map(today.started.map((name, index) => [name, index]));
   const callLimit = options.calls ?? DEFAULT_CALLS;
   const appended = [
@@ -2058,7 +2063,43 @@ const planModel = (
   };
 
   const notes = [...today.notes];
+  const getTestedElements = (action: string, collections: readonly TestedCollection[]) => {
+    const node = exported.get(action)?.node;
+    const tests =
+      node === undefined || !("body" in node) || node.body === undefined
+        ? []
+        : readMemberTests(
+            node.body,
+            node.parameters.map((parameter) => parameter.name.getText()),
+          );
+    const expressions = collections.map((collection) => {
+      const test = tests.at(collection.index);
+      if (test === undefined) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't find where ${action} tests ${collection.expression.getText()}`,
+        );
+      }
+      return test.collection;
+    });
+    const name = `$tlaTsGuard${appended.length}`;
+    const first = expressions[0];
+    if (expressions.length === 1 && !collections[0].isArray && ts.isIdentifier(first)) {
+      appended.push(`const ${name} = () => ${first.text};`);
+      entries.add(name);
+      return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
+    }
+    const reads = expressions
+      .map((expression) => `() => ${getStrippedText(expression)}`)
+      .join(", ");
+    appended.push(
+      `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
+    );
+    entries.add(name);
+    return { name, parameters: [], native: undefined };
+  };
   const getGuard = (action: string, parameter: string) => {
+    const tested = today.testedSteps.get(action)?.collections.get(parameter);
+    if (tested !== undefined) return getTestedElements(action, tested);
     const definition = exported.get(action);
     const body =
       definition === undefined || !("body" in definition.node) ? undefined : definition.node.body;
@@ -3669,7 +3710,7 @@ const planModel = (
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events${actions.length === 0 ? "" : `, counting calls of ${actions.map((action) => getShownName(action[0])).join(", ")}`}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events${actions.length === 0 ? "" : `, counting calls of ${[...new Set(actions.map((action) => getShownName(action[0])))].join(", ")}`}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {
