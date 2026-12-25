@@ -1055,27 +1055,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return { name: getName(declared, "state variable"), symbol, declared };
   });
-  const shownInstances = declarations.flatMap((declared) => {
+  const isInstance = (declared: Declared) => {
     const declaration = declared.declaration;
-    if (
-      isLet(declared) ||
-      !isVariableDeclaration(declaration) ||
-      declaration.initializer === undefined
-    ) {
-      return [];
-    }
+    if (!isVariableDeclaration(declaration) || declaration.initializer === undefined) return false;
     const initializer = skipCasts(declaration.initializer);
     const symbol = isNewExpression(initializer) ? getSymbol(initializer.expression) : undefined;
     const constructed =
       symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0
         ? checker.getAliasedSymbol(symbol)
         : symbol;
-    return constructed?.valueDeclaration !== undefined &&
+    return (
+      constructed?.valueDeclaration !== undefined &&
       ts.isClassLike(constructed.valueDeclaration) &&
       !constructed.valueDeclaration.getSourceFile().isDeclarationFile
-      ? [declared.name]
-      : [];
-  });
+    );
+  };
+  const shownInstances = declarations
+    .filter((declared) => !isLet(declared) && isInstance(declared))
+    .map((declared) => declared.name);
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
   const stateSymbolNames = new Set(variables.map((variable) => variable.declared.name));
   const getBound = (node: ts.Node | undefined): ts.Node | undefined =>
@@ -4990,7 +4987,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       path: file.fileName,
       names: file.statements
         .flatMap(getDeclared)
-        .filter(isLet)
+        .filter((declared) => isLet(declared) || isInstance(declared))
         .map((declared) => declared.name),
     })),
     notes,
@@ -5058,6 +5055,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
     exportIndexes: new Map(exported.map((definition, index) => [definition.name, index])),
+    nodes: new Map(exported.map((definition) => [definition.name, definition.node])),
     started: steps.flatMap((definition) => (isStarted(definition) ? [definition.name] : [])),
     hasSyncStarts: steps.some(isSyncStarted),
   };

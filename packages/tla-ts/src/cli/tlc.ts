@@ -411,7 +411,7 @@ const checkSpec = async (
     return "heap";
   };
   const getScriptExit = (message: string) => {
-    const nodeExit = getNodeExit?.(message);
+    const nodeExit = getNodeExit?.(message, compiled?.importedLines);
     if (nodeExit === undefined) return undefined;
     process.stderr.write(nodeExit.stderr);
     printFinished();
