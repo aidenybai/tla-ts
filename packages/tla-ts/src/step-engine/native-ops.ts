@@ -433,8 +433,10 @@ const TEXT_ENCODER_GET = createTuple(["Module", "textEncoderGet"]);
 const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder")]]);
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
-const MOST_NATIVE_POWER = 1_000_000n;
-const MOST_NATIVE_BASE_BITS = 1000;
+const MOST_NATIVE_LIMBS = 71_000_000;
+const MOST_NATIVE_FACTOR_BITS = 2 ** 29 - 64;
+const MOST_NATIVE_POWER_BITS = 15 * MOST_NATIVE_LIMBS;
+const MOST_NATIVE_SHIFT = 1_000_000n;
 const DATA_BLOCK_PAGE_SIZE = 256;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
@@ -449,7 +451,11 @@ const isBigInt = (value: NativeValue): value is Value =>
   getField(value, FIELDS.type) === "bigint";
 
 const rawBigIntFromTla = (bigint: Value): bigint => {
-  const magnitude = joinLimbs(getList(getFieldOf(bigint, FIELDS.mag)));
+  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
+  if (limbs.length > MOST_NATIVE_LIMBS) {
+    throw new TlaStepEngineFallback("a BigInt close to V8's size limit");
+  }
+  const magnitude = joinLimbs(limbs);
   return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
 };
 
@@ -488,8 +494,10 @@ const isBigIntLess = (left: Value, right: Value) => {
 const bigIntToTla = (value: bigint) =>
   registers.constants.makeTyped(["bigint", rawBigIntToTla(value)]);
 
+const isLargeFactor = (value: bigint) => BigInt.asIntN(MOST_NATIVE_FACTOR_BITS, value) !== value;
+
 const isNativeShift = (amount: bigint) =>
-  amount >= -MOST_NATIVE_POWER && amount <= MOST_NATIVE_POWER;
+  amount >= -MOST_NATIVE_SHIFT && amount <= MOST_NATIVE_SHIFT;
 
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
@@ -498,15 +506,15 @@ const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | type
     case "-":
       return bigIntToTla(left - right);
     case "*":
-      return bigIntToTla(left * right);
+      return isLargeFactor(left) || isLargeFactor(right) ? NONE : bigIntToTla(left * right);
     case "/":
       return right === 0n ? NONE : bigIntToTla(left / right);
     case "%":
       return right === 0n ? NONE : bigIntToTla(left % right);
     case "**":
       return right < 0n ||
-        right > MOST_NATIVE_POWER ||
-        BigInt.asIntN(MOST_NATIVE_BASE_BITS, left) !== left
+        BigInt.asIntN(Math.floor(MOST_NATIVE_POWER_BITS / Math.max(Number(right), 1)), left) !==
+          left
         ? NONE
         : bigIntToTla(left ** right);
     case "<<":
