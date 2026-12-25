@@ -659,6 +659,12 @@ export type FunctionEntry =
   | { kind: "unknown"; key: FunctionKey }
   | { kind: "compiled"; key: FunctionKey; code: string; production: string };
 
+export interface CompiledEvals {
+  entries: readonly EvalEntry[];
+  functions: readonly FunctionEntry[];
+  hasTemplates: boolean;
+}
+
 export type AgentEntry =
   | { kind: "rejected"; source: string }
   | { kind: "unknown"; source: string }
@@ -756,15 +762,18 @@ const getMiss = (
 };
 
 export const getEvalDefinitions = (
-  entries: readonly EvalEntry[],
-  functions: readonly FunctionEntry[],
+  evals: CompiledEvals,
   learned: readonly LearnedSource[],
 ): CodeDefinition[] => {
-  const compiled = entries.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
-  const compiledFunctions = functions.flatMap((entry) =>
+  const allocateParse = (state: string, fields: string) =>
+    evals.hasTemplates
+      ? `AllocEnv([${state} EXCEPT !.evalCount = @ + 1], [${fields}, parse |-> ${state}.evalCount + 1])`
+      : `AllocEnv(${state}, [${fields}])`;
+  const compiled = evals.entries.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
+  const compiledFunctions = evals.functions.flatMap((entry) =>
     entry.kind === "compiled" ? [entry] : [],
   );
-  const functionParses = functions.flatMap((entry) =>
+  const functionParses = evals.functions.flatMap((entry) =>
     entry.kind === "unknown"
       ? []
       : `(${getFunctionKey(entry.key)} :> ${
@@ -773,7 +782,7 @@ export const getEvalDefinitions = (
             : `[ok |-> TRUE, production |-> "${entry.production}", code |-> ${compiledFunctions.indexOf(entry) + 1}]`
         })`,
   );
-  const parses = entries.flatMap((entry) =>
+  const parses = evals.entries.flatMap((entry) =>
     entry.kind === "unknown"
       ? []
       : `(${getKey(entry.key)} :> ${
@@ -812,7 +821,7 @@ export const getEvalDefinitions = (
   IN IF key \\notin DOMAIN EvalParses THEN ${getMiss(
     "key",
     "Len(key.source)",
-    entries.flatMap((entry) => (entry.kind === "unknown" ? [getKey(entry.key)] : [])),
+    evals.entries.flatMap((entry) => (entry.kind === "unknown" ? [getKey(entry.key)] : [])),
     "eval",
     learned,
   )}
@@ -821,9 +830,7 @@ export const getEvalDefinitions = (
   ELSE IF ~parsed.hasBody THEN Ok(s, Undefined)
   ELSE IF inFunction /\\ fn.initializerName # Empty /\\ parsed.containsArguments THEN ThrowError(s, "SyntaxError")
   ELSE
-  LET lex == AllocEnv([s EXCEPT !.evalCount = @ + 1],
-                      [kind |-> "declarative", outer |-> IF direct THEN ctx.lex ELSE s.globalEnv, b |-> <<>>,
-                       parse |-> s.evalCount + 1])
+  LET lex == ${allocateParse("s", 'kind |-> "declarative", outer |-> IF direct THEN ctx.lex ELSE s.globalEnv, b |-> <<>>')}
       var == IF parsed.strict THEN lex.e ELSE IF direct THEN ctx.var ELSE s.globalEnv
   IN EvalRun(lex.s, IF direct THEN Context(lex.e, var, ctx.priv, ctx.fn) ELSE Context(lex.e, var, NoPrivateEnvironment, Null), parsed.code)`,
     },
@@ -856,7 +863,9 @@ export const getEvalDefinitions = (
   IF key \\notin DOMAIN FunctionParses THEN ${getMiss(
     "key",
     "Len(key.params) + Len(key.body)",
-    functions.flatMap((entry) => (entry.kind === "unknown" ? [getFunctionKey(entry.key)] : [])),
+    evals.functions.flatMap((entry) =>
+      entry.kind === "unknown" ? [getFunctionKey(entry.key)] : [],
+    ),
     "Function",
     learned,
   )}
@@ -868,8 +877,7 @@ export const getEvalDefinitions = (
                     [] OTHER -> "AsyncGeneratorFunctionPrototype"
       proto == GetPrototypeFromConstructor(body.s, nt, fallback)
   IN IF IsAbrupt(proto) THEN proto ELSE
-     LET env == AllocEnv([proto.s EXCEPT !.evalCount = @ + 1],
-                         [kind |-> "declarative", outer |-> proto.s.globalEnv, b |-> <<>>, parse |-> proto.s.evalCount + 1])
+     LET env == ${allocateParse("proto.s", 'kind |-> "declarative", outer |-> proto.s.globalEnv, b |-> <<>>')}
          f == CodeFunctionCreate(env.s, Val(proto), FunctionCode(parsed.code), FALSE, env.e, NoPrivateEnvironment)
          s1 == SetFunctionName(f.s, f.v, Str(${getUnitsOf("anonymous")}), <<>>)
      IN Ok(GiveFunctionPrototype(s1, parsed.production, f.v), f.v)`,
