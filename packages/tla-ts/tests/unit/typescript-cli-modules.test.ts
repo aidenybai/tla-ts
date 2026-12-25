@@ -2198,6 +2198,15 @@ export const neverFinishes = () => !isDone;
     },
   );
 
+  it("places a type on the first line of a CommonJS file where tsc places it", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "typed.cjs"), "const limit: number = 3;\nconsole.log(limit);\n");
+    expect(getExit(runCli(directory, ["typed.cjs"]))).toEqual([
+      255,
+      "TlaTypeScriptError: typed.cjs:1:14 Type annotations can only be used in TypeScript files.\n",
+    ]);
+  });
+
   it("places a syntax error on the first line of a CommonJS file where Node places it", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "package.json"), '{ "type": "commonjs" }\n');
