@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getAsyncFramesDefinition } from "./runtime";
 
 export interface WrittenType {
   term: string;
@@ -271,6 +272,14 @@ SettledChecked(r, args, id) ==
   LET check == CreateBuiltinFunction(r.s, <<"TypeCheck", "settled">>, 1, <<>>, [id |-> id, args |-> args])
       reacted == AddPromiseReactions(check.s, r.c.value, Val(check), Undefined, Empty)
   IN [r EXCEPT !.s = SetSlots(reacted.s, r.c.value, [isHandled |-> Slots(r.s, r.c.value).isHandled])]
+\* The slots of promise p that decide the async frames of a stack, without the reactions of SettledChecked, which Node doesn't have.
+ProgramSlots(s, p) ==
+  LET slots == O(s, p).slots
+      kept == SelectSeq([i \in DOMAIN slots.fulfillReactions |-> i],
+                LAMBDA i : ~IsBuiltinOf(s, slots.fulfillReactions[i].handler, {<<"TypeCheck", "settled">>}))
+  IN [state |-> slots.state,
+      fulfillReactions |-> [i \in DOMAIN kept |-> slots.fulfillReactions[kept[i]]],
+      rejectReactions |-> [i \in DOMAIN kept |-> slots.rejectReactions[kept[i]]]]
 TypeCheckBuiltin(s, f, m, this, args, nt) ==
   LET call == O(s, f).slots.data IN
   Ok(ReturnChecked(Abrupt(s, Completion("return", Arg(args, 1), Empty)), call.args, call.id).s, Undefined)
@@ -279,4 +288,6 @@ CastChecked(r, id) ==
   LET cast == CastTypes[id] IN
   IF IsOfType(r.s, Val(r), cast.type) THEN r ELSE
   Assert(FALSE, <<PrintedText(r.s, Val(r), cast.type) \o " is cast to " \o cast.written \o ", a type that it is outside", [at |-> cast.at]>>)`,
+  "RECURSIVE ProgramAsyncFrames(_, _)",
+  getAsyncFramesDefinition("ProgramAsyncFrames", "ProgramSlots(s, p)"),
 ];

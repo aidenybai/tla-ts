@@ -7487,6 +7487,10 @@ export const compileToJsTla = (
   const finalConfig = [
     config,
     ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+    ...(model.typeChecks !== undefined &&
+    view.module.definitions.some((definition) => definition.name === "MayHaveAsyncFrames")
+      ? ["CONSTANT MayHaveAsyncFrames <- ProgramAsyncFrames"]
+      : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []
