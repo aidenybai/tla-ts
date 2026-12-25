@@ -260,13 +260,12 @@ export const getLoweredInstance = (
       ? getClassMembers(file, instance.name)
       : getObjectMembers(instance.object);
   if (members === undefined) return undefined;
-  const { properties, functions, getters, setters, constants, names } = members;
-  const fieldKeys = new Set(properties.map((property) => property.field.key));
-  const settable = new Set([...fieldKeys, ...setters]);
+  const fieldKeys = new Set(members.properties.map((property) => property.field.key));
+  const settable = new Set([...fieldKeys, ...members.setters]);
   if (
-    properties.length === 0 ||
+    members.properties.length === 0 ||
     instance.parameters.some((parameter) => !/^\w+$/.test(parameter.name)) ||
-    functions.some((method) => fieldKeys.has(method.key))
+    members.functions.some((method) => fieldKeys.has(method.key))
   ) {
     return undefined;
   }
@@ -279,7 +278,7 @@ export const getLoweredInstance = (
           node.parent.parent.parent.parent !== file))) ||
     (ts.forEachChild(node, isColliding) ?? false);
   const generated = [
-    ...names.values(),
+    ...members.names.values(),
     ...instance.parameters.map((parameter) => `this_new_${parameter.name}`),
   ];
   if (new Set(generated).size !== generated.length || isColliding(file)) return undefined;
@@ -299,7 +298,7 @@ export const getLoweredInstance = (
     }
     const isIn =
       isInside ||
-      functions.some((method) => method.node === node && !ts.isArrowFunction(method.node));
+      members.functions.some((method) => method.node === node && !ts.isArrowFunction(method.node));
     return ts.forEachChild(node, (child) => isReshaping(child, isIn)) ?? false;
   };
   if (isObject && isReshaping(file, false)) return undefined;
@@ -319,9 +318,9 @@ export const getLoweredInstance = (
           return false;
         }
         const key = access.name.text;
-        const name = names.get(key);
+        const name = members.names.get(key);
         const isCalled = ts.isCallExpression(access.parent) && access.parent.expression === access;
-        const isGetter = getters.has(key);
+        const isGetter = members.getters.has(key);
         if (name === undefined || (isGetter || fieldKeys.has(key)) === isCalled) return false;
         if (isGetter && isWritten(access)) return false;
         edits.push({
@@ -337,7 +336,7 @@ export const getLoweredInstance = (
         ts.isIdentifier(node.expression) &&
         node.expression.text === instance.name
       ) {
-        const value = constants.get(node.name.text);
+        const value = members.constants.get(node.name.text);
         if (value === undefined || isWritten(node)) return false;
         edits.push({
           start: node.getStart(file),
@@ -365,7 +364,7 @@ export const getLoweredInstance = (
   };
 
   const lines: string[] = [];
-  for (const property of properties) {
+  for (const property of members.properties) {
     const initializer = property.initializer;
     const value = initializer === undefined ? "undefined" : rewrite(initializer, isObject);
     if (value === undefined) return undefined;
@@ -375,11 +374,11 @@ export const getLoweredInstance = (
     );
   }
   const kept = new Map<string, string>();
-  for (const entry of functions) {
+  for (const entry of members.functions) {
     const isOutside = isObject && ts.isArrowFunction(entry.node);
     const parameters = entry.node.parameters.map((parameter) => rewrite(parameter, isOutside));
     const body = entry.node.body && rewrite(entry.node.body, isOutside);
-    const name = names.get(entry.key);
+    const name = members.names.get(entry.key);
     if (
       body === undefined ||
       name === undefined ||
@@ -416,7 +415,7 @@ export const getLoweredInstance = (
         ...lines,
       ].join("\n"),
     ),
-    fields: properties.map((property) => property.field),
+    fields: members.properties.map((property) => property.field),
     parameters,
     methods: kept,
   };
