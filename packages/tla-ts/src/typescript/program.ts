@@ -1519,6 +1519,8 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
 const NON_ERASABLE_TEXT =
   /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b|(?:^|[!%&(*+,:;=>?[{|}-]|\b(?:return|yield|await|typeof|void|throw|case|in|of))\s*<(?![<=])/m;
 
+const REQUIRE_TEXT = /\b(?:import\b[^;"'({]*|export\s*)=/;
+
 const hasClassField = (node: ts.Node): boolean =>
   isPropertyDeclaration(node) || (forEachChild(node, hasClassField) ?? false);
 
@@ -1658,6 +1660,7 @@ const hasRequireSyntax = (sourceFile: ts.SourceFile) =>
   sourceFile.statements.some(
     (statement) =>
       (isImportEqualsDeclaration(statement) &&
+        !statement.isTypeOnly &&
         isExternalModuleReference(statement.moduleReference)) ||
       (isExportAssignment(statement) && statement.isExportEquals === true),
   );
@@ -1687,12 +1690,17 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
     /\bclass\b/.test(text) && DECORATOR_TEXT.test(text) && hasDecorator(getParsed());
   const isCompiled = hasAssignedField || isDecorated;
   if (!isElidable && !isCompiled && options.erasableSyntaxOnly === true) return text;
-  const isStrippable = !NON_ERASABLE_TEXT.test(text) || !hasNonErasableSyntax(getParsed());
+  const isStrippable =
+    (!NON_ERASABLE_TEXT.test(text) && !REQUIRE_TEXT.test(text)) ||
+    !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   if (isStrippable && !isElidable && !isCompiled) return text;
-  const getModule = () =>
-    isWritingEsModules(options) && !hasRequireSyntax(getParsed())
+  const isRequiring = !isStrippable && hasRequireSyntax(getParsed());
+  if (isRequiring && format === "module") return text;
+  const module = isRequiring
+    ? ts.ModuleKind.CommonJS
+    : isWritingEsModules(options)
       ? ts.ModuleKind.ESNext
       : ts.ModuleKind.Preserve;
   const isWritingMetadata =
@@ -1708,7 +1716,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
       path,
       {
         ...options,
-        ...(isWritingMetadata || format === undefined ? { module: getModule() } : {}),
+        ...(isRequiring || isWritingMetadata || format === undefined ? { module } : {}),
         ...(isWritingMetadata ? {} : { noLib: true, lib: undefined }),
       },
       system,
@@ -1724,7 +1732,8 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
             isDecorated && options.target !== ts.ScriptTarget.ESNext
               ? ts.ScriptTarget.LatestStandard
               : ts.ScriptTarget.ESNext,
-          module: getModule(),
+          module,
+          esModuleInterop: options.esModuleInterop,
           verbatimModuleSyntax: options.verbatimModuleSyntax,
           useDefineForClassFields: isDefiningFields,
           experimentalDecorators: options.experimentalDecorators,
@@ -1742,7 +1751,15 @@ export const getCompiledText = (path: string, text: string, system = getHostSyst
         `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
       );
     }
-    return emit(path, text, options, system);
+    if (!REQUIRE_TEXT.test(text) || !hasRequireSyntax(parseFile(path, text))) {
+      return emit(path, text, options, system);
+    }
+    if (getDeclaredFormat(system, system.resolvePath(path)) === "module") {
+      throw new TlaTypeScriptError(
+        `tla-ts can't run ${path}, an ES module with an import = or export =`,
+      );
+    }
+    return emit(path, text, { ...options, module: ts.ModuleKind.CommonJS }, system);
   }
   return /\.[cm]?ts$/.test(path) && !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path)
     ? compileTypeScript(path, text, system)
