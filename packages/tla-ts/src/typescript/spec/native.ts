@@ -5108,7 +5108,7 @@ export const getNativeFunctions = (
     const kinds = functionNode.parameters.map((parameter) =>
       isReadAsList(body, getParameterName(parameter)) ? "list" : "int",
     );
-    const locals = new Map(
+    const locals = new Map<string, PlainLocal>(
       functionNode.parameters.map((parameter, index) => [
         getParameterName(parameter),
         { text: params[index], kind: kinds[index], isConst: false },
