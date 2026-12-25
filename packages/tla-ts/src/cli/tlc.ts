@@ -602,10 +602,7 @@ const checkSpec = async (
           ? await import("../typescript/spec/worker-program")
           : undefined;
       const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
-        markAcceptedCompiledSpec(input.preparedModules, {
-          source: input.source,
-          config: input.config,
-        });
+        markAcceptedCompiledSpec(input.preparedModules, input.source, input.config);
         const learnedConfig = readConfig(input.config);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
@@ -621,10 +618,7 @@ const checkSpec = async (
         };
       };
       if (compiled !== undefined) {
-        markAcceptedCompiledSpec(compiled.preparedModules, {
-          source: compiled.source,
-          config: compiled.config,
-        });
+        markAcceptedCompiledSpec(compiled.preparedModules, compiled.source, compiled.config);
       }
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
