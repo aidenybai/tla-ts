@@ -4725,17 +4725,17 @@ export const getNativeFunctions = (
         isNewExpression(node) ||
         (isBinaryExpression(node) && isAssignment(node.operatorToken.kind)) ||
         (isCallExpression(node) &&
-          (findFunction(node.expression) !== undefined ||
-            (isPropertyAccessExpression(node.expression) &&
-              MUTATORS.has(node.expression.name.text))))
+          isPropertyAccessExpression(node.expression) &&
+          MUTATORS.has(node.expression.name.text))
       ) {
         return true;
       }
       if (
         isIdentifier(node) &&
         !isNameOnly(node) &&
-        node.text === getNamedPath(target)?.[0] &&
-        !isSeparatePath(target, getWholePath(node))
+        (findFunction(node) !== undefined ||
+          (node.text === getNamedPath(target)?.[0] &&
+            !isSeparatePath(target, getWholePath(node))))
       ) {
         return true;
       }
