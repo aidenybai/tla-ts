@@ -1991,6 +1991,66 @@ registerHooks({
     },
   );
 
+  describe("calls in every state an export that reaches state only through a file it imports", () => {
+    const checkStep = (step: string) => {
+      const directory = writeBundlerProject({
+        "queue.ts": `export const inbox: number[] = [];
+export const outbox: number[] = [];
+export const move = () => {
+  if (inbox.length > 0) outbox.push(inbox.shift()!);
+  return outbox.length;
+};
+export const moveLater = async () => {
+  await null;
+  move();
+};
+export const readFirst = () => {
+  if (inbox.length > 0) (undefined as unknown as number[]).push(1);
+  return 0;
+};
+`,
+        "middle.ts": 'import { move } from "./queue";\nexport const moveOne = () => move();\n',
+        "main.ts": `import * as queue from "./queue";
+import { inbox, move, moveLater, outbox, readFirst } from "./queue";
+import { moveOne } from "./middle";
+let isStarted = false;
+let isDone = false;
+export const start = () => {
+  if (isStarted) return;
+  isStarted = true;
+  inbox.push(1);
+};
+export const step = ${step};
+export const finish = () => {
+  if (outbox.length > 0) isDone = true;
+};
+export const neverFinishes = () => !isDone;
+`,
+      });
+      return runCli(directory, ["main.ts"]);
+    };
+
+    it.each([
+      ["a function that returns a value", "() => move()"],
+      ["a member of a namespace", "() => queue.move()"],
+      ["a function of a second file", "() => moveOne()"],
+      ["an async function", "async () => { await moveLater(); }"],
+    ])("finds the step that calls %s", (_name, step) => {
+      const result = checkStep(step);
+      expect(result.stdout).toContain("Error: Invariant neverFinishes is violated.");
+      expect(
+        [...result.stdout.matchAll(/^State \d+: <(\w+) line /gm)].map((state) => state[1]),
+      ).toEqual(["start", "step", "finish"]);
+      expect(result.status).toBe(12);
+    });
+
+    it("finds a call that throws a TypeError in a later state", () => {
+      expect(checkStep("() => readFirst()").stdout).toContain(
+        "TypeError: Cannot read properties of undefined (reading 'push')",
+      );
+    });
+  });
+
   it("checks TypeScript and TLA+ files together", () => {
     const directory = copyFixtures("failing");
     cpSync(join(FIXTURES, "../examples/hour-clock"), directory, { recursive: true });
