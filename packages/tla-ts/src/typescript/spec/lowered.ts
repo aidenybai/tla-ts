@@ -303,16 +303,23 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     (ts.isNewExpression(node.parent) || ts.isCallExpression(node.parent)) &&
     node.parent.expression === node &&
     ts.isThrowStatement(node.parent.parent);
+  const isTestedClass = (node: ts.Identifier) =>
+    ts.isBinaryExpression(node.parent) &&
+    node.parent.operatorToken.kind === SK.InstanceOfKeyword &&
+    node.parent.right === node;
   const isUsingHeap = (node: ts.Node): boolean =>
-    node.kind === SK.AsyncKeyword ||
-    ts.isCatchClause(node) ||
-    ts.isRegularExpressionLiteral(node) ||
-    (ts.isIdentifier(node) && HEAP_NAMES.has(node.text) && !isThrown(node)) ||
-    (ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      imported.has(node.expression.text) &&
-      !isThrown(node.expression)) ||
-    (forEachChild(node, isUsingHeap) ?? false);
+    !ts.isTypeNode(node) &&
+    (node.kind === SK.AsyncKeyword ||
+      ts.isRegularExpressionLiteral(node) ||
+      (ts.isIdentifier(node) &&
+        HEAP_NAMES.has(node.text) &&
+        !isThrown(node) &&
+        !isTestedClass(node)) ||
+      (ts.isNewExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        imported.has(node.expression.text) &&
+        !isThrown(node.expression)) ||
+      (forEachChild(node, isUsingHeap) ?? false));
   if (isUsingHeap(file)) return undefined;
   const isCalled = (node: ts.Node) =>
     ts.isCallExpression(node.parent) && node.parent.expression === node;
