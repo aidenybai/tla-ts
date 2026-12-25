@@ -2073,6 +2073,15 @@ describe("evaluation errors match TLC", () => {
         "line 7, col 32 to line 7, col 39 of module M",
       ],
     ],
+    [
+      '<<1, [{1, "a"} -> {}]>>',
+      'Attempted to compare string "a" with non-string:\n1',
+      [
+        "line 7, col 27 to line 7, col 49 of module M",
+        "line 7, col 32 to line 7, col 47 of module M",
+        "line 7, col 33 to line 7, col 40 of module M",
+      ],
+    ],
   ])(
     "fails on the successor %s, whose set can't be sorted, under a VIEW that leaves the set out, as TLCStateMut#fingerPrint deep-normalizes a state first",
     async (value, reason, sources) => {
@@ -6930,6 +6939,29 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it("ends the call stack at an AssertError that caught a value's failure, as TLC's rerun fails there", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, TLC, TLCExt\nVARIABLE v\nInit == v = 0\nNext == /\\ AssertError("Attempted to compare string \\"a\\" with non-string:\\n1", {1, "a"} = {2, "b"})\n        /\\ v\' = 1 \\div 0\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    const ranges = result.failure?.callStack?.flatMap((expression) => {
+      const range = expression.location.range;
+      return range
+        ? [`${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`]
+        : [];
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.fingerprint,
+      ranges?.filter((range, index) => range !== ranges[index - 1]),
+    ]).toEqual([
+      "The second argument of \\div is 0.",
+      undefined,
+      ["5:9-6:24", "5:12-5:100", "5:81-5:99", "5:81-5:88"],
+    ]);
+  });
+
   it("records a value that fails to fingerprint inside a Java method as a nested expression, as TLC's MethodValue rethrows it", async () => {
     const result = await check({
       source:
@@ -10677,4 +10709,60 @@ describe("evaluation errors match TLC", () => {
       'Attempted to check if the value:\n"a"\nis in the integer interval 0..3',
     ]);
   });
+
+  it("replays a specification the configuration replaces with a constant, as TLC's defns holds the substitute's definition", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\nSpec == x = 0 /\\ [][x' = x]_x\nPair == <<1, 0>>\n====",
+      config: "SPECIFICATION Spec\nCONSTANT Spec <- Pair",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found <<1, 0>>.\nline 4, col 9 to line 4, col 16 of module M",
+      ["Line 4, column 9 to line 4, column 16 in M"],
+    ]);
+  });
+
+  it.each<[string, string, string, string[] | undefined]>([
+    [
+      'C = {m1, "s"}',
+      "x \\in SUBSET C",
+      'Evaluating invariant Inv failed.\nAttempted to check equality of string "s" with non-string:\n[a |-> 1]',
+      undefined,
+    ],
+    [
+      "C = {m1, 2, 1}",
+      "x \\subseteq UNION {C, {}}",
+      "Evaluating invariant Inv failed.\nAttempted to check equality of integer 2 with non-integer:\n[a |-> 1]",
+      undefined,
+    ],
+    [
+      'C = [M]{m1, "s"}',
+      "x \\in SUBSET C",
+      'Evaluating invariant Inv failed.\nAttempted to check equality of string "s" with non-string:\n[a |-> 1]',
+      undefined,
+    ],
+    [
+      'C = [M]{1, "s"}',
+      "x \\in SUBSET {v \\in C : v = v}",
+      'Attempted to compare string "s" with non-string:\n1',
+      [
+        "Line 6, column 9 to line 6, column 14 in M",
+        "Line 8, column 8 to line 8, column 37 in M",
+        "Line 8, column 14 to line 8, column 37 in M",
+        "Line 8, column 21 to line 8, column 37 in M",
+      ],
+    ],
+  ])(
+    "reports the set that CONSTANT %s gives a definition unsorted and without a source in %s, as TLC does",
+    async (assignment, invariant, message, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT m1\nC == {5}\nVARIABLE x\nInit == x = {}\nNext == x' = {[a |-> 1]}\nInv == ${invariant}\n====`,
+        config: `CONSTANTS\nm1 = m1\n${assignment}\nINIT Init\nNEXT Next\nINVARIANT Inv`,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint === undefined ? formatCallStackLines(result) : undefined,
+      ]).toEqual([message, callStack]);
+    },
+  );
 });

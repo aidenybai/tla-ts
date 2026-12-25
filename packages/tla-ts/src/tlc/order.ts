@@ -33,7 +33,7 @@ import {
   TLC_STARTUP_STRINGS,
 } from "./jar-data";
 import type { PushingLoop } from "../evaluate";
-import type { Value } from "../values";
+import type { Value, ValueOrder } from "../values";
 import type { LetOwners, PreparedFacts } from "../dependencies";
 
 type SymbolKind = "builtin" | "constant" | "variable" | "definition" | "theorem" | "module";
@@ -92,6 +92,8 @@ export interface PreparedModule {
   texts?: ModuleTexts;
   /** @internal */
   values?: ReadonlyMap<Definition, Value>;
+  /** @internal What sorted the values, which a check compares with its own order. */
+  valueOrder?: ValueOrder;
   /** @internal */
   facts?: ReadonlyMap<string, PreparedFacts>;
   /** @internal */

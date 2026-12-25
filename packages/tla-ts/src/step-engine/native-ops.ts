@@ -18,9 +18,11 @@ import {
   createRecord,
   createSet,
   createSortedFunction,
+  createSortedRecord,
   createTuple,
   EMPTY_SET,
   getPageRecord,
+  getRecordShape,
   getStringOrderEpoch,
   isCanonicalPage,
   isFunctionValue,
@@ -38,6 +40,7 @@ import {
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
+import { joinLimbs, splitLimbs } from "./limbs";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
   createField,
@@ -441,15 +444,20 @@ const isBigInt = (value: NativeValue): value is Value =>
   "kind" in value &&
   getField(value, FIELDS.type) === "bigint";
 
-const getBigInt = (value: Value) => {
-  const bigint = getFieldOf(value, FIELDS.value);
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  let magnitude = 0n;
-  for (let index = limbs.length - 1; index >= 0; index--) {
-    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
-  }
+const rawBigIntFromTla = (bigint: Value): bigint => {
+  const magnitude = joinLimbs(getList(getFieldOf(bigint, FIELDS.mag)));
   return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
 };
+
+const rawBigIntToTla = (value: bigint): Value => {
+  const isNegative = value < 0n;
+  return registers.constants.makeBigInt([
+    isNegative,
+    createTuple(splitLimbs(isNegative ? -value : value)),
+  ]);
+};
+
+const getBigInt = (value: Value) => rawBigIntFromTla(getFieldOf(value, FIELDS.value));
 
 const compareMagnitudes = (left: Value[], right: Value[]) => {
   if (left.length !== right.length) return left.length < right.length ? -1 : 1;
@@ -473,15 +481,8 @@ const isBigIntLess = (left: Value, right: Value) => {
     : compareMagnitudes(leftMagnitude, rightMagnitude) < 0;
 };
 
-const bigIntToTla = (value: bigint) => {
-  const isNegative = value < 0n;
-  const limbs: Value[] = [];
-  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
-    limbs.push(Number(magnitude & 32767n));
-  }
-  const constants = registers.constants;
-  return constants.makeTyped(["bigint", constants.makeBigInt([isNegative, createTuple(limbs)])]);
-};
+const bigIntToTla = (value: bigint) =>
+  registers.constants.makeTyped(["bigint", rawBigIntToTla(value)]);
 
 const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
   switch (operator) {
@@ -715,24 +716,6 @@ const VARYING_PROCESS_KEYS = new Set([
 
 const CLOCK_RANGE_C = (86400000n * 100000000n) << 9n;
 const CLOCK_TOP_C = (1n << 73n) / 1000000n + 1n;
-
-const rawBigIntFromTla = (bigint: Value): bigint => {
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  let magnitude = 0n;
-  for (let index = limbs.length - 1; index >= 0; index--) {
-    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
-  }
-  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
-};
-
-const rawBigIntToTla = (value: bigint): Value => {
-  const isNegative = value < 0n;
-  const limbs: Value[] = [];
-  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
-    limbs.push(Number(magnitude & 32767n));
-  }
-  return registers.constants.makeBigInt([isNegative, createTuple(limbs)]);
-};
 
 interface ClockBoundNative {
   readonly isInf: boolean;
@@ -5198,9 +5181,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       let b: string | typeof NONE;
       const madeBy = getField(oSlots, FIELD_MADE_BY);
       if (madeBy !== undefined) {
-        const sn = sfiNameOf(fromTla(madeBy));
-        if (sn === NONE) return NONE;
-        b = sn === "Object" ? "" : sn;
+        const maker = valuesEqual(madeBy, empty) ? NONE : literalName(madeBy);
+        if (maker === NONE) return NONE;
+        b = maker === "Object" ? "" : maker;
       } else if (cls === "ordinary" || cls === "error") {
         b = "";
       } else if (cls === "generator") {
@@ -7084,7 +7067,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getFieldOf(slots, FIELDS.realm) === heap().realmId) {
       const wasWritten = heap().isWritten;
       const constructor = intrinsic("RegExp");
-      const constructorSlots = heap().getSlots(constructor.id);
+      const constructorSlots = getFunction(heap().getSlots(constructor.id));
       const isLegacy = getFieldOf(slots, FIELDS.legacy) === true;
       let nextData: Value = registers.constants.empty;
       if (isLegacy) {
@@ -7107,10 +7090,12 @@ export const createNativePorts = (program: Program): NativePorts => {
           createTuple(parens),
         ]);
       }
-      heap().setSlots(
-        constructor.id,
-        updateFunction(constructorSlots, ["data"], 0, () => nextData),
-      );
+      const shape = getRecordShape(constructorSlots.domain);
+      const range = constructorSlots.range.slice();
+      range[FIELDS.data.slots[shape]] = nextData;
+      const nextSlots = createSortedRecord(constructorSlots.domain, range, shape);
+      nextSlots.writtenKeys = constructorSlots.writtenKeys;
+      heap().setSlots(constructor.id, nextSlots);
       heap().isWritten = wasWritten;
     }
     const values: NativeValue[] = [];
@@ -10052,6 +10037,17 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
     return heap().getRef(getNumber(lookup(getFieldOf(realm, FIELDS.intrinsics), name)));
   };
+  const getConstructorNaming = (constructor: NObj): Value => {
+    const slots = heap().getSlots(constructor.id);
+    if (heap().getClass(constructor.id) === "builtin") {
+      const name = getFieldOf(slots, FIELD_INITIAL_NAME);
+      return createRecord([
+        ["sfi", name],
+        ["inferred", name],
+      ]);
+    }
+    return getField(getFieldOf(slots, FIELDS.body), FIELD_NAMING) ?? registers.constants.empty;
+  };
   const ordinaryConstruct = (func: NObj, args: NativeValue[], newTarget: NativeValue): Result => {
     const slots = heap().getSlots(func.id);
     const isBase = getField(slots, FIELDS.ctorKind) === "base";
@@ -10068,7 +10064,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (proto === ABRUPT) return ABRUPT;
       const none =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       thisValue = heap().getRef(
         heap().allocObject(
@@ -10775,7 +10771,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           ? [
               ["data", empty],
               ["trace", trace],
-              ["madeBy", toTla(target)],
+              ["madeBy", getConstructorNaming(target)],
             ]
           : [
               ["data", empty],
@@ -11043,7 +11039,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       const slots =
         newTarget === func
-          ? registers.constants.makeMadeBy([true, toTla(func)])
+          ? registers.constants.makeMadeBy([true, getConstructorNaming(func)])
           : registers.constants.makeNone([true]);
       made = heap().getRef(heap().allocObject(prototype.value, "ordinary", slots));
     }
@@ -11138,6 +11134,12 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("BindingValue", ["state", "raw"], "result", (_state: unknown, name: Value) =>
     readModelBinding(unitsToString(name)),
   );
+  const hasRethrow = getTlaDefinition(program, "ModelRethrow@ProgramCode") !== undefined;
+  const rethrowModel = (): Slot => {
+    const rethrow = getFragment(natives, "ModelRethrow@ProgramCode");
+    if (rethrow === null) throw new TlaStepEngineFallback("ModelRethrow that doesn't compile");
+    return runFragment(rethrow, []);
+  };
   const settleModel = (result: Slot): Slot => {
     if (result instanceof NObj && heap().getClass(result.id) === "promise") {
       throw new TlaStepEngineFallback("a model call that returns a promise");
@@ -11145,10 +11147,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
     const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
+    const rethrown = settled === ABRUPT || !hasRethrow ? settled : rethrowModel();
     if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a checked call that exits");
     }
-    return settled === ABRUPT ? ABRUPT : result;
+    return rethrown === ABRUPT ? ABRUPT : result;
   };
   define("SettleModel", ["result"], "result", settleModel);
   define(

@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
-import { createJavaScriptFile, resolveModule } from "./common-js";
+import { createJavaScriptFile, getDeclaredFormat, resolveModule } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
 import { hasNonErasableSyntax } from "./spec/strip-types";
@@ -1047,6 +1047,8 @@ const listsOnlyOwnKeys = (
 
 const UNRESOLVED_IMPORT_ERRORS = new Set([2307, 2792, 7006, 7026, 7031]);
 
+const UNRESOLVED_NODE_GLOBAL_ERRORS = new Set([2580, 2591]);
+
 const COMPUTED_ASSIGNMENT =
   /\](?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/.*[\n\r\u2028\u2029])*=(?![=>])/;
 
@@ -1131,11 +1133,15 @@ const tryCreateFastProgram = (
     oldProgram: oldFast,
   });
   lastFastProgram = { optionsKey: fastOptionsKey, program };
+  const lacksNodeGlobals = isSimpleCandidate && options.types?.length === 0;
   const isCovered =
     program
       .getSemanticDiagnostics(rootFile)
-      .every((diagnostic) => isImportCandidate && UNRESOLVED_IMPORT_ERRORS.has(diagnostic.code)) &&
-    listsOnlyOwnKeys(rootFile, rootFile, program.getTypeChecker());
+      .every(
+        (diagnostic) =>
+          (isImportCandidate && UNRESOLVED_IMPORT_ERRORS.has(diagnostic.code)) ||
+          (lacksNodeGlobals && UNRESOLVED_NODE_GLOBAL_ERRORS.has(diagnostic.code)),
+      ) && listsOnlyOwnKeys(rootFile, rootFile, program.getTypeChecker());
   return isCovered ? program : undefined;
 };
 
@@ -1358,6 +1364,55 @@ export const getProject = (path: string, system: ProgramSystem) => {
   return project;
 };
 
+const isAmbientVariable = (statement: ts.Statement, name: string) =>
+  isVariableStatement(statement) &&
+  statement.declarationList.declarations.some(
+    (declaration) => isIdentifier(declaration.name) && declaration.name.text === name,
+  );
+
+const isDeclared = (statement: ts.Statement) =>
+  ts.canHaveModifiers(statement) &&
+  ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) ===
+    true;
+
+const findAmbientVariable = (sourceFile: ts.SourceFile, name: string) =>
+  sourceFile.statements
+    .flatMap((statement): readonly ts.Statement[] =>
+      isModuleDeclaration(statement) && (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0
+        ? statement.body !== undefined && ts.isModuleBlock(statement.body)
+          ? statement.body.statements
+          : []
+        : sourceFile.isDeclarationFile || isDeclared(statement)
+          ? [statement]
+          : [],
+    )
+    .find((statement) => isAmbientVariable(statement, name));
+
+const getProjectFiles = (path: string, system: ProgramSystem) => {
+  const configPath = getProject(path, system)?.options.configFilePath;
+  if (typeof configPath !== "string") return [path];
+  const project = ts.getParsedCommandLineOfConfigFile(
+    configPath,
+    {},
+    { ...system, onUnRecoverableConfigFileDiagnostic: () => undefined },
+  );
+  return project?.fileNames ?? [path];
+};
+
+export const findAmbientDeclaration = (path: string, name: string) => {
+  const system = getHostSystem();
+  for (const fileName of getProjectFiles(path, system)) {
+    const text = system.readFile(fileName);
+    if (text?.includes("declare") !== true || !text.includes(name)) continue;
+    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.ESNext);
+    const declared = findAmbientVariable(sourceFile, name);
+    if (declared === undefined) continue;
+    const line = sourceFile.getLineAndCharacterOfPosition(declared.getStart(sourceFile)).line + 1;
+    return { path: fileName, line };
+  }
+  return undefined;
+};
+
 export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
@@ -1542,6 +1597,7 @@ const emitInProject = (path: string, options: ts.CompilerOptions, system: Progra
       inlineSourceMap: false,
       composite: false,
       incremental: false,
+      preserveConstEnums: true,
     },
   });
   const written: string[] = [];
@@ -1606,15 +1662,20 @@ const hasRequireSyntax = (sourceFile: ts.SourceFile) =>
       (isExportAssignment(statement) && statement.isExportEquals === true),
   );
 
+const DECORATOR_TEXT =
+  /^(?!\s*(?:\/\/(?!.*\*\/)|\*(?!\/|.*(?:\*\/|[(,]\s*@))|\/\*(?:(?!\*\/).)*(?:\*\/\s*)?$))(?:.*[^'"`])?@/m;
+
+const hasDecorator = (node: ts.Node): boolean =>
+  isDecorator(node) || (ts.forEachChild(node, hasDecorator) ?? false);
+
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
+  const format = getDeclaredFormat(system, system.resolvePath(path));
   const isElidable =
     options.verbatimModuleSyntax !== true &&
     /\b(?:import|export)\b/.test(text) &&
-    ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
-      module: ts.ModuleKind.NodeNext,
-    }) !== ts.ModuleKind.CommonJS;
+    format !== "commonjs";
   let parsed: ts.SourceFile | undefined;
   const getParsed = () => (parsed ??= parseFile(path, text));
   const isDefiningFields =
@@ -1622,32 +1683,52 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
     (options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2022;
   const hasAssignedField =
     !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
-  if (!isElidable && !hasAssignedField && options.erasableSyntaxOnly === true) return text;
+  const isDecorated =
+    /\bclass\b/.test(text) && DECORATOR_TEXT.test(text) && hasDecorator(getParsed());
+  const isCompiled = hasAssignedField || isDecorated;
+  if (!isElidable && !isCompiled && options.erasableSyntaxOnly === true) return text;
   const isStrippable = !NON_ERASABLE_TEXT.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
-  if (isStrippable && !isElidable && !hasAssignedField) return text;
+  if (isStrippable && !isElidable && !isCompiled) return text;
+  const getModule = () =>
+    isWritingEsModules(options) && !hasRequireSyntax(getParsed())
+      ? ts.ModuleKind.ESNext
+      : ts.ModuleKind.Preserve;
+  const isWritingMetadata =
+    isDecorated &&
+    options.experimentalDecorators === true &&
+    options.emitDecoratorMetadata === true;
   if (
     options.isolatedModules !== true &&
     options.verbatimModuleSyntax !== true &&
-    hasCrossFileExport(getParsed())
+    (isWritingMetadata || hasCrossFileExport(getParsed()))
   ) {
-    return emitInProject(path, options, system);
+    return emitInProject(
+      path,
+      {
+        ...options,
+        ...(isWritingMetadata || format === undefined ? { module: getModule() } : {}),
+        ...(isWritingMetadata ? {} : { noLib: true, lib: undefined }),
+      },
+      system,
+    );
   }
-  return isStrippable && !hasAssignedField && !isElided(getParsed(), path, text)
+  return isStrippable && !isCompiled && !isElided(getParsed(), path, text)
     ? text
     : emit(
         path,
         text,
         {
-          target: ts.ScriptTarget.ESNext,
-          module:
-            isWritingEsModules(options) && !hasRequireSyntax(getParsed())
-              ? ts.ModuleKind.ESNext
-              : ts.ModuleKind.Preserve,
+          target:
+            isDecorated && options.target !== ts.ScriptTarget.ESNext
+              ? ts.ScriptTarget.LatestStandard
+              : ts.ScriptTarget.ESNext,
+          module: getModule(),
           verbatimModuleSyntax: options.verbatimModuleSyntax,
           useDefineForClassFields: isDefiningFields,
           experimentalDecorators: options.experimentalDecorators,
+          emitDecoratorMetadata: options.emitDecoratorMetadata,
         },
         system,
       );
@@ -1695,7 +1776,10 @@ interface RunProject {
 export const shareParsedFiles = async <Result>(
   run: (releaseParsedFiles?: () => void) => Promise<Result>,
 ) => {
-  if (runFiles !== undefined) return run();
+  if (runFiles !== undefined) {
+    runProjects?.clear();
+    return run();
+  }
   const files = new Map<string, ts.SourceFile>();
   const projects = new Map<string, RunProject>();
   runFiles = files;
@@ -1781,13 +1865,17 @@ const createRootsProgram = (
   if (
     libraries === undefined &&
     ts.sys !== undefined &&
-    (project !== undefined || !system.isHost) &&
     roots.length === 1 &&
     project?.projectReferences === undefined
   ) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
-    if (rootText !== undefined) {
+    if (
+      rootText !== undefined &&
+      (project !== undefined ||
+        !system.isHost ||
+        (/\.[cm]?ts$/.test(root) && !FAST_PRELUDE_DISQUALIFIER.test(rootText)))
+    ) {
       const fast = tryCreateFastProgram(root, rootText, options, system);
       if (fast !== undefined) return fast;
     }
@@ -1893,6 +1981,12 @@ const createRootsProgram = (
     if (file !== undefined) sourceFileJsDocModes.set(file, getExpectedJsDocMode(languageVersion));
     return file;
   };
+  const readText = (fileName: string) =>
+    fileName === JSON_DECLARATIONS.path
+      ? JSON_DECLARATIONS.text
+      : fileName === source?.path
+        ? source.text
+        : host.readFile(fileName);
   const getSourceFile = (
     fileName: string,
     languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
@@ -1953,7 +2047,10 @@ const createRootsProgram = (
       if (runFiles !== undefined) {
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
         const shared = runFiles.get(key);
-        if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {
+        if (
+          shared !== undefined &&
+          (isLibraryFile(fileName) || shared.text === readText(fileName))
+        ) {
           return shared;
         }
         const file = getSourceFile(fileName, languageVersion);
@@ -1962,6 +2059,7 @@ const createRootsProgram = (
       }
       return getSourceFile(fileName, languageVersion);
     },
+    getModuleResolutionCache: system.isHost ? () => resolutionCache : undefined,
     fileExists: (fileName) => fileName === source?.path || host.fileExists(fileName),
     readFile: (fileName) =>
       fileName === source?.path ? source.text : trackedHost.readFile(fileName),

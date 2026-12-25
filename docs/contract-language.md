@@ -373,7 +373,7 @@ bank.ts:9:3 couldn't prove ensures: balances[to] === old(balances[to]) + amount
 - `src/typescript/proof.ts` turns the list into definitions and proof steps. `proof-translate.ts` gets the new operators, and `proof-loops.ts` gets the loop rule.
 - `src/obligations` and `src/prover` don't change. A contract is ordinary TLA+ when it reaches them, so every backend works from the first phase.
 
-[#2402](https://github.com/aidenybai/tla-ts/pull/2402) replaces `proof.ts` with a proof about the module that `compile` gives to `check`. The list of clauses doesn't depend on either translator. If that pull request merges first, its step generator takes the place of `proof.ts` above.
+`prove` has a second translator since [#2402](https://github.com/aidenybai/tla-ts/pull/2402). It runs `proof.ts` first, and proves the module that `compile` gives to `check` if `proof.ts` can't translate the program. The list of clauses doesn't depend on either translator, so both can read it.
 
 ## The order to build it
 

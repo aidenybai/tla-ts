@@ -571,6 +571,24 @@ export class TlaTypeScriptError extends TlaError {
   }
 }
 
+export class TlaTakenNameError extends TlaTypeScriptError {
+  taken: string;
+
+  constructor(taken: string, reason: string) {
+    super(`tla-ts can't name ${taken} in TLA+, which ${reason}`);
+    this.name = "TlaTypeScriptError";
+    this.taken = taken;
+  }
+}
+
+export class TlaComparisonError extends TlaTypeScriptError {
+  constructor(message: string, node?: ts.Node) {
+    super(message, node);
+    this.name = "TlaComparisonError";
+    setExitCode(this, EXIT_STATUS.specEvaluationFailure);
+  }
+}
+
 export class TlaStrippingError extends TlaTypeScriptError {
   code: string;
   reason: string;

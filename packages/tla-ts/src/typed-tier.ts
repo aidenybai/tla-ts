@@ -35,6 +35,7 @@ import {
   MAXIMUM_INTEGER,
   MAXIMUM_MOVES_PER_ELEMENT,
   mixHash,
+  NewString,
   REC_WIDE,
   RecPool,
   RESERVED_BYTES,
@@ -127,9 +128,11 @@ import {
   createSortedRecord,
   createSortedSet,
   createTuple,
+  findSortedIndex,
   getFunctionClass,
   getIntervalSize,
   getMaximumSetSize,
+  getRankedCount,
   getStreamedElements,
   isEnumerable,
   isSameValue,
@@ -138,8 +141,10 @@ import {
   isSetValue,
   isSettledValue,
   isUnenumeratedSet,
+  rankString,
   toFiniteFunction,
   toFiniteSet,
+  truncateStringOrder,
   type FunctionValue,
   type LazyFunctionValue,
   type ModelValue,
@@ -148,6 +153,8 @@ import {
   type Value,
   isCartesianProduct,
   type IntervalValue,
+  isNormalizedSet,
+  setNormalized,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -383,6 +390,10 @@ const createStr = (): StrType => ({
   isStandIn: false,
 });
 
+const createText = (): StrType => ({ ...createStr(), hasString: true });
+
+const isString = (type: Type) => resolveType(type).kind === "Str";
+
 const checkAtoms = (type: StrType) => {
   if (type.modelValueTypes.size > 1 || (type.modelValueTypes.size === 1 && type.hasString)) {
     throw UNSUPPORTED;
@@ -404,7 +415,11 @@ const NULL_FIELD = "\u0000";
 const MAXIMUM_COMPARISONS = 8;
 const MAXIMUM_INSERTION_SORT = 32;
 const MAXIMUM_SCANNED_KEYS = 16;
+const MAXIMUM_SCANNED_FIELDS = 100;
 const MAXIMUM_INLINES = 10_000;
+const MAXIMUM_JOINED_STRINGS = 32;
+const MAXIMUM_DISCARDED_PASSES = 3;
+const MINIMUM_DISCARDED_STATES = 50_000;
 const MAXIMUM_CONSTANT_SET = 100000;
 const MAXIMUM_TABLE = 1024;
 const MAXIMUM_OPENED_TUPLE = 1024;
@@ -790,7 +805,11 @@ const getFieldType = (record: RecType, name: string) => {
   return type;
 };
 
-const getField = (value: FunctionValue, name: string) => value.range[value.domain.indexOf(name)];
+const findFieldIndex = (domain: Value[], name: string) =>
+  domain.length > MAXIMUM_SCANNED_FIELDS ? findSortedIndex(domain, name) : domain.indexOf(name);
+
+const getField = (value: FunctionValue, name: string) =>
+  value.range[findFieldIndex(value.domain, name)];
 
 const getIntervalBounds = (elements: Value[]) => {
   if (elements.length === 0) return undefined;
@@ -916,7 +935,18 @@ const createFnType = (domain: Value[], range: Type, plains: Plains): FnType => {
   };
 };
 
+interface SearchCounts {
+  generated: number;
+  distinct: number;
+  depth: number;
+}
+
+const createSearchCounts = (): SearchCounts => ({ generated: 0, distinct: 0, depth: 0 });
+
 interface Plains {
+  joined: string[];
+  discardedStates: number;
+  statistics: SearchCounts;
   ids: Map<string | ModelValue, number>;
   values: (string | ModelValue)[];
   isMaskUsed: boolean;
@@ -3027,22 +3057,31 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
   );
 };
 
-const evaluateConstant = (program: Program, expression: Expression, scope: TierScope) =>
-  evaluate(
-    expression,
-    getContext(
-      program.environment,
-      undefined,
-      undefined,
-      [...scope].reduce<Scope | undefined>(
-        (bound, entry) =>
-          entry[1].kind === "Code" && entry[1].constant !== undefined
-            ? bindValue(bound, entry[0], entry[1].constant)
-            : bound,
+// TLC orders strings by when it creates them, so compiling creates none.
+const evaluateConstant = (program: Program, expression: Expression, scope: TierScope) => {
+  const rankedCount = getRankedCount();
+  try {
+    const value = evaluate(
+      expression,
+      getContext(
+        program.environment,
         undefined,
+        undefined,
+        [...scope].reduce<Scope | undefined>(
+          (bound, entry) =>
+            entry[1].kind === "Code" && entry[1].constant !== undefined
+              ? bindValue(bound, entry[0], entry[1].constant)
+              : bound,
+          undefined,
+        ),
       ),
-    ),
-  );
+    );
+    if (getRankedCount() > rankedCount) throw UNSUPPORTED;
+    return value;
+  } finally {
+    truncateStringOrder(rankedCount);
+  }
+};
 
 const isConstantExpression = (
   program: Program,
@@ -3175,7 +3214,7 @@ const foldConstant = (program: Program, expression: Expression, frame: Frame) =>
     const value = evaluateConstant(program, expression, frame.scope);
     return isTableValue(value) ? compileConstant(program, value) : undefined;
   } catch (error) {
-    if (error instanceof TlaError) return undefined;
+    if (error instanceof TlaError || error === UNSUPPORTED) return undefined;
     throw error;
   }
 };
@@ -4958,11 +4997,11 @@ const compileTable = (
         ),
       );
     } catch (error) {
-      if (error instanceof TlaError) return undefined;
+      if (error instanceof TlaError || error === UNSUPPORTED) return undefined;
       throw error;
     }
   }
-  if (!values.every(isTableValue)) return undefined;
+  if (!values.every((value) => isTableValue(value) && !isKindHidden(value))) return undefined;
   return compileApplication(
     program,
     compileConstant(program, createSortedFunction(keys, values)),
@@ -5044,11 +5083,7 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
   // TLC filters an enumerated set as it builds the filter, and any other set lazily.
   if (expression.kind === "SetFilter") {
     const base = expression.bound.set;
-    return (
-      isStructural(program, base, frame) ||
-      base.kind === "Product" ||
-      isInfiniteConstant(program, base, frame)
-    );
+    return isStructural(program, base, frame) || base.kind === "Product";
   }
   if (
     expression.kind === "Apply" &&
@@ -5069,7 +5104,8 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
         (expression.args.length === 1 &&
           expression.args[0].kind === "SetMap" &&
           isStructural(program, expression.args[0].expression, frame) &&
-          isBuiltin(program, frame, expression.operator, "UNION"))))
+          isBuiltin(program, frame, expression.operator, "UNION")))) ||
+    isUnenumerableConstant(program, expression, frame)
   );
 };
 
@@ -5377,9 +5413,7 @@ const compileMembership = (
   const sets =
     setExpression.kind !== "Apply"
       ? undefined
-      : isUnion(program, setExpression, frame) &&
-          (isStructural(program, setExpression, frame) ||
-            setExpression.args.some((set) => isInfiniteConstant(program, set, frame)))
+      : isUnion(program, setExpression, frame) && isStructural(program, setExpression, frame)
         ? setExpression.args
         : setExpression.args.length === 1 &&
             isBuiltin(program, frame, setExpression.operator, "UNION") &&
@@ -7113,6 +7147,17 @@ const compileBuiltin = (
       );
     }
     if (operator === "\\o" || operator === "\\circ") {
+      if (isString(left.type) || isString(right.type)) {
+        const type = createText();
+        unify(left.type, type);
+        unify(right.type, type);
+        return binary(
+          left,
+          right,
+          type,
+          (leftCode, rightCode) => `H.join(TX, ${leftCode}, ${rightCode})`,
+        );
+      }
       unify(left.type, { kind: "Seq", element: createVar() });
       unify(right.type, left.type);
       return binary(left, right, left.type, (leftCode, rightCode) =>
@@ -7136,6 +7181,10 @@ const compileBuiltin = (
     }
     const sequence: Type = createVar();
     if (operator === "Len") {
+      if (isString(operand.type)) {
+        unify(operand.type, createText());
+        return { type: createInt(), emit: () => `H.textLength(TX, ${operand.emit()})` };
+      }
       unify(operand.type, { kind: "Seq", element: sequence });
       return {
         type: createInt(),
@@ -11128,7 +11177,7 @@ const getCodeInputs = (
     lookups: program.lookups,
     atoms,
     preimages,
-    valueCount: program.plains.values.length,
+    texts: program.plains.values.map((value) => (typeof value === "string" ? value : undefined)),
   };
 };
 
@@ -11214,6 +11263,11 @@ const getRankOrder = (ranks: Int32Array) => {
   return order;
 };
 
+const getUnsortedSets = (value: Value): SetValue[] =>
+  typeof value === "object" && value.kind === "Set" && !isNormalizedSet(value)
+    ? [value, ...value.elements.flatMap(getUnsortedSets)]
+    : [];
+
 const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
@@ -11221,9 +11275,22 @@ const runPasses = <Result>(
   const runtime = environment.runtime;
   const warn = runtime.warn;
   runtime.warn = HELPERS.deopt;
-  const run = (plains: Plains): Result => {
+  // TLC keeps the set a configuration gives a definition as written until something enumerates it.
+  const unsortedSets = [
+    ...environment.constants.values(),
+    ...environment.bodyValues.values(),
+  ].flatMap(getUnsortedSets);
+  const runUnsorted = (plains: Plains) => {
     try {
       return pass(plains);
+    } finally {
+      for (const set of unsortedSets) setNormalized(set, false);
+    }
+  };
+  const run = (plains: Plains): Result => {
+    for (const text of plains.joined) getAtom(plains, rankString(text));
+    try {
+      return runUnsorted(plains);
     } catch (error) {
       const retry = (flags: Partial<Plains>) =>
         run({
@@ -11233,9 +11300,20 @@ const runPasses = <Result>(
           recPools: new Map(),
           recPoolList: [],
           isInitCompiled: false,
+          statistics: createSearchCounts(),
           ...flags,
         });
       if (error === INIT) return retry({});
+      if (error instanceof NewString) {
+        const states = plains.statistics.distinct;
+        const discardedStates = plains.discardedStates + states;
+        if (
+          plains.joined.length < MAXIMUM_JOINED_STRINGS &&
+          discardedStates <= MAXIMUM_DISCARDED_PASSES * states + MINIMUM_DISCARDED_STATES
+        ) {
+          return retry({ joined: [...plains.joined, error.text], discardedStates });
+        }
+      }
       if (error === FN_WIDE && plains.isPackedFnUsed) return retry({ isPackedFnUsed: false });
       if (error === REC_WIDE && plains.isRecMaskUsed) return retry({ isRecMaskUsed: false });
       if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
@@ -11249,6 +11327,9 @@ const runPasses = <Result>(
   };
   try {
     return run({
+      joined: [],
+      discardedStates: 0,
+      statistics: createSearchCounts(),
       ids: new Map(),
       values: [],
       isMaskUsed: true,
@@ -11269,6 +11350,7 @@ const runPasses = <Result>(
       error === UNKNOWN ||
       error === SPARSE ||
       error === DEOPT ||
+      error instanceof NewString ||
       (error instanceof TlaError && !(error instanceof TlaStoreLimitError)) ||
       isStackOverflow(error) ||
       error instanceof EvalError
@@ -11490,7 +11572,7 @@ const search = (
     zeroIndex: -1,
   };
   const keyHash = new Int32Array(2);
-  const statistics = { generated: 0, distinct: 0, depth: 0 };
+  const statistics = plains.statistics;
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
@@ -11728,13 +11810,13 @@ const search = (
     },
   );
   const level = { depth: 1, end: statistics.distinct };
-  const depthEnds: number[] = [];
+  const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
     let low = 0;
-    let high = depthEnds.length;
+    let high = depthEnds.size;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (index >= depthEnds[middle]) low = middle + 1;
+      if (index >= depthEnds.data[middle]) low = middle + 1;
       else high = middle;
     }
     return low + 1;
@@ -12001,7 +12083,7 @@ const search = (
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
         if (index === level.end) {
-          depthEnds.push(level.end);
+          pushWord(depthEnds, level.end);
           level.depth++;
           level.end = statistics.distinct;
         }
@@ -12130,7 +12212,7 @@ const search = (
     const fpWords = stateFingerprinter.words;
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
-        depthEnds.push(level.end);
+        pushWord(depthEnds, level.end);
         level.depth++;
         level.end = statistics.distinct;
       }
@@ -12204,7 +12286,7 @@ const search = (
   } else {
     for (let index = 0; index < statistics.distinct; index++) {
       if (index === level.end) {
-        depthEnds.push(level.end);
+        pushWord(depthEnds, level.end);
         level.depth++;
         level.end = statistics.distinct;
       }
