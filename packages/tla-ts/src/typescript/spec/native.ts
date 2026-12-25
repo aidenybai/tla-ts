@@ -4716,29 +4716,21 @@ export const getNativeFunctions = (
       ? getWholePath(node.parent)
       : node;
 
+  const isCalledAfter = (callee: ts.Expression, target: ts.Expression) =>
+    isCallExpression(callee.parent) &&
+    callee.parent.expression === callee &&
+    callee.parent.end > target.pos;
+
   const isDisturbing = (node: ts.Node, target: ts.Expression): boolean => {
     if (node.pos >= target.parent.pos) return false;
-    if (node.end <= target.parent.pos) {
-      if (
-        isStepping(node) ||
-        isDeleteExpression(node) ||
-        isNewExpression(node) ||
-        (isBinaryExpression(node) && isAssignment(node.operatorToken.kind)) ||
-        (isCallExpression(node) &&
-          isPropertyAccessExpression(node.expression) &&
-          MUTATORS.has(node.expression.name.text))
-      ) {
-        return true;
-      }
-      if (
-        isIdentifier(node) &&
-        !isNameOnly(node) &&
-        (findFunction(node) !== undefined ||
-          (node.text === getNamedPath(target)?.[0] &&
-            !isSeparatePath(target, getWholePath(node))))
-      ) {
-        return true;
-      }
+    if (
+      node.end <= target.parent.pos &&
+      isIdentifier(node) &&
+      !isNameOnly(node) &&
+      ((findFunction(node) !== undefined && !isCalledAfter(node, target)) ||
+        (node.text === getNamedPath(target)?.[0] && !isSeparatePath(target, getWholePath(node))))
+    ) {
+      return true;
     }
     return forEachChild(node, (child) => isDisturbing(child, target)) ?? false;
   };
