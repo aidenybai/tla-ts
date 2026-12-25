@@ -6579,8 +6579,8 @@ export const small = () => count < 2;
     });
 
     it.each([
-      ["steps a loop the wrong way", ["PlainAdd(", "PlainSub("]],
-      ["leaves a loop a turn late", ["PlainLt(", "PlainLe("]],
+      ["steps a loop too far", ["PlainInt(a + b)", "PlainInt(a + b + 1)"]],
+      ["leaves a loop a turn late", ["IF a < b THEN 1", "IF a <= b THEN 1"]],
     ] as const)("tells a plain form that %s", async (_rule, mutation) => {
       const result = await checkModel(source, "spec.ts", "native", [...mutation]);
       expect(result.message).toContain("the native call differs from JS.tla's");
