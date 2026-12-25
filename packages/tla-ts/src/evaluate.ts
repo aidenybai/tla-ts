@@ -402,6 +402,8 @@ export class DeferredStartupTable {
   }
 }
 
+export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -429,7 +431,7 @@ export interface Environment {
     readonly hasModule?: (moduleName: string) => boolean;
   };
   startupValues: (Value | undefined)[];
-  preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
+  preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
   startupErrors: (TlaAssertionError | undefined)[];
