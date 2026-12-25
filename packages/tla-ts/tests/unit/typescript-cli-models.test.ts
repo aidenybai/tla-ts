@@ -1161,17 +1161,38 @@ ${Array.from(
       });
     });
 
-    it("reports the violation of an export before it", () => {
+    it.each(["differential", "off"])(
+      "stops in a later call that resolves to false with the engine %s",
+      (mode) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "model.ts"),
+          "const calls: number[] = [];\nexport const isFirst = async () => calls.push(0) < 2;\n",
+        );
+        const result = runMode(directory, mode);
+        expect(result.stdout).toContain(
+          "tla-ts can't tell whether isFirst is an invariant: it resolves to false",
+        );
+        expect(result.status).toBe(75);
+      },
+    );
+
+    it.each([
+      ["before", (read: string, isOk: string) => read + isOk],
+      ["after", (read: string, isOk: string) => isOk + read],
+    ])("reports the violation of an export %s it", (_place, getSource) => {
       const directory = copyFixtures("passing");
-      const read = "export const read = () => (undefined as any).size;\n";
-      const isOk = "export const isOk = async () => false;\n";
-      writeFileSync(join(directory, "model.ts"), read + isOk);
-      writeFileSync(join(directory, "after.ts"), isOk + read);
-      expect(runCli(directory, ["model.ts"]).status).toBe(10);
-      const after = runCli(directory, ["after.ts"]);
-      expect(after.status).toBe(75);
-      expect(after.stdout).toContain(STOP);
-      expect(after.stdout).toContain("read throws: TypeError");
+      writeFileSync(
+        join(directory, "model.ts"),
+        getSource(
+          "export const read = () => (undefined as any).size;\n",
+          "export const isOk = async () => false;\n",
+        ),
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain("read throws: TypeError");
+      expect(result.stdout).toContain(STOP);
     });
   });
 
