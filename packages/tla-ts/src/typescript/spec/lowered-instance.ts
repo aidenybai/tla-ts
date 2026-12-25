@@ -303,7 +303,7 @@ export const getLoweredInstance = (
   };
   if (isObject && isReshaping(file, false)) return undefined;
 
-  const rewrite = (area: ts.Node, isOutside = false): string | undefined => {
+  const rewrite = (area: ts.Node): string | undefined => {
     const edits: { start: number; end: number; text: string }[] = [];
     const isRewritten = (node: ts.Node, isInner: boolean): boolean => {
       if (node.kind === SyntaxKind.ThisKeyword || isInstance(node)) {
@@ -355,7 +355,7 @@ export const getLoweredInstance = (
       const isOwning = isInner || isOwningThis(node);
       return !(ts.forEachChild(node, (child) => !isRewritten(child, isOwning)) ?? false);
     };
-    if (!isRewritten(area, isOutside)) return undefined;
+    if (!isRewritten(area, false)) return undefined;
     const start = area.getStart(file);
     return edits.reduceRight(
       (text, edit) => text.slice(0, edit.start - start) + edit.text + text.slice(edit.end - start),
@@ -366,7 +366,7 @@ export const getLoweredInstance = (
   const lines: string[] = [];
   for (const property of members.properties) {
     const initializer = property.initializer;
-    const value = initializer === undefined ? "undefined" : rewrite(initializer, isObject);
+    const value = initializer === undefined ? "undefined" : rewrite(initializer);
     if (value === undefined) return undefined;
     const type = property.type;
     lines.push(
@@ -375,9 +375,8 @@ export const getLoweredInstance = (
   }
   const kept = new Map<string, string>();
   for (const entry of members.functions) {
-    const isOutside = isObject && ts.isArrowFunction(entry.node);
-    const parameters = entry.node.parameters.map((parameter) => rewrite(parameter, isOutside));
-    const body = entry.node.body && rewrite(entry.node.body, isOutside);
+    const parameters = entry.node.parameters.map((parameter) => rewrite(parameter));
+    const body = entry.node.body && rewrite(entry.node.body);
     const name = members.names.get(entry.key);
     if (
       body === undefined ||

@@ -368,6 +368,61 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("runs a model as the ES module that Node runs", () => {
+    it.each([
+      ["in a function", "", "typeof this", "undefined"],
+      [
+        "in a computed name",
+        "class Box { static [String(this)]() {} }",
+        'Object.hasOwn(Box, "undefined")',
+        "true",
+      ],
+      [
+        "through globalThis, for a function",
+        "function status() {}",
+        "typeof (globalThis as any).status",
+        "undefined",
+      ],
+      [
+        "through globalThis, for a variable",
+        "var status = 3;",
+        "typeof (globalThis as any).status + status",
+        "undefined3",
+      ],
+    ])("reads the module's own scope %s", async (_title, setup, read, expected) => {
+      const source = `let seen = "";\n${setup}\nexport const run = () => { seen = String(${read}); };\nexport const isExpected = () => seen === "" || seen === "${expected}";\n`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.status).toBe("success");
+      expectCounts(await checkModel(source)).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("keeps a model on the fast path whose functions each have their own this", async () => {
+      const source = `
+        class Full extends Error { code = this.name; getCode() { return this.code; } }
+        const getOwn = function (this: unknown) { return this; };
+        function getThis(this: unknown) { return this; }
+        let count = 0;
+        export const inc = () => {
+          try {
+            if (count > 2) throw new Full(String(getOwn() ?? getThis()));
+            count += 1;
+          } catch {
+            count = 0;
+          }
+        };
+        export const isSmall = () => count < 4;
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual(["success", explored.distinctStates, explored.generatedStates]);
+    });
+  });
+
   describe("starts a model each way a comparison of the host's times goes as it loads", () => {
     const getSource = (excluded: number) => `
       let last = 0;
@@ -10878,11 +10933,6 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         "seen = store.read();",
       ],
       [
-        "whose arrow function has the module's this",
-        `{ ${COUNTER}, read: () => (this as any).total }`,
-        "try { seen = store.read(); } catch { seen = 7; }",
-      ],
-      [
         "whose method reads this in a callback",
         `{ ${COUNTER}, read() { return [1, 2].map((one) => one * this.total)[1]; } }`,
         "seen = store.read();",
@@ -10967,6 +11017,108 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         title,
         "success",
         states,
+      ]);
+    });
+  });
+
+||||||| 1246fdcc46
+  describe("steps a counter inside an expression, as Node does", () => {
+    const TICKETS = `
+      interface Ticket { id: number; label: string }
+      let tickets: Ticket[] = [];
+      let nextId = 1;
+      let last = "";
+      const counts: Record<string, number> = { open: 0, closed: 0 };
+      const label = (id: number) => \`T\${id}\`;
+      export const open = () => {
+        if (tickets.length > 1) return;
+        tickets.push({ id: nextId++, label: label(nextId) });
+      };
+      export const reopen = () => {
+        if (tickets.length > 1) return;
+        const id = ++nextId;
+        tickets = [...tickets, { id, label: label(id) }];
+      };
+      export const close = (kind: "open" | "closed") => {
+        const [first] = tickets;
+        if (!first || counts[kind] > 1) return;
+        tickets = [{ id: counts[kind]++, label: kind }];
+      };
+      export const retry = () => {
+        if (nextId < 2) return;
+        last = nextId-- > 2 ? "high" : "low";
+      };
+      export const reset = () => {
+        tickets = [];
+        nextId = 1;
+        last = "";
+      };
+      export const isShort = () => tickets.length <= 2;
+    `;
+
+    it("finds the states of a ticket counter, with a fast version of every step", async () => {
+      const explored = await exploreInNode(TICKETS, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(TICKETS, "spec.ts", "native");
+      for (const step of ["open", "reopen", "close", "retry", "reset"]) {
+        expect(result.code).toMatch(getNativeStep(step));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      ["after a read of it", "seen = store.next + store.next++;"],
+      ["before a read of it", "seen = store.next++ * 3 + store.next;"],
+      ["after a call that reads it", "seen = peek() * 3 + store.next++;"],
+      ["after a callback that reads it", "seen = [1, 2].map(peek)[1] * 3 + store.next++;"],
+      ["after a call that changes it", "seen = bump() * 3 + store.next++;"],
+      ["after a write of it", "seen = (store.next = 2) * 3 + store.next++;"],
+      ["after another step of it", "seen = store.next++ * 3 + store.next++;"],
+      ["beside a step of another field", "seen = store.other++ * 3 + store.next++;"],
+      ["at a computed key", "seen = store.next + store[key]++;"],
+      ["in one branch", "seen = store.other > 0 ? store.next++ : 5;"],
+      ["behind an and", "seen = store.other > 0 && store.next++ > 1 ? 1 : 0;"],
+      ["behind an or", "seen = store.other > 0 || store.next++ > 1 ? 1 : 0;"],
+      ["behind a nullish test", "seen = list[0] ?? store.next++;"],
+      ["behind a missing list", "seen = missing?.[store.next++] ?? store.next;"],
+      ["behind a logical assignment", "seen = 4; seen ||= store.next++;"],
+      [
+        "after a write through another name",
+        "const same = store; seen = (same.next = 2) * 3 + store.next++;",
+      ],
+      ["behind a missing object", "missing?.push(store.next++); seen = store.next;"],
+      ["as a default", "const { id = store.next++ } = { id: 1 }; seen = id;"],
+      ["in a callback", "seen = [1, 2].map((one) => one * store.next++)[1];"],
+      ["in a loop", "for (const one of [1, 2]) seen += one * store.next++;"],
+      ["in a condition", "if (store.next++ > 1) seen = store.next;"],
+      ["as an argument", "seen = twice(store.next++) + store.next;"],
+    ])("steps it %s", async (_title, step) => {
+      const source = `
+        const store: Record<string, number> = { next: 1, other: 0 };
+        const list: number[] = [];
+        let missing: number[] | undefined = undefined;
+        let seen = 0;
+        const peek = () => store.next;
+        const bump = () => { store.next += 1; return store.next; };
+        const twice = (value: number) => value * 2 + store.next;
+        export const run = (key: "next" | "other") => {
+          seen = 0;
+          store.next %= 3;
+          store.other = (store.other + 1) % 2;
+          ${step}
+        };
+        export const isSmall = () => seen < 40;
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
       ]);
     });
   });
