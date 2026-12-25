@@ -2,7 +2,7 @@
 import { fileSystem } from "./file-system";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
-import { getHeapStatistics, setFlagsFromString } from "node:v8";
+import { setFlagsFromString } from "node:v8";
 import { version } from "../package.json";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import {
@@ -17,7 +17,7 @@ import {
   writeAll,
 } from "./cli/held-output";
 import { getChildGroup } from "./cli/shared-groups";
-import { CHECK_STACK_MB, listProcessKeys } from "./worker";
+import { CHECK_STACK_MB, getHeapLimitMb, listProcessKeys } from "./worker";
 
 const JAVA_TMPDIR_PROPERTY = "-Djava.io.tmpdir=";
 const javaTmpdir = process.argv
@@ -54,13 +54,13 @@ const startWorker = (argv: string[], workerData: object) => {
     },
     resourceLimits: {
       stackSizeMb: CHECK_STACK_MB,
-      maxOldGenerationSizeMb: Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20),
+      maxOldGenerationSizeMb: getHeapLimitMb(),
     },
   });
 };
 
 const runOnWorker = (heldExports: readonly number[]) => {
-  const heapMb = Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20);
+  const heapMb = getHeapLimitMb() ?? 0;
   const held = createHeldOutput();
   let isOutOfHeap = false;
   const flushOnSignal = (signal: NodeJS.Signals) => {

@@ -1,10 +1,17 @@
 const WORKER_THREADS_MODULE = "node:worker_threads";
 const V8_MODULE = "node:v8";
+const OS_MODULE = "node:os";
+const MAX_DEFAULT_HEAP_MB = 4096;
 
 export const CHECK_STACK_MB = 8;
 const BUN_JSC_MODULE = "bun:jsc";
 
 export const getHeapLimitMb = () => {
+  // Bun has no heap limit, and its getHeapStatistics walks every live object.
+  if (globalThis.process?.versions?.bun !== undefined) {
+    const os: typeof import("node:os") = globalThis.process.getBuiltinModule(OS_MODULE);
+    return Math.min(MAX_DEFAULT_HEAP_MB, Math.floor(os.totalmem() / 4 / 2 ** 20));
+  }
   const v8: typeof import("node:v8") | undefined =
     globalThis.process?.getBuiltinModule?.(V8_MODULE);
   return v8 && Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20);
@@ -73,14 +80,11 @@ export const spawnWorkers = async <Message>(
     const threads: typeof import("node:worker_threads") = await import(
       /* @vite-ignore */ /* webpackIgnore: true */ WORKER_THREADS_MODULE
     );
-    const v8: typeof import("node:v8") = await import(
-      /* @vite-ignore */ /* webpackIgnore: true */ V8_MODULE
-    );
     for (const onMessage of listeners) {
       const worker = new threads.Worker(url, {
         resourceLimits: {
           stackSizeMb: CHECK_STACK_MB,
-          maxOldGenerationSizeMb: Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20),
+          maxOldGenerationSizeMb: getHeapLimitMb(),
         },
       });
       workers.push(worker);

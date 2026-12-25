@@ -4,7 +4,6 @@ import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, join, normalize, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { getHeapStatistics } from "node:v8";
 import {
   EXIT_STATUS,
   MODULE_UNCAUGHT_LOCATION,
@@ -59,6 +58,7 @@ import type { ExportCounts } from "../typescript/spec/frame";
 import type { LimitedInstance } from "../typescript/spec/instances";
 import type { ServiceVariables } from "../typescript/spec/linearize";
 import type { LimitedClasses } from "../typescript/spec/model";
+import { getHeapLimitMb } from "../worker";
 
 interface NodeWarning {
   message: string;
@@ -1290,7 +1290,7 @@ const PROGRAM_WORKERS = 4;
 
 export const getProgramWorkers = (compiled: CompiledInput) => {
   const code = compiled.preparedModules.find((prepared) => prepared.name === "ProgramCode");
-  const heaps = Math.floor(totalmem() / getHeapStatistics().heap_size_limit) - 1;
+  const heaps = Math.floor(totalmem() / ((getHeapLimitMb() ?? 0) * 2 ** 20)) - 1;
   return (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
     ? Math.max(1, Math.min(PROGRAM_WORKERS, availableParallelism(), heaps))
     : 1;
