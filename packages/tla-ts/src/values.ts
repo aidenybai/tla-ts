@@ -7635,7 +7635,7 @@ export const isFiniteSet = (value: Value): boolean => {
       if (!isFiniteSet(value.right)) throw createInfiniteCheckError(value);
       return false;
     case "FilteredSet":
-      if (!isFiniteSet(value.base)) {
+      if (!isFiniteSet(getFilterInput(value))) {
         throw createInfiniteFilterError(value);
       }
       return true;

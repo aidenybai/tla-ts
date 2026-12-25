@@ -19,6 +19,7 @@ export interface HostGlobal {
 export interface HostRealm {
   scriptGlobals: HostGlobal[];
   moduleGlobals: HostGlobal[];
+  moduleGlobalNames: string[];
   builtInProperties: { owner: string; key: string; record: string | undefined }[];
   // The realm's properties that the host lacks, such as proposals engine262 has and Node doesn't.
   missingProperties: OwnedProperty[];
@@ -380,6 +381,7 @@ export const recordHostRealm = (
   ]);
   const getHostOnlyGlobals = (names: string[]) =>
     [...names, ...HOST_TIMERS].filter((name) => !realmGlobals.has(name));
+  const moduleGlobalNames = globals.map((global) => global.name);
   const globalsByName = new Map(globals.map((global) => [global.name, global]));
   const known = new Set(query.keys);
   const symbols = query.symbols;
@@ -449,7 +451,8 @@ export const recordHostRealm = (
       );
       return cachedScriptGlobals;
     },
-    moduleGlobals: getHostOnlyGlobals(globals.map((global) => global.name)).map(
+    moduleGlobalNames,
+    moduleGlobals: getHostOnlyGlobals(moduleGlobalNames).map(
       (name) => globalsByName.get(name) ?? { name, record: undefined },
     ),
     get builtInProperties() {

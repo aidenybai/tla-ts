@@ -6341,6 +6341,34 @@ export const small = () => count < 2;
       expect(result.message).toContain("the lowered state materializes to another state");
     });
 
+    it.each(["console", "fetch"])(
+      "keeps a class with arguments that only holds the string %s native",
+      async (name) => {
+        const result = await checkModel(
+          `
+          export class Pool {
+            #used: number[] = [];
+            #size: number;
+            readonly kind = "${name}";
+            constructor(size: 1 | 2) {
+              this.#size = size;
+            }
+            take(id: 1 | 2) {
+              if (this.#used.length < this.#size) this.#used.push(id);
+            }
+            clear() {
+              this.#used = [];
+            }
+          }
+        `,
+          "spec.ts",
+          "native",
+        );
+        expect(result.code).toContain("Pool_take(id) == model' \\in ApplyTo(Native");
+        expect(result.status).toBe("success");
+      },
+    );
+
     describe("starts a class as Node does where its file names a global of the host", () => {
       const getPool = (constructorText: string, call: string, limit: string, end = "") => `
         export class Pool {
@@ -9016,6 +9044,7 @@ export const small = () => count < 2;
       const list: Item[] = [{ count: 0 }];
       const ids = ["x7"];
       const byId = new Map([["x7", { count: 0 }]]);
+      const costs = new Map<Item, number>([[{ count: 0 }, 5]]);
       const write = (id: string) => { const item = byId.get(id); if (item !== undefined) item.count = 1; };
     `;
 
@@ -9055,6 +9084,17 @@ export const small = () => count < 2;
         step: "(id: string) => { if (!ids.includes(id)) return false; write(id); return true; }",
         holder: "[...byId.values()]",
         argument: "ids[0]",
+      },
+      {
+        shape: "a Map with objects as keys",
+        step: "(item: Item) => { if (costs.has(item)) item.count = 1; }",
+        holder: "[...costs.keys()]",
+      },
+      {
+        shape: "a Map with ids as keys",
+        step: "(id: string) => { if (!byId.has(id)) return; write(id); }",
+        holder: "[...byId.values()]",
+        argument: "[...byId.keys()][0]",
       },
     ])("agrees with Node on $shape", async (example) => {
       const isBelow = (limit: number) =>

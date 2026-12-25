@@ -85,17 +85,21 @@ const getNavigatorPlatform = (arch: string, platform: string) => {
   return `${system.name} ${arch === "ia32" || arch === "x64" ? system[arch] : arch}`;
 };
 
+const HOST_LANGUAGE =
+  (isOwnThread() ? globalThis.navigator?.language : undefined) ??
+  new HOST_BUILTINS.Intl.Collator().resolvedOptions().locale;
+
 export const getLiveHostNavigator = (): HostNavigator =>
   isOwnThread()
     ? {
         userAgent: navigator.userAgent,
         platform: navigator.platform,
-        language: navigator.language,
+        language: HOST_LANGUAGE,
       }
     : {
         userAgent: `Node.js/${process.versions.node.split(".")[0]}`,
         platform: getNavigatorPlatform(process.arch, process.platform),
-        language: new HOST_BUILTINS.Intl.Collator().resolvedOptions().locale,
+        language: HOST_LANGUAGE,
       };
 
 export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: string): string => {

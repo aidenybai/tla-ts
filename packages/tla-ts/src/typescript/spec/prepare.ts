@@ -458,7 +458,7 @@ const prepareDirectory = (directory: string, globals: readonly HostGlobal[]) => 
   const library = createLibrary(innerFiles);
   const realmQuery = getRealmQuery(library);
   const realm = recordNodeRealm(realmQuery, globals);
-  return { files: innerFiles, realmQuery, globals, realm, parts: prepareLibrary(library, realm) };
+  return { files: innerFiles, realmQuery, realm, parts: prepareLibrary(library, realm) };
 };
 
 const getPreparedHost = (
@@ -467,16 +467,15 @@ const getPreparedHost = (
 ): PreparedHost => {
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
-  const moduleGlobals = new Set(prepared.realm.moduleGlobals);
+  const records = new Map(
+    prepared.realm.moduleGlobals.map((global) => [global.name, global.record]),
+  );
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
     nodeVersion: globalThis.process?.versions.node,
     moduleGlobalRecords: Object.fromEntries(
-      prepared.globals.map((global) => [
-        global.name,
-        moduleGlobals.has(global) ? (global.record ?? null) : null,
-      ]),
+      prepared.realm.moduleGlobalNames.map((name) => [name, records.get(name) ?? null]),
     ),
     realmQuery: prepared.realmQuery,
     families: parts.families,
