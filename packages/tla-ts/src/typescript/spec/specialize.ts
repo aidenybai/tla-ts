@@ -923,12 +923,18 @@ const getDispatch = (
 
 const getIndex = (index: number) => index;
 
-const isPassed = (object: ts.ObjectLiteralExpression) =>
+const getWholeLiteral = (literal: ts.Expression): ts.Expression => {
+  const holder = literal.parent;
+  if (isPropertyAssignment(holder)) return getWholeLiteral(holder.parent);
+  return isArrayLiteralExpression(holder) ? getWholeLiteral(holder) : literal;
+};
+
+const isPassed = (object: ts.Expression) =>
   (isCallExpression(object.parent) || isNewExpression(object.parent)) &&
   (object.parent.arguments ?? []).some((argument) => argument === object);
 
 const isReflected = (
-  object: ts.ObjectLiteralExpression,
+  object: ts.Expression,
   escaping: ReadonlySet<string>,
   onCheckEscaping?: (name: string, result: boolean) => void,
 ) => {
@@ -955,8 +961,8 @@ const getFunctionKey = (
       ? node.name
       : (isFunctionExpression(node) || isArrowFunction(node)) &&
           ((isPropertyAssignment(node.parent) &&
-            !isPassed(node.parent.parent) &&
-            !isReflected(node.parent.parent, escaping, onCheckEscaping)) ||
+            !isPassed(getWholeLiteral(node.parent.parent)) &&
+            !isReflected(getWholeLiteral(node.parent.parent), escaping, onCheckEscaping)) ||
             isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
