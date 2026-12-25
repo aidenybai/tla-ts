@@ -5,7 +5,9 @@ import typescript from "@typescript/typescript6";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 const STAGE_DIRECTORY = join(PACKAGE_DIRECTORY, ".aot");
-const BINARY = join(PACKAGE_DIRECTORY, "dist-aot/tla");
+const VARIANT = process.argv[2] ?? "tla";
+const FLAGS = process.argv.slice(3);
+const BINARY = join(PACKAGE_DIRECTORY, "dist-aot", VARIANT, "tla");
 
 // The CLI starts or requires the modules after cli.js by path, so each needs a place in the binary.
 const ENTRIES = [
@@ -68,7 +70,7 @@ const build = spawnSync(
   [
     "build",
     "--compile",
-    "--bytecode",
+    ...(FLAGS.length > 0 ? FLAGS : ["--bytecode"]),
     "--minify",
     "--format=esm",
     "--root=.",

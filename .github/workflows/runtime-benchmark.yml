@@ -1,0 +1,91 @@
+name: Runtime benchmark
+on:
+  push:
+    branches: [bun-bench]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - name: Download Bun canary
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/oven-sh/bun/releases/download/canary/bun-linux-x64.zip
+          curl -fsSL https://github.com/oven-sh/bun/releases/download/canary/SHASUMS256.txt | grep ' bun-linux-x64.zip$' | sha256sum --check
+          unzip -q bun-linux-x64.zip
+          echo "BUN_CANARY=$RUNNER_TEMP/bun-linux-x64/bun" >> "$GITHUB_ENV"
+          bun-linux-x64/bun --revision
+      - run: bun run --cwd packages/tla-ts build
+      - run: time bun packages/tla-ts/scripts/build-aot.ts bytecode
+      - run: time "$BUN_CANARY" packages/tla-ts/scripts/build-aot.ts native --aot
+        if: ${{ !cancelled() }}
+      - run: time "$BUN_CANARY" packages/tla-ts/scripts/build-aot.ts nocodegen --aot --disallow-code-generation-from-strings=true
+        if: ${{ !cancelled() }}
+      - run: ls -la packages/tla-ts/dist-aot/*
+        if: ${{ !cancelled() }}
+      - run: bun bench/runtimes.ts bench-${{ matrix.machine }}.json
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.machine }}
+          path: bench-*.json
+  conformance:
+    name: conformance ${{ matrix.variant }} ${{ matrix.shard }}/2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [node, bytecode, native]
+        shard: [0, 1]
+        include:
+          - { variant: node, host: tla-ts-node }
+          - { variant: bytecode, host: tla-ts-aot }
+          - { variant: native, host: tla-ts-aot }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/solvers
+      - name: Download Bun canary
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/oven-sh/bun/releases/download/canary/bun-linux-x64.zip
+          curl -fsSL https://github.com/oven-sh/bun/releases/download/canary/SHASUMS256.txt | grep ' bun-linux-x64.zip$' | sha256sum --check
+          unzip -q bun-linux-x64.zip
+          echo "BUN_CANARY=$RUNNER_TEMP/bun-linux-x64/bun" >> "$GITHUB_ENV"
+          bun-linux-x64/bun --revision
+      - run: bun run --cwd packages/tla-ts build
+      - if: matrix.variant == 'bytecode'
+        run: bun packages/tla-ts/scripts/build-aot.ts bytecode
+      - if: matrix.variant == 'native'
+        run: '"$BUN_CANARY" packages/tla-ts/scripts/build-aot.ts native --aot'
+      - if: matrix.variant != 'node'
+        run: sed -i 's#dist-aot/tla"#dist-aot/${{ matrix.variant }}/tla"#' packages/conformance/scripts/hosts.ts && grep -n dist-aot packages/conformance/scripts/hosts.ts
+      - run: bun run --cwd packages/conformance conformance --host ${{ matrix.host }} --reuse-workers --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-${{ matrix.variant }}-${{ matrix.shard }}
+          path: packages/conformance/.results/${{ matrix.host }}.json
