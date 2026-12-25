@@ -1388,6 +1388,37 @@ registerHooks({
       expect(cli).toEqual(node);
     });
 
+    describe("keeps a const enum of a file that re-exports a value, where the project doesn't isolate modules", () => {
+      const writeEnum = (names: string, expected: number) => {
+        const directory = write(
+          `import { Kind } from "./${names}.js";\nconst kind: number = Kind.Second;\nif (kind !== ${expected}) throw new Error("kind " + kind);\n`,
+          "",
+        );
+        writeFileSync(
+          join(directory, "kinds.ts"),
+          'export { getSize } from "./lib.js";\nexport const enum Kind {\n    First = 1,\n    Second = 2,\n}\n',
+        );
+        writeFileSync(join(directory, "names.ts"), 'export { getSize, Kind } from "./kinds.js";\n');
+        return directory;
+      };
+
+      it.each(["kinds", "names"])(
+        "agrees with Node running tsc's output through %s.ts",
+        (names) => {
+          const [node, cli] = runTscOutput(writeEnum(names, 2));
+          expect(node).toEqual([0, ""]);
+          expect(cli).toEqual(node);
+        },
+      );
+
+      it("rejects another value", () => {
+        const [node, cli] = runTscOutput(writeEnum("kinds", 3));
+        expect(node[0]).toBe(1);
+        expect(node[1]).toContain("Error: kind 2");
+        expect(cli).toEqual(node);
+      });
+    });
+
     describe("loads a type's and a value's re-export as tsc's emit of the project does, where the project doesn't isolate modules", () => {
       const writeTypeReexport = (expected: string) => {
         const directory = writeReexport(expected, "");
