@@ -3911,9 +3911,10 @@ export const mix = (n: 0 | 1 | 2) => {
 
 describe("multiplies two BigInts too large for JS.tla", () => {
   const source = `
-export const square = () => {
+export const multiply = () => {
   const factor = 1n << 1000000n;
-  if (factor * factor !== 1n << 2000000n) throw new Error("wrong");
+  const product = (factor - 12345n) * (factor + 6789n);
+  if (product % 1000007n !== 631496n) throw new Error("wrong");
   return true;
 };
 `;
