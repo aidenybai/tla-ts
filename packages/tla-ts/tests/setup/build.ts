@@ -43,6 +43,9 @@ export default () => {
     stdio: "ignore",
   });
   if (!hasPreparedRuntime)
-    execFileSync("bun", ["scripts/dist-runtime.ts"], { cwd: PACKAGE_DIRECTORY, stdio: "ignore" });
+    execFileSync("pnpm", ["exec", "vp", "run", "runtime"], {
+      cwd: PACKAGE_DIRECTORY,
+      stdio: "ignore",
+    });
   writeFileSync(STAMP, key);
 };

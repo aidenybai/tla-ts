@@ -6,7 +6,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("counter.tsx", COUNTER)).toEqual({
       node: [],
       notes: [
-        'tla-ts renders Counter as a React component with react-dom/server\'s renderToString, for each props value of { start: 0 | 1; }, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b"',
+        'tla-ts renders Counter as a React component with react-dom/server\'s renderToString, for each props value of { start: 0 | 1; }, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b", except after a click on a link that leaves the page, which tla-ts doesn\'t follow',
       ],
       thrown: [],
       events: [],
@@ -143,7 +143,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("button.tsx", BUTTON)).toEqual({
       node: [],
       notes: [
-        `tla-ts renders Button as a React component with react-dom/server's renderToString, for each props value of Pick<DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>, "disabled"> & { label: "save" | "send"; }, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b"`,
+        `tla-ts renders Button as a React component with react-dom/server's renderToString, for each props value of Pick<DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>, "disabled"> & { label: "save" | "send"; }, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b", except after a click on a link that leaves the page, which tla-ts doesn't follow`,
       ],
       thrown: [],
       events: [],
@@ -171,7 +171,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("badge.tsx", BADGE)).toEqual({
       node: [],
       notes: [
-        'tla-ts renders Badge as a React component with react-dom/server\'s renderToString, with no props, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b"',
+        'tla-ts renders Badge as a React component with react-dom/server\'s renderToString, with no props, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b", except after a click on a link that leaves the page, which tla-ts doesn\'t follow',
       ],
       thrown: [],
       events: [],

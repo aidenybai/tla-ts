@@ -165,6 +165,14 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("changes no image input, which a user can only click", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+      ["<input value", '<input type="image" value'],
+    ]);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it.each(["color", "date", "range"])(
     "stops at an input of type %s, whose values tla-ts doesn't list",
     (type) => {
@@ -177,6 +185,128 @@ describe("checks the React components a file exports as React renders them in No
       expect(outcome.verdict).toBeUndefined();
     },
   );
+
+  const NAVIGATIONS: ComponentStep[] = [
+    { kind: "mount", name: "Nav" },
+    { kind: "fire", event: "click a 2", holds: "fewNavigations" },
+    { kind: "fire", event: "click a 2", holds: "fewNavigations" },
+  ];
+
+  it("clicks a link whose handler prevents its navigation", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS);
+    expect(outcome.node).toEqual([
+      "click a 2: fewNavigations is true",
+      "click a 2: fewNavigations is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it("clicks what a link holds", () => {
+    const outcome = checkComponents(
+      "links.tsx",
+      [NAVIGATIONS[0], { kind: "fire", event: "click span 3", holds: "fewNavigations" }],
+      [["      about\n", "      <span onClick={() => (navigations += 1)}>about</span>\n"]],
+    );
+    expect(outcome.node).toEqual(["click span 3: fewNavigations is false"]);
+    expect(outcome.events).toEqual(["mount Nav", "click span 3"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  const UNPREVENTED: [string, string] = ["event.preventDefault();", ""];
+
+  it.each<[string, string, [string, string][]]>([
+    ["a link", "click a 2", []],
+    ["what a link holds", "click span 3", [["      about\n", "      <span>about</span>\n"]]],
+    ["a link to the page itself", "click a 2", [['href="/about"', 'href=""']]],
+  ])(
+    "checks the state a click on %s leaves, which navigates, and fires no event after it",
+    (_name, event, replaced) => {
+      const outcome = checkComponents(
+        "links.tsx",
+        [NAVIGATIONS[0], { kind: "fire", event, holds: "fewNavigations" }],
+        [UNPREVENTED, ...replaced],
+      );
+      expect(outcome.node).toEqual([`${event}: fewNavigations is true`]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
+  it("checks the invariants in the state a click on a link leaves", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS.slice(0, 2), [
+      UNPREVENTED,
+      ["navigations < 2", "navigations < 1"],
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it("fires events after a click on a link to a fragment, which keeps the page", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS, [
+      UNPREVENTED,
+      ['href="/about"', 'href="#about"'],
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it.each<[string, string, string, [string, string][]]>([
+    [
+      "opens another page",
+      "click a 2",
+      "/about",
+      [['href="/about"', 'href="/about" target="_blank"']],
+    ],
+    ["downloads", "click a 2", "/about", [['href="/about"', 'href="/about" download']]],
+    [
+      "runs a script",
+      "click a 2",
+      "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')",
+      [['href="/about"', 'href="javascript:void 0"']],
+    ],
+    ["opens a mail", "click a 2", "mailto:a@b.c", [['href="/about"', 'href="mailto:a@b.c"']]],
+    [
+      "may name the page and a fragment",
+      "click a 2",
+      "/about#team",
+      [['href="/about"', 'href="/about#team"']],
+    ],
+    [
+      "a base element resolves",
+      "click a 2",
+      "/about",
+      [["<nav>", '<nav>\n    <base href="/docs/" />']],
+    ],
+    [
+      "holds a button",
+      "click button 3",
+      "/about",
+      [["      about\n", "      <button>about</button>\n"]],
+    ],
+    [
+      "moves to a fragment the window listens for",
+      "click a 2",
+      "#about",
+      [
+        ['href="/about"', 'href="#about"'],
+        [
+          "let navigations = 0;",
+          'let navigations = 0;\nwindow.addEventListener("hashchange", () => {});',
+        ],
+      ],
+    ],
+  ])("stops at a click on a link that %s", (_name, event, href, replaced) => {
+    const outcome = checkComponents(
+      "links.tsx",
+      [NAVIGATIONS[0], { kind: "fire", event, holds: "fewNavigations" }],
+      [UNPREVENTED, ...replaced],
+    );
+    expect(outcome.node).toEqual([`${event}: fewNavigations is true`]);
+    expect(outcome.stop).toBe(
+      `tla-ts can't tell whether a click on a link to ${href} unloads the page`,
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
 
   const LATER: ComponentStep[] = [
     { kind: "mount", name: "Later" },
