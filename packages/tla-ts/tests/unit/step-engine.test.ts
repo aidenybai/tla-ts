@@ -1048,6 +1048,36 @@ export const make = (n: 0 | 1) => {
   });
 });
 
+describe("keeps the position of a call through a proxy as JS.tla does", () => {
+  const cases = [
+    ["a call", "new Proxy(fail, {})();"],
+    ["an apply trap", "new Proxy(function () {}, { apply: fail })();"],
+    ["a proxy of a proxy", "new Proxy(new Proxy(fail, {}), {})();"],
+    ["a new", "new (new Proxy(Failing, {}))();"],
+    ["a construct trap", "new (new Proxy(Failing, { construct: fail }))();"],
+    ["super", "new (class extends new Proxy(Failing, {}) { constructor() { super(); } })();"],
+  ];
+  for (const [name, call] of cases) {
+    it(`agrees on ${name}`, async () => {
+      const native = await checkTest262Script(
+        `
+        const errors = [];
+        const fail = () => { errors.push(new Error("made")); return {}; };
+        class Failing { constructor() { fail(); } }
+        const run = () => { ${call} };
+        run();
+        if (errors.length !== 1) throw new Error("made " + errors.length);
+      `,
+        "differential",
+      );
+      expect(native.message).toBeUndefined();
+      expect(native.status).toBe("success");
+      expect(getEntries(native, "Program compared")).toBe(1);
+      expect(getCrossed(native, ["CallObjectAt@", "ConstructObjectAt@", "Call@"])).toEqual([]);
+    });
+  }
+});
+
 describe("runs the builtins a step calls most natively", () => {
   const getSource = (expected: number) =>
     `const cache = new WeakMap<object, number>();
