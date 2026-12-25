@@ -1238,7 +1238,6 @@ const getEarlierParts = (parent: ts.Node, child: ts.Node): readonly ts.Expressio
       : [...(parent.arguments ?? []).slice(0, position).toReversed(), parent.expression];
   }
   if (isArrayLiteralExpression(parent)) {
-    if (isSpreadElement(child)) return undefined;
     return parent.elements.slice(0, parent.elements.indexOf(child)).toReversed();
   }
   if (isElementAccessExpression(parent)) return [parent.expression];
@@ -1337,6 +1336,10 @@ const getIdentifierOffset = (node: ts.Identifier, sourceFile?: ts.SourceFile) =>
     }
     if (isPropertyAssignment(parent) && parent.initializer === child) {
       return getExpressionOffset(parent.initializer, sourceFile);
+    }
+    if (isSpreadAssignment(parent)) return getExpressionOffset(parent.expression, sourceFile);
+    if (isArrayLiteralExpression(parent) && isSpreadElement(child)) {
+      return getExpressionOffset(child.expression, sourceFile);
     }
     const earlier = getEarlierParts(parent, child);
     if (earlier === undefined) return undefined;
