@@ -3987,6 +3987,18 @@ export const multiply = () => {
       "tla-ts can't multiply two BigInts of more than 983,025 bits",
     );
   });
+
+  it("multiplies in JS.tla where only one of them is too large", async () => {
+    const oneLarge = `
+export const multiply = () => {
+  const factor = 1n << 1000000n;
+  if ((factor * 3n) >> 999999n !== 6n || (-5n * factor) >> 999999n !== -10n) throw new Error("wrong");
+  return true;
+};
+`;
+    expect((await checkModel(oneLarge, "off")).status).toBe("success");
+    expect((await checkModel(oneLarge.replace("6n", "7n"), "off")).message).toContain("wrong");
+  });
 });
 
 describe("keeps BigInts of one to fourteen limbs as JS.tla does", () => {
