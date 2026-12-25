@@ -1238,6 +1238,73 @@ ${Array.from(
     });
   });
 
+  describe("calls an export with a type that a file declares under the name of a built-in one", () => {
+    const TYPES = [
+      ["Set<Item>", "Set<1 | 2>"],
+      ["ReadonlySet<Item>", "ReadonlySet<1 | 2>"],
+      ["Map<Item>", "Map<1 | 2>"],
+      ["Map<Key, Item>", 'Map<"a", 1 | 2>'],
+      ["ReadonlyMap<Key, Item>", 'ReadonlyMap<"a", 1 | 2>'],
+      ["Iterable<Item>", "Iterable<1 | 2>"],
+    ];
+    const getModel = (declared: string, used: string, size: string) =>
+      `interface ${declared} {\n  item: Item;\n}\nexport const read = (box: ${used}) => {\n  if (![1, 2].includes(box.item)) throw new TypeError("not an item");\n  return box.item === 2 ? ${size} : 0;\n};\n`;
+    const callInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'const model = await import("./model.ts"); console.log(model.read({ item: 1 }), model.read({ item: 2 }));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it.each(TYPES)("agrees with Node on an interface %s", (declared, used) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), getModel(declared, used, "box.item"));
+      expect(callInNode(directory).stdout).toBe("0 2\n");
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.status).toBe(0);
+    });
+
+    it("still calls an export with JavaScript's Set where the file adds a field to it", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        "declare global {\n  interface Set<T> {\n    label?: T;\n  }\n}\nexport const read = (items: Set<1 | 2>) => (items.size === 2 ? (undefined as any).size : 0);\n",
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'const model = await import("./model.ts"); model.read(new Set([1, 2]));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const text = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(node.stderr).toContain(text);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(`read throws: ${text}`);
+      expect(result.status).toBe(10);
+    });
+
+    it.each(TYPES)("reports what throws in Node for an interface %s", (declared, used) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        getModel(declared, used, "(undefined as any).size"),
+      );
+      const text = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(callInNode(directory).stderr).toContain(text);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain(`read throws: ${text}`);
+      expect(result.status).toBe(10);
+    });
+  });
+
   describe("calls no export whose record of optional fields has more values than TLC lists", () => {
     const getModel = (count: number, throws: string) =>
       `export const pick = (options: { ${Array.from({ length: count }, (_value, index) => `f${index}?: boolean`).join("; ")} }) => {\n  if (${throws}) throw new Error("pick " + Object.keys(options).join());\n  return Object.keys(options).length;\n};\n`;

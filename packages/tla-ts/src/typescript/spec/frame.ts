@@ -15,6 +15,7 @@ import {
   getInstanceMethods,
   hasExports,
   hasModifier,
+  isGlobalType,
   isCast,
   isObjectType,
   isPlain,
@@ -773,9 +774,7 @@ interface NodePrinter {
 const hasUnionNode = (node: ts.Node): boolean =>
   isUnionTypeNode(node) || ts.forEachChild(node, hasUnionNode) === true;
 
-const getTypeName = (type: ts.Type) => type.getSymbol()?.getName() ?? "";
-
-const getCollectionType = (type: ts.Type) => {
+const getCollectionType = (checker: ts.TypeChecker, type: ts.Type) => {
   const declaration = type.getSymbol()?.valueDeclaration;
   const base =
     declaration !== undefined &&
@@ -783,14 +782,14 @@ const getCollectionType = (type: ts.Type) => {
     declaration.members.every((member) => hasModifier(member, ts.SyntaxKind.StaticKeyword))
       ? type.getBaseTypes()?.at(0)
       : undefined;
-  return base !== undefined && ["Set", "Map"].includes(getTypeName(base)) ? base : type;
+  return base !== undefined && isGlobalType(checker, base, ["Set", "Map"]) ? base : type;
 };
 
-const isSetType = (type: ts.Type) =>
-  ["Set", "ReadonlySet"].includes(getTypeName(getCollectionType(type)));
+const isSetType = (checker: ts.TypeChecker, type: ts.Type) =>
+  isGlobalType(checker, getCollectionType(checker, type), ["Set", "ReadonlySet"]);
 
-const isMapType = (type: ts.Type) =>
-  ["Map", "ReadonlyMap"].includes(getTypeName(getCollectionType(type)));
+const isMapType = (checker: ts.TypeChecker, type: ts.Type) =>
+  isGlobalType(checker, getCollectionType(checker, type), ["Map", "ReadonlyMap"]);
 
 const isLocation = (value: object) => !("kind" in value) && ("line" in value || "start" in value);
 
@@ -1575,11 +1574,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (part.flags & ts.TypeFlags.BigIntLike) return [{ kind: "bigint" }];
     if (part.flags & ts.TypeFlags.StringLike) return [{ kind: "string" }];
     const typeArguments = isTypeReference(part) ? checker.getTypeArguments(part) : [];
-    if (isSetType(part)) return [{ kind: "set", rest: typeArguments[0] }];
-    if (isMapType(part)) {
+    if (isSetType(checker, part)) return [{ kind: "set", rest: typeArguments[0] }];
+    if (isMapType(checker, part)) {
       return [{ kind: "function", keys: typeArguments[0], rest: typeArguments[1] }];
     }
-    if (checker.isArrayType(part) || getTypeName(part) === "Iterable") {
+    if (checker.isArrayType(part) || isGlobalType(checker, part, ["Iterable"])) {
       return [{ kind: "function", keys: "number", rest: typeArguments[0] }];
     }
     if (getKeyedValue(part) !== undefined) return [TAGGED_SHAPE];
@@ -2980,7 +2979,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       0 ||
     ((type.flags & ts.TypeFlags.TypeParameter) !== 0 && getConstraint(type) === undefined) ||
     checker.isArrayType(type) ||
-    getTypeName(type) === "Iterable" ||
+    isGlobalType(checker, type, ["Iterable"]) ||
     getKeyedValue(type) !== undefined ||
     (isTypeReference(type) &&
       isTupleTarget(type.target) &&
@@ -3209,7 +3208,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
     }
     if (
-      ((isSetType(type) || isMapType(type)) && getCollectionType(type) === type) ||
+      ((isSetType(checker, type) || isMapType(checker, type)) &&
+        getCollectionType(checker, type) === type) ||
       checker.isTupleType(type)
     ) {
       const listedElements = findDomains(
@@ -3231,10 +3231,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         (index, group): Domain | Infinite => {
           const elements = listedElements[index];
           if (!Array.isArray(elements)) return elements;
-          if (isSetType(type)) {
+          if (isSetType(checker, type)) {
             return { text: `SUBSET (${elements[0].text})`, size: 2 ** elements[0].size };
           }
-          if (isMapType(type)) {
+          if (isMapType(checker, type)) {
             const keys = getBoundName("keys");
             return {
               text: `UNION {[${keys} -> (${elements[1].text})] : ${keys} \\in SUBSET (${elements[0].text})}`,
@@ -3261,7 +3261,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         },
       );
     }
-    const isIterable = getTypeName(type) === "Iterable";
+    const isIterable = isGlobalType(checker, type, ["Iterable"]);
     if ((checker.isArrayType(type) || isIterable) && isTypeReference(type)) {
       const elements = findSizedDomain(checker.getTypeArguments(type)[0], mask, {
         node: getArgumentNodes(type, search.node)[0],
@@ -3320,7 +3320,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const valuesMask = getRungMask(mask, (index) => !isUnlisted(keys[index]) || !isPredicate);
       const returned = callback.getReturnType();
       const isPromised =
-        !search.isMethod && getTypeName(returned) === "Promise" && isTypeReference(returned);
+        !search.isMethod &&
+        isGlobalType(checker, returned, ["Promise"]) &&
+        isTypeReference(returned);
       const listedValues =
         valuesMask === 0
           ? NOT_LISTED
@@ -3780,7 +3782,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return false;
       }
       const type = checker.getTypeAtLocation(callee.expression);
-      return (isSetType(type) || isMapType(type)) && node.arguments.every(isTotal);
+      return (
+        (isSetType(checker, type) || isMapType(checker, type)) && node.arguments.every(isTotal)
+      );
     }
     return (
       isIdentifier(node) ||
@@ -3815,7 +3819,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const parameterNames = parameters.map((candidate) => candidate.name);
     return parameter === undefined ||
       !used.every((candidate) => chosen.has(candidate)) ||
-      !isSetType(checker.getTypeAtLocation(found.set)) ||
+      !isSetType(checker, checker.getTypeAtLocation(found.set)) ||
       findWrittenState(found.set, new Set()) !== undefined ||
       !found.skippedExits.every(isTotal) ||
       !found.exits.every(
@@ -3852,7 +3856,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ts.TypeFlags.String |
           ts.TypeFlags.TypeParameter) ||
       checker.isArrayType(type) ||
-      getTypeName(type) === "Iterable" ||
+      isGlobalType(checker, type, ["Iterable"]) ||
       type.getCallSignatures().length > 0 ||
       (checker.isTupleType(type) &&
         isTypeReference(type) &&
@@ -3862,7 +3866,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return false;
     }
     const typeArguments = isTypeReference(type) ? checker.getTypeArguments(type) : [];
-    if (isSetType(type) || isMapType(type) || checker.isTupleType(type)) {
+    if (isSetType(checker, type) || isMapType(checker, type) || checker.isTupleType(type)) {
       return typeArguments.every(isExact);
     }
     return type.getProperties().every((property) => isExact(checker.getTypeOfSymbol(property)));
@@ -3985,7 +3989,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const kind = UNLISTED_KINDS.find((candidate) => kinds.includes(candidate));
       return kind === undefined ? undefined : `a union with ${kind}`;
     }
-    if (getCallback(type) !== undefined || getTypeName(type) === "Iterable") return undefined;
+    if (getCallback(type) !== undefined || isGlobalType(checker, type, ["Iterable"]))
+      return undefined;
     if (type.getCallSignatures().length > 0) return "a function";
     const declaration = type.getSymbol()?.valueDeclaration;
     if (declaration !== undefined && isClassLike(declaration)) return "an instance of a class";
@@ -4003,9 +4008,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             ? "boolean"
             : checker.isArrayType(type) || checker.isTupleType(type)
               ? "array"
-              : isSetType(type)
+              : isSetType(checker, type)
                 ? "Set"
-                : isMapType(type)
+                : isMapType(checker, type)
                   ? "Map"
                   : "object";
   const getMixedKinds = (type: ts.Type) => {
