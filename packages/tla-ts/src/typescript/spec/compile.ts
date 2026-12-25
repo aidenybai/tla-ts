@@ -28,7 +28,7 @@ import {
   getModuleFormat,
   getStaticModuleFormat,
   getTypelessManifest,
-  getTypeModuleManifest,
+  getTypeModuleManifests,
   hasModuleSyntax,
   isLinkedSyncEntry,
   isTypelessModule,
@@ -196,6 +196,7 @@ export interface JsTlaSpec {
   preparedModules: PreparedModule[];
   codeLength: number;
   typelessModules: readonly TypelessModule[];
+  serviceFiles: readonly ProgramFile[];
   learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
   answerHost: ((key: Value) => string | undefined) | undefined;
   entryCache?: JsTlaEntryCacheInfo;
@@ -4679,16 +4680,13 @@ const loadFiles = (
     globalTextHashCache.set(path, { text, hash: hashed });
     return hashed;
   };
-  const dirFormatCache = new Map<string, "commonjs" | "module" | undefined>();
-  const getCachedStaticModuleFormat = (path: string): "commonjs" | "module" | undefined => {
-    if (path.endsWith(".mjs") || path.endsWith(".mts")) return "module";
-    if (path.endsWith(".cjs") || path.endsWith(".cts")) return "commonjs";
-    const slash = path.lastIndexOf("/");
-    const dir = slash === -1 ? "" : path.slice(0, slash);
-    if (dirFormatCache.has(dir)) return dirFormatCache.get(dir);
-    const fmt = getStaticModuleFormat(path, system);
-    dirFormatCache.set(dir, fmt);
-    return fmt;
+  const staticFormats = new Map<string, "commonjs" | "module" | undefined>();
+  const getKnownStaticFormat = (path: string): "commonjs" | "module" | undefined => {
+    const key = `${path.slice(0, path.lastIndexOf("/") + 1)}*${/\.[^./]*$/.exec(path)?.[0] ?? ""}`;
+    if (staticFormats.has(key)) return staticFormats.get(key);
+    const format = getStaticModuleFormat(path, system);
+    staticFormats.set(key, format);
+    return format;
   };
   const typelessManifestCache = new Map<string, string | undefined>();
   const getCachedTypelessManifest = (target: string, targetText: string): string | undefined => {
@@ -4728,7 +4726,7 @@ const loadFiles = (
     const known = moduleSyntaxCache.get(path);
     if (known !== undefined) return known;
     if (unitsEnabled && path !== fileName) {
-      const hint = getStaticModuleFormat(path, system) ?? "auto";
+      const hint = getKnownStaticFormat(path) ?? "auto";
       const meta = getValidMeta(path, text, hint);
       if (meta !== undefined) return meta.hasModuleSyntax;
     }
@@ -4740,7 +4738,7 @@ const loadFiles = (
     if (host.isTest262Host === true) return "module";
     const known = kindCache.get(path);
     if (known !== undefined) return known;
-    const staticFormat = getStaticModuleFormat(path, system);
+    const staticFormat = getKnownStaticFormat(path);
     if (staticFormat !== undefined) {
       kindCache.set(path, staticFormat);
       return staticFormat;
@@ -4918,7 +4916,7 @@ const loadFiles = (
             ? "module"
             : host.isTest262Host === true
               ? "module"
-              : (getCachedStaticModuleFormat(path) ?? "auto");
+              : (getKnownStaticFormat(path) ?? "auto");
       rawTextHash = getRawTextHash(path, text);
       metaKey = computeFileMetaKey(formatHint, path, rawTextHash, nodeEnv);
       const cachedMeta = getValidMeta(path, text, formatHint);
@@ -5988,11 +5986,11 @@ const computeProgramImageKey = (
     system.getEnvironmentVariable("NODE_ENV") ?? "",
     String(files.length),
   ];
+  const manifests = getTypeModuleManifests(files, system);
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     const resolved = system.resolvePath(file.path);
     const textHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
-    const manifest = file.kind === "module" ? (getTypeModuleManifest(file.path, system) ?? "") : "";
     parts.push(
       file.path,
       resolved,
@@ -6004,7 +6002,7 @@ const computeProgramImageKey = (
       file.json ?? "",
       file.isRejected === true ? "1" : "0",
       String(file.facade ?? -1),
-      manifest,
+      manifests[i] ?? "",
       getHostFileLocation(file, system),
       JSON.stringify(
         [...file.targets.entries()].toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
@@ -6087,6 +6085,7 @@ export const compileToJsTla = (
     ? V[] | undefined
     : undefined;
   let precomputedSteps: string | undefined;
+  let serviceFiles: readonly ProgramFile[] = [];
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(
@@ -6105,6 +6104,7 @@ export const compileToJsTla = (
         ? pruned.value.files
         : load(false).files;
     options.releaseParsedFiles?.();
+    if (model.isService === true) serviceFiles = loaded;
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
@@ -6257,6 +6257,7 @@ export const compileToJsTla = (
       codeLength: cachedImage.codeLength,
       preparedModules: [...runtime.modules, view, code.programCode],
       typelessModules: cachedTypelessModules ?? [],
+      serviceFiles,
       learnKeys: (keys) =>
         compileToJsTla(source, fileName, runtime, {
           isModule,
@@ -6613,14 +6614,13 @@ export const compileToJsTla = (
         onLine(
           withInnerLines(
             caseOf(
-              files.map((file, index) => {
-                const manifest =
-                  file.kind === "module" ? getTypeModuleManifest(file.path, system) : undefined;
-                return [
-                  apply("=", ["file", numeral(fileIds[index])]),
-                  manifest === undefined ? ref("Empty") : codeUnits(getManifestPath(manifest)),
-                ] as const;
-              }),
+              getTypeModuleManifests(files, system).map(
+                (manifest, index) =>
+                  [
+                    apply("=", ["file", numeral(fileIds[index])]),
+                    manifest === undefined ? ref("Empty") : codeUnits(getManifestPath(manifest)),
+                  ] as const,
+              ),
             ),
             4,
           ),
@@ -7553,6 +7553,7 @@ export const compileToJsTla = (
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
     typelessModules: compiled.typelessModules,
+    serviceFiles,
     learnKeys: (keys) =>
       compileToJsTla(source, fileName, runtime, {
         isModule,

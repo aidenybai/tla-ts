@@ -1353,6 +1353,7 @@ const recordObjectId = (lowerCtx: LowerContext, objId: number): boolean => {
     lowerCtx.ids.push(objId);
     return true;
   }
+  if (objId <= lowerCtx.meta.baseObjsSize) return false;
   if (lowerCtx.seenIds === undefined) {
     lowerCtx.seenIds = new Set([objId]);
     return true;

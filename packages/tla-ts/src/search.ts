@@ -172,6 +172,7 @@ import {
   isFunctionValue,
   isLazyValueExpanded,
   isUpdatedElementOf,
+  markFingerprinted,
   markNormalized,
   normalizeDeeply,
   raiseValueFlags,
@@ -203,6 +204,8 @@ export interface CliSettings {
   overriddenModules?: ReadonlySet<string>;
   rankedStrings?: readonly string[];
   getWorkerProgram?: () => WorkerProgram;
+  /** Starts the successor workers only once the search has run for as long as its spec took to load. */
+  shouldDeferWorkers?: boolean;
   /** Starts the successor workers of a spec that sets getWorkerProgram. */
   successorWorkers?: SuccessorWorkerLauncher;
   /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
@@ -1217,12 +1220,18 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 export interface Search {
   properties: Properties;
   toRecord: (state: State) => Record<string, Value>;
-  evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
+  evaluateAlias: (
+    alias: string,
+    state: State,
+    next: State | undefined,
+    aliasEnvironment?: Environment,
+  ) => Record<string, Value>;
   getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[]) => Value[];
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
+  fingerprintView: (state: Value[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -2095,12 +2104,13 @@ export const createSearch = (
     alias: string,
     state: State,
     next: State | undefined,
+    aliasEnvironment = environment,
   ): Record<string, Value> | undefined => {
     try {
       getConfigDefinition("alias", alias, environment);
       const value = evaluate(
         createIdentifier(getRootKey(alias, environment)),
-        getContext(environment, state, next),
+        getContext(aliasEnvironment, state, next),
       );
       const record = toAliasRecord(value);
       return record === undefined ? undefined : setAliasName(record, alias);
@@ -2112,8 +2122,8 @@ export const createSearch = (
       };
     }
   };
-  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
-    const record = getAliasRecord(alias, state, next);
+  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next, aliasEnvironment) => {
+    const record = getAliasRecord(alias, state, next, aliasEnvironment);
     return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
@@ -2295,6 +2305,9 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    fingerprintView: (state) => {
+      for (const item of getViewState(state)) markFingerprinted(item);
+    },
     toFingerprintState,
     getViewFingerprint,
     toTlcFingerprint: (fingerprintState) =>

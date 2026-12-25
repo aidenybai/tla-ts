@@ -45,6 +45,7 @@ import { isExpressionImpure, type LocalFacts } from "./dependencies";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
+  formatReplayed,
   getFailureExitCode,
   getReplayFailure,
   getTraceFailure,
@@ -166,6 +167,7 @@ import type { TypedResult } from "./typed-tier";
 type TypedTierModule = typeof import("./typed-tier");
 import {
   createCanonicalizer,
+  formatInitialState,
   formatValue,
   getValueHash,
   isEqualLikeTlc,
@@ -217,6 +219,8 @@ export interface CheckOptions {
   traceSpec?: TraceSpecOptions;
   /** Whether the caller printed SANY's report, its warnings included, before the check. */
   isSanyReported?: boolean;
+  /** Names the steps of a trace as the search took them, for a spec whose next steps depend on how far the search is. */
+  isTakenStepTraced?: boolean;
   /** False for TLC's -nowarning, which changes how TLC computes some successors. */
   isWarningEnabled?: boolean;
   /** TLC's -coverage, in minutes. */
@@ -265,6 +269,7 @@ export interface InitialStateViolation {
   status: "invariant-violation" | "liveness-violation";
   name: string;
   state: Record<string, Value>;
+  text: string;
 }
 
 interface EvaluationWarning {
@@ -596,9 +601,16 @@ const searchStates = (
   clock: Clock,
   typedTier: TypedTierModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
+  const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
+  const printOutput = (lines: OutputLine[]) => {
+    for (const line of lines) {
+      if (typeof line === "string") output.print(line);
+      else if (line.kind === "warning") runtime.warn(line.code, line.text);
+    }
+  };
   const loadedModules = new Map<string, string | undefined>();
   const loadedClasses = new Map<string, Uint8Array | undefined>();
   const getWorkerProgram = options.getWorkerProgram;
@@ -623,12 +635,16 @@ const searchStates = (
             loadedClasses.set(name, bytes);
             return bytes;
           },
-          onPlainModule: (module, record) => {
-            if (module === laidOut) recordPlain = record;
-          },
-          onLocalFacts: (local) => {
-            localFacts = local;
-          },
+          onPlainModule: options.isSanyAccepted
+            ? undefined
+            : (module, record) => {
+                if (module === laidOut) recordPlain = record;
+              },
+          onLocalFacts: options.isSanyAccepted
+            ? undefined
+            : (local) => {
+                localFacts = local;
+              },
         },
     output.print,
   );
@@ -658,6 +674,7 @@ const searchStates = (
                 isTool: options.isTool,
                 traceSpec: options.traceSpec,
                 isSanyReported: options.isSanyReported,
+                isSanyAccepted: options.isSanyAccepted,
                 isWarningEnabled: options.isWarningEnabled,
                 version: options.version,
                 moduleOperators: options.moduleOperators,
@@ -1036,11 +1053,16 @@ const searchStates = (
             liveness?.addInitialState(runtime.distinctStates - 1, state, tracing);
           };
           search.checkReplayedInitialState(state, tracing, addFingerprint, (violation) => {
-            const traced = traces.toTrace([{ action: undefined, state }], []).trace[0];
-            output.getCapturedLines()?.push(...(traced.aliasOutput ?? []), {
+            const traced = traces.toTrace([{ action: undefined, state }], [], {
+              aliasEnvironment: tracing,
+            }).trace[0];
+            const lines = output.getCapturedLines();
+            lines?.push(...(traced.aliasOutput ?? []));
+            lines?.push({
               kind: "initial-state-violation",
               ...violation,
               state: traced.state,
+              text: formatReplayed(traced.state, tracing.callStack),
             });
             if (!options.isContinued || violation.status !== "invariant-violation") {
               throw STOP_REPLAY;
@@ -1138,6 +1160,10 @@ const searchStates = (
       }),
     );
   const tlcFingerprints: number[] = [];
+  const setTlcFingerprint = (index: number, fingerprintState: Value[]) => {
+    tlcFingerprints[index] = Number(BigInt.asIntN(32, search.toTlcFingerprint(fingerprintState)));
+  };
+  const isViewRepeated = search.isViewed && (coverage !== undefined || !search.isViewPure);
   if (search.properties.liveness.length > 0) {
     options.onProgress?.({
       kind: "liveness-initializing",
@@ -1154,13 +1180,11 @@ const searchStates = (
         spec.temporals,
         environment,
         {
-          getFingerprint: (successor) =>
-            (tlcFingerprints[successor.index] ??= Number(
-              BigInt.asIntN(32, runtime.getFingerprint(successor.state)),
-            )),
+          getFingerprint: (successor) => tlcFingerprints[successor.index],
           getLevel: (index) => depths[index],
           isChargedSame:
             coverage && ((left, right) => isEqualState(left, right, search.getTlcOrder())),
+          fingerprintView: isViewRepeated ? search.fingerprintView : undefined,
           forEachActionSuccessors: (sourceState, onSuccessors, replay) => {
             const state = sourceState.state;
             const generated: State[] = [];
@@ -1294,6 +1318,7 @@ const searchStates = (
     if (found === -1) {
       markSeenState(pendingStates, hash, position);
       pendingFingerprintStates.push(fingerprintState);
+      setTlcFingerprint(-2 - position, fingerprintState);
     }
     return -2 - position;
   };
@@ -1598,12 +1623,7 @@ const searchStates = (
     hasExcludedState: () => hasExcludedState,
     hasPostconditions,
     captureOutput,
-    printOutput: (lines) => {
-      for (const line of lines) {
-        if (typeof line === "string") output.print(line);
-        else if (line.kind === "warning") runtime.warn(line.code, line.text);
-      }
-    },
+    printOutput,
     forEachInitialState: forEachSpecInitialState,
     findRebuiltInitialState,
     findRebuiltSuccessor,
@@ -1692,6 +1712,27 @@ const searchStates = (
   });
   const getGraphState = (state: Value[], level: number) =>
     search.getGraphState(state, runtime.getFingerprint(state), level);
+  // TLC's DoInitFunctor builds the message of a violation before it prints it, so a state it can't print fails the initial state.
+  const traceInitialViolation = (state: Value[]) => {
+    const behavior = traces.toTrace([{ action: undefined, state }], []);
+    const step = behavior.trace[0];
+    const printed = captureOutput(() => {
+      try {
+        return { text: formatInitialState(step.state), error: undefined };
+      } catch (error) {
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        return { text: undefined, error };
+      }
+    });
+    const aliasOutput = [...(step.aliasOutput ?? []), ...printed.lines];
+    if (printed.result.error) {
+      printOutput(aliasOutput);
+      throw printed.result.error;
+    }
+    if (coverage || printed.lines.length > 0) step.text = printed.result.text;
+    if (aliasOutput.length > 0) step.aliasOutput = aliasOutput;
+    return behavior;
+  };
   const getStoredGraphState = (
     stateIndex: number,
     state: Value[],
@@ -1746,6 +1787,7 @@ const searchStates = (
       );
       runtime.diameter = Math.max(runtime.diameter, 1);
       runtime.queueSize++;
+      if (liveness) setTlcFingerprint(states.length, fingerprintState);
       liveness?.addInitialState(states.length, state);
     }
     if (violatingStates) {
@@ -1753,7 +1795,7 @@ const searchStates = (
         violatingStates.add(state);
         reportContinuedViolation("invariant-violation", {
           name: invariant.name,
-          ...traces.toTrace([{ action: undefined, state }], []),
+          ...traceInitialViolation(state),
         });
       });
     }
@@ -1761,7 +1803,7 @@ const searchStates = (
     if (violated) {
       return reportViolation(
         "invariant-violation",
-        { name: violated.name, ...traces.toTrace([{ action: undefined, state }], []) },
+        { name: violated.name, ...traceInitialViolation(state) },
         getStepState,
       );
     }
@@ -1769,7 +1811,7 @@ const searchStates = (
     if (failedPredicate) {
       return reportViolation(
         "liveness-violation",
-        { name: failedPredicate.name, ...traces.toTrace([{ action: undefined, state }], []) },
+        { name: failedPredicate.name, ...traceInitialViolation(state) },
         getStepState,
       );
     }
@@ -1892,10 +1934,13 @@ const searchStates = (
       });
     }
     if (isNew && liveness) {
+      setTlcFingerprint(states.length, found.fingerprintState);
       liveSuccessors.push({ index: states.length, state: successor.state, action });
     }
     // TLC's Worker#isSeenState compares each successor with those before it as Next yields it, which can convert a lazy set they share.
-    if (coverage && found.isInModel) liveness?.storeSuccessors(index, state, liveSuccessors);
+    if ((coverage || isViewRepeated) && found.isInModel) {
+      liveness?.storeSuccessors(index, state, liveSuccessors);
+    }
     unstoredFingerprint = isNew ? found.fingerprintState : undefined;
     if (isNew) {
       runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);
@@ -2985,13 +3030,18 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
+  const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
   const searchQueue = () => {
     for (
       let index = typedLasso ? states.length : 0;
       index < states.length && !runtime.isStopped;
       index++
     ) {
-      if (isWorkerStartDue && states.length - index > 1) {
+      if (
+        isWorkerStartDue &&
+        states.length - index > 1 &&
+        (workersDueAt === undefined || clock.now() >= workersDueAt)
+      ) {
         successorWorkers = startWorkers(index);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (

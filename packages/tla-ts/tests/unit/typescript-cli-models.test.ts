@@ -32,9 +32,9 @@ registerHooks({
 
   describe("stops a check that runs out of the heap that Node gives it", () => {
     const getScript = (count: number) =>
-      `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
+      `const values = Array.from({ length: ${count} }, (_value, index) => ({ index }));\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
     const runLimited = (directory: string, file: string) =>
-      spawnSync(process.execPath, ["--max-old-space-size=300", DIST_CLI, file], {
+      spawnSync(process.execPath, ["--max-old-space-size=100", DIST_CLI, file], {
         cwd: directory,
         encoding: "utf8",
       });
@@ -48,7 +48,7 @@ registerHooks({
 
     it("rejects another result", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(24_000));
+      writeFileSync(join(directory, "values.mjs"), getScript(80_000));
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runLimited(directory, "values.mjs");
       expect(result.status).toBe(255);
@@ -60,11 +60,11 @@ registerHooks({
     it("keeps the files a shared group checked before it ran out of the heap", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "small.mjs"), getScript(10));
-      writeFileSync(join(directory, "large.mjs"), getScript(24_000));
+      writeFileSync(join(directory, "large.mjs"), getScript(80_000));
       writeFileSync(join(directory, "late.mjs"), getScript(10));
       const result = spawnSync(
         process.execPath,
-        ["--max-old-space-size=300", DIST_CLI, "-shared", "small.mjs", "large.mjs", "late.mjs"],
+        ["--max-old-space-size=100", DIST_CLI, "-shared", "small.mjs", "large.mjs", "late.mjs"],
         { cwd: directory, encoding: "utf8" },
       );
       expect(result.status).toBe(255);
@@ -1905,6 +1905,29 @@ export const check = (signal: AbortSignal) => {
   });
 
   // Node exits with 0 once the jobs run out, though a promise is still pending.
+  describe("writes every entry of a Map to -dumpTrace json", () => {
+    it.each([
+      ["NaN alone", "[[NaN, 1]]", { NaN: 1 }],
+      ["NaN and another string", '[[NaN, 1], ["a", 2]]', { NaN: 1, a: 2 }],
+      ["NaN and its text", '[[NaN, 1], ["NaN", 2]]', "Map(2) { NaN => 1, 'NaN' => 2 }"],
+    ])("with the keys %s", (_keys, entries, dumped) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "seen.ts"),
+        `const entries: [unknown, number][] = ${entries};
+const seen = new Map<unknown, number>();
+export const fill = () => {
+  for (const [key, value] of entries) seen.set(key, value);
+};
+export const isEmpty = () => seen.size === 0;
+`,
+      );
+      expect(runCli(directory, ["-dumpTrace", "json", "seen.json", "seen.ts"]).status).toBe(12);
+      const trace = JSON.parse(readFileSync(join(directory, "seen.json"), "utf8"));
+      expect(trace.counterexample.state.at(-1)[1].seen).toEqual(dumped);
+    });
+  });
+
   it("succeeds where a script runs to its end with a promise pending, as Node does", () => {
     const directory = copyFixtures("passing");
     const script =
@@ -2499,7 +2522,7 @@ export const measure = (box: Box) => {
       },
     );
 
-    it("stops where it printed the file's output before the stop, as a run of several files does", () => {
+    it("passes in a run of several files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "model.ts"), stepped);
       writeFileSync(
@@ -2507,10 +2530,8 @@ export const measure = (box: Box) => {
         "export const isOne = (value: 1) => value === 1;\n",
       );
       const result = runCli(directory, ["model.ts", "other.ts"]);
-      expect(getExit(result)).toEqual([75, ""]);
-      expect(result.stdout).toContain(
-        "\"tla-ts can't keep an object other than one of data properties in a model's lowered state yet\"",
-      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("lowered state");
       expect(getStarts(result.stdout)).toBe(2);
     });
   });
@@ -2775,34 +2796,46 @@ export const measure = (box: Box) => {
     const getTraceOutput = (stdout: string) =>
       stdout.replaceAll(/ line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g, "");
     const trace = `State 1: <Initial predicate>
-/\\ openRequests = <<>>
 /\\ running = <<>>
 /\\ returned = <<>>
+/\\ openRequests = <<>>
+/\\ store.rows = [a |-> "running"]
+/\\ store.isCompleted = FALSE
 
 State 2: <runs_cancel("a")>
-/\\ openRequests = <<"select a">>
 /\\ running = <<"runs.cancel(\\"a\\")">>
 /\\ returned = <<>>
+/\\ openRequests = <<"select a">>
+/\\ store.rows = [a |-> "running"]
+/\\ store.isCompleted = FALSE
 
 State 3: <runs_complete("a")>
-/\\ openRequests = <<"select a", "update a completed">>
 /\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
 /\\ returned = <<>>
+/\\ openRequests = <<"select a", "update a completed">>
+/\\ store.rows = [a |-> "running"]
+/\\ store.isCompleted = FALSE
 
 State 4: <CompleteRequest>
-/\\ openRequests = <<"update a completed", "update a cancelling">>
 /\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
 /\\ returned = <<>>
+/\\ openRequests = <<"update a completed", "update a cancelling">>
+/\\ store.rows = [a |-> "running"]
+/\\ store.isCompleted = FALSE
 
 State 5: <CompleteRequest>
-/\\ openRequests = <<"update a cancelling">>
 /\\ running = <<"runs.cancel(\\"a\\")">>
 /\\ returned = <<"runs.complete(\\"a\\") returns undefined">>
+/\\ openRequests = <<"update a cancelling">>
+/\\ store.rows = [a |-> "completed"]
+/\\ store.isCompleted = TRUE
 
 State 6: <CompleteRequest>
-/\\ openRequests = <<>>
 /\\ running = <<>>
 /\\ returned = <<"runs.cancel(\\"a\\") returns undefined">>
+/\\ openRequests = <<>>
+/\\ store.rows = [a |-> "cancelling"]
+/\\ store.isCompleted = TRUE
 `;
 
     it("reports the trace where cancel reads running, complete writes completed, then cancel writes cancelling, as no order of the calls gives its results", () => {
@@ -2816,6 +2849,32 @@ runs.complete("a") returns undefined
 runs.cancel("a") returns undefined
 3654 states generated, 735 distinct states found, 0 states left on queue.`);
     });
+
+    it.each([
+      [
+        "changes",
+        "calls += 1;",
+        "tla-ts doesn't show the variables of these modules in a trace: ../count.cjs\n",
+      ],
+      ["reads", "void calls;", ""],
+    ])(
+      "names a CommonJS module that a trace leaves out only where its function changes its variable: it %s it",
+      (_value, body, note) => {
+        const directory = copyFixtures("service");
+        writeFileSync(
+          join(directory, "count.cjs"),
+          `let calls = 0;\nexports.count = () => {\n  ${body}\n};\n`,
+        );
+        mkdirSync(join(directory, "counted"));
+        writeFileSync(
+          join(directory, "counted", "api.ts"),
+          'import { request } from "tla-ts:io";\nimport { count } from "../count.cjs";\nlet isCalled = false;\nexport const call = async () => {\n  if (isCalled) return;\n  isCalled = true;\n  await request("count", () => count());\n};\n',
+        );
+        const result = runCli(directory, ["counted"]);
+        expect(result.status).toBe(0);
+        expect(result.stdout.split("TLC2 Version")[0]).toBe(note);
+      },
+    );
 
     it("reports a service's own invariant before the calls' order", () => {
       const directory = copyFixtures("service");
