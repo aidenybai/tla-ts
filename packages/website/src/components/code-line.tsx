@@ -247,7 +247,6 @@ interface CodeFoldProps {
   isOpen: boolean;
   hasGutter?: boolean;
   isDisabled?: boolean;
-  onPointerEnter?: () => void;
   onToggle: () => void;
   className?: string;
 }
@@ -257,7 +256,6 @@ export const CodeFold = (props: CodeFoldProps) => (
     type="button"
     aria-expanded={props.isOpen}
     disabled={props.isDisabled}
-    onPointerEnter={props.onPointerEnter}
     onClick={props.onToggle}
     className={cn(
       "relative flex min-h-[1.7em] w-full cursor-pointer items-center rounded-sm pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2.5 text-left outline-none transition-colors duration-150 ease-out hover:text-foreground focus-visible:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default",

@@ -127,6 +127,8 @@ export const PlaygroundOutput = () => {
             event.target.dataset.region ?? playground.outputLineMarks[line - 1]?.at(0)?.name,
           );
         }}
+        onPointerEnter={playground.loadHighlighter}
+        onFocus={playground.loadHighlighter}
         onPointerLeave={() => hoverName(undefined)}
         style={{
           paddingTop: rows.at(0)?.start ?? 0,
@@ -180,7 +182,6 @@ export const PlaygroundOutput = () => {
                   isOpen={output.isOpen}
                   hasGutter
                   isDisabled={playground.isSkeleton}
-                  onPointerEnter={playground.loadHighlighter}
                   onToggle={() => playground.toggleFold(output.name)}
                   className={cn(!playground.isSkeleton && "text-faint")}
                 />
