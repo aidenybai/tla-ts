@@ -45,7 +45,7 @@ const isBinding = (node: ts.Identifier) =>
     ts.isClassExpression(node.parent)) &&
   node.parent.name === node;
 
-const isWritten = (node: ts.Node): boolean => {
+export const isWritten = (node: ts.Node): boolean => {
   const parent = node.parent;
   if (ts.isBinaryExpression(parent)) {
     return (
@@ -82,7 +82,7 @@ const isOwningThis = (node: ts.Node) =>
   ts.isMethodDeclaration(node) ||
   ts.isAccessor(node);
 
-const isPlainMember = (member: ts.ClassElement) =>
+export const isPlainMember = (member: ts.ClassElement) =>
   ts.canHaveModifiers(member) &&
   (ts.getModifiers(member) ?? []).every((modifier) =>
     [

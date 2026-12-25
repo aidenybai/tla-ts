@@ -36,6 +36,7 @@ import { createProgram, getCompiledText, type Library, parseFile } from "../prog
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
+import { getReturnedMethods } from "./returned-methods";
 import {
   type ClassInstance,
   type LimitedInstance,
@@ -635,7 +636,12 @@ export const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
   return [getRoot(target)];
 };
 
-export const hasWriterOfModuleVariable = (file: ts.SourceFile) => {
+const createSymbolReader = (checker: ts.TypeChecker) => (node: ts.Node) =>
+  isShorthandPropertyAssignment(node.parent) && node.parent.name === node
+    ? checker.getShorthandAssignmentValueSymbol(node.parent)
+    : checker.getSymbolAtLocation(node);
+
+export const hasWriterOfModuleVariable = (file: ts.SourceFile, checker: ts.TypeChecker) => {
   const first = file.statements[0];
   const wrapper =
     first !== undefined &&
@@ -644,27 +650,41 @@ export const hasWriterOfModuleVariable = (file: ts.SourceFile) => {
     isFunctionExpression(first.expression.expression)
       ? first.expression.expression
       : undefined;
-  const statements = wrapper?.body.statements ?? file.statements;
-  const held = new Set([
-    ...(wrapper === undefined ? [] : ["exports", "module"]),
-    ...statements.flatMap((statement) =>
-      isVariableStatement(statement)
-        ? statement.declarationList.declarations.flatMap((declaration) =>
-            getBoundNames(declaration.name).map((name) => name.text),
-          )
-        : [],
+  const moduleBody = wrapper?.body ?? file;
+  const held = new Set<ts.Node>([
+    ...(wrapper === undefined
+      ? []
+      : wrapper.parameters.filter(
+          (parameter) =>
+            isIdentifier(parameter.name) && ["exports", "module"].includes(parameter.name.text),
+        )),
+    ...moduleBody.statements.flatMap((statement) =>
+      isVariableStatement(statement) ? statement.declarationList.declarations : [],
     ),
   ]);
+  const getSymbol = createSymbolReader(checker);
+  const findWrites = createStateWrites(getSymbol, getWritten, (node) => node === moduleBody);
+  const isHeld = (root: ts.Expression) => {
+    const declaration = isIdentifier(root) ? getSymbol(root)?.valueDeclaration : undefined;
+    return (
+      declaration !== undefined &&
+      held.has(
+        isBindingElement(declaration)
+          ? ts.walkUpBindingElementsAndPatterns(declaration)
+          : declaration,
+      )
+    );
+  };
   const isWriting = (node: ts.Node, isCalled: boolean): boolean => {
     const written = isCalled ? getWritten(node) : undefined;
     return (
-      (written !== undefined &&
-        getWrittenRoots(written).some((root) => isIdentifier(root) && held.has(root.text))) ||
+      (written !== undefined && getWrittenRoots(written).some(isHeld)) ||
+      (isCalled && findWrites(node).some((owner) => held.has(owner))) ||
       (ts.forEachChild(node, (child) => isWriting(child, isCalled || isFunctionLike(node))) ??
         false)
     );
   };
-  return statements.some((statement) => isWriting(statement, false));
+  return moduleBody.statements.some((statement) => isWriting(statement, false));
 };
 
 const isAlwaysThrowing = (node: FunctionNode) => {
@@ -866,10 +886,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const checker = program.checker;
   const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
   const fieldNames = createNames(new Set());
-  const getSymbol = (node: ts.Node) =>
-    isShorthandPropertyAssignment(node.parent) && node.parent.name === node
-      ? checker.getShorthandAssignmentValueSymbol(node.parent)
-      : checker.getSymbolAtLocation(node);
+  const getSymbol = createSymbolReader(checker);
   const isAwaited = (node: ts.SignatureDeclaration) =>
     (isFunctionDeclaration(node) ||
       isArrowFunction(node) ||
@@ -970,7 +987,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       )
     : [];
   const changed = new Set<ts.Symbol>();
-  const findWrites = createStateWrites(getSymbol, getWritten);
+  const findWrites = createStateWrites(getSymbol, getWritten, ts.isSourceFile);
   const findChanged = (node: ts.Node, isInFunction: boolean): void => {
     if (isInFunction) {
       const written = getWritten(node);
@@ -1053,27 +1070,24 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return { name: getName(declared, "state variable"), symbol, declared };
   });
-  const shownInstances = declarations.flatMap((declared) => {
+  const isInstance = (declared: Declared) => {
     const declaration = declared.declaration;
-    if (
-      isLet(declared) ||
-      !isVariableDeclaration(declaration) ||
-      declaration.initializer === undefined
-    ) {
-      return [];
-    }
+    if (!isVariableDeclaration(declaration) || declaration.initializer === undefined) return false;
     const initializer = skipCasts(declaration.initializer);
     const symbol = isNewExpression(initializer) ? getSymbol(initializer.expression) : undefined;
     const constructed =
       symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0
         ? checker.getAliasedSymbol(symbol)
         : symbol;
-    return constructed?.valueDeclaration !== undefined &&
+    return (
+      constructed?.valueDeclaration !== undefined &&
       ts.isClassLike(constructed.valueDeclaration) &&
       !constructed.valueDeclaration.getSourceFile().isDeclarationFile
-      ? [declared.name]
-      : [];
-  });
+    );
+  };
+  const shownInstances = declarations
+    .filter((declared) => !isLet(declared) && isInstance(declared))
+    .map((declared) => declared.name);
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
   const stateSymbolNames = new Set(variables.map((variable) => variable.declared.name));
   const getBound = (node: ts.Node | undefined): ts.Node | undefined =>
@@ -4849,6 +4863,37 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const returned = called
     .filter((definition) => !components.has(definition) && !hooks.has(definition))
     .flatMap(getReturnTerm);
+  const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));
+  const factories = called.flatMap((definition) => {
+    const type = getReturnType(definition);
+    if (type === undefined || components.has(definition) || hooks.has(definition)) return [];
+    const returnedMethods = getReturnedMethods(
+      checker,
+      definition.body,
+      isAwaited(definition.node) ? (checker.getAwaitedType(type) ?? type) : type,
+      calledNodes,
+    );
+    return returnedMethods.length === 0 ? [] : [{ definition, methods: returnedMethods }];
+  });
+  const factoryNodes = new Set<ts.Node>(factories.map((factory) => factory.definition.node));
+  const usedNames = new Set<string>();
+  const findUses = (node: ts.Node): void => {
+    if (factoryNodes.has(node)) return;
+    if (isCallExpression(node) && isIdentifier(node.expression)) {
+      usedNames.add(node.expression.text);
+    }
+    ts.forEachChild(node, findUses);
+  };
+  if (factories.length > 0) findUses(sourceFile);
+  const unusedFactories = factories.filter(
+    (factory) =>
+      ![...(calleeNames.get(factory.definition) ?? [])].some((name) => usedNames.has(name)),
+  );
+  for (const factory of unusedFactories) {
+    notes.push(
+      `tla-ts calls ${getShownName(factory.definition)}, but not the methods of what it returns: ${factory.methods.join(", ")}`,
+    );
+  }
   const typeTermNames = typeTermBodies.map(() => names.getFresh("TypeTerm"));
   const getNamedTypeTerm = (text: string) =>
     replaceTypeTermReferences(text, (index) => typeTermNames[index]);
@@ -4915,7 +4960,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       path: file.fileName,
       names: file.statements
         .flatMap(getDeclared)
-        .filter(isLet)
+        .filter((declared) => isLet(declared) || isInstance(declared))
         .map((declared) => declared.name),
     })),
     notes,
@@ -4959,6 +5004,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
     exportIndexes: new Map(exported.map((definition, index) => [definition.name, index])),
+    nodes: new Map(exported.map((definition) => [definition.name, definition.node])),
     started: steps.flatMap((definition) => (isStarted(definition) ? [definition.name] : [])),
     hasSyncStarts: steps.some(isSyncStarted),
   };

@@ -1988,6 +1988,32 @@ ${HALF.replace("WRONG", "false")}`);
         );
       });
 
+      it("notes both the class and a factory that the file exports, and doesn't pass", () => {
+        const result = check(
+          `${COUNTER}export const createCell = () => {\n  let value = 0;\n  return { read: () => value };\n};\n`,
+        );
+        expect([result.status, result.stderr]).toEqual([75, ""]);
+        expect(
+          result.stdout.match(
+            /tla-ts calls createCell, but not the methods of what it returns: read$/gm,
+          ),
+        ).toHaveLength(1);
+        expect(
+          result.stdout.match(
+            /tla-ts stopped the check of Counter at 1,\d{3} states: Counter\.increment makes count larger/g,
+          ),
+        ).toHaveLength(1);
+      });
+
+      it("prints no factory note for a function that returns the class", () => {
+        const result = check(`${COUNTER}export const createCounter = () => new Counter();\n`);
+        expect(result.status).toBe(75);
+        expect(result.stdout).toMatch(
+          /tla-ts stopped the check of Counter at 1,\d{3} states: Counter\.increment makes count larger/,
+        );
+        expect(result.stdout).not.toContain("but not the methods");
+      });
+
       it("exits with an error where the module exports nothing else", () => {
         const result = check(COUNTER);
         expect(result.status).toBe(75);
@@ -3761,6 +3787,146 @@ export const double = (value: 1 | 2): number => value * 2;
       const [node, cli] = getRun(21);
       expect(node[0]).toBe(1);
       expect(cli).toEqual(node);
+    });
+  });
+
+  describe("places the error of an undeclared name as Node does", () => {
+    const SHAPES = [
+      "() => ({ size: missing })",
+      "() => ({ first: 1, size: missing.size })",
+      "() => ({ missing })",
+      "() => ({ [missing]: 1 })",
+      "() => ({ ...missing })",
+      "() => ({ first: 1, ...missing })",
+      "() => ({ outer: { size: missing } })",
+      "() => [...missing]",
+      "() => [1, ...missing]",
+      "() => `size ${missing}`",
+      "() => `${missing} size`",
+      "() => new (class { size = missing; })()",
+      "() => class { [missing]() {} }",
+      "() => (state.size = missing)",
+      "() => (state.size = missing(1))",
+      "() => (0, missing)",
+      "() => typeof missing.size",
+      "() => delete missing.size",
+      "() => missing.size",
+      "() => missing.size.first",
+      "() => missing[0]",
+      "() => missing + 1",
+      "() => missing || 1",
+      "() => missing || state || 1",
+      "() => (missing ?? 1)",
+      "() => ((missing) ? 1 : 2)",
+      "() => missing(1)",
+      "() => missing.read(1)",
+      "() => read(missing(1))",
+      "() => state.read(missing(1))",
+      "() => 1 + missing(1)",
+      "() => ({ size: missing(1) })",
+      "() => { const size = missing(1); }",
+      "() => { const { size } = missing; }",
+      "() => { const [size] = [missing]; }",
+      "() => { let size; size = missing; }",
+      "() => { let size; size = { missing }; }",
+      "() => { while (missing.size) {} }",
+      "() => { for (; missing + 1; ) {} }",
+      "() => { for (const size of missing.size) {} }",
+      "() => { for (const size in missing) {} }",
+      "() => { if (!missing) {} }",
+      "() => { return missing.size; }",
+      "() => { throw missing; }",
+      "(size = missing) => size",
+      "({ size = missing } = {}) => size",
+      "() => 1 && missing",
+      "() => (state.size = 1 && missing)",
+      "() => read(true ? missing : 1)",
+      "() => { let size; size = 1 && `size ${missing(1)}`; }",
+      "() => { if (0 || missing) {} }",
+      "() => { if ((1 && missing) ?? state) {} }",
+      "() => { while (null ?? missing(1)) {} }",
+      "() => { while (null ?? missing.size ?? 1) {} }",
+      "() => { while (`size ${missing(1)}` && 1) {} }",
+      "() => (missing(1) ?? 1) ?? 2",
+      "() => ((missing(1), 1), 2)",
+    ];
+    const getSource = (last: string) => `const state = { read: () => 1 };
+const read = () => 1;
+const shapes = [
+${SHAPES.map((shape) => `  ${shape},\n`).join("")}];
+const getPlace = (shape) => {
+  try {
+    shape();
+  } catch (error) {
+    const [message, frame] = error.stack.split("\\n");
+    return message + frame.replace(")", "").split(":").slice(-2).join(":");
+  }
+  return "no error";
+};
+const places = shapes.map((shape) => getPlace(shape)).join("\\n");
+${last}
+`;
+    const getPlaces = (directory: string) => {
+      writeFileSync(join(directory, "print.mjs"), getSource("console.log(places);"));
+      return runNode(directory, "print.mjs").stdout.trim().split("\n");
+    };
+    const getRun = (directory: string, places: readonly string[]) => {
+      writeFileSync(
+        join(directory, "places.mjs"),
+        getSource(
+          `if (places !== ${JSON.stringify(places.join("\n"))}) throw new Error("other places");`,
+        ),
+      );
+      return [
+        getExit(runNode(directory, "places.mjs")),
+        getExit(runCli(directory, ["places.mjs"])),
+      ];
+    };
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      const places = getPlaces(directory);
+      expect(places).toHaveLength(SHAPES.length);
+      expect(
+        places.filter((place) => !place.startsWith("ReferenceError: missing is not defined")),
+      ).toEqual([]);
+      const [node, cli] = getRun(directory, places);
+      expect(node[0]).toBe(0);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      const places = getPlaces(directory);
+      const [node, cli] = getRun(directory, [...places.slice(0, -1), `${places.at(-1)}0`]);
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["behind another name in a template", "const text = `size ${new Map(missing(1))}`;\n"],
+      ["behind a constant and a name in a condition", "if (1 && (Map && missing(1))) {}\n"],
+    ])("leaves out the place of a call %s", (_name, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "call.mjs"), source);
+      expect(runNode(directory, "call.mjs").status).toBe(1);
+      const result = runCli(directory, ["call.mjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain("tla-ts can't print what Node prints");
+      expect(result.stderr).toBe("");
+    });
+
+    it.each([
+      ["an object", "const tags = { size: missing };\n"],
+      ["a static field", "export class Box {\n  static size = missing.size;\n}\n"],
+      ["an arrow function", "const read = () => missing.size;\nread();\n"],
+      ["a loop's condition", "while (missing.size) {}\n"],
+    ])("prints the line of an uncaught one in %s", (_name, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "uncaught.mjs"), source);
+      const node = getExit(runNode(directory, "uncaught.mjs"));
+      expect(node[0]).toBe(1);
+      expect(getExit(runCli(directory, ["uncaught.mjs"]))).toEqual(node);
     });
   });
 

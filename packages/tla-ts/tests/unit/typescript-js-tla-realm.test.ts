@@ -90,12 +90,47 @@ const createChecker = (prepare: string, stackSizeMb: number, host?: string) => {
   };
 };
 
+interface KeyOrder {
+  owner: string;
+  keys: (string | number)[];
+}
+
+const narrowRealm = (host: string) => {
+  const parsed = JSON.parse(host);
+  const realm = parsed.realm;
+  return JSON.stringify({
+    ...parsed,
+    realm: {
+      ...realm,
+      moduleGlobals: realm.moduleGlobals.slice(1),
+      missingProperties: [
+        ...realm.missingProperties,
+        { owner: "GlobalObject", key: "WeakRef" },
+        { owner: "MapPrototype", key: "getOrInsert" },
+      ],
+      keyOrders: realm.keyOrders
+        .filter((order: KeyOrder) => !order.owner.startsWith("WeakRef"))
+        .map((order: KeyOrder) =>
+          order.owner === "MapPrototype" ? { ...order, keys: order.keys.toReversed() } : order,
+        ),
+    },
+  });
+};
+
 // The live realm, Node's own, which a worker with JS.tla's deep stack prepares.
 const live = createChecker("(prepare) => prepare.prepareRuntime(workerData.directory)", 256);
 let recorded: ReturnType<typeof createChecker> | undefined;
 let zoned: ReturnType<typeof createChecker> | undefined;
+let narrowed: ReturnType<typeof createChecker> | undefined;
+let narrowedHost = "";
 beforeAll(async () => {
   const host = await recordHost();
+  narrowedHost = narrowRealm(host);
+  narrowed = createChecker(
+    "(prepare) => prepare.prepareHostRuntime(JSON.parse(workerData.host))",
+    0.5,
+    narrowedHost,
+  );
   recorded = createChecker(
     "(prepare) => prepare.prepareHostRuntime(JSON.parse(workerData.host))",
     0.5,
@@ -122,6 +157,7 @@ afterAll(() =>
     live.checker.terminate(),
     recorded?.checker.terminate(),
     zoned?.checker.terminate(),
+    narrowed?.checker.terminate(),
   ]),
 );
 
@@ -304,6 +340,30 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
     });
   });
 
+  describe("read the realm that the host gives, where the build recorded another", () => {
+    const getSource = (keys: string) =>
+      `const keys = [typeof WeakRef, ...Reflect.ownKeys(Map.prototype).slice(0, 3)].map(String).join();\nif (keys !== "${keys}") throw new Error(keys);\n`;
+    const recordedKeys = "function,constructor,get,set";
+    const narrowedKeys = "undefined,getOrInsertComputed,values,size";
+
+    it("agrees with each realm", async () => {
+      expect(runNode(getSource(recordedKeys), "keys.ts").status).toBe(0);
+      expect((await getRecorded(getSource(recordedKeys), "keys.ts")).status).toBe("success");
+      expect((await narrowed?.getOutcome(getSource(narrowedKeys), "keys.ts"))?.status).toBe(
+        "success",
+      );
+    });
+
+    it("rejects the other realm's result", async () => {
+      expect((await getRecorded(getSource(narrowedKeys), "keys.ts")).message).toContain(
+        "the script threw an exception",
+      );
+      expect((await narrowed?.getOutcome(getSource(recordedKeys), "keys.ts"))?.message).toContain(
+        "the script threw an exception",
+      );
+    });
+  });
+
   describe("record Node's realm without reading localStorage", () => {
     it("prints no warning", () => {
       const result = spawnSync(
@@ -389,6 +449,58 @@ describe("reads each body of the recorded graph as the live runtime parsed it", 
     await comparer.terminate();
     expect(compared.different).toEqual([]);
     expect(compared.isViewAlike).toBe(true);
+    expect(compared.count).toBeGreaterThan(2500);
+  });
+});
+
+describe("starts a realm that the build didn't record as preparing the runtime for it does", () => {
+  it("gives the same values, facts and strings", async () => {
+    const comparer = new Worker(
+      `${REGISTER}
+      const { parentPort, workerData } = require("node:worker_threads");
+      const { isDeepStrictEqual } = require("node:util");
+      Promise.all(["/typescript/spec/prepare.ts", "/values.ts"].map((path) => import(workerData.source + path))).then(([prepare, values]) => {
+        const getRuntime = (host) => {
+          const runtime = prepare.prepareHostRuntime(host);
+          return [
+            ...runtime.modules,
+            runtime.getView([...runtime.names], []),
+            runtime.getExtension("ESCanonical"),
+            runtime.getExtension("ESNative"),
+          ].flatMap((prepared) => [
+            [prepared.name + " strings", prepared.texts],
+            [prepared.name + " HostRealm", /^HostRealm ==[^]*?\\}\\]$/m.exec(prepared.text)?.[0].replaceAll("\\n", "")],
+            ...prepared.module.definitions.map((definition) => {
+              const value = prepared.values.get(definition);
+              return [definition.name, [
+                value === undefined ? undefined : [values.formatValue(value), values.getValueHash(value)],
+                prepared.facts?.get(definition.name),
+              ]];
+            }),
+          ]);
+        };
+        const host = JSON.parse(workerData.host);
+        const started = getRuntime(host);
+        const prepared = getRuntime({ ...host, prepared: undefined });
+        parentPort.postMessage({
+          count: started.length,
+          different: prepared.filter((entry, index) => !isDeepStrictEqual(entry, started[index])).map((entry) => entry[0]),
+        });
+      });`,
+      {
+        eval: true,
+        workerData: { source, host: narrowedHost },
+        resourceLimits: { stackSizeMb: 256 },
+      },
+    );
+    const compared = await new Promise<{ count: number; different: string[] }>(
+      (resolve, reject) => {
+        comparer.once("message", resolve);
+        comparer.once("error", reject);
+      },
+    );
+    await comparer.terminate();
+    expect(compared.different).toEqual([]);
     expect(compared.count).toBeGreaterThan(2500);
   });
 });
