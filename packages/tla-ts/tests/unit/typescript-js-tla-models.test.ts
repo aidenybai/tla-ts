@@ -10644,6 +10644,135 @@ ${steps("list.add(id)", "list.remove(id)")}`;
     });
   });
 
+  describe("moves a value from one place of the state to another, as Node runs the same module", () => {
+    const HISTORY = `
+      interface Doc { text: string; cursor: number }
+      let past: Doc[] = [];
+      let present: Doc = { text: "", cursor: 0 };
+      let future: Doc[] = [];
+      export const type = (letter: "a" | "b") => {
+        if (present.text.length >= 2 || past.length >= 2) return;
+        past = [...past, present];
+        present = { text: present.text + letter, cursor: present.cursor + 1 };
+        future = [];
+      };
+      export const move = (cursor: 0 | 1) => {
+        if (past.length >= 2) return;
+        past.push(present);
+        present = { ...present, cursor };
+      };
+      export const undo = () => {
+        const previous = past.at(-1);
+        if (!previous) return;
+        future = [present, ...future].slice(0, 2);
+        past = past.slice(0, -1);
+        present = previous;
+      };
+      export const redo = () => {
+        const [next, ...rest] = future;
+        if (!next || past.length >= 2) return;
+        past = [...past, present];
+        present = next;
+        future = rest;
+      };
+      export const isBounded = () => present.text.length <= 2 && past.length <= 2 && future.length <= 2;
+    `;
+    const TABS = `
+      interface Page { path: string; tabs: { id: number }[] }
+      const nav: { page: Page; back: Page[]; spare: Page } = {
+        page: { path: "/", tabs: [] },
+        back: [],
+        spare: { path: "/", tabs: [{ id: 1 }] },
+      };
+      export const open = (path: "a" | "b", id: 1 | 2) => {
+        if (nav.back.length >= 1) return;
+        nav.back.push(nav.page);
+        nav.page = { path, tabs: [{ id }] };
+      };
+      export const back = () => {
+        const page = nav.back[nav.back.length - 1];
+        if (page === undefined) return;
+        nav.back = nav.back.slice(0, -1);
+        nav.page = page;
+      };
+      export const first = () => {
+        const page = nav.back.at(0);
+        if (page === undefined) return;
+        nav.page = page;
+        nav.back = [];
+      };
+      export const swap = () => {
+        const page = nav.page;
+        nav.page = nav.spare;
+        nav.spare = page;
+      };
+      export const isShort = () => nav.back.length <= 1 && nav.page.tabs.length <= 1;
+    `;
+
+    it.each([
+      ["an editor's history", HISTORY, ["type", "move", "undo", "redo"]],
+      ["a browser's pages", TABS, ["open", "back", "first", "swap"]],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toMatch(getNativeStep(action));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      ["keeps the old value too", "saved = [now]; now = now.n > 0 ? { n: 0, tags: [] } : now;"],
+      ["copies an object whose list both then hold", "saved = [now]; now = { ...now, n: 1 };"],
+      ["stores the old value twice", "saved = [now, now]; now = { n: 1, tags: [] };"],
+      ["adds the old value with concat", "saved = saved.slice(1).concat(now);"],
+      [
+        "stores a second name of the old value",
+        "const old = now; saved = [now]; now = { n: 1, tags: [] }; spare = old;",
+      ],
+      [
+        "stores an element that its list keeps",
+        "const [first] = saved; if (first) { spare = first; saved = saved.slice(0, -1).concat(saved); }",
+      ],
+      [
+        "stores the second element and drops only the last",
+        "if (saved.length < 3) { saved = [1, 2, 3].map((n) => ({ n, tags: [] })); return; } const [, second] = saved; if (!second) return; saved = saved.slice(0, -1); spare = second;",
+      ],
+      [
+        "returns before it replaces the old value",
+        "saved = [now]; if (now.n === 0) return; now = { n: 0, tags: [] };",
+      ],
+      [
+        "replaces the old value in a function that stores it",
+        "saved = [now]; keep(); now = { n: 1, tags: [] };",
+      ],
+    ])("stops at an object that two places hold where a step %s", async (_title, step) => {
+      const result = await checkModel(`
+        interface Doc { n: number; tags: number[] }
+        let now: Doc = { n: 0, tags: [] };
+        let saved: Doc[] = [{ n: 2, tags: [] }];
+        let spare: Doc = { n: 0, tags: [] };
+        const keep = () => { spare = now; };
+        export const run = () => { ${step} };
+        export const isShort = () => saved.length < 4 && spare.n < 3;
+      `);
+      expect(result.message).toContain("tla-ts can't keep an object that two places hold");
+    });
+
+    it("tells the rest of a list that loses an element", async () => {
+      const result = await checkModel(HISTORY, "spec.ts", "native", [
+        "LArray(SubSeq(v.elems, i, Len(v.elems)))",
+        "LArray(SubSeq(v.elems, i + 1, Len(v.elems)))",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
   describe("lowers a step whose helper calls process.exit", () => {
     const stock =
       'const stock: Record<string, number> = { a: 1, b: 2 };\nexport const fill = (key: "a" | "b") => {\n  stock[key] = 2;\n};\n';

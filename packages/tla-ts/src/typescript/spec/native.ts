@@ -7,6 +7,7 @@ import { getNumber } from "./code-store";
 import { getPresent } from "../../get-present";
 import type { ProgramSystem } from "../system";
 import { isFreezing } from "./lowered";
+import { createMoves } from "./native-moves";
 import { createNativeUnits, isPrimitive, type FunctionNode } from "./native-units";
 import { CHARACTERS, getUnitsOf, isTlaString } from "./units";
 
@@ -453,6 +454,7 @@ interface Value {
   text: string;
   isFresh: boolean;
   isCopy?: boolean;
+  isFlat?: boolean;
   index?: string;
 }
 
@@ -980,7 +982,12 @@ export const getNativeFunctions = (
     value: string,
     scope: Scope,
   ): string | undefined => {
-    if (isArrayBindingPattern(target)) return `LRestElements(${openHeld(value)}, ${index + 1})`;
+    if (isArrayBindingPattern(target)) {
+      const rest = target.elements[index];
+      const isMoved =
+        !isOmittedExpression(rest) && isIdentifier(rest.name) && isRestMoved(rest.name, scope);
+      return `${isMoved ? "LMovedElements" : "LRestElements"}(${openHeld(value)}, ${index + 1})`;
+    }
     const keys = target.elements
       .slice(0, index)
       .map((element) => getPropertyKey(element.propertyName ?? element.name, scope));
@@ -1035,7 +1042,54 @@ export const getNativeFunctions = (
   const getOwned = (value: Value, scope: Scope) =>
     value.isFresh || scope.isBorrowed === true
       ? value.text
-      : `${value.isCopy === true ? "LCopied" : "LOwn"}(${value.text})`;
+      : `${value.isFlat === true ? "LFlat" : value.isCopy === true ? "LCopied" : "LOwn"}(${value.text})`;
+
+  const getMove = (node: ts.Expression, scope: Scope) => {
+    const isLocal = isIdentifier(node) && scope.locals.has(node.text);
+    if (isLocal && !isMovedOnce(node, scope.body)) return undefined;
+    const findMove = createMoves({
+      getPath: getNamedPath,
+      isStateName: (name) => isBinding(name, scope),
+      isModuleConstant: (name) => {
+        const constant = units.findDeclaration(name);
+        return (
+          constant !== undefined && (isFunctionDeclaration(constant) || !isPrimitive(constant))
+        );
+      },
+      isGlobal: (name) => isRealmGlobal(name, scope),
+    });
+    return findMove(node, isLocal);
+  };
+
+  const getMovedValue = (node: ts.Expression, value: Value, scope: Scope): Value => {
+    if (value.isFresh || scope.isBorrowed === true || scope.taken !== undefined) return value;
+    const move = getMove(node, scope);
+    return move === "whole"
+      ? { ...value, isFresh: true }
+      : move === "flat"
+        ? { ...value, isFlat: true }
+        : value;
+  };
+
+  const isMovedOnce = (node: ts.Identifier, body: ts.Node) => {
+    const declaration = getDeclarations(body, node.text).at(0)?.name;
+    return (
+      declaration !== undefined &&
+      isIdentifier(declaration) &&
+      isDeclaredOnce(body, node.text) &&
+      isOnlyRead(body, declaration, (other) => other === node) &&
+      !isContentChangedIn(body, body, node.text) &&
+      !isAssignedIn(body, node.text)
+    );
+  };
+
+  const isRestMoved = (rest: ts.Identifier, scope: Scope) => {
+    const inner = { ...scope, locals: new Map([...scope.locals, [rest.text, rest.text]]) };
+    const isMoved = (node: ts.Node): boolean =>
+      (isIdentifier(node) && node.text === rest.text && getMove(node, inner) === "whole") ||
+      (forEachChild(node, isMoved) ?? false);
+    return isMoved(scope.body);
+  };
 
   const compileBorrowed = (node: ts.Expression, scope: Scope): Value | undefined => {
     const value = compileExpression(node, { ...scope, isBorrowed: true });
@@ -1090,8 +1144,10 @@ export const getNativeFunctions = (
     const values = args.map((argument) => compileExpression(argument, scope));
     return values.some((value) => value === undefined)
       ? undefined
-      : values.map((value) =>
-          isOwned && value !== undefined ? getOwned(value, scope) : (value?.text ?? ""),
+      : values.map((value, index) =>
+          isOwned && value !== undefined
+            ? getOwned(getMovedValue(args[index], value, scope), scope)
+            : (value?.text ?? ""),
         );
   };
 
@@ -4429,9 +4485,10 @@ export const getNativeFunctions = (
         order && updatePath(path, scope, state, (object) => `LOrdered(${order(object)})`, rest)
       );
     }
-    const values = node.arguments.map((argument) =>
-      compileExpression(argument, { ...scope, isStoring: true }),
-    );
+    const values = node.arguments.map((argument) => {
+      const value = compileExpression(argument, { ...scope, isStoring: true });
+      return value && getMovedValue(argument, value, scope);
+    });
     if (path === undefined) return undefined;
     const args: string[] = [];
     for (const value of values) {
@@ -4846,7 +4903,7 @@ export const getNativeFunctions = (
       const replaced = operator === undefined ? getNamedPath(target) : undefined;
       const owned =
         (replaced === undefined ? undefined : compileReplacement(node.right, replaced, storing)) ??
-        getOwned(value, scope);
+        getOwned(getMovedValue(node.right, value, scope), scope);
       if (isIdentifier(target)) {
         if (isLocal) {
           return assignLocal(
