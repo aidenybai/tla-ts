@@ -1,0 +1,239 @@
+import type { Tools } from "./builtin-tools";
+import type { Heap } from "./heap";
+import { iterate } from "./iteration";
+import { JsObject, type JsValue, type TypedArray, type TypedParts } from "./values";
+
+const CLASSES = [
+  Int8Array,
+  Uint8Array,
+  Uint8ClampedArray,
+  Int16Array,
+  Uint16Array,
+  Int32Array,
+  Uint32Array,
+  Float32Array,
+  Float64Array,
+];
+
+const SHARED = [
+  "forEach",
+  "some",
+  "every",
+  "find",
+  "findIndex",
+  "findLast",
+  "findLastIndex",
+  "reduce",
+  "reduceRight",
+  "includes",
+  "indexOf",
+  "lastIndexOf",
+  "join",
+  "at",
+  "keys",
+  "values",
+  "entries",
+  "reverse",
+  "fill",
+  "toString",
+];
+
+export type TypedArrays = ReturnType<typeof addTypedArrays>;
+
+/** Adds the typed arrays, whose elements are numbers that the state doesn't change. */
+export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
+  const abstract = heap.getHosted(Object.getPrototypeOf(Uint8Array), "TypedArray");
+  const common = heap.getHosted(
+    Object.getPrototypeOf(Uint8Array.prototype),
+    "TypedArray's prototype",
+  );
+
+  const requireTyped = (value: JsValue): TypedParts => {
+    if (value instanceof JsObject && value.typed !== undefined) return value.typed;
+    throw heap.createError("TypeError", "this is not a typed array.");
+  };
+
+  const create = (
+    elements: TypedArray,
+    owner?: JsObject,
+    prototype: object = Object.getPrototypeOf(elements),
+  ) => {
+    const created = heap.createObject("TypedArray", heap.getHosted(prototype, "a typed array"));
+    created.typed = { elements, owner: owner ?? created };
+    return created;
+  };
+
+  const toElement = (value: JsValue) => {
+    const primitive = heap.toConcrete(
+      heap.toPrimitive(value, "number"),
+      "a typed array of values that depend on the state",
+    );
+    if (typeof primitive === "symbol" || typeof primitive === "bigint") {
+      throw heap.createError("TypeError", "Cannot convert the value to a number");
+    }
+    return Number(primitive);
+  };
+
+  const listElements = (source: JsValue) =>
+    source instanceof JsObject && source.typed !== undefined
+      ? Array.from(source.typed.elements)
+      : heap.get(source, Symbol.iterator) === undefined
+        ? tools.list(source)
+        : [...iterate(heap, source)];
+
+  const getClass = (constructor: JsValue) => {
+    const found = CLASSES.find(
+      (inner) => constructor instanceof JsObject && constructor.host === inner,
+    );
+    if (found === undefined) throw heap.refuse("a typed array of a class of the program's own");
+    return found;
+  };
+
+  const mapElements = (args: readonly JsValue[], elements: readonly JsValue[]) =>
+    args[1] === undefined
+      ? elements
+      : elements.map((value, index) => heap.call(args[1], args[2], [value, index]));
+
+  tools.addMethods(abstract, {
+    of: (receiver, args) => {
+      const typedClass = getClass(receiver);
+      return create(new typedClass(args.map(toElement)));
+    },
+    from: (receiver, args) => {
+      const typedClass = getClass(receiver);
+      return create(new typedClass(mapElements(args, listElements(args[0])).map(toElement)));
+    },
+  });
+
+  tools.addAccessor(common, "length", (receiver) => requireTyped(receiver).elements.length);
+  tools.addAccessor(common, "byteLength", (receiver) => requireTyped(receiver).elements.byteLength);
+  tools.addAccessor(common, "byteOffset", (receiver) => requireTyped(receiver).elements.byteOffset);
+  tools.addAccessor(common, Symbol.toStringTag, (receiver) =>
+    receiver instanceof JsObject ? receiver.typed?.elements[Symbol.toStringTag] : undefined,
+  );
+  const arrays = heap.getPrototype("Array");
+  for (const name of SHARED) heap.defineHidden(common, name, heap.get(arrays, name));
+  heap.defineHidden(common, Symbol.iterator, heap.get(arrays, "values"));
+
+  const getRange = (args: readonly JsValue[]): [number, number | undefined] => [
+    tools.toCount(args[0], 0),
+    args[1] === undefined ? undefined : tools.toCount(args[1], 0),
+  ];
+
+  tools.addMethods(common, {
+    slice: (receiver, args) => {
+      const [start, end] = getRange(args);
+      return create(requireTyped(receiver).elements.slice(start, end));
+    },
+    subarray: (receiver, args) => {
+      const typed = requireTyped(receiver);
+      const [start, end] = getRange(args);
+      return create(typed.elements.subarray(start, end), typed.owner);
+    },
+    set: (receiver, args) => {
+      const typed = requireTyped(receiver);
+      const source = listElements(args[0]).map(toElement);
+      const offset = tools.toCount(args[1], 0);
+      if (offset < 0 || offset + source.length > typed.elements.length) {
+        throw heap.createError("RangeError", "offset is out of bounds");
+      }
+      heap.touch(typed.owner);
+      typed.elements.set(source, offset);
+      return undefined;
+    },
+    map: (receiver, args) => {
+      const mapped = create(requireTyped(receiver).elements.slice());
+      for (const [index, value] of tools.list(receiver).entries()) {
+        heap.set(mapped, String(index), heap.call(args[0], args[1], [value, index, receiver]));
+      }
+      return mapped;
+    },
+    sort: (receiver, args) => {
+      if (args[0] !== undefined) throw heap.refuse("a sort of a typed array with a function");
+      const typed = requireTyped(receiver);
+      heap.touch(typed.owner);
+      typed.elements.sort();
+      return receiver;
+    },
+  });
+
+  for (const typedClass of CLASSES) {
+    const constructor = heap.getHosted(typedClass, typedClass.name);
+    constructor.call = (_receiver, args, newTarget) => {
+      if (newTarget === undefined) {
+        throw heap.createError("TypeError", `Constructor ${typedClass.name} requires 'new'`);
+      }
+      getClass(newTarget);
+      const source = args[0];
+      if (!(source instanceof JsObject)) {
+        const length = tools.toCount(source, 0);
+        return create(tools.runHost(typedClass.name, () => new typedClass(length)));
+      }
+      if (source.host !== undefined) throw heap.refuse(`a typed array over the host's buffer`);
+      return create(new typedClass(listElements(source).map(toElement)));
+    };
+    for (const object of [constructor, heap.getHosted(typedClass.prototype, typedClass.name)]) {
+      heap.defineHidden(object, "BYTES_PER_ELEMENT", typedClass.BYTES_PER_ELEMENT);
+    }
+    heap.defineHidden(globals, typedClass.name, constructor);
+  }
+
+  tools.addMethods(heap.getHosted(ArrayBuffer, "ArrayBuffer"), {
+    isView: (_receiver, args) => args[0] instanceof JsObject && args[0].typed !== undefined,
+  });
+
+  const createCopy = (bytes: Uint8Array) =>
+    create(new Uint8Array(bytes), undefined, Object.getPrototypeOf(bytes));
+
+  const addBuffers = () => {
+    const constructor = heap.getHosted(Buffer, "Buffer");
+    const prototype = heap.getHosted(Buffer.prototype, "Buffer's prototype");
+    const readResult = (value: unknown) =>
+      value instanceof Uint8Array ? createCopy(value) : tools.fromHost(value);
+    for (const name of ["from", "alloc", "concat", "byteLength", "compare", "isEncoding"]) {
+      const method: unknown = Reflect.get(Buffer, name);
+      if (typeof method !== "function") continue;
+      heap.defineHidden(
+        constructor,
+        name,
+        heap.createFunction(name, method.length, (_receiver, args) => {
+          const inputs = args.map((value) => tools.toHost(value));
+          return readResult(tools.runHost(name, () => Reflect.apply(method, Buffer, inputs)));
+        }),
+      );
+    }
+    tools.addMethods(constructor, {
+      isBuffer: (_receiver, args) =>
+        args[0] instanceof JsObject &&
+        args[0].typed !== undefined &&
+        args[0].prototype === prototype,
+    });
+    for (const name of Object.getOwnPropertyNames(Buffer.prototype)) {
+      const method: unknown = Object.getOwnPropertyDescriptor(Buffer.prototype, name)?.value;
+      if (typeof method !== "function" || /^constructor$|locale/i.test(name)) continue;
+      heap.defineHidden(
+        prototype,
+        name,
+        heap.createFunction(name, method.length, (receiver, args) => {
+          const typed = requireTyped(receiver);
+          const elements = typed.elements;
+          const inputs = args.map((value) => tools.toHost(value));
+          const view = Buffer.from(elements.buffer, elements.byteOffset, elements.byteLength);
+          heap.touch(typed.owner);
+          const result: unknown = tools.runHost(name, () => Reflect.apply(method, view, inputs));
+          if (result === view) return receiver;
+          return result instanceof Uint8Array && result.buffer === elements.buffer
+            ? create(
+                new Uint8Array(result.buffer, result.byteOffset, result.length),
+                typed.owner,
+                Buffer.prototype,
+              )
+            : readResult(result);
+        }),
+      );
+    }
+  };
+  if ("Buffer" in globalThis) addBuffers();
+
+  return { createCopy };
+};

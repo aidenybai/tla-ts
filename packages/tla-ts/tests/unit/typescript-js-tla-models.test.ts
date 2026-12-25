@@ -18,6 +18,7 @@ import { FRAME_ARG_KINDS, type FrameArg } from "../../src/js-tla-frames";
 import { IO_MODEL } from "../../src/typescript/spec/io";
 import { exploreInNode } from "./compile-worker";
 import { runStepsInNode } from "./node-steps";
+import { countStatesInNode } from "./node-paths";
 
 interface ModelResult {
   status: string;
@@ -124,7 +125,9 @@ const worker = new Worker(
           ? "LET e == " + jsTla + "(a) IN IF n.type = \\"bail\\" THEN e ELSE IF e = (" + native + ") THEN e ELSE Assert(FALSE, \\"the native call differs from JS.tla's\\")"
           : spec.mode === "lowered"
             ? jsTla + "(a)"
-            : line,
+            : spec.mode === "fast"
+              ? "IF n.type = \\"bail\\" THEN Assert(FALSE, \\"the native call needs JS.tla\\") ELSE " + native
+              : line,
       // A native guard's domain is JS.tla's, and in the lowered mode the domain is JS.tla's alone.
       ).replace(/^  IF n\\.type # "bail" (.*) THEN (GuardValues\\(.*\\)) ELSE (\\w+)\\(a\\)$/gm, (line, test, native, jsTla) =>
         spec.mode === "native"
@@ -226,6 +229,7 @@ const checkModel = (
     | "raw"
     | "compared"
     | "lowered"
+    | "fast"
     | "native"
     | "operators"
     | "unprepared" = "canonical",
@@ -364,6 +368,61 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("rejects another result", async () => {
       expect((await checkModel(getSource(2))).status).toBe("invariant-violation");
+    });
+  });
+
+  describe("runs a model as the ES module that Node runs", () => {
+    it.each([
+      ["in a function", "", "typeof this", "undefined"],
+      [
+        "in a computed name",
+        "class Box { static [String(this)]() {} }",
+        'Object.hasOwn(Box, "undefined")',
+        "true",
+      ],
+      [
+        "through globalThis, for a function",
+        "function status() {}",
+        "typeof (globalThis as any).status",
+        "undefined",
+      ],
+      [
+        "through globalThis, for a variable",
+        "var status = 3;",
+        "typeof (globalThis as any).status + status",
+        "undefined3",
+      ],
+    ])("reads the module's own scope %s", async (_title, setup, read, expected) => {
+      const source = `let seen = "";\n${setup}\nexport const run = () => { seen = String(${read}); };\nexport const isExpected = () => seen === "" || seen === "${expected}";\n`;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.status).toBe("success");
+      expectCounts(await checkModel(source)).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("keeps a model on the fast path whose functions each have their own this", async () => {
+      const source = `
+        class Full extends Error { code = this.name; getCode() { return this.code; } }
+        const getOwn = function (this: unknown) { return this; };
+        function getThis(this: unknown) { return this; }
+        let count = 0;
+        export const inc = () => {
+          try {
+            if (count > 2) throw new Full(String(getOwn() ?? getThis()));
+            count += 1;
+          } catch {
+            count = 0;
+          }
+        };
+        export const isSmall = () => count < 4;
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toContain("LowerModel(s)");
+      expectCounts(result).toEqual(["success", explored.distinctStates, explored.generatedStates]);
     });
   });
 
@@ -5518,6 +5577,67 @@ export const small = () => count < 2;
       expectCounts(await checkImporting(model, "lowered")).toEqual(counts);
     });
 
+    it.each([
+      ["that nothing changes", "class Full extends Error { code = 1; }"],
+      [
+        "whose prototype its module changes",
+        'class Full extends Error { code = 1; }\nfor (const one of [Full]) one.prototype.name = "Full";',
+      ],
+      [
+        "that its module replaces",
+        "class Full extends Error { code = 1; }\nclass Other extends Error { code = 2; }\n(Full as any) = Other;",
+      ],
+      [
+        "that tests instances itself",
+        "class Full extends Error { code = 1; static [Symbol.hasInstance]() { return false; } }",
+      ],
+    ])("throws an imported error class %s as Node does", async (_title, declaration) => {
+      const imported = `export ${declaration}`;
+      const source = `
+        let total = 0;
+        export const add = () => {
+          try {
+            if (total > 1) throw new Full("full");
+            total += 1;
+          } catch (error) {
+            const seen = [error instanceof Full, (error as Error).name, (error as Full).code].join();
+            total = seen === "true,Error,1" ? 0 : 5;
+          }
+        };
+        export const isSmall = () => total < 6;
+      `;
+      const explored = await exploreTogether(source, imported);
+      writeFileSync(join(directory, "library.ts"), imported);
+      expectCounts(
+        await checkModel(`import { Full } from "./library.ts";${source}`, path, "native"),
+      ).toEqual(["success", explored.distinctStates, explored.generatedStates]);
+    });
+
+    it("leaves the fast path when another module changes the model's own error class", async () => {
+      const source = `
+        export class Full extends Error {}
+        let total = 0;
+        export const change = () => { total = patch(1); };
+        export const run = () => {
+          try { throw new Full(); } catch (error) { total = (error as Error).name === "Error" ? 2 : 3; }
+        };
+        export const isSmall = () => total < 4;
+      `;
+      const patch =
+        'export const patch = (size: number) => { for (const one of [Full]) one.prototype.name = "Full"; return size; };';
+      writeFileSync(
+        join(directory, "library.ts"),
+        `import { Full } from "./model.tla.ts";${patch}`,
+      );
+      const changed = `import { patch } from "./library.ts";${source}`;
+      writeFileSync(path, changed);
+      const lowered = await checkModel(changed, path);
+      expect([lowered.status, lowered.message]).toEqual([
+        "error",
+        expect.stringContaining("tla-ts can't keep a change outside the module's bindings"),
+      ]);
+    });
+
     it("tells a sum that an imported function gets wrong", async () => {
       writeFileSync(join(directory, "library.ts"), library);
       const result = await checkModel(imports + model, path, "native", [
@@ -6732,9 +6852,9 @@ export const small = () => count < 2;
 
     it.each([
       [
-        "an object whose method changes it",
-        "const counter = { count: 0, up() { this.count = (this.count + 1) % 3; } };",
-        "counter.up();",
+        "two objects whose methods change them",
+        "const counter = { count: 0, up() { this.count = (this.count + 1) % 3; } };\nconst other = { count: 0, up() { this.count = (this.count + 1) % 2; } };",
+        "counter.up(); other.up();",
       ],
       [
         "a list of functions that grows",
@@ -10547,6 +10667,741 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         );
         expect(result.message).toContain("a change to a built-in object");
       });
+    });
+  });
+
+  describe("moves a value from one place of the state to another, as Node runs the same module", () => {
+    const HISTORY = `
+      interface Doc { text: string; cursor: number }
+      let past: Doc[] = [];
+      let present: Doc = { text: "", cursor: 0 };
+      let future: Doc[] = [];
+      export const type = (letter: "a" | "b") => {
+        if (present.text.length >= 2 || past.length >= 2) return;
+        past = [...past, present];
+        present = { text: present.text + letter, cursor: present.cursor + 1 };
+        future = [];
+      };
+      export const move = (cursor: 0 | 1) => {
+        if (past.length >= 2) return;
+        past.push(present);
+        present = { ...present, cursor };
+      };
+      export const undo = () => {
+        const previous = past.at(-1);
+        if (!previous) return;
+        future = [present, ...future].slice(0, 2);
+        past = past.slice(0, -1);
+        present = previous;
+      };
+      export const redo = () => {
+        const [next, ...rest] = future;
+        if (!next || past.length >= 2) return;
+        past = [...past, present];
+        present = next;
+        future = rest;
+      };
+      export const isBounded = () => present.text.length <= 2 && past.length <= 2 && future.length <= 2;
+    `;
+    const TABS = `
+      interface Page { path: string; tabs: { id: number }[] }
+      const nav: { page: Page; back: Page[]; spare: Page } = {
+        page: { path: "/", tabs: [] },
+        back: [],
+        spare: { path: "/", tabs: [{ id: 1 }] },
+      };
+      export const open = (path: "a" | "b", id: 1 | 2) => {
+        if (nav.back.length >= 1) return;
+        nav.back.push(nav.page);
+        nav.page = { path, tabs: [{ id }] };
+      };
+      export const back = () => {
+        const page = nav.back[nav.back.length - 1];
+        if (page === undefined) return;
+        nav.back = nav.back.slice(0, -1);
+        nav.page = page;
+      };
+      export const first = () => {
+        const page = nav.back.at(0);
+        if (page === undefined) return;
+        nav.page = page;
+        nav.back = [];
+      };
+      export const swap = () => {
+        const page = nav.page;
+        nav.page = nav.spare;
+        nav.spare = page;
+      };
+      export const isShort = () => nav.back.length <= 1 && nav.page.tabs.length <= 1;
+    `;
+
+    it.each([
+      ["an editor's history", HISTORY, ["type", "move", "undo", "redo"]],
+      ["a browser's pages", TABS, ["open", "back", "first", "swap"]],
+    ])("finds the states of %s", async (_title, source, actions) => {
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      for (const action of actions) {
+        expect(result.code).toMatch(getNativeStep(action));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      ["keeps the old value too", "saved = [now]; now = now.n > 0 ? { n: 0, tags: [] } : now;"],
+      ["copies an object whose list both then hold", "saved = [now]; now = { ...now, n: 1 };"],
+      ["stores the old value twice", "saved = [now, now]; now = { n: 1, tags: [] };"],
+      ["adds the old value with concat", "saved = saved.slice(1).concat(now);"],
+      [
+        "stores a second name of the old value",
+        "const old = now; saved = [now]; now = { n: 1, tags: [] }; spare = old;",
+      ],
+      [
+        "stores an element that its list keeps",
+        "const [first] = saved; if (first) { spare = first; saved = saved.slice(0, -1).concat(saved); }",
+      ],
+      [
+        "stores an element twice after its list drops it",
+        "const first = saved[0]; if (!first) return; saved = saved.slice(1); spare = first; now = first;",
+      ],
+      [
+        "stores the second element and drops only the last",
+        "if (saved.length < 3) { saved = [1, 2, 3].map((n) => ({ n, tags: [] })); return; } const [, second] = saved; if (!second) return; saved = saved.slice(0, -1); spare = second;",
+      ],
+      [
+        "returns before it replaces the old value",
+        "saved = [now]; if (now.n === 0) return; now = { n: 0, tags: [] };",
+      ],
+      [
+        "replaces the old value in a function that stores it",
+        "saved = [now]; keep(); now = { n: 1, tags: [] };",
+      ],
+    ])("stops at an object that two places hold where a step %s", async (_title, step) => {
+      const result = await checkModel(`
+        interface Doc { n: number; tags: number[] }
+        let now: Doc = { n: 0, tags: [] };
+        let saved: Doc[] = [{ n: 2, tags: [] }];
+        let spare: Doc = { n: 0, tags: [] };
+        const keep = () => { spare = now; };
+        export const run = () => { ${step} };
+        export const isShort = () => saved.length < 4 && spare.n < 3;
+      `);
+      expect(result.message).toContain("tla-ts can't keep an object that two places hold");
+    });
+
+    it("tells the rest of a list that loses an element", async () => {
+      const result = await checkModel(HISTORY, "spec.ts", "native", [
+        "LArray(SubSeq(v.elems, i, Len(v.elems)))",
+        "LArray(SubSeq(v.elems, i + 1, Len(v.elems)))",
+      ]);
+      expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
+  describe("reads a found entry before it changes the list that holds the entry, as Node does", () => {
+    const QUEUE = `
+      interface Job { id: number; attempts: number; state: "queued" | "running" | "done"; tags: { n: number }[] }
+      let jobs: Job[] = [
+        { id: 1, attempts: 0, state: "queued", tags: [] },
+        { id: 2, attempts: 0, state: "queued", tags: [{ n: 1 }] },
+      ];
+      let started = 0;
+      const update = (id: number, patch: Partial<Job>) => {
+        jobs = jobs.map((job) => (job.id === id ? { ...job, ...patch, tags: [] } : job));
+      };
+      export const start = () => {
+        const job = jobs.find((job) => job.state === "queued");
+        if (!job) return;
+        update(job.id, { state: "running", attempts: job.attempts + 1 });
+        started = jobs.filter((job) => job.attempts > 0).length;
+      };
+      export const retry = (id: 1 | 2) => {
+        const job = jobs.find((candidate) => candidate.id === id);
+        if (job?.state !== "running" || job.attempts > 1) return;
+        const text = \`\${job.attempts} of \${job.tags.length}\`;
+        jobs = jobs.map((job) => (job.id === id ? { ...job, state: text === "" ? "done" : "queued", tags: [] } : job));
+      };
+      export const finish = (id: 1 | 2) => {
+        const { state, tags } = jobs[id - 1];
+        if (state === "running" && tags.length === 0) update(id, { state: "done" });
+      };
+      export const isBounded = () => jobs.every((job) => job.attempts <= 2);
+    `;
+
+    it("finds the states of a job queue without the full engine", async () => {
+      const explored = await exploreInNode(QUEUE, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(QUEUE, "spec.ts", "native", [
+        "LOwn(v) == IF IsLComposite(v) THEN LBail ELSE v",
+        'LOwn(v) == IF IsLComposite(v) THEN Assert(FALSE, "a step bails") ELSE v',
+      ]);
+      expect(result.code).toMatch(getNativeStep("start"));
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      ["the entry", "const job = jobs[id - 1]; bump(id); seen = job.n;"],
+      [
+        "a part of the entry",
+        "const job = jobs[id - 1]; const tag = job.tags[0]; bump(job.id); seen = tag.n;",
+      ],
+      [
+        "a part of a part",
+        "const job = jobs[id - 1]; const tags = job.tags; const tag = tags[0]; bump(job.id); seen = tag.n;",
+      ],
+      [
+        "the entry in the next turn of a loop",
+        "const job = jobs[id - 1]; for (const other of [1, 2]) { seen += job.n; bump(other); }",
+      ],
+      [
+        "the entry in the next call of a callback",
+        "const job = jobs[id - 1]; [1, 2].forEach((other) => { seen += job.n; bump(other); });",
+      ],
+      [
+        "a part in a callback",
+        "const job = jobs[id - 1]; job.tags.forEach((tag) => { bump(id); seen = tag.n; });",
+      ],
+      [
+        "the entry in a function made before the change",
+        "const job = jobs[id - 1]; const read = () => job.n; bump(job.id); seen = read();",
+      ],
+      [
+        "the entry in a function made before the entry",
+        "const read = () => job.n; const job = jobs[id - 1]; bump(job.id); seen = read();",
+      ],
+      [
+        "the entry in a function declaration",
+        "const job = jobs[id - 1]; function read() { return job.n; } bump(job.id); seen = read();",
+      ],
+      [
+        "a part of an entry that a condition picks",
+        "const job = id === 1 ? jobs[0] : jobs[1]; const tag = job.tags[0]; jobs[id - 1].tags[0].n = 2 - tag.n; seen = tag.n;",
+      ],
+      ["a destructured part", "const { tags } = jobs[id - 1]; bump(id); seen = tags[0].n;"],
+      [
+        "the entry beside a callback that takes another",
+        "const job = jobs[id - 1]; bump(id); seen = jobs.filter((other) => other.n === job.n).length;",
+      ],
+    ])("reads %s after the change", async (_title, step) => {
+      const source = `
+        interface Job { id: number; n: number; tags: { n: number }[] }
+        let jobs: Job[] = [{ id: 1, n: 0, tags: [{ n: 0 }] }, { id: 2, n: 1, tags: [{ n: 1 }] }];
+        let seen = 0;
+        const bump = (id: number) => {
+          for (const job of jobs) {
+            if (job.id !== id) continue;
+            job.n = (job.n + 1) % 3;
+            job.tags[0].n = job.n;
+          }
+        };
+        export const run = (id: 1 | 2) => { seen = 0; ${step} };
+        export const isBounded = () => seen < 9;
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("runs a module's steps natively however it exports them, as Node runs its named exports", () => {
+    const BODY = `
+      interface Row { id: number; isDone: boolean }
+      let rows: Row[] = [];
+      const isShort = () => rows.length <= 2;
+      function add(id: 1 | 2) {
+        if (rows.length < 2) rows = [...rows, { id, isDone: false }];
+      }
+      const drop = () => { rows = rows.slice(1); };
+    `;
+
+    it.each([
+      ["in a list", "export { isShort, add, drop };"],
+      ["under other names", "export { isShort, add as append, drop as before };"],
+      ["beside its state", "export { isShort, add, drop, rows as current };"],
+      ["as a named default", "export { isShort, add };\nexport default drop;"],
+      ["in a default object", "export { isShort, add, drop };\nexport default { add, drop };"],
+      ["as an anonymous default", "export { isShort, add };\nexport default () => drop();"],
+    ])("exports them %s", async (_title, exported) => {
+      const explored = await exploreInNode(`${BODY}\nexport { isShort, add, drop };`, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(`${BODY}\n${exported}`, "spec.ts", "native");
+      expect(result.code?.match(/ApplyTo\(NativeStep\d+/g)).toHaveLength(2);
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("keeps the full engine for a default export that holds the state's object", async () => {
+      const store = `
+        const store = { count: 0 };
+        export const step = () => { store.count = (store.count + 1) % 3; };
+        export const isSmall = () => store.count < 3;
+      `;
+      const explored = await exploreInNode(store, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(`${store}\nexport default store;`);
+      expect(result.code).not.toContain("LowerModel(s) ==");
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("throws a model's own error classes natively, as Node does", () => {
+    const getSource = (classes: string, step: string) => `
+      let total = 0;
+      let seen: unknown = "";
+      ${classes}
+      export const run = (id: 1 | 2) => { ${step} };
+      export const raise = () => { total = (total + 1) % 3; };
+      export const isSmall = () => total < 9;
+    `;
+
+    it.each([
+      [
+        "with a message and no constructor",
+        "class Full extends Error {}",
+        'try { if (total > 0) throw new Full(`no ${id}`); seen = ""; } catch (error) { seen = (error as Error).message; }',
+      ],
+      [
+        "that the model exports",
+        "export class Full extends Error {}",
+        'try { if (total > 0) throw new Full("no"); seen = ""; } catch (error) { seen = (error as Error).name + id; }',
+      ],
+      [
+        "that sets its name and its fields",
+        'class Full extends Error { item: number; constructor(item: number) { super(`no ${item}`); this.name = "Full"; this.item = item; } }',
+        "try { if (total > 0) throw new Full(id); } catch (error) { if (error instanceof Full) seen = error.name + error.message + error.item; }",
+      ],
+      [
+        "that takes its name from the class that new names",
+        "class Base extends Error { made = this.constructor.name; constructor(message: string) { super(message); this.name = new.target.name; } }\nclass Full extends Base {}",
+        'try { if (total > 0) throw new Full("no"); throw new Base("no"); } catch (error) { seen = (error as Error).name + (error as Base).made; }',
+      ],
+      [
+        "that a class between it and TypeError gives a field",
+        "class Base extends TypeError { code = 1; level = 1; }\nclass Full extends Base { retry = 2; constructor(code: number) { super(); this.code = code; } }",
+        "try { if (total > 0) throw new Full(id); throw new Base(); } catch (error) { seen = [error instanceof Full, error instanceof Base, error instanceof TypeError, error instanceof RangeError, (error as any).code, (error as any).level, (error as Error).name].join(); }",
+      ],
+      [
+        "that takes the name of another class",
+        'class Full extends Error { name = "TypeError"; }',
+        "try { throw new Full(); } catch (error) { seen = error instanceof TypeError ? id : total; }",
+      ],
+      [
+        "whose constructor has defaults",
+        "class Full extends Error { retry: number; constructor(message = `at ${total}`, retry = 2) { super(message); this.retry = retry; } }",
+        "try { total = 2 - total; if (id === 1) throw new Full(); throw new Full(undefined, id); } catch (error) { seen = (error as Error).message + (error as Full).retry; }",
+      ],
+      [
+        "whose field reads the state that the step changed",
+        "class Full extends Error { at = total; }",
+        'try { total = 2 - total; throw new Full("no"); } catch (error) { seen = (error as Full).at; }',
+      ],
+      [
+        "whose constructor's parameter has the name of a local variable and of the state",
+        "class Full extends Error { at: number; constructor(total: number) { super(); this.at = total * 2; } }",
+        "const at = id + 1; try { throw new Full(at); } catch (error) { seen = (error as Full).at + total; }",
+      ],
+      [
+        "whose constructor reads the state that a local variable hides",
+        "class Full extends Error { at: number; constructor(message: string) { super(message); this.at = total; } }",
+        "try { const total = 5; throw new Full(`${total}`); } catch (error) { seen = (error as Full).message + (error as Full).at; }",
+      ],
+      [
+        "that a helper throws, and the step throws again",
+        'class Full extends Error {}\nclass Closed extends Full {}\nconst check = (id: number) => { if (id === total) throw new Closed("closed"); if (total > 0) throw new Full("full"); };',
+        "try { try { check(id); seen = 0; } catch (error) { if (error instanceof Closed) throw error; seen = 1; } } catch (error) { seen = (error as Error).message; }",
+      ],
+    ])("%s", async (_title, classes, step) => {
+      const source = getSource(classes, step);
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toMatch(getNativeStep("run"));
+      expectCounts(await checkModel(source, "spec.ts", "fast")).toEqual(getCounts(result));
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      [
+        "whose getter gives its name",
+        'class Full extends Error { get name() { return "Full"; } }',
+        "seen = (error as Error).name + total;",
+      ],
+      [
+        "whose setter changes what its constructor stores",
+        "class Full extends Error { twice = 0; constructor(code: any) { super(); this.code = code; } set code(code: any) { this.twice = code * 2; } }",
+        "seen = (error as any).twice;",
+      ],
+      [
+        "whose constructor does more than set fields",
+        "class Full extends Error { code = 0; constructor(code: any) { super(); if (total > 0) this.code = code; } }",
+        "seen = (error as any).code;",
+      ],
+      [
+        "whose constructor doesn't call super",
+        "class Full extends Error { constructor(_code: any) { String(total); } }",
+        "seen = (error as Error).name + total;",
+      ],
+      [
+        "whose constructor changes the state",
+        "class Full extends Error { constructor(_code: any) { total = (total + 1) % 3; super(); } }",
+        "seen = total;",
+      ],
+      [
+        "whose constructor collects its arguments",
+        "class Full extends Error { kind: string; constructor(...codes: unknown[]) { super(); this.kind = typeof codes; } }",
+        "seen = (error as any).kind + total;",
+      ],
+      [
+        "whose field has a dollar sign in its name",
+        "class Full extends Error { $code = total; }",
+        "seen = total;",
+      ],
+      [
+        "with a cause",
+        "class Full extends Error { constructor(code: any) { super(`no ${code}`, { cause: total }); } }",
+        "seen = (error as Error).message + (error as Error).cause;",
+      ],
+      [
+        "whose class declares a field of its base class again",
+        "class Base extends Error { code: unknown = total; }\nclass Full extends Base { code: unknown; }",
+        "seen = String((error as Full).code) + total;",
+      ],
+      [
+        "with a field it lacks",
+        "class Full extends Error {}",
+        "seen = (error as any).code; if (seen === undefined) seen = total;",
+      ],
+      [
+        "whose message is a number",
+        "class Full extends Error { constructor(_code: any) { super(total as any); } }",
+        "seen = typeof (error as Error).message + total;",
+      ],
+      [
+        "that keeps an object",
+        "const rows = [{ size: 1 }];\nclass Full extends Error { row: any; constructor(_code: any) { super(); this.row = rows[0]; } }",
+        "rows[0].size = total; seen = (error as any).row.size;",
+      ],
+      [
+        "whose method it calls",
+        "class Full extends Error { includes(code: number) { return code === total; } }",
+        "seen = (error as any).includes(id);",
+      ],
+      [
+        "whose class it calls without new",
+        "class Full extends Error {}",
+        "try { throw Full(total); } catch (other) { seen = other instanceof TypeError ? total : 9; }",
+      ],
+    ])("checks a step as Node does that catches an error %s", async (_title, classes, caught) => {
+      const source = getSource(
+        classes,
+        `try { throw new Full(String(id)); } catch (error) { ${caught} }`,
+      );
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.status).toBe("success");
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  describe("runs the methods of a store object natively, as Node does", () => {
+    const TASKS = `
+      interface Task { id: number; isDone: boolean }
+      const store = {
+        tasks: [] as Task[],
+        nextId: 1,
+        filter: "all" as "all" | "done",
+        add() {
+          if (this.tasks.length >= 2) return;
+          this.tasks.push({ id: this.nextId, isDone: false });
+          this.nextId = (this.nextId % 3) + 1;
+        },
+        toggle: function (id: number) {
+          const task = this.tasks.find((one) => one.id === id);
+          if (task) task.isDone = !task.isDone;
+        },
+        get visible() {
+          return this.filter === "all" ? this.tasks : this.tasks.filter((task) => task.isDone);
+        },
+        clear: () => {
+          store.tasks = store.tasks.filter((task) => !task.isDone);
+        },
+      };
+      export const add = () => store.add();
+      export const toggle = (id: 1 | 2 | 3) => {
+        store.toggle(id);
+      };
+      export const clear = () => {
+        store.clear();
+      };
+      export const show = (filter: "all" | "done") => {
+        store.filter = filter;
+      };
+      export const isShort = () => store.visible.length <= 2;
+    `;
+
+    it("finds the states of a task store, with a fast version of every step", async () => {
+      const result = await checkModel(TASKS, "spec.ts", "native");
+      for (const step of ["add", "toggle", "clear", "show"]) {
+        expect(result.code).toMatch(getNativeStep(step));
+      }
+      const states = countStatesInNode(
+        TASKS,
+        ["add()", "toggle(1)", "toggle(2)", "toggle(3)", "clear()", 'show("all")', 'show("done")'],
+        "store",
+      );
+      expect([result.status, result.distinct], result.message).toEqual(["success", states]);
+    });
+
+    const COUNTER = "total: 0, inc() { this.total = (this.total + 1) % 3; }";
+
+    it.each([
+      [
+        "whose method makes an object with its own this",
+        `{ ${COUNTER}, read() { return { total: 7, get() { return this.total; } }.get(); } }`,
+        "seen = store.read();",
+      ],
+      [
+        "whose method reads this in a callback",
+        `{ ${COUNTER}, read() { return [1, 2].map((one) => one * this.total)[1]; } }`,
+        "seen = store.read();",
+      ],
+      [
+        "whose method reads its arguments",
+        `{ ${COUNTER}, read(..._rest: number[]) { return arguments.length + this.total; } }`,
+        "seen = store.read(1, 2);",
+      ],
+      [
+        "with a setter",
+        `{ ${COUNTER}, get half() { return this.total / 2; }, set half(next: number) { this.total = next * 2; } }`,
+        "store.half = 1; seen = store.half;",
+      ],
+      [
+        "that a step spreads",
+        `{ ${COUNTER} }`,
+        "seen = Object.keys(store).length + { ...store }.total;",
+      ],
+      [
+        "that a step reads at a computed key",
+        `{ ${COUNTER} }`,
+        'const key = "tot" + "al"; seen = store[key as "total"]; store[key as "total"] = 1;',
+      ],
+      [
+        "beside an error class that writes this",
+        `{ ${COUNTER}, read() { if (this.total > 1) throw new Full("full"); return this.total; } }`,
+        "try { seen = store.read(); } catch (error) { seen = error instanceof Full ? 7 : 8; }",
+      ],
+    ])("keeps a store %s on the fast path", async (_title, store, step) => {
+      const source = `
+        class Full extends Error { code = 0; mark() { this.code = 1; } }
+        const store = ${store};
+        let seen = 0;
+        export const inc = () => { store.inc(); };
+        export const run = () => { ${step} };
+        export const isSmall = () => seen < 9;
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toMatch(getNativeStep("inc"));
+      expect([result.status, result.distinct], result.message).toEqual([
+        "success",
+        countStatesInNode(source, ["inc()", "run()"], "[store, seen]"),
+      ]);
+    });
+
+    const METHODS = [
+      "add() { if (this.total > 1) throw new Full(this.total); this.total += 1; }",
+      "run() { try { this.add(); } catch (error) { this.seen = `${error instanceof Full}${(error as Error).message}${(error as any).size}`; this.total = 0; } }",
+    ];
+
+    it.each([
+      ["an object", `const store = { total: 0, seen: "", ${METHODS.join(", ")} };`],
+      [
+        "an instance of a class",
+        `class Queue { total = 0; seen = ""; ${METHODS.join(" ")} } const store = new Queue();`,
+      ],
+    ])("throws its own error class from the methods of %s", async (_title, store) => {
+      const source = `
+        class Full extends Error { size: number; constructor(size: number) { super("full"); this.size = size; } }
+        ${store}
+        export const run = () => { store.run(); };
+        export const clear = () => { store.seen = ""; };
+        export const isSmall = () => store.total < 3;
+      `;
+      const result = await checkModel(source, "spec.ts", "native");
+      expect(result.code).toMatch(getNativeStep("run"));
+      expectCounts(await checkModel(source, "spec.ts", "fast")).toEqual(getCounts(result));
+      expect([result.status, result.distinct], result.message).toEqual([
+        "success",
+        countStatesInNode(source, ["run()", "clear()"], "store"),
+      ]);
+    });
+
+    it.each([
+      [
+        "reads another object by the name of",
+        "store.total = ((store: any) => store.total + 1)({ total: 1 });",
+        "store",
+      ],
+      [
+        "calls a loose method of",
+        "const inc = store.inc; try { inc(); } catch { store.total = 0; }",
+        "store",
+      ],
+      [
+        "replaces a method of",
+        "store.inc = () => { store.total = 0; };",
+        "[store, String(store.inc)]",
+      ],
+      ["adds a key to", "store.extra = 1;", "store"],
+      ["deletes a key of", "delete store.on;", "store"],
+      ["stores", "other = store;", "[store, other === store]"],
+      [
+        "freezes",
+        "Object.freeze(store); try { store.inc(); } catch {}",
+        "[store, Object.isFrozen(store)]",
+      ],
+    ])("checks a model that %s its store as Node does", async (title, step, read) => {
+      const source = `
+        const store: any = { total: 0, on: true, inc() { this.total = (this.total + 1) % 3; } };
+        let other: unknown = null;
+        export const inc = () => { try { store.inc(); } catch {} };
+        export const run = () => { ${step} };
+        export const isSmall = () => store.total < 3;
+      `;
+      const result = await checkModel(source);
+      const states = countStatesInNode(source, ["inc()", "run()"], read);
+      expect([title, result.status, result.distinct], result.message).toEqual([
+        title,
+        "success",
+        states,
+      ]);
+    });
+  });
+
+  describe("steps a counter inside an expression, as Node does", () => {
+    const TICKETS = `
+      interface Ticket { id: number; label: string }
+      let tickets: Ticket[] = [];
+      let nextId = 1;
+      let last = "";
+      const counts: Record<string, number> = { open: 0, closed: 0 };
+      const label = (id: number) => \`T\${id}\`;
+      export const open = () => {
+        if (tickets.length > 1) return;
+        tickets.push({ id: nextId++, label: label(nextId) });
+      };
+      export const reopen = () => {
+        if (tickets.length > 1) return;
+        const id = ++nextId;
+        tickets = [...tickets, { id, label: label(id) }];
+      };
+      export const close = (kind: "open" | "closed") => {
+        const [first] = tickets;
+        if (!first || counts[kind] > 1) return;
+        tickets = [{ id: counts[kind]++, label: kind }];
+      };
+      export const retry = () => {
+        if (nextId < 2) return;
+        last = nextId-- > 2 ? "high" : "low";
+      };
+      export const reset = () => {
+        tickets = [];
+        nextId = 1;
+        last = "";
+      };
+      export const isShort = () => tickets.length <= 2;
+    `;
+
+    it("finds the states of a ticket counter, with a fast version of every step", async () => {
+      const explored = await exploreInNode(TICKETS, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      const result = await checkModel(TICKETS, "spec.ts", "native");
+      for (const step of ["open", "reopen", "close", "retry", "reset"]) {
+        expect(result.code).toMatch(getNativeStep(step));
+      }
+      expectCounts(result).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it.each([
+      ["after a read of it", "seen = store.next + store.next++;"],
+      ["before a read of it", "seen = store.next++ * 3 + store.next;"],
+      ["after a call that reads it", "seen = peek() * 3 + store.next++;"],
+      ["after a callback that reads it", "seen = [1, 2].map(peek)[1] * 3 + store.next++;"],
+      ["after a call that changes it", "seen = bump() * 3 + store.next++;"],
+      ["after a write of it", "seen = (store.next = 2) * 3 + store.next++;"],
+      ["after another step of it", "seen = store.next++ * 3 + store.next++;"],
+      ["beside a step of another field", "seen = store.other++ * 3 + store.next++;"],
+      ["at a computed key", "seen = store.next + store[key]++;"],
+      ["in one branch", "seen = store.other > 0 ? store.next++ : 5;"],
+      ["behind an and", "seen = store.other > 0 && store.next++ > 1 ? 1 : 0;"],
+      ["behind an or", "seen = store.other > 0 || store.next++ > 1 ? 1 : 0;"],
+      ["behind a nullish test", "seen = list[0] ?? store.next++;"],
+      ["behind a missing list", "seen = missing?.[store.next++] ?? store.next;"],
+      ["behind a logical assignment", "seen = 4; seen ||= store.next++;"],
+      [
+        "after a write through another name",
+        "const same = store; seen = (same.next = 2) * 3 + store.next++;",
+      ],
+      ["behind a missing object", "missing?.push(store.next++); seen = store.next;"],
+      ["as a default", "const { id = store.next++ } = { id: 1 }; seen = id;"],
+      ["in a callback", "seen = [1, 2].map((one) => one * store.next++)[1];"],
+      ["in a loop", "for (const one of [1, 2]) seen += one * store.next++;"],
+      ["in a condition", "if (store.next++ > 1) seen = store.next;"],
+      ["as an argument", "seen = twice(store.next++) + store.next;"],
+    ])("steps it %s", async (_title, step) => {
+      const source = `
+        const store: Record<string, number> = { next: 1, other: 0 };
+        const list: number[] = [];
+        let missing: number[] | undefined = undefined;
+        let seen = 0;
+        const peek = () => store.next;
+        const bump = () => { store.next += 1; return store.next; };
+        const twice = (value: number) => value * 2 + store.next;
+        export const run = (key: "next" | "other") => {
+          seen = 0;
+          store.next %= 3;
+          store.other = (store.other + 1) % 2;
+          ${step}
+        };
+        export const isSmall = () => seen < 40;
+      `;
+      const explored = await exploreInNode(source, "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 
