@@ -156,7 +156,7 @@ export const fetchNpmRepository = async (repository: NpmRepository) => {
 
 export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> => {
   if (!fileSystem.existsSync(join(repository.directory, ".git")))
-    throw new TlaConfigError("Run `pnpm --filter @tla-ts/conformance fetch-npm` first.");
+    throw new TlaConfigError("Run `bun run --cwd packages/conformance fetch-npm` first.");
   const revision = await executeFile("git", ["rev-parse", "HEAD"], {
     cwd: repository.directory,
   });
@@ -167,7 +167,7 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
   });
   if (/^[-+U]/m.test(submodules.stdout))
     throw new TlaConfigError(
-      `Missing or incorrect npm submodule revision. Run \`pnpm --filter @tla-ts/conformance fetch-npm\` first.\n${submodules.stdout.trim()}`,
+      `Missing or incorrect npm submodule revision. Run \`bun run --cwd packages/conformance fetch-npm\` first.\n${submodules.stdout.trim()}`,
     );
   await executeFile("git", ["diff", "--quiet", "--ignore-submodules=none", "HEAD", "--"], {
     cwd: repository.directory,

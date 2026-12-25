@@ -18,7 +18,7 @@ const getBuildKey = (options: string[]) => {
     ]),
   );
   const paths = globSync(
-    ["scripts/**/*.ts", "vite.config.ts", "tsconfig*.json", "../../pnpm-lock.yaml"],
+    ["scripts/**/*.ts", "vite.config.ts", "tsconfig*.json", "../../bun.lock"],
     { cwd: PACKAGE_DIRECTORY },
   ).toSorted();
   for (const path of paths) {
@@ -38,12 +38,12 @@ export default () => {
   const key = getBuildKey(options);
   if (existsSync(STAMP) && readFileSync(STAMP, "utf8") === key) return;
   rmSync(STAMP, { force: true });
-  execFileSync("pnpm", ["exec", "vp", "pack", ...options], {
+  execFileSync("bun", ["run", "vp", "pack", ...options], {
     cwd: PACKAGE_DIRECTORY,
     stdio: "ignore",
   });
   if (!hasPreparedRuntime)
-    execFileSync("pnpm", ["exec", "vp", "run", "runtime"], {
+    execFileSync("bun", ["run", "vp", "run", "runtime"], {
       cwd: PACKAGE_DIRECTORY,
       stdio: "ignore",
     });

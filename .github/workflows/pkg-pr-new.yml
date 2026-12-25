@@ -7,14 +7,14 @@ on:
       - "packages/tla-ts/**"
       - "!packages/tla-ts/tests/**"
       - "!packages/tla-ts/benchmarks/**"
-      - "pnpm-lock.yaml"
+      - "bun.lock"
       - ".github/workflows/pkg-pr-new.yml"
   pull_request:
     paths:
       - "packages/tla-ts/**"
       - "!packages/tla-ts/tests/**"
       - "!packages/tla-ts/benchmarks/**"
-      - "pnpm-lock.yaml"
+      - "bun.lock"
       - ".github/workflows/pkg-pr-new.yml"
 
 permissions:
@@ -32,17 +32,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-          cache: "pnpm"
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
       - name: Build
-        run: pnpm build
+        run: bun run build
 
       - name: Publish
-        run: pnpx pkg-pr-new publish --compact ./packages/tla-ts
+        run: bunx pkg-pr-new publish --compact ./packages/tla-ts

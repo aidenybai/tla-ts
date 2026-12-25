@@ -10,16 +10,17 @@ describe("unit tests on a pull request", () => {
   const merge = "665778f161f4b78c62961929aee0c8a6660fe3e4";
   const plan = `Plan checks for ${merge}`;
   const jobs = [
-    { task: "test 1/2", command: "pnpm --filter tla exec vp test run --shard=1/2" },
-    { task: "test 2/2", command: "pnpm --filter tla exec vp test run --shard=2/2" },
+    { task: "test 1/2", command: "bun run --cwd packages/tla-ts vp test run --shard=1/2" },
+    { task: "test 2/2", command: "bun run --cwd packages/tla-ts vp test run --shard=2/2" },
     {
       task: "test cli",
-      command: "pnpm --filter tla exec vp test run tests/unit/typescript-cli.test.ts",
+      command: "bun run --cwd packages/tla-ts vp test run tests/unit/typescript-cli.test.ts",
     },
   ];
-  const first = "test 1/2\tRun pnpm --filter tla exec vp test run --shard=1/2";
-  const second = "test 2/2\tRun pnpm --filter tla exec vp test run --shard=2/2";
-  const cli = "test cli\tRun pnpm --filter tla exec vp test run tests/unit/typescript-cli.test.ts";
+  const first = "test 1/2\tRun bun run --cwd packages/tla-ts vp test run --shard=1/2";
+  const second = "test 2/2\tRun bun run --cwd packages/tla-ts vp test run --shard=2/2";
+  const cli =
+    "test cli\tRun bun run --cwd packages/tla-ts vp test run tests/unit/typescript-cli.test.ts";
 
   it("requires the same tree and the same two parents in order", () => {
     const expected = {
@@ -61,11 +62,11 @@ describe("unit tests on a pull request", () => {
 
 describe("package checks on a pull request", () => {
   const steps = [
-    "build, typecheck and lint\tRun pnpm install --frozen-lockfile",
+    "build, typecheck and lint\tRun bun install --frozen-lockfile",
     "build, typecheck and lint\tRun ./.github/actions/build",
-    "build, typecheck and lint\tRun pnpm run publint",
-    "build, typecheck and lint\tRun pnpm run typecheck",
-    "build, typecheck and lint\tRun pnpm run check",
+    "build, typecheck and lint\tRun bun run publint",
+    "build, typecheck and lint\tRun bun run typecheck",
+    "build, typecheck and lint\tRun bun run check",
   ];
 
   it("accepts all package checks even when there are no unit tests to run", () => {
@@ -76,10 +77,10 @@ describe("package checks on a pull request", () => {
 
   it("requires all planned checks when the parent has no passing push", () => {
     const merge = "dd535ff901c47a4103018acae4af1132395db5ca";
-    const jobs = [{ task: "test cli", command: "pnpm test" }];
+    const jobs = [{ task: "test cli", command: "bun run test" }];
     const successes = [
       `Plan checks for ${merge}`,
-      "test cli\tRun pnpm test",
+      "test cli\tRun bun run test",
       "conformance 0/2\tRun full conformance",
       "conformance 1/2\tRun full conformance",
       ...steps,

@@ -123,37 +123,37 @@ Wall time on 8 workers, also including startup. Each time is the median of 3 run
 
 ## Development
 
-The toolchain needs Node 26. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
+The toolchain needs Bun 1.4.5 and Node 26. Bun installs packages and runs scripts. Node runs the tests and records the Node globals that tla-ts models. vite-plus runs the version in `.node-version` once you enable its managed mode with `vp env on node`.
 
 ```shell
-pnpm install
-pnpm test
-pnpm dev
+bun install
+bun run test
+bun run dev
 ```
 
-`pnpm dev` starts the website in `packages/website`.
+`bun run dev` starts the website in `packages/website`.
 
 Run the conformance suite against TLC's recorded results:
 
 ```shell
-pnpm --filter tla conformance:fetch
-pnpm --filter tla conformance
+bun run --cwd packages/tla-ts conformance:fetch
+bun run --cwd packages/tla-ts conformance
 ```
 
 Run the TLC and tlapm conformance suites in `packages/conformance` against the built CLI:
 
 ```shell
-pnpm build
-pnpm --filter @tla-ts/conformance fetch-tlc
-pnpm --filter @tla-ts/conformance fetch-tlapm
-pnpm --filter @tla-ts/conformance conformance
+bun run build
+bun run --cwd packages/conformance fetch-tlc
+bun run --cwd packages/conformance fetch-tlapm
+bun run --cwd packages/conformance conformance
 ```
 
 Run every tracked JavaScript and TypeScript source/test file from the 100 selected npm packages at pinned upstream revisions:
 
 ```shell
-pnpm --filter @tla-ts/conformance fetch-npm
-pnpm --filter @tla-ts/conformance conformance:npm
+bun run --cwd packages/conformance fetch-npm
+bun run --cwd packages/conformance conformance:npm
 ```
 
 Both commands accept `--package <name>`. Install each upstream project's dependencies before checking it. Results in `packages/conformance/.results/npm` include failure notes and incomplete export coverage. Known gaps are in `packages/conformance/npm-notes.json`. Checks use finite input domains and report thrown exceptions.
@@ -161,15 +161,15 @@ Both commands accept `--package <name>`. Install each upstream project's depende
 Check tla-ts's own source with tla-ts. Name files to check only those:
 
 ```shell
-pnpm --filter tla self-check
-pnpm --filter tla self-check src/tlc/summary.ts
+bun run --cwd packages/tla-ts self-check
+bun run --cwd packages/tla-ts self-check src/tlc/summary.ts
 ```
 
 Rerun the benchmarks with `TLA2TOOLS_JAR` set to the path of `tla2tools.jar`:
 
 ```shell
-pnpm --filter tla bench
-pnpm --filter tla bench:corpus
+bun run --cwd packages/tla-ts bench
+bun run --cwd packages/tla-ts bench:corpus
 ```
 
 ## License

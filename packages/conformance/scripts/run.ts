@@ -4,7 +4,16 @@ import { join } from "node:path";
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 const OUT_DIRECTORY = join(PACKAGE_DIRECTORY, ".scripts");
 
+// These replay programs on Node, whose behavior tla-ts models.
+const NODE_SCRIPTS = new Set([
+  "check-measurements",
+  "check-npm-studies",
+  "generate-bug-models",
+  "npm-conformance",
+]);
+
 const name = process.argv[2];
+const runtime = NODE_SCRIPTS.has(name) ? "node" : process.execPath;
 const build = spawnSync(
   process.execPath,
   [
@@ -22,7 +31,7 @@ const build = spawnSync(
 );
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const run = spawnSync("node", [join(OUT_DIRECTORY, `${name}.js`), ...process.argv.slice(3)], {
+const run = spawnSync(runtime, [join(OUT_DIRECTORY, `${name}.js`), ...process.argv.slice(3)], {
   stdio: "inherit",
 });
 process.exit(run.status ?? 1);

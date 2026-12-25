@@ -1,33 +1,33 @@
 {
   "name": "@tla-ts/monorepo",
   "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vp run @tla-ts/website#dev",
     "build": "vp run tla#build",
-    "test": "pnpm --filter tla test && pnpm --filter @tla-ts/conformance --filter @tla-ts/lint-plugin test",
+    "test": "bun run --cwd packages/tla-ts test && bun run --filter '@tla-ts/{conformance,lint-plugin}' test",
     "publint": "vp run tla#publint",
     "fmt": "vp fmt",
     "lint": "vp run @tla-ts/lint-plugin#build && vp lint",
     "lint:changed": "vp run @tla-ts/lint-plugin#build && bun packages/lint-plugin/scripts/lint-changed.ts",
     "check": "vp run @tla-ts/lint-plugin#build && vp check --quiet",
-    "typecheck": "pnpm --filter tla --filter @tla-ts/website --filter @tla-ts/conformance --filter @tla-ts/lint-plugin typecheck",
-    "changeset": "nr build && changeset",
+    "typecheck": "bun run --workspaces typecheck",
+    "changeset": "bun run build && changeset",
     "version": "changeset version",
     "release": "changeset publish"
   },
   "devDependencies": {
-    "@antfu/ni": "^27.0.1",
     "@changesets/changelog-git": "^0.2.0",
     "@changesets/cli": "^2.30.0",
     "@shadcn/lint": "^0.2.5",
     "@tla-ts/lint-plugin": "workspace:*",
     "vite-plus": "1.11.0"
   },
-  "packageManager": "pnpm@10.12.1",
-  "pnpm": {
-    "overrides": {
-      "react-reconciler>scheduler": "0.28.0"
-    }
-  }
+  "overrides": {
+    "react-reconciler>scheduler": "0.28.0"
+  },
+  "packageManager": "bun@1.4.5"
 }

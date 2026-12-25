@@ -106,7 +106,8 @@ const hasNodeFlags = () =>
   process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
 
 const getMissingRequireText = (text: string) => {
-  if (hasNodeFlags()) return undefined;
+  // Bun has none of the frames this reads, and a compiled binary would check the entry as a program.
+  if (hasNodeFlags() || process.versions.bun !== undefined) return undefined;
   const separator = text.indexOf("\n\n");
   const [position, request, ...requireStack] = (
     separator === -1 ? text : text.slice(0, separator)

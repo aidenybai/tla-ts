@@ -6,7 +6,7 @@ export const DIST_DIRECTORY = join(import.meta.dirname, "../dist");
 const INDEX_PATH = join(DIST_DIRECTORY, "index.js");
 
 if (!existsSync(INDEX_PATH)) {
-  console.error("Build the package first with pnpm build");
+  console.error("Build the package first with bun run build");
   process.exit(1);
 }
 

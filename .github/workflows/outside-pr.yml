@@ -25,7 +25,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
           CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
-          PROTECTED: '^(\.[^/]+/|\.[^/]+$|scripts/|skills/|packages/lint-plugin/)|(^|/)(package\.json|pnpm-[^/]+|\.npmrc|\.pnpmfile\.[^/]+|vercel\.json|[^/]+\.config\.[^/]+|tsconfig[^/]*\.json|AGENTS\.md|CLAUDE\.md|bugs\.md|llms\.txt)$'
+          PROTECTED: '^(\.[^/]+/|\.[^/]+$|scripts/|skills/|packages/lint-plugin/)|(^|/)(package\.json|bun\.lockb?|bunfig\.toml|\.npmrc|vercel\.json|[^/]+\.config\.[^/]+|tsconfig[^/]*\.json|AGENTS\.md|CLAUDE\.md|bugs\.md|llms\.txt)$'
         run: |
           # GitHub lists at most 3000 files of a pull request.
           if [ "$CHANGED_FILES" -gt 3000 ]; then
