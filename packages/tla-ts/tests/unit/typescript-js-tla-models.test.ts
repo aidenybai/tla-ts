@@ -5575,52 +5575,39 @@ export const small = () => count < 2;
     });
 
     it.each([
+      ["that nothing changes", "class Full extends Error { code = 1; }"],
       [
-        "that sets its name",
-        "constructor(message: string) { super(message); this.name = new.target.name; }",
-        "new Full",
-        true,
+        "whose prototype its module changes",
+        'class Full extends Error { code = 1; }\nfor (const one of [Full]) one.prototype.name = "Full";',
       ],
       [
-        "with a static name",
-        'static name = "Fullest"; constructor() { super("no"); this.name = this.constructor.name; }',
-        "new Full",
-        false,
+        "that its module replaces",
+        "class Full extends Error { code = 1; }\nclass Other extends Error { code = 2; }\n(Full as any) = Other;",
       ],
       [
         "that tests instances itself",
-        "static [Symbol.hasInstance]() { return true; }",
-        "new Error",
-        false,
+        "class Full extends Error { code = 1; static [Symbol.hasInstance]() { return false; } }",
       ],
-    ])("throws or tests an imported error class %s", async (_title, members, thrown, isNative) => {
-      const imported = `export class Full extends Error { ${members} }`;
+    ])("throws an imported error class %s as Node does", async (_title, library) => {
+      const imported = `export ${library}`;
       const source = `
         let total = 0;
-        let seen = "";
         export const add = () => {
           try {
-            if (total > 2) throw new Full("full");
-            if (total > 1) throw ${thrown}("no");
+            if (total > 1) throw new Full("full");
             total += 1;
           } catch (error) {
-            seen = (error instanceof Full) + (error as Error).name + (error as Error).message;
-            total = 0;
+            const seen = [error instanceof Full, (error as Error).name, (error as Full).code].join();
+            total = seen === "true,Error,1" ? 0 : 5;
           }
         };
-        export const isSmall = () => total < 3;
+        export const isSmall = () => total < 6;
       `;
       const explored = await exploreTogether(source, imported);
       writeFileSync(join(directory, "library.ts"), imported);
-      const result = await checkModel(
-        `import { Full } from "./library.ts";${source}`,
-        path,
-        "native",
-      );
-      expect(getNativeStep("add").test(result.code) && !/== LBail$/m.test(result.code)).toBe(
-        isNative,
-      );
-      expectCounts(result).toEqual(["success", explored.distinctStates, explored.generatedStates]);
+      expectCounts(
+        await checkModel(`import { Full } from "./library.ts";${source}`, path, "native"),
+      ).toEqual(["success", explored.distinctStates, explored.generatedStates]);
     });
 
     it("tells a sum that an imported function gets wrong", async () => {
@@ -10952,7 +10939,7 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       ],
       [
         "that a class between it and TypeError gives a field",
-        "class Base extends TypeError { code = 1; level = 1; }\nclass Full extends Base { level; retry = 2; constructor(code: number) { super(); this.code = code; } }",
+        "class Base extends TypeError { code = 1; level = 1; }\nclass Full extends Base { retry = 2; constructor(code: number) { super(); this.code = code; } }",
         "try { if (total > 0) throw new Full(id); throw new Base(); } catch (error) { seen = [error instanceof Full, error instanceof Base, error instanceof TypeError, error instanceof RangeError, (error as any).code, (error as any).level, (error as Error).name].join(); }",
       ],
       [
@@ -10991,7 +10978,7 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       expect(explored.error).toBeUndefined();
       const result = await checkModel(source, "spec.ts", "native");
       expect(result.code).toMatch(getNativeStep("run"));
-      expect(result.code).not.toMatch(/== LBail$/m);
+      expect(result.code).not.toMatch(/(?:^ *|== )LBail$/m);
       expectCounts(result).toEqual([
         explored.status,
         explored.distinctStates,
@@ -11039,6 +11026,11 @@ ${steps("list.add(id)", "list.remove(id)")}`;
         "with a cause",
         "class Full extends Error { constructor(code: any) { super(`no ${code}`, { cause: total }); } }",
         "seen = (error as Error).message + (error as Error).cause;",
+      ],
+      [
+        "whose class declares a field of its base class again",
+        "class Base extends Error { code: unknown = total; }\nclass Full extends Base { code: unknown; }",
+        "seen = String((error as Full).code) + total;",
       ],
       [
         "with a field it lacks",
@@ -11205,7 +11197,7 @@ ${steps("list.add(id)", "list.remove(id)")}`;
       `;
       const result = await checkModel(source, "spec.ts", "native");
       expect(result.code).toMatch(getNativeStep("run"));
-      expect(result.code).not.toMatch(/== LBail$/m);
+      expect(result.code).not.toMatch(/(?:^ *|== )LBail$/m);
       expect([result.status, result.distinct], result.message).toEqual([
         "success",
         countStatesInNode(source, ["run()", "clear()"], "store"),

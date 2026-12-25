@@ -3928,7 +3928,7 @@ export const getNativeFunctions = (
       if (ERRORS.has(name) && isRealmGlobal(name, baseScope)) {
         return name === "Error" ? [...classes, name] : [...classes, name, "Error"];
       }
-      const declaration = baseScope.locals.has(name) ? undefined : units.findClass(base);
+      const declaration = baseScope.locals.has(name) ? undefined : units.findEntryClass(base);
       if (
         declaration === undefined ||
         classes.includes(declaration) ||
@@ -4034,12 +4034,14 @@ export const getNativeFunctions = (
     for (const build of builds.reverse()) {
       for (const member of build.declaration.members) {
         if (!isPropertyDeclaration(member) || !isIdentifier(member.name)) continue;
-        const value =
-          member.initializer === undefined
-            ? { text: "Undefined" }
-            : compileFieldValue(member.initializer, getModuleScope(member, scope));
+        const name = member.name.text;
+        if (member.initializer === undefined) {
+          if (properties.has(name)) return undefined;
+          continue;
+        }
+        const value = compileFieldValue(member.initializer, getModuleScope(member, scope));
         if (value === undefined) return undefined;
-        properties.set(member.name.text, add(value.text));
+        properties.set(name, add(value.text));
       }
       for (const statement of build.statements) {
         const assignment = isExpressionStatement(statement) ? statement.expression : undefined;
@@ -4058,10 +4060,11 @@ export const getNativeFunctions = (
         properties.set(assignment.left.name.text, add(value.text));
       }
     }
-    if (![...properties.keys()].every((name) => /^\w+$/.test(name))) return undefined;
+    const names = [...properties.keys()];
+    if (!names.every((name) => /^\w+$/.test(name))) return undefined;
     return {
       checks,
-      text: `[type |-> "error", classes |-> {${classes.map((errorClass) => `"${getErrorName(errorClass)}"`).join(", ")}}, ${[...properties].map(([name, value]) => `${ERROR_PROPERTIES.has(name) ? name : `f_${name}`} |-> ${value}`).join(", ")}]`,
+      text: `[type |-> "error", classes |-> {${classes.map((errorClass) => `"${getErrorName(errorClass)}"`).join(", ")}}, ${names.map((name) => `${ERROR_PROPERTIES.has(name) ? name : `f_${name}`} |-> ${properties.get(name)}`).join(", ")}]`,
     };
   };
 
