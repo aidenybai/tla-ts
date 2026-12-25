@@ -43,6 +43,7 @@ import {
   getChargedSet,
   getEnumeratedDomainSize,
   getDrawnSet,
+  getFilterInput,
   getLazySubsetCount,
   getMaximumSetSize,
   getProductComponent,
@@ -1772,7 +1773,7 @@ const createEnumerator = (
   let count = 0;
   while (elements.next()) count++;
   if (node !== undefined) coverage.secondary[node] += count;
-  return createListEnumerator(coverage, node, operation ? size : count);
+  return createListEnumerator(coverage, node, size);
 };
 
 // TLC's isSubsetEq draws elements until one isn't a member, or once past the end.
@@ -1958,7 +1959,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
     case "KSubset":
       return set.size <= 0 || chargeIsFinite(coverage, set.base);
     case "FilteredSet":
-      if (!chargeIsFinite(coverage, set.base)) throw createInfiniteFilterError(set);
+      if (!chargeIsFinite(coverage, getFilterInput(set))) throw createInfiniteFilterError(set);
       return true;
     case "SequenceSet":
       return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);

@@ -458,6 +458,41 @@ export const add = (n: 1 | 2) => {
   });
 });
 
+describe("compares the state before and after a checked call that writes to an older object", () => {
+  it.each([
+    [
+      "finds the states where the older object refers to one the call made",
+      `const makeKeeper = () => {
+  const kept = new Map<string, { size: number }>();
+  return (size: number) => {
+    const before = kept.get("last")?.size ?? 0;
+    kept.set("last", { size });
+    return before;
+  };
+};
+const keep = makeKeeper();
+export const swap = (size: 1 | 2): number => keep(size);
+`,
+      3,
+    ],
+    [
+      "finds no state where a WeakMap gains only a key that the call made",
+      `const cache = new WeakMap<object, number>();
+export const count = (size: 1 | 2): number => {
+  const key = { size };
+  cache.set(key, size);
+  return cache.get(key) ?? 0;
+};
+`,
+      0,
+    ],
+  ])("%s", async (_title, source, distinct) => {
+    const native = await checkModel(source, "on");
+    expect(native).toMatchObject({ status: "success", distinct });
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("shares property buckets across steps", () => {
   it("keeps writes on both sides of a bucket boundary local to each step", async () => {
     const source = `const scores = { 0: 0, 99: 0, 100: 0, 199: 0, last: 0 };
@@ -6123,5 +6158,34 @@ const result = [kind, Object.getPrototypeOf(make()()) === Array.prototype].join(
     expect(native.message).toEqual(
       (await checkTest262Script(getSource("object,false"), "off")).message,
     );
+  });
+});
+
+describe("walks the heap again where a copy replaces a template's strings", () => {
+  const getSource = (
+    text: string,
+  ) => `const tagged = (parts: TemplateStringsArray): readonly string[] => parts;
+const site = () => tagged\`one\`;
+let kept: readonly string[] = site();
+let isKept = true;
+export const copy = () => {
+  kept = Object.assign(["one"], { raw: ["one"] });
+};
+export const restore = () => {
+  kept = site();
+};
+export const isOne = () => isKept && kept[0] === "one" && site()[0] === "${text}";
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource("one"), "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("one"), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("two"), "differential");
+    expect(native.status).toBe("invariant-violation");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("two"), "off")));
   });
 });

@@ -3885,6 +3885,27 @@ export class NativeHeap {
     return row;
   }
 
+  materializeWrites(): FunctionValue {
+    return this.getStateWith(
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.objs),
+        this.objectPages,
+        this.baseObjectSize,
+        Math.min(this.baseObjectSize, this.objectSize),
+        this.dirtyObjects,
+        true,
+      ),
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.envs),
+        this.environmentPages,
+        this.baseEnvironmentSize,
+        Math.min(this.baseEnvironmentSize, this.environmentSize),
+        this.dirtyEnvironments,
+        false,
+      ),
+    );
+  }
+
   materialize(): FunctionValue {
     const objectHeap = this.materializeHeap(
       getFieldOf(this.state, FIELDS.objs),
