@@ -2677,6 +2677,27 @@ const compileExcept = (
       };
     }
   }
+  if (base.rep === "state" && updates.length > 1) {
+    const writes = updates.map((inner) => {
+      const step = inner.path[1];
+      if (
+        inner.path.length !== 2 ||
+        inner.path[0].kind !== "Field" ||
+        inner.path[0].name !== "frame" ||
+        step.kind !== "Index" ||
+        step.args.length !== 1
+      ) {
+        throw new TlaStepEngineFallback("a state EXCEPT of another path");
+      }
+      const index = compileExpression(unit, scope, step.args[0]);
+      const value = compileExpression(unit, scope, inner.value);
+      if (index.constant === undefined || value.constant === undefined) {
+        throw new TlaStepEngineFallback("several frame updates that aren't constant");
+      }
+      return `H.fastSetFrameSlot(${convert(unit, index, "raw")}, ${convert(unit, value, "n")})`;
+    });
+    return { rep: "state", js: `(${base.js}, ${writes.join(", ")})` };
+  }
   if (
     base.rep === "result" &&
     updates.length === 1 &&
@@ -6294,6 +6315,33 @@ const compileStoredExcept = (sc: StoredCompilerState, unit: Unit, node: number):
       const value = convert(unit, compileStoredExpression(sc, unit, uVal), "n");
       return { rep: "state", js: `(${base.js}, H.fastSetFrameSlot(${index}, ${value}))` };
     }
+  }
+  if (base.rep === "state" && updateCount > 1) {
+    // eslint-disable-next-line unicorn/no-new-array
+    const writes = new Array<string>(updateCount);
+    for (let position = 0; position < updateCount; position++) {
+      const update = operands[first + 1 + position];
+      const updateFirst = firsts[update];
+      const fieldStep = operands[updateFirst];
+      const indexStep = operands[updateFirst + 1];
+      if (
+        nodeCounts[update] !== 3 ||
+        kinds[fieldStep] !== CODE_KINDS.FieldStep ||
+        texts[names[fieldStep]] !== "frame" ||
+        kinds[indexStep] !== CODE_KINDS.IndexStep ||
+        nodeCounts[indexStep] !== 1
+      ) {
+        throw new TlaStepEngineFallback("a state EXCEPT of another path");
+      }
+      const index = compileStoredExpression(sc, unit, operands[firsts[indexStep]]);
+      const value = compileStoredExpression(sc, unit, operands[updateFirst + 2]);
+      if (index.constant === undefined || value.constant === undefined) {
+        throw new TlaStepEngineFallback("several frame updates that aren't constant");
+      }
+      writes[position] =
+        `H.fastSetFrameSlot(${convert(unit, index, "raw")}, ${convert(unit, value, "n")})`;
+    }
+    return { rep: "state", js: `(${base.js}, ${writes.join(", ")})` };
   }
   if (base.rep === "result" && updateCount === 1) {
     const upd = operands[first + 1];

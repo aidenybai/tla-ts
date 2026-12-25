@@ -155,6 +155,7 @@ import {
   isIntervalSubset,
   isCostedSet,
   hasLazyPart,
+  isChargedEqual,
   normalizeShallowly,
   getFunctionClass,
   getNormalizedSetElements,
@@ -4475,6 +4476,12 @@ const compileCoveredBuiltin = (
     const right = getEvaluator(args[1], environment);
     const subset = getSubsetOperator(expression, builtin.evaluateBinary);
     return (context) => getCoveredSubset(coverage, subset, left(context), right(context));
+  }
+  if ((builtin.name === "=" || builtin.name === "#") && args.length === 2) {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    const isEquality = builtin.name === "=";
+    return (context) => isChargedEqual(coverage, left(context), right(context)) === isEquality;
   }
   if (
     (builtin.name === "\\in" || builtin.name === "\\notin") &&

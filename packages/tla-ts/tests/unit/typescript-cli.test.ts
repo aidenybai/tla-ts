@@ -3885,6 +3885,11 @@ export const double = (value: 1 | 2): number => value * 2;
       "() => { while (`size ${missing(1)}` && 1) {} }",
       "() => (missing(1) ?? 1) ?? 2",
       "() => ((missing(1), 1), 2)",
+      "() => ({ first: 1, ...missing(1) })",
+      "() => ({ first: 1, ...(null ?? missing(1)) })",
+      "() => ({ first: 1, ...(1 && missing(1)) })",
+      "() => [1, ...missing(1)]",
+      "() => [1, ...(null ?? missing(1))]",
     ];
     const getSource = (last: string) => `const state = { read: () => 1 };
 const read = () => 1;

@@ -4015,6 +4015,95 @@ export const mix = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("raises, shifts and masks BigInts natively", () => {
+  const getSource = (expected: string) =>
+    `const values = [0n, 1n, -1n, 7n, -32768n, 9007199254740995n, -123456789012345678901234567890n];
+const amounts = [0n, 1n, 14n, 15n, 16n, 61n];
+export const mix = (n: 0 | 1) => {
+  let check = 0n;
+  const add = (value: bigint) => {
+    check = (check * 31n + value) % 1000000007n;
+  };
+  for (const left of values) {
+    for (const amount of amounts) {
+      add(left ** amount);
+      add(left << amount);
+      add(left >> amount);
+      add(left << -amount);
+      add(left >> -amount);
+    }
+    for (const right of values) {
+      add(left & right);
+      add(left | right);
+      add(left ^ right);
+    }
+  }
+  let compound = 5n;
+  compound **= 3n;
+  compound <<= 20n;
+  compound >>= 3n;
+  compound |= 6n;
+  compound &= -5n;
+  compound ^= 99n;
+  const summary = \`\${check}|\${compound}\`;
+  if (n === 1 && summary !== "${expected}") throw new Error("wrong: " + summary);
+  return summary;
+};
+`;
+  const SUMMARY = "-105569415|16384097";
+  const PORTED = ["BinaryRightThen", "CompoundThen"];
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(SUMMARY), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, PORTED)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(SUMMARY), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${SUMMARY}!`), "differential");
+    expect(native.message).toContain(`wrong: ${SUMMARY}`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${SUMMARY}!`), "off")));
+  });
+});
+
+describe("leaves a BigInt operator's errors and huge amounts to JS.tla", () => {
+  const source = `const HUGE = 2n ** 70n;
+const attempt = (run: () => unknown) => {
+  try {
+    return String(run());
+  } catch (error) {
+    return (error as Error).name;
+  }
+};
+export const step = (n: 0 | 1) => {
+  const seen = [
+    () => 2n ** -1n,
+    () => 0n ** -1n,
+    () => (-1n) ** (HUGE + 1n),
+    () => 3n ** HUGE,
+    () => 5n << HUGE,
+    () => 5n << -HUGE,
+    () => -5n >> HUGE,
+    () => 5n >> -HUGE,
+    () => 1n >>> 1n,
+    () => 1n ** (n as unknown as bigint),
+    () => (n as unknown as bigint) & 1n,
+    () => 1n << (n as unknown as bigint),
+  ].map(attempt).join(",");
+  if (seen !== "RangeError,RangeError,-1,RangeError,RangeError,0,-1,RangeError,TypeError,TypeError,TypeError,TypeError") throw new Error("wrong: " + seen);
+  return seen;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCrossed(native, ["BinaryRightThen"])).not.toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("keeps BigInts of one to fourteen limbs as JS.tla does", () => {
   const getSource = (expected: string) =>
     `let edges: bigint[] = [];
@@ -5201,6 +5290,37 @@ export const tick = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(
       getCounts(await checkModel(getSource(2), "off", "spec.ts", DECLINED[1])),
     );
+  });
+});
+
+describe("resets every variable that one statement declares natively", () => {
+  const source = `let log = "";
+export const run = () => {
+  let found = "";
+  for (let pass = 0; pass < 2; pass++) {
+    try {
+      found += first;
+    } catch {
+      found += "f";
+    }
+    try {
+      found += second;
+    } catch {
+      found += "s";
+    }
+    const first = 1,
+      second = 2;
+    found += first + second;
+  }
+  log = found;
+};
+export const isRight = () => log === "" || log === "fs3fs3";`;
+
+  it("agrees with JS.tla on a variable read before its declaration on a second pass", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
 
