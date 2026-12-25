@@ -136,6 +136,27 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe("Error: Invariant neverConfirmed is violated.");
   });
 
+  const NUMBER: [string, string] = ["<input value", '<input type="number" value'];
+
+  it("changes a number input to a number", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [SEARCH[0], { kind: "fire", event: 'change input 2 "1"', holds: "neverSendsB" }, SEARCH[2]],
+      [NUMBER, ['sent !== "b"', 'sent !== "1"']],
+    );
+    expect(outcome.node).toEqual([
+      'change input 2 "1": neverSendsB is true',
+      "submit form 1: neverSendsB is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Search", 'change input 2 "1"', "submit form 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("changes a number input to no letter, which a browser's number input drops", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [NUMBER]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   const NAVIGATIONS: ComponentStep[] = [
     { kind: "mount", name: "Nav" },
     { kind: "fire", event: "click a 2", holds: "fewNavigations" },
