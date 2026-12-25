@@ -792,7 +792,8 @@ const isSetType = (type: ts.Type) =>
 const isMapType = (type: ts.Type) =>
   ["Map", "ReadonlyMap"].includes(getTypeName(getCollectionType(type)));
 
-const isLocation = (value: object) => !("kind" in value) && ("line" in value || "start" in value);
+export const isLocation = (value: object) =>
+  !("kind" in value) && ("line" in value || "start" in value);
 
 const addBoundNames = (value: unknown, bound: Map<string, number>) => {
   if (typeof value !== "object" || value === null) return;

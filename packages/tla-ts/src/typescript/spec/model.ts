@@ -40,6 +40,7 @@ import {
   ANY_TERM,
   frameModel,
   getDomainKey,
+  isLocation,
   hasWriterOfModuleVariable,
   type ExportCounts,
   type JsTlaScript,
@@ -1005,10 +1006,43 @@ const MODEL_VALUES = new Map([
 
 const FRAME_VALUES = new Map([...MODEL_VALUES].map((entry) => [entry[1], entry[0]]));
 
-const renameModelValues = (expression: Expression, names = MODEL_VALUES): Expression =>
-  JSON.parse(JSON.stringify(expression), (key, value: unknown) =>
-    key === "name" && typeof value === "string" && names.has(value) ? names.get(value) : value,
+const NAME_KEYS: ReadonlySet<string> = new Set(["name"]);
+
+const OPERATOR_KEYS: ReadonlySet<string> = new Set(["name", "operator"]);
+
+const renameValue = (
+  key: string,
+  value: unknown,
+  keys: ReadonlySet<string>,
+  names: ReadonlyMap<string, string>,
+): unknown => {
+  if (typeof value === "string") return keys.has(key) ? (names.get(value) ?? value) : value;
+  if (typeof value !== "object" || value === null || isLocation(value)) return value;
+  if (!Array.isArray(value)) return renameNode(value, keys, names);
+  const renamed = value.map((item: unknown, index) =>
+    renameValue(String(index), item, keys, names),
   );
+  return renamed.some((item, index) => item !== value[index]) ? renamed : value;
+};
+
+const renameNode = <Node extends object>(
+  node: Node,
+  keys: ReadonlySet<string>,
+  names: ReadonlyMap<string, string>,
+): Node => {
+  let renamed = node;
+  for (const key of Object.keys(node)) {
+    const value: unknown = Reflect.get(node, key);
+    const inner = renameValue(key, value, keys, names);
+    if (inner === value) continue;
+    if (renamed === node) renamed = { ...node };
+    Reflect.set(renamed, key, inner);
+  }
+  return renamed;
+};
+
+const renameModelValues = (expression: Expression, names = MODEL_VALUES) =>
+  renameNode(expression, NAME_KEYS, names);
 
 const getNames = (node: unknown, names = new Set<string>()): Set<string> => {
   if (Array.isArray(node)) for (const inner of node) getNames(inner, names);
@@ -1455,11 +1489,7 @@ const planModel = (
         printDefinition({ ...definition, name: `Today${name}`, body: renameModelValues(body) }),
       );
     }
-    return JSON.parse(JSON.stringify(expression), (key, value: unknown) =>
-      (key === "name" || key === "operator") && typeof value === "string" && copied.has(value)
-        ? copied.get(value)
-        : value,
-    );
+    return renameNode(expression, OPERATOR_KEYS, copied);
   };
   const isStateful = (expression: Expression, seen = new Set<string>()): boolean =>
     [...getNames(expression)].some((name) => {
@@ -1634,26 +1664,37 @@ const planModel = (
     }
     for (const value of Object.values(node)) stopUnlessAnyBuilt(value);
   };
-  const filterConstructed = (expression: Expression): Expression =>
-    JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {
-      if (typeof value !== "object" || value === null || !isExpression(value)) return value;
-      if (isConstructsFilter(value) && isConstructsFilter(value.bound.set)) return value.bound.set;
-      if (getConstructed(value) === undefined) return value;
-      stopUnlessAnyBuilt(value);
-      getConstructedTable(value);
-      const location = value.location;
-      return {
-        kind: "SetFilter",
-        bound: { pattern: { kind: "Name", name: "constructed" }, set: value },
-        predicate: {
-          kind: "Apply",
-          operator: "Constructs",
-          args: [{ kind: "Identifier", name: "constructed", location }],
-          location,
-        },
+  const wrapConstructed = (value: Expression): Expression => {
+    if (isConstructsFilter(value) && isConstructsFilter(value.bound.set)) return value.bound.set;
+    if (getConstructed(value) === undefined) return value;
+    stopUnlessAnyBuilt(value);
+    getConstructedTable(value);
+    const location = value.location;
+    return {
+      kind: "SetFilter",
+      bound: { pattern: { kind: "Name", name: "constructed" }, set: value },
+      predicate: {
+        kind: "Apply",
+        operator: "Constructs",
+        args: [{ kind: "Identifier", name: "constructed", location }],
         location,
-      };
-    });
+      },
+      location,
+    };
+  };
+  const filterValue = (value: unknown): unknown => {
+    if (typeof value !== "object" || value === null || isLocation(value)) return value;
+    if (Array.isArray(value)) return value.map(filterValue);
+    const node = filterNode(value);
+    return isExpression(node) ? wrapConstructed(node) : node;
+  };
+  const filterNode = <Node extends object>(node: Node): Node => {
+    const filtered = { ...node };
+    for (const key of Object.keys(node))
+      Reflect.set(filtered, key, filterValue(Reflect.get(node, key)));
+    return filtered;
+  };
+  const filterConstructed = (expression: Expression) => wrapConstructed(filterNode(expression));
   const filterBuilt = (expression: Expression) => {
     const filtered = filterConstructed(expression);
     stopUnlessAnyBuilt(filtered);
@@ -2872,15 +2913,18 @@ const planModel = (
   };
   const getArgumentDomain = (set: Expression, isSkippable: boolean) => {
     const key = getDomainKey(set);
-    const getEmptied = (rewritten: Expression) => (isSkippable ? getEmptyingGroups(rewritten) : []);
     const isFiltered = argumentDomains.has(key) || guardedDomains.has(key);
-    const emptied = isFiltered ? getEmptied(rewriteGuards(set)) : undefined;
+    const emptied = !isSkippable
+      ? []
+      : isFiltered
+        ? getEmptyingGroups(rewriteGuards(set))
+        : undefined;
     const known = ((emptied?.length ?? 0) > 0 ? guardedDomains : argumentDomains).get(key);
-    if (emptied !== undefined && known !== undefined) return known;
+    if (known !== undefined) return known;
     let isGuarded = false;
     const domain = define("ArgumentDomain", (operatorName) => {
       const rewritten = rewriteGuards(set);
-      const guarded = emptied ?? getEmptied(rewritten);
+      const guarded = emptied ?? getEmptyingGroups(rewritten);
       isGuarded = guarded.length > 0;
       return `${operatorName} == ${printExpression(guardEmptying(rewritten, guarded))}`;
     });
@@ -2985,8 +3029,7 @@ const planModel = (
   const changes: string[] = [];
   const stops: string[] = [];
   const convertedTables = new Map<string, string>();
-  const getConvertedTable = (set: Expression, converter: string, isSkippable: boolean) => {
-    const domain = getArgumentDomain(set, isSkippable);
+  const getConvertedTable = (domain: string, converter: string) => {
     const known = convertedTables.get(domain);
     if (known !== undefined) return known;
     const convert = define(
@@ -3030,10 +3073,9 @@ const planModel = (
       !hasRest(name)
     ) {
       const innerConverters = addCheckedFunction(name, bounds);
-      const domains = bounds
-        .map((bound) => getArgumentDomain(bound.set, isSkippable))
-        .join(" \\X ");
-      const table = getConvertedTable(bounds[0].set, innerConverters[0], isSkippable);
+      const domainNames = bounds.map((bound) => getArgumentDomain(bound.set, isSkippable));
+      const domains = domainNames.join(" \\X ");
+      const table = getConvertedTable(domainNames[0], innerConverters[0]);
       const key = getDomainsKey(bounds);
       const converting = convertingCalls.get(key);
       if (converting !== undefined) {
